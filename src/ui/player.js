@@ -4,35 +4,11 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {MP, mediaProgress, volumeControl, browseSources} from '../core/actions.js';
 import {MAX_HOME_PLAYERS} from '../core/profiles.js';
+import {homePlayers, playersOn} from '../core/players.js';
 
 const closePlayerSheet = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 export const isOff = e => e.state === 'off' || e.state === 'standby';
 const devIcon = e => (e.deviceClass === 'tv' || /tv|shield|roku|canvas/i.test(`${e.id} ${e.name}`) ? 'tv' : 'speaker');
-
-/** The player featured for a room: something playing, then paused, then idle with a title. */
-export function featuredPlayer(m, roomId) {
-  const ps = (m.rooms[roomId]?.media || []).map(id => m.entities[id]).filter(Boolean);
-  const score = p => (p.state === 'playing' ? 3 : p.state === 'paused' ? 2 : p.title ? 1 : 0);
-  return ps.filter(p => score(p) > 0).sort((a, b) => score(b) - score(a))[0] || null;
-}
-
-/** A saved player id (any copy of it) → the player shown for it now, or null when it's gone from Home Assistant. */
-export function resolvePlayer(m, id) {
-  const shown = m.playerOf?.[id] || id;
-  return m.entities[shown]?.kind === 'media' ? shown : null;
-}
-
-/**
- * The players on this display's Home, in order. Until the display has its own list, the room's featured
- * player (playing, then paused). `auto` says which case this is.
- */
-export function homePlayers({m, p}) {
-  if (!Array.isArray(p.homePlayers)) {
-    const f = featuredPlayer(m, p.room);
-    return {ids: f ? [f.id] : [], auto: true};
-  }
-  return {ids: [...new Set(p.homePlayers.map(id => resolvePlayer(m, id)).filter(Boolean))], auto: false};
-}
 
 /**
  * Volume for one player, from what the entity supports: a slider for players that report a level, −/+ for
@@ -127,8 +103,8 @@ export function homeMediaHeading(count) {
  * for the one tapped. This room's players first, then the rest by room.
  */
 export function playerPickerSheet(ctx, s) {
-  const {m, p} = ctx, chosen = homePlayers(ctx).ids, change = s.mode === 'change';
-  const all = m.players.map(id => m.entities[id]).filter(Boolean);
+  const {m, p} = ctx, {ids: chosen, auto} = homePlayers(ctx), change = s.mode === 'change', home = m.rooms[p.room]?.name;
+  const all = playersOn(p, m).map(id => m.entities[id]);
   const roomOrder = [p.room, ...m.floors.flatMap(f => f.rooms), ...m.unassignedRooms];
   const groups = [];
   for (const r of [...new Set(roomOrder)]) {
@@ -140,14 +116,15 @@ export function playerPickerSheet(ctx, s) {
   const full = !change && chosen.length >= MAX_HOME_PLAYERS;
   const replacing = change && m.entities[s.replace];
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(change ? 'swap' : 'plus')}</span>
-      <div><h2>${change ? 'Change media player' : 'Speakers & TVs on Home'}</h2><span>${replacing ? `Instead of ${esc(replacing.name)}` : `<b>${chosen.length}</b> of ${MAX_HOME_PLAYERS} on this display`}</span></div>
+      <div><h2>${change ? 'Change media player' : 'Speakers & TVs on Home'}</h2><span>${replacing ? `Instead of ${esc(replacing.name)}` : home ? `For ${esc(home)} · ${auto ? 'automatic' : `<b>${chosen.length}</b> of ${MAX_HOME_PLAYERS}`}` : `<b>${chosen.length}</b> of ${MAX_HOME_PLAYERS} on this display`}</span></div>
       <span class="end">${change ? closePlayerSheet : `<button class="btn primary" data-act="close-sheet" style="height:44px">Done</button>`}</span></div>
     <div class="picker players-pick">${groups.map(([title, list]) => `<div class="sect-t">${esc(title)}</div>${list.map(e => {
       const on = change ? e.id === s.replace : chosen.includes(e.id);
-      const state = isOff(e) ? 'Off' : e.state === 'playing' ? `Playing${e.title ? ` · ${e.title}` : ''}` : e.state === 'paused' ? 'Paused' : 'On';
+      const state = !e.available ? 'Offline' : isOff(e) ? 'Off' : e.state === 'playing' ? `Playing${e.title ? ` · ${e.title}` : ''}` : e.state === 'paused' ? 'Paused' : 'On';
       return `<button class="pick ${on ? 'sel' : ''}" data-act="pick-player" data-id="${esc(e.id)}" ${!on && full ? 'disabled' : ''}><span class="ic">${icon(devIcon(e))}</span><span style="min-width:0"><b>${esc(e.name)}</b><small>${esc(state)}</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
     }).join('')}`).join('')}</div>
-    ${full ? `<p class="hint">Home shows up to ${MAX_HOME_PLAYERS}. Remove one to add another.</p>` : ''}`;
+    ${full ? `<p class="hint">Home shows up to ${MAX_HOME_PLAYERS}. Remove one to add another.</p>` : ''}
+    ${change ? '' : `<div class="pick-foot">${auto || !home ? '' : `<button class="chip" data-act="home-auto">${icon('sparkle')}Back to automatic</button>`}<button class="chip ghost" data-act="set-open" data-v="media">${icon('settings')}Missing one? Choose which show in Settings</button></div>`}`;
 }
 
 // ── Media browser ────────────────────────────────────────────────────────

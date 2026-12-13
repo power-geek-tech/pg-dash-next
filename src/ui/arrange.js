@@ -6,6 +6,7 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {hiddenIn} from '../core/arrange.js';
 import {HOME_CARD_INFO} from './cards.js';
+import {PAGES} from '../core/profiles.js';
 
 /**
  * Attributes and extras for one item. `cls` goes on the item's class list, `attrs` in its tag, `badge` and
@@ -27,6 +28,7 @@ export function sectionAttr(section) { return `data-section="${esc(section)}"`; 
 /** What a section is called in menus and in Settings. */
 export function sectionLabel(m, section) {
   const [kind, arg] = section.split(':');
+  if (kind === 'page') return PAGES.find(([id]) => id === arg)?.[1] || 'Page';
   if (kind === 'room') return m.rooms[arg]?.name || 'Room';
   if (kind === 'scenes') return `${m.rooms[arg]?.name || 'Room'} scenes`;
   if (kind === 'rooms') return `Rooms · ${m.floors.find(f => f.id === arg)?.name || 'Other'}`;
@@ -48,10 +50,11 @@ export function itemName(m, id) {
 export function arrangeBar(ctx) {
   const s = ctx.arrange;
   if (!s) return '';
-  const n = s === 'shortcuts' || s === 'home-media' ? 0 : hiddenIn(ctx.p, s).length;
+  const from = {'page:climate': 'thermostats', 'page:tasks': 'todos'}[s] || s;   // what a page's blocks are hidden from
+  const n = s === 'shortcuts' || s === 'home-media' ? 0 : hiddenIn(ctx.p, from).length, hides = !s.startsWith('page:') || from !== s;
   return `<div class="arrange-bar" role="toolbar" aria-label="Arranging ${esc(sectionLabel(ctx.m, s))}">
-    <span>${icon('grip')}<b>${esc(sectionLabel(ctx.m, s))}</b><small>Drag to move · tap − to ${s === 'shortcuts' || s === 'home-media' ? 'remove' : 'hide'}</small></span>
-    ${n ? `<button class="chip" data-act="show-hidden" data-sec="${esc(s)}">${icon('eyeoff')}Hidden (${n})</button>` : ''}
+    <span>${icon('grip')}<b>${esc(sectionLabel(ctx.m, s))}</b><small>Drag to move${hides ? ` · tap − to ${s === 'shortcuts' || s === 'home-media' ? 'remove' : 'hide'}` : ''}</small></span>
+    ${n ? `<button class="chip" data-act="show-hidden" data-sec="${esc(from)}">${icon('eyeoff')}Hidden (${n})</button>` : ''}
     <button class="chip accent" data-act="arrange-done">Done</button></div>`;
 }
 

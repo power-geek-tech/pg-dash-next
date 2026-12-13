@@ -257,7 +257,7 @@ Open **Settings** on a display to make it yours. Changes apply to that display o
 
 **Pages & features**
 
-- **Home Page**: the card layout, the Status card, shortcuts, speakers and TVs on Home, and the **Alarm clock**: Automatic, a specific phone's next alarm, or Off.
+- **Home Page**: the page layout, Around the house, shortcuts, speakers and TVs on Home, and the **Alarm clock**: Automatic, a specific phone's next alarm, or Off.
 - **Climate & Weather**, **Media**, **Security**, **Calendar**, **Tasks** and **Alerts**: whether the page shows, and what's on it, such as which thermostats, speakers, calendars and to-do lists.
 
 **About** has the version and a card to screenshot when asking for help.
@@ -336,21 +336,47 @@ The layout is chosen from the screen's size, so rotation just works. Each displa
 
 ### Arranging Home
 
-Press and hold an empty part of a card on Home and choose **Move**, or open **Settings → Home Page → Card layout → Arrange**. Drag the cards into any column in landscape, or into order in portrait and on a phone; a column left empty gives its space to the others. Each of those layouts keeps its own arrangement on that display, and **Reset** brings back the standard one. The Compact and Mini layouts are fixed.
+Press and hold an empty part of a card on Home and choose **Move**, or open **Settings → Home Page → Page layout → Adjust**. Drag the cards into any column in landscape, or into order in portrait and on a phone; a column left empty gives its space to the others. Each of those layouts keeps its own arrangement on that display, and **Reset** brings back the standard one. The Compact and Mini layouts are fixed.
 
-**Up next**, **Shortcuts** and **Around the house** have a chevron that collapses them, like Status. A collapsed Up next still shows the next event. **Family** shows everyone's photo and whether they're home.
+**Weather & climate** shows outside and inside as two tiles. Tap *Outside* for the forecast, or *Inside* for Climate. Press and hold either one to choose which weather service, thermostat or room temperature sensor this display uses; *Automatic* picks the fullest forecast and the Home room's thermostat. The same choices are in **Settings → Climate & Weather**.
+
+**Around the house**, **Up next**, **Shortcuts** and **Family** have a chevron that collapses them. A collapsed Up next still shows the next event, and a collapsed Family how many are home.
 
 To hide a card, press and hold it and choose **Hide**, or switch it off in **Settings → Home Page → Cards on Home**. Its place is kept for when you show it again.
 
-### The Status card
+### Adjusting any page's layout
 
-**Status** on Home shows anything that needs attention, such as an unlocked door. Tap its chevron to collapse or expand it; collapsed, it shows how many things need attention, and it opens by itself when something new has needed attention for a minute (**Settings → Home Page → Open Status for something new**). You can also hide it in **Settings → Home Page → Show Status card**. Each display remembers its own choice. The card goes with the Security page, and the Compact and Mini layouts don't have room for it.
+Every other page can be rearranged too. Press and hold an open part of the page, such as a heading or the space around a list, and choose **Adjust layout**. Or open the page's section in **Settings** and tap **Page layout → Adjust**. Each part of the page becomes a block you can drag:
+
+| Page | Blocks |
+|---|---|
+| **Rooms** | Each floor |
+| **Climate** | Each thermostat, and the list of rooms |
+| **Media** | The large player, and the list of speakers and TVs |
+| **Security** | The cameras, the summary, and each list of locks, doors and sensors |
+| **Calendar** | The month, and the events |
+| **Tasks** | Each to-do list |
+| **Alerts** | Issues in rooms, Home Assistant's own, and devices with no room |
+
+In landscape there are columns to drag between, and an empty one gives its space to the others. On an upright display or a phone, the blocks go in order from top to bottom. Each kind of layout keeps its own arrangement on that display, and **Standard layout** puts everything back.
+
+### Speakers and TVs
+
+**Settings → Media** has the one list of speakers and TVs this display uses. The Media page, Home and the room panels show only those that are on.
+
+- **Add** lists every media player in Home Assistant, with a search. Home Assistant often has the same device several times, once for each integration, and PG Dash shows those as one player. Turn on a copy to give it a place of its own, then switch off the other one if you don't want both.
+- **Press and hold a name** for its exact entity ID, and those of its copies.
+- **Home's players follow the Home room,** and each room keeps the ones you chose for it. To change the Home room, press and hold the room's card on Home and choose **Change Home room**. The Mini layout has no room for players on Home; they're in the room's panel.
+
+### Around the house
+
+**Around the house** on Home shows anything that needs attention, such as an unlocked door, then how many lights are on and what's playing. Tap a line to open its page. Tap the chevron to collapse or expand the card; collapsed, it shows how many things need attention, and it opens by itself when something new has needed attention for a minute (**Settings → Home Page → Open Around the house for something new**). You can also hide it in **Settings → Home Page → Show Around the house**. Each display remembers its own choice. Lines for pages that are off on the display are left out, and the Compact and Mini layouts don't have room for the card.
 
 ### On your phone
 
 Open the dashboard in the **Home Assistant Companion app** and choose **Settings → Layout & Default Page → Phone** (Auto picks it too). It's saved for that phone only, and works without kiosk mode:
 
-- **Home is regrouped for one hand:** the weather and inside temperature, your next alarm, the *Status* card (anything that needs attention), your shortcuts, *Around the house* (lights on, what's playing), then what's next on the calendar. Set **Home room → None** and Home shows no room's devices.
+- **Home is regrouped for one hand:** the weather and inside temperature, your next alarm, *Around the house* (anything that needs attention, lights on, what's playing), your shortcuts, what's next on the calendar, then the family. Set **Home room → None** and Home shows no room's devices.
 - **A five-button bar** sits at the bottom, clear of the gesture bar. Pages that don't fit go under **More**, which shows a red dot when something needs you.
 - **Back works:** Android's back gesture closes the open panel, then returns to your default page (normally Home); from there it leaves the dashboard as usual.
 - **Panels rise from the bottom** and close with back, ✕, a tap outside or a swipe down.

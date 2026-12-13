@@ -5,9 +5,15 @@
 import {cleanSections, ITEM_ID} from './arrange.js';
 import {ISSUE_KEY} from './health.js';
 import {normalizeHomeLayout} from './homelayout.js';
+import {normalizePageLayouts} from './pagelayout.js';
 import {defaultClock, normalizeClock} from './clock.js';
 
 export const SERVICES = ['rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts'];
+/** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
+function withoutOldCards({'home-cards': cards = [], ...rest}) {
+  const left = cards.filter(id => id !== 'card.house');
+  return left.length ? {...rest, 'home-cards': left} : rest;
+}
 /** Navigation pages: [id, label, icon]. Home and Settings are always shown; the rest are SERVICES a display can turn off. */
 export const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['climate', 'Climate', 'thermo'], ['media', 'Media', 'music'],
   ['security', 'Security', 'shield'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['alerts', 'Alerts', 'bell']];
@@ -15,7 +21,7 @@ export const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['cl
 export const IDLE_CHOICES = [0, 30, 60, 120, 300, 600];
 export const DEFAULT_IDLE_HOME = 120;   // matches the tablet's Kiosk Satellite screensaver timeout
 export const PROFILE_KEY = 'pg_dash_displays';
-export const MAX_HOME_PLAYERS = 4;
+export const MAX_HOME_PLAYERS = 4, MAX_ADDED_PLAYERS = 100;
 const DEVICE_KEY = 'pg-dash:display-id';
 const LOCAL_KEY = 'pg-dash:displays';
 const HOUSE_KEY = 'pg-dash:household';
@@ -29,7 +35,7 @@ export const PRESETS = {
 };
 
 export function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], homePlayers: null, aliases: {}, hidden: {}, order: {}, alarm: null, alarmPanel: null, confirmSecurity: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, homeLayout: {}, person: null, calendarsOff: [], ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], aliases: {}, hidden: {}, order: {}, alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
     navV: 2, layout: 'auto', dock: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, locked: false, pin: '', skin: 'flat', theme: 'auto', accent: 'amber', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
 }
 
@@ -42,6 +48,17 @@ function cleanDevice(p) {
   const deviceType = !os ? null : DEVICE_TYPES[os].includes(p.deviceType) ? p.deviceType : DEVICE_TYPES[os].length === 1 ? DEVICE_TYPES[os][0] : null;
   const deviceSize = (deviceType === 'tablet' || deviceType === 'desktop') && DEVICE_SIZES[os].includes(p.deviceSize) ? p.deviceSize : null;
   return {os, deviceType, deviceSize};
+}
+
+const isPlayer = x => typeof x === 'string' && /^media_player\.\w+$/.test(x);
+const cleanPlayers = (v, max) => (Array.isArray(v) ? [...new Set(v.filter(isPlayer))].slice(0, max) : []);
+
+/** Home's players for each Home room, as saved. Before 2.7 there was one list (`old`), which becomes that of the Home room set now. */
+function cleanRoomPlayers(v, old, room) {
+  const out = {};
+  for (const [k, ids] of Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {}).slice(0, 300)) if (/^[\w-]*$/.test(k) && Array.isArray(ids)) out[k] = cleanPlayers(ids, MAX_HOME_PLAYERS);
+  if (Array.isArray(old) && !out[room || '']) out[room || ''] = cleanPlayers(old, MAX_HOME_PLAYERS);
+  return out;
 }
 
 /** Cleans a profile read from storage or an import. Unknown fields are dropped; bad values fall back. */
@@ -65,31 +82,38 @@ export function normalizeProfile(p, id = p?.id) {
       .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
     navV: 2,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
-    // Speakers and TVs on this display's Home, in order. null: automatic (the room's player that's playing or paused).
-    homePlayers: Array.isArray(p.homePlayers) ? [...new Set(p.homePlayers.filter(x => typeof x === 'string' && /^media_player\.[\w]+$/.test(x)))].slice(0, MAX_HOME_PLAYERS) : null,
+    // Speakers and TVs on Home, in order, for each Home room this display has had (players.js). A room not in here is automatic.
+    roomPlayers: cleanRoomPlayers(p.roomPlayers, p.homePlayers, str(p.room, null)),
+    // Players added by hand in Settings → Media: ones PG Dash wouldn't show by itself, or folds into another.
+    mediaAdded: cleanPlayers(p.mediaAdded, MAX_ADDED_PLAYERS),
     // Names shown on this display only; Home Assistant's names are never changed.
     aliases: Object.fromEntries(Object.entries(p.aliases && typeof p.aliases === 'object' ? p.aliases : {})
       .filter(([k, v]) => ITEM_ID.test(k) && typeof v === 'string' && v.trim()).slice(0, 300).map(([k, v]) => [k, v.trim().slice(0, 60)])),
     // What this display hides and how it orders each section (see arrange.js).
-    hidden: cleanSections(p.hidden),
+    hidden: withoutOldCards(cleanSections(p.hidden)),
     order: cleanSections(p.order),
     // Whose next alarm Home shows: a sensor, null (automatic) or 'off' (Home shows no alarm row).
     alarm: p.alarm === 'off' || (typeof p.alarm === 'string' && /^sensor\.[\w]+$/.test(p.alarm)) ? p.alarm : null,
+    // Home's two tiles: the weather service, and the thermostat or temperature sensor for inside. null: automatic.
+    weather: typeof p.weather === 'string' && /^weather\.[\w]+$/.test(p.weather) ? p.weather : null,
+    inside: typeof p.inside === 'string' && /^(climate|sensor)\.[\w]+$/.test(p.inside) ? p.inside : null,
     // The alarm panel Security shows (arm/disarm). null: none. Off unless chosen in Settings, since many
     // installs have an alarm_control_panel that isn't a real alarm system.
     alarmPanel: typeof p.alarmPanel === 'string' && /^alarm_control_panel\.[\w]+$/.test(p.alarmPanel) ? p.alarmPanel : null,
     // Ask "Are you sure?" before unlocking, opening the garage, or arming or disarming the alarm. On unless switched off.
     confirmSecurity: p.confirmSecurity !== false,
-    // Home's Status card: shown unless switched off, and open unless collapsed. Two settings, so hiding the card keeps how it was left.
+    // Home's Around the house card (called Status before it took in the lights and music): shown unless switched off, and open unless collapsed. Two settings, so hiding the card keeps how it was left.
     statusCard: p.statusCard !== false,
     statusOpen: p.statusOpen !== false,
     statusAuto: p.statusAuto !== false,   // collapsed, it opens by itself for something new (attention.js)
-    // Up next and Around the house collapse the same way.
+    // Home's other cards collapse the same way. (houseOpen: the same lines inside the room card, on a fixed layout with no Home room.)
     agendaOpen: p.agendaOpen !== false,
     shortcutsOpen: p.shortcutsOpen !== false,
     houseOpen: p.houseOpen !== false,
+    peopleOpen: p.peopleOpen !== false,
     // Where Home's cards sit, for each kind of layout that was rearranged (see homelayout.js).
     homeLayout: normalizeHomeLayout(p.homeLayout),
+    pageLayouts: normalizePageLayouts(p.pageLayouts),
     // The Home Assistant person this display belongs to (personalizes the greeting).
     person: typeof p.person === 'string' && /^person\.[\w]+$/.test(p.person) ? p.person : null,
     // Calendars this display leaves out (Calendar page and Home's Up next). New calendars show until switched off.
@@ -137,14 +161,6 @@ export function applyPreset(profile, key) {
 /** Can this display open that room? The Home room is always reachable. */
 export function canReachRoom(profile, roomId) {
   return roomId === profile.room || (Array.isArray(profile.rooms) ? profile.rooms.includes(roomId) : !profile.roomsOff?.includes(roomId));
-}
-/**
- * Does the Media page list this speaker or TV? One in a room this display doesn't show is left out, and so is one in no room on a
- * display limited to some rooms. The players chosen for Home always count.
- */
-export function canShowPlayer(profile, m, e) {
-  if ((profile.homePlayers || []).some(id => (m.playerOf?.[id] || id) === e.id)) return true;
-  return e.room ? canReachRoom(profile, e.room) : !Array.isArray(profile.rooms);
 }
 export function hasService(profile, service) { return profile.services.includes(service); }
 /** A saved page order: every page once, with ones it doesn't know about last. Empty when it's the standard order. */

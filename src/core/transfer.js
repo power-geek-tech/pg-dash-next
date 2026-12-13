@@ -16,9 +16,9 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 // The settings that travel, with the kind of value each must hold. Left out on purpose: the profile's id, the PIN and lock,
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
-  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList),
-  aliases: v => isObj(v) && Object.values(v).every(aText), hidden: aSections, order: aSections, alarm: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, homeLayout: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, defaultPage: aText, idleHome: aNumber,
+  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList,
+  aliases: v => isObj(v) && Object.values(v).every(aText), hidden: aSections, order: aSections, alarm: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
+  confirmSecurity: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, defaultPage: aText, idleHome: aNumber,
   skin: aText, theme: aText, accent: aText, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, actions: orNull(aList)};
@@ -27,7 +27,7 @@ const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: 
 /** The device settings an import can bring along when asked. */
 export const FIT_SETTINGS = ['layout', 'motion', 'animations'];
 const ACCENT_NAMES = ['amber', 'coral', 'iris', 'mint', 'sky'];
-const CHOICES = ['dock', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'alarmPanel', 'person'];
+const CHOICES = ['dock', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'weather', 'inside', 'alarmPanel', 'person'];
 
 const only = (from, kinds) => Object.fromEntries(Object.keys(kinds).filter(k => from[k] !== undefined).map(k => [k, from[k]]));
 
@@ -89,11 +89,15 @@ export function planImport(file, current, has, {fit = false, keepName = false} =
   if (Array.isArray(s.rooms)) s.rooms = keep(s.rooms, 'all', area);
   if (s.roomsOff) s.roomsOff = s.roomsOff.filter(area);
   if (s.shortcuts) s.shortcuts = keep(s.shortcuts, []);
-  if (s.homePlayers) s.homePlayers = keep(s.homePlayers, null);
+  // A file from before 2.7 has one list of Home players: it belongs to the Home room it came with.
+  if (s.homePlayers) s.roomPlayers = {[(s.room === undefined ? current.room : s.room) || '']: s.homePlayers, ...s.roomPlayers};
+  delete s.homePlayers;
+  if (s.roomPlayers) s.roomPlayers = Object.fromEntries(Object.entries(s.roomPlayers).filter(([r]) => !r || area(r)).map(([r, ids]) => [r, keep(ids, null)]).filter(([, ids]) => ids));
+  if (s.mediaAdded) s.mediaAdded = s.mediaAdded.filter(there);
   if (s.calendarsOff) s.calendarsOff = keep(s.calendarsOff, []);
   if (s.aliases) s.aliases = Object.fromEntries(Object.entries(s.aliases).filter(([id]) => there(id)));
   for (const k of ['hidden', 'order']) if (s[k]) s[k] = sections(s[k]);
-  for (const k of ['alarm', 'alarmPanel', 'person']) if (s[k] && s[k] !== 'off' && !there(s[k])) s[k] = null;
+  for (const k of ['alarm', 'weather', 'inside', 'alarmPanel', 'person']) if (s[k] && s[k] !== 'off' && !there(s[k])) s[k] = null;
   if (s.ignored) s.ignored = s.ignored.filter(k => !/^(battery|offline)\|/.test(k) || has.device(k.slice(k.indexOf('|') + 1)));
   if (s.clock) s.clock = {...current.clock, ...s.clock, ...(s.clock.actions ? {actions: keep(s.clock.actions, null)} : {})};
 

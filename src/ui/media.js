@@ -4,12 +4,14 @@ import {esc} from './html.js';
 import {mediaProgress, MP, browseSources} from '../core/actions.js';
 import {volumeRow, isOff} from './player.js';
 import {arranged} from '../core/arrange.js';
-import {canShowPlayer} from '../core/profiles.js';
+import {playerOn, playersOn} from '../core/players.js';
 import {groupable} from '../core/groups.js';
 import {groupNote} from './player.js';
 import {itemBits, sectionAttr, settingsLink} from './arrange.js';
+import {padColumns, isStacked} from '../core/pagelayout.js';
+import {pageGrid} from './pagegrid.js';
 
-const ACTIVITY = {playing: 0, paused: 1, on: 2, idle: 2, buffering: 0, standby: 3, off: 4};
+const ACTIVITY = {playing: 0, paused: 1, on: 2, idle: 2, buffering: 0, standby: 3, off: 4, unavailable: 5, unknown: 5};
 export const mmss = s => (s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
 
 /**
@@ -17,17 +19,17 @@ export const mmss = s => (s == null ? '' : `${Math.floor(s / 60)}:${String(Math.
  * Once arranged, the saved order holds (so the list doesn't jump around when something starts playing).
  */
 export function playerOrder(m, p) {
-  const natural = m.players.map(id => m.entities[id]).filter(e => e && (!p || canShowPlayer(p, m, e)))
+  const natural = (p ? playersOn(p, m) : m.players).map(id => m.entities[id])
     .sort((a, b) => ((ACTIVITY[a.state] ?? 2) - (ACTIVITY[b.state] ?? 2)) || a.name.localeCompare(b.name)).map(e => e.id);
   return (p ? arranged(p, 'players', natural) : natural).map(id => m.entities[id]);
 }
 
 /** The player to show large: the one picked, else something playing in this display's room, else anything playing. */
 export function pickPlayer(m, selected, roomId, p) {
-  if (selected && m.entities[selected]) return m.entities[selected];
-  const list = playerOrder(m, p);
+  const list = playerOrder(m, p), picked = list.find(e => e.id === selected);
+  if (picked) return picked;
   return list.find(e => e.room === roomId && e.state === 'playing') || list.find(e => e.state === 'playing')
-    || list.find(e => e.room === roomId && !isOff(e)) || list[0] || null;
+    || list.find(e => e.room === roomId && e.available && !isOff(e)) || list[0] || null;
 }
 
 function artOf(e, hassUrl, cls = 'art') {
@@ -67,21 +69,27 @@ function bigPlayer(e, {hassUrl, now, m, p}) {
     <div class="vol">${volumeRow(e, {tapSet: true, big: true})}</div>`;
 }
 
+/** Media's blocks: the large player, and the list of speakers and TVs. */
+export function mediaBlocks({layout}) {
+  const ids = ['card.player', 'card.players'];
+  return {items: {'card.player': {name: 'Large player', icon: 'music', weight: 1.35}, 'card.players': {name: 'Speakers & TVs', icon: 'speaker'}},
+    std: isStacked(layout?.name) ? [ids] : padColumns(ids.map(id => [id]), layout?.name === 'wide' ? 3 : 2)};
+}
+
 export function renderMedia(ctx) {
   const {m, p, selPlayer, hassUrl} = ctx;
   const list = playerOrder(m, p);
-  if (!list.length) return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1></div><div class="empty">${m.players.length ? `No speakers or TVs are on for this display, or their rooms are off. ${settingsLink('show', 'Pages &amp; Rooms')}` : 'No speakers or TVs found in Home Assistant.'}</div></div>`;
+  if (!list.length) return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1></div><div class="empty">${m.players.length ? `No speakers or TVs are on for this display, or their rooms are off. ${settingsLink('media', 'Media')}` : 'No speakers or TVs found in Home Assistant.'}</div></div>`;
   const sel = pickPlayer(m, selPlayer, p.room, p);
-  const offline = m.offlinePlayers.filter(id => canShowPlayer(p, m, m.entities[id])).length;
-  const playing = list.filter(e => e.state === 'playing').length, on = list.filter(e => !isOff(e)).length;
-  return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing · ${on} on · ${list.length} speakers &amp; TVs${offline ? ` · ${offline} offline` : ''}</span></div>
-  <div class="media">
-    <section class="card bigplayer" data-key="bp-${esc(sel.id)}">${bigPlayer(sel, ctx)}</section>
-    <section class="card scroll" data-key="players"><div class="card-h"><h3>Speakers &amp; TVs</h3></div><div class="players" ${sectionAttr('players')}>
+  const offline = m.offlinePlayers.filter(id => playerOn(p, m, m.entities[id]) && !list.includes(m.entities[id])).length;
+  const playing = list.filter(e => e.state === 'playing').length, on = list.filter(e => e.available && !isOff(e)).length;
+  const player = `<section class="card bigplayer" data-key="bp-${esc(sel.id)}">${bigPlayer(sel, ctx)}</section>`;
+  const players = `<section class="card scroll" data-key="players"><div class="card-h"><h3>Speakers &amp; TVs</h3></div><div class="players" ${sectionAttr('players')}>
       ${list.map(e => { const b = itemBits(ctx, 'players', e.id, {grip: true}); return `<div role="button" tabindex="0" class="player ${e.id === sel.id ? 'picked' : ''}${b.cls}" ${b.on ? '' : `data-act="sel-player" data-id="${esc(e.id)}"`} ${b.attrs} data-key="pl-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
-        ${isOff(e) ? `<div class="art off">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>` : artOf(e, hassUrl)}
-        <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([m.rooms[e.room]?.name, ...(isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' · '))}</span></div>
-        ${b.on ? b.grip : !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true}) : ''}</div>`; }).join('')}
-    </div></section>
-  </div></div>`;
+        ${isOff(e) || !e.available ? `<div class="art off">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>` : artOf(e, hassUrl)}
+        <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([m.rooms[e.room]?.name, ...(!e.available ? ["Isn't responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' · '))}</span></div>
+        ${b.on ? b.grip : e.available && !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true}) : ''}</div>`; }).join('')}
+    </div></section>`;
+  return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing · ${on} on · ${list.length} speakers &amp; TVs${offline ? ` · ${offline} offline` : ''}</span></div>
+  ${pageGrid(ctx, 'media', mediaBlocks(ctx), 'media', ids => ids.map(id => (id === 'card.player' ? player : players)).join('')) || `<div class="media">${player}${players}</div>`}</div>`;
 }

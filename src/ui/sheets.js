@@ -2,7 +2,8 @@
 import {icon} from './icons.js';
 import {esc, entityIcon, glowOf, rgbToHs} from './html.js';
 import {roomTiles, roomDeviceIds, alertRow, sceneChips, fanStatus, speedLabel, presetLabel, micClass} from './home.js';
-import {featuredPlayer, playerRow, homePlayers} from './player.js';
+import {playerRow} from './player.js';
+import {homePlayers, roomPlayersOn} from '../core/players.js';
 import {sectionAttr, sectionLabel, itemName} from './arrange.js';
 import {roomIcon} from './rooms.js';
 import {arranged} from '../core/arrange.js';
@@ -187,31 +188,27 @@ export function menuSheet(ctx, s) {
   return `${head}<div class="actions-list">
     ${own.map(a => row(...a)).join('')}${own.length ? '<div class="menu-gap"></div>' : ''}
     ${row('rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', `data-id="${esc(id)}"`)}
-    ${sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Move', `Rearrange ${shortcut ? 'shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
+    ${sec === 'thermostats' ? row('page-arrange', 'grip', 'Move', 'Adjust the Climate page', 'data-v="climate"') : sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Move', `Rearrange ${shortcut ? 'shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
     ${shortcut ? row('add-sc', 'plus', 'Add more shortcuts', 'Scripts, scenes, lights & more') : ''}
-    ${sec ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia ? shortcut ? 'You can add it again' : 'Add it back with + Add' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
+    ${sec ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia ? shortcut ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
     ${e && !own.some(a => a[0] === 'more') ? row('more', 'settings', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'More settings', 'Home Assistant', `data-id="${esc(id)}"`) : ''}
   </div>`;
 }
 
-/** The room a speaker or TV is shown for in a room's panel: the featured one, else the first one that's on. */
-function roomPlayer(m, roomId) {
-  const ps = (m.rooms[roomId]?.media || []).map(id => m.entities[id]).filter(p => p?.available);
-  return featuredPlayer(m, roomId) || ps.find(p => !['off', 'standby'].includes(p.state)) || null;
-}
+const ROOM_PLAYERS = 3;   // a room panel folds the rest away
 
 /**
- * A room's full panel: Lights, then Fans, then Scenes and Media, each under its own heading. Lights and fans
+ * A room's full panel: Lights, then Fans, then Scenes and Media (the speakers and TVs on in Settings → Media), each under its own heading. Lights and fans
  * keep this display's order and hiding (the same section as the room's tiles on Home).
  */
-export function roomSheet(ctx, roomId, {showOffline = false} = {}) {
+export function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false} = {}) {
   const {m} = ctx, R = m.rooms[roomId];
   if (!R) return '';
   const sec = `room:${roomId}`, ids = roomDeviceIds(ctx, roomId);
   const lights = ids.filter(id => m.entities[id].kind === 'light'), fans = ids.filter(id => m.entities[id].kind === 'fan');
   const real = lights.map(id => m.entities[id]).filter(e => !e.members);
   const lightsOn = real.filter(e => e.on).length, fansOn = fans.filter(id => m.entities[id].on).length;
-  const player = roomPlayer(m, roomId);
+  const players = roomPlayersOn(ctx.p, m, roomId), few = players.length > ROOM_PLAYERS + 1 && !showPlayers ? players.slice(0, ROOM_PLAYERS) : players;
   const scenes = arranged(ctx.p, `scenes:${roomId}`, (R.scenes || []).filter(id => m.entities[id])).length || ctx.arrange === `scenes:${roomId}` ? sceneChips(ctx, roomId) : '';
   const anyOn = lightsOn + fansOn > 0;
   const cols = n => (n > 2 ? 3 : 2);
@@ -237,7 +234,8 @@ export function roomSheet(ctx, roomId, {showOffline = false} = {}) {
       ${fans.length ? group('Fans', fansOn ? `${fansOn} on` : 'Off', fans) : ''}
       ${nothing}
       ${scenes ? `<div class="rs-group" data-key="rs-scenes"><div class="sect-t">Scenes</div>${scenes}</div>` : ''}
-      ${player ? `<div class="rs-group" data-key="rs-media"><div class="sect-t">Media</div>${playerRow(player, ctx, {hold: `data-hold="${esc(player.id)}"`})}</div>` : ''}
+      ${players.length ? `<div class="rs-group rs-media" data-key="rs-media"><div class="sect-t">Media</div>${few.map(e => playerRow(e, ctx, {hold: `data-hold="${esc(e.id)}" data-sec="players"`, multi: players.length > 1})).join('')}
+        ${players.length > ROOM_PLAYERS + 1 ? `<button class="chip ghost more-off" data-act="room-players" aria-expanded="${showPlayers}">${icon(showPlayers ? 'minus' : 'plus')}${showPlayers ? 'Show fewer' : `Show ${players.length - few.length} more`}</button>` : ''}</div>` : ''}
     </div>`;
 }
 

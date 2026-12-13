@@ -105,7 +105,7 @@ test('rooms apply to Rooms, Climate and Media alike', () => {
   const list = x => playerOrder(m, x).map(e => e.room);
   assert.ok(list(prof('kitchen')).includes('den'));
   assert.deepEqual([...new Set(list(proposePreset(prof('kitchen'), 'guest', m)))], ['kitchen']);
-  assert.ok(list({...proposePreset(prof('kitchen'), 'guest', m), homePlayers: ['media_player.den_tv_adb']}).includes('den'), 'a player chosen for Home still counts, whichever copy was saved');
+  assert.ok(list({...proposePreset(prof('kitchen'), 'guest', m), roomPlayers: {kitchen: ['media_player.den_tv_adb']}}).includes('den'), 'a player chosen for Home still counts, whichever copy was saved');
 });
 
 test('thermostats and to-do lists can be hidden', () => {

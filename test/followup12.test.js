@@ -21,11 +21,11 @@ test('shown and open by default, including on displays saved before it', () => {
   for (const p of [defaultProfile('a'), normalizeProfile({id: 'a', navV: 2}), normalizeProfile({id: 'a', statusCard: 'no', statusOpen: null})]) assert.deepEqual([p.statusCard, p.statusOpen], [true, true]);
 });
 
-test('open: titled Status, with its contents and an upward chevron labeled Collapse', () => {
+test('open: titled Around the house, with its contents and an upward chevron labeled Collapse', () => {
   for (const [name, render] of homes) for (const issues of [[], [issue]]) {
     const c = card(render(ctx({}, issues)));
-    assert.match(c, /<h3>Status<\/h3>/, name);
-    assert.match(c, /data-k="statusOpen" data-v="false"[^>]*aria-expanded="true" aria-label="Collapse Status"/, name);
+    assert.match(c, /<h3>Around the house<\/h3>/, name);
+    assert.match(c, /data-k="statusOpen" data-v="false"[^>]*aria-expanded="true" aria-label="Collapse Around the house"/, name);
     assert.match(c, /m6 15 6-6 6 6/, name);
     assert.match(c, issues.length ? /Front Door/ : /All secure/, name);
   }
@@ -34,16 +34,19 @@ test('open: titled Status, with its contents and an upward chevron labeled Colla
 test('collapsed: only the title, how many things need attention and a downward chevron labeled Expand', () => {
   for (const [name, render] of homes) for (const issues of [[], [issue]]) {
     const c = card(render(ctx({statusOpen: false}, issues)));
-    assert.match(c, /data-k="statusOpen" data-v="true"[^>]*aria-expanded="false" aria-label="Expand Status"/, name);
+    assert.match(c, /data-k="statusOpen" data-v="true"[^>]*aria-expanded="false" aria-label="Expand Around the house"/, name);
     assert.match(c, /m6 9 6 6 6-6/, name);
-    assert.equal(c.replace(/<[^>]+>/g, '').trim(), issues.length ? 'Status1' : 'Status', name);
+    assert.equal(c.replace(/<[^>]+>/g, '').trim(), issues.length ? 'Around the house1' : 'Around the house', name);
   }
 });
 
-test('hidden: no card at all, whether it was open or collapsed; the Security page still decides too', () => {
+test('hidden: no card at all, whether it was open or collapsed; with Security off it keeps the lights and music', () => {
   for (const [name, render] of homes) {
     for (const statusOpen of [true, false]) assert.equal(card(render(ctx({statusCard: false, statusOpen}, [issue]))), '', name);
-    assert.equal(card(render(ctx({services: ['rooms']}, [issue]))), '', name);
+    const c = card(render(ctx({services: ['rooms']}, [issue])));
+    assert.match(c, /light/, name);
+    assert.doesNotMatch(c, /Front Door|All secure/, `${name}: nothing from Security with its page off`);
+    assert.equal(card(render(ctx({services: ['climate']}, [issue]))), '', name);
   }
 });
 
@@ -62,8 +65,8 @@ test('both choices are kept after a reload, on that display only, and hiding kee
 });
 
 test('Settings has the switch, and says when the card cannot show', () => {
-  for (const on of [true, false]) assert.match(settings({statusCard: on}), new RegExp(`data-k="statusCard" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="Show Status card"`));
-  assert.match(settings({services: ['rooms']}), /Security page is off on this display, so the card/);
+  for (const on of [true, false]) assert.match(settings({statusCard: on}), new RegExp(`data-k="statusCard" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="Show Around the house"`));
+  assert.match(settings({services: ['climate']}), /Security, Rooms and Media are all off on this display/);
   assert.match(settings({}, 'mini'), /Mini layout has no room for it/);
 });
 

@@ -35,5 +35,8 @@ Ideas without a date:
 - **Doorbell popup.** When someone rings, their picture appears over whatever is on the display, with buttons to talk back and unlock the door.
 - **A PIN for Settings,** so kids can use a display without changing it.
 - **Whose task is it?** Tasks and chores with the person they belong to, and a kid's own chores on their Home page.
+- **Event details.** Tap an event on the Calendar for its time, address, description and more.
+- **Almost anything as a shortcut,** such as a door's status or a camera's picture, and Home sections you name and fill yourself.
+- **The display's own alarm.** Show the next alarm set on the tablet or phone itself, and look at other alarm integrations.
 - **More languages.** PG Dash is in American English today.
 - **A companion Home Assistant integration,** if some features turn out to need one.

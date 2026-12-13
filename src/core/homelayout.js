@@ -2,9 +2,9 @@
 // three columns on a wide screen, one list from top to bottom in portrait and on a phone. Short landscape screens (compact, mini)
 // have room for one fixed arrangement only.
 const HOME_DEFAULTS = {
-  wide: [['clock', 'agenda', 'people'], ['room'], ['status', 'sc']],
-  portrait: ['clock', 'status', 'room', 'sc', 'agenda', 'people'],
-  phone: ['glance', 'status', 'sc', 'house', 'agenda', 'people'],
+  wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'sc']],
+  portrait: ['clock', 'glance', 'status', 'room', 'sc', 'agenda', 'people'],
+  phone: ['glance', 'status', 'sc', 'agenda', 'people'],
 };
 /** The kind of arrangement a layout uses, or null when its Home is fixed. */
 export const homeKind = name => (HOME_DEFAULTS[name] ? name : null);
@@ -12,8 +12,9 @@ export const homeKind = name => (HOME_DEFAULTS[name] ? name : null);
 /** Cleans a saved arrangement: every card exactly once. One that's missing goes back to where it started (its column, or the end of the list). */
 function cleanArrangement(kind, v) {
   const base = HOME_DEFAULTS[kind], all = base.flat(), seen = new Set();
-  // People used to be part of Up next: an arrangement saved before they had their own card keeps them right below it.
-  if (!(v || []).flat().includes('people')) v = (v || []).flatMap(x => (x === 'agenda' ? ['agenda', 'people'] : [Array.isArray(x) ? x.flatMap(y => (y === 'agenda' ? ['agenda', 'people'] : [y])) : x]));
+  // People used to be part of Up next, and the weather part of the clock: an arrangement saved before each had its own card keeps it right below.
+  const after = (list, id, card) => list.flatMap(x => (Array.isArray(x) ? [after(x, id, card)] : x === id ? [id, card] : [x]));
+  for (const [id, card] of [['agenda', 'people'], ['clock', 'glance']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card)) v = after(v, id, card);
   const take = list => (Array.isArray(list) ? list : []).filter(x => all.includes(x) && !seen.has(x) && seen.add(x));
   if (kind !== 'wide') { const out = take(v); return [...out, ...all.filter(x => !seen.has(x))]; }
   const cols = base.map((_, i) => take(Array.isArray(v) ? v[i] : null));
@@ -47,11 +48,11 @@ export const homeMoved = (p, kind) => !!p.homeLayout?.[kind];
 export function homeColumns(cols) {
   return cols.filter(c => c.length).map(c => (c.includes('room') ? 'minmax(420px,1.5fr)' : 'minmax(300px,1fr)')).join(' ');
 }
-/** Grid areas for a portrait Home: full-width rows, except that Shortcuts and Up next share one when they're neighbors. */
+/** Grid areas for a portrait Home: full-width rows, except that Shortcuts and Up next, and the clock and the weather, share one when they're neighbors. */
 export function homeAreas(list) {
-  const half = x => x === 'sc' || x === 'agenda', rows = [];
+  const PAIRS = ['sc agenda', 'agenda sc', 'clock glance', 'glance clock'], rows = [];
   for (let i = 0; i < list.length; i++) {
-    if (half(list[i]) && half(list[i + 1])) { rows.push(`"${list[i]} ${list[i + 1]}"`); i++; } else rows.push(`"${list[i]} ${list[i]}"`);
+    if (PAIRS.includes(`${list[i]} ${list[i + 1]}`)) { rows.push(`"${list[i]} ${list[i + 1]}"`); i++; } else rows.push(`"${list[i]} ${list[i]}"`);
   }
   return rows.join(' ');
 }

@@ -6,6 +6,8 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {ago} from './security.js';
 import {HEALTH_TYPES, TYPE_RANK, SYSTEM_ROOM, describeKey} from '../core/health.js';
+import {padColumns, isStacked} from '../core/pagelayout.js';
+import {pageGrid} from './pagegrid.js';
 
 const alertsCloseX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const TYPE_ICON = {offline: 'wifioff', battery: 'battery', temp: 'thermo', update: 'download', repair: 'wrench', backup: 'archive'};
@@ -44,15 +46,27 @@ function issueGroup(title, list, now) {
   return list.length ? `<div class="hs-room"><h3>${esc(title)}</h3><span class="sect-t">${list.length} issue${list.length === 1 ? '' : 's'}</span></div><div class="hs-list">${list.map(i => issueRow(i, now)).join('')}</div>` : '';
 }
 
+const issueBlock = i => (i.room ? 'card.rooms' : i.system ? 'card.system' : 'card.other');
+
+/** Alerts' blocks: issues by room, Home Assistant's own, and devices with no room. Smoke, CO and leaks always stay on top. */
+export function alertsBlocks({alerts, layout}) {
+  const ids = ['card.rooms', 'card.system', 'card.other'], kind = layout?.name, empty = id => !alerts?.active?.some(i => issueBlock(i) === id);
+  return {items: {'card.rooms': {name: 'Rooms', icon: 'grid', empty: empty('card.rooms')}, 'card.system': {name: SYSTEM_ROOM, icon: 'home', empty: empty('card.system')}, 'card.other': {name: 'No room', icon: 'wifioff', empty: empty('card.other')}},
+    std: isStacked(kind) ? [ids] : padColumns([ids], kind === 'wide' ? 3 : 2)};
+}
+
 export function renderAlerts(ctx) {
   const {alerts, now} = ctx, {safety, active} = alerts, ignoredN = ctx.p.ignored.length;
   const n = alerts.count;
   const safe = safety.length ? `<div class="sect-t">Smoke, CO &amp; leaks</div><div class="status">${safety.map(i => `<div class="alert bad" data-key="hs-${esc(i.key)}"><span class="ic">${icon('alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : '';
   const ignoredBtn = `<button class="chip" data-act="show-ignored">${icon('belloff')}Ignored issues${ignoredN ? ` (${ignoredN})` : ''}</button>`;
-  const body = n ? `${safe}${byRoom(active).map(([room, list]) => issueGroup(room, list, now)).join('')}<p class="hint hs-hint">Tap an issue to open it in Home Assistant: nothing is installed or changed until you choose there. Hold an issue to ignore it on this display.</p>`
+  const groups = list => byRoom(list).map(([room, l]) => issueGroup(room, l, now)).join('');
+  const hint = '<p class="hint hs-hint">Tap an issue to open it in Home Assistant: nothing is installed or changed until you choose there. Hold an issue to ignore it on this display.</p>';
+  const body = n ? `${safe}${groups(active)}${hint}`
     : `<div class="allgood hs-clear"><span class="ic">${icon('check')}</span><div><b>Nothing needs attention</b><div>No offline devices, low batteries, updates or repairs${ignoredN ? `. ${ignoredN} ignored on this display.` : '.'}</div></div></div>`;
+  const own = active.length ? pageGrid(ctx, 'alerts', alertsBlocks(ctx), 'issues', (ids, last) => `<section class="card scroll hs-card" data-key="hs-${ids[0].slice(5)}">${ids.map(id => groups(active.filter(i => issueBlock(i) === id))).join('')}${last ? hint : ''}</section>`) : '';
   return `<div class="view alerts-v" data-key="alerts"><div class="page-h"><h1>Alerts</h1><span class="sub">${n ? `${n} need${n === 1 ? 's' : ''} attention` : 'All clear'}</span><span class="end">${ignoredBtn}</span></div>
-    <section class="card scroll hs-card" data-key="hs-card">${body}</section></div>`;
+    ${own ? `${safe ? `<section class="card hs-top" data-key="hs-top">${safe}</section>` : ''}${own}` : `<section class="card scroll hs-card" data-key="hs-card">${body}</section>`}</div>`;
 }
 
 /** The press-and-hold menu for one issue, in the shared menu's style. */

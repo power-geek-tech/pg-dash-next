@@ -7,6 +7,8 @@ import {alarmModes} from '../core/actions.js';
 import {arranged} from '../core/arrange.js';
 import {securityLists} from '../core/quick.js';
 import {itemBits, sectionAttr} from './arrange.js';
+import {padColumns, isStacked} from '../core/pagelayout.js';
+import {pageGrid, cardRuns} from './pagegrid.js';
 
 const ALARM_TEXT = {disarmed: 'Disarmed', armed_home: 'Armed home', armed_away: 'Armed away', armed_night: 'Armed night', armed_vacation: 'Armed vacation',
   arming: 'Arming…', pending: 'Entry delay', triggered: 'Triggered!', disarming: 'Disarming…'};
@@ -67,10 +69,22 @@ function secList(ctx, section, ids, row) {
   return shown.length ? `<div class="locks" ${sectionAttr(section)}>${shown.map(id => row(ctx.m.entities[id], itemBits(ctx, section, id, {grip: true}))).join('')}</div>` : '';
 }
 
+const CAMS = 'card.cameras';
+const shownCameras = ({m, p}) => arranged(p, 'cameras', m.cameras.filter(id => m.entities[id]?.available)).map(id => m.entities[id]);
+
+/** Security's blocks: the cameras, the summary (with the alarm panel and what needs attention), and each list that has something in it. */
+export function securityBlocks(ctx) {
+  const {m, p, layout} = ctx, {locks, outside, inside, safety} = securityLists(m), cams = shownCameras(ctx).length ? [CAMS] : [];
+  const lists = ['card.summary', ...[['locks', locks], ['doors-out', outside], ['doors-in', inside], ['safety', safety]].filter(([sec, ids]) => arranged(p, sec, ids).length).map(([sec]) => `card.${sec}`)];
+  return {items: {[CAMS]: {name: 'Cameras', icon: 'camera', weight: 1.55}, 'card.summary': {name: 'Security status', icon: 'shield'}, 'card.locks': {name: 'Locks & garage', icon: 'lock'}, 'card.doors-out': {name: 'Outside doors & windows', icon: 'door'},
+    'card.doors-in': {name: 'Inside doors', icon: 'dooropen'}, 'card.safety': {name: 'Smoke, CO & leaks', icon: 'flame'}},
+  std: isStacked(layout?.name) ? [[...cams, ...lists]] : padColumns([cams, lists].filter(c => c.length), layout?.name === 'wide' ? 3 : 2)};
+}
+
 export function renderSecurity(ctx) {
   const {m, issues, now} = ctx;
   const E = id => m.entities[id];
-  const cams = arranged(ctx.p, 'cameras', m.cameras.filter(id => E(id)?.available)).map(E);
+  const cams = shownCameras(ctx);
   // The alarm panel only when this display has chosen one in Settings (Security → Alarm panel).
   const panel = ctx.p.alarmPanel && m.alarmPanels.includes(ctx.p.alarmPanel) ? E(ctx.p.alarmPanel) : null;
   const {locks: lockIds, outside, inside, safety} = securityLists(m), locks = lockIds.filter(id => E(id).kind === 'lock');
@@ -85,13 +99,18 @@ export function renderSecurity(ctx) {
     <div><h2>${real.length ? `${real.length} need${real.length === 1 ? 's' : ''} attention` : 'All secure'}</h2><span>${panel ? `${esc(panel.fullName)} · ${esc(ALARM_TEXT[panel.state] || panel.state)}` : `${locks.length} lock${locks.length === 1 ? '' : 's'} · ${outside.length} outside door${outside.length === 1 ? '' : 's'}`}</span></div></div>`;
   const panelCtl = panel && panel.available && modes.length > 1
     ? `<div class="seg alarmseg">${modes.map(([st, label]) => `<button data-act="ask-alarm" data-id="${esc(panel.id)}" data-v="${st}" aria-pressed="${panel.state === st}">${esc(label)}</button>`).join('')}</div>` : '';
-  const list = `<section class="card scroll" data-key="sec-list">${hero}${panelCtl}
-    ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}
-    ${lockRows ? `<div class="sect-t">Locks &amp; garage</div>${lockRows}` : ''}
-    ${outRows ? `<div class="sect-t">Outside doors &amp; windows</div>${outRows}` : ''}
-    ${insideShown.length ? `<div class="sect-t sect-count">Inside doors${insideOpenCount ? ` <span>${insideOpenCount} open</span>` : ''}</div>${secList(ctx, 'doors-in', inside, (e, b) => openingRow(e, now, b))}` : ''}
-    ${safeRows ? `<div class="sect-t">Smoke, CO &amp; leaks</div>${safeRows}` : ''}
-  </section>`;
+  const cameras = cams.length ? `<div class="cams" data-n="${Math.min(cams.length, 5)}" data-key="cams" ${sectionAttr('cameras')}>${cams.slice(0, 5).map(e => camTile(e, ctx)).join('')}</div>` : '';
+  const parts = {
+    'card.summary': `${hero}${panelCtl}
+    ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
+    'card.locks': lockRows ? `<div class="sect-t">Locks &amp; garage</div>${lockRows}` : '',
+    'card.doors-out': outRows ? `<div class="sect-t">Outside doors &amp; windows</div>${outRows}` : '',
+    'card.doors-in': insideShown.length ? `<div class="sect-t sect-count">Inside doors${insideOpenCount ? ` <span>${insideOpenCount} open</span>` : ''}</div>${secList(ctx, 'doors-in', inside, (e, b) => openingRow(e, now, b))}` : '',
+    'card.safety': safeRows ? `<div class="sect-t">Smoke, CO &amp; leaks</div>${safeRows}` : '',
+  };
+  // Lists that are neighbors share one card, as they all do in the standard layout.
+  const listCards = (ids, key) => `<section class="card scroll" data-key="${key}">${ids.map(id => parts[id]).join('\n    ')}</section>`;
+  const own = pageGrid(ctx, 'security', securityBlocks(ctx), 'security', ids => cardRuns(ids, id => id === CAMS).map(run => (run[0] === CAMS ? cameras : listCards(run, `sec-${run[0].slice(5)}`))).join(''));
   return `<div class="view" data-key="security"><div class="page-h"><h1>Security</h1><span class="sub">${real.length ? `${real.length} item${real.length > 1 ? 's need' : ' needs'} attention` : 'Everything is secure'}</span></div>
-    <div class="security ${cams.length ? '' : 'nocams'}">${cams.length ? `<div class="cams" data-n="${Math.min(cams.length, 5)}" ${sectionAttr('cameras')}>${cams.slice(0, 5).map(e => camTile(e, ctx)).join('')}</div>` : ''}${list}</div></div>`;
+    ${own || `<div class="security ${cams.length ? '' : 'nocams'}">${cameras}${listCards(Object.keys(parts), 'sec-list')}</div>`}</div>`;
 }

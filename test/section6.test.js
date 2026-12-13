@@ -121,9 +121,8 @@ test('thermostats are held, moved, hidden and renamed like everything else', () 
   const ids = ['climate.a', 'climate.b'], th = (id, name) => ({id, name, kind: 'climate', available: true, mode: 'heat', target: 70, current: 69, modes: ['heat', 'off'], fanModes: []});
   const house = {rooms: {}, floors: [], unassignedRooms: [], climates: ids, entities: {'climate.a': th(ids[0], 'Upstairs Thermostat'), 'climate.b': th(ids[1], 'My Thermostat')}};
   const page = (p, arrange = null) => renderClimate({m: house, p: {rooms: 'all', hidden: {}, order: {}, aliases: {}, ...p}, weather: null, arrange});
-  assert.match(page({}), /data-section="thermostats"[\s\S]*data-hold="climate.a" data-sec="thermostats"[\s\S]*<h3>Upstairs<\/h3>/);
+  assert.match(page({}), /data-hold="climate.a" data-sec="thermostats"[\s\S]*<h3>Upstairs<\/h3>/);
   assert.match(page({aliases: {'climate.b': 'My Thermostat'}}), /<h3>My Thermostat<\/h3>/, 'a chosen name shows as typed');
-  const moving = page({order: {thermostats: ['climate.b', 'climate.a']}}, 'thermostats');
-  assert.match(moving, /data-move="climate.b"[\s\S]*data-act="hide-item"[\s\S]*data-move="climate.a"/);
-  assert.doesNotMatch(moving, /data-hold="climate/);
+  // Moving is part of adjusting the Climate page (release25.test.js); an order chosen before that still applies.
+  assert.match(page({order: {thermostats: ['climate.b', 'climate.a']}}), /data-key="ts-climate.b"[\s\S]*data-key="ts-climate.a"/);
 });

@@ -53,21 +53,21 @@ test('the list: volume only while playing; a slider, or Vol − and Vol +', () =
 });
 
 const m = buildModel({areas: [{area_id: 'den', name: 'Den'}], entities: [], states: {'person.kit': s('home', {friendly_name: 'Kit'}), 'calendar.home': s('off', {friendly_name: 'Home'}), 'lock.front': s('locked', {friendly_name: 'Front Door'})}});
-const ctx = (p, name = 'wide', x = {}) => ({m, p: normalizeProfile({...defaultProfile('d'), ...p}), now: new Date(2026, 11, 13, 9, 0), use24: false, arrange: null, events: [], states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u,
+const ctx = (p, name = 'wide', x = {}) => ({m, p: normalizeProfile({...defaultProfile('d'), room: 'den', ...p}), now: new Date(2026, 11, 13, 9, 0), use24: false, arrange: null, events: [], states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u,
   layout: {name}, weather: null, kioskName: null, ...x});
 const issue = {key: 'lock.front', title: 'Front Door', detail: 'Unlocked', severity: 'warn'};
 
-test('collapsed: Status says how many need attention, Up next keeps the people, Around the house keeps its title', () => {
+test('collapsed: Around the house says how many need attention, Up next keeps the people', () => {
   for (const [name, render] of [['wide', renderHome], ['phone', renderPhoneHome]]) {
     const open = render(ctx({}, name, {issues: [issue, {...issue, key: 'b'}]})), shut = render(ctx({statusOpen: false, agendaOpen: false, houseOpen: false}, name, {issues: [issue, {...issue, key: 'b'}]}));
     assert.match(open, /class="fold-n num" hidden>/);
     assert.match(shut, /class="fold-n num" aria-label="2 need attention">2</);
     assert.match(open, /Nothing on the calendar/);
     assert.doesNotMatch(shut, /Nothing on the calendar/);
-    for (const h of [open, shut]) assert.match(h, /class="people"><button/, 'people stay');
+    for (const h of [open, shut]) assert.match(h, /class="people"[^>]*><button/, 'people stay');
     assert.match(open, /ph-row-media/);
     assert.doesNotMatch(shut, /ph-row-media/);
-    for (const t of ['Status', 'Up next', 'Around the house']) assert.match(shut, new RegExp(`aria-label="Expand ${t}"`), `${name} ${t}`);
+    for (const t of ['Up next', 'Around the house']) assert.match(shut, new RegExp(`aria-label="Expand ${t}"`), `${name} ${t}`);
   }
   assert.match(renderHome(ctx({statusOpen: false})), /fold-n num" hidden/, 'nothing to count, no number');
   const none = ctx({services: ['media'], agendaOpen: false});
@@ -76,9 +76,9 @@ test('collapsed: Status says how many need attention, Up next keeps the people, 
 });
 
 test('Home’s layout is cleaned, kept per kind of screen, and drawn', () => {
-  assert.deepEqual(normalizeHomeLayout({wide: [['clock', 'agenda', 'people'], ['room'], ['status', 'sc']]}), {}, 'the standard one isn’t saved');
+  assert.deepEqual(normalizeHomeLayout({wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'sc']]}), {}, 'the standard one isn’t saved');
   const L = normalizeHomeLayout({wide: [['room', 'room', 'x'], [], ['clock']], phone: ['agenda'], compact: ['room'], portrait: 'no'});
-  assert.deepEqual(L, {wide: [['room', 'agenda', 'people'], [], ['clock', 'status', 'sc']], phone: ['agenda', 'people', 'glance', 'status', 'sc', 'house']});
+  assert.deepEqual(L, {wide: [['room', 'agenda', 'people'], [], ['clock', 'glance', 'status', 'sc']], phone: ['agenda', 'people', 'glance', 'status', 'sc']});
   for (const bad of [null, [], 'x', 3]) assert.deepEqual(normalizeHomeLayout(bad), {});
   assert.equal(homeColumns(L.wide), 'minmax(420px,1.5fr) minmax(300px,1fr)', 'an empty column gives its space away');
   assert.equal(homeAreas(['sc', 'agenda', 'room', 'clock']), '"sc agenda" "room room" "clock clock"');
@@ -92,7 +92,7 @@ test('Home’s layout is cleaned, kept per kind of screen, and drawn', () => {
 
 test('a card is held for its menu, arranged as blocks, and the layout travels in an export', () => {
   assert.match(renderHome(ctx({})), /a-status[^>]*data-hold="card.status"/);
-  for (const name of ['compact', 'mini']) assert.doesNotMatch(renderHome(ctx({}, name)), /data-hold="card\.(?!sc)/, `${name} is fixed`);
+  for (const name of ['compact', 'mini']) assert.doesNotMatch(renderHome(ctx({}, name)), /data-hold="card\.(?!sc|room)/, `${name} is fixed`);
   const arr = renderHome(ctx({}, 'wide', {arrange: 'home-cards'}));
   assert.deepEqual([...arr.matchAll(/data-move="card\.(\w+)"/g)].map(x => x[1]), ['clock', 'agenda', 'people', 'room', 'status', 'sc']);
   assert.match(homeCardSheet(ctx({}), 'status'), /home-arrange[\s\S]*Collapse[\s\S]*Hide/);

@@ -4,6 +4,8 @@ import {settingsLink} from './arrange.js';
 import {esc} from './html.js';
 import {TODO} from '../core/actions.js';
 import {arranged} from '../core/arrange.js';
+import {dealBlocks, padColumns, isStacked} from '../core/pagelayout.js';
+import {pageGrid} from './pagegrid.js';
 
 function dueText(due, now) {
   if (!due) return '';
@@ -25,13 +27,21 @@ function listCard(e, items, now) {
   </section>`;
 }
 
-export function renderTasks({m, p, now, todo}) {
-  const lists = arranged(p || {}, 'todos', m.todos).map(id => m.entities[id]).filter(Boolean);
+const shownLists = (m, p) => arranged(p || {}, 'todos', m.todos).map(id => m.entities[id]).filter(Boolean);
+
+/** Tasks' blocks: each to-do list. */
+export function tasksBlocks({m, p, layout}) {
+  const lists = shownLists(m, p), ids = lists.map(e => e.id);
+  return {items: Object.fromEntries(lists.map(e => [e.id, {name: e.fullName, icon: 'tasks', sec: 'todos'}])), std: isStacked(layout?.name) ? [ids] : padColumns(dealBlocks(ids, 3), 3)};
+}
+
+export function renderTasks(ctx) {
+  const {m, p, now, todo} = ctx, lists = shownLists(m, p), list = e => listCard(e, todo[e.id], now);
   if (!lists.length && m.todos.length) return `<div class="view" data-key="tasks"><div class="page-h"><h1>Tasks</h1></div><div class="empty">No to-do lists are on for this display. ${settingsLink('tasks', 'Choose lists')}</div></div>`;
   if (!lists.length) return `<div class="view" data-key="tasks"><div class="page-h"><h1>Tasks</h1><span class="sub">No to-do lists yet</span></div>
     <section class="card tasks-empty"><span class="shield ok">${icon('tasks')}</span><div><h2>Add a to-do list in Home Assistant</h2>
       <p>PG Dash (Next) shows every Home Assistant to-do list here: chores, groceries, anything. To make one, open Home Assistant → Settings → Devices &amp; services → Add integration, and choose <b>Local To-do</b> (or Shopping List, Todoist, Google Tasks…). It appears here on every display.</p></div></section></div>`;
   const left = lists.reduce((n, e) => n + (e.left || 0), 0);
   return `<div class="view" data-key="tasks"><div class="page-h"><h1>Tasks</h1><span class="sub">${left} to do across ${lists.length} list${lists.length > 1 ? 's' : ''}</span></div>
-    <div class="tasks" style="--n:${Math.min(lists.length, 3)}">${lists.map(e => listCard(e, todo[e.id], now)).join('')}</div></div>`;
+    ${pageGrid(ctx, 'tasks', tasksBlocks(ctx), 'tasks', ids => ids.map(id => list(m.entities[id])).join('')) || `<div class="tasks" style="--n:${Math.min(lists.length, 3)}">${lists.map(list).join('')}</div>`}</div>`;
 }

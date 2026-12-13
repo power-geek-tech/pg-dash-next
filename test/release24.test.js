@@ -54,7 +54,7 @@ test('the menus add more; on a fixed layout the card can’t move, hide or colla
 test('People is its own card, titled Family, and shows only where there are people', () => {
   for (const name of ['wide', 'portrait', 'phone']) {
     const h = draw(ctx({}, name));
-    assert.match(h, /a-people"[^>]*data-hold="card\.people"><div class="card-h"><h3>Family<\/h3><\/div><div class="people"><button/, name);
+    assert.match(h, /a-people"[^>]*data-hold="card\.people"><div class="card-h st-h"><h3>Family<\/h3>[\s\S]*<div class="people"[^>]*><button/, name);
     assert.ok(h.indexOf('a-agenda') < h.indexOf('a-people'), name);
     assert.doesNotMatch(draw(ctx({hidden: {'home-cards': ['card.people']}}, name)), /a-people/, name);
     assert.match(draw(ctx({hidden: {'home-cards': ['card.agenda']}}, name)), /a-people/, name);
@@ -66,7 +66,7 @@ test('People is its own card, titled Family, and shows only where there are peop
 
 test('a layout saved before People had a card keeps them under Up next; collapsed travels in an export', () => {
   assert.deepEqual(normalizeHomeLayout({wide: [['clock'], ['room'], ['agenda', 'status', 'sc']], portrait: ['agenda', 'clock', 'status', 'room', 'sc']}),
-    {wide: [['clock'], ['room'], ['agenda', 'people', 'status', 'sc']], portrait: ['agenda', 'people', 'clock', 'status', 'room', 'sc']});
+    {wide: [['clock', 'glance'], ['room'], ['agenda', 'people', 'status', 'sc']], portrait: ['agenda', 'people', 'clock', 'glance', 'status', 'room', 'sc']});
   assert.deepEqual(normalizeHomeLayout({wide: [['clock', 'agenda'], ['room'], ['status', 'sc']]}), {});
   const next = planImport(readSettings(exportSettings(ctx({shortcutsOpen: false}).p)).file, normalizeProfile(defaultProfile('b')), {entity: () => true, area: () => true, device: () => true}).profile;
   assert.equal(next.shortcutsOpen, false);

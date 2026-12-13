@@ -78,24 +78,19 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .tasks-empty h2{margin:4px 0 8px;font-size:20px}.tasks-empty p{margin:0;color:var(--ink2);line-height:1.5;font-size:14.5px}
 /* alarm row is a button that opens Kiosk Satellite's alarms */
 button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:transform .3s var(--spring),background .2s}
-button.alarm:active{transform:scale(.98);background:var(--tile-press)}
 .alarm .go{margin-left:auto;color:var(--ink3);display:grid}.alarm .go svg.i{width:18px;height:18px}
 /* shortcuts: edit mode drag-to-move */
 .chip.sc-more{height:40px!important;margin:-10px 0;padding:0 14px!important;color:var(--ink)}
 .pg[data-layout=mini] .chip.sc-more{height:34px!important;margin:-8px 0 -4px}
 .chip.sc-more .i{color:var(--accent)}
 .sc-card.editing .shortcuts{margin:-12px;padding:12px}
-/* ── shared press-and-hold: anything that can be held sinks into the screen while a finger is on it (shortcuts and chips have their
-   own, deeper press). A button or slider inside it presses on its own, and the card around it stays put. ── */
-:is(.cam,.lockrow,.np,.hs-row,.tstat,.home .card){transition:transform .35s var(--spring)}
-[data-hold]:not(.sc,.chip,:has(:is(button,.iconbtn,.chip,.cbtn,.hslider,[data-hold]):active)):active{transform:scale(.97)}
+/* ── shared press-and-hold: what's held sinks in a little (_sink in index.js). A tap doesn't move it, so nothing here uses :active. ── */
+.chip[data-hold]:active{transform:none}
 /* ── shared press-and-hold: arranging any section (wiggle, drag, hide badge, grip) ── */
 .wiggle{animation:wig .32s ease-in-out infinite alternate}
 .wiggle:nth-child(2n){animation-delay:-.16s}
-.tstat[data-move]>:not(.rm){pointer-events:none}   /* a thermostat being moved: its buttons wait, and it drags from anywhere */
-.tstat[data-move] .card-h{padding-left:28px;min-height:36px}
 /* big cards bob instead of tilting (tilted thin borders shimmer); list rows stay still and show their grip */
-.cam.wiggle,.rc.wiggle,.tstat.wiggle{animation-name:wig-s}
+.cam.wiggle,.rc.wiggle{animation-name:wig-s}
 @keyframes wig-s{from{transform:translateY(-1px)}to{transform:translateY(1px)}}
 .wiggle.by-grip{animation:none}
 [data-move]{position:relative;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
@@ -104,8 +99,6 @@ button.alarm:active{transform:scale(.98);background:var(--tile-press)}
 [data-move] .rm{position:absolute;top:-7px;left:-7px;width:24px;height:24px;border-radius:50%;background:var(--bad);color:#fff;display:grid;place-items:center;z-index:3;box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer}
 [data-move] .rm svg.i{width:14px;height:14px;stroke-width:3}
 .tile[data-move] .rm,.cam[data-move] .rm,.rc[data-move] .rm{top:7px;left:7px}
-.tstat[data-move] .rm{top:25px;left:14px}
-[data-layout=mini] .tstat[data-move] .rm{top:18px;left:8px}
 .grip{margin-left:auto;width:44px;height:44px;margin-right:-6px;display:grid;place-items:center;color:var(--ink2);touch-action:none;cursor:grab;flex:none}
 .grip svg.i{width:22px;height:22px}
 .lifting{animation:none!important;scale:1.04;transition:scale .2s var(--spring),box-shadow .2s;z-index:20;box-shadow:0 18px 40px -12px rgba(0,0,0,.6)!important;cursor:grabbing}
@@ -134,7 +127,6 @@ button.alarm:active{transform:scale(.98);background:var(--tile-press)}
 /* press-and-hold options */
 .actions-list{display:flex;flex-direction:column;gap:8px}
 .actions-list .gn{width:100%;text-align:left;font:inherit;font-size:15px;font-weight:600;color:inherit;transition:transform .3s var(--spring)}
-.actions-list .gn:active{transform:scale(.98)}
 .rename{display:flex;gap:10px}.rename .field{flex:1;min-width:0}
 .hint{color:var(--ink2);font-size:13px;margin:10px 2px 0}
 .linkbtn{font:inherit;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;font-weight:600}
@@ -253,9 +245,39 @@ button.alarm:active{transform:scale(.98);background:var(--tile-press)}
 .pg-order+.pg-row{margin-top:6px}
 .set-note .i{width:16px;height:16px;vertical-align:-3px}
 .gpick{display:grid;grid-template-columns:38px minmax(0,1fr) 28px;align-content:start;cursor:pointer}
-.gpick.self{cursor:default}.gpick.self:active{transform:none}
+.gpick.self{cursor:default}
 .gpick>.vrow{grid-column:1/-1}
 .a-people{grid-area:people;flex:none}
+/* Weather & climate: outside and inside as two matching tiles. Each shows what it is and its icon, the temperature, then two lines. */
+.a-glance{grid-area:glance;flex:none}
+.pg[data-layout] .view .a-glance{padding:12px}
+.gtiles{display:flex;gap:10px}
+.a-glance .alarm{margin-top:10px}
+.gt{--c:var(--cool);flex:1 1 0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l i" "t t" "d d";align-items:center;align-content:space-between;gap:0 6px;padding:13px 14px 14px;border-radius:20px;border:1px solid var(--stroke);text-align:left;color:inherit;font:inherit;background:linear-gradient(155deg,color-mix(in srgb,var(--c) 17%,transparent),transparent 70%),var(--tile)}
+.gt.in{--c:var(--accent)}
+.gl{grid-area:l;font-size:13px;font-weight:600;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gi,.gi>span,.gi .dual{display:flex;align-items:center}
+.gi{grid-area:i;height:26px}.gi svg.i{width:26px;height:26px;stroke-width:1.5}.gi .dual svg.i{width:20px;height:20px}
+.gi .h{color:var(--heat)}.gi .c{color:var(--cool)}.gi .dim{opacity:.45}
+.gv{grid-area:t;font-size:44px;font-weight:300;letter-spacing:-.03em;line-height:1;margin:10px 0 9px}
+.gd{grid-area:d;min-width:0;font-size:13px;line-height:1.45;color:var(--ink2)}
+.gd>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gd>b{color:var(--ink);font-weight:600}
+.pg:not([data-layout=phone]) .gdo{display:none}   /* a narrow tile: the lit flame or snowflake says it */
+.pg:is([data-layout=wide],[data-layout=compact]) .gt{padding:11px 12px 12px;border-radius:18px}
+.pg:is([data-layout=wide],[data-layout=compact]) .gv{font-size:38px;margin:7px 0}
+.pg[data-layout=compact] .gv{font-size:30px;margin:4px 0}
+/* Mini: one strip beside the clock, icon and temperature only */
+.pg[data-layout=mini] .view .a-glance{padding:6px;display:flex}
+.pg[data-layout=mini] .gtiles{flex:1;gap:6px}
+.pg[data-layout=mini] .gt{display:flex;justify-content:center;gap:8px;padding:4px 8px;border-radius:14px}
+.pg[data-layout=mini] :is(.gl,.gd){display:none}
+.pg[data-layout=mini] .gv{order:2;font-size:22px;font-weight:400;margin:0}
+.pg[data-layout=mini] .gi svg.i{width:22px;height:22px}.pg[data-layout=mini] .gi .dual svg.i{width:15px;height:15px}
+.pg[data-layout=mini] .hero{min-width:0}.pg[data-layout=mini] .hero-sub{min-width:0}.pg[data-layout=mini] .date{overflow:hidden;text-overflow:ellipsis}
+/* the menu that chooses a tile's source */
+.src-list{display:flex;flex-direction:column;gap:8px}.src-list .sect-t{margin:10px 2px 0}
+.src-list .pick{width:100%;color:inherit;font:inherit;cursor:pointer}
+.src-acts{display:flex;gap:8px;margin:0 0 14px}.src-acts .chip{height:40px}
 .pg:is([data-layout=compact],[data-layout=mini]) .a-people{display:none!important}
 /* no shortcuts yet: one wide button */
 .sc.add.first{grid-column:1/-1;flex-direction:row;gap:8px;min-height:72px;font-size:16px;font-weight:650;color:var(--ink)}
@@ -273,6 +295,32 @@ button.alarm:active{transform:scale(.98);background:var(--tile-press)}
 .homearr{display:flex;flex-direction:column}
 .hcols{flex:1;min-height:0;display:grid;gap:var(--gap);padding-bottom:84px}
 .hcols[data-n="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.hcols[data-n="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.hcols[data-n="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pg[data-layout=wide] .hcols{overflow-y:auto;scrollbar-width:none;margin:0 -10px;padding:10px 10px 84px}
+.pg:not([data-layout=wide]) .homearr{height:auto;min-height:100%}
+.pg:not([data-layout=wide]) .hcols{flex:1 0 auto}
+.pg[data-layout=mini] .hcard{height:60px;gap:8px;padding:0 10px}
+.pg[data-layout=mini] .hcard .ic{width:34px;height:34px}
+.pg[data-layout=mini] .hcard b{font-size:13.5px}
+/* A page in an arrangement of its own (pagegrid.js). Landscape tablets: columns as tall as the page, each scrolling if its blocks don't fit. Elsewhere the page scrolls. */
+.pgrid{display:grid;gap:var(--gap);align-items:start}
+.pcol{display:flex;flex-direction:column;gap:var(--gap);min-width:0}
+.pcol.full{grid-column:1/-1}
+.pgrid.floors .floor{margin-bottom:6px}
+.pg .pgrid .month{max-width:470px;margin-inline:auto;width:100%}
+.pg[data-layout=wide] .pgrid:not(.floors){align-items:stretch;grid-template-rows:minmax(0,1fr)}
+.pg[data-layout=wide] .pgrid:not(.floors)>.pcol{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;margin:-12px;padding:12px}
+.pg[data-layout=wide] .pgrid .pcol>.card{flex:1 0 auto}
+.pg[data-layout=wide] .pgrid .pcol>.card.scroll{flex:1 1 auto;height:auto;min-height:130px}   /* a short list stays short beside something that can use the room */
+.pg[data-layout=wide] .pgrid .pcol>.card.scroll:is(:has(~.cams),.cams~*){flex-grow:0;-webkit-mask-image:none}
+.pg[data-layout=wide] .pgrid .pcol>.cams{flex:1 0 330px;height:auto}
+.pg[data-layout=wide] .pgrid .pcol>.bigplayer{min-height:440px}
+.pg[data-layout=wide] .pgrid .tstat:not(:only-child) .dial{width:min(210px,100%)}
+.pg[data-layout=wide] .pgrid .tstat:not(:only-child) .dial .big{font-size:42px}
+.sec-hero:not(:first-child){margin-top:20px}
+.alerts-v .pgrid{flex:1;min-height:0}
+.hs-top{flex:none;margin-bottom:var(--gap)}
 .hcols[data-n="1"]{width:min(560px,100%);margin:0 auto}
 .hcol{display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:var(--r-xl);border:1.5px dashed var(--stroke-hi);min-height:120px}
 .hcard{display:flex;align-items:center;gap:14px;height:86px;flex:none;padding:0 16px;border-radius:var(--r-lg);background:var(--glass-solid);border:1px solid var(--stroke-hi)}
@@ -512,11 +560,18 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .home-media.arranging .np .art{width:52px;height:52px}
 [data-layout=mini] :is(.home-media,.hm-h){display:none}
 /* Choosing Home players */
-.players-pick{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:min(460px,calc(var(--pg-h,800px) / var(--z,1) - 220px));overflow:auto}
+.players-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:min(460px,calc(var(--pg-h,800px) / var(--z,1) - 220px));overflow:auto}
 .players-pick .sect-t{grid-column:1/-1;margin:8px 2px 0}
 .players-pick .sect-t:first-child{margin-top:0}
 .pick[disabled]{opacity:.45}
-[data-layout=phone] .players-pick{grid-template-columns:1fr}
+.players-pick .pick{width:100%;color:inherit;font:inherit;cursor:pointer}.players-pick .pick .t{min-width:0;flex:1}
+.players-pick .pick small.eid{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;white-space:normal;overflow-wrap:anywhere}
+.pick-foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.rs-media{display:flex;flex-direction:column;gap:8px}.rs-media .sect-t{margin-bottom:0}.rs-media .more-off{align-self:flex-start}
+.player-info{margin-bottom:14px}.player-info .set-note{margin:0 0 10px}.player-info>.set-note:last-child{margin:10px 0 0}
+.eid-row{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:12px;background:var(--tile);border:1px solid var(--stroke)}.eid-row+.eid-row{margin-top:6px}
+.eid-row code{font:500 13px/1.35 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}.eid-main code{font-size:16px;color:var(--accent)}.eid-row small{color:var(--ink3);font-size:12px}
+[data-layout=phone] .players-pick{grid-template-columns:minmax(0,1fr)}
 /* The media browser */
 #sheet-root .sheet.browse-sheet{width:min(880px,calc(100% - 60px));height:min(640px,calc(100% - 60px));display:flex;flex-direction:column}
 .browse-sheet .sheet-h{flex:none}
@@ -535,33 +590,21 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .bitem .bplay{flex:none}
 .pg:is([data-layout=phone],[data-layout=portrait]) .blist{grid-template-columns:1fr}
 .pg:is([data-layout=mini],[data-layout=phone],[data-layout=compact]) #sheet-root .sheet.browse-sheet{width:calc(100% - 24px);height:calc(100% - 24px)}
-/* Home weather row: outside / inside, each a button */
-.wx.split{display:flex;align-items:stretch;gap:0}
-.wxh{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:6px 8px;margin:-6px -8px;border-radius:var(--r-md);text-align:left;color:inherit;font:inherit;transition:transform .3s var(--spring),background .2s}
-.wxh:active{transform:scale(.97);background:var(--tile-press)}
-.wxh .wtop{display:flex;align-items:center;gap:10px}
-.wxh .mode{display:grid}
-.wxh .dual{display:flex;align-items:center;gap:0}
-.wxh .dual svg.i{width:22px;height:22px}
-.wxh .dual .h{color:var(--heat)}.wxh .dual .c{color:var(--cool)}
-.wxh .dual .dim{opacity:.45}
-.wxh .d{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.wxh.in{align-items:flex-end;text-align:right}
-.wxh.in .wtop{flex-direction:row}
-.wsep{flex:none;align-self:center;font-size:38px;font-weight:200;color:var(--ink3);padding:0 14px;line-height:1}
 /* Up next doesn't scroll (a swipe over it always moves the page). When the card has a fixed height (landscape),
    events that don't fit whole wrap into a second column that's clipped out of sight, so none is cut in half. */
 .a-agenda .agenda{flex:1;min-height:0;overflow:hidden;flex-wrap:wrap;align-content:flex-start}
 .a-agenda .agenda>*{width:100%}
-[data-layout=mini] .wx.split :is(.wsep,.wxh.in){display:none}
-[data-layout=mini] .wxh{margin:0;padding:0}
 @media (prefers-reduced-motion: reduce){.iconbtn.fanic.on svg,.tile.fan.on .ic svg{animation:none}}
 
 /* Section 7: people, the expanded forecast and calendar choices */
-.people{flex-wrap:nowrap;justify-content:space-evenly;gap:8px;padding:3px}   /* family photos spread evenly across the card */
-.people .av{flex:0 1 44px;min-width:30px;width:auto;height:auto;aspect-ratio:1/1}
+/* Family photos fill the card: as large as fit in one row, up to a size that suits the layout, and no smaller than a finger needs (more then go on a second row). */
+.people{--min:44px;--max:64px;--gap-av:14px;flex-wrap:wrap;justify-content:space-evenly;gap:12px var(--gap-av);padding:3px;container-type:inline-size}
+.pg[data-layout=wide] .people{--min:36px;--gap-av:8px}   /* a narrow column: six still make one row */
+.pg[data-layout=portrait] .people{--max:104px;--gap-av:20px}
+.people .av{--av:clamp(var(--min),calc((100cqw - (var(--n,5) - 1)*var(--gap-av))/var(--n,5) - 1px),var(--max));flex:none;width:44px;height:44px;width:var(--av);height:var(--av);font-size:calc(var(--av)*.36)}
+.people .av i{width:max(14px,calc(var(--av)*.22));height:max(14px,calc(var(--av)*.22))}
+.a-people .card-h{margin-bottom:12px}
 .av{--ring:var(--ink3);box-shadow:0 0 0 2.5px var(--ring);background:none;padding:0;border:0;font:inherit;color:#fff;cursor:pointer;flex:none;transition:transform .3s var(--spring)}
-button.av:active{transform:scale(.92)}
 .av .ph{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;background:linear-gradient(140deg,var(--c),color-mix(in srgb,var(--c) 55%,#000)) center/cover no-repeat;transition:filter .3s}
 .av .ph[style]{background-size:cover;background-position:center}
 .av.away,.av.ring-away{filter:none}
@@ -688,7 +731,6 @@ button.av:active{transform:scale(.92)}
 .vmic.mic-off{background:color-mix(in srgb,var(--bad) 18%,transparent);border-color:color-mix(in srgb,var(--bad) 45%,transparent);color:var(--bad)}
 .vmic.mic-na{color:var(--ink3);border-style:dashed}
 [data-layout=compact] .vmic{width:44px;height:44px;margin-top:4px}
-[data-layout=portrait] .hero>.hero-sub{grid-column:1}
 [data-layout=mini] .hero-sub{gap:10px}
 /* Short screens (Echo Show 5): the whole navigation fits, sharing the height, so Settings is never out of sight. It scrolls only below that. */
 .pg[data-layout=mini] .rail>.navbtn.navbtn{flex:0 1 44px;min-height:32px;padding:0;align-content:center}

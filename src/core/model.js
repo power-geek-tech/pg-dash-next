@@ -69,10 +69,11 @@ export function openingKind(id, name, deviceClass) {
  * @param {string[]} [opts.exclude]   entity ids to ignore everywhere (card config)
  * @param {string[]} [opts.hidden]    entity ids hidden from PG Dash by the household (Settings)
  * @param {Record<string,string>} [opts.names] entity id → alias
+ * @param {string[]} [opts.addPlayers] media players added by hand: each is shown as its own, even one that copies another or is hidden in Home Assistant
  */
 export function buildModel(ha, opts = {}) {
   const exclude = new Set([...(opts.exclude || []), ...(opts.hidden || [])]);
-  const aliases = opts.names || {};
+  const aliases = opts.names || {}, added = new Set(opts.addPlayers || []);
   const devices = new Map((ha.devices || []).map(d => [d.id, d]));
   const registry = new Map((ha.entities || []).map(e => [e.entity_id, e]));
   const floors = [...(ha.floors || [])].sort((a, b) => (a.level ?? 99) - (b.level ?? 99));
@@ -85,15 +86,15 @@ export function buildModel(ha, opts = {}) {
     lights: [], fans: [], media: [], climate: [], covers: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []},
   };
 
-  const entities = {}, shortcuts = [], deviceButtons = [], media = [], groups = [];
+  const entities = {}, shortcuts = [], deviceButtons = [], media = [], groups = [], mediaAll = [];
   const people = [], weather = [], calendars = [], readings = {}, sensors = {};
   const climates = [], cameras = [], openings = [], safety = [], alarmPanels = [], todos = [];
   const fans = [], presetSelects = [];
 
   for (const [id, s] of Object.entries(ha.states || {})) {
     const reg = registry.get(id) || {};
-    if (exclude.has(id) || reg.hidden || reg.entity_category) continue;
-    const domain = id.split('.')[0], a = s.attributes || {};
+    const unlisted = !!(reg.hidden || reg.entity_category), domain = id.split('.')[0], a = s.attributes || {};
+    if (exclude.has(id) || (unlisted && domain !== 'media_player')) continue;
     const device = devices.get(reg.device_id);
     const roomId = reg.area_id || device?.area_id || null;
     const room = rooms[roomId] || null;
@@ -155,6 +156,8 @@ export function buildModel(ha, opts = {}) {
       item = {...base, kind: 'camera', picture: a.entity_picture || null, lowRes: /low_res|_low$|_low_/.test(id), aliased: !!aliases[id]};
       cameras.push(item);
     } else if (domain === 'media_player') {
+      mediaAll.push({id, name: fullName, room: base.room, platform: base.platform, available: base.available, state: s.state, hidden: unlisted});   // all of them, for Settings → Media
+      if (unlisted && !added.has(id)) continue;
       item = {...base, kind: 'media', title: a.media_title || null, artist: a.media_artist || appName(a.app_name),
         picture: a.entity_picture || null, position: num(a.media_position), duration: num(a.media_duration),
         positionAt: Date.parse(a.media_position_updated_at || '') || null, source: null,
@@ -241,12 +244,12 @@ export function buildModel(ha, opts = {}) {
   const cams = pickCameras(cameras, entities, devices, ha.states || {}, registry);
   for (const c of cams) if (c.room) rooms[c.room].cameras.push(c.id);
   const doors = pickOpenings(openings, entities);
-  const {players, offline, playerOf} = mergeMedia(media, entities, rooms);
+  const {players, offline, playerOf} = mergeMedia(media, entities, rooms, added);
 
   return {
     floors: floors.map(f => ({id: f.floor_id, name: f.name, rooms: Object.values(rooms).filter(r => r.floor === f.floor_id).map(r => r.id)})),
     unassignedRooms: Object.values(rooms).filter(r => !r.floor || !floors.some(f => f.floor_id === r.floor)).map(r => r.id),
-    rooms, entities, players, offlinePlayers: offline,
+    rooms, entities, players, offlinePlayers: offline, mediaAll: mediaAll.sort((a, b) => a.name.localeCompare(b.name)),
     sensors,    // room temperature and humidity sensors by id (the readings' sources and offline ones)
     playerOf,   // any media_player copy's id → the id of the player shown for it (saved picks survive a copy going offline)
     people: people.sort((x, y) => x.name.localeCompare(y.name)),
@@ -350,9 +353,9 @@ function placeFans(fans, entities, rooms, aliases) {
  * the same room (a copy with no room joins a same-named player only if that name is in one room); or, for
  * re-publishing integrations like Music Assistant, the same maker and model in the same room when only one
  * such device is there. The visible copy: reachable first, then the most capable integration, then the one
- * playing; it borrows the track from a playing copy. Players with no reachable copy go to `offline` (shown collapsed), not the main list.
+ * playing; it borrows the track from a playing copy. A copy added by hand leaves its group and stands on its own. Players with no reachable copy go to `offline` (shown collapsed), not the main list.
  */
-function mergeMedia(media, entities, rooms) {
+function mergeMedia(media, entities, rooms, added) {
   const parent = new Map(media.map(m => [m.id, m.id]));
   const find = x => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
   const union = (a, b) => parent.set(find(a), find(b));
@@ -379,11 +382,13 @@ function mergeMedia(media, entities, rooms) {
   for (const m of media) { const r = find(m.id); (groups.get(r) || groups.set(r, []).get(r)).push(m); }
 
   const rank = p => { const i = MEDIA_PRIORITY.indexOf(p); return i < 0 ? MEDIA_PRIORITY.indexOf('*') : i; };
-  const players = [], offline = [], playerOf = {};
-  for (const group of groups.values()) {
+  const players = [], offline = [], playerOf = {}, alone = [...groups.values()];
+  for (const group of alone) {   // it grows: copies added by hand join at the end
     group.sort((x, y) => (y.available - x.available) || (rank(x.platform) - rank(y.platform))
       || (MEDIA_ACTIVE.has(y.state) - MEDIA_ACTIVE.has(x.state)) || ((y.title ? 1 : 0) - (x.title ? 1 : 0)));
-    const [best, ...dupes] = group;
+    const best = group[0], own = group.filter(d => d !== best && added.has(d.id));
+    for (const d of own) { group.splice(group.indexOf(d), 1); d.copyOf = best.id; alone.push([d]); }
+    const dupes = group.slice(1);
     for (const d of dupes) delete entities[d.id];
     best.duplicates = dupes.map(d => d.id);
     // Every copy, so browsing can use whichever integration offers a library (an Android TV's apps, Music Assistant's music).

@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import {buildModel, appName} from '../src/core/model.js';
 import {volumeControl, browseSources, volumeStepCalls, muteCalls, playMediaCalls, MP} from '../src/core/actions.js';
 import {normalizeProfile, MAX_HOME_PLAYERS} from '../src/core/profiles.js';
-import {homePlayers, resolvePlayer, volumeRow} from '../src/ui/player.js';
+import {volumeRow} from '../src/ui/player.js';
+import {homePlayers, resolvePlayer} from '../src/core/players.js';
 
 const s = (state, attributes = {}) => ({state, attributes});
 const STEP_REMOTE = MP.pause | MP.mute | MP.step | MP.play | MP.playMedia | MP.browse | MP.on | MP.off;   // an Android TV remote
@@ -31,18 +32,18 @@ const house = {
 
 test('Home players: automatic until chosen, then this display’s list, resolved through any copy', () => {
   const m = buildModel(house);
-  assert.deepEqual(homePlayers({m, p: {room: 'den', homePlayers: null}}), {ids: ['media_player.den_frame'], auto: true});
+  assert.deepEqual(homePlayers({m, p: {room: 'den'}}), {ids: ['media_player.den_frame'], auto: true});
   // A saved Music Assistant copy still finds the player shown for it.
   assert.equal(resolvePlayer(m, 'media_player.den_streamer_ma'), 'media_player.den_streamer');
-  assert.deepEqual(homePlayers({m, p: {room: 'den', homePlayers: ['media_player.den_streamer_ma', 'media_player.porch_speaker', 'media_player.gone']}}).ids,
+  assert.deepEqual(homePlayers({m, p: {room: 'den', roomPlayers: {den: ['media_player.den_streamer_ma', 'media_player.porch_speaker', 'media_player.gone']}}}).ids,
     ['media_player.den_streamer', 'media_player.porch_speaker']);
-  assert.deepEqual(homePlayers({m, p: {room: 'den', homePlayers: []}}), {ids: [], auto: false});
+  assert.deepEqual(homePlayers({m, p: {room: 'den', roomPlayers: {den: []}}}), {ids: [], auto: false});
 });
 
 test('profiles keep a clean, short list of Home players', () => {
-  assert.equal(normalizeProfile({}).homePlayers, null);
+  assert.deepEqual(normalizeProfile({}).roomPlayers, {});
   const many = ['media_player.a', 'media_player.a', 'light.x', 'media_player.b', 'media_player.c', 'media_player.d', 'media_player.e'];
-  assert.deepEqual(normalizeProfile({homePlayers: many}).homePlayers, ['media_player.a', 'media_player.b', 'media_player.c', 'media_player.d'].slice(0, MAX_HOME_PLAYERS));
+  assert.deepEqual(normalizeProfile({room: 'den', roomPlayers: {den: many}}).roomPlayers.den, ['media_player.a', 'media_player.b', 'media_player.c', 'media_player.d'].slice(0, MAX_HOME_PLAYERS));
 });
 
 test('volume follows what each player supports', () => {

@@ -45,7 +45,7 @@ test('things this Home Assistant doesn’t have are left out and counted once ea
   assert.deepEqual([p.shortcuts, p.rooms, p.aliases, p.person, p.ignored], [['script.lights_out'], ['kitchen'], {}, null, []]);
   assert.deepEqual(p.hidden, {cameras: ['camera.yard']});
   const none = planImport(fileOf(rich()), defaultProfile('new'), {entity: () => false, area: () => false, device: () => false}).profile;
-  assert.deepEqual([none.room, none.rooms, none.homePlayers], [null, 'all', null]);
+  assert.deepEqual([none.room, none.rooms, none.roomPlayers], [null, 'all', {}]);
 });
 
 test('choices this version doesn’t offer keep the display’s own', () => {

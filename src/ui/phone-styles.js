@@ -56,21 +56,11 @@ export const PHONE_CSS = `
 .ph-tools{display:flex;align-items:center;gap:8px}
 .ph-tools .vmic{margin:0;width:44px;height:44px}
 .ph-bell{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,var(--tile));border-color:color-mix(in srgb,var(--bad) 30%,transparent);gap:5px;padding:0 13px}
-.pg[data-layout=phone] .ph-glance{padding:18px 20px}
-.ph-glance .wx{margin:0;padding:0;border:0}
-/* the weather / inside row is the tablet's own (same sizes and icons), just without the divider above it */
-.ph-glance .alarm{margin-top:12px}
-.ph-ok{display:flex;align-items:center;gap:12px;width:100%;padding:0;text-align:left;color:inherit;font:inherit}
-.ph-ok .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
-.ph-ok b{display:block;font-size:15px;font-weight:600}
-.ph-ok small{display:block;font-size:12.5px;color:var(--ink2);margin-top:1px}
-.ph-ok .go{margin-left:auto;color:var(--ink3);display:grid}
-.ph-ok:active{transform:scale(.98)}
-.ph-house .card-h{margin-bottom:10px}
 .ph-rows{display:flex;flex-direction:column;gap:8px}
-.ph-row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 12px 8px 8px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);text-align:left;color:inherit;font:inherit;transition:transform .3s var(--spring)}
-.ph-row:active{transform:scale(.98)}
+.ph-row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 12px 8px 8px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);text-align:left;color:inherit;font:inherit}
 .ph-row .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--track);color:var(--ink2)}
+.ph-row.ph-ok .ic{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+.status+.ph-rows,.ph-all+.ph-rows{margin-top:8px}
 .ph-row.lit .ic{background:rgba(var(--glow),.18);color:var(--accent)}
 .ph-row .t{flex:1;min-width:0}
 .ph-row b{display:block;font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -101,8 +91,6 @@ export const PHONE_CSS = `
 .phone-home .rscenes{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px}
 .phone-home .rscenes:empty{display:none}
 .phone-home .a-agenda{min-height:0!important}
-.phone-home .people{flex-wrap:wrap;justify-content:space-evenly;row-gap:10px}
-.phone-home .people .av{flex:none;width:44px;height:44px}
 
 /* players: the title gets the full width; transport and Browse on their own row */
 .pg[data-layout=phone] .np:not(.multi){grid-template-columns:60px minmax(0,1fr);gap:10px 12px}

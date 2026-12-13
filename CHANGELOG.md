@@ -1,5 +1,42 @@
 # Changelog
 
+## 2.7.0
+
+- **Home's speakers and TVs follow the Home room.** Each room keeps the ones you choose for it, so switching rooms and back brings your choice with it. A room you haven't chosen for shows its own busiest player. The players you had on Home belong to the room that was the Home room when you updated.
+- **Change the Home room from Home.** Press and hold the room's card and choose *Change Home room*, on every layout that has the card.
+- **One list of speakers and TVs.** Settings → Media decides which ones this display uses, and the Media page, Home, the room panels and *Around the house* all follow it. One that's switched off there no longer shows on Home or in its room.
+- **Add any media player.** *Add* in Settings → Media lists every one Home Assistant has, with a search. PG Dash shows a device that Home Assistant has several times as one player; turning on a copy gives it a place of its own. It also adds players in rooms that are off, offline ones, and ones hidden in Home Assistant.
+- **Which entity is it?** Press and hold a name in Settings → Media for its exact entity ID, and those of any copies shown as the same player.
+- A room's panel shows all of its speakers and TVs, not only the busiest one. A long list folds.
+- Fixed: on the Mini layout, a room's panel had a Media heading with no player under it.
+
+## 2.6.0
+
+- **Clock** and **Weather & climate** are now separate cards on every display's Home, so each can be moved or hidden on its own. Weather & climate shows outside and inside as the two tiles the phone has. A saved arrangement keeps it right below the clock. If you had hidden the clock card, the weather now shows until you hide it too.
+- **Choose where each tile gets its reading.** Press and hold *Inside* for any thermostat or room temperature sensor, or *Outside* for any of Home Assistant's weather services. *Automatic* works as before. Each display keeps its own choice, and Settings → Climate & Weather has it too. The weather service is also the one used for the forecast and Clock Mode.
+- The Mini layout now shows the inside temperature too.
+
+## 2.5.1
+
+- **A tap no longer makes cards shrink.** Cards, rows, tiles and photos press in only while you hold them, on every page. Buttons still show they were pressed.
+- **Around the house is on every display's Home,** combined with what used to be *Status*: what needs attention (or *All secure*), the lights that are on and what's playing, each a tap from its page. It replaces the phone's separate card. The Compact and Mini layouts still don't have room for it.
+- With no Home room, the room card is now *Speakers & TVs*, since the house has a card of its own.
+- **Family collapses** to its title, which still says how many are home. Photos now grow to fill the card.
+- **Phone:** the weather and inside temperature are two matching tiles.
+
+## 2.5.0
+
+- **Adjust the layout of any page.** Press and hold an open part of a page and choose *Adjust layout*, or use *Page layout* in that page's section in Settings. Then drag its blocks to any column in landscape, or into order on an upright display or phone. Each kind of layout keeps its own arrangement, and *Standard layout* puts everything back.
+  - **Climate:** each thermostat, and Rooms, so the rooms can sit between two thermostats. *Move* on a thermostat opens this too.
+  - **Media:** the large player, and the list of speakers and TVs.
+  - **Security:** the cameras, the summary, and each list: locks and garage, outside doors, inside doors, and smoke and leaks. Lists next to each other share a card.
+  - **Calendar:** the month, and the events.
+  - **Tasks:** each to-do list.
+  - **Rooms:** each floor, stacked or side by side.
+  - **Alerts:** issues in rooms, Home Assistant's own, and devices with no room. Smoke, carbon monoxide and leaks always stay on top.
+- **Rooms** has a section of its own in Settings.
+- Home's *Card layout* in Settings is now called *Page layout*, like the rest.
+
 ## 2.4.2
 
 - The People card is now titled **Family**, in the same style as *Up next* and *Status*, and goes by that name in menus and Settings.

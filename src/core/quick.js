@@ -1,8 +1,9 @@
 // Quick Setup: presets, and the review where each page, room and device can be switched on or off before anything is saved.
 // The draft under review is a whole profile, changed only through the visibility settings the dashboard already has (pages,
 // rooms, hidden items, calendars, shortcuts). These choose what a display shows; they aren't permissions.
-import {PRESETS, SERVICES, applyPreset, canReachRoom, canShowPlayer, hasService, togglePage} from './profiles.js';
+import {PRESETS, SERVICES, applyPreset, canReachRoom, hasService, togglePage} from './profiles.js';
 import {arranged, hidePatch, isHidden} from './arrange.js';
+import {listedPlayers, playerOn, switchPlayer} from './players.js';
 import {setupPatch} from './device.js';
 
 const MAX_SHORTCUTS = 24, MAX_SUGGESTED = 8;
@@ -72,7 +73,7 @@ export function withDraft(s, profile, m) {
 export function quickGroups(p, m) {
   const out = [], E = id => m.entities[id];
   const add = (key, title, lists) => {
-    const items = lists.flatMap(([sec, ids]) => ids.filter(Boolean).map(id => ({sec, id, on: itemOn(p, sec, id)})));
+    const items = lists.flatMap(([sec, ids]) => ids.filter(Boolean).map(id => ({sec, id, on: itemOn(p, sec, id, m)})));
     if (items.length) out.push({key, title, items});
   };
   const wall = p.deviceType !== 'phone' && p.layout !== 'phone';   // a phone's Home shows no room's devices
@@ -80,7 +81,7 @@ export function quickGroups(p, m) {
   if (m.rooms[p.room] && (wall || hasService(p, 'rooms'))) rooms.unshift(p.room);
   for (const id of rooms) add(`room:${id}`, m.rooms[id].name, [[`room:${id}`, [...m.rooms[id].lights, ...m.rooms[id].fans]], [`scenes:${id}`, m.rooms[id].scenes]]);
   if (hasService(p, 'climate')) add('thermostats', 'Thermostats', [['thermostats', m.climates]]);
-  if (hasService(p, 'media')) add('players', 'Speakers & TVs', [['players', m.players.filter(id => canShowPlayer(p, m, E(id)))]]);
+  if (hasService(p, 'media')) add('players', 'Speakers & TVs', [['players', listedPlayers(p, m)]]);
   if (hasService(p, 'security')) {
     const s = securityLists(m);
     add('cameras', 'Cameras', [['cameras', m.cameras]]);
@@ -99,13 +100,14 @@ export function quickShortcuts(p, m, offered = []) {
   return [...new Set([...offered, ...p.shortcuts, ...roomShortcuts(m, p.room)])].filter(id => m.entities[id]).map(id => ({sec: 'shortcuts', id, on: p.shortcuts.includes(id)}));
 }
 
-function itemOn(p, sec, id) {
-  return sec === 'calendars' ? !p.calendarsOff.includes(id) : sec === 'shortcuts' ? p.shortcuts.includes(id) : !isHidden(p, sec, id);
+function itemOn(p, sec, id, m) {
+  return sec === 'players' ? playerOn(p, m, m.entities[id]) : sec === 'calendars' ? !p.calendarsOff.includes(id) : sec === 'shortcuts' ? p.shortcuts.includes(id) : !isHidden(p, sec, id);
 }
 
 /** The draft with one item switched on or off. */
-export function setItem(p, sec, id, on) {
-  if (itemOn(p, sec, id) === on) return p;
+export function setItem(p, sec, id, on, m) {
+  if (itemOn(p, sec, id, m) === on) return p;
+  if (sec === 'players') return {...p, ...switchPlayer(p, m, id, on)};
   if (sec === 'calendars') return {...p, calendarsOff: on ? p.calendarsOff.filter(x => x !== id) : [...p.calendarsOff, id]};
   if (sec === 'shortcuts') return on && p.shortcuts.length >= MAX_SHORTCUTS ? p : {...p, shortcuts: on ? [...p.shortcuts, id] : p.shortcuts.filter(x => x !== id)};
   return {...p, ...hidePatch(p, sec, id, !on)};
@@ -130,13 +132,13 @@ export function setRoom(p, m, roomId, on) {
 export function quickTap(p, m, kind, {id, sec} = {}) {
   if (kind === 'page') return SERVICES.includes(id) ? setPage(p, id, !hasService(p, id)) : p;
   if (kind === 'room') return m.rooms[id] ? setRoom(p, m, id, !roomOn(p, m, id)) : p;
-  if (kind === 'item') return setItem(p, sec, id, !itemOn(p, sec, id));
+  if (kind === 'item') return setItem(p, sec, id, !itemOn(p, sec, id, m), m);
   if (kind === 'rooms') {
     const ids = Object.keys(m.rooms), on = !ids.every(r => roomOn(p, m, r));
     return ids.reduce((d, r) => setRoom(d, m, r, on), p);
   }
   const items = quickGroups(p, m).find(g => g.key === id)?.items || [], on = !items.every(i => i.on);
-  return items.reduce((d, i) => setItem(d, i.sec, i.id, on), p);
+  return items.reduce((d, i) => setItem(d, i.sec, i.id, on, m), p);
 }
 
 /** The rooms the Rooms page shows, by floor, in this display's order: [floor id, name, room ids]. */

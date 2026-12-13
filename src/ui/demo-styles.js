@@ -122,15 +122,6 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .clock small{font-size:20px;font-weight:500;letter-spacing:0;color:var(--ink2)}
 .greet{margin-top:10px;font-size:19px;font-weight:600;letter-spacing:-.01em}
 .date{color:var(--ink2);font-size:14px;font-weight:500;margin-top:3px}
-.wx{display:flex;align-items:center;gap:12px;margin-top:18px;padding-top:16px;border-top:1px solid var(--stroke)}
-.wx .t{font-size:30px;font-weight:400;letter-spacing:-.03em}
-.wx .d{font-size:13px;color:var(--ink2);line-height:1.35}
-.wx svg.i{width:34px;height:34px;stroke-width:1.5}
-.hours{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:12px}
-.hours div{display:grid;justify-items:center;gap:4px;font-size:12px;color:var(--ink2);padding:6px 0;border-radius:12px}
-.hours div:first-child{background:var(--tile);color:var(--ink)}
-.hours svg.i{width:18px;height:18px}
-.hours b{font-weight:600;color:var(--ink)}
 .alarm{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-top:12px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke)}
 .alarm .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:rgba(var(--glow),.16);color:var(--accent)}
 .alarm b{display:block;font-size:15px;font-weight:600}
@@ -231,7 +222,6 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 /* Shortcuts */
 .shortcuts{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
 .sc{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px;min-height:84px;padding:11px 12px;line-height:1.2;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);font-size:14px;font-weight:600;text-align:left;transition:transform .35s var(--spring),background .3s,color .3s;position:relative;overflow:hidden}
-.sc:active{transform:scale(.95)}
 .sc .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--track);flex:none;transition:background .3s,color .3s}
 .sc .ic svg.i{width:19px;height:19px}
 .sc.on{background:rgba(var(--glow),.22);border-color:rgba(var(--glow),.45)}
@@ -408,7 +398,6 @@ input[type=range]{accent-color:var(--accent);width:220px}
 .picker-tabs{margin-bottom:14px}
 .picker{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:380px;overflow:auto;scrollbar-width:none}
 .pick{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);text-align:left;transition:transform .3s var(--spring)}
-.pick:active{transform:scale(.97)}
 .pick .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--track);flex:none}
 .pick b{display:block;font-size:14px;font-weight:600}
 .pick small{display:block;font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
@@ -528,7 +517,7 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 :is([data-layout=compact],[data-layout=mini]) .navbtn .dot{top:4px;right:6px}
 [data-layout=compact] .home{grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);grid-template-rows:auto auto 1fr;grid-template-areas:"room clock" "room status" "room sc"}
 [data-layout=compact] .a-agenda{display:none!important}
-[data-layout=compact] .home{grid-template-rows:auto minmax(0,1fr)!important;grid-template-areas:"room clock" "room sc"!important}
+[data-layout=compact] .home{grid-template-rows:auto auto minmax(0,1fr)!important;grid-template-areas:"room clock" "room glance" "room sc"!important}
 [data-layout=compact] .a-status{display:none!important}
 [data-layout=compact] .hero-alert{display:inline-flex;margin-top:10px;color:var(--warn)}
 [data-layout=compact] :is(.rscenes,.greet){display:none}
@@ -542,9 +531,6 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-layout=compact] .hero{padding:16px 18px}
 [data-layout=compact] .clock{font-size:58px}
 [data-layout=compact] .greet{font-size:16px;margin-top:6px}
-[data-layout=compact] .wx{margin-top:10px;padding-top:10px}
-[data-layout=compact] .wx .t{font-size:24px}
-[data-layout=compact] .hours{display:none}
 [data-layout=compact] .alarm{margin-top:10px;padding:8px 10px}
 [data-layout=compact] .tile{min-height:100px;padding:13px}
 [data-layout=compact] .card{padding:16px}
@@ -557,7 +543,7 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-layout=mini] .navbtn .pill{width:46px;height:36px;border-radius:13px}
 [data-layout=mini] main{padding:8px 10px 8px 0}
 [data-layout=mini]{--gap:8px}
-[data-layout=mini] .home{grid-template-columns:minmax(0,1.7fr) minmax(170px,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"clock clock" "room sc"}
+[data-layout=mini] .home{grid-template-columns:minmax(0,1.7fr) minmax(170px,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"clock glance" "room sc"}
 [data-layout=mini] :is(.a-agenda,.a-status){display:none!important}
 [data-layout=mini] .date{white-space:nowrap}
 [data-layout=mini] .a-room,[data-layout=mini] .a-sc{min-height:0;display:flex;flex-direction:column}
@@ -568,14 +554,11 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-layout=mini] .clock small{font-size:13px}
 [data-layout=mini] .greet{display:none}
 [data-layout=mini] .date{margin:0;font-size:13px}
-[data-layout=mini] .wx{margin:0 0 0 auto;padding:0;border:0;gap:8px}
-[data-layout=mini] .wx svg.i{width:24px;height:24px}
-[data-layout=mini] .wx .t{font-size:22px}
-[data-layout=mini] .wx .d,[data-layout=mini] .hours,[data-layout=mini] .alarm{display:none}
+[data-layout=mini] .alarm{display:none}
 [data-layout=mini] .hero-alert{display:inline-flex;height:30px;color:var(--warn)}
 [data-layout=mini] .room-h{margin-bottom:8px}
 [data-layout=mini] .room-h h2{font-size:17px}
-[data-layout=mini] :is(.room-h .meta,.room-h .eyebrow,.rscenes,.cstrip,.np){display:none}
+[data-layout=mini] :is(.room-h .meta,.room-h .eyebrow,.rscenes,.cstrip,.roomcard .np){display:none}
 [data-layout=mini] .roomcard .tiles{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))!important;grid-auto-rows:auto;gap:8px;overflow-y:auto;scrollbar-width:none}
 [data-layout=mini] .tile{min-height:72px;padding:10px;border-radius:16px}
 [data-layout=mini] .tile .ic{width:32px;height:32px}
@@ -617,11 +600,6 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-layout=portrait] .home{grid-template-columns:1fr 1fr;grid-template-rows:auto;grid-template-areas:"clock clock" "status status" "room room" "sc agenda"}
 [data-layout=phone] .home{grid-template-columns:1fr;grid-template-areas:"clock" "status" "room" "sc" "agenda"}
 :is([data-layout=portrait],[data-layout=phone]) .home{height:auto}
-[data-layout=portrait] .hero{display:grid;grid-template-columns:auto 1fr;column-gap:24px;align-items:start}
-[data-layout=portrait] .hero>:is(.clock,.greet,.date){grid-column:1}
-[data-layout=portrait] .wx{grid-column:2;grid-row:1/3;justify-self:end;align-self:center;margin:0;padding:0;border:0}
-[data-layout=portrait] .hours{grid-column:2;grid-row:3/5;align-self:end;margin:0}
-[data-layout=portrait] .alarm{grid-column:1/-1}
 [data-layout=portrait] .roomcard .tiles{grid-template-columns:repeat(3,1fr)!important}
 [data-layout=phone] .roomcard .tiles{grid-template-columns:repeat(2,1fr)!important}
 :is([data-layout=portrait],[data-layout=phone]) .a-agenda{min-height:300px}
