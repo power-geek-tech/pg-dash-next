@@ -38,9 +38,9 @@ export function homePlayers({m, p}) {
  * Volume for one player, from what the entity supports: a slider for players that report a level, −/+ for
  * those that can only step (an Android TV remote passes the keys on to the TV or sound bar), and mute.
  * `tapSet`: a plain tap on the slider sets the level (the Media page's big player); elsewhere it takes a sideways drag,
- * so scrolling a list past it never changes the volume.
+ * so scrolling a list past it never changes the volume. `labels`: −/+ as "Vol −" and "Vol +".
  */
-export function volumeRow(e, {tapSet = false, big = false} = {}) {
+export function volumeRow(e, {tapSet = false, big = false, labels = false} = {}) {
   if (!e.available || isOff(e)) return '';
   const {kind, mute} = volumeControl(e);
   if (!kind && !mute) return '';
@@ -49,6 +49,10 @@ export function volumeRow(e, {tapSet = false, big = false} = {}) {
   if (kind === 'level') {
     const v = muted ? 0 : e.volume;
     return `<div class="vrow ${big ? 'big' : ''}">${muteBtn || icon('volLow')}<div class="hslider ${muted ? 'muted' : ''}" data-vol="${id}" ${tapSet ? 'data-tap="1"' : ''} style="--v:${v}" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(e.volume * 100)}"><i></i></div><span class="num volpct">${muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}</span></div>`;
+  }
+  if (kind === 'step' && labels) {
+    const b = (v, text) => `<button class="chip" data-act="vol-step" data-id="${id}" data-v="${v}" aria-label="Volume ${v}">${text}</button>`;
+    return `<div class="vrow step">${muteBtn}${b('down', 'Vol −')}${b('up', 'Vol +')}</div>`;
   }
   if (kind === 'step') {
     return `<div class="vrow step ${big ? 'big' : ''}">${muteBtn}<button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="down" aria-label="Volume down">${icon('minus')}</button>
@@ -82,6 +86,29 @@ export function playerRow(e, ctx, {hold = '', cls = '', badge = '', multi = fals
     <div style="min-width:0"><div class="src">${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc(away ? `${away} · ${e.name}` : e.name)}</div><b>${esc(line)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${prog != null ? `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>` : ''}</div>
     <div class="ctl">${badge ? '' : tools + ctl}</div>
     ${vol ? `<div class="np-foot">${vol}</div>` : ''}</div>`;
+}
+
+/** Choosing a player's input or app, or its sound mode: every one it offers, with the current one marked. */
+export function mediaPickSheet(e, kind) {
+  const c = e.ctl?.[kind];
+  if (!c) return '';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(kind === 'sound' ? 'speaker' : 'input')}</span><div><h2>${kind === 'sound' ? 'Sound mode' : 'Source'}</h2><span>${esc(e.name)}</span></div><span class="end">${closePlayerSheet}</span></div>
+    <div class="mpick">${c.list.map(n => `<button class="pick ${n === c.now ? 'sel' : ''}" data-act="media-pick" data-id="${esc(e.id)}" data-k="${kind}" data-v="${esc(n)}" aria-pressed="${n === c.now}"><span style="min-width:0;flex:1"><b>${esc(n)}</b></span><span class="st">${n === c.now ? icon('check') : ''}</span></button>`).join('')}</div>`;
+}
+
+const roomed = (m, e) => { const r = m.rooms[e.room]?.name; return r && !e.name.toLowerCase().includes(r.toLowerCase()) ? `${r} · ${e.name}` : e.name; };
+/** "With Kitchen +1": who a player is playing together with. */
+export function groupNote(m, e) {
+  const rest = (e.group || []).filter(id => id !== e.id).map(id => m.entities[id]);
+  return rest.length ? `With ${m.rooms[rest[0].room]?.name || rest[0].name}${rest.length > 1 ? ` +${rest.length - 1}` : ''}` : '';
+}
+/** Choosing which speakers play together with `e`: those in the group are marked and have their own volume. `list` is what can join. */
+export function groupSheet(m, e, list) {
+  const inIt = x => e.group.includes(x.id), all = [...list].sort((a, b) => inIt(b) - inIt(a) || roomed(m, a).localeCompare(roomed(m, b)));
+  const note = x => (inIt(x) ? 'Playing together' : x.state === 'playing' ? `Playing ${x.title || x.app || 'something else'}` : x.state === 'paused' ? 'Paused' : isOff(x) ? 'Off' : 'Ready');
+  const row = (x, self) => { const on = self || inIt(x); return `<div ${self ? '' : `role="button" tabindex="0" data-act="group-toggle" data-id="${esc(e.id)}" data-v="${esc(x.id)}" aria-pressed="${on}"`} class="pick gpick${on ? ' sel' : ''}${self ? ' self' : ''}" data-key="gp-${esc(x.id)}"><span class="ic">${icon(devIcon(x))}</span><span class="gt"><b>${esc(roomed(m, x))}</b><small>${esc(self ? 'This player' : note(x))}</small></span><span class="st">${on ? icon('check') : ''}</span>${on ? volumeRow(x, {labels: true}) : ''}</div>`; };
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('group')}</span><div><h2>Play together</h2><span>${e.group.length ? `${e.group.length} speakers` : 'Tap speakers to add them'}</span></div><span class="end">${e.group.length ? `<button class="chip" data-act="group-clear" data-id="${esc(e.id)}">Ungroup</button>` : ''}${closePlayerSheet}</span></div>
+    <div class="mpick">${row(e, true)}${all.map(x => row(x)).join('')}</div>`;
 }
 
 /** "+ Add a speaker or TV" for Home: a full row when there are none yet (otherwise the Media heading's "+ Add"). */

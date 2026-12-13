@@ -4,12 +4,12 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {itemName} from './arrange.js';
 import {PAGES, PRESETS, hasService, startPage} from '../core/profiles.js';
-import {floorRooms, roomOn, quickGroups, quickShortcuts} from '../core/quick.js';
+import {floorRooms, roomHasPlayers, roomOn, quickGroups, quickShortcuts} from '../core/quick.js';
 
 const PRESET_INFO = {
   house: ['home', () => 'Every page and every room'],
   bedroom: ['bed', room => `Every page and every room, with ${room ? `${room}’s` : 'the room’s'} own shortcuts`],
-  kid: ['bear', room => `Climate, Calendar and Tasks, for ${room || 'the Home room'} only`],
+  kid: ['bear', (room, media) => `Climate, ${media ? 'Media, ' : ''}Calendar and Tasks, for ${room || 'the Home room'} only`],
   guest: ['sofa', room => `Media, for ${room || 'the Home room'} only`],
 };
 export const pageName = k => PAGES.find(([id]) => id === k)[1];
@@ -18,7 +18,7 @@ export const pageName = k => PAGES.find(([id]) => id === k)[1];
 export function presetChoices(s, m, roomId, current = null) {
   const room = m.rooms[roomId]?.name;
   return `<div class="dchoices presets">${Object.entries(PRESETS).map(([k, {label}]) => `<button class="dchoice" data-act="setup-pick" data-v="${k}" aria-pressed="${s.preset === k}">
-    ${icon(PRESET_INFO[k][0])}<b>${esc(label)}</b><small>${esc(PRESET_INFO[k][1](room))}</small>${current === k ? '<i class="tag">Current</i>' : ''}</button>`).join('')}</div>`;
+    ${icon(PRESET_INFO[k][0])}<b>${esc(label)}</b><small>${esc(PRESET_INFO[k][1](room, roomHasPlayers(m, roomId)))}</small>${current === k ? '<i class="tag">Current</i>' : ''}</button>`).join('')}</div>`;
 }
 
 const toggle = (kind, id, on, label, {sec = '', ic = ''} = {}) => `<button class="chip qt" data-act="quick-tap" data-k="${kind}" data-id="${esc(id)}"${sec ? ` data-sec="${esc(sec)}"` : ''} aria-pressed="${on}" data-key="q-${esc(sec || kind)}-${esc(id)}">${ic ? icon(ic) : ''}<span>${esc(label)}</span>${icon(on ? 'check' : 'plus')}</button>`;

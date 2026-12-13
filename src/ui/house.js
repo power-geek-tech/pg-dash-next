@@ -1,6 +1,7 @@
 // Around the house: the whole-house summary for a display with no Home room (a phone, or any display set to None).
 import {icon} from './icons.js';
 import {esc} from './html.js';
+import {foldHead, cardHold} from './cards.js';
 import {hasService, canReachRoom, canShowPlayer} from '../core/profiles.js';
 
 /**
@@ -26,7 +27,7 @@ export function houseRows(ctx) {
 
 /** The same as a card of its own (the phone's Home). With nothing to show, there's no card. */
 export function houseCard(ctx) {
-  const rows = houseRows(ctx);
-  return rows ? `<section class="card ph-house" data-key="ph-house"><div class="card-h"><h3>Around the house</h3></div>${rows}</section>` : '';
+  const rows = houseRows(ctx), open = ctx.p.houseOpen !== false;
+  return rows ? `<section class="card ph-house${open ? '' : ' folded'}" data-key="ph-house"${cardHold(ctx, 'house')}>${foldHead(ctx.p, 'houseOpen', 'Around the house')}${open ? rows : ''}</section>` : '';
 }
 const houseRow = (page, ic, title, sub, lit) => `<button class="ph-row ${lit ? 'lit' : ''}" data-act="nav" data-v="${page}" data-key="ph-row-${page}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${icon('chev')}</span></button>`;

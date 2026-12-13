@@ -7,16 +7,19 @@ import {findHealth, splitIgnored} from './core/health.js';
 import {micState, muteMicCalls} from './core/voice.js';
 import {motionState, isSlow} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
-import {createProfileStore, defaultProfile, hasService, togglePage, enabledPages, startPage, MOVING_SKINS} from './core/profiles.js';
+import {createProfileStore, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, MOVING_SKINS} from './core/profiles.js';
 import {tapCalls, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoToggleCalls, todoAddCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
-  browseSources} from './core/actions.js';
+  browseSources, shuffleCalls, repeatCalls, nextRepeat, seekCalls, stopCalls, mediaPickCalls} from './core/actions.js';
 import {phaseOf, isEvening} from './core/time.js';
 import {CSS} from './ui/styles.js';
 import {icon} from './ui/icons.js';
 import {esc, morph, hsToRgb} from './ui/html.js';
-import {renderHome, colorFor, speedLabel, roomDeviceIds} from './ui/home.js';
+import {homeKind, homeArrangement, keepHidden} from './core/homelayout.js';
+import {createAttention, newAttention, seenAll} from './core/attention.js';
+import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
+import {renderHome, homeCardSheet, homeCardName, colorFor, speedLabel, roomDeviceIds} from './ui/home.js';
 import {lightSheet, fanSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet} from './ui/sheets.js';
 import {arrangeBar, hiddenSheet, itemName, sectionLabel} from './ui/arrange.js';
 import {arranged, hidePatch, orderPatch} from './core/arrange.js';
@@ -29,11 +32,11 @@ import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, 
 import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
 import {renderClimate} from './ui/climate.js';
-import {renderMedia, pickPlayer} from './ui/media.js';
+import {renderMedia, pickPlayer, playerOrder, mmss} from './ui/media.js';
 import {renderSecurity} from './ui/security.js';
 import {renderCalendar, monthGrid} from './ui/calendar.js';
 import {renderTasks} from './ui/tasks.js';
-import {homePlayers, playerPickerSheet, browseSheet, BROWSE_LIMIT} from './ui/player.js';
+import {homePlayers, playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, BROWSE_LIMIT} from './ui/player.js';
 import {browserInfo} from './core/browser.js';
 import {weatherSheet} from './ui/weather.js';
 import {personSheet} from './ui/person.js';
@@ -483,6 +486,7 @@ class PgDash extends HTMLElement {
   /** The shared press-and-hold menu for an item, as held in `section`. A light or fan held in a room opens its own panel. */
   _openMenu(id, section) {
     if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; return this._render(); }   // an issue on the Alerts page
+    if (id.startsWith('card.')) { this._sheet = {type: 'homecard', id: id.slice(5)}; return this._render(); }   // one of Home's own cards
     const e = this._model.entities[id];
     const back = this._sheet && (this._sheet.type === 'room' || this._sheet.type === 'history') ? this._sheet : null;   // held inside a room or history panel: return there
     const panel = e && e.available && section && section.startsWith('room:') && (e.kind === 'light' || e.kind === 'fan');
@@ -658,7 +662,7 @@ class PgDash extends HTMLElement {
   }
 
   // Alerts is a page this display can turn off (Settings → Pages & Rooms), but it sits apart: directly above Settings.
-  _tabs() { return enabledPages(this._profile).filter(([k]) => k !== 'alerts'); }
+  _tabs() { return enabledPages(this._profile); }
 
   // ── rendering ─────────────────────────────────────────────────────────
 
@@ -720,6 +724,16 @@ class PgDash extends HTMLElement {
     };
   }
 
+  /** Should a collapsed Status card be open for now, because of something new? What this display has seen survives a reload. */
+  _statusNews({issues, now}) {
+    const KEY = 'pg-dash:status-seen', p = this._profile;
+    if (p.statusOpen || !p.statusAuto) { if (this._attn) { this._attn = null; try { localStorage.removeItem(KEY); } catch { /* blocked */ } } return false; }
+    if (!this._attn) { let seen = null; try { seen = JSON.parse(localStorage.getItem(KEY)); } catch { /* blocked or damaged */ } this._attn = createAttention(seen && typeof seen === 'object' && !Array.isArray(seen) ? seen : null); }
+    const news = newAttention(this._attn, issues, +now).length > 0, keys = Object.keys(this._attn.seen).sort().join();
+    if (keys !== this._attnSaved) { this._attnSaved = keys; try { localStorage.setItem(KEY, JSON.stringify(this._attn.seen)); } catch { /* blocked */ } }
+    return news;
+  }
+
   /** Events from the calendars this display shows (a calendar switched off disappears at once, before the refetch). */
   _calShown(events) {
     const off = this._profile?.calendarsOff || [];
@@ -730,6 +744,7 @@ class PgDash extends HTMLElement {
     if (!this._model || !this.shadowRoot) return;
     if (this._drag) { this._dirty = true; return; }
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
+    if (this._statusNews(ctx)) ctx.p = {...p, statusOpen: true};
     pg.dataset.skin = p.skin;
     pg.dataset.theme = p.skin !== 'flat' ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme;
     pg.dataset.accent = p.accent;
@@ -746,23 +761,23 @@ class PgDash extends HTMLElement {
     const phone = this._layoutInfo.name === 'phone';
     pg.dataset.dock = phone ? 'bottom' : p.dock;   // portrait navigation at the top or the bottom; a phone's stays in thumb reach
     const tabs = this._tabs();
-    const alertsOn = hasService(p, 'alerts');
-    if (this._view !== 'settings' && !(this._view === 'alerts' && alertsOn) && !tabs.some(([k]) => k === this._view)) this._view = startPage(p);
+    if (this._view !== 'settings' && !tabs.some(([k]) => k === this._view)) this._view = startPage(p);
     const alerts = ctx.issues.filter(i => !i.key.startsWith('common')).length;
     const nav = (v, label, ic) => `<button class="navbtn" data-act="nav" data-v="${v}" ${this._view === v ? 'aria-current="page"' : ''}><span class="pill">${icon(ic)}</span>${label}${v === 'security' && alerts ? '<span class="dot"></span>' : ''}</button>`;
-    // The bell sits directly above Settings: the usual color when all is well, red while anything needs attention.
+    // Last in the order, as it starts out, the bell sits directly above Settings. It has the usual color when all is well, red while anything needs attention.
     const n = ctx.alerts.count;
     const bell = `<button class="navbtn bell ${n ? 'alerting' : ''}" data-act="nav" data-v="alerts" ${this._view === 'alerts' ? 'aria-current="page"' : ''} aria-label="${n ? `Alerts: ${n} need${n === 1 ? 's' : ''} attention` : 'Alerts: all clear'}"><span class="pill">${icon('bell')}</span>Alerts</button>`;
-    let rail = `<button class="logo" data-act="clock" aria-label="Open Clock Mode" title="Clock Mode"><b>PG</b></button>${tabs.map(t => nav(...t)).join('')}<div class="spacer"></div>${alertsOn ? bell : ''}${nav('settings', 'Settings', 'settings')}`;
+    const item = t => (t[0] === 'alerts' ? bell : nav(...t)), bellLast = tabs[tabs.length - 1][0] === 'alerts';
+    let rail = `<button class="logo" data-act="clock" aria-label="Open Clock Mode" title="Clock Mode"><b>PG</b></button>${(bellLast ? tabs.slice(0, -1) : tabs).map(item).join('')}<div class="spacer"></div>${bellLast ? bell : ''}${nav('settings', 'Settings', 'settings')}`;
     if (phone) {
       // A phone's bar holds five: Home and the first pages, then More for the rest (Alerts and Settings included).
-      const all = [...tabs, ...(alertsOn ? [['alerts', 'Alerts', 'bell']] : []), ['settings', 'Settings', 'settings']];
+      const all = [...tabs, ['settings', 'Settings', 'settings']];
       const {bar, more} = phoneNav(all);
       this._more = more;
       const inMore = more.some(([k]) => k === this._view);
       const flag = more.some(([k]) => (k === 'alerts' && n) || (k === 'security' && alerts));
       const moreBtn = more.length ? `<button class="navbtn more" data-act="nav-more" ${inMore ? 'aria-current="page"' : ''} aria-label="More pages${flag ? ', something needs attention' : ''}" aria-expanded="${this._sheet?.type === 'more'}"><span class="pill">${icon('apps')}</span>More${flag ? '<span class="dot"></span>' : ''}</button>` : '';
-      rail = bar.map(([k, l, ic]) => (k === 'alerts' ? bell : nav(k, l, ic))).join('') + moreBtn;
+      rail = bar.map(item).join('') + moreBtn;
     } else this._more = [];
     const railEl = this.shadowRoot.querySelector('.rail');
     if (railEl._html !== rail) { morph(railEl, rail); railEl._html = rail; }
@@ -806,6 +821,16 @@ class PgDash extends HTMLElement {
     }
     else if (s.type === 'hapage') html = haPageSheet(s);
     else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p)) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q);
+    else if (s.type === 'homecard') html = homeCardSheet(ctx, s.id);
+    else if (s.type === 'group') {
+      const e = ctx.m.entities[s.id];
+      if (!e?.available) { this._sheet = null; return this._renderSheet(ctx); }
+      html = groupSheet(ctx.m, e, groupable(ctx.m, e, playerOrder(ctx.m, ctx.p)));
+    }
+    else if (s.type === 'media-pick') {
+      html = ctx.m.entities[s.id] ? mediaPickSheet(ctx.m.entities[s.id], s.kind) : '';
+      if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // switched off while the list was open
+    }
     else if (s.type === 'players') html = playerPickerSheet(ctx, s);
     else if (s.type === 'browse') {
       if (!ctx.m.entities[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
@@ -917,6 +942,12 @@ class PgDash extends HTMLElement {
     this._opt.set(id, {patch, until: Date.now() + 5000, stamp: this._hass.states[id]?.last_updated});
     Object.assign(e, patch);
     this._render();
+  }
+
+  /** Shows a speaker group as it's about to be, until Home Assistant reports it. */
+  _showGroup(ids, gone) {
+    for (const id of gone) this._optimistic(id, {group: []});
+    for (const id of ids) this._optimistic(id, {group: ids.length > 1 ? ids : []});
   }
 
   _toast(msg, ic = 'check', undo, ms) {
@@ -1289,6 +1320,45 @@ class PgDash extends HTMLElement {
       case 'level': this._call(brightnessCalls(e, +el.dataset.v)); return this._optimistic(id, {on: true, brightness: +el.dataset.v});
       case 'kelvin': this._call(kelvinCalls(e, +el.dataset.k)); return this._optimistic(id, {on: true, kelvin: +el.dataset.k});
       case 'media': this._keepPlayer(); return this._call(mediaCalls(e, el.dataset.cmd));
+      case 'media-shuffle': {
+        const c = e?.ctl?.shuffle;
+        if (!c) return;
+        this._keepPlayer(); this._haptic(); this._call(shuffleCalls(e, !c.on));
+        return this._optimistic(id, {ctl: {...e.ctl, shuffle: {...c, on: !c.on}}});
+      }
+      case 'media-repeat': {
+        const c = e?.ctl?.repeat;
+        if (!c) return;
+        const mode = nextRepeat(c.mode);
+        this._keepPlayer(); this._haptic(); this._call(repeatCalls(e, mode));
+        return this._optimistic(id, {ctl: {...e.ctl, repeat: {...c, mode}}});
+      }
+      case 'media-stop': this._keepPlayer(); this._haptic(); return this._call(stopCalls(e));
+      case 'group-open': this._keepPlayer(); this._sheet = {type: 'group', id}; return this._render();
+      case 'group-toggle': {
+        const x = m.entities[el.dataset.v];
+        if (!e || !x) return;
+        const was = e.group, joined = was.includes(x.id), next = joined ? was.filter(y => y !== x.id) : [...(was.length ? was : [e.id]), x.id];
+        const calls = joined ? unjoinCalls(x) : joinCalls(m, e, x);
+        if (!calls.length) return;
+        this._haptic(); this._call(calls);
+        return this._showGroup(next, joined ? [x.id] : []);
+      }
+      case 'group-clear': {
+        if (!e) return;
+        // Whoever this display can reach leaves the player that started the group; with nobody to take out, this player leaves.
+        const reach = playerOrder(m, this._profile).map(x => x.id), out = e.group.slice(1).filter(x => reach.includes(x)), who = out.length ? out : [e.id];
+        this._haptic(); this._call(who.flatMap(x => unjoinCalls(m.entities[x])));
+        return this._showGroup(e.group.filter(x => !who.includes(x)), who);
+      }
+      case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k}; return this._render();
+      case 'media-pick': {
+        const k = el.dataset.k, c = e?.ctl?.[k];
+        this._sheet = null;
+        if (!c) return this._render();
+        this._haptic(); this._call(mediaPickCalls(e, k, el.dataset.v));
+        return this._optimistic(id, {ctl: {...e.ctl, [k]: {...c, now: el.dataset.v}}});
+      }
       case 'vol-step': if (e) { this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;
       case 'mute': if (e) { this._call(muteCalls(e, !e.muted)); this._haptic(); this._optimistic(id, {muted: !e.muted}); } return;
       case 'home-add': this._sheet = {type: 'players', mode: 'add'}; return this._render();
@@ -1391,7 +1461,7 @@ class PgDash extends HTMLElement {
         this._call(calls);
         return this._toast(issue.action === 'lock' ? 'Locking…' : issue.action === 'close' ? 'Closing…' : 'Turning off…', 'check');
       }
-      case 'edit-sc': this._arrange = this._arrange === 'shortcuts' ? null : 'shortcuts'; return this._render();
+      case 'sc-arrange': this._go('home'); this._arrange = 'shortcuts'; this._html = null; return this._render();
       case 'add-sc': this._sheet = {type: 'picker', group: 'Scripts', q: ''}; return this._render();
       case 'pgroup': this._sheet = {...this._sheet, group: el.dataset.g, q: ''}; return this._render();
       case 'pick': {
@@ -1414,11 +1484,26 @@ class PgDash extends HTMLElement {
         this._haptic();
         return this._render();
       }
+      case 'home-arrange':
+        if (!homeKind(this._layoutInfo.name)) return;
+        this._go('home');
+        this._arrange = 'home-cards'; this._html = null;
+        this._haptic();
+        return this._render();
+      case 'home-reset': {
+        const kind = homeKind(this._layoutInfo.name), before = this._profile.homeLayout, {[kind]: _gone, ...homeLayout} = before;
+        this._toast('Home is back to the standard layout', 'check', () => this._save({homeLayout: before}));
+        return this._save({homeLayout});
+      }
       case 'arrange-done': this._arrange = null; this._html = null; return this._render();
       case 'alarms': return this._openAlarms(id);
       case 'hide-item': {
         const sec = el.dataset.sec, name = itemName(m, id);
         this._sheet = this._sheet?.type === 'hidden' ? this._sheet : this._sheet?.back || null;
+        if (sec === 'home-cards') {
+          this._toast(`${homeCardName(this._ctx(), id.slice(5))} hidden from Home`, 'eyeoff', () => this._save(hidePatch(this._profile, sec, id, false)));
+          return this._save(hidePatch(this._profile, sec, id, true));
+        }
         if (sec === 'home-media') {
           const before = homePlayers(this._ctx()).ids, next = before.filter(x => x !== id);
           if (next.length < 2) this._arrange = null;
@@ -1486,7 +1571,8 @@ class PgDash extends HTMLElement {
           if (on && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
           return this._save({animations: on});
         }
-        if (['confirmSecurity', 'statusCard', 'statusOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (el.dataset.k === 'statusOpen' && el.dataset.v === 'false') { const c = this._ctx(); this._attn ||= createAttention(); seenAll(this._attn, c.issues, +c.now); }
+        if (['confirmSecurity', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();
@@ -1511,6 +1597,11 @@ class PgDash extends HTMLElement {
         this._haptic();
         if (el.dataset.k === 'rooms') this._toast('Rooms changed on this display', 'check', () => this._save(before));
         return this._save(next);
+      }
+      case 'pages-reset': {
+        const before = this._profile.pageOrder;
+        this._toast('Pages are back in the standard order', 'check', () => this._save({pageOrder: before}));
+        return this._save({pageOrder: []});
       }
       case 'toggle-page': {
         const on = !hasService(this._profile, el.dataset.v);
@@ -1594,11 +1685,23 @@ class PgDash extends HTMLElement {
       }
       const el = ev.target.closest('[data-act]');
       if (!el || (el.closest('.tile') && !el.classList.contains('rm') && !el.classList.contains('cbtn'))) return;   // tiles handle their own taps
+      if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
       // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
       if (el.closest('.actions-list') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet'].includes(el.dataset.act)) this._sheet = this._sheet?.back || null;
       this._act(el);
     });
     root.addEventListener('keydown', ev => {
+      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('div[role=button][data-act]')) { ev.preventDefault(); this._act(ev.target); return; }
+      // A page's grip also moves it with the arrow keys.
+      if ((ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && ev.target.matches('.grip[data-page]')) {
+        ev.preventDefault();
+        const id = ev.target.dataset.page, order = orderedPages(this._profile).map(([k]) => k), at = order.indexOf(id), to = at + (ev.key === 'ArrowUp' ? -1 : 1);
+        if (to < 0 || to >= order.length) return;
+        order.splice(at, 1); order.splice(to, 0, id);
+        this._save({pageOrder: order});
+        root.querySelector(`.grip[data-page="${id}"]`)?.focus();
+        return;
+      }
       if (ev.key === 'Enter' && ev.target.matches('[data-alias-input]')) this.shadowRoot.querySelector('[data-act=alias-save]')?.click();
     });
     root.addEventListener('contextmenu', ev => { if (ev.target.closest('.tile,.sc,[data-hold],[data-move]')) ev.preventDefault(); });
@@ -1650,10 +1753,10 @@ class PgDash extends HTMLElement {
     // The history graph: a finger on it reads the value at that time (a vertical swipe still scrolls the panel).
     const hc = ev.target.closest('.hchart');
     if (hc) { this._g = {hc, rect: hc.querySelector('.hc-plot').getBoundingClientRect()}; return this._scrub(this._g, ev.clientX); }
-    // Volume: a sideways drag sets it (a vertical swipe still scrolls the page); the big player also takes a tap.
-    const hs = ev.target.closest('.hslider[data-vol]');
+    // Volume, and the place in a track: a sideways drag sets it (a vertical swipe still scrolls the page); the big player also takes a tap.
+    const hs = ev.target.closest('.hslider[data-vol],.hslider[data-seek]');
     if (hs) {
-      this._g = {hs, id: hs.dataset.vol, rect: hs.getBoundingClientRect(), sx: ev.clientX, sy: ev.clientY, pid: ev.pointerId, tap: hs.dataset.tap === '1', started: false, moved: false};
+      this._g = {hs, id: hs.dataset.vol || hs.dataset.seek, dur: +hs.dataset.dur || 0, rect: hs.getBoundingClientRect(), sx: ev.clientX, sy: ev.clientY, pid: ev.pointerId, tap: hs.dataset.tap === '1' || !!hs.dataset.seek, started: false, moved: false};
       return;
     }
     const vs = ev.target.closest('.vslider');
@@ -1693,9 +1796,9 @@ class PgDash extends HTMLElement {
       this._g = g;
       return;
     }
-    // Anything else that can be held: shortcuts, rooms, players, doors, locks, cameras, offline tiles.
+    // Anything else that can be held: shortcuts, rooms, players, thermostats, doors, locks, cameras, offline tiles.
     const h = ev.target.closest('[data-hold]');
-    if (h) {
+    if (h && !(h.matches('.card:not(.a-people)') && ev.target.closest('button,input,select')) && !ev.target.closest('.vrow')) {   // a card's own buttons, and volume, get tapped quickly or leaned on: never a hold. The People card is nearly all photos, so holding one counts
       const g = {h, sx: ev.clientX, sy: ev.clientY, moved: false, held: false};
       g.hold = setTimeout(() => {
         if (g.moved) return;
@@ -1734,6 +1837,7 @@ class PgDash extends HTMLElement {
       }
       g.val = clamp01((ev.clientX - g.rect.left) / g.rect.width);
       g.hs.style.setProperty('--v', g.val);
+      if (g.dur) { g.hs.parentElement.firstElementChild.textContent = mmss(g.val * g.dur); return; }
       const pct = g.hs.parentElement.querySelector('.volpct');
       if (pct) pct.textContent = `${Math.round(g.val * 100)}%`;
       return;
@@ -1808,6 +1912,10 @@ class PgDash extends HTMLElement {
         g.val = clamp01((g.sx - g.rect.left) / g.rect.width);
       }
       const e = this._model.entities[g.id];
+      if (g.dur) {
+        if (e && g.val != null) { const at = g.val * g.dur; this._keepPlayer(); this._call(seekCalls(e, at)); this._optimistic(e.id, {position: at, positionAt: Date.now()}); }
+        return this._haptic();
+      }
       // Turning the volume while muted unmutes too, as on the device itself.
       if (e && g.val != null) { this._call([...volumeCalls(e, g.val), ...(e.muted ? muteCalls(e, false) : [])]); this._optimistic(e.id, {volume: Math.round(g.val * 100) / 100, muted: false}); }
       return this._haptic();
@@ -1857,14 +1965,20 @@ class PgDash extends HTMLElement {
       g.scroller = scrollerOf(el);
       if (g.scroller) g.raf = requestAnimationFrame(() => this._autoScroll(g));
     }
-    const siblings = () => [...el.parentElement.children].filter(c => c.hasAttribute('data-move'));
+    const board = el.closest('[data-cards]');   // Home's cards move between columns; everything else within its own list
+    const siblings = () => (board ? [...board.querySelectorAll('[data-move]')] : [...el.parentElement.children].filter(c => c.hasAttribute('data-move')));
     const others = siblings().filter(o => o !== el), now = Date.now();
     g.settling = g.settling || new Map();
     // Items still sliding into place are ignored: hit-testing them mid-slide would swap them straight back.
     const over = others.find(o => { if ((g.settling.get(o) || 0) > now) return false; const r = o.getBoundingClientRect(); return x > r.left && x < r.right && y > r.top && y < r.bottom; });
-    if (over) {
+    // Below a column's last card, or in an empty one: the card goes to its end.
+    const col = board && !over && [...board.children].find(c => { const r = c.getBoundingClientRect(); return x > r.left && x < r.right && y > r.top && y < r.bottom; });
+    const last = col && [...col.children].filter(c => c !== el).pop(), end = col && (col !== el.parentElement || el.nextElementSibling) && (!last || y > last.getBoundingClientRect().bottom) ? col : null;
+    if (over || end) {
       const all = siblings(), before = new Map(others.map(o => [o, o.getBoundingClientRect()]));
-      if (all.indexOf(over) < all.indexOf(el)) over.before(el); else over.after(el);
+      if (end) end.append(el);
+      else if (over.parentElement !== el.parentElement) { const r = over.getBoundingClientRect(); if (y < r.top + r.height / 2) over.before(el); else over.after(el); }
+      else if (all.indexOf(over) < all.indexOf(el)) over.before(el); else over.after(el);
       for (const o of others) {
         const a = before.get(o), b = o.getBoundingClientRect();
         if (a.left === b.left && a.top === b.top) continue;
@@ -1910,6 +2024,11 @@ class PgDash extends HTMLElement {
       return this._save({shortcuts: [...ids, ...rest]});
     }
     if (section === 'home-media') return this._save({homePlayers: ids});
+    if (section === 'pages') return this._save({pageOrder: ids.map(x => x.slice(5))});
+    if (section === 'home-cards') {
+      const kind = homeKind(this._layoutInfo.name), lists = [...parent.parentElement.children].map(c => [...c.children].map(x => x.dataset.move.slice(5)));
+      return this._save({homeLayout: {...this._profile.homeLayout, [kind]: keepHidden(kind, homeArrangement(this._profile, kind), lists)}});
+    }
     if (section && section.startsWith('room:')) {
       // The room panel splits a room into Lights and Fans: the moved group takes back the places it held, so the other keeps its order.
       const all = roomDeviceIds({m: this._model, p: this._profile}, section.slice(5));

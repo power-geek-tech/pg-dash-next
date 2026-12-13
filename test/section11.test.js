@@ -87,7 +87,7 @@ test('phone Home: greeting, Status card, shortcuts, around the house, agenda; no
   assert.ok(at('ph-head') < at('ph-ok'), 'greeting above the status line');
   assert.ok(at('ph-ok') < at('sc-card'), 'all-secure line above shortcuts');
   assert.ok(at('sc-card') < at('ph-house'), 'shortcuts above the house summary');
-  assert.ok(at('ph-house') < at('a-agenda'), 'agenda last');
+  assert.ok(!html.includes('a-agenda') && !html.includes('a-people'), 'no calendar and no people here: neither card');
   assert.match(html, /Movie Time/);
   assert.match(html, /1 light on[\s\S]*Den/);
   assert.match(html, /data-act="nav" data-v="rooms"/);

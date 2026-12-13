@@ -1,0 +1,27 @@
+// What Home's cards share: holding one to move it, and collapsing one to its title.
+import {icon} from './icons.js';
+import {esc} from './html.js';
+import {homeKind} from '../core/homelayout.js';
+
+/** Each Home card's name and icon. The room card goes by its room where that's known (homeCardName in home.js). */
+export const HOME_CARD_INFO = {clock: ['Clock & weather', 'sun'], glance: ['Weather & alarm', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], house: ['Around the house', 'home'], status: ['Status', 'shield'], sc: ['Shortcuts', 'grid']};
+
+/**
+ * Home's own cards can be held by any part that isn't a control, for a menu with Move. Not where the layout is fixed
+ * (short landscape screens), except Shortcuts, whose menu is also how more are added; nor while something on Home is being arranged.
+ */
+export const cardHold = (ctx, id) => ((homeKind(ctx.layout?.name) || id === 'sc') && !ctx.arrange ? ` data-hold="card.${id}"` : '');
+
+/** The chevron that collapses or expands a card on Home. `k` is the setting that remembers it. */
+export function foldButton(p, k, title) {
+  const open = p[k] !== false, label = `${open ? 'Collapse' : 'Expand'} ${title}`;
+  return `<button class="fold" data-act="set" data-k="${k}" data-v="${!open}" data-key="fold-${k}" aria-expanded="${open}" aria-label="${label}" title="${label}">${icon(open ? 'up' : 'down')}</button>`;
+}
+/**
+ * The title row of a card that collapses. Open or not, the markup up to the chevron has the same shape, so it stays the same
+ * button and keeps the keyboard's focus. `count` is what a collapsed card still says, in the accent color.
+ */
+export function foldHead(p, k, title, {sub = '', count = 0} = {}) {
+  const open = p[k] !== false, n = open ? 0 : count;
+  return `<div class="card-h st-h"><h3>${title}</h3><span class="fold-n num"${n ? ` aria-label="${n} need${n === 1 ? 's' : ''} attention"` : ' hidden'}>${n || ''}</span><span class="sub">${open && sub ? esc(sub) : ''}</span>${foldButton(p, k, title)}</div>`;
+}

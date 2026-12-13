@@ -4,6 +4,7 @@
 // leaves a kid's tablet unconfigured. Each device remembers which profile is its own.
 import {cleanSections, ITEM_ID} from './arrange.js';
 import {ISSUE_KEY} from './health.js';
+import {normalizeHomeLayout} from './homelayout.js';
 import {defaultClock, normalizeClock} from './clock.js';
 
 export const SERVICES = ['rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts'];
@@ -19,16 +20,16 @@ const DEVICE_KEY = 'pg-dash:display-id';
 const LOCAL_KEY = 'pg-dash:displays';
 const HOUSE_KEY = 'pg-dash:household';
 
-/** Quick Setup's presets: the pages and rooms each suggests (see quick.js). `rooms: 'home'` is the Home room only. */
+/** Quick Setup's presets: the pages and rooms each suggests (see quick.js). `rooms: 'home'` is the Home room only; `mediaIfAny` leaves Media out when that room has no speaker or TV. */
 export const PRESETS = {
   house:   {label: 'Whole Home', services: [...SERVICES], rooms: 'all'},
   bedroom: {label: 'Bedroom', services: [...SERVICES], rooms: 'all', roomShortcuts: true},
-  kid:     {label: 'Kids’ Room', services: ['climate', 'calendar', 'tasks'], rooms: 'home', roomShortcuts: true},   // no Alerts: nothing there for a kid to act on
+  kid:     {label: 'Kids’ Room', services: ['climate', 'media', 'calendar', 'tasks'], rooms: 'home', roomShortcuts: true, mediaIfAny: true},   // no Alerts: nothing there for a kid to act on
   guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 
 export function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], shortcuts: [], homePlayers: null, aliases: {}, hidden: {}, order: {}, alarm: null, alarmPanel: null, confirmSecurity: true, statusCard: true, statusOpen: true, person: null, calendarsOff: [], ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], homePlayers: null, aliases: {}, hidden: {}, order: {}, alarm: null, alarmPanel: null, confirmSecurity: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, homeLayout: {}, person: null, calendarsOff: [], ignored: [],
     navV: 2, layout: 'auto', dock: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, locked: false, pin: '', skin: 'flat', theme: 'auto', accent: 'amber', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
 }
 
@@ -82,6 +83,13 @@ export function normalizeProfile(p, id = p?.id) {
     // Home's Status card: shown unless switched off, and open unless collapsed. Two settings, so hiding the card keeps how it was left.
     statusCard: p.statusCard !== false,
     statusOpen: p.statusOpen !== false,
+    statusAuto: p.statusAuto !== false,   // collapsed, it opens by itself for something new (attention.js)
+    // Up next and Around the house collapse the same way.
+    agendaOpen: p.agendaOpen !== false,
+    shortcutsOpen: p.shortcutsOpen !== false,
+    houseOpen: p.houseOpen !== false,
+    // Where Home's cards sit, for each kind of layout that was rearranged (see homelayout.js).
+    homeLayout: normalizeHomeLayout(p.homeLayout),
     // The Home Assistant person this display belongs to (personalizes the greeting).
     person: typeof p.person === 'string' && /^person\.[\w]+$/.test(p.person) ? p.person : null,
     // Calendars this display leaves out (Calendar page and Home's Up next). New calendars show until switched off.
@@ -90,6 +98,7 @@ export function normalizeProfile(p, id = p?.id) {
     ignored: (list(p.ignored) || []).filter(s => ISSUE_KEY.test(s)).slice(0, 500),
     layout: ['auto', 'wide', 'compact', 'mini', 'portrait', 'phone'].includes(p.layout) ? p.layout : 'auto',
     dock: p.dock === 'top' ? 'top' : 'bottom',   // where the navigation sits in portrait; landscape always uses the side rail
+    pageOrder: cleanPageOrder(p.pageOrder),
     // The page this display opens on and returns to. Kept while that page is switched off; startPage() says what applies.
     defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
     idleHome: IDLE_CHOICES.includes(+p.idleHome) ? +p.idleHome : DEFAULT_IDLE_HOME,
@@ -138,12 +147,22 @@ export function canShowPlayer(profile, m, e) {
   return e.room ? canReachRoom(profile, e.room) : !Array.isArray(profile.rooms);
 }
 export function hasService(profile, service) { return profile.services.includes(service); }
-/** The pages this display shows, in the standard order. Settings isn't one of them: it's always reachable. */
-export function enabledPages(profile) { return PAGES.filter(([k]) => k === 'home' || hasService(profile, k)); }
-/** The page to open at startup and return to: the chosen one while it's switched on, otherwise Home (the first page). */
+/** A saved page order: every page once, with ones it doesn't know about last. Empty when it's the standard order. */
+function cleanPageOrder(v) {
+  const all = PAGES.map(([k]) => k), own = [...new Set((Array.isArray(v) ? v : []).filter(k => all.includes(k)))];
+  const order = [...own, ...all.filter(k => !own.includes(k))];
+  return order.join() === all.join() ? [] : order;
+}
+/** Every page, on or off, in this display's order. */
+export function orderedPages(profile) {
+  const order = profile.pageOrder || [];
+  return order.length ? order.map(k => PAGES.find(([id]) => id === k)) : PAGES;
+}
+/** The pages this display shows, in its order. Settings isn't one of them: it's always reachable, and always last. */
+export function enabledPages(profile) { return orderedPages(profile).filter(([k]) => k === 'home' || hasService(profile, k)); }
+/** The page to open at startup and return to: the chosen one while it's switched on, otherwise Home. */
 export function startPage(profile) {
-  const pages = enabledPages(profile);
-  return (pages.find(([k]) => k === profile.defaultPage) || pages[0])[0];
+  return enabledPages(profile).some(([k]) => k === profile.defaultPage) ? profile.defaultPage : 'home';
 }
 /** Shows or hides a service page on this display, keeping the standard page order. */
 export function togglePage(profile, service, on) {

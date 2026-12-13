@@ -172,7 +172,7 @@ export function menuSheet(ctx, s) {
   const e = isArea ? null : m.entities[id] || sensor;
   const alias = p.aliases[id], name = itemName(m, id);
   const roomName = isArea ? '' : m.rooms[e?.room]?.name || '';
-  const ic = isArea ? icon(roomIcon(name)) : sensor ? icon(sensor.kind === 'humidity' ? 'droplet' : 'thermo') : entityIcon(e || {id});
+  const ic = isArea ? icon(roomIcon(name)) : sensor ? icon(sensor.kind === 'humidity' ? 'droplet' : 'thermo') : e?.kind === 'climate' ? icon('thermo') : entityIcon(e || {id});
   const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${ic}</span>
       <div><h2>${esc(alias || name)}</h2><span>${alias ? `Home Assistant name: ${esc(s.haName)}` : esc(isArea ? 'Room' : [roomName, e?.available === false ? 'Offline' : ''].filter(Boolean).join(' · ') || id)}</span></div><span class="end">${closeX}</span></div>`;
   if (s.renaming) {
@@ -188,7 +188,8 @@ export function menuSheet(ctx, s) {
     ${own.map(a => row(...a)).join('')}${own.length ? '<div class="menu-gap"></div>' : ''}
     ${row('rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', `data-id="${esc(id)}"`)}
     ${sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Move', `Rearrange ${shortcut ? 'shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
-    ${sec ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia ? 'Add it back with + Add' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
+    ${shortcut ? row('add-sc', 'plus', 'Add more shortcuts', 'Scripts, scenes, lights & more') : ''}
+    ${sec ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia ? shortcut ? 'You can add it again' : 'Add it back with + Add' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
     ${e && !own.some(a => a[0] === 'more') ? row('more', 'settings', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'More settings', 'Home Assistant', `data-id="${esc(id)}"`) : ''}
   </div>`;
 }

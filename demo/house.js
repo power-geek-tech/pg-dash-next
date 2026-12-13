@@ -102,14 +102,14 @@ export function demoHouse(now = new Date()) {
   }
 
   // Speakers and TVs
-  const MP = 1 | 4 | 8 | 16 | 32 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 16384 | 131072;
+  const MP = 1 | 2 | 4 | 8 | 16 | 32 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 16384 | 32768 | 131072 | 262144, GROUP = 524288;
   const playing = (queue, position, volume) => { const q = QUEUES[queue][0];
     return {media_title: q.title, media_artist: q.artist, entity_picture: q.art, media_duration: q.length, media_position: position, media_position_updated_at: iso(0), volume_level: volume, is_volume_muted: false}; };
-  add('media_player.living_room_tv', 'playing', {friendly_name: 'Living Room TV', device_class: 'tv', supported_features: MP, app_name: 'Streaming', ...playing('show', 1210, 0.32)}, {area: 'living_room'});
-  add('media_player.kitchen_speaker', 'playing', {friendly_name: 'Kitchen Speaker', device_class: 'speaker', supported_features: MP, ...playing('morning', 62, 0.24)}, {area: 'kitchen'});
-  add('media_player.primary_bedroom_speaker', 'paused', {friendly_name: 'Primary Bedroom Speaker', device_class: 'speaker', supported_features: MP, ...playing('sleep', 400, 0.15)}, {area: 'primary_bedroom'});
-  add('media_player.office_speaker', 'off', {friendly_name: 'Office Speaker', device_class: 'speaker', supported_features: MP}, {area: 'office'});
-  add('media_player.mias_room_speaker', 'idle', {friendly_name: "Mia's Room Speaker", device_class: 'speaker', supported_features: MP, volume_level: 0.2, is_volume_muted: false}, {area: 'mias_room'});
+  add('media_player.living_room_tv', 'playing', {friendly_name: 'Living Room TV', device_class: 'tv', supported_features: MP, app_name: 'Streaming', source: 'Streaming', source_list: ['Streaming', 'Game console', 'Live TV'], shuffle: false, repeat: 'off', ...playing('show', 1210, 0.32)}, {area: 'living_room'});
+  add('media_player.kitchen_speaker', 'playing', {friendly_name: 'Kitchen Speaker', device_class: 'speaker', supported_features: MP | GROUP, group_members: ['media_player.kitchen_speaker'], shuffle: true, repeat: 'all', ...playing('morning', 62, 0.24)}, {area: 'kitchen', platform: 'sonos'});
+  add('media_player.primary_bedroom_speaker', 'paused', {friendly_name: 'Primary Bedroom Speaker', device_class: 'speaker', supported_features: MP | GROUP, group_members: ['media_player.primary_bedroom_speaker'], ...playing('sleep', 400, 0.15)}, {area: 'primary_bedroom', platform: 'sonos'});
+  add('media_player.office_speaker', 'off', {friendly_name: 'Office Speaker', device_class: 'speaker', supported_features: MP | GROUP, group_members: ['media_player.office_speaker']}, {area: 'office', platform: 'sonos'});
+  add('media_player.mias_room_speaker', 'idle', {friendly_name: "Mia's Room Speaker", device_class: 'speaker', supported_features: MP | GROUP, group_members: ['media_player.mias_room_speaker'], volume_level: 0.2, is_volume_muted: false}, {area: 'mias_room', platform: 'sonos'});
 
   // Security: locks, garage, doors, windows, cameras, safety sensors
   devices.push({id: 'dev_back_lock', name: 'Back Door Lock', area_id: 'kitchen', manufacturer: 'Demo', model: 'Smart Lock'});

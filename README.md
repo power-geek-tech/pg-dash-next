@@ -169,7 +169,7 @@ PG Dash runs in the Home Assistant Companion app or Safari on **iOS / iPadOS 16.
 | **Cameras** | `camera` entities that are available. Security shows up to five. |
 | **Smoke, CO, gas and leaks** | A `binary_sensor` with device class `smoke`, `carbon_monoxide`, `gas` or `moisture`. |
 | **Alarm panel** | An `alarm_control_panel`, chosen on each display in *Settings → Security*. It's off until then. |
-| **Media** | `media_player` entities. Progress, artwork, volume and browsing appear when the player reports them. |
+| **Media** | `media_player` entities. Progress, artwork, volume, shuffle, repeat, inputs, sound modes, grouping and browsing appear when the player supports them. Speakers group with others from the same integration. |
 | **Who's home** | A `person` for each family member, linked to their phone's `device_tracker` from the Companion app. iPhones also need [these settings](#iphone-and-ipad-settings). |
 | **Phone turned off or out of battery** | **Required on Android: the Companion app's *Last update trigger* sensor.** Keep *Battery level* on too. Without them, a phone that's off can still look at home. iPhones have no shutdown signal; see [iPhone and iPad settings](#iphone-and-ipad-settings). |
 | **Next alarm** | The Companion app's *Next alarm* sensor, which only Android has (its entity id ends in `next_alarm`). Assign it to the Home room's Area, or choose it in *Settings → Home Page → Alarm clock*. |
@@ -248,7 +248,7 @@ Open **Settings** on a display to make it yours. Changes apply to that display o
 **Device**
 
 - **This Device**: its name, **Home room** (with *None*, Home shows the whole house), **Primary user** for the greeting, and its system, type and size or screen resolution. The size sets the default spacing; the layout still follows the real screen.
-- **Pages & Rooms**: **Quick Setup** (see below), and a switch for each page and room.
+- **Pages & Rooms**: **Quick Setup** (see below), and a switch for each page and room. Drag a page by its three lines to change its place in the dock. On a phone with more than five, the first four stay in the bar and the rest are under **More**.
 - **Layout & Default Page**: Auto, Wide, Compact, Mini, Portrait or Phone, the navigation position, the **Default Page** (the one it opens on, normally Home), and **Return to Default Page** after a minute or two without a tap. If the default page is switched off, Home takes its place.
 - **Appearance**: the theme (Flat, Starship, Synthwave or Steampunk) and animations. Flat has a dark or light mode, accent color, background tint and motion.
 - **Clock Mode**: use it as a screensaver, put it on a schedule, and choose what it shows (see below).
@@ -257,7 +257,7 @@ Open **Settings** on a display to make it yours. Changes apply to that display o
 
 **Pages & features**
 
-- **Home Page**: the Status card, shortcuts, speakers and TVs on Home, and the **Alarm clock**: Automatic, a specific phone's next alarm, or Off.
+- **Home Page**: the card layout, the Status card, shortcuts, speakers and TVs on Home, and the **Alarm clock**: Automatic, a specific phone's next alarm, or Off.
 - **Climate & Weather**, **Media**, **Security**, **Calendar**, **Tasks** and **Alerts**: whether the page shows, and what's on it, such as which thermostats, speakers, calendars and to-do lists.
 
 **About** has the version and a card to screenshot when asking for help.
@@ -272,7 +272,7 @@ Choose how a display will be used, then review what it suggests before anything 
 | --- | --- | --- |
 | **Whole Home** | All | All |
 | **Bedroom** | All, plus the Home room's own scripts and toggles as shortcuts | All |
-| **Kids’ Room** | Climate, Calendar and Tasks, plus the Home room's own scripts and toggles as shortcuts | Home room only |
+| **Kids’ Room** | Climate, Calendar and Tasks, Media if the Home room has a speaker or TV, plus the Home room's own scripts and toggles as shortcuts | Home room only |
 | **Guest** | Media | Home room only |
 
 In the review, tap any page, room, light, fan, scene, speaker, TV, thermostat, camera, door, lock, sensor, calendar, to-do list or shortcut to turn it on or off. Home and Settings always show. Later, **Settings → Pages & Rooms → Quick Setup** opens the same review: **Adjust** starts from what the display shows now, and **Change** starts from another preset.
@@ -310,7 +310,7 @@ On **Kiosk Satellite**, its own screensaver runs as usual unless Clock Mode is o
 
 ### Arrange it your way
 
-Press and hold any tile, shortcut, room, player, lock, door or camera for one menu:
+Press and hold any tile, shortcut, room, player, thermostat, lock, door or camera for one menu. It sinks in slightly while you hold it:
 
 - its own actions (toggle, run, unlock, open the camera);
 - **Rename**, **Move** and **Hide**, saved for this display and this section only;
@@ -320,7 +320,7 @@ Home Assistant's own names and areas are never changed. Hidden items come back f
 
 ### Shortcuts
 
-Home has a shortcuts panel for scripts, scenes, lights, toggles and buttons you use every day. Tap **Edit** to add from a searchable list, or press and hold any device and choose **Add to shortcuts**.
+Home has a shortcuts panel for scripts, scenes, lights, toggles and buttons you use every day. Tap **Add +** to pick the first ones from a searchable list. For more, press and hold the panel or any shortcut and choose **Add more shortcuts**, or hold any device and choose **Add to shortcuts**. **Rearrange shortcuts** in the panel's menu lets you drag them into order, remove them or add more.
 
 ### Layouts
 
@@ -334,9 +334,17 @@ The layout is chosen from the screen's size, so rotation just works. Each displa
 | Portrait | Upright, 560 wide or more | Upright 8–10″ tablets (800 × 1280) |
 | Phone | Upright, under 560 wide, or chosen in Settings | Phones, in the Companion app or a browser |
 
+### Arranging Home
+
+Press and hold an empty part of a card on Home and choose **Move**, or open **Settings → Home Page → Card layout → Arrange**. Drag the cards into any column in landscape, or into order in portrait and on a phone; a column left empty gives its space to the others. Each of those layouts keeps its own arrangement on that display, and **Reset** brings back the standard one. The Compact and Mini layouts are fixed.
+
+**Up next**, **Shortcuts** and **Around the house** have a chevron that collapses them, like Status. A collapsed Up next still shows the next event. **Family** shows everyone's photo and whether they're home.
+
+To hide a card, press and hold it and choose **Hide**, or switch it off in **Settings → Home Page → Cards on Home**. Its place is kept for when you show it again.
+
 ### The Status card
 
-**Status** on Home shows anything that needs attention, such as an unlocked door. Tap its chevron to collapse or expand it, or hide it in **Settings → Home Page → Show Status card**. Each display remembers its own choice. The card goes with the Security page, and the Compact and Mini layouts don't have room for it.
+**Status** on Home shows anything that needs attention, such as an unlocked door. Tap its chevron to collapse or expand it; collapsed, it shows how many things need attention, and it opens by itself when something new has needed attention for a minute (**Settings → Home Page → Open Status for something new**). You can also hide it in **Settings → Home Page → Show Status card**. Each display remembers its own choice. The card goes with the Security page, and the Compact and Mini layouts don't have room for it.
 
 ### On your phone
 

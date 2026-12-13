@@ -51,7 +51,7 @@ test('pages can be turned off and back on in the standard order', () => {
 
 test("kid's room preset: own room only, chosen services", () => {
   const p = applyPreset(normalizeProfile({id: 'k', room: 'sams_room'}), 'kid');
-  assert.deepEqual(p.services, ['climate', 'calendar', 'tasks']);
+  assert.deepEqual(p.services, ['climate', 'media', 'calendar', 'tasks']);
   assert.equal(canReachRoom(p, 'sams_room'), true);
   assert.equal(canReachRoom(p, 'kitchen'), false);
 });

@@ -1,5 +1,64 @@
 # Changelog
 
+## 2.4.2
+
+- The People card is now titled **Family**, in the same style as *Up next* and *Status*, and goes by that name in menus and Settings.
+
+## 2.4.1
+
+- While shortcuts are being arranged, **Add +** is in the Shortcuts title row, so you can add more without leaving.
+- Fixed: on a phone, dragging a shortcut or a device to a new place scrolled the page instead.
+
+## 2.4.0
+
+- **Shortcuts without the Edit button.** A display with no shortcuts shows one wide *Add +* button. After that, press and hold the card or any shortcut and choose *Add more shortcuts*; the card's menu also rearranges them. Settings → Home Page does both too.
+- **Shortcuts collapses** to its title, like Status and Up next. The Compact and Mini layouts have no use for the space, so it stays open there.
+- **People is a card of its own**, no longer part of Up next, so it can be moved or hidden separately. Saved arrangements keep it right below Up next. If you had hidden Up next, People now shows until you hide it too.
+
+## 2.3.0
+
+- **Put the pages in your own order.** In Settings → Pages & Rooms, drag a page by its three lines and the dock follows. Alerts and Home can move too; Settings stays last. Each display keeps its own order, pages that are off keep their place, and *Reset order* brings back the standard one.
+
+## 2.2.0
+
+### New
+
+- **Play together.** *Group* on Media's large player lists the speakers that can join it. Tap to add or remove one, and set each one's volume in the same place. Players show who they're playing with. It works with Sonos, Music Assistant and other integrations that support grouping in Home Assistant.
+- **Status opens for something new.** A collapsed Status card opens when something new has needed attention for a minute (smoke, carbon monoxide and leaks at once), and collapses again when it's dealt with. Turn it off in Settings → Home Page.
+- **Hide any card on Home**, not only Status: press and hold it, tap − while arranging, or use Settings → Home Page → Cards on Home.
+
+### Changed
+
+- A collapsed Up next still shows the next event.
+
+### Fixed
+
+- The selected row in lists such as Source was cut short.
+
+## 2.1.0
+
+### New
+
+- **Every playback control on Media.** The large player adds shuffle, repeat, stop, a position bar you can drag, and the player's inputs or apps and sound modes. Shuffle and repeat light up while they're on and say what they're set to: *Repeat all*, or *Repeat one* with a 1 in its icon. Each control appears only when the player supports it.
+- **Volume in the speaker list.** A speaker or TV that's playing has its volume under the track: a slider, or *Vol −* and *Vol +* when it can only step.
+- **Arrange Home.** Press and hold an empty part of a card on Home and choose *Move*, or use Settings → Home Page → Card layout. Landscape, portrait and phone layouts each keep their own arrangement. Compact and Mini stay fixed.
+- **Up next** and **Around the house** collapse like Status. Up next keeps its row of people.
+
+### Changed
+
+- A collapsed Status card shows how many things need attention.
+- When Home Assistant has several copies of a player, its position, length and artwork now come from the copy that's playing.
+
+## 2.0.4
+
+- **Thermostats** on Climate can be pressed and held to rename, move or hide them on this display, like everything else.
+- Everything you can press and hold now sinks into the screen the way rooms do: locks, doors, cameras, alerts, speakers and TVs, thermostats, Climate's room list, and devices that are offline. Tapping a button inside one presses only that button.
+
+## 2.0.3
+
+- **Kids’ Room** in Quick Setup now includes the Media page when the Home room has a speaker or TV. It lists only that room's players. Displays already set up keep their pages: turn Media on in Settings → Pages & Rooms.
+- Media's offline count now covers only the rooms the display shows.
+
 ## 2.0.2
 
 - PG Dash now lives at [power-geek-tech/pg-dash-next](https://github.com/power-geek-tech/pg-dash-next), and the [demo](https://power-geek-tech.github.io/pg-dash-next/demo/) at its new address. Nothing about how PG Dash works has changed.

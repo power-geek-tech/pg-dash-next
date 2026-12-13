@@ -7,6 +7,7 @@ import {mockHomeAssistant} from '../demo/mock-ha.js';
 import {buildModel} from '../src/core/model.js';
 import {loadRegistries} from '../src/core/hass.js';
 import * as A from '../src/core/actions.js';
+import {joinCalls, unjoinCalls} from '../src/core/groups.js';
 import {historyMessage, parseHistory} from '../src/core/history.js';
 
 const T0 = Date.UTC(2026, 4, 12, 14);
@@ -94,4 +95,22 @@ test('the demo holds no outside address or network code, and its cameras are lab
     if (f.startsWith('cam-')) assert.match(s, /SIMULATED FEED/);
   }
   assert.match(fs.readFileSync(new URL('index.html', dir), 'utf8'), /Content-Security-Policy[^>]*connect-src 'self'/);
+});
+
+test('music: shuffle, repeat, the position, the input and stop', async () => {
+  const {st, model, send} = await setup(), K = 'media_player.kitchen_speaker', TV = 'media_player.living_room_tv', E = id => model().entities[id];
+  await send(A.shuffleCalls(E(K), false)); assert.equal(E(K).ctl.shuffle.on, false);
+  for (const mode of ['one', 'off', 'all']) { await send(A.repeatCalls(E(K), A.nextRepeat(E(K).ctl.repeat.mode))); assert.equal(E(K).ctl.repeat.mode, mode); }
+  await send(A.seekCalls(E(K), 42)); assert.equal(st(K).attributes.media_position, 42);
+  await send(A.mediaPickCalls(E(TV), 'source', 'Game console')); assert.equal(E(TV).ctl.source.now, 'Game console');
+  await send(A.stopCalls(E(K))); assert.deepEqual([st(K).state, E(K).title || null], ['idle', null]);
+});
+
+test('music: playing together and apart', async () => {
+  const {st, model, send} = await setup(), K = 'media_player.kitchen_speaker', M = 'media_player.mias_room_speaker', E = id => model().entities[id];
+  await send(joinCalls(model(), E(K), E(M)));
+  assert.deepEqual([E(K).group, E(M).group, st(M).state], [[K, M], [K, M], 'playing']);
+  assert.equal(E(M).title, E(K).title);
+  await send(unjoinCalls(E(M)));
+  assert.deepEqual([E(K).group, E(M).group, st(M).state, st(K).state], [[], [], 'idle', 'playing']);
 });

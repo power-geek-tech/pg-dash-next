@@ -12,6 +12,9 @@ const ACTION_INFO = {heating: ['Heating', 'var(--heat)'], preheating: ['Preheati
 const tnum = v => (v == null ? '–' : Number.isInteger(v) ? String(v) : v.toFixed(1));
 const isRange = e => e.mode === 'heat_cool' || e.mode === 'auto';
 
+/** "Upstairs Thermostat" → "Upstairs"; a name given on this display shows as typed. */
+const shortName = (e, alias) => alias || e.name.replace(/\s*thermostat$/i, '') || e.name;
+
 /** The SVG dial: the track, the setpoint arc, and a dot for the room's current temperature. */
 export function dial(e) {
   const R = 118, cx = 150, cy = 150, a0 = 135, sweep = 270;
@@ -43,7 +46,8 @@ export function dial(e) {
     <div class="center"><div class="act" style="color:${act[1]}">${act[0]}</div><div class="big num">${e.current != null ? `${tnum(e.current)}°` : '–'}</div><div class="lbl">${esc(lbl)}</div></div></div>`;
 }
 
-function thermostatCard(e) {
+/** `b` is itemBits(): hold the card (not its buttons) for the menu, or drag it while the thermostats are arranged. */
+function thermostatCard(e, b, alias) {
   const sp = (which, label, cls) => `<div class="sp ${cls}"><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="-1" aria-label="Lower">${icon('minus')}</button>
     <div><span>${label}</span><b class="num">${tnum(e[which])}°</b></div><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="1" aria-label="Raise">${icon('plus')}</button></div>`;
   const pts = !e.available ? '' : isRange(e) ? sp('low', 'Heat', 'heat') + sp('high', 'Cool', 'cool')
@@ -52,9 +56,9 @@ function thermostatCard(e) {
   const modes = e.modes.filter(md => MODE_INFO[md]);
   // Tinted only while the equipment is really heating or cooling (hvac_action), never for the selected mode alone.
   const act = e.available && e.mode !== 'off' ? e.activity : null;
-  return `<section class="card tstat${act ? ` running-${act}` : ''}" data-key="ts-${esc(e.id)}">
-    <div class="card-h"><h3>${esc(e.name.replace(/\s*thermostat$/i, '') || e.name)}</h3><span class="sub">${e.humidity != null ? `${Math.round(e.humidity)}% humidity` : 'Thermostat'}</span>
-      <span class="end"><button class="iconbtn sm" data-act="more" data-id="${esc(e.id)}" aria-label="More settings">${icon('settings')}</button></span></div>
+  return `<section class="card tstat${act ? ` running-${act}` : ''}${b.cls}" ${b.attrs} data-key="ts-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
+    <div class="card-h"><h3>${esc(shortName(e, alias))}</h3><span class="sub">${e.humidity != null ? `${Math.round(e.humidity)}% humidity` : 'Thermostat'}</span>
+      ${b.on ? '' : `<span class="end"><button class="iconbtn sm" data-act="more" data-id="${esc(e.id)}" aria-label="More settings">${icon('settings')}</button></span>`}</div>
     ${dial(e)}
     <div class="setpts">${pts}</div>
     ${e.available && modes.length ? `<div class="seg modes">${modes.map(md => `<button data-act="hvac" data-id="${esc(e.id)}" data-v="${md}" aria-pressed="${e.mode === md}">${icon(MODE_INFO[md][1])}${MODE_INFO[md][0]}</button>`).join('')}</div>` : ''}
@@ -102,7 +106,7 @@ export function renderClimate(ctx) {
   const groups = roomGroups(m, ctx.p);
   const rooms = groups.flatMap(g => g.rooms);
   const out = weather?.entity?.temperature;
-  const sub = [...ts.map(t => `${t.name.replace(/\s*thermostat$/i, '')} ${t.current != null ? `${tnum(t.current)}°` : '–'}`), out != null ? `Outside ${Math.round(out)}°` : ''].filter(Boolean).join(' · ');
+  const sub = [...ts.map(t => `${shortName(t, ctx.p?.aliases?.[t.id])} ${t.current != null ? `${tnum(t.current)}°` : '–'}`), out != null ? `Outside ${Math.round(out)}°` : ''].filter(Boolean).join(' · ');
   const temps = rooms.map(r => r.temperature).filter(v => v != null);
   const lo = Math.floor(Math.min(...temps, 65)), hi = Math.ceil(Math.max(...temps, 75));
   const range = temps.length ? `${Math.round(Math.min(...temps))}°–${Math.round(Math.max(...temps))}°` : '';
@@ -111,5 +115,5 @@ export function renderClimate(ctx) {
   if (!ts.length && !rooms.length) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('show', 'Pages &amp; Rooms')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
   const cols = `${ts.length ? `repeat(${Math.min(ts.length, 3)},minmax(0,1fr))` : ''}${roomsCard ? ' 320px' : ''}`;
   return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1><span class="sub">${esc(sub)}</span></div>
-    <div class="climate" style="--cols:${cols}">${ts.map(thermostatCard).join('')}${roomsCard}</div></div>`;
+    <div class="climate" ${sectionAttr('thermostats')} style="--cols:${cols}">${ts.map(t => thermostatCard(t, itemBits(ctx, 'thermostats', t.id), ctx.p?.aliases?.[t.id])).join('')}${roomsCard}</div></div>`;
 }

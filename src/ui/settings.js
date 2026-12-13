@@ -5,7 +5,11 @@ import {backupCard} from './backup.js';
 import {icon} from './icons.js';
 import {esc} from './html.js';
 import {hiddenGroup, itemName} from './arrange.js';
-import {PAGES, SERVICES, SKINS, MOVING_SKINS, IDLE_CHOICES, hasService, enabledPages, startPage} from '../core/profiles.js';
+import {homeKind, homeMoved, homeCards} from '../core/homelayout.js';
+import {HOME_CARDS} from '../core/arrange.js';
+import {HOME_CARD_INFO} from './cards.js';
+import {showsCard, hasCard, homeCardName} from './home.js';
+import {PAGES, SERVICES, SKINS, MOVING_SKINS, IDLE_CHOICES, hasService, enabledPages, orderedPages, startPage} from '../core/profiles.js';
 import {floorRooms, roomOn, quickGroups} from '../core/quick.js';
 import {homePlayers} from './player.js';
 import {colorFor} from './home.js';
@@ -130,16 +134,24 @@ function devicePage({m, p, layout, states, detected}) {
     + setCard('Device profile', deviceRow(p, detected));
 }
 
-function showPage({m, p}) {
-  const rooms = Object.keys(m.rooms), on = rooms.filter(id => roomOn(p, m, id)).length, pages = PAGES.filter(([k]) => k !== 'home');
+// Every page in this display's order, each dragged by its grip. Settings stays last, so it's always in the same place.
+function pagesCard(p, layout) {
+  const name = k => pageName(k), phone = layout?.name === 'phone', upright = layout?.name === 'portrait';
+  const row = ([k, n, ic]) => `<div class="pg-row by-grip${k === 'home' || hasService(p, k) ? '' : ' off'}" data-move="page.${k}" data-key="pg-${k}"><button class="grip" data-page="${k}" aria-label="Move ${name(k)}: drag, or press the up and down arrow keys">${icon('grip')}</button>${k === 'home'
+    ? `<div class="page-row"><span class="ic">${icon(ic)}</span><b>${n}</b><small>Always shown</small></div>` : pageRow(p, k, n)}</div>`;
+  const where = phone ? 'the bar at the bottom. When there are more than five, the first four stay in the bar and the rest are under More' : upright ? `the dock at the ${p.dock === 'top' ? 'top' : 'bottom'}, from left to right` : 'the dock, from top to bottom on the side and left to right when the display is upright';
+  return setCard('Pages', `<p class="set-note">Drag ${icon('grip')} to put the pages in the order you want. That’s their order in ${where}. A switch turns a page on or off, and one that’s off keeps its place.</p>
+        <div class="page-list pg-order" data-section="pages">${orderedPages(p).map(row).join('')}</div>
+        <div class="pg-row"><span class="grip"></span><div class="page-row"><span class="ic">${icon('settings')}</span><b>Settings</b><small>Always last</small></div></div>`,
+    {sub: `${enabledPages(p).length} of ${PAGES.length} on this display`, key: 'pages-card', end: p.pageOrder.length ? '<button class="chip ghost" data-act="pages-reset">Reset order</button>' : ''});
+}
+
+function showPage({m, p, layout}) {
+  const rooms = Object.keys(m.rooms), on = rooms.filter(id => roomOn(p, m, id)).length;
   const roomRow = id => (id === p.room && roomOn(p, m, id) ? `<div class="page-row" data-key="show-room-${esc(id)}-home"><b>${esc(m.rooms[id].name)}</b><small>Home room</small></div>`
     : showRow(`data-act="show-tap" data-k="room" data-id="${esc(id)}" data-key="show-room-${esc(id)}"`, roomOn(p, m, id), m.rooms[id].name));
   return quickCard(m, p)
-    + setCard('Pages', `<div class="page-list cols">
-          <div class="page-row"><span class="ic">${icon('home')}</span><b>Home</b><small>Always shown</small></div>
-          ${pages.map(([k, n]) => pageRow(p, k, n)).join('')}
-          <div class="page-row"><span class="ic">${icon('settings')}</span><b>Settings</b><small>Always shown</small></div>
-        </div>`, {sub: `${enabledPages(p).length} of ${PAGES.length} on this display`, key: 'pages-card'})
+    + pagesCard(p, layout)
     + (rooms.length ? setCard('Rooms', `<p class="set-note">Shown on Rooms, Climate and Media. ${p.rooms === 'all' ? 'Rooms you add to Home Assistant later show up too.' : 'Rooms you add to Home Assistant later stay off.'}</p>
         ${floorRooms(m).map(([fid, name, rs]) => `<div data-key="sf-${esc(fid)}"><div class="sect-t">${esc(name)}</div><div class="page-list cols">${rs.map(roomRow).join('')}</div></div>`).join('')}`,
       {sub: `${on} of ${rooms.length} on this display`, key: 'rooms-card', end: `<button class="chip" data-act="show-tap" data-k="rooms">${on === rooms.length ? 'Turn all off' : 'Turn all on'}</button>`}) : '');
@@ -175,12 +187,27 @@ function hiddenPage({m, p, household, states}) {
 }
 const itemCount = n => `${n} item${n === 1 ? '' : 's'}`;
 
+// Arranging Home's cards, or why this layout can't.
+function homeLayoutRow(p, layout) {
+  const kind = homeKind(layout.name), moved = kind && homeMoved(p, kind);
+  return `<div class="set-row inline"><div><b>Card layout</b><span>${!kind ? `Fixed in the ${LAYOUT_NAMES[layout.name]} layout · larger screens can rearrange it` : `${moved ? 'Your own arrangement' : 'Standard'} · or hold a card on Home and choose Move`}</span></div>${kind ? `<span class="row-end">${moved ? '<button class="chip ghost" data-act="home-reset">Reset</button>' : ''}<button class="chip" data-act="home-arrange">${icon('grip')}Arrange</button></span>` : ''}</div>`;
+}
+
+// A switch for each of Home's other cards (Status has its own above).
+function homeCardsCard(ctx) {
+  const {p, layout} = ctx, kind = homeKind(layout.name);
+  if (!kind) return '';
+  const ids = homeCards(kind).filter(id => id !== 'status' && hasCard(ctx, id)), on = ids.filter(id => showsCard(p, id));
+  return setCard('Cards on Home', `<div class="page-list cols">${ids.map(id => showRow(`data-act="${on.includes(id) ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${id}" data-key="hcs-${id}"`, on.includes(id), homeCardName(ctx, id), {ic: HOME_CARD_INFO[id][1]})).join('')}</div>`, {sub: `${on.length} of ${ids.length}`});
+}
+
 function homePage(ctx) {
   const {m, p, layout, states} = ctx, {ids, auto} = homePlayers(ctx), names = ids.map(id => m.entities[id].name).join(', ');
-  return setCard('', `${setToggle('statusCard', p.statusCard, 'Show Status card', statusNote(p, layout))}
-        <div class="set-row inline"><div><b>Shortcuts</b><span>${p.shortcuts.length} on this display</span></div><button class="chip" data-act="add-sc">${icon('plus')}Choose</button></div>
+  return setCard('', `${homeLayoutRow(p, layout)}${setToggle('statusCard', p.statusCard, 'Show Status card', statusNote(p, layout))}${p.statusCard && hasService(p, 'security') && homeKind(layout.name) ? setToggle('statusAuto', p.statusAuto, 'Open Status for something new', p.statusAuto ? 'A collapsed card opens when anything new needs attention, then collapses again once it’s dealt with' : 'Off · a collapsed card only updates its number') : ''}
+        <div class="set-row inline"><div><b>Shortcuts</b><span>${p.shortcuts.length} on this display</span></div><span class="row-end">${p.shortcuts.length > 1 ? `<button class="chip" data-act="sc-arrange">${icon('grip')}Arrange</button>` : ''}<button class="chip" data-act="add-sc">${icon('plus')}Choose</button></span></div>
         ${layout.name === 'phone' || !m.players.length ? '' : `<div class="set-row inline"><div><b>Speakers and TVs</b><span>${auto ? 'Automatic · what’s playing in the Home room' : esc(names) || 'None'}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`}
         ${alarmRow(m, p, states)}`)
+    + homeCardsCard(ctx)
     + hiddenCard(m, p, [`room:${p.room}`, `scenes:${p.room}`]);
 }
 

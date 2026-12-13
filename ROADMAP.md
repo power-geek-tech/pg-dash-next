@@ -32,5 +32,8 @@ Version 2.0 switches the size control off while it's reworked. It returns with a
 
 Ideas without a date:
 
+- **Doorbell popup.** When someone rings, their picture appears over whatever is on the display, with buttons to talk back and unlock the door.
+- **A PIN for Settings,** so kids can use a display without changing it.
+- **Whose task is it?** Tasks and chores with the person they belong to, and a kid's own chores on their Home page.
 - **More languages.** PG Dash is in American English today.
 - **A companion Home Assistant integration,** if some features turn out to need one.

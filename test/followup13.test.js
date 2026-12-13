@@ -7,7 +7,7 @@ import {defaultProfile, normalizeProfile, createProfileStore, startPage, canReac
 import {startSetup, startQuick, setupSteps, setupPick, setupMove, setupDone, setupIsLast} from '../src/core/device.js';
 import {proposePreset, quickPatch, quickTap, quickGroups, quickShortcuts, roomShortcuts, roomOn, withDraft, shownRooms} from '../src/core/quick.js';
 import {exportSettings, readSettings, planImport} from '../src/core/transfer.js';
-import {playerOrder} from '../src/ui/media.js';
+import {playerOrder, renderMedia} from '../src/ui/media.js';
 import {renderClimate} from '../src/ui/climate.js';
 import {renderTasks} from '../src/ui/tasks.js';
 import {renderSetup} from '../src/ui/setup.js';
@@ -38,6 +38,19 @@ test('room presets offer the Home room’s shortcuts, but never replace ones alr
   for (const key of Object.keys(PRESETS)) assert.deepEqual(proposePreset(prof('sams_room', {shortcuts: ['script.lights_out']}), key, m).shortcuts, ['script.lights_out'], key);
   assert.ok(quickShortcuts(prof('sams_room'), m).some(i => i.id === 'scene.stars' && !i.on), 'the rest are listed, off');
   assert.deepEqual(roomShortcuts(m, null), []);
+});
+
+test('Kids’ Room has Media when its room has a speaker or TV, with that room’s players only', () => {
+  const p = normalizeProfile(proposePreset(prof('den'), 'kid', m)), inDen = m.players.filter(id => m.entities[id].room === 'den');
+  assert.deepEqual(p.services, ['climate', 'media', 'calendar', 'tasks']);
+  assert.ok(inDen.length);
+  assert.deepEqual(playerOrder(m, p).map(e => e.id).sort(), [...inDen].sort());
+  assert.deepEqual(quickGroups(p, m).find(g => g.key === 'players').items.map(i => i.id).sort(), [...inDen].sort());
+  const unplugged = {...m, players: [], offlinePlayers: inDen};
+  assert.ok(proposePreset(prof('den'), 'kid', unplugged).services.includes('media'), 'an offline player still counts');
+  for (const room of ['sams_room', null]) assert.ok(!proposePreset(prof(room), 'kid', m).services.includes('media'), 'no players, no Media page');
+  const off = {...m, offlinePlayers: ['media_player.den_hub']}, page = room => renderMedia({m: off, p: proposePreset(prof(room), 'guest', m), hassUrl: x => x, now: 0, arrange: null});
+  assert.doesNotMatch(page('kitchen'), /offline/, 'another room’s offline players aren’t counted');
 });
 
 test('the review lists only what the chosen pages and rooms can show', () => {

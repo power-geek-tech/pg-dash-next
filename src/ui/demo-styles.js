@@ -166,7 +166,6 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 
 /* Device tile — the tile IS the slider */
 .tile{--v:0;position:relative;overflow:hidden;min-height:118px;border-radius:var(--r-lg);background:var(--tile);border:1px solid var(--stroke);padding:16px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;touch-action:pan-y;transition:transform .35s var(--spring),border-color .3s,background .3s;isolation:isolate}
-.tile:active{transform:scale(.975)}
 .tile .fill{position:absolute;inset:0;z-index:-1;transform-origin:left;transform:scaleX(var(--v));background:linear-gradient(90deg,rgba(var(--tglow,var(--glow)),.55),rgba(var(--tglow,var(--glow)),.85));opacity:0;transition:transform .45s var(--ease),opacity .3s}
 .tile.on .fill{opacity:1}
 .tile.dragging .fill{transition:none}
@@ -189,7 +188,6 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .tile.compact .top{display:contents}
 .tile.compact .pct{margin-left:auto;font-size:17px}
 .tile.unavail,.sc.unavail{opacity:.42}
-.tile.unavail:active,.sc.unavail:active{transform:none}
 .sc small{display:block;font-size:11.5px;font-weight:550;color:var(--ink3)}
 .kids{display:flex;gap:8px;flex-wrap:wrap}
 .kids .chip{height:42px;padding:0 16px}
@@ -250,7 +248,6 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .floor-h span{color:var(--ink3);font-size:13px;font-weight:550}
 .rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:12px}
 .rc{position:relative;padding:16px;min-height:132px;border-radius:var(--r-lg);text-align:left;display:flex;flex-direction:column;background:var(--glass);border:1px solid var(--stroke);box-shadow:var(--sheen);backdrop-filter:blur(30px) saturate(1.6);-webkit-backdrop-filter:blur(30px) saturate(1.6);transition:transform .35s var(--spring);overflow:hidden}
-.rc:active{transform:scale(.97)}
 .rc.lit::before{content:"";position:absolute;width:180px;height:180px;right:-60px;top:-70px;border-radius:50%;background:radial-gradient(rgba(var(--glow),.42),transparent 65%);pointer-events:none}
 .rc .row{display:flex;align-items:center;justify-content:space-between}
 .rc .ric{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;background:var(--track)}
@@ -316,7 +313,6 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .hslider.dragging i{transition:none}
 .players{display:flex;flex-direction:column;gap:10px}
 .player{display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;padding:10px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);text-align:left;transition:transform .35s var(--spring)}
-.player:active{transform:scale(.98)}
 .player.sel{border-color:rgba(var(--glow),.55);background:rgba(var(--glow),.12)}
 .player .art{width:52px;height:52px;border-radius:12px}
 .player .art.off{background:var(--track)!important;box-shadow:none;display:grid;place-items:center;color:var(--ink3)}
@@ -421,8 +417,8 @@ input[type=range]{accent-color:var(--accent);width:220px}
 .pick.sel{border-color:rgba(var(--glow),.5);background:rgba(var(--glow),.1)}
 .pick.sel .st{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .pick.sel .ic{color:var(--accent)}
-.sel{appearance:none;-webkit-appearance:none;height:44px;min-width:240px;padding:0 40px 0 16px;border-radius:14px;border:1px solid var(--stroke-hi);background:var(--tile) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='18' height='18' fill='none' stroke='%23999' stroke-width='2'><path d='m6 9 6 6 6-6'/></svg>") no-repeat right 14px center;color:var(--ink);font:600 15px var(--font)}
-.sel option,.sel optgroup{background:var(--glass-solid);color:var(--ink)}
+select.sel{appearance:none;-webkit-appearance:none;height:44px;min-width:240px;padding:0 40px 0 16px;border-radius:14px;border:1px solid var(--stroke-hi);background:var(--tile) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='18' height='18' fill='none' stroke='%23999' stroke-width='2'><path d='m6 9 6 6 6-6'/></svg>") no-repeat right 14px center;color:var(--ink);font:600 15px var(--font)}
+select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--ink)}
 .switch{width:56px;height:32px;border-radius:16px;background:var(--track);position:relative;transition:background .3s;border:1px solid var(--stroke)}
 .switch i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.3);transition:transform .35s var(--spring)}
 .switch.on{background:var(--accent)}.switch.on i{transform:translateX(24px)}

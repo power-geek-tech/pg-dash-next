@@ -40,12 +40,16 @@ export function roomShortcuts(m, roomId) {
   return m.shortcuts.filter(id => { const e = m.entities[id]; return e?.available && (e.room === roomId || keys.some(k => plain(e.fullName).includes(k))); });
 }
 
+/** Does this room have a speaker or TV? One that's offline right now counts: it may only be unplugged. */
+export function roomHasPlayers(m, roomId) { return !!roomId && [...m.players, ...m.offlinePlayers].some(id => m.entities[id]?.room === roomId); }
+
 /**
  * What a preset suggests for this display. It sets the pages and rooms. Names, order, items hidden by hand, calendars and
  * shortcuts stay as they are, except that a display with no shortcuts is offered its room's (Bedroom and Kids' Room).
  */
 export function proposePreset(p, key, m) {
-  const next = applyPreset(p, key);
+  let next = applyPreset(p, key);
+  if (PRESETS[key]?.mediaIfAny && !roomHasPlayers(m, p.room)) next = setPage(next, 'media', false);
   if (!PRESETS[key]?.roomShortcuts || next.shortcuts.length) return next;
   // Scenes are left for the person to add: the Home room's card already shows them.
   return {...next, shortcuts: roomShortcuts(m, p.room).filter(id => m.entities[id].domain !== 'scene').slice(0, MAX_SUGGESTED)};

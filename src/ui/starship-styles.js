@@ -124,8 +124,8 @@ ${SHIP} .lockrow.opening.open{border-left-color:var(--warn)}${SHIP} .lockrow.ope
 ${SHIP} :is(.player.sel,.player.picked,.pick.sel){border-color:var(--lc-orange);background:#33220a}
 ${SHIP} :is(.hslider,.vslider){border:0;background:var(--track)}
 ${SHIP} .hslider i{background:var(--lc-orange);opacity:1}
-${SHIP} .np .vrow .hslider{background:none}
-${SHIP} .np .vrow .hslider::after{background:var(--lc-peach);box-shadow:none}
+${SHIP} :is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider{background:none}
+${SHIP} :is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider::after{background:var(--lc-peach);box-shadow:none}
 ${SHIP} .vslider{border-radius:16px 4px 4px 16px}
 ${SHIP} .vslider i{background:rgb(var(--tglow,var(--glow)))}
 ${SHIP} .shield{box-shadow:none}

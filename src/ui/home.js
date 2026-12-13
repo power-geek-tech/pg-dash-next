@@ -6,9 +6,11 @@ import {greetingFor, clockParts, whenText, timeText, alarmWhen, untilText} from 
 import {fanStep} from '../core/actions.js';
 import {micLabel} from '../core/voice.js';
 import {hasService} from '../core/profiles.js';
-import {arranged} from '../core/arrange.js';
+import {homeKind, homeArrangement, homeMoved, homeColumns, homeAreas, homeCards} from '../core/homelayout.js';
+import {arranged, isHidden, HOME_CARDS} from '../core/arrange.js';
 import {itemBits, sectionAttr, settingsLink} from './arrange.js';
 import {houseRows} from './house.js';
+import {cardHold, foldButton, foldHead, HOME_CARD_INFO} from './cards.js';
 import {homePlayers, playerRow, addPlayerButton, homeMediaHeading} from './player.js';
 
 const WX = {
@@ -197,7 +199,7 @@ function hero(ctx, issues) {
   const {now, use24} = ctx;
   const c = clockParts(now, use24);
   const alarmRow = nextAlarmRow(ctx);
-  return `<section class="card hero a-clock">
+  return `<section class="card hero a-clock"${cardHold(ctx, 'clock')}>
     <div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
     <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(greetingFor(now.getHours(), primaryName(ctx)))}</div>
     <div class="date">${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
@@ -226,16 +228,25 @@ export function primaryName({m, p}) {
   return p.aliases?.[p.person] || m.people.find(x => x.id === p.person)?.name || null;
 }
 
+/** What a collapsed Up next still shows: the next event with a time when that's within a day, so "All day" doesn't cover a pickup at 2. */
+function nextUp(coming, now) {
+  const timed = coming.find(e => !e.allDay);
+  return timed && timed.start - now < 864e5 ? timed : coming[0] || null;
+}
+
 export function agenda(ctx, limit = 12) {
-  const {p, events, m, now, use24, hassUrl} = ctx;
-  const showCal = hasService(p, 'calendar') && m.calendars.length;
-  const evs = (events || []).filter(e => e.end > now).slice(0, limit);
-  const people = m.people.map(x => avatar(x, hassUrl, 'person')).join('');
-  return `<section class="card a-agenda" style="flex:1;display:flex;flex-direction:column">
-    <div class="card-h"><h3>${showCal ? 'Up next' : "Who's home"}</h3></div>
-    ${showCal ? `<div class="agenda">${evs.length ? evs.map(e => `<div class="ev" style="--c:${e.color}" data-key="ev-${esc(e.key)}"><span class="bar"></span><div><b>${esc(e.title)}</b><span>${esc(e.where || e.calendar)}</span></div><div class="when ${whenText(e, now, use24) === 'Now' ? 'now' : ''}">${esc(whenText(e, now, use24))}</div></div>`).join('') : '<div class="empty">Nothing on the calendar this week.</div>'}</div>` : ''}
-    ${people ? `<div style="margin-top:auto;padding-top:12px"><div class="people">${people}</div></div>` : ''}
+  const {p, events, now, use24} = ctx, open = p.agendaOpen !== false;
+  const coming = (events || []).filter(e => e.end > now), evs = coming.slice(0, limit), next = nextUp(coming, now);
+  const line = e => `<div class="ev" style="--c:${e.color}" data-key="ev-${esc(e.key)}"><span class="bar"></span><div><b>${esc(e.title)}</b><span>${esc(e.where || e.calendar)}</span></div><div class="when ${whenText(e, now, use24) === 'Now' ? 'now' : ''}">${esc(whenText(e, now, use24))}</div></div>`;
+  return `<section class="card a-agenda${open ? '' : ' folded'}" style="flex:${open ? '1' : 'none'};display:flex;flex-direction:column" data-key="agenda"${cardHold(ctx, 'agenda')}>
+    ${foldHead(p, 'agendaOpen', 'Up next')}
+    ${open ? `<div class="agenda">${evs.length ? evs.map(line).join('') : '<div class="empty">Nothing on the calendar this week.</div>'}</div>` : next ? `<div class="next-up">${line(next)}</div>` : ''}
   </section>`;
+}
+
+/** The family, each with their photo and whether they're home. */
+export function peopleCard(ctx) {
+  return `<section class="card a-people" data-key="people"${cardHold(ctx, 'people')}><div class="card-h"><h3>Family</h3></div><div class="people">${ctx.m.people.map(x => avatar(x, ctx.hassUrl, 'person')).join('')}</div></section>`;
 }
 
 /**
@@ -257,14 +268,19 @@ export function colorFor(id) { let h = 0; for (const ch of String(id)) h = (h * 
 
 /** Is the Status card on this display's Home? It reports on doors, locks and safety sensors, so it goes with the Security page. */
 export const showsStatus = p => hasService(p, 'security') && p.statusCard !== false;
+/** Is this card on Home here? Any of them can be hidden, except where the layout is fixed. */
+export const showsCard = (p, id) => (id === 'status' ? showsStatus(p) : !isHidden(p, HOME_CARDS, `card.${id}`));
+/** Does this card have anything to show? Up next needs the Calendar page and a calendar, People needs people. */
+export const hasCard = ({m, p}, id) => (id === 'agenda' ? hasService(p, 'calendar') && m.calendars.length > 0 : id === 'people' ? m.people.length > 0 : true);
+/** Home with every card hidden. */
+export const emptyHome = () => `<div class="view" data-key="home-empty"><div class="empty">Every card is hidden from Home. ${settingsLink('home', 'Home Page')}</div></div>`;
 
 /**
- * The Status card around its contents: the title, and a chevron that collapses or expands it on this display. Collapsed, they're
- * all that shows. Open or not, the markup up to the chevron has the same shape, so it stays the same button and keeps the keyboard's focus.
+ * The Status card around its contents. Collapsed, only its title, how many things need attention and the chevron show.
  */
-export function statusFrame(p, {key, cls = '', sub = '', body}) {
-  const open = p.statusOpen !== false, label = `${open ? 'Collapse' : 'Expand'} Status`;
-  return `<section class="card a-status ${cls}${open ? '' : ' folded'}" data-key="${key}"><div class="card-h st-h"><h3>Status</h3><span class="sub">${open && sub ? esc(sub) : ''}</span><button class="fold" data-act="set" data-k="statusOpen" data-v="${!open}" data-key="st-fold" aria-expanded="${open}" aria-label="${label}" title="${label}">${icon(open ? 'up' : 'down')}</button></div>${open ? body : ''}</section>`;
+export function statusFrame(ctx, {key, cls = '', sub = '', body}) {
+  const {p} = ctx, open = p.statusOpen !== false;
+  return `<section class="card a-status ${cls}${open ? '' : ' folded'}" data-key="${key}"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Status', {sub, count: ctx.issues.length})}${open ? body : ''}</section>`;
 }
 
 function statusCard(ctx, issues) {
@@ -274,20 +290,19 @@ function statusCard(ctx, issues) {
   const locks = Object.values(m.entities).filter(e => e.kind === 'lock');
   const garages = Object.values(m.entities).filter(e => e.kind === 'cover' && e.deviceClass === 'garage');
   const summary = [locks.length ? 'Doors locked' : '', garages.length ? `garage${garages.length > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' · ') || 'Nothing needs attention';
-  return statusFrame(p, {key: 'status', sub: `${lightsOn} light${lightsOn === 1 ? '' : 's'} on${m.people.length ? ` · ${home} home` : ''}`,
+  return statusFrame(ctx, {key: 'status', sub: `${lightsOn} light${lightsOn === 1 ? '' : 's'} on${m.people.length ? ` · ${home} home` : ''}`,
     body: `<div class="status">${issues.length ? issues.map(alertRow).join('') : `<div class="allgood"><span class="ic">${icon('shield')}</span><div><b style="font-size:15px">All secure</b><div style="font-size:12.5px;color:var(--ink2)">${esc(summary)}</div></div></div>`}</div>`});
 }
 
+/** Shortcuts. With none, one wide Add button; after that, more are added from the menu that holding the card (or a shortcut) opens, or from Add in the title row while they're being arranged (there, because the end of a long list is out of sight). */
 export function shortcutsCard(ctx) {
   const {m, p} = ctx, edit = ctx.arrange === 'shortcuts';
   const items = p.shortcuts.map(id => m.entities[id]).filter(Boolean);
-  const add = !items.length
-    ? `<button class="sc add first" data-act="add-sc"><span class="ic">${icon('plus')}</span><span>Add shortcuts<small>Scripts, scenes, buttons & more</small></span></button>`
-    // With shortcuts in place, "+ Add" only shows while editing (Edit → Add); a display with none keeps its Add tile.
-    : edit ? `<button class="sc add" data-act="add-sc" data-key="sc-add"><span class="ic">${icon('plus')}</span><span>Add</span></button>` : '';
-  return `<section class="card sc-card a-sc ${edit ? 'editing' : ''}" style="flex:1">
-    <div class="card-h"><h3>Shortcuts</h3>${items.length ? `<span class="end"><button class="chip ${edit ? 'accent' : ''}" data-act="edit-sc" style="height:30px;padding:0 12px">${edit ? 'Done' : 'Edit'}</button></span>` : ''}</div>
-    <div class="shortcuts" ${sectionAttr('shortcuts')}>${items.map(e => shortcutButton(e, ctx)).join('')}${add}</div>
+  const folds = items.length && !edit && homeKind(ctx.layout?.name), open = !folds || p.shortcutsOpen !== false;   // a fixed layout has nothing to give the space to
+  const add = `<button class="sc add first" data-act="add-sc" data-key="sc-add" aria-label="Add shortcuts"><span>Add</span>${icon('plus')}</button>`;
+  return `<section class="card sc-card a-sc${edit ? ' editing' : ''}${open ? '' : ' folded'}${items.length ? '' : ' none'}" style="flex:${open && items.length ? '1' : 'none'}" data-key="sc"${cardHold(ctx, 'sc')}>
+    ${folds ? foldHead(p, 'shortcutsOpen', 'Shortcuts') : `<div class="card-h"><h3>Shortcuts</h3>${edit && items.length ? `<span class="end"><button class="chip sc-more" data-act="add-sc" aria-label="Add more shortcuts">Add${icon('plus')}</button></span>` : ''}</div>`}
+    ${open ? `<div class="shortcuts" ${sectionAttr('shortcuts')}>${items.length ? items.map(e => shortcutButton(e, ctx)).join('') : add}</div>` : ''}
   </section>`;
 }
 
@@ -295,18 +310,56 @@ export function renderHome(ctx) {
   const {m, p} = ctx;
   const issues = hasService(p, 'security') ? ctx.issues : [];
   // The Home room's players stay on Home even with the Media page off: that page is what reaches other rooms' players.
-  return `<div class="home view" data-key="home">
-    <div class="col">${hero(ctx, issues)}${agenda(ctx)}</div>
-    <div class="col">${m.rooms[p.room] ? roomSection(ctx) : houseSection(ctx)}</div>
-    <div class="col">${showsStatus(p) ? statusCard(ctx, issues) : ''}${shortcutsCard(ctx)}</div>
+  const kind = homeKind(ctx.layout?.name);
+  if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
+  const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
+  if (kind && !homeCards(kind).some(shows)) return emptyHome();
+  const cards = {clock: () => hero(ctx, issues), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (m.rooms[p.room] ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard({...ctx, issues}, issues), sc: () => shortcutsCard(ctx)};
+  const draw = ids => ids.filter(shows).map(id => cards[id]()).join('');
+  if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind))}</div></div>`;
+  // Short landscape screens place the same cards by grid area, so the order here doesn't matter to them.
+  const cols = homeArrangement(p, 'wide').map(c => c.filter(shows)), own = kind === 'wide' && (homeMoved(p, 'wide') || cols.some(c => !c.length));
+  return `<div class="home view${own ? ' own' : ''}" data-key="home"${own ? ` style="grid-template-columns:${homeColumns(cols)}"` : ''}>
+    ${cols.filter(c => !own || c.length).map(c => `<div class="col">${draw(c)}</div>`).join('\n    ')}
   </div>`;
+}
+
+/** What a Home card is called in its menu and while arranging; the room card goes by its room. */
+export function homeCardName({m, p}, id) { return id === 'room' ? m.rooms[p.room]?.name || 'Around the house' : HOME_CARD_INFO[id][0]; }
+
+/**
+ * Arranging Home: every card as a small block of the same size, in the display's columns (or one list), so they swap cleanly
+ * whatever they hold. index.js reads the order back from here when one is dropped.
+ */
+export function arrangeHome(ctx, kind) {
+  const {p} = ctx, saved = homeArrangement(p, kind), cols = kind === 'wide' ? saved : [saved];
+  const block = id => `<div class="hcard wiggle" data-move="card.${id}" data-key="hc-${id}"><span class="rm" data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}" role="button" aria-label="Hide ${esc(homeCardName(ctx, id))}">${icon('minus')}</span><span class="ic">${icon(HOME_CARD_INFO[id][1])}</span><b>${esc(homeCardName(ctx, id))}</b><span class="gp">${icon('grip')}</span></div>`;
+  return `<div class="view homearr" data-key="home-arr"><div class="page-h"><h1>Arrange Home</h1><span class="sub">${kind === 'wide' ? 'Drag a card to any column' : 'Drag the cards into order'}</span>${homeMoved(p, kind) ? `<span class="end"><button class="chip" data-act="home-reset">${icon('refresh')}Standard layout</button></span>` : ''}</div>
+    <div class="hcols" data-cards data-n="${cols.length}">${cols.map((c, i) => `<div class="hcol" data-section="home-cards" data-key="hcol-${i}">${c.filter(id => hasCard(ctx, id) && showsCard(p, id)).map(block).join('')}</div>`).join('')}</div></div>`;
+}
+
+/** The menu for a Home card that was held. */
+export function homeCardSheet(ctx, id) {
+  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, house: 'houseOpen', room: ctx.m.rooms[p.room] ? null : 'houseOpen'}[id];
+  const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(HOME_CARD_INFO[id][1])}</span><div><h2>${esc(homeCardName(ctx, id))}</h2><span>Card on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="actions-list">
+      ${id === 'sc' ? row('data-act="add-sc"', 'plus', n ? 'Add more shortcuts' : 'Add shortcuts', 'Scripts, scenes, lights & more') : ''}
+      ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Rearrange shortcuts', 'Or remove them') : ''}
+      ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'Arrange Home’s cards')}
+      ${foldable && !fixed ? row(`data-act="set" data-k="${foldable}" data-v="${p[foldable] === false}"`, p[foldable] === false ? 'down' : 'up', p[foldable] === false ? 'Expand' : 'Collapse', 'On this display') : ''}
+      ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : 'Hide', 'Show it again in Settings → Home Page')}
+      ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
+    </div>`;
 }
 
 /** In the room card's place on a display with no Home room: the house in a few lines, then this display's players. */
 function houseSection(ctx) {
-  return `<section class="card roomcard a-room" data-key="house">
-        <div class="room-h"><div><div class="eyebrow">Whole house</div><h2>Around the house</h2></div></div>
-        ${houseRows(ctx) || `<div class="empty">Rooms and Media are off on this display. ${settingsLink('show', 'Pages &amp; Rooms')}</div>`}
+  // Collapsed, the lines for lights and music go; the players below are this display's own and stay.
+  const open = ctx.p.houseOpen !== false;
+  return `<section class="card roomcard a-room${open ? '' : ' folded'}" data-key="house"${cardHold(ctx, 'room')}>
+        <div class="room-h st-h"><div><div class="eyebrow">Whole house</div><h2>Around the house</h2></div>${foldButton(ctx.p, 'houseOpen', 'Around the house')}</div>
+        ${!open ? '' : houseRows(ctx) || `<div class="empty">Rooms and Media are off on this display. ${settingsLink('show', 'Pages &amp; Rooms')}</div>`}
         <div class="rscenes"></div>
         ${homeMedia(ctx)}
       </section>`;
@@ -319,7 +372,7 @@ export function roomSection(ctx) {
   const tiles = roomTiles(ctx, p.room, shown), many = tiles.length > 6;
   const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && !m.entities[id].members).length;
   const fansOn = shown.filter(id => m.entities[id]?.kind === 'fan' && m.entities[id].on).length;
-  return `<section class="card roomcard a-room">
+  return `<section class="card roomcard a-room" data-key="room"${cardHold(ctx, 'room')}>
         <div class="room-h">
           <div><div class="eyebrow">This room</div><h2>${esc(R.name)}</h2>
             <div class="meta">${R.temperature != null ? `<span>${icon('thermo')}<span class="num">${Math.round(R.temperature)}°</span></span>` : ''}${R.humidity != null ? `<span>${icon('droplet')}<span class="num">${Math.round(R.humidity)}%</span></span>` : ''}${shown.some(id => m.entities[id].kind === 'light') ? `<span>${icon('bulb')}${lightsOn} on</span>` : ''}${shown.some(id => m.entities[id].kind === 'fan') ? `<span>${icon('fan')}${fansOn} on</span>` : ''}</div></div>

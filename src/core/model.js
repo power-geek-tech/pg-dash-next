@@ -2,6 +2,8 @@
 // Pure function of HA data, so it is unit-tested without a browser or a live HA.
 import {displayName} from './names.js';
 import {personStatus} from './people.js';
+import {MP} from './actions.js';
+import {linkGroups} from './groups.js';
 
 const UNAVAILABLE = new Set(['unavailable', 'unknown']);
 const COLOR_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww', 'color_temp']);
@@ -157,6 +159,8 @@ export function buildModel(ha, opts = {}) {
         picture: a.entity_picture || null, position: num(a.media_position), duration: num(a.media_duration),
         positionAt: Date.parse(a.media_position_updated_at || '') || null, source: null,
         volume: num(a.volume_level), muted: !!a.is_volume_muted, features: a.supported_features || 0, app: appName(a.app_name),
+        shuffle: a.shuffle === true, repeat: ['all', 'one'].includes(a.repeat) ? a.repeat : 'off',
+        inputs: names(a.source_list), input: a.source || null, soundModes: names(a.sound_mode_list), soundMode: a.sound_mode || null, members: names(a.group_members), group: [],
         deviceClass: a.device_class || null, hardware: hardwareKey(device)};
       media.push(item);
     } else if (domain === 'person') {
@@ -383,17 +387,36 @@ function mergeMedia(media, entities, rooms) {
     for (const d of dupes) delete entities[d.id];
     best.duplicates = dupes.map(d => d.id);
     // Every copy, so browsing can use whichever integration offers a library (an Android TV's apps, Music Assistant's music).
-    best.copies = group.map(m => ({id: m.id, platform: m.platform, features: m.features, available: m.available}));
+    best.copies = group.map(m => ({id: m.id, platform: m.platform, features: m.features, available: m.available, members: m.members}));
     for (const m of group) playerOf[m.id] = best.id;
     best.room = best.room || group.find(m => m.room)?.room || null;
     // Show the playing copy's track even when a better integration is the one that's visible.
     const playing = group.find(m => m.available && MEDIA_ACTIVE.has(m.state) && m.title);
-    if (playing && !MEDIA_ACTIVE.has(best.state)) Object.assign(best, {title: playing.title, artist: playing.artist, state: playing.state, source: playing.id});
+    if (playing && !MEDIA_ACTIVE.has(best.state)) Object.assign(best, {title: playing.title, artist: playing.artist, state: playing.state, source: playing.id,
+      position: playing.position, duration: playing.duration, positionAt: playing.positionAt, picture: playing.picture || best.picture});
+    best.ctl = mediaControls(best, group);
     if (!best.available) { offline.push(best.id); continue; }
     players.push(best.id);
     if (best.room) rooms[best.room].media.push(best.id);
   }
+  linkGroups(entities, players, playerOf);
   return {players: players.sort(byName(entities)), offline: offline.sort(byName(entities)), playerOf};
+}
+
+/**
+ * Which copy of a player each control works on. Playback goes to the copy with the track, or to another one playing the same thing
+ * when only that one can do it (a TV's own integration rarely shuffles; its Cast copy does). Inputs and sound modes come from any copy that's on.
+ */
+function mediaControls(best, group) {
+  const main = group.find(m => m.id === best.source) || best;
+  const same = group.filter(m => m !== main && m.available && MEDIA_ACTIVE.has(m.state) && m.title && (!main.title || m.title === main.title));
+  const one = bit => [main, ...same].find(m => m.features & bit);
+  const on = [best, ...group.filter(m => m !== best)].filter(m => m.available && !['off', 'standby'].includes(m.state));
+  const list = (bit, names, now) => { const m = on.find(x => (x.features & bit) && x[names].length > 1); return m ? {id: m.id, list: m[names], now: m[now]} : null; };
+  const shuffle = one(MP.shuffle), repeat = one(MP.repeat);
+  return {play: {id: main.id, features: main.features}, seek: one(MP.seek)?.id || null, stop: one(MP.stop)?.id || null,
+    shuffle: shuffle ? {id: shuffle.id, on: shuffle.shuffle} : null, repeat: repeat ? {id: repeat.id, mode: repeat.repeat} : null,
+    source: list(MP.source, 'inputs', 'input'), sound: list(MP.soundMode, 'soundModes', 'soundMode')};
 }
 
 /** "Sonos|play 5" — maker's first word + model, so "SONOS"/"Sonos" and "Google Inc."/"Google" match. */
@@ -419,4 +442,5 @@ export function appName(app) {
 
 const byName = entities => (x, y) => entities[x].name.localeCompare(entities[y].name);
 function idToName(id) { return String(id).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).replace(/ S\b/g, "'s"); }
+const names = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x) : []);
 function num(v) { const n = Number(v); return v === null || v === '' || !Number.isFinite(n) ? null : n; }

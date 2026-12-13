@@ -124,8 +124,8 @@ ${STEAM} .sc.on .ic,${STEAM} .rc.lit .ric{background:var(--sp-brass);box-shadow:
 ${STEAM} .sc.add{border-style:dashed}
 ${STEAM} :is(.hslider,.vslider){background:#140c06;box-shadow:inset 0 0 0 1px #6e5620}
 ${STEAM} .hslider i{background:var(--sp-brass);opacity:1}
-${STEAM} .np .vrow .hslider{background:none;box-shadow:none}
-${STEAM} .np .vrow .hslider::after{background:#f0cf7c}
+${STEAM} :is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider{background:none;box-shadow:none}
+${STEAM} :is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider::after{background:#f0cf7c}
 ${STEAM} .prog i{background:#e2bd62}
 ${STEAM} .field{background-color:#1a100a}
 ${STEAM} :is(.shield,.art){box-shadow:none}

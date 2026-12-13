@@ -5,6 +5,7 @@
 import {icon} from './icons.js';
 import {esc} from './html.js';
 import {hiddenIn} from '../core/arrange.js';
+import {HOME_CARD_INFO} from './cards.js';
 
 /**
  * Attributes and extras for one item. `cls` goes on the item's class list, `attrs` in its tag, `badge` and
@@ -32,11 +33,12 @@ export function sectionLabel(m, section) {
   if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;
   if (kind === 'climate') return `Climate · ${m.floors.find(f => f.id === arg)?.name || 'Other rooms'}`;
   return {players: 'Speakers & TVs', locks: 'Locks & garage', 'doors-out': 'Outside doors', 'doors-in': 'Inside doors',
-    cameras: 'Cameras', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'home-media': 'Home speakers & TVs'}[kind] || section;
+    cameras: 'Cameras', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'home-cards': 'Home', 'home-media': 'Home speakers & TVs'}[kind] || section;
 }
 
 /** Name of anything a section can hold: an entity or a room ("area.<id>"). */
 export function itemName(m, id) {
+  if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
   if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
   const e = m.entities[id] || m.sensors?.[id];
   return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : id;

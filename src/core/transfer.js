@@ -16,9 +16,9 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 // The settings that travel, with the kind of value each must hold. Left out on purpose: the profile's id, the PIN and lock,
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
-  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, shortcuts: aList, homePlayers: orNull(aList),
+  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList),
   aliases: v => isObj(v) && Object.values(v).every(aText), hidden: aSections, order: aSections, alarm: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, statusCard: aFlag, statusOpen: aFlag, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, defaultPage: aText, idleHome: aNumber,
+  confirmSecurity: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, homeLayout: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, defaultPage: aText, idleHome: aNumber,
   skin: aText, theme: aText, accent: aText, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, actions: orNull(aList)};
@@ -75,7 +75,7 @@ export function readSettings(text) {
 export function planImport(file, current, has, {fit = false, keepName = false} = {}) {
   const gone = new Set(), unsupported = [], s = {...file.settings};
   const there = id => {
-    const ok = id.startsWith('pg.') || (id.startsWith('area.') ? has.area(id.slice(5)) : has.entity(id));
+    const ok = id.startsWith('pg.') || id.startsWith('card.') || (id.startsWith('area.') ? has.area(id.slice(5)) : has.entity(id));
     if (!ok && ITEM_ID.test(id)) gone.add(id);
     return ok;
   };

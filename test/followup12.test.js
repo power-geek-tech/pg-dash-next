@@ -31,12 +31,12 @@ test('open: titled Status, with its contents and an upward chevron labeled Colla
   }
 });
 
-test('collapsed: only the title and a downward chevron labeled Expand', () => {
+test('collapsed: only the title, how many things need attention and a downward chevron labeled Expand', () => {
   for (const [name, render] of homes) for (const issues of [[], [issue]]) {
     const c = card(render(ctx({statusOpen: false}, issues)));
     assert.match(c, /data-k="statusOpen" data-v="true"[^>]*aria-expanded="false" aria-label="Expand Status"/, name);
     assert.match(c, /m6 9 6 6 6-6/, name);
-    assert.equal(c.replace(/<[^>]+>/g, '').trim(), 'Status', name);
+    assert.equal(c.replace(/<[^>]+>/g, '').trim(), issues.length ? 'Status1' : 'Status', name);
   }
 });
 

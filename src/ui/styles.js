@@ -51,7 +51,7 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 :is([data-layout=mini],[data-layout=compact]) .bigplayer{min-height:340px}
 .pg:not([data-layout=wide]) .bigplayer{min-height:420px}
 [data-layout=mini] .cams{grid-auto-rows:minmax(120px,auto)}[data-layout=mini] .cam:first-child{min-height:190px}
-.player>div span .eq{height:11px;vertical-align:-1px}
+.player>div span .eq{display:inline-flex;height:11px;vertical-align:-1px}
 .cams img.feed{width:100%;height:100%;object-fit:cover;display:block}
 .cams[data-n="1"]{grid-template-rows:1fr}
 .cams[data-n="2"]{grid-template-rows:1fr 1fr}.cams[data-n="2"] .cam{grid-column:span 2}
@@ -81,19 +81,31 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 button.alarm:active{transform:scale(.98);background:var(--tile-press)}
 .alarm .go{margin-left:auto;color:var(--ink3);display:grid}.alarm .go svg.i{width:18px;height:18px}
 /* shortcuts: edit mode drag-to-move */
+.chip.sc-more{height:40px!important;margin:-10px 0;padding:0 14px!important;color:var(--ink)}
+.pg[data-layout=mini] .chip.sc-more{height:34px!important;margin:-8px 0 -4px}
+.chip.sc-more .i{color:var(--accent)}
 .sc-card.editing .shortcuts{margin:-12px;padding:12px}
+/* ── shared press-and-hold: anything that can be held sinks into the screen while a finger is on it (shortcuts and chips have their
+   own, deeper press). A button or slider inside it presses on its own, and the card around it stays put. ── */
+:is(.cam,.lockrow,.np,.hs-row,.tstat,.home .card){transition:transform .35s var(--spring)}
+[data-hold]:not(.sc,.chip,:has(:is(button,.iconbtn,.chip,.cbtn,.hslider,[data-hold]):active)):active{transform:scale(.97)}
 /* ── shared press-and-hold: arranging any section (wiggle, drag, hide badge, grip) ── */
 .wiggle{animation:wig .32s ease-in-out infinite alternate}
 .wiggle:nth-child(2n){animation-delay:-.16s}
+.tstat[data-move]>:not(.rm){pointer-events:none}   /* a thermostat being moved: its buttons wait, and it drags from anywhere */
+.tstat[data-move] .card-h{padding-left:28px;min-height:36px}
 /* big cards bob instead of tilting (tilted thin borders shimmer); list rows stay still and show their grip */
-.cam.wiggle,.rc.wiggle{animation-name:wig-s}
+.cam.wiggle,.rc.wiggle,.tstat.wiggle{animation-name:wig-s}
 @keyframes wig-s{from{transform:translateY(-1px)}to{transform:translateY(1px)}}
 .wiggle.by-grip{animation:none}
 [data-move]{position:relative;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+.pg[data-layout] [data-move]:not(.by-grip){touch-action:none}   /* a phone's own tile and button rules would let the page scroll instead */
 [data-move].by-grip{touch-action:pan-y;cursor:default}
 [data-move] .rm{position:absolute;top:-7px;left:-7px;width:24px;height:24px;border-radius:50%;background:var(--bad);color:#fff;display:grid;place-items:center;z-index:3;box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer}
 [data-move] .rm svg.i{width:14px;height:14px;stroke-width:3}
 .tile[data-move] .rm,.cam[data-move] .rm,.rc[data-move] .rm{top:7px;left:7px}
+.tstat[data-move] .rm{top:25px;left:14px}
+[data-layout=mini] .tstat[data-move] .rm{top:18px;left:8px}
 .grip{margin-left:auto;width:44px;height:44px;margin-right:-6px;display:grid;place-items:center;color:var(--ink2);touch-action:none;cursor:grab;flex:none}
 .grip svg.i{width:22px;height:22px}
 .lifting{animation:none!important;scale:1.04;transition:scale .2s var(--spring),box-shadow .2s;z-index:20;box-shadow:0 18px 40px -12px rgba(0,0,0,.6)!important;cursor:grabbing}
@@ -221,7 +233,72 @@ button.alarm:active{transform:scale(.98);background:var(--tile-press)}
 /* Home's Status card: the chevron's tap area is 44px, set into the card's padding so the title row stays its usual height */
 .st-h .fold{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:-12px -10px -12px auto;border-radius:14px;color:var(--ink2)}
 .st-h .fold:active{background:var(--tile-press)}
-.a-status.folded .card-h{margin-bottom:0}
+.home .folded .card-h{margin-bottom:0}
+.fold-n{display:grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-size:13.5px;font-weight:750}
+.fold-n[hidden]{display:none}
+.next-up{margin:8px 0 -2px}
+.next-up .ev{padding:4px}
+.chip.lit{color:var(--accent);border-color:rgba(var(--glow),.55);background:rgba(var(--glow),.14)}
+.sheet-h .end{display:flex;gap:8px;align-items:center;flex:none}
+.pg[data-layout=mini] .bigplayer .groups{gap:6px}
+.pg[data-layout=mini] .bigplayer .groups .chip{height:34px;padding:0 8px;font-size:12px;gap:4px}
+.pg[data-layout=mini] .bigplayer .groups .pc{max-width:80px}
+/* Settings → Pages: each row with a grip that moves it in the dock */
+.pg-row{display:flex;align-items:center;gap:4px;border-radius:16px}
+.pg-row .page-row{flex:1;min-width:0}
+.pg-row .grip{margin:0 0 0 -6px;background:none;border:0;border-radius:12px;padding:0}
+.pg-row.off .page-row>:is(.ic,b){opacity:.55}
+.pg[data-layout] .pg-row .grip{touch-action:none}   /* a phone's buttons otherwise let the page scroll */
+.pg-row.lifting{background:var(--glass-solid);scale:1.01}
+.pg-order+.pg-row{margin-top:6px}
+.set-note .i{width:16px;height:16px;vertical-align:-3px}
+.gpick{display:grid;grid-template-columns:38px minmax(0,1fr) 28px;align-content:start;cursor:pointer}
+.gpick.self{cursor:default}.gpick.self:active{transform:none}
+.gpick>.vrow{grid-column:1/-1}
+.a-people{grid-area:people;flex:none}
+.pg:is([data-layout=compact],[data-layout=mini]) .a-people{display:none!important}
+/* no shortcuts yet: one wide button */
+.sc.add.first{grid-column:1/-1;flex-direction:row;gap:8px;min-height:72px;font-size:16px;font-weight:650;color:var(--ink)}
+.sc.add.first .i{width:20px;height:20px;color:var(--accent)}
+:is(.a-agenda,.sc-card).folded{min-height:0!important}
+.pg[data-layout=portrait] :is(.a-agenda,.sc-card).folded{align-self:start}   /* two share a row there */
+.roomcard.folded{flex:none}
+/* An arrangement of one's own (Home layout, landscape): any cards can share a column, so each keeps a usable height and a full column scrolls. */
+.home.own .col{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;margin:-12px;padding:12px}
+.home.own .col>.card{flex-shrink:0!important}
+.home.own .roomcard:not(.folded){min-height:330px}
+.home.own .a-agenda:not(.folded){min-height:220px}
+.home.own .a-sc:not(.folded,.none){min-height:230px}
+/* Arranging Home: cards as equal blocks in their columns */
+.homearr{display:flex;flex-direction:column}
+.hcols{flex:1;min-height:0;display:grid;gap:var(--gap);padding-bottom:84px}
+.hcols[data-n="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.hcols[data-n="1"]{width:min(560px,100%);margin:0 auto}
+.hcol{display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:var(--r-xl);border:1.5px dashed var(--stroke-hi);min-height:120px}
+.hcard{display:flex;align-items:center;gap:14px;height:86px;flex:none;padding:0 16px;border-radius:var(--r-lg);background:var(--glass-solid);border:1px solid var(--stroke-hi)}
+.hcard.wiggle{animation-name:wig-s}
+.hcard .ic{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;flex:none;background:rgba(var(--glow),.16);color:var(--accent)}
+.hcard b{font-size:16px;font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.hcard .gp{margin-left:auto;color:var(--ink3);display:grid}
+.pg:is([data-layout=portrait],[data-layout=phone]) .hcols{padding-bottom:70px}
+.row-end{display:flex;gap:8px;flex:none}
+/* Media: shuffle and repeat beside the transport, a position bar to drag, and volume in the list */
+.transport{align-items:flex-start}
+.transport>.iconbtn{margin-top:11px}
+.mode{display:grid;justify-items:center;gap:5px;width:76px;margin-top:11px;color:var(--ink2);background:none;border:0;font:inherit}
+.mode small{font-size:11.5px;font-weight:600;white-space:nowrap}
+.mode.on{color:var(--accent)}
+.mode.on .iconbtn{background:rgba(var(--glow),.22);color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.mode:active .iconbtn{transform:scale(.9)}
+.groups .pc{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bigplayer{overflow:clip} /* its blurred artwork is larger than the card: hidden would still let focus scroll it */
+.player{cursor:pointer}
+.player>.vrow{grid-column:2/-1;margin-top:-6px}
+.player>.vrow .chip{height:38px}
+.mpick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pg[data-layout=phone] .mpick{grid-template-columns:minmax(0,1fr)}
+.pg[data-layout=phone] .transport{gap:8px}
+.pg[data-layout=phone] .mode{width:66px}
 
 /* settings */
 /* The list of sections: the whole page on narrow screens, the left side on wide ones. */
@@ -410,13 +487,14 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .vrow .iconbtn.sm{flex:none}
 .vmute.on{color:var(--warn,#e5534b)}
 /* Player rows (Home, room panels): a thin music-app volume bar with a round knob; the touch area stays 28px tall */
-.np .vrow .hslider{height:28px;background:none;border-radius:0;overflow:visible}
-.np .vrow .hslider::before{content:"";position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:var(--stroke-hi)}
-.np .vrow .hslider i{inset:auto;left:0;right:0;top:50%;height:4px;margin-top:-2px;border-radius:2px;opacity:1}
-.np .vrow .hslider::after{content:"";position:absolute;top:50%;left:calc(var(--v) * 100%);width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.35);transition:transform .15s var(--ease)}
-.np .vrow .hslider.dragging::after{transform:scale(1.3)}
-.np .vrow .hslider.muted i,.np .vrow .hslider.muted::after{opacity:.4}
-.np .vrow .iconbtn.sm{width:32px;height:32px}.np .vrow .iconbtn.sm svg.i{width:17px;height:17px}
+:is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider{height:28px;background:none;border-radius:0;overflow:visible}
+:is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider::before{content:"";position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:var(--stroke-hi)}
+:is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider i{inset:auto;left:0;right:0;top:50%;height:4px;margin-top:-2px;border-radius:2px;opacity:1}
+:is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider::after{content:"";position:absolute;top:50%;left:calc(var(--v) * 100%);width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.35);transition:transform .15s var(--ease)}
+:is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider.dragging::after{transform:scale(1.3)}
+:is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider.muted i,:is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider.muted::after{opacity:.4}
+:is(.np,.player,.gpick) .vrow .iconbtn.sm{width:32px;height:32px}:is(.np,.player,.gpick) .vrow .iconbtn.sm svg.i{width:17px;height:17px}
+.scrub .hslider{touch-action:pan-y}
 .np.multi .np-foot .hslider{height:24px}
 .vrow.big .hslider{height:40px;border-radius:20px}.vrow.big .hslider i{border-radius:20px}
 .vrow.big .iconbtn.sm{width:44px;height:44px}
@@ -581,7 +659,6 @@ button.av:active{transform:scale(.92)}
 .hs-row{width:100%;text-align:left;min-width:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .hs-row>div{min-width:0;flex:1}
 .hs-row b,.hs-row>div>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
-.hs-row:active{transform:scale(.985)}
 .hs-read{flex:none;margin-left:auto;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}
 .hs-row.bad .hs-read{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
 .hs-clear{padding:10px 2px}.hs-clear b{font-size:16px}.hs-clear div div{font-size:13px;color:var(--ink2)}
@@ -685,7 +762,7 @@ button.av:active{transform:scale(.92)}
 .pg[data-motion=static][data-theme=dark] .sheet{background:#1e212b}
 .pg[data-motion=static][data-theme=light] .sheet{background:#fafafc}
 /* ── room readings (room panel header) and sensor history ── */
-.rt[data-act]{cursor:pointer;border-radius:12px;margin:0 -6px;padding-left:8px;padding-right:8px;transition:background .15s}
+.rt[data-act]{cursor:pointer;border-radius:12px;margin:0 -6px;padding-left:8px;padding-right:8px;transition:background .15s,transform .35s var(--spring)}
 .rt[data-act]:active{background:var(--track)}
 .sheet-h .rs-read{margin-left:auto;flex:none;display:flex;flex-direction:column;align-items:flex-end;text-align:right}
 .sheet-h .rs-read+.end{margin-left:0}

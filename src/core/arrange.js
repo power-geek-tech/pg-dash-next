@@ -6,6 +6,8 @@
 export const SECTION_ID = /^[a-z]+(-[a-z]+)*(:[\w-]+)?$/;   // "doors-out", "room:kitchen"
 export const ITEM_ID = /^[a-z_]+\.[\w]+$/;     // entity ids, plus "area.<id>" for rooms
 
+export const HOME_CARDS = 'home-cards';        // Home's own cards, as "card.<id>" (homelayout.js)
+
 /** `ids` in this display's order for the section, without the hidden ones. New items go after ordered ones. */
 export function arranged(p, section, ids) {
   const hidden = new Set((p.hidden || {})[section] || []);
@@ -16,12 +18,17 @@ export function arranged(p, section, ids) {
     .sort((a, b) => a[1] - b[1]).map(x => x[0]);
 }
 
-export function hiddenIn(p, section) { return ((p.hidden || {})[section] || []).slice(); }
+export function hiddenIn(p, section) {
+  const list = ((p.hidden || {})[section] || []).slice();
+  if (section === HOME_CARDS && p.statusCard === false) list.push('card.status');   // has a setting of its own
+  return list;
+}
 export function isHidden(p, section, id) { return hiddenIn(p, section).includes(id); }
 
 /** Profile patch that hides or shows `id` in `section`. */
 export function hidePatch(p, section, id, hide) {
-  const list = hiddenIn(p, section).filter(x => x !== id);
+  if (section === HOME_CARDS && id === 'card.status') return {statusCard: !hide};
+  const list = ((p.hidden || {})[section] || []).filter(x => x !== id);
   if (hide) list.push(id);
   const hidden = {...(p.hidden || {})};
   if (list.length) hidden[section] = list; else delete hidden[section];

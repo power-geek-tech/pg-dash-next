@@ -77,7 +77,7 @@ ${WAVE} .tile.on .ic{color:#1d0024}
 ${WAVE} .tile.on small{color:var(--ink)}
 ${WAVE} .sc.on{background:rgba(var(--glow),.26);border-color:var(--accent);box-shadow:0 0 12px rgba(var(--glow),.4)}
 ${WAVE} .hslider i{background:linear-gradient(90deg,#b06bff,var(--accent));opacity:1}
-${WAVE} .np .vrow .hslider::after{background:#fff;box-shadow:0 0 8px var(--accent)}
+${WAVE} :is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider::after{background:#fff;box-shadow:0 0 8px var(--accent)}
 ${WAVE} .prog i{background:var(--sw-cyan)}
 ${WAVE} .shield{box-shadow:none}
 ${WAVE} .art{box-shadow:none}

@@ -81,6 +81,19 @@ export function mediaCalls(e, cmd) {
   return svc ? [call('media_player', svc, {entity_id: e.source || e.id})] : [];
 }
 
+// The rest of a player's controls. `e.ctl` (model.js) names the copy of the player that each one works on.
+export function shuffleCalls(e, on) { return e.ctl?.shuffle ? [call('media_player', 'shuffle_set', {entity_id: e.ctl.shuffle.id, shuffle: !!on})] : []; }
+export function repeatCalls(e, mode) { return e.ctl?.repeat ? [call('media_player', 'repeat_set', {entity_id: e.ctl.repeat.id, repeat: mode})] : []; }
+/** Each tap on Repeat: off → all → one → off. */
+export const nextRepeat = mode => ({off: 'all', all: 'one'}[mode] || 'off');
+export function seekCalls(e, seconds) { return e.ctl?.seek ? [call('media_player', 'media_seek', {entity_id: e.ctl.seek, seek_position: Math.max(0, Math.round(seconds))})] : []; }
+export function stopCalls(e) { return e.ctl?.stop ? [call('media_player', 'media_stop', {entity_id: e.ctl.stop})] : []; }
+/** `kind` is 'source' (an input or app) or 'sound' (a sound mode). */
+export function mediaPickCalls(e, kind, name) {
+  const c = e.ctl?.[kind];
+  return !c?.list.includes(name) ? [] : [kind === 'sound' ? call('media_player', 'select_sound_mode', {entity_id: c.id, sound_mode: name}) : call('media_player', 'select_source', {entity_id: c.id, source: name})];
+}
+
 /** Current progress (0–1) of a media item, advancing while it plays. */
 export function mediaProgress(e, now = Date.now()) {
   if (!e?.duration || e.position == null) return null;
@@ -150,7 +163,7 @@ export function alarmNeedsCode(e, state) { return state === 'disarmed' ? !!e.cod
 // ── Media ────────────────────────────────────────────────────────────────
 
 // media_player supported_features bits.
-export const MP = {pause: 1, volume: 4, mute: 8, prev: 16, next: 32, on: 128, off: 256, playMedia: 512, step: 1024, play: 16384, browse: 131072};
+export const MP = {pause: 1, seek: 2, volume: 4, mute: 8, prev: 16, next: 32, on: 128, off: 256, playMedia: 512, step: 1024, source: 2048, stop: 4096, play: 16384, shuffle: 32768, soundMode: 65536, browse: 131072, repeat: 262144, group: 524288};
 export function volumeCalls(e, v) { return [call('media_player', 'volume_set', {entity_id: e.id, volume_level: Math.round(Math.min(1, Math.max(0, v)) * 100) / 100})]; }
 export function volumeStepCalls(e, up) { return [call('media_player', up ? 'volume_up' : 'volume_down', {entity_id: e.id})]; }
 export function muteCalls(e, mute) { return [call('media_player', 'volume_mute', {entity_id: e.id, is_volume_muted: !!mute})]; }
