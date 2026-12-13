@@ -1,0 +1,207 @@
+// Every tap on the dashboard becomes one or more Home Assistant service calls, described here as data:
+// {domain, service, data}. Pure functions, so what each control does is unit-tested.
+
+const call = (domain, service, data) => ({domain, service, data});
+
+/** Tap on a tile or shortcut. */
+export function tapCalls(e) {
+  if (!e?.available) return [];
+  switch (e.domain) {
+    case 'light': case 'fan': case 'switch': case 'input_boolean': return [call(e.domain, 'toggle', {entity_id: e.id})];
+    case 'script': return [call('script', 'turn_on', {entity_id: e.id})];
+    case 'scene': return [call('scene', 'turn_on', {entity_id: e.id})];
+    case 'button': case 'input_button': return [call(e.domain, 'press', {entity_id: e.id})];
+    default: return [];
+  }
+}
+
+/** Dragging a light tile or the light sheet slider. 0 turns it off. */
+export function brightnessCalls(e, pct) {
+  const v = Math.round(Math.min(100, Math.max(0, pct)));
+  return v === 0 ? [call('light', 'turn_off', {entity_id: e.id})] : [call('light', 'turn_on', {entity_id: e.id, brightness_pct: v})];
+}
+
+export function kelvinCalls(e, kelvin) {
+  const [lo, hi] = e.kelvinRange || [2000, 6500];
+  return [call('light', 'turn_on', {entity_id: e.id, color_temp_kelvin: Math.round(Math.min(hi, Math.max(lo, kelvin)))})];
+}
+
+/** Fan speed as a step (1…speeds). Step 0 turns it off. */
+export function fanSpeedCalls(e, step) {
+  if (!step) return [call('fan', 'turn_off', {entity_id: e.id})];
+  if (!e.speeds) return [call('fan', 'turn_on', {entity_id: e.id})];
+  return [call('fan', 'set_percentage', {entity_id: e.id, percentage: Math.round(Math.min(e.speeds, step) * 100 / e.speeds)})];
+}
+export function fanPresetCalls(e, preset) { return [call('fan', 'set_preset_mode', {entity_id: e.id, preset_mode: preset})]; }
+export function fanOscillateCalls(e, on) { return [call('fan', 'oscillate', {entity_id: e.id, oscillating: !!on})]; }
+export function fanDirectionCalls(e, dir) { return [call('fan', 'set_direction', {entity_id: e.id, direction: dir === 'reverse' ? 'reverse' : 'forward'})]; }
+
+/** Full color by hue (0–360) and saturation (0–100), as the color panel sets it. */
+export function colorCalls(e, hue, sat) {
+  const h = Math.round(((hue % 360) + 360) % 360), s = Math.round(Math.min(100, Math.max(0, sat)));
+  return [call('light', 'turn_on', {entity_id: e.id, hs_color: [h, s]})];
+}
+export function effectCalls(e, effect) { return [call('light', 'turn_on', {entity_id: e.id, effect})]; }
+/** A light's saved preset lives on its own select entity (WLED and similar). */
+export function presetCalls(selectId, option) { return [call('select', 'select_option', {entity_id: selectId, option})]; }
+
+export function fanStep(e) { return e.on && e.speeds && e.percentage != null ? Math.max(1, Math.round(e.percentage * e.speeds / 100)) : (e.on ? 1 : 0); }
+
+/**
+ * "All off" for a room: every light and fan that is on. Groups are skipped when their members are listed,
+ * so nothing is switched twice. Returns the calls plus an undo snapshot.
+ */
+export function roomOffCalls(model, roomId, only = null) {
+  const room = model.rooms[roomId];
+  if (!room) return {calls: [], undo: []};
+  // `only`: the ids this display shows for the room (hidden devices are left alone).
+  const ids = [...room.lights, ...room.fans].filter(id => !only || only.includes(id)).map(id => model.entities[id]).filter(e => e?.available && e.on && !e.members);
+  const lights = ids.filter(e => e.kind === 'light'), fans = ids.filter(e => e.kind === 'fan');
+  const calls = [];
+  if (lights.length) calls.push(call('light', 'turn_off', {entity_id: lights.map(e => e.id)}));
+  if (fans.length) calls.push(call('fan', 'turn_off', {entity_id: fans.map(e => e.id)}));
+  const undo = ids.map(e => e.kind === 'light'
+    ? call('light', 'turn_on', e.brightness ? {entity_id: e.id, brightness_pct: e.brightness} : {entity_id: e.id})
+    : fanSpeedCalls(e, fanStep(e))[0]);
+  return {calls, undo, count: ids.length};
+}
+
+/** The quick fix offered next to an issue ("Lock", "Close", "Turn off"). */
+export function fixCalls(issue) {
+  switch (issue.action) {
+    case 'lock': return [call('lock', 'lock', {entity_id: issue.entities})];
+    case 'close': return [call('cover', 'close_cover', {entity_id: issue.entities})];
+    case 'turn_off': return [call('light', 'turn_off', {entity_id: issue.entities})];
+    default: return [];
+  }
+}
+
+export function mediaCalls(e, cmd) {
+  const svc = {toggle: 'media_play_pause', next: 'media_next_track', prev: 'media_previous_track'}[cmd];
+  return svc ? [call('media_player', svc, {entity_id: e.source || e.id})] : [];
+}
+
+/** Current progress (0–1) of a media item, advancing while it plays. */
+export function mediaProgress(e, now = Date.now()) {
+  if (!e?.duration || e.position == null) return null;
+  const pos = e.position + (e.state === 'playing' && e.positionAt ? (now - e.positionAt) / 1000 : 0);
+  return Math.min(1, Math.max(0, pos / e.duration));
+}
+
+// ── Climate ──────────────────────────────────────────────────────────────
+
+/** Sends the thermostat's setpoints as they are on `e` (after local +/− taps). */
+export function setpointCalls(e) {
+  if (e.mode === 'heat_cool' || e.mode === 'auto') {
+    if (e.low != null && e.high != null) return [call('climate', 'set_temperature', {entity_id: e.id, target_temp_low: e.low, target_temp_high: e.high})];
+  }
+  return e.target != null ? [call('climate', 'set_temperature', {entity_id: e.id, temperature: e.target})] : [];
+}
+
+/**
+ * One +/− tap on a setpoint. `which` is 'low', 'high' or 'target'. Keeps within the thermostat's limits and
+ * keeps the heat and cool setpoints apart. Returns the patch to apply to the entity.
+ */
+export function bumpSetpoint(e, which, delta, gap = 2) {
+  const round = v => Math.round(v / e.step) * e.step;
+  const clampT = v => Math.min(e.max, Math.max(e.min, round(v)));
+  const v = clampT((e[which] ?? e.current ?? 70) + delta * e.step);
+  if (which === 'low') return {low: Math.min(v, (e.high ?? e.max) - gap)};
+  if (which === 'high') return {high: Math.max(v, (e.low ?? e.min) + gap)};
+  return {target: v};
+}
+
+export function hvacModeCalls(e, mode) { return [call('climate', 'set_hvac_mode', {entity_id: e.id, hvac_mode: mode})]; }
+export function fanModeCalls(e, mode) { return [call('climate', 'set_fan_mode', {entity_id: e.id, fan_mode: mode})]; }
+
+// ── Security ─────────────────────────────────────────────────────────────
+
+export function lockCalls(e, lock) { return [call('lock', lock ? 'lock' : 'unlock', {entity_id: e.id})]; }
+export function coverCalls(e, open) { return [call('cover', open ? 'open_cover' : 'close_cover', {entity_id: e.id})]; }
+
+// alarm_control_panel supported_features bits.
+export const ALARM_MODES = [
+  ['disarmed', 'Disarmed', 0, 'alarm_disarm'],
+  ['armed_home', 'Home', 1, 'alarm_arm_home'],
+  ['armed_away', 'Away', 2, 'alarm_arm_away'],
+  ['armed_night', 'Night', 4, 'alarm_arm_night'],
+  ['armed_vacation', 'Vacation', 32, 'alarm_arm_vacation'],
+];
+export function alarmModes(e) { return ALARM_MODES.filter(([, , bit]) => !bit || (e.features & bit)); }
+export function alarmCalls(e, state) {
+  const m = ALARM_MODES.find(x => x[0] === state);
+  return m ? [call('alarm_control_panel', m[3], {entity_id: e.id})] : [];
+}
+
+/**
+ * The actions that open the house up or change the alarm: what "Are you sure?" says, and the calls to send. Whether it
+ * asks is each display's choice (profile.confirmSecurity). Locking and closing never ask, so they aren't here.
+ */
+export function sensitiveAction(e, what, label = '') {
+  if (what === 'unlock') return {title: `Unlock ${e.fullName}?`, detail: 'Are you sure? Anyone at the door will be able to open it.', ok: 'Unlock', ic: 'unlock', calls: lockCalls(e, false), done: `Unlocking ${e.fullName}…`};
+  if (what === 'open') return {title: `Open ${e.fullName}?`, detail: 'Are you sure? Make sure nothing is in the way.', ok: 'Open', ic: 'garage', calls: coverCalls(e, true), done: `Opening ${e.fullName}…`};
+  const off = what === 'disarmed';
+  return {title: off ? `Disarm ${e.fullName}?` : `Arm ${e.fullName} (${label})?`, detail: `Are you sure? ${off ? 'The alarm will stop watching the house.' : 'Sensors will trigger the alarm.'}`,
+    ok: off ? 'Disarm' : 'Arm', ic: 'shield', calls: alarmCalls(e, what), done: off ? 'Disarming…' : 'Arming…'};
+}
+/** Does this alarm change need a PIN? Some alarms arm without one but still need it to disarm. */
+export function alarmNeedsCode(e, state) { return state === 'disarmed' ? !!e.codeToDisarm : !!e.needsCode; }
+
+// ── Media ────────────────────────────────────────────────────────────────
+
+// media_player supported_features bits.
+export const MP = {pause: 1, volume: 4, mute: 8, prev: 16, next: 32, on: 128, off: 256, playMedia: 512, step: 1024, play: 16384, browse: 131072};
+export function volumeCalls(e, v) { return [call('media_player', 'volume_set', {entity_id: e.id, volume_level: Math.round(Math.min(1, Math.max(0, v)) * 100) / 100})]; }
+export function volumeStepCalls(e, up) { return [call('media_player', up ? 'volume_up' : 'volume_down', {entity_id: e.id})]; }
+export function muteCalls(e, mute) { return [call('media_player', 'volume_mute', {entity_id: e.id, is_volume_muted: !!mute})]; }
+export function powerCalls(e, on) { return [call('media_player', on ? 'turn_on' : 'turn_off', {entity_id: e.id})]; }
+
+/**
+ * How a player's volume can be changed from the dashboard: 'level' (a slider: it reports and sets a level),
+ * 'step' (up/down only, like an Android TV remote sending volume keys on to the TV or sound bar), or null.
+ * `mute` says whether a mute button works too.
+ */
+export function volumeControl(e) {
+  const f = e?.features || 0;
+  // A player that can set a level but doesn't report one can't step either (Home Assistant steps from the level).
+  const kind = (f & MP.volume) && e.volume != null ? 'level' : (f & MP.step) ? 'step' : null;
+  return {kind, mute: !!(f & MP.mute)};
+}
+
+// What each integration's media library holds, for the browser's source tabs.
+const BROWSE_LABELS = {androidtv_remote: 'Apps', androidtv: 'Apps', music_assistant: 'Music Assistant', mass: 'Music Assistant', sonos: 'Sonos',
+  cast: 'Cast', braviatv: 'TV', webostv: 'TV', samsungtv: 'TV', roku: 'Roku', apple_tv: 'Apple TV', spotify: 'Spotify', plex: 'Plex', jellyfin: 'Jellyfin', kodi: 'Kodi', meural: 'Canvas', dlna_dmr: 'DLNA'};
+/**
+ * The libraries a player can be browsed through: each working copy that can both browse and play media,
+ * the visible copy first. [{id, label}] — playback goes to the same copy that was browsed.
+ */
+export function browseSources(e) {
+  const copies = e?.copies || (e ? [{id: e.id, platform: e.platform, features: e.features, available: e.available}] : []);
+  // One per integration: the visible copy, else the most capable (a Shield seen twice by Music Assistant shows once).
+  const bits = f => { let n = 0; for (let x = f; x; x &= x - 1) n++; return n; };
+  const best = new Map();
+  for (const c of copies.filter(x => x.available && (x.features & MP.browse) && (x.features & MP.playMedia))) {
+    const k = c.platform || c.id, cur = best.get(k);
+    if (!cur || (c.id === e.id) > (cur.id === e.id) || ((c.id === e.id) === (cur.id === e.id) && bits(c.features) > bits(cur.features))) best.set(k, c);
+  }
+  const ok = [...best.values()].sort((a, b) => (b.id === e.id) - (a.id === e.id));
+  const count = {};
+  return ok.map(c => {
+    const base = BROWSE_LABELS[c.platform] || (c.platform ? c.platform.replace(/_/g, ' ').replace(/^\w/, x => x.toUpperCase()) : 'Library');
+    count[base] = (count[base] || 0) + 1;
+    return {id: c.id, label: count[base] > 1 ? `${base} ${count[base]}` : base};
+  });
+}
+export function playMediaCalls(targetId, item) {
+  return [call('media_player', 'play_media', {entity_id: targetId, media_content_id: item.media_content_id, media_content_type: item.media_content_type})];
+}
+
+// ── To-do lists ──────────────────────────────────────────────────────────
+
+// todo supported_features bits.
+export const TODO = {create: 1, remove: 2, update: 4};
+export function todoToggleCalls(listId, item) {
+  return [call('todo', 'update_item', {entity_id: listId, item: item.uid, status: item.status === 'completed' ? 'needs_action' : 'completed'})];
+}
+export function todoAddCalls(listId, text) { const t = String(text || '').trim(); return t ? [call('todo', 'add_item', {entity_id: listId, item: t})] : []; }
+export function todoClearCalls(listId) { return [call('todo', 'remove_completed_items', {entity_id: listId})]; }

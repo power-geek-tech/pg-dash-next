@@ -1,0 +1,35 @@
+name: Bug report
+description: Something on PG Dash (Next) doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead. A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: PG Dash (Next) version
+      description: Shown in Settings → About.
+      placeholder: "2.0.0"
+    validations:
+      required: true
+  - type: input
+    id: ha
+    attributes:
+      label: Home Assistant version
+      placeholder: "2026.12.0"
+  - type: input
+    id: display
+    attributes:
+      label: Display, layout and browser
+      description: A screenshot of Settings → About covers all of this.
+      placeholder: "10-inch tablet, Wide 1280×800, Android WebView 140"
+  - type: textarea
+    id: console
+    attributes:
+      label: Browser console errors (if any)
+      render: text

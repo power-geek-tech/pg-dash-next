@@ -1,0 +1,164 @@
+// Speakers and TVs wherever they appear: the compact player row (Home, room panels), its volume controls,
+// the picker for this display's Home players, and the media browser.
+import {icon} from './icons.js';
+import {esc} from './html.js';
+import {MP, mediaProgress, volumeControl, browseSources} from '../core/actions.js';
+import {MAX_HOME_PLAYERS} from '../core/profiles.js';
+
+const closePlayerSheet = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
+export const isOff = e => e.state === 'off' || e.state === 'standby';
+const devIcon = e => (e.deviceClass === 'tv' || /tv|shield|roku|canvas/i.test(`${e.id} ${e.name}`) ? 'tv' : 'speaker');
+
+/** The player featured for a room: something playing, then paused, then idle with a title. */
+export function featuredPlayer(m, roomId) {
+  const ps = (m.rooms[roomId]?.media || []).map(id => m.entities[id]).filter(Boolean);
+  const score = p => (p.state === 'playing' ? 3 : p.state === 'paused' ? 2 : p.title ? 1 : 0);
+  return ps.filter(p => score(p) > 0).sort((a, b) => score(b) - score(a))[0] || null;
+}
+
+/** A saved player id (any copy of it) → the player shown for it now, or null when it's gone from Home Assistant. */
+export function resolvePlayer(m, id) {
+  const shown = m.playerOf?.[id] || id;
+  return m.entities[shown]?.kind === 'media' ? shown : null;
+}
+
+/**
+ * The players on this display's Home, in order. Until the display has its own list, the room's featured
+ * player (playing, then paused). `auto` says which case this is.
+ */
+export function homePlayers({m, p}) {
+  if (!Array.isArray(p.homePlayers)) {
+    const f = featuredPlayer(m, p.room);
+    return {ids: f ? [f.id] : [], auto: true};
+  }
+  return {ids: [...new Set(p.homePlayers.map(id => resolvePlayer(m, id)).filter(Boolean))], auto: false};
+}
+
+/**
+ * Volume for one player, from what the entity supports: a slider for players that report a level, −/+ for
+ * those that can only step (an Android TV remote passes the keys on to the TV or sound bar), and mute.
+ * `tapSet`: a plain tap on the slider sets the level (the Media page's big player); elsewhere it takes a sideways drag,
+ * so scrolling a list past it never changes the volume.
+ */
+export function volumeRow(e, {tapSet = false, big = false} = {}) {
+  if (!e.available || isOff(e)) return '';
+  const {kind, mute} = volumeControl(e);
+  if (!kind && !mute) return '';
+  const id = esc(e.id), muted = e.muted;
+  const muteBtn = mute ? `<button class="iconbtn sm vmute ${muted ? 'on' : ''}" data-act="mute" data-id="${id}" aria-pressed="${muted}" aria-label="${muted ? 'Unmute' : 'Mute'} ${esc(e.name)}">${icon(muted ? 'volOff' : kind === 'level' && e.volume < .34 ? 'volLow' : 'vol')}</button>` : '';
+  if (kind === 'level') {
+    const v = muted ? 0 : e.volume;
+    return `<div class="vrow ${big ? 'big' : ''}">${muteBtn || icon('volLow')}<div class="hslider ${muted ? 'muted' : ''}" data-vol="${id}" ${tapSet ? 'data-tap="1"' : ''} style="--v:${v}" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(e.volume * 100)}"><i></i></div><span class="num volpct">${muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}</span></div>`;
+  }
+  if (kind === 'step') {
+    return `<div class="vrow step ${big ? 'big' : ''}">${muteBtn}<button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="down" aria-label="Volume down">${icon('minus')}</button>
+      <span class="vlabel">${muted ? 'Muted' : 'Volume'}</span><button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="up" aria-label="Volume up">${icon('plus')}</button></div>`;
+  }
+  return `<div class="vrow">${muteBtn}<span class="vlabel">${muted ? 'Muted' : ''}</span></div>`;
+}
+
+/**
+ * The compact player: art, what's on, transport, then volume and Browse. Used on Home and in room panels.
+ * `hold`: attributes for press-and-hold (the shared menu); `cls`/`badge`: arranging.
+ */
+export function playerRow(e, ctx, {hold = '', cls = '', badge = '', multi = false, roomId = null} = {}) {
+  const {hassUrl, now} = ctx, id = esc(e.id);
+  const can = bit => !!(e.features & bit);
+  const off = isOff(e), out = !e.available;
+  // A player from another room says where it is ("Kitchen · Sonos" on the Family Room's Home).
+  const away = roomId && e.room && e.room !== roomId ? ctx.m.rooms[e.room]?.name : null;
+  const art = e.picture && !off && !out ? `<div class="art" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : `<div class="art ph">${icon(devIcon(e))}</div>`;
+  const prog = !off && !out ? mediaProgress(e, now) : null;
+  const line = out ? "Isn't responding" : off ? 'Off' : e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing');
+  const sub = out || off ? (away ? '' : ctx.m.rooms[e.room]?.name || '') : e.title ? e.artist || '' : e.state === 'paused' ? 'Paused' : '';
+  const browse = !out && browseSources(e).length;
+  const ctl = out ? '' : off
+    ? (can(MP.on) ? `<button class="chip" data-act="mpower" data-id="${id}" data-v="on">${icon('power')}Turn on</button>` : '')
+    : `${multi ? '' : `<button class="iconbtn sm" data-act="media" data-cmd="prev" data-id="${id}" ${can(MP.prev) ? '' : 'disabled'} aria-label="Previous">${icon('prev')}</button>`}<button class="playbtn" data-act="media" data-cmd="toggle" data-id="${id}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'} aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}">${icon(e.state === 'playing' ? 'pause' : 'play')}</button><button class="iconbtn sm" data-act="media" data-cmd="next" data-id="${id}" ${can(MP.next) ? '' : 'disabled'} aria-label="Next">${icon('next')}</button>`;
+  const vol = badge ? '' : volumeRow(e);
+  // Browse sits with the transport, so a player without volume control stays one row tall.
+  const tools = !badge && browse ? `<button class="iconbtn sm browse-btn" data-act="browse" data-id="${id}" aria-label="Browse media for ${esc(e.name)}" title="Browse media">${icon('library')}</button>` : '';
+  return `<div class="np ${multi ? 'multi' : ''} ${off || out ? 'idle' : ''}${cls}" ${hold} data-key="np-${id}${badge ? '-mv' : ''}">${badge}${art}
+    <div style="min-width:0"><div class="src">${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc(away ? `${away} · ${e.name}` : e.name)}</div><b>${esc(line)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${prog != null ? `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>` : ''}</div>
+    <div class="ctl">${badge ? '' : tools + ctl}</div>
+    ${vol ? `<div class="np-foot">${vol}</div>` : ''}</div>`;
+}
+
+/** "+ Add a speaker or TV" for Home: a full row when there are none yet (otherwise the Media heading's "+ Add"). */
+export function addPlayerButton(count) {
+  if (!count) return `<button class="np-add first" data-act="home-add" data-key="np-add">${icon('plus')}<span><b>Add a speaker or TV</b><small>Show its controls on this display's Home</small></span></button>`;
+  return '';
+}
+/** The slim heading over Home's players, with "+ Add" while there's room for another. */
+export function homeMediaHeading(count) {
+  if (!count) return '';
+  return `<div class="hm-h"><span>Speakers &amp; TVs</span>${count < MAX_HOME_PLAYERS ? `<button class="chip ghost" data-act="home-add" aria-label="Add a speaker or TV">${icon('plus')}Add</button>` : ''}</div>`;
+}
+
+/**
+ * Choosing Home players. mode 'add': tap to add or remove (stays open); mode 'change': tap to swap `replace`
+ * for the one tapped. This room's players first, then the rest by room.
+ */
+export function playerPickerSheet(ctx, s) {
+  const {m, p} = ctx, chosen = homePlayers(ctx).ids, change = s.mode === 'change';
+  const all = m.players.map(id => m.entities[id]).filter(Boolean);
+  const roomOrder = [p.room, ...m.floors.flatMap(f => f.rooms), ...m.unassignedRooms];
+  const groups = [];
+  for (const r of [...new Set(roomOrder)]) {
+    const list = all.filter(e => e.room === r);
+    if (list.length) groups.push([r === p.room ? `In ${m.rooms[r]?.name || 'this room'}` : m.rooms[r]?.name || 'Other', list]);
+  }
+  const loose = all.filter(e => !e.room || !m.rooms[e.room]);
+  if (loose.length) groups.push(['No room', loose]);
+  const full = !change && chosen.length >= MAX_HOME_PLAYERS;
+  const replacing = change && m.entities[s.replace];
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(change ? 'swap' : 'plus')}</span>
+      <div><h2>${change ? 'Change media player' : 'Speakers & TVs on Home'}</h2><span>${replacing ? `Instead of ${esc(replacing.name)}` : `<b>${chosen.length}</b> of ${MAX_HOME_PLAYERS} on this display`}</span></div>
+      <span class="end">${change ? closePlayerSheet : `<button class="btn primary" data-act="close-sheet" style="height:44px">Done</button>`}</span></div>
+    <div class="picker players-pick">${groups.map(([title, list]) => `<div class="sect-t">${esc(title)}</div>${list.map(e => {
+      const on = change ? e.id === s.replace : chosen.includes(e.id);
+      const state = isOff(e) ? 'Off' : e.state === 'playing' ? `Playing${e.title ? ` · ${e.title}` : ''}` : e.state === 'paused' ? 'Paused' : 'On';
+      return `<button class="pick ${on ? 'sel' : ''}" data-act="pick-player" data-id="${esc(e.id)}" ${!on && full ? 'disabled' : ''}><span class="ic">${icon(devIcon(e))}</span><span style="min-width:0"><b>${esc(e.name)}</b><small>${esc(state)}</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
+    }).join('')}`).join('')}</div>
+    ${full ? `<p class="hint">Home shows up to ${MAX_HOME_PLAYERS}. Remove one to add another.</p>` : ''}`;
+}
+
+// ── Media browser ────────────────────────────────────────────────────────
+
+const CLASS_ICON = {album: 'music', artist: 'music', track: 'music', playlist: 'music', music: 'music', podcast: 'radio', channel: 'radio',
+  app: 'apps', apps: 'apps', movie: 'film', episode: 'film', season: 'film', tv_show: 'film', video: 'film', image: 'grid', directory: 'folder', url: 'radio'};
+export const BROWSE_LIMIT = 150;
+
+/**
+ * The browser: the player's libraries as tabs (when it has more than one), the folder path, then the folder's
+ * items. Tapping a folder opens it; tapping something playable plays it on the player. Items that are both
+ * (an album, a playlist) open on tap and play from their ▶ button.
+ */
+export function browseSheet(ctx, s) {
+  const {m, hassUrl} = ctx, e = m.entities[s.id];
+  if (!e) return '';
+  const sources = browseSources(e);
+  const node = s.node, kids = node?.children || [];
+  const crumbs = s.stack.map(x => x.title).filter(Boolean);
+  const title = (s.stack.length ? s.stack[s.stack.length - 1].title : node?.title) || 'Browse';
+  const thumb = c => {
+    const t = s.thumbs?.[c.thumbnail] || (c.thumbnail && !c.thumbnail.startsWith('/') ? c.thumbnail : null);
+    return t ? `<span class="bt" style="background-image:url('${esc(hassUrl(t))}')"></span>` : `<span class="bt ph">${icon(CLASS_ICON[c.media_class] || (c.can_expand ? 'folder' : 'music'))}</span>`;
+  };
+  const items = kids.slice(0, BROWSE_LIMIT).map((c, i) => {
+    const both = c.can_expand && c.can_play;
+    const act = c.can_expand ? 'bopen' : c.can_play ? 'bplay' : '';
+    return `<div class="bitem ${act ? '' : 'dim'}" data-key="bi-${i}-${esc(c.media_content_id || c.title)}">
+      <button class="bmain" ${act ? `data-act="${act}" data-v="${i}"` : 'disabled'}>${thumb(c)}<span class="bx"><b>${esc(c.title || 'Untitled')}</b><small>${esc((c.media_class || '').replace(/_/g, ' '))}</small></span>${c.can_expand && !both ? `<span class="go">${icon('chev')}</span>` : ''}</button>
+      ${both ? `<button class="iconbtn sm bplay" data-act="bplay" data-v="${i}" aria-label="Play ${esc(c.title || '')}">${icon('play')}</button>` : ''}</div>`;
+  }).join('');
+  const body = s.loading ? '<div class="empty">Loading…</div>'
+    : s.error ? `<div class="empty">${esc(s.error)}</div>`
+    : !kids.length ? `<div class="empty">${!s.stack.length && /^Apps$/.test(sources.find(x => x.id === s.via)?.label || '') ? 'No apps listed yet. In Home Assistant, open this TV’s Android TV Remote integration, choose Configure, and add the apps you use; they’ll appear here to launch.' : 'Nothing here.'}</div>`
+    : `<div class="blist">${items}</div>${kids.length > BROWSE_LIMIT ? `<p class="hint">Showing the first ${BROWSE_LIMIT} of ${kids.length}.</p>` : ''}`;
+  const here = node && node.can_play && s.stack.length ? `<button class="chip accent" data-act="bplay" data-v="-1">${icon('play')}Play all</button>` : '';
+  return `<div class="sheet-h">${s.stack.length ? `<button class="iconbtn" data-act="bback" aria-label="Back">${icon('back')}</button>` : `<span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('library')}</span>`}
+      <div style="min-width:0"><h2>${esc(title)}</h2><span>${esc(crumbs.length > 1 ? crumbs.slice(0, -1).join(' › ') + ' · ' : '')}Plays on ${esc(e.name)}</span></div><span class="end" style="display:flex;gap:8px">${here}${closePlayerSheet}</span></div>
+    ${sources.length > 1 ? `<div class="seg bsrc" role="tablist">${sources.map(x => `<button data-act="bsource" data-v="${esc(x.id)}" role="tab" aria-pressed="${x.id === s.via}">${esc(x.label)}</button>`).join('')}</div>` : ''}
+    <div class="bbody">${body}</div>`;
+}

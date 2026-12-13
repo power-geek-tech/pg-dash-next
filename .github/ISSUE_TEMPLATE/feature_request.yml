@@ -1,0 +1,16 @@
+name: Feature request
+description: An idea to make PG Dash (Next) better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: The problem it solves and how you picture it working.
+    validations:
+      required: true
+  - type: input
+    id: display
+    attributes:
+      label: Which displays would it be for?
+      placeholder: "Wall tablet, smart display, phone…"

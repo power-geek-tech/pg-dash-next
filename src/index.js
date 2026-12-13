@@ -1,0 +1,1954 @@
+// PG Dash (Next) custom card: `type: custom:pg-dash-next`, meant for a panel view on a wall display or a phone.
+// Home is this display's own room; Rooms, Climate, Media, Security, Calendar and Tasks are the same on every display.
+import {buildModel} from './core/model.js';
+import {loadRegistries} from './core/hass.js';
+import {findIssues} from './core/issues.js';
+import {findHealth, splitIgnored} from './core/health.js';
+import {micState, muteMicCalls} from './core/voice.js';
+import {motionState, isSlow} from './core/motion.js';
+import {resolveLayout} from './core/layout.js';
+import {createProfileStore, defaultProfile, hasService, togglePage, enabledPages, startPage, MOVING_SKINS} from './core/profiles.js';
+import {tapCalls, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, hvacModeCalls,
+  fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoToggleCalls, todoAddCalls, todoClearCalls,
+  fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
+  browseSources} from './core/actions.js';
+import {phaseOf, isEvening} from './core/time.js';
+import {CSS} from './ui/styles.js';
+import {icon} from './ui/icons.js';
+import {esc, morph, hsToRgb} from './ui/html.js';
+import {renderHome, colorFor, speedLabel, roomDeviceIds} from './ui/home.js';
+import {lightSheet, fanSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet} from './ui/sheets.js';
+import {arrangeBar, hiddenSheet, itemName, sectionLabel} from './ui/arrange.js';
+import {arranged, hidePatch, orderPatch} from './core/arrange.js';
+import {renderSettings, settingsSplit, SETTINGS_PAGES, SKIN_INFO, LAYOUT_NAMES} from './ui/settings.js';
+import {resetSheet, exportSheet, importSheet} from './ui/backup.js';
+import {exportSettings, exportFileName, readSettings, planImport, EXPORT_MAX_BYTES} from './core/transfer.js';
+import {scriptUrlOf, freshenScript} from './core/refresh.js';
+import {renderSetup} from './ui/setup.js';
+import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, startQuick, setupPick, setupMove, setupSteps, setupDone, setupPatch} from './core/device.js';
+import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
+import {renderRooms} from './ui/rooms.js';
+import {renderClimate} from './ui/climate.js';
+import {renderMedia, pickPlayer} from './ui/media.js';
+import {renderSecurity} from './ui/security.js';
+import {renderCalendar, monthGrid} from './ui/calendar.js';
+import {renderTasks} from './ui/tasks.js';
+import {homePlayers, playerPickerSheet, browseSheet, BROWSE_LIMIT} from './ui/player.js';
+import {browserInfo} from './core/browser.js';
+import {weatherSheet} from './ui/weather.js';
+import {personSheet} from './ui/person.js';
+import {renderAlerts, issueMenuSheet, ignoredSheet, haPageSheet} from './ui/alerts.js';
+import {renderPhoneHome, moreSheet} from './ui/phone.js';
+import {clockDue, holdsNative, windowStart, shiftRange, shiftAt, clockActions, CLOCK_MAX_ACTIONS} from './core/clock.js';
+import {createBacklight} from './core/backlight.js';
+import {clockFace, clockControls, clockPicker, clockActionItems} from './ui/clock.js';
+import {phoneNav, backStep, backDepth, backLevel} from './core/phone.js';
+import {defaultSensor, roomSensors, historyMessage, parseHistory, downsample, rangeHours, pointAt} from './core/history.js';
+import {historySheet, readoutText} from './ui/history.js';
+import {createScene} from './ui/synthwave-scene.js';
+
+const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
+const HOLD_MS = 480;
+const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
+const CLOCK_CONTROLS_MS = 6000;      // Clock Mode's buttons stay this long after a tap
+const HOLD_AGAIN_MS = 20000;         // how often a hold on Kiosk Satellite's screensaver is renewed
+const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks};
+const REFRESH_MS = 1000;
+const HEALTH_MS = 30000;             // device health is re-read at least this often (so a grace period can run out)…
+const HEALTH_MIN_MS = 5000;          // …and at most this often while Home Assistant's states keep changing
+/** Copies text where the clipboard API isn't offered too (pages on plain http). */
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* the older way */ }
+  const t = document.createElement('textarea');
+  t.value = text;
+  t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.append(t);
+  t.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* not allowed */ }
+  t.remove();
+  return ok;
+}
+const clamp01 = v => Math.min(1, Math.max(0, v));
+/** The nearest ancestor that actually scrolls (a long list, the page, a sheet). */
+function scrollerOf(el) {
+  for (let n = el.parentElement; n; n = n.parentElement) {
+    const o = getComputedStyle(n).overflowY;
+    if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight + 2) return n;
+  }
+  return null;
+}
+
+class PgDash extends HTMLElement {
+  constructor() {
+    super();
+    this._view = 'home';
+    this._section = null;        // the open Settings section (SETTINGS_PAGES), or null for the overview
+    this._arrange = null;        // the section being rearranged (wiggling), if any
+    this._browser = browserInfo(navigator.userAgent, navigator.userAgentData);
+    this._sheet = null;
+    this._setup = null;          // the device setup questions, while they're showing (see core/device.js)
+    this._detectHw();
+    this._opt = new Map();       // optimistic state: entity id → {patch, until, stamp}
+    this._events = [];
+    this._wx = {daily: null, hourly: null};
+    this._hist = new Map();        // sensor history: "<sensor>|<span>" → {status, at, start, end, points}
+    this._synced = true;
+    const now = new Date();
+    this._cal = {month: new Date(now.getFullYear(), now.getMonth(), 1), day: null, events: [], loading: false};
+    this._todo = {};               // to-do list id → items, kept live by subscriptions
+    this._todoSubs = new Map();
+    this._sendLater = new Map();   // thermostat id → pending setpoint send
+    this._lastTouch = Date.now();
+    this._light = createBacklight({kiosk: () => window.kioskSatellite, saverActive: () => !!this._nativeSaver});
+    this._clock = null;          // Clock Mode while it's open: {scheduled, tapped, openedAt, revealAt}
+    this._wokeAt = Date.now();   // when the display last came back: loaded, shown again, or woken from Kiosk Satellite's screensaver
+  }
+
+  /** What this device looks like (device.js), for the setup tags and About. Run again when Kiosk Satellite names the model. */
+  _detectHw(model = this._hwModel || '') {
+    this._hwModel = model;
+    const o = screen.orientation, wide = screen.width > screen.height;
+    this._hw = detectDevice({ua: navigator.userAgent, touchPoints: navigator.maxTouchPoints,
+      width: screen.width, height: screen.height, ratio: window.devicePixelRatio || 1, 
+      landscape: !!o && /^landscape/.test(o.type) === wide && wide === (o.angle % 180 === 0),   // ignored when the browser contradicts itself
+      kiosk: !!window.kioskSatellite, model});
+  }
+
+  setConfig(config) { this._config = {exclude: [], names: {}, common_rooms: [], ...config}; }
+  getCardSize() { return 12; }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (this._mapCard) this._mapCard.hass = hass;   // the open person panel's map follows them
+    if (first) this._init();
+    else if (this._model) this._schedule();
+  }
+  get hass() { return this._hass; }
+
+  connectedCallback() {
+    if (!this.shadowRoot) {
+      this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
+        <div class="pg" data-theme="dark" data-accent="amber" data-phase="day">
+          <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div></div>
+          <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home…</div></div></main></div>
+          <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts"></div></div>
+        </div>`;
+      this._bindEvents();
+    }
+    this._onResize = () => this._layout();
+    this._ro = new ResizeObserver(this._onResize);
+    this._ro.observe(this);
+    addEventListener('resize', this._onResize);
+    // Kiosk Satellite says when its screensaver ends: start again from the default page, as the idle return would have.
+    this._onSaverStop = () => { this._nativeSaver = false; this._wokeAt = Date.now(); this._idleCheck(true); this._syncNative(true); this._syncScene(); };
+    this._onSaverStart = () => { this._nativeSaver = true; };
+    addEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
+    addEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
+    // Taps anywhere count as use, including in Home Assistant's own dialogs over the dashboard.
+    this._onTouch = () => { this._lastTouch = Date.now(); };
+    for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
+    this._onKey = ev => { if (this._clock) { if (ev.key === 'Escape') this._closeClock(); else this._revealClock(); } };
+    addEventListener('keydown', this._onKey);
+    this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); };
+    document.addEventListener('visibilitychange', this._onVisible);
+    this._onLeave = () => { this._light.leave(); this._holdNative(false); };
+    addEventListener('pagehide', this._onLeave);
+    // Phones: the on-screen keyboard and the browser's toolbars change the visible height without always resizing the window.
+    window.visualViewport?.addEventListener('resize', this._onResize);
+    this._onPop = ev => this._onPopState(ev);
+    addEventListener('popstate', this._onPop);
+    if (this._model) { this._startTimers(); this._render(); }
+  }
+
+  disconnectedCallback() {
+    this._ro?.disconnect();
+    this._scene?.remove(); this._scene = null;
+    removeEventListener('resize', this._onResize);
+    removeEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
+    removeEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
+    for (const t of ['pointerdown', 'keydown', 'wheel']) removeEventListener(t, this._onTouch, {capture: true});
+    removeEventListener('keydown', this._onKey);
+    document.removeEventListener('visibilitychange', this._onVisible);
+    removeEventListener('pagehide', this._onLeave);
+    this._endClock();
+    this._holdNative(false);
+    window.visualViewport?.removeEventListener('resize', this._onResize);
+    removeEventListener('popstate', this._onPop);
+    this._have = undefined;   // entries left behind are adopted (and taken away) when the card connects again
+    this._stopTimers();
+  }
+
+  // ── data ──────────────────────────────────────────────────────────────
+
+  async _init() {
+    try {
+      this._store = createProfileStore({connection: this._hass.connection});
+      const [registries] = await Promise.all([loadRegistries(this._hass.connection), this._store.load()]);
+      this._registries = registries;
+      this._profile = this._store.current();
+      // Under Kiosk Satellite, learn this tablet's name so the Home page can find its own alarm sensor.
+      // Its name also finds this display's voice mute switch (the Home microphone button).
+      const info = window.kioskSatellite?.getDeviceInfo?.();
+      if (info) info.then(d => { this._kioskName = d?.name || null; this._detectHw([d?.model, d?.device].filter(Boolean).join(' ')); this._kioskChecked = true; this._render(); }, () => { this._kioskChecked = true; this._render(); });
+      else this._kioskChecked = true;
+      // The page can load underneath Kiosk Satellite's screensaver; its start event has already passed then.
+      window.kioskSatellite?.getKioskState?.().then(s => { this._nativeSaver = !!s?.screensaver?.active; }, () => {});
+      this._light.set(null);   // a reload while Clock Mode had the screen dimmed: its own brightness back
+      this._view = startPage(this._profile);   // this display's default page
+      this._refresh();
+      this._startTimers();
+      if (this._view === 'calendar') this._loadMonth();
+      this._loadEvents();
+      this._subscribeWeather();
+      this._loadRepairs();
+      setTimeout(() => this._checkMotion(), 10000);
+    } catch (err) {
+      this.shadowRoot.getElementById('view').innerHTML = `<div class="empty" style="padding:30px">PG Dash (Next) couldn't read Home Assistant: ${esc(err?.message || err)}</div>`;
+    }
+  }
+
+  _startTimers() {
+    this._stopTimers();
+    this._timers = [
+      setInterval(() => this._render(), 15000),                     // clock, media progress
+      setInterval(() => { if (this._view === 'security') { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
+      setInterval(() => { this._idleCheck(); this._clockCheck(); }, IDLE_CHECK_MS),
+      setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
+      setInterval(() => this._reloadRegistries(), 30 * 60000),      // new rooms/devices
+      setInterval(() => this._loadRepairs(), 10 * 60000),          // Home Assistant's repairs (admins)
+    ];
+  }
+  _stopTimers() { (this._timers || []).forEach(clearInterval); this._timers = []; }
+
+  async _reloadRegistries() {
+    try { this._registries = await loadRegistries(this._hass.connection); this._refresh(); } catch { /* keep the last good copy */ }
+  }
+
+  _schedule() {
+    if (this._pending) return;
+    const wait = Math.max(0, REFRESH_MS - (Date.now() - (this._lastRefresh || 0)));
+    this._pending = setTimeout(() => { this._pending = null; this._refresh(); }, wait);
+  }
+
+  _refresh() {
+    this._lastRefresh = Date.now();
+    const {exclude} = this._config;
+    const names = {...this._config.names, ...this._profile.aliases};   // this display's aliases win
+    const m = buildModel({states: this._hass.states, ...this._registries}, {exclude, names});
+    if (this._store.household().hidden.length && !this._migrating) this._migrateHidden(m);
+    const now = Date.now();
+    for (const [id, o] of this._opt) {
+      const confirmed = this._hass.states[id]?.last_updated !== o.stamp;
+      if (o.until < now || confirmed || !m.entities[id]) this._opt.delete(id);
+      else Object.assign(m.entities[id], o.patch);
+    }
+    for (const [id, o] of this._sendLater) if (m.entities[id]) Object.assign(m.entities[id], o.patch);   // setpoints still being tapped
+    this._model = m;
+    if (!this._wxId && m.weather.length) this._subscribeWeather();
+    this._syncTodoSubs();
+    this._render();
+  }
+
+  async _subscribeWeather() {
+    const id = this._config.weather || this._model?.weather.find(w => w.forecast)?.id || this._model?.weather[0]?.id;
+    if (!id || id === this._wxId) return;
+    this._wxId = id;
+    (this._unsubWx || []).forEach(u => typeof u === 'function' && u());
+    const sub = type => this._hass.connection.subscribeMessage(ev => { this._wx[type] = ev.forecast; this._render(); },
+      {type: 'weather/subscribe_forecast', forecast_type: type, entity_id: id}).catch(() => null);
+    this._unsubWx = await Promise.all([sub('daily'), sub('hourly')]);
+  }
+
+  async _loadEvents() {
+    const start = new Date(), end = new Date(Date.now() + 7 * 864e5);
+    this._events = await this._fetchEvents(start, end);
+    this._render();
+  }
+
+  async _fetchEvents(start, end) {
+    const off = this._profile?.calendarsOff || [];   // calendars this display leaves out (Settings → Calendar)
+    const cals = (this._config.calendars || this._model?.calendars.map(c => c.id) || []).filter(id => !off.includes(id)).slice(0, 12);
+    if (!cals.length || !this._hass.callApi) return [];
+    const q = `start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
+    const name = id => this._hass.states[id]?.attributes?.friendly_name || id;
+    const when = t => (t?.dateTime ? new Date(t.dateTime) : t?.date ? new Date(`${t.date}T00:00:00`) : null);
+    const lists = await Promise.all(cals.map(id => this._hass.callApi('GET', `calendars/${id}?${q}`).then(evs => evs.map(e => ({
+      key: `${id}|${e.uid || e.summary}|${JSON.stringify(e.start)}`, title: e.summary || 'Busy', where: e.location || '',
+      calendar: name(id), calendarId: id, color: colorFor(id), start: when(e.start), end: when(e.end) || when(e.start), allDay: !e.start?.dateTime,
+    }))).catch(() => [])));
+    return lists.flat().filter(e => e.start).sort((a, b) => a.start - b.start);
+  }
+
+  /** Events for the 6-week grid of the month the Calendar page shows. */
+  async _loadMonth() {
+    const month = this._cal.month, grid = monthGrid(month);
+    const end = new Date(grid[41].getFullYear(), grid[41].getMonth(), grid[41].getDate() + 1);
+    this._cal = {...this._cal, loading: true};
+    const events = await this._fetchEvents(grid[0], end);
+    if (this._cal.month !== month) return;   // the month changed while loading
+    this._cal = {...this._cal, events, loading: false};
+    this._render();
+  }
+
+  /** Keeps one live subscription per to-do list (items arrive and change without polling). */
+  _syncTodoSubs() {
+    const want = new Set(this._model.todos);
+    for (const [id, unsub] of this._todoSubs) if (!want.has(id)) { unsub.then(u => u?.()); this._todoSubs.delete(id); delete this._todo[id]; }
+    for (const id of want) {
+      if (this._todoSubs.has(id)) continue;
+      this._todoSubs.set(id, this._hass.connection.subscribeMessage(ev => { this._todo = {...this._todo, [id]: ev.items || []}; this._render(); },
+        {type: 'todo/item/subscribe', entity_id: id}).catch(() => { this._todo = {...this._todo, [id]: []}; return null; }));
+    }
+  }
+
+  /** Back to this display's default page once nobody has touched the display for this profile's idle time (or right away when the screensaver ends). */
+  _idleCheck(now = false) {
+    const secs = this._profile?.idleHome;
+    if (!secs || this._drag || (!now && Date.now() - this._lastTouch < secs * 1000)) return;
+    // Settings stays put so a half-made change isn't lost; any other page, an open panel or arranging ends.
+    const base = startPage(this._profile), away = this._view !== base && this._view !== 'settings';
+    // Calendar starts again from today: someone may have browsed to another month, or the month has changed since.
+    const {month, day} = this._cal, today = new Date();
+    const calOff = base === 'calendar' && this._view !== 'settings' && (!!day || month.getMonth() !== today.getMonth() || month.getFullYear() !== today.getFullYear());
+    if (!away && !calOff && !this._arrange && !(this._sheet && this._view === base)) return;
+    if (calOff) this._cal = {...this._cal, month: new Date(today.getFullYear(), today.getMonth(), 1), day: null, events: []};
+    if (away || calOff) { this._scrolls = {}; return this._go(base); }   // from the top, as at startup
+    if (this._view === base) this._sheet = null;
+    this._arrange = null; this._html = null;
+    this._render();
+  }
+
+  // ── Clock Mode (core/clock.js, ui/clock.js) ───────────────────────────
+  // It lies over the dashboard and leaves it as it was: the idle return still takes the page underneath back to the
+  // default page, so closing Clock Mode lands wherever the display would have been without it.
+
+  /** Opens Clock Mode. `tapped`: someone asked for it, so its buttons (and the way out) show at once. */
+  _openClock({tapped = false} = {}) {
+    if (this._clock || !this._model) return;
+    if (!tapped && history.state?.dialog && history.state.open !== false) history.back();   // a Home Assistant dialog left open would sit on top: Back closes it
+    this._clock = {tapped, openedAt: Date.now(), scheduled: !!windowStart(this._profile.clock)};
+    this.shadowRoot.getElementById('clock-root').innerHTML = '<div class="clockm" role="dialog" aria-label="Clock Mode"><div class="ck-stage"><div class="ck-block"></div></div><div class="ck-ctl"></div></div>';
+    this._lightClock();   // before the native screensaver is stopped: while it shows, it reports its own brightness
+    this._syncNative(true);
+    this._render();
+    if (tapped) this._revealClock();
+    this._clockTick();
+  }
+
+  /** Closes Clock Mode. By hand (the default), the schedule then leaves the display alone until it's been idle a while. */
+  _closeClock(byHand = true) {
+    if (!this._clock) return;
+    if (byHand) { this._clockClosedAt = this._heldAt = Date.now(); this._lastTouch = Date.now(); }   // _heldAt: a double tap on Exit doesn't reach the dashboard
+    this._endClock();
+    this._syncNative();
+    this._render();
+  }
+
+  /** Takes the clock off the screen and stops everything it had running. */
+  _endClock() {
+    clearTimeout(this._clockTimer);
+    clearTimeout(this._revealTimer);
+    if (this._clock) this._light.set(null);
+    this._clock = null;
+    this.shadowRoot.getElementById('clock-root').innerHTML = '';
+    this.shadowRoot.querySelector('.pg').removeAttribute('data-clock');
+  }
+
+  /** On each minute: the time, and (with burn-in reduction on) the next position. The only timer Clock Mode keeps. */
+  _clockTick() {
+    clearTimeout(this._clockTimer);
+    if (!this._clock) return;
+    this._clockTimer = setTimeout(() => { this._render(); this._clockTick(); }, 60000 - Date.now() % 60000 + 30);
+  }
+
+  /** Is it a time for little light: the night, or Clock Mode's scheduled hours? */
+  _darkHours(now = new Date()) { return phaseOf(now.getHours()) === 'night' || !!windowStart(this._profile.clock, now); }
+
+  /** The backlight for Clock Mode (Kiosk Satellite only): lowest, and brighter while the buttons show. */
+  _lightClock() {
+    if (this._clock && this._profile.clock.dim) this._light.set(!this._clock.revealAt ? 'low' : this._darkHours() ? 'night' : 'full');
+  }
+
+  _revealClock() {
+    const c = this._clock;
+    if (!c) return;
+    if (!c.revealAt) c.revealAt = Date.now();
+    c.tapped = true;
+    this.shadowRoot.querySelector('.clockm').classList.add('reveal');
+    clearTimeout(this._revealTimer);
+    this._revealTimer = setTimeout(() => { c.revealAt = 0; this.shadowRoot.querySelector('.clockm')?.classList.remove('reveal'); this._lightClock(); }, CLOCK_CONTROLS_MS);
+    this._lightClock();
+    this._syncBack();
+  }
+
+  /** Opens Clock Mode when its schedule or screensaver time says so, and closes it when the schedule ends. */
+  _clockCheck() {
+    if (!this._profile || !this._model) return;
+    const clock = this._profile.clock, now = new Date();
+    this._syncNative();
+    if (this._clock) {
+      if (windowStart(clock, now)) this._clock.scheduled = true;
+      else if (this._clock.scheduled) { this._clock.scheduled = false; if (!clock.idle) this._closeClock(false); }   // as the screensaver, it stays
+      return;
+    }
+    if (document.hidden || this._drag || this._g || this._setup || this._sheet?.type === 'hapage') return;   // a Home Assistant page in a panel doesn't report its taps
+    if (clockDue(clock, {now, quietMs: now - Math.max(this._lastTouch, this._wokeAt), closedAt: this._clockClosedAt || 0})) this._openClock();
+  }
+
+  /**
+   * One screensaver at a time on Kiosk Satellite: its own waits while Clock Mode is showing or in charge (holdsNative),
+   * and runs as usual otherwise. If its own is already up it's left alone, unless Clock Mode is opening (`take`).
+   */
+  _syncNative(take = false) {
+    const want = !!this._profile && holdsNative(this._profile.clock, {open: !!this._clock});
+    if (want && this._nativeSaver && !take) return;
+    // Renewed now and then: a voice assistant's page code pauses and releases it too, which would end this hold.
+    if (want !== !!this._heldNativeAt || (want && Date.now() - this._heldNativeAt > HOLD_AGAIN_MS) || (want && take)) this._holdNative(want);
+  }
+  _holdNative(hold) {
+    if (!hold && !this._heldNativeAt) return;
+    this._heldNativeAt = hold ? Date.now() : 0;
+    try { window.kioskSatellite?.pauseScreensaver?.(hold)?.catch?.(() => {}); } catch { /* an older Kiosk Satellite: its own screensaver shows on top */ }
+  }
+
+  _renderClock(ctx) {
+    const root = this.shadowRoot.querySelector('.clockm'), block = root.querySelector('.ck-block'), {width, height} = this._layoutInfo;
+    this.shadowRoot.querySelector('.pg').toggleAttribute('data-clock', true);
+    root.style.setProperty('--cw', `${width / 100}px`);
+    root.style.setProperty('--ch', `${height / 100}px`);
+    root.classList.toggle('dim', this._darkHours(ctx.now) && !(ctx.p.clock.dim && window.kioskSatellite?.setBrightness));   // with the backlight down, full-strength text stays readable
+    const face = clockFace(ctx), controls = clockControls(ctx), c = this._clock;
+    const step = ctx.p.clock.shift ? Math.floor((Date.now() - c.openedAt) / 60000 + .5) : 0;
+    const at = [step, width, height, face.length].join();
+    if (face !== c.face) { morph(block, face); c.face = face; }
+    if (controls !== c.controls) { morph(root.querySelector('.ck-ctl'), controls); c.controls = controls; }
+    if (at === c.at) return;   // moved already for this minute, size and content
+    c.at = at;
+    const area = block.parentElement, [x, y] = shiftAt(step, shiftRange({width: area.clientWidth, height: area.clientHeight}, {width: block.offsetWidth, height: block.offsetHeight}));
+    block.style.transform = `translate(${x}px,${y}px)`;
+  }
+
+  /**
+   * Earlier builds hid devices on every display ("Hide from PG Dash"). Hiding is now per display and per
+   * section, so each of those moves to this display's section where the device lives; then the old list is cleared.
+   */
+  async _migrateHidden(m) {
+    this._migrating = true;
+    const old = this._store.household().hidden;
+    let p = this._profile;
+    for (const id of old) {
+      const e = m.entities[id];
+      const sec = !e ? null : (e.kind === 'light' || e.kind === 'fan') && e.room ? `room:${e.room}` : e.kind === 'media' ? 'players'
+        : e.kind === 'lock' || e.kind === 'cover' ? 'locks' : e.kind === 'camera' ? 'cameras' : e.kind === 'opening' ? (e.where === 'inside' ? 'doors-in' : 'doors-out') : null;
+      if (sec) p = {...p, ...hidePatch(p, sec, id, true)};
+    }
+    await this._save({hidden: p.hidden});
+    for (const id of old) await this._store.setHidden(id, false);
+    this._migrating = false;
+    this._refresh();
+  }
+
+  /**
+   * Loads the open history panel's sensor and span from Home Assistant's recorder. A result (or a failure) is kept
+   * for a minute, so switching back and forth is instant; Try again asks at once.
+   */
+  async _loadHistory(force = false) {
+    const s = this._sheet;
+    if (s?.type !== 'history' || !s.id) return;
+    const key = `${s.id}|${s.range}`, have = this._hist.get(key), now = Date.now();
+    if (!force && have && now - have.at < 60e3) return;   // loading, or loaded (or failed) within the last minute
+    const hours = rangeHours(s.range), start = now - hours * 36e5;
+    this._hist.set(key, {status: 'loading', at: now});
+    let entry;
+    try {
+      const res = await this._hass.connection.sendMessagePromise(historyMessage(s.id, hours, now));
+      // The first state can predate the span (it's the state at its start): pin it to the start.
+      const pts = parseHistory(res, s.id).map(p => [Math.max(start, p[0]), p[1]]);
+      entry = {status: 'ok', at: Date.now(), start, end: now, points: downsample(pts, 240)};
+    } catch (err) {
+      entry = {status: 'error', at: Date.now()};
+    }
+    this._hist.set(key, entry);
+    if (this._hist.size > 12) this._hist.delete(this._hist.keys().next().value);
+    if (this._sheet?.type === 'history') this._render();
+  }
+
+  _haName(id) {
+    if (id.startsWith('area.')) return (this._registries.areas || []).find(a => a.area_id === id.slice(5))?.name || id.slice(5);
+    return this._hass.states[id]?.attributes?.friendly_name || id;
+  }
+
+  /** The shared press-and-hold menu for an item, as held in `section`. A light or fan held in a room opens its own panel. */
+  _openMenu(id, section) {
+    if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; return this._render(); }   // an issue on the Alerts page
+    const e = this._model.entities[id];
+    const back = this._sheet && (this._sheet.type === 'room' || this._sheet.type === 'history') ? this._sheet : null;   // held inside a room or history panel: return there
+    const panel = e && e.available && section && section.startsWith('room:') && (e.kind === 'light' || e.kind === 'fan');
+    this._sheet = panel
+      ? {type: e.kind, id, section, back}
+      : {type: 'item', id, section: section || null, back, haName: this._haName(id)};
+    this._render();
+  }
+
+  /**
+   * Offline devices and low batteries (health.js). The scan walks every entity, so it isn't repeated on each render:
+   * at most every 5 s while states change, at least every 30 s (a grace period running out), and at once when the
+   * registries reload. Ignoring and restoring only filter this list, so they show at once.
+   */
+  _health(now) {
+    const c = this._healthCache, age = c ? now - c.at : Infinity;
+    const stale = !c || c.reg !== this._registries || age >= HEALTH_MS || (c.states !== this._hass.states && age >= HEALTH_MIN_MS);
+    if (!stale) return c.list;
+    this._tempSeen ||= new Map();
+    const list = findHealth({states: this._hass.states, ...this._registries},
+      {exclude: this._config.exclude, now, repairs: this._repairs || [], seen: this._tempSeen, admin: !!this._hass.user?.is_admin});
+    this._healthCache = {states: this._hass.states, reg: this._registries, at: now, list};
+    return list;
+  }
+
+  /** What the bell and the Alerts page show: active smoke/CO/leak alarms, then device issues this display doesn't ignore. */
+  _alerts(issues, now) {
+    const all = this._health(now), {active} = splitIgnored(all, this._profile.ignored);
+    const safety = issues.filter(i => i.key.startsWith('safety:'));
+    return {all, active, safety, count: safety.length + active.length};
+  }
+
+  /**
+   * Home Assistant's repairs (Settings → Repairs), with their titles in the user's language. Admins only: the API
+   * refuses anyone else, and only admins can open the Repairs page. Read at start, every 10 minutes and when Alerts opens.
+   */
+  async _loadRepairs() {
+    const conn = this._hass?.connection;
+    if (!conn || !this._hass.user?.is_admin || this._repairsBusy) return;
+    this._repairsBusy = true;
+    try {
+      const res = await conn.sendMessagePromise({type: 'repairs/list_issues'});
+      const live = (res?.issues || []).filter(i => !i.ignored && !i.dismissed_version);
+      const domains = [...new Set(live.map(i => i.domain))];
+      const tr = domains.length ? (await conn.sendMessagePromise({type: 'frontend/get_translations', language: this._hass.language || 'en', category: 'issues', integration: domains}).catch(() => null))?.resources || {} : {};
+      const fill = (t, ph) => String(t).replace(/\{(\w+)\}/g, (m, k) => (ph && ph[k] != null ? ph[k] : m));
+      this._repairs = live.map(i => {
+        const t = i.translation_key && tr[`component.${i.domain}.issues.${i.translation_key}.title`];
+        return {domain: i.domain, issue_id: i.issue_id, severity: i.severity, created: i.created, title: t ? fill(t, i.translation_placeholders) : null};
+      });
+      this._healthCache = null;
+      this._render();
+    } catch { /* keep the last list */ } finally { this._repairsBusy = false; }
+  }
+
+  /**
+   * Opens one of Home Assistant's own pages (Repairs, Backups) in a pop-up over PG Dash. Navigating the whole window
+   * there would strand a kiosk: HA's back arrow goes to HA's settings, not back to the dashboard.
+   */
+  _haPage(path) {
+    if (!path) return;
+    this._sheet = {type: 'hapage', path};
+    this._render();
+  }
+
+  /**
+   * Opens a page. On a phone each page keeps its own scroll position while the app is open (back to Home lands
+   * where you left it), and tapping the page you're on scrolls it to the top.
+   */
+  _go(view) {
+    const viewEl = this.shadowRoot.getElementById('view');
+    const same = view === this._view && !this._sheet;
+    this._scrolls ||= {};
+    this._scrolls[this._view] = this._view === 'settings' ? 0 : viewEl.scrollTop;   // Settings starts at the top of its overview
+    this._view = view; this._section = null; this._arrange = null; this._html = null; this._sheet = null;
+    if (view === 'calendar') this._loadMonth();
+    if (view === 'alerts') this._loadRepairs();
+    if (view === 'media') this._selPlayer = null;
+    this._render();
+    const phone = this._layoutInfo?.name === 'phone';
+    if (same) viewEl.scrollTo?.({top: 0, behavior: this._motion().mode === 'on' ? 'smooth' : 'auto'});
+    else viewEl.scrollTop = phone ? this._scrolls[view] || 0 : 0;
+  }
+
+  /**
+   * Opens one of Settings' sections, or the overview again with null (where it was scrolled to). On a wide screen both stay in
+   * view, so only the section changes. Keyboard and screen reader focus follows.
+   */
+  _openSection(id) {
+    if (this._view !== 'settings') this._go('settings');
+    const view = this.shadowRoot.getElementById('view'), was = this._section, tops = () => [view, view.firstElementChild];
+    const split = settingsSplit(this._layoutInfo);
+    if (id && !was) this._setTops = tops().map(x => x.scrollTop);
+    this._section = SETTINGS_PAGES[id] ? id : null;
+    this._sheet = null;
+    this._render();
+    if (split) return;
+    tops().forEach((x, i) => { x.scrollTop = this._section ? 0 : this._setTops?.[i] || 0; });
+    view.querySelector(this._section ? '.set-h h1' : `[data-act=set-open][data-v="${was}"]`)?.focus({preventScroll: true});
+  }
+
+  /**
+   * The phone's back button (Android, the Companion app's back gesture, a browser's Back). PG Dash keeps one history
+   * entry of its own for each level that's open (a page other than the default one, arranging, each panel, each Browse folder),
+   * numbered 1, 2, … above the dashboard's own entry (backDepth, backLevel). Back consumes one and PG Dash steps back
+   * one level; nothing is added in return. Entries are only added while something opens, i.e. during a tap: Chrome
+   * (and the Android WebView) marks an entry as skippable when the page adds the next one without a tap, and back
+   * then jumps past it, which is what the single re-added entry of 1.0 ran into. Closing something with a tap (✕,
+   * Home in the bar) takes the extra entries away again, so no stray back steps are left. At Home with nothing open
+   * there are none, and back belongs to Home Assistant or the browser. Entries are only added on the phone layout:
+   * a wall display has no back button, and its kiosk app may not expect history entries.
+   */
+  _syncBack() {
+    if (this._unguarding || this._stepping || this._keepGuard) return;
+    if (this._have === undefined) {   // first render: adopt the entries a reload left behind, so they're taken away below
+      const lv = backLevel(history.state);
+      this._have = lv || 0;
+    }
+    const want = this._layoutInfo?.name === 'phone' ? backDepth({view: this._view, sheet: this._sheet, arrange: this._arrange, base: startPage(this._profile), clock: !!this._clock?.tapped, section: this._section}) + (this._setup?.edit ? (this._setup.quick ? setupSteps(this._setup).indexOf(this._setup.step) : 0) + 1 : 0) : 0;
+    if (want > this._have) {
+      // Drop Home Assistant's dialog bookkeeping from the copy: the new entry mustn't look like one of its dialogs, nor
+      // like the entry under one (opensDialog, which makes Home Assistant close its top dialog on arrival).
+      const {dialog, open, oldState, opensDialog, dialogData, pgDashBack, ...rest} = history.state && typeof history.state === 'object' ? history.state : {};
+      try {
+        for (let i = this._have + 1; i <= want; i++) { history.pushState({...rest, pgDashBack: i}, ''); this._have = i; }
+      } catch { /* history not available */ }
+    } else if (want < this._have && !(history.state && typeof history.state === 'object' && 'dialog' in history.state && history.state.open !== false)) {
+      // Closed from PG Dash itself (a tap): take the extra entries away again. Not while one of Home Assistant's dialogs
+      // (more-info) has its entry on top: going back now would close it. Once it closes, its entry is gone and this runs.
+      this._unguarding = true;
+      this._unguardTo = want;
+      history.go(want - this._have);
+    }
+  }
+
+  _onPopState(ev) {
+    if (this._unguarding) {   // our own history.go() from _syncBack
+      this._unguarding = false;
+      this._have = this._unguardTo;
+      return this._syncBack();
+    }
+    const st = ev.state;
+    // Home Assistant's own dialogs (more-info) keep their state in history too. A back that closes one lands on the
+    // entry it was opened over (Home Assistant marks it opensDialog and keeps PG Dash's level), which is no PG Dash
+    // step: the level is unchanged. Arriving on a dialog's own entry (forward) isn't either. Older Home Assistant
+    // releases rewrote the entry below as {dialog, open: false}, without the level.
+    if (st && typeof st === 'object' && 'dialog' in st && (st.open !== false || backLevel(st) === null)) return st.open === false ? this._syncBack() : undefined;
+    const lv = backLevel(st);
+    if (lv >= this._have) { this._have = lv; return this._syncBack(); }   // forward, or nothing of ours was left
+    const steps = this._have - lv;
+    this._have = lv;
+    this._lastTouch = Date.now();
+    // Normally one step. More only if the browser skipped one of our entries: keep the levels in step with history.
+    this._stepping = true;
+    try { for (let i = 0; i < steps; i++) this._back(); } finally { this._stepping = false; }
+    this._syncBack();
+  }
+
+  /** One step back (see backStep). */
+  _back() {
+    if (this._setup?.quick && setupMove(this._setup, -1).step !== this._setup.step) return this._setSetup(setupMove(this._setup, -1));   // the review: back to the presets
+    if (this._setup?.edit) { this._setup = null; return this._render(); }   // changing the device from Settings: leave without saving
+    const step = backStep({view: this._view, sheet: this._sheet, arrange: this._arrange, base: startPage(this._profile), clock: !!this._clock, section: this._section});
+    if (step === 'close-clock') return this._closeClock();
+    if (step === 'browse-up') return this._act({dataset: {act: 'bback'}});
+    if (step === 'close-sheet') {
+      if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }
+      this._sheet = this._sheet.back || null;
+    } else if (step === 'end-arrange') { this._arrange = null; this._html = null; }
+    else if (step === 'settings') return this._openSection(null);
+    else if (step === 'base') return this._go(startPage(this._profile));
+    this._render();
+  }
+
+  // Alerts is a page this display can turn off (Settings → Pages & Rooms), but it sits apart: directly above Settings.
+  _tabs() { return enabledPages(this._profile).filter(([k]) => k !== 'alerts'); }
+
+  // ── rendering ─────────────────────────────────────────────────────────
+
+  _use24() {
+    const tf = this._hass.locale?.time_format;
+    if (tf === '24') return true;
+    if (tf === '12') return false;
+    try { return !new Intl.DateTimeFormat(this._hass.locale?.language, {hour: 'numeric'}).resolvedOptions().hour12; } catch { return false; }
+  }
+
+  /** This display's motion: its setting, the device's reduced-motion preference and the frame check's verdict. */
+  _motion() {
+    this._rmq ||= window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    return motionState(this._profile.motion, {animations: this._profile.animations, reduced: !!this._rmq?.matches, slow: !!this._slow});
+  }
+
+  /** The Synthwave theme's drawn background: there only while that theme is on, and moving only while it can be seen. */
+  _syncScene() {
+    const on = this._profile?.skin === 'synthwave';
+    if (!on) { this._scene?.remove(); this._scene = null; return; }
+    this._scene ||= createScene(this.shadowRoot.querySelector('.ambient'), () => this._profile.skin === 'synthwave' && this._motion().mode === 'on' && !this._clock && !this._sheet && !this._nativeSaver);
+    this._scene.sync();
+  }
+
+  /**
+   * Auto motion: once per page load, while Home or the default page is showing with nothing open, count frames with the wallpaper
+   * drifting. Too few, and the drift stops for this session (everything else keeps its short transitions).
+   */
+  async _checkMotion(tries = 0) {
+    if (this._slow !== undefined || !this.isConnected || tries > 20) return;
+    if (!MOVING_SKINS.includes(this._profile.skin) || this._profile.motion !== 'auto' || this._motion().mode !== 'on') return;
+    const busy = this._clock || this._sheet || this._arrange || (this._view !== 'home' && this._view !== startPage(this._profile)) || document.hidden;
+    if (busy) { setTimeout(() => this._checkMotion(tries + 1), 30000); return; }
+    const skin = this._profile.skin, slow = await isSlow();
+    if (skin !== this._profile.skin) return;   // another theme was chosen meanwhile: it gets its own check
+    if (slow === null) { setTimeout(() => this._checkMotion(tries + 1), 30000); return; }
+    this._slow = slow;
+    if (slow) this._render();
+  }
+
+  _ctx() {
+    const now = new Date(), m = this._model, p = this._profile, use24 = this._use24();
+    const issues = findIssues(m, {commonRooms: this._config.common_rooms, evening: isEvening(now.getHours()), now: +now});
+    const w = m.weather.find(x => x.id === this._wxId);
+    const day = this._wx.daily?.[0];
+    const hours = (this._wx.hourly || []).slice(0, 5).map(h => {
+      const d = new Date(h.datetime), hr = d.getHours();
+      return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, condition: h.condition, temperature: h.temperature};
+    });
+    return {
+      m, p, now, use24, arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
+      selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast: this._wx, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
+      issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
+      mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
+      hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
+      layout: this._layoutInfo || this._resolve(this._screen()),
+      motion: this._motion(),
+    };
+  }
+
+  /** Events from the calendars this display shows (a calendar switched off disappears at once, before the refetch). */
+  _calShown(events) {
+    const off = this._profile?.calendarsOff || [];
+    return off.length ? events.filter(e => !off.includes(e.calendarId)) : events;
+  }
+
+  _render() {
+    if (!this._model || !this.shadowRoot) return;
+    if (this._drag) { this._dirty = true; return; }
+    const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
+    pg.dataset.skin = p.skin;
+    pg.dataset.theme = p.skin !== 'flat' ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme;
+    pg.dataset.accent = p.accent;
+    pg.dataset.tint = p.tint;            // the flat theme's background color ('auto' follows the time of day)
+    pg.dataset.motion = ctx.motion.mode;
+    pg.dataset.phase = phaseOf(ctx.now.getHours());
+    // The device profile, for styles that need to target one combination of system, type and size.
+    for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) if (v) pg.dataset[k] = v; else delete pg.dataset[k];
+    this._layout();
+    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone'}); }
+    pg.toggleAttribute('data-setup', !!this._setup);   // the questions take the whole screen: no navigation
+    this._syncScene();
+    if (this._clock) { this._renderClock(ctx); return this._syncBack(); }   // nothing underneath is redrawn until it closes
+    const phone = this._layoutInfo.name === 'phone';
+    pg.dataset.dock = phone ? 'bottom' : p.dock;   // portrait navigation at the top or the bottom; a phone's stays in thumb reach
+    const tabs = this._tabs();
+    const alertsOn = hasService(p, 'alerts');
+    if (this._view !== 'settings' && !(this._view === 'alerts' && alertsOn) && !tabs.some(([k]) => k === this._view)) this._view = startPage(p);
+    const alerts = ctx.issues.filter(i => !i.key.startsWith('common')).length;
+    const nav = (v, label, ic) => `<button class="navbtn" data-act="nav" data-v="${v}" ${this._view === v ? 'aria-current="page"' : ''}><span class="pill">${icon(ic)}</span>${label}${v === 'security' && alerts ? '<span class="dot"></span>' : ''}</button>`;
+    // The bell sits directly above Settings: the usual color when all is well, red while anything needs attention.
+    const n = ctx.alerts.count;
+    const bell = `<button class="navbtn bell ${n ? 'alerting' : ''}" data-act="nav" data-v="alerts" ${this._view === 'alerts' ? 'aria-current="page"' : ''} aria-label="${n ? `Alerts: ${n} need${n === 1 ? 's' : ''} attention` : 'Alerts: all clear'}"><span class="pill">${icon('bell')}</span>Alerts</button>`;
+    let rail = `<button class="logo" data-act="clock" aria-label="Open Clock Mode" title="Clock Mode"><b>PG</b></button>${tabs.map(t => nav(...t)).join('')}<div class="spacer"></div>${alertsOn ? bell : ''}${nav('settings', 'Settings', 'settings')}`;
+    if (phone) {
+      // A phone's bar holds five: Home and the first pages, then More for the rest (Alerts and Settings included).
+      const all = [...tabs, ...(alertsOn ? [['alerts', 'Alerts', 'bell']] : []), ['settings', 'Settings', 'settings']];
+      const {bar, more} = phoneNav(all);
+      this._more = more;
+      const inMore = more.some(([k]) => k === this._view);
+      const flag = more.some(([k]) => (k === 'alerts' && n) || (k === 'security' && alerts));
+      const moreBtn = more.length ? `<button class="navbtn more" data-act="nav-more" ${inMore ? 'aria-current="page"' : ''} aria-label="More pages${flag ? ', something needs attention' : ''}" aria-expanded="${this._sheet?.type === 'more'}"><span class="pill">${icon('apps')}</span>More${flag ? '<span class="dot"></span>' : ''}</button>` : '';
+      rail = bar.map(([k, l, ic]) => (k === 'alerts' ? bell : nav(k, l, ic))).join('') + moreBtn;
+    } else this._more = [];
+    const railEl = this.shadowRoot.querySelector('.rail');
+    if (railEl._html !== rail) { morph(railEl, rail); railEl._html = rail; }
+    const html = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._view === 'settings'
+      ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
+      : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : renderHome(ctx);
+    if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
+    this._renderSheet(ctx);
+    pg.toggleAttribute('data-sheet', !!this._sheet);   // the wallpaper pauses under an open panel (its blurred backdrop is costly to redraw)
+    pg.toggleAttribute('data-arranging', !!this._arrange);   // lifts toasts above the arranging bar
+    const bar = arrangeBar(ctx), barEl = this.shadowRoot.getElementById('arrange-root');
+    if (barEl._html !== bar) { morph(barEl, bar); barEl._html = bar; }
+    this._syncBack();
+  }
+
+  _renderSheet(ctx) {
+    const root = this.shadowRoot.getElementById('sheet-root'), s = this._sheet;
+    if (!s) { if (root.firstChild) root.innerHTML = ''; this._sheetHtml = null; this._mapCard = null; return; }
+    let html = '';
+    if (s.type === 'light' || s.type === 'fan') {
+      const e = ctx.m.entities[s.id];
+      if (!e) { this._sheet = null; return this._renderSheet(ctx); }
+      const inShortcuts = ctx.p.shortcuts.includes(s.id);
+      html = s.type === 'fan' ? fanSheet(e, ctx.m, s.section, {inShortcuts}) : lightSheet(e, ctx.m, s.section, {tab: s.tab, inShortcuts});
+    } else if (s.type === 'room') html = roomSheet(ctx, s.room || ctx.p.room, s);
+    else if (s.type === 'hidden') html = hiddenSheet(ctx, s.section);
+    else if (s.type === 'confirm') html = confirmSheet(s);
+    else if (s.type === 'reset') html = resetSheet(s);
+    else if (s.type === 'export') html = exportSheet(s, {displays: this._store.all(), own: ctx.p.id, can: this._fileSupport()});
+    else if (s.type === 'import') html = importSheet(s, {m: ctx.m, p: ctx.p, plan: s.file && this._importPlan(s), skins: SKIN_INFO, layouts: LAYOUT_NAMES});
+    else if (s.type === 'mic') { if (ctx.mic.status === 'none') { this._sheet = null; return this._renderSheet(ctx); } html = micSheet(ctx.mic); }
+    else if (s.type === 'alerts') html = alertsSheet(ctx.issues);
+    else if (s.type === 'issue') {
+      html = issueMenuSheet(ctx, s.key);
+      if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // it cleared while the menu was open
+    }
+    else if (s.type === 'ignored') html = ignoredSheet(ctx);
+    else if (s.type === 'more') {
+      if (!this._more?.length) { this._sheet = null; return this._renderSheet(ctx); }   // no longer a phone, or everything fits
+      html = moreSheet(ctx, this._more, this._view);
+    }
+    else if (s.type === 'hapage') html = haPageSheet(s);
+    else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p)) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q);
+    else if (s.type === 'players') html = playerPickerSheet(ctx, s);
+    else if (s.type === 'browse') {
+      if (!ctx.m.entities[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
+      html = browseSheet(ctx, s);
+    }
+    else if (s.type === 'weather') html = weatherSheet(ctx, s.id);
+    else if (s.type === 'person') {
+      if (!ctx.m.people.some(x => x.id === s.id)) { this._sheet = null; return this._renderSheet(ctx); }
+      html = personSheet(ctx, s.id, s.map);
+    }
+    else if (s.type === 'item') {
+      if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
+      html = menuSheet(ctx, s);
+    } else if (s.type === 'history') {
+      if (!ctx.m.rooms[s.room]) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+      // The chosen sensor was just hidden (or removed): move to the first one still shown.
+      const shown = roomSensors(ctx.m, s.room, ctx.p);
+      if (shown.length && !shown.some(x => x.id === s.id)) { this._sheet = {...s, id: shown[0].id}; this._loadHistory(); return this._renderSheet(ctx); }
+      html = historySheet(ctx, s, this._hist.get(`${s.id}|${s.range}`));
+    }
+    if (!root.querySelector('.sheet')) root.innerHTML = '<div class="scrim" data-act="close-sheet"></div><div class="sheet" role="dialog"></div>';
+    const sheet = root.querySelector('.sheet');
+    sheet.className = `sheet ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? 'wx-sheet' : s.type === 'person' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' ? 'hist-sheet' : ''}`;
+    if (html !== this._sheetHtml) { morph(sheet, html); this._sheetHtml = html; }
+    this._mountMap(sheet);
+  }
+
+  /**
+   * The person panel's map: Home Assistant's own map card, loaded only when the panel opens and dropped when it
+   * closes (the sheet's DOM goes, and Leaflet with it). Without HA's card helpers the panel says so instead.
+   */
+  async _mountMap(sheet) {
+    const host = sheet.querySelector('.pmap[data-map]');
+    if (!host) { this._mapCard = null; return; }
+    if (host.firstChild || host._loading) return;
+    host._loading = true;
+    const id = host.dataset.map, dark = this.shadowRoot.querySelector('.pg').dataset.theme !== 'light';
+    try {
+      const helpers = window.loadCardHelpers ? await window.loadCardHelpers() : null;
+      if (!helpers?.createCardElement) throw new Error('Home Assistant card helpers are not available');
+      // The card keeps its own aspect ratio (it ignores the panel flag in recent HA), so give it the map area's.
+      const box = host.getBoundingClientRect();
+      const ratio = box.width > 0 && box.height > 0 ? `${Math.round(box.height / box.width * 100)}%` : '60%';
+      const card = await helpers.createCardElement({type: 'map', entities: [{entity: id}], default_zoom: 15, hours_to_show: 0, theme_mode: dark ? 'dark' : 'light', aspect_ratio: ratio});
+      if (!host.isConnected || this._sheet?.type !== 'person' || this._sheet.id !== id) return;
+      card.hass = this._hass;
+      host.appendChild(card);
+      this._mapCard = card;
+    } catch (err) {
+      console.warn('PG Dash (Next): map unavailable', err);
+      if (this._sheet?.type === 'person' && this._sheet.id === id) { this._sheet = {...this._sheet, map: 'failed'}; this._render(); }
+    }
+  }
+
+  /** The screen area the dashboard gets: the card's width × the viewport below its top edge. */
+  _screen() {
+    const r = this.getBoundingClientRect(), vv = window.visualViewport;
+    // The visible height: on phones the keyboard (and some browsers' toolbars) cover part of the window. Ignored while pinch-zoomed.
+    const vh = vv && Math.abs(vv.scale - 1) < 0.01 && vv.height > 0 ? Math.min(innerHeight, vv.height) : innerHeight;
+    return {width: r.width || innerWidth, height: Math.max(0, vh - Math.max(0, r.top)) || vh, top: r.top};
+  }
+
+  /** What About reports as detected: the browser window, its pixel ratio and the system the browser names. */
+  _detected() {
+    const pc = this._hw.os === 'computer';
+    return {...this._hw, screen: pc ? screenPixels(screen.width, screen.height, window.devicePixelRatio || 1) : null, width: innerWidth, height: innerHeight, ratio: Math.round((window.devicePixelRatio || 1) * 100) / 100};
+  }
+
+  /** Is someone typing in PG Dash (a rename, a search, a to-do)? The keyboard is open, so the height is temporary. */
+  _typing() {
+    const a = this.shadowRoot?.activeElement;
+    return !!a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'button'].includes(a.type)));
+  }
+
+  _resolve(scr) {
+    const p = this._profile;
+    return resolveLayout({...scr, layout: p.layout, zoom: p.zoom, deviceType: p.deviceType, scale: uiScale(p, scr, screen)});
+  }
+
+  _layout() {
+    const pg = this.shadowRoot?.querySelector('.pg');
+    if (!pg || !this._profile) return;
+    const scr = this._screen();
+    let L = this._resolve(scr);
+    // The keyboard shrinking a phone's screen mustn't flip it to a landscape layout mid-word: keep the layout until it closes.
+    if (this._layoutInfo && L.name !== this._layoutInfo.name && this._typing()) L = {...L, name: this._layoutInfo.name, tiny: this._layoutInfo.tiny};
+    pg.toggleAttribute('data-edge-top', scr.top < 1);   // no Home Assistant header above: keep clear of the status bar and notch
+    pg.style.setProperty('--pg-h', `${Math.round(scr.height)}px`);
+    pg.style.setProperty('--z', L.zoom);
+    pg.dataset.layout = L.name;
+    pg.toggleAttribute('data-tiny', L.tiny);
+    pg.dataset.density = densityFor(this._profile, L);
+    const changed = !this._layoutInfo || ['name', 'width', 'height', 'zoom'].some(k => this._layoutInfo[k] !== L[k]);
+    this._layoutInfo = L;
+    if (changed) this._scene?.sync();
+    if (changed && this._view === 'settings' && this._model && !this._inLayout) { this._inLayout = true; this._render(); this._inLayout = false; }
+  }
+
+  // ── actions ───────────────────────────────────────────────────────────
+
+  async _call(calls) {
+    await Promise.all(calls.map(c => this._hass.callService(c.domain, c.service, c.data)
+      .catch(err => this._toast(`Home Assistant said no: ${err?.message || err}`, 'alert'))));
+  }
+
+  _optimistic(id, patch) {
+    const e = this._model.entities[id];
+    if (!e) return;
+    this._opt.set(id, {patch, until: Date.now() + 5000, stamp: this._hass.states[id]?.last_updated});
+    Object.assign(e, patch);
+    this._render();
+  }
+
+  _toast(msg, ic = 'check', undo, ms) {
+    const t = document.createElement('div');
+    t.className = 'toast';
+    t.innerHTML = `${icon(ic)}<span>${esc(msg)}</span>${undo ? '<button>Undo</button>' : ''}`;
+    this.shadowRoot.getElementById('toasts').append(t);
+    const kill = () => { t.classList.add('out'); setTimeout(() => t.remove(), 300); };
+    if (undo) t.querySelector('button').onclick = () => { undo(); kill(); };
+    setTimeout(kill, ms || (undo ? 4500 : 2600));
+  }
+
+  _haptic() { try { navigator.vibrate?.(8); } catch { /* not supported */ } }
+
+  _moreInfo(id) {
+    this._sheet = null;
+    // Home Assistant's dialog adds its own history entry on top of ours: taking ours away now would close the dialog.
+    this._keepGuard = true;
+    this._render();
+    this.dispatchEvent(new CustomEvent('hass-more-info', {detail: {entityId: id}, bubbles: true, composed: true}));
+    this._keepGuard = false;
+  }
+
+  async _save(patch) {
+    this._profile = {...this._profile, ...patch};
+    this._render();
+    const since = this._replaced, {profile, synced} = await this._store.save(this._profile);
+    if (since !== this._replaced) return;   // reset or imported over while this was being saved: that's the newer one
+    this._profile = profile;
+    this._synced = synced;
+    if ('aliases' in patch) this._refresh(); else this._render();
+  }
+
+  _setAlias(id, name) {
+    const haName = this._haName(id).trim();
+    const aliases = {...this._profile.aliases};
+    if (!name || name === haName) delete aliases[id]; else aliases[id] = name;
+    this._sheet = this._sheet?.back || null;
+    this._toast(aliases[id] ? `Renamed to “${aliases[id]}” on this display` : 'Using the Home Assistant name', 'check');
+    return this._save({aliases});
+  }
+
+  /**
+   * The Home microphone button: mutes or unmutes this display's voice assistant through its VS Mute switch. The
+   * icon flips at once and HA's state confirms it; where PG Dash can't reach the switch, a panel says why.
+   */
+  _toggleMic() {
+    const mic = this._ctx().mic;
+    if (mic.status === 'none') return;
+    if (mic.status === 'unavailable') { this._sheet = {type: 'mic'}; return this._render(); }
+    const muted = mic.status === 'live';
+    this._micPending = {muted, until: Date.now() + 5000, stamp: this._hass.states[mic.entity]?.last_updated};
+    clearTimeout(this._micTimer);
+    this._micTimer = setTimeout(() => { this._micPending = null; this._render(); }, 5100);   // HA's state, whatever it says
+    this._call(muteMicCalls(mic.entity, muted));
+    this._haptic();
+    this._toast(muted ? 'Microphone muted · the voice assistant stops listening' : 'Microphone on · listening for the wake word', muted ? 'micoff' : 'mic');
+    this._render();
+  }
+
+  /** Opens Kiosk Satellite's own alarm list (its documented ks:// link); elsewhere, the sensor's details. */
+  _openAlarms(id) {
+    if (window.kioskSatellite) { window.open('ks://alarms', '_blank'); return; }
+    if (id) this._moreInfo(id);
+  }
+
+  _setColor(e, h, s) {
+    if (!e) return;
+    this._call(colorCalls(e, h, s));
+    this._haptic();
+    this._optimistic(e.id, {on: true, hs: [h, s], rgb: hsToRgb(h, s), kelvin: null, colorMode: 'hs'});
+  }
+
+  _toggle(e) {
+    const calls = tapCalls(e);
+    if (!calls.length) return;
+    this._call(calls);
+    if (['light', 'fan', 'switch', 'input_boolean'].includes(e.domain)) this._optimistic(e.id, {on: !e.on});
+    this._haptic();
+  }
+
+  /** The Media page shows what's playing until a player is picked. Pausing or switching one off there keeps the one on screen, rather than jumping to another that's playing. */
+  _keepPlayer() {
+    if (this._view === 'media' && !this._selPlayer) this._selPlayer = pickPlayer(this._model, null, this._profile.room, this._profile)?.id || null;
+  }
+
+  /** The Home player picker: add or remove (mode 'add'), or swap one player for another (mode 'change'). */
+  _pickPlayer(id) {
+    const s = this._sheet, e = this._model.entities[id];
+    if (!e || s?.type !== 'players') return;
+    const now = homePlayers(this._ctx()).ids;
+    if (s.mode === 'change') {
+      // The new player takes the old one's place (if it was already on Home too, it just stays where it was).
+      const next = now.includes(s.replace) ? now.map(x => (x === s.replace ? id : x)) : [...now, id];
+      const old = this._model.entities[s.replace];
+      this._sheet = null;
+      if (id !== s.replace) this._toast(`${old ? `${old.name} → ` : ''}${e.name} on Home`, 'swap', () => this._save({homePlayers: now}));
+      return this._save({homePlayers: next.filter((x, i, a) => a.indexOf(x) === i)});
+    }
+    this._haptic();
+    return this._save({homePlayers: now.includes(id) ? now.filter(x => x !== id) : [...now, id]});
+  }
+
+  /** Opens the media browser on a player, through its first library (more than one shows as tabs). */
+  _openBrowse(id) {
+    const e = this._model.entities[id], sources = browseSources(e);
+    if (!sources.length) return this._toast(`${e?.name || 'This player'} can't browse media`, 'alert');
+    const back = this._sheet?.type === 'room' ? this._sheet : null;
+    this._sheet = {type: 'browse', id, via: sources[0].id, stack: [], node: null, thumbs: {}, back};
+    return this._browseFetch();
+  }
+
+  /** Loads the browser's current folder (only while the browser is open; a newer request wins). */
+  async _browseFetch() {
+    const s = this._sheet, top = s.stack[s.stack.length - 1], req = this._breq = (this._breq || 0) + 1;
+    this._sheet = {...s, loading: true, error: null, req};
+    this._render();
+    let node = null, error = null;
+    try {
+      node = await this._hass.connection.sendMessagePromise({type: 'media_player/browse_media', entity_id: s.via,
+        ...(top ? {media_content_id: top.id, media_content_type: top.type} : {})});
+    } catch (err) { error = `Couldn't open this: ${err?.message || err?.code || err}`; }
+    if (this._sheet?.type !== 'browse' || this._sheet.req !== req) return;
+    this._sheet = {...this._sheet, node, error, loading: false};
+    this._render();
+    // Thumbnails served by Home Assistant itself need a signed path (as its own media browser does).
+    const kids = (node?.children || []).slice(0, BROWSE_LIMIT), have = this._sheet.thumbs || {};
+    const paths = [...new Set(kids.map(c => c.thumbnail).filter(t => t && t.startsWith('/') && !have[t]))];
+    if (!paths.length) return;
+    const signed = await Promise.all(paths.map(t => (/[?&](token|authSig)=/.test(t) ? Promise.resolve([t, t])
+      : this._hass.connection.sendMessagePromise({type: 'auth/sign_path', path: t, expires: 3600}).then(r => [t, r.path], () => null))));
+    if (this._sheet?.type !== 'browse') return;
+    this._sheet = {...this._sheet, thumbs: {...this._sheet.thumbs, ...Object.fromEntries(signed.filter(Boolean))}};
+    this._render();
+  }
+
+  /** Shows a setup question (or closes setup, with null), from its top. */
+  _setSetup(s) {
+    const moved = s?.step !== this._setup?.step;
+    this._setup = s = withDraft(s, this._profile, this._model);
+    this._render();
+    if (!moved) return;
+    this._setupAt = Date.now();
+    const view = this.shadowRoot.getElementById('view');
+    view.scrollTop = 0;
+    const page = view.querySelector('.setup');
+    if (page) page.scrollTop = 0;
+  }
+
+  // ── refresh, backup and reset (Settings) ──────────────────────────────
+
+  async _refreshPage() {
+    if (this._refreshing) return;
+    this._refreshing = true;
+    this._toast('Refreshing…', 'refresh', null, 8000);
+    const up = await freshenScript({url: SCRIPT_URL, origin: location.origin, fetch: (...a) => fetch(...a), caches: window.caches});
+    this._refreshing = false;
+    if (up) return location.reload();
+    this._toast('Home Assistant isn’t answering, so the page was left as it is. Try again in a moment.', 'alert', null, 6000);
+  }
+
+  /**
+   * Puts a whole new profile on this display: a factory reset or an import. Everything the page remembers about the old one goes
+   * too. → false, with nothing changed, when it couldn't be saved.
+   */
+  async _replaceProfile(profile) {
+    const {ok, profile: saved, synced} = await this._store.replace(profile);
+    if (!ok) return false;
+    this._replaced = (this._replaced || 0) + 1;
+    clearTimeout(this._zoomSave);
+    Object.assign(this, {_profile: saved, _synced: synced, _sheet: null, _arrange: null, _selPlayer: null, _setupLater: false, _scrolls: {}, _html: null});
+    this._refresh();
+    this._loadEvents();
+    this._syncNative();
+    if (this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
+    return true;
+  }
+
+  async _factoryReset() {
+    if (this._sheet?.busy) return;
+    this._sheet = {...this._sheet, busy: true};
+    this._render();
+    this._setup = null;
+    const view = this._view;
+    this._view = 'home';   // what setup opens onto, and no trace of Settings behind it
+    if (await this._replaceProfile(defaultProfile(this._profile.id))) { this._section = null; return this._toast('Dashboard reset · set this device up again', 'check'); }
+    this._view = view;
+    this._sheet = null;
+    this._render();
+    this._toast('The reset couldn’t be saved, so nothing changed', 'alert', null, 5000);
+  }
+
+  /** Can this browser save a file, or hand one to the share menu? Kiosk Satellite only downloads web addresses, not files a page makes. */
+  _fileSupport() {
+    let share = false;
+    try { share = !!navigator.canShare?.({files: [new File(['{}'], 'a.json', {type: 'application/json'})]}); } catch { /* no */ }
+    return {save: !window.kioskSatellite, share};
+  }
+
+  async _export(how) {
+    const p = this._store.all()[this._sheet?.id] || this._profile, name = exportFileName(p);
+    const text = exportSettings(p, {version: PG_DASH_VERSION}), type = 'application/json';
+    if (how === 'share') {
+      try { await navigator.share({files: [new File([text], name, {type})], title: name}); } catch (err) { if (err?.name !== 'AbortError') this._toast('Sharing isn’t available here. Save the file instead.', 'alert'); }
+      return;
+    }
+    if (how === 'copy') {
+      const ok = await copyText(text);
+      return this._toast(ok ? 'Settings copied · paste them somewhere safe' : 'Couldn’t copy here', ok ? 'check' : 'alert');
+    }
+    const url = URL.createObjectURL(new Blob([text], {type})), a = document.createElement('a');
+    Object.assign(a, {href: url, download: name});
+    a.style.display = 'none';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60e3);   // the Companion app reads it after the tap
+    this._toast(`Saving ${name}`, 'download', null, 4000);
+  }
+
+  /** Opens the device's file picker. No file type filter: some Android pickers gray out .json files otherwise. */
+  _chooseFile() {
+    this._filePick?.remove();
+    const input = this._filePick = document.createElement('input');
+    input.type = 'file';
+    input.style.display = 'none';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      input.remove();
+      if (!file) return;
+      if (file.size > EXPORT_MAX_BYTES) return this._readImport('x'.repeat(EXPORT_MAX_BYTES + 1));
+      const r = new FileReader();
+      r.onload = () => this._readImport(String(r.result));
+      r.onerror = () => this._importError('The file couldn’t be read.');
+      r.readAsText(file);
+    };
+    this.shadowRoot.append(input);
+    input.click();
+  }
+
+  _importError(error) { if (this._sheet?.type === 'import') { this._sheet = {...this._sheet, file: null, error}; this._render(); } }
+
+  _readImport(text) {
+    const {file, error} = readSettings(text);
+    if (error) return this._importError(error);
+    if (this._sheet?.type === 'import') { this._sheet = {type: 'import', file, fit: false}; this._render(); }
+  }
+
+  /** What the chosen file would make of this display. Its name comes along unless this display was given one of its own. */
+  _importPlan(s) {
+    const p = this._profile, m = this._model, {areas, devices, entities} = this._registries;
+    const ids = new Set(entities.map(e => e.entity_id)), rooms = new Set(areas.map(a => a.area_id)), devs = new Set(devices.map(d => d.id));
+    const given = p.name !== 'New display' && p.name !== `${m.rooms[p.room]?.name} display`;
+    return planImport(s.file, p, {entity: id => !!this._hass.states[id] || ids.has(id), area: id => rooms.has(id), device: id => devs.has(id)}, {fit: !!s.fit, keepName: given});
+  }
+
+  async _import() {
+    const s = this._sheet;
+    if (!s?.file || s.busy) return;
+    let ok = false;
+    try {
+      const {profile} = this._importPlan(s);
+      this._sheet = {...s, busy: true};
+      this._render();
+      ok = await this._replaceProfile(profile);
+    } catch (err) { console.warn('PG Dash (Next): import failed', err); }
+    if (ok) return this._toast('Settings imported', 'check');
+    this._sheet = {...s, busy: false};
+    this._render();
+    this._toast('The import couldn’t be saved. Your settings haven’t changed.', 'alert', null, 5000);
+  }
+
+  /** Unlocking, opening the garage, arming or disarming: asks first, unless this display has that switched off. */
+  _sensitive(e, what, label) {
+    if (!e) return;
+    const s = sensitiveAction(e, what, label);
+    if (this._profile.confirmSecurity) this._sheet = {type: 'confirm', ...s};
+    else this._runSensitive(s);
+    this._render();
+  }
+
+  _runSensitive(s) { this._call(s.calls); this._toast(s.done, 'check'); }
+
+  async _act(el) {
+    const a = el.dataset.act, id = el.dataset.id, m = this._model, e = id && m.entities[id];
+    switch (a) {
+      case 'nav': return this._go(el.dataset.v);
+      case 'nav-more': this._sheet = this._sheet?.type === 'more' ? null : {type: 'more'}; return this._render();
+      case 'confirm': {
+        const s = this._sheet;
+        this._sheet = null;
+        if (s?.calls) this._runSensitive(s);
+        return this._render();
+      }
+      case 'open-room': this._sheet = {type: 'room', room: el.dataset.room}; return this._render();
+      case 'house-off': {
+        const rooms = shownRooms(this._profile, m).flatMap(([, , rs]) => rs), all = rooms.map(r => roomOffCalls(m, r, roomDeviceIds({m, p: this._profile}, r))).filter(r => r.count);
+        const ids = all.flatMap(r => r.calls).filter(c => c.domain === 'light').flatMap(c => [].concat(c.data.entity_id));
+        if (!ids.length) return;
+        this._call([{domain: 'light', service: 'turn_off', data: {entity_id: ids}}]);
+        for (const id2 of ids) if (m.entities[id2]?.on) this._optimistic(id2, {on: false});
+        const undo = all.flatMap(r => r.undo).filter(c => c.domain === 'light');
+        return this._toast(`Turned off ${undo.length} light${undo.length === 1 ? '' : 's'}`, 'power', () => this._call(undo));
+      }
+      case 'bump': {
+        if (!e) return;
+        const patch = bumpSetpoint(e, el.dataset.w, +el.dataset.d);
+        Object.assign(e, patch);
+        const pending = this._sendLater.get(id);
+        clearTimeout(pending?.timer);
+        const merged = {...pending?.patch, ...patch};
+        // Taps are gathered and sent once the finger rests, so the thermostat isn't flooded with changes.
+        this._sendLater.set(id, {patch: merged, timer: setTimeout(() => {
+          this._sendLater.delete(id);
+          const cur = this._model.entities[id];
+          if (cur) { this._call(setpointCalls({...cur, ...merged})); this._optimistic(id, merged); }
+        }, 900)});
+        this._haptic();
+        return this._render();
+      }
+      case 'hvac': this._call(hvacModeCalls(e, el.dataset.v)); return this._optimistic(id, {mode: el.dataset.v});
+      case 'fanmode': this._call(fanModeCalls(e, el.dataset.v)); return this._optimistic(id, {fanMode: el.dataset.v});
+      case 'sel-player': this._selPlayer = id; return this._render();
+      case 'mpower': this._keepPlayer(); this._call(powerCalls(e, el.dataset.v === 'on')); return this._optimistic(id, {state: el.dataset.v === 'on' ? 'on' : 'off'});
+      case 'lock': this._call(lockCalls(e, true)); this._toast(`Locking ${e.fullName}…`, 'lock'); return this._optimistic(id, {state: 'locking'});
+      case 'ask-unlock':
+        return this._sensitive(e, 'unlock');
+      case 'garage-close': this._call(coverCalls(e, false)); this._toast(`Closing ${e.fullName}…`, 'garage'); return this._optimistic(id, {state: 'closing'});
+      case 'ask-garage-open':
+        return this._sensitive(e, 'open');
+      case 'ask-alarm': {
+        const st = el.dataset.v, label = el.textContent.trim();
+        if (!e || e.state === st) return;
+        if (alarmNeedsCode(e, st)) return this._moreInfo(id);   // a code is typed in Home Assistant's own keypad
+        return this._sensitive(e, st, label);
+      }
+      case 'cal-month': {
+        const mo = this._cal.month;
+        this._cal = {...this._cal, month: new Date(mo.getFullYear(), mo.getMonth() + +el.dataset.d, 1), day: null, events: []};
+        this._render();
+        return this._loadMonth();
+      }
+      case 'cal-today': {
+        const n = new Date(), same = this._cal.month.getMonth() === n.getMonth() && this._cal.month.getFullYear() === n.getFullYear();
+        this._cal = {...this._cal, month: new Date(n.getFullYear(), n.getMonth(), 1), day: null, ...(same ? {} : {events: []})};
+        this._render();
+        return same ? undefined : this._loadMonth();
+      }
+      case 'cal-day': this._cal = {...this._cal, day: this._cal.day === el.dataset.v ? null : el.dataset.v}; return this._render();
+      case 'todo-tick': {
+        const item = (this._todo[id] || []).find(i => i.uid === el.dataset.uid);
+        if (!item) return;
+        this._call(todoToggleCalls(id, item));
+        this._todo = {...this._todo, [id]: this._todo[id].map(i => (i === item ? {...i, status: i.status === 'completed' ? 'needs_action' : 'completed'} : i))};
+        this._haptic();
+        return this._render();
+      }
+      case 'todo-clear': return this._call(todoClearCalls(id));
+      case 'close-sheet':
+        if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }   // a repair or backup may have been dealt with
+        this._sheet = this._sheet?.back || null; return this._render();
+      case 'more': return this._moreInfo(id);
+      case 'toggle': return e && this._toggle(e);
+      case 'run': {
+        if (!e) return;
+        this._toggle(e);
+        if (e.domain !== 'input_boolean') this._toast(e.domain === 'scene' ? `${e.name} on` : `${e.name}`, 'sparkle');
+        return;
+      }
+      case 'level': this._call(brightnessCalls(e, +el.dataset.v)); return this._optimistic(id, {on: true, brightness: +el.dataset.v});
+      case 'kelvin': this._call(kelvinCalls(e, +el.dataset.k)); return this._optimistic(id, {on: true, kelvin: +el.dataset.k});
+      case 'media': this._keepPlayer(); return this._call(mediaCalls(e, el.dataset.cmd));
+      case 'vol-step': if (e) { this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;
+      case 'mute': if (e) { this._call(muteCalls(e, !e.muted)); this._haptic(); this._optimistic(id, {muted: !e.muted}); } return;
+      case 'home-add': this._sheet = {type: 'players', mode: 'add'}; return this._render();
+      case 'home-change': this._sheet = {type: 'players', mode: 'change', replace: id}; return this._render();
+      case 'pick-player': return this._pickPlayer(id);
+      case 'home-player-toggle': {
+        if (!e) return;
+        const before = homePlayers(this._ctx()).ids, had = before.includes(id);
+        this._toast(had ? `${e.name} removed from Home` : `${e.name} added to Home`, 'check', () => this._save({homePlayers: before}));
+        return this._save({homePlayers: had ? before.filter(x => x !== id) : [...before, id]});
+      }
+      case 'browse': return this._openBrowse(id);
+      case 'bsource': this._sheet = {...this._sheet, via: el.dataset.v, stack: [], node: null}; return this._browseFetch();
+      case 'bopen': {
+        const s = this._sheet, c = s?.node?.children?.[+el.dataset.v];
+        if (!c) return;
+        this._sheet = {...s, stack: [...s.stack, {id: c.media_content_id, type: c.media_content_type, title: c.title, parent: s.node}]};
+        return this._browseFetch();
+      }
+      case 'bback': {
+        const s = this._sheet, top = s?.stack?.[s.stack.length - 1];
+        if (!top) return;
+        // The folder above was already loaded: straight back to it.
+        this._sheet = {...s, stack: s.stack.slice(0, -1), node: top.parent, loading: false, error: null, req: ++this._breq};
+        return this._render();
+      }
+      case 'bplay': {
+        const s = this._sheet, i = +el.dataset.v, c = i < 0 ? s?.node : s?.node?.children?.[i];
+        if (!c?.can_play) return;
+        const player = m.entities[s.id];
+        this._call(playMediaCalls(s.via, c));
+        this._haptic();
+        this._toast(`Playing “${c.title || 'media'}” on ${player?.name || 'the player'}`, 'play');
+        this._sheet = s.back || null;
+        return this._render();
+      }
+      // The Home weather row's outside half: the expanded forecast. A person's photo: their panel and map.
+      case 'weather': this._sheet = {type: 'weather', id}; return this._render();
+      case 'person': this._sheet = {type: 'person', id}; return this._render();
+      case 'toggle-cal': {
+        const off = new Set(this._profile.calendarsOff || []);
+        if (off.has(el.dataset.v)) off.delete(el.dataset.v); else off.add(el.dataset.v);
+        await this._save({calendarsOff: [...off]});
+        this._loadEvents();
+        if (this._cal.events.length || this._view === 'calendar') this._loadMonth();
+        return;
+      }
+      // Inside: the Climate page, or the thermostat's own controls on a display without Climate.
+      case 'open-climate':
+        if (!hasService(this._profile, 'climate')) return this._moreInfo(id);
+        return this._go('climate');
+      case 'setpoint': {
+        const s = this._hass.states[id], step = s?.attributes?.target_temp_step || 1;
+        const t = Math.round(((e.target ?? 0) + step * +el.dataset.delta) * 10) / 10;
+        this._call([{domain: 'climate', service: 'set_temperature', data: {entity_id: id, temperature: t}}]);
+        return this._optimistic(id, {target: t});
+      }
+      case 'room-off': {
+        const room = el.dataset.room || this._profile.room, shown = roomDeviceIds({m, p: this._profile}, room);
+        const r = roomOffCalls(m, room, shown);
+        if (!r.count) return;
+        this._call(r.calls);
+        for (const id2 of shown) if (m.entities[id2]?.on) this._optimistic(id2, {on: false});
+        this._haptic();
+        return this._toast(`Turned off ${r.count} in ${m.rooms[room].name}`, 'power', () => this._call(r.undo));
+      }
+      case 'room-sheet': this._sheet = {type: 'room'}; return this._render();
+      // A room's sensor history: from a Climate row (tap or hold menu) or a room panel's temperature or humidity.
+      case 'sensor-history': {
+        const room = el.dataset.room, cur = this._sheet;
+        const back = cur?.type === 'room' ? cur : cur?.type === 'item' ? cur.back : null;
+        this._sheet = {type: 'history', room, id: defaultSensor(m, room, el.dataset.kind || 'temperature', this._profile), range: '24h', back};
+        this._loadHistory();
+        return this._render();
+      }
+      case 'hist-sensor': if (this._sheet?.type === 'history') { this._sheet = {...this._sheet, id}; this._loadHistory(); } return this._render();
+      case 'hist-range': if (this._sheet?.type === 'history') { this._sheet = {...this._sheet, range: el.dataset.v}; this._loadHistory(); } return this._render();
+      case 'hist-retry': if (this._sheet?.type === 'history') this._loadHistory(true); return this._render();
+      case 'room-offline': this._sheet = {...this._sheet, showOffline: !this._sheet?.showOffline}; return this._render();
+      case 'alerts': this._sheet = {type: 'alerts'}; return this._render();
+      case 'mic': return this._toggleMic();
+      case 'ha-page': return this._haPage(el.dataset.path);
+      case 'show-ignored': this._sheet = {type: 'ignored'}; return this._render();
+      case 'ignore-issue': {
+        const key = el.dataset.issue, i = this._ctx().alerts.all.find(x => x.key === key), before = this._profile.ignored;
+        if (before.includes(key)) return;
+        this._toast(`${i ? i.name : 'Issue'}: ${i?.type === 'battery' ? 'low battery' : 'offline'} ignored on this display`, 'belloff', () => this._save({ignored: before}));
+        return this._save({ignored: [...before, key]});
+      }
+      case 'restore-issue': {
+        const key = el.dataset.issue;
+        this._haptic();
+        return this._save({ignored: this._profile.ignored.filter(k => k !== key)});
+      }
+      case 'fix': {
+        const issue = this._ctx().issues.find(i => i.key === el.dataset.issue);
+        if (!issue) return;
+        const calls = fixCalls(issue);
+        if (!calls.length) return this._moreInfo(issue.entities[0]);
+        this._call(calls);
+        return this._toast(issue.action === 'lock' ? 'Locking…' : issue.action === 'close' ? 'Closing…' : 'Turning off…', 'check');
+      }
+      case 'edit-sc': this._arrange = this._arrange === 'shortcuts' ? null : 'shortcuts'; return this._render();
+      case 'add-sc': this._sheet = {type: 'picker', group: 'Scripts', q: ''}; return this._render();
+      case 'pgroup': this._sheet = {...this._sheet, group: el.dataset.g, q: ''}; return this._render();
+      case 'pick': {
+        if (this._sheet?.target === 'clock') {
+          const acts = clockActionItems(this._ctx()).map(x => x.id), had = acts.includes(id);
+          if (!had && acts.length >= CLOCK_MAX_ACTIONS) return this._toast(`Up to ${CLOCK_MAX_ACTIONS} quick actions · remove one first`, 'alert');
+          return this._save({clock: {...this._profile.clock, actions: had ? acts.filter(x => x !== id) : [...acts, id]}});
+        }
+        const list = this._profile.shortcuts;
+        return this._save({shortcuts: list.includes(id) ? list.filter(x => x !== id) : [...list, id]});
+      }
+      case 'rename': this._sheet = {type: 'item', id, section: this._sheet?.section || null, back: this._sheet?.back || null, haName: this._haName(id), renaming: true}; return this._render();
+      case 'alias-save': return this._setAlias(id, this.shadowRoot.querySelector('[data-alias-input]')?.value.trim());
+      case 'alias-reset': return this._setAlias(id, '');
+      case 'move': {
+        const sec = el.dataset.sec;
+        this._sheet = this._sheet?.back || null;
+        this._arrange = sec;
+        this._html = null;
+        this._haptic();
+        return this._render();
+      }
+      case 'arrange-done': this._arrange = null; this._html = null; return this._render();
+      case 'alarms': return this._openAlarms(id);
+      case 'hide-item': {
+        const sec = el.dataset.sec, name = itemName(m, id);
+        this._sheet = this._sheet?.type === 'hidden' ? this._sheet : this._sheet?.back || null;
+        if (sec === 'home-media') {
+          const before = homePlayers(this._ctx()).ids, next = before.filter(x => x !== id);
+          if (next.length < 2) this._arrange = null;
+          this._toast(`${name} removed from Home`, 'check', () => this._save({homePlayers: before}));
+          return this._save({homePlayers: next});
+        }
+        if (sec === 'shortcuts') {
+          const before = this._profile.shortcuts, shortcuts = before.filter(x => x !== id);
+          if (!shortcuts.length) this._arrange = null;
+          this._toast(`${name} removed from shortcuts`, 'check', () => this._save({shortcuts: before}));
+          return this._save({shortcuts});
+        }
+        this._toast(`${name} hidden from ${sectionLabel(m, sec)}`, 'eyeoff', () => this._save(hidePatch(this._profile, sec, id, false)));
+        return this._save(hidePatch(this._profile, sec, id, true));
+      }
+      case 'unhide-item': return this._save(hidePatch(this._profile, el.dataset.sec, id, false));
+      case 'show-hidden': this._sheet = {type: 'hidden', section: el.dataset.sec, back: this._sheet?.type === 'history' ? this._sheet : null}; return this._render();
+      case 'light-sheet': this._sheet = {type: 'light', id, section: null, back: this._sheet?.back || null}; return this._render();
+      case 'color': {
+        // The paintbrush: straight to the color controls. From a tile in a room panel, close back to that panel.
+        if (!e) return;
+        const back = this._sheet?.type === 'room' ? this._sheet : this._sheet?.back || null;
+        const sec = el.closest('[data-sec]')?.dataset.sec || null;
+        this._sheet = {type: 'light', id, section: sec && sec.startsWith('room:') ? sec : null, back, tab: 'color'};
+        this._haptic();
+        return this._render();
+      }
+      case 'ltab': this._sheet = {...this._sheet, tab: el.dataset.v}; return this._render();
+      case 'hs': return this._setColor(e, +el.dataset.h, +el.dataset.s);
+      case 'effect': this._call(effectCalls(e, el.dataset.v)); this._haptic(); return this._optimistic(id, {on: true, effect: el.dataset.v});
+      case 'lpreset': {
+        this._call(presetCalls(el.dataset.sel, el.dataset.v));
+        this._haptic();
+        if (e?.presetSelect) this._optimistic(id, {on: true, presetSelect: {...e.presetSelect, current: el.dataset.v}});
+        return;
+      }
+      case 'fan-sheet': this._sheet = {type: 'fan', id, section: null, back: this._sheet?.back || null}; return this._render();
+      case 'fan-speed': {
+        const v = +el.dataset.v;
+        this._call(fanSpeedCalls(e, v));
+        this._haptic();
+        return this._optimistic(id, v ? {on: true, preset: null, percentage: e.speeds ? Math.round(v * 100 / e.speeds) : e.percentage} : {on: false});
+      }
+      case 'fan-preset': this._call(fanPresetCalls(e, el.dataset.v)); this._haptic(); return this._optimistic(id, {on: true, preset: el.dataset.v});
+      case 'fan-osc': this._call(fanOscillateCalls(e, !e.oscillating)); this._haptic(); return this._optimistic(id, {oscillating: !e.oscillating});
+      case 'fan-dir': this._call(fanDirectionCalls(e, el.dataset.v)); this._haptic(); return this._optimistic(id, {direction: el.dataset.v});
+      case 'shortcut-toggle': {
+        if (!e) return;
+        const before = this._profile.shortcuts, had = before.includes(id), name = itemName(m, id);
+        this._toast(had ? `${name} removed from shortcuts` : `${name} added to shortcuts`, 'check', () => this._save({shortcuts: before}));
+        return this._save({shortcuts: had ? before.filter(x => x !== id) : [...before, id]});
+      }
+      case 'cam-primary': {
+        const ids = arranged(this._profile, 'cameras', m.cameras.filter(c => m.entities[c]?.available));
+        this._sheet = null;
+        this._toast(`${itemName(m, id)} is now the main view`, 'camera');
+        return this._save(orderPatch(this._profile, 'cameras', [id, ...ids.filter(x => x !== id)]));
+      }
+      case 'unhide': await this._store.setHidden(id, false); return this._refresh();
+      case 'set':
+        if (el.dataset.k === 'skin' && el.dataset.v !== this._profile.skin) this._slow = undefined;   // each theme's background is its own measure
+        if (((el.dataset.k === 'motion' && el.dataset.v === 'auto') || el.dataset.k === 'skin') && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
+        if (el.dataset.k === 'animations') {
+          const on = el.dataset.v === 'true';
+          if (on && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
+          return this._save({animations: on});
+        }
+        if (['confirmSecurity', 'statusCard', 'statusOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
+      case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
+      case 'clock-exit': return this._closeClock();
+      case 'clock-lights-off': {
+        const room = this._profile.room, r = roomOffCalls(m, room, m.rooms[room]?.lights || []);
+        this._haptic();
+        if (!r.count) return this._toast('The lights are already off', 'power');
+        this._call(r.calls);
+        for (const id2 of r.calls.flatMap(c => c.data.entity_id)) this._optimistic(id2, {on: false});
+        return this._toast(`Turned off ${r.count} light${r.count === 1 ? '' : 's'}`, 'power', () => this._call(r.undo));
+      }
+      case 'clock-actions': this._sheet = {type: 'picker', target: 'clock', group: 'Scripts', q: ''}; return this._render();
+      case 'clock-set': {
+        const k = el.dataset.k, v = k === 'idle' ? +el.dataset.v : el.dataset.v === 'true';
+        this._save({clock: {...this._profile.clock, [k]: v}});
+        return this._syncNative();
+      }
+      case 'set-open': return this._openSection(el.dataset.v || null);
+      // A room, a thermostat, a speaker or a list on its Settings page: the same change as in Quick Setup's review, saved right away.
+      case 'show-tap': {
+        const before = quickPatch(this._profile), next = quickPatch(quickTap(this._profile, m, el.dataset.k, {id, sec: el.dataset.sec}));
+        this._haptic();
+        if (el.dataset.k === 'rooms') this._toast('Rooms changed on this display', 'check', () => this._save(before));
+        return this._save(next);
+      }
+      case 'toggle-page': {
+        const on = !hasService(this._profile, el.dataset.v);
+        return this._save({services: togglePage(this._profile, el.dataset.v, on)});
+      }
+      // Refresh, backup and reset. Both reset prompts always show; a double tap on the first can't answer the second.
+      case 'refresh-page': return this._refreshPage();
+      case 'reset-ask': this._sheet = {type: 'reset', step: 1}; return this._render();
+      case 'reset-next': this._sheet = {type: 'reset', step: 2, at: Date.now()}; return this._render();
+      case 'reset-do': if (this._sheet?.type !== 'reset' || this._sheet.step !== 2 || Date.now() - this._sheet.at < 700) return; return this._factoryReset();
+      case 'export-open':
+        this._sheet = {type: 'export', id: this._profile.id};
+        this._render();
+        return this._store.load().then(() => this._render());   // the other displays, as they are now
+      case 'export-save': return this._export('save');
+      case 'export-share': return this._export('share');
+      case 'export-copy': return this._export('copy');
+      case 'import-open': this._sheet = {type: 'import'}; return this._render();
+      case 'import-file': return this._chooseFile();
+      case 'import-paste': this._sheet = {type: 'import', paste: true}; this._render(); return this.shadowRoot.querySelector('[data-import-text]')?.focus();
+      case 'import-text': return this._readImport(this.shadowRoot.querySelector('[data-import-text]')?.value || '');
+      case 'import-fit': this._sheet = {...this._sheet, fit: !!el.dataset.v}; return this._render();
+      case 'import-do': return this._import();
+      // Device setup. Nothing is saved until Finish (or Save), and then only the answers.
+      case 'device-edit': this._detectHw(); return this._setSetup(startSetup(this._profile, {rooms: m.rooms, edit: true}));
+      case 'setup-pick':
+        if (Date.now() - (this._setupAt || 0) < 300) return;   // the second half of a double tap isn't an answer to the next question
+        this._haptic();
+        return this._setSetup(setupPick(this._setup, el.dataset.v));
+      case 'setup-next': return this._setSetup(setupMove(this._setup, 1));
+      case 'setup-back': return this._setSetup(setupMove(this._setup, -1));
+      case 'setup-later': this._setupLater = true; return this._setSetup(null);   // until the next reload; Settings has it too
+      case 'setup-cancel': return this._setSetup(null);
+      case 'setup-finish': {
+        const s = this._setup;
+        if (!s || !setupDone(s)) return;
+        if (s.quick) {
+          const patch = quickPatch(s.draft), cals = String(patch.calendarsOff) !== String(this._profile.calendarsOff);
+          this._toast('Quick Setup saved · your other settings are unchanged', 'check');
+          this._profile = {...this._profile, ...patch};
+          this._setSetup(null);
+          await this._save(patch);
+          if (cals) { this._loadEvents(); if (this._cal.events.length) this._loadMonth(); }
+          return;
+        }
+        const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
+        if (name && this._profile.name === 'New display') patch.name = `${name} display`;
+        this._toast(s.edit ? 'Device updated · your other settings are unchanged' : name ? `This is now the ${name} display` : 'This device is set up', 'check');
+        this._profile = {...this._profile, ...patch};   // before the questions close, so they aren't asked again
+        this._setSetup(null);
+        await this._save(patch);
+        if (patch.calendarsOff?.length) this._loadEvents();
+        return;
+      }
+      // Quick Setup: each tap changes the draft under review; setup-finish saves it.
+      case 'quick-preset': return this._setSetup(startQuick(this._profile));
+      case 'quick-adjust': return this._setSetup(startQuick(this._profile, 'adjust'));
+      case 'quick-open': {
+        const s = this._setup, v = el.dataset.v, open = s?.open || [];
+        return s && this._setSetup({...s, open: open.includes(v) ? open.filter(k => k !== v) : [...open, v]});
+      }
+      case 'quick-tap': {
+        if (!this._setup?.draft || Date.now() - (this._setupAt || 0) < 300) return;   // the second half of a double tap on a preset
+        this._haptic();
+        return this._setSetup({...this._setup, draft: quickTap(this._setup.draft, m, el.dataset.k, {id, sec: el.dataset.sec})});
+      }
+      default:
+    }
+  }
+
+  // ── gestures: a tile is a slider (drag), a switch (tap) and a door to details (hold) ─────────
+
+  _bindEvents() {
+    const root = this.shadowRoot;
+    root.addEventListener('click', ev => {
+      if (Date.now() - (this._heldAt || 0) < 350) return;   // the click fired by lifting the finger after a hold
+      if (this._clock) {   // the first tap only brings up the buttons, so a tap in the dark never presses one
+        const ready = this._clock.revealAt && Date.now() - this._clock.revealAt > 300;
+        this._revealClock();
+        if (!ready) return;
+      }
+      const el = ev.target.closest('[data-act]');
+      if (!el || (el.closest('.tile') && !el.classList.contains('rm') && !el.classList.contains('cbtn'))) return;   // tiles handle their own taps
+      // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
+      if (el.closest('.actions-list') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet'].includes(el.dataset.act)) this._sheet = this._sheet?.back || null;
+      this._act(el);
+    });
+    root.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter' && ev.target.matches('[data-alias-input]')) this.shadowRoot.querySelector('[data-act=alias-save]')?.click();
+    });
+    root.addEventListener('contextmenu', ev => { if (ev.target.closest('.tile,.sc,[data-hold],[data-move]')) ev.preventDefault(); });
+    root.addEventListener('pointerdown', ev => { this._lastTouch = Date.now(); this._down(ev); });
+    root.addEventListener('submit', ev => {
+      const f = ev.target.closest('[data-todo-add]');
+      if (!f) return;
+      ev.preventDefault();
+      const input = f.querySelector('input'), calls = todoAddCalls(f.dataset.todoAdd, input.value);
+      if (calls.length) { this._call(calls); input.value = ''; this._haptic(); }
+    });
+    root.addEventListener('pointermove', ev => this._move(ev));
+    root.addEventListener('pointerup', ev => this._up(ev));
+    root.addEventListener('pointercancel', () => this._cancel());
+    root.addEventListener('input', ev => {
+      const t = ev.target;
+      if (t.matches('[data-picker-search]')) {
+        this._sheet = {...this._sheet, q: t.value};
+        root.querySelector('[data-picker-list]').innerHTML = (this._sheet.target === 'clock' && !t.value ? clockPicker(this._model, this._profile).lead : '') + pickerList(this._model, this._sheet.target === 'clock' ? clockActions(this._profile.clock) : this._profile.shortcuts, this._sheet.group, t.value);
+      } else if (t.matches('[data-set=zoom]')) {
+        this._profile = {...this._profile, zoom: +t.value};
+        this._layout();
+        clearTimeout(this._zoomSave);
+        this._zoomSave = setTimeout(() => this._save({zoom: +t.value}), 400);
+      }
+    });
+    root.addEventListener('change', ev => {
+      const t = ev.target;
+      if (t.matches('[data-export-id]')) { this._sheet = {...this._sheet, id: t.value}; this._render(); }
+      else if (t.matches('[data-set=room]')) this._save({room: t.value || null});   // None: a phone with no Home room
+      else if (t.matches('[data-set=alarm]')) this._save({alarm: t.value || null});
+      else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});
+      else if (t.matches('[data-set=deviceSize]')) this._save({deviceSize: t.value});
+      else if (t.matches('[data-set=defaultPage]')) this._save({defaultPage: t.value});
+      else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
+      else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
+      else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display'});
+    });
+  }
+
+  _down(ev) {
+    if (this._clock || Date.now() - (this._clockClosedAt || 0) < 350) return;   // Clock Mode has plain buttons only
+    // Phone: a panel's header drags down to close it (once the panel is scrolled to its top).
+    const sh = this._layoutInfo?.name === 'phone' && ev.target.closest('#sheet-root .sheet');
+    if (sh && ev.target.closest('.sheet-h') && !ev.target.closest('button,input,select,textarea,[data-act]') && sh.scrollTop <= 0) {
+      this._g = {sheet: sh, sy: ev.clientY, pid: ev.pointerId, dy: 0};
+      return;
+    }
+    // The history graph: a finger on it reads the value at that time (a vertical swipe still scrolls the panel).
+    const hc = ev.target.closest('.hchart');
+    if (hc) { this._g = {hc, rect: hc.querySelector('.hc-plot').getBoundingClientRect()}; return this._scrub(this._g, ev.clientX); }
+    // Volume: a sideways drag sets it (a vertical swipe still scrolls the page); the big player also takes a tap.
+    const hs = ev.target.closest('.hslider[data-vol]');
+    if (hs) {
+      this._g = {hs, id: hs.dataset.vol, rect: hs.getBoundingClientRect(), sx: ev.clientX, sy: ev.clientY, pid: ev.pointerId, tap: hs.dataset.tap === '1', started: false, moved: false};
+      return;
+    }
+    const vs = ev.target.closest('.vslider');
+    if (vs) {
+      vs.setPointerCapture(ev.pointerId);
+      this._drag = true;
+      this._g = {vs, id: vs.dataset.vs, e: this._model.entities[vs.dataset.vs], rect: vs.getBoundingClientRect()};
+      return this._move(ev);
+    }
+    // The color panel's hue and saturation bars.
+    const cp = ev.target.closest('[data-cpick]');
+    if (cp) {
+      cp.setPointerCapture(ev.pointerId);
+      this._drag = true;
+      this._g = {cp, id: cp.dataset.id, which: cp.dataset.cpick, hue: +cp.dataset.h, sat: +cp.dataset.s, rect: cp.getBoundingClientRect()};
+      return this._move(ev);
+    }
+    if (ev.target.closest('.cbtn')) return;   // the paintbrush is a plain button, not part of the tile's gestures
+    // Arranging: drag an item (long-list rows only by their grip, so the rest of the row still scrolls).
+    const mv = ev.target.closest('[data-move]');
+    if (mv && !ev.target.closest('.rm') && (!mv.classList.contains('by-grip') || ev.target.closest('.grip'))) {
+      this._g = {mv, sx: ev.clientX, sy: ev.clientY, pid: ev.pointerId};
+      return;
+    }
+    // A device tile: tap toggles, a sideways drag dims or sets the speed, holding opens its menu.
+    const tile = ev.target.closest('.tile[data-tile]');
+    if (tile && !tile.classList.contains('unavail')) {
+      const e = this._model.entities[tile.dataset.tile];
+      if (!e) return;
+      const g = {tile, e, sx: ev.clientX, sy: ev.clientY, rect: tile.getBoundingClientRect(), pid: ev.pointerId, moved: false, drag: false, held: false};
+      g.hold = setTimeout(() => {
+        if (g.moved) return;
+        g.held = true;
+        this._haptic();
+        this._openMenu(e.id, tile.dataset.sec);
+      }, HOLD_MS);
+      this._g = g;
+      return;
+    }
+    // Anything else that can be held: shortcuts, rooms, players, doors, locks, cameras, offline tiles.
+    const h = ev.target.closest('[data-hold]');
+    if (h) {
+      const g = {h, sx: ev.clientX, sy: ev.clientY, moved: false, held: false};
+      g.hold = setTimeout(() => {
+        if (g.moved) return;
+        g.held = true;
+        this._haptic();
+        this._openMenu(h.dataset.hold, h.dataset.sec);
+      }, HOLD_MS);
+      this._g = g;
+    }
+  }
+
+  _move(ev) {
+    const g = this._g;
+    if (!g) return;
+    if (g.sheet) {
+      g.dy = Math.max(0, ev.clientY - g.sy);
+      if (!g.started && g.dy > 6) {
+        g.started = true;
+        g.sheet.classList.add('dragging');
+        try { g.sheet.setPointerCapture(g.pid); } catch { /* pointer already gone */ }
+      }
+      if (g.started) g.sheet.style.transform = `translateY(${g.dy / (this._layoutInfo?.zoom || 1)}px)`;
+      return;
+    }
+    if (g.mv) return this._moveItem(g, ev.clientX, ev.clientY);
+    if (g.hc) return this._scrub(g, ev.clientX);
+    if (g.hs) {
+      if (!g.started) {
+        const dx = Math.abs(ev.clientX - g.sx), dy = Math.abs(ev.clientY - g.sy);
+        if (dy > 8 && dy > dx) { g.moved = true; this._g = null; return; }   // a scroll, not a volume change
+        if (dx < 6) return;
+        g.started = g.moved = true;
+        try { g.hs.setPointerCapture(g.pid); } catch { /* pointer already gone */ }
+        this._drag = true;
+        g.hs.classList.add('dragging');
+      }
+      g.val = clamp01((ev.clientX - g.rect.left) / g.rect.width);
+      g.hs.style.setProperty('--v', g.val);
+      const pct = g.hs.parentElement.querySelector('.volpct');
+      if (pct) pct.textContent = `${Math.round(g.val * 100)}%`;
+      return;
+    }
+    // A finger that wanders (a scroll, a swipe) is not a hold.
+    if (g.h) { if (Math.abs(ev.clientX - g.sx) > 10 || Math.abs(ev.clientY - g.sy) > 10) { g.moved = true; clearTimeout(g.hold); } return; }
+    if (g.vs) {
+      const v = clamp01(1 - (ev.clientY - g.rect.top) / g.rect.height), pct = Math.round(v * 100);
+      g.vs.style.setProperty('--v', v);
+      g.val = pct;
+      if (g.e?.kind === 'fan') {
+        // Fans snap to their steps (or 1% when they have many).
+        g.step = pct ? Math.max(1, Math.ceil(v * g.e.speeds)) : 0;
+        g.vs.querySelector('.val').textContent = g.step ? speedLabel(g.e, g.step) : 'Off';
+      } else g.vs.querySelector('.val').textContent = pct ? `${pct}%` : 'Off';
+      return;
+    }
+    if (g.cp) {
+      const pad = 18, v = clamp01((ev.clientX - g.rect.left - pad) / (g.rect.width - 2 * pad));
+      g.cp.style.setProperty('--v', v.toFixed(3));
+      if (g.which === 'hue') {
+        g.hue = Math.round(v * 360) % 360;
+        g.cp.style.setProperty('--h', g.hue);
+        g.cp.parentElement.querySelector('.cpick.sat')?.style.setProperty('--h', g.hue);
+      } else g.sat = Math.round(v * 100);
+      g.moved = true;
+      return;
+    }
+    const dx = ev.clientX - g.sx, dy = ev.clientY - g.sy;
+    if (!g.drag && !g.tile.classList.contains('onoff') && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+      g.drag = g.moved = true;
+      clearTimeout(g.hold);
+      g.tile.setPointerCapture(g.pid);
+      g.tile.classList.add('dragging', 'on');
+      this._drag = true;
+    } else if (!g.drag && (Math.abs(dy) > 10 || Math.abs(dx) > 10)) { g.moved = true; clearTimeout(g.hold); }
+    if (!g.drag) return;
+    const v = clamp01((ev.clientX - g.rect.left) / g.rect.width);
+    g.tile.style.setProperty('--v', v);
+    const pct = g.tile.querySelector('.pct');
+    if (g.e.kind === 'light') { g.val = Math.max(1, Math.round(v * 100)); pct.textContent = `${g.val}%`; }
+    else { g.val = Math.max(1, Math.ceil(v * g.e.speeds)); pct.textContent = speedLabel(g.e, g.val); }
+  }
+
+  /** Moves the history graph's marker to the reading nearest the finger and names its value and time. */
+  _scrub(g, x) {
+    const d = g.hc.dataset, entry = this._hist.get(d.hc);
+    if (!entry?.points) return;
+    const start = +d.start, end = +d.end, lo = +d.lo, hi = +d.hi;
+    const f = clamp01((x - g.rect.left) / g.rect.width), p = pointAt(entry.points, start + f * (end - start));
+    if (!p) return;
+    const cur = g.hc.querySelector('.hc-cur'), read = g.hc.parentElement.querySelector('.hc-read');
+    cur.hidden = false;
+    cur.style.left = `${((p[0] - start) / (end - start) * 100).toFixed(2)}%`;
+    cur.firstElementChild.style.top = `${((hi - p[1]) / (hi - lo) * 100).toFixed(2)}%`;
+    if (read) read.textContent = readoutText(p, d.kind, new Date(), this._use24());
+  }
+
+  _up() {
+    const g = this._g;
+    this._g = null;
+    if (!g) return;
+    if (g.sheet) return this._sheetDrop(g, g.dy > Math.min(120, g.sheet.offsetHeight * 0.25));
+    if (g.held) this._heldAt = Date.now();   // the click that follows lifting the finger is not a tap
+    if (g.h) return clearTimeout(g.hold);
+    if (g.mv) return this._dropItem(g);
+    if (g.hs) {
+      this._drag = false;
+      g.hs.classList.remove('dragging');
+      if (!g.started) {
+        if (!g.tap || g.moved) return;
+        g.val = clamp01((g.sx - g.rect.left) / g.rect.width);
+      }
+      const e = this._model.entities[g.id];
+      // Turning the volume while muted unmutes too, as on the device itself.
+      if (e && g.val != null) { this._call([...volumeCalls(e, g.val), ...(e.muted ? muteCalls(e, false) : [])]); this._optimistic(e.id, {volume: Math.round(g.val * 100) / 100, muted: false}); }
+      return this._haptic();
+    }
+    if (g.vs) {
+      this._drag = false;
+      const e = this._model.entities[g.id];
+      if (e?.kind === 'fan' && g.step != null) {
+        this._call(fanSpeedCalls(e, g.step));
+        this._optimistic(e.id, g.step ? {on: true, preset: null, percentage: Math.round(g.step * 100 / e.speeds)} : {on: false});
+      } else if (e && g.val != null) { this._call(brightnessCalls(e, g.val)); this._optimistic(e.id, g.val ? {on: true, brightness: g.val} : {on: false}); }
+      return this._haptic();
+    }
+    if (g.cp) {
+      this._drag = false;
+      if (g.moved) this._setColor(this._model.entities[g.id], g.hue, g.sat);
+      return;
+    }
+    clearTimeout(g.hold);
+    if (g.drag) {
+      this._drag = false;
+      g.tile.classList.remove('dragging');
+      if (g.e.kind === 'light') { this._call(brightnessCalls(g.e, g.val)); this._optimistic(g.e.id, {on: true, brightness: g.val}); }
+      else { this._call(fanSpeedCalls(g.e, g.val)); this._optimistic(g.e.id, {on: true, percentage: Math.round(g.val * 100 / g.e.speeds)}); }
+      return this._haptic();
+    }
+    if (!g.moved && !g.held) this._toggle(g.e);
+  }
+
+  /**
+   * iPhone-style rearranging, for any section: the held item follows the finger, the others slide out of its
+   * way (FLIP) as it passes over them, and a long list scrolls when the finger nears its top or bottom edge.
+   * Moves use the `translate` property, so they compose with the wiggle (an animated `transform`) instead of
+   * replacing it: items keep wiggling while they slide.
+   */
+  _moveItem(g, x, y) {
+    const el = g.mv, z = this._layoutInfo?.zoom || 1;   // pointer and box positions are screen pixels; `translate` is enlarged with the dashboard
+    g.lx = x; g.ly = y;
+    if (!g.started) {
+      if (Math.abs(x - g.sx) < 6 && Math.abs(y - g.sy) < 6) return;
+      g.started = true;
+      this._drag = true;
+      try { el.setPointerCapture(g.pid); } catch { /* pointer already gone */ }
+      el.classList.add('lifting');
+      const r = el.getBoundingClientRect();
+      g.ox = g.sx - r.left; g.oy = g.sy - r.top;
+      g.scroller = scrollerOf(el);
+      if (g.scroller) g.raf = requestAnimationFrame(() => this._autoScroll(g));
+    }
+    const siblings = () => [...el.parentElement.children].filter(c => c.hasAttribute('data-move'));
+    const others = siblings().filter(o => o !== el), now = Date.now();
+    g.settling = g.settling || new Map();
+    // Items still sliding into place are ignored: hit-testing them mid-slide would swap them straight back.
+    const over = others.find(o => { if ((g.settling.get(o) || 0) > now) return false; const r = o.getBoundingClientRect(); return x > r.left && x < r.right && y > r.top && y < r.bottom; });
+    if (over) {
+      const all = siblings(), before = new Map(others.map(o => [o, o.getBoundingClientRect()]));
+      if (all.indexOf(over) < all.indexOf(el)) over.before(el); else over.after(el);
+      for (const o of others) {
+        const a = before.get(o), b = o.getBoundingClientRect();
+        if (a.left === b.left && a.top === b.top) continue;
+        if (this._profile.animations) o.animate([{translate: `${(a.left - b.left) / z}px ${(a.top - b.top) / z}px`}, {translate: '0 0'}], {duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)'});
+        g.settling.set(o, now + 230);
+      }
+      // A finger resting over an item that was sliding gets its swap once things settle.
+      clearTimeout(g.recheck);
+      g.recheck = setTimeout(() => { if (this._g === g) this._moveItem(g, g.lx, g.ly); }, 240);
+      this._haptic();
+    }
+    el.style.translate = 'none';
+    const r = el.getBoundingClientRect();
+    el.style.translate = `${(x - g.ox - r.left) / z}px ${(y - g.oy - r.top) / z}px`;
+  }
+
+  _autoScroll(g) {
+    if (!g.started || this._g !== g) return;
+    const r = g.scroller.getBoundingClientRect(), edge = 56;
+    const d = g.ly < r.top + edge ? -Math.ceil((r.top + edge - g.ly) / 5) : g.ly > r.bottom - edge ? Math.ceil((g.ly - r.bottom + edge) / 5) : 0;
+    if (d) {
+      const before = g.scroller.scrollTop;
+      g.scroller.scrollTop = before + d;
+      if (g.scroller.scrollTop !== before) this._moveItem(g, g.lx, g.ly);
+    }
+    g.raf = requestAnimationFrame(() => this._autoScroll(g));
+  }
+
+  _dropItem(g) {
+    const el = g.mv;
+    cancelAnimationFrame(g.raf);
+    clearTimeout(g.recheck);
+    if (!g.started) return;
+    el.classList.remove('lifting');
+    el.style.translate = '';
+    this._drag = false;
+    const parent = el.parentElement, section = parent.dataset.section;
+    const ids = [...parent.children].filter(c => c.hasAttribute('data-move')).map(c => c.dataset.move);
+    this._html = null;
+    this._sheetHtml = null;
+    if (section === 'shortcuts') {
+      const rest = this._profile.shortcuts.filter(id => !ids.includes(id));   // ones not on screen keep their place at the end
+      return this._save({shortcuts: [...ids, ...rest]});
+    }
+    if (section === 'home-media') return this._save({homePlayers: ids});
+    if (section && section.startsWith('room:')) {
+      // The room panel splits a room into Lights and Fans: the moved group takes back the places it held, so the other keeps its order.
+      const all = roomDeviceIds({m: this._model, p: this._profile}, section.slice(5));
+      let k = 0;
+      const merged = ids.length < all.length ? all.map(id => (ids.includes(id) ? ids[k++] : id)) : ids;
+      return this._save(orderPatch(this._profile, section, merged));
+    }
+    if (section) return this._save(orderPatch(this._profile, section, ids));
+    this._render();
+  }
+
+  /** The end of a panel drag: far enough closes it (back to the panel it came from, if any), otherwise it springs back. */
+  _sheetDrop(g, close) {
+    if (!g.started) return;
+    this._heldAt = Date.now();   // lifting the finger isn't a tap on whatever is under it
+    g.sheet.classList.remove('dragging');
+    if (close) { g.sheet.style.transform = ''; return this._act({dataset: {act: 'close-sheet'}}); }
+    g.sheet.classList.add('settle');
+    g.sheet.style.transform = '';
+    setTimeout(() => g.sheet.classList.remove('settle'), 260);
+  }
+
+  _cancel() {
+    const g = this._g;
+    this._g = null;
+    if (g?.sheet) return this._sheetDrop(g, false);
+    if (g?.mv) return this._dropItem(g);
+    if (g?.hold) clearTimeout(g.hold);
+    if (g?.h) return;
+    g?.hs?.classList.remove('dragging');
+    if (g?.cp || g?.vs) { this._drag = false; this._html = null; this._sheetHtml = null; this._render(); return; }
+    g?.tile?.classList.remove('dragging');
+    if (this._drag) { this._drag = false; this._html = null; this._render(); }
+  }
+}
+
+if (!customElements.get('pg-dash-next')) customElements.define('pg-dash-next', PgDash);
+// Test builds before 1.0 used `custom:pg-dash`; dashboards still set up that way keep working.
+if (!customElements.get('pg-dash')) customElements.define('pg-dash', class extends PgDash {});
+window.customCards = window.customCards || [];
+if (!window.customCards.some(c => c.type === 'pg-dash-next')) window.customCards.push({type: 'pg-dash-next', name: 'PG Dash (Next)', description: 'A room-aware dashboard for wall tablets, smart displays and phones', preview: false, documentationURL: 'https://github.com/power-geek-tech/pg-dash-next'});
+console.info(`%c PG Dash (Next) %c v${PG_DASH_VERSION} `, 'background:#ffb340;color:#2a1a00;font-weight:700', 'background:#222;color:#fff');

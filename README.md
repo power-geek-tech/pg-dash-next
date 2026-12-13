@@ -1,0 +1,412 @@
+<div align="center">
+
+<img src="docs/logo.svg" width="72" alt="">
+
+# PG Dash (Next)
+
+**A room-aware Home Assistant dashboard for wall tablets, smart displays and phones.**
+
+Install one card and get a complete, touch-first home control panel. It reads your rooms, floors and devices from Home Assistant: no YAML per room, no entity lists to keep up to date.
+
+### [▶ Try the interactive demo](https://power-geek-tech.github.io/pg-dash-next/demo/)
+
+Set up a display, then use it on a made-up house, in your browser on a computer, tablet or phone. No Home Assistant or account needed.
+
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
+[![Version](https://img.shields.io/github/v/release/power-geek-tech/pg-dash-next?label=version)](https://github.com/power-geek-tech/pg-dash-next/releases)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.4%2B-18BCF2.svg)](https://www.home-assistant.io/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+<a href="https://power-geek-tech.github.io/pg-dash-next/demo/"><img src="docs/screenshots/home-dark.webp" alt="PG Dash (Next) on a wall tablet: the clock, weather, this room's lights, now playing, shortcuts and the family" width="100%"></a>
+
+</div>
+
+---
+
+## Highlights
+
+- 🏠 **Builds itself from your house.** Floors, rooms and devices come straight from Home Assistant's areas, floors and device registry. Add a light in Home Assistant and it shows up in the right room.
+- 📱 **One dashboard, every screen.** Each display keeps its own profile: its Home room, layout, theme, shortcuts and which pages it shows. The kitchen tablet, the bedside display and your phone can all look different while sharing one dashboard.
+- 📐 **Fits any screen.** Five layouts (wide, compact, mini, portrait and phone) are picked from the screen's own size, so rotating a tablet just works. From a 5″ smart display to a 13″ tablet to a phone.
+- 👆 **Made for fingers.** Tap a tile to toggle it, drag it to dim, hold it for details. Big targets, no tiny icons, no hover-only controls.
+- 💡 **Real light control.** Brightness, white temperature, color wheel, swatches, effects and saved presets. Light groups, fans with speeds, presets, oscillation and direction.
+- 🌡️ **Climate at a glance.** Thermostat dials with dual setpoints (heat/cool), modes and fan, plus every room's temperature and humidity. Tap a room (or its reading in the room panel) for a history graph of its sensors.
+- 🎵 **Media that makes sense.** Every speaker and TV once, even when it appears through Cast, AirPlay, Music Assistant and more, with artwork, a progress bar, volume and a media browser.
+- 🔒 **Security in one place.** Cameras, locks, the garage, outside and inside doors, windows, the alarm panel, and smoke, CO and leak sensors. Unlocking and opening ask first, unless you switch that off on a display.
+- 🔔 **Alerts that matter.** Doors left open, low batteries, offline devices, updates, failed backups and Home Assistant repairs, grouped by room, with quick fixes.
+- 🗓️ **Calendar and to-dos.** An agenda on Home, a month view, and your Home Assistant to-do lists you can check off from the wall.
+- 👨‍👩‍👧‍👦 **Who's home.** Family photos with a ring for home, away or phone offline, and each phone's battery.
+- ⛅ **Weather.** Today, the next 24 hours and the week ahead, beside the inside temperature.
+- 🎨 **Looks like it belongs on your wall.** A flat dark or light theme with five accent colors and background tints, or the Starship, Synthwave and Steampunk themes.
+- 🌙 **Clock Mode.** A dim, full-screen clock for the night, as a screensaver or on a schedule.
+- 🧭 **Set up in a minute.** A few questions per display, with starting points for the whole home, a bedroom, a kids' room or guests.
+- 🏁 **Opens where you want.** Each display has its own Default Page, and returns to it after a minute or two without a tap if you like.
+- 💾 **Back up, move or start over.** Export a display's settings, import them on another device, or reset one display to factory settings. Home Assistant and your other displays aren't touched.
+- 🔐 **Private by design.** Runs entirely inside Home Assistant. No cloud, no accounts, no tracking, no extra add-ons.
+
+## Screenshots
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/home-light.webp" alt="Home in the light theme"><br><b>Home</b> in the light theme</td>
+<td width="50%"><img src="docs/screenshots/rooms.webp" alt="Rooms by floor"><br><b>Rooms</b>, by floor, with what's on</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/room-panel.webp" alt="A room's lights and media"><br><b>A room</b>: lights, fans, scenes and media</td>
+<td><img src="docs/screenshots/light-color.webp" alt="A color light's panel"><br><b>Light control</b>: brightness, white and color</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/climate.webp" alt="Climate"><br><b>Climate</b>: thermostats and every room</td>
+<td><img src="docs/screenshots/media.webp" alt="Media"><br><b>Media</b>: every speaker and TV</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/security.webp" alt="Security"><br><b>Security</b>: cameras, locks, garage and doors</td>
+<td><img src="docs/screenshots/calendar.webp" alt="Calendar"><br><b>Calendar</b>: the month and the days ahead</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/weather.webp" alt="Weather"><br><b>Weather</b>: now, hourly and the week</td>
+<td><img src="docs/screenshots/alerts.webp" alt="Alerts"><br><b>Alerts</b>: what needs attention, by room</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/settings.webp" alt="Settings, with its list beside the Pages and Rooms page"><br><b>Settings</b>, saved per display</td>
+<td><img src="docs/screenshots/quick-setup.webp" alt="Quick Setup's starting points"><br><b>Quick Setup</b>: start from how the display is used</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/history.webp" alt="A room's temperature and humidity graphs"><br><b>Sensor history</b>: each room's temperature and humidity</td>
+<td><img src="docs/screenshots/clock-mode.webp" alt="Clock Mode"><br><b>Clock Mode</b>: a dim clock for the night</td>
+</tr>
+</table>
+
+### Themes
+
+<table>
+<tr>
+<td width="33%"><img src="docs/screenshots/theme-starship.webp" alt="Home in the Starship theme"><br><b>Starship</b></td>
+<td width="33%"><img src="docs/screenshots/theme-synthwave.webp" alt="Home in the Synthwave theme"><br><b>Synthwave</b></td>
+<td width="33%"><img src="docs/screenshots/theme-steampunk.webp" alt="Home in the Steampunk theme"><br><b>Steampunk</b></td>
+</tr>
+</table>
+
+### On a phone and an upright display
+
+<table>
+<tr>
+<td width="25%"><img src="docs/screenshots/phone-home.webp" alt="Phone Home"></td>
+<td width="25%"><img src="docs/screenshots/phone-more.webp" alt="Phone More menu"></td>
+<td width="25%"><img src="docs/screenshots/phone-light.webp" alt="Phone light panel"></td>
+<td width="25%"><img src="docs/screenshots/portrait.webp" alt="Portrait display"></td>
+</tr>
+<tr>
+<td>Phone Home, regrouped for one hand</td>
+<td>A bottom bar, with More for the rest</td>
+<td>Panels rise from the bottom</td>
+<td>Portrait on an upright tablet</td>
+</tr>
+</table>
+
+> Screenshots show the built-in demo house (`demo/`), so every name in them is made up.
+
+## Before you install
+
+You need **Home Assistant 2024.4 or newer** and a current browser or WebView: Chrome, Edge, Safari, Firefox, or the Home Assistant Companion app.
+
+### Set up your Home Assistant first
+
+**PG Dash uses your Home Assistant Areas as its rooms.** It has no room list of its own, so what you set up there is what you see.
+
+- [ ] **Create an Area for every room** in *Settings → Areas, labels & zones*. Add Floors too if you can: rooms are grouped by floor.
+- [ ] **Assign every device to its Area** in *Settings → Devices & services → Devices*.
+- [ ] **Assign standalone entities too.** Helpers, scenes, groups and template or YAML entities often have no device, so set the Area on the entity itself. An entity's own Area wins over its device's.
+- [ ] **Use clear names** for devices and entities, such as "Kitchen Ceiling" or "Front Door". PG Dash drops the room's name inside that room, so "Kitchen Ceiling" reads "Ceiling" there.
+- [ ] **Enable what you want to see.** Disabled and hidden entities, and those Home Assistant marks as configuration or diagnostic, are left out.
+- [ ] **On each person's Android phone, turn on *Last update trigger*** in the Companion app (see [Who's home](#whos-home)).
+- [ ] **On each iPhone and iPad, check the [iPhone and iPad settings](#iphone-and-ipad-settings)** below. New installs of the iOS app send no sensors until you turn them on.
+
+> [!WARNING]
+> Missing or misconfigured Areas, device assignments, entities or required sensors can keep PG Dash's views and controls from working as intended. A light with no Area, for example, appears in no room. If something is missing or in the wrong place, check its Area in Home Assistant first.
+
+After changing Areas or names, reload the dashboard. Otherwise it picks them up within 30 minutes.
+
+### iPhone and iPad settings
+
+PG Dash runs in the Home Assistant Companion app or Safari on **iOS / iPadOS 16.4 or newer**. Set these on each device.
+
+**To open the dashboard in the Companion app**
+
+- [ ] **Allow Local Network.** iPhone *Settings → Privacy & Security → Local Network → Home Assistant*. With it off, the app can't reach Home Assistant at home.
+- [ ] **Set up your home network if your address starts with `http://`.** In the app, *Settings → Companion app → your server*: add your Wi-Fi name under *Internal URL* and choose a *Connection security level*. *Most secure* is recommended, and needs the location settings below to see which Wi-Fi you're on.
+
+**For Who's home, on each person's iPhone**
+
+- [ ] **Location: Always, with Precise Location on.** iPhone *Settings → Privacy & Security → Location Services → Home Assistant*. With *While Using*, the person's location stops updating when the app is closed. iOS sometimes asks again later: choose *Always Allow*.
+- [ ] **Location Sent: Exact.** In the app, under your server's *Privacy* settings. *Zone Name Only* still shows Home or Away, but there's no map.
+- [ ] **Turn on the *Battery Level* and *Battery State* sensors.** In the app, *Settings → Companion app → Sensors*. Since version 2026.9.1, every sensor is **off on a new install**. Without these two, PG Dash can't show the phone's battery or tell when it has run out.
+- [ ] **Background App Refresh on.** iPhone *Settings → General → Background App Refresh*, for Home Assistant. Low Power Mode pauses it, so updates come less often.
+- [ ] **Link the phone to its person** in Home Assistant, *Settings → People*.
+
+**For an iPad on the wall**
+
+- [ ] **Keep the screen on.** In the app, *Settings → Companion app → Kiosk mode*: turn it on, choose your PG Dash dashboard, then turn on *Keep screen on* and *Hide sidebar and top bar controls*. In Safari, set *Settings → Display & Brightness → Auto-Lock* to *Never* instead.
+- [ ] **Guided Access** (optional) keeps people from leaving the app. iPad *Settings → Accessibility → Guided Access*.
+- [ ] **Low Power Mode off.** It locks the screen after 30 seconds and dims it.
+
+**What iOS doesn't offer:** the iOS app has no *Next alarm* sensor, so an iPhone's alarm can't appear on Home, and it doesn't report being turned off. If background motion doesn't move, check whether *Settings → Accessibility → Motion → Reduce Motion* is on; PG Dash respects it.
+
+> [!NOTE]
+> These steps come from Apple's and Home Assistant's documentation and the iOS app's own code. PG Dash hasn't been tested on an iPhone or iPad yet. If you use one, please tell us how it goes in [Issues](https://github.com/power-geek-tech/pg-dash-next/issues), with a screenshot of **Settings → About**.
+
+### What each feature needs
+
+**Basic operation** needs only Areas with lights, fans, scenes or media players in them. Everything below is optional, and a feature without its entities stays empty or hidden.
+
+| Feature | What it needs in Home Assistant |
+|---|---|
+| **Room temperature and humidity** | A `sensor` with device class `temperature` or `humidity`, assigned to the room's Area. With several, the middle reading is shown. Readings outside 45–95 °F (7–35 °C) or 5–95 % are ignored, and so are sensors whose names suggest an appliance or the outdoors, such as *fridge*, *freezer*, *oven*, *CPU*, *battery*, *water*, *pool*, *outdoor* or *weather*. |
+| **Sensor history** graphs | The Recorder integration (on by default) keeping those temperature and humidity sensors. |
+| **Thermostats** | A `climate` entity. Assign it to an Area, and that Area to a floor: Home shows the thermostat in its own room, or else one on the same floor. The heating and cooling colors need the thermostat to report what it's doing (`hvac_action`). |
+| **Doors and windows** | A `binary_sensor` with device class `door`, `window`, `garage_door` or `opening`. A door counts as **outside** when its name includes a word such as *front*, *back*, *side*, *garage*, *patio*, *porch*, *basement*, *gate* or *exterior*; any other door is an inside door, and those raise no alert when left open. Names with words such as *fridge*, *cabinet*, *washer* or *mailbox* are ignored. |
+| **Locks and garage** | `lock` entities, and `cover` entities with device class `garage` or `gate`. Blinds and other covers aren't shown. |
+| **Cameras** | `camera` entities that are available. Security shows up to five. |
+| **Smoke, CO, gas and leaks** | A `binary_sensor` with device class `smoke`, `carbon_monoxide`, `gas` or `moisture`. |
+| **Alarm panel** | An `alarm_control_panel`, chosen on each display in *Settings → Security*. It's off until then. |
+| **Media** | `media_player` entities. Progress, artwork, volume and browsing appear when the player reports them. |
+| **Who's home** | A `person` for each family member, linked to their phone's `device_tracker` from the Companion app. iPhones also need [these settings](#iphone-and-ipad-settings). |
+| **Phone turned off or out of battery** | **Required on Android: the Companion app's *Last update trigger* sensor.** Keep *Battery level* on too. Without them, a phone that's off can still look at home. iPhones have no shutdown signal; see [iPhone and iPad settings](#iphone-and-ipad-settings). |
+| **Next alarm** | The Companion app's *Next alarm* sensor, which only Android has (its entity id ends in `next_alarm`). Assign it to the Home room's Area, or choose it in *Settings → Home Page → Alarm clock*. |
+| **Weather** | A `weather` entity with forecasts; hourly ones fill the next 24 hours. |
+| **Calendar and Tasks** | `calendar` and `todo` entities. |
+| **Low battery and offline alerts** | Entities that belong to a device, with a `battery` sensor in %. Repairs and backup links need an administrator's account. |
+| **Microphone button** | [Kiosk Satellite](#voice-assistant-button-kiosk-satellite) on that display, added to Home Assistant through ESPHome, with its voice assistant on and its *VS Mute* switch enabled. The device's name in Home Assistant must match the name in Kiosk Satellite. |
+| **Shortcuts** | `script`, `scene`, `light`, `input_boolean`, `button` or `input_button` entities. |
+
+`switch` entities, such as smart plugs, aren't shown. For one that runs a lamp or fan, use Home Assistant's *Change device type of a switch* helper to make it a light or fan, then give that an Area.
+
+## Install
+
+### HACS (recommended)
+
+1. Open **HACS** in Home Assistant.
+2. Open the **⋮** menu → **Custom repositories**.
+3. Add `https://github.com/power-geek-tech/pg-dash-next` with the type **Dashboard**.
+4. Search for **PG Dash (Next)**, open it and choose **Download**.
+5. Reload your browser when HACS asks.
+
+HACS adds the resource for you and offers updates when a new version is released.
+
+### Manual
+
+1. Download `pg-dash-next.js` from the [latest release](https://github.com/power-geek-tech/pg-dash-next/releases/latest).
+2. Copy it to `/config/www/pg-dash-next.js` on your Home Assistant.
+3. Go to **Settings → Dashboards → ⋮ → Resources → Add resource**. Enter the URL `/local/pg-dash-next.js` and choose **JavaScript module**.
+4. Reload your browser.
+
+## Set up the dashboard
+
+1. Go to **Settings → Dashboards → Add dashboard → New dashboard from scratch**. Name it, for example, *Home Panel*, then open it.
+2. Open **✏️ Edit → ⋮ → Raw configuration editor**, replace everything with the YAML below, and save:
+
+   ```yaml
+   views:
+     - title: Home
+       path: home
+       type: panel
+       cards:
+         - type: custom:pg-dash-next
+   ```
+
+3. Open the dashboard on each tablet, display or phone. The first time, PG Dash asks a few questions about the device, its room and how it will be used. That's all.
+
+### Card options
+
+Everything is optional. Most homes need none of these.
+
+```yaml
+type: custom:pg-dash-next
+weather: weather.home              # the weather entity to show (default: the first one with a forecast)
+calendars:                         # calendars for the agenda and Calendar page (default: all)
+  - calendar.family
+  - calendar.school
+common_rooms:                      # rooms whose lights left on in the evening raise an alert
+  - living_room
+  - kitchen
+exclude:                           # entities PG Dash ignores everywhere
+  - light.christmas_tree
+names:                             # rename entities for every display
+  light.hue_color_lamp_1: Reading Lamp
+```
+
+Rooms in `common_rooms` are area ids, shown in each area's settings page in Home Assistant.
+
+## Using PG Dash
+
+### Every display gets its own profile
+
+The first time a display opens PG Dash, it asks what it runs, what kind of device it is, its size if it's a tablet (or its screen's resolution if it's a computer), and which room it's in. The rooms are your Home Assistant areas. A new display then picks a Quick Setup preset (see below). A display that was already set up is asked once and keeps all its settings; **Later** puts the questions off until the next reload.
+
+Open **Settings** on a display to make it yours. Changes apply to that display only. Settings opens on an overview, and each entry leads to its own page (on a wide screen, the list stays beside it):
+
+**Device**
+
+- **This Device**: its name, **Home room** (with *None*, Home shows the whole house), **Primary user** for the greeting, and its system, type and size or screen resolution. The size sets the default spacing; the layout still follows the real screen.
+- **Pages & Rooms**: **Quick Setup** (see below), and a switch for each page and room.
+- **Layout & Default Page**: Auto, Wide, Compact, Mini, Portrait or Phone, the navigation position, the **Default Page** (the one it opens on, normally Home), and **Return to Default Page** after a minute or two without a tap. If the default page is switched off, Home takes its place.
+- **Appearance**: the theme (Flat, Starship, Synthwave or Steampunk) and animations. Flat has a dark or light mode, accent color, background tint and motion.
+- **Clock Mode**: use it as a screensaver, put it on a schedule, and choose what it shows (see below).
+- **Hidden Items**: everything hidden on this display, each with **Show**.
+- **Backup & Reset**: refresh the dashboard, export or import its settings, or start over (see below).
+
+**Pages & features**
+
+- **Home Page**: the Status card, shortcuts, speakers and TVs on Home, and the **Alarm clock**: Automatic, a specific phone's next alarm, or Off.
+- **Climate & Weather**, **Media**, **Security**, **Calendar**, **Tasks** and **Alerts**: whether the page shows, and what's on it, such as which thermostats, speakers, calendars and to-do lists.
+
+**About** has the version and a card to screenshot when asking for help.
+
+Profiles are saved in Home Assistant, with a copy on the device, so a display keeps its setup through reloads and app updates, and changes made offline sync on the next connection.
+
+### Quick Setup
+
+Choose how a display will be used, then review what it suggests before anything is saved:
+
+| Preset | Pages | Rooms |
+| --- | --- | --- |
+| **Whole Home** | All | All |
+| **Bedroom** | All, plus the Home room's own scripts and toggles as shortcuts | All |
+| **Kids’ Room** | Climate, Calendar and Tasks, plus the Home room's own scripts and toggles as shortcuts | Home room only |
+| **Guest** | Media | Home room only |
+
+In the review, tap any page, room, light, fan, scene, speaker, TV, thermostat, camera, door, lock, sensor, calendar, to-do list or shortcut to turn it on or off. Home and Settings always show. Later, **Settings → Pages & Rooms → Quick Setup** opens the same review: **Adjust** starts from what the display shows now, and **Change** starts from another preset.
+
+Changing the preset sets the pages and rooms. Names, order, items you hid and your other settings stay as they are. Rooms apply to Rooms, Climate's room list and Media; Security and Alerts cover the whole house. If the Default Page is turned off, Home opens instead.
+
+These choices decide what PG Dash shows on one display. They aren't parental controls, and Home Assistant permissions still apply.
+
+### Back up, move or reset a display
+
+In **Settings → Backup & Reset**:
+
+- **Refresh Dashboard** reloads the page with the latest PG Dash. Use it when a display looks stuck or an update isn't showing. Your settings stay.
+- **Export Dashboard Settings** saves a display's settings to a file: theme, rooms, names, order, hidden items, shortcuts, calendars and pages. It lists names of rooms, devices and people, but no passwords or PINs.
+- **Import Dashboard Settings** replaces a display's settings with a saved file. You see what's in it first. The display keeps its own system, device type, size and layout, so a small display's file works on a big tablet.
+- **Reset Dashboard to Factory Settings** erases that display's settings and starts setup again. Home Assistant and your other displays aren't changed.
+
+**On Kiosk Satellite**, pages can't save files. Export that display from a phone or computer instead: open PG Dash there with the same Home Assistant account and choose the display under *Export*.
+
+### Clock Mode
+
+Tap the **PG** logo for a dim, full-screen clock. (On a phone it's under **More**; everywhere, **Settings → Clock Mode → Open now** opens it.) Tap the clock to show its buttons, then **Exit Clock Mode**. Escape, or Back on a phone, closes it too. The first tap never presses anything, so a tap in the dark is safe.
+
+Each display has its own choices in **Settings → Clock Mode**:
+
+- **Use as screensaver** opens it after 1 to 30 minutes without a tap. It's off by default.
+- **Schedule** opens and closes it at set times, such as 10 PM to 6 AM. It waits until nobody has touched the display for a minute. If you close it early, it returns after 5 minutes without a tap.
+- **Date**, **Weather** and **Upcoming events** can each be switched off. Events come from the calendars on for that display.
+- **Quick actions**: up to four scripts, scenes, lights, toggles or buttons, plus *Lights off* for the Home room.
+- **Reduce burn-in** moves the clock to a new spot every minute, staying inside the screen. Without animations or with reduced motion, it moves in a step instead of gliding.
+
+*Return to Default Page* keeps working underneath, so closing Clock Mode lands where the display would have been anyway.
+
+On **Kiosk Satellite**, its own screensaver runs as usual unless Clock Mode is open, is this display's screensaver, or is in its scheduled hours; then Kiosk Satellite's waits, so only one is ever in charge. Clock Mode also lowers the screen to its lowest brightness there; a tap brightens it while the buttons show, and closing Clock Mode puts your own brightness back. **Dim the screen** in its settings turns that off. Other browsers don't let a page change the backlight, so there only the text dims.
+
+### Arrange it your way
+
+Press and hold any tile, shortcut, room, player, lock, door or camera for one menu:
+
+- its own actions (toggle, run, unlock, open the camera);
+- **Rename**, **Move** and **Hide**, saved for this display and this section only;
+- **More settings**, which opens Home Assistant's own panel for it.
+
+Home Assistant's own names and areas are never changed. Hidden items come back from the arranging bar or **Settings → Hidden Items**.
+
+### Shortcuts
+
+Home has a shortcuts panel for scripts, scenes, lights, toggles and buttons you use every day. Tap **Edit** to add from a searchable list, or press and hold any device and choose **Add to shortcuts**.
+
+### Layouts
+
+The layout is chosen from the screen's size, so rotation just works. Each display can pick its own instead.
+
+| Layout | When | For example |
+|---|---|---|
+| Wide | Landscape, 1100 × 700 or larger | 10–13″ tablets (1280 × 800 and up) |
+| Compact | Landscape, 560–700 tall | 7″ tablets (1024 × 600) |
+| Mini | Landscape, under 560 tall | 5–8″ smart displays (960 × 480, 853 × 533) |
+| Portrait | Upright, 560 wide or more | Upright 8–10″ tablets (800 × 1280) |
+| Phone | Upright, under 560 wide, or chosen in Settings | Phones, in the Companion app or a browser |
+
+### The Status card
+
+**Status** on Home shows anything that needs attention, such as an unlocked door. Tap its chevron to collapse or expand it, or hide it in **Settings → Home Page → Show Status card**. Each display remembers its own choice. The card goes with the Security page, and the Compact and Mini layouts don't have room for it.
+
+### On your phone
+
+Open the dashboard in the **Home Assistant Companion app** and choose **Settings → Layout & Default Page → Phone** (Auto picks it too). It's saved for that phone only, and works without kiosk mode:
+
+- **Home is regrouped for one hand:** the weather and inside temperature, your next alarm, the *Status* card (anything that needs attention), your shortcuts, *Around the house* (lights on, what's playing), then what's next on the calendar. Set **Home room → None** and Home shows no room's devices.
+- **A five-button bar** sits at the bottom, clear of the gesture bar. Pages that don't fit go under **More**, which shows a red dot when something needs you.
+- **Back works:** Android's back gesture closes the open panel, then returns to your default page (normally Home); from there it leaves the dashboard as usual.
+- **Panels rise from the bottom** and close with back, ✕, a tap outside or a swipe down.
+- Notches, rounded corners, the gesture bar and the on-screen keyboard are all respected.
+
+### Who's home
+
+The family photos on Home use each person's Home Assistant `person` entity: a green ring at home, blue away, and red with a grayed photo when their phone is offline. Tap a photo for their location and phone battery.
+
+Home Assistant has no state for a phone that's switched off: the Companion app keeps the last known location. So on each **Android** phone that belongs to a person, turn on the **Last update trigger** sensor:
+
+1. Open the Companion app → **Settings → Companion app → Manage sensors**.
+2. Turn on **Last update trigger**.
+
+When the phone powers off it reports a shutdown on that sensor, and its ring turns red at once. Keep the **Battery level** sensor on too (on Android it is by default). iPhones have no shutdown signal: their ring turns red on an empty battery or an unavailable tracker, and gray after a day without updates. The battery part needs two sensors turned on; see [iPhone and iPad settings](#iphone-and-ipad-settings).
+
+### Voice assistant button (Kiosk Satellite)
+
+On wall tablets running **Kiosk Satellite** with its voice assistant on, Home shows a microphone button: green while it listens for the wake word, red while muted. It follows the device's *VS Mute* switch in Home Assistant, so mutes from automations or the tablet show up too. Everywhere else the button is hidden.
+
+## Safety built in
+
+- A lock that isn't answering is shown as **unconfirmed**, never as locked.
+- Unlocking a door, opening the garage, and arming or disarming the alarm ask **"Are you sure?"**. Locking and closing don't. Each display can turn this off in *Settings → Security → Confirm sensitive security actions*; Home Assistant permissions and alarm PINs still apply.
+- A tablet's own screen exposed as a light is never treated as room lighting, so *All off* can't black out the display.
+- A display's own front camera is never shown on the Security page.
+- Thermostat taps are gathered and sent once, and heat always stays at least 2° below cool.
+
+## Privacy
+
+PG Dash runs entirely in your browser, talking only to your Home Assistant. It has no server, no analytics and no outside requests. Display profiles are stored in Home Assistant's own per-user frontend storage, with a copy in the device's local storage.
+
+## FAQ
+
+**A device is missing from its room.**
+Give the device (or the entity) an area in Home Assistant. Entities marked hidden, or as configuration or diagnostic entities, are left out on purpose.
+
+**A speaker or TV shows up twice.**
+PG Dash merges copies it can recognize as the same hardware. If one still slips through, press and hold it and choose **Hide**, or add it to `exclude`.
+
+**My displays don't share their profiles.**
+Profiles are stored per Home Assistant user. Displays signed in as different users keep separate lists, which is fine: each display still has its own profile.
+
+**Can I lock Settings so kids can't change things?**
+Not yet. Use a separate non-admin Home Assistant user on that display, and hide pages you don't want reached from **Settings → Pages & Rooms**.
+
+**Does it work in other languages or with °C?**
+Temperatures use your Home Assistant units. The interface is in American English, with dates written the US way. More languages are an idea for a [future release](ROADMAP.md).
+
+**How do I try it without installing?**
+[Open the interactive demo](https://power-geek-tech.github.io/pg-dash-next/demo/). It's the real PG Dash on a made-up house: nothing you tap leaves your browser. It starts with setup, as on a new device; **Skip setup** goes straight to a finished display, and **Start over** begins again. Add `?layout=phone` or `?theme=light` to the address to try other looks.
+
+## Updating
+
+HACS shows updates as they're released. After updating, choose **Settings → Backup & Reset → Refresh Dashboard** on each display (if the Companion app keeps the old version, clear its frontend cache in the app's Companion app settings). See the [changelog](CHANGELOG.md) for what's new.
+
+## Roadmap
+
+More is planned for **January 2027**, including shared family lists and a redesigned Calendar. See the [roadmap](ROADMAP.md).
+
+## Contributing
+
+Bug reports and ideas are welcome in [Issues](https://github.com/power-geek-tech/pg-dash-next/issues). Please include a screenshot of **Settings → About**: it shows the version, the device you selected, and the detected screen and browser. Developer notes are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Power Geek Technologies

@@ -1,0 +1,205 @@
+// The device profile: which operating system a display runs, what kind of device it is and, for tablets, its model or
+// size class (for computers, the class of its screen's resolution). Chosen in first-run setup, editable in Settings, and saved as three separate fields of the display's
+// profile (`os`, `deviceType`, `deviceSize`). Pure functions: no DOM.
+//
+// Targeting a device later: use isDevice(profile, {os: 'ios', deviceType: 'tablet', deviceSize: 'ipad-mini'}) in code,
+// or the card root's data-os / data-device / data-size attributes in styles.
+//
+// Where the size ranges come from: docs/DEVICE-SIZES.md.
+import {defaultProfile, normalizeProfile, DEVICE_TYPES} from './profiles.js';
+
+export const OS_NAMES = {ios: 'iOS / iPadOS', android: 'Android', computer: 'Computer'};
+export const TYPE_NAMES = {phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop or laptop'};
+
+/** Tablet sizes: `inches` is the representative diagonal and `ratio` the screen's shape (both only draw the icon). */
+const APPLE_SIZES = [
+  {id: 'ipad-mini', label: 'iPad mini', range: 'About 8″', note: 'Every iPad mini', inches: 8.3, ratio: 1.5},
+  {id: 'ipad', label: 'iPad', range: 'About 10–11″', note: 'iPad, 11″ iPad Air', inches: 10.9, ratio: 1.44},
+  {id: 'ipad-pro-11', label: 'iPad Pro 11″', range: 'About 11″', note: 'Also the 10.5″ iPad Pro', inches: 11, ratio: 1.45},
+  {id: 'ipad-pro-13', label: 'iPad Pro 13″', range: 'About 13″', note: '12.9″ and 13″ iPad Pro, 13″ iPad Air', inches: 13, ratio: 1.33},
+];
+const CLASS_SIZES = [
+  {id: 'mini', label: 'Mini', range: 'Under 7″', note: 'Echo Show 5', inches: 5.5, ratio: 2},
+  {id: 'small', label: 'Small', range: '7–9″', note: 'Fire 7, Fire HD 8, Galaxy Tab A9, Echo Show 8', inches: 8, ratio: 1.6},
+  {id: 'medium', label: 'Medium', range: '10–11″', note: 'Fire HD 10, Fire Max 11, Galaxy Tab A9+, Pixel Tablet', inches: 10.1, ratio: 1.6},
+  {id: 'large', label: 'Large', range: '12″ and up', note: 'Galaxy Tab S10+ and Ultra, Echo Show 15', inches: 13.5, ratio: 1.6},
+];
+/** Computer screens by native resolution: `px` is the fewest pixels in the class, so ultrawide and upright monitors land sensibly too. */
+const PC_SIZES = [
+  {id: 'pc-small', label: 'Small', range: 'Below 1080p', note: '1366 × 768, 1440 × 900, 1600 × 900', tag: 'HD', inches: 9, px: 0, laptop: true},
+  {id: 'pc-medium', label: 'Medium', range: 'About 1080p', note: '1920 × 1080, 1920 × 1200', tag: '1080p', inches: 9.6, px: 1.9e6},
+  {id: 'pc-large', label: 'Large', range: 'About 1440p (2K)', note: '2560 × 1440, 2560 × 1600, 3440 × 1440, most MacBooks', tag: '1440p', inches: 11.8, px: 3e6},
+  {id: 'pc-4k', label: 'Extra large', range: '4K and up', note: '3840 × 2160, 5K, iMac', tag: '4K', inches: 14, px: 8e6},
+];
+
+export const typesFor = os => DEVICE_TYPES[os] || [];
+export const sizesFor = os => ({ios: APPLE_SIZES, android: CLASS_SIZES, computer: PC_SIZES}[os] || []);
+export const sizeInfo = (os, id) => sizesFor(os).find(s => s.id === id) || null;
+
+/** Is the size asked for this type? Phones don't need one. */
+const isSized = type => type === 'tablet' || type === 'desktop';
+
+/** Every question answered? Displays set up before 1.5 have no answers yet. */
+export function hasDevice({os, deviceType, deviceSize}) {
+  return !!os && !!deviceType && (!isSized(deviceType) || !!deviceSize);
+}
+
+/** Does this display match every field given? isDevice(p, {os: 'android', deviceSize: 'mini'}) */
+export function isDevice(profile, want) {
+  return Object.entries(want).every(([k, v]) => profile[k] === v);
+}
+
+/** The system this browser reports, only used as a hint in setup and in About. iPads report a Mac with a touchscreen. */
+export function detectOs(ua = '', touchPoints = 0) {
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)) return 'ios';
+  if (/Android/.test(ua)) return 'android';
+  return /Windows|Macintosh|Linux|CrOS/.test(ua) ? 'computer' : null;
+}
+
+// Model names and codes (Android's Build.MODEL, or the codename a converted display reports) → size class. Amazon's own table
+// for Fire and Alexa tablets; docs/DEVICE-SIZES.md has the sources. An unlisted model gets no suggestion.
+const MODEL_SIZES = [
+  [/\bEcho Show 5\b|\b(checkers|cronos)\b/i, 'mini'], [/\bEcho Show 8\b|\b(crown|athena)\b/i, 'small'],
+  [/\bEcho Show 1[01]\b/i, 'medium'], [/\bEcho Show (15|21)\b/i, 'large'],
+  [/\bKFARWI\b/, 'mini'],
+  [/\b(KF(RAP|RAS|RA|ON|KA|DO|GI|ME|AS|SO|JW|QU|MU|AU|FO|SA|AP|TH)W[AI]|KFJW[AI]|KFTT|KFOT|ATROU?WI)\b/, 'small'],
+  [/\b(KF(TU|SN|TR|TRP|MA|SU|TB)WI|ATTQUWI)\b/, 'medium'], [/\bATSPU?WI\b/, 'large'],
+  [/\bSM-X11[05]/, 'small'], [/\bSM-X21[06]/, 'medium'], [/\bPixel Tablet\b/, 'medium'],
+];
+// iPads don't name their model, but each size has its own screen in points (short × long side). 768 × 1024 is left out: it's
+// both the older iPad minis and the 9.7″ iPads.
+const IPAD_SCREENS = {'744x1133': 'ipad-mini', '756x1158': 'ipad-mini', '810x1080': 'ipad', '820x1180': 'ipad', '834x1112': 'ipad-pro-11', '834x1194': 'ipad-pro-11',
+  '834x1210': 'ipad-pro-11', '1024x1366': 'ipad-pro-13', '1032x1376': 'ipad-pro-13'};
+
+// Resolutions screens are commonly sold with (docs/DEVICE-SIZES.md), to tell a zoomed page from a sharper screen.
+const PC_SCREENS = [[1280, 720], [1280, 800], [1280, 1024], [1366, 768], [1440, 900], [1600, 900], [1680, 1050], [1920, 1080], [1920, 1200], [2560, 1080], [2256, 1504],
+  [2560, 1440], [2560, 1600], [2880, 1800], [3000, 2000], [3440, 1440], [3200, 1800], [3200, 2000], [3840, 1080], [3840, 1600], [3840, 2160], [3840, 2400],
+  [4480, 2520], [5120, 1440], [5120, 2160], [5120, 2880]];
+const ZOOMS = [1, 1.1, 0.9, 1.25, 0.8, 0.75, 1.5, 0.67, 1.75, 2, 0.5];
+
+/**
+ * A computer screen's own resolution [long, short]: CSS pixels × pixel ratio, which undoes the system's display scaling. Chromium
+ * also counts the page's zoom in the ratio, so a result that isn't a real resolution is tried again without each zoom step.
+ */
+export function screenPixels(width, height, ratio = 1) {
+  const long = Math.round(Math.max(width, height) * ratio), short = Math.round(Math.min(width, height) * ratio);
+  const near = (a, b) => Math.abs(a - b) <= b * 0.006;
+  for (const z of ZOOMS) { const hit = PC_SCREENS.find(([a, b]) => near(long / z, a) && near(short / z, b)); if (hit) return [...hit]; }
+  return [long, short];
+}
+
+/**
+ * What this device looks like, for the "Detected" tags in setup: {os, deviceType, deviceSize}, each null when it can't be told.
+ * Only ever a suggestion. A tablet's size comes from a recognized model, never from the pixel count: a browser's pixels don't give
+ * inches (a 10.1″ display can report the same viewport as an 8″ one), and a wrong tag would be worse than none.
+ * A computer is sized by resolution, which the browser does report.
+ * @param {object} d  ua, touchPoints, width/height (screen, CSS px), ratio,
+ *   landscape (the screen is wider than tall when unrotated), kiosk (running in Kiosk Satellite), model (any names the device gives)
+ */
+export function detectDevice({ua = '', touchPoints = 0, width = 0, height = 0, ratio = 1, landscape = false, kiosk = false, model = ''} = {}) {
+  const os = detectOs(ua, touchPoints), short = Math.min(width, height), long = Math.max(width, height);
+  if (os === 'ios') {
+    if (/iPhone|iPod/.test(ua)) return {os, deviceType: 'phone', deviceSize: null};
+    return {os, deviceType: 'tablet', deviceSize: IPAD_SCREENS[`${Math.round(short)}x${Math.round(long)}`] || null};
+  }
+  if (os === 'android') {
+    const names = `${ua} ${model}`;
+    let size = MODEL_SIZES.find(([re]) => re.test(names))?.[1] || null;
+    // Google's smart display board: the 10.1″ Lenovo has 1920 × 1200 pixels, the 8″ one 1280 × 800.
+    if (!size && /msm8x53_som/.test(names)) size = long * ratio > 1600 ? 'medium' : 'small';
+    // Android browsers say "Mobile" on small screens, which includes small smart displays: those are landscape by nature or run a kiosk app.
+    const phone = !size && !kiosk && !landscape && /\bMobile\b/.test(ua);
+    return {os, deviceType: phone ? 'phone' : 'tablet', deviceSize: size};
+  }
+  if (os !== 'computer') return {os, deviceType: null, deviceSize: null};
+  const [a, b] = screenPixels(width, height, ratio);
+  return {os, deviceType: 'desktop', deviceSize: a * b ? PC_SIZES.filter(z => a * b >= z.px).pop().id : null};
+}
+
+// The most each computer size enlarges text and controls.
+const MAX_SCALE = {'pc-large': 1.25, 'pc-4k': 1.75};
+
+/**
+ * How much to enlarge everything on a high-resolution computer screen (1 = not at all), in steps of 5%. The chosen size sets the
+ * limit. The screen's own size in CSS pixels decides how much of it applies, so a display the system already enlarges (4K at
+ * 150%, a MacBook) gets less or nothing, and resizing the window doesn't change the text. A small window is never enlarged
+ * into a tighter layout than it would have had.
+ * @param {object} profile  @param {{width: number, height: number}} area the card's  @param {{width: number, height: number}} scr the screen's
+ */
+export function uiScale({deviceType, deviceSize} = {}, area, scr) {
+  const max = deviceType === 'desktop' && MAX_SCALE[deviceSize];
+  if (!max || !area || !(scr?.width > 0 && scr?.height > 0)) return 1;
+  const long = o => Math.max(o.width, o.height), short = o => Math.min(o.width, o.height);
+  const s = Math.min(max, long(scr) / 2048, short(scr) / 1152, long(area) / 1100, short(area) / 700);
+  return Math.max(1, Math.floor(s * 20 + 1e-6) / 20);
+}
+
+/**
+ * The default spacing for a device: 'tight' on physically small tablets and low-resolution computers (thinner margins, so the
+ * controls get the room), 'roomy' on the largest ones, otherwise 'standard'. The real screen has the last word: roomy needs the space, and only the
+ * layouts with room to spare vary at all. Worked out on every render and never saved, so changing the profile changes
+ * nothing else the display has saved.
+ */
+export function densityFor({deviceType, deviceSize}, {name, width, height}) {
+  if (!isSized(deviceType) || !['wide', 'compact', 'portrait'].includes(name)) return 'standard';
+  if (['mini', 'small', 'ipad-mini', 'pc-small'].includes(deviceSize)) return 'tight';
+  if (['large', 'ipad-pro-13', 'pc-large', 'pc-4k'].includes(deviceSize) && name !== 'compact' && Math.min(width, height) >= 860 && Math.max(width, height) >= 1200) return 'roomy';
+  return 'standard';
+}
+
+// ── the setup questions ─────────────────────────────────────────────────
+// State: {edit, upgrade, quick, step, os, deviceType, deviceSize, room, preset, draft}. `room` is undefined until answered and '' for None.
+// A new display ends with Quick Setup: a preset, then a review of `draft`, the profile it suggests (quick.js). `quick` is Quick Setup
+// alone, from Settings: 'preset' (choose one, then review) or 'adjust' (review the display as it is).
+// `edit` changes the device from Settings (the Home room has its own setting there); `upgrade` is a display that already
+// has settings of its own.
+
+/** Has anything on this display been set up or customized? Only its own id, name and dates don't count. */
+export function isConfigured(profile) {
+  const bare = p => JSON.stringify({...normalizeProfile(p), id: '', name: '', updatedAt: 0});
+  return bare(profile) !== bare(defaultProfile('x'));
+}
+
+/** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
+export function startSetup(profile, {rooms = {}, edit = false, phone = false} = {}) {
+  const upgrade = !edit && isConfigured(profile);
+  // A phone without a Home room already chose None; on any other display it's an open question.
+  const room = profile.room && rooms[profile.room] ? profile.room : upgrade && phone && !profile.room ? '' : undefined;
+  return {edit, upgrade, step: 'os', os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
+}
+/** Quick Setup from Settings. Adjusting starts from the display's own settings; nothing is suggested over them. */
+export function startQuick(profile, quick = 'preset') {
+  return {edit: true, upgrade: false, quick, step: quick === 'adjust' ? 'review' : 'preset', preset: profile.preset, draft: null};
+}
+
+export function setupSteps(s) {
+  if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
+  return ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : []), ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
+}
+export const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : !!s[step]);
+export const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
+export const setupIsLast = s => setupSteps(s).indexOf(s.step) === setupSteps(s).length - 1;
+
+/** Moves one question forward or back; forward only once the current one is answered. */
+export function setupMove(s, by) {
+  const steps = setupSteps(s), i = steps.indexOf(s.step);
+  if (by > 0 && !setupAnswered(s, s.step)) return s;
+  return {...s, step: steps[Math.min(steps.length - 1, Math.max(0, i + by))]};
+}
+
+/** Answers the current question and moves on. Later answers that no longer fit are cleared, so they're asked again. */
+export function setupPick(s, value) {
+  if (s.step === 'review') return s;
+  const next = {...s, [s.step]: value};
+  if (['room', 'preset', 'deviceType', 'os'].includes(s.step) && value !== s[s.step]) next.draft = null;   // the suggestions depend on these
+  if (s.quick) return setupMove(next, 1);
+  const types = typesFor(next.os);
+  if (!types.includes(next.deviceType)) next.deviceType = types.length === 1 ? types[0] : null;   // only one kind: not asked
+  if (!isSized(next.deviceType) || !sizeInfo(next.os, next.deviceSize)) next.deviceSize = null;
+  return setupMove(next, 1);
+}
+
+/** What finishing saves: only the answers. Everything else in the display's profile is left alone. */
+export function setupPatch(s) {
+  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null})};
+}

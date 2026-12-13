@@ -1,0 +1,296 @@
+// Pop-up sheets: light detail, the whole room, alerts, and the shortcut picker.
+import {icon} from './icons.js';
+import {esc, entityIcon, glowOf, rgbToHs} from './html.js';
+import {roomTiles, roomDeviceIds, alertRow, sceneChips, fanStatus, speedLabel, presetLabel, micClass} from './home.js';
+import {featuredPlayer, playerRow, homePlayers} from './player.js';
+import {sectionAttr, sectionLabel, itemName} from './arrange.js';
+import {roomIcon} from './rooms.js';
+import {arranged} from '../core/arrange.js';
+import {MP, fanStep, browseSources} from '../core/actions.js';
+import {roomSensors} from '../core/history.js';
+
+export const closeX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
+const WHITES = [2200, 2700, 3500, 4500, 6000];
+
+// Color swatches for one-tap color: [name, hue, saturation].
+const SWATCHES = [['Red', 0, 100], ['Orange', 28, 100], ['Yellow', 50, 100], ['Green', 120, 90], ['Teal', 172, 90], ['Blue', 222, 100], ['Purple', 272, 85], ['Pink', 322, 65]];
+const HUE_MODE_RE = /^(hs|xy|rgb|rgbw|rgbww)$/;
+const plainEffect = fx => !fx || /^(none|solid|off)$/i.test(fx);
+
+/** The shared Rename · Move · Hide controls, plus Add to shortcuts, as a row of chips (where a richer panel opens on hold). */
+function sharedChips(m, id, section, inShortcuts = null) {
+  return `<div class="tools">${inShortcuts == null ? '' : `<button class="chip ghost" data-act="shortcut-toggle" data-id="${esc(id)}">${icon(inShortcuts ? 'check' : 'plus')}${inShortcuts ? 'In shortcuts' : 'Add to shortcuts'}</button>`}<button class="chip ghost" data-act="rename" data-id="${esc(id)}">${icon('pencil')}Rename</button>
+    ${section ? `<button class="chip ghost" data-act="move" data-sec="${esc(section)}">${icon('grip')}Move</button><button class="chip ghost" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}">${icon('eyeoff')}Hide from ${esc(sectionLabel(m, section))}</button>` : ''}</div>`;
+}
+
+/** The panes a light's panel offers: White (shades of white), Color, and Effects (its effects and saved presets). */
+export function lightTabs(e) {
+  return [e.kelvinRange ? 'white' : null, e.hue ? 'color' : null, e.effects?.length || e.presetSelect ? 'effects' : null].filter(Boolean);
+}
+
+/** Current hue and saturation of a color light (from hs_color, else its RGB), or a warm default. */
+function currentHs(e) {
+  if (e.hs) return [Math.round(e.hs[0]), Math.round(e.hs[1])];
+  if (e.rgb) return rgbToHs(e.rgb);
+  return [30, 0];
+}
+
+export function lightSheet(e, m, section, {tab, inShortcuts = null} = {}) {
+  const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0;
+  const room = m.rooms[e.room]?.name || '';
+  const tabs = lightTabs(e);
+  const usingColor = e.on && HUE_MODE_RE.test(e.colorMode || '');
+  const cur = tabs.includes(tab) ? tab : (!plainEffect(e.effect) && tabs.includes('effects')) ? 'effects' : usingColor && tabs.includes('color') ? 'color' : tabs[0];
+  const label = {white: 'White', color: 'Color', effects: 'Effects'};
+  const tabBar = tabs.length > 1 ? `<div class="seg ltabs" role="tablist">${tabs.map(t => `<button data-act="ltab" data-v="${t}" role="tab" aria-pressed="${t === cur}">${icon(t === 'white' ? 'sun' : t === 'color' ? 'brush' : 'sparkles')}${label[t]}</button>`).join('')}</div>`
+    : tabs.length ? `<div class="sect-t">${label[tabs[0]]}</div>` : '';
+  const status = e.on ? [e.dimmable ? `${pct}%` : 'On', !plainEffect(e.effect) ? e.effect : ''].filter(Boolean).join(' · ') : 'Off';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(${glowOf(e)},.25);color:rgb(${glowOf(e)})">${entityIcon(e, false)}</span>
+      <div><h2>${esc(e.name)}</h2><span>${esc(room)}${room ? ' · ' : ''}${esc(status)}${e.members ? ` · group of ${e.members.length}` : ''}</span></div><span class="end">${closeX}</span></div>
+    <div class="light-detail">
+      ${e.dimmable ? `<div class="vslider" data-vs="${esc(e.id)}" style="--v:${pct / 100};--tglow:${glowOf(e)}"><i></i>${icon('sun')}<span class="val num">${pct ? `${pct}%` : 'Off'}</span></div>` : '<div></div>'}
+      <div class="lpane">
+        ${tabBar}
+        ${cur === 'white' ? whitePane(e) : cur === 'color' ? colorPane(e) : cur === 'effects' ? effectsPane(e) : ''}
+        ${e.dimmable ? `<div class="sect-t">Quick levels</div><div class="levels">${[10, 25, 50, 75, 100].map(v => `<button class="chip" data-act="level" data-id="${esc(e.id)}" data-v="${v}">${v}%</button>`).join('')}</div>` : ''}
+        <div class="sheet-actions" style="justify-content:flex-start;flex-wrap:wrap">
+          <button class="btn ${e.on ? '' : 'primary'}" data-act="toggle" data-id="${esc(e.id)}">${icon('power')}${e.on ? 'Turn off' : 'Turn on'}</button>
+          <button class="btn" data-act="more" data-id="${esc(e.id)}">More settings</button>
+        </div>
+        ${sharedChips(m, e.id, section, inShortcuts)}
+      </div>
+    </div>`;
+}
+
+function whitePane(e) {
+  const whites = WHITES.filter(k => k >= e.kelvinRange[0] - 150 && k <= e.kelvinRange[1] + 150);
+  const white = !HUE_MODE_RE.test(e.colorMode || '') && e.kelvin;
+  return `<div class="ct-sw">${whites.map(k => `<button style="--c:rgb(${glowOf({kelvin: k})})" data-act="kelvin" data-id="${esc(e.id)}" data-k="${k}" aria-pressed="${white && Math.abs(e.kelvin - k) < 300 ? 'true' : 'false'}" aria-label="${k} K" title="${k}K"></button>`).join('')}</div>`;
+}
+
+/** Swatches for one tap, then hue and saturation bars to drag for anything in between. */
+function colorPane(e) {
+  const [h, sat] = currentHs(e), using = e.on && HUE_MODE_RE.test(e.colorMode || '');
+  const id = esc(e.id);
+  return `<div class="ct-sw swatches">${SWATCHES.map(([name, sh, ss]) => `<button style="--c:hsl(${sh},100%,${100 - ss / 2}%)" data-act="hs" data-id="${id}" data-h="${sh}" data-s="${ss}" aria-label="${name}" title="${name}" aria-pressed="${using && Math.abs(((h - sh + 540) % 360) - 180) < 10 && Math.abs(sat - ss) < 12 ? 'true' : 'false'}"></button>`).join('')}</div>
+    <div class="cpick hue" data-cpick="hue" data-id="${id}" data-h="${h}" data-s="${sat}" style="--v:${(h / 360).toFixed(3)};--h:${h}" role="slider" aria-label="Hue" aria-valuemin="0" aria-valuemax="360" aria-valuenow="${h}"><i></i></div>
+    <div class="cpick sat" data-cpick="sat" data-id="${id}" data-h="${h}" data-s="${sat}" style="--v:${(sat / 100).toFixed(3)};--h:${h}" role="slider" aria-label="Saturation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${sat}"><i></i></div>`;
+}
+
+/** The light's saved presets (WLED and similar) and its effects; the one running is marked. */
+function effectsPane(e) {
+  const id = esc(e.id), ps = e.presetSelect;
+  const presets = ps ? `<div class="sect-t">Presets</div><div class="fx">${ps.options.map(o => `<button class="chip tog ${o === ps.current ? 'on' : ''}" data-act="lpreset" data-id="${id}" data-sel="${esc(ps.id)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : '';
+  const fx = e.effects?.length ? `${ps ? `<div class="sect-t">Effects <span class="n">${e.effects.length}</span></div>` : ''}<div class="fx scroll ${e.effects.length > 18 ? 'long' : ''}">${e.effects.map(f => `<button class="chip tog ${f === e.effect ? 'on' : ''}" data-act="effect" data-id="${id}" data-v="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : '';
+  return presets + fx;
+}
+
+/** A fan's panel: speed (a slider, steps or percent), presets, oscillation and direction — whichever it supports. */
+export function fanSheet(e, m, section, {inShortcuts = null} = {}) {
+  const room = m.rooms[e.room]?.name || '', n = e.speeds, id = esc(e.id), step = fanStep(e);
+  const frac = e.on ? (n ? step / n : 1) : 0;
+  const steps = !n ? [] : n <= 6 ? [...Array(n)].map((_, i) => [i + 1, speedLabel(e, i + 1)]) : [25, 50, 75, 100].map(p => [Math.max(1, Math.round(p * n / 100)), `${p}%`]);
+  const speedOn = v => e.on && !e.preset && step === v;
+  return `<div class="sheet-h"><span class="iconbtn fanic ${e.on ? 'on' : ''}" style="background:rgba(120,200,255,.2);color:rgb(120,200,255);--spd:${Math.max(1, Math.round(frac * 4))}">${icon('fan')}</span>
+      <div><h2>${esc(e.name)}</h2><span>${esc(room)}${room ? ' · ' : ''}${esc(fanStatus(e))}</span></div><span class="end">${closeX}</span></div>
+    <div class="light-detail">
+      ${n ? `<div class="vslider" data-vs="${id}" style="--v:${frac};--tglow:120,200,255"><i></i>${icon('fan')}<span class="val num">${e.on ? esc(speedLabel(e, step)) : 'Off'}</span></div>` : '<div></div>'}
+      <div class="lpane">
+        ${steps.length ? `<div class="sect-t">Speed</div><div class="levels"><button class="chip tog ${e.on ? '' : 'on'}" data-act="fan-speed" data-id="${id}" data-v="0">Off</button>${steps.map(([v, l]) => `<button class="chip tog ${speedOn(v) ? 'on' : ''}" data-act="fan-speed" data-id="${id}" data-v="${v}">${esc(l)}</button>`).join('')}</div>` : ''}
+        ${e.presets?.length ? `<div class="sect-t">Modes</div><div class="levels">${e.presets.map(p => `<button class="chip tog ${e.on && p === e.preset ? 'on' : ''}" data-act="fan-preset" data-id="${id}" data-v="${esc(p)}">${esc(presetLabel(p))}</button>`).join('')}</div>` : ''}
+        ${e.oscillating != null || e.direction ? `<div class="sect-t">Air</div><div class="levels">
+          ${e.oscillating != null ? `<button class="chip tog ${e.oscillating ? 'on' : ''}" data-act="fan-osc" data-id="${id}" aria-pressed="${e.oscillating}">${icon('swing')}Oscillate</button>` : ''}
+          ${e.direction ? `<div class="seg" style="margin:0"><button data-act="fan-dir" data-id="${id}" data-v="forward" aria-pressed="${e.direction !== 'reverse'}">${icon('rotate')}Forward</button><button data-act="fan-dir" data-id="${id}" data-v="reverse" aria-pressed="${e.direction === 'reverse'}">Reverse</button></div>` : ''}</div>` : ''}
+        <div class="sheet-actions" style="justify-content:flex-start;flex-wrap:wrap">
+          <button class="btn ${e.on ? '' : 'primary'}" data-act="toggle" data-id="${id}">${icon('power')}${e.on ? 'Turn off' : 'Turn on'}</button>
+          <button class="btn" data-act="more" data-id="${id}">More settings</button>
+        </div>
+        ${sharedChips(m, e.id, section, inShortcuts)}
+      </div>
+    </div>`;
+}
+
+/** Things you can do with this particular item, shown first in its hold menu: [act, icon, label, detail, attrs]. */
+function itemActions(ctx, id, section) {
+  const {m} = ctx, out = [], q = v => esc(v);
+  if (id.startsWith('area.')) {
+    const roomId = id.slice(5), on = roomDeviceIds(ctx, roomId).some(x => m.entities[x]?.on);
+    if (section?.startsWith('climate:') && roomSensors(m, roomId).length) out.push(['sensor-history', 'thermo', 'View sensor history', 'Temperature and humidity graphs', `data-room="${q(roomId)}"`]);
+    out.push(['open-room', 'grid', 'Open room', 'Lights, fans and media', `data-room="${q(roomId)}"`]);
+    if (on) out.push(['room-off', 'power', 'Turn everything off', 'In this room', `data-room="${q(roomId)}"`]);
+    return out;
+  }
+  const e = m.entities[id];
+  if (!e) return out;
+  const idA = `data-id="${q(id)}"`;
+  // Scenes, scripts, toggles, lights and fans can go on this display's Home shortcuts from wherever they're held.
+  const inSc = (ctx.p.shortcuts || []).includes(id);
+  const sc = section !== 'shortcuts' && (e.kind === 'action' || e.kind === 'light' || e.kind === 'fan')
+    ? ['shortcut-toggle', inSc ? 'check' : 'plus', inSc ? 'Remove from shortcuts' : 'Add to shortcuts', inSc ? 'On Home now' : "On this display's Home", idA] : null;
+  if (!e.available) return sc ? [sc] : out;
+  const asks = ctx.p.confirmSecurity === false ? '' : 'Asks first';
+  if (e.kind === 'action') out.push(e.domain === 'input_boolean' ? ['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA] : ['run', 'sparkle', 'Run now', '', idA]);
+  else if (e.kind === 'light') {
+    if (e.hue) out.push(['color', 'brush', 'Color & effects', '', idA]);
+    if (e.dimmable || e.color) out.push(['light-sheet', 'sun', e.hue ? 'Brightness' : 'Brightness & white', '', idA]);
+    out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
+  }
+  else if (e.kind === 'fan') {
+    if (e.speeds || e.presets?.length || e.oscillating != null || e.direction) out.push(['fan-sheet', 'fan', 'Speed & settings', '', idA]);
+    out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
+  }
+  else if (e.kind === 'media') {
+    const off = e.state === 'off' || e.state === 'standby';
+    if (section === 'home-media') out.push(['home-change', 'swap', 'Change media player', 'Show another speaker or TV here', idA]);
+    if (!off && e.features & (MP.pause | MP.play)) out.push(['media', e.state === 'playing' ? 'pause' : 'play', e.state === 'playing' ? 'Pause' : 'Play', '', `${idA} data-cmd="toggle"`]);
+    if (browseSources(e).length) out.push(['browse', 'library', 'Browse media', `Play something on ${e.name}`, idA]);
+    if (off && e.features & MP.on) out.push(['mpower', 'power', 'Turn on', '', `${idA} data-v="on"`]);
+    if (!off && e.features & MP.off) out.push(['mpower', 'power', 'Turn off', '', `${idA} data-v="off"`]);
+    if (section !== 'home-media') {
+      const onHome = homePlayers(ctx).ids.includes(id);
+      out.push(['home-player-toggle', onHome ? 'check' : 'plus', onHome ? 'Remove from Home' : 'Show on Home', onHome ? 'On Home now' : "On this display's Home", idA]);
+    }
+  } else if (e.kind === 'lock' && !e.jammed && e.locked != null) out.push(e.locked ? ['ask-unlock', 'unlock', 'Unlock', asks, idA] : ['lock', 'lock', 'Lock', '', idA]);
+  else if (e.kind === 'cover') out.push(e.state === 'closed' ? ['ask-garage-open', 'garage', 'Open', asks, idA] : ['garage-close', 'garage', 'Close', '', idA]);
+  else if (e.kind === 'camera') {
+    out.push(['more', 'camera', 'Live video', '', idA]);
+    const first = arranged(ctx.p, 'cameras', m.cameras.filter(c => m.entities[c]?.available))[0];
+    if (section === 'cameras' && first !== id) out.push(['cam-primary', 'grid', 'Make main view', 'Show it large at the top', idA]);
+  }
+  if (sc) out.push(sc);
+  return out;
+}
+
+/**
+ * The shared press-and-hold menu: what this item can do, then Rename (this display only), Move and Hide
+ * (within the section it was held in) and Home Assistant's own settings. `s.haName` is HA's own name, shown
+ * whenever an alias is set so a renamed item never hides what it really is.
+ */
+export function menuSheet(ctx, s) {
+  const {m, p} = ctx, id = s.id, isArea = id.startsWith('area.');
+  const sensor = !isArea && !m.entities[id] ? m.sensors?.[id] : null;   // a room sensor, held in the history panel
+  const e = isArea ? null : m.entities[id] || sensor;
+  const alias = p.aliases[id], name = itemName(m, id);
+  const roomName = isArea ? '' : m.rooms[e?.room]?.name || '';
+  const ic = isArea ? icon(roomIcon(name)) : sensor ? icon(sensor.kind === 'humidity' ? 'droplet' : 'thermo') : entityIcon(e || {id});
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${ic}</span>
+      <div><h2>${esc(alias || name)}</h2><span>${alias ? `Home Assistant name: ${esc(s.haName)}` : esc(isArea ? 'Room' : [roomName, e?.available === false ? 'Offline' : ''].filter(Boolean).join(' · ') || id)}</span></div><span class="end">${closeX}</span></div>`;
+  if (s.renaming) {
+    return `${head}<div class="sect-t">Name on this display</div>
+      <div class="rename"><input class="field" data-alias-input value="${esc(alias || name)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off">
+        <button class="btn primary" data-act="alias-save" data-id="${esc(id)}">Save</button></div>
+      <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(id)}">Use “${esc(s.haName)}” again</button>` : ''}</p>`;
+  }
+  const row = (act, i, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`;
+  const sec = s.section, shortcut = sec === 'shortcuts', homeMedia = sec === 'home-media';
+  const own = itemActions(ctx, id, sec);
+  return `${head}<div class="actions-list">
+    ${own.map(a => row(...a)).join('')}${own.length ? '<div class="menu-gap"></div>' : ''}
+    ${row('rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', `data-id="${esc(id)}"`)}
+    ${sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Move', `Rearrange ${shortcut ? 'shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
+    ${sec ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia ? 'Add it back with + Add' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
+    ${e && !own.some(a => a[0] === 'more') ? row('more', 'settings', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'More settings', 'Home Assistant', `data-id="${esc(id)}"`) : ''}
+  </div>`;
+}
+
+/** The room a speaker or TV is shown for in a room's panel: the featured one, else the first one that's on. */
+function roomPlayer(m, roomId) {
+  const ps = (m.rooms[roomId]?.media || []).map(id => m.entities[id]).filter(p => p?.available);
+  return featuredPlayer(m, roomId) || ps.find(p => !['off', 'standby'].includes(p.state)) || null;
+}
+
+/**
+ * A room's full panel: Lights, then Fans, then Scenes and Media, each under its own heading. Lights and fans
+ * keep this display's order and hiding (the same section as the room's tiles on Home).
+ */
+export function roomSheet(ctx, roomId, {showOffline = false} = {}) {
+  const {m} = ctx, R = m.rooms[roomId];
+  if (!R) return '';
+  const sec = `room:${roomId}`, ids = roomDeviceIds(ctx, roomId);
+  const lights = ids.filter(id => m.entities[id].kind === 'light'), fans = ids.filter(id => m.entities[id].kind === 'fan');
+  const real = lights.map(id => m.entities[id]).filter(e => !e.members);
+  const lightsOn = real.filter(e => e.on).length, fansOn = fans.filter(id => m.entities[id].on).length;
+  const player = roomPlayer(m, roomId);
+  const scenes = arranged(ctx.p, `scenes:${roomId}`, (R.scenes || []).filter(id => m.entities[id])).length || ctx.arrange === `scenes:${roomId}` ? sceneChips(ctx, roomId) : '';
+  const anyOn = lightsOn + fansOn > 0;
+  const cols = n => (n > 2 ? 3 : 2);
+  // Offline devices fold away behind "N offline" (all show while arranging), so working ones stay on top.
+  const arranging = ctx.arrange === sec;
+  const group = (title, sub, list) => {
+    const off = list.filter(id => !m.entities[id].available), fold = !arranging && off.length > 1;
+    const shown = fold && !showOffline ? list.filter(id => m.entities[id].available) : list;
+    return `<div class="rs-group" data-key="rs-${title}"><div class="sect-t">${title}<span class="n">${esc(sub)}</span></div>
+    ${shown.length ? `<div class="tiles" ${sectionAttr(sec)} style="grid-template-columns:repeat(${cols(list.length)},1fr)">${roomTiles(ctx, roomId, shown).join('')}</div>` : ''}
+    ${fold ? `<button class="chip ghost more-off" data-act="room-offline" aria-expanded="${showOffline}">${icon(showOffline ? 'minus' : 'plus')}${showOffline ? 'Hide' : 'Show'} ${off.length} offline</button>` : ''}</div>`;
+  };
+  const nothing = !ids.length ? `<div class="empty">${R.lights.length + R.fans.length ? 'Everything here is hidden on this display.' : 'No lights or fans in this room.'}</div>` : '';
+  const status = [lightsOn ? `${lightsOn} light${lightsOn === 1 ? '' : 's'} on` : '', fansOn ? `${fansOn} fan${fansOn === 1 ? '' : 's'} on` : ''].filter(Boolean).join(' · ') || 'Everything is off';
+  // The room's readings sit at the right of the title line: temperature at the title's size, humidity under it.
+  // Each opens that reading's history graph.
+  const rd = (kind, v, text, cls) => `<button class="${cls}" data-act="sensor-history" data-room="${esc(roomId)}" data-kind="${kind}" aria-label="${kind === 'humidity' ? 'Humidity' : 'Temperature'} ${esc(v)}: show history">${esc(text)}</button>`;
+  const tv = `${Math.round(R.temperature)}°`, hv = `${Math.round(R.humidity)}%`;
+  const reads = R.temperature != null || R.humidity != null ? `<div class="rs-read">${R.temperature != null ? rd('temperature', tv, tv, 'rs-t num') : ''}${R.humidity != null ? rd('humidity', hv, `${hv} humidity`, 'rs-h') : ''}</div>` : '';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span><div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span></div>${reads}<span class="end" style="display:flex;gap:8px">${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn everything off">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
+    <div class="room-panel">
+      ${lights.length ? group('Lights', real.length ? `${lightsOn} of ${real.length} on` : '', lights) : ''}
+      ${fans.length ? group('Fans', fansOn ? `${fansOn} on` : 'Off', fans) : ''}
+      ${nothing}
+      ${scenes ? `<div class="rs-group" data-key="rs-scenes"><div class="sect-t">Scenes</div>${scenes}</div>` : ''}
+      ${player ? `<div class="rs-group" data-key="rs-media"><div class="sect-t">Media</div>${playerRow(player, ctx, {hold: `data-hold="${esc(player.id)}"`})}</div>` : ''}
+    </div>`;
+}
+
+/** "Are you sure?" for things that open the house up: unlocking, opening the garage, disarming or arming (see sensitiveAction). */
+export function confirmSheet({title, detail, ok, ic = 'alert'}) {
+  return `<div class="sheet-h"><span class="iconbtn" style="background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)">${icon(ic)}</span><div><h2>${esc(title)}</h2><span>${esc(detail || '')}</span></div><span class="end">${closeX}</span></div>
+    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn primary" data-act="confirm">${esc(ok)}</button></div>`;
+}
+
+/**
+ * Why the Home microphone button is unavailable on this display, and what's needed. If the switch turns up while
+ * the panel is open, it says so and offers the toggle there.
+ */
+export function micSheet(mic) {
+  const na = mic.status === 'unavailable';
+  const head = `<div class="sheet-h"><span class="iconbtn vmic ${micClass(mic)}">${icon(mic.status === 'live' ? 'mic' : 'micoff')}</span><div><h2>${na ? 'Microphone unavailable' : mic.status === 'live' ? 'Microphone on' : 'Microphone muted'}</h2><span>${esc(na ? mic.why : 'This display can control its voice assistant now.')}</span></div><span class="end">${closeX}</span></div>`;
+  return na ? `${head}${mic.fix ? `<p class="fix">${esc(mic.fix)}</p>` : ''}<div class="sheet-actions"><button class="btn" data-act="close-sheet">OK</button></div>`
+    : `${head}<div class="sheet-actions"><button class="btn" data-act="close-sheet">Close</button><button class="btn primary" data-act="mic">${mic.status === 'live' ? 'Mute microphone' : 'Unmute microphone'}</button></div>`;
+}
+
+export function alertsSheet(issues) {
+  return `<div class="sheet-h"><span class="iconbtn" style="background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)">${icon('alert')}</span><div><h2>Needs attention</h2><span>${issues.length} item${issues.length === 1 ? '' : 's'}</span></div><span class="end">${closeX}</span></div>
+    <div class="status">${issues.map(alertRow).join('') || '<div class="empty">All clear.</div>'}</div>`;
+}
+
+export const PICKER_GROUPS = ['Scripts', 'Scenes', 'Toggles', 'Lights', 'Buttons', 'Device buttons'];
+
+/**
+ * The shortcut picker. The list part is re-rendered on its own while typing in the search box. `pick` adapts it for another
+ * list (Clock Mode's quick actions): its title, its count and an entry of its own to put first.
+ */
+export function pickerSheet(m, chosen, group, query, pick = null) {
+  const counts = Object.fromEntries(PICKER_GROUPS.map(g => [g, pickerItems(m, g, '').length]));
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('plus')}</span><div><h2>${pick ? esc(pick.title) : 'Add shortcuts'}</h2><span>${pick ? pick.note : `<b>${chosen.length}</b> on this display`}</span></div><span class="end"><button class="btn primary" data-act="close-sheet" style="height:44px">Done</button></span></div>
+    <div class="picker-top"><div class="seg picker-tabs" style="margin:0">${PICKER_GROUPS.filter(g => counts[g]).map(g => `<button data-act="pgroup" data-g="${esc(g)}" aria-pressed="${g === group}">${esc(g === 'Device buttons' ? 'More' : g)} <span style="opacity:.5">${counts[g]}</span></button>`).join('')}</div>
+      <label class="search">${icon('search')}<input data-picker-search type="search" placeholder="Search all" value="${esc(query)}"></label></div>
+    <div class="picker" data-picker-list>${query ? '' : pick?.lead || ''}${pickerList(m, chosen, group, query)}</div>`;
+}
+
+export function pickerList(m, chosen, group, query) {
+  const items = pickerItems(m, query ? null : group, query);
+  if (!items.length) return `<div class="empty">${query ? 'Nothing matches.' : 'Nothing here.'}</div>`;
+  return items.map(e => {
+    const on = chosen.includes(e.id);
+    return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span style="min-width:0"><b>${esc(e.name)}</b><small>${esc(e.kind === 'light' ? (m.rooms[e.room]?.name || 'Light') : query ? `${e.group} · ${e.id}` : e.id)}</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
+  }).join('');
+}
+
+function pickerItems(m, group, query) {
+  const q = (query || '').trim().toLowerCase();
+  const lights = Object.values(m.entities).filter(e => e.kind === 'light').sort((a, b) => a.name.localeCompare(b.name));
+  const roomOf = e => (e.kind === 'light' && m.rooms[e.room] ? `${m.rooms[e.room].name} ` : '');
+  const named = e => e && {...e, name: e.kind === 'light' ? e.name : e.fullName || e.name};
+  return [...m.shortcuts.map(id => named(m.entities[id])), ...lights, ...m.deviceButtons.map(id => named(m.entities[id]))].filter(e => e
+    && (!group || (e.kind === 'light' ? group === 'Lights' : e.group === group))
+    && (!q || `${roomOf(e)}${e.name}`.toLowerCase().includes(q) || e.id.includes(q)));
+}

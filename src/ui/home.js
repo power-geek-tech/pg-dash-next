@@ -1,0 +1,347 @@
+// The Home page: the display's own room, with the clock, weather, agenda, alerts and its shortcuts.
+// Every room uses the same layout. Returns HTML; index.js binds the events.
+import {icon} from './icons.js';
+import {esc, entityIcon, glowOf} from './html.js';
+import {greetingFor, clockParts, whenText, timeText, alarmWhen, untilText} from '../core/time.js';
+import {fanStep} from '../core/actions.js';
+import {micLabel} from '../core/voice.js';
+import {hasService} from '../core/profiles.js';
+import {arranged} from '../core/arrange.js';
+import {itemBits, sectionAttr, settingsLink} from './arrange.js';
+import {houseRows} from './house.js';
+import {homePlayers, playerRow, addPlayerButton, homeMediaHeading} from './player.js';
+
+const WX = {
+  'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
+  lightning: ['rain', 'Storms'], 'lightning-rainy': ['rain', 'Storms'], partlycloudy: ['cloudsun', 'Partly cloudy'], pouring: ['rain', 'Pouring'],
+  rainy: ['rain', 'Rain'], snowy: ['snow', 'Snow'], 'snowy-rainy': ['snow', 'Sleet'], sunny: ['sun', 'Sunny'], windy: ['wind', 'Windy'], 'windy-variant': ['wind', 'Windy'],
+};
+export function weatherIcon(cond) { return (WX[cond] || ['cloudsun'])[0]; }
+export function weatherLabel(cond) { return (WX[cond] || [null, cond ? cond.replace(/-/g, ' ') : ''])[1]; }
+const r0 = n => (n == null ? '–' : Math.round(n));
+
+// `b` is itemBits() for the tile's section: hold for the menu, or wiggle and drag while arranging.
+const NO_BITS = {on: false, cls: '', attrs: '', badge: ''};
+const tileAttrs = (e, b) => `${b.on ? '' : `data-tile="${esc(e.id)}"`} ${b.attrs} data-key="${esc(e.id)}${b.on ? '-mv' : ''}"`;
+
+/** One-tap way into a color light's color controls (a paintbrush on its tile or shortcut). */
+export function colorButton(e) {
+  return `<span class="cbtn" role="button" tabindex="0" data-act="color" data-id="${esc(e.id)}" aria-label="Color for ${esc(e.name)}"${e.on ? ` style="--c:rgb(${glowOf(e)})"` : ''}>${icon('brush')}</span>`;
+}
+
+export function lightTile(e, b = NO_BITS) {
+  if (!e.available) return `<button class="tile unavail${b.cls}" ${tileAttrs(e, b)}>${b.badge}<span class="top"><span class="ic">${entityIcon(e, false)}</span></span><span><b>${esc(e.name)}</b><small>Offline</small></span></button>`;
+  const v = e.on ? (e.dimmable ? Math.max(.06, (e.brightness || 100) / 100) : 1) : 0;
+  // `lvl`: the tile shows a brightness level (a narrow portrait tile shows it in place of the status word)
+  return `<button class="tile ${e.on ? 'on' : ''} ${e.dimmable ? (e.on ? 'lvl' : '') : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:${glowOf(e)}">
+    ${b.badge}<span class="fill"></span>
+    <span class="top"><span class="ic">${entityIcon(e, false)}</span><span class="pct num">${e.on && e.dimmable ? `${e.brightness || 100}%` : ''}</span>${e.hue && !b.on ? colorButton(e) : ''}</span>
+    <span><b>${esc(e.name)}</b><small>${e.on ? (e.members ? `Group · ${e.members.length} lights` : e.effect && !/^(none|solid)$/i.test(e.effect) ? esc(e.effect) : 'On') : 'Off'}</small></span></button>`;
+}
+
+const SPEED_WORDS = {2: ['Low', 'High'], 3: ['Low', 'Medium', 'High'], 4: ['Low', 'Medium', 'High', 'Max']};
+export function speedLabel(e, step) { return step ? (SPEED_WORDS[e.speeds]?.[step - 1] || `${Math.round(step * 100 / (e.speeds || 1))}%`) : ''; }
+const cap = t => String(t).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
+/** "Medium", "Speed 2 of 5", "60%", or the preset ("Turtle"), for a fan that's on. */
+export function fanStatus(e) {
+  if (!e.on) return 'Off';
+  if (e.preset) return cap(e.preset);
+  const step = fanStep(e);
+  if (!e.speeds) return 'On';
+  return e.speeds > 10 ? `${Math.round(e.percentage ?? 100)}%` : SPEED_WORDS[e.speeds] ? speedLabel(e, step) : `Speed ${step} of ${e.speeds}`;
+}
+export function presetLabel(p) { return cap(p); }
+
+export function fanTile(e, b = NO_BITS) {
+  if (!e.available) return `<button class="tile unavail${b.cls}" ${tileAttrs(e, b)}>${b.badge}<span class="top"><span class="ic">${icon('fan')}</span></span><span><b>${esc(e.name)}</b><small>Offline</small></span></button>`;
+  // Speed: a sideways drag sets it (in steps, or by percent when the fan has many), like dimming a light.
+  const step = fanStep(e), n = e.speeds, frac = e.on ? (n ? step / n : 1) : 0;
+  return `<button class="tile fan ${e.on ? 'on' : ''} ${n ? '' : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${frac};--spd:${e.on ? Math.max(1, Math.round(frac * 4)) : 1};--tglow:120,200,255">
+    ${b.badge}<span class="fill"></span>
+    <span class="top"><span class="ic">${icon('fan')}</span><span class="pct">${e.on && n ? speedLabel(e, step) : ''}</span></span>
+    <span><b>${esc(e.name)}</b><small>${fanStatus(e)}</small></span></button>`;
+}
+
+/**
+ * The room's devices this display shows, in its order. Natural order: groups, then lights by name, then fans.
+ * Hidden ones are left out (and so are skipped by the room's counts and "All off").
+ */
+export function roomDeviceIds({m, p}, roomId) {
+  const R = m.rooms[roomId];
+  if (!R) return [];
+  const lights = R.lights.map(id => m.entities[id]).filter(Boolean)
+    .sort((a, b) => (!!b.members - !!a.members) || (b.available - a.available) || a.name.localeCompare(b.name));
+  const fans = R.fans.map(id => m.entities[id]).filter(Boolean);
+  return arranged(p, `room:${roomId}`, [...lights, ...fans].map(e => e.id));
+}
+
+export function roomTiles(ctx, roomId, only = null) {
+  const sec = `room:${roomId}`;
+  return (only || roomDeviceIds(ctx, roomId)).map(id => {
+    const e = ctx.m.entities[id], b = itemBits(ctx, sec, id);
+    return e.kind === 'fan' ? fanTile(e, b) : lightTile(e, b);
+  });
+}
+
+/** The room's scenes as chips (their own section, so they can be renamed, hidden and ordered). */
+export function sceneChips(ctx, roomId) {
+  const sec = `scenes:${roomId}`;
+  const ids = arranged(ctx.p, sec, (ctx.m.rooms[roomId]?.scenes || []).filter(id => ctx.m.entities[id]));
+  return ids.length ? `<div class="rscenes" ${sectionAttr(sec)}>${ids.map(id => {
+    const s = ctx.m.entities[id], b = itemBits(ctx, sec, id);
+    return `<button class="chip${b.cls}" ${b.on ? '' : `data-act="run" data-id="${esc(id)}"`} ${b.attrs} data-key="scn-${esc(id)}${b.on ? '-mv' : ''}">${b.badge}${entityIcon(s)}${esc(s.name)}</button>`;
+  }).join('')}</div>` : '<div class="rscenes"></div>';
+}
+
+export function climateFor(m, roomId) {
+  const R = m.rooms[roomId];
+  if (R?.climate.length) return m.entities[R.climate[0]];
+  const floor = R?.floor;
+  const same = Object.values(m.rooms).find(r => r.floor && r.floor === floor && r.climate.length);
+  if (same) return m.entities[same.climate[0]];
+  return Object.values(m.entities).find(e => e.kind === 'climate') || null;
+}
+
+const MODE_ICON = {heat: 'flame', cool: 'snow', heat_cool: 'thermo', auto: 'thermo', fan_only: 'fan', dry: 'droplet', off: 'power'};
+/** A setpoint as the thermostat steps it: whole degrees, or tenths for thermostats that step in halves. */
+const deg = (c, v) => (v == null ? '–' : c.step >= 1 ? Math.round(v) : Math.round(v * 10) / 10);
+
+/** The thermostat's mode as an icon; heat/cool shows a flame and a snowflake, the one running lit. */
+function modeIcon(c) {
+  if (c.mode !== 'heat_cool' && c.mode !== 'auto') return icon(MODE_ICON[c.mode] || 'thermo');
+  const on = a => (c.activity === a ? '' : ' dim');
+  return `<span class="dual"><span class="h${on('heat')}">${icon('flame')}</span><span class="c${on('cool')}">${icon('snow')}</span></span>`;
+}
+
+/** What the floor's thermostat is holding: "Keep 69–74°", "Heat to 70°", "Off". */
+export function setpointText(c) {
+  if (!c.available) return 'Offline';
+  if ((c.mode === 'heat_cool' || c.mode === 'auto') && c.low != null && c.high != null) return `Keep ${deg(c, c.low)}–${deg(c, c.high)}°`;
+  if (c.mode === 'heat') return `Heat to ${deg(c, c.target)}°`;
+  if (c.mode === 'cool') return `Cool to ${deg(c, c.target)}°`;
+  if (c.mode === 'off') return 'Off';
+  return cap(c.mode);
+}
+
+/**
+ * The hero's weather row, split in two: outside (condition icon, temperature, then condition and high/low) /
+ * inside (the floor thermostat's mode icon, its temperature, then its setpoint). Outside opens the weather;
+ * inside opens Climate.
+ */
+export function weatherSplit(ctx) {
+  const {weather, m, p} = ctx, w = weather?.entity;
+  const c = climateFor(m, p.room);
+  if (!w && !c) return '';
+  const out = w ? `<button class="wxh out" data-act="weather" data-id="${esc(w.id)}" aria-label="Weather: ${esc(weatherLabel(w.state))}, ${r0(w.temperature)}°">
+      <span class="wtop">${icon(weatherIcon(w.state))}<span class="t num">${r0(w.temperature)}°</span></span>
+      <span class="d">${esc(weatherLabel(w.state))}${weather.hi != null ? `<br><span class="num">H ${r0(weather.hi)}° · L ${r0(weather.lo)}°</span>` : ''}</span></button>` : '';
+  let inside = '';
+  if (c) {
+    const tint = c.activity === 'heat' ? 'var(--heat)' : c.activity === 'cool' ? 'var(--cool)' : c.mode === 'heat' ? 'color-mix(in srgb,var(--heat) 60%,var(--ink2))' : c.mode === 'cool' ? 'color-mix(in srgb,var(--cool) 60%,var(--ink2))' : 'var(--ink2)';
+    const doing = c.activity === 'heat' ? ' · heating' : c.activity === 'cool' ? ' · cooling' : '';
+    inside = `<button class="wxh in" data-act="open-climate" data-id="${esc(c.id)}" aria-label="${esc(c.name)}: ${c.current ?? '–'}°, ${esc(setpointText(c))}">
+      <span class="wtop"><span class="mode" style="color:${tint}">${modeIcon(c)}</span><span class="t num">${c.current != null ? Math.round(c.current) : '–'}°</span></span>
+      <span class="d"><span class="num">${esc(setpointText(c))}</span><br>${esc(c.name.replace(/\s*thermostat$/i, ''))}${doing}</span></button>`;
+  }
+  return `<div class="wx split">${out}${out && inside ? '<span class="wsep" aria-hidden="true">/</span>' : ''}${inside}</div>`;
+}
+
+export function alertRow(i) {
+  const ic = i.key.startsWith('garage') ? 'garage' : i.key.startsWith('common') ? 'bulb' : i.key.startsWith('open') ? 'door' : i.severity === 'bad' ? 'shieldalert' : 'unlock';
+  const label = {lock: 'Lock', close: 'Close', turn_off: 'Turn off'}[i.action] || 'View';
+  return `<div class="alert ${i.severity === 'info' ? 'ok' : i.severity}" data-key="${esc(i.key)}"><span class="ic">${icon(ic)}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div><button class="chip" data-act="fix" data-issue="${esc(i.key)}">${label}</button></div>`;
+}
+
+export function shortcutButton(item, ctx) {
+  if (!item) return '';
+  const e = {...item, name: item.fullName || item.name}, b = itemBits(ctx, 'shortcuts', e.id);
+  // Arranging: drag anywhere to move; the red badge removes it from this display's shortcuts.
+  if (b.on) return `<div class="sc${b.cls}" ${b.attrs} data-key="sc-${esc(e.id)}-mv">${b.badge}<span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></div>`;
+  if (!e.available) return `<button class="sc unavail" ${b.attrs} data-key="sc-${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}<small>Offline</small></span></button>`;
+  return `<button class="sc ${e.on ? 'on' : ''}" data-act="run" ${b.attrs} data-id="${esc(e.id)}" data-key="sc-${esc(e.id)}">${e.kind === 'light' && e.hue ? colorButton(e) : ''}<span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></button>`;
+}
+
+/**
+ * This display's alarm sensor: the one picked in Settings; else, under Kiosk Satellite, this tablet's own
+ * ("<device name> Next alarm"); else the first working next-alarm sensor in the room.
+ */
+export function alarmFor({m, p, states, kioskName}) {
+  if (p.alarm === 'off') return null;   // Settings → Home Page → Alarm clock → Off
+  if (p.alarm && states[p.alarm]) return p.alarm;
+  if (kioskName) {
+    const want = `${kioskName} next alarm`.toLowerCase();
+    const own = Object.keys(states).find(id => /^sensor\.\w*next_alarm$/.test(id) && (states[id].attributes?.friendly_name || '').toLowerCase() === want);
+    if (own) return own;
+  }
+  const ids = m.rooms[p.room]?.alarms || [];
+  return ids.find(id => states[id] && states[id].state !== 'unavailable') || ids[0] || null;
+}
+
+/** The hero's next-alarm (or snoozed-until) row; empty with no alarm coming. */
+export function nextAlarmRow(ctx) {
+  const {now, use24} = ctx;
+  const alarmId = alarmFor(ctx), alarm = alarmId && ctx.states[alarmId];
+  const alarmAt = alarm && Date.parse(alarm.state);
+  let alarmRow = '';
+  const snoozeId = alarmId && alarmId.replace(/next_alarm$/, 'alarm_snoozed_until');
+  const snoozedTo = snoozeId && Date.parse(ctx.states[snoozeId]?.state);
+  if (snoozedTo && snoozedTo > now) {
+    alarmRow = `<button class="alarm" data-act="alarms" data-id="${esc(alarmId)}"><span class="ic">${icon('bell')}</span><div><b class="num">Snoozed until ${timeText(new Date(snoozedTo), use24)}</b><span>${untilText(new Date(snoozedTo), now)}</span></div><span class="go">${icon('chev')}</span></button>`;
+  } else if (alarmId && alarmAt && alarmAt > now) {   // with no alarm coming, the hero shows nothing here
+    alarmRow = `<button class="alarm" data-act="alarms" data-id="${esc(alarmId)}"><span class="ic">${icon('bell')}</span><div><b class="num">${alarmWhen(new Date(alarmAt), use24)}</b><span>Next alarm · ${untilText(new Date(alarmAt), now)}</span></div><span class="go">${icon('chev')}</span></button>`;
+  }
+  return alarmRow;
+}
+
+function hero(ctx, issues) {
+  const {now, use24} = ctx;
+  const c = clockParts(now, use24);
+  const alarmRow = nextAlarmRow(ctx);
+  return `<section class="card hero a-clock">
+    <div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
+    <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(greetingFor(now.getHours(), primaryName(ctx)))}</div>
+    <div class="date">${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
+    ${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
+    ${weatherSplit(ctx)}
+    ${alarmRow}
+  </section>`;
+}
+
+/**
+ * The voice assistant's microphone on this display: green while listening for the wake word, red and slashed
+ * while muted, gray and slashed when PG Dash can't reach it (a tap then explains what's needed).
+ */
+export function micButton(mic) {
+  if (!mic || mic.status === 'none') return '';
+  const label = micLabel(mic), cls = micClass(mic);
+  return `<button class="iconbtn vmic ${cls}" data-act="mic" data-key="vmic" aria-label="${esc(label)}" title="${esc(label)}">${icon(mic.status === 'live' ? 'mic' : 'micoff')}</button>`;
+}
+
+/** The button's color class: green listening, red muted, gray unavailable (own names: `.live` is the camera badge). */
+export const micClass = mic => mic.status === 'live' ? 'mic-on' : mic.status === 'muted' ? 'mic-off' : 'mic-na';
+
+/** This display's primary user, by first name (a display alias wins), or null for a plain greeting. */
+export function primaryName({m, p}) {
+  if (!p.person) return null;
+  return p.aliases?.[p.person] || m.people.find(x => x.id === p.person)?.name || null;
+}
+
+export function agenda(ctx, limit = 12) {
+  const {p, events, m, now, use24, hassUrl} = ctx;
+  const showCal = hasService(p, 'calendar') && m.calendars.length;
+  const evs = (events || []).filter(e => e.end > now).slice(0, limit);
+  const people = m.people.map(x => avatar(x, hassUrl, 'person')).join('');
+  return `<section class="card a-agenda" style="flex:1;display:flex;flex-direction:column">
+    <div class="card-h"><h3>${showCal ? 'Up next' : "Who's home"}</h3></div>
+    ${showCal ? `<div class="agenda">${evs.length ? evs.map(e => `<div class="ev" style="--c:${e.color}" data-key="ev-${esc(e.key)}"><span class="bar"></span><div><b>${esc(e.title)}</b><span>${esc(e.where || e.calendar)}</span></div><div class="when ${whenText(e, now, use24) === 'Now' ? 'now' : ''}">${esc(whenText(e, now, use24))}</div></div>`).join('') : '<div class="empty">Nothing on the calendar this week.</div>'}</div>` : ''}
+    ${people ? `<div style="margin-top:auto;padding-top:12px"><div class="people">${people}</div></div>` : ''}
+  </section>`;
+}
+
+/**
+ * A person's photo (or initial) in a ring: green at Home, blue Away, red with a grayed photo when their phone is
+ * confirmed offline, gray when its status is unknown (the corner dot then still shows Home or Away).
+ * `act` makes it a button that opens their panel.
+ */
+export function avatar(x, hassUrl, act = null, cls = '') {
+  const place = x.state === 'home' ? 'home' : x.where ? 'away' : 'none';
+  const photo = `<span class="ph"${x.picture ? ` style="background-image:url('${esc(hassUrl(x.picture))}'),linear-gradient(140deg,var(--c),#333)"` : ''}>${x.picture ? '' : esc(x.name[0] || '?')}</span><i class="dot-${place}"></i>`;
+  const attrs = `class="av ring-${x.ring}${cls ? ` ${cls}` : ''}" style="--c:${colorFor(x.id)}"`;
+  const label = `${x.name}: ${x.label}`;
+  return act ? `<button ${attrs} data-act="${act}" data-id="${esc(x.id)}" data-key="av-${esc(x.id)}" aria-label="${esc(label)}" title="${esc(label)}">${photo}</button>`
+    : `<span ${attrs} role="img" aria-label="${esc(label)}">${photo}</span>`;
+}
+
+const PALETTE = ['#3fae7a', '#b07ad6', '#4a9eff', '#f2994a', '#e0679b', '#8a93a6', '#2bb6c4', '#d4b13f'];
+export function colorFor(id) { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
+
+/** Is the Status card on this display's Home? It reports on doors, locks and safety sensors, so it goes with the Security page. */
+export const showsStatus = p => hasService(p, 'security') && p.statusCard !== false;
+
+/**
+ * The Status card around its contents: the title, and a chevron that collapses or expands it on this display. Collapsed, they're
+ * all that shows. Open or not, the markup up to the chevron has the same shape, so it stays the same button and keeps the keyboard's focus.
+ */
+export function statusFrame(p, {key, cls = '', sub = '', body}) {
+  const open = p.statusOpen !== false, label = `${open ? 'Collapse' : 'Expand'} Status`;
+  return `<section class="card a-status ${cls}${open ? '' : ' folded'}" data-key="${key}"><div class="card-h st-h"><h3>Status</h3><span class="sub">${open && sub ? esc(sub) : ''}</span><button class="fold" data-act="set" data-k="statusOpen" data-v="${!open}" data-key="st-fold" aria-expanded="${open}" aria-label="${label}" title="${label}">${icon(open ? 'up' : 'down')}</button></div>${open ? body : ''}</section>`;
+}
+
+function statusCard(ctx, issues) {
+  const {m, p} = ctx;
+  const lightsOn = Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members && e.room).length;
+  const home = m.people.filter(x => x.home).length;
+  const locks = Object.values(m.entities).filter(e => e.kind === 'lock');
+  const garages = Object.values(m.entities).filter(e => e.kind === 'cover' && e.deviceClass === 'garage');
+  const summary = [locks.length ? 'Doors locked' : '', garages.length ? `garage${garages.length > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' · ') || 'Nothing needs attention';
+  return statusFrame(p, {key: 'status', sub: `${lightsOn} light${lightsOn === 1 ? '' : 's'} on${m.people.length ? ` · ${home} home` : ''}`,
+    body: `<div class="status">${issues.length ? issues.map(alertRow).join('') : `<div class="allgood"><span class="ic">${icon('shield')}</span><div><b style="font-size:15px">All secure</b><div style="font-size:12.5px;color:var(--ink2)">${esc(summary)}</div></div></div>`}</div>`});
+}
+
+export function shortcutsCard(ctx) {
+  const {m, p} = ctx, edit = ctx.arrange === 'shortcuts';
+  const items = p.shortcuts.map(id => m.entities[id]).filter(Boolean);
+  const add = !items.length
+    ? `<button class="sc add first" data-act="add-sc"><span class="ic">${icon('plus')}</span><span>Add shortcuts<small>Scripts, scenes, buttons & more</small></span></button>`
+    // With shortcuts in place, "+ Add" only shows while editing (Edit → Add); a display with none keeps its Add tile.
+    : edit ? `<button class="sc add" data-act="add-sc" data-key="sc-add"><span class="ic">${icon('plus')}</span><span>Add</span></button>` : '';
+  return `<section class="card sc-card a-sc ${edit ? 'editing' : ''}" style="flex:1">
+    <div class="card-h"><h3>Shortcuts</h3>${items.length ? `<span class="end"><button class="chip ${edit ? 'accent' : ''}" data-act="edit-sc" style="height:30px;padding:0 12px">${edit ? 'Done' : 'Edit'}</button></span>` : ''}</div>
+    <div class="shortcuts" ${sectionAttr('shortcuts')}>${items.map(e => shortcutButton(e, ctx)).join('')}${add}</div>
+  </section>`;
+}
+
+export function renderHome(ctx) {
+  const {m, p} = ctx;
+  const issues = hasService(p, 'security') ? ctx.issues : [];
+  // The Home room's players stay on Home even with the Media page off: that page is what reaches other rooms' players.
+  return `<div class="home view" data-key="home">
+    <div class="col">${hero(ctx, issues)}${agenda(ctx)}</div>
+    <div class="col">${m.rooms[p.room] ? roomSection(ctx) : houseSection(ctx)}</div>
+    <div class="col">${showsStatus(p) ? statusCard(ctx, issues) : ''}${shortcutsCard(ctx)}</div>
+  </div>`;
+}
+
+/** In the room card's place on a display with no Home room: the house in a few lines, then this display's players. */
+function houseSection(ctx) {
+  return `<section class="card roomcard a-room" data-key="house">
+        <div class="room-h"><div><div class="eyebrow">Whole house</div><h2>Around the house</h2></div></div>
+        ${houseRows(ctx) || `<div class="empty">Rooms and Media are off on this display. ${settingsLink('show', 'Pages &amp; Rooms')}</div>`}
+        <div class="rscenes"></div>
+        ${homeMedia(ctx)}
+      </section>`;
+}
+
+/** The Home room's card: its devices (every one shows; past six the tiles go compact and scroll), scenes and players. */
+export function roomSection(ctx) {
+  const {m, p} = ctx, R = m.rooms[p.room];
+  const shown = roomDeviceIds(ctx, p.room), arranging = ctx.arrange === `room:${p.room}`;
+  const tiles = roomTiles(ctx, p.room, shown), many = tiles.length > 6;
+  const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && !m.entities[id].members).length;
+  const fansOn = shown.filter(id => m.entities[id]?.kind === 'fan' && m.entities[id].on).length;
+  return `<section class="card roomcard a-room">
+        <div class="room-h">
+          <div><div class="eyebrow">This room</div><h2>${esc(R.name)}</h2>
+            <div class="meta">${R.temperature != null ? `<span>${icon('thermo')}<span class="num">${Math.round(R.temperature)}°</span></span>` : ''}${R.humidity != null ? `<span>${icon('droplet')}<span class="num">${Math.round(R.humidity)}%</span></span>` : ''}${shown.some(id => m.entities[id].kind === 'light') ? `<span>${icon('bulb')}${lightsOn} on</span>` : ''}${shown.some(id => m.entities[id].kind === 'fan') ? `<span>${icon('fan')}${fansOn} on</span>` : ''}</div></div>
+          <div class="end">${lightsOn + fansOn ? `<button class="chip" data-act="room-off">${icon('power')}All off</button>` : ''}${shown.length > 6 ? `<button class="iconbtn sm" data-act="room-sheet" title="All devices" aria-label="All devices">${icon('grid')}</button>` : ''}</div>
+        </div>
+        ${tiles.length ? `<div class="tiles ${many ? 'many' : ''} ${arranging ? 'arranging' : ''}" ${sectionAttr(`room:${p.room}`)} style="grid-template-columns:repeat(${tiles.length > 4 ? 3 : 2},1fr)">${tiles.join('')}</div>`
+          : `<div class="empty">${R.lights.length + R.fans.length ? `Everything in this room is hidden on this display. ${settingsLink('hidden', 'Hidden Items')}` : 'No lights or fans in this room yet. Assign devices to this area in Home Assistant.'}</div>`}
+        ${sceneChips(ctx, p.room)}
+        ${homeMedia(ctx)}
+      </section>`;
+}
+
+/**
+ * This display's speakers and TVs (section "home-media": hold for Change media player, Move, Remove). Each has
+ * transport, volume and Browse. "+ Add" adds another; a display with none gets a full-width Add row.
+ */
+function homeMedia(ctx) {
+  const {m} = ctx, {ids} = homePlayers(ctx), sec = 'home-media', arranging = ctx.arrange === sec;
+  const multi = ids.length > 1;
+  const rows = ids.map(id => {
+    const b = itemBits(ctx, sec, id);
+    return playerRow(m.entities[id], ctx, {hold: b.attrs, cls: b.cls, badge: b.badge, multi, roomId: ctx.p.room});
+  }).join('');
+  return `${arranging ? '' : homeMediaHeading(ids.length)}<div class="home-media ${arranging ? 'arranging' : ''} ${ids.length ? '' : 'none'}" ${sectionAttr(sec)}>${rows}${arranging ? '' : addPlayerButton(ids.length)}</div>`;
+}

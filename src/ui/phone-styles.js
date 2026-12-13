@@ -1,0 +1,163 @@
+// The phone layout (Settings → Layout & Default Page → Phone, or Auto on a narrow upright screen). Built for the Home Assistant
+// Companion app and phone browsers: one column, a five-button bar in thumb reach, panels that rise from the bottom,
+// and room for the notch, rounded corners and the gesture bar (safe areas). Same theme, colors and cards as the wall displays.
+// Every rule is scoped to [data-layout=phone], so the wall displays are untouched.
+
+export const PHONE_CSS = `
+.pg[data-layout=phone]{--gap:12px;
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
+/* Nothing wider than the screen: a long name or a select's longest option shrinks or wraps instead of widening the page. */
+.pg[data-layout=phone] .app{grid-template-columns:minmax(0,1fr)}
+.pg[data-layout=phone] :is(#view>.view,.grid,.set-col,.card){min-width:0}
+.pg[data-layout=phone] main{padding:12px calc(12px + var(--sar)) 0 calc(12px + var(--sal))}
+.pg[data-layout=phone][data-edge-top] main{padding-top:calc(12px + var(--sat))}   /* no Home Assistant header above */
+/* The page scrolls inside PG Dash; a fling at either end doesn't drag Home Assistant's page (or pull-to-refresh) along. */
+.pg[data-layout=phone] #view{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-padding-bottom:calc(96px + var(--sab))}
+.pg[data-layout=phone] #view>.view{max-width:640px;margin:0 auto;padding-bottom:calc(98px + var(--sab))}
+.pg[data-layout=phone] :is(button,.chip,.tile,.sc,[data-act]){touch-action:manipulation;-webkit-touch-callout:none}
+.pg[data-layout=phone] .tile{touch-action:pan-y}
+
+/* ── bottom bar: five buttons with labels, clear of the gesture bar ── */
+.pg[data-layout=phone] .rail{left:calc(10px + var(--sal));right:calc(10px + var(--sar));bottom:calc(8px + var(--sab));max-width:560px;margin:0 auto;padding:5px 4px;border-radius:28px}
+.pg[data-layout=phone] .navbtn{flex:1 1 0;min-width:0;min-height:56px;padding:5px 0 4px;gap:3px;font-size:11px;font-weight:600;letter-spacing:0;white-space:nowrap}
+.pg[data-layout=phone] .navbtn .pill{width:min(56px,100%);height:30px;border-radius:15px}
+.pg[data-layout=phone] .navbtn .pill svg.i{width:21px;height:21px}
+.pg[data-layout=phone] .navbtn .dot{top:5px;right:calc(50% - 21px)}
+.pg[data-layout=phone] .navbtn.bell.alerting .pill{color:var(--bad)}
+.pg[data-layout=phone] #toasts{bottom:calc(84px + var(--sab));width:calc(100% - 24px)}
+.pg[data-layout=phone] .toast{max-width:100%}
+.pg[data-layout=phone] .arrange-bar{bottom:calc(84px + var(--sab))}
+.pg[data-layout=phone][data-arranging] #toasts{bottom:calc(150px + var(--sab))}
+
+/* ── page headers and shared controls: thumb-sized ── */
+.pg[data-layout=phone] .page-h{flex-wrap:wrap;align-items:center;gap:10px;margin:6px 4px 14px}
+.pg[data-layout=phone] .page-h h1{font-size:28px}
+.pg[data-layout=phone] .page-h .end{margin-left:auto}
+.pg[data-layout=phone] .card{padding:16px;border-radius:24px}
+.pg[data-layout=phone] .chip{height:38px}
+.pg[data-layout=phone] .iconbtn.sm{width:40px;height:40px}
+.pg[data-layout=phone] .card-h .chip,.pg[data-layout=phone] .sc-card .card-h .chip{height:34px!important;padding:0 14px!important}
+.pg[data-layout=phone] .seg{flex-wrap:wrap;max-width:100%}
+.pg[data-layout=phone] .seg button{height:38px;padding:0 13px}
+.pg[data-layout=phone] .set-row>div:first-child{min-width:0;flex:1 1 100%}
+.pg[data-layout=phone] .layout-row .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+.pg[data-layout=phone] .layout-row .seg button{justify-content:center;padding:0 6px}
+.pg[data-layout=phone] .set-row.inline>div:first-child{flex:1 1 0}
+.pg[data-layout=phone] .set-row .field{width:100%;max-width:none;height:44px}
+.pg[data-layout=phone] .set-row input[type=range]{width:100%}
+.pg[data-layout=phone] .settings-v .page-h .syncnote{flex-basis:100%;margin:0;text-align:left;white-space:normal;max-width:100%}
+
+/* ── Home: greeting, glance, attention, then the controls ── */
+.phone-home{display:flex!important;flex-direction:column;gap:var(--gap)}
+.ph-head{display:flex;align-items:center;gap:12px;padding:4px 6px 2px}
+.ph-hi{flex:1;min-width:0}
+.ph-hi h1{margin:0;font-size:25px;font-weight:650;letter-spacing:-.02em;line-height:1.15}
+.ph-hi span{display:block;margin-top:3px;color:var(--ink2);font-size:14px;font-weight:500}
+.ph-tools{display:flex;align-items:center;gap:8px}
+.ph-tools .vmic{margin:0;width:44px;height:44px}
+.ph-bell{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,var(--tile));border-color:color-mix(in srgb,var(--bad) 30%,transparent);gap:5px;padding:0 13px}
+.pg[data-layout=phone] .ph-glance{padding:18px 20px}
+.ph-glance .wx{margin:0;padding:0;border:0}
+/* the weather / inside row is the tablet's own (same sizes and icons), just without the divider above it */
+.ph-glance .alarm{margin-top:12px}
+.ph-ok{display:flex;align-items:center;gap:12px;width:100%;padding:0;text-align:left;color:inherit;font:inherit}
+.ph-ok .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+.ph-ok b{display:block;font-size:15px;font-weight:600}
+.ph-ok small{display:block;font-size:12.5px;color:var(--ink2);margin-top:1px}
+.ph-ok .go{margin-left:auto;color:var(--ink3);display:grid}
+.ph-ok:active{transform:scale(.98)}
+.ph-house .card-h{margin-bottom:10px}
+.ph-rows{display:flex;flex-direction:column;gap:8px}
+.ph-row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 12px 8px 8px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);text-align:left;color:inherit;font:inherit;transition:transform .3s var(--spring)}
+.ph-row:active{transform:scale(.98)}
+.ph-row .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--track);color:var(--ink2)}
+.ph-row.lit .ic{background:rgba(var(--glow),.18);color:var(--accent)}
+.ph-row .t{flex:1;min-width:0}
+.ph-row b{display:block;font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-row small{display:block;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-row .go{color:var(--ink3);display:grid}
+.ph-attn .alert{padding:8px 8px 8px 10px}
+.ph-attn .alert>div{min-width:0}
+.ph-attn .alert b{font-size:13.5px}
+.ph-attn .alert .chip{flex:none;height:36px}
+.ph-all{margin-top:10px;width:100%;justify-content:center}
+.ph-all svg.i{width:16px;height:16px}
+.phone-home>.card{animation-delay:0s!important}
+/* shortcuts: two columns of slim rows, icon first */
+.phone-home .sc-card .shortcuts{overflow:visible;margin:0;padding:0;gap:8px}
+.phone-home .sc{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:56px;padding:8px 10px 8px 8px;font-size:13.5px;line-height:1.2}
+.phone-home .sc .ic{flex:none;width:36px;height:36px}
+.phone-home .sc>span:last-child{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.phone-home .sc .cbtn{order:3;margin-left:auto}
+.phone-home .sc.add.first{grid-column:1/-1;min-height:64px}
+/* this room: shorter tiles, two across */
+.phone-home .roomcard .room-h{flex-wrap:wrap;margin-bottom:12px}
+.phone-home .roomcard .room-h h2{font-size:20px}
+.phone-home .roomcard .tiles{gap:8px;max-height:none!important;overflow:visible}
+.phone-home .roomcard .tile{min-height:94px;padding:12px;border-radius:20px}
+.phone-home .roomcard .tiles.many .tile{min-height:76px;padding:10px 12px}
+.phone-home .roomcard .tile .ic{width:36px;height:36px}
+.phone-home .roomcard .tile b{font-size:14px;margin-top:6px}
+.phone-home .rscenes{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px}
+.phone-home .rscenes:empty{display:none}
+.phone-home .a-agenda{min-height:0!important}
+.phone-home .people{flex-wrap:wrap;justify-content:space-evenly;row-gap:10px}
+.phone-home .people .av{flex:none;width:44px;height:44px}
+
+/* players: the title gets the full width; transport and Browse on their own row */
+.pg[data-layout=phone] .np:not(.multi){grid-template-columns:60px minmax(0,1fr);gap:10px 12px}
+.pg[data-layout=phone] .np:not(.multi) .art{width:60px;height:60px;border-radius:14px}
+.pg[data-layout=phone] .np:not(.multi) .ctl{grid-column:1/-1;display:grid;grid-template-columns:1fr auto auto auto 1fr;align-items:center;gap:14px}
+.pg[data-layout=phone] .np:not(.multi) .ctl>*{grid-row:1}
+.pg[data-layout=phone] .np:not(.multi) .ctl .browse-btn{grid-column:1;justify-self:start;margin:0}
+.pg[data-layout=phone] .np:not(.multi) .ctl [data-cmd=prev]{grid-column:2}
+.pg[data-layout=phone] .np:not(.multi) .ctl .playbtn{grid-column:3}
+.pg[data-layout=phone] .np:not(.multi) .ctl [data-cmd=next]{grid-column:4}
+.pg[data-layout=phone] .np:not(.multi) .ctl [data-act=mpower]{grid-column:2/5;justify-self:center}
+.pg[data-layout=phone] .np.multi{grid-template-columns:52px minmax(0,1fr) auto}
+
+/* ── service pages ── */
+.pg[data-layout=phone] .rooms{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pg[data-layout=phone] .rc{min-height:112px;padding:13px;border-radius:20px}
+.pg[data-layout=phone] .rc .ric{width:36px;height:36px;border-radius:12px}
+.pg[data-layout=phone] .rc b{font-size:15px;padding-top:10px}
+.pg[data-layout=phone] .rc small{font-size:12px;line-height:1.3}
+.pg[data-layout=phone] .floor-h{flex-wrap:wrap}
+.pg[data-layout=phone] .tstat .dial{width:min(250px,100%);margin-left:auto;margin-right:auto}
+.pg[data-layout=phone] .bigplayer .art{width:150px;height:150px}
+.pg[data-layout=phone] .cam:first-child{min-height:220px}
+.pg[data-layout=phone] .lockrow .chip{flex:none}
+
+/* ── panels rise from the bottom edge, full width, with a grab handle ── */
+.pg[data-layout=phone] #sheet-root .sheet{left:0;right:0;top:auto;bottom:0;width:auto;max-width:640px;margin:0 auto;max-height:calc(100% - 16px);
+  transform:none;border-radius:28px 28px 0 0;border-bottom:0;padding:26px calc(16px + var(--sar)) calc(18px + var(--sab)) calc(16px + var(--sal));
+  overscroll-behavior:contain;animation:sheetup .36s var(--ease) both}
+.pg[data-layout=phone] #sheet-root .sheet::before{content:"";position:absolute;top:8px;left:50%;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:var(--ink3);opacity:.45}
+.pg[data-layout=phone] #sheet-root .sheet.dragging{animation:none;transition:none}
+.pg[data-layout=phone] #sheet-root .sheet.settle{transition:transform .25s var(--ease)}
+@keyframes sheetup{from{transform:translateY(100%)}}
+.pg[data-layout=phone] #sheet-root .sheet:is(.browse-sheet,.wx-sheet,.person-sheet,.hapage-sheet){width:auto;height:calc(100% - 16px)}
+.pg[data-layout=phone] .sheet-h{gap:10px;margin-bottom:14px;flex-wrap:wrap;touch-action:none}   /* drag the header down to close */
+.pg[data-layout=phone] .sheet-h h2{font-size:20px}
+.pg[data-layout=phone] .sheet-h>div{min-width:0;flex:1}
+.pg[data-layout=phone] .sheet-actions{flex-wrap:wrap}
+.pg[data-layout=phone] .sheet-actions .btn{flex:1 1 140px;justify-content:center}
+.pg[data-layout=phone] .light-detail{grid-template-columns:96px minmax(0,1fr);gap:14px}
+.pg[data-layout=phone] .vslider{height:240px;border-radius:32px}
+.pg[data-layout=phone] .sheet .chip{max-width:100%;white-space:normal;height:auto;min-height:38px;padding-top:6px;padding-bottom:6px;line-height:1.2;text-align:left}
+.pg[data-layout=phone] .ct-sw{grid-template-columns:repeat(auto-fill,40px);gap:8px}
+.pg[data-layout=phone] .ct-sw button{width:40px;height:40px}
+.pg[data-layout=phone] .picker{grid-template-columns:minmax(0,1fr)}
+.pg[data-layout=phone] .pick>:not(.ic):not(.st){min-width:0;flex:1}
+.pg[data-layout=phone] .pick b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg[data-layout=phone] .pick small{max-width:100%}
+.more-list .page-row{min-height:60px}
+.more-list .pr-t{flex:1;min-width:0}
+.more-list .pr-t b{display:block}
+.more-list .pr-t small{display:block;text-align:left;margin-top:1px}
+.more-list .go{color:var(--ink3);display:grid}
+.more-list .page-row[aria-current=page] .ic{background:rgba(var(--glow),.2);color:var(--accent)}
+.more-list .page-row.warn .ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
+.more-list .page-row.warn small{color:var(--bad)}
+.pg[data-layout=phone][data-motion=static] #sheet-root .sheet{animation:none}
+`;

@@ -1,0 +1,247 @@
+// Display profiles: what each screen in the house shows.
+// Stored in Home Assistant (frontend user data, so every tablet signed in as that user can see and
+// manage them) with a local copy on the device, so a cleared cache or a dropped connection never
+// leaves a kid's tablet unconfigured. Each device remembers which profile is its own.
+import {cleanSections, ITEM_ID} from './arrange.js';
+import {ISSUE_KEY} from './health.js';
+import {defaultClock, normalizeClock} from './clock.js';
+
+export const SERVICES = ['rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts'];
+/** Navigation pages: [id, label, icon]. Home and Settings are always shown; the rest are SERVICES a display can turn off. */
+export const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['climate', 'Climate', 'thermo'], ['media', 'Media', 'music'],
+  ['security', 'Security', 'shield'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['alerts', 'Alerts', 'bell']];
+/** Return-to-Default-Page choices in seconds after the last tap; 0 turns it off. */
+export const IDLE_CHOICES = [0, 30, 60, 120, 300, 600];
+export const DEFAULT_IDLE_HOME = 120;   // matches the tablet's Kiosk Satellite screensaver timeout
+export const PROFILE_KEY = 'pg_dash_displays';
+export const MAX_HOME_PLAYERS = 4;
+const DEVICE_KEY = 'pg-dash:display-id';
+const LOCAL_KEY = 'pg-dash:displays';
+const HOUSE_KEY = 'pg-dash:household';
+
+/** Quick Setup's presets: the pages and rooms each suggests (see quick.js). `rooms: 'home'` is the Home room only. */
+export const PRESETS = {
+  house:   {label: 'Whole Home', services: [...SERVICES], rooms: 'all'},
+  bedroom: {label: 'Bedroom', services: [...SERVICES], rooms: 'all', roomShortcuts: true},
+  kid:     {label: 'Kids’ Room', services: ['climate', 'calendar', 'tasks'], rooms: 'home', roomShortcuts: true},   // no Alerts: nothing there for a kid to act on
+  guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
+};
+
+export function defaultProfile(id, room = null) {
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], shortcuts: [], homePlayers: null, aliases: {}, hidden: {}, order: {}, alarm: null, alarmPanel: null, confirmSecurity: true, statusCard: true, statusOpen: true, person: null, calendarsOff: [], ignored: [],
+    navV: 2, layout: 'auto', dock: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, locked: false, pin: '', skin: 'flat', theme: 'auto', accent: 'amber', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
+}
+
+/** Device types offered for each system. A computer has only one, so it's never asked: its screen resolution is. */
+export const DEVICE_TYPES = {ios: ['phone', 'tablet'], android: ['phone', 'tablet'], computer: ['desktop']};
+const DEVICE_SIZES = {ios: ['ipad-mini', 'ipad', 'ipad-pro-11', 'ipad-pro-13'], android: ['mini', 'small', 'medium', 'large'], computer: ['pc-small', 'pc-medium', 'pc-large', 'pc-4k']};
+/** The device profile's three fields (see device.js). null means not answered; an answer that doesn't fit the one before it is dropped. */
+function cleanDevice(p) {
+  const os = Object.keys(DEVICE_TYPES).includes(p.os) ? p.os : null;
+  const deviceType = !os ? null : DEVICE_TYPES[os].includes(p.deviceType) ? p.deviceType : DEVICE_TYPES[os].length === 1 ? DEVICE_TYPES[os][0] : null;
+  const deviceSize = (deviceType === 'tablet' || deviceType === 'desktop') && DEVICE_SIZES[os].includes(p.deviceSize) ? p.deviceSize : null;
+  return {os, deviceType, deviceSize};
+}
+
+/** Cleans a profile read from storage or an import. Unknown fields are dropped; bad values fall back. */
+export function normalizeProfile(p, id = p?.id) {
+  const d = defaultProfile(String(id || 'display'));
+  if (!p || typeof p !== 'object') return d;
+  const str = (v, fb) => (typeof v === 'string' ? v.slice(0, 120) : fb);
+  const list = v => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string'))] : null);
+  return {
+    id: d.id,
+    name: str(p.name, d.name),
+    ...cleanDevice(p),
+    room: str(p.room, null),
+    // The Quick Setup preset this display last started from. Only a label: the settings it suggested are saved on their own.
+    preset: Object.keys(PRESETS).includes(p.preset) ? p.preset : null,
+    // The rooms this display shows: 'all' of them except roomsOff (a new room shows until switched off), or only those listed. The Home room always counts.
+    rooms: p.rooms === 'all' ? 'all' : (list(p.rooms) || 'all'),
+    roomsOff: (list(p.roomsOff) || []).slice(0, 300),
+    // Alerts joined the pages in Section 8 (navV 2). Displays saved before then get it switched on once; after that, their choice stands.
+    services: (list(p.services) || d.services).filter(s => SERVICES.includes(s)).concat(Array.isArray(p.services) && !(p.navV >= 2) ? ['alerts'] : [])
+      .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
+    navV: 2,
+    shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
+    // Speakers and TVs on this display's Home, in order. null: automatic (the room's player that's playing or paused).
+    homePlayers: Array.isArray(p.homePlayers) ? [...new Set(p.homePlayers.filter(x => typeof x === 'string' && /^media_player\.[\w]+$/.test(x)))].slice(0, MAX_HOME_PLAYERS) : null,
+    // Names shown on this display only; Home Assistant's names are never changed.
+    aliases: Object.fromEntries(Object.entries(p.aliases && typeof p.aliases === 'object' ? p.aliases : {})
+      .filter(([k, v]) => ITEM_ID.test(k) && typeof v === 'string' && v.trim()).slice(0, 300).map(([k, v]) => [k, v.trim().slice(0, 60)])),
+    // What this display hides and how it orders each section (see arrange.js).
+    hidden: cleanSections(p.hidden),
+    order: cleanSections(p.order),
+    // Whose next alarm Home shows: a sensor, null (automatic) or 'off' (Home shows no alarm row).
+    alarm: p.alarm === 'off' || (typeof p.alarm === 'string' && /^sensor\.[\w]+$/.test(p.alarm)) ? p.alarm : null,
+    // The alarm panel Security shows (arm/disarm). null: none. Off unless chosen in Settings, since many
+    // installs have an alarm_control_panel that isn't a real alarm system.
+    alarmPanel: typeof p.alarmPanel === 'string' && /^alarm_control_panel\.[\w]+$/.test(p.alarmPanel) ? p.alarmPanel : null,
+    // Ask "Are you sure?" before unlocking, opening the garage, or arming or disarming the alarm. On unless switched off.
+    confirmSecurity: p.confirmSecurity !== false,
+    // Home's Status card: shown unless switched off, and open unless collapsed. Two settings, so hiding the card keeps how it was left.
+    statusCard: p.statusCard !== false,
+    statusOpen: p.statusOpen !== false,
+    // The Home Assistant person this display belongs to (personalizes the greeting).
+    person: typeof p.person === 'string' && /^person\.[\w]+$/.test(p.person) ? p.person : null,
+    // Calendars this display leaves out (Calendar page and Home's Up next). New calendars show until switched off.
+    calendarsOff: (list(p.calendarsOff) || []).filter(s => /^calendar\.[\w]+$/.test(s)).slice(0, 100),
+    // Alerts this display ignores: `${type}|${deviceId}` (see health.js). Kept until restored, even while the issue is clear.
+    ignored: (list(p.ignored) || []).filter(s => ISSUE_KEY.test(s)).slice(0, 500),
+    layout: ['auto', 'wide', 'compact', 'mini', 'portrait', 'phone'].includes(p.layout) ? p.layout : 'auto',
+    dock: p.dock === 'top' ? 'top' : 'bottom',   // where the navigation sits in portrait; landscape always uses the side rail
+    // The page this display opens on and returns to. Kept while that page is switched off; startPage() says what applies.
+    defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
+    idleHome: IDLE_CHOICES.includes(+p.idleHome) ? +p.idleHome : DEFAULT_IDLE_HOME,
+    zoom: Number.isFinite(+p.zoom) ? Math.min(140, Math.max(70, Math.round(+p.zoom))) : 100,
+    locked: p.locked === true,
+    pin: /^\d{4,8}$/.test(p.pin || '') ? p.pin : '',
+    // The theme (SKINS). Mode (saved as `theme`, its name since the first release), accent and tint belong to Flat; another theme leaves them as they were.
+    skin: SKINS.includes(p.skin) ? p.skin : 'flat',
+    theme: ['auto', 'dark', 'light'].includes(p.theme) ? p.theme : 'auto',
+    accent: str(p.accent, d.accent),
+    // Background tint for the flat theme: 'auto' follows the time of day, the rest are fixed colors (both modes).
+    tint: TINTS.includes(p.tint) ? p.tint : 'auto',
+    // Background motion: 'auto' moves unless the device asks for reduced motion or the display is too slow; 'on' always moves; 'off' holds the background still.
+    motion: ['auto', 'on', 'off'].includes(p.motion) ? p.motion : 'auto',
+    // Animations off: low-power mode for older or slower displays. Everything is static: no animation, transition or blur.
+    animations: p.animations !== false,
+    // Clock Mode: screensaver, schedule, what it shows, its quick actions and burn-in reduction (see clock.js).
+    clock: normalizeClock(p.clock),
+    updatedAt: Number.isFinite(+p.updatedAt) ? +p.updatedAt : 0,
+  };
+}
+
+/** Themes: 'flat' is the default, with its modes, accents and tints; the others bring their own colors and are always dark. */
+export const SKINS = ['flat', 'starship', 'synthwave', 'steampunk'];
+/** Themes with something moving behind the cards, so Background motion applies to them. */
+export const MOVING_SKINS = ['flat', 'synthwave', 'steampunk'];
+export const TINTS = ['auto', 'red', 'green', 'blue', 'purple', 'neutral'];
+
+export function applyPreset(profile, key) {
+  const p = PRESETS[key];
+  if (!p) return profile;
+  // 'home' saves an empty list: the Home room is always reachable, so a display moved to another room follows it.
+  return {...profile, preset: key, services: [...p.services], rooms: p.rooms === 'all' ? 'all' : [], roomsOff: []};
+}
+
+/** Can this display open that room? The Home room is always reachable. */
+export function canReachRoom(profile, roomId) {
+  return roomId === profile.room || (Array.isArray(profile.rooms) ? profile.rooms.includes(roomId) : !profile.roomsOff?.includes(roomId));
+}
+/**
+ * Does the Media page list this speaker or TV? One in a room this display doesn't show is left out, and so is one in no room on a
+ * display limited to some rooms. The players chosen for Home always count.
+ */
+export function canShowPlayer(profile, m, e) {
+  if ((profile.homePlayers || []).some(id => (m.playerOf?.[id] || id) === e.id)) return true;
+  return e.room ? canReachRoom(profile, e.room) : !Array.isArray(profile.rooms);
+}
+export function hasService(profile, service) { return profile.services.includes(service); }
+/** The pages this display shows, in the standard order. Settings isn't one of them: it's always reachable. */
+export function enabledPages(profile) { return PAGES.filter(([k]) => k === 'home' || hasService(profile, k)); }
+/** The page to open at startup and return to: the chosen one while it's switched on, otherwise Home (the first page). */
+export function startPage(profile) {
+  const pages = enabledPages(profile);
+  return (pages.find(([k]) => k === profile.defaultPage) || pages[0])[0];
+}
+/** Shows or hides a service page on this display, keeping the standard page order. */
+export function togglePage(profile, service, on) {
+  if (!SERVICES.includes(service)) return profile.services;
+  return SERVICES.filter(s => (s === service ? on : profile.services.includes(s)));
+}
+export function checkPin(profile, pin) { return !profile.locked || !profile.pin || String(pin) === profile.pin; }
+
+/** House-wide settings shared by every display: devices hidden from PG Dash. */
+export function normalizeHousehold(h) {
+  const hidden = Array.isArray(h?.hidden) ? [...new Set(h.hidden.filter(x => typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x)))] : [];
+  return {hidden, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
+}
+
+/** Newest edit of each profile wins; nothing is lost when one side is missing a display. */
+export function mergeProfiles(a = {}, b = {}) {
+  const out = {};
+  for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const x = a[id] ? normalizeProfile(a[id], id) : null, y = b[id] ? normalizeProfile(b[id], id) : null;
+    out[id] = !x ? y : !y ? x : (y.updatedAt > x.updatedAt ? y : x);
+  }
+  return out;
+}
+
+/**
+ * @param {object} deps
+ * @param {{sendMessagePromise:(msg:object)=>Promise<any>}|null} deps.connection  hass.connection
+ * @param {Storage} [deps.local] localStorage
+ * @param {() => number} [deps.now]
+ */
+export function createProfileStore({connection, local = globalThis.localStorage, now = () => Date.now()}) {
+  let displays = {}, household = normalizeHousehold(null);
+  const readJSON = key => { try { return JSON.parse(local?.getItem(key) || 'null'); } catch { return null; } };
+  const readLocal = () => readJSON(LOCAL_KEY) || {};
+  const writeLocal = () => {
+    try { local?.setItem(LOCAL_KEY, JSON.stringify(displays)); local?.setItem(HOUSE_KEY, JSON.stringify(household)); return !!local; } catch { return false; /* storage full or blocked */ }
+  };
+  const newer = (a, b) => (normalizeHousehold(b).updatedAt > normalizeHousehold(a).updatedAt ? normalizeHousehold(b) : normalizeHousehold(a));
+
+  async function readRemote() {
+    if (!connection) return null;
+    try { const v = (await connection.sendMessagePromise({type: 'frontend/get_user_data', key: PROFILE_KEY}))?.value; return {displays: v?.displays || {}, household: v?.household || null}; }
+    catch { return null; }
+  }
+  async function writeRemote() {
+    if (!connection) return false;
+    try { await connection.sendMessagePromise({type: 'frontend/set_user_data', key: PROFILE_KEY, value: {v: 1, displays, household}}); return true; }
+    catch { return false; }
+  }
+
+  return {
+    async load() {
+      const remote = await readRemote();
+      displays = mergeProfiles(readLocal(), remote?.displays || {});
+      household = newer(readJSON(HOUSE_KEY), remote?.household);
+      writeLocal();
+      if (remote && (JSON.stringify(mergeProfiles(remote.displays, {})) !== JSON.stringify(displays)
+        || JSON.stringify(normalizeHousehold(remote.household)) !== JSON.stringify(household))) await writeRemote();
+      return displays;
+    },
+    all: () => displays,
+    household: () => household,
+    /** Hide or show a device on every display in the house. */
+    async setHidden(entityId, hide) {
+      const set = new Set(household.hidden);
+      hide ? set.add(entityId) : set.delete(entityId);
+      household = normalizeHousehold({hidden: [...set], updatedAt: now()});
+      writeLocal();
+      return writeRemote();
+    },
+    deviceId() { return local?.getItem(DEVICE_KEY) || null; },
+    bindDevice(id) { local?.setItem(DEVICE_KEY, id); },
+    /** The profile for this device, creating and binding one on first run. */
+    current(newId = () => `display-${now().toString(36)}`) {
+      let id = this.deviceId();
+      if (!id || !displays[id]) { id = id && !displays[id] ? id : newId(); displays[id] = {...defaultProfile(id), updatedAt: now()}; this.bindDevice(id); writeLocal(); }
+      return displays[id];
+    },
+    async save(profile) {
+      const p = normalizeProfile({...profile, updatedAt: now()});
+      displays = {...displays, [p.id]: p};
+      writeLocal();
+      return {profile: p, synced: await writeRemote()};
+    },
+    /**
+     * Replaces this display's whole profile (an import or a factory reset). It's dated now and keeps its id, so it wins over the
+     * copies other displays hold of it; the other displays' own profiles are read again first and go back as they were.
+     * When it can't be kept anywhere, nothing changes: {ok: false}.
+     */
+    async replace(profile) {
+      const before = displays, remote = await readRemote();
+      const p = normalizeProfile({...profile, updatedAt: Math.max(now(), (displays[profile.id]?.updatedAt || 0) + 1)});
+      displays = {...mergeProfiles(displays, remote?.displays || {}), [p.id]: p};
+      const kept = writeLocal(), synced = await writeRemote();
+      if (kept || synced) return {ok: true, profile: p, synced};
+      displays = before;
+      return {ok: false, profile: before[p.id], synced: false};
+    },
+    async remove(id) { const {[id]: _gone, ...rest} = displays; displays = rest; writeLocal(); return writeRemote(); },
+  };
+}

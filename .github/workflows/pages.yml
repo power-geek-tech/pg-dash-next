@@ -1,0 +1,36 @@
+name: Publish the demo
+
+# The interactive demo (demo/) with the committed build (dist/), on GitHub Pages.
+on:
+  push:
+    branches: [main]
+    paths: ['demo/**', 'dist/**', 'docs/logo.svg', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}demo/
+    steps:
+      - uses: actions/checkout@v7
+      - name: Collect the demo, the build and the icon
+        run: |
+          mkdir -p _site/docs
+          cp -r demo dist _site/
+          cp docs/logo.svg _site/docs/
+          echo '<!doctype html><meta charset="utf-8"><title>PG Dash demo</title><meta http-equiv="refresh" content="0;url=demo/"><a href="demo/">PG Dash demo</a>' > _site/index.html
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+      - id: deployment
+        uses: actions/deploy-pages@v5

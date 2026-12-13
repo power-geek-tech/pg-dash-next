@@ -1,0 +1,221 @@
+// A stand-in for Home Assistant: holds the demo house's state in memory and answers what PG Dash asks.
+// Service calls change that state the way Home Assistant and the devices would. It opens no connection of any kind,
+// and reloading the page starts the house afresh.
+import {QUEUES, LIBRARY, DEMO_TODO, demoEvents} from './house.js';
+
+const START_QUEUE = {'media_player.living_room_tv': 'show', 'media_player.kitchen_speaker': 'morning', 'media_player.primary_bedroom_speaker': 'sleep',
+  'media_player.office_speaker': 'jazz', 'media_player.mias_room_speaker': 'kids'};
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * @param {ReturnType<import('./house.js').demoHouse>} house
+ * @param {object} [o]
+ * @param {() => void} [o.onChange]  called after every change of state
+ * @param {() => number} [o.clock]  the time in ms
+ * @param {(fn: () => void, ms: number) => void} [o.later]  setTimeout, replaceable in tests
+ */
+export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now, later = (fn, ms) => setTimeout(fn, ms), dark = true} = {}) {
+  const now = new Date(clock());
+  const before = new Map();    // a light's brightness or a fan's speed before it was switched off
+  const queue = new Map(Object.entries(START_QUEUE).map(([id, name]) => [id, {name, at: 0}]));
+  const todoSubs = new Map();
+  let stamp = 0;
+  const get = id => house.states[id];
+  const ids = domain => Object.keys(house.states).filter(id => id.startsWith(`${domain}.`));
+
+  function set(id, state, attrs = {}) {
+    const old = get(id);
+    if (!old) return;
+    stamp = Math.max(stamp + 1, clock());   // each change has its own time, so PG Dash sees it as confirmed
+    const at = new Date(stamp).toISOString(), next = state ?? old.state;
+    house.states = {...house.states, [id]: {...old, state: next, attributes: {...old.attributes, ...attrs}, last_changed: next === old.state ? old.last_changed : at, last_updated: at}};
+  }
+  const changed = () => { hass.states = house.states; onChange(); };
+  const soon = (fn, ms) => later(() => { fn(); changed(); }, ms);
+
+  // ── lights and fans ──
+  function lightOn(id, d = {}) {
+    const a = get(id).attributes, dims = a.supported_color_modes?.some(m => m !== 'onoff');
+    const pct = d.brightness_pct ?? (d.brightness != null ? d.brightness / 2.55 : null);
+    if (pct != null && pct <= 0) return lightOff(id);
+    set(id, 'on', {...(dims ? {brightness: pct != null ? Math.round(pct * 2.55) : a.brightness || before.get(id) || 204} : {}),
+      ...(d.hs_color ? {hs_color: d.hs_color, color_temp_kelvin: null, color_mode: 'hs'} : {}),
+      ...(d.color_temp_kelvin ? {color_temp_kelvin: d.color_temp_kelvin, hs_color: null, color_mode: 'color_temp'} : {}),
+      ...(d.effect ? {effect: d.effect} : {})});
+  }
+  function lightOff(id) {
+    const b = get(id).attributes.brightness;
+    if (b) before.set(id, b);
+    set(id, 'off', 'brightness' in get(id).attributes ? {brightness: null} : {});
+  }
+  function fanOn(id, pct) {
+    const a = get(id).attributes, step = a.percentage_step || 100;
+    set(id, 'on', {percentage: Math.round(pct || a.percentage || before.get(id) || Math.max(step, 50)), ...(pct && a.preset_mode ? {preset_mode: null} : {})});
+  }
+  function fanOff(id) {
+    const p = get(id).attributes.percentage;
+    if (p) before.set(id, p);
+    set(id, 'off', {percentage: 0, ...(get(id).attributes.preset_mode ? {preset_mode: null} : {})});
+  }
+
+  // ── thermostats: the equipment runs only when the room is outside the setpoints ──
+  function runHvac(id, state, attrs = {}) {
+    const s = get(id), mode = state ?? s.state, a = {...s.attributes, ...attrs}, t = a.current_temperature;
+    const heat = mode === 'heat' ? a.temperature : mode === 'heat_cool' ? a.target_temp_low : null;
+    const cool = mode === 'cool' ? a.temperature : mode === 'heat_cool' ? a.target_temp_high : null;
+    set(id, mode, {...attrs, hvac_action: mode === 'off' ? 'off' : heat != null && t < heat ? 'heating' : cool != null && t > cool ? 'cooling' : 'idle'});
+  }
+  function hvacMode(id, mode) {
+    const a = get(id).attributes, mid = a.temperature ?? a.target_temp_low ?? a.current_temperature;
+    runHvac(id, mode, mode === 'heat_cool' ? {temperature: null, target_temp_low: a.target_temp_low ?? mid, target_temp_high: a.target_temp_high ?? mid + 6}
+      : mode === 'off' ? {} : {temperature: mode === 'cool' ? a.temperature ?? a.target_temp_high ?? mid : mid, target_temp_low: null, target_temp_high: null});
+  }
+  /** A running thermostat moves its room one degree; its area's sensor follows. */
+  function drift() {
+    let moved = false;
+    for (const id of ids('climate')) {
+      const {hvac_action: act, current_temperature: t} = get(id).attributes;
+      if (act !== 'heating' && act !== 'cooling') continue;
+      const next = t + (act === 'heating' ? 1 : -1), area = house.display.entities.find(e => e.ei === id)?.ai;
+      runHvac(id, null, {current_temperature: next});
+      set(`sensor.${area}_temperature`, String(next));
+      moved = true;
+    }
+    return moved;
+  }
+
+  // ── media ──
+  const position = id => { const {state, attributes: a} = get(id); return clamp((a.media_position || 0) + (state === 'playing' ? (clock() - Date.parse(a.media_position_updated_at)) / 1000 : 0), 0, a.media_duration || 0); };
+  function play(id, name = queue.get(id)?.name || 'morning', at = 0) {
+    const list = QUEUES[name], i = (at + list.length) % list.length, t = list[i];
+    queue.set(id, {name, at: i});
+    set(id, 'playing', {media_title: t.title, media_artist: t.artist, entity_picture: t.art, media_duration: t.length, media_position: 0, media_position_updated_at: new Date(clock()).toISOString(),
+      volume_level: get(id).attributes.volume_level ?? 0.25, is_volume_muted: get(id).attributes.is_volume_muted ?? false});
+  }
+  const hold = (id, state) => set(id, state, {media_position: position(id), media_position_updated_at: new Date(clock()).toISOString()});
+  const resume = id => (get(id).attributes.media_title ? hold(id, 'playing') : play(id));
+  const pause = id => { if (get(id).state === 'playing') hold(id, 'paused'); };
+  const skip = (id, by) => { const q = queue.get(id); play(id, q.name, q.at + (by < 0 && position(id) > 5 ? 0 : by)); };
+  const mediaOff = id => set(id, 'off', {media_title: null, media_artist: null, entity_picture: null, media_duration: null, media_position: null});
+  const volume = (id, v) => set(id, null, {volume_level: Math.round(clamp(v, 0, 1) * 100) / 100});
+  /** When a track ends, the next one starts. */
+  function nextTracks() {
+    const done = ids('media_player').filter(id => get(id).state === 'playing' && get(id).attributes.media_duration && position(id) >= get(id).attributes.media_duration);
+    done.forEach(id => skip(id, 1));
+    return done.length > 0;
+  }
+
+  // ── what the made-up scenes and scripts do ──
+  const allLightsOff = keep => ids('light').filter(id => get(id).state === 'on' && !keep?.includes(id)).forEach(lightOff);
+  const lockUp = () => { ids('lock').forEach(id => set(id, 'locked')); set('cover.garage_door', 'closed'); };
+  const RUN = {
+    'script.good_night': () => { allLightsOff(); lightOn('light.leos_room_night_light', {brightness_pct: 15, hs_color: [28, 80]}); ids('media_player').forEach(pause); lockUp(); },
+    'script.leaving_home': () => { allLightsOff(['light.porch_light']); ids('fan').filter(id => get(id).state === 'on').forEach(fanOff); ids('media_player').filter(id => get(id).state !== 'off').forEach(mediaOff); lockUp(); },
+    'script.movie_time': () => { RUN['scene.living_room_movie_night'](); pause('media_player.kitchen_speaker'); resume('media_player.living_room_tv'); },
+    'script.wake_up': () => { lightOn('light.primary_bedroom_ceiling', {brightness_pct: 40, color_temp_kelvin: 2700}); lightOn('light.kitchen_ceiling', {brightness_pct: 80}); play('media_player.kitchen_speaker', 'morning'); },
+    'script.kids_bedtime': () => { ['light.mias_room_lamp', 'light.mias_room_ceiling', 'light.leos_room_ceiling'].forEach(lightOff); lightOn('light.leos_room_night_light', {brightness_pct: 15, hs_color: [28, 80]}); play('media_player.mias_room_speaker', 'sleep'); volume('media_player.mias_room_speaker', 0.1); },
+    'script.dinner_is_ready': () => { lightOn('light.dining_room_chandelier', {brightness_pct: 80}); pause('media_player.living_room_tv'); },
+    'scene.living_room_movie_night': () => { ['light.living_room_ceiling', 'light.living_room_reading_lamp'].forEach(lightOff); lightOn('light.living_room_floor_lamp', {brightness_pct: 15, hs_color: [28, 80]}); lightOn('light.living_room_accent', {brightness_pct: 25, hs_color: [262, 75]}); },
+    'scene.living_room_bright': () => { lightOn('light.living_room_ceiling', {brightness_pct: 100, color_temp_kelvin: 4000}); ['light.living_room_floor_lamp', 'light.living_room_reading_lamp'].forEach(id => lightOn(id, {brightness_pct: 100})); },
+    'scene.dining_room_dinner': () => { lightOn('light.dining_room_chandelier', {brightness_pct: 45}); lightOn('light.kitchen_pendants', {brightness_pct: 35}); play('media_player.kitchen_speaker', 'jazz'); },
+    'scene.primary_bedroom_relax': () => { lightOff('light.primary_bedroom_ceiling'); lightOn('light.primary_bedroom_bedside_lamps', {brightness_pct: 25, color_temp_kelvin: 2200}); },
+  };
+
+  // ── to-do lists ──
+  const todo = Object.fromEntries(Object.entries(DEMO_TODO).map(([id, items]) => [id, items.map(([summary, done, dueIn], i) => ({uid: `${id}-${i}`, summary, status: done ? 'completed' : 'needs_action',
+    ...(dueIn != null ? {due: new Date(+now + dueIn * 864e5).toISOString().slice(0, 10)} : {})}))]));
+  function saveTodo(id, items) {
+    todo[id] = items;
+    set(id, String(items.filter(x => x.status !== 'completed').length));
+    todoSubs.get(id)?.forEach(cb => cb({items}));
+  }
+
+  const onOff = {turn_on: id => set(id, 'on'), turn_off: id => set(id, 'off'), toggle: id => set(id, get(id).state === 'on' ? 'off' : 'on')};
+  const SERVICES = {
+    light: {turn_on: lightOn, turn_off: lightOff, toggle: id => (get(id).state === 'on' ? lightOff(id) : lightOn(id))},
+    fan: {turn_on: (id, d) => fanOn(id, d.percentage), turn_off: fanOff, toggle: id => (get(id).state === 'on' ? fanOff(id) : fanOn(id)),
+      set_percentage: (id, d) => (d.percentage ? fanOn(id, d.percentage) : fanOff(id)), set_preset_mode: (id, d) => { fanOn(id); set(id, 'on', {preset_mode: d.preset_mode}); },
+      oscillate: (id, d) => set(id, null, {oscillating: d.oscillating}), set_direction: (id, d) => set(id, null, {direction: d.direction})},
+    input_boolean: onOff, switch: onOff,
+    script: {turn_on: id => { set(id, 'on'); RUN[id]?.(); soon(() => set(id, 'off'), 1200); }},
+    scene: {turn_on: id => { set(id, new Date(clock()).toISOString()); RUN[id]?.(); }},
+    climate: {set_hvac_mode: (id, d) => hvacMode(id, d.hvac_mode), set_fan_mode: (id, d) => set(id, null, {fan_mode: d.fan_mode}),
+      set_temperature: (id, d) => runHvac(id, null, d.target_temp_low != null ? {target_temp_low: d.target_temp_low, target_temp_high: d.target_temp_high} : {temperature: d.temperature})},
+    lock: {lock: id => { set(id, 'locking'); soon(() => set(id, 'locked'), 900); }, unlock: id => { set(id, 'unlocking'); soon(() => set(id, 'unlocked'), 900); }},
+    cover: {open_cover: id => { set(id, 'opening'); soon(() => set(id, 'open'), 2500); }, close_cover: id => { set(id, 'closing'); soon(() => set(id, 'closed'), 2500); }},
+    media_player: {media_play: resume, media_pause: pause, media_play_pause: id => (get(id).state === 'playing' ? pause(id) : resume(id)),
+      media_next_track: id => skip(id, 1), media_previous_track: id => skip(id, -1),
+      volume_set: (id, d) => volume(id, d.volume_level), volume_up: id => volume(id, (get(id).attributes.volume_level || 0) + 0.05), volume_down: id => volume(id, (get(id).attributes.volume_level || 0) - 0.05),
+      volume_mute: (id, d) => set(id, null, {is_volume_muted: d.is_volume_muted}),
+      turn_on: id => set(id, 'idle', {volume_level: get(id).attributes.volume_level ?? 0.25, is_volume_muted: false}), turn_off: mediaOff,
+      play_media: (id, d) => play(id, QUEUES[d.media_content_id] ? d.media_content_id : undefined)},
+    todo: {update_item: (id, d) => saveTodo(id, todo[id].map(x => (x.uid === d.item || x.summary === d.item ? {...x, ...(d.status ? {status: d.status} : {}), ...(d.rename ? {summary: d.rename} : {})} : x))),
+      add_item: (id, d) => saveTodo(id, [...todo[id], {uid: `${id}-${clock()}-${todo[id].length}`, summary: d.item, status: 'needs_action'}]),
+      remove_completed_items: id => saveTodo(id, todo[id].filter(x => x.status !== 'completed'))},
+  };
+
+  async function callService(domain, service, data = {}) {
+    const run = SERVICES[domain]?.[service];
+    if (!run) throw new Error(`the demo house has no ${domain}.${service}`);
+    for (const id of [].concat(data.entity_id || [])) if (get(id)) run(id, data);
+    changed();
+  }
+
+  // ── what PG Dash reads ──
+  const hourly = Array.from({length: 24}, (_, i) => ({datetime: new Date(+now + i * 3600e3).toISOString(), condition: i < 5 ? 'partlycloudy' : i < 9 ? 'sunny' : i < 14 ? 'clear-night' : 'cloudy',
+    temperature: Math.round(61 + 6 * Math.sin((i - 2) / 24 * Math.PI * 2)), precipitation_probability: i > 16 ? 30 : 0}));
+  const daily = Array.from({length: 7}, (_, i) => ({datetime: new Date(+now + i * 864e5).toISOString(), condition: ['partlycloudy', 'sunny', 'rainy', 'cloudy', 'sunny', 'sunny', 'partlycloudy'][i],
+    temperature: [66, 70, 58, 62, 68, 71, 69][i], templow: [48, 51, 47, 45, 49, 52, 50][i], precipitation_probability: [10, 0, 80, 20, 0, 0, 10][i]}));
+
+  /** A believable past for a sensor: a daily swing that ends at its reading now. */
+  function history({entity_ids: list, start_time, end_time}) {
+    const from = Date.parse(start_time), to = Date.parse(end_time), out = {};
+    for (const id of list) {
+      const s = get(id), v = Number(s?.state), size = s?.attributes.device_class === 'humidity' ? 4 : 2;
+      const wave = t => Math.sin((t / 864e5) * 2 * Math.PI) + 0.35 * Math.sin((t / 864e5) * 10 * Math.PI + id.length);
+      out[id] = [];
+      for (let t = from; t <= to; t += 20 * 60e3) out[id].push({s: (v + (wave(t) - wave(to)) * size).toFixed(1), lu: t / 1000});
+    }
+    return out;
+  }
+
+  const ANSWERS = {
+    'config/area_registry/list': () => house.areas, 'config/floor_registry/list': () => house.floors, 'config/device_registry/list': () => house.devices,
+    'config/entity_registry/list_for_display': () => house.display,
+    'frontend/get_user_data': () => ({value: null}), 'frontend/set_user_data': () => null,
+    'repairs/list_issues': () => ({issues: []}), 'auth/sign_path': msg => ({path: msg.path}),
+    'history/history_during_period': history,
+    'media_player/browse_media': () => ({title: 'Library', media_class: 'directory', can_expand: true, can_play: false,
+      children: LIBRARY.map(x => ({title: x.title, media_content_id: x.id, media_content_type: 'playlist', media_class: x.cls, can_expand: false, can_play: true, thumbnail: x.art}))}),
+  };
+
+  const hass = {
+    states: house.states, themes: {darkMode: dark}, locale: {time_format: '12', language: 'en'}, language: 'en',
+    user: {is_admin: true, name: 'Sam Rivera'}, hassUrl: u => u, callService,
+    callApi: async (method, path) => {
+      const m = path.match(/^calendars\/([^?]+)\?(.*)/);
+      if (!m) return [];
+      const q = new URLSearchParams(m[2]), from = new Date(q.get('start')), to = new Date(q.get('end'));
+      const at = t => new Date(t.dateTime || `${t.date}T00:00:00`);
+      return demoEvents(m[1], now).filter(e => at(e.end) > from && at(e.start) < to);
+    },
+    connection: {
+      sendMessagePromise: async msg => {
+        if (!ANSWERS[msg.type]) throw new Error(`The demo doesn't answer ${msg.type}`);
+        return ANSWERS[msg.type](msg);
+      },
+      subscribeMessage: async (cb, msg) => {
+        if (msg.type === 'weather/subscribe_forecast') { later(() => cb({forecast: msg.forecast_type === 'daily' ? daily : hourly}), 20); return () => {}; }
+        if (msg.type !== 'todo/item/subscribe') return () => {};
+        const subs = todoSubs.get(msg.entity_id) || todoSubs.set(msg.entity_id, new Set()).get(msg.entity_id);
+        subs.add(cb);
+        later(() => cb({items: todo[msg.entity_id] || []}), 20);
+        return () => subs.delete(cb);
+      },
+    },
+  };
+
+  return {hass, services: SERVICES, position,
+    /** Time passing: call it every second or so. `warm` also lets running thermostats move their rooms. */
+    tick({warm = false} = {}) { const a = nextTracks(), b = warm && drift(); if (a || b) changed(); }};
+}

@@ -1,0 +1,103 @@
+// Clock Mode's screen, its Settings card and its quick-action list. Returns HTML; index.js opens, moves and closes it.
+import {icon} from './icons.js';
+import {esc, entityIcon} from './html.js';
+import {clockParts, timeText, whenText} from '../core/time.js';
+import {CLOCK_IDLE, CLOCK_MAX_ACTIONS, LIGHTS_OFF, clockActions} from '../core/clock.js';
+import {hasService} from '../core/profiles.js';
+import {itemName} from './arrange.js';
+import {weatherIcon, weatherLabel, alarmFor} from './home.js';
+
+const MAX_EVENTS = 3;
+const whole = n => Math.round(n);
+
+/** The next alarm within a day, as the Home page would show it ("6:30 AM"); null with none coming or the alarm clock off. */
+function clockAlarm(ctx) {
+  const id = alarmFor(ctx), at = id && Date.parse(ctx.states[id]?.state);
+  return at && at > ctx.now && at - ctx.now < 864e5 ? timeText(new Date(at), ctx.use24) : null;
+}
+
+/** The information that moves as one block: the time, then the date, weather and alarm, then what's next. */
+export function clockFace(ctx) {
+  const {p, now, use24, weather} = ctx, c = p.clock, w = c.weather && weather?.entity;
+  const alarm = clockAlarm(ctx);
+  const sub = [
+    c.date ? `<span>${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span>` : '',
+    w ? `<span>${icon(weatherIcon(w.state))}${w.temperature != null ? `<b class="num">${whole(w.temperature)}°</b>` : ''}${esc(weatherLabel(w.state))}</span>` : '',
+    alarm ? `<span aria-label="Next alarm ${esc(alarm)}">${icon('bell')}<b class="num">${esc(alarm)}</b></span>` : '',
+  ].join('');
+  // The same calendars as Home's Up next: the ones on for this display, and none with the Calendar page off.
+  const max = ctx.layout.tiny ? 1 : ctx.layout.name === 'mini' ? 2 : MAX_EVENTS;
+  const evs = c.events && hasService(p, 'calendar') ? (ctx.events || []).filter(e => e.end > now).slice(0, max) : [];
+  return `<div class="ck-time num">${clockParts(now, use24).time}</div>
+    ${sub ? `<div class="ck-sub">${sub}</div>` : ''}
+    ${evs.length ? `<div class="ck-events">${evs.map(e => `<div data-key="ck-${esc(e.key)}"><span class="num">${esc(whenText(e, now, use24))}</span><b>${esc(e.title)}</b></div>`).join('')}</div>` : ''}`;
+}
+
+/** A quick action's name and icon, or null when it isn't available here (no Home room, or the entity is gone). */
+function actionItem({m, p}, id) {
+  if (id === LIGHTS_OFF) return m.rooms[p.room]?.lights.length ? {id, name: 'Lights off', icon: icon('power')} : null;
+  const e = m.entities[id];
+  return e ? {id, e, name: itemName(m, id), icon: entityIcon(e)} : null;
+}
+export function clockActionItems(ctx) { return clockActions(ctx.p.clock).map(id => actionItem(ctx, id)).filter(Boolean); }
+
+/** The buttons along the bottom, shown after a tap: the quick actions, then the way out. */
+export function clockControls(ctx) {
+  return `${clockActionItems(ctx).map(({id, e, name, icon: ic}) => `<button class="${e?.on ? 'on' : ''}" data-act="${id === LIGHTS_OFF ? 'clock-lights-off' : 'run'}" data-id="${esc(id)}" data-key="cka-${esc(id)}" ${e && !e.available ? 'disabled' : ''}>${ic}<span>${esc(name)}</span></button>`).join('')}
+    <button class="ck-exit" data-act="clock-exit" data-key="ck-exit">${icon('x')}<span>Exit Clock Mode</span></button>`;
+}
+
+// ── Settings ──
+
+const idleWords = s => (!s ? 'Off' : `${s / 60} min`);
+/** One of Clock Mode's on/off settings. Weather and Calendar show theirs too. */
+export const clockSwitch = (k, on, name, note) => `<div class="set-row inline"><div><b>${name}</b><span>${note}</span></div>
+          <button class="set-switch" data-act="clock-set" data-k="${k}" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="${name}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
+
+/** Every quarter hour, plus the saved time if it's another one. */
+function timeSelect(k, value, label, use24) {
+  const all = Array.from({length: 96}, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String(i % 4 * 15).padStart(2, '0')}`);
+  if (!all.includes(value)) all.push(value);
+  return `<label class="ck-when"><span>${label}</span><select class="field" data-clock="${k}" aria-label="Clock Mode ${label.toLowerCase()}">${all.sort().map(t => `<option value="${t}" ${t === value ? 'selected' : ''}>${clockTimeText(t, use24)}</option>`).join('')}</select></label>`;
+}
+function clockTimeText(t, use24) { return timeText(new Date(2000, 0, 1, +t.slice(0, 2), +t.slice(3)), use24); }
+
+export function clockCard(ctx) {
+  const {m, p, kiosk, use24, motion} = ctx, c = p.clock, acts = clockActionItems(ctx);
+  const saver = c.idle ? `Opens after ${idleWords(c.idle)} without a tap${kiosk ? ' · Kiosk Satellite’s screensaver waits while PG Dash is open' : ''}`
+    : kiosk ? 'Off · Kiosk Satellite’s own screensaver runs as set there' : 'Off · for displays without a screensaver of their own';
+  const when = c.from === c.to ? 'All day' : `${clockTimeText(c.from, use24)} to ${clockTimeText(c.to, use24)}${c.from > c.to ? ' the next day' : ''}`;
+  const calOff = !hasService(p, 'calendar') || !m.calendars.length;
+  return `<section class="card" data-key="clock-card">
+        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? 'More, then Clock Mode' : 'the PG logo'} on any page</span></div><button class="chip" data-act="clock">${icon('moon')}Open now</button></div>
+        <div class="set-row"><div><b>Use as screensaver</b><span>${saver}</span></div>
+          <div class="seg">${CLOCK_IDLE.map(v => `<button data-act="clock-set" data-k="idle" data-v="${v}" aria-pressed="${c.idle === v}">${idleWords(v)}</button>`).join('')}</div></div>
+        ${clockSwitch('schedule', c.schedule, 'Schedule', c.schedule ? `${when} · if you close it early, it returns after 5 min without a tap` : 'Off · opens and closes Clock Mode at set times')}
+        ${c.schedule ? `<div class="set-row ck-times">${timeSelect('from', c.from, 'Start', use24)}${timeSelect('to', c.to, 'End', use24)}</div>` : ''}
+      </section>
+      <section class="card">
+        <div class="card-h"><h3>What it shows</h3></div>
+        ${clockSwitch('date', c.date, 'Date', 'Under the time')}
+        ${clockSwitch('weather', c.weather, 'Weather', 'The temperature and conditions outside')}
+        ${clockSwitch('events', c.events, 'Upcoming events', calOff ? 'None to show · the Calendar page is off, or there are no calendars' : 'From the calendars on for this display')}
+        <div class="set-row inline"><div><b>Quick actions</b><span>${acts.length ? esc(acts.map(a => a.name).join(' · ')) : 'None'} · tap the clock to show them</span></div><button class="chip" data-act="clock-actions">${icon('plus')}Choose</button></div>
+      </section>
+      <section class="card">
+        <div class="card-h"><h3>Screen</h3></div>
+        ${kiosk ? clockSwitch('dim', c.dim, 'Dim the screen', c.dim ? 'To its lowest level · a tap brightens it for a moment' : 'Off · the screen keeps its brightness') : ''}
+        ${clockSwitch('shift', c.shift, 'Reduce burn-in', !c.shift ? 'Off · everything stays in one place' : ['off', 'static'].includes(motion?.mode) ? 'Moves the clock a little every minute, without animation' : 'Glides the clock to a new spot every minute')}
+      </section>`;
+}
+
+/** What Home's shortcut picker shows when it's choosing quick actions: its own title and count, and the built-in Lights off first. */
+export function clockPicker(m, p) {
+  const chosen = clockActionItems({m, p}).map(a => a.id);
+  return {title: 'Clock Mode quick actions', note: `<b>${chosen.length}</b> of up to ${CLOCK_MAX_ACTIONS}`, lead: lightsOffPick(m, p, chosen)};
+}
+
+function lightsOffPick(m, p, chosen) {
+  const room = m.rooms[p.room];
+  if (!room?.lights.length) return '';
+  const on = chosen.includes(LIGHTS_OFF);
+  return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${LIGHTS_OFF}"><span class="ic">${icon('power')}</span><span style="min-width:0"><b>Lights off</b><small>All of ${esc(room.name)}’s lights</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
+}

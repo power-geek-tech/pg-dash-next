@@ -1,0 +1,18 @@
+{
+  "name": "pg-dash-next",
+  "version": "2.0.2",
+  "description": "PG Dash (Next): a room-aware Home Assistant dashboard for wall tablets, smart displays and phones.",
+  "repository": "github:power-geek-tech/pg-dash-next",
+  "homepage": "https://github.com/power-geek-tech/pg-dash-next",
+  "type": "module",
+  "author": "Power Geek Technologies",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

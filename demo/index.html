@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- The demo may load only its own files: no outside connections, forms or frames. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<title>PG Dash (Next) · interactive demo</title>
+<meta name="description" content="Try PG Dash, a room-aware Home Assistant dashboard, on a made-up house. No Home Assistant needed.">
+<link rel="icon" href="../docs/logo.svg">
+<style>
+html,body{margin:0;height:100%;background:#0b0d12;overflow:hidden}
+body{display:flex;flex-direction:column;font:500 13px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#e8eaf0;-webkit-tap-highlight-color:transparent}
+#bar{flex:none;display:flex;align-items:center;gap:8px;padding:calc(6px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left));background:#12151c;border-bottom:1px solid #262b36}
+#bar b{font-weight:700;white-space:nowrap}
+#bar .note{color:#a3a9b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+#bar button,#bar a,dialog button{font:inherit;font-weight:600;color:#e8eaf0;background:#232834;border:1px solid #343b4a;border-radius:9px;min-height:32px;padding:0 12px;display:inline-flex;align-items:center;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+#bar .seg{display:flex}
+#bar .seg button{border-radius:0;margin-left:-1px}
+#bar .seg button:first-child{border-radius:9px 0 0 9px}
+#bar .seg button:last-child{border-radius:0 9px 9px 0}
+#bar .seg button[aria-pressed=true]{background:#f2b05e;border-color:#f2b05e;color:#1d1406}
+:is(#bar,dialog) :focus-visible{outline:2px solid #f2b05e;outline-offset:2px}
+#stage{flex:1;min-height:0;position:relative;width:100%;margin:0 auto}
+#stage.phone{max-width:412px;box-shadow:0 0 0 1px #262b36}
+pg-dash-next{display:block}
+body.bare #bar{display:none}
+dialog{width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px);box-sizing:border-box;padding:20px;border:1px solid #343b4a;border-radius:18px;background:#161a22;color:inherit;font-size:14px;overflow:auto}
+dialog::backdrop{background:rgba(4,6,10,.66)}
+dialog h2{margin:0 0 4px;font-size:19px}
+dialog p{margin:0 0 14px;color:#b4bac8}
+dialog ul{margin:0 0 16px;padding-left:20px;color:#cdd2dd}
+dialog li{margin:7px 0}
+dialog img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin:0 0 14px}
+dialog .end{display:flex;justify-content:flex-end}
+@media (max-width:899px){#bar .seg{display:none}}
+@media (max-width:640px){#bar .note{visibility:hidden}}
+@media (max-width:430px){#bar{gap:6px}#bar .note{display:none}#bar b{flex:1}#bar button,#bar a{padding:0 9px}}
+</style>
+</head>
+<body>
+<header id="bar"><b>PG Dash demo</b><span class="note">A made-up house. Nothing here is real, and your choices stay in this tab.</span>
+  <span class="seg" role="group" aria-label="Preview size"><button id="as-tablet" aria-pressed="true">Full screen</button><button id="as-phone" aria-pressed="false">Phone</button></span>
+  <button id="restart">Skip setup</button><button id="tips-open">Things to try</button><a href="https://github.com/power-geek-tech/pg-dash-next">GitHub</a></header>
+<div id="stage"></div>
+
+<dialog id="tips" aria-labeledby="tips-h"><h2 id="tips-h">Things to try</h2><p>This is the real PG Dash interface on a simulated Home Assistant. It starts with setup, as on a new device; Skip setup goes straight to a finished display.</p>
+  <ul>
+    <li><b>Lights and fans:</b> tap a tile to switch it, drag across it to dim, or press and hold for color and speed.</li>
+    <li><b>Rooms:</b> open any room. To put another room on Home, use Settings → This Device → Home room.</li>
+    <li><b>Media:</b> play, pause, skip, change the volume, or browse for something else.</li>
+    <li><b>Climate:</b> move a setpoint or change the mode.</li>
+    <li><b>Security:</b> press and hold a smaller camera, then choose Make main view.</li>
+    <li><b>Shortcuts:</b> Movie Time and Good Night change several things at once.</li>
+    <li><b>Themes:</b> Settings → Appearance has Starship, Synthwave and Steampunk.</li>
+    <li><b>Clock Mode:</b> open the clock from Home, and set when it appears in Settings → Clock Mode.</li>
+    <li><b>Quick Setup:</b> Settings → Pages &amp; Rooms changes what this display shows.</li>
+    <li><b>Arrange it:</b> press and hold almost anything to rename, move or hide it.</li>
+  </ul><div class="end"><button data-close>Close</button></div></dialog>
+<dialog id="more" aria-labeledby="more-h"><h2 id="more-h"></h2><p></p><img alt="" hidden><div class="end"><button data-close>Close</button></div></dialog>
+
+<noscript>The demo needs JavaScript.</noscript>
+<script type="module">
+// PG Dash (Next), the real card, running on a made-up house (house.js) and a stand-in for Home Assistant (mock-ha.js).
+// With no options the demo opens on first-run setup, as on a new device. Any option (such as setup=0) starts from a finished display instead.
+// Query options: setup=0 layout=auto|wide|compact|mini|portrait|phone  skin=flat|starship|synthwave|steampunk  theme=dark|light  accent=amber|coral|iris|mint|sky
+//                tint=auto|red|green|blue|purple|neutral  room=<area id>|none  view=<page>  bar=0 (hide the demo's own bar)
+import {demoHouse} from './house.js';
+import {mockHomeAssistant} from './mock-ha.js';
+
+const q = new URLSearchParams(location.search);
+const $ = id => document.getElementById(id);
+const small = Math.min(innerWidth, innerHeight) < 560;
+document.body.classList.toggle('bare', q.get('bar') === '0');
+
+// This display's settings live in this browser. They last while the tab stays on the same address, so Refresh Dashboard keeps them.
+const options = [...q.keys()].some(k => ['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'bar'].includes(k));
+const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm'].map(k => q.get(k) || '').join()}` : 'new';
+if (sessionStorage.getItem(MARK) !== mark) {
+  for (const k of Object.keys(localStorage)) if (k.startsWith('pg-dash:')) localStorage.removeItem(k);
+  // The finished display: what setup and Settings would have saved on this device.
+  if (options) {
+    localStorage.setItem('pg-dash:display-id', 'demo');
+    localStorage.setItem('pg-dash:displays', JSON.stringify({demo: {
+      id: 'demo', name: 'Living Room display', os: 'android', deviceType: small ? 'phone' : 'tablet', deviceSize: small ? null : 'medium', room: q.get('room') === 'none' ? null : q.get('room') || 'living_room', person: 'person.sam',
+      layout: q.get('layout') || 'auto', skin: q.get('skin') || 'flat', theme: q.get('theme') || 'dark', accent: q.get('accent') || 'amber', tint: q.get('tint') || 'auto', alarm: q.get('alarm') || null, idleHome: 0,
+      homePlayers: q.get('room') || innerHeight < 900 ? null : ['media_player.living_room_tv', 'media_player.kitchen_speaker'],   // the second one where it fits
+      shortcuts: ['script.good_night', 'script.movie_time', 'script.leaving_home', 'scene.dining_room_dinner', 'script.kids_bedtime', 'light.porch_light', 'input_boolean.guest_mode', 'script.wake_up'],
+      navV: 2, updatedAt: Date.now()}}));
+  }
+  sessionStorage.setItem(MARK, mark);
+}
+
+const home = mockHomeAssistant(demoHouse(new Date()), {dark: q.get('theme') !== 'light', onChange: () => { card.hass = {...home.hass}; }});
+
+// Home Assistant's map card, as a drawing: the demo loads no map and has no real places.
+window.loadCardHelpers = async () => ({createCardElement: () => {
+  const el = document.createElement('div');
+  el.style.cssText = 'height:100%;background:#233041';
+  el.innerHTML = `<svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%;display:block" role="img" aria-label="Simulated map"><rect width="400" height="240" fill="#26384a"/><path d="M0 178Q110 138 200 186T400 160V240H0Z" fill="#1d4c66"/><rect x="250" y="20" width="96" height="66" rx="8" fill="#2f5a48"/><g stroke="#4c6076" stroke-width="9" fill="none"><path d="M0 104H400M120 0V150M230 0V164M0 46H230M120 72H400"/></g><circle cx="176" cy="104" r="30" fill="#f2b05e" opacity=".25"/><circle cx="176" cy="104" r="9" fill="#f2b05e" stroke="#fff" stroke-width="3"/><text x="200" y="226" fill="#dbe4ee" font-family="system-ui,sans-serif" font-size="11" font-weight="600" text-anchor="middle">Simulated map</text></svg>`;
+  return el;
+}});
+
+await import('../dist/pg-dash-next.js');
+const card = document.createElement('pg-dash-next');
+card.setConfig({type: 'custom:pg-dash-next', common_rooms: ['living_room', 'kitchen', 'dining_room', 'entry']});
+$('stage').append(card);
+card.hass = home.hass;
+setInterval(() => home.tick(), 1000);
+setInterval(() => home.tick({warm: true}), 45000);
+
+// Where PG Dash opens Home Assistant's own panel for a device, the demo says so, and shows a camera's simulated feed large.
+card.addEventListener('hass-more-info', ev => {
+  const s = home.hass.states[ev.detail.entityId];
+  if (!s) return;
+  const cam = s.entity_id.startsWith('camera.'), d = $('more'), img = d.querySelector('img');
+  d.querySelector('h2').textContent = s.attributes.friendly_name || s.entity_id;
+  d.querySelector('p').textContent = cam ? 'A simulated camera: an animated drawing. On your own dashboard, this opens the live video in Home Assistant.'
+    : 'On your own dashboard, this opens Home Assistant’s panel for the device, with its history and settings. The demo has no Home Assistant behind it.';
+  img.hidden = !cam;
+  if (cam) { img.src = s.attributes.entity_picture; img.alt = `Simulated ${s.attributes.friendly_name} camera`; } else img.removeAttribute('src');
+  d.showModal();
+});
+// Skip setup while its questions show, Start over after that.
+const restart = $('restart'), inSetup = () => !!card._setup && !card._setup.edit;
+const label = () => { const t = inSetup() ? 'Skip setup' : 'Start over'; if (restart.textContent !== t) restart.textContent = t; };
+new MutationObserver(label).observe(card.shadowRoot, {childList: true, subtree: true});
+label();
+restart.onclick = () => { const to = location.pathname + (inSetup() ? '?setup=0' : ''); sessionStorage.removeItem(MARK); location.replace(to); };
+$('tips-open').onclick = () => $('tips').showModal();
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', ev => { if (ev.target === d || ev.target.closest('[data-close]')) d.close(); });
+const preview = phone => { $('stage').classList.toggle('phone', phone); $('as-phone').setAttribute('aria-pressed', phone); $('as-tablet').setAttribute('aria-pressed', !phone); };
+$('as-phone').onclick = () => preview(true);
+$('as-tablet').onclick = () => preview(false);
+
+window.__card = card;
+window.__demo = home;
+if (q.get('view')) setTimeout(() => card._go(q.get('view')), 300);
+</script>
+</body>
+</html>

@@ -1,0 +1,751 @@
+// PG Dash additions on top of the demo styles: first run, settings controls, picker search, HA icons.
+import {DEMO_CSS} from './demo-styles.js';
+import {PHONE_CSS} from './phone-styles.js';
+import {CLOCK_CSS} from './clock-styles.js';
+import {STARSHIP_CSS} from './starship-styles.js';
+import {SYNTHWAVE_CSS} from './synthwave-styles.js';
+import {STEAMPUNK_CSS} from './steampunk-styles.js';
+
+const EXTRA_CSS = `
+.pg{background:var(--amb-base,#0b0d12)}
+.pg[data-theme=light]{background:var(--amb-base,#e9e7f0)}
+.ambient{position:absolute}
+ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
+.sc .ic ha-icon,.pick .ic ha-icon{--mdc-icon-size:19px}
+.tile .ic ha-icon{--mdc-icon-size:22px}
+.alert{animation:none}
+/* ── tabs ── */
+.pg[data-layout=wide] .climate{grid-template-columns:var(--cols,1fr 1fr 320px)}
+.fanrow{display:flex;align-items:center;gap:12px;margin-top:10px;width:100%;justify-content:space-between;color:var(--ink2);font-size:13px;font-weight:600}
+.fanrow>span{display:flex;align-items:center;gap:6px}.fanrow svg.i{width:16px;height:16px}.fanrow .seg{margin:0}
+.media .art{background:var(--track) center/cover no-repeat}
+.media .art.ph{display:grid;place-items:center;color:var(--ink3)}.media .art.ph svg.i{width:40%;height:40%}
+.bigplayer .bg{background-size:cover;background-position:center}
+.bp-empty{flex:1;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;color:var(--ink2);font-size:16px;font-weight:550}
+.bp-empty>svg.i{width:48px;height:48px;color:var(--ink3)}
+.scrub-gap{margin-top:auto}
+.volpct{width:44px;text-align:right;font-size:13px;color:var(--ink2);font-weight:600}
+.transport button[disabled]{opacity:.3;pointer-events:none}
+.player.picked{border-color:rgba(var(--glow),.55);background:rgba(var(--glow),.12)}
+.month button.picked:not(.today){background:var(--tile);color:var(--ink);box-shadow:inset 0 0 0 1px var(--stroke-hi)}
+.cam .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.18)}.cam .nofeed svg.i{width:44px;height:44px}
+.tlist .card-h{min-height:34px}
+/* tabs on small screens */
+.climate>*,.media>*,.security>*,.cal>*,.tasks>*{min-width:0}
+.seg.modes{max-width:100%;overflow-x:auto;scrollbar-width:none}
+/* Narrower thermostat cards (portrait, compact): every mode button fits, and setpoints shrink instead of spilling out. */
+.pg:not([data-layout=wide]) .tstat .seg.modes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:100%}
+.pg:not([data-layout=wide]) .tstat .seg.modes button{padding:0 4px;justify-content:center;gap:4px;min-width:0}
+.pg:not([data-layout=wide]) .tstat .sp{min-width:0;padding:6px;gap:2px}
+.pg:not([data-layout=wide]) .tstat .sp b{font-size:19px}
+.pg:not([data-layout=wide]) .tstat .sp .iconbtn.sm{width:32px;height:32px;flex:none}
+.pg:not([data-layout=wide]) :is(.security,.media,.cal){align-items:start}
+[data-layout=phone] .climate{grid-template-columns:minmax(0,1fr)}
+[data-layout=phone] .navbtn{min-width:0}[data-layout=phone] .navbtn .pill{width:40px}
+[data-layout=phone] .page-h .sub{display:none}
+:is([data-layout=mini],[data-layout=compact]) .tstat .dial{width:min(230px,100%)}
+[data-layout=mini] .tstat .dial{width:min(190px,100%)}
+[data-layout=mini] .dial .big{font-size:40px}
+:is([data-layout=mini],[data-layout=compact]) .bigplayer .art{width:120px;height:120px;border-radius:20px}
+:is([data-layout=mini],[data-layout=compact]) .bigplayer h2{font-size:20px}
+:is([data-layout=mini],[data-layout=compact]) .bigplayer{min-height:340px}
+.pg:not([data-layout=wide]) .bigplayer{min-height:420px}
+[data-layout=mini] .cams{grid-auto-rows:minmax(120px,auto)}[data-layout=mini] .cam:first-child{min-height:190px}
+.player>div span .eq{height:11px;vertical-align:-1px}
+.cams img.feed{width:100%;height:100%;object-fit:cover;display:block}
+.cams[data-n="1"]{grid-template-rows:1fr}
+.cams[data-n="2"]{grid-template-rows:1fr 1fr}.cams[data-n="2"] .cam{grid-column:span 2}
+.cams[data-n="4"],.cams[data-n="5"]{grid-template-rows:1.3fr 1fr 1fr}
+.cams[data-n="4"] .cam:last-child{grid-column:span 2}
+.security.nocams{grid-template-columns:minmax(0,640px)}
+.alarmseg{margin:0 0 14px;width:100%;display:flex}.alarmseg button{flex:1}
+.sect-count{display:flex;justify-content:space-between;align-items:baseline}.sect-count span{text-transform:none;letter-spacing:0;font-weight:700;color:var(--warn);font-size:12.5px}
+.sect-btn{display:flex;width:100%;justify-content:space-between;align-items:baseline;text-align:left;background:none;border:0;cursor:pointer;font:inherit}
+.sect-btn span{text-transform:none;letter-spacing:0;font-weight:600;color:var(--accent);font-size:12.5px}
+.lockrow.opening.ok .ic{color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}
+.lockrow.opening.open .ic{color:var(--warn);background:color-mix(in srgb,var(--warn) 20%,transparent)}
+.lockrow.opening.open.bad{border-color:color-mix(in srgb,var(--bad) 45%,var(--stroke));background:color-mix(in srgb,var(--bad) 8%,var(--tile))}
+.lockrow.opening.open.bad .ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 18%,transparent)}
+.lockrow.opening.open span{color:var(--ink)}
+.lockrow.opening.unknown .ic{color:var(--ink3,var(--ink2));background:var(--track);opacity:.75}
+.lockrow .open-for{margin-left:auto;flex:none;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}
+.lockrow.bad .open-for{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
+.cal .page-h .end,.page-h .end{display:flex;gap:8px;align-items:center}
+.pg[data-layout=wide] .tasks{grid-template-columns:repeat(var(--n,3),minmax(0,1fr))}
+.tadd{display:flex;gap:8px;margin:0 0 8px}.tadd .field{flex:1;min-width:0;height:40px}
+.task[disabled]{cursor:default}
+.tasks-empty{display:flex;gap:22px;align-items:flex-start;max-width:720px}
+.tasks-empty h2{margin:4px 0 8px;font-size:20px}.tasks-empty p{margin:0;color:var(--ink2);line-height:1.5;font-size:14.5px}
+/* alarm row is a button that opens Kiosk Satellite's alarms */
+button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:transform .3s var(--spring),background .2s}
+button.alarm:active{transform:scale(.98);background:var(--tile-press)}
+.alarm .go{margin-left:auto;color:var(--ink3);display:grid}.alarm .go svg.i{width:18px;height:18px}
+/* shortcuts: edit mode drag-to-move */
+.sc-card.editing .shortcuts{margin:-12px;padding:12px}
+/* ── shared press-and-hold: arranging any section (wiggle, drag, hide badge, grip) ── */
+.wiggle{animation:wig .32s ease-in-out infinite alternate}
+.wiggle:nth-child(2n){animation-delay:-.16s}
+/* big cards bob instead of tilting (tilted thin borders shimmer); list rows stay still and show their grip */
+.cam.wiggle,.rc.wiggle{animation-name:wig-s}
+@keyframes wig-s{from{transform:translateY(-1px)}to{transform:translateY(1px)}}
+.wiggle.by-grip{animation:none}
+[data-move]{position:relative;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+[data-move].by-grip{touch-action:pan-y;cursor:default}
+[data-move] .rm{position:absolute;top:-7px;left:-7px;width:24px;height:24px;border-radius:50%;background:var(--bad);color:#fff;display:grid;place-items:center;z-index:3;box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer}
+[data-move] .rm svg.i{width:14px;height:14px;stroke-width:3}
+.tile[data-move] .rm,.cam[data-move] .rm,.rc[data-move] .rm{top:7px;left:7px}
+.grip{margin-left:auto;width:44px;height:44px;margin-right:-6px;display:grid;place-items:center;color:var(--ink2);touch-action:none;cursor:grab;flex:none}
+.grip svg.i{width:22px;height:22px}
+.lifting{animation:none!important;scale:1.04;transition:scale .2s var(--spring),box-shadow .2s;z-index:20;box-shadow:0 18px 40px -12px rgba(0,0,0,.6)!important;cursor:grabbing}
+.tiles.arranging{overflow-y:auto;max-height:none;padding:8px;margin:-8px}
+.arrange-bar{position:absolute;z-index:55;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 8px 8px 18px;border-radius:30px;
+  background:var(--glass-solid);border:1px solid var(--stroke-hi);box-shadow:0 18px 50px -12px rgba(0,0,0,.6);white-space:nowrap;max-width:calc(100% - 24px)}
+.arrange-bar>span{display:flex;align-items:center;gap:10px;min-width:0;overflow:hidden}
+.arrange-bar>span svg.i{width:18px;height:18px;color:var(--accent);flex:none}
+.arrange-bar b{font-size:14.5px;font-weight:650}
+.arrange-bar small{font-size:12.5px;color:var(--ink2);font-weight:550;overflow:hidden;text-overflow:ellipsis}
+.arrange-bar .chip{height:38px}
+[data-layout=portrait] .arrange-bar,[data-layout=phone] .arrange-bar{bottom:96px}
+[data-layout=phone] .arrange-bar small,[data-layout=mini] .arrange-bar small{display:none}
+.menu-gap{height:6px}
+[data-layout=portrait] #toasts,[data-layout=phone] #toasts{bottom:96px}
+[data-arranging] #toasts{bottom:90px}
+[data-arranging][data-layout=portrait] #toasts,[data-arranging][data-layout=phone] #toasts{bottom:164px}
+/* portrait navigation docked at the top (Settings → Layout); the bottom dock is the default */
+[data-dock=top]:is([data-layout=portrait],[data-layout=phone]) .rail{top:14px;bottom:auto}
+[data-dock=top]:is([data-layout=portrait],[data-layout=phone]) #view>.view{padding-top:86px;padding-bottom:24px}
+[data-dock=top][data-layout=phone] #view>.view{padding-top:68px}
+[data-dock=top]:is([data-layout=portrait],[data-layout=phone]) .arrange-bar{bottom:18px}
+[data-dock=top]:is([data-layout=portrait],[data-layout=phone]) #toasts{bottom:24px}
+[data-dock=top][data-arranging]:is([data-layout=portrait],[data-layout=phone]) #toasts{bottom:90px}
+.tools .chip svg.i{width:16px;height:16px}
+/* press-and-hold options */
+.actions-list{display:flex;flex-direction:column;gap:8px}
+.actions-list .gn{width:100%;text-align:left;font:inherit;font-size:15px;font-weight:600;color:inherit;transition:transform .3s var(--spring)}
+.actions-list .gn:active{transform:scale(.98)}
+.rename{display:flex;gap:10px}.rename .field{flex:1;min-width:0}
+.hint{color:var(--ink2);font-size:13px;margin:10px 2px 0}
+.linkbtn{font:inherit;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;font-weight:600}
+/* overflow:clip, not hidden: a focused input must never scroll the whole dashboard sideways */
+.pg,.pg .ui,.pg .app,.pg main{overflow:clip}
+.ct-sw{grid-template-columns:repeat(5,52px);justify-content:start}
+/* rows size to their content: never squeeze a 2-line shortcut or a tile's status line */
+.sc-card .shortcuts{grid-auto-rows:max-content}
+.pg[data-layout=compact] .roomcard .tiles{grid-auto-rows:minmax(106px,auto)}
+.pg[data-layout=compact] .tile .ic{width:36px;height:36px}
+.pg[data-layout=wide] .roomcard .tiles{grid-auto-rows:minmax(118px,168px);flex:1;max-height:360px}
+.empty{color:var(--ink2);font-size:14px;padding:6px 2px}
+
+/* first run */
+.setup{height:100%;display:grid;place-items:center;overflow:auto;scrollbar-width:none}
+.setup .card{width:min(860px,100%);padding:28px}
+.setup h1{margin:0;font-size:30px;font-weight:650;letter-spacing:-.03em}
+.setup p{margin:6px 0 18px;color:var(--ink2);font-size:15px}
+.setup .floor-t{font-size:12px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin:16px 0 8px}
+.setup .pickrooms{display:flex;flex-wrap:wrap;gap:8px}
+.setup .pickrooms .chip{height:44px;padding:0 18px;font-size:14.5px}
+.setup .chip[aria-pressed=true]{background:rgba(var(--glow),.2);border-color:rgba(var(--glow),.6);color:var(--accent)}
+.pg[data-setup] .rail{display:none}
+.pg[data-setup] .app{grid-template-columns:minmax(0,1fr)!important}
+.pg[data-setup] main{padding:16px!important}
+.pg[data-setup] #view>.view{padding-bottom:0;height:100%;min-height:0}
+.setup .card{margin:auto}
+.dchoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.dchoice{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;min-height:150px;padding:18px 12px 14px;border-radius:var(--r-lg);background:var(--tile);border:1.5px solid var(--stroke-hi);color:var(--ink);font:inherit;text-align:center}
+.dchoice:active{background:var(--tile-press)}
+.dchoice svg.i{width:40px;height:40px;margin-bottom:8px;color:var(--ink2)}
+.dchoice svg.dev{width:100%;max-width:120px;height:72px;margin-bottom:6px;fill:var(--track);stroke:var(--ink2);stroke-width:1.2;stroke-linecap:round}
+.dchoices.sizes .dchoice{padding-top:30px}   /* the widest drawings stay clear of the Detected tag */
+.dchoice svg.dev text{fill:var(--ink2);stroke:none;font:700 6px var(--font);text-anchor:middle}
+.dchoice[aria-pressed=true] svg.dev text{fill:var(--accent)}
+.dchoice b{font-size:16px;font-weight:650}
+.dchoice .rng{font-size:13.5px;font-weight:600;color:var(--ink2)}
+.dchoice small{font-size:12.5px;line-height:1.3;color:var(--ink2)}
+.dchoice .tag{position:absolute;top:8px;right:8px;padding:2px 8px;border-radius:9px;background:rgba(var(--glow),.2);color:var(--accent);font-size:11px;font-style:normal;font-weight:600}
+.dchoice[aria-pressed=true]{border-color:rgba(var(--glow),.8);background:rgba(var(--glow),.14)}
+.dchoice[aria-pressed=true] svg{color:var(--accent);stroke:var(--accent)}
+/* the buttons stay in view while a long list of rooms scrolls under them */
+.setup-nav{position:sticky;bottom:0;z-index:1;display:flex;gap:8px;margin-top:22px}
+.setup .pickrooms~.setup-nav{margin:14px -12px -12px;padding:12px;border-radius:24px;background:var(--glass-solid)}
+.setup-nav .chip{height:44px;padding:0 18px;font-size:14.5px}
+.setup-nav .go{margin-left:auto;min-width:96px;justify-content:center}
+.setup-nav .go[disabled]{opacity:.4;pointer-events:none}
+/* Quick Setup: the presets, and the review's on/off chips (a check or a plus says which, beside the color) */
+.dchoices.presets{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pg[data-layout=portrait] .dchoices.presets{grid-template-columns:1fr 1fr}
+.quick~.setup-nav{margin:14px -12px -12px;padding:12px;border-radius:24px;background:var(--glass-solid)}
+.q-h{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;min-height:44px;margin:18px 0 4px}
+.q-h:first-child{margin-top:0}
+.q-h h2{margin:0;font-size:18px;font-weight:650}
+.q-h>span,.q-sub{font-size:13.5px;color:var(--ink2)}
+.setup .qall{height:44px;padding:0 16px;font-size:13.5px}
+.q-h .qall{margin-left:auto}
+.setup .pickrooms .qt{padding:0 12px 0 16px;gap:8px;max-width:100%}
+.qt>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qt svg.i{flex:none;width:18px;height:18px}
+.qt[aria-pressed=false]{color:var(--ink2)}
+.qt.own small{font-size:12px;color:var(--ink2)}
+.q-note{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 14px;border-radius:16px;background:var(--tile);font-size:13.5px;color:var(--ink2)}
+.q-note svg.i{flex:none;width:18px;height:18px;color:var(--warn)}
+.q-group{margin-bottom:8px}
+.q-group .page-row{width:100%;padding:6px 14px;border:0}
+.q-group .page-row svg.i{flex:none;width:18px;height:18px;color:var(--ink2)}
+.q-items{padding:10px 0 8px}
+.q-items .qall{margin-top:8px}
+/* a phone has no bar to clear during setup, and its smaller chips are for pages, not questions */
+.pg[data-setup][data-layout=phone] #view>.view{padding-bottom:var(--sab)}
+.pg[data-layout=phone] .setup .chip{height:44px}
+/* short screens (Echo Show 5) and phones: the question fits with less around it */
+.pg[data-setup]:is([data-layout=mini],[data-layout=phone]) main{padding:8px!important}
+.pg:is([data-layout=mini],[data-layout=phone]) .setup .card{padding:16px}
+.pg:is([data-layout=mini],[data-layout=phone]) .setup h1{font-size:22px}
+.pg:is([data-layout=mini],[data-layout=phone]) .setup p{font-size:13.5px;margin:4px 0 12px}
+.pg[data-layout=mini] .dchoice{min-height:0;padding:12px 8px 10px}
+.pg[data-layout=mini] .dchoices.sizes .dchoice{padding-top:26px}
+.pg[data-layout=mini] .dchoice svg.i{width:30px;height:30px;margin-bottom:4px}
+.pg[data-layout=mini] .dchoice svg.dev{height:52px;margin-bottom:2px}
+.pg[data-layout=mini] .dchoices+.setup-nav{margin-top:12px}
+.pg[data-layout=phone] .dchoices{grid-template-columns:1fr}
+.pg:is([data-layout=portrait],[data-layout=phone]) .dchoices.sizes{grid-template-columns:1fr 1fr}
+.pg[data-layout=phone] .dchoice{min-height:0}
+
+/* Default spacing from the device profile (densityFor in core/device.js). Standard, the usual case, has no rules. */
+.pg[data-density=tight]{--gap:10px}
+.pg[data-density=tight] .view .card{padding:14px}
+.pg[data-density=tight] .roomcard .tiles{gap:8px!important}
+.pg[data-density=roomy]{--gap:18px}
+.pg[data-density=roomy] .view .card{padding:24px}
+.pg[data-density=roomy] .roomcard .tiles{gap:14px!important}
+.pg[data-density=roomy] .roomcard .tile{min-height:84px}
+
+/* Home's Status card: the chevron's tap area is 44px, set into the card's padding so the title row stays its usual height */
+.st-h .fold{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:-12px -10px -12px auto;border-radius:14px;color:var(--ink2)}
+.st-h .fold:active{background:var(--tile-press)}
+.a-status.folded .card-h{margin-bottom:0}
+
+/* settings */
+/* The list of sections: the whole page on narrow screens, the left side on wide ones. */
+.set-list{display:grid;grid-auto-rows:max-content;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:var(--gap);align-items:start}
+.set-group.card{padding:14px 10px 8px}
+.set-group .sect-t{margin:0 10px 6px}
+.set-link{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:7px 10px;border-radius:16px;color:var(--ink);text-align:left;font:inherit}
+.set-link:active{background:var(--tile-press)}
+.set-link .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--track);color:var(--ink2)}
+.set-link .ic svg.i{width:19px;height:19px}
+.set-link .t{flex:1;min-width:0}
+.set-link b{display:block;font-size:15px;font-weight:600}
+.set-link small{display:block;margin-top:1px;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.set-link .go{flex:none;display:grid;color:var(--ink3)}.set-link .go svg.i{width:18px;height:18px}
+.set-link[aria-current=page]{background:var(--tile)}
+.set-link[aria-current=page] .ic{background:rgba(var(--glow),.2);color:var(--accent)}
+.set-h.page-h{align-items:center;gap:12px}
+.set-h .iconbtn{flex:none}
+:is(.set-h h1,.set-title){outline:0}
+.settings-v:not(.split)>.set-col{max-width:820px}
+.settings-v.split{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.split>.page-h{flex:none}
+.set-split{flex:1;min-height:0;display:grid;grid-template-columns:minmax(290px,330px) minmax(0,1fr);gap:var(--gap)}
+.split .set-list{grid-template-columns:minmax(0,1fr)}
+.split .set-list,.set-pane{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:20px;align-content:start}
+.set-pane .set-col{max-width:860px}
+.set-title{margin:4px 6px 14px;font-size:22px;font-weight:650;letter-spacing:-.02em;line-height:1.1}
+.set-note{margin:10px 4px 2px;font-size:13px;line-height:1.4;color:var(--ink2)}
+.card-h+.set-note{margin:-4px 0 12px}
+.set-val{margin-left:auto;font-size:14.5px;font-weight:600}
+.settings-v .page-row{width:100%}
+.settings-v .card-h{flex-wrap:wrap;gap:2px 10px}.settings-v .card-h h3{white-space:nowrap}
+.set-col .card>.set-row:first-child,.set-col .card-h+.set-row{border-top:0;padding-top:0}
+.set-col .card>.set-row:last-child{padding-bottom:0}
+.set-col .card-h+.set-row{padding-top:2px}
+.set-row.inline{flex-wrap:nowrap}.set-row.inline>div:first-child{min-width:0}
+.settings-v .seg button{height:40px}.settings-v .swatches button{width:40px;height:40px}
+.settings-v .backup-list b{color:var(--ink);font-size:14.5px}
+.page-list.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
+.page-list.cols .page-row{min-width:0}.page-row>b:first-child{padding-left:6px}
+.page-list.cols b{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.empty .chip{margin:10px 4px 0;vertical-align:middle}
+/* Theme picker: each theme drawn small, in its own colors whichever one is in use */
+.skins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:4px 0 14px}
+.skin{display:flex;flex-direction:column;min-width:0;padding:8px;border-radius:16px;background:var(--tile);border:2px solid var(--stroke);color:var(--ink);text-align:left}
+.skin:active{background:var(--tile-press)}
+.skin[aria-pressed=true]{border-color:var(--accent)}
+.skin .pv{display:block;flex:none;width:100%;height:auto;border-radius:9px}
+.skin b{display:flex;align-items:center;gap:6px;margin:8px 4px 0;font-size:14.5px;font-weight:600}
+.skin b svg.i{width:16px;height:16px;margin-left:auto;stroke-width:2.6;color:var(--accent)}
+.skin small{display:block;margin:2px 4px 2px;font-size:12.5px;color:var(--ink2)}
+.settings-v{height:100%;overflow-y:auto;scrollbar-width:none;padding-bottom:24px}
+.field{height:44px;border-radius:14px;padding:0 14px;background:var(--tile);border:1px solid var(--stroke-hi);color:var(--ink);font:inherit;font-size:14.5px;font-weight:550;min-width:220px;max-width:100%}
+select.field{appearance:none;-webkit-appearance:none;padding-right:36px;background-image:linear-gradient(45deg,transparent 50%,var(--ink2) 50%),linear-gradient(135deg,var(--ink2) 50%,transparent 50%);background-position:calc(100% - 20px) 19px,calc(100% - 15px) 19px;background-size:5px 5px;background-repeat:no-repeat}
+select.field option,select.field optgroup{background:var(--glass-solid);color:var(--ink)}
+.set-row{flex-wrap:wrap}
+.set-row>div:first-child{min-width:180px;flex:1}
+.hidden-list{display:flex;flex-direction:column;gap:8px}
+.hidden-list .gn>button{margin-left:auto}
+.set-col{display:flex;flex-direction:column;gap:var(--gap);min-width:0}
+.page-list{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.page-row{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 10px 6px 8px;border-radius:16px;background:var(--tile);text-align:left;color:var(--ink);font:inherit}
+.page-row .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:var(--track);color:var(--ink2);flex:none}
+.page-row .ic svg.i{width:18px;height:18px}
+.page-row b{font-size:14.5px;font-weight:600;flex:1}
+.page-row small{font-size:12.5px;color:var(--ink3);text-align:right}
+.page-row[aria-checked=true] .ic{background:rgba(var(--glow),.16);color:var(--accent)}
+.page-row .switch{flex:none}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:13.5px;color:var(--ink2)}
+.kv b{color:var(--ink);font-weight:600}
+
+.about .sect-t{margin:14px 0 6px}
+.about .kv{grid-template-columns:118px minmax(0,1fr)}
+.about .kv b{overflow-wrap:anywhere}
+
+/* picker */
+.picker-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.picker-top .seg{flex:none}
+.search{flex:1;min-width:200px;display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:14px;background:var(--tile);border:1px solid var(--stroke-hi)}
+.search input{flex:1;background:none;border:0;outline:0;color:var(--ink);font:inherit;font-size:14.5px;min-width:0}
+.search svg.i{width:18px;height:18px;color:var(--ink3)}
+.picker{max-height:min(420px,calc(var(--pg-h,800px) / var(--z,1) - 260px))}
+.pick small{max-width:100%}
+
+/* sheets */
+#sheet-root .sheet{max-height:calc(100% - 40px)}
+.sheet .tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.np .art{background-size:cover;background-position:center}
+.np .art.ph{display:grid;place-items:center;color:var(--ink2)}
+.np .art.ph::after{display:none}
+.tile .pct:empty{display:none}
+.av{background-size:cover;background-position:center}
+.syncnote{font-size:12px;color:var(--ink3);margin-left:auto}
+
+/* Section 3: color, fans and the room panel */
+.tile .pct{margin-left:auto}
+.cbtn{--c:var(--stroke-hi);width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--track);color:var(--ink);margin-left:8px;box-shadow:inset 0 0 0 2px var(--c);cursor:pointer;transition:transform .3s var(--spring)}
+.cbtn:active{transform:scale(.88)}
+.cbtn svg.i{width:19px;height:19px}
+.tile.on .cbtn{background:rgba(255,255,255,.92);color:#2a2a2a}
+.sc{position:relative}
+.sc .cbtn{position:absolute;top:8px;right:8px;width:36px;height:36px}
+.sc .cbtn svg.i{width:17px;height:17px}
+[data-layout=mini] .cbtn,[data-tiny] .cbtn{width:32px;height:32px}
+.lpane{min-width:0}
+.ltabs{margin:0 0 14px}
+.ltabs button{height:38px}
+.levels{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.levels .chip{height:40px;padding:0 16px}
+.ct-sw.swatches{grid-template-columns:repeat(auto-fill,44px);gap:10px;margin:0 0 6px}
+.cpick{--v:0;--h:30;position:relative;height:44px;border-radius:22px;margin-top:12px;touch-action:none;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.cpick.hue{background:linear-gradient(90deg,hsl(0,100%,50%),hsl(60,100%,50%),hsl(120,100%,50%),hsl(180,100%,50%),hsl(240,100%,50%),hsl(300,100%,50%),hsl(360,100%,50%))}
+.cpick.sat{background:linear-gradient(90deg,#fff,hsl(var(--h),100%,50%))}
+.cpick i{position:absolute;top:50%;left:calc(18px + var(--v) * (100% - 36px));width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 8px rgba(0,0,0,.5);pointer-events:none}
+.cpick.hue i{background:hsl(var(--h),100%,50%)}
+.cpick.sat i{background:transparent}
+.fx{display:flex;gap:8px;flex-wrap:wrap}
+.fx .chip{height:40px}
+.fx.scroll.long{max-height:212px;overflow-y:auto;scrollbar-width:thin;align-content:flex-start;padding:2px}
+.sect-t .n{margin-left:8px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink3)}
+.iconbtn.fanic.on svg{animation:spin calc(2.4s / var(--spd,1)) linear infinite}
+.room-panel{display:flex;flex-direction:column;gap:6px}
+.room-panel .rs-group+.rs-group{margin-top:10px}
+.room-panel .tiles{gap:10px}
+.room-panel .tile{min-height:104px}
+.room-panel .rscenes{margin-top:0;padding-top:0}
+.room-panel .np{margin-top:0}
+.room-panel .more-off{margin-top:10px;height:40px}
+.tile .ic{flex:none}
+/* Home's room card holds every device: compact tiles past six, and the tile area scrolls when they don't fit */
+.roomcard{min-height:0}
+.roomcard .tiles{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;align-content:start}
+/* Rows give a little (112px down to 106px) when the card is short, e.g. with two players below; only past that does the area scroll */
+.roomcard .tiles.many{grid-auto-rows:minmax(106px,112px)!important;max-height:none!important;flex:0 1 auto;gap:10px}
+.roomcard .tiles.many .tile{min-height:0;padding:8px 12px}
+.roomcard .tiles.many .tile .ic{width:34px;height:34px}
+.roomcard .tiles.many .tile .ic svg.i{width:19px;height:19px}
+.roomcard .tiles.many .tile b{margin-top:4px;font-size:14px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.roomcard .tiles.many .tile .pct{font-size:17px}
+.roomcard .tiles.many .cbtn{width:36px;height:36px}
+[data-layout=phone] .room-panel .tiles{grid-template-columns:repeat(2,1fr)!important}
+/* Home room card in portrait and landscape (Follow-up 3; very short mini screens keep their own tiles): shorter light and fan tiles, so more controls fit above the fold.
+   Icon on the left; the name across the top (up to two lines); status, level and the color button below it.
+   The whole tile still takes taps, holds and sideways drags; the color button keeps a 36px target. */
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles,.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles.many{grid-auto-rows:max-content!important;gap:10px}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"ic b b b" "ic s pct cb";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:74px;padding:10px 12px}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile>.top,.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile>span:last-child{display:contents}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .ic{grid-area:ic;width:36px;height:36px}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .ic svg.i{width:20px;height:20px}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile b{grid-area:b;margin:0;font-size:15px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile small{grid-area:s;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .pct{grid-area:pct;margin:0;font-size:15px;font-weight:650}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .cbtn{grid-area:cb;margin:0;width:36px;height:36px}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .cbtn svg.i{width:17px;height:17px}
+/* With a level to show (a dimmed light, or any drag), the level takes the status word's place: the fill shows it too,
+   and the group or effect name is still in the light's panel */
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile:is(.lvl,.dragging) small{display:none}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile:is(.lvl,.dragging) .pct{grid-column:2/4;grid-row:2;justify-self:start}
+/* A fan's status line already names its speed; its level shows only while dragging */
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile.fan:not(.dragging) .pct{display:none}
+/* Landscape: as many columns as keep a tile about as wide as it is in portrait */
+.pg:is([data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))!important}
+/* Players on Home and in room panels: transport, then volume and Browse along the bottom */
+.home-media{display:flex;flex-direction:column;gap:8px;flex:none}
+.home-media.none{margin-top:12px}
+.hm-h{display:flex;align-items:center;justify-content:space-between;margin:8px 2px 4px;flex:none;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+.hm-h .chip{height:28px;padding:0 11px;font-size:12.5px;letter-spacing:0;text-transform:none}
+.hm-h .chip svg.i{width:15px;height:15px}
+.home-media .np{margin-top:0}
+.np{position:relative}
+.np.idle .art.ph{opacity:.6}
+.np .np-foot{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-width:0;margin-top:-2px}
+.np .np-foot>.vrow,.np .np-foot>span:first-child{flex:1;min-width:0}
+.np .browse-btn{margin-right:4px}
+.home-media .np:not(.multi){grid-template-columns:64px 1fr auto}
+.home-media .np:not(.multi) .art{width:64px;height:64px;border-radius:14px}
+.hm-h+.home-media .np:first-child{margin-top:0}
+.vrow{display:flex;align-items:center;gap:8px;min-width:0}
+.vrow>svg.i{width:18px;height:18px;color:var(--ink2);flex:none;margin:0 6px}
+.vrow .hslider{height:32px;border-radius:16px;touch-action:pan-y}
+.vrow .hslider i{border-radius:16px}
+.vrow .hslider.muted i{opacity:.35}
+.vrow .volpct{font-size:12.5px;color:var(--ink2);min-width:46px;text-align:right;flex:none}
+.vrow .vlabel{font-size:13px;color:var(--ink2);font-weight:600;min-width:58px;text-align:center}
+.vrow.step{flex:0 1 auto}
+.vrow .iconbtn.sm{flex:none}
+.vmute.on{color:var(--warn,#e5534b)}
+/* Player rows (Home, room panels): a thin music-app volume bar with a round knob; the touch area stays 28px tall */
+.np .vrow .hslider{height:28px;background:none;border-radius:0;overflow:visible}
+.np .vrow .hslider::before{content:"";position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:var(--stroke-hi)}
+.np .vrow .hslider i{inset:auto;left:0;right:0;top:50%;height:4px;margin-top:-2px;border-radius:2px;opacity:1}
+.np .vrow .hslider::after{content:"";position:absolute;top:50%;left:calc(var(--v) * 100%);width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.35);transition:transform .15s var(--ease)}
+.np .vrow .hslider.dragging::after{transform:scale(1.3)}
+.np .vrow .hslider.muted i,.np .vrow .hslider.muted::after{opacity:.4}
+.np .vrow .iconbtn.sm{width:32px;height:32px}.np .vrow .iconbtn.sm svg.i{width:17px;height:17px}
+.np.multi .np-foot .hslider{height:24px}
+.vrow.big .hslider{height:40px;border-radius:20px}.vrow.big .hslider i{border-radius:20px}
+.vrow.big .iconbtn.sm{width:44px;height:44px}
+.vrow.big .volpct{font-size:14px}
+.bigplayer .vol{min-height:40px}
+.bigplayer .vrow.big:not(.step){flex:1}
+.np.multi{grid-template-columns:52px 1fr auto;gap:10px;padding:9px 10px}
+.np.multi .art{width:52px;height:52px;border-radius:12px}
+.np.multi .playbtn{width:44px;height:44px}
+.np-add{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:var(--r-lg);border:1.5px dashed var(--stroke-hi);color:var(--ink2);text-align:left;background:transparent}
+.np-add>svg.i{width:22px;height:22px;flex:none;color:var(--accent)}
+.np-add b{display:block;font-size:14.5px;color:var(--ink)}
+.np-add small{display:block;font-size:12px;color:var(--ink3)}
+.home-media.arranging .np{grid-template-columns:52px 1fr}
+.home-media.arranging .np .art{width:52px;height:52px}
+[data-layout=mini] :is(.home-media,.hm-h){display:none}
+/* Choosing Home players */
+.players-pick{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:min(460px,calc(var(--pg-h,800px) / var(--z,1) - 220px));overflow:auto}
+.players-pick .sect-t{grid-column:1/-1;margin:8px 2px 0}
+.players-pick .sect-t:first-child{margin-top:0}
+.pick[disabled]{opacity:.45}
+[data-layout=phone] .players-pick{grid-template-columns:1fr}
+/* The media browser */
+#sheet-root .sheet.browse-sheet{width:min(880px,calc(100% - 60px));height:min(640px,calc(100% - 60px));display:flex;flex-direction:column}
+.browse-sheet .sheet-h{flex:none}
+.browse-sheet .bsrc{flex:none;margin:0 0 12px;align-self:flex-start;max-width:100%;overflow-x:auto}
+.browse-sheet .bbody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.blist{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.bitem{display:flex;align-items:center;gap:6px;padding-right:8px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);min-width:0}
+.bitem.dim{opacity:.5}
+.bmain{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:8px;text-align:left}
+.bmain .bt{width:56px;height:56px;border-radius:10px;flex:none;background:var(--track) center/cover no-repeat;display:grid;place-items:center;color:var(--ink2)}
+.bmain .bt svg.i{width:24px;height:24px}
+.bmain .bx{min-width:0;flex:1}
+.bmain b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bmain small{display:block;font-size:12px;color:var(--ink3);text-transform:capitalize}
+.bmain .go{color:var(--ink3);flex:none}.bmain .go svg.i{width:18px;height:18px}
+.bitem .bplay{flex:none}
+.pg:is([data-layout=phone],[data-layout=portrait]) .blist{grid-template-columns:1fr}
+.pg:is([data-layout=mini],[data-layout=phone],[data-layout=compact]) #sheet-root .sheet.browse-sheet{width:calc(100% - 24px);height:calc(100% - 24px)}
+/* Home weather row: outside / inside, each a button */
+.wx.split{display:flex;align-items:stretch;gap:0}
+.wxh{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:6px 8px;margin:-6px -8px;border-radius:var(--r-md);text-align:left;color:inherit;font:inherit;transition:transform .3s var(--spring),background .2s}
+.wxh:active{transform:scale(.97);background:var(--tile-press)}
+.wxh .wtop{display:flex;align-items:center;gap:10px}
+.wxh .mode{display:grid}
+.wxh .dual{display:flex;align-items:center;gap:0}
+.wxh .dual svg.i{width:22px;height:22px}
+.wxh .dual .h{color:var(--heat)}.wxh .dual .c{color:var(--cool)}
+.wxh .dual .dim{opacity:.45}
+.wxh .d{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.wxh.in{align-items:flex-end;text-align:right}
+.wxh.in .wtop{flex-direction:row}
+.wsep{flex:none;align-self:center;font-size:38px;font-weight:200;color:var(--ink3);padding:0 14px;line-height:1}
+/* Up next doesn't scroll (a swipe over it always moves the page). When the card has a fixed height (landscape),
+   events that don't fit whole wrap into a second column that's clipped out of sight, so none is cut in half. */
+.a-agenda .agenda{flex:1;min-height:0;overflow:hidden;flex-wrap:wrap;align-content:flex-start}
+.a-agenda .agenda>*{width:100%}
+[data-layout=mini] .wx.split :is(.wsep,.wxh.in){display:none}
+[data-layout=mini] .wxh{margin:0;padding:0}
+@media (prefers-reduced-motion: reduce){.iconbtn.fanic.on svg,.tile.fan.on .ic svg{animation:none}}
+
+/* Section 7: people, the expanded forecast and calendar choices */
+.people{flex-wrap:nowrap;justify-content:space-evenly;gap:8px;padding:3px}   /* family photos spread evenly across the card */
+.people .av{flex:0 1 44px;min-width:30px;width:auto;height:auto;aspect-ratio:1/1}
+.av{--ring:var(--ink3);box-shadow:0 0 0 2.5px var(--ring);background:none;padding:0;border:0;font:inherit;color:#fff;cursor:pointer;flex:none;transition:transform .3s var(--spring)}
+button.av:active{transform:scale(.92)}
+.av .ph{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;background:linear-gradient(140deg,var(--c),color-mix(in srgb,var(--c) 55%,#000)) center/cover no-repeat;transition:filter .3s}
+.av .ph[style]{background-size:cover;background-position:center}
+.av.away,.av.ring-away{filter:none}
+.av.ring-home{--ring:var(--good)}
+.av.ring-away{--ring:var(--cool)}
+.av.ring-offline{--ring:var(--bad)}
+.av.ring-offline .ph{filter:grayscale(1) brightness(.75)}
+.av.ring-unknown{--ring:var(--ink3)}
+.av i{z-index:1;background:var(--ink3)}
+.av i.dot-home{background:var(--good)}.av i.dot-away{background:var(--cool)}
+.av.ring-offline i{background:var(--bad)}
+.av.ring-unknown i.dot-none{display:none}
+.pg[data-theme=light] .av i{border-color:#fff}
+.av.big{width:64px;height:64px;font-size:22px;box-shadow:0 0 0 3px var(--ring)}
+.av.big i{width:18px;height:18px}
+#sheet-root .sheet.person-sheet{width:min(760px,calc(100% - 60px));height:min(640px,calc(100% - 40px));display:flex;flex-direction:column}
+.person-sheet .sheet-h,.person-sheet .pstatus,.person-sheet .sheet-actions{flex:none}
+.pstatus{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.pchip{--ring:var(--ink3);display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:20px;background:var(--tile);border:1px solid var(--stroke)}
+.pchip.ring-home{--ring:var(--good)}.pchip.ring-away{--ring:var(--cool)}.pchip.ring-offline{--ring:var(--bad)}
+.pchip i{width:12px;height:12px;border-radius:50%;background:var(--ring)}
+.pchip b{font-size:14px;font-weight:600}
+.pphone{display:flex;align-items:center;gap:10px;flex:1;min-width:240px;padding:6px 12px 6px 6px;border-radius:16px;background:var(--tile)}
+.pphone .ic{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--track);color:var(--ink2);flex:none}
+.pphone .ic svg.i{width:17px;height:17px}
+.pphone.offline .ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
+.pphone b{display:block;font-size:13.5px;font-weight:600}
+.pphone span{font-size:12.5px;color:var(--ink2)}
+.phint{flex:none;display:flex;gap:8px;align-items:flex-start;margin:-4px 0 12px;font-size:12.5px;color:var(--ink2)}
+.phint svg.i{width:15px;height:15px;flex:none;color:var(--warn);margin-top:1px}
+.phint b{color:var(--ink);font-weight:600}
+.pmap{flex:1;min-height:220px;border-radius:20px;overflow:hidden;background:var(--track);position:relative}
+.pmap>*{position:absolute;inset:0;height:100%;display:block}
+.pmap.last::after{content:'Last known position';position:absolute;right:10px;top:10px;z-index:500;font-size:12px;font-weight:600;padding:4px 10px;border-radius:12px;background:rgba(0,0,0,.6);color:#fff;pointer-events:none}
+.pmap-empty{flex:1;min-height:160px;border-radius:20px;background:var(--tile);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:20px;color:var(--ink2)}
+.pmap-empty svg.i{width:30px;height:30px;color:var(--ink3)}
+.pmap-empty b{color:var(--ink);font-size:15px}
+.pmap-empty span{font-size:13px;max-width:420px}
+#sheet-root .sheet.wx-sheet{width:min(980px,calc(100% - 60px));height:min(720px,calc(100% - 40px));display:flex;flex-direction:column}
+.wx-sheet .sheet-h{flex:none}
+.wbody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.wtopline{display:grid;grid-template-columns:minmax(220px,.8fr) 2fr;gap:14px;align-items:stretch}
+.wxbig{display:flex;align-items:center;gap:16px;padding:16px 18px;border-radius:20px;background:var(--tile)}
+.wxbig .wic svg.i{width:58px;height:58px;color:var(--accent)}
+.wxbig .wt{font-size:58px;font-weight:300;line-height:1;letter-spacing:-.03em}
+.wxbig .wc{font-size:17px;font-weight:600;margin-top:4px}
+.wxbig .wsub{font-size:13px;color:var(--ink2);margin-top:3px}
+.wstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.wstat{position:relative;padding:12px 14px;border-radius:18px;background:var(--tile);min-width:0}
+.wstat .lbl{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink3);font-weight:550}
+.wstat .lbl svg.i{width:15px;height:15px}
+.wstat .big{display:block;font-size:20px;font-weight:600;margin:6px 0 4px}
+.wstat .rows div{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--ink2);padding:1px 0}
+.wstat .rows b{font-weight:600;color:var(--ink)}
+.wstat .compass{position:absolute;right:10px;top:10px;width:40px;height:40px;color:var(--ink3)}
+.compass circle{fill:none;stroke:currentColor;stroke-width:1.2}.compass .tick{stroke:currentColor;stroke-width:1.2}
+.compass .needle{fill:var(--accent)}
+.whours{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:18px;background:var(--tile);padding:6px 0 10px}
+.whours .track{position:relative}
+.wcurve{display:block}
+.wcurve path{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.wcurve circle{fill:var(--accent)}
+.hrow{display:flex}
+.hr{width:64px;flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12.5px;color:var(--ink2)}
+.hr svg.i{width:20px;height:20px;color:var(--ink)}
+.hr b{font-size:14px;color:var(--ink);font-weight:600}
+.hr small{font-size:11.5px;color:var(--cool);min-height:14px}
+.hr.now time{color:var(--accent);font-weight:650}
+.wdays{display:flex;flex-direction:column;gap:2px;border-radius:18px;background:var(--tile);padding:6px 14px}
+.wday{display:grid;grid-template-columns:minmax(90px,1.1fr) 26px minmax(80px,1fr) 44px 40px minmax(90px,2fr) 40px;gap:10px;align-items:center;min-height:42px;font-size:14px}
+.wday b{font-weight:600}
+.wday .ic svg.i{width:22px;height:22px}
+.wday .lab{color:var(--ink2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wday .wet{color:var(--cool);font-size:12.5px;text-align:right}
+.wday .lo{color:var(--ink3);text-align:right}
+.wday .hi{text-align:right}
+.wday .range{position:relative;height:6px;border-radius:3px;background:var(--track)}
+.wday .range i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,var(--cool),var(--heat))}
+.wattr{font-size:11.5px;color:var(--ink3);margin:12px 2px 0}
+.wx-sheet .sheet-actions{margin-top:12px}
+.cal-row .ic i{width:14px;height:14px;border-radius:50%;background:var(--c)}
+.cal-row[aria-checked=false] .ic i{opacity:.35}
+.cal-row[aria-checked=true] .ic{background:color-mix(in srgb,var(--c) 18%,transparent)}
+.pg:is([data-layout=mini],[data-layout=phone],[data-layout=compact],[data-layout=portrait]) .wtopline{grid-template-columns:1fr}
+.pg:is([data-layout=mini],[data-layout=phone],[data-layout=compact]) #sheet-root .sheet:is(.wx-sheet,.person-sheet){width:calc(100% - 24px);height:calc(100% - 24px)}
+.pg:is([data-layout=phone],[data-layout=mini]) .wday{grid-template-columns:minmax(70px,1fr) 24px 40px 36px minmax(50px,1.4fr) 36px}
+.pg:is([data-layout=phone],[data-layout=mini]) .wday .lab{display:none}
+@media (prefers-reduced-motion: reduce){.av,.av .ph{transition:none}}
+/* Alerts (Section 8): the bell above Settings turns red while anything needs attention */
+.navbtn.bell.alerting .pill{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
+.navbtn.bell.alerting{color:var(--bad)}
+.alerts-v{display:flex;flex-direction:column}
+.alerts-v .hs-card{flex:1;min-height:0}
+.hs-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:8px}
+.hs-row{width:100%;text-align:left;min-width:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.hs-row>div{min-width:0;flex:1}
+.hs-row b,.hs-row>div>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.hs-row:active{transform:scale(.985)}
+.hs-read{flex:none;margin-left:auto;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}
+.hs-row.bad .hs-read{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
+.hs-clear{padding:10px 2px}.hs-clear b{font-size:16px}.hs-clear div div{font-size:13px;color:var(--ink2)}
+.hs-hint{margin-top:16px}
+.hs-room{display:flex;align-items:baseline;gap:12px;margin:22px 2px 10px}
+.hs-card>.hs-room:first-child{margin-top:2px}
+.hs-room h3{margin:0;font-size:20px;font-weight:650;letter-spacing:-.01em;color:var(--ink);line-height:1.2}
+.hs-room .sect-t{margin:0}
+.ign-row .ign-t{display:flex;flex-direction:column;min-width:0;flex:1}
+.ign-row .ign-t b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ign-row small{font-size:12.5px;color:var(--ink2);font-weight:500}
+.ign-row small.now{color:var(--warn)}
+.ign-row>button{flex:none}
+[data-layout=phone] .hs-list{grid-template-columns:minmax(0,1fr)}
+#sheet-root .sheet.hapage-sheet{width:min(880px,calc(100% - 60px));height:calc(100% - 40px);display:flex;flex-direction:column}
+.hapage-sheet .sheet-h{flex:none}
+.hapage{flex:1;min-height:0;border-radius:18px;overflow:hidden;background:#111;border:1px solid var(--stroke)}
+.hapage iframe{display:block;width:100%;height:100%;border:0}
+.pg:is([data-layout=mini],[data-layout=phone],[data-layout=compact]) #sheet-root .sheet.hapage-sheet{width:calc(100% - 24px);height:calc(100% - 24px)}
+[data-layout=phone] .alerts-v .page-h .end .chip{padding:0 10px}
+/* voice assistant microphone (Section 9): beside the greeting and date, under the clock */
+.hero-sub{display:flex;align-items:center;gap:12px}
+.hero-txt{flex:1;min-width:0}
+.vmic{flex:none;width:48px;height:48px;margin-top:6px}
+.vmic svg.i{width:22px;height:22px}
+.vmic.mic-on{background:color-mix(in srgb,var(--good) 16%,transparent);border-color:color-mix(in srgb,var(--good) 40%,transparent);color:var(--good)}
+.vmic.mic-off{background:color-mix(in srgb,var(--bad) 18%,transparent);border-color:color-mix(in srgb,var(--bad) 45%,transparent);color:var(--bad)}
+.vmic.mic-na{color:var(--ink3);border-style:dashed}
+[data-layout=compact] .vmic{width:44px;height:44px;margin-top:4px}
+[data-layout=portrait] .hero>.hero-sub{grid-column:1}
+[data-layout=mini] .hero-sub{gap:10px}
+/* Short screens (Echo Show 5): the whole navigation fits, sharing the height, so Settings is never out of sight. It scrolls only below that. */
+.pg[data-layout=mini] .rail>.navbtn.navbtn{flex:0 1 44px;min-height:32px;padding:0;align-content:center}
+.pg[data-layout=mini] .rail>.navbtn.navbtn .pill{height:100%;min-height:30px;max-height:36px;align-self:center}
+.pg[data-layout=mini] .rail>.logo.logo{flex:none;height:38px;margin-bottom:2px}
+.pg[data-tiny] .rail.rail{padding:4px 0;gap:2px}
+.pg[data-tiny] .rail>.logo.logo{height:34px;margin-bottom:0}
+.pg[data-tiny] .rail>.spacer.spacer{flex:0 1 0;min-height:0}
+[data-layout=mini] .vmic{width:36px;height:36px;margin:0}
+[data-layout=mini] .vmic svg.i{width:18px;height:18px}
+.sheet .fix{color:var(--ink2);font-size:14.5px;line-height:1.5;margin:4px 2px 14px}
+.backup-list .bk{flex:1;min-width:0;display:block}.backup-list .bk b{display:block;font-weight:600}
+.backup-list .bk small{display:block;margin-top:2px;font-size:12.5px;font-weight:500;color:var(--ink2)}
+.backup-list .danger .st{color:var(--bad)}
+.btn.danger{background:var(--bad);border-color:transparent;color:#1a0605}
+.btn:disabled{opacity:.55}
+.import-error{margin:0 0 14px}
+.import-text{display:block;width:100%;height:130px;padding:10px 12px;box-sizing:border-box;resize:none;font:500 13px/1.4 ui-monospace,monospace;text-align:left}
+.import-sum{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;margin:0 2px 12px}
+.import-sum div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--stroke);font-size:14.5px;min-width:0}
+.import-sum span{color:var(--ink2);flex:none}.import-sum b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.import-note{display:flex;gap:8px;align-items:flex-start;margin:0 2px 10px}.import-note svg.i{width:16px;height:16px;flex:none;margin-top:1px;color:var(--warn)}
+.pg[data-layout=phone] .import-sum{grid-template-columns:1fr}
+/* ── Section 10: background tint and motion ── */
+/* Flat surfaces: no backdrop blur on the always-visible cards. The wallpaper is already a soft blur, so it looks the
+   same, and the drifting background no longer has every card re-blurred each frame (37 → 56 fps on a mid-range Android tablet).
+   Sheets, toasts and the scrim keep their blur: they sit over real content, and only for a moment. */
+.card,.logo,.rc{backdrop-filter:none;-webkit-backdrop-filter:none}
+.pg[data-theme=dark]{--glass:rgba(28,31,40,.58)}
+.pg[data-theme=light]{--glass:rgba(255,255,255,.64)}
+:is([data-layout=portrait],[data-layout=phone]) .rail{backdrop-filter:none;-webkit-backdrop-filter:none;background:color-mix(in srgb,var(--glass-solid) 94%,transparent)}
+/* Tints replace the time-of-day colors; each has a dark and a light version. */
+.pg[data-tint=red]{--amb-base:#120a0d;--amb1:#4d1822;--amb2:#5c2a1c;--amb3:#3d1433}
+.pg[data-tint=green]{--amb-base:#09110d;--amb1:#16432d;--amb2:#28503a;--amb3:#163b40}
+.pg[data-tint=blue]{--amb-base:#090e17;--amb1:#1a3768;--amb2:#1b4a6b;--amb3:#262f68}
+.pg[data-tint=purple]{--amb-base:#0f0a17;--amb1:#3b1d66;--amb2:#52235f;--amb3:#2a2a6b}
+.pg[data-tint=neutral]{--amb-base:#0d0e11;--amb1:#272a32;--amb2:#2c2b31;--amb3:#20252d}
+.pg[data-theme=light][data-tint=red]{--amb-base:#f7e4e7;--amb1:#f2a3af;--amb2:#f7bb9f;--amb3:#e5a8cd}
+.pg[data-theme=light][data-tint=green]{--amb-base:#e2f2e8;--amb1:#98dbb3;--amb2:#bfe6a0;--amb3:#9dd6d3}
+.pg[data-theme=light][data-tint=blue]{--amb-base:#e1ebf8;--amb1:#9bbff3;--amb2:#a3d4ef;--amb3:#b2b9f3}
+.pg[data-theme=light][data-tint=purple]{--amb-base:#ece2f8;--amb1:#c4a4f1;--amb2:#e0a6e7;--amb3:#adb2f1}
+.pg[data-theme=light][data-tint=neutral]{--amb-base:#e7e9ed;--amb1:#c6cad4;--amb2:#d3d2da;--amb3:#c3c9d4}
+.pg[data-theme=light]:not([data-tint=auto]) .blob{opacity:.8}   /* light tints need more color to show */
+.swatches{flex-wrap:wrap}
+.tints button[aria-pressed=true]{box-shadow:0 0 0 3px var(--glass-solid),0 0 0 5px var(--ink2)}
+/* Motion. Changing tint, theme or time of day already cross-fades the wallpaper (1.5 s). Cards rise in, one after
+   another, when a page opens. 'lite' (Auto on a slow display) and an open panel hold the wallpaper still. */
+.view .card{animation:cardin .4s var(--ease) backwards}
+.view .card:nth-child(2){animation-delay:.04s}.view .card:nth-child(3){animation-delay:.08s}
+.view .card:nth-child(4){animation-delay:.12s}.view .card:nth-child(n+5){animation-delay:.16s}
+/* The wallpaper drift: wider and quicker than the original 38–52 s loop, so it's noticeable without being busy.
+   Transform-only, so it's cheap to animate now the cards don't blur it. */
+.blob{animation-name:drift2;animation-duration:22s}.b2{animation-duration:27s}.b3{animation-duration:31s}
+@keyframes drift2{0%{transform:translate(0,0) scale(1)}50%{transform:translate(10vmax,6vmax) scale(1.15)}100%{transform:translate(-7vmax,11vmax) scale(.9)}}
+@keyframes cardin{from{opacity:0;transform:translateY(8px)}}
+:is(.pg[data-motion=lite],.pg[data-sheet]) .blob{animation-play-state:paused}
+.pg[data-motion=lite] .scrim{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(5,7,12,.7)}   /* slow display: a plain dim behind panels */
+.pg[data-motion=lite][data-theme=light] .scrim{background:rgba(30,34,50,.4)}
+.pg[data-motion=still] .blob{animation:none}
+:is(.pg[data-motion=off],.pg[data-motion=static]) .blob{animation:none}
+:is(.pg[data-motion=off],.pg[data-motion=static]) :is(*,*::before,*::after){animation-duration:.01s!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:.01s!important;transition-delay:0s!important}
+/* Animations off (low-power mode): fully static and no blur anywhere. The wallpaper blobs become plain radial
+   gradients (no 90px blur filter to rasterise), and panels, toasts and badges get solid backgrounds instead. */
+.pg[data-motion=static] :is(*,*::before,*::after){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.pg[data-motion=static] .blob{filter:none;mix-blend-mode:normal}
+.pg[data-motion=static] .b1{background:radial-gradient(closest-side,var(--amb1),transparent)}
+.pg[data-motion=static] .b2{background:radial-gradient(closest-side,var(--amb2),transparent)}
+.pg[data-motion=static] .b3{background:radial-gradient(closest-side,var(--amb3),transparent)}
+.pg[data-motion=static] .scrim{background:rgba(5,7,12,.7)}
+.pg[data-motion=static][data-theme=light] .scrim{background:rgba(30,34,50,.4)}
+.pg[data-motion=static][data-theme=dark] .sheet{background:#1e212b}
+.pg[data-motion=static][data-theme=light] .sheet{background:#fafafc}
+/* ── room readings (room panel header) and sensor history ── */
+.rt[data-act]{cursor:pointer;border-radius:12px;margin:0 -6px;padding-left:8px;padding-right:8px;transition:background .15s}
+.rt[data-act]:active{background:var(--track)}
+.sheet-h .rs-read{margin-left:auto;flex:none;display:flex;flex-direction:column;align-items:flex-end;text-align:right}
+.sheet-h .rs-read+.end{margin-left:0}
+/* Padding with matching negative margins: each reading lines up with the name and its status line, but its tap area is larger. */
+.sheet-h .rs-read button{display:block;border-radius:10px;text-align:right;min-width:52px;white-space:nowrap;position:relative}
+.sheet-h .rs-read button:active{background:var(--track)}
+.sheet-h .rs-t{font-size:23px;font-weight:650;letter-spacing:-.02em;color:var(--ink);line-height:normal;padding:8px 10px 2px;margin:-8px -10px -2px}
+.sheet-h .rs-h{color:var(--ink2);font-size:14px;font-weight:500;line-height:normal;padding:2px 10px 10px;margin:-2px -10px -10px}
+.hist-sensors{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.hs-pick{height:40px;max-width:100%;padding:0 14px 0 12px}
+.hs-pick svg.i{width:16px;height:16px;flex:none;color:var(--ink3)}
+.hs-pick .nm{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hs-pick b{color:var(--ink2);font-weight:600}
+.hs-pick[aria-pressed=true]{background:rgba(var(--glow),.18);border-color:rgba(var(--glow),.55);color:var(--ink)}
+.hs-pick[aria-pressed=true] svg.i{color:var(--accent)}.hs-pick.hum[aria-pressed=true] svg.i{color:var(--cool)}
+.hs-pick.off{color:var(--ink3)}.hs-pick.off b{color:var(--ink3);font-weight:550}
+.hs-hidden{height:40px;color:var(--ink2)}
+.hist-bar{display:flex;margin-bottom:12px}
+.hist-range{margin:0}
+.hist-note{display:flex;gap:6px;align-items:center;margin:0 2px 12px}
+.hist-note svg.i{width:15px;height:15px;flex:none;color:var(--warn)}
+.hstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.hstat{padding:10px 12px;border-radius:16px;background:var(--tile);min-width:0}
+.hstat span{display:block;font-size:12px;color:var(--ink3);font-weight:550}
+.hstat b{display:block;font-size:20px;font-weight:600;margin-top:2px}
+.hchart{position:relative;padding-left:42px;touch-action:pan-y;-webkit-user-select:none;user-select:none;cursor:crosshair}
+.hc-plot{position:relative;height:220px}
+.hc-plot svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
+.hc-grid{fill:none;stroke:var(--ink);stroke-opacity:.1;stroke-width:1}
+.hc-line{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.hc-area{fill:var(--accent);fill-opacity:.12}
+.hchart.humidity .hc-line{stroke:var(--cool)}.hchart.humidity .hc-area{fill:var(--cool)}
+.hc-y{position:absolute;left:0;top:0;width:36px;height:220px}
+.hc-y span{position:absolute;right:0;transform:translateY(-50%);font-size:11.5px;color:var(--ink3);white-space:nowrap}
+.hc-x{position:relative;height:18px;margin-top:6px}
+.hc-x span{position:absolute;top:0;transform:translateX(-50%);font-size:11.5px;color:var(--ink3);white-space:nowrap}
+.hc-cur{position:absolute;top:0;bottom:0;width:0;border-left:1.5px dashed var(--ink2);pointer-events:none}
+.hc-cur[hidden]{display:none}
+.hc-cur i{position:absolute;left:-7px;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:var(--accent);border:2px solid var(--glass-solid)}
+.hchart.humidity .hc-cur i{background:var(--cool)}
+.hc-read{margin:10px 0 0;font-size:14px;color:var(--ink2);font-weight:550;text-align:center;min-height:20px}
+.hist-msg,.hist-empty{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:var(--ink2);font-size:14px;padding:20px;border-radius:20px;background:var(--tile)}
+.hist-msg b,.hist-empty b{color:var(--ink);font-size:15px}
+.hist-msg span,.hist-empty span{max-width:440px}
+.hist-empty svg.i{width:30px;height:30px;color:var(--ink3)}
+.hist-msg .btn{margin-top:6px}
+.spin{width:24px;height:24px;border-radius:50%;border:3px solid var(--track);border-top-color:var(--accent);animation:spin 1s linear infinite}
+.pg[data-layout=phone] .sheet-h>.rs-read{flex:none}
+.pg[data-layout=phone] .sheet-h .rs-t{font-size:20px}
+/* A phone's room panel header keeps the name and readings on one line: no room icon, All off as an icon button. */
+.pg[data-layout=phone] .room-sheet .sheet-h{flex-wrap:nowrap}
+.pg[data-layout=phone] .room-sheet .sheet-h>.iconbtn:first-child{display:none}
+.pg[data-layout=phone] .room-sheet .rs-title h2,.pg[data-layout=phone] .room-sheet .rs-title span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg[data-layout=phone] .room-sheet .rs-off{width:44px;height:44px;padding:0;justify-content:center;border-radius:22px}
+.pg[data-layout=phone] .room-sheet .rs-off .lbl{display:none}
+.pg[data-layout=phone] .hstats{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pg[data-layout=phone] .hist-range{display:flex;width:100%}.pg[data-layout=phone] .hist-range button{flex:1;justify-content:center;height:38px}
+.pg[data-layout=phone] .hc-plot,.pg[data-layout=phone] .hc-y{height:180px}
+.set-switch{flex:none;display:flex;padding:4px;margin:-4px}.set-switch .switch{display:block;flex:none}
+@media (prefers-reduced-motion:reduce){.blob{animation:none}*,*::before,*::after{animation-iteration-count:1!important}}
+`;
+
+export const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + CLOCK_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them

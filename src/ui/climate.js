@@ -1,0 +1,115 @@
+// Climate: each thermostat as a dial with its setpoints and modes, and every room's temperature.
+import {icon} from './icons.js';
+import {esc} from './html.js';
+import {arranged} from '../core/arrange.js';
+import {canReachRoom} from '../core/profiles.js';
+import {itemBits, sectionAttr, settingsLink} from './arrange.js';
+
+const MODE_INFO = {heat_cool: ['Auto', 'sparkle'], auto: ['Auto', 'sparkle'], heat: ['Heat', 'flame'], cool: ['Cool', 'snow'],
+  off: ['Off', 'power'], fan_only: ['Fan', 'fan'], dry: ['Dry', 'droplet']};
+const ACTION_INFO = {heating: ['Heating', 'var(--heat)'], preheating: ['Preheating', 'var(--heat)'], cooling: ['Cooling', 'var(--cool)'], fan: ['Fan running', 'var(--ink2)'],
+  idle: ['Idle', 'var(--ink2)'], drying: ['Drying', 'var(--ink2)'], off: ['Off', 'var(--ink3)']};
+const tnum = v => (v == null ? '–' : Number.isInteger(v) ? String(v) : v.toFixed(1));
+const isRange = e => e.mode === 'heat_cool' || e.mode === 'auto';
+
+/** The SVG dial: the track, the setpoint arc, and a dot for the room's current temperature. */
+export function dial(e) {
+  const R = 118, cx = 150, cy = 150, a0 = 135, sweep = 270;
+  const vals = [e.current, e.low, e.high, e.target].filter(v => v != null);
+  const min = Math.min(55, ...vals.map(v => Math.floor(v - 3))), max = Math.max(85, ...vals.map(v => Math.ceil(v + 3)));
+  const ang = v => a0 + (Math.min(max, Math.max(min, v)) - min) / (max - min) * sweep;
+  const pt = a => [cx + R * Math.cos(a * Math.PI / 180), cy + R * Math.sin(a * Math.PI / 180)];
+  const arc = (s, t) => { const [x1, y1] = pt(s), [x2, y2] = pt(t); return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${R} ${R} 0 ${t - s > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`; };
+  const ticks = Array.from({length: 61}, (_, i) => {
+    const a = (a0 + i * sweep / 60) * Math.PI / 180, r1 = R - 22, r2 = R - (i % 5 ? 16 : 12);
+    return `<line x1="${(cx + r1 * Math.cos(a)).toFixed(1)}" y1="${(cy + r1 * Math.sin(a)).toFixed(1)}" x2="${(cx + r2 * Math.cos(a)).toFixed(1)}" y2="${(cy + r2 * Math.sin(a)).toFixed(1)}" stroke="currentColor" stroke-opacity="${i % 5 ? .15 : .3}" stroke-width="1.5"/>`;
+  }).join('');
+  const on = e.available && e.mode !== 'off';
+  const gid = `g-${e.id.replace(/\W/g, '')}`;
+  let seg = '';
+  if (on && isRange(e) && e.low != null && e.high != null) seg = `<path d="${arc(ang(e.low), ang(e.high))}" stroke="url(#${gid})" stroke-width="14" fill="none" stroke-linecap="round"/>`;
+  else if (on && e.mode === 'heat' && e.target != null) seg = `<path d="${arc(a0, ang(e.target))}" stroke="var(--heat)" stroke-width="14" fill="none" stroke-linecap="round"/>`;
+  else if (on && e.mode === 'cool' && e.target != null) seg = `<path d="${arc(ang(e.target), a0 + sweep)}" stroke="var(--cool)" stroke-width="14" fill="none" stroke-linecap="round"/>`;
+  const knob = (v, col) => { if (v == null) return ''; const [x, y] = pt(ang(v)); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="13" fill="var(--glass-solid)" stroke="${col}" stroke-width="4"/>`; };
+  const knobs = !on ? '' : isRange(e) ? knob(e.low, 'var(--heat)') + knob(e.high, 'var(--cool)') : e.mode === 'heat' ? knob(e.target, 'var(--heat)') : e.mode === 'cool' ? knob(e.target, 'var(--cool)') : '';
+  const cur = e.current != null ? pt(ang(e.current)) : null;
+  const act = !e.available ? ['Offline', 'var(--ink3)'] : e.mode === 'off' ? ACTION_INFO.off
+    : ACTION_INFO[e.action] || ACTION_INFO[{heat: 'heating', cool: 'cooling'}[e.activity]] || ['', 'var(--ink2)'];
+  const lbl = !e.available ? 'Not responding' : isRange(e) ? `Keep ${tnum(e.low)}–${tnum(e.high)}°` : e.mode === 'heat' ? `Heat to ${tnum(e.target)}°`
+    : e.mode === 'cool' ? `Cool to ${tnum(e.target)}°` : e.mode === 'off' ? 'System off' : (MODE_INFO[e.mode]?.[0] || e.mode);
+  return `<div class="dial"><svg viewBox="0 0 300 300"><defs><linearGradient id="${gid}" x1="0" x2="1"><stop offset="0" stop-color="var(--heat)"/><stop offset="1" stop-color="var(--cool)"/></linearGradient></defs>
+    <g style="color:var(--ink)">${ticks}</g><path d="${arc(a0, a0 + sweep)}" stroke="var(--track)" stroke-width="14" fill="none" stroke-linecap="round"/>
+    ${seg}${knobs}${cur ? `<circle cx="${cur[0].toFixed(1)}" cy="${cur[1].toFixed(1)}" r="5" fill="var(--ink)"/>` : ''}</svg>
+    <div class="center"><div class="act" style="color:${act[1]}">${act[0]}</div><div class="big num">${e.current != null ? `${tnum(e.current)}°` : '–'}</div><div class="lbl">${esc(lbl)}</div></div></div>`;
+}
+
+function thermostatCard(e) {
+  const sp = (which, label, cls) => `<div class="sp ${cls}"><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="-1" aria-label="Lower">${icon('minus')}</button>
+    <div><span>${label}</span><b class="num">${tnum(e[which])}°</b></div><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="1" aria-label="Raise">${icon('plus')}</button></div>`;
+  const pts = !e.available ? '' : isRange(e) ? sp('low', 'Heat', 'heat') + sp('high', 'Cool', 'cool')
+    : e.mode === 'heat' ? sp('target', 'Heat to', 'heat') : e.mode === 'cool' ? sp('target', 'Cool to', 'cool')
+    : e.mode === 'off' ? '<div class="sp" style="justify-content:center;color:var(--ink3);min-height:58px">Off</div>' : '';
+  const modes = e.modes.filter(md => MODE_INFO[md]);
+  // Tinted only while the equipment is really heating or cooling (hvac_action), never for the selected mode alone.
+  const act = e.available && e.mode !== 'off' ? e.activity : null;
+  return `<section class="card tstat${act ? ` running-${act}` : ''}" data-key="ts-${esc(e.id)}">
+    <div class="card-h"><h3>${esc(e.name.replace(/\s*thermostat$/i, '') || e.name)}</h3><span class="sub">${e.humidity != null ? `${Math.round(e.humidity)}% humidity` : 'Thermostat'}</span>
+      <span class="end"><button class="iconbtn sm" data-act="more" data-id="${esc(e.id)}" aria-label="More settings">${icon('settings')}</button></span></div>
+    ${dial(e)}
+    <div class="setpts">${pts}</div>
+    ${e.available && modes.length ? `<div class="seg modes">${modes.map(md => `<button data-act="hvac" data-id="${esc(e.id)}" data-v="${md}" aria-pressed="${e.mode === md}">${icon(MODE_INFO[md][1])}${MODE_INFO[md][0]}</button>`).join('')}</div>` : ''}
+    ${e.available && e.fanModes.length > 1 && e.fanModes.length <= 4 ? `<div class="fanrow"><span>${icon('fan')}Fan</span><div class="seg">${e.fanModes.map(f => `<button data-act="fanmode" data-id="${esc(e.id)}" data-v="${esc(f)}" aria-pressed="${e.fanMode === f}">${esc(f[0].toUpperCase() + f.slice(1))}</button>`).join('')}</div></div>` : ''}
+  </section>`;
+}
+
+/**
+ * The rooms sidebar, grouped by Home Assistant floor (in floor order), then rooms with no floor under "Other rooms".
+ * A room shows if it has a valid temperature or humidity; one whose sensors are all offline shows as such.
+ * Headings appear only when the house has floors. Each floor is an arrange section ("climate:<floor>", or
+ * "climate:other"): name order until this display reorders it, minus the rooms it hides.
+ */
+export function roomGroups(m, p = {}) {
+  const shown = r => r.temperature != null || r.humidity != null || r.offline?.temperature?.length || r.offline?.humidity?.length;
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  const pick = (sec, ids) => arranged(p, sec, ids.map(id => m.rooms[id]).filter(r => r && shown(r) && canReachRoom(p, r.id)).sort(byName).map(r => `area.${r.id}`))
+    .map(a => m.rooms[a.slice(5)]);
+  const groups = (m.floors || []).map(f => ({id: f.id, section: `climate:${f.id}`, name: f.name, rooms: pick(`climate:${f.id}`, f.rooms)}));
+  const other = m.unassignedRooms || Object.keys(m.rooms).filter(id => !m.rooms[id].floor);
+  groups.push({id: 'other', section: 'climate:other', name: groups.length ? 'Other rooms' : '', rooms: pick('climate:other', other)});
+  const out = groups.filter(g => g.rooms.length);
+  if (out.length === 1 && out[0].id === 'other') out[0].name = '';
+  return out;
+}
+
+function roomRow(r, lo, hi, b) {
+  const hum = r.humidity != null ? `${Math.round(r.humidity)}% humidity` : '';
+  // A tap opens the room's sensor history (hold: the menu, which offers it too). Arranging: no tap action.
+  const tap = b.on ? '' : ` data-act="sensor-history" data-room="${esc(r.id)}" role="button" aria-label="${esc(r.name)}: sensor history"`;
+  const open = cls => `<div class="rt${cls}${b.cls}" ${b.attrs}${tap} data-key="rt-${esc(r.id)}${b.on ? '-mv' : ''}">${b.badge}`;
+  const end = text => (b.on ? b.grip : `<b class="num">${text}</b>`);
+  if (r.temperature == null) {
+    // Humidity only, or a room whose sensors have all stopped reporting: no dot on the bar, no temperature.
+    return `${open(hum ? '' : ' off')}<div>${esc(r.name)}<small>${esc(hum || 'Sensor offline')}</small></div><div class="bar"></div>${end('–')}</div>`;
+  }
+  const x = ((r.temperature - lo) / Math.max(1, hi - lo) * 100).toFixed(0);
+  const col = r.temperature > 74 ? 'var(--heat)' : r.temperature < 64 ? 'var(--cool)' : 'var(--good)';
+  return `${open('')}<div>${esc(r.name)}<small>${hum || '&nbsp;'}</small></div><div class="bar"><i style="--x:${x}%;--c:${col}"></i></div>${end(`${r.temperature.toFixed(1)}°`)}</div>`;
+}
+
+export function renderClimate(ctx) {
+  const {m, weather} = ctx;
+  const ts = arranged(ctx.p || {}, 'thermostats', m.climates).map(id => m.entities[id]).filter(Boolean);
+  const groups = roomGroups(m, ctx.p);
+  const rooms = groups.flatMap(g => g.rooms);
+  const out = weather?.entity?.temperature;
+  const sub = [...ts.map(t => `${t.name.replace(/\s*thermostat$/i, '')} ${t.current != null ? `${tnum(t.current)}°` : '–'}`), out != null ? `Outside ${Math.round(out)}°` : ''].filter(Boolean).join(' · ');
+  const temps = rooms.map(r => r.temperature).filter(v => v != null);
+  const lo = Math.floor(Math.min(...temps, 65)), hi = Math.ceil(Math.max(...temps, 75));
+  const range = temps.length ? `${Math.round(Math.min(...temps))}°–${Math.round(Math.max(...temps))}°` : '';
+  const roomsCard = rooms.length ? `<section class="card scroll" style="padding-bottom:8px" data-key="roomtemps"><div class="card-h"><h3>Rooms</h3><span class="sub">${range}</span></div>
+    <div class="roomtemps">${groups.map(g => `${g.name ? `<div class="rt-floor">${esc(g.name)}</div>` : ''}<div class="rt-group" ${sectionAttr(g.section)}>${g.rooms.map(r => roomRow(r, lo, hi, itemBits(ctx, g.section, `area.${r.id}`, {grip: true}))).join('')}</div>`).join('')}</div></section>` : '';
+  if (!ts.length && !rooms.length) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('show', 'Pages &amp; Rooms')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
+  const cols = `${ts.length ? `repeat(${Math.min(ts.length, 3)},minmax(0,1fr))` : ''}${roomsCard ? ' 320px' : ''}`;
+  return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1><span class="sub">${esc(sub)}</span></div>
+    <div class="climate" style="--cols:${cols}">${ts.map(thermostatCard).join('')}${roomsCard}</div></div>`;
+}
