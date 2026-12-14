@@ -32,7 +32,7 @@ Commit `dist/pg-dash-next.js` with the sources: the demo uses it, the Marketplac
 
 - **Nothing household-specific in code.** Rooms, devices and names come from Home Assistant's areas, floors, and device and entity registries. Tests and the demo use fictional houses only.
 - **Everything is per display.** Renaming, moving and hiding are saved in the display's profile and never change Home Assistant.
-- **Browser support is in the README** ([Browsers and displays](../README.md#browsers-and-displays)): Chrome and Android WebView 111, Safari and iOS 16.4. The newest features in use are `color-mix()` (Chrome 111, Safari 16.2), container units and `:has()` (Chrome 105) and the separate `translate` and `scale` properties (Chrome 104). Those minimums come from the features, not from testing on those versions, so don't describe them as tested. Check support before using anything newer, and update the README if it raises a minimum. There are no fallbacks for older engines. Settings → About shows each display's browser.
+- **Browser support is in** [Browsers and displays](BROWSERS-AND-DISPLAYS.md), with a short table in the README: Chrome and Android WebView 111, Safari and iOS 16.4. The newest features in use are `color-mix()` (Chrome 111, Safari 16.2), container units and `:has()` (Chrome 105) and the separate `translate` and `scale` properties (Chrome 104). Those minimums come from the features, not from testing on those versions, so don't describe them as tested. Check support before using anything newer, and update both if it raises a minimum. There are no fallbacks for older engines. Settings → About shows each display's browser.
 - **Safety rules are tested:** an unanswering lock is never shown as locked; unlocking, opening, arming and disarming ask first unless that display switched it off (`confirmSecurity`); a tablet's own screen light and front camera are never treated as room devices; dual setpoints keep heat below cool by `setpointGap()`; a garage, gate or door never moves on a tap.
 
 ## Layouts
@@ -83,7 +83,9 @@ The hosted demo is at <https://power-geek-tech.github.io/pg-dash-next/demo/>. `.
 
 To run it locally, serve the repository with any static server and open `/demo/`. With no options it opens on first-run setup; any option starts from a finished display. Query options: `setup=0`, `layout=auto|wide|compact|mini|portrait|phone`, `skin=flat|starship|synthwave|steampunk`, `theme=dark|light`, `accent=amber|coral|iris|mint|sky`, `tint=auto|red|green|blue|purple|neutral`, `room=<area id>|none`, `view=<page>`, `bar=0` (hides the demo's own bar).
 
-The README screenshots are taken from the demo:
+The README stays short: what PG Dash is, installing it, and links. Details go in the guide for their subject in `docs/`, listed under *Guides* in the README.
+
+The screenshots are taken from the demo:
 
 ```sh
 PLAYWRIGHT=/path/to/playwright-core/index.mjs node scripts/screenshots.mjs [name ...]

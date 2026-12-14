@@ -1,0 +1,128 @@
+# Settings and setup
+
+[← PG Dash home](../README.md) · [All guides](../README.md#guides)
+
+How each display gets its own setup, and everything in **Settings**. Jump to: [Dashboard Tutorial](#dashboard-tutorial) · [Find a Device](#find-a-device) · [Quick Setup](#quick-setup) · [Regional formats](#regional-formats) · [Interface lock](#interface-lock) · [Backup and reset](#back-up-move-or-reset-a-display) · [Card options](#card-options)
+
+## Every display gets its own profile
+
+The first time a display opens PG Dash, it asks what it runs, what kind of device it is, its size if it's a tablet (or its screen's resolution if it's a computer), and which room it's in. The rooms are your Home Assistant areas. A new display then picks a Quick Setup preset (see below). A display that was already set up is asked once and keeps all its settings; **Later** puts the questions off until the next reload.
+
+Open **Settings** on a display to make it yours. Changes apply to that display only. Settings opens on an overview, and each entry leads to its own page (on a wide screen, the list stays beside it):
+
+**Device**
+
+- **This Device**: its name, **Home room** (with *None*, Home shows the whole house), **Primary user** for the greeting, its system, type and size or screen resolution, [Regional formats](#regional-formats), and the [Interface lock](#interface-lock). The size sets the default spacing; the layout still follows the real screen.
+- **[Find a Device](#find-a-device)**: search everything Home Assistant has, see where it is on this display or why it isn't, and add it.
+- **Pages & Rooms**: **[Quick Setup](#quick-setup)**, and a switch for each page and room. Drag a page by its three lines to change its place in the dock. On a phone with more than five, the first four stay in the bar and the rest are under **More**.
+- **Layout & Default Page**: Auto, Wide, Compact, Mini, Portrait or Phone, the **Navigation position** (top, bottom, left or right; landscape and upright each keep their own), the **Default Page** (the one it opens on, normally Home), and **Return to Default Page** after a minute or two without a tap. If the default page is switched off, Home takes its place.
+- **Appearance**: the theme (Flat, Starship, Synthwave or Steampunk) and animations. Flat has a dark or light mode, accent color, background tint and motion.
+- **Clock Mode**: use it as a screensaver, put it on a schedule, and choose what it shows. See [Clock Mode](CLOCK-AND-KIOSK.md).
+- **Hidden Items**: everything hidden on this display, each with **Show**.
+- **Backup & Reset**: refresh the dashboard, export or import its settings, or start over. See [Back up, move or reset a display](#back-up-move-or-reset-a-display).
+
+**Pages & features**
+
+- **Home Page**: the page layout, Around the house, shortcuts, speakers and TVs on Home, and the **Alarm clock**: Automatic, a specific phone's next alarm, or Off.
+- **Climate & Weather**, **Media**, **Security**, **Calendar**, **Tasks** and **Alerts**: whether the page shows, and what's on it, such as which thermostats, speakers, calendars and to-do lists.
+
+**About** has the version and a card to screenshot when asking for help.
+
+Profiles are saved in Home Assistant, with a copy on the device, so a display keeps its setup through reloads and app updates, and changes made offline sync on the next connection.
+
+## Dashboard Tutorial
+
+A new display finishes setup with a tutorial of about a minute, on a pretend lamp and fan. They exist only in the tutorial, so nothing in your home changes.
+
+1. **Tap** a tile to turn it on or off.
+2. **Slide** sideways to dim a light or change a fan's speed. Shades open part of the way like this too.
+3. **Change the color** of a light with its paintbrush.
+4. **Press and hold** to open the menu, and see what such a menu offers.
+5. **Hold an open part of a page** to get to **Adjust layout**.
+
+It has to be done once before the dashboard opens. Anyone who can't slide or press and hold can use the buttons that do the same, or the keyboard. Open it again in **Settings → This Device → Dashboard Tutorial**.
+
+- A display that was already set up when you updated skips it.
+- Importing settings doesn't count as the tutorial: a new display still shows it once, and one that has done it doesn't repeat it.
+- It returns after **Reset Dashboard to Factory Settings**.
+
+## Find a Device
+
+**Settings → Find a Device** searches every device and entity in Home Assistant by name, room, maker or entity ID. A device's controls come first, then its sensors and settings. Searching finds everything, including what's already on this display.
+
+Before you type, it lists what's **Frequently Used** in your home and isn't on this display: whatever was used at least 3 times in the past 7 days, by anyone, a remote or an automation. Things used on the most days come first. It doesn't suggest what you hid on this display, kinds PG Dash can't show, a wall display's own switches and buttons, or scripts, scenes and buttons used more than 20 times a day, which are nearly always automations at work. The counts come from Home Assistant's history; without it, or when nothing missing is used that often, the list shows the controls that aren't on this display instead.
+
+Each result says where it is, or why it isn't shown: hidden, its page or room off, no room, hidden in Home Assistant, left out because of its name or reading, offline, on the card's `exclude` list, or a kind PG Dash has no controls for. From there you can:
+
+- **Add it to a room.** Lights, fans, switches and covers get a tile, scenes a button, and any sensor a line in the room's panel. Devices added to the Home room show on Home too.
+- **Add it to shortcuts**, **rename** it, or **show it again**.
+- **Use a temperature or humidity sensor** for a room, or for Home's *Inside* tile.
+- **Say what a door or window sensor is on.**
+- **Open it in Home Assistant.**
+
+All of this is saved for this display only. Home Assistant's own areas and names don't change; to change those for every display, edit them in Home Assistant.
+
+## Quick Setup
+
+Choose how a display will be used, then review what it suggests before anything is saved:
+
+| Preset | Pages | Rooms |
+| --- | --- | --- |
+| **Whole Home** | All | All |
+| **Bedroom** | All, plus the Home room's own scripts and toggles as shortcuts | All |
+| **Kids’ Room** | Climate, Calendar and Tasks, Media if the Home room has a speaker or TV, plus the Home room's own scripts and toggles as shortcuts | Home room only |
+| **Guest** | Media | Home room only |
+
+In the review, tap any page, room, light, fan, scene, speaker, TV, thermostat, camera, door, lock, sensor, calendar, to-do list or shortcut to turn it on or off. Home and Settings always show. Later, **Settings → Pages & Rooms → Quick Setup** opens the same review: **Adjust** starts from what the display shows now, and **Change** starts from another preset.
+
+Changing the preset sets the pages and rooms. Names, order, items you hid and your other settings stay as they are. Rooms apply to Rooms, Climate's room list and Media; Security and Alerts cover the whole house. If the Default Page is turned off, Home opens instead.
+
+These choices decide what PG Dash shows on one display. They aren't parental controls, and Home Assistant permissions still apply.
+
+## Regional formats
+
+In **Settings → This Device**, each display can have its own:
+
+- **Temperature:** Home Assistant's unit, °F or °C, for rooms, thermostats, weather and graphs. Thermostats still get their setpoints in Home Assistant's unit.
+- **Time:** Home Assistant's format, 12-hour or 24-hour.
+- **Measurements:** as Home Assistant gives them, imperial or metric, for wind, pressure, visibility and rain in the weather.
+
+Each starts on *Home Assistant*, which is how PG Dash worked before.
+
+## Interface lock
+
+**Settings → This Device → Interface lock** stops accidental changes to the dashboard. Lights, locks, thermostats and everything else still work, and pressing and holding a device still offers what it can do. Moving, renaming, hiding, adding and arranging aren't offered, and Settings shows only the switch that turns the lock off, the Dashboard Tutorial, *Refresh* and *About*.
+
+It's a safeguard against slips, **not security**. There's no PIN, anyone can turn it off in Settings, and it doesn't limit who can control what. For that, use Home Assistant's users and permissions.
+
+## Back up, move or reset a display
+
+In **Settings → Backup & Reset**:
+
+- **Refresh Dashboard** reloads the page with the latest PG Dash. Use it when a display looks stuck or an update isn't showing. Your settings stay.
+- **Export Dashboard Settings** saves a display's settings to a file: theme, rooms, names, order, hidden items, shortcuts, calendars, pages, devices you added, sensor and door choices, and regional formats. It lists names of rooms, devices and people, but no passwords or PINs.
+- **Import Dashboard Settings** replaces a display's settings with a saved file. You see what's in it first. The display keeps its own system, device type, size, layout and Interface lock, so a small display's file works on a big tablet.
+- **Reset Dashboard to Factory Settings** erases that display's settings and starts setup again. Home Assistant and your other displays aren't changed.
+
+**On Kiosk Satellite**, pages can't save files. Export that display from a phone or computer instead: open PG Dash there with the same Home Assistant account and choose the display under *Export*.
+
+## Card options
+
+Everything is optional. Most homes need none of these.
+
+```yaml
+type: custom:pg-dash-next
+weather: weather.home              # the weather entity to show (default: the first one with a forecast)
+calendars:                         # calendars for the agenda and Calendar page (default: all)
+  - calendar.family
+  - calendar.school
+common_rooms:                      # rooms whose lights left on in the evening raise an alert
+  - living_room
+  - kitchen
+exclude:                           # entities PG Dash ignores everywhere
+  - light.christmas_tree
+names:                             # rename entities for every display
+  light.hue_color_lamp_1: Reading Lamp
+```
+
+Rooms in `common_rooms` are area ids, shown in each area's settings page in Home Assistant.

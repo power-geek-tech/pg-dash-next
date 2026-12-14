@@ -1,0 +1,69 @@
+# Arranging your dashboard
+
+[← PG Dash home](../README.md) · [All guides](../README.md#guides)
+
+Move, rename and hide things, and choose what Home shows. Jump to: [Shortcuts](#shortcuts) · [Layouts](#layouts) · [Home](#arranging-home) · [Other pages](#adjusting-any-pages-layout) · [Speakers and TVs](#speakers-and-tvs) · [Around the house](#around-the-house)
+
+## Arrange it your way
+
+Press and hold any tile, shortcut, room, player, thermostat, lock, door or camera for one menu. It sinks in slightly while you hold it:
+
+- its own actions (toggle, run, unlock, open the camera);
+- **Rename**, **Move** and **Hide**, saved for this display and this section only;
+- **More settings**, which opens Home Assistant's own panel for it.
+
+Home Assistant's own names and areas are never changed. Hidden items come back from the arranging bar or **Settings → Hidden Items**.
+
+## Shortcuts
+
+Home has a shortcuts panel for scripts, scenes, lights, switches, toggles and buttons you use every day. Tap **Add +** to pick the first ones from a searchable list. For more, press and hold the panel or any shortcut and choose **Add more shortcuts**, or hold any device and choose **Add to shortcuts**. **Rearrange shortcuts** in the panel's menu lets you drag them into order, remove them or add more.
+
+## Layouts
+
+The layout is chosen from the screen's size, so rotation just works. Each display can pick its own instead.
+
+| Layout | When | For example |
+|---|---|---|
+| Wide | Landscape, 1100 × 700 or larger | 10–13″ tablets (1280 × 800 and up) |
+| Compact | Landscape, 560–700 tall | 7″ tablets (1024 × 600) |
+| Mini | Landscape, under 560 tall | 5–8″ smart displays (960 × 480, 853 × 533) |
+| Portrait | Upright, 560 wide or more | Upright 8–10″ tablets (800 × 1280) |
+| Phone | Upright, under 560 wide, or chosen in Settings | Phones, in the Companion app or a browser |
+
+## Arranging Home
+
+Press and hold an empty part of a card on Home and choose **Move**, or open **Settings → Home Page → Page layout → Adjust**. Drag the cards into any column in landscape, or into order in portrait and on a phone; a column left empty gives its space to the others. Each of those layouts keeps its own arrangement on that display, and **Reset** brings back the standard one. The Compact and Mini layouts are fixed.
+
+**Weather & climate** shows outside and inside as two tiles. Tap *Outside* for the forecast, or *Inside* for Climate. Press and hold either one to choose which weather service, thermostat or room temperature sensor this display uses; *Automatic* picks the fullest forecast and the Home room's thermostat. The same choices are in **Settings → Climate & Weather**.
+
+**Around the house**, **Up next**, **Shortcuts** and **Family** have a chevron that collapses them. A collapsed card shows only its title and a number: the events in Up next, the shortcuts, or what needs attention in Around the house. A collapsed Family says how many are home.
+
+To hide a card, press and hold it and choose **Hide**, or switch it off in **Settings → Home Page → Cards on Home**. Its place is kept for when you show it again.
+
+## Adjusting any page's layout
+
+Every other page can be rearranged too. Press and hold an open part of the page, such as a heading or the space around a list, and choose **Adjust layout**. Or open the page's section in **Settings** and tap **Page layout → Adjust**. Each part of the page becomes a block you can drag:
+
+| Page | Blocks |
+|---|---|
+| **Rooms** | Each floor |
+| **Climate** | Each thermostat, and the list of rooms |
+| **Media** | The large player, and the list of speakers and TVs |
+| **Security** | The cameras, the summary, and each list of locks, doors and sensors |
+| **Calendar** | The month, and the events |
+| **Tasks** | Each to-do list |
+| **Alerts** | Issues in rooms, Home Assistant's own, and devices with no room |
+
+In landscape there are columns to drag between, and an empty one gives its space to the others. On an upright display or a phone, the blocks go in order from top to bottom. Each kind of layout keeps its own arrangement on that display, and **Standard layout** puts everything back.
+
+## Speakers and TVs
+
+**Settings → Media** has the one list of speakers and TVs this display uses. The Media page, Home and the room panels show only those that are on.
+
+- **Add** lists every media player in Home Assistant, with a search. Home Assistant often has the same device several times, once for each integration, and PG Dash shows those as one player. Turn on a copy to give it a place of its own, then switch off the other one if you don't want both.
+- **Press and hold a name** for its exact entity ID, and those of its copies.
+- **Home's players follow the Home room,** and each room keeps the ones you chose for it. To change the Home room, press and hold the room's card on Home and choose **Change Home room**. The Mini layout has no room for players on Home; they're in the room's panel.
+
+## Around the house
+
+**Around the house** on Home shows anything that needs attention, such as an unlocked door, then how many lights are on and what's playing. Tap a line to open its page. Tap the chevron to collapse or expand the card; collapsed, it shows how many things need attention, and it opens by itself when something new has needed attention for a minute (**Settings → Home Page → Open Around the house for something new**). You can also hide it in **Settings → Home Page → Show Around the house**. Each display remembers its own choice. Lines for pages that are off on the display are left out, and the Compact and Mini layouts don't have room for the card.

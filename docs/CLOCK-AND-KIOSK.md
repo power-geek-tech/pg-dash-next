@@ -1,0 +1,23 @@
+# Clock Mode and Kiosk Satellite
+
+[← PG Dash home](../README.md) · [All guides](../README.md#guides)
+
+## Clock Mode
+
+Tap the **PG** logo for a dim, full-screen clock. (On a phone it's under **More**; everywhere, **Settings → Clock Mode → Open now** opens it.) Tap the clock to show its buttons, then **Exit Clock Mode**. Escape, or Back on a phone, closes it too. The first tap never presses anything, so a tap in the dark is safe.
+
+Each display has its own choices in **Settings → Clock Mode**:
+
+- **Use as screensaver** opens it after 1 to 30 minutes without a tap. It's off by default.
+- **Schedule** opens and closes it at set times, such as 10 PM to 6 AM. It waits until nobody has touched the display for a minute. If you close it early, it returns after 5 minutes without a tap.
+- **Date**, **Weather** and **Upcoming events** can each be switched off. Events come from the calendars on for that display.
+- **Quick actions**: up to four scripts, scenes, lights, toggles or buttons, plus *Lights off* for the Home room.
+- **Reduce burn-in** moves the clock to a new spot every minute, staying inside the screen. Without animations or with reduced motion, it moves in a step instead of gliding.
+
+*Return to Default Page* keeps working underneath, so closing Clock Mode lands where the display would have been anyway.
+
+On **Kiosk Satellite**, its own screensaver runs as usual unless Clock Mode is open, is this display's screensaver, or is in its scheduled hours; then Kiosk Satellite's waits, so only one is ever in charge. Clock Mode also lowers the screen to its lowest brightness there; a tap brightens it while the buttons show, and closing Clock Mode puts your own brightness back. **Dim the screen** in its settings turns that off. Other browsers don't let a page change the backlight, so there only the text dims.
+
+## Voice assistant button (Kiosk Satellite)
+
+On wall tablets running **Kiosk Satellite** with its voice assistant on, Home shows a microphone button: green while it listens for the wake word, red while muted. It follows the device's *VS Mute* switch in Home Assistant, so mutes from automations or the tablet show up too. Everywhere else the button is hidden.

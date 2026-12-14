@@ -1,0 +1,38 @@
+# Features
+
+[← PG Dash home](../README.md) · [All guides](../README.md#guides)
+
+Everything PG Dash does, in one list. To see it, look through the [screenshots](SCREENSHOTS.md) or [try the demo](https://power-geek-tech.github.io/pg-dash-next/demo/).
+
+- 🏠 **Builds itself from your house.** Floors, rooms and devices come straight from Home Assistant's areas, floors and device registry. Add a light in Home Assistant and it shows up in the right room.
+- 📱 **One dashboard, every screen.** Each display keeps its own profile: its Home room, layout, theme, shortcuts and which pages it shows. The kitchen tablet, the bedside display and your phone can all look different while sharing one dashboard.
+- 📐 **Fits any screen.** Five layouts (wide, compact, mini, portrait and phone) are picked from the screen's own size, so rotating a tablet just works. From a 5″ smart display to a 13″ tablet to a phone.
+- 👆 **Made for fingers.** Tap a tile to toggle it, drag it to dim, hold it for details. Big targets, no tiny icons, no hover-only controls.
+- 💡 **Real light control.** Brightness, white temperature, color wheel, swatches, effects and saved presets. Light groups, fans with speeds, presets, oscillation and direction, plus switches, shades and blinds.
+- 🌡️ **Climate at a glance.** Thermostat dials with dual setpoints (heat/cool), modes and fan, plus every room's temperature and humidity. Tap a room (or its reading in the room panel) for a history graph of its sensors.
+- 🎵 **Media that makes sense.** Every speaker and TV once, even when it appears through Cast, AirPlay, Music Assistant and more, with artwork, a progress bar, volume and a media browser.
+- 🔒 **Security in one place.** Cameras, locks, the garage, outside and inside doors, windows, the alarm panel, and smoke, CO and leak sensors. Unlocking and opening ask first, unless you switch that off on a display.
+- 🔔 **Alerts that matter.** Doors left open, low batteries, offline devices, updates, failed backups and Home Assistant repairs, grouped by room, with quick fixes.
+- 🗓️ **Calendar and to-dos.** An agenda on Home, a month view, and your Home Assistant to-do lists you can check off from the wall.
+- 👨‍👩‍👧‍👦 **Who's home.** Family photos with a ring for home, away or phone offline, and each phone's battery.
+- ⛅ **Weather.** Today, the next 24 hours and the week ahead, beside the inside temperature.
+- 🎨 **Looks like it belongs on your wall.** A flat dark or light theme with five accent colors and background tints, or the Starship, Synthwave and Steampunk themes.
+- 🌙 **Clock Mode.** A dim, full-screen clock for the night, as a screensaver or on a schedule.
+- 🔎 **Nothing goes missing.** Search for any device to see where it is or why it isn't, and add it to a room on that display.
+- 🧭 **Set up in a minute.** A few questions per display, with starting points for the whole home, a bedroom, a kids' room or guests.
+- 🏁 **Opens where you want.** Each display has its own Default Page, and returns to it after a minute or two without a tap if you like.
+- 💾 **Back up, move or start over.** Export a display's settings, import them on another device, or reset one display to factory settings. Home Assistant and your other displays aren't touched.
+- 🔐 **Private by design.** Runs entirely inside Home Assistant. No cloud, no accounts, no tracking, no extra add-ons.
+
+## Safety built in
+
+- A lock that isn't answering is shown as **unconfirmed**, never as locked.
+- A garage, gate or door never moves on a tap of its tile: the tile opens its controls.
+- Unlocking a door, opening the garage, and arming or disarming the alarm ask **"Are you sure?"**. Locking and closing don't. Each display can turn this off in *Settings → Security → Confirm sensitive security actions*; Home Assistant permissions and alarm PINs still apply.
+- A tablet's own screen exposed as a light is never treated as room lighting, so *All off* can't black out the display.
+- A display's own front camera is never shown on the Security page.
+- Thermostat taps are gathered and sent once, and heat always stays below cool, by one step of the thermostat and at least 1 °F or 0.5 °C.
+
+## Privacy
+
+PG Dash runs entirely in your browser, talking only to your Home Assistant. It has no server, no analytics and no outside requests. Display profiles are stored in Home Assistant's own per-user frontend storage, with a copy in the device's local storage.
