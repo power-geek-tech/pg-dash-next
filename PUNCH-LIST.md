@@ -17,10 +17,15 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 0. Setup: point CLAUDE.md at this file (see below) (done, no release needed)
 - [x] 1. Faster background animation, in every moving theme (2.12.1)
 - [ ] 2. Move to another room, from the press-and-hold menu
+- [ ] 10. Entity ID at the bottom of the press-and-hold menu
+- [ ] 11. Skip the tutorial
+- [ ] 9. Rooms page: what each room card says
 - [ ] 3. Rooms page tile sizing (and room photos, if needed)
+- [ ] 12. Climate: the Fan label beside its switch
 - [ ] 4. Climate on phones and mini displays: More button, draggable dial, whole or half degrees
 - [ ] 5. Custom Home room: a canvas the user names and fills
 - [ ] 6. Landscape phones (a live session, with my phone)
+- [ ] 13. Security: tap a lock, door or window for its history
 - [ ] 7A. Theme marketplace research (stop for my decision)
 - [ ] 7B. Theme marketplace build, and migrating the three themes
 - [ ] 8a. Theme scheduling
@@ -28,6 +33,13 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [ ] 8c. Birthday overlay
 - [ ] 8d. Theme naming and asset rules (agree before 8e)
 - [ ] 8e. Inspired themes, one per round
+
+**Work in the order above, not by number.** Items 9 to 13 were added later and kept their own numbers. Why they sit where they do:
+
+- **10** changes the same menu as 2.
+- **11** is tiny.
+- **9** settles what a room card says before 3 makes some cards shorter, so the short tiles are sized for the final text.
+- **12** is a small fix to the same thermostat card that 4 reworks.
 
 ## How to work through this list. Read this first.
 
@@ -59,7 +71,9 @@ If something in an item turns out to be wrong, impossible, or a bad idea once yo
 
 ---
 
-## The list, in order
+## The list
+
+The details are by number. The order to work in is the **Status** list's.
 
 ### 0. Setup: point CLAUDE.md at this file
 
@@ -347,6 +361,105 @@ For **Kaiju Alert**, the direction is modern Japanese disaster film, Shin Godzil
 - Evacuation-map grids, an ash-gray sky, power lines and city skyline silhouettes.
 - A distant, **original** creature silhouette in haze with a faint internal glow. It must not resemble Godzilla's specific design (no copied dorsal-plate pattern, head or tail shape).
 - Optional slow motion effects: drifting ash, a flickering alert bar.
+
+---
+
+### 9. Rooms page: what each room card says
+
+Today `roomCard()` in `src/ui/rooms.js` shows "3 of 7 lights on", "Lights off" or "No lights", then fans on, *Playing* and offline.
+
+- **Lights:** show only how many are on, as "3 lights on" or "1 light on". Drop the total.
+- **A room with no lights never says "No lights".** The card shows what the room does have, or nothing.
+- **Switches:** add "2 switches on" or "1 switch on".
+  - Count switch devices (kind `switch`) that this display shows in that room.
+  - Hidden ones don't count, so someone can hide an always-on plug (a fridge, the network gear) to stop it being counted. Say that in the guide.
+  - Scripts, scenes and helpers don't count.
+- **Doors:** when a door contact in the room is open, show the open-door icon (`dooropen`) and "Door open", or "2 doors open".
+  - Use the room's openings (kind `opening`) whose `where` is `outside` or `inside`.
+  - Use Security's colors: red for a way into the house, amber for an inside door.
+  - Offline contacts don't show here. Security already covers them.
+- **In your plan, propose** whether open windows ("Window open") and an open garage door in the room should show too. My lean is yes, using the same rules.
+- **Order on the card:** door open first, then lights, fans, switches, *Playing*, offline.
+- **When nothing is on or open,** propose what to show. My suggestion: "All off" for a room that has lights, fans or switches, and nothing for a room that has none of those. The temperature still shows either way.
+- **It has to fit the card,** including item 3's shorter tiles. Use at most two lines. If it still doesn't fit, keep door open and lights, and fold the rest into "+2 more".
+- The lit glow stays tied to lights only.
+- The page subtitle ("5 lights on in 3 rooms") and floor headings ("5 on") count lights only. Say in your plan whether they should count switches too.
+
+**From the code (2.12.1):**
+
+- `roomCounts()` calls `roomDeviceIds()` (`src/ui/home.js`) without its `all` argument, which leaves out every switch not added to the room by hand. `roomSheet()` in `src/ui/sheets.js` passes `true` and already counts "2 switches on", so match it.
+- Rooms don't list their door contacts. They're in `m.openings`, and each one has a `room`. Security's colors are in `openingRow()` in `src/ui/security.js`.
+- There's no separate Rooms guide. `docs/CUSTOMIZE.md` is the closest place for the note about hiding a plug.
+
+---
+
+### 10. Entity ID at the bottom of the press-and-hold menu
+
+The goal is to identify a device quickly when troubleshooting.
+
+- **At the very bottom of the press-and-hold popup** (`menuSheet()` in `src/ui/sheets.js`), show the item's real Home Assistant entity ID, for example `light.kitchen_island`.
+  - Show the real ID even when the item has a name of its own on this display.
+  - Center it, in small text, in the same faint color as the popup's hint text (`.hint`). It should be easy to read but not stand out.
+  - Show it in the interface-lock version of the menu too.
+- **For a room's menu,** show its area ID (for example "area: kitchen"). For an item PG Dash combines from several (such as a duplicated speaker), show the ID its controls use.
+- **Where a popup lists several devices as rows to choose from,** show each row's own entity ID at the right end of that row, in the same faint color. I believe thermostats do this, and the room panel lists its lights and fans.
+  - Find every popup like this and list them in your plan.
+  - I'll confirm which ones get it.
+- **Suggestions, include them unless you see a problem:**
+  - Make the ID selectable, and let a tap copy it with a brief "Copied". The clipboard needs https, so fall back to selecting the text.
+  - Add a setting, **Show entity IDs in menus**, in the most fitting Settings section. On by default.
+- Check that it doesn't push the menu past the screen on Mini, `tiny` and phones.
+
+**From the code (2.12.1):**
+
+- `copyText()` in `src/index.js` already copies on plain http too, so selecting the text is only needed if that also fails.
+- The menu's subtitle already shows the ID for an item with no room. Don't show it twice.
+- The room panel (`roomSheet()`) draws lights and fans as tiles, not rows; only its sensors and players are rows. No popup that lists thermostats as rows turned up. To check: choosing a room's sensor (`room-sensor`), *Volume from*, grouping speakers, the speaker and TV lists, and the shortcut picker (`_renderSheet()` in `src/index.js` lists every popup).
+
+---
+
+### 11. Skip the tutorial
+
+- On the first-run Dashboard Tutorial (`src/ui/lesson.js`), add a small plain-text link, **Skip tutorial**, on every step.
+  - Center it below the step's buttons, in link style (`linkbtn`), so it doesn't compete with *Next*.
+- It goes straight to the dashboard and does what finishing does (`lesson-done` in `src/index.js` sets `learned`), so the tutorial doesn't come back.
+- Next to the link, say briefly that the tutorial is always in Settings for later.
+- **Only the tutorial can be skipped.** The device setup questions still run, because they choose this display's layout. If you think part of setup should be skippable too, say so in your plan.
+- When the tutorial is reopened from Settings (`again` in its state) it already has a *Close* button, so don't add Skip there.
+
+---
+
+### 12. Climate: the Fan label beside its switch
+
+On the thermostat card, the fan row (`.fanrow` in `src/ui/styles.js`, built in `thermostatCard()` in `src/ui/climate.js`) uses `justify-content: space-between`. That puts "Fan" at the far left and the Auto/On switch at the far right.
+
+- Bring the label and the switch together. Choose the best layout, for example grouping them and centering them under the dial, lined up with the mode buttons above.
+- Check every layout, Flat in dark and light, the other themes, and thermostats with 2, 3 and 4 fan modes (the row shows only for those).
+- Remember that item 4 will move this row under *More* on phones and Mini.
+
+---
+
+### 13. Security: tap a lock, door or window for its history
+
+Today the rows in Security's lists (locks and garage, outside doors and windows, inside doors) only respond to their buttons and to press-and-hold. *History & details* in the hold menu opens Home Assistant's own more-info.
+
+- Tapping a row anywhere except its Lock, Unlock, Open or Close button opens a PG Dash history popup for that device.
+- **A tap on the row must never lock, unlock, open or close anything.** The buttons keep their behavior and confirmations. Hold still opens the menu, and arrange mode still drags.
+- **These devices are open or closed rather than numbers,** so I don't think a line graph is the best fit. My suggestion:
+  - A summary at the top, such as "Opened 6 times today · longest 14 min".
+  - A timeline bar for the chosen time span: green for closed or locked, amber or red for open or unlocked, gray for offline.
+  - A list of changes, newest first, such as "Opened 7:42 pm · open for 3 min" and "Unlocked 6:10 pm · by Keypad".
+  - Show who or what made each change when Home Assistant knows it (the logbook's user, or a lock's `changed_by`). If you'd present it another way, propose it.
+- Reuse what `src/ui/history.js` and `src/core/history.js` already do for sensor history: the time spans, the fetching and the plain-SVG drawing, with no chart library. Ask Home Assistant only for this one device and time span.
+- Keep a link to Home Assistant's own more-info (the existing *History & details*) inside the popup.
+- I think the safety list (smoke, leak) and garage doors should open the same popup. Say in your plan if you agree.
+- Check it on Mini and phones.
+
+**From the code (2.12.1):**
+
+- The rows are `lockRow()`, `garageRow()` and `openingRow()` in `src/ui/security.js`. An offline or jammed lock has a *View* button, which keeps its behavior too.
+- The sensor history only handles numbers: `parseHistory()` turns any other state into a gap, and `historyMessage()` asks for no attributes, so `changed_by` doesn't arrive. `_loadHistory()` in `src/index.js` and the popup itself are tied to a room's sensors. Expect to share the time spans and caching, with a parser for states beside the one for numbers.
+- *Who did it* needs a logbook request, which PG Dash doesn't make yet. Add it to `demo/mock-ha.js`, whose made-up history is also numbers only.
 
 ---
 

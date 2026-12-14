@@ -39,6 +39,7 @@ Ideas without a date:
 - **More languages.** PG Dash is in American English today. Units and the clock format can already be set for each display.
 - **A Vehicles page.** Each car with its picture, fuel or battery, range, mileage and locks, and the controls its integration supports. Since 2.11, cars are kept out of the house's thermostats, locks and alerts.
 - **Photos of your rooms.** One switch shows the pictures from Home Assistant's area settings on the Rooms page. A room without one keeps PG Dash's own tile.
+- **Change an item's icon.** Press and hold a light, switch, fan or other item and choose *Change icon*. By default this changes the icon on this display only. The picker offers PG Dash's own line icons and Home Assistant's icons (using Home Assistant's icon picker). Admins could also save it in Home Assistant itself, the same way item 2 of the [punch list](PUNCH-LIST.md) offers to move a device in Home Assistant.
 - **Controls for more kinds of device,** such as vacuums.
 - **A companion Home Assistant integration,** if some features turn out to need one.
 
