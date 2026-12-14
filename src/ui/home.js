@@ -4,6 +4,8 @@ import {icon} from './icons.js';
 import {esc, entityIcon, glowOf} from './html.js';
 import {greetingFor, clockParts, whenText, timeText, alarmWhen, untilText} from '../core/time.js';
 import {fanStep} from '../core/actions.js';
+import {shownClimate} from '../core/units.js';
+import {COVER} from '../core/model.js';
 import {micLabel} from '../core/voice.js';
 import {hasService} from '../core/profiles.js';
 import {homeKind, homeArrangement, homeMoved, homeColumns, homeAreas, homeCards} from '../core/homelayout.js';
@@ -65,24 +67,49 @@ export function fanTile(e, b = NO_BITS) {
     <span><b>${esc(e.name)}</b><small>${fanStatus(e)}</small></span></button>`;
 }
 
+export function switchTile(e, b = NO_BITS) {
+  return `<button class="tile sw onoff ${!e.available ? 'unavail' : e.on ? 'on' : ''}${b.cls}" ${tileAttrs(e, b)} style="--v:${e.on ? 1 : 0}">${b.badge}<span class="fill"></span>
+    <span class="top"><span class="ic">${entityIcon(e)}</span><span class="pct"></span></span><span><b>${esc(e.name)}</b><small>${!e.available ? 'Offline' : e.on ? 'On' : 'Off'}</small></span></button>`;
+}
+
+/** "Open", "40% open", "Closing…", or "Ready" for a one-way shade that never says where it is. */
+export function coverStatus(e) {
+  if (!e.available) return 'Offline';
+  if (e.state === 'opening') return 'Opening…';
+  if (e.state === 'closing') return 'Closing…';
+  if (e.state === 'closed') return 'Closed';
+  if (e.state !== 'open') return 'Ready';
+  return e.position != null && e.position > 0 && e.position < 100 ? `${Math.round(e.position)}% open` : 'Open';
+}
+
+/** A shade, blind or other cover: a tap opens or closes it (or stops one that's moving), a sideways drag sets how far, where it can. A garage, gate or door only opens its panel, which asks. */
+export function coverTile(e, b = NO_BITS) {
+  const slides = e.available && !e.access && (e.features & COVER.position), open = e.available && e.state !== 'closed' && e.state !== 'unknown', v = !open ? 0 : e.position != null ? e.position / 100 : 1;
+  return `<button class="tile cover ${!e.available ? 'unavail' : open ? 'on' : ''} ${slides ? '' : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:150,190,235">${b.badge}<span class="fill"></span>
+    <span class="top"><span class="ic">${entityIcon(e)}</span><span class="pct num"></span></span><span><b>${esc(e.name)}</b><small>${coverStatus(e)}</small></span></button>`;
+}
+
 /**
  * The room's devices this display shows, in its order. Natural order: groups, then lights by name, then fans.
- * Hidden ones are left out (and so are skipped by the room's counts and "All off").
+ * Hidden ones are left out (and so are skipped by the room's counts and "All off"). Switches and covers come after: those added by hand,
+ * and with `all` (the room's panel) every one the room has. A garage, gate or door is on Security, so it's here only when added.
  */
-export function roomDeviceIds({m, p}, roomId) {
+export function roomDeviceIds({m, p}, roomId, all = false) {
   const R = m.rooms[roomId];
   if (!R) return [];
   const lights = R.lights.map(id => m.entities[id]).filter(Boolean)
     .sort((a, b) => (!!b.members - !!a.members) || (b.available - a.available) || a.name.localeCompare(b.name));
   const fans = R.fans.map(id => m.entities[id]).filter(Boolean);
-  return arranged(p, `room:${roomId}`, [...lights, ...fans].map(e => e.id));
+  const byHand = id => Object.hasOwn(p.placed || {}, id), byName = (a, b) => m.entities[a].name.localeCompare(m.entities[b].name);
+  const rest = [...(R.switches || []).filter(id => all || byHand(id)).sort(byName), ...(R.covers || []).filter(id => byHand(id) || (all && !m.entities[id].access)).sort(byName)];
+  return arranged(p, `room:${roomId}`, [...lights, ...fans].map(e => e.id).concat(rest));
 }
 
 export function roomTiles(ctx, roomId, only = null) {
   const sec = `room:${roomId}`;
   return (only || roomDeviceIds(ctx, roomId)).map(id => {
     const e = ctx.m.entities[id], b = itemBits(ctx, sec, id);
-    return e.kind === 'fan' ? fanTile(e, b) : lightTile(e, b);
+    return (({fan: fanTile, switch: switchTile, cover: coverTile})[e.kind] || lightTile)(e, b);
   });
 }
 
@@ -117,7 +144,8 @@ function modeIcon(c) {
 }
 
 /** What the floor's thermostat is holding: "Keep 69–74°", "Heat to 70°", "Off". */
-export function setpointText(c) {
+export function setpointText(e) {
+  const c = shownClimate(e);
   if (!c.available) return 'Offline';
   if ((c.mode === 'heat_cool' || c.mode === 'auto') && c.low != null && c.high != null) return `Keep ${deg(c, c.low)}–${deg(c, c.high)}°`;
   if (c.mode === 'heat') return `Heat to ${deg(c, c.target)}°`;
@@ -139,14 +167,14 @@ export const thermostatName = c => c.name.replace(/\s*thermostat$/i, '') || c.na
  * inside opens Climate; holding either chooses where it gets its reading.
  */
 export function weatherTiles(ctx) {
-  const {weather, m, p, arrange} = ctx, w = weather?.entity, c = insideFor(m, p);
+  const {weather, m, p, arrange} = ctx, w = weather?.entity, c = shownClimate(insideFor(m, p));
   const tile = (cls, act, id, label, {name, ic, value, lines}) => `<button class="gt ${cls}" data-act="${act}" data-id="${esc(id)}"${arrange ? '' : ` data-hold="tile.${cls}"`} data-key="gt-${cls}" aria-label="${esc(label)}">
       <span class="gl">${name}</span><span class="gi">${ic}</span><span class="gv num">${value}°</span><span class="gd"><b class="num">${lines[0]}</b><span class="num">${lines[1] || '&nbsp;'}</span></span></button>`;
   const out = w ? tile('out', 'weather', w.id, `Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}°`, {name: 'Outside', ic: icon(weatherIcon(w.state)), value: r0(w.temperature),
     lines: [esc(weatherLabel(w.state)), weather.hi != null ? `H ${r0(weather.hi)}° · L ${r0(weather.lo)}°` : '']}) : '';
   let inside = '';
   if (c && c.kind === 'temperature') {
-    const room = m.rooms[c.room];
+    const room = c.left && !Object.values(p.roomSensors || {}).includes(c.id) ? null : m.rooms[c.room];
     inside = tile('in', 'open-climate', c.id, `${room?.name || c.name}: ${r0(c.value)}°`, {name: 'Inside', ic: icon('thermo'), value: r0(c.value),
       lines: [esc(room?.name || c.name), !c.available ? 'Offline' : room?.humidity != null ? `${r0(room.humidity)}% humidity` : esc(c.name)]});
   } else if (c) {
@@ -181,10 +209,11 @@ export function sourceChoices({m, p}, which) {
     const items = m.weather.map(w => ({id: w.id, name: w.name, ic: weatherIcon(w.state), sub: ['unavailable', 'unknown'].includes(w.state) ? 'Offline' : `${r0(w.temperature)}° · ${weatherLabel(w.state)}`}));
     return {auto: items.length ? 'Picks the one with the fullest forecast' : 'Home Assistant has no weather service yet', groups: items.length ? [{title: 'Weather services', items}] : []};
   }
-  const auto = climateFor(m, p.room), temps = Object.values(m.sensors || {}).filter(s => s.kind === 'temperature');
-  const where = s => m.rooms[s.room]?.name || s.name;
-  const groups = [{title: 'Thermostats', items: m.climates.map(id => m.entities[id]).map(c => ({id: c.id, name: thermostatName(c), ic: 'thermo', sub: c.available ? `${r0(c.current)}° · ${setpointText(c)}` : 'Offline'}))},
-    {title: 'Temperature sensors', items: temps.sort((a, b) => where(a).localeCompare(where(b)) || a.name.localeCompare(b.name)).map(s => ({id: s.id, name: where(s), ic: 'thermo', sub: `${s.available ? `${r0(s.value)}°` : 'Offline'} · ${s.name}`}))}].filter(g => g.items.length);
+  const auto = climateFor(m, p.room), all = Object.values(m.sensors || {}).filter(s => s.kind === 'temperature');
+  // One PG Dash leaves out of the rooms' readings can still be chosen here; it's listed apart, by its own name, so nobody takes a freezer for the kitchen.
+  const used = s => !s.left || Object.values(p.roomSensors || {}).includes(s.id), where = s => (used(s) && m.rooms[s.room]?.name) || s.fullName || s.name;
+  const groups = [{title: 'Thermostats', items: m.climates.map(id => m.entities[id]).map(c => ({id: c.id, name: thermostatName(c), ic: 'thermo', sub: c.available ? `${r0(shownClimate(c).current)}° · ${setpointText(c)}` : 'Offline'}))},
+    ...[['Temperature sensors', all.filter(used)], ['Other temperature sensors', all.filter(s => !used(s))]].map(([title, list]) => ({title, items: list.sort((a, b) => where(a).localeCompare(where(b)) || a.name.localeCompare(b.name)).map(s => ({id: s.id, name: where(s), ic: 'thermo', sub: `${s.available ? `${r0(s.value)}°` : 'Offline'} · ${used(s) ? s.name : m.rooms[s.room]?.name || 'No room'}`}))}))].filter(g => g.items.length);
   return {auto: auto ? `${thermostatName(auto)} now · follows the Home room` : 'No thermostat found', groups};
 }
 

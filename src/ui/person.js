@@ -37,7 +37,7 @@ export function personSheet({m, now, use24, hassUrl}, id, mapState) {
   return `<div class="sheet-h">${avatar(x, hassUrl, null, 'big')}
       <div><h2>${esc(x.name)}</h2><span>${esc(placeLine)}${stale}</span></div><span class="end">${personClose}</span></div>
     <div class="pstatus">
-      <div class="pchip ring-${x.ring}"><i></i><b>${RING_TEXT[x.ring]}</b></div>
+      <div class="pchip ring-${x.ring}"><i></i><b>${ph.guess ? 'Phone may be off' : RING_TEXT[x.ring]}</b></div>
       <div class="pphone ${ph.status}"><span class="ic">${icon('phone')}</span><div><b>${esc(ph.name || 'Phone')}</b><span>${esc(phoneLine)}${bits ? ` · ${esc(bits)}` : ''}</span></div></div>
     </div>
     ${ph.id && ph.status !== 'offline' && !ph.shutdownSignal ? `<div class="phint">${icon('alert')}<span>PG Dash (Next) can’t tell when this phone is switched off. On Android, turn on the Companion app’s <b>Last update trigger</b> sensor (Settings → Companion app → Manage sensors).</span></div>` : ''}

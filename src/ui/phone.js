@@ -2,7 +2,6 @@
 // Everything else on a phone (service pages, panels) is the shared markup, adapted by the phone styles.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {hasService} from '../core/profiles.js';
 import {greetingFor} from '../core/time.js';
 import {homeArrangement} from '../core/homelayout.js';
 import {arrangeHome, shortcutsCard, agenda, peopleCard, hasCard, glanceCard, nextAlarmRow, micButton, primaryName, statusCard, showsCard, emptyHome} from './home.js';
@@ -15,20 +14,19 @@ const MAX_ATTENTION = 3;
  * Phone Home, top to bottom (the cards below the greeting can be rearranged): a greeting, the weather and inside temperature, the next alarm, Around the house (what needs
  * attention, lights on, what's playing), the shortcuts, what's next and the family.
  * A phone moves around the house, so Home shows no room's devices; Rooms and Media in the bar are a tap away.
+ * There's no alerts bell: Alerts is under More, whose button has a red dot when something needs attention.
  * The Home room is optional on a phone (it only picks the alarm clock and the inside temperature), so there's no room picker.
  */
 export function renderPhoneHome(ctx) {
   if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
   const {p, now} = ctx;
-  const n = hasService(p, 'alerts') ? ctx.alerts.count : 0;
-  const bell = n ? `<button class="chip ph-bell" data-act="nav" data-v="alerts" aria-label="Alerts: ${n} need${n === 1 ? 's' : ''} attention">${icon('bell')}<span class="num">${n}</span></button>` : '';
   const cards = {glance: () => glanceCard(ctx, nextAlarmRow(ctx)),
     status: () => statusCard(ctx, MAX_ATTENTION), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), people: () => peopleCard(ctx)};
   return `<div class="home phone-home view" data-key="home">
     <header class="ph-head" data-key="ph-head">
       <div class="ph-hi"><h1>${esc(greetingFor(now.getHours(), primaryName(ctx)))}</h1>
         <span>${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
-      <div class="ph-tools">${bell}${micButton(ctx.mic)}</div>
+      <div class="ph-tools">${micButton(ctx.mic)}</div>
     </header>
     ${homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;

@@ -11,14 +11,17 @@ export const EXPORT_MAX_BYTES = 1e6;
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const aText = v => typeof v === 'string', aFlag = v => typeof v === 'boolean', aNumber = v => Number.isFinite(v);
 const aList = v => Array.isArray(v) && v.every(aText), orNull = f => v => v === null || f(v);
+const aNames = v => isObj(v) && Object.values(v).every(aText);
 const aSections = v => isObj(v) && Object.values(v).every(aList);
 
-// The settings that travel, with the kind of value each must hold. Left out on purpose: the profile's id, the PIN and lock,
+// The settings that travel, with the kind of value each must hold. Left out on purpose: the profile's id, the interface lock,
+// whether the touch lesson was done here,
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
-  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList,
-  aliases: v => isObj(v) && Object.values(v).every(aText), hidden: aSections, order: aSections, alarm: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
+  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames,
+  aliases: aNames, hidden: aSections, order: aSections, alarm: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, defaultPage: aText, idleHome: aNumber,
+  unitTemp: aText, timeFormat: aText, unitMeasure: aText,
   skin: aText, theme: aText, accent: aText, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, actions: orNull(aList)};
@@ -27,7 +30,7 @@ const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: 
 /** The device settings an import can bring along when asked. */
 export const FIT_SETTINGS = ['layout', 'motion', 'animations'];
 const ACCENT_NAMES = ['amber', 'coral', 'iris', 'mint', 'sky'];
-const CHOICES = ['dock', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'weather', 'inside', 'alarmPanel', 'person'];
+const CHOICES = ['dock', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'unitMeasure'];
 
 const only = (from, kinds) => Object.fromEntries(Object.keys(kinds).filter(k => from[k] !== undefined).map(k => [k, from[k]]));
 
@@ -96,6 +99,10 @@ export function planImport(file, current, has, {fit = false, keepName = false} =
   if (s.mediaAdded) s.mediaAdded = s.mediaAdded.filter(there);
   if (s.calendarsOff) s.calendarsOff = keep(s.calendarsOff, []);
   if (s.aliases) s.aliases = Object.fromEntries(Object.entries(s.aliases).filter(([id]) => there(id)));
+  // A device added to a room that isn't here keeps its place on the display, without the room.
+  if (s.placed) s.placed = Object.fromEntries(Object.entries(s.placed).filter(([id]) => there(id)).map(([id, r]) => [id, r && !area(r) ? '' : r]));
+  if (s.roomSensors) s.roomSensors = Object.fromEntries(Object.entries(s.roomSensors).filter(([k, id]) => area(k.split('|')[0]) && there(id)));
+  if (s.contactKinds) s.contactKinds = Object.fromEntries(Object.entries(s.contactKinds).filter(([id]) => there(id)));
   for (const k of ['hidden', 'order']) if (s[k]) s[k] = sections(s[k]);
   for (const k of ['alarm', 'weather', 'inside', 'alarmPanel', 'person']) if (s[k] && s[k] !== 'off' && !there(s[k])) s[k] = null;
   if (s.ignored) s.ignored = s.ignored.filter(k => !/^(battery|offline)\|/.test(k) || has.device(k.slice(k.indexOf('|') + 1)));

@@ -1,0 +1,94 @@
+// Settings → Find a Device, and the panels that correct what PG Dash worked out by itself: a room's sensor, and what a door sensor is on.
+import {icon, guessIcon} from './icons.js';
+import {esc} from './html.js';
+import {findDevices, whereIs, leftWords, PLACEABLE, SHORTCUTTABLE, kindName, CONTACT_WORDS} from '../core/finder.js';
+import {floorRooms} from '../core/quick.js';
+import {reading} from './history.js';
+import {roomIcon} from './rooms.js';
+
+const shutX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
+const headOf = (ic, title, sub) => `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(ic)}</span><div><h2>${esc(title)}</h2><span>${esc(sub)}</span></div><span class="end">${shutX}</span></div>`;
+const DOMAIN_ICONS = {light: 'bulb', switch: 'plug', cover: 'blinds', lock: 'lock', climate: 'thermo', media_player: 'speaker', camera: 'camera', sensor: 'gauge', binary_sensor: 'gauge', fan: 'fan', scene: 'sparkles', script: 'sparkle', weather: 'cloudsun', person: 'people', calendar: 'calendar', todo: 'tasks', button: 'power', input_button: 'power', input_boolean: 'power', alarm_control_panel: 'shield', vacuum: 'sparkles', update: 'download'};
+const iconFor = (id, name) => DOMAIN_ICONS[id.split('.')[0]] || guessIcon({id, name});
+// `say`: the second line is a sentence, so it wraps instead of being cut off.
+const pickRow = (attrs, on, ic, name, sub, say = false) => `<button class="pick ${on ? 'sel' : ''}${say ? ' say' : ''}" ${attrs} aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="st">${on ? icon('check') : ''}</span></button>`;
+
+/** The section of Settings: a search over everything Home Assistant has. */
+export function findPage(ctx) {
+  return `<section class="card" data-key="find-card"><p class="set-note">Search for a device to see where it is on this display, or why it isn’t. You can add it to a room or to Home from here. Nothing in Home Assistant changes.</p>
+      <label class="search find-box">${icon('search')}<input data-find-search type="search" placeholder="Device, room or entity ID" aria-label="Find a device" autocomplete="off" value="${esc(ctx.findQ || '')}"></label>
+      <div class="find-list" data-find-list>${findList(ctx, ctx.findQ)}</div></section>`;
+}
+
+export function findList(ctx, query) {
+  const q = (query || '').trim(), {groups, rows, total} = findDevices(ctx.find, q);
+  if (!groups.length) return `<div class="empty">${q ? `Nothing in Home Assistant matches “${esc(q)}”. If the device is new, check that it’s set up in Home Assistant first.` : 'Every light, fan, switch, shade, lock and thermostat is on this display. Search to see where something is.'}</div>`;
+  const row = i => { const w = whereIs(ctx.find, i.id); return `<button class="pick find-${w.state}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} · ${esc(w.text)}</small></span><span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
+  return `${q ? '' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
+    ${total > rows ? `<p class="set-note">${total - rows} more. Type a little more of the name to narrow it down.</p>` : ''}`;
+}
+
+/** One entity: where it is, why, and everything that can be done about it on this display. */
+export function foundSheet(ctx, id) {
+  const {m, p, find} = ctx, s = find.states[id];
+  if (!s) return '';
+  const w = whereIs(find, id), domain = id.split('.')[0], reg = find.registry.get(id) || {}, dev = (find.devices || []).find(d => d.id === reg.device_id), cls = s.attributes?.device_class;
+  const area = (find.areas || []).find(a => a.area_id === (reg.area_id || dev?.area_id))?.name, name = p.aliases[id] || s.attributes?.friendly_name || id, byHand = Object.hasOwn(p.placed || {}, id);
+  const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`, idA = `data-id="${esc(id)}"`;
+  const known = !!(m.entities[id] || m.sensors?.[id] || m.readings?.[id]), can = w.state !== 'no', temp = domain === 'sensor' && ['temperature', 'humidity'].includes(cls);
+  const acts = !can ? [] : [
+    w.fix === 'unhide' ? row(`data-act="unhide-item" ${idA} data-sec="${esc(w.sec)}"`, 'check', 'Show it again', 'On this display') : '',
+    w.fix === 'room' || w.fix === 'page' ? row('data-act="set-open" data-v="show"', 'grid', 'Turn it on in Pages & Rooms', 'On this display') : '',
+    w.fix === 'security' || w.fix === 'calendar' ? row(`data-act="set-open" data-v="${w.fix}"`, 'settings', 'Open its settings', '') : '',
+    domain === 'media_player' ? row('data-act="player-add-open"', 'plus', 'Choose speakers & TVs', 'The full list') : '',
+    temp ? row(`data-act="reading-rooms" ${idA} data-k="${cls}"`, cls === 'humidity' ? 'droplet' : 'thermo', `Use it for a room’s ${cls}`, 'Choose the room') : '',
+    temp && cls === 'temperature' && p.inside !== id ? row(`data-act="source" data-k="inside" data-v="${esc(id)}"`, 'home', 'Use it for the Inside tile', 'On Home') : '',
+    m.contacts?.some(c => c.id === id) ? row(`data-act="contact-open" ${idA}`, 'door', 'What is it on?', 'A door, a window or something else') : '',
+    PLACEABLE.has(domain) ? row(`data-act="place-open" ${idA}`, 'grid', byHand || (w.state === 'on' && m.entities[id]?.room) ? 'Change its room' : 'Add to a room', byHand ? (m.rooms[p.placed[id]]?.name || 'No room') : 'On this display') : '',
+    SHORTCUTTABLE.has(domain) ? row(`data-act="shortcut-toggle" ${idA}`, p.shortcuts.includes(id) ? 'check' : 'plus', p.shortcuts.includes(id) ? 'Remove from shortcuts' : 'Add to shortcuts', p.shortcuts.includes(id) ? 'On Home now' : 'On this display’s Home') : '',
+    byHand ? row(`data-act="place-undo" ${idA}`, 'minus', 'Undo adding it', 'Back to automatic') : '',
+    known ? row(`data-act="rename" ${idA}`, 'pencil', 'Rename', p.aliases[id] ? 'Renamed · this display only' : 'On this display only') : '',
+  ].filter(Boolean);
+  const facts = [['Entity ID', id], ['Kind', `${kindName(domain)}${cls ? ` (${String(cls).replace(/_/g, ' ')})` : ''}`], ...(dev?.name ? [['Device', dev.name]] : []), ['Room in Home Assistant', area || 'None'], ['State now', `${String(s.state).replace(/_/g, ' ').slice(0, 60)}${s.attributes?.unit_of_measurement && s.state !== 'unavailable' ? ` ${s.attributes.unit_of_measurement}` : ''}`]];
+  return `${headOf(iconFor(id, name), name, w.text)}
+    ${w.why ? `<p class="fix find-why">${esc(w.why)}</p>` : ''}
+    <div class="actions-list">${acts.join('')}${row(`data-act="more" ${idA}`, 'settings', 'Open in Home Assistant', 'Its own controls')}</div>
+    <div class="sect-t">Details</div><div class="kv">${facts.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('')}</div>`;
+}
+
+/** Which room an added device goes in, or which room's reading a sensor gives (`kind`). */
+export function pickRoomSheet({m, p}, {id, kind = null}) {
+  const name = p.aliases[id] || m.entities[id]?.name || m.sensors?.[id]?.name || m.readings?.[id]?.name || id, now = kind ? null : p.placed?.[id] ?? m.entities[id]?.room;
+  const row = r => pickRow(`data-act="${kind ? 'reading-set' : 'place'}" data-id="${esc(id)}" data-room="${esc(r)}" ${kind ? `data-k="${kind}"` : ''} data-key="pr-${esc(r)}"`, kind ? p.roomSensors?.[`${r}|${kind}`] === id : now === r, roomIcon(m.rooms[r].name), m.rooms[r].name, '');
+  const floors = floorRooms(m);
+  return `${headOf('grid', kind ? `Whose ${kind} is it?` : 'Which room?', `${name} · on this display only`)}
+    <div class="players-pick">${floors.length ? floors.map(([, title, rs]) => `<div class="sect-t">${esc(title)}</div>${rs.map(row).join('')}`).join('') : '<div class="empty">Home Assistant has no areas yet. Add some there first.</div>'}</div>`;
+}
+
+/** A room's temperature or humidity: automatic, or one sensor. Those left out say why. */
+export function roomSensorSheet({m, p, units}, {room, kind = 'temperature'}) {
+  const R = m.rooms[room];
+  if (!R) return '';
+  const key = `${room}|${kind}`, chosen = p.roomSensors?.[key], all = Object.values(m.sensors || {}).filter(s => s.kind === kind), lim = units?.ha || 'F';
+  const auto = all.filter(s => s.room === room && !s.left), here = all.filter(s => s.room === room), rest = all.filter(s => s.room !== room);
+  const sub = s => [s.available ? reading(s.value, kind) : 'Offline', s.left && s.room === room ? `left out: ${leftWords(s.left, s, s.from || lim)}` : s.room !== room ? m.rooms[s.room]?.name || 'No room' : ''].filter(Boolean).join(' · ');
+  const row = s => pickRow(`data-act="reading-set" data-id="${esc(s.id)}" data-room="${esc(room)}" data-k="${kind}" data-key="rse-${esc(s.id)}"`, s.id === chosen, kind === 'humidity' ? 'droplet' : 'thermo', s.room === room ? s.name : s.fullName || s.name, sub(s), !!s.left && s.room === room);
+  const byName = (a, b) => (a.fullName || a.name).localeCompare(b.fullName || b.name);
+  return `${headOf(kind === 'humidity' ? 'droplet' : 'thermo', R.name, `Where its ${kind} comes from on this display`)}
+    <div class="seg" role="group" aria-label="Reading">${[['temperature', 'Temperature'], ['humidity', 'Humidity']].map(([k, n]) => `<button data-act="reading-open" data-room="${esc(room)}" data-k="${k}" aria-pressed="${k === kind}">${n}</button>`).join('')}</div>
+    <div class="players-pick all">${pickRow(`data-act="reading-set" data-id="" data-room="${esc(room)}" data-k="${kind}"`, !chosen, 'sparkle', 'Automatic', auto.length > 1 ? `The middle one of ${auto.length} sensors` : auto.length ? auto[0].fullName || auto[0].name : 'No suitable sensor in this room')}
+      ${here.length ? `<div class="sect-t">In this room</div>${here.sort(byName).map(row).join('')}` : ''}${rest.length ? `<div class="sect-t">Elsewhere</div>${rest.sort(byName).map(row).join('')}` : ''}</div>
+    ${chosen && !m.sensors[chosen] ? '<p class="set-note">The sensor chosen here isn’t in Home Assistant now, so the room is automatic until it’s back.</p>' : ''}`;
+}
+
+const guessWords = c => (c.guess ? CONTACT_WORDS[c.guess][0] : CONTACT_WORDS.none[0]);
+
+/** What a door or window sensor is on. The guess comes from its name; a choice here replaces it on this display. */
+export function contactSheet({m, p}, id) {
+  const c = m.contacts?.find(x => x.id === id);
+  if (!c) return '';
+  const set = p.contactKinds?.[id] || '';
+  return `${headOf('door', c.name, 'What this sensor is on, for this display')}
+    <div class="players-pick">${pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v=""`, !set, 'sparkle', 'Automatic', `${guessWords(c)}, judging by its name`)}
+      ${Object.entries(CONTACT_WORDS).map(([k, [name, note, ic]]) => pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v="${k}"`, set === k, ic, name, note, true)).join('')}</div>`;
+}

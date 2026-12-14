@@ -100,7 +100,6 @@ ${STEAM} ${BRASS_ON}{background:var(--sp-brass);border-color:#6e5214;color:#2b1a
 ${STEAM} .hs-pick[aria-pressed=true] svg.i{color:inherit}
 ${STEAM} .btn.danger{background:#5a2414;border-color:#c4593a;color:#ffd0bf}
 ${STEAM} .hero-alert.chip{color:var(--warn)}
-${STEAM} .ph-bell{background:#5a2414;border-color:#c4593a;color:#ffd0bf}
 ${STEAM} .playbtn{background:var(--sp-brass);color:#2b1a08;border:1.5px solid #6e5214}
 ${STEAM} .seg{border-radius:11px;background:#140c06;box-shadow:inset 0 0 0 1px #6e5620}
 ${STEAM} .seg button{border-radius:8px}

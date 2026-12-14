@@ -5,6 +5,7 @@
 import {icon} from './icons.js';
 import {esc} from './html.js';
 import {timeText} from '../core/time.js';
+import {weatherIn} from '../core/units.js';
 import {weatherIcon, weatherLabel} from './home.js';
 
 const wxClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
@@ -42,10 +43,11 @@ function wxDayName(d, i) {
   return d.toLocaleDateString('en-US', {weekday: 'long'});
 }
 
-export function weatherSheet({states, now, use24, forecast = {}}, id) {
+/** `forecast` is already in this display's units (index.js); the entity's own attributes are converted here. */
+export function weatherSheet({states, now, use24, forecast = {}, units = null}, id) {
   const s = states[id];
   if (!s) return `<div class="sheet-h"><div><h2>Weather</h2><span>Not available</span></div><span class="end">${wxClose}</span></div>`;
-  const a = s.attributes || {}, sf = +a.supported_features || 0;   // 1 daily, 2 hourly forecasts
+  const a = weatherIn(s.attributes || {}, units), sf = +a.supported_features || 0;   // 1 daily, 2 hourly forecasts
   const sun = states['sun.sun'], night = sun ? sun.state === 'below_horizon' : now.getHours() < 7 || now.getHours() >= 19;
   const cond = s.state === 'sunny' && night ? 'clear-night' : s.state;
   const daily = (forecast.daily || []).slice(0, 7);

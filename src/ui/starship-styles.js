@@ -80,7 +80,6 @@ ${SHIP} .hs-pick[aria-pressed=true] svg.i,${SHIP} .chip span{color:inherit}
 ${SHIP} .sheet-h .chip span{font:inherit}
 ${SHIP} .btn.danger{background:var(--lc-red);color:#000}
 ${SHIP} .hero-alert.chip{background:var(--warn);color:#000}
-${SHIP} .ph-bell{background:var(--lc-red);color:#000}
 ${SHIP} .iconbtn{border-color:transparent;background:var(--track);color:var(--lc-peach)}
 ${SHIP} .iconbtn:active{background:var(--lc-orange);color:#000}
 ${SHIP} .sheet-h .end .iconbtn{width:56px;border-radius:22px;background:var(--lc-red);color:#000}

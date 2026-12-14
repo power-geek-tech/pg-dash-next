@@ -18,6 +18,9 @@ import {clockCard, clockSwitch} from './clock.js';
 import {quickCard, pageName} from './quick.js';
 import {alarmModes} from '../core/actions.js';
 import {SCALING} from '../core/layout.js';
+import {reading} from './history.js';
+import {findPage} from './finder.js';
+import {contactList, CONTACT_WORDS} from '../core/finder.js';
 import {OS_NAMES, TYPE_NAMES, sizeInfo, sizesFor, hasDevice} from '../core/device.js';
 
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
@@ -126,12 +129,27 @@ function hiddenCard(m, p, kinds) {
 
 // ── the sections ──
 
-function devicePage({m, p, layout, states, detected}) {
+// Regional formats: each follows Home Assistant until this display chooses its own.
+function formatsCard({p, units, autoUse24}) {
+  const ha = units?.ha, haTime = autoUse24 == null ? '' : autoUse24 ? ' (24-hour)' : ' (12-hour)';
+  return setCard('Regional formats', `<div class="set-row"><div><b>Temperature</b><span>${p.unitTemp === 'auto' ? `Follows Home Assistant${ha ? ` (°${ha})` : ''}` : ha && p.unitTemp !== ha ? `Converted on this display · Home Assistant keeps °${ha}` : 'On this display only'}</span></div>${seg('unitTemp', p.unitTemp, [['auto', 'Home Assistant'], ['F', '°F'], ['C', '°C']])}</div>
+        <div class="set-row"><div><b>Time</b><span>${p.timeFormat === 'auto' ? `Follows Home Assistant${haTime}` : 'On this display only'}</span></div>${seg('timeFormat', p.timeFormat, [['auto', 'Home Assistant'], ['12', '12-hour'], ['24', '24-hour']])}</div>
+        <div class="set-row"><div><b>Measurements</b><span>Wind, pressure, visibility and rain in the weather${p.unitMeasure === 'auto' ? ' · follow Home Assistant' : ''}</span></div>${seg('unitMeasure', p.unitMeasure, [['auto', 'Home Assistant'], ['imperial', 'Imperial'], ['metric', 'Metric']])}</div>`, {key: 'formats-card'});
+}
+
+const LOCK_NOTE = 'Lights, locks and everything else still work. Moving, renaming, hiding and adding things isn’t offered, so nobody changes the dashboard by accident. It isn’t security: anyone can turn it off here, and it doesn’t limit who can control what.';
+const lockCard = p => setCard('Touch and lock', `${setToggle('locked', p.locked, 'Interface lock', LOCK_NOTE)}
+        <div class="set-row inline"><div><b>How holding works</b><span>The practice lesson from first setup. Nothing in your home changes</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Practice</button></div>`, {key: 'lock-card'});
+
+function devicePage(ctx) {
+  const {m, p, layout, detected} = ctx;
   const floors = [...m.floors.map(f => [f.name, f.rooms]), ...(m.unassignedRooms.length ? [['Other', m.unassignedRooms]] : [])].filter(([, rs]) => rs.length);
   return setCard('', `<div class="set-row"><div><b>Name</b><span>Tells your displays apart, such as when you export settings</span></div><input class="field" data-set="name" aria-label="Name" value="${esc(p.name)}" maxlength="60"></div>
         <div class="set-row"><div><b>Home room</b><span>${layout.name === 'phone' || p.layout === 'phone' ? 'Optional on a phone · Home shows no room’s devices; it picks the alarm clock and inside temperature' : p.room ? 'The Home page shows this room\'s devices' : 'None · Home shows the whole house'}</span></div>
           <select class="field" data-set="room" aria-label="Home room"><option value="" ${p.room ? '' : 'selected'}>None</option>${floors.map(([n, rs]) => `<optgroup label="${esc(n)}">${rs.map(id => `<option value="${esc(id)}" ${id === p.room ? 'selected' : ''}>${esc(m.rooms[id].name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
         ${personRow(m, p)}`)
+    + formatsCard(ctx)
+    + lockCard(p)
     + setCard('Device profile', deviceRow(p, detected));
 }
 
@@ -219,10 +237,23 @@ function sourceRow(ctx, which, k, title, note) {
   return `<div class="set-row"><div><b>${title}</b><span>${note}</span></div><select class="field" data-set="${k}" aria-label="${title}"><option value="">Automatic</option>${groups.length > 1 ? groups.map(g => `<optgroup label="${g.title}">${g.items.map(opt).join('')}</optgroup>`).join('') : groups.flatMap(g => g.items).map(opt).join('')}</select></div>`;
 }
 
+// Each room's temperature and where it comes from. A tap chooses the sensor (or leaves it automatic).
+function readingsCard({m, p}) {
+  const rooms = floorRooms(m).flatMap(([, , rs]) => rs), all = Object.values(m.sensors || {});
+  if (!all.length) return '';
+  const row = id => {
+    const R = m.rooms[id], src = R.picked.temperature || R.sources.temperature[Math.floor((R.sources.temperature.length - 1) / 2)], skipped = all.filter(s => s.room === id && s.left && s.id !== R.picked.humidity).length;
+    const note = R.picked.temperature ? `${m.sensors[src].fullName || m.sensors[src].name} · chosen here` : src ? R.sources.temperature.length > 1 ? `Automatic · ${R.sources.temperature.length} sensors` : 'Automatic · 1 sensor' : R.offline.temperature.length ? 'Sensor offline' : skipped ? `${itemCount(skipped).replace('item', 'sensor')} left out` : 'No sensor';
+    return `<button class="page-row two" data-act="reading-open" data-room="${esc(id)}" data-k="temperature" data-key="rr-${esc(id)}"><span class="t"><b>${esc(R.name)}</b><small>${esc(note)}</small></span><b class="num">${R.temperature == null ? '–' : reading(R.temperature, 'temperature')}</b></button>`;
+  };
+  return setCard('Room readings', `<p class="set-note">PG Dash picks each room’s sensor, and leaves out ones that look like a fridge, a computer or the outdoors. Tap a room to see why one is missing, or to choose another.</p><div class="page-list cols">${rooms.map(row).join('')}</div>`, {key: 'readings-card'});
+}
+
 function climatePage(ctx) {
   const {m, p, weather} = ctx, items = featureItems(m, p, 'thermostats');
   return pageCard(ctx, 'climate')
     + (items.length ? setCard('Thermostats', `<div class="page-list cols">${items.map(i => itemRow(i, itemName(m, i.id))).join('')}</div>`, {sub: `${onOf(items)} on this display`}) : '')
+    + readingsCard(ctx)
     + hiddenCard(m, p, ['climate', 'sensors'])
     + (sourceChoices(ctx, 'in').groups.length ? setCard('Inside temperature', sourceRow(ctx, 'in', 'inside', 'Thermostat or sensor', 'For the Inside tile on Home'), {key: 'inside-card'}) : '')
     + setCard('Weather', `${weather ? sourceRow(ctx, 'out', 'weather', 'Source', 'For Home, the forecast and Clock Mode') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
@@ -239,6 +270,12 @@ function mediaPage(ctx) {
       {sub: `${onOf(items)} on this display`, key: 'players-card', end: `<button class="chip" data-act="player-add-open">${icon('plus')}Add</button>`}) : '');
 }
 
+// What each door and window sensor counts as. PG Dash goes by the name; a tap corrects it on this display.
+function contactsCard({m}) {
+  const list = contactList(m);
+  return list.length ? setCard('Doors & windows', `<p class="set-note">Outside doors and windows raise an alert after 10 minutes open. Inside doors never do. PG Dash goes by each sensor’s name, so tap one to correct it.</p><div class="page-list cols">${list.map(c => `<button class="page-row two" data-act="contact-open" data-id="${esc(c.id)}" data-key="ct-${esc(c.id)}"><span class="ic">${icon(CONTACT_WORDS[c.kind || 'none'][2])}</span><span class="t"><b>${esc(c.name)}</b><small>${CONTACT_WORDS[c.kind || 'none'][0]}${c.set ? ' · set here' : ''}</small></span></button>`).join('')}</div>`, {key: 'contacts-card'}) : '';
+}
+
 // Whether this display asks before sensitive actions, and Security's arm/disarm panel: off unless chosen, and
 // offered only for alarm_control_panel entities that can arm.
 function securityPage(ctx) {
@@ -249,6 +286,7 @@ function securityPage(ctx) {
     + setCard('', `${setToggle('confirmSecurity', p.confirmSecurity, 'Confirm sensitive security actions', p.confirmSecurity ? 'Asks “Are you sure?” before unlocking a door, opening the garage, or arming or disarming the alarm' : 'Off · one tap unlocks, opens, arms or disarms. Home Assistant permissions and alarm PINs still apply')}
         ${panels.length ? `<div class="set-row"><div><b>Alarm panel</b><span>${cur ? 'Arm and disarm from the Security page' : 'Hidden · doors, locks and cameras show either way'}</span></div>
           <select class="field" data-set="alarmPanel" aria-label="Alarm panel"><option value="">Off</option>${panels.map(e => `<option value="${esc(e.id)}" ${e === cur ? 'selected' : ''}>${esc(e.fullName)}${e.available ? '' : ' (offline)'}</option>`).join('')}</select></div>` : ''}`)
+    + contactsCard(ctx)
     + hiddenCard(m, p, ['cameras', 'locks', 'doors-out', 'doors-in', 'safety']);
 }
 
@@ -297,6 +335,7 @@ const clockWords = ({p: {clock: c}}) => [c.idle ? `Screensaver after ${c.idle / 
 /** Every section: its title, icon, page, and a few words on its current state for the overview. */
 export const SETTINGS_PAGES = {
   device: ['This Device', 'tablet', devicePage, ({p}) => p.name],
+  find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
   show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `Quick Setup · ${some(enabledPages(p).length, 'page')} · ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
   navigation: ['Layout & Default Page', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} · opens on ${pageName(startPage(p))}`],
   look: ['Appearance', 'brush', lookPage, ({p}) => [SKIN_INFO[p.skin][0], p.skin === 'flat' ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' · ')],
@@ -313,7 +352,7 @@ export const SETTINGS_PAGES = {
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
   about: ['About', 'info', aboutCard, ({version}) => `Version ${version}`],
 };
-const SETTINGS_GROUPS = [['Device', ['device', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts']], ['Support', ['about']]];
+const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts']], ['Support', ['about']]];
 
 /** Is there room for the list and the open section side by side? Otherwise each is a screen of its own. */
 export const settingsSplit = layout => (layout.name === 'wide' || layout.name === 'compact') && layout.width >= 960;
@@ -325,8 +364,19 @@ function settingsList(ctx, open) {
   }).join('')}</section>`).join('');
 }
 
+/** Settings under Interface lock: the switch that turns it off comes first, and everything that would change the dashboard waits behind it. */
+function lockedSettings(ctx) {
+  return `<div class="settings-v view" data-key="settings-locked"><div class="page-h"><h1>Settings</h1><span class="sub">${esc(ctx.p.name)}</span></div>
+    <div class="set-col">${setCard('', `<div class="lock-on"><span class="ic">${icon('lock')}</span><div><b>Interface lock is on</b><span>${LOCK_NOTE}</span></div></div>
+        <button class="btn primary" data-act="set" data-k="locked" data-v="false">${icon('unlock')}Turn off Interface lock</button>`, {key: 'locked-card'})}
+      ${setCard('', `<div class="set-row inline"><div><b>How holding works</b><span>The practice lesson from first setup</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Practice</button></div>
+        <div class="set-row inline"><div><b>Refresh Dashboard</b><span>Loads the page again</span></div><button class="chip" data-act="refresh-page">${icon('refresh')}Refresh</button></div>`, {key: 'locked-more'})}
+      ${aboutCard(ctx)}</div></div>`;
+}
+
 /** `ctx.section`: the open section, or null for the overview (beside it, on a wide screen, the first section). */
 export function renderSettings(ctx) {
+  if (ctx.p.locked) return lockedSettings(ctx);
   const {p, layout, synced} = ctx, split = settingsSplit(layout), open = SETTINGS_PAGES[ctx.section] ? ctx.section : split ? 'device' : null;
   const note = synced ? 'Saved to Home Assistant' : 'Saved on this display · will sync when Home Assistant is reachable';
   const page = open && `<div class="set-col">${SETTINGS_PAGES[open][2](ctx)}</div>`, title = open && SETTINGS_PAGES[open][0];

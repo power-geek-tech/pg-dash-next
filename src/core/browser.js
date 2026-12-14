@@ -1,8 +1,7 @@
 // Which browser engine a display runs, shown in Settings → About to help with troubleshooting.
 //
-// PG Dash has no minimum browser version. Wall displays often run older, lower-powered devices and
-// WebViews, so favor broadly supported JavaScript and CSS, check browser support before adopting newer
-// features or dependencies, and flag significant compatibility tradeoffs when they come up.
+// The versions PG Dash needs, and those it has been checked on, are in the README (Browsers and displays). Nothing here blocks an
+// older one. Before using a newer JavaScript or CSS feature, check which versions have it and update the README if that raises a minimum.
 
 /**
  * @param {string} ua            navigator.userAgent

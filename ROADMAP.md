@@ -28,15 +28,23 @@ We're looking at a richer family map built into PG Dash, using your existing Hom
 
 Version 2.0 switches the size control off while it's reworked. It returns with a box for typing an exact percentage, as well as the slider.
 
+## Next up
+
+- **Doorbell popup.** When someone rings, their picture appears over whatever is on the display, with buttons to talk back and unlock the door. It isn't built yet. On Kiosk Satellite displays, its own UniFi Protect support covers this for UniFi doorbells in the meantime.
+
 ## Later
 
 Ideas without a date:
 
-- **Doorbell popup.** When someone rings, their picture appears over whatever is on the display, with buttons to talk back and unlock the door.
-- **A PIN for Settings,** so kids can use a display without changing it.
 - **Whose task is it?** Tasks and chores with the person they belong to, and a kid's own chores on their Home page.
 - **Event details.** Tap an event on the Calendar for its time, address, description and more.
 - **Almost anything as a shortcut,** such as a door's status or a camera's picture, and Home sections you name and fill yourself.
 - **The display's own alarm.** Show the next alarm set on the tablet or phone itself, and look at other alarm integrations.
-- **More languages.** PG Dash is in American English today.
+- **More languages.** PG Dash is in American English today. Units and the clock format can already be set for each display.
+- **Controls for more kinds of device,** such as vacuums.
 - **A companion Home Assistant integration,** if some features turn out to need one.
+
+## Not planned
+
+- **A photo slideshow.** There are no plans for one now. If enough people ask, it can be looked at again.
+- **A PIN for Settings.** Interface lock, in 2.8, prevents accidental changes without one. For real limits, use Home Assistant's users and permissions.

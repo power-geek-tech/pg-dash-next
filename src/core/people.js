@@ -1,14 +1,15 @@
 // People: where each Home Assistant person is, and whether their phone is still reporting.
 // A person keeps their last known state (Home, Away, a zone) when the phone goes quiet, so a phone that's off
 // can still read "Home". The phone's own entities (from the Companion app) can say more:
-//   - confirmed offline: the tracker is unavailable, Android reports it's shutting down (Last update trigger),
-//     or the battery is empty (0 %, or nearly so and silent for an hour) while not charging;
+//   - offline: the tracker is unavailable, Android's last update was sent because it was shutting down (Last update trigger),
+//     or the last battery reading was empty (0 %, or nearly so and silent for an hour) while not charging. The battery is a
+//     guess from an old reading, so it's worded as one: nothing here can see why a phone went quiet;
 //   - unknown: the person or the phone has no location yet, no phone is linked, or the phone has sent nothing
 //     for a day while off the charger;
 //   - otherwise it's reporting normally. Routine background gaps (minutes to hours) never count as offline.
 
 const SHUTDOWN = /ACTION_SHUTDOWN|QUICKBOOT_POWEROFF|REBOOT/i;
-const QUIET_LOW_BATTERY_MS = 60 * 60000;    // nearly empty and silent this long: the battery ran out
+const QUIET_LOW_BATTERY_MS = 60 * 60000;    // nearly empty and silent this long: it has probably run out
 const SILENT_MS = 24 * 3600000;            // nothing at all for this long (and not charging): availability unknown
 const NO_STATE = new Set(['unavailable', 'unknown', '', undefined, null]);
 
@@ -76,15 +77,15 @@ export function personStatus(id, states, registry = new Map(), now = Date.now())
     phone.shutdownSignal = !!p.trigger;   // Android's Last update trigger sensor: the only way to see a power-off
     phone.seen = p.newest || phone.seen;
     const trig = p.trigger && !NO_STATE.has(p.trigger.state) ? p.trigger.state : '';
-    if (SHUTDOWN.test(trig)) Object.assign(phone, {status: 'offline', reason: 'Phone was turned off'});
+    if (SHUTDOWN.test(trig)) Object.assign(phone, {status: 'offline', reason: 'The phone’s last update said it was shutting down'});
     else if (level != null && !phone.charging && (level <= 0 || (level <= 3 && now - seenAt(p.battery) > QUIET_LOW_BATTERY_MS)))
-      Object.assign(phone, {status: 'offline', reason: 'Phone battery ran out'});
+      Object.assign(phone, {status: 'offline', guess: true, reason: `The phone’s battery may have run out: its last reading was ${Math.round(level)}%`});
     else if (tracker.state === 'unknown') Object.assign(phone, {status: 'unknown', reason: 'Phone hasn’t reported a location'});
     else if (!phone.charging && p.newest && now - p.newest > SILENT_MS) Object.assign(phone, {status: 'unknown', reason: 'Phone hasn’t reported in over a day'});
   }
 
   const ring = phone.status === 'offline' ? 'offline' : !where || phone.status === 'unknown' ? 'unknown' : s.state === 'home' ? 'home' : 'away';
-  const label = `${where || 'Location unknown'}${phone.status === 'offline' ? ' · phone offline' : phone.status === 'unknown' && where ? ' · phone status unknown' : ''}`;
+  const label = `${where || 'Location unknown'}${phone.status === 'offline' ? (phone.guess ? ' · phone may be off' : ' · phone offline') : phone.status === 'unknown' && where ? ' · phone status unknown' : ''}`;
   return {
     id, name: a.friendly_name || id, state: s?.state || 'unknown', home: s?.state === 'home', where, picture: a.entity_picture || null,
     location: lat != null && lon != null ? {lat, lon, accuracy: pnum(a.gps_accuracy)} : null,

@@ -88,6 +88,14 @@ export function demoHouse(now = new Date()) {
   for (const [id, name, icon] of scripts) add(`script.${id}`, 'off', {friendly_name: name, icon});
   add('input_boolean.guest_mode', 'off', {friendly_name: 'Guest Mode', icon: 'mdi:account-group'});
 
+  // Switches and shades; the last switch has no room yet, for Settings → Find a Device
+  add('switch.coffee_maker', 'on', {friendly_name: 'Coffee Maker', device_class: 'outlet'}, {area: 'kitchen'});
+  add('switch.office_printer', 'off', {friendly_name: 'Office Printer', device_class: 'outlet'}, {area: 'office'});
+  add('switch.patio_heater', 'off', {friendly_name: 'Patio Heater', device_class: 'outlet'});
+  add('cover.living_room_shades', 'open', {friendly_name: 'Living Room Shades', device_class: 'shade', supported_features: 15, current_position: 60}, {area: 'living_room'});
+  add('cover.office_blinds', 'closed', {friendly_name: 'Office Blinds', device_class: 'blind', supported_features: 255, current_position: 0, current_tilt_position: 0}, {area: 'office'});
+  add('vacuum.rosie', 'docked', {friendly_name: 'Rosie the Vacuum', supported_features: 0}, {area: 'living_room'});
+
   // Climate and room sensors
   add('climate.downstairs', 'heat_cool', {friendly_name: 'Downstairs', hvac_modes: ['off', 'heat', 'cool', 'heat_cool'], current_temperature: 69, target_temp_low: 70, target_temp_high: 75,
     hvac_action: 'heating', fan_mode: 'auto', fan_modes: ['auto', 'on'], current_humidity: 41, target_temp_step: 1, min_temp: 45, max_temp: 92, supported_features: 1 | 2 | 8 | 128 | 256}, {area: 'living_room'});
@@ -100,6 +108,9 @@ export function demoHouse(now = new Date()) {
     add(`sensor.${area}_temperature`, String(tc), {friendly_name: `${label} Temperature`, device_class: 'temperature', unit_of_measurement: '°F', state_class: 'measurement'}, {area});
     add(`sensor.${area}_humidity`, String(h), {friendly_name: `${label} Humidity`, device_class: 'humidity', unit_of_measurement: '%', state_class: 'measurement'}, {area});
   }
+
+  add('sensor.garage_freezer_temperature', '1', {friendly_name: 'Garage Freezer Temperature', device_class: 'temperature', unit_of_measurement: '°F', state_class: 'measurement'}, {area: 'garage'});
+  add('sensor.office_air_quality', '612', {friendly_name: 'Office CO2', device_class: 'carbon_dioxide', unit_of_measurement: 'ppm', state_class: 'measurement'}, {area: 'office'});
 
   // Speakers and TVs
   const MP = 1 | 2 | 4 | 8 | 16 | 32 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 16384 | 32768 | 131072 | 262144, GROUP = 524288;

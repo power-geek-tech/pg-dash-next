@@ -87,8 +87,9 @@ test("a Kiosk Satellite display finds its own alarm even when the sensor has no 
 test('thermostat taps stay within limits and keep heat below cool', async () => {
   const {bumpSetpoint, setpointCalls} = await import('../src/core/actions.js');
   const t = {id: 'climate.t', mode: 'heat_cool', low: 69, high: 71, step: 0.5, min: 45, max: 95};
-  assert.deepEqual(bumpSetpoint(t, 'low', 1), {low: 69});        // would come within 2° of cool
-  assert.deepEqual(bumpSetpoint(t, 'high', -1), {high: 71});
+  const close = {...t, low: 70};   // one degree apart is as close as they get
+  assert.deepEqual(bumpSetpoint(close, 'low', 1), {low: 70});
+  assert.deepEqual(bumpSetpoint(close, 'high', -1), {high: 71});
   assert.deepEqual(bumpSetpoint(t, 'low', -1), {low: 68.5});
   assert.deepEqual(bumpSetpoint({...t, mode: 'heat', target: 95}, 'target', 1), {target: 95});
   assert.deepEqual(setpointCalls(t), [{domain: 'climate', service: 'set_temperature', data: {entity_id: 'climate.t', target_temp_low: 69, target_temp_high: 71}}]);

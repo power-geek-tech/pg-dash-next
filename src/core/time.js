@@ -18,6 +18,18 @@ export function clockParts(d, use24 = false, locale) {
 
 export function timeText(d, use24 = false) { const c = clockParts(d, use24); return c.ampm ? `${c.time} ${c.ampm}` : c.time; }
 
+/**
+ * A Home Assistant calendar event's start, end and whether it's all day. {date} is a whole day here, {dateTime} a moment.
+ * null without a usable start; without a usable end, an all-day event lasts the day and a timed one is just its start.
+ */
+export function eventTimes(e) {
+  const when = t => { const d = t?.dateTime ? new Date(t.dateTime) : t?.date ? new Date(`${t.date}T00:00:00`) : null; return d && !Number.isNaN(+d) ? d : null; };
+  const start = when(e?.start), allDay = !e?.start?.dateTime;
+  if (!start) return null;
+  const end = when(e.end);
+  return {start, allDay, end: end && end > start ? end : allDay ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) : start};
+}
+
 /** "Now", "3:30 PM", "Tue 9:00 AM", "All day", "Tue · All day". */
 export function whenText(ev, now = new Date(), use24 = false) {
   const start = ev.start, end = ev.end;

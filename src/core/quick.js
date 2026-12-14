@@ -15,7 +15,7 @@ export const quickPatch = draft => Object.fromEntries(QUICK_FIELDS.map(k => [k, 
 export function securityLists(m) {
   const all = Object.values(m.entities), ops = m.openings.map(id => m.entities[id]).filter(Boolean);
   const locks = all.filter(e => e.kind === 'lock').sort((a, b) => a.fullName.localeCompare(b.fullName));
-  const garages = all.filter(e => e.kind === 'cover' && (e.deviceClass === 'garage' || e.deviceClass === 'gate'));
+  const garages = all.filter(e => e.kind === 'cover' && e.access);
   return {locks: [...garages, ...locks].map(e => e.id), outside: ops.filter(o => o.where !== 'inside').map(o => o.id),
     inside: ops.filter(o => o.where === 'inside').map(o => o.id), safety: m.safety.filter(id => m.entities[id])};
 }
@@ -79,7 +79,7 @@ export function quickGroups(p, m) {
   const wall = p.deviceType !== 'phone' && p.layout !== 'phone';   // a phone's Home shows no room's devices
   const rooms = floorRooms(m).flatMap(([, , rs]) => rs).filter(id => hasService(p, 'rooms') && roomOn(p, m, id) && id !== p.room);
   if (m.rooms[p.room] && (wall || hasService(p, 'rooms'))) rooms.unshift(p.room);
-  for (const id of rooms) add(`room:${id}`, m.rooms[id].name, [[`room:${id}`, [...m.rooms[id].lights, ...m.rooms[id].fans]], [`scenes:${id}`, m.rooms[id].scenes]]);
+  for (const id of rooms) add(`room:${id}`, m.rooms[id].name, [[`room:${id}`, [...m.rooms[id].lights, ...m.rooms[id].fans, ...(m.rooms[id].switches || []), ...(m.rooms[id].covers || []).filter(x => !E(x).access || Object.hasOwn(p.placed || {}, x))]], [`scenes:${id}`, m.rooms[id].scenes]]);
   if (hasService(p, 'climate')) add('thermostats', 'Thermostats', [['thermostats', m.climates]]);
   if (hasService(p, 'media')) add('players', 'Speakers & TVs', [['players', listedPlayers(p, m)]]);
   if (hasService(p, 'security')) {

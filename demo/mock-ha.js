@@ -130,6 +130,21 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     todoSubs.get(id)?.forEach(cb => cb({items}));
   }
 
+  // ── shades and the garage door: they take a moment, and Stop leaves them where they are ──
+  const moves = new Map();
+  function moveCover(id, to) {
+    const at = get(id).attributes.current_position, run = {};
+    if (at === to) return;
+    moves.set(id, run);
+    set(id, to > (at ?? (get(id).state === 'closed' ? 0 : 100)) || (at == null && to === 100) ? 'opening' : 'closing');
+    soon(() => { if (moves.get(id) !== run) return; moves.delete(id); set(id, to ? 'open' : 'closed', at == null ? {} : {current_position: to}); }, 2500);
+  }
+  function stopCover(id) {
+    if (!moves.delete(id)) return;
+    const a = get(id).attributes;
+    set(id, a.current_position === 0 && get(id).state === 'closing' ? 'closed' : 'open', a.current_position == null ? {} : {current_position: a.current_position || 50});
+  }
+
   const onOff = {turn_on: id => set(id, 'on'), turn_off: id => set(id, 'off'), toggle: id => set(id, get(id).state === 'on' ? 'off' : 'on')};
   const SERVICES = {
     light: {turn_on: lightOn, turn_off: lightOff, toggle: id => (get(id).state === 'on' ? lightOff(id) : lightOn(id))},
@@ -142,7 +157,8 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     climate: {set_hvac_mode: (id, d) => hvacMode(id, d.hvac_mode), set_fan_mode: (id, d) => set(id, null, {fan_mode: d.fan_mode}),
       set_temperature: (id, d) => runHvac(id, null, d.target_temp_low != null ? {target_temp_low: d.target_temp_low, target_temp_high: d.target_temp_high} : {temperature: d.temperature})},
     lock: {lock: id => { set(id, 'locking'); soon(() => set(id, 'locked'), 900); }, unlock: id => { set(id, 'unlocking'); soon(() => set(id, 'unlocked'), 900); }},
-    cover: {open_cover: id => { set(id, 'opening'); soon(() => set(id, 'open'), 2500); }, close_cover: id => { set(id, 'closing'); soon(() => set(id, 'closed'), 2500); }},
+    cover: {open_cover: id => moveCover(id, 100), close_cover: id => moveCover(id, 0), set_cover_position: (id, d) => moveCover(id, d.position), stop_cover: stopCover,
+      open_cover_tilt: id => set(id, null, {current_tilt_position: 100}), close_cover_tilt: id => set(id, null, {current_tilt_position: 0}), stop_cover_tilt: () => {}},
     media_player: {media_play: resume, media_pause: pause, media_play_pause: id => (get(id).state === 'playing' ? pause(id) : resume(id)),
       media_next_track: id => skip(id, 1), media_previous_track: id => skip(id, -1),
       volume_set: (id, d) => volume(id, d.volume_level), volume_up: id => volume(id, (get(id).attributes.volume_level || 0) + 0.05), volume_down: id => volume(id, (get(id).attributes.volume_level || 0) - 0.05),
@@ -197,6 +213,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   };
 
   const hass = {
+    config: {unit_system: {temperature: '°F', length: 'mi', wind_speed: 'mph', pressure: 'psi', accumulated_precipitation: 'in'}, time_zone: 'America/New_York'},
     states: house.states, themes: {darkMode: dark}, locale: {time_format: '12', language: 'en'}, language: 'en',
     user: {is_admin: true, name: 'Sam Rivera'}, hassUrl: u => u, callService,
     callApi: async (method, path) => {

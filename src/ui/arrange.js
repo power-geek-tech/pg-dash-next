@@ -42,7 +42,7 @@ export function sectionLabel(m, section) {
 export function itemName(m, id) {
   if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
   if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
-  const e = m.entities[id] || m.sensors?.[id];
+  const e = m.entities[id] || m.sensors?.[id] || m.readings?.[id];
   return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : id;
 }
 

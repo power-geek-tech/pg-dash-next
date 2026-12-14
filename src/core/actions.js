@@ -1,6 +1,8 @@
 // Every tap on the dashboard becomes one or more Home Assistant service calls, described here as data:
 // {domain, service, data}. Pure functions, so what each control does is unit-tested.
 
+import {convertTemp} from './units.js';
+
 const call = (domain, service, data) => ({domain, service, data});
 
 /** Tap on a tile or shortcut. */
@@ -11,6 +13,13 @@ export function tapCalls(e) {
     case 'script': return [call('script', 'turn_on', {entity_id: e.id})];
     case 'scene': return [call('scene', 'turn_on', {entity_id: e.id})];
     case 'button': case 'input_button': return [call(e.domain, 'press', {entity_id: e.id})];
+    case 'cover': {   // a garage, gate or door never moves on a tap: its panel asks first
+      const f = e.features || 0, bit = n => f & n;
+      if (e.access) return [];
+      if (e.state === 'opening' || e.state === 'closing') return bit(8) ? [call('cover', 'stop_cover', {entity_id: e.id})] : [];
+      if (e.state === 'closed') return bit(1) ? coverCalls(e, true) : [];
+      return e.state === 'open' && bit(2) ? coverCalls(e, false) : [];   // one that doesn't say where it is has buttons in its panel
+    }
     default: return [];
   }
 }
@@ -112,15 +121,29 @@ export function setpointCalls(e) {
 }
 
 /**
- * One +/− tap on a setpoint. `which` is 'low', 'high' or 'target'. Keeps within the thermostat's limits and
- * keeps the heat and cool setpoints apart. Returns the patch to apply to the entity.
+ * How close heat and cool may come. Home Assistant itself only refuses a low above the high, and it doesn't report the wider gap some
+ * thermostats want, so this keeps one step between them (at least 1 °F or 0.5 °C). A thermostat that wants more says so when it's asked.
  */
-export function bumpSetpoint(e, which, delta, gap = 2) {
-  const round = v => Math.round(v / e.step) * e.step;
-  const clampT = v => Math.min(e.max, Math.max(e.min, round(v)));
-  const v = clampT((e[which] ?? e.current ?? 70) + delta * e.step);
-  if (which === 'low') return {low: Math.min(v, (e.high ?? e.max) - gap)};
-  if (which === 'high') return {high: Math.max(v, (e.low ?? e.min) + gap)};
+export const setpointGap = e => Math.max(e.step, e.unit === 'C' ? 0.5 : 1);
+
+/**
+ * One +/− tap on a setpoint. `which` is 'low', 'high' or 'target'. Everything on `e`, and the patch returned for it, is in the
+ * thermostat's own unit. On a display showing the other unit a tap moves what's shown by one step there (1 °F or 0.5 °C), to the
+ * nearest setting the thermostat has. Stays within its limits, and keeps heat below cool.
+ */
+export function bumpSetpoint(e, which, delta, gap = setpointGap(e)) {
+  const tidy = v => Math.round(v * 1000) / 1000, snap = v => tidy(Math.round(v / e.step) * e.step), clampT = v => Math.min(e.max, Math.max(e.min, v));
+  const cur = e[which] ?? e.current ?? (e.unit === 'C' ? 21 : 70);
+  let v = snap(cur + delta * e.step);
+  if (e.show && e.show !== e.unit) {
+    const grid = e.show === 'C' ? 0.5 : 1, shown = Math.round(convertTemp(cur, e.unit, e.show) / grid) * grid;
+    const to = snap(convertTemp(shown + delta * grid, e.show, e.unit));
+    v = (to - cur) * delta > 0 ? to : v;   // a coarse thermostat still moves by a step of its own
+  }
+  v = clampT(v);
+  // Against the other setpoint: stop short of it, and never jump the other way because the two were already closer than this.
+  if (which === 'low') { const top = Math.max(e.min, tidy((e.high ?? e.max) - gap)); return {low: v > top ? (delta > 0 ? Math.max(cur, Math.min(v, top)) : v) : v}; }
+  if (which === 'high') { const floor = Math.min(e.max, tidy((e.low ?? e.min) + gap)); return {high: v < floor ? (delta < 0 ? Math.min(cur, Math.max(v, floor)) : v) : v}; }
   return {target: v};
 }
 
@@ -131,6 +154,11 @@ export function fanModeCalls(e, mode) { return [call('climate', 'set_fan_mode', 
 
 export function lockCalls(e, lock) { return [call('lock', lock ? 'lock' : 'unlock', {entity_id: e.id})]; }
 export function coverCalls(e, open) { return [call('cover', open ? 'open_cover' : 'close_cover', {entity_id: e.id})]; }
+export function coverStopCalls(e) { return [call('cover', 'stop_cover', {entity_id: e.id})]; }
+/** How far open, 0 (closed) to 100. */
+export function coverPositionCalls(e, pct) { return [call('cover', 'set_cover_position', {entity_id: e.id, position: Math.round(Math.min(100, Math.max(0, pct)))})]; }
+/** The slats of a blind: 'open', 'close' or 'stop'. */
+export function coverTiltCalls(e, what) { return [call('cover', `${what}_cover_tilt`, {entity_id: e.id})]; }
 
 // alarm_control_panel supported_features bits.
 export const ALARM_MODES = [
@@ -152,7 +180,7 @@ export function alarmCalls(e, state) {
  */
 export function sensitiveAction(e, what, label = '') {
   if (what === 'unlock') return {title: `Unlock ${e.fullName}?`, detail: 'Are you sure? Anyone at the door will be able to open it.', ok: 'Unlock', ic: 'unlock', calls: lockCalls(e, false), done: `Unlocking ${e.fullName}…`};
-  if (what === 'open') return {title: `Open ${e.fullName}?`, detail: 'Are you sure? Make sure nothing is in the way.', ok: 'Open', ic: 'garage', calls: coverCalls(e, true), done: `Opening ${e.fullName}…`};
+  if (what === 'open') return {title: `Open ${e.fullName}?`, detail: 'Are you sure? Make sure nothing is in the way.', ok: 'Open', ic: e.deviceClass === 'door' ? 'door' : 'garage', calls: coverCalls(e, true), done: `Opening ${e.fullName}…`};
   const off = what === 'disarmed';
   return {title: off ? `Disarm ${e.fullName}?` : `Arm ${e.fullName} (${label})?`, detail: `Are you sure? ${off ? 'The alarm will stop watching the house.' : 'Sensors will trigger the alarm.'}`,
     ok: off ? 'Disarm' : 'Arm', ic: 'shield', calls: alarmCalls(e, what), done: off ? 'Disarming…' : 'Arming…'};

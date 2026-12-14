@@ -7,6 +7,8 @@ import {ISSUE_KEY} from './health.js';
 import {normalizeHomeLayout} from './homelayout.js';
 import {normalizePageLayouts} from './pagelayout.js';
 import {defaultClock, normalizeClock} from './clock.js';
+import {CONTACT_KINDS} from './model.js';
+import {TEMP_UNITS, TIME_FORMATS, MEASURES} from './units.js';
 
 export const SERVICES = ['rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts'];
 /** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
@@ -25,6 +27,7 @@ export const MAX_HOME_PLAYERS = 4, MAX_ADDED_PLAYERS = 100;
 const DEVICE_KEY = 'pg-dash:display-id';
 const LOCAL_KEY = 'pg-dash:displays';
 const HOUSE_KEY = 'pg-dash:household';
+const OWN_KEY = 'pg-dash:own';   // this display's profile again, where only it writes (see `recover`)
 
 /** Quick Setup's presets: the pages and rooms each suggests (see quick.js). `rooms: 'home'` is the Home room only; `mediaIfAny` leaves Media out when that room has no speaker or TV. */
 export const PRESETS = {
@@ -35,8 +38,8 @@ export const PRESETS = {
 };
 
 export function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], aliases: {}, hidden: {}, order: {}, alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, locked: false, pin: '', skin: 'flat', theme: 'auto', accent: 'amber', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, aliases: {}, hidden: {}, order: {}, alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+    navV: 2, layout: 'auto', dock: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'amber', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
 }
 
 /** Device types offered for each system. A computer has only one, so it's never asked: its screen resolution is. */
@@ -53,6 +56,9 @@ function cleanDevice(p) {
 const isPlayer = x => typeof x === 'string' && /^media_player\.\w+$/.test(x);
 const cleanPlayers = (v, max) => (Array.isArray(v) ? [...new Set(v.filter(isPlayer))].slice(0, max) : []);
 
+/** A saved {id: text} map without the entries `ok` turns down. */
+const cleanMap = (v, ok) => Object.fromEntries(Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {}).filter(([k, x]) => typeof x === 'string' && ok(k, x)).slice(0, 300));
+
 /** Home's players for each Home room, as saved. Before 2.7 there was one list (`old`), which becomes that of the Home room set now. */
 function cleanRoomPlayers(v, old, room) {
   const out = {};
@@ -61,13 +67,20 @@ function cleanRoomPlayers(v, old, room) {
   return out;
 }
 
-/** Cleans a profile read from storage or an import. Unknown fields are dropped; bad values fall back. */
+const RETIRED = ['pin', 'homePlayers'];   // fields older versions saved and nothing reads anymore (homePlayers became roomPlayers)
+/** Fields a newer PG Dash saved and this one doesn't know. They're kept as they are, so going through this version doesn't undo them. */
+function unknownFields(p, d) {
+  return Object.fromEntries(Object.entries(p).filter(([k, v]) => !Object.hasOwn(d, k) && !RETIRED.includes(k) && k !== '__proto__' && v !== undefined && JSON.stringify(v).length < 20000).slice(0, 60));
+}
+
+/** Cleans a profile read from storage or an import. Unknown fields are kept untouched; bad values fall back. */
 export function normalizeProfile(p, id = p?.id) {
   const d = defaultProfile(String(id || 'display'));
   if (!p || typeof p !== 'object') return d;
   const str = (v, fb) => (typeof v === 'string' ? v.slice(0, 120) : fb);
   const list = v => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string'))] : null);
   return {
+    ...unknownFields(p, d),
     id: d.id,
     name: str(p.name, d.name),
     ...cleanDevice(p),
@@ -86,6 +99,11 @@ export function normalizeProfile(p, id = p?.id) {
     roomPlayers: cleanRoomPlayers(p.roomPlayers, p.homePlayers, str(p.room, null)),
     // Players added by hand in Settings → Media: ones PG Dash wouldn't show by itself, or folds into another.
     mediaAdded: cleanPlayers(p.mediaAdded, MAX_ADDED_PLAYERS),
+    // Devices added by hand in Settings → Find a Device, each with the room it goes in on this display ('' for none).
+    placed: cleanMap(p.placed, (id, room) => ITEM_ID.test(id) && !id.startsWith('media_player.') && /^[\w-]*$/.test(room)),
+    // The sensor chosen for a room's temperature or humidity, and what a door or window sensor was set to. Anything not in here is automatic.
+    roomSensors: cleanMap(p.roomSensors, (key, id) => /^[\w-]+\|(temperature|humidity)$/.test(key) && /^sensor\.\w+$/.test(id)),
+    contactKinds: cleanMap(p.contactKinds, (id, kind) => /^binary_sensor\.\w+$/.test(id) && CONTACT_KINDS.includes(kind)),
     // Names shown on this display only; Home Assistant's names are never changed.
     aliases: Object.fromEntries(Object.entries(p.aliases && typeof p.aliases === 'object' ? p.aliases : {})
       .filter(([k, v]) => ITEM_ID.test(k) && typeof v === 'string' && v.trim()).slice(0, 300).map(([k, v]) => [k, v.trim().slice(0, 60)])),
@@ -127,8 +145,13 @@ export function normalizeProfile(p, id = p?.id) {
     defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
     idleHome: IDLE_CHOICES.includes(+p.idleHome) ? +p.idleHome : DEFAULT_IDLE_HOME,
     zoom: Number.isFinite(+p.zoom) ? Math.min(140, Math.max(70, Math.round(+p.zoom))) : 100,
-    locked: p.locked === true,
-    pin: /^\d{4,8}$/.test(p.pin || '') ? p.pin : '',
+    // Regional formats (units.js). 'auto' follows Home Assistant.
+    unitTemp: TEMP_UNITS.includes(p.unitTemp) ? p.unitTemp : 'auto',
+    timeFormat: TIME_FORMATS.includes(p.timeFormat) ? p.timeFormat : 'auto',
+    unitMeasure: MEASURES.includes(p.unitMeasure) ? p.unitMeasure : 'auto',
+    locked: p.locked === true,   // Interface lock: controls work, rearranging doesn't. A guard against slips, not security, so it has no PIN.
+    // The touch lesson was finished (or a display saved before there was one was already set up, so its people know their way around).
+    learned: typeof p.learned === 'boolean' ? p.learned : !!(p.os || p.room || p.updatedAt > 0),
     // The theme (SKINS). Mode (saved as `theme`, its name since the first release), accent and tint belong to Flat; another theme leaves them as they were.
     skin: SKINS.includes(p.skin) ? p.skin : 'flat',
     theme: ['auto', 'dark', 'light'].includes(p.theme) ? p.theme : 'auto',
@@ -185,7 +208,6 @@ export function togglePage(profile, service, on) {
   if (!SERVICES.includes(service)) return profile.services;
   return SERVICES.filter(s => (s === service ? on : profile.services.includes(s)));
 }
-export function checkPin(profile, pin) { return !profile.locked || !profile.pin || String(pin) === profile.pin; }
 
 /** House-wide settings shared by every display: devices hidden from PG Dash. */
 export function normalizeHousehold(h) {
@@ -193,12 +215,27 @@ export function normalizeHousehold(h) {
   return {hidden, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
 }
 
-/** Newest edit of each profile wins; nothing is lost when one side is missing a display. */
+/** How many of today's settings a saved copy has. An older PG Dash writes a copy back without the ones it doesn't know. */
+const fieldsIn = p => Object.keys(defaultProfile('')).filter(k => Object.hasOwn(p, k)).length;
+
+/**
+ * This display's profile with what an older PG Dash left out of it put back. Until 2.8, each version wrote every profile again with only the fields
+ * it knew, so a display that loaded an older copy once (a cached page, two installs) lost its newer settings. `own` is the copy only this display writes.
+ * The same edit: `own` is that edit, whole. A newer edit: it stands, and only the settings missing from it come from `own`, unless the display was reset.
+ */
+function recover(saved, own) {
+  if (!own || typeof own !== 'object') return saved;
+  if (!saved || !(+saved.updatedAt > +own.updatedAt)) return own;
+  if (own.os && !saved.os) return saved;
+  return {...own, ...saved, ...(own.clock && saved.clock ? {clock: {...own.clock, ...saved.clock}} : {})};
+}
+
+/** Newest edit of each profile wins, and of two copies of the same edit the more complete one; nothing is lost when one side is missing a display. */
 export function mergeProfiles(a = {}, b = {}) {
   const out = {};
   for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
     const x = a[id] ? normalizeProfile(a[id], id) : null, y = b[id] ? normalizeProfile(b[id], id) : null;
-    out[id] = !x ? y : !y ? x : (y.updatedAt > x.updatedAt ? y : x);
+    out[id] = !x ? y : !y ? x : y.updatedAt > x.updatedAt || (y.updatedAt === x.updatedAt && fieldsIn(b[id]) > fieldsIn(a[id])) ? y : x;
   }
   return out;
 }
@@ -213,7 +250,11 @@ export function createProfileStore({connection, local = globalThis.localStorage,
   let displays = {}, household = normalizeHousehold(null);
   const readJSON = key => { try { return JSON.parse(local?.getItem(key) || 'null'); } catch { return null; } };
   const readLocal = () => readJSON(LOCAL_KEY) || {};
+  const ownId = () => { try { return local?.getItem(DEVICE_KEY) || null; } catch { return null; } };
+  /** Keeps this display's profile a second time. Called after every change to it, never before `load` has looked at the old copy. */
+  const keepOwn = () => { const p = displays[ownId()]; try { if (p) local.setItem(OWN_KEY, JSON.stringify(p)); } catch { /* storage full or blocked */ } };
   const writeLocal = () => {
+    keepOwn();
     try { local?.setItem(LOCAL_KEY, JSON.stringify(displays)); local?.setItem(HOUSE_KEY, JSON.stringify(household)); return !!local; } catch { return false; /* storage full or blocked */ }
   };
   const newer = (a, b) => (normalizeHousehold(b).updatedAt > normalizeHousehold(a).updatedAt ? normalizeHousehold(b) : normalizeHousehold(a));
@@ -232,7 +273,12 @@ export function createProfileStore({connection, local = globalThis.localStorage,
   return {
     async load() {
       const remote = await readRemote();
-      displays = mergeProfiles(readLocal(), remote?.displays || {});
+      const mine = readLocal(), theirs = remote?.displays || {}, id = ownId(), own = readJSON(OWN_KEY);
+      displays = mergeProfiles(mine, theirs);
+      if (id && own?.id === id) {
+        const newest = !mine[id] ? theirs[id] : !theirs[id] ? mine[id] : +theirs[id].updatedAt > +mine[id].updatedAt ? theirs[id] : mine[id];
+        displays[id] = normalizeProfile(recover(newest, own), id);
+      }
       household = newer(readJSON(HOUSE_KEY), remote?.household);
       writeLocal();
       if (remote && (JSON.stringify(mergeProfiles(remote.displays, {})) !== JSON.stringify(displays)

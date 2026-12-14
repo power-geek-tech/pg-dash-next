@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createProfileStore, normalizeProfile, mergeProfiles, applyPreset, canReachRoom, checkPin, togglePage, PROFILE_KEY} from '../src/core/profiles.js';
+import {createProfileStore, normalizeProfile, mergeProfiles, applyPreset, canReachRoom, togglePage, PROFILE_KEY} from '../src/core/profiles.js';
 
 const memory = () => { const m = new Map(); return {getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), map: m}; };
 const fakeHA = (initial = null, {fail = false} = {}) => {
@@ -22,9 +22,9 @@ test('normalize drops junk and clamps values', () => {
   assert.deepEqual(normalizeProfile({id: 'x', services: ['rooms'], navV: 2}).services, ['rooms']);   // after that, the display's choice stands
   assert.deepEqual(p.shortcuts, ['script.ok']);
   assert.equal(p.zoom, 140);
-  assert.equal(p.pin, '');
+  assert.equal('pin' in p, false);   // the PIN planned before the interface lock was never used
   assert.equal(p.layout, 'auto');
-  assert.equal('extra' in p, false);
+  assert.equal(p.extra, 1);   // from a newer PG Dash: kept, not used (updates.test.js)
 });
 
 test('navigation settings: return to Home, dock and primary user', () => {
@@ -54,12 +54,6 @@ test("kid's room preset: own room only, chosen services", () => {
   assert.deepEqual(p.services, ['climate', 'media', 'calendar', 'tasks']);
   assert.equal(canReachRoom(p, 'sams_room'), true);
   assert.equal(canReachRoom(p, 'kitchen'), false);
-});
-
-test('PIN only matters when locked', () => {
-  assert.equal(checkPin({locked: false, pin: '1234'}, ''), true);
-  assert.equal(checkPin({locked: true, pin: '1234'}, '0000'), false);
-  assert.equal(checkPin({locked: true, pin: '1234'}, '1234'), true);
 });
 
 test('merge keeps the newest version of each display', () => {

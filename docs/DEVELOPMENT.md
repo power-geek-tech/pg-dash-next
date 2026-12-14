@@ -32,14 +32,22 @@ Commit `dist/pg-dash-next.js` with the sources: HACS serves it from the reposito
 
 - **Nothing household-specific in code.** Rooms, devices and names come from Home Assistant's areas, floors, and device and entity registries. Tests and the demo use fictional houses only.
 - **Everything is per display.** Renaming, moving and hiding are saved in the display's profile and never change Home Assistant.
-- **No minimum browser version.** Wall displays often run older, lower-powered WebViews, so prefer broadly supported JavaScript and CSS, and check support before adopting a newer feature. Settings → About shows each display's browser.
-- **Safety rules are tested:** an unanswering lock is never shown as locked; unlocking, opening, arming and disarming ask first unless that display switched it off (`confirmSecurity`); a tablet's own screen light and front camera are never treated as room devices; dual setpoints keep heat below cool.
+- **Browser support is in the README** ([Browsers and displays](../README.md#browsers-and-displays)): Chrome and Android WebView 111, Safari and iOS 16.4. The newest features in use are `color-mix()` (Chrome 111, Safari 16.2), container units and `:has()` (Chrome 105) and the separate `translate` and `scale` properties (Chrome 104). Those minimums come from the features, not from testing on those versions, so don't describe them as tested. Check support before using anything newer, and update the README if it raises a minimum. There are no fallbacks for older engines. Settings → About shows each display's browser.
+- **Safety rules are tested:** an unanswering lock is never shown as locked; unlocking, opening, arming and disarming ask first unless that display switched it off (`confirmSecurity`); a tablet's own screen light and front camera are never treated as room devices; dual setpoints keep heat below cool by `setpointGap()`; a garage, gate or door never moves on a tap.
 
 ## Layouts
 
 `src/core/layout.js` picks the layout from the card's own size: wide, compact, mini (and tiny), portrait and phone. A display's profile can override it. The phone layout's styles live in `src/ui/phone-styles.js`, every rule scoped to `.pg[data-layout=phone]`, so phone changes can't affect the tablet layouts.
 
 Settings is `src/ui/settings.js`: `SETTINGS_PAGES` lists every section with its page and the few words the overview shows. Put a new setting in the section for the feature it belongs to, or under Device if it applies to the whole display. Add it to `test/followup14.test.js`, which checks that every setting has a place.
+
+## Adding, correcting and locking
+
+- **Corrections live in the profile:** `placed` (entity → area, or `''` for no room), `roomSensors` (`"<area>|temperature"` → sensor) and `contactKinds` (door sensor → `outside`, `window`, `inside` or `none`). `buildModel()` takes them as options, so the model is rebuilt when one is saved (`MODEL_SETTINGS` in `src/index.js`).
+- **Find a Device** is `src/core/finder.js`. `whereIs()` gives each entity's status and what fixes it. If PG Dash starts or stops showing a kind of entity, update it there too.
+- **Units:** the model holds temperatures already converted for this display, except thermostats, which keep Home Assistant's values so commands stay exact. Draw those with `shownClimate()` (`src/core/units.js`).
+- **Interface lock:** an action that changes the dashboard goes in `LOCKED_ACTS` (`src/core/lock.js`). `_act()` in `src/index.js` refuses those while locked, whatever offered them.
+- **The touch lesson** (`src/ui/lesson.js`) never calls Home Assistant.
 
 ## Themes
 
@@ -53,9 +61,16 @@ If something moves behind the cards, add the theme to `MOVING_SKINS` too, which 
 
 Each display's profile has `os`, `deviceType` and `deviceSize` (`src/core/device.js`; the size ranges are explained in [DEVICE-SIZES.md](DEVICE-SIZES.md)). To target one combination, use `isDevice(profile, {os: 'ios', deviceType: 'tablet', deviceSize: 'ipad-mini'})` in code or `.pg[data-os=ios][data-size=ipad-mini]` in styles (`data-device` is the type). The default spacing is `data-density` (`tight`, `standard`, `roomy`), worked out from the profile and the real screen and never saved.
 
+## Saved profiles and updates
+
+An update must never undo what someone set up. `test/updates.test.js` lists every profile field and checks this, so add new ones there.
+
+- Never rename a field or change what it means without reading the old form too. `normalizeProfile()` keeps fields it doesn't know, for newer versions; list a field you stop using in `RETIRED`.
+- All displays share one record in Home Assistant, and before 2.8 any version rewrote all of it with only the fields it knew. So each display also keeps its own profile under `pg-dash:own`, and `recover()` puts back what's missing.
+
 ## Export files
 
-`src/core/transfer.js` holds the format (`EXPORT_FORMAT`, `EXPORT_VERSION`) and the settings that travel (`PORTABLE`). A new profile field isn't exported until it's added there with a check for its kind of value. Raise `EXPORT_VERSION` only when an older PG Dash would misread the file; it refuses newer versions. Never export anything secret: `pin` and `locked` are left out on purpose.
+`src/core/transfer.js` holds the format (`EXPORT_FORMAT`, `EXPORT_VERSION`) and the settings that travel (`PORTABLE`). A new profile field isn't exported until it's added there with a check for its kind of value. Raise `EXPORT_VERSION` only when an older PG Dash would misread the file; it refuses newer versions. Never export anything secret. `locked` and `learned` (the touch lesson) belong to the display they're on, so they're left out on purpose.
 
 Resets and imports both go through the store's `replace()`, which dates the new profile now and keeps its id, so merging can't bring the old one back.
 

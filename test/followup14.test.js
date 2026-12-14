@@ -10,11 +10,12 @@ import {renderSettings, settingsSplit, SETTINGS_PAGES} from '../src/ui/settings.
 
 const states = {...house.states, 'calendar.family': {state: 'off', attributes: {friendly_name: 'Family'}}, 'todo.chores': {state: '1', attributes: {friendly_name: 'Chores'}},
   'person.sam': {state: 'home', attributes: {friendly_name: 'Sam'}}, 'sensor.den_next_alarm': {state: 'unavailable', attributes: {device_class: 'timestamp'}},
+  'binary_sensor.kitchen_back_door': {state: 'off', attributes: {friendly_name: 'Back Door', device_class: 'door'}},
   'alarm_control_panel.home': {state: 'disarmed', attributes: {friendly_name: 'Alarm', supported_features: 3}}};
 const m = buildModel({...house, states});
 const phone = {width: 412, height: 915}, tablet = {width: 1280, height: 800}, portrait = {width: 640, height: 1024}, echo = {width: 788, height: 394};
 const page = (section, size = phone, patch = {}, ctx = {}) => renderSettings({m, p: normalizeProfile({...defaultProfile('d', 'kitchen'), os: 'android', deviceType: 'tablet', deviceSize: 'medium', ...patch}), section,
-  layout: resolveLayout(size), household: {hidden: []}, states, synced: true, version: '9.9.9', browser: null, kiosk: true, ...ctx});
+  layout: resolveLayout(size), household: {hidden: []}, states, synced: true, version: '9.9.9', browser: null, kiosk: true, find: {m, p: normalizeProfile({...defaultProfile('d', 'kitchen'), ...patch}), states, registry: new Map(house.entities.map(e => [e.entity_id, e])), devices: house.devices, areas: house.areas}, ...ctx});
 
 test('the overview opens every section; on a wide screen the list stays beside the open one', () => {
   for (const size of [phone, portrait, echo]) {
@@ -36,7 +37,8 @@ test('the overview opens every section; on a wide screen the list stays beside t
 
 test('every setting has its place', () => {
   const HOMES = {
-    device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-set="deviceSize"', 'data-act="device-edit"'],
+    device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-set="deviceSize"', 'data-act="device-edit"', 'data-k="unitTemp"', 'data-k="timeFormat"', 'data-k="unitMeasure"', 'data-k="locked"', 'lesson-open-again'],
+    find: ['data-find-search', 'data-find-list'],
     show: ['quick-adjust', 'quick-preset', 'data-act="toggle-page" data-v="rooms"', 'data-act="toggle-page" data-v="alerts"', 'data-k="room"', 'data-k="rooms"'],
     navigation: ['data-k="layout"', 'data-k="dock"', 'data-set="defaultPage"', 'data-k="idleHome"'],
     look: ['data-k="skin"', 'data-k="theme"', 'data-k="accent"', 'data-k="tint"', 'data-k="animations"', 'data-k="motion"'],
@@ -45,9 +47,9 @@ test('every setting has its place', () => {
     backup: ['refresh-page', 'export-open', 'import-open', 'reset-ask'],
     home: ['data-k="statusCard"', 'add-sc', 'home-add', 'data-set="alarm"'],
     rooms: ['data-act="toggle-page" data-v="rooms"', 'data-key="layout-rooms"', 'data-act="set-open" data-v="show"'],
-    climate: ['data-v="climate"', 'data-sec="thermostats"', 'data-act="clock-set" data-k="weather"'],
+    climate: ['data-v="climate"', 'data-sec="thermostats"', 'data-act="reading-open"', 'data-act="clock-set" data-k="weather"'],
     media: ['data-v="media"', 'player-add-open', 'data-sec="players"', 'data-hold="player.media_player.'],
-    security: ['data-v="security"', 'data-k="confirmSecurity"', 'data-set="alarmPanel"'],
+    security: ['data-v="security"', 'data-k="confirmSecurity"', 'data-set="alarmPanel"', 'data-act="contact-open"'],
     calendar: ['data-v="calendar"', 'data-act="toggle-cal"', 'data-act="clock-set" data-k="events"'],
     tasks: ['data-v="tasks"', 'data-sec="todos"'],
     alerts: ['data-v="alerts"', 'show-ignored'],

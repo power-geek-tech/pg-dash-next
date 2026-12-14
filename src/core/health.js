@@ -2,6 +2,7 @@
 // One issue per device and type ("battery" or "offline"), keyed `${type}|${deviceId}`, so a display can ignore
 // a sensor's low battery and still hear when that sensor goes offline.
 //
+// (A fridge or freezer reading is shown in the display's own unit; its limits are checked in the sensor's.)
 // What counts, and what doesn't (checked against the live house, 2026-12-11):
 // - Offline: every main entity of the device is `unavailable` (Zigbee, Z-Wave, ESPHome, Hue, WLED, MQTT, Wi-Fi plugs…),
 //   a Z-Wave node reported dead, or the device's own connectivity sensor is off. `unknown` is not offline.
@@ -34,6 +35,8 @@ const SKIP_PLATFORMS = new Set(['mobile_app', 'ibeacon', 'private_ble_device', '
 const MEDIA_DOMAINS = new Set(['media_player', 'remote', 'button', 'camera']);
 const OFFLINE_STATES = new Set(['unavailable']);
 
+import {convertTemp} from './units.js';
+
 /** The key a display ignores: one device, one kind of problem. */
 export const issueKey = (type, device) => `${type}|${device}`;
 export const ISSUE_KEY = /^(battery|offline|temp|update|repair|backup)\|[\w.:-]{1,160}$/;
@@ -54,11 +57,12 @@ const changedAt = s => Date.parse(s?.last_changed || '') || 0;
  * @param {number} [opts.now]
  * @param {Array} [opts.repairs]  active repairs [{domain, issue_id, severity, title}] (admin only; see index.js)
  * @param {Map} [opts.seen]  remembers when a fridge or freezer was first seen too warm (kept by the caller)
+ * @param {'F'|'C'|null} [opts.temp]  the temperature unit this display shows; null for the sensor's own
  * @param {boolean} [opts.admin]  backups and repairs open Home Assistant's own pages (admins only)
  * @returns {Array<{key:string, type:string, device:string|null, name:string, room:string|null, system?:boolean,
  *   detail:string, reading:string|null, severity:'bad'|'warn', entity:string|null, page?:string, since:number|null}>}
  */
-export function findHealth(ha, {exclude = [], now = Date.now(), repairs = [], seen = new Map(), admin = true} = {}) {
+export function findHealth(ha, {exclude = [], now = Date.now(), repairs = [], seen = new Map(), admin = true, temp = null} = {}) {
   const states = ha.states || {}, skip = new Set(exclude);
   const areas = new Map((ha.areas || []).map(a => [a.area_id, a.name]));
   const byDevice = new Map();
@@ -117,7 +121,7 @@ export function findHealth(ha, {exclude = [], now = Date.now(), repairs = [], se
         entity: src[0].entity_id, since: changedAt(src[1]) || null});
     }
   }
-  out.push(...findSystem(ha, {skip, now, repairs, seen, admin, offlineDevices, areas}));
+  out.push(...findSystem(ha, {skip, now, repairs, seen, admin, offlineDevices, areas, temp}));
   // By type, then room (devices with no room last), then name. The Alerts page regroups by room.
   const roomOrder = (x, y) => (x.room ? 0 : 1) - (y.room ? 0 : 1) || (x.room || '').localeCompare(y.room || '');
   return out.sort((a, b) => TYPE_RANK[a.type] - TYPE_RANK[b.type] || roomOrder(a, b) || a.name.localeCompare(b.name));
@@ -127,7 +131,7 @@ export function findHealth(ha, {exclude = [], now = Date.now(), repairs = [], se
  * Updates, fridge and freezer temperatures, automatic backups and Home Assistant repairs. Nothing here acts on its
  * own: an update opens Home Assistant's update dialog (Install or Skip there), a backup or repair opens its HA page.
  */
-function findSystem(ha, {skip, now, repairs, seen, admin, offlineDevices, areas}) {
+function findSystem(ha, {skip, now, repairs, seen, admin, offlineDevices, areas, temp}) {
   const states = ha.states || {}, out = [];
   const devices = new Map((ha.devices || []).map(d => [d.id, d]));
   const placeOf = r => {
@@ -156,9 +160,9 @@ function findSystem(ha, {skip, now, repairs, seen, admin, offlineDevices, areas}
       if (v == null || v <= limit) { seen.delete(id); continue; }
       if (!seen.has(id)) seen.set(id, now);
       if (now - seen.get(id) < TEMP_GRACE) continue;
-      const unit = f ? '°F' : '°C';
+      const show = t => `${Math.round(convertTemp(t, f ? 'F' : 'C', temp || (f ? 'F' : 'C')))}°${temp || (f ? 'F' : 'C')}`;
       out.push({...placeOf(r), key: issueKey('temp', id), type: 'temp', name: a.friendly_name || id, severity: 'bad', entity: id, since: seen.get(id),
-        reading: `${Math.round(v)}${unit}`, detail: `${kind === 'freezer' ? 'Freezer' : 'Fridge'} above ${limit}${unit}`});
+        reading: show(v), detail: `${kind === 'freezer' ? 'Freezer' : 'Fridge'} above ${show(limit)}`});
     } else if (r.platform === 'backup' && id.startsWith('sensor.')) {
       if (/last_successful_automatic_backup$/.test(id)) backup.ok = [id, Date.parse(s.state)];
       else if (/last_attempted_automatic_backup$/.test(id)) backup.tried = [id, Date.parse(s.state)];

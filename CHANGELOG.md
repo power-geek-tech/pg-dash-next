@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.8.0
+
+- **Find a Device.** Settings has a search over everything in Home Assistant. It says where a device is on this display, or why it isn't there, and can add it to a room or to Home's shortcuts, rename it or show it again. Only this display changes, never Home Assistant.
+- **Switches, shades and blinds.** They show in their room's panel, with only the controls each one supports. Add one to the Home room with *Find a Device* to see it on Home. *All off* still means lights and fans. Any sensor can be added to a room's panel too.
+- **Choose a room's temperature and humidity sensor.** Settings → Climate & Weather → *Room readings* shows which one each room uses, and why others were left out.
+- **Correct a door.** Settings → Security → *Doors & windows* says what each sensor counts as, and what that means for alerts. Change it there if the name was misleading.
+- **Regional formats for each display:** °F or °C, 12- or 24-hour time, and imperial or metric weather. Each follows Home Assistant until you choose.
+- **Interface lock** stops accidental changes: everything in the house still works, but moving, renaming, hiding and adding aren't offered. It has no PIN and isn't security. Turn it off in Settings.
+- **A short practice lesson** after setup shows how to press and hold, on a pretend lamp. Displays that are already set up skip it. It's in Settings → This Device whenever you want it.
+- **Updates keep every setting, even by way of an older version.** A display that briefly loaded an older PG Dash, such as a cached copy, could lose settings that version didn't know, like Home's speakers for each room. Each display now keeps its own full copy and puts back what went missing, and settings from a newer version are left untouched.
+- **Phone:** Home no longer has the alerts bell. Alerts is under *More*, which shows a red dot when something needs attention.
+- Heat and cool can now be set as close as one step apart (at least 1 °F or 0.5 °C), instead of always 2.
+- *Who's home* says what it knows about a quiet phone: its last update was a shutdown, its battery may have run out, or Home Assistant has it as unavailable.
+- When Home Assistant refuses a command, the tile goes back to how the device really is.
+- Fixed: an event that ends at midnight no longer shows on the next day too.
+- The README now says which browser versions PG Dash needs and which ones it has been checked on.
+
 ## 2.7.0
 
 - **Home's speakers and TVs follow the Home room.** Each room keeps the ones you choose for it, so switching rooms and back brings your choice with it. A room you haven't chosen for shows its own busiest player. The players you had on Home belong to the room that was the Home room when you updated.

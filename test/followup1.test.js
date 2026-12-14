@@ -34,7 +34,7 @@ test("a room's sensors: temperature first, reporting before offline, appliances 
   assert.deepEqual(list.map(x => x.id), ['sensor.den_b', 'sensor.den_a', 'sensor.den_c', 'sensor.den_old', 'sensor.den_hum']);
   assert.equal(list.find(x => x.id === 'sensor.den_old').available, false);
   assert.equal(list.find(x => x.id === 'sensor.den_hum').unit, '%');
-  assert.ok(!m.sensors['sensor.den_fridge_temp']);
+  assert.equal(m.sensors['sensor.den_fridge_temp'].left, 'name');   // known, with the reason, but not part of the room
   assert.deepEqual(roomSensors(m, 'shed'), []);
 });
 

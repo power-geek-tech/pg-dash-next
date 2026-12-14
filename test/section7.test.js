@@ -59,14 +59,14 @@ test('the phone that counts is the one HA is using, not a watch with no state', 
 test('confirmed offline overrides a retained Home or Away', () => {
   // Android says it is shutting down.
   let r = status('person.robin', {'sensor.robin_phone_last_update_trigger': st('android.intent.action.ACTION_SHUTDOWN')});
-  assert.equal(r.ring, 'offline'); assert.equal(r.where, 'Home'); assert.match(r.phone.reason, /turned off/);
+  assert.equal(r.ring, 'offline'); assert.equal(r.where, 'Home'); assert.match(r.phone.reason, /last update said it was shutting down/);
   assert.equal(r.label, 'Home · phone offline');
   // The tracker itself is unavailable.
   r = status('person.sky', {'device_tracker.sky_iphone': st('unavailable')});
   assert.equal(r.ring, 'offline');
   // The battery is empty and it isn't charging.
   r = status('person.robin', {'sensor.robin_phone_battery_level': st('0', {device_class: 'battery', unit_of_measurement: '%'})});
-  assert.equal(r.ring, 'offline'); assert.match(r.phone.reason, /battery/);
+  assert.equal(r.ring, 'offline'); assert.match(r.phone.reason, /may have run out.*0%/);
   // Nearly empty and silent for over an hour: ran out.
   r = status('person.robin', {'sensor.robin_phone_battery_level': st('2', {device_class: 'battery', unit_of_measurement: '%'}, 90)});
   assert.equal(r.ring, 'offline');

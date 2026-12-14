@@ -30,7 +30,7 @@ export function roomSensors(m, roomId, p = null) {
  */
 export function defaultSensor(m, roomId, kind = 'temperature', p = null) {
   const R = m.rooms?.[roomId], list = roomSensors(m, roomId, p), shown = new Set(list.map(s => s.id));
-  const src = R?.sources?.[kind] || [], mid = src[Math.floor((src.length - 1) / 2)];
+  const src = R?.sources?.[kind] || [], mid = R?.picked?.[kind] || src[Math.floor((src.length - 1) / 2)];
   return shown.has(mid) ? mid : (list.find(s => s.kind === kind) || list[0])?.id || null;
 }
 

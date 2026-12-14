@@ -16,9 +16,12 @@ export function monthGrid(month) {
   return Array.from({length: 42}, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
 }
 
-/** Days an event covers (an all-day event ends at midnight the day after its last day). */
+/**
+ * Days an event covers. Home Assistant's end is the first moment after the event, for timed and all-day events alike, so one
+ * that ends at midnight isn't on the day that starts then. Without a usable end, the event is on the day it starts.
+ */
 export function eventDays(e) {
-  const out = [], last = new Date(e.end - (e.allDay ? 1 : 0));
+  const out = [], last = new Date(Math.max(+e.start, +e.end - 1 || 0));
   for (let d = startOfDay(e.start); d <= last && out.length < 62; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) out.push(dayKey(d));
   return out.length ? out : [dayKey(e.start)];
 }

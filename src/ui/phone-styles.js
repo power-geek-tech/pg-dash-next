@@ -55,7 +55,6 @@ export const PHONE_CSS = `
 .ph-hi span{display:block;margin-top:3px;color:var(--ink2);font-size:14px;font-weight:500}
 .ph-tools{display:flex;align-items:center;gap:8px}
 .ph-tools .vmic{margin:0;width:44px;height:44px}
-.ph-bell{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,var(--tile));border-color:color-mix(in srgb,var(--bad) 30%,transparent);gap:5px;padding:0 13px}
 .ph-rows{display:flex;flex-direction:column;gap:8px}
 .ph-row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 12px 8px 8px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);text-align:left;color:inherit;font:inherit}
 .ph-row .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--track);color:var(--ink2)}

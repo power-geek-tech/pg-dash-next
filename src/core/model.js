@@ -4,6 +4,7 @@ import {displayName} from './names.js';
 import {personStatus} from './people.js';
 import {MP} from './actions.js';
 import {linkGroups} from './groups.js';
+import {convertTemp, tempUnit} from './units.js';
 
 const UNAVAILABLE = new Set(['unavailable', 'unknown']);
 const COLOR_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww', 'color_temp']);
@@ -38,6 +39,19 @@ const MEDIA_AGGREGATORS = new Set(['music_assistant', 'mass', 'androidtv_ha_brid
 // Lights that are really a kiosk's own screen (Kiosk Satellite, Fully Kiosk, Browser Mod…) must never be
 // treated as room lighting — "All off" would black out the dashboard you're standing at.
 const SCREEN_LIGHT = /(_screen|_display_screen|_screen_brightness)$/;
+// A display's own screen as a switch. Only on a kiosk's device, so a projector screen's switch is still an ordinary one.
+const SCREEN_SWITCH = /(_screen|_display|_screen_on|_screen_power|_screensaver|_kiosk_mode|_kiosk_lock)$/;
+const KIOSK_PLATFORMS = new Set(['fully_kiosk', 'browser_mod', 'wallpanel', 'kiosk_satellite']);
+// Switches that set something up rather than turn a thing on: never shown by themselves, but anyone can add one.
+const SETUP_SWITCH = /\b(led|indicator|child ?lock|mute|do not disturb|motion detection|record(ing)?|privacy|auto\w*|schedule|notif\w*|firmware|update|debug|overlay|infrared|beep|buzzer|calibrat\w*|identify|vacation|eco mode|power.?on.?behaviou?r)\b/i;
+// A switch on one of these is an option of that device (a camera's siren, a purifier's display), not a thing of its own.
+const MAIN_DOMAINS = new Set(['light', 'fan', 'climate', 'media_player', 'camera', 'lock', 'cover', 'vacuum', 'humidifier', 'water_heater', 'lawn_mower', 'valve', 'alarm_control_panel', 'siren']);
+/** cover supported_features bits. */
+export const COVER = {open: 1, close: 2, position: 4, stop: 8, tiltOpen: 16, tiltClose: 32, tiltStop: 64, tiltPosition: 128};
+/** Covers that are a way into the house: they belong to Security, and opening one asks first. */
+const ACCESS_COVERS = new Set(['garage', 'gate', 'door']);
+/** What a contact can be set to (Settings → Security): 'none' is not part of the house, such as a cabinet. */
+export const CONTACT_KINDS = ['outside', 'window', 'inside', 'none'];
 // Door and window contacts on things that aren't doors of the house.
 const NOT_HOUSE_OPENING = /fridge|freezer|refrigerator|oven|dishwasher|washer|dryer|tank|aquarium|mailbox|cabinet|drawer|holiday|halloween|switch|lid\b|_lock_|lock current/i;
 // Doors that lead outside. Anything else with a door sensor is an inside door (bedrooms, closets).
@@ -69,11 +83,18 @@ export function openingKind(id, name, deviceClass) {
  * @param {string[]} [opts.exclude]   entity ids to ignore everywhere (card config)
  * @param {string[]} [opts.hidden]    entity ids hidden from PG Dash by the household (Settings)
  * @param {Record<string,string>} [opts.names] entity id → alias
+ * @param {Record<string,string>} [opts.placed] entity id → area id (or ''): added by hand on this display, so it shows there whatever Home Assistant says
+ * @param {Record<string,string>} [opts.roomSensors] "area|temperature" or "area|humidity" → the sensor chosen for that room's reading
+ * @param {Record<string,string>} [opts.contactKinds] door or window sensor → what it's on (CONTACT_KINDS), instead of the guess from its name
+ * @param {string[]} [opts.keep] temperature sensors to read even when Home Assistant hides them (the Inside tile's)
+ * @param {{temp: ('F'|'C'|null), ha: ('F'|'C'|null)}} [opts.units] the temperature unit this display shows, and Home Assistant's
  * @param {string[]} [opts.addPlayers] media players added by hand: each is shown as its own, even one that copies another or is hidden in Home Assistant
  */
 export function buildModel(ha, opts = {}) {
   const exclude = new Set([...(opts.exclude || []), ...(opts.hidden || [])]);
   const aliases = opts.names || {}, added = new Set(opts.addPlayers || []);
+  const placed = opts.placed || {}, chosenSensors = opts.roomSensors || {}, contactKinds = opts.contactKinds || {}, units = opts.units || {};
+  const keep = new Set([...Object.values(chosenSensors), ...(opts.keep || [])]);
   const devices = new Map((ha.devices || []).map(d => [d.id, d]));
   const registry = new Map((ha.entities || []).map(e => [e.entity_id, e]));
   const floors = [...(ha.floors || [])].sort((a, b) => (a.level ?? 99) - (b.level ?? 99));
@@ -83,20 +104,22 @@ export function buildModel(ha, opts = {}) {
     id: a.area_id, name: a.name, floor: a.floor_id || null, icon: a.icon || null,
     // Renamed areas keep their original id ("office" → "Library"); entity names often still use it.
     names: [...new Set([a.name, idToName(a.area_id), ...(a.aliases || [])])],
-    lights: [], fans: [], media: [], climate: [], covers: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []},
+    lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, picked: {},
   };
 
   const entities = {}, shortcuts = [], deviceButtons = [], media = [], groups = [], mediaAll = [];
   const people = [], weather = [], calendars = [], readings = {}, sensors = {};
   const climates = [], cameras = [], openings = [], safety = [], alarmPanels = [], todos = [];
-  const fans = [], presetSelects = [];
+  const fans = [], presetSelects = [], switches = [], contacts = [], extra = {};
+  const kiosks = kioskDevices(ha.states || {}, registry), mains = mainDevices(ha.states || {}, registry);
 
   for (const [id, s] of Object.entries(ha.states || {})) {
     const reg = registry.get(id) || {};
     const unlisted = !!(reg.hidden || reg.entity_category), domain = id.split('.')[0], a = s.attributes || {};
-    if (exclude.has(id) || (unlisted && domain !== 'media_player')) continue;
+    const byHand = Object.hasOwn(placed, id) && domain !== 'media_player';
+    if (exclude.has(id) || (unlisted && domain !== 'media_player' && !byHand && !keep.has(id))) continue;
     const device = devices.get(reg.device_id);
-    const roomId = reg.area_id || device?.area_id || null;
+    const roomId = (byHand && rooms[placed[id]] ? placed[id] : null) || reg.area_id || device?.area_id || null;
     const room = rooms[roomId] || null;
     const name = displayName({
       friendly: a.friendly_name || id, area: room?.names, override: aliases[id],
@@ -108,6 +131,12 @@ export function buildModel(ha, opts = {}) {
     const fullName = aliases[id] || displayName({friendly: a.friendly_name || id, entityName: reg.has_entity_name ? (reg.name || '') : ''});
     const base = {id, domain, name, fullName, room: room ? roomId : null, state: s.state, available: stateless ? s.state !== 'unavailable' : !UNAVAILABLE.has(s.state),
       platform: reg.platform || null, device: reg.device_id || null};
+
+    // A sensor added by hand is a line in its room's panel, as well as anything else it counts for.
+    if (byHand && room && (domain === 'sensor' || domain === 'binary_sensor')) {
+      extra[id] = {...base, kind: 'reading', deviceClass: a.device_class || null, ...readingText(s, units), icon: a.icon || null};
+      room.readings.push(id);
+    }
 
     let item = null;
     if (domain === 'light') {
@@ -135,7 +164,9 @@ export function buildModel(ha, opts = {}) {
       item = {...base, kind: 'climate', mode: s.state, action: a.hvac_action || null, current: num(a.current_temperature),
         target: num(a.temperature), low: num(a.target_temp_low), high: num(a.target_temp_high), modes: a.hvac_modes || [],
         fanMode: a.fan_mode || null, fanModes: a.fan_modes || [], preset: a.preset_mode || null,
-        step: num(a.target_temp_step) || (a.temperature_unit === '°C' ? 0.5 : 1), min: num(a.min_temp) ?? 45, max: num(a.max_temp) ?? 95,
+        // Every temperature here is in Home Assistant's unit (`unit`), as it expects them back. `show` is the unit this display shows.
+        unit: units.ha || 'F', show: units.temp || units.ha || 'F',
+        step: num(a.target_temp_step) || (units.ha === 'C' ? 0.5 : 1), min: num(a.min_temp) ?? (units.ha === 'C' ? 7 : 45), max: num(a.max_temp) ?? (units.ha === 'C' ? 35 : 95),
         humidity: num(a.current_humidity), activity: hvacActivity(s.state, a)};
       room?.climate.push(id);
       climates.push(id);
@@ -149,8 +180,18 @@ export function buildModel(ha, opts = {}) {
         jammed: s.state === 'jammed'};
       room?.locks.push(id);
     } else if (domain === 'cover') {
-      item = {...base, kind: 'cover', deviceClass: a.device_class || null, position: a.current_position ?? null};
+      item = {...base, kind: 'cover', deviceClass: a.device_class || null, position: num(a.current_position), tilt: num(a.current_tilt_position),
+        features: a.supported_features ?? (COVER.open | COVER.close), access: ACCESS_COVERS.has(a.device_class), icon: a.icon || null};
       room?.covers.push(id);
+      // One-way shades never report a position, so theirs is always unknown: they still take commands. A way into the house that's unknown is not.
+      if (s.state === 'unknown' && !item.access) item.available = true;
+    } else if (domain === 'switch') {
+      const kiosk = kiosks.has(reg.device_id) || KIOSK_PLATFORMS.has(reg.platform);
+      if (kiosk && SCREEN_SWITCH.test(id)) continue;
+      const own = !kiosk && !mains.has(reg.device_id) && !SETUP_SWITCH.test(`${a.friendly_name || ''} ${id.split('.')[1].replace(/_/g, ' ')}`);
+      item = {...base, kind: 'switch', on: s.state === 'on', deviceClass: a.device_class || null, icon: a.icon || null, own, group: 'Switches'};
+      switches.push(id);
+      if (room && (own || byHand)) room.switches.push(id);
     } else if (domain === 'camera') {
       if (/_screenshot$|_screen$|_map$/.test(id)) continue;
       item = {...base, kind: 'camera', picture: a.entity_picture || null, lowRes: /low_res|_low$|_low_/.test(id), aliased: !!aliases[id]};
@@ -173,14 +214,16 @@ export function buildModel(ha, opts = {}) {
       continue;
     } else if (domain === 'weather') {
       // Thermostats often expose a weather entity too; prefer real forecast providers (they support forecasts).
-      weather.push({id, name: a.friendly_name || id, state: s.state, temperature: num(a.temperature), unit: a.temperature_unit || '°',
+      weather.push({id, name: a.friendly_name || id, state: s.state, temperature: convertTemp(num(a.temperature), tempUnit(a.temperature_unit) || units.ha, units.chosen), unit: a.temperature_unit || '°',
         forecast: !!(a.supported_features & 3), hourly: !!(a.supported_features & 2), room: roomId, device: reg.device_id || null});
       continue;
     } else if (domain === 'binary_sensor' && ['door', 'window', 'garage_door', 'opening'].includes(a.device_class)) {
-      const kind = openingKind(id, a.friendly_name || id, a.device_class);
-      if (!kind) continue;
+      const guess = openingKind(id, a.friendly_name || id, a.device_class), set = CONTACT_KINDS.includes(contactKinds[id]) ? contactKinds[id] : null;
+      const kind = set === 'none' ? null : set || guess;
       const label = aliases[id] || openingName(fullName);
-      item = {...base, kind: 'opening', where: kind, name: label, fullName: label, open: s.state === 'on',
+      contacts.push({id, name: label, room: base.room, device: base.device, available: base.available, guess, set, kind});
+      if (!kind) continue;
+      item = {...base, kind: 'opening', where: kind, set: !!set, name: label, fullName: label, open: s.state === 'on',
         since: Date.parse(s.last_changed || '') || null};
       openings.push(item);
     } else if (domain === 'binary_sensor' && SAFETY_CLASSES.has(a.device_class)) {
@@ -205,17 +248,17 @@ export function buildModel(ha, opts = {}) {
       shortcuts.push(id);
       entities[id] = item;
       continue;
-    } else if (domain === 'sensor' && room && (a.device_class === 'temperature' || a.device_class === 'humidity')) {
-      // Room climate: skip appliance and device-internal sensors (fridge, CPU, battery…) and implausible values,
-      // then use the median of what's left.
-      const v = num(s.state), f = a.unit_of_measurement === '°F';
-      const plausible = a.device_class === 'humidity' ? v >= 5 && v <= 95 : f ? v >= 45 && v <= 95 : v >= 7 && v <= 35;
-      if (NOT_ROOM_SENSOR.test(`${id} ${a.friendly_name || ''}`)) continue;
-      const ok = v != null && plausible, off = !ok && UNAVAILABLE.has(s.state);
-      if (ok) (readings[`${roomId}|${a.device_class}`] ||= []).push([v, id]);
-      else if (off) room.offline[a.device_class].push(id);   // a room sensor that isn't reporting
-      // Each room sensor by id, for its history graph (Climate and the room panel).
-      if (ok || off) sensors[id] = {id, room: roomId, kind: a.device_class, name, unit: a.unit_of_measurement || (a.device_class === 'humidity' ? '%' : '°'), value: ok ? v : null, available: ok};
+    } else if (domain === 'sensor' && (a.device_class === 'temperature' || a.device_class === 'humidity')) {
+      // Room climate: appliance and device-internal sensors (fridge, CPU, battery…), implausible values and ones in no room stay out of
+      // the rooms' readings, with the reason in `left`. They can still be chosen for a room, or for the Inside tile.
+      const v = num(s.state), kind = a.device_class, unit = kind === 'temperature' ? tempUnit(a.unit_of_measurement) || units.ha : null;
+      const plausible = kind === 'humidity' ? v >= 5 && v <= 95 : a.unit_of_measurement === '°F' || (unit === 'F' && a.unit_of_measurement !== '°C') ? v >= 45 && v <= 95 : v >= 7 && v <= 35;
+      const left = unlisted ? 'hidden' : NOT_ROOM_SENSOR.test(`${id} ${a.friendly_name || ''}`) ? 'name' : v != null && !plausible ? 'range' : !room ? 'room' : null;
+      const off = v == null && UNAVAILABLE.has(s.state), value = kind === 'temperature' ? convertTemp(v, unit, units.temp) : v;
+      if (!left && v != null) (readings[`${roomId}|${kind}`] ||= []).push([value, id]);
+      else if (!left && off) room.offline[kind].push(id);   // a room sensor that isn't reporting
+      // Every one by id, for its history graph (Climate and the room panel) and the lists to choose from.
+      if (v != null || off) sensors[id] = {id, room: base.room, kind, name, fullName, left, unit: a.unit_of_measurement || (kind === 'humidity' ? '%' : '°'), from: unit, value, available: v != null};
       continue;
     } else if (SHORTCUT_DOMAINS[domain]) {
       // Buttons that belong to a device ("Restart", "Identify", "Ping") are maintenance, not shortcuts.
@@ -232,6 +275,15 @@ export function buildModel(ha, opts = {}) {
     rooms[roomId][kind] = sorted[Math.floor((sorted.length - 1) / 2)][0];
     rooms[roomId].sources[kind] = sorted.map(x => x[1]);
   }
+  // A sensor chosen for a room is its reading, whatever the checks above made of it. The room's others stay in its history.
+  for (const [key, id] of Object.entries(chosenSensors)) {
+    const [roomId, kind] = key.split('|'), R = rooms[roomId], x = sensors[id];
+    if (!R || x?.kind !== kind) continue;   // gone from Home Assistant: automatic again until it's back
+    R.picked[kind] = id;
+    R[kind] = x.value;
+    R.sources[kind] = [...(x.available ? [id] : []), ...R.sources[kind].filter(o => o !== id)];
+    R.offline[kind] = [...(x.available ? [] : [id]), ...R.offline[kind].filter(o => o !== id)];
+  }
   placeGroups(groups, entities, rooms);
   placeFans(fans, entities, rooms, aliases);
   for (const sel of presetSelects) {
@@ -243,14 +295,17 @@ export function buildModel(ha, opts = {}) {
   for (const r of Object.values(rooms)) if (aliases[`area.${r.id}`]) r.name = aliases[`area.${r.id}`];
   const cams = pickCameras(cameras, entities, devices, ha.states || {}, registry);
   for (const c of cams) if (c.room) rooms[c.room].cameras.push(c.id);
-  const doors = pickOpenings(openings, entities);
+  const doors = pickOpenings(openings, entities, contacts);
   const {players, offline, playerOf} = mergeMedia(media, entities, rooms, added);
 
   return {
     floors: floors.map(f => ({id: f.floor_id, name: f.name, rooms: Object.values(rooms).filter(r => r.floor === f.floor_id).map(r => r.id)})),
     unassignedRooms: Object.values(rooms).filter(r => !r.floor || !floors.some(f => f.floor_id === r.floor)).map(r => r.id),
     rooms, entities, players, offlinePlayers: offline, mediaAll: mediaAll.sort((a, b) => a.name.localeCompare(b.name)),
-    sensors,    // room temperature and humidity sensors by id (the readings' sources and offline ones)
+    sensors,    // temperature and humidity sensors by id; `left` says why one isn't in its room's reading
+    readings: extra,   // sensors added to a room by hand, by id
+    contacts,   // every door and window sensor, with what it counts as and what its name suggested
+    switches: switches.sort(byName(entities)),
     playerOf,   // any media_player copy's id → the id of the player shown for it (saved picks survive a copy going offline)
     people: people.sort((x, y) => x.name.localeCompare(y.name)),
     // The best forecast source first: one with hourly forecasts, then one that isn't a thermostat's own weather
@@ -287,17 +342,60 @@ function pickCameras(cameras, entities, devices, states, registry) {
   return keep.sort((a, b) => (b.available - a.available) || a.name.localeCompare(b.name));
 }
 
-/** One contact per device (a sensor can publish the same door three ways); outside doors first. */
-function pickOpenings(openings, entities) {
+/**
+ * One contact per device (a sensor can publish the same door three ways); outside doors first. Ones set by hand always show,
+ * and stand for their device's other copies of the same door: one set to 'none' takes those with it.
+ */
+function pickOpenings(openings, entities, contacts) {
   const rank = {outside: 0, window: 1, inside: 2};
-  const seen = new Map();
+  const seen = new Map(), out = [], same = o => `${o.device}|${o.name.toLowerCase()}`;
+  const set = new Set(contacts.filter(c => c.set && c.device).map(same));
   for (const o of [...openings].sort((a, b) => (b.available - a.available))) {
+    if (o.set) { out.push(o); continue; }
     const k = o.device || o.id;
-    if (seen.has(k)) { delete entities[o.id]; continue; }
-    seen.set(k, o);
+    if (set.has(same(o)) || seen.has(k)) { delete entities[o.id]; continue; }
+    seen.set(k, o); out.push(o);
   }
-  return [...seen.values()].sort((a, b) => (rank[a.where] - rank[b.where]) || a.name.localeCompare(b.name));
+  return out.sort((a, b) => (rank[a.where] - rank[b.where]) || a.name.localeCompare(b.name));
 }
+
+/** Devices that are a wall display: they have a camera of their own screen, or the screen as a light. */
+function kioskDevices(states, registry) {
+  const out = new Set();
+  for (const id of Object.keys(states)) if (/^camera\..*_screenshot$/.test(id) || (id.startsWith('light.') && SCREEN_LIGHT.test(id))) { const d = registry.get(id)?.device_id; if (d) out.add(d); }
+  return out;
+}
+/** Devices that are something more than a switch. */
+function mainDevices(states, registry) {
+  const out = new Set();
+  for (const [id, r] of registry) if (r.device_id && states[id] && !r.entity_category && !r.hidden && MAIN_DOMAINS.has(id.split('.')[0])) out.add(r.device_id);
+  return out;
+}
+/** Is this entity a display's own screen? Those are never controls here. */
+export function isOwnScreen(id, states, registry) {
+  if (id.startsWith('light.')) return SCREEN_LIGHT.test(id);
+  const r = registry.get(id);
+  return id.startsWith('switch.') && SCREEN_SWITCH.test(id) && (KIOSK_PLATFORMS.has(r?.platform) || kioskDevices(states, registry).has(r?.device_id));
+}
+
+const ON_OFF_WORDS = {motion: ['Motion', 'No motion'], occupancy: ['Occupied', 'Empty'], presence: ['Present', 'Away'], moving: ['Moving', 'Still'], vibration: ['Vibration', 'Still'], sound: ['Sound', 'Quiet'],
+  door: ['Open', 'Closed'], window: ['Open', 'Closed'], garage_door: ['Open', 'Closed'], opening: ['Open', 'Closed'], lock: ['Unlocked', 'Locked'], moisture: ['Wet', 'Dry'], smoke: ['Smoke', 'Clear'], gas: ['Gas', 'Clear'], carbon_monoxide: ['CO found', 'Clear'],
+  battery: ['Low', 'Normal'], battery_charging: ['Charging', 'Not charging'], connectivity: ['Connected', 'Disconnected'], plug: ['Plugged in', 'Unplugged'], power: ['Power', 'No power'], running: ['Running', 'Not running'], problem: ['Problem', 'OK'],
+  safety: ['Unsafe', 'Safe'], tamper: ['Tampered', 'Clear'], light: ['Light', 'Dark'], heat: ['Hot', 'Normal'], cold: ['Cold', 'Normal'], update: ['Update available', 'Up to date']};
+/** A sensor's state in words: "Motion", "71.2°F", "120 W". `lit` marks a binary sensor that's on. */
+export function readingText(s, units = {}) {
+  const a = s.attributes || {};
+  if (UNAVAILABLE.has(s.state)) return {text: s.state === 'unknown' ? 'No reading yet' : 'Offline', lit: false};
+  if (String(s.entity_id || '').startsWith('binary_sensor.') || s.state === 'on' || s.state === 'off') { const on = s.state === 'on'; return {text: (ON_OFF_WORDS[a.device_class] || ['On', 'Off'])[on ? 0 : 1], lit: on}; }
+  const v = num(s.state), from = a.device_class === 'temperature' ? tempUnit(a.unit_of_measurement) : null;
+  if (from) { const to = units.temp || from; return {text: `${Math.round(convertTemp(v, from, to) * 10) / 10}°${to}`, lit: false}; }
+  if (v != null) return {text: `${Math.round(v * 100) / 100}${a.unit_of_measurement === '%' ? '%' : a.unit_of_measurement ? ` ${a.unit_of_measurement}` : ''}`, lit: false};
+  return {text: cleanState(s.state, a.device_class), lit: false};
+}
+const cleanState = (v, cls) => {
+  if (cls === 'timestamp' && Date.parse(v)) return new Date(v).toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'});
+  return String(v).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase()).slice(0, 80);
+};
 
 /** Normalizes a media player's name so the same device seen through several integrations groups together. */
 export function mediaKey(name) {

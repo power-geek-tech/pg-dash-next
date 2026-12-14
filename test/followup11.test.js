@@ -27,9 +27,9 @@ test('round trip onto a fresh device restores everything portable and keeps that
   const from = rich(), to = normalizeProfile({...defaultProfile('new'), os: 'ios', deviceType: 'tablet', deviceSize: 'ipad', layout: 'wide'});
   const {profile, missing, unsupported} = planImport(fileOf(from), to, all);
   assert.deepEqual([missing, unsupported], [0, []]);
-  const same = ({id, os, deviceType, deviceSize, layout, motion, animations, locked, pin, updatedAt, ...rest}) => rest;
+  const same = ({id, os, deviceType, deviceSize, layout, motion, animations, locked, learned, updatedAt, ...rest}) => rest;
   assert.deepEqual(same(profile), same(from));
-  assert.deepEqual([profile.id, profile.os, profile.deviceSize, profile.layout, profile.motion, profile.animations, profile.pin], ['new', 'ios', 'ipad', 'wide', 'auto', true, '']);
+  assert.deepEqual([profile.id, profile.os, profile.deviceSize, profile.layout, profile.motion, profile.animations, profile.locked], ['new', 'ios', 'ipad', 'wide', 'auto', true, false]);
 });
 
 test('layout and motion come along only when asked; the system, type and size never do', () => {
@@ -79,7 +79,7 @@ test('a reset clears this display only, here and in Home Assistant, and setup st
   await store.load();
   ha.value.displays.wall = {...wall, name: 'Den wall', updatedAt: 50};   // changed on the other display since
   const {ok, profile, synced} = await store.replace(defaultProfile('echo'));
-  assert.deepEqual([ok, synced, isConfigured(profile), profile.os, profile.pin], [true, true, false, null, '']);
+  assert.deepEqual([ok, synced, isConfigured(profile), profile.os, profile.learned], [true, true, false, null, false]);
   assert.equal(ha.value.displays.wall.name, 'Den wall');
   assert.deepEqual(ha.value.household.hidden, ['light.x']);
   const again = createProfileStore({connection: ha, local});

@@ -115,13 +115,12 @@ test('around the house leaves out pages this phone doesn’t show', () => {
   assert.doesNotMatch(renderPhoneHome(ctx), /ph-house/);
 });
 
-test('phone Home: issues show the first three and a way to the rest; the bell shows only with alerts', () => {
+test('phone Home: issues show the first three and a way to the rest, with no alerts bell (it’s under More)', () => {
   const issue = n => ({key: `open:${n}`, severity: 'warn', title: `Door ${n} open`, detail: 'For 5 minutes', action: 'view'});
   const html = renderPhoneHome(phoneCtx({issues: [1, 2, 3, 4, 5].map(issue), alerts: {count: 2}}));
   assert.equal((html.match(/class="alert /g) || []).length, 3);
   assert.match(html, /2 more on Security/);
-  assert.match(html, /aria-label="Alerts: 2 need attention"/);
-  assert.doesNotMatch(renderPhoneHome(phoneCtx()), /ph-bell/);
+  assert.doesNotMatch(html, /ph-bell|data-v="alerts"/);
 });
 
 test('More lists the overflow pages with what needs attention, and marks the current one', () => {
