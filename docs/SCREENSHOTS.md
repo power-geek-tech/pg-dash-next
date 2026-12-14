@@ -37,9 +37,12 @@
 
 <table>
 <tr>
-<td width="33%"><img src="screenshots/theme-starship.webp" alt="Home in the Starship theme"><br><b>Starship</b></td>
-<td width="33%"><img src="screenshots/theme-synthwave.webp" alt="Home in the Synthwave theme"><br><b>Synthwave</b></td>
-<td width="33%"><img src="screenshots/theme-steampunk.webp" alt="Home in the Steampunk theme"><br><b>Steampunk</b></td>
+<td width="50%"><img src="screenshots/theme-studio.webp" alt="Home in the Studio theme"><br><b>Studio</b></td>
+<td width="50%"><img src="screenshots/theme-starship.webp" alt="Home in the Starship theme"><br><b>Starship</b></td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-synthwave.webp" alt="Home in the Synthwave theme"><br><b>Synthwave</b></td>
+<td><img src="screenshots/theme-steampunk.webp" alt="Home in the Steampunk theme"><br><b>Steampunk</b></td>
 </tr>
 </table>
 

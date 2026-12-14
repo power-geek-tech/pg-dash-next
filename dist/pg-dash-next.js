@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.11.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.12.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.11.0';
+const PG_DASH_VERSION = '2.12.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -1904,7 +1904,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'amber', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -2028,7 +2028,7 @@ function normalizeProfile(p, id = p?.id) {
     locked: p.locked === true,   // Interface lock: controls work, rearranging doesn't. A guard against slips, not security, so it has no PIN.
     // The touch lesson was finished (or a display saved before there was one was already set up, so its people know their way around).
     learned: typeof p.learned === 'boolean' ? p.learned : !!(p.os || p.room || p.updatedAt > 0),
-    // The theme (SKINS). Mode (saved as `theme`, its name since the first release), accent and tint belong to Flat; another theme leaves them as they were.
+    // The theme (SKINS). Mode (saved as `theme`, its name since the first release) and accent belong to Flat and Studio, tint to Studio; another theme leaves them as they were.
     skin: SKINS.includes(p.skin) ? p.skin : 'flat',
     theme: ['auto', 'dark', 'light'].includes(p.theme) ? p.theme : 'auto',
     accent: str(p.accent, d.accent),
@@ -2044,10 +2044,12 @@ function normalizeProfile(p, id = p?.id) {
   };
 }
 
-/** Themes: 'flat' is the default, with its modes, accents and tints; the others bring their own colors and are always dark. */
-const SKINS = ['flat', 'starship', 'synthwave', 'steampunk'];
+/** Themes: 'flat' is the default, with its modes and accents; 'studio' (Flat before 2.12) adds a background that can move. The others bring their own colors and are always dark. */
+const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk'];
+/** Themes that follow the display's Mode (auto, dark or light) and accent. Only Studio has a background (tint). */
+const MODE_SKINS = ['flat', 'studio'];
 /** Themes with something moving behind the cards, so Background motion applies to them. */
-const MOVING_SKINS = ['flat', 'synthwave', 'steampunk'];
+const MOVING_SKINS = ['studio', 'synthwave', 'steampunk'];
 const TINTS = ['auto', 'red', 'green', 'blue', 'purple', 'neutral'];
 
 function applyPreset(profile, key) {
@@ -2310,8 +2312,10 @@ const DEMO_CSS = `:host{display:block}
 .pg[data-accent=iris]{--accent:#9b8cff;--accent-ink:#130c3a;--glow:155,140,255}
 .pg[data-accent=mint]{--accent:#3fe0b0;--accent-ink:#00281c;--glow:63,224,176}
 .pg[data-accent=sky]{--accent:#5cb8ff;--accent-ink:#00213b;--glow:92,184,255}
+.pg[data-accent=blue]{--accent:#6b9bff;--accent-ink:#06183d;--glow:107,155,255}
 .pg[data-theme=light][data-accent=amber]{--accent:#f59e0b}
 .pg[data-theme=light][data-accent=mint]{--accent:#10b981}
+.pg[data-theme=light][data-accent=blue]{--accent:#2f6bff}
 
 /* \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Base \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -3058,7 +3062,9 @@ const CLOCK_CSS = `
 .logo{cursor:pointer;flex:none;padding:0;transition:transform .3s var(--spring)}
 .logo:active{transform:scale(.92)}
 [data-layout=mini] .logo{display:grid;width:38px;height:38px;border-radius:13px;margin-bottom:4px}
-[data-bar] .rail .logo{display:grid;width:44px;height:44px;margin:0 4px 0 2px;align-self:center;border-radius:22px;background:var(--tile);box-shadow:none}
+/* In a bar the mark stands on its own, like the tabs beside it: no bubble round a square, which looked like a badge in a hole. */
+[data-bar] .rail .logo{display:grid;width:44px;height:44px;margin:0 4px 0 2px;align-self:center;border-radius:14px;background:none;border-color:transparent;box-shadow:none}
+[data-bar] .rail .logo:active{background:var(--tile-press)}
 /* The dashboard stays as it was underneath, but isn't drawn (or reachable) while the clock covers it. */
 .pg[data-clock] :is(.ambient,.app,#sheet-root,#arrange-root){visibility:hidden}
 .pg[data-clock] .blob{animation-play-state:paused}
@@ -3604,8 +3610,138 @@ ${STEAM}[data-clock] .toast{background:#20140b;color:#eed49a;border-color:#8f702
 ${STEAM}[data-clock] .toast svg.i{color:#e9bf62}
 `;
 
+// \u2500\u2500 src/ui/flat-styles.js
+// The Flat theme, the default (Settings \u2192 Appearance \u2192 Theme), drawn from the d3motion-pro design system: neutral surfaces with
+// no tint, one accent (blue unless the display picks another), white for the main buttons, digits that never change width,
+// concentric corners, and spring motion. It repaints the shared styles, which on their own are the Studio theme (frosted glass
+// over a moving wallpaper); sizes and layouts stay the shared ones. It follows the display's Mode (auto, dark or light) and accent,
+// and has no wallpaper, so Background and Background motion are Studio's alone. Nothing here is blurred, downloaded or animated on
+// its own; the springs only change how the shared transitions move, so every data-motion mode still stills them.
+// Every rule starts with .pg[data-skin=flat], so Studio and the other themes are untouched.
+const F = '.pg[data-skin=flat]';
+
+// The skill's from-rest spring (spring(p): about 12% overshoot, no jerk on the first frame) and its critically damped soft(p),
+// sampled into CSS linear() curves. Older engines (Chrome before 113, Safari before 17.2) keep the shared cubic-bezier curves.
+const SPRING = 'linear(0,0.075,0.252,0.468,0.678,0.855,0.986,1.07,1.113,1.124,1.113,1.09,1.063,1.037,1.015,0.999,0.989,0.983,0.982,0.984,0.987,0.99,0.994,0.996,0.998,1,1,1,1)';
+const SOFT = 'linear(0,0.072,0.22,0.38,0.526,0.647,0.743,0.816,0.87,0.91,0.939,0.96,0.974,0.985,0.992,0.997,1)';
+
+const FLAT_CSS = `
+${F}{
+  --font:"Inter","Plus Jakarta Sans",-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;
+  --r-xl:32px;--r-lg:12px;--r-md:12px;--r-sm:8px;   /* concentric: a 32px card with 20px of padding holds 12px tiles */
+  --ink:#f4f4f5;--ink2:#9095a2;--ink3:#6b7080;
+  --glass:#141417;--glass-hi:#1c1c20;--glass-solid:#1c1c20;
+  --stroke:rgba(255,255,255,.08);--stroke-hi:rgba(255,255,255,.14);
+  --sheen:inset 0 1px 0 rgba(255,255,255,.04);--shadow:0 0 0 transparent;
+  --tile:#1c1c20;--tile-press:#26262b;--track:rgba(255,255,255,.07);
+  --accent:#3b82f6;--accent-ink:#fff;--glow:59,130,246;   /* blue, until an accent below says otherwise */
+  --good:#22c55e;--warn:#f59e0b;--bad:#ef4444;--cool:#38bdf8;--heat:#f97316;
+  --scrim:rgba(0,0,0,.62);
+  --amb-base:#09090b;
+  --lit:245,158,11;   /* lights keep a warm color of their own: the one other accent, used only for what's lit */
+  font-feature-settings:"cv11" 1,"tnum" 1;font-variant-numeric:tabular-nums;   /* every number keeps its width as it changes */
+}
+${F}[data-theme=light]{
+  --ink:#141416;--ink2:#5c5c58;--ink3:#8b8b87;
+  --glass:#fff;--glass-hi:#fff;--glass-solid:#fff;
+  --stroke:rgba(0,0,0,.07);--stroke-hi:rgba(0,0,0,.12);
+  --sheen:0 0 0 transparent;--shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px -4px rgba(0,0,0,.06);
+  --tile:#f7f7f5;--tile-press:#eeeeea;--track:rgba(0,0,0,.06);
+  --accent:#2563eb;--accent-ink:#fff;--glow:37,99,235;
+  --good:#16a34a;--warn:#d97706;--bad:#dc2626;--cool:#0284c7;--heat:#ea580c;
+  --scrim:rgba(20,20,22,.28);
+  --amb-base:#efefec;
+  --lit:217,119,6;
+}
+/* \u2500\u2500 accents: the same six names as Studio, tuned for neutral surfaces. Dark mode gets the bright version, light mode the deep one \u2500\u2500 */
+${F}[data-accent=blue]{--accent:#3b82f6;--accent-ink:#fff;--glow:59,130,246}
+${F}[data-accent=sky]{--accent:#38bdf8;--accent-ink:#04263a;--glow:56,189,248}
+${F}[data-accent=mint]{--accent:#34d399;--accent-ink:#052e1f;--glow:52,211,153}
+${F}[data-accent=iris]{--accent:#818cf8;--accent-ink:#11143a;--glow:129,140,248}
+${F}[data-accent=coral]{--accent:#fb7185;--accent-ink:#3b0710;--glow:251,113,133}
+${F}[data-accent=amber]{--accent:#f59e0b;--accent-ink:#1f1300;--glow:245,158,11}
+${F}[data-theme=light][data-accent=blue]{--accent:#2563eb;--accent-ink:#fff;--glow:37,99,235}
+${F}[data-theme=light][data-accent=sky]{--accent:#0284c7;--accent-ink:#fff;--glow:2,132,199}
+${F}[data-theme=light][data-accent=mint]{--accent:#059669;--accent-ink:#fff;--glow:5,150,105}
+${F}[data-theme=light][data-accent=iris]{--accent:#4f46e5;--accent-ink:#fff;--glow:79,70,229}
+${F}[data-theme=light][data-accent=coral]{--accent:#e11d48;--accent-ink:#fff;--glow:225,29,72}
+${F}[data-theme=light][data-accent=amber]{--accent:#d97706;--accent-ink:#fff;--glow:217,119,6}
+@supports (transition-timing-function:linear(0,1)){${F}{--spring:${SPRING};--ease:${SOFT}}}
+
+/* \u2500\u2500 no wallpaper and no frosted glass: flat surfaces, lighter to draw than Studio \u2500\u2500 */
+${F} :is(.blob,.grain){display:none}
+${F} :is(*,*::before,*::after){backdrop-filter:none;-webkit-backdrop-filter:none}
+${F}[data-motion] .scrim{background:var(--scrim)}
+${F}[data-theme] #sheet-root .sheet{background:var(--glass);border-color:var(--stroke-hi);box-shadow:0 40px 100px -30px rgba(0,0,0,.7)}
+${F}[data-theme=light] #sheet-root .sheet{box-shadow:0 40px 100px -30px rgba(0,0,0,.25)}
+${F} .toast{background:var(--glass-solid);border-color:var(--stroke-hi)}
+${F}:not([data-bar]) .logo{background:var(--glass);border-color:var(--stroke)}
+${F}[data-bar] .rail{background:var(--glass-solid);border-color:var(--stroke-hi)}
+${F} .navbtn .dot{box-shadow:0 0 0 2px var(--amb-base)}
+
+/* \u2500\u2500 type: tight, heavier headings; section labels as small outlined tags \u2500\u2500 */
+${F} .page-h h1{font-weight:700;letter-spacing:-.03em}
+${F} :is(.room-h h2,.floor-h h2,.sheet-h h2,.set-title,.bigplayer h2,.sec-hero h2){font-weight:700;letter-spacing:-.025em}
+${F} :is(.card-h h3,.hs-room h3){font-weight:650;letter-spacing:-.01em}
+${F} .clock{font-weight:600;letter-spacing:-.055em}
+${F} .greet{font-weight:650;letter-spacing:-.02em}
+${F} .dial .big{font-weight:600;letter-spacing:-.045em}
+${F} .ck-time{font-weight:600;letter-spacing:-.05em}
+${F} .eyebrow{display:flex;width:max-content;max-width:100%;align-self:flex-start;align-items:center;height:20px;padding:0 9px;margin-bottom:7px;border:1px solid var(--stroke-hi);border-radius:999px;font-size:10px;font-weight:650;letter-spacing:.08em;color:var(--ink2)}
+${F} .np .src{color:var(--ink2);font-size:10px;letter-spacing:.08em;text-transform:uppercase}
+
+/* \u2500\u2500 concentric corners inside rows and tiles \u2500\u2500 */
+${F} :is(.alert,.sc,.cstrip,.allgood,.alarm,.set-link,.page-row,.hcard,.lock-on,.lockrow) .ic{border-radius:var(--r-sm)}
+${F} .art{border-radius:var(--r-sm);box-shadow:none}
+${F} .art::after{display:none}
+${F}:is([data-layout=mini],[data-layout=phone]){--r-xl:22px;--r-lg:10px;--r-md:10px;--r-sm:7px}
+${F}[data-layout=mini] .card{border-radius:var(--r-xl)}
+${F}[data-layout=mini] .tile{border-radius:var(--r-lg)}
+
+/* \u2500\u2500 color discipline: white (ink) for the main buttons, the accent only for what's chosen or in progress \u2500\u2500 */
+${F} :is(.chip.accent,.btn.primary,.playbtn){background:var(--ink);color:var(--amb-base);border-color:transparent}
+${F} .navbtn[aria-current=page] .pill{background:var(--tile);box-shadow:inset 0 0 0 1px var(--stroke-hi);color:var(--accent)}
+${F} .seg{background:var(--track)}
+${F} .seg button[aria-pressed=true]{background:var(--glass-solid);color:var(--ink);box-shadow:inset 0 0 0 1px var(--stroke-hi)}
+${F}[data-theme=light] .seg button[aria-pressed=true]{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08),inset 0 0 0 1px var(--stroke)}
+${F} :is(.rscenes,.kids) .chip.on{background:rgba(var(--glow),.12);border-color:rgba(var(--glow),.45);color:var(--accent)}
+${F} .hslider i{background:var(--accent);opacity:1}
+${F} .prog i{background:var(--accent)}
+${F} .sc.on{background:rgba(var(--glow),.1);border-color:rgba(var(--glow),.42)}
+${F} .sc.on .ic{background:var(--accent);color:var(--accent-ink)}
+/* what's lit is warm, not blue; and a soft glow in a corner becomes a plain colored edge */
+${F} .rc.lit::before{display:none}
+${F} .rc.lit{border-color:rgba(var(--lit),.4)}
+${F} :is(.rc.lit .ric,.ph-row.lit .ic){background:rgba(var(--lit),.16);color:rgb(var(--lit))}
+${F} .chip.lit{color:rgb(var(--lit));border-color:rgba(var(--lit),.5);background:rgba(var(--lit),.12)}
+/* weather and a running thermostat: no tinted wash, the color stays in the icon, the label and the edge */
+${F} .gt{background:var(--tile)}
+${F} .tstat:is(.running-heat,.running-cool){background-image:none}
+${F} .tstat.running-heat{border-color:rgba(249,115,22,.45)}
+${F} .tstat.running-cool{border-color:rgba(56,189,248,.45)}
+/* people: a flat color, not a glossy gradient */
+${F} .av .ph{background:var(--c) center/cover no-repeat}
+${F} .av i{border-color:var(--glass)}
+
+/* \u2500\u2500 lights: the light's own color stays the one accent of its tile, as a quiet level rather than a gradient \u2500\u2500 */
+${F} .tile .fill{background:rgba(var(--tglow,var(--glow)),.26);transition:transform .6s var(--spring),opacity .3s}
+${F} .tile.dragging .fill{transition:none}   /* the finger leads with no lag; letting go settles with one small overshoot */
+${F} .tile.on{border-color:rgba(var(--tglow,var(--glow)),.5)}
+${F}[data-theme=dark] .tile.on small{color:var(--ink2)}
+${F}[data-theme=light] .tile.on{color:var(--ink)}
+${F}[data-theme=light] .tile.on small{color:var(--ink2)}
+${F}[data-theme=light] .tile .fill{background:rgba(var(--tglow,var(--glow)),.3)}
+${F} .vslider i{background:rgba(var(--tglow,var(--glow)),.9)}
+
+/* \u2500\u2500 springs on the shared presses: pressing sinks, letting go settles back with one small overshoot \u2500\u2500 */
+${F} :is(.tile,.sc,.rc,.chip,.btn,.iconbtn,.playbtn){transition-duration:.45s}
+${F} .switch i{transition:transform .5s var(--spring)}
+${F} .navbtn .pill{transition:background .35s var(--ease),box-shadow .35s var(--ease),transform .45s var(--spring)}
+`;
+
 // \u2500\u2500 src/ui/styles.js
 // PG Dash additions on top of the demo styles: first run, settings controls, picker search, HA icons.
+
 
 
 
@@ -4503,7 +4639,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){.blob{animation:none}*,*::before,*::after{animation-iteration-count:1!important}}
 `;
 
-const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + CLOCK_CSS + NAV_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them
+const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them
 
 // \u2500\u2500 src/ui/icons.js
 // Line icons (24\u00d724, stroke) shared with the design demo, plus name \u2192 icon guesses for tiles and shortcuts.
@@ -7914,13 +8050,18 @@ function contactSheet({m, p}, id) {
 
 
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
-const ACCENTS = {amber: '#ffb340', coral: '#ff7a59', iris: '#9b8cff', mint: '#3fe0b0', sky: '#5cb8ff'};
+// Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
+const ACCENTS = {
+  flat: {blue: '#3b82f6', sky: '#38bdf8', mint: '#34d399', iris: '#818cf8', coral: '#fb7185', amber: '#f59e0b'},
+  studio: {blue: '#6b9bff', sky: '#5cb8ff', mint: '#3fe0b0', iris: '#9b8cff', coral: '#ff7a59', amber: '#ffb340'},
+};
 // Background tints for the flat theme. Auto follows the time of day (night, dawn, day, dusk), as before.
 const TINT_SWATCHES = {auto: 'conic-gradient(#3b3f8f,#b0603a,#2f7a8a,#7a3d8f,#3b3f8f)', red: '#d9505e', green: '#3fae72', blue: '#4a86e0', purple: '#9a63d8', neutral: '#8a8f99'};
 const TINT_NAMES = {auto: 'Time of day', red: 'Red', green: 'Green', blue: 'Blue', purple: 'Purple', neutral: 'Neutral'};
 // The themes, each with a small drawing of its Home page.
 const SKIN_INFO = {
-  flat: ['Flat', 'Light or dark, with your accent and background', `<rect width="160" height="84" fill="#141a26"/><g fill="#8fa3c4"><rect x="6" y="8" width="10" height="10" rx="3"/><rect x="6" y="23" width="10" height="6" rx="3"/><rect x="6" y="34" width="10" height="6" rx="3"/><rect x="6" y="45" width="10" height="6" rx="3"/></g><g fill="#2a3242"><rect x="24" y="8" width="38" height="68" rx="7"/><rect x="67" y="8" width="50" height="68" rx="7"/><rect x="122" y="8" width="32" height="68" rx="7"/></g><rect x="29" y="15" width="24" height="9" rx="2" fill="#f5f6f8"/><rect x="71" y="15" width="42" height="15" rx="4" fill="#d1973f"/><g fill="#3d4759"><rect x="71" y="34" width="42" height="15" rx="4"/><rect x="71" y="53" width="42" height="15" rx="4"/><rect x="126" y="15" width="24" height="12" rx="4"/><rect x="126" y="31" width="24" height="12" rx="4"/></g>`],
+  flat: ['Flat', 'Calm and neutral, with your accent and springy motion \u00b7 light or dark', `<rect width="160" height="84" fill="#09090b"/><g fill="#26262b"><rect x="6" y="23" width="10" height="6" rx="3"/><rect x="6" y="34" width="10" height="6" rx="3"/><rect x="6" y="45" width="10" height="6" rx="3"/></g><rect x="6" y="8" width="10" height="10" rx="3" fill="#3b82f6"/><g fill="#141417" stroke="#2a2a30" stroke-width=".8"><rect x="24" y="8" width="38" height="68" rx="8"/><rect x="67" y="8" width="50" height="68" rx="8"/><rect x="122" y="8" width="32" height="68" rx="8"/></g><rect x="29" y="15" width="24" height="9" rx="2" fill="#f4f4f5"/><rect x="72" y="15" width="40" height="15" rx="3" fill="#3a2f1c"/><rect x="72" y="15" width="22" height="15" rx="3" fill="#a77a32"/><g fill="#1c1c20"><rect x="72" y="34" width="40" height="15" rx="3"/><rect x="72" y="53" width="40" height="15" rx="3"/><rect x="127" y="15" width="22" height="12" rx="3"/><rect x="127" y="31" width="22" height="12" rx="3"/></g><rect x="127" y="60" width="22" height="9" rx="4.5" fill="#f4f4f5"/>`],
+  studio: ['Studio', 'Frosted glass over a slowly shifting background \u00b7 light or dark', `<rect width="160" height="84" fill="#141a26"/><g fill="#8fa3c4"><rect x="6" y="8" width="10" height="10" rx="3"/><rect x="6" y="23" width="10" height="6" rx="3"/><rect x="6" y="34" width="10" height="6" rx="3"/><rect x="6" y="45" width="10" height="6" rx="3"/></g><g fill="#2a3242"><rect x="24" y="8" width="38" height="68" rx="7"/><rect x="67" y="8" width="50" height="68" rx="7"/><rect x="122" y="8" width="32" height="68" rx="7"/></g><rect x="29" y="15" width="24" height="9" rx="2" fill="#f5f6f8"/><rect x="71" y="15" width="42" height="15" rx="4" fill="#d1973f"/><g fill="#3d4759"><rect x="71" y="34" width="42" height="15" rx="4"/><rect x="71" y="53" width="42" height="15" rx="4"/><rect x="126" y="15" width="24" height="12" rx="4"/><rect x="126" y="31" width="24" height="12" rx="4"/></g>`],
   starship: ['Starship', 'Blocks of color on black \u00b7 always dark', `<rect width="160" height="84" fill="#000"/><path d="M4 20V14a7 7 0 0 1 7-7h7v13z" fill="#fc9"/><g fill="#99c"><rect x="4" y="22" width="14" height="10"/><rect x="4" y="46" width="14" height="10"/></g><rect x="4" y="34" width="14" height="10" fill="#f90"/><path d="M4 58h14v19h-7a7 7 0 0 1-7-7z" fill="#c9c"/><path d="M24 77V15a8 8 0 0 1 8-8h30v4H32a3 3 0 0 0-3 3v63z" fill="#c9c"/><path d="M67 77V15a8 8 0 0 1 8-8h42v4H75a3 3 0 0 0-3 3v63z" fill="#f90"/><path d="M122 77V15a8 8 0 0 1 8-8h24v4h-24a3 3 0 0 0-3 3v63z" fill="#99c"/><rect x="34" y="17" width="22" height="9" fill="#fc9"/><rect x="77" y="17" width="38" height="14" fill="#f90"/><g fill="#33334a"><rect x="77" y="35" width="38" height="14"/><rect x="77" y="53" width="38" height="14"/><rect x="132" y="17" width="22" height="11"/><rect x="132" y="32" width="22" height="11"/></g>`],
   synthwave: ['Synthwave', 'Neon over a sunset and a moving grid \u00b7 always dark', `<rect width="160" height="84" fill="#2a0c55"/><rect y="34" width="160" height="16" fill="#8f2480"/><circle cx="80" cy="38" r="19" fill="#ff8a5c"/><path d="M60 37h40M60 42h40M60 47h40" stroke="#8f2480" stroke-width="1.6"/><rect y="50" width="160" height="34" fill="#16032f"/><path d="M0 50h160M0 54h160M0 60h160M0 69h160M80 50v34M72 50 48 84M88 50l24 34M62 50-12 84M98 50l74 34M50 50-70 84M110 50l120 34" stroke="#ff38aa" stroke-width=".9" fill="none"/><g fill="#1b0a38" fill-opacity=".86" stroke="#05d9e8" stroke-width="1"><rect x="24" y="8" width="38" height="68" rx="5"/><rect x="67" y="8" width="50" height="68" rx="5" stroke="#ff4fa5"/><rect x="122" y="8" width="32" height="68" rx="5"/></g><rect x="5" y="9" width="12" height="10" rx="3" fill="#ff4fa5"/><rect x="29" y="15" width="24" height="9" rx="2" fill="#4fe9f5"/><rect x="72" y="15" width="40" height="15" rx="4" fill="#a03a78"/><g fill="#43286a"><rect x="72" y="34" width="40" height="15" rx="4"/><rect x="72" y="53" width="40" height="15" rx="4"/><rect x="127" y="15" width="22" height="12" rx="4"/><rect x="127" y="31" width="22" height="12" rx="4"/></g>`],
   steampunk: ['Steampunk', 'Brass, leather and turning gears \u00b7 always dark', `<rect width="160" height="84" fill="#3a2415"/><g fill="none" stroke="#c9a13b" stroke-opacity=".6"><circle cx="10" cy="70" r="17" stroke-width="5" stroke-dasharray="3.6 3"/><circle cx="10" cy="70" r="13" stroke-width="3"/><circle cx="152" cy="4" r="25" stroke-width="5" stroke-dasharray="3.6 3"/></g><g fill="#2a1b11" stroke="#b08d3a" stroke-width="1.6"><rect x="24" y="8" width="38" height="68" rx="4"/><rect x="67" y="8" width="50" height="68" rx="4"/><rect x="122" y="8" width="32" height="68" rx="4"/></g><rect x="5" y="9" width="12" height="10" rx="3" fill="#d6b04c"/><rect x="29" y="15" width="24" height="9" rx="2" fill="#f3d68a"/><rect x="72" y="15" width="40" height="15" rx="3" fill="#b98a35"/><g fill="#1a100a" stroke="#6e5620" stroke-width=".8"><rect x="72" y="34" width="40" height="15" rx="3"/><rect x="72" y="53" width="40" height="15" rx="3"/><rect x="127" y="15" width="22" height="12" rx="3"/><rect x="127" y="31" width="22" height="12" rx="3"/></g>`],
@@ -8080,10 +8221,11 @@ function navigationPage({p, layout}) {
 }
 
 function lookPage({p, motion}) {
+  const mine = MODE_SKINS.includes(p.skin);   // Flat and Studio: mode and accent; Studio also its background
   return setCard('Theme', `${skinPicker(p.skin)}
-        ${p.skin !== 'flat' ? '<div class="set-row"><div><b>Mode, accent and background</b><span>Part of the Flat theme \u00b7 kept as you left them for when you switch back</span></div></div>' : `<div class="set-row"><div><b>Mode</b><span>Auto follows Home Assistant</span></div>${seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])}</div>
-        <div class="set-row"><div><b>Accent</b></div><div class="swatches">${Object.entries(ACCENTS).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${k}" aria-pressed="${p.accent === k}" aria-label="${k}"></button>`).join('')}</div></div>
-        <div class="set-row"><div><b>Background</b><span>${TINT_NAMES[p.tint]}${p.tint === 'auto' ? ' \u00b7 shifts from night to dawn, day and dusk' : ''}</span></div><div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${k}" aria-pressed="${p.tint === k}" aria-label="Background: ${TINT_NAMES[k]}"></button>`).join('')}</div></div>`}`)
+        ${mine ? `<div class="set-row"><div><b>Mode</b><span>Auto follows Home Assistant</span></div>${seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])}</div>
+        <div class="set-row"><div><b>Accent</b></div><div class="swatches">${Object.entries(ACCENTS[p.skin]).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${k}" aria-pressed="${p.accent === k}" aria-label="${k}"></button>`).join('')}</div></div>` : '<div class="set-row"><div><b>Mode, accent and background</b><span>Part of the Flat and Studio themes \u00b7 kept as you left them for when you switch back</span></div></div>'}
+        ${p.skin === 'studio' ? `<div class="set-row"><div><b>Background</b><span>${TINT_NAMES[p.tint]}${p.tint === 'auto' ? ' \u00b7 shifts from night to dawn, day and dusk' : ''}</span></div><div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${k}" aria-pressed="${p.tint === k}" aria-label="Background: ${TINT_NAMES[k]}"></button>`).join('')}</div></div>` : ''}`)
     + setCard('Motion', `${setToggle('animations', p.animations, 'Animations', p.animations ? 'Turn off on older or slower displays \u00b7 everything holds still, nothing blurs' : esc(motion?.why || ''))}
         ${p.animations && MOVING_SKINS.includes(p.skin) ? `<div class="set-row"><div><b>Background motion</b><span>${motion ? esc(motion.why) : ''}</span></div>${seg('motion', p.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']])}</div>` : ''}`);
 }
@@ -8228,7 +8370,7 @@ const SETTINGS_PAGES = {
   find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
   show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `Quick Setup \u00b7 ${some(enabledPages(p).length, 'page')} \u00b7 ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
   navigation: ['Layout & Default Page', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} \u00b7 opens on ${pageName(startPage(p))}`],
-  look: ['Appearance', 'brush', lookPage, ({p}) => [SKIN_INFO[p.skin][0], p.skin === 'flat' ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' \u00b7 ')],
+  look: ['Appearance', 'brush', lookPage, ({p}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' \u00b7 ')],
   clock: ['Clock Mode', 'moon', clockCard, clockWords],
   hidden: ['Hidden Items', 'eyeoff', hiddenPage, ({p, household}) => { const n = hiddenTotal(hiddenLists(p)) + household.hidden.length; return n ? itemCount(n) : 'None'; }],
   backup: ['Backup & Reset', 'refresh', backupCard, () => 'Refresh \u00b7 Export \u00b7 Import'],
@@ -8314,7 +8456,7 @@ const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, dat
 const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: orNull(aText), layout: aText, motion: aText, animations: aFlag};
 /** The device settings an import can bring along when asked. */
 const FIT_SETTINGS = ['layout', 'motion', 'animations'];
-const ACCENT_NAMES = ['amber', 'coral', 'iris', 'mint', 'sky'];
+const ACCENT_NAMES = ['blue', 'sky', 'mint', 'iris', 'coral', 'amber'];
 const CHOICES = ['dock', 'dockWide', 'dockPhone', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'unitMeasure'];
 
 const only = (from, kinds) => Object.fromEntries(Object.keys(kinds).filter(k => from[k] !== undefined).map(k => [k, from[k]]));
@@ -9924,7 +10066,7 @@ class PgDash extends HTMLElement {
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
     pg.dataset.skin = p.skin;
-    pg.dataset.theme = p.skin !== 'flat' ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme;
+    pg.dataset.theme = !MODE_SKINS.includes(p.skin) ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme;
     pg.dataset.accent = p.accent;
     pg.dataset.tint = p.tint;            // the flat theme's background color ('auto' follows the time of day)
     pg.dataset.motion = ctx.motion.mode;

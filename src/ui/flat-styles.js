@@ -55,7 +55,7 @@ ${F}[data-theme=light][data-accent=coral]{--accent:#e11d48;--accent-ink:#fff;--g
 ${F}[data-theme=light][data-accent=amber]{--accent:#d97706;--accent-ink:#fff;--glow:217,119,6}
 @supports (transition-timing-function:linear(0,1)){${F}{--spring:${SPRING};--ease:${SOFT}}}
 
-/* ── no wallpaper and no frosted glass: flat surfaces, lighter to draw than Flat ── */
+/* ── no wallpaper and no frosted glass: flat surfaces, lighter to draw than Studio ── */
 ${F} :is(.blob,.grain){display:none}
 ${F} :is(*,*::before,*::after){backdrop-filter:none;-webkit-backdrop-filter:none}
 ${F}[data-motion] .scrim{background:var(--scrim)}

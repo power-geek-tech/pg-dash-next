@@ -40,6 +40,7 @@ const SHOTS = {
   'quick-setup': {size: tablet, q: 'setup=1', then: async p => { await p.evaluate(() => { const c = window.__card; c._go('settings'); c._openSection('show'); }); await p.waitForTimeout(400); await p.locator('pg-dash-next').locator('button', {hasText: 'Choose'}).first().click(); }},
   'history': {size: tablet, q: 'view=climate', then: p => p.locator('pg-dash-next').locator('[data-act=sensor-history]').first().click()},
   'clock-mode': {size: tablet, then: p => p.locator('pg-dash-next').locator('[data-act=clock]').first().click()},
+  'theme-studio': {size: tablet, q: 'skin=studio'},
   'theme-starship': {size: tablet, q: 'skin=starship'},
   'theme-synthwave': {size: tablet, q: 'skin=synthwave'},
   'theme-steampunk': {size: tablet, q: 'skin=steampunk'},

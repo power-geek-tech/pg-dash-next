@@ -81,7 +81,7 @@ Resets and imports both go through the store's `replace()`, which dates the new 
 
 The hosted demo is at <https://power-geek-tech.github.io/pg-dash-next/demo/>. `.github/workflows/pages.yml` publishes `demo/` and `dist/` to GitHub Pages from `main`, so it always runs the committed build. A new service call in `src/core/actions.js` needs a handler in `demo/mock-ha.js`. Use made-up names and drawings only; the page's content security policy blocks outside connections.
 
-To run it locally, serve the repository with any static server and open `/demo/`. With no options it opens on first-run setup; any option starts from a finished display. Query options: `setup=0`, `layout=auto|wide|compact|mini|portrait|phone`, `skin=flat|studio|starship|synthwave|steampunk`, `theme=dark|light`, `accent=amber|coral|iris|mint|sky`, `tint=auto|red|green|blue|purple|neutral`, `room=<area id>|none`, `view=<page>`, `bar=0` (hides the demo's own bar).
+To run it locally, serve the repository with any static server and open `/demo/`. With no options it opens on first-run setup; any option starts from a finished display. Query options: `setup=0`, `layout=auto|wide|compact|mini|portrait|phone`, `skin=flat|studio|starship|synthwave|steampunk`, `theme=dark|light`, `accent=blue|sky|mint|iris|coral|amber`, `tint=auto|red|green|blue|purple|neutral`, `room=<area id>|none`, `view=<page>`, `bar=0` (hides the demo's own bar).
 
 The README stays short: what PG Dash is, installing it, and links. Details go in the guide for their subject in `docs/`, listed under *Guides* in the README.
 
