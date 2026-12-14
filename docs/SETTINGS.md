@@ -16,7 +16,7 @@ Open **Settings** on a display to make it yours. Changes apply to that display o
 - **[Find a Device](#find-a-device)**: search everything Home Assistant has, see where it is on this display or why it isn't, and add it.
 - **Pages & Rooms**: **[Quick Setup](#quick-setup)**, and a switch for each page and room. Drag a page by its three lines to change its place in the dock. On a phone with more than five, the first four stay in the bar and the rest are under **More**.
 - **Layout & Default Page**: Auto, Wide, Compact, Mini, Portrait or Phone, the **Navigation position** (top, bottom, left or right; landscape and upright each keep their own), the **Default Page** (the one it opens on, normally Home), and **Return to Default Page** after a minute or two without a tap. If the default page is switched off, Home takes its place.
-- **Appearance**: the theme (Flat, Starship, Synthwave or Steampunk) and animations. Flat has a dark or light mode, accent color, background tint and motion.
+- **Appearance**: the theme (Flat, Studio, Starship, Synthwave or Steampunk) and animations. Flat and Studio have a dark or light mode and six accent colors; Studio also has a background tint and background motion.
 - **Clock Mode**: use it as a screensaver, put it on a schedule, and choose what it shows. See [Clock Mode](CLOCK-AND-KIOSK.md).
 - **Hidden Items**: everything hidden on this display, each with **Show**.
 - **Backup & Reset**: refresh the dashboard, export or import its settings, or start over. See [Back up, move or reset a display](#back-up-move-or-reset-a-display).

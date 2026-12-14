@@ -5,6 +5,7 @@ import {SKINS, defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {STARSHIP_CSS} from '../src/ui/starship-styles.js';
 import {SYNTHWAVE_CSS} from '../src/ui/synthwave-styles.js';
 import {STEAMPUNK_CSS, gearImage} from '../src/ui/steampunk-styles.js';
+import {FLAT_CSS} from '../src/ui/flat-styles.js';
 import {gridLines, createScene} from '../src/ui/synthwave-scene.js';
 
 test('Flat is the default, for new displays, ones saved before themes, and unknown themes', () => {
@@ -22,7 +23,7 @@ test('going to Starship and back keeps Flat\'s mode, accent, background and moti
 });
 
 const rules = css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/url\("[^"]*"\)/g, 'url()').replace(/@keyframes [\w-]+\{(?:[^{}]*\{[^{}]*\})*\}/g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)];
-for (const [skin, css] of [['starship', STARSHIP_CSS], ['synthwave', SYNTHWAVE_CSS], ['steampunk', STEAMPUNK_CSS]]) test(`every ${skin} rule is scoped to it, and none downloads or blurs`, () => {
+for (const [skin, css] of [['flat', FLAT_CSS], ['starship', STARSHIP_CSS], ['synthwave', SYNTHWAVE_CSS], ['steampunk', STEAMPUNK_CSS]]) test(`every ${skin} rule is scoped to it, and none downloads or blurs`, () => {
   for (const [, sel] of rules(css)) {
     let depth = 0, part = '';
     const parts = [];

@@ -56,7 +56,8 @@ test('every setting has its place', () => {
     about: ['9.9.9', 'Selected in setup', 'Display ID'],
   };
   assert.deepEqual(Object.keys(HOMES), Object.keys(SETTINGS_PAGES));
-  const patch = {hidden: {cameras: ['camera.x']}, ignored: ['offline|d1'], clock: {schedule: true, from: '22:00', to: '06:00'}};
+  // Studio is the theme with every Appearance setting (Flat has no background, so no tint or background motion).
+  const patch = {skin: 'studio', hidden: {cameras: ['camera.x']}, ignored: ['offline|d1'], clock: {schedule: true, from: '22:00', to: '06:00'}};
   for (const [id, wants] of Object.entries(HOMES)) for (const w of wants) assert.ok(page(id, portrait, patch, {household: {hidden: ['light.secret']}}).includes(w), `${id}: ${w}`);
 });
 

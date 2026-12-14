@@ -39,8 +39,10 @@ export const DEMO_CSS = `:host{display:block}
 .pg[data-accent=iris]{--accent:#9b8cff;--accent-ink:#130c3a;--glow:155,140,255}
 .pg[data-accent=mint]{--accent:#3fe0b0;--accent-ink:#00281c;--glow:63,224,176}
 .pg[data-accent=sky]{--accent:#5cb8ff;--accent-ink:#00213b;--glow:92,184,255}
+.pg[data-accent=blue]{--accent:#6b9bff;--accent-ink:#06183d;--glow:107,155,255}
 .pg[data-theme=light][data-accent=amber]{--accent:#f59e0b}
 .pg[data-theme=light][data-accent=mint]{--accent:#10b981}
+.pg[data-theme=light][data-accent=blue]{--accent:#2f6bff}
 
 /* ───────────────────────── Base ───────────────────────── */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}

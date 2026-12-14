@@ -16,7 +16,7 @@ Everything PG Dash does, in one list. To see it, look through the [screenshots](
 - 🗓️ **Calendar and to-dos.** An agenda on Home, a month view, and your Home Assistant to-do lists you can check off from the wall.
 - 👨‍👩‍👧‍👦 **Who's home.** Family photos with a ring for home, away or phone offline, and each phone's battery.
 - ⛅ **Weather.** Today, the next 24 hours and the week ahead, beside the inside temperature.
-- 🎨 **Looks like it belongs on your wall.** A flat dark or light theme with five accent colors and background tints, or the Starship, Synthwave and Steampunk themes.
+- 🎨 **Looks like it belongs on your wall.** Flat, a calm dark or light theme with six accent colors and springy motion; Studio, frosted glass over a shifting background; or the Starship, Synthwave and Steampunk themes.
 - 🌙 **Clock Mode.** A dim, full-screen clock for the night, as a screensaver or on a schedule.
 - 🔎 **Nothing goes missing.** Search for any device to see where it is or why it isn't, and add it to a room on that display.
 - 🧭 **Set up in a minute.** A few questions per display, with starting points for the whole home, a bedroom, a kids' room or guests.

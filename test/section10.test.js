@@ -50,9 +50,9 @@ test('the frame check: two samples, the better counts; a hidden page gives no ve
   assert.equal(await sampleFps(1000, raf, () => t, () => true), null);
 });
 
-test('Settings → Look offers the tints and motion, marking this display’s choice', () => {
+test('Settings → Look offers Studio the tints and motion, marking this display’s choice', () => {
   const house = {areas: [{area_id: 'den', name: 'Den'}], entities: [], states: {}};
-  const p = normalizeProfile({...defaultProfile('d'), tint: 'green', motion: 'off'});
+  const p = normalizeProfile({...defaultProfile('d'), skin: 'studio', tint: 'green', motion: 'off'});
   const html = allSettings({m: buildModel(house), p, layout: {name: 'wide', width: 1280, height: 800}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null, motion: motionState(p.motion)});
   for (const t of TINTS) assert.match(html, new RegExp(`data-k="tint" data-v="${t}"`));
   assert.match(html, /data-k="tint" data-v="green" aria-pressed="true" aria-label="Background: Green"/);
@@ -99,3 +99,20 @@ test('Animations off (low-power mode): saved per display, overrides everything, 
   assert.match(CSS, /\.pg\[data-motion=static\] \.blob\{filter:none/);
 });
 
+
+test('Flat, the default, offers mode and accent but no background: nothing moves behind its cards', () => {
+  const house = {areas: [{area_id: 'den', name: 'Den'}], entities: [], states: {}};
+  const p = normalizeProfile({...defaultProfile('d'), accent: 'mint'});
+  assert.equal(p.skin, 'flat');
+  assert.equal(defaultProfile('d').accent, 'blue');
+  const html = allSettings({m: buildModel(house), p, layout: {name: 'wide', width: 1280, height: 800}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null, motion: motionState(p.motion)});
+  for (const a of ['blue', 'sky', 'mint', 'iris', 'coral', 'amber']) assert.match(html, new RegExp(`data-k="accent" data-v="${a}"`));
+  assert.match(html, /data-k="accent" data-v="mint" aria-pressed="true"/);
+  assert.match(html, /data-k="theme" data-v="light"/);
+  assert.doesNotMatch(html, /data-k="tint"/);
+  assert.doesNotMatch(html, /data-k="motion"/);
+  for (const a of ['blue', 'sky', 'mint', 'iris', 'coral', 'amber']) {
+    assert.match(CSS, new RegExp(`\\.pg\\[data-skin=flat\\]\\[data-accent=${a}\\]\\{--accent:`));
+    assert.match(CSS, new RegExp(`\\.pg\\[data-skin=flat\\]\\[data-theme=light\\]\\[data-accent=${a}\\]\\{--accent:`));
+  }
+});

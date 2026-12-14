@@ -4,7 +4,9 @@ export const CLOCK_CSS = `
 .logo{cursor:pointer;flex:none;padding:0;transition:transform .3s var(--spring)}
 .logo:active{transform:scale(.92)}
 [data-layout=mini] .logo{display:grid;width:38px;height:38px;border-radius:13px;margin-bottom:4px}
-[data-bar] .rail .logo{display:grid;width:44px;height:44px;margin:0 4px 0 2px;align-self:center;border-radius:22px;background:var(--tile);box-shadow:none}
+/* In a bar the mark stands on its own, like the tabs beside it: no bubble round a square, which looked like a badge in a hole. */
+[data-bar] .rail .logo{display:grid;width:44px;height:44px;margin:0 4px 0 2px;align-self:center;border-radius:14px;background:none;border-color:transparent;box-shadow:none}
+[data-bar] .rail .logo:active{background:var(--tile-press)}
 /* The dashboard stays as it was underneath, but isn't drawn (or reachable) while the clock covers it. */
 .pg[data-clock] :is(.ambient,.app,#sheet-root,#arrange-root){visibility:hidden}
 .pg[data-clock] .blob{animation-play-state:paused}

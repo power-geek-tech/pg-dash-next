@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.12.0 (unreleased)
+
+- **A new Flat theme.** Calm, neutral surfaces with no tint, white for the main buttons and one accent for what's chosen or in progress. Numbers keep their width as they change, so the clock and a dimming light's percentage no longer shift sideways. Presses, switches and dimming settle with a small spring; *Animations* off, reduced motion and slower displays still hold everything still. It has no moving background, so it's lighter to draw than before.
+- **The previous Flat is now called Studio.** Frosted glass over a slowly shifting background, with its background tints and background motion, as before. Displays on Flat get the new look; choose Studio in Settings → Appearance to keep the old one.
+- **Six accent colors for Flat and Studio:** Blue (new, and the default for new displays), Sky, Mint, Iris, Coral and Amber. Displays keep the accent they had.
+- **The PG mark in a bottom or top navigation bar** stands on its own like the tabs beside it, instead of a square inside a round bubble.
+
 ## 2.11.0
 
 - **Volume from another player.** For a TV that plays through a sound bar or speaker: press and hold it and choose **Volume from**, and its card shows and changes that one's volume. It works for any player, on this display only. While the other one is off, the card goes back to its own volume.

@@ -54,7 +54,7 @@ Settings is `src/ui/settings.js`: `SETTINGS_PAGES` lists every section with its 
 
 ## Themes
 
-A display's theme is `profile.skin` (`SKINS` in `src/core/profiles.js`), set on the card as `.pg[data-skin=…]`. `flat` is the default, and its styles are the shared ones. The older `profile.theme` is Flat's mode (auto, dark or light); it, `accent` and `tint` apply only to Flat and are never changed by another theme. Other themes always get `data-theme=dark`.
+A display's theme is `profile.skin` (`SKINS` in `src/core/profiles.js`), set on the card as `.pg[data-skin=…]`. `flat` is the default; since 2.12 it is a repaint (`src/ui/flat-styles.js`, from the d3motion-pro design system). The shared styles on their own are `studio`, the frosted-glass look that was Flat until 2.11. `profile.theme` is the mode (auto, dark or light) and `profile.accent` the accent of Flat and Studio (`MODE_SKINS`); `tint`, the background, is Studio's alone. Another theme never changes them, and always gets `data-theme=dark`.
 
 To add one: add its id to `SKINS`, its name and small drawing to `SKIN_INFO` in `src/ui/settings.js`, and a stylesheet like `src/ui/starship-styles.js` to the end of `CSS` in `src/ui/styles.js`. Give the shared variables new values first, then repaint what's left. Scope every rule to `.pg[data-skin=<id>]`, and leave sizes and layouts alone.
 
@@ -81,7 +81,7 @@ Resets and imports both go through the store's `replace()`, which dates the new 
 
 The hosted demo is at <https://power-geek-tech.github.io/pg-dash-next/demo/>. `.github/workflows/pages.yml` publishes `demo/` and `dist/` to GitHub Pages from `main`, so it always runs the committed build. A new service call in `src/core/actions.js` needs a handler in `demo/mock-ha.js`. Use made-up names and drawings only; the page's content security policy blocks outside connections.
 
-To run it locally, serve the repository with any static server and open `/demo/`. With no options it opens on first-run setup; any option starts from a finished display. Query options: `setup=0`, `layout=auto|wide|compact|mini|portrait|phone`, `skin=flat|starship|synthwave|steampunk`, `theme=dark|light`, `accent=amber|coral|iris|mint|sky`, `tint=auto|red|green|blue|purple|neutral`, `room=<area id>|none`, `view=<page>`, `bar=0` (hides the demo's own bar).
+To run it locally, serve the repository with any static server and open `/demo/`. With no options it opens on first-run setup; any option starts from a finished display. Query options: `setup=0`, `layout=auto|wide|compact|mini|portrait|phone`, `skin=flat|studio|starship|synthwave|steampunk`, `theme=dark|light`, `accent=amber|coral|iris|mint|sky`, `tint=auto|red|green|blue|purple|neutral`, `room=<area id>|none`, `view=<page>`, `bar=0` (hides the demo's own bar).
 
 The README stays short: what PG Dash is, installing it, and links. Details go in the guide for their subject in `docs/`, listed under *Guides* in the README.
 

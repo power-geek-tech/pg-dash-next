@@ -40,7 +40,7 @@ export const PRESETS = {
 
 export function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'amber', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -164,7 +164,7 @@ export function normalizeProfile(p, id = p?.id) {
     locked: p.locked === true,   // Interface lock: controls work, rearranging doesn't. A guard against slips, not security, so it has no PIN.
     // The touch lesson was finished (or a display saved before there was one was already set up, so its people know their way around).
     learned: typeof p.learned === 'boolean' ? p.learned : !!(p.os || p.room || p.updatedAt > 0),
-    // The theme (SKINS). Mode (saved as `theme`, its name since the first release), accent and tint belong to Flat; another theme leaves them as they were.
+    // The theme (SKINS). Mode (saved as `theme`, its name since the first release) and accent belong to Flat and Studio, tint to Studio; another theme leaves them as they were.
     skin: SKINS.includes(p.skin) ? p.skin : 'flat',
     theme: ['auto', 'dark', 'light'].includes(p.theme) ? p.theme : 'auto',
     accent: str(p.accent, d.accent),
@@ -180,10 +180,12 @@ export function normalizeProfile(p, id = p?.id) {
   };
 }
 
-/** Themes: 'flat' is the default, with its modes, accents and tints; the others bring their own colors and are always dark. */
-export const SKINS = ['flat', 'starship', 'synthwave', 'steampunk'];
+/** Themes: 'flat' is the default, with its modes and accents; 'studio' (Flat before 2.12) adds a background that can move. The others bring their own colors and are always dark. */
+export const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk'];
+/** Themes that follow the display's Mode (auto, dark or light) and accent. Only Studio has a background (tint). */
+export const MODE_SKINS = ['flat', 'studio'];
 /** Themes with something moving behind the cards, so Background motion applies to them. */
-export const MOVING_SKINS = ['flat', 'synthwave', 'steampunk'];
+export const MOVING_SKINS = ['studio', 'synthwave', 'steampunk'];
 export const TINTS = ['auto', 'red', 'green', 'blue', 'purple', 'neutral'];
 
 export function applyPreset(profile, key) {

@@ -29,7 +29,7 @@ const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, dat
 const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: orNull(aText), layout: aText, motion: aText, animations: aFlag};
 /** The device settings an import can bring along when asked. */
 export const FIT_SETTINGS = ['layout', 'motion', 'animations'];
-const ACCENT_NAMES = ['amber', 'coral', 'iris', 'mint', 'sky'];
+const ACCENT_NAMES = ['blue', 'sky', 'mint', 'iris', 'coral', 'amber'];
 const CHOICES = ['dock', 'dockWide', 'dockPhone', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'unitMeasure'];
 
 const only = (from, kinds) => Object.fromEntries(Object.keys(kinds).filter(k => from[k] !== undefined).map(k => [k, from[k]]));
