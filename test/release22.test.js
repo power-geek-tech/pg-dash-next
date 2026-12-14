@@ -70,13 +70,16 @@ const m = buildModel({areas: [{area_id: 'den', name: 'Den'}], entities: [], stat
 const now = new Date(2026, 11, 13, 9, 0), ev = (key, title, h, x = {}) => ({key, title, calendar: 'Home', color: '#fff', start: new Date(2026, 11, 13, h), end: new Date(2026, 11, 13, h + 1), ...x});
 const ctx = (p = {}, name = 'wide', x = {}) => ({m, p: normalizeProfile({...defaultProfile('d'), ...p}), now, use24: false, arrange: null, events: [], states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, layout: {name}, weather: null, kioskName: null, ...x});
 
-test('a collapsed Up next still shows the next event, a timed one before an all-day one', () => {
+test('a collapsed Up next still shows the next event with a time, and never an all-day one', () => {
   const events = [ev('a', 'Winter break', 0, {allDay: true, end: new Date(2026, 11, 20)}), ev('b', 'Kids pickup', 14), ev('c', 'Dinner', 18)];
   for (const [name, render] of [['wide', renderHome], ['phone', renderPhoneHome]]) {
     const shut = render(ctx({agendaOpen: false}, name, {events}));
     assert.equal((shut.match(/class="ev"/g) || []).length, 1);
     assert.match(shut, /next-up[\s\S]*Kids pickup[\s\S]*2:00 PM/);
-    assert.match(render(ctx({agendaOpen: false}, name, {events: events.slice(0, 1)})), /next-up[\s\S]*Winter break/);
+    const allDay = events.slice(0, 1), later = ev('d', 'Recital', 14, {start: new Date(2026, 11, 17, 14), end: new Date(2026, 11, 17, 15)});
+    assert.doesNotMatch(render(ctx({agendaOpen: false}, name, {events: allDay})), /next-up|Winter break/, 'only its title');
+    assert.match(render(ctx({agendaOpen: false}, name, {events: [...allDay, later]})), /next-up[\s\S]*Recital/, 'a timed one days away');
+    assert.match(render(ctx({}, name, {events: allDay})), /Winter break/, 'open, it still lists them');
     assert.doesNotMatch(render(ctx({agendaOpen: false}, name)), /next-up/);
     assert.doesNotMatch(render(ctx({}, name, {events})), /next-up/);
   }

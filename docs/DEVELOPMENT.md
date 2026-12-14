@@ -47,7 +47,8 @@ Settings is `src/ui/settings.js`: `SETTINGS_PAGES` lists every section with its 
 - **Find a Device** is `src/core/finder.js`. `whereIs()` gives each entity's status and what fixes it. If PG Dash starts or stops showing a kind of entity, update it there too.
 - **Units:** the model holds temperatures already converted for this display, except thermostats, which keep Home Assistant's values so commands stay exact. Draw those with `shownClimate()` (`src/core/units.js`).
 - **Interface lock:** an action that changes the dashboard goes in `LOCKED_ACTS` (`src/core/lock.js`). `_act()` in `src/index.js` refuses those while locked, whatever offered them.
-- **The touch lesson** (`src/ui/lesson.js`) never calls Home Assistant.
+- **Frequently Used** is `src/core/usage.js`. It counts uses from the past week of Home Assistant's history, only for what isn't on the display, and only when Find a Device is open.
+- **The Dashboard Tutorial** (`src/ui/lesson.js`) never calls Home Assistant. Its lamp and fan imitate the real tiles, so change them when a tile's gestures change.
 
 ## Themes
 
@@ -70,7 +71,7 @@ An update must never undo what someone set up. `test/updates.test.js` lists ever
 
 ## Export files
 
-`src/core/transfer.js` holds the format (`EXPORT_FORMAT`, `EXPORT_VERSION`) and the settings that travel (`PORTABLE`). A new profile field isn't exported until it's added there with a check for its kind of value. Raise `EXPORT_VERSION` only when an older PG Dash would misread the file; it refuses newer versions. Never export anything secret. `locked` and `learned` (the touch lesson) belong to the display they're on, so they're left out on purpose.
+`src/core/transfer.js` holds the format (`EXPORT_FORMAT`, `EXPORT_VERSION`) and the settings that travel (`PORTABLE`). A new profile field isn't exported until it's added there with a check for its kind of value. Raise `EXPORT_VERSION` only when an older PG Dash would misread the file; it refuses newer versions. Never export anything secret. `locked` and `learned` (the Dashboard Tutorial was done) belong to the display they're on, so they're left out on purpose.
 
 Resets and imports both go through the store's `replace()`, which dates the new profile now and keeps its id, so merging can't bring the old one back.
 

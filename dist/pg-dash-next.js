@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.8.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.9.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.8.0';
+const PG_DASH_VERSION = '2.9.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2756,6 +2756,7 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-tiny] .tile .top{display:contents}
 [data-tiny] .tile b{margin:0}
 [data-tiny] .tile .pct{order:3;margin-left:auto}
+[data-tiny] .tile .cbtn{order:4}
 [data-tiny] .tile .pct:empty{display:none}
 [data-tiny] .roomcard .tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))!important}
 [data-tiny] .hero{padding:4px 12px}
@@ -3817,7 +3818,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .find-box{margin:12px 0 14px}.sheet .seg+.players-pick{margin-top:12px}.pick.say small{white-space:normal;overflow:visible;-webkit-line-clamp:none;display:block;line-height:1.35}
 .find-dev{margin-top:10px}.find-dev .players-pick{max-height:none;overflow:visible}
 .find-list .pick .st{background:none;color:var(--ink3)}.find-list .find-on .st{color:var(--good)}.find-list .find-add .st{color:var(--accent)}
-.find-why{margin-top:0}
+.find-why{margin-top:0}.find-often{margin:2px 0 4px}
 .page-row.two .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:6px}.page-row.two .t>*{padding:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .page-row.two>b.num{flex:none;font-size:16px;font-weight:600;padding-right:6px}
 .rs-lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:8px}.rs-lines .page-row{position:relative;min-width:0}.rs-lines .page-row small{color:var(--ink2);font-size:14px}.rs-lines .page-row.lit small{color:var(--accent);font-weight:600}
@@ -3826,11 +3827,11 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* Interface lock: ways into adding and arranging aren't shown */
 .pg[data-locked] [data-act=add-sc],.pg[data-locked] [data-act=home-add],.pg[data-locked] [data-act=home-room-open],.pg[data-locked] [data-act=show-hidden],.pg[data-locked] [data-act=show-ignored]{display:none}
 .lock-on{display:flex;gap:14px;align-items:flex-start;margin-bottom:16px}.lock-on .ic{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:rgba(var(--glow),.16);color:var(--accent)}.lock-on b{display:block;font-size:17px}.lock-on div>span{font-size:14px;line-height:1.45;color:var(--ink2)}
-/* The touch lesson */
+/* The Dashboard Tutorial */
 .lesson h1{outline:0}.lesson-menu .gn .st{margin-left:0}
-.lesson .card{width:min(620px,100%)}.lesson p{line-height:1.5;margin:10px 0}.lesson .eyebrow{margin-bottom:4px}
-.lesson-stage{display:grid;place-items:center;padding:10px 0}.lesson-lamp{width:min(230px,80%);touch-action:manipulation;text-align:left;font:inherit;color:inherit;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.lesson .lesson-say{min-height:3em;text-align:center}.lesson-menu .gn{flex-wrap:wrap}.lesson-menu .gn[aria-pressed=true]{border-color:rgba(var(--glow),.6)}.lesson-menu .note{flex-basis:100%;margin:0;padding-left:46px;text-align:left;white-space:normal}
+.lesson .setup-nav{flex-wrap:wrap}.lesson .card{width:min(620px,100%)}.lesson p{line-height:1.5;margin:10px 0}.lesson .eyebrow{margin-bottom:4px}
+.lesson-stage{display:grid;place-items:center;padding:10px 0}.lesson-lamp{width:min(230px,80%);touch-action:pan-y;text-align:left;font:inherit;color:inherit;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.lesson-stage.two{grid-template-columns:repeat(2,minmax(0,230px));justify-content:center;gap:12px}.lesson-stage.two .lesson-lamp{width:100%}.lesson .lesson-colors{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:4px 0 0;min-height:44px}.lesson .lesson-say{min-height:3em;text-align:center}.lesson-menu .gn{flex-wrap:wrap}.lesson-menu .gn[aria-pressed=true]{border-color:rgba(var(--glow),.6)}.lesson-menu .note{flex-basis:100%;margin:0;padding-left:46px;text-align:left;white-space:normal}
 .lesson-art{width:min(320px,100%);height:auto;fill:var(--track);stroke:none}.lesson-art .pg0{fill:none;stroke:var(--stroke-hi);stroke-width:2}.lesson-art .cd{fill:var(--tile-press)}.lesson-art .rg{fill:rgba(var(--glow),.25)}.lesson-art .dt{fill:var(--accent)}
 .pg:is([data-layout=mini],[data-layout=phone]) .lesson p{font-size:14px;margin:6px 0}.pg[data-layout=mini] .lesson-menu{display:grid;grid-template-columns:1fr 1fr}.pg[data-layout=mini] .lesson-art{width:200px}.pg[data-layout=mini] .lesson .lesson-say{min-height:0}
 /* Theme picker: each theme drawn small, in its own colors whichever one is in use */
@@ -5227,15 +5228,9 @@ function primaryName({m, p}) {
   return p.aliases?.[p.person] || m.people.find(x => x.id === p.person)?.name || null;
 }
 
-/** What a collapsed Up next still shows: the next event with a time when that's within a day, so "All day" doesn't cover a pickup at 2. */
-function nextUp(coming, now) {
-  const timed = coming.find(e => !e.allDay);
-  return timed && timed.start - now < 864e5 ? timed : coming[0] || null;
-}
-
 function agenda(ctx, limit = 12) {
   const {p, events, now, use24} = ctx, open = p.agendaOpen !== false;
-  const coming = (events || []).filter(e => e.end > now), evs = coming.slice(0, limit), next = nextUp(coming, now);
+  const coming = (events || []).filter(e => e.end > now), evs = coming.slice(0, limit), next = coming.find(e => !e.allDay);   // collapsed, only the next event with a time: all-day ones wait until it's opened
   const line = e => `<div class="ev" style="--c:${e.color}" data-key="ev-${esc(e.key)}"><span class="bar"></span><div><b>${esc(e.title)}</b><span>${esc(e.where || e.calendar)}</span></div><div class="when ${whenText(e, now, use24) === 'Now' ? 'now' : ''}">${esc(whenText(e, now, use24))}</div></div>`;
   return `<section class="card a-agenda${open ? '' : ' folded'}" style="flex:${open ? '1' : 'none'};display:flex;flex-direction:column" data-key="agenda"${cardHold(ctx, 'agenda')}>
     ${foldHead(p, 'agendaOpen', 'Up next')}
@@ -7479,8 +7474,80 @@ function readoutText(p, kind, now = new Date(), use24 = false) {
   return `${reading(p[1], kind)} \u00b7 ${day} ${timeText(d, use24)}`;
 }
 
+// \u2500\u2500 src/core/usage.js
+// What the house uses most that this display doesn't show, for Settings \u2192 Find a Device. Home Assistant's history says how often something
+// was used, whoever or whatever did it: a person, a remote, another app or an automation. Pure functions, except that nothing is asked here.
+
+
+const USAGE_DAYS = 7;
+/** Fewer uses than this in the week isn't frequent. */
+const USAGE_MIN = 3;
+const USED_KINDS = new Set([...SHORTCUTTABLE, 'cover', 'lock', 'climate', 'media_player']);
+// Their state is the time of the last press, so every new one is a use.
+const PRESSED = new Set(['button', 'input_button', 'scene']);
+const PLAYING = new Set(['playing', 'paused', 'buffering', 'on']);
+
+/**
+ * Could this be suggested? Only what can be put on the display and isn't there. Left out: whatever someone hid or switched off here by
+ * hand, another copy of a speaker or TV, and a device's own settings.
+ */
+function canSuggest(ctx, id) {
+  const {m, p, registry} = ctx, domain = id.split('.')[0], reg = registry.get(id) || {};
+  if (!USED_KINDS.has(domain) || reg.entity_category || reg.hidden) return false;
+  if (domain === 'media_player' && (isHidden(p, 'players', id) || (m.playerOf?.[id] && m.playerOf[id] !== id))) return false;
+  const w = whereIs(ctx, id);
+  return (w.state === 'add' || w.state === 'off') && w.fix !== 'unhide';
+}
+
+/** The requests for the past week's changes of `ids` (states only), in batches so a large house doesn't ask for everything at once. */
+function usageMessages(ids, now = Date.now(), size = 100) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += size) out.push({type: 'history/history_during_period', entity_ids: ids.slice(i, i + size), start_time: new Date(now - USAGE_DAYS * 864e5).toISOString(),
+    end_time: new Date(now).toISOString(), minimal_response: true, no_attributes: true, significant_changes_only: true});
+  return out;
+}
+
+/** Is going from `was` to `s` a use? Turning something off isn't a second one. */
+function isUse(domain, was, s) {
+  if (domain === 'cover') return s === 'open' || s === 'closed';
+  if (domain === 'lock') return s === 'locked' || s === 'unlocked';
+  if (domain === 'media_player') return PLAYING.has(s) && !PLAYING.has(was);
+  return domain === 'climate' || PRESSED.has(domain) || s === 'on';
+}
+
+/** One entity's history ([{s, lu}, \u2026], lu in seconds) \u2192 {uses, days}: how often it was used, and on how many different days. */
+function countUses(id, rows) {
+  const domain = id.split('.')[0], days = new Set();
+  let was = null, uses = 0;
+  for (const r of [...(rows || [])].sort((a, b) => (a.lu ?? a.lc ?? 0) - (b.lu ?? b.lc ?? 0))) {
+    const s = r.s ?? r.state;
+    // Going offline and coming back as it was isn't a use. A button that was never pressed is "unknown", so that one counts as a start.
+    if (s == null || s === '' || s === 'unavailable' || (s === 'unknown' && !PRESSED.has(domain))) continue;
+    if (was !== null && s !== was && s !== 'unknown' && isUse(domain, was, s)) { uses++; days.add(new Date((r.lu ?? r.lc ?? 0) * 1000).toDateString()); }
+    was = s;
+  }
+  return {uses, days: days.size};
+}
+
+/**
+ * The most used of what isn't on this display, grouped by device as findDevices() does. Used on more days comes first, so one busy
+ * afternoon doesn't outrank a habit. `uses` is a Map of entity id \u2192 countUses().
+ */
+function frequentDevices(ctx, uses, {limit = 12} = {}) {
+  const byDevice = new Map((ctx.devices || []).map(d => [d.id, d])), groups = new Map(), name = id => ctx.p.aliases?.[id] || ctx.states[id]?.attributes?.friendly_name || id;
+  const top = [...uses].filter(([id, u]) => u.uses >= USAGE_MIN && ctx.states[id] && canSuggest(ctx, id))
+    .sort(([a, x], [b, y]) => y.days - x.days || y.uses - x.uses || name(a).localeCompare(name(b))).slice(0, limit);
+  for (const [id, u] of top) {
+    const reg = ctx.registry.get(id) || {}, dev = byDevice.get(reg.device_id), key = dev?.id || id, domain = id.split('.')[0];
+    if (!groups.has(key)) groups.set(key, {key, name: dev?.name || name(id), room: (ctx.areas || []).find(a => a.area_id === (reg.area_id || dev?.area_id))?.name || '', items: []});
+    groups.get(key).items.push({id, name: name(id), domain, kind: kindName(domain), uses: u.uses});
+  }
+  return [...groups.values()];
+}
+
 // \u2500\u2500 src/ui/finder.js
 // Settings \u2192 Find a Device, and the panels that correct what PG Dash worked out by itself: a room's sensor, and what a door sensor is on.
+
 
 
 
@@ -7496,16 +7563,23 @@ const pickRow = (attrs, on, ic, name, sub, say = false) => `<button class="pick 
 
 /** The section of Settings: a search over everything Home Assistant has. */
 function findPage(ctx) {
-  return `<section class="card" data-key="find-card"><p class="set-note">Search for a device to see where it is on this display, or why it isn\u2019t. You can add it to a room or to Home from here. Nothing in Home Assistant changes.</p>
+  return `<section class="card" data-key="find-card"><p class="set-note">Search for a device to see where it is on this display, or why it isn\u2019t. You can add it to a room or to Home from here. <b>Searching finds much more than the list below:</b> everything in Home Assistant, including what\u2019s already on this display. Nothing in Home Assistant changes.</p>
       <label class="search find-box">${icon('search')}<input data-find-search type="search" placeholder="Device, room or entity ID" aria-label="Find a device" autocomplete="off" value="${esc(ctx.findQ || '')}"></label>
       <div class="find-list" data-find-list>${findList(ctx, ctx.findQ)}</div></section>`;
 }
 
+/**
+ * Before anything is typed: what the house uses most that isn't on this display. When history has nothing to say (the recorder is off, or
+ * nothing missing is used much), the controls that aren't on this display instead.
+ */
 function findList(ctx, query) {
-  const q = (query || '').trim(), {groups, rows, total} = findDevices(ctx.find, q);
+  const q = (query || '').trim(), usage = ctx.usage;
+  if (!q && usage?.status === 'loading') return '<div class="empty" role="status">Checking what\u2019s used most in your home\u2026</div>';
+  const often = !q && usage?.status === 'ok' ? frequentDevices(ctx.find, usage.uses) : [];
+  const {groups, rows, total} = often.length ? {groups: often, rows: 0, total: 0} : findDevices(ctx.find, q);
   if (!groups.length) return `<div class="empty">${q ? `Nothing in Home Assistant matches \u201c${esc(q)}\u201d. If the device is new, check that it\u2019s set up in Home Assistant first.` : 'Every light, fan, switch, shade, lock and thermostat is on this display. Search to see where something is.'}</div>`;
-  const row = i => { const w = whereIs(ctx.find, i.id); return `<button class="pick find-${w.state}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} \u00b7 ${esc(w.text)}</small></span><span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
-  return `${q ? '' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
+  const row = i => { const w = whereIs(ctx.find, i.id); return `<button class="pick find-${w.state}${i.uses ? ' say' : ''}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} \u00b7 ${esc(w.text)}${i.uses ? ` \u00b7 used ${i.uses} times in ${USAGE_DAYS} days` : ''}</small></span><span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
+  return `${q ? '' : often.length ? '<div class="sect-t">Frequently Used</div><p class="set-note find-often">Used often in your home, by anyone, a remote or an automation, and not on this display.</p>' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
     ${total > rows ? `<p class="set-note">${total - rows} more. Type a little more of the name to narrow it down.</p>` : ''}`;
 }
 
@@ -7715,7 +7789,7 @@ function formatsCard({p, units, autoUse24}) {
 
 const LOCK_NOTE = 'Lights, locks and everything else still work. Moving, renaming, hiding and adding things isn\u2019t offered, so nobody changes the dashboard by accident. It isn\u2019t security: anyone can turn it off here, and it doesn\u2019t limit who can control what.';
 const lockCard = p => setCard('Touch and lock', `${setToggle('locked', p.locked, 'Interface lock', LOCK_NOTE)}
-        <div class="set-row inline"><div><b>How holding works</b><span>The practice lesson from first setup. Nothing in your home changes</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Practice</button></div>`, {key: 'lock-card'});
+        <div class="set-row inline"><div><b>Dashboard Tutorial</b><span>How to tap, slide, change colors and hold, with a pretend lamp and fan. Nothing in your home changes</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>`, {key: 'lock-card'});
 
 function devicePage(ctx) {
   const {m, p, layout, detected} = ctx;
@@ -7945,7 +8019,7 @@ function lockedSettings(ctx) {
   return `<div class="settings-v view" data-key="settings-locked"><div class="page-h"><h1>Settings</h1><span class="sub">${esc(ctx.p.name)}</span></div>
     <div class="set-col">${setCard('', `<div class="lock-on"><span class="ic">${icon('lock')}</span><div><b>Interface lock is on</b><span>${LOCK_NOTE}</span></div></div>
         <button class="btn primary" data-act="set" data-k="locked" data-v="false">${icon('unlock')}Turn off Interface lock</button>`, {key: 'locked-card'})}
-      ${setCard('', `<div class="set-row inline"><div><b>How holding works</b><span>The practice lesson from first setup</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Practice</button></div>
+      ${setCard('', `<div class="set-row inline"><div><b>Dashboard Tutorial</b><span>How to tap, slide, change colors and hold</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>
         <div class="set-row inline"><div><b>Refresh Dashboard</b><span>Loads the page again</span></div><button class="chip" data-act="refresh-page">${icon('refresh')}Refresh</button></div>`, {key: 'locked-more'})}
       ${aboutCard(ctx)}</div></div>`;
 }
@@ -8189,34 +8263,74 @@ function renderSetup(s, {m, p = null, detected = {}}) {
 }
 
 // \u2500\u2500 src/ui/lesson.js
-// The touch lesson: shown once on a new display, after setup and before the dashboard, and again from Settings. It's practice with
-// a pretend lamp that exists only here, so nothing in the house can change. The lesson goes on once the lamp's menu has been opened,
-// by holding it, or with a button for anyone who can't hold (a mouse, a keyboard, a screen reader).
+// The Dashboard Tutorial: shown once on a new display, after setup and before the dashboard, and again from Settings. It's practice with a
+// pretend lamp and fan that exist only here, so nothing in the house can change. They answer to a finger as the real tiles do: a tap
+// switches, a sideways drag dims or sets the speed, the paintbrush opens colors, and holding opens a menu. Each step waits until it has
+// been tried, or done with a button by anyone who can't slide or hold (a mouse, a keyboard, a screen reader).
 
 
-/** Lesson state: {step: 'hold' | 'menu' | 'page', on (the lamp), tapped, picked (a menu row), again (opened from Settings)}. */
-const startLesson = (again = false) => ({step: 'hold', on: false, tapped: false, picked: null, again});
-const STEPS = ['hold', 'menu', 'page'];
-/** The step before, or null from the first. The menu isn't a place to stop: back from the last step is the lamp again. */
-const lessonBack = s => (s.step === 'hold' ? null : {...s, step: 'hold', tapped: false, picked: null});
+/**
+ * Tutorial state: {step, on, level (1\u2013100) and color (an index into COLORS) of the lamp, fan (its speed, 0\u20133), brush (the colors are open),
+ * did (what has been tried), short (a tap where a hold was asked for), picked (a menu row), again (opened from Settings)}.
+ */
+const startLesson = (again = false) => ({step: 'tap', on: false, level: 100, color: 0, fan: 0, brush: false, did: {}, short: false, picked: null, again});
+const STEPS = ['tap', 'slide', 'color', 'hold', 'menu', 'page'];
+const toStep = (s, step) => ({...s, step, brush: false, short: false, picked: null});
+/** The step before, or null from the first. The menu isn't a place to stop: back from the last step is the lamp to hold again. */
+const lessonBack = s => (s.step === 'tap' ? null : toStep(s, s.step === 'page' ? 'hold' : STEPS[STEPS.indexOf(s.step) - 1]));
+/** The step after. The color step needs a lamp that's on to show anything. */
+const lessonNext = s => { const step = STEPS[Math.min(STEPS.length - 1, STEPS.indexOf(s.step) + 1)]; return {...toStep(s, step), on: step === 'color' ? true : s.on}; };
+
+const COLORS = [['Warm white', '255,183,98'], ['Red', '255,90,80'], ['Yellow', '255,214,70'], ['Green', '96,220,120'], ['Blue', '90,140,255'], ['Purple', '184,110,255'], ['Pink', '255,120,190']];
+const LESSON_SPEEDS = ['Off', 'Low', 'Medium', 'High'];
+
+/** A tap on the lamp or the fan. */
+function lessonTap(s, what) {
+  if (what === 'fan') return {...s, fan: s.fan ? 0 : 2, did: {...s.did, fanTap: true}};
+  return {...s, on: !s.on, short: s.step === 'hold', did: {...s.did, tap: true}};
+}
+/** Where a finger `v` (0\u20131) across the tile puts it: the lamp's brightness, or the fan's nearest speed up, as on the real tiles. */
+const lessonAt = (what, v) => (what === 'fan' ? Math.max(1, Math.ceil(v * 3)) : Math.max(1, Math.round(v * 100)));
+const lessonSlide = (s, what, val) => (what === 'fan' ? {...s, fan: val, did: {...s.did, slideFan: true}} : {...s, on: true, level: val, did: {...s.did, slide: true}});
+const lessonColor = (s, i) => ({...s, on: true, color: COLORS[i] ? i : 0, did: {...s.did, color: true}});
+/** What the tile shows in its corner while it's dragged. */
+const lessonText = (what, val) => (what === 'fan' ? LESSON_SPEEDS[val] : `${val}%`);
 
 const MENU = [['sun', 'Brightness & color', 'The lamp\u2019s own controls come first.'], ['pencil', 'Rename', 'Gives it another name on this display. Home Assistant keeps its own.'],
   ['grip', 'Move', 'Everything in the list wiggles, and you drag it into the order you like.'], ['eyeoff', 'Hide', 'Takes it off this display. Settings \u2192 Hidden Items brings it back.']];
 
-const lamp = s => `<button class="tile lesson-lamp onoff ${s.on ? 'on' : ''}" data-lesson="lamp" data-key="lesson-lamp" style="--v:${s.on ? 1 : 0};--tglow:255,183,98" aria-describedby="lesson-how">
-    <span class="fill"></span><span class="top"><span class="ic">${icon('lamp')}</span><span class="pct"></span></span><span><b>Practice lamp</b><small>${s.on ? 'On' : 'Off'}</small></span></button>`;
+const lamp = (s, brush = false) => `<button class="tile lesson-lamp ${s.on ? 'on lvl' : ''}" data-lesson="lamp" data-key="lesson-lamp" style="--v:${s.on ? Math.max(.06, s.level / 100) : 0};--tglow:${COLORS[s.color][1]}" aria-describedby="lesson-how">
+    <span class="fill"></span><span class="top"><span class="ic">${icon('lamp')}</span><span class="pct num">${s.on ? `${s.level}%` : ''}</span>${brush ? `<span class="cbtn" role="button" tabindex="0" data-act="lesson-brush" aria-label="Color for Practice lamp" aria-expanded="${s.brush}"${s.on ? ` style="--c:rgb(${COLORS[s.color][1]})"` : ''}>${icon('brush')}</span>` : ''}</span><span><b>Practice lamp</b><small>${s.on ? 'On' : 'Off'}</small></span></button>`;
+const fan = s => `<button class="tile fan lesson-lamp ${s.fan ? 'on' : ''}" data-lesson="fan" data-key="lesson-fan" style="--v:${s.fan / 3};--spd:${s.fan || 1};--tglow:120,200,255" aria-describedby="lesson-how">
+    <span class="fill"></span><span class="top"><span class="ic">${icon('fan')}</span><span class="pct">${s.fan ? LESSON_SPEEDS[s.fan] : ''}</span></span><span><b>Practice fan</b><small>${LESSON_SPEEDS[s.fan]}</small></span></button>`;
 
 // Two cards with space around them, and a fingertip on that space.
 const PAGE_ART = `<svg class="lesson-art" viewBox="0 0 240 110" aria-hidden="true"><rect class="pg0" x="2" y="2" width="236" height="106" rx="12"/><g class="cd"><rect x="16" y="16" width="88" height="46" rx="8"/><rect x="120" y="16" width="104" height="30" rx="8"/><rect x="120" y="58" width="104" height="36" rx="8"/></g><circle class="rg" cx="60" cy="84" r="15"/><circle class="dt" cx="60" cy="84" r="7"/></svg>`;
 
+const say = text => `<p class="lesson-say" aria-live="polite">${text}</p>`;
+const NEXT = '<button class="chip accent go" data-act="lesson-next">Next</button>';
+
 const BODY = {
-  hold: s => ['Press and hold for more', `<p id="lesson-how">A tap turns a thing on or off. <b>Press and hold</b> it, and a menu opens with more you can do. Try it on this pretend lamp: keep your finger on it until the menu opens.</p>
+  tap: s => ['Tap to turn on or off', `<p id="lesson-how">Lights, fans, switches and shades are tiles like this one. <b>Tap</b> a tile to turn it on or off. A shade opens or closes. Try this pretend lamp.</p>
     <div class="lesson-stage">${lamp(s)}</div>
-    <p class="lesson-say" aria-live="polite">${s.tapped ? `That was a tap, so the lamp turned ${s.on ? 'on' : 'off'}. Now keep your finger down a little longer.` : 'It\u2019s only practice. Nothing in your home changes.'}</p>`,
+    ${say(s.did.tap ? `The lamp is ${s.on ? 'on' : 'off'}. Tap it again to turn it ${s.on ? 'off' : 'on'}, or go on.` : 'It\u2019s only practice. Nothing in your home changes.')}`,
+  s.did.tap ? NEXT : ''],
+  slide: s => ['Slide to dim', `<p id="lesson-how">Put a finger on the tile and <b>slide sideways</b>: right for brighter, left for dimmer. A fan slides through its speeds, and a shade opens part of the way. Things that are only on or off, like a plug, just tap.</p>
+    <div class="lesson-stage two">${lamp(s)}${fan(s)}</div>
+    ${say(s.did.slide && s.did.slideFan ? `Lamp: ${s.on ? `${s.level}%` : 'off'}. Fan: ${LESSON_SPEEDS[s.fan].toLowerCase()}. That\u2019s all there is to it.`
+    : s.did.slide ? `The lamp is ${s.on ? `at ${s.level}%` : 'off'}. Now try the fan, or go on.` : s.did.slideFan ? 'The fan changes in steps. Now dim the lamp.' : 'Slide across the lamp to dim it.')}`,
+  s.did.slide ? NEXT : `<button class="chip" data-act="lesson-dim">${icon('sun')}Dim it without sliding</button>`],
+  color: s => ['Change the color', `<p id="lesson-how">A light that can change color has a <b>paintbrush</b>. Tap it, then pick a color.</p>
+    <div class="lesson-stage">${lamp(s, true)}</div>
+    <div class="lesson-colors swatches" role="group" aria-label="Colors">${s.brush ? COLORS.map(([name, rgb], i) => `<button style="--c:rgb(${rgb})" data-act="lesson-color" data-v="${i}" data-key="lc-${i}" aria-label="${name}" title="${name}" aria-pressed="${s.color === i}"></button>`).join('') : ''}</div>
+    ${say(s.did.color ? `${COLORS[s.color][0]}. On a real light, the same button also opens shades of white, any color in between, and its effects, where the light has them.` : s.brush ? 'Pick any color.' : 'The paintbrush is in the corner of the tile.')}`,
+  s.did.color ? NEXT : ''],
+  hold: s => ['Press and hold for more', `<p id="lesson-how"><b>Press and hold</b> a tile, and a menu opens with more you can do. Try it on the lamp: keep your finger on it until the menu opens.</p>
+    <div class="lesson-stage">${lamp(s)}</div>
+    ${say(s.short ? `That was a tap, so the lamp turned ${s.on ? 'on' : 'off'}. Now keep your finger down a little longer.` : 'Keep your finger still while you hold.')}`,
   `<button class="chip" data-act="lesson-open">${icon('hand')}Open the menu without holding</button>`],
   menu: s => ['That\u2019s the menu', `<p>Most things on the dashboard have one: lights, rooms, doors, speakers, shortcuts. It starts with what that thing can do. Tap a line to see what it\u2019s for, or go on.</p>
-    <div class="actions-list lesson-menu">${MENU.map(([ic, label, note], i) => `<button class="gn" data-act="lesson-pick" data-v="${i}" aria-pressed="${s.picked === i}" data-key="lm-${i}"><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}${s.picked === i ? `<span class="note">${esc(note)}</span>` : ''}</button>`).join('')}</div>`,
-  '<button class="chip accent go" data-act="lesson-next">Next</button>'],
+    <div class="actions-list lesson-menu">${MENU.map(([ic, label, note], i) => `<button class="gn" data-act="lesson-pick" data-v="${i}" aria-pressed="${s.picked === i}" data-key="lm-${i}"><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}${s.picked === i ? `<span class="note">${esc(note)}</span>` : ''}</button>`).join('')}</div>`, NEXT],
   page: s => ['Hold an open space to rearrange', `<div class="lesson-stage">${PAGE_ART}</div><p>Press and hold an <b>empty part of a page</b>, between or around the cards, and choose <b>Adjust layout</b> to move things where you want them. It\u2019s saved for this display only.</p>
     <p>Prefer not to hold? Settings has the same choices: each page\u2019s layout is in its own section, and Find a Device can rename, add or hide things.</p>`,
   `<button class="chip accent go" data-act="lesson-done">${s.again ? 'Done' : 'Start using PG Dash'}</button>`],
@@ -8225,8 +8339,8 @@ const BODY = {
 function renderLesson(s) {
   const [title, body, next] = BODY[s.step](s);
   return `<div class="setup lesson view" data-key="lesson-${s.step}"><section class="card">
-    <div class="eyebrow">How it works \u00b7 ${STEPS.indexOf(s.step) + 1} of ${STEPS.length}</div><h1 tabindex="-1">${title}</h1>${body}
-    <div class="setup-nav">${s.step === 'hold' ? '' : `<button class="chip" data-act="lesson-back">${icon('back')}Try again</button>`}${s.again ? '<button class="chip" data-act="lesson-close">Close</button>' : ''}${next}</div>
+    <div class="eyebrow">Dashboard Tutorial \u00b7 ${STEPS.indexOf(s.step) + 1} of ${STEPS.length}</div><h1 tabindex="-1">${title}</h1>${body}
+    <div class="setup-nav">${s.step === 'tap' ? '' : `<button class="chip" data-act="lesson-back">${icon('back')}${s.step === 'menu' || s.step === 'page' ? 'Try again' : 'Back'}</button>`}${s.again ? '<button class="chip" data-act="lesson-close">Close</button>' : ''}${next}</div>
   </section></div>`;
 }
 
@@ -8812,6 +8926,7 @@ function createScene(host, moves) {
 
 
 
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp'];
@@ -8858,7 +8973,7 @@ class PgDash extends HTMLElement {
     this._browser = browserInfo(navigator.userAgent, navigator.userAgentData);
     this._sheet = null;
     this._setup = null;          // the device setup questions, while they're showing (see core/device.js)
-    this._lesson = null;         // the touch lesson, while it's showing (see ui/lesson.js)
+    this._lesson = null;         // the tutorial, while it's showing (see ui/lesson.js)
     this._detectHw();
     this._opt = new Map();       // optimistic state: entity id \u2192 {patch, until, stamp}
     this._events = [];
@@ -9030,6 +9145,24 @@ class PgDash extends HTMLElement {
   _finder() {
     if (this._regMap?.of !== this._registries) this._regMap = {of: this._registries, map: new Map((this._registries.entities || []).map(e => [e.entity_id, e]))};
     return {m: this._model, p: this._profile, states: this._hass.states, registry: this._regMap.map, devices: this._registries.devices || [], areas: this._registries.areas || [], exclude: this._config.exclude || []};
+  }
+
+  /**
+   * How often what isn't on this display was used in the past week, for Find a Device. Asked when the page opens, then kept for ten
+   * minutes (one after a failure). Only reads Home Assistant's history.
+   */
+  async _loadUsage() {
+    const had = this._usage, now = Date.now();
+    if (had && (had.status === 'loading' || now - had.at < (had.status === 'ok' ? 600e3 : 60e3))) return;
+    this._usage = {...(had?.status === 'ok' ? had : {status: 'loading'}), at: now};   // an older answer stays up while a newer one is fetched
+    let next;
+    try {
+      const find = this._finder(), ids = Object.keys(find.states).filter(id => canSuggest(find, id)), uses = new Map();
+      for (const msg of usageMessages(ids, now)) for (const [id, rows] of Object.entries(await this._hass.connection.sendMessagePromise(msg) || {})) uses.set(id, countUses(id, rows));
+      next = {status: 'ok', at: Date.now(), uses};
+    } catch { next = {status: 'error', at: Date.now()}; }   // no recorder, say: the page lists what isn't on this display instead
+    this._usage = next;
+    if (this._view === 'settings' && this._section === 'find') this._render();
   }
 
   /** Where Home's Outside (`weather`) or Inside (`inside`) tile gets its reading on this display; empty is automatic. */
@@ -9513,7 +9646,7 @@ class PgDash extends HTMLElement {
     });
     return {
       m, p, now, use24, arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
-      selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -9542,6 +9675,7 @@ class PgDash extends HTMLElement {
   _render() {
     if (!this._model || !this.shadowRoot) return;
     if (this._drag) { this._dirty = true; return; }
+    if (this._view === 'settings' && this._section === 'find') this._loadUsage();
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
     pg.dataset.skin = p.skin;
@@ -10093,10 +10227,13 @@ class PgDash extends HTMLElement {
     if (this._profile.locked && isLockedAct(a, el.dataset.k)) return this._toast('Interface lock is on \u00b7 turn it off in Settings to change this', 'lock', null, 4000);
     switch (a) {
       case 'nav': return this._go(el.dataset.v);
-      // The touch lesson. Only its own state changes, until it's finished.
+      // The Dashboard Tutorial. Only its own state changes, until it's finished.
       case 'lesson-open': this._haptic(); return this._setLesson({...this._lesson, step: 'menu'});
       case 'lesson-pick': return this._setLesson({...this._lesson, picked: +el.dataset.v});
-      case 'lesson-next': return this._setLesson({...this._lesson, step: 'page'});
+      case 'lesson-next': return this._setLesson(lessonNext(this._lesson));
+      case 'lesson-dim': return this._setLesson(lessonSlide(this._lesson, 'lamp', 40));
+      case 'lesson-brush': return this._setLesson({...this._lesson, brush: !this._lesson.brush});
+      case 'lesson-color': this._haptic(); return this._setLesson(lessonColor(this._lesson, +el.dataset.v));
       case 'lesson-back': return this._setLesson(lessonBack(this._lesson) || this._lesson);
       case 'lesson-close': return this._setLesson(null);
       case 'lesson-done': {
@@ -10620,7 +10757,8 @@ class PgDash extends HTMLElement {
         this._revealClock();
         if (!ready) return;
       }
-      if (ev.target.closest('[data-lesson]')) return this._setLesson({...this._lesson, on: !this._lesson.on, tapped: true});   // a tap on the practice lamp, or Enter
+      const practice = !ev.target.closest('.cbtn') && ev.target.closest('[data-lesson]');
+      if (practice) return this._setLesson(lessonTap(this._lesson, practice.dataset.lesson));   // a tap on the tutorial's lamp or fan, or Enter
       const el = ev.target.closest('[data-act]');
       if (!el || (el.closest('.tile') && !el.classList.contains('rm') && !el.classList.contains('cbtn'))) return;   // tiles handle their own taps
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
@@ -10629,7 +10767,7 @@ class PgDash extends HTMLElement {
       this._act(el);
     });
     root.addEventListener('keydown', ev => {
-      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('div[role=button][data-act]')) { ev.preventDefault(); this._act(ev.target); return; }
+      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('div[role=button][data-act],.cbtn[data-act]')) { ev.preventDefault(); this._act(ev.target); return; }
       // A page's grip also moves it with the arrow keys.
       if ((ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && ev.target.matches('.grip[data-page]')) {
         ev.preventDefault();
@@ -10644,7 +10782,7 @@ class PgDash extends HTMLElement {
     });
     root.addEventListener('contextmenu', ev => {
       // The lesson's lamp: a right-click, or the keyboard's menu key, opens its menu too (a finger's long press is timed in _down).
-      if (ev.target.closest('[data-lesson]') && !this._g?.lesson) { ev.preventDefault(); return this._act({dataset: {act: 'lesson-open'}}); }
+      if (ev.target.closest('[data-lesson]')) { ev.preventDefault(); if (!this._g?.lesson && this._lesson?.step === 'hold') this._act({dataset: {act: 'lesson-open'}}); return; }
       if (ev.target.closest('.tile,.sc,[data-hold],[data-move]')) ev.preventDefault();
     });
     root.addEventListener('pointerdown', ev => { this._lastTouch = Date.now(); this._down(ev); });
@@ -10755,8 +10893,8 @@ class PgDash extends HTMLElement {
     const pl = ev.target.closest('[data-lesson]');
     if (pl) {
       if (ev.button > 0) return;   // a right-click opens the menu by itself (contextmenu)
-      const g = this._g = {h: pl, lesson: true, sx: ev.clientX, sy: ev.clientY, moved: false, held: false};
-      g.hold = setTimeout(() => { if (g.moved || !this._lesson) return; g.held = true; this._act({dataset: {act: 'lesson-open'}}); }, HOLD_MS);
+      const g = this._g = {h: pl, lesson: pl.dataset.lesson, rect: pl.getBoundingClientRect(), pid: ev.pointerId, sx: ev.clientX, sy: ev.clientY, moved: false, held: false};
+      g.hold = setTimeout(() => { if (g.moved || this._lesson?.step !== 'hold') return; g.held = true; this._act({dataset: {act: 'lesson-open'}}); }, HOLD_MS);
       return this._sink(g, pl);
     }
     const tile = ev.target.closest('.tile[data-tile]');
@@ -10832,6 +10970,7 @@ class PgDash extends HTMLElement {
       if (pct) pct.textContent = `${Math.round(g.val * 100)}%`;
       return;
     }
+    if (g.lesson && this._lessonDrag(g, ev)) return;
     // A finger that wanders (a scroll, a swipe) is not a hold.
     if (g.h) { if (Math.abs(ev.clientX - g.sx) > 10 || Math.abs(ev.clientY - g.sy) > 10) { g.moved = true; clearTimeout(g.hold); this._rise(g); } return; }
     if (g.vs) {
@@ -10875,6 +11014,24 @@ class PgDash extends HTMLElement {
     else { g.val = Math.max(1, Math.ceil(v * g.e.speeds)); pct.textContent = speedLabel(g.e, g.val); }
   }
 
+  /** A slide across the tutorial's lamp or fan. It moves as a real tile does, and only its own picture changes. */
+  _lessonDrag(g, ev) {
+    const dx = ev.clientX - g.sx, dy = ev.clientY - g.sy;
+    if (!g.drag) {
+      if (g.moved || g.held || Math.abs(dx) <= 8 || Math.abs(dx) <= Math.abs(dy)) return false;
+      g.drag = g.moved = this._drag = true;
+      clearTimeout(g.hold);
+      this._rise(g);
+      try { g.h.setPointerCapture(g.pid); } catch { /* pointer already gone */ }
+      g.h.classList.add('dragging', 'on');
+    }
+    const v = clamp01((ev.clientX - g.rect.left) / g.rect.width);
+    g.val = lessonAt(g.lesson, v);
+    g.h.style.setProperty('--v', v);
+    g.h.querySelector('.pct').textContent = lessonText(g.lesson, g.val);
+    return true;
+  }
+
   /** Moves the history graph's marker to the reading nearest the finger and names its value and time. */
   _scrub(g, x) {
     const d = g.hc.dataset, entry = this._hist.get(d.hc);
@@ -10896,7 +11053,15 @@ class PgDash extends HTMLElement {
     this._rise(g);
     if (g.sheet) return this._sheetDrop(g, g.dy > Math.min(120, g.sheet.offsetHeight * 0.25));
     if (g.held) this._heldAt = Date.now();   // the click that follows lifting the finger is not a tap
-    if (g.h) return clearTimeout(g.hold);
+    if (g.h) {
+      clearTimeout(g.hold);
+      if (!g.drag) return;
+      this._drag = false;
+      this._heldAt = Date.now();   // the click after a slide is not a tap
+      g.h.classList.remove('dragging');
+      this._haptic();
+      return this._setLesson(lessonSlide(this._lesson, g.lesson, g.val));
+    }
     if (g.mv) return this._dropItem(g);
     if (g.hs) {
       this._drag = false;
@@ -11058,7 +11223,7 @@ class PgDash extends HTMLElement {
     if (g?.sheet) return this._sheetDrop(g, false);
     if (g?.mv) return this._dropItem(g);
     if (g?.hold) clearTimeout(g.hold);
-    if (g?.h) return;
+    if (g?.h) { if (g.drag) { g.h.classList.remove('dragging'); this._drag = false; this._html = null; this._render(); } return; }
     g?.hs?.classList.remove('dragging');
     if (g?.cp || g?.vs) { this._drag = false; this._html = null; this._sheetHtml = null; this._render(); return; }
     g?.tile?.classList.remove('dragging');

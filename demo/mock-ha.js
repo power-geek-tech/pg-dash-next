@@ -5,6 +5,13 @@ import {QUEUES, LIBRARY, DEMO_TODO, demoEvents} from './house.js';
 
 const START_QUEUE = {'media_player.living_room_tv': 'show', 'media_player.kitchen_speaker': 'morning', 'media_player.primary_bedroom_speaker': 'sleep',
   'media_player.office_speaker': 'jazz', 'media_player.mias_room_speaker': 'kids'};
+// When the things that aren't on the display are used, for Find a Device's Frequently Used: [hour on, hour off] for each day.
+const USED_AT = {'switch.patio_heater': [[7, 7.5], [18.5, 21]], 'script.dinner_is_ready': [[18.2, 18.21]]};
+function usedWeek(hours, from, to) {
+  const out = [{s: 'off', lu: from / 1000}], day = new Date(from);
+  for (day.setHours(0, 0, 0, 0); +day <= to; day.setDate(day.getDate() + 1)) for (const span of hours) span.forEach((h, i) => { const t = +day + h * 36e5; if (t > from && t < to) out.push({s: i ? 'off' : 'on', lu: t / 1000}); });
+  return out;
+}
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /**
@@ -194,7 +201,9 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   function history({entity_ids: list, start_time, end_time}) {
     const from = Date.parse(start_time), to = Date.parse(end_time), out = {};
     for (const id of list) {
-      const s = get(id), v = Number(s?.state), size = s?.attributes.device_class === 'humidity' ? 4 : 2;
+      const s = get(id);
+      if (USED_AT[id]) { out[id] = usedWeek(USED_AT[id], from, to); continue; }
+      const v = Number(s?.state), size = s?.attributes.device_class === 'humidity' ? 4 : 2;
       const wave = t => Math.sin((t / 864e5) * 2 * Math.PI) + 0.35 * Math.sin((t / 864e5) * 10 * Math.PI + id.length);
       out[id] = [];
       for (let t = from; t <= to; t += 20 * 60e3) out[id].push({s: (v + (wave(t) - wave(to)) * size).toFixed(1), lu: t / 1000});

@@ -88,7 +88,7 @@ export function demoHouse(now = new Date()) {
   for (const [id, name, icon] of scripts) add(`script.${id}`, 'off', {friendly_name: name, icon});
   add('input_boolean.guest_mode', 'off', {friendly_name: 'Guest Mode', icon: 'mdi:account-group'});
 
-  // Switches and shades; the last switch has no room yet, for Settings → Find a Device
+  // Switches and shades; Patio Heater has no room yet, for Settings → Find a Device
   add('switch.coffee_maker', 'on', {friendly_name: 'Coffee Maker', device_class: 'outlet'}, {area: 'kitchen'});
   add('switch.office_printer', 'off', {friendly_name: 'Office Printer', device_class: 'outlet'}, {area: 'office'});
   add('switch.patio_heater', 'off', {friendly_name: 'Patio Heater', device_class: 'outlet'});

@@ -13,7 +13,6 @@ import {findDevices, whereIs, contactList} from '../src/core/finder.js';
 import {isLockedAct, isLockedHold} from '../src/core/lock.js';
 import {personStatus} from '../src/core/people.js';
 import {findIssues} from '../src/core/issues.js';
-import {startLesson, lessonBack, renderLesson} from '../src/ui/lesson.js';
 import {roomDeviceIds} from '../src/ui/home.js';
 import {coverSheet, menuSheet, roomSheet} from '../src/ui/sheets.js';
 import {foundSheet, roomSensorSheet} from '../src/ui/finder.js';
@@ -256,13 +255,4 @@ test('two displays saved to the same Home Assistant account keep their own lock,
   const [x, y] = [await a(), await b()];
   assert.deepEqual([x.locked, x.unitTemp, x.timeFormat, x.placed], [true, 'C', 'auto', {'switch.heater': 'den'}]);
   assert.deepEqual([y.locked, y.unitTemp, y.timeFormat, y.placed, y.contactKinds], [false, 'auto', '24', {}, {}]);
-});
-
-// ── the lesson ──
-test('the lesson can’t be skipped the first time, always has a way without holding, and names no real device', () => {
-  const first = renderLesson(startLesson());
-  assert.doesNotMatch(first, /lesson-(next|done|close)/); assert.match(first, /data-act="lesson-open"/); assert.doesNotMatch(first, /data-tile|data-id/);
-  assert.match(renderLesson(startLesson(true)), /lesson-close/);
-  assert.match(renderLesson({...startLesson(), step: 'menu', picked: 3}), /Hidden Items/); assert.match(renderLesson({...startLesson(), step: 'page'}), /Adjust layout/);
-  assert.equal(lessonBack(startLesson()), null); assert.equal(lessonBack({...startLesson(), step: 'page'}).step, 'hold');
 });

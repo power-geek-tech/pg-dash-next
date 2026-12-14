@@ -139,7 +139,7 @@ function formatsCard({p, units, autoUse24}) {
 
 const LOCK_NOTE = 'Lights, locks and everything else still work. Moving, renaming, hiding and adding things isn’t offered, so nobody changes the dashboard by accident. It isn’t security: anyone can turn it off here, and it doesn’t limit who can control what.';
 const lockCard = p => setCard('Touch and lock', `${setToggle('locked', p.locked, 'Interface lock', LOCK_NOTE)}
-        <div class="set-row inline"><div><b>How holding works</b><span>The practice lesson from first setup. Nothing in your home changes</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Practice</button></div>`, {key: 'lock-card'});
+        <div class="set-row inline"><div><b>Dashboard Tutorial</b><span>How to tap, slide, change colors and hold, with a pretend lamp and fan. Nothing in your home changes</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>`, {key: 'lock-card'});
 
 function devicePage(ctx) {
   const {m, p, layout, detected} = ctx;
@@ -369,7 +369,7 @@ function lockedSettings(ctx) {
   return `<div class="settings-v view" data-key="settings-locked"><div class="page-h"><h1>Settings</h1><span class="sub">${esc(ctx.p.name)}</span></div>
     <div class="set-col">${setCard('', `<div class="lock-on"><span class="ic">${icon('lock')}</span><div><b>Interface lock is on</b><span>${LOCK_NOTE}</span></div></div>
         <button class="btn primary" data-act="set" data-k="locked" data-v="false">${icon('unlock')}Turn off Interface lock</button>`, {key: 'locked-card'})}
-      ${setCard('', `<div class="set-row inline"><div><b>How holding works</b><span>The practice lesson from first setup</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Practice</button></div>
+      ${setCard('', `<div class="set-row inline"><div><b>Dashboard Tutorial</b><span>How to tap, slide, change colors and hold</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>
         <div class="set-row inline"><div><b>Refresh Dashboard</b><span>Loads the page again</span></div><button class="chip" data-act="refresh-page">${icon('refresh')}Refresh</button></div>`, {key: 'locked-more'})}
       ${aboutCard(ctx)}</div></div>`;
 }

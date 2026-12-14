@@ -580,6 +580,7 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-tiny] .tile .top{display:contents}
 [data-tiny] .tile b{margin:0}
 [data-tiny] .tile .pct{order:3;margin-left:auto}
+[data-tiny] .tile .cbtn{order:4}
 [data-tiny] .tile .pct:empty{display:none}
 [data-tiny] .roomcard .tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))!important}
 [data-tiny] .hero{padding:4px 12px}

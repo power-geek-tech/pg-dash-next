@@ -296,15 +296,9 @@ export function primaryName({m, p}) {
   return p.aliases?.[p.person] || m.people.find(x => x.id === p.person)?.name || null;
 }
 
-/** What a collapsed Up next still shows: the next event with a time when that's within a day, so "All day" doesn't cover a pickup at 2. */
-function nextUp(coming, now) {
-  const timed = coming.find(e => !e.allDay);
-  return timed && timed.start - now < 864e5 ? timed : coming[0] || null;
-}
-
 export function agenda(ctx, limit = 12) {
   const {p, events, now, use24} = ctx, open = p.agendaOpen !== false;
-  const coming = (events || []).filter(e => e.end > now), evs = coming.slice(0, limit), next = nextUp(coming, now);
+  const coming = (events || []).filter(e => e.end > now), evs = coming.slice(0, limit), next = coming.find(e => !e.allDay);   // collapsed, only the next event with a time: all-day ones wait until it's opened
   const line = e => `<div class="ev" style="--c:${e.color}" data-key="ev-${esc(e.key)}"><span class="bar"></span><div><b>${esc(e.title)}</b><span>${esc(e.where || e.calendar)}</span></div><div class="when ${whenText(e, now, use24) === 'Now' ? 'now' : ''}">${esc(whenText(e, now, use24))}</div></div>`;
   return `<section class="card a-agenda${open ? '' : ' folded'}" style="flex:${open ? '1' : 'none'};display:flex;flex-direction:column" data-key="agenda"${cardHold(ctx, 'agenda')}>
     ${foldHead(p, 'agendaOpen', 'Up next')}

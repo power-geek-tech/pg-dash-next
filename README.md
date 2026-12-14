@@ -256,7 +256,7 @@ For Home Assistant older than 2026.11, or if you don't want to use the Marketpla
          - type: custom:pg-dash-next
    ```
 
-3. Open the dashboard on each tablet, display or phone. The first time, PG Dash asks a few questions about the device, its room and how it will be used. Then a short [practice lesson](#the-first-lesson) shows how to press and hold. That's all.
+3. Open the dashboard on each tablet, display or phone. The first time, PG Dash asks a few questions about the device, its room and how it will be used. Then a short [Dashboard Tutorial](#dashboard-tutorial) shows how to control things and where the menus are. That's all.
 
 ### Card options
 
@@ -307,19 +307,27 @@ Open **Settings** on a display to make it yours. Changes apply to that display o
 
 Profiles are saved in Home Assistant, with a copy on the device, so a display keeps its setup through reloads and app updates, and changes made offline sync on the next connection.
 
-### The first lesson
+### Dashboard Tutorial
 
-A new display finishes setup with a lesson of about half a minute: press and hold a pretend lamp until its menu opens, see what such a menu offers, and learn that holding an open part of a page leads to **Adjust layout**. The lamp exists only in the lesson, so nothing in your home changes.
+A new display finishes setup with a tutorial of about a minute, on a pretend lamp and fan. They exist only in the tutorial, so nothing in your home changes.
 
-It has to be done once before the dashboard opens. Anyone who can't press and hold can use **Open the menu without holding**, a right-click, or the keyboard. Open it again in **Settings → This Device → How holding works**.
+1. **Tap** a tile to turn it on or off.
+2. **Slide** sideways to dim a light or change a fan's speed. Shades open part of the way like this too.
+3. **Change the color** of a light with its paintbrush.
+4. **Press and hold** to open the menu, and see what such a menu offers.
+5. **Hold an open part of a page** to get to **Adjust layout**.
+
+It has to be done once before the dashboard opens. Anyone who can't slide or press and hold can use the buttons that do the same, or the keyboard. Open it again in **Settings → This Device → Dashboard Tutorial**.
 
 - A display that was already set up when you updated skips it.
-- Importing settings doesn't count as the lesson: a new display still shows it once, and one that has done it doesn't repeat it.
+- Importing settings doesn't count as the tutorial: a new display still shows it once, and one that has done it doesn't repeat it.
 - It returns after **Reset Dashboard to Factory Settings**.
 
 ### Find a Device
 
-**Settings → Find a Device** searches every device and entity in Home Assistant by name, room, maker or entity ID. A device's controls come first, then its sensors and settings. Before you type, it lists the controls that aren't on this display.
+**Settings → Find a Device** searches every device and entity in Home Assistant by name, room, maker or entity ID. A device's controls come first, then its sensors and settings. Searching finds everything, including what's already on this display.
+
+Before you type, it lists what's **Frequently Used** in your home and isn't on this display: whatever was used at least 3 times in the past 7 days, by anyone, a remote or an automation. Things used on the most days come first. What you hid on this display isn't suggested, and neither are kinds PG Dash can't show. The counts come from Home Assistant's history; without it, or when nothing missing is used that often, the list shows the controls that aren't on this display instead.
 
 Each result says where it is, or why it isn't shown: hidden, its page or room off, no room, hidden in Home Assistant, left out because of its name or reading, offline, on the card's `exclude` list, or a kind PG Dash has no controls for. From there you can:
 
@@ -343,7 +351,7 @@ Each starts on *Home Assistant*, which is how PG Dash worked before.
 
 ### Interface lock
 
-**Settings → This Device → Interface lock** stops accidental changes to the dashboard. Lights, locks, thermostats and everything else still work, and pressing and holding a device still offers what it can do. Moving, renaming, hiding, adding and arranging aren't offered, and Settings shows only the switch that turns the lock off, the lesson, *Refresh* and *About*.
+**Settings → This Device → Interface lock** stops accidental changes to the dashboard. Lights, locks, thermostats and everything else still work, and pressing and holding a device still offers what it can do. Moving, renaming, hiding, adding and arranging aren't offered, and Settings shows only the switch that turns the lock off, the Dashboard Tutorial, *Refresh* and *About*.
 
 It's a safeguard against slips, **not security**. There's no PIN, anyone can turn it off in Settings, and it doesn't limit who can control what. For that, use Home Assistant's users and permissions.
 
@@ -423,7 +431,7 @@ Press and hold an empty part of a card on Home and choose **Move**, or open **Se
 
 **Weather & climate** shows outside and inside as two tiles. Tap *Outside* for the forecast, or *Inside* for Climate. Press and hold either one to choose which weather service, thermostat or room temperature sensor this display uses; *Automatic* picks the fullest forecast and the Home room's thermostat. The same choices are in **Settings → Climate & Weather**.
 
-**Around the house**, **Up next**, **Shortcuts** and **Family** have a chevron that collapses them. A collapsed Up next still shows the next event, and a collapsed Family how many are home.
+**Around the house**, **Up next**, **Shortcuts** and **Family** have a chevron that collapses them. A collapsed Up next still shows the next event that has a time (all-day events are hidden until you open it), and a collapsed Family how many are home.
 
 To hide a card, press and hold it and choose **Hide**, or switch it off in **Settings → Home Page → Cards on Home**. Its place is kept for when you show it again.
 

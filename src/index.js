@@ -28,11 +28,12 @@ import {resetSheet, exportSheet, importSheet} from './ui/backup.js';
 import {exportSettings, exportFileName, readSettings, planImport, EXPORT_MAX_BYTES} from './core/transfer.js';
 import {scriptUrlOf, freshenScript} from './core/refresh.js';
 import {renderSetup} from './ui/setup.js';
-import {startLesson, lessonBack, renderLesson} from './ui/lesson.js';
+import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonColor, lessonText, renderLesson} from './ui/lesson.js';
 import {findList, foundSheet, pickRoomSheet, roomSensorSheet, contactSheet} from './ui/finder.js';
 import {displayUnits, shows24, weatherIn, convertTemp} from './core/units.js';
 import {isLockedAct, isLockedHold} from './core/lock.js';
 import {CONTACT_WORDS} from './core/finder.js';
+import {canSuggest, usageMessages, countUses} from './core/usage.js';
 import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, startQuick, setupPick, setupMove, setupSteps, setupDone, setupPatch} from './core/device.js';
 import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
@@ -106,7 +107,7 @@ class PgDash extends HTMLElement {
     this._browser = browserInfo(navigator.userAgent, navigator.userAgentData);
     this._sheet = null;
     this._setup = null;          // the device setup questions, while they're showing (see core/device.js)
-    this._lesson = null;         // the touch lesson, while it's showing (see ui/lesson.js)
+    this._lesson = null;         // the tutorial, while it's showing (see ui/lesson.js)
     this._detectHw();
     this._opt = new Map();       // optimistic state: entity id → {patch, until, stamp}
     this._events = [];
@@ -278,6 +279,24 @@ class PgDash extends HTMLElement {
   _finder() {
     if (this._regMap?.of !== this._registries) this._regMap = {of: this._registries, map: new Map((this._registries.entities || []).map(e => [e.entity_id, e]))};
     return {m: this._model, p: this._profile, states: this._hass.states, registry: this._regMap.map, devices: this._registries.devices || [], areas: this._registries.areas || [], exclude: this._config.exclude || []};
+  }
+
+  /**
+   * How often what isn't on this display was used in the past week, for Find a Device. Asked when the page opens, then kept for ten
+   * minutes (one after a failure). Only reads Home Assistant's history.
+   */
+  async _loadUsage() {
+    const had = this._usage, now = Date.now();
+    if (had && (had.status === 'loading' || now - had.at < (had.status === 'ok' ? 600e3 : 60e3))) return;
+    this._usage = {...(had?.status === 'ok' ? had : {status: 'loading'}), at: now};   // an older answer stays up while a newer one is fetched
+    let next;
+    try {
+      const find = this._finder(), ids = Object.keys(find.states).filter(id => canSuggest(find, id)), uses = new Map();
+      for (const msg of usageMessages(ids, now)) for (const [id, rows] of Object.entries(await this._hass.connection.sendMessagePromise(msg) || {})) uses.set(id, countUses(id, rows));
+      next = {status: 'ok', at: Date.now(), uses};
+    } catch { next = {status: 'error', at: Date.now()}; }   // no recorder, say: the page lists what isn't on this display instead
+    this._usage = next;
+    if (this._view === 'settings' && this._section === 'find') this._render();
   }
 
   /** Where Home's Outside (`weather`) or Inside (`inside`) tile gets its reading on this display; empty is automatic. */
@@ -761,7 +780,7 @@ class PgDash extends HTMLElement {
     });
     return {
       m, p, now, use24, arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
-      selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -790,6 +809,7 @@ class PgDash extends HTMLElement {
   _render() {
     if (!this._model || !this.shadowRoot) return;
     if (this._drag) { this._dirty = true; return; }
+    if (this._view === 'settings' && this._section === 'find') this._loadUsage();
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
     pg.dataset.skin = p.skin;
@@ -1341,10 +1361,13 @@ class PgDash extends HTMLElement {
     if (this._profile.locked && isLockedAct(a, el.dataset.k)) return this._toast('Interface lock is on · turn it off in Settings to change this', 'lock', null, 4000);
     switch (a) {
       case 'nav': return this._go(el.dataset.v);
-      // The touch lesson. Only its own state changes, until it's finished.
+      // The Dashboard Tutorial. Only its own state changes, until it's finished.
       case 'lesson-open': this._haptic(); return this._setLesson({...this._lesson, step: 'menu'});
       case 'lesson-pick': return this._setLesson({...this._lesson, picked: +el.dataset.v});
-      case 'lesson-next': return this._setLesson({...this._lesson, step: 'page'});
+      case 'lesson-next': return this._setLesson(lessonNext(this._lesson));
+      case 'lesson-dim': return this._setLesson(lessonSlide(this._lesson, 'lamp', 40));
+      case 'lesson-brush': return this._setLesson({...this._lesson, brush: !this._lesson.brush});
+      case 'lesson-color': this._haptic(); return this._setLesson(lessonColor(this._lesson, +el.dataset.v));
       case 'lesson-back': return this._setLesson(lessonBack(this._lesson) || this._lesson);
       case 'lesson-close': return this._setLesson(null);
       case 'lesson-done': {
@@ -1868,7 +1891,8 @@ class PgDash extends HTMLElement {
         this._revealClock();
         if (!ready) return;
       }
-      if (ev.target.closest('[data-lesson]')) return this._setLesson({...this._lesson, on: !this._lesson.on, tapped: true});   // a tap on the practice lamp, or Enter
+      const practice = !ev.target.closest('.cbtn') && ev.target.closest('[data-lesson]');
+      if (practice) return this._setLesson(lessonTap(this._lesson, practice.dataset.lesson));   // a tap on the tutorial's lamp or fan, or Enter
       const el = ev.target.closest('[data-act]');
       if (!el || (el.closest('.tile') && !el.classList.contains('rm') && !el.classList.contains('cbtn'))) return;   // tiles handle their own taps
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
@@ -1877,7 +1901,7 @@ class PgDash extends HTMLElement {
       this._act(el);
     });
     root.addEventListener('keydown', ev => {
-      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('div[role=button][data-act]')) { ev.preventDefault(); this._act(ev.target); return; }
+      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('div[role=button][data-act],.cbtn[data-act]')) { ev.preventDefault(); this._act(ev.target); return; }
       // A page's grip also moves it with the arrow keys.
       if ((ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && ev.target.matches('.grip[data-page]')) {
         ev.preventDefault();
@@ -1892,7 +1916,7 @@ class PgDash extends HTMLElement {
     });
     root.addEventListener('contextmenu', ev => {
       // The lesson's lamp: a right-click, or the keyboard's menu key, opens its menu too (a finger's long press is timed in _down).
-      if (ev.target.closest('[data-lesson]') && !this._g?.lesson) { ev.preventDefault(); return this._act({dataset: {act: 'lesson-open'}}); }
+      if (ev.target.closest('[data-lesson]')) { ev.preventDefault(); if (!this._g?.lesson && this._lesson?.step === 'hold') this._act({dataset: {act: 'lesson-open'}}); return; }
       if (ev.target.closest('.tile,.sc,[data-hold],[data-move]')) ev.preventDefault();
     });
     root.addEventListener('pointerdown', ev => { this._lastTouch = Date.now(); this._down(ev); });
@@ -2003,8 +2027,8 @@ class PgDash extends HTMLElement {
     const pl = ev.target.closest('[data-lesson]');
     if (pl) {
       if (ev.button > 0) return;   // a right-click opens the menu by itself (contextmenu)
-      const g = this._g = {h: pl, lesson: true, sx: ev.clientX, sy: ev.clientY, moved: false, held: false};
-      g.hold = setTimeout(() => { if (g.moved || !this._lesson) return; g.held = true; this._act({dataset: {act: 'lesson-open'}}); }, HOLD_MS);
+      const g = this._g = {h: pl, lesson: pl.dataset.lesson, rect: pl.getBoundingClientRect(), pid: ev.pointerId, sx: ev.clientX, sy: ev.clientY, moved: false, held: false};
+      g.hold = setTimeout(() => { if (g.moved || this._lesson?.step !== 'hold') return; g.held = true; this._act({dataset: {act: 'lesson-open'}}); }, HOLD_MS);
       return this._sink(g, pl);
     }
     const tile = ev.target.closest('.tile[data-tile]');
@@ -2080,6 +2104,7 @@ class PgDash extends HTMLElement {
       if (pct) pct.textContent = `${Math.round(g.val * 100)}%`;
       return;
     }
+    if (g.lesson && this._lessonDrag(g, ev)) return;
     // A finger that wanders (a scroll, a swipe) is not a hold.
     if (g.h) { if (Math.abs(ev.clientX - g.sx) > 10 || Math.abs(ev.clientY - g.sy) > 10) { g.moved = true; clearTimeout(g.hold); this._rise(g); } return; }
     if (g.vs) {
@@ -2123,6 +2148,24 @@ class PgDash extends HTMLElement {
     else { g.val = Math.max(1, Math.ceil(v * g.e.speeds)); pct.textContent = speedLabel(g.e, g.val); }
   }
 
+  /** A slide across the tutorial's lamp or fan. It moves as a real tile does, and only its own picture changes. */
+  _lessonDrag(g, ev) {
+    const dx = ev.clientX - g.sx, dy = ev.clientY - g.sy;
+    if (!g.drag) {
+      if (g.moved || g.held || Math.abs(dx) <= 8 || Math.abs(dx) <= Math.abs(dy)) return false;
+      g.drag = g.moved = this._drag = true;
+      clearTimeout(g.hold);
+      this._rise(g);
+      try { g.h.setPointerCapture(g.pid); } catch { /* pointer already gone */ }
+      g.h.classList.add('dragging', 'on');
+    }
+    const v = clamp01((ev.clientX - g.rect.left) / g.rect.width);
+    g.val = lessonAt(g.lesson, v);
+    g.h.style.setProperty('--v', v);
+    g.h.querySelector('.pct').textContent = lessonText(g.lesson, g.val);
+    return true;
+  }
+
   /** Moves the history graph's marker to the reading nearest the finger and names its value and time. */
   _scrub(g, x) {
     const d = g.hc.dataset, entry = this._hist.get(d.hc);
@@ -2144,7 +2187,15 @@ class PgDash extends HTMLElement {
     this._rise(g);
     if (g.sheet) return this._sheetDrop(g, g.dy > Math.min(120, g.sheet.offsetHeight * 0.25));
     if (g.held) this._heldAt = Date.now();   // the click that follows lifting the finger is not a tap
-    if (g.h) return clearTimeout(g.hold);
+    if (g.h) {
+      clearTimeout(g.hold);
+      if (!g.drag) return;
+      this._drag = false;
+      this._heldAt = Date.now();   // the click after a slide is not a tap
+      g.h.classList.remove('dragging');
+      this._haptic();
+      return this._setLesson(lessonSlide(this._lesson, g.lesson, g.val));
+    }
     if (g.mv) return this._dropItem(g);
     if (g.hs) {
       this._drag = false;
@@ -2306,7 +2357,7 @@ class PgDash extends HTMLElement {
     if (g?.sheet) return this._sheetDrop(g, false);
     if (g?.mv) return this._dropItem(g);
     if (g?.hold) clearTimeout(g.hold);
-    if (g?.h) return;
+    if (g?.h) { if (g.drag) { g.h.classList.remove('dragging'); this._drag = false; this._html = null; this._render(); } return; }
     g?.hs?.classList.remove('dragging');
     if (g?.cp || g?.vs) { this._drag = false; this._html = null; this._sheetHtml = null; this._render(); return; }
     g?.tile?.classList.remove('dragging');

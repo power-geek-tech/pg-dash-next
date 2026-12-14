@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.9.0
+
+- **Dashboard Tutorial.** The practice lesson now starts with how to control things: tap to turn on or off, slide to dim a light or change a fan's speed, and change a light's color with the paintbrush. Press and hold, the menu and Adjust layout follow as before. It's in Settings → This Device → *Touch and lock*, where it was called *How holding works*. Displays that have done the lesson aren't asked again.
+- **Find a Device: Frequently Used.** Before you search, it lists what's used most in your home and isn't on this display, whether a person, a remote or an automation uses it. The counts are from the past 7 days of Home Assistant's history. What you hid isn't suggested.
+- Find a Device now says that searching finds more than the list.
+- **Up next** hides all-day events while it's collapsed. It shows the next event that has a time, or only its title when there is none.
+- A light's paintbrush can be used from the keyboard.
+- Fixed: on very small displays, a light's paintbrush sat between its icon and its name.
+
 ## 2.8.0
 
 - **Find a Device.** Settings has a search over everything in Home Assistant. It says where a device is on this display, or why it isn't there, and can add it to a room or to Home's shortcuts, rename it or show it again. Only this display changes, never Home Assistant.

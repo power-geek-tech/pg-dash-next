@@ -2,6 +2,7 @@
 import {icon, guessIcon} from './icons.js';
 import {esc} from './html.js';
 import {findDevices, whereIs, leftWords, PLACEABLE, SHORTCUTTABLE, kindName, CONTACT_WORDS} from '../core/finder.js';
+import {frequentDevices, USAGE_DAYS} from '../core/usage.js';
 import {floorRooms} from '../core/quick.js';
 import {reading} from './history.js';
 import {roomIcon} from './rooms.js';
@@ -15,16 +16,23 @@ const pickRow = (attrs, on, ic, name, sub, say = false) => `<button class="pick 
 
 /** The section of Settings: a search over everything Home Assistant has. */
 export function findPage(ctx) {
-  return `<section class="card" data-key="find-card"><p class="set-note">Search for a device to see where it is on this display, or why it isn’t. You can add it to a room or to Home from here. Nothing in Home Assistant changes.</p>
+  return `<section class="card" data-key="find-card"><p class="set-note">Search for a device to see where it is on this display, or why it isn’t. You can add it to a room or to Home from here. <b>Searching finds much more than the list below:</b> everything in Home Assistant, including what’s already on this display. Nothing in Home Assistant changes.</p>
       <label class="search find-box">${icon('search')}<input data-find-search type="search" placeholder="Device, room or entity ID" aria-label="Find a device" autocomplete="off" value="${esc(ctx.findQ || '')}"></label>
       <div class="find-list" data-find-list>${findList(ctx, ctx.findQ)}</div></section>`;
 }
 
+/**
+ * Before anything is typed: what the house uses most that isn't on this display. When history has nothing to say (the recorder is off, or
+ * nothing missing is used much), the controls that aren't on this display instead.
+ */
 export function findList(ctx, query) {
-  const q = (query || '').trim(), {groups, rows, total} = findDevices(ctx.find, q);
+  const q = (query || '').trim(), usage = ctx.usage;
+  if (!q && usage?.status === 'loading') return '<div class="empty" role="status">Checking what’s used most in your home…</div>';
+  const often = !q && usage?.status === 'ok' ? frequentDevices(ctx.find, usage.uses) : [];
+  const {groups, rows, total} = often.length ? {groups: often, rows: 0, total: 0} : findDevices(ctx.find, q);
   if (!groups.length) return `<div class="empty">${q ? `Nothing in Home Assistant matches “${esc(q)}”. If the device is new, check that it’s set up in Home Assistant first.` : 'Every light, fan, switch, shade, lock and thermostat is on this display. Search to see where something is.'}</div>`;
-  const row = i => { const w = whereIs(ctx.find, i.id); return `<button class="pick find-${w.state}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} · ${esc(w.text)}</small></span><span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
-  return `${q ? '' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
+  const row = i => { const w = whereIs(ctx.find, i.id); return `<button class="pick find-${w.state}${i.uses ? ' say' : ''}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} · ${esc(w.text)}${i.uses ? ` · used ${i.uses} times in ${USAGE_DAYS} days` : ''}</small></span><span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
+  return `${q ? '' : often.length ? '<div class="sect-t">Frequently Used</div><p class="set-note find-often">Used often in your home, by anyone, a remote or an automation, and not on this display.</p>' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
     ${total > rows ? `<p class="set-note">${total - rows} more. Type a little more of the name to narrow it down.</p>` : ''}`;
 }
 
