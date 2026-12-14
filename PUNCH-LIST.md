@@ -148,12 +148,12 @@ Add **Move to another room** to the existing press-and-hold menu for devices tha
 - Units: thermostats keep Home Assistant's values. Use `shownClimate()` for display.
 - Unavailable or Off thermostats: no drag.
 
-**Wait 5 seconds before sending, so a slip of the finger can be fixed.**
+**Wait 0.9 seconds before sending, the same as + and −.** (Decided 2026-12-14; this was 5 seconds.)
 
-- Send **one** `climate.set_temperature` 5 seconds after the last change, not on release and not on every move. Another drag within those 5 seconds restarts the wait.
+- Send **one** `climate.set_temperature` 0.9 seconds after the finger lifts, not at the moment of release and not on every move. Nothing sends while the finger is down. Another drag or a tap on + or − within that time restarts the wait. Share the existing timer (`bump` in `src/index.js`) if it fits.
 - While it waits, the dial and setpoint row show the new value with a subtle "about to send" cue. Incoming Home Assistant updates for that thermostat must not snap the knob back.
 - Never lose a change. If the user leaves the page, the display goes to Clock Mode, the screen is hidden, or the card is removed, send at once.
-- Check what + and − do today. If they send on every tap, propose putting them on the same 5-second wait so a run of taps becomes one command. Tell me before changing them.
+- + and − keep today's behavior: they gather taps and send once, 0.9 seconds after the last one.
 
 **4.4 New setting: whole or half degrees.** Add it to Settings → Climate & Weather. My suggested wording:
 
@@ -467,8 +467,7 @@ Today the rows in Security's lists (locks and garage, outside doors and windows,
 
 Things noticed while working on another item. Don't fix them unless I ask.
 
-- Item 4: + and − on a thermostat already gather taps and send once, 0.9 s after the last one (`bump` in `src/index.js`). The question there is 0.9 s or 5 s.
-- Item 6: `tmp/` isn't in `.gitignore` yet, so phone screenshots would show up as untracked files.
+Nothing open.
 
 ## Start now
 
