@@ -12,7 +12,7 @@ This file lives in the repository root as `PUNCH-LIST.md`, and it's how you keep
 
 Update this list as you go: `[~]` means in progress, `[x]` means done, with the version it shipped in. Commit it along with each item.
 
-- [ ] 0. Setup: point CLAUDE.md at this file (see below)
+- [x] 0. Setup: point CLAUDE.md at this file (see below) (done, no release needed)
 - [ ] 1. Faster background animation, in every moving theme
 - [ ] 2. Move to another room, from the press-and-hold menu
 - [ ] 3. Rooms page tile sizing (and room photos, if needed)
