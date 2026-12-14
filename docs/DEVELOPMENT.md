@@ -4,10 +4,10 @@ PG Dash (Next) is one custom Lovelace card, `custom:pg-dash-next`, written in pl
 
 ```sh
 npm test          # node --test test/*.test.js  (Node 20+, no packages to install)
-npm run build     # → dist/pg-dash-next.js, the single file HACS installs
+npm run build     # → dist/pg-dash-next.js, the single file the Marketplace installs
 ```
 
-Commit `dist/pg-dash-next.js` with the sources: HACS serves it from the repository, and CI checks that it matches.
+Commit `dist/pg-dash-next.js` with the sources: the demo uses it, the Marketplace falls back to it when a release has no file attached, and CI checks that it matches.
 
 ## Layout of the code
 
@@ -92,4 +92,6 @@ It needs a Playwright Chromium (set `CHROMIUM=/path/to/chrome` if it isn't Playw
 
 1. Update `version` in `package.json` and add the release to `CHANGELOG.md`.
 2. `npm test && npm run build`, then commit, including `dist/pg-dash-next.js`.
-3. Tag `vX.Y.Z` and publish a GitHub release with `dist/pg-dash-next.js` attached. HACS offers it as an update.
+3. Tag `vX.Y.Z` and publish a GitHub release with `dist/pg-dash-next.js` attached. The Home Assistant Marketplace offers it as an update; for people who added PG Dash from a link, that can take up to 48 hours.
+
+`hacs.json` and the `hacs/action` check in CI keep their names: the Marketplace [requires that file](https://contributors.home-assistant.io/marketplace/reference/hacs-json/) and Home Assistant [documents that check](https://contributors.home-assistant.io/marketplace/reference/validation/). In the README, the parts between the `ha-marketplace:exclude` comments are left out on the Marketplace's own page.

@@ -12,7 +12,7 @@ Install one card and get a complete, touch-first home control panel. It reads yo
 
 Set up a display, then use it on a made-up house, in your browser on a computer, tablet or phone. No Home Assistant or account needed.
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
+[![Home Assistant Marketplace](https://img.shields.io/badge/Marketplace-Add%20from%20link-41BDF5.svg)](#install)
 [![Version](https://img.shields.io/github/v/release/power-geek-tech/pg-dash-next?label=version)](https://github.com/power-geek-tech/pg-dash-next/releases)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.4%2B-18BCF2.svg)](https://www.home-assistant.io/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -214,24 +214,33 @@ PG Dash runs in the Home Assistant Companion app or Safari on **iOS / iPadOS 16.
 
 PG Dash has no controls for other kinds of device, such as vacuums, humidifiers, valves and remotes. [Find a Device](#find-a-device) finds them, says so, and opens Home Assistant's own page for them. For one-tap actions, such as *start cleaning*, make a Home Assistant script: scripts can be shortcuts on Home.
 
+<!-- ha-marketplace:exclude-start -->
 ## Install
 
-### HACS (recommended)
+### Home Assistant Marketplace (recommended)
 
-1. Open **HACS** in Home Assistant.
-2. Open the **⋮** menu → **Custom repositories**.
-3. Add `https://github.com/power-geek-tech/pg-dash-next` with the type **Dashboard**.
-4. Search for **PG Dash (Next)**, open it and choose **Download**.
-5. Reload your browser when HACS asks.
+The Marketplace is built into **Home Assistant 2026.11 and newer**. PG Dash isn't in its catalog yet, so you add it from a link. For that, the Marketplace asks you to connect a free GitHub account; it can only read public information.
 
-HACS adds the resource for you and offers updates when a new version is released.
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=power-geek-tech&repository=pg-dash-next&category=plugin)
+
+Use the button, or follow these steps as an administrator:
+
+1. In Home Assistant, go to **Settings → Marketplace**. The first time, read and accept its notice.
+2. Select **Add from link**, enter `https://github.com/power-geek-tech/pg-dash-next` and select **Add**. If it asks for a type, choose **Dashboard**.
+3. Open **PG Dash (Next)** in the list and select **Install**.
+4. Reload your browser.
+
+The Marketplace adds the dashboard resource for you and offers new versions under **Settings → Updates**. If you manage resources in YAML, it shows you what to add.
 
 ### Manual
+
+For Home Assistant older than 2026.11, or if you don't want to use the Marketplace.
 
 1. Download `pg-dash-next.js` from the [latest release](https://github.com/power-geek-tech/pg-dash-next/releases/latest).
 2. Copy it to `/config/www/pg-dash-next.js` on your Home Assistant.
 3. Go to **Settings → Dashboards → ⋮ → Resources → Add resource**. Enter the URL `/local/pg-dash-next.js` and choose **JavaScript module**.
 4. Reload your browser.
+<!-- ha-marketplace:exclude-end -->
 
 ## Set up the dashboard
 
@@ -523,9 +532,9 @@ Temperatures, times and measurements follow Home Assistant, or your choice for e
 
 ## Updating
 
-HACS shows updates as they're released. After updating, choose **Settings → Backup & Reset → Refresh Dashboard** on each display (if the Companion app keeps the old version, clear its frontend cache in the app's Companion app settings). See the [changelog](CHANGELOG.md) for what's new.
+New versions appear in Home Assistant under **Settings → Updates**. The Marketplace checks projects added from a link every 48 hours, and only while your GitHub account is connected, so a release can take a couple of days to show. To look for one sooner, open PG Dash in the Marketplace and try **⋮ → Install another version**. After updating, choose **Settings → Backup & Reset → Refresh Dashboard** on each display (if the Companion app keeps the old version, clear its frontend cache in the app's Companion app settings). See the [changelog](CHANGELOG.md) for what's new.
 
-**Updates keep your settings.** Names, order, hidden items, shortcuts, layouts, added devices and everything else you set on a display stay as you left them. Since 2.8, a display also keeps them if it briefly loads an older PG Dash, such as a cached copy. Use one installation of PG Dash, not both HACS and a manual copy. For a copy of your own, use **Settings → Backup & Reset → Export Dashboard Settings**.
+**Updates keep your settings.** Names, order, hidden items, shortcuts, layouts, added devices and everything else you set on a display stay as you left them. Since 2.8, a display also keeps them if it briefly loads an older PG Dash, such as a cached copy. Use one installation of PG Dash, not both the Marketplace and a manual copy. For a copy of your own, use **Settings → Backup & Reset → Export Dashboard Settings**.
 
 ## Roadmap
 

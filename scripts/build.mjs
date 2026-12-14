@@ -1,6 +1,6 @@
 // Zero-dependency bundler for PG Dash (Next).
 // Follows `import {a, b} from './x.js'` from src/index.js, orders modules so dependencies come first,
-// strips import/export syntax and wraps everything in one IIFE: dist/pg-dash-next.js (one file, as HACS expects).
+// strips import/export syntax and wraps everything in one IIFE: dist/pg-dash-next.js (one file, as the Marketplace expects).
 // Rules for src/: relative named imports only, no default exports, no `export {…}` lists,
 // and top-level names must be unique across modules (checked below).
 import fs from 'node:fs';

@@ -18,9 +18,11 @@ jobs:
           npm run build
           git diff --exit-code dist/
 
-  hacs:
+  marketplace:
+    name: Marketplace validation
     runs-on: ubuntu-latest
     steps:
+      # The Marketplace's documented check; it still has this name.
       - uses: hacs/action@main
         with:
           category: plugin

@@ -122,7 +122,7 @@ test('refresh: the stored copies go, the new one is fetched, and no reload when 
 });
 
 test('the script’s own address, from each browser’s stack', () => {
-  const u = 'https://ha.example:8123/hacsfiles/pg-dash-next/pg-dash-next.js?hacstag=12';
+  const u = 'https://ha.example:8123/local/community/pg-dash-next/pg-dash-next.js?v=12-v2.8.0';
   for (const s of [`Error\n    at ${u}:27:14`, `Error\n    at Object.<anonymous> (${u}:27:14)`, `@${u}:27:14\n`, `module code@${u}:27:14`]) assert.equal(scriptUrlOf(s), u);
   assert.equal(scriptUrlOf('Error at file:///x.js:1:1'), null);
   assert.equal(scriptUrlOf(undefined), null);
