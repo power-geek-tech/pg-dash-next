@@ -3701,6 +3701,7 @@ ${F}[data-layout=mini] .tile{border-radius:var(--r-lg)}
 /* \u2500\u2500 color discipline: white (ink) for the main buttons, the accent only for what's chosen or in progress \u2500\u2500 */
 ${F} :is(.chip.accent,.btn.primary,.playbtn){background:var(--ink);color:var(--amb-base);border-color:transparent}
 ${F} .navbtn[aria-current=page] .pill{background:var(--tile);box-shadow:inset 0 0 0 1px var(--stroke-hi);color:var(--accent)}
+${F} .navbtn.bell.alerting[aria-current=page] .pill{background:rgba(239,68,68,.16);color:var(--bad)}   /* red while something needs attention, on its own page too */
 ${F} .seg{background:var(--track)}
 ${F} .seg button[aria-pressed=true]{background:var(--glass-solid);color:var(--ink);box-shadow:inset 0 0 0 1px var(--stroke-hi)}
 ${F}[data-theme=light] .seg button[aria-pressed=true]{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08),inset 0 0 0 1px var(--stroke)}
@@ -3713,6 +3714,9 @@ ${F} .sc.on .ic{background:var(--accent);color:var(--accent-ink)}
 ${F} .rc.lit::before{display:none}
 ${F} .rc.lit{border-color:rgba(var(--lit),.4)}
 ${F} :is(.rc.lit .ric,.ph-row.lit .ic){background:rgba(var(--lit),.16);color:rgb(var(--lit))}
+${F} .sc.on.lit{background:rgba(var(--lit),.1);border-color:rgba(var(--lit),.42)}
+${F} .sc.on.lit .ic{background:rgb(var(--lit));color:#1f1300}
+${F}[data-theme=light] .sc.on.lit .ic{color:#fff}
 ${F} .chip.lit{color:rgb(var(--lit));border-color:rgba(var(--lit),.5);background:rgba(var(--lit),.12)}
 /* weather and a running thermostat: no tinted wash, the color stays in the icon, the label and the edge */
 ${F} .gt{background:var(--tile)}
@@ -5516,7 +5520,7 @@ function shortcutButton(item, ctx) {
   // Arranging: drag anywhere to move; the red badge removes it from this display's shortcuts.
   if (b.on) return `<div class="sc${b.cls}" ${b.attrs} data-key="sc-${esc(e.id)}-mv">${b.badge}<span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></div>`;
   if (!e.available) return `<button class="sc unavail" ${b.attrs} data-key="sc-${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}<small>Offline</small></span></button>`;
-  return `<button class="sc ${e.on ? 'on' : ''}" data-act="run" ${b.attrs} data-id="${esc(e.id)}" data-key="sc-${esc(e.id)}">${e.kind === 'light' && e.hue ? colorButton(e) : ''}<span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></button>`;
+  return `<button class="sc ${e.on ? (e.kind === 'light' ? 'on lit' : 'on') : ''}" data-act="run" ${b.attrs} data-id="${esc(e.id)}" data-key="sc-${esc(e.id)}">${e.kind === 'light' && e.hue ? colorButton(e) : ''}<span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></button>`;
 }
 
 /**
