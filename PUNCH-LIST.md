@@ -1,0 +1,358 @@
+# PG Dash (Next): punch list for 2.12 and after
+
+Claude, this is the work plan for our next stretch on `power-geek-tech/pg-dash-next` (currently 2.11.0). PG Dash is a single custom Lovelace card, `custom:pg-dash-next`, written in plain JavaScript with no framework and no runtime dependencies.
+
+This file lives in the repository root as `PUNCH-LIST.md`, and it's how you keep your place between sessions. The work will span many sessions, and I'll often `/clear` between items. At the start of every session:
+
+1. Read this file and `docs/DEVELOPMENT.md`, plus `CLAUDE.md` if there is one.
+2. Find the first item in **Status** that isn't marked done.
+3. Pick up there. Don't ask me where we left off.
+
+## Status
+
+Update this list as you go: `[~]` means in progress, `[x]` means done, with the version it shipped in. Commit it along with each item.
+
+- [ ] 0. Setup: point CLAUDE.md at this file (see below)
+- [ ] 1. Faster background animation, in every moving theme
+- [ ] 2. Move to another room, from the press-and-hold menu
+- [ ] 3. Rooms page tile sizing (and room photos, if needed)
+- [ ] 4. Climate on phones and mini displays: More button, draggable dial, whole or half degrees
+- [ ] 5. Custom Home room: a canvas the user names and fills
+- [ ] 6. Landscape phones (a live session, with my phone)
+- [ ] 7A. Theme marketplace research (stop for my decision)
+- [ ] 7B. Theme marketplace build, and migrating the three themes
+- [ ] 8a. Theme scheduling
+- [ ] 8b. Seasonal themes
+- [ ] 8c. Birthday overlay
+- [ ] 8d. Theme naming and asset rules (agree before 8e)
+- [ ] 8e. Inspired themes, one per round
+
+## How to work through this list. Read this first.
+
+**Do one item at a time.** Do not start the next item until I've reviewed the current one and said to go on. Do not batch items together, even small ones. If you notice something worth fixing outside the current item, add it to *Found along the way* at the bottom instead of fixing it now. For each item:
+
+1. **Plan first.** Use plan mode, or set out the plan and wait if plan mode isn't on. Read the code the item touches, then give me a short plan: what you'll change, which files, which open questions you found, and what you'll do about each. Don't edit anything until I approve. If an item says *Stop for a decision*, stop there and wait.
+2. **Build it** following the repository's rules (below). Use your todo list for the item's steps, so I can see progress.
+3. **Prove it.** Add a test file named like the existing ones (for example `test/release212.test.js`), then run `npm test` and `npm run build`. Check the result in the demo (`/demo/?…` query options are in DEVELOPMENT.md) at the layouts the item affects. Serve the repository with any static server. Where the change is visual, take screenshots with `scripts/screenshots.mjs` or Playwright, look at them yourself, and tell me where they are.
+4. **Finish the release locally.** Bump `version` in `package.json`, add a `CHANGELOG.md` entry in the existing plain-English voice, and update whichever guide in `docs/` the feature belongs to (and `ROADMAP.md` if it ticks something off). Update **Status** above. Then commit on a branch named for the item, including `dist/pg-dash-next.js`. **Don't push, tag or publish a GitHub release until I say so.** I test on my real displays first.
+5. **Report and stop.** Tell me what changed, what you checked, anything you weren't sure about, and what's next on the list. Then wait. When I approve, I may `/clear` before the next item, so everything needed to continue has to be in this file and the commits.
+
+If something in an item turns out to be wrong, impossible, or a bad idea once you've seen the code, say so and propose an alternative. Don't follow the item into a worse result.
+
+### Repository rules to keep (from docs/DEVELOPMENT.md)
+
+- **Bundler rules:** named relative imports and named exports only, no import cycles, and every top-level name unique across modules.
+- **Nothing household-specific in code.** Tests and the demo use made-up houses only.
+- **Everything is per display.** Renaming, moving and hiding are saved in the display's profile and never change Home Assistant. Item 2 adds the *one* deliberate exception: it's for admins only, and it needs confirmation.
+- **Updates never undo anyone's setup.** A display must look and behave the same after updating until its user changes something.
+- **New profile fields:** add each to `test/updates.test.js`, to `normalizeProfile()` handling, and to `PORTABLE` in `src/core/transfer.js` if it should export. Never rename or repurpose a field without reading the old form.
+- **New settings:** add each to the right section in `SETTINGS_PAGES` and to `test/followup14.test.js`.
+- **New service calls:** add a handler in `demo/mock-ha.js`.
+- **Phone-only styles** go in `src/ui/phone-styles.js`, scoped to `.pg[data-layout=phone]`.
+- **Browser floor:** Chrome/WebView 111, Safari 16.4. Don't use anything newer without saying so.
+- **Safety rules stay tested:** an unanswering lock is never shown as locked; unlock, open, arm and disarm ask first unless that display switched it off; a garage, gate or door never moves on a tap; dual setpoints keep heat below cool by `setpointGap()`.
+- **Motion rules for every theme:** movement stops for every `data-motion` except `on`, under an open panel and in Clock Mode, and with *Settings → Appearance → Animations* off or reduced motion. Every theme must look finished as a still picture.
+- **Interface lock:** anything that changes the dashboard goes in `LOCKED_ACTS`.
+- Keep the README short. Details go in the guides.
+
+---
+
+## The list, in order
+
+### 0. Setup: point CLAUDE.md at this file
+
+Do this before item 1, with no plan needed. Add this line near the top of `CLAUDE.md` in the repository root, creating the file if it doesn't exist:
+
+> At the start of every session, if `PUNCH-LIST.md` exists, read it and continue from the first item in its Status list that isn't done, following its rules.
+
+- If `CLAUDE.md` already exists, add only that line and change nothing else.
+- If it exists but isn't tracked by git, leave it untracked. Otherwise, commit it.
+- Mark this item done, then go straight on to planning item 1.
+
+### 1. Make the background animation a little faster, in every theme that moves
+
+Make each moving background about 20–25% faster. **Change only the speed.** Shapes, colors, blur, opacity, paths and keyframes stay exactly as they are.
+
+- **Flat:** the wallpaper drift (`.blob` with `drift2` in `src/ui/styles.js`) goes from 22 s, 27 s and 31 s to about 17 s, 21 s and 24 s.
+- **Steampunk:** the gears (`src/ui/steampunk-styles.js`) go from 240 s, 160 s and 100 s to about 190 s, 125 s and 80 s.
+- **Synthwave:** shorten the grid's `SQUARE_MS` in `src/ui/synthwave-scene.js` by the same proportion. The frame rate (`FRAME_MS`) stays as it is.
+- **Starship** doesn't move, so leave it alone.
+
+Keep every existing pause and stop rule: `data-motion` lite, still, off and static, an open sheet, Clock Mode, Animations off, and `prefers-reduced-motion`. Make sure the slow-display check still works for each theme. A faster loop shouldn't change its cost per frame, but confirm that.
+
+*Why first:* it's tiny, and it confirms the one-item-then-stop rhythm works.
+
+---
+
+### 2. "Move to another room" in the press-and-hold menu
+
+Add **Move to another room** to the existing press-and-hold menu for devices that can belong to a room. It opens one room picker.
+
+- **By default, the move applies on this display only.** This is the existing `placed` correction that *Find a Device → Change its room* already uses (`_setChoice('placed', …)` in `src/index.js`). Reuse that, so both entry points share one sheet.
+- **For Home Assistant admins** (`hass.user.is_admin`), there's a checkbox: **"Also move it in Home Assistant"**. The text under it says plainly that this changes the room in Home Assistant itself, so every dashboard, automation and voice assistant that uses rooms will see the change.
+  - With the checkbox on, **confirm before applying**, with a clear "Move it in Home Assistant?" step that has Cancel and Move.
+  - **Device or entity:** an entity often gets its room from its device. If the entity's device has other entities, ask which to move: *the whole device* (`config/device_registry/update`, `area_id`), which moves its N other entities too and names them, or *just this one* (`config/entity_registry/update`, `area_id`). If it has no device, update the entity.
+  - After a move in Home Assistant succeeds, remove any per-display `placed` correction for that entity, so it doesn't hide the real change. If Home Assistant refuses, say so and change nothing.
+- **For everyone else, there's no checkbox.** Put one quiet line in its place: *"Moving it in Home Assistant itself needs an administrator. Ask yours to do it."* Word it so it's helpful, not a warning.
+- Add the new action to `LOCKED_ACTS`, and add the two registry calls to `demo/mock-ha.js`. In the demo, the user counts as an admin.
+
+*Why here:* item 5 (the custom Home room) builds on the same "put this device here, on this display" idea, so get it settled first.
+
+---
+
+### 3. Rooms page: taller tiles only for rooms with photos
+
+**First, check whether room photos exist yet.** In 2.11.0, "Photos of your rooms" is still only on the roadmap. If there's no *Use Home Assistant photo for room* option, build it first as part of this item. Read the `picture` from each area in Home Assistant's area registry, put one switch in Settings → Rooms, and have a room with no picture keep PG Dash's own tile. That's the roadmap's own description.
+
+**Then the sizing:**
+
+- With photos on, a room **with** a picture keeps the current large square tile, with its photo.
+- A room **without** one, or every room when photos are off, gets a shorter tile (roughly half the height) with the same name, icon and counts, so more rooms fit on screen.
+- Mixed rows shouldn't look ragged. Try having a photo tile span two rows of short tiles in a dense grid, so the floor stays a clean rectangle. Show me both that version and simple mixed heights, and I'll pick.
+- Check every layout (wide, compact, mini, portrait and phone) and the arrange (wiggle) mode.
+- The photos must load through Home Assistant with the right auth. Check how Home Assistant serves area pictures.
+
+---
+
+### 4. Climate on phones and mini displays: More button, draggable dial, and whole or half degrees
+
+**4.1 A simpler card on small screens.** On the **Phone** and **Mini** layouts (including Mini's `tiny` variant, such as an Echo Show 5), each thermostat card shows the dial and its setpoint row by default. A **More** button expands the modes, the fan row and anything else below the dial. Remember open or closed per display, like the other fold states (`…Open` profile fields). Larger layouts stay as they are.
+
+**4.2 The dial looks exactly the same.** Don't redesign it.
+
+**4.3 Drag the setpoint knobs to change the temperature (Nest-style).** Make this work on every layout, since it's the same dial (`dial()` in `src/ui/climate.js`).
+
+- **Freeze the scale while dragging.** The dial currently works out its min and max from the current values, so without this the scale would shift under the finger.
+- Snap to the step chosen in 4.4, and clamp to the entity's `min_temp` and `max_temp`.
+- Heat and cool knobs on a dual-setpoint thermostat can't cross. Keep `setpointGap()`.
+- Show the new value live in the center while dragging.
+- Give each knob a finger-sized hit area of about 44 px, larger than the drawn 13 px circle. Use `touch-action: none` on the knobs only, so the page still scrolls everywhere else.
+- Starting a drag must cancel the card's press-and-hold timer.
+- Keep the + and − buttons for precision and keyboard users. Make the knobs focusable, with arrow keys that step.
+- Units: thermostats keep Home Assistant's values. Use `shownClimate()` for display.
+- Unavailable or Off thermostats: no drag.
+
+**Wait 5 seconds before sending, so a slip of the finger can be fixed.**
+
+- Send **one** `climate.set_temperature` 5 seconds after the last change, not on release and not on every move. Another drag within those 5 seconds restarts the wait.
+- While it waits, the dial and setpoint row show the new value with a subtle "about to send" cue. Incoming Home Assistant updates for that thermostat must not snap the knob back.
+- Never lose a change. If the user leaves the page, the display goes to Clock Mode, the screen is hidden, or the card is removed, send at once.
+- Check what + and − do today. If they send on every tap, propose putting them on the same 5-second wait so a run of taps becomes one command. Tell me before changing them.
+
+**4.4 New setting: whole or half degrees.** Add it to Settings → Climate & Weather. My suggested wording:
+
+> **Temperature steps**: *Automatic* · *Whole degrees (68°)* · *Half degrees (67.5°)*
+> "How thermostats show their temperature and setting, and how far one tap or drag step moves it."
+
+- *Automatic* is the default and keeps today's behavior, so updates change nothing. It follows the thermostat's own `target_temp_step`.
+- *Whole degrees* shows and steps by 1. *Half degrees* shows and steps by 0.5.
+- If a thermostat only accepts whole degrees, *Half degrees* falls back to 1 for that thermostat, and the setting says so. Don't send values it would reject.
+- It's per display, like the other formats.
+- Tell me whether you think room readings on Climate should follow this setting too, before doing it.
+
+---
+
+### 5. Custom Home room: a canvas the user names and fills
+
+Today a display with no Home room shows *Around the house* or *Speakers & TVs* in the room card's place (`houseSection()` in `src/ui/home.js`).
+
+**Choosing it**
+
+- In setup and Settings, the *None* room choice becomes **Custom (no single room)**, with the subtitle "Pick devices from any room". Update the setup text in `src/ui/setup.js`.
+- **Choosing Custom shows a text field for the name**, in setup and in Settings: "What should this be called?". Examples in the placeholder could be *Garden*, *Doors* or *At a glance*. The name can be changed later, in Settings and from the card's press-and-hold menu.
+
+**On Home**
+
+- The card looks like it does for a real room. The eyebrow still says **This room**, and the custom name shows under it, where a room's name would (for example *Kitchen*).
+- The card is a blank canvas the user fills:
+  - It keeps **Add a speaker or TV** (the current players block).
+  - It adds **Add devices**, which lists lights, fans, switches, covers (shades and blinds), locks, door and window contacts, and garage doors from anywhere in the house. It has a search and filters by kind, and should reuse Find a Device's search where possible.
+- **This only changes the This room card.** Around the house and every other Home card still appear and work as they do now.
+- **Phones get it too.**
+
+**How to build it**
+
+- Model it as a virtual room for this display, so the existing tile rendering, rename, hide, move/arrange, *All off* (lights and fans) and the room panel all work unchanged. Store the name and the chosen entity list in the profile.
+- **Safety rules apply.** Locks ask before unlocking, garage doors never move on a tap, and contacts are status only.
+- **Existing displays with no Home room must look the same after the update** until someone names the space or adds devices. Propose how in your plan.
+- Build it so a later version could have several named sections. This partly delivers the roadmap's "Home sections you name and fill yourself".
+
+**Roadmap only, don't build it.** While updating the docs for this item, add this to `ROADMAP.md` under *Later*: **Add a room from PG Dash.** Settings → *Add a room*, with a checkbox for admins to create it in Home Assistant too.
+
+---
+
+### 6. Landscape phones: a live session, with my phone
+
+**Do this one with me present.** My phone is a **Pixel 11 Pro**. The Android tools are installed on this laptop, and the phone should already be reachable over **wireless adb**.
+
+- **Connect.** Start with `adb devices`. If the phone isn't listed, ask me to check Wireless debugging on the phone, and use `adb connect` or `adb pair` with what it shows. Don't change any setting on the phone without asking.
+- **Look.** Ask me to open PG Dash and turn the phone sideways. Then take screenshots yourself with `adb exec-out screencap -p > tmp/phone/<name>.png` and look at them. Keep `tmp/` out of commits.
+- **Inspect.** If the PG Dash page is debuggable in the Companion app's WebView, forward its DevTools socket (`adb shell cat /proc/net/unix | grep devtools`, then `adb forward tcp:9222 localabstract:<socket>`). Read the live `data-layout`, the card's size and the safe-area insets from there. If it isn't debuggable, use screenshots plus PG Dash's Settings → About, which shows the layout, screen size and browser.
+- **Try it.** You can test portrait and landscape yourself with `adb shell settings put system user_rotation 1` (with auto-rotate off). Put my rotation settings back the way they were when you finish.
+
+**Background, before we look:** `autoLayout()` in `src/core/layout.js` already sends any landscape screen under 560 px tall to **Mini**, the Echo Show 5 layout, and to its `tiny` variant under 400 px. So a landscape phone should get Mini or tiny unless its profile has the layout forced to Phone. Reproduce my phone's size in the demo too (`layout=auto` and `layout=phone`), so you can try fixes without me.
+
+**Goal:** a phone turned sideways should feel like a deliberate compact smart display, like an Echo Show 5, not the portrait phone layout stretched.
+
+- Handle safe areas and notches (`env(safe-area-inset-*)`), browser chrome taking height, and the phone's pages and *More* menu.
+- Tune `tiny` for about 330–400 px of height: density, what Home shows, and where navigation sits.
+- The Climate changes from item 4 must work here.
+
+Propose fixes from what we actually see, check them on my phone again, then finish the item.
+
+---
+
+### 7. Theme marketplace: research, then move the extra themes out
+
+**Goal**
+
+- **Flat** is the one theme built in, with Auto, Dark and Light, accents and tints. It can never be uninstalled.
+- **Starship, Synthwave and Steampunk** move to a Theme Marketplace hosted on my GitHub. So do every new theme and the Birthday overlay from item 8.
+- In **Settings → Appearance**, users browse, preview, install and remove themes. There's no separate theme updater: **themes are versioned and released with PG Dash** (see 7.6).
+- **Installed themes live on the display that downloaded them.** Putting every theme on an iPad Pro must not affect the Echo Show 5 in a bedroom. Each display downloads and stores only what it installed: IndexedDB or Cache Storage, not Home Assistant's shared record.
+
+**Part A: research and recommendation. Stop for a decision.**
+
+Write `docs/THEME-MARKETPLACE.md` covering the topics below. Recommend a design, then stop and wait for my choice.
+
+**1. Where themes are hosted and how they're fetched.** My preference: the themes live **in this repo** (for example `themes/<id>/`) and ship with PG Dash's releases. Each PG Dash version downloads theme packs from **its own release tag** (for example `v2.12.1`), so a display always gets the theme version made for the PG Dash it's running.
+
+- The catalog (the names, descriptions, small preview drawings and a version or hash for each pack) can be built into the main file, since it's tiny. Then browsing the list needs no internet. Only downloading does.
+- Work out the best place to fetch from: GitHub release assets, raw files at the tag, or a CDN such as jsDelivr. Consider reliability, CORS, and what the Home Assistant Marketplace installs.
+- Compare this briefly with a separate theme repo, each theme as its own Home Assistant Marketplace repo, and theme files beside the main file loaded only when chosen. Explain why this approach wins or doesn't.
+
+**2. Storage on the display.** IndexedDB vs Cache Storage, and how much space themes take. Check whether `navigator.storage.persist()` works in Android WebView, iOS and Kiosk Satellite. What happens if the browser clears storage, or the display is offline? It should fall back to Flat, with a one-tap Reinstall.
+
+**3. Security: what a theme can contain.** I'd rather themes be *declarative*: a manifest, CSS scoped to `.pg[data-skin=<id>]` (CSS animations are fine, so twinkling lights and drifting shapes need no code), and image assets (SVG or WebP). Anything that needs script, like Synthwave's canvas grid or particles for snow, leaves, rain, data rain or confetti, would come from a small set of **motion effects built into the core**, which a theme turns on and configures. Measure how much those effects add to the core. If you think themes should carry their own code instead, argue it, including the security cost.
+
+**4. Animation controls apply to every theme.** Every downloaded theme that moves must obey *Animations off*, *Background motion*, reduced motion, open panels, Clock Mode and the slow-display check. Make that automatic through the format, not something each theme has to remember. Add a test that checks every theme pack against these rules.
+
+**5. Theme settings.** A theme can bring its own settings, such as snow on or off, or the colors of the lights. Once installed, they appear in **Settings → Appearance**, in a section for that theme. When the theme is removed, that section goes away with it.
+
+**6. Updates: themes update with PG Dash, and PG Dash updates from Alerts.** There's no theme update manager and no separate update check.
+
+- **Theme changes ship in PG Dash releases.** A fix to the Hyperspace theme goes out as, say, 2.12.1, along with anything else in that release.
+- **After a display reloads into a new PG Dash version,** it compares each installed pack with the catalog in the new version. It re-downloads only the ones that changed, from the new release tag, without asking, since the user already chose to install them. If a download fails, it keeps the pack it has if that pack is still compatible. Otherwise it uses Flat, says why, and offers a Retry.
+- **PG Dash's own update shows in Alerts.** Alerts already lists Home Assistant `update.*` entities that have a newer version (`src/core/health.js`).
+  - Recognize PG Dash's own update entity, from the Home Assistant Marketplace, and show it at the top with the versions and a link to the changelog.
+  - Admins get an **Update** button that calls `update.install`. Non-admins see that an update is waiting, with the same "ask your administrator" wording as item 2.
+  - Check that the Home Assistant Marketplace really creates an update entity for PG Dash, and what it's called.
+- **Then every display reloads by itself.**
+  - Each display watches PG Dash's update entity. When the installed version becomes newer than the one it's running (`PG_DASH_VERSION`), it waits for a quiet moment: no touch for about a minute, no open panel, and no thermostat change waiting to be sent (send that first).
+  - Then it reloads with the existing `freshenScript()` in `src/core/refresh.js`, so it doesn't load a cached copy.
+  - Displays in Clock Mode can reload straight away and return to Clock Mode.
+  - Show a short "Updated to 2.12.1" note after the reload.
+- With this design, the only internet traffic is browsing or installing a theme, and refreshing installed packs after a PG Dash update. Nothing checks GitHub on a schedule.
+
+**7. Uninstalling.**
+
+- Flat has no Remove button.
+- Removing the theme in use switches that display to Flat automatically.
+- Removing a theme deletes every trace of it from that display, so it's as if it was never installed: its files, cached assets, its settings section, its saved settings in this display's profile, and any schedule rules (item 8a) on this display that use it. The confirmation says so: "It's used in 2 schedules, which will be removed too."
+- Add a test that installs and removes a theme and checks nothing is left.
+
+**8. Privacy, and the README.** Add an asterisk to the README's privacy line: "🔐 **Private by design.** It runs entirely inside Home Assistant, with no cloud, accounts or tracking.\*", with a short, friendly note at the bottom of that section. Something like:
+
+> \* *The one exception is the Theme Marketplace: downloading a theme, or refreshing it after PG Dash updates, fetches it from GitHub, so that display connects to the internet for it. Nothing about your home is sent.*
+
+Before you write it, check whether anything else in PG Dash already connects outside Home Assistant (for example, map tiles in the family map, which uses Home Assistant's own map card), so the note is accurate. Use the same idea in Settings above the theme browser. The demo's content security policy has to allow the theme host, or the demo should load the packs from the repo itself.
+
+**9. Marketplace policy.** Research the Home Assistant Marketplace rules for dashboard plugins that download content at runtime, and whether that affects PG Dash's listing. Link your sources.
+
+**10. Theme format and versioning,** so older packs keep working after PG Dash updates, and a pack that needs a newer PG Dash says so instead of breaking.
+
+**11. The real size win: be honest and transparent.** Measure it. Today the three extra themes are about 37 KB of the roughly 875 KB bundle (about 250 KB gzipped), so moving them out saves little now, and the motion effects added to the core take back part of that. The real gains are that 15-plus future themes won't make every install bigger, and a small display never stores themes it doesn't use. Say exactly that in the doc, with your measured numbers.
+
+**12. Migrating the three themes: all at once, in the marketplace release.** Only a friend and I use PG Dash right now, so there's no need for a transition period.
+
+- The release that adds the marketplace also **removes** Starship, Synthwave and Steampunk from the built-in file.
+- A display that was using one of them **installs that pack automatically** on its first load of the new version, then carries on looking the same.
+- If that fails (offline, for example), it uses Flat and shows a clear message with an **Install** button. Never silently.
+- Displays that weren't using them just see them in the marketplace.
+- **Backups:** importing a backup that names a theme this display doesn't have offers to install it, and uses Flat until then.
+- **Demo:** the demo's `skin=` option must keep working, loading packs from the repo.
+
+**Part B: build what I choose.**
+
+- The theme format and the core motion effects.
+- The marketplace in Settings → Appearance: browse, preview, install, remove.
+- Per-display storage.
+- Refreshing installed packs after a PG Dash update.
+- PG Dash's update in Alerts, and the automatic reload on every display.
+- The migration.
+- The three themes as packs in `themes/`.
+- The README and docs changes: the theme section in DEVELOPMENT.md, and a short user guide.
+- Update `MOVING_SKINS`, the skin picker, `SKIN_INFO` and the demo.
+
+Do Part B in steps, stopping after each, and list the steps in your plan.
+
+---
+
+### 8. Theme generation: new themes, scheduling and the birthday overlay
+
+Build all of this on the format from item 7, **one sub-item at a time, stopping after each** like the main list: 8a → 8b → 8c → 8d, then one theme per round in 8e.
+
+Every theme and overlay here is a **marketplace pack**, not built in. Its own settings live in **Settings → Appearance** while it's installed, and disappear when it's removed. Every one must look finished as a still picture, keep sizes and layouts unchanged, obey the motion rules, and come with a screenshot of Home from the demo (`scripts/screenshots.mjs`).
+
+**8a. Theme scheduling** (this one is core, in Settings → Appearance). Users set up seasonal behavior once.
+
+- Rules are a recurring date range plus a theme, for example *Christmas, Dec 1–Dec 31*. Ranges can wrap the year (Dec 15–Jan 5). Also support "nth weekday of a month" for holidays like Thanksgiving.
+- Rules are in priority order, top wins. Outside every rule, the display uses its normal theme.
+- Only installed themes can be scheduled. If a scheduled theme is removed, its rules go with it (see 7.7).
+- The example to support: Christmas Dec 1–31, then Winter until a date I choose.
+- Changes happen at local midnight (Home Assistant's time zone) without a reload. Use the existing clock and time helpers.
+- Since themes are installed per display, schedules are probably per display too. If you think a household-wide schedule is worth it (for example "use it on displays that have the theme"), propose it.
+- Optional, if it's cheap: *Follow a Home Assistant helper*, where an `input_select` chooses the theme, so automations can drive it.
+
+**8b. Seasonal themes:** Christmas, Halloween, Spring, Summer, Fall and Winter. Each is a **variant of Flat** that keeps Flat's light and dark modes, with a seasonal palette, a wallpaper layer, and **simple festive animation**:
+
+- **Christmas:** a string of lights around the screen's border that twinkle gently. Snow is optional.
+- **Halloween:** something like drifting fog, the odd bat crossing, or a flickering jack-o'-lantern glow.
+- **Spring:** drifting blossom petals.
+- **Summer:** a warm sun shimmer by day, and fireflies in dark mode.
+- **Fall:** falling leaves.
+- **Winter:** *outdoor* winter, with a snowy landscape and falling snow.
+
+Keep it gentle: decoration at the edges and behind the cards, never over controls or text. Use your judgment on the details. Each theme can offer settings such as animation on or off, or light colors.
+
+**8c. Birthday overlay.** This is an **overlay that sits on top of whatever theme is showing**, not a full theme, so it works with any theme and with schedules. It's a marketplace pack too.
+
+- **The look:** a birthday party. Ribbons and streamers along the top, balloons in fun colors at the edges (drifting gently if animations are on), and a **"Happy Birthday" pennant banner with the person's name**, plus their photo. Add a brief confetti burst when the display wakes or Home opens, if it fits. Be creative, but keep the controls usable and readable.
+- **Who:** recipients are a list. Each one is either a Home Assistant **person**, using their name and `entity_picture`, or a **typed name**, with an optional photo. That covers pets and anyone not in Home Assistant. For the photo, check Home Assistant's image upload, which it uses for person and area pictures, rather than storing images in the profile.
+- **When:** each recipient has a date, an optional birth year (to show "turns 8"), and how long to celebrate: *the day*, *the weekend*, or *the week*. Optionally, import dates from a Home Assistant calendar named something like "Birthdays".
+- **Settings:** a Birthday section in Settings → Appearance while it's installed. It's per display, unless you propose sharing the recipient list with other displays that also have the overlay. If so, say how removing it from one display would work with "remove every trace".
+
+**8d. Theme naming and assets: rules for every themed pack.** Agree these with me before 8e.
+
+- No franchise names, logos, characters, ships, helmets, fonts, sounds or quotes. The names should be original, but clearly evoke what they're inspired by. Use one consistent scheme. These are suggestions, so improve them:
+  - Matrix-inspired: **Data Rain**
+  - Anime-style: **Sakura City**
+  - Nautical / beach house: **Beach House**
+  - Mountain house: **Mountain Lodge**
+  - Ski house: **Ski Chalet**. This is a *home* style, cozy and indoors: wood, a fireplace glow, a window onto the slopes. It's different from the outdoor Winter theme in 8b.
+  - Star Wars-inspired: **Hyperspace**
+  - Power Rangers-inspired: **Command Center**. Avoid "Morphin'", which is the franchise's own distinctive word.
+  - Godzilla-inspired: **Kaiju Alert**
+- Pack descriptions say things like "90s team-hero TV" or "space-opera dogfights", not the franchise name.
+- **All art is original** (SVG or CSS made for PG Dash) or properly licensed with the license recorded in the pack. I don't have rights to any franchise imagery, so none goes in. Starship already works this way (an original take on a familiar look), so follow its lead.
+
+**8e. Inspired themes, one per round:** Data Rain, Sakura City, Beach House, Mountain Lodge, Ski Chalet, Hyperspace, Command Center, then Kaiju Alert last.
+
+For **Kaiju Alert**, the direction is modern Japanese disaster film, Shin Godzilla in *tone*, not a dinosaur skin:
+
+- Government emergency-broadcast and crisis-room styling: J-Alert-style warning bars, red and amber alert typography, and bilingual-looking labels made from original text.
+- Evacuation-map grids, an ash-gray sky, power lines and city skyline silhouettes.
+- A distant, **original** creature silhouette in haze with a faint internal glow. It must not resemble Godzilla's specific design (no copied dorsal-plate pattern, head or tail shape).
+- Optional slow motion effects: drifting ash, a flickering alert bar.
+
+---
+
+## Found along the way
+
+Things noticed while working on another item. Don't fix them unless I ask.
+
+- (none yet)
+
+## Start now
+
+Begin with the first item in **Status** that isn't done. Read the code it touches, give me your short plan, and wait for me to say go.
