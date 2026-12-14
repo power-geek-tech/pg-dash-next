@@ -1,6 +1,8 @@
 # PG Dash (Next): punch list for 2.12 and after
 
-Claude, this is the work plan for our next stretch on `power-geek-tech/pg-dash-next` (currently 2.11.0). PG Dash is a single custom Lovelace card, `custom:pg-dash-next`, written in plain JavaScript with no framework and no runtime dependencies.
+Claude, this is the work plan for our next stretch on `power-geek-tech/pg-dash-next` (2.12.0 when this list started; item 1 is 2.12.1). PG Dash is a single custom Lovelace card, `custom:pg-dash-next`, written in plain JavaScript with no framework and no runtime dependencies.
+
+**Theme names since 2.12.0:** the old Flat (frosted glass, background tints, drifting wallpaper) is now **Studio** (`studio`). **Flat** (`flat`, the default) is a new look with neutral surfaces, six accents, no tints, no wallpaper and nothing moving behind the cards. The themes that move are Studio, Synthwave and Steampunk (`MOVING_SKINS`).
 
 This file lives in the repository root as `PUNCH-LIST.md`, and it's how you keep your place between sessions. The work will span many sessions, and I'll often `/clear` between items. At the start of every session:
 
@@ -33,7 +35,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 
 1. **Plan first.** Use plan mode, or set out the plan and wait if plan mode isn't on. Read the code the item touches, then give me a short plan: what you'll change, which files, which open questions you found, and what you'll do about each. Don't edit anything until I approve. If an item says *Stop for a decision*, stop there and wait.
 2. **Build it** following the repository's rules (below). Use your todo list for the item's steps, so I can see progress.
-3. **Prove it.** Add a test file named like the existing ones (for example `test/release212.test.js`), then run `npm test` and `npm run build`. Check the result in the demo (`/demo/?…` query options are in DEVELOPMENT.md) at the layouts the item affects. Serve the repository with any static server. Where the change is visual, take screenshots with `scripts/screenshots.mjs` or Playwright, look at them yourself, and tell me where they are.
+3. **Prove it.** Add a test file named like the existing ones (for example `test/release2121.test.js` for 2.12.1), then run `npm test` and `npm run build`. Check the result in the demo (`/demo/?…` query options are in DEVELOPMENT.md) at the layouts the item affects. Serve the repository with any static server. Where the change is visual, take screenshots with `scripts/screenshots.mjs` or Playwright, look at them yourself, and tell me where they are.
 4. **Finish the release locally.** Bump `version` in `package.json`, add a `CHANGELOG.md` entry in the existing plain-English voice, and update whichever guide in `docs/` the feature belongs to (and `ROADMAP.md` if it ticks something off). Update **Status** above. Then commit on a branch named for the item, including `dist/pg-dash-next.js`. **Don't push, tag or publish a GitHub release until I say so.** I test on my real displays first.
 5. **Report and stop.** Tell me what changed, what you checked, anything you weren't sure about, and what's next on the list. Then wait. When I approve, I may `/clear` before the next item, so everything needed to continue has to be in this file and the commits.
 
@@ -73,10 +75,10 @@ Do this before item 1, with no plan needed. Add this line near the top of `CLAUD
 
 Make each moving background about 20–25% faster. **Change only the speed.** Shapes, colors, blur, opacity, paths and keyframes stay exactly as they are.
 
-- **Flat:** the wallpaper drift (`.blob` with `drift2` in `src/ui/styles.js`) goes from 22 s, 27 s and 31 s to about 17 s, 21 s and 24 s.
-- **Steampunk:** the gears (`src/ui/steampunk-styles.js`) go from 240 s, 160 s and 100 s to about 190 s, 125 s and 80 s.
+- **Studio** (called Flat until 2.12.0): the wallpaper drift (`.blob` with `drift2` in `src/ui/styles.js`) goes from 22 s, 27 s and 31 s to about 17 s, 21 s and 24 s.
+- **Steampunk:** the gears (`src/ui/steampunk-styles.js`) go from 240 s, 160 s and 100 s to 192 s, 128 s and 80 s. Keep the last two at exactly 16:10, the two lower gears' teeth, or they slip out of mesh.
 - **Synthwave:** shorten the grid's `SQUARE_MS` in `src/ui/synthwave-scene.js` by the same proportion. The frame rate (`FRAME_MS`) stays as it is.
-- **Starship** doesn't move, so leave it alone.
+- **Flat** and **Starship** don't move, so leave them alone.
 
 Keep every existing pause and stop rule: `data-motion` lite, still, off and static, an open sheet, Clock Mode, Animations off, and `prefers-reduced-motion`. Make sure the slow-display check still works for each theme. A faster loop shouldn't change its cost per frame, but confirm that.
 
@@ -206,7 +208,8 @@ Propose fixes from what we actually see, check them on my phone again, then fini
 
 **Goal**
 
-- **Flat** is the one theme built in, with Auto, Dark and Light, accents and tints. It can never be uninstalled.
+- **Flat** is the one theme built in, with Auto, Dark and Light, and accents. It can never be uninstalled.
+- **Studio is undecided.** It's the shared styles with no repaint, so the other themes are drawn over it, and it alone has tints. In Part A, recommend whether it stays built in beside Flat or becomes a pack, with what each costs, and stop for my decision.
 - **Starship, Synthwave and Steampunk** move to a Theme Marketplace hosted on my GitHub. So do every new theme and the Birthday overlay from item 8.
 - In **Settings → Appearance**, users browse, preview, install and remove themes. There's no separate theme updater: **themes are versioned and released with PG Dash** (see 7.6).
 - **Installed themes live on the display that downloaded them.** Putting every theme on an iPad Pro must not affect the Echo Show 5 in a bedroom. Each display downloads and stores only what it installed: IndexedDB or Cache Storage, not Home Assistant's shared record.
@@ -215,7 +218,7 @@ Propose fixes from what we actually see, check them on my phone again, then fini
 
 Write `docs/THEME-MARKETPLACE.md` covering the topics below. Recommend a design, then stop and wait for my choice.
 
-**1. Where themes are hosted and how they're fetched.** My preference: the themes live **in this repo** (for example `themes/<id>/`) and ship with PG Dash's releases. Each PG Dash version downloads theme packs from **its own release tag** (for example `v2.12.1`), so a display always gets the theme version made for the PG Dash it's running.
+**1. Where themes are hosted and how they're fetched.** My preference: the themes live **in this repo** (for example `themes/<id>/`) and ship with PG Dash's releases. Each PG Dash version downloads theme packs from **its own release tag** (for example `v2.14.1`), so a display always gets the theme version made for the PG Dash it's running.
 
 - The catalog (the names, descriptions, small preview drawings and a version or hash for each pack) can be built into the main file, since it's tiny. Then browsing the list needs no internet. Only downloading does.
 - Work out the best place to fetch from: GitHub release assets, raw files at the tag, or a CDN such as jsDelivr. Consider reliability, CORS, and what the Home Assistant Marketplace installs.
@@ -231,7 +234,7 @@ Write `docs/THEME-MARKETPLACE.md` covering the topics below. Recommend a design,
 
 **6. Updates: themes update with PG Dash, and PG Dash updates from Alerts.** There's no theme update manager and no separate update check.
 
-- **Theme changes ship in PG Dash releases.** A fix to the Hyperspace theme goes out as, say, 2.12.1, along with anything else in that release.
+- **Theme changes ship in PG Dash releases.** A fix to the Hyperspace theme goes out as, say, 2.14.1, along with anything else in that release.
 - **After a display reloads into a new PG Dash version,** it compares each installed pack with the catalog in the new version. It re-downloads only the ones that changed, from the new release tag, without asking, since the user already chose to install them. If a download fails, it keeps the pack it has if that pack is still compatible. Otherwise it uses Flat, says why, and offers a Retry.
 - **PG Dash's own update shows in Alerts.** Alerts already lists Home Assistant `update.*` entities that have a newer version (`src/core/health.js`).
   - Recognize PG Dash's own update entity, from the Home Assistant Marketplace, and show it at the top with the versions and a link to the changelog.
@@ -241,7 +244,7 @@ Write `docs/THEME-MARKETPLACE.md` covering the topics below. Recommend a design,
   - Each display watches PG Dash's update entity. When the installed version becomes newer than the one it's running (`PG_DASH_VERSION`), it waits for a quiet moment: no touch for about a minute, no open panel, and no thermostat change waiting to be sent (send that first).
   - Then it reloads with the existing `freshenScript()` in `src/core/refresh.js`, so it doesn't load a cached copy.
   - Displays in Clock Mode can reload straight away and return to Clock Mode.
-  - Show a short "Updated to 2.12.1" note after the reload.
+  - Show a short "Updated to 2.14.1" note after the reload.
 - With this design, the only internet traffic is browsing or installing a theme, and refreshing installed packs after a PG Dash update. Nothing checks GitHub on a schedule.
 
 **7. Uninstalling.**
@@ -304,7 +307,7 @@ Every theme and overlay here is a **marketplace pack**, not built in. Its own se
 - Since themes are installed per display, schedules are probably per display too. If you think a household-wide schedule is worth it (for example "use it on displays that have the theme"), propose it.
 - Optional, if it's cheap: *Follow a Home Assistant helper*, where an `input_select` chooses the theme, so automations can drive it.
 
-**8b. Seasonal themes:** Christmas, Halloween, Spring, Summer, Fall and Winter. Each is a **variant of Flat** that keeps Flat's light and dark modes, with a seasonal palette, a wallpaper layer, and **simple festive animation**:
+**8b. Seasonal themes:** Christmas, Halloween, Spring, Summer, Fall and Winter. Each is a **variant of Flat** that keeps Flat's light and dark modes, with a seasonal palette, a wallpaper layer, and **simple festive animation**. Flat has no wallpaper of its own since 2.12.0 (it hides the shared `.blob` layer), so each pack brings its own:
 
 - **Christmas:** a string of lights around the screen's border that twinkle gently. Snow is optional.
 - **Halloween:** something like drifting fog, the odd bat crossing, or a flickering jack-o'-lantern glow.
@@ -351,7 +354,8 @@ For **Kaiju Alert**, the direction is modern Japanese disaster film, Shin Godzil
 
 Things noticed while working on another item. Don't fix them unless I ask.
 
-- (none yet)
+- Item 4: + and − on a thermostat already gather taps and send once, 0.9 s after the last one (`bump` in `src/index.js`). The question there is 0.9 s or 5 s.
+- Item 6: `tmp/` isn't in `.gitignore` yet, so phone screenshots would show up as untracked files.
 
 ## Start now
 
