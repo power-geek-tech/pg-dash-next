@@ -814,7 +814,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .view .card:nth-child(4){animation-delay:.12s}.view .card:nth-child(n+5){animation-delay:.16s}
 /* The wallpaper drift: wider and quicker than the original 38–52 s loop, so it's noticeable without being busy.
    Transform-only, so it's cheap to animate now the cards don't blur it. */
-.blob{animation-name:drift2;animation-duration:22s}.b2{animation-duration:27s}.b3{animation-duration:31s}
+.blob{animation-name:drift2;animation-duration:17s}.b2{animation-duration:21s}.b3{animation-duration:24s}
 @keyframes drift2{0%{transform:translate(0,0) scale(1)}50%{transform:translate(10vmax,6vmax) scale(1.15)}100%{transform:translate(-7vmax,11vmax) scale(.9)}}
 @keyframes cardin{from{opacity:0;transform:translateY(8px)}}
 :is(.pg[data-motion=lite],.pg[data-sheet]) .blob{animation-play-state:paused}

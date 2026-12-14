@@ -48,10 +48,10 @@ ${STEAM}[data-motion] .scrim{background:var(--scrim)}
 ${STEAM} .ambient{inset:0}
 ${STEAM} .ambient .base{background:repeating-linear-gradient(93deg,rgba(0,0,0,.13) 0 2px,transparent 2px 11px),repeating-linear-gradient(87deg,rgba(255,220,160,.035) 0 1px,transparent 1px 17px),linear-gradient(150deg,#4a2f1c,#2c1b10 55%,#1a100a)}
 ${STEAM} :is(.grain,.bigplayer .bg){display:none}
-${STEAM} .blob{border-radius:0;filter:none;opacity:1;mix-blend-mode:normal;background:none center/100% 100% no-repeat;transition:none;animation:gear 240s linear infinite}
+${STEAM} .blob{border-radius:0;filter:none;opacity:1;mix-blend-mode:normal;background:none center/100% 100% no-repeat;transition:none;animation:gear 192s linear infinite}
 ${STEAM} .b1{width:546px;height:546px;left:auto;right:-200px;top:-220px;background-image:${gearImage(24, 6)}}
-${STEAM} .b2{width:378px;height:378px;left:-140px;right:auto;top:auto;bottom:-150px;background-image:${gearImage(16, 5)};animation-duration:160s}
-${STEAM} .b3{width:252px;height:252px;left:116px;bottom:106px;background-image:${gearImage(10, 4)};transform:rotate(9deg);animation:gear-back 100s linear infinite}
+${STEAM} .b2{width:378px;height:378px;left:-140px;right:auto;top:auto;bottom:-150px;background-image:${gearImage(16, 5)};animation-duration:128s}
+${STEAM} .b3{width:252px;height:252px;left:116px;bottom:106px;background-image:${gearImage(10, 4)};transform:rotate(9deg);animation:gear-back 80s linear infinite}
 /* the shared rules that stop the wallpaper, again: the animations above would otherwise win over them */
 ${STEAM}:is([data-motion=still],[data-motion=off],[data-motion=static]) .blob{animation:none}
 ${STEAM}:is([data-motion=lite],[data-sheet],[data-clock]) .blob{animation-play-state:paused}

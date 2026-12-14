@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.12.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.12.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.12.0';
+const PG_DASH_VERSION = '2.12.1';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -3504,10 +3504,10 @@ ${STEAM}[data-motion] .scrim{background:var(--scrim)}
 ${STEAM} .ambient{inset:0}
 ${STEAM} .ambient .base{background:repeating-linear-gradient(93deg,rgba(0,0,0,.13) 0 2px,transparent 2px 11px),repeating-linear-gradient(87deg,rgba(255,220,160,.035) 0 1px,transparent 1px 17px),linear-gradient(150deg,#4a2f1c,#2c1b10 55%,#1a100a)}
 ${STEAM} :is(.grain,.bigplayer .bg){display:none}
-${STEAM} .blob{border-radius:0;filter:none;opacity:1;mix-blend-mode:normal;background:none center/100% 100% no-repeat;transition:none;animation:gear 240s linear infinite}
+${STEAM} .blob{border-radius:0;filter:none;opacity:1;mix-blend-mode:normal;background:none center/100% 100% no-repeat;transition:none;animation:gear 192s linear infinite}
 ${STEAM} .b1{width:546px;height:546px;left:auto;right:-200px;top:-220px;background-image:${gearImage(24, 6)}}
-${STEAM} .b2{width:378px;height:378px;left:-140px;right:auto;top:auto;bottom:-150px;background-image:${gearImage(16, 5)};animation-duration:160s}
-${STEAM} .b3{width:252px;height:252px;left:116px;bottom:106px;background-image:${gearImage(10, 4)};transform:rotate(9deg);animation:gear-back 100s linear infinite}
+${STEAM} .b2{width:378px;height:378px;left:-140px;right:auto;top:auto;bottom:-150px;background-image:${gearImage(16, 5)};animation-duration:128s}
+${STEAM} .b3{width:252px;height:252px;left:116px;bottom:106px;background-image:${gearImage(10, 4)};transform:rotate(9deg);animation:gear-back 80s linear infinite}
 /* the shared rules that stop the wallpaper, again: the animations above would otherwise win over them */
 ${STEAM}:is([data-motion=still],[data-motion=off],[data-motion=static]) .blob{animation:none}
 ${STEAM}:is([data-motion=lite],[data-sheet],[data-clock]) .blob{animation-play-state:paused}
@@ -4559,7 +4559,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .view .card:nth-child(4){animation-delay:.12s}.view .card:nth-child(n+5){animation-delay:.16s}
 /* The wallpaper drift: wider and quicker than the original 38\u201352 s loop, so it's noticeable without being busy.
    Transform-only, so it's cheap to animate now the cards don't blur it. */
-.blob{animation-name:drift2;animation-duration:22s}.b2{animation-duration:27s}.b3{animation-duration:31s}
+.blob{animation-name:drift2;animation-duration:17s}.b2{animation-duration:21s}.b3{animation-duration:24s}
 @keyframes drift2{0%{transform:translate(0,0) scale(1)}50%{transform:translate(10vmax,6vmax) scale(1.15)}100%{transform:translate(-7vmax,11vmax) scale(.9)}}
 @keyframes cardin{from{opacity:0;transform:translateY(8px)}}
 :is(.pg[data-motion=lite],.pg[data-sheet]) .blob{animation-play-state:paused}
@@ -9165,7 +9165,7 @@ function backStep({view = 'home', sheet = null, arrange = null, base = 'home', c
 // crossing lines move, on a canvas the size of the floor, about 24 times a second. With nothing allowed to move it's one still
 // picture. A canvas rather than a grid tilted in 3D with CSS, which needs more graphics memory than small displays have.
 
-const HORIZON = 0.6, SQUARE_MS = 2600, FRAME_MS = 40, NEAR = 3;
+const HORIZON = 0.6, SQUARE_MS = 2080, FRAME_MS = 40, NEAR = 3;
 const STARS = [[.06, .3], [.12, .12], [.22, .22], [.31, .07], [.38, .27], [.47, .13], [.58, .2], [.67, .33], [.74, .08], [.83, .26], [.9, .14], [.96, .35]];
 const HILLS = [.5, .25, .62, .2, .55, .4, .72, .78, .7, .48, .66, .22, .58, .3, .5];
 

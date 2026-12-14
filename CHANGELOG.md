@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.12.1
+
+- **Moving backgrounds are a little faster:** Studio's drifting wallpaper, Steampunk's gears and Synthwave's grid. They look the same otherwise, and still hold still whenever they did before. Flat and Starship have no moving background, so nothing changes there.
+
 ## 2.12.0
 
 - **A new Flat theme.** Calm, neutral surfaces with no tint, white for the main buttons and one accent for what's chosen or in progress. Numbers keep their width as they change, so the clock and a dimming light's percentage no longer shift sideways. Presses, switches and dimming settle with a small spring; *Animations* off, reduced motion and slower displays still hold everything still. It has no moving background, so it's lighter to draw than before.

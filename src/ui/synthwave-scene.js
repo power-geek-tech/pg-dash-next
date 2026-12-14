@@ -3,7 +3,7 @@
 // crossing lines move, on a canvas the size of the floor, about 24 times a second. With nothing allowed to move it's one still
 // picture. A canvas rather than a grid tilted in 3D with CSS, which needs more graphics memory than small displays have.
 
-const HORIZON = 0.6, SQUARE_MS = 2600, FRAME_MS = 40, NEAR = 3;
+const HORIZON = 0.6, SQUARE_MS = 2080, FRAME_MS = 40, NEAR = 3;
 const STARS = [[.06, .3], [.12, .12], [.22, .22], [.31, .07], [.38, .27], [.47, .13], [.58, .2], [.67, .33], [.74, .08], [.83, .26], [.9, .14], [.96, .35]];
 const HILLS = [.5, .25, .62, .2, .55, .4, .72, .78, .7, .48, .66, .22, .58, .3, .5];
 
