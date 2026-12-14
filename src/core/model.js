@@ -365,6 +365,13 @@ function kioskDevices(states, registry) {
   for (const id of Object.keys(states)) if (/^camera\..*_screenshot$/.test(id) || (id.startsWith('light.') && SCREEN_LIGHT.test(id))) { const d = registry.get(id)?.device_id; if (d) out.add(d); }
   return out;
 }
+/** Wall displays by any sign: their screen, the integration behind them, or Kiosk Satellite, which comes in through ESPHome. */
+export function wallDisplays(states, registry, devices = []) {
+  const out = kioskDevices(states, registry);
+  for (const d of devices) if (/^kiosk[ _]satellite$/i.test(d.manufacturer || '')) out.add(d.id);
+  for (const r of registry.values()) if (r.device_id && KIOSK_PLATFORMS.has(r.platform)) out.add(r.device_id);
+  return out;
+}
 /** Devices that are something more than a switch. */
 function mainDevices(states, registry) {
   const out = new Set();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.1
+
+- **Frequently Used suggests fewer things nobody would tap.** It leaves out a wall display's own switches and buttons, such as its screensaver, and scripts, scenes and buttons used more than 20 times a day, which are nearly always automations at work. Searching still finds them.
+
 ## 2.9.0
 
 - **Dashboard Tutorial.** The practice lesson now starts with how to control things: tap to turn on or off, slide to dim a light or change a fan's speed, and change a light's color with the paintbrush. Press and hold, the menu and Adjust layout follow as before. It's in Settings → This Device → *Touch and lock*, where it was called *How holding works*. Displays that have done the lesson aren't asked again.

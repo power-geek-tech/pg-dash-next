@@ -72,6 +72,17 @@ test('a habit comes before one busy day, and adding something takes it off the l
   assert.deepEqual(idsOf(frequentDevices(ctxOf({hidden, shortcuts: ['light.shed']}).find, USES)), ['switch.heater']);
   assert.equal(idsOf(frequentDevices(ctxOf({hidden}).find, USES, {limit: 1})).length, 1);
 });
+test('a wall display’s own switches and buttons, and scripts only automations run, aren’t suggested', () => {
+  const c = ctxOf(), states = {...house.states, 'switch.wall_screensaver_active': st('on', 'Screensaver active'), 'button.wall_reload_page': st('unknown', 'Reload page'), 'switch.fully_lock': st('off', 'Lock'), 'switch.pump': st('off', 'Pump'), 'media_player.wall': st('idle', 'Wall speaker')};
+  const registry = new Map([...c.find.registry, ['switch.wall_screensaver_active', {platform: 'esphome', device_id: 'wall'}], ['button.wall_reload_page', {platform: 'esphome', device_id: 'wall'}], ['media_player.wall', {platform: 'esphome', device_id: 'wall'}],
+    ['switch.fully_lock', {platform: 'fully_kiosk', device_id: 'tab'}], ['switch.pump', {platform: 'esphome', device_id: 'pump'}]]);
+  const find = {...c.find, states, registry, devices: [...house.devices, {id: 'wall', name: 'Wall', manufacturer: 'kiosk_satellite'}, {id: 'tab', name: 'Tab'}, {id: 'pump', name: 'Pump', manufacturer: 'Espressif'}]};
+  for (const id of ['switch.wall_screensaver_active', 'button.wall_reload_page', 'switch.fully_lock']) assert.ok(!canSuggest(find, id), id);
+  for (const id of ['switch.pump', 'media_player.wall']) assert.ok(canSuggest(find, id), id);
+  const at = u => idsOf(frequentDevices(find, new Map(u)));
+  assert.deepEqual(at([['script.night', {uses: 724, days: 8}], ['switch.pump', {uses: 724, days: 8}]]), ['switch.pump'], 'a busy pump is a real device');
+  assert.deepEqual(at([['script.night', {uses: 60, days: 7}]]), ['script.night']);
+});
 test('the page says searching finds more, and falls back when history has nothing', () => {
   const c = ctxOf(), ok = {status: 'ok', uses: USES};
   assert.match(findPage({...c, usage: ok}), /Searching finds much more than the list below/);

@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.9.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.9.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.9.0';
+const PG_DASH_VERSION = '2.9.1';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -895,6 +895,13 @@ function pickOpenings(openings, entities, contacts) {
 function kioskDevices(states, registry) {
   const out = new Set();
   for (const id of Object.keys(states)) if (/^camera\..*_screenshot$/.test(id) || (id.startsWith('light.') && SCREEN_LIGHT.test(id))) { const d = registry.get(id)?.device_id; if (d) out.add(d); }
+  return out;
+}
+/** Wall displays by any sign: their screen, the integration behind them, or Kiosk Satellite, which comes in through ESPHome. */
+function wallDisplays(states, registry, devices = []) {
+  const out = kioskDevices(states, registry);
+  for (const d of devices) if (/^kiosk[ _]satellite$/i.test(d.manufacturer || '')) out.add(d.id);
+  for (const r of registry.values()) if (r.device_id && KIOSK_PLATFORMS.has(r.platform)) out.add(r.device_id);
   return out;
 }
 /** Devices that are something more than a switch. */
@@ -7479,22 +7486,33 @@ function readoutText(p, kind, now = new Date(), use24 = false) {
 // was used, whoever or whatever did it: a person, a remote, another app or an automation. Pure functions, except that nothing is asked here.
 
 
+
 const USAGE_DAYS = 7;
 /** Fewer uses than this in the week isn't frequent. */
 const USAGE_MIN = 3;
+/** A script, scene or button run more often than this on the days it's used is worked by automations, not something anyone would tap. */
+const TAPS_A_DAY = 20;
 const USED_KINDS = new Set([...SHORTCUTTABLE, 'cover', 'lock', 'climate', 'media_player']);
 // Their state is the time of the last press, so every new one is a use.
 const PRESSED = new Set(['button', 'input_button', 'scene']);
+const TAPPED = new Set([...PRESSED, 'script']);
+const displaysIn = new WeakMap();   // worked out once for each set of states, not for every entity
+function onWallDisplay({states, registry, devices}, deviceId) {
+  if (!deviceId) return false;
+  if (!displaysIn.has(states)) displaysIn.set(states, wallDisplays(states, registry, devices));
+  return displaysIn.get(states).has(deviceId);
+}
 const PLAYING = new Set(['playing', 'paused', 'buffering', 'on']);
 
 /**
  * Could this be suggested? Only what can be put on the display and isn't there. Left out: whatever someone hid or switched off here by
- * hand, another copy of a speaker or TV, and a device's own settings.
+ * hand, another copy of a speaker or TV, a device's own settings, and a wall display's own switches and buttons (screensaver, reload).
  */
 function canSuggest(ctx, id) {
   const {m, p, registry} = ctx, domain = id.split('.')[0], reg = registry.get(id) || {};
   if (!USED_KINDS.has(domain) || reg.entity_category || reg.hidden) return false;
   if (domain === 'media_player' && (isHidden(p, 'players', id) || (m.playerOf?.[id] && m.playerOf[id] !== id))) return false;
+  if (['switch', 'button'].includes(domain) && onWallDisplay(ctx, reg.device_id)) return false;
   const w = whereIs(ctx, id);
   return (w.state === 'add' || w.state === 'off') && w.fix !== 'unhide';
 }
@@ -7535,7 +7553,7 @@ function countUses(id, rows) {
  */
 function frequentDevices(ctx, uses, {limit = 12} = {}) {
   const byDevice = new Map((ctx.devices || []).map(d => [d.id, d])), groups = new Map(), name = id => ctx.p.aliases?.[id] || ctx.states[id]?.attributes?.friendly_name || id;
-  const top = [...uses].filter(([id, u]) => u.uses >= USAGE_MIN && ctx.states[id] && canSuggest(ctx, id))
+  const top = [...uses].filter(([id, u]) => u.uses >= USAGE_MIN && !(TAPPED.has(id.split('.')[0]) && u.uses > TAPS_A_DAY * u.days) && ctx.states[id] && canSuggest(ctx, id))
     .sort(([a, x], [b, y]) => y.days - x.days || y.uses - x.uses || name(a).localeCompare(name(b))).slice(0, limit);
   for (const [id, u] of top) {
     const reg = ctx.registry.get(id) || {}, dev = byDevice.get(reg.device_id), key = dev?.id || id, domain = id.split('.')[0];
