@@ -2,7 +2,7 @@
 // the picker for this display's Home players, and the media browser.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {MP, mediaProgress, volumeControl, browseSources} from '../core/actions.js';
+import {MP, mediaProgress, volumeControl, volumePlayer, browseSources} from '../core/actions.js';
 import {MAX_HOME_PLAYERS} from '../core/profiles.js';
 import {homePlayers, playersOn} from '../core/players.js';
 
@@ -15,26 +15,28 @@ const devIcon = e => (e.deviceClass === 'tv' || /tv|shield|roku|canvas/i.test(`$
  * those that can only step (an Android TV remote passes the keys on to the TV or sound bar), and mute.
  * `tapSet`: a plain tap on the slider sets the level (the Media page's big player); elsewhere it takes a sideways drag,
  * so scrolling a list past it never changes the volume. `labels`: −/+ as "Vol −" and "Vol +".
+ * `m`: the model, so a player set to another's volume (a TV that plays through a sound bar) shows and changes that one, by name.
  */
-export function volumeRow(e, {tapSet = false, big = false, labels = false} = {}) {
-  if (!e.available || isOff(e)) return '';
-  const {kind, mute} = volumeControl(e);
+export function volumeRow(shown, {tapSet = false, big = false, labels = false, m = null} = {}) {
+  if (!shown.available || isOff(shown)) return '';
+  const e = m ? volumePlayer(m, shown) : shown, {kind, mute} = volumeControl(e);
+  const from = e === shown ? '' : `<small class="vfrom">${esc(e.name)}</small>`;
   if (!kind && !mute) return '';
-  const id = esc(e.id), muted = e.muted;
+  const id = esc(e.id), muted = e.muted, what = from ? `${esc(e.name)} volume` : 'Volume';
   const muteBtn = mute ? `<button class="iconbtn sm vmute ${muted ? 'on' : ''}" data-act="mute" data-id="${id}" aria-pressed="${muted}" aria-label="${muted ? 'Unmute' : 'Mute'} ${esc(e.name)}">${icon(muted ? 'volOff' : kind === 'level' && e.volume < .34 ? 'volLow' : 'vol')}</button>` : '';
   if (kind === 'level') {
     const v = muted ? 0 : e.volume;
-    return `<div class="vrow ${big ? 'big' : ''}">${muteBtn || icon('volLow')}<div class="hslider ${muted ? 'muted' : ''}" data-vol="${id}" ${tapSet ? 'data-tap="1"' : ''} style="--v:${v}" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(e.volume * 100)}"><i></i></div><span class="num volpct">${muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}</span></div>`;
+    return `<div class="vrow ${big ? 'big' : ''}">${muteBtn || icon('volLow')}${from}<div class="hslider ${muted ? 'muted' : ''}" data-vol="${id}" ${tapSet ? 'data-tap="1"' : ''} style="--v:${v}" role="slider" aria-label="${what}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(e.volume * 100)}"><i></i></div><span class="num volpct">${muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}</span></div>`;
   }
   if (kind === 'step' && labels) {
-    const b = (v, text) => `<button class="chip" data-act="vol-step" data-id="${id}" data-v="${v}" aria-label="Volume ${v}">${text}</button>`;
-    return `<div class="vrow step">${muteBtn}${b('down', 'Vol −')}${b('up', 'Vol +')}</div>`;
+    const b = (v, text) => `<button class="chip" data-act="vol-step" data-id="${id}" data-v="${v}" aria-label="${what} ${v}">${text}</button>`;
+    return `<div class="vrow step">${muteBtn}${from}${b('down', 'Vol −')}${b('up', 'Vol +')}</div>`;
   }
   if (kind === 'step') {
-    return `<div class="vrow step ${big ? 'big' : ''}">${muteBtn}<button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="down" aria-label="Volume down">${icon('minus')}</button>
-      <span class="vlabel">${muted ? 'Muted' : 'Volume'}</span><button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="up" aria-label="Volume up">${icon('plus')}</button></div>`;
+    return `<div class="vrow step ${big ? 'big' : ''}">${muteBtn}<button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="down" aria-label="${what} down">${icon('minus')}</button>
+      ${from && !muted ? from : `<span class="vlabel">${muted ? 'Muted' : 'Volume'}</span>`}<button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="up" aria-label="${what} up">${icon('plus')}</button></div>`;
   }
-  return `<div class="vrow">${muteBtn}<span class="vlabel">${muted ? 'Muted' : ''}</span></div>`;
+  return `<div class="vrow">${muteBtn}${from}<span class="vlabel">${muted ? 'Muted' : ''}</span></div>`;
 }
 
 /**
@@ -55,13 +57,31 @@ export function playerRow(e, ctx, {hold = '', cls = '', badge = '', multi = fals
   const ctl = out ? '' : off
     ? (can(MP.on) ? `<button class="chip" data-act="mpower" data-id="${id}" data-v="on">${icon('power')}Turn on</button>` : '')
     : `${multi ? '' : `<button class="iconbtn sm" data-act="media" data-cmd="prev" data-id="${id}" ${can(MP.prev) ? '' : 'disabled'} aria-label="Previous">${icon('prev')}</button>`}<button class="playbtn" data-act="media" data-cmd="toggle" data-id="${id}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'} aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}">${icon(e.state === 'playing' ? 'pause' : 'play')}</button><button class="iconbtn sm" data-act="media" data-cmd="next" data-id="${id}" ${can(MP.next) ? '' : 'disabled'} aria-label="Next">${icon('next')}</button>`;
-  const vol = badge ? '' : volumeRow(e);
+  const vol = badge ? '' : volumeRow(e, {m: ctx.m});
   // Browse sits with the transport, so a player without volume control stays one row tall.
   const tools = !badge && browse ? `<button class="iconbtn sm browse-btn" data-act="browse" data-id="${id}" aria-label="Browse media for ${esc(e.name)}" title="Browse media">${icon('library')}</button>` : '';
   return `<div class="np ${multi ? 'multi' : ''} ${off || out ? 'idle' : ''}${cls}" ${hold} data-key="np-${id}${badge ? '-mv' : ''}">${badge}${art}
     <div style="min-width:0"><div class="src">${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc(away ? `${away} · ${e.name}` : e.name)}</div><b>${esc(line)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${prog != null ? `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>` : ''}</div>
     <div class="ctl">${badge ? '' : tools + ctl}</div>
     ${vol ? `<div class="np-foot">${vol}</div>` : ''}</div>`;
+}
+
+/** What can give another player its volume: every one with a slider, −/+ or mute, this room's first. The one chosen stays listed while it's offline. */
+export function volumeChoices(m, e) {
+  const can = x => { const c = volumeControl(x); return c.kind || c.mute; }, there = x => (x.room === e.room ? 0 : 1);
+  return [...m.players, ...m.offlinePlayers].map(id => m.entities[id]).filter(x => x && x.id !== e.id && (x.id === e.volumeFrom || (x.available && can(x))))
+    .sort((a, b) => there(a) - there(b) || roomed(m, a).localeCompare(roomed(m, b)));
+}
+/** Whose volume a player's card shows on this display: its own, or another's, such as the sound bar a TV plays through. */
+export function volumeFromSheet(m, e) {
+  const {kind} = volumeControl(e), list = volumeChoices(m, e), here = list.filter(x => x.room === e.room), rest = list.filter(x => x.room !== e.room);
+  const row = (id, ic, name, sub, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="volume-from" data-id="${esc(e.id)}" data-v="${esc(id)}" data-key="vf-${esc(id || 'own')}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(name)}</b><small>${esc(sub)}</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
+  const how = x => (!x.available ? 'Offline' : volumeControl(x).kind === 'level' ? `Slider · ${Math.round(x.volume * 100)}% now` : volumeControl(x).kind === 'step' ? 'Up and down only' : 'Mute only');
+  const rows = xs => xs.map(x => row(x.id, devIcon(x), roomed(m, x), how(x), x.id === e.volumeFrom)).join('');
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('vol')}</span><div><h2>Volume from</h2><span>${esc(e.name)} · on this display only</span></div><span class="end">${closePlayerSheet}</span></div>
+    <p class="set-note">For a TV that plays through a sound bar or speaker: its card shows and changes that one’s volume. While that one is off, the card goes back to its own.</p>
+    <div class="players-pick">${row('', devIcon(e), 'Its own', kind === 'level' ? 'Slider' : kind === 'step' ? 'Up and down only' : 'It has no volume of its own', !e.volumeFrom)}
+      ${here.length ? `<div class="sect-t">In ${esc(m.rooms[e.room]?.name || 'no room')}</div>${rows(here)}` : ''}${rest.length ? `<div class="sect-t">Elsewhere</div>${rows(rest)}` : ''}</div>`;
 }
 
 /** Choosing a player's input or app, or its sound mode: every one it offers, with the current one marked. */

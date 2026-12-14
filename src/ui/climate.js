@@ -73,12 +73,12 @@ function thermostatCard(own, b, alias) {
 
 /**
  * The rooms sidebar, grouped by Home Assistant floor (in floor order), then rooms with no floor under "Other rooms".
- * A room shows if it has a valid temperature or humidity; one whose sensors are all offline shows as such.
+ * A room shows if it has a valid temperature or humidity; one whose sensors are all offline, or hidden here, shows as such.
  * Headings appear only when the house has floors. Each floor is an arrange section ("climate:<floor>", or
  * "climate:other"): name order until this display reorders it, minus the rooms it hides.
  */
 export function roomGroups(m, p = {}) {
-  const shown = r => r.temperature != null || r.humidity != null || r.offline?.temperature?.length || r.offline?.humidity?.length;
+  const shown = r => r.temperature != null || r.humidity != null || r.offline?.temperature?.length || r.offline?.humidity?.length || r.aside?.temperature?.length || r.aside?.humidity?.length;
   const byName = (a, b) => a.name.localeCompare(b.name);
   const pick = (sec, ids) => arranged(p, sec, ids.map(id => m.rooms[id]).filter(r => r && shown(r) && canReachRoom(p, r.id)).sort(byName).map(r => `area.${r.id}`))
     .map(a => m.rooms[a.slice(5)]);
@@ -98,7 +98,7 @@ function roomRow(r, lo, hi, b, marks) {
   const end = text => (b.on ? b.grip : `<b class="num">${text}</b>`);
   if (r.temperature == null) {
     // Humidity only, or a room whose sensors have all stopped reporting: no dot on the bar, no temperature.
-    return `${open(hum ? '' : ' off')}<div>${esc(r.name)}<small>${esc(hum || 'Sensor offline')}</small></div><div class="bar"></div>${end('–')}</div>`;
+    return `${open(hum ? '' : ' off')}<div>${esc(r.name)}<small>${esc(hum || (r.offline?.temperature?.length || r.offline?.humidity?.length ? 'Sensor offline' : 'Sensors hidden'))}</small></div><div class="bar"></div>${end('–')}</div>`;
   }
   const x = ((r.temperature - lo) / Math.max(1, hi - lo) * 100).toFixed(0);
   const col = r.temperature > marks.warm ? 'var(--heat)' : r.temperature < marks.cool ? 'var(--cool)' : 'var(--good)';

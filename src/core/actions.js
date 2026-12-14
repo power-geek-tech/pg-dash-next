@@ -209,6 +209,12 @@ export function volumeControl(e) {
   return {kind, mute: !!(f & MP.mute)};
 }
 
+/** The player whose volume this one's card shows: its own, or the one chosen for it while that's on (a sound bar that's off isn't playing the sound). */
+export function volumePlayer(m, e) {
+  const v = e.volumeFrom ? m.entities[e.volumeFrom] : null, c = v?.available && !['off', 'standby'].includes(v.state) ? volumeControl(v) : {};
+  return c.kind || c.mute ? v : e;
+}
+
 // What each integration's media library holds, for the browser's source tabs.
 const BROWSE_LABELS = {androidtv_remote: 'Apps', androidtv: 'Apps', music_assistant: 'Music Assistant', mass: 'Music Assistant', sonos: 'Sonos',
   cast: 'Cast', braviatv: 'TV', webostv: 'TV', samsungtv: 'TV', roku: 'Roku', apple_tv: 'Apple TV', spotify: 'Spotify', plex: 'Plex', jellyfin: 'Jellyfin', kodi: 'Kodi', meural: 'Canvas', dlna_dmr: 'DLNA'};

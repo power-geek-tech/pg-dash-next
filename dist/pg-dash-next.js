@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.10.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.11.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.10.0';
+const PG_DASH_VERSION = '2.11.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -441,6 +441,12 @@ function volumeControl(e) {
   return {kind, mute: !!(f & MP.mute)};
 }
 
+/** The player whose volume this one's card shows: its own, or the one chosen for it while that's on (a sound bar that's off isn't playing the sound). */
+function volumePlayer(m, e) {
+  const v = e.volumeFrom ? m.entities[e.volumeFrom] : null, c = v?.available && !['off', 'standby'].includes(v.state) ? volumeControl(v) : {};
+  return c.kind || c.mute ? v : e;
+}
+
 // What each integration's media library holds, for the browser's source tabs.
 const BROWSE_LABELS = {androidtv_remote: 'Apps', androidtv: 'Apps', music_assistant: 'Music Assistant', mass: 'Music Assistant', sonos: 'Sonos',
   cast: 'Cast', braviatv: 'TV', webostv: 'TV', samsungtv: 'TV', roku: 'Roku', apple_tv: 'Apple TV', spotify: 'Spotify', plex: 'Plex', jellyfin: 'Jellyfin', kodi: 'Kodi', meural: 'Canvas', dlna_dmr: 'DLNA'};
@@ -530,9 +536,56 @@ function linkGroups(entities, players, playerOf) {
   }
 }
 
+// \u2500\u2500 src/core/vehicles.js
+// Cars and other vehicles in Home Assistant. A car's thermostat, locks, doors and batteries aren't the house's, so the house lists leave them out.
+// Decided for a whole device, in this order: what someone chose on this display, the integration it comes from, then what its sensors measure.
+// When unsure it stays a house device: losing a real thermostat or lock is worse than showing a car.
+
+// Integrations that are only ever for vehicles. Ones that also bring house devices (a home battery, a wall charger) are judged by their sensors instead.
+const VEHICLE_PLATFORMS = new Set(['audiconnect', 'bmw_connected_drive', 'fordpass', 'jlrincontrol', 'kia_uvo', 'leapmotor', 'mazda', 'mbapi2020', 'mercedesmeapi',
+  'myskoda', 'nissan_connect', 'nissan_leaf', 'nissan_leaf_obd_ble', 'onstar', 'onstar2mqtt', 'polestar_api', 'porscheconnect', 'renault', 'rivian', 'skodaconnect', 'starline', 'stellantis_vehicles',
+  'subaru', 'toyota', 'toyota_na', 'uconnect', 'volkswagen_we_connect_id', 'volkswagencarnet', 'volvo', 'volvo_cars', 'volvooncall', 'vw_connect', 'cupra_connect', 'mg_saic', 'saic_mg', 'bluelink']);
+// What only a road vehicle reports. One of these is needed, with a second sign of any kind, before an unknown device counts as one.
+const ROAD_SIGNS = [/\bodometer\b|\bmileage\b/, /\b(tire|tyre)s?\b/];
+const OTHER_SIGNS = [/\bfuel\b/, /\b(ignition|engine)\b/, /\b(trunk|bonnet|tailgate|frunk|windshield)\b/, /\b(ev battery|driving range|battery range|charge port|charging cable)\b/, /\bparking brake\b|\bgear (lever|position)\b/];
+/** What a device can be set to by hand: a vehicle, or part of the house. */
+const VEHICLE_KINDS = ['car', 'house'];
+
+/**
+ * The devices that are vehicles, as a Set of device ids.
+ * @param {Record<string, object>} states
+ * @param {Array} entities  registry [{entity_id, device_id, platform}]. The answer is kept for as long as this list is the same one.
+ * @param {Record<string, string>} [chosen]  device id \u2192 VEHICLE_KINDS, set by hand on this display
+ */
+function vehicleDevices(states, entities = [], chosen = {}) {
+  if (!foundVehicles.has(entities)) foundVehicles.set(entities, findVehicles(states, entities));
+  const out = new Set(foundVehicles.get(entities));
+  for (const [d, kind] of Object.entries(chosen)) { if (kind === 'car') out.add(d); else if (kind === 'house') out.delete(d); }
+  return out;
+}
+const foundVehicles = new WeakMap();   // thousands of names to read, and it's asked on every update
+
+function findVehicles(states, entities) {
+  const out = new Set(), signs = new Map();
+  for (const r of entities) {
+    const id = r.entity_id;
+    if (!r.device_id || out.has(r.device_id)) continue;
+    if (VEHICLE_PLATFORMS.has(r.platform)) { out.add(r.device_id); continue; }
+    const text = `${id.split('.')[1]} ${states[id]?.attributes?.friendly_name || ''}`.toLowerCase().replace(/[_.]/g, ' ');
+    let s = signs.get(r.device_id);
+    const mark = k => { if (!s) signs.set(r.device_id, s = new Set()); s.add(k); };
+    ROAD_SIGNS.forEach((re, i) => { if (re.test(text)) mark(`road${i}`); });
+    OTHER_SIGNS.forEach((re, i) => { if (re.test(text)) mark(`other${i}`); });
+    if (id.startsWith('device_tracker.')) mark('where');
+  }
+  for (const [d, s] of signs) if (s.size > 1 && [...s].some(k => k.startsWith('road'))) out.add(d);
+  return out;
+}
+
 // \u2500\u2500 src/core/model.js
 // Builds PG Dash's view of the house from Home Assistant: floors \u2192 rooms (areas) \u2192 devices.
 // Pure function of HA data, so it is unit-tested without a browser or a live HA.
+
 
 
 
@@ -588,6 +641,7 @@ const CONTACT_KINDS = ['outside', 'window', 'inside', 'none'];
 const NOT_HOUSE_OPENING = /fridge|freezer|refrigerator|oven|dishwasher|washer|dryer|tank|aquarium|mailbox|cabinet|drawer|holiday|halloween|switch|lid\b|_lock_|lock current/i;
 // Doors that lead outside. Anything else with a door sensor is an inside door (bedrooms, closets).
 const OUTSIDE_DOOR = /\b(front|back|rear|side|mud ?room|garage|porch|patio|deck|slid\w*|french|exterior|outside|basement|cellar|gate|yard|entry ?way|foyer)\b/i;
+const HOUSE_CONTACTS = new Set(['door', 'window', 'garage_door', 'opening']);
 const SAFETY_CLASSES = new Set(['smoke', 'carbon_monoxide', 'gas', 'moisture']);
 
 /** "Cellar Door Sensor Window/door is open" \u2192 "Cellar Door"; "Patio Door Contact" \u2192 "Patio Door". */
@@ -618,6 +672,9 @@ function openingKind(id, name, deviceClass) {
  * @param {Record<string,string>} [opts.placed] entity id \u2192 area id (or ''): added by hand on this display, so it shows there whatever Home Assistant says
  * @param {Record<string,string>} [opts.roomSensors] "area|temperature" or "area|humidity" \u2192 the sensor chosen for that room's reading
  * @param {Record<string,string>} [opts.contactKinds] door or window sensor \u2192 what it's on (CONTACT_KINDS), instead of the guess from its name
+ * @param {Record<string,string[]>} [opts.hiddenSensors] room \u2192 its sensors hidden on this display: they don't count toward the room's reading
+ * @param {Record<string,string>} [opts.vehicleKinds] device \u2192 'car' or 'house', set by hand (vehicles.js)
+ * @param {Record<string,string>} [opts.volumeFrom] player \u2192 the player whose volume its card shows and changes
  * @param {string[]} [opts.keep] temperature sensors to read even when Home Assistant hides them (the Inside tile's)
  * @param {{temp: ('F'|'C'|null), ha: ('F'|'C'|null)}} [opts.units] the temperature unit this display shows, and Home Assistant's
  * @param {string[]} [opts.addPlayers] media players added by hand: each is shown as its own, even one that copies another or is hidden in Home Assistant
@@ -629,6 +686,8 @@ function buildModel(ha, opts = {}) {
   const keep = new Set([...Object.values(chosenSensors), ...(opts.keep || [])]);
   const devices = new Map((ha.devices || []).map(d => [d.id, d]));
   const registry = new Map((ha.entities || []).map(e => [e.entity_id, e]));
+  const cars = vehicleDevices(ha.states || {}, ha.entities, opts.vehicleKinds), vehicles = {};
+  const unseen = new Set(Object.entries(opts.hiddenSensors || {}).flatMap(([r, ids]) => ids.map(id => `${r}|${id}`)));
   const floors = [...(ha.floors || [])].sort((a, b) => (a.level ?? 99) - (b.level ?? 99));
 
   const rooms = {};
@@ -636,7 +695,7 @@ function buildModel(ha, opts = {}) {
     id: a.area_id, name: a.name, floor: a.floor_id || null, icon: a.icon || null,
     // Renamed areas keep their original id ("office" \u2192 "Library"); entity names often still use it.
     names: [...new Set([a.name, idToName(a.area_id), ...(a.aliases || [])])],
-    lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, picked: {},
+    lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {},
   };
 
   const entities = {}, shortcuts = [], deviceButtons = [], media = [], groups = [], mediaAll = [];
@@ -668,6 +727,13 @@ function buildModel(ha, opts = {}) {
     if (byHand && room && (domain === 'sensor' || domain === 'binary_sensor')) {
       extra[id] = {...base, kind: 'reading', deviceClass: a.device_class || null, ...readingText(s, units), icon: a.icon || null};
       room.readings.push(id);
+    }
+
+    // A car's thermostat, locks, windows, doors and warnings aren't the house's. Kept apart, unless someone put one in a room by hand.
+    const car = cars.has(reg.device_id);
+    if (car && !byHand && (['climate', 'lock', 'cover'].includes(domain) || (domain === 'binary_sensor' && (HOUSE_CONTACTS.has(a.device_class) || SAFETY_CLASSES.has(a.device_class))))) {
+      vehicles[id] = {id, domain, name: fullName, device: reg.device_id};
+      continue;
     }
 
     let item = null;
@@ -749,7 +815,7 @@ function buildModel(ha, opts = {}) {
       weather.push({id, name: a.friendly_name || id, state: s.state, temperature: convertTemp(num(a.temperature), tempUnit(a.temperature_unit) || units.ha, units.chosen), unit: a.temperature_unit || '\u00b0',
         forecast: !!(a.supported_features & 3), hourly: !!(a.supported_features & 2), room: roomId, device: reg.device_id || null});
       continue;
-    } else if (domain === 'binary_sensor' && ['door', 'window', 'garage_door', 'opening'].includes(a.device_class)) {
+    } else if (domain === 'binary_sensor' && HOUSE_CONTACTS.has(a.device_class)) {
       const guess = openingKind(id, a.friendly_name || id, a.device_class), set = CONTACT_KINDS.includes(contactKinds[id]) ? contactKinds[id] : null;
       const kind = set === 'none' ? null : set || guess;
       const label = aliases[id] || openingName(fullName);
@@ -785,9 +851,11 @@ function buildModel(ha, opts = {}) {
       // the rooms' readings, with the reason in `left`. They can still be chosen for a room, or for the Inside tile.
       const v = num(s.state), kind = a.device_class, unit = kind === 'temperature' ? tempUnit(a.unit_of_measurement) || units.ha : null;
       const plausible = kind === 'humidity' ? v >= 5 && v <= 95 : a.unit_of_measurement === '\u00b0F' || (unit === 'F' && a.unit_of_measurement !== '\u00b0C') ? v >= 45 && v <= 95 : v >= 7 && v <= 35;
-      const left = unlisted ? 'hidden' : NOT_ROOM_SENSOR.test(`${id} ${a.friendly_name || ''}`) ? 'name' : v != null && !plausible ? 'range' : !room ? 'room' : null;
+      const left = car ? 'car' : unlisted ? 'hidden' : NOT_ROOM_SENSOR.test(`${id} ${a.friendly_name || ''}`) ? 'name' : v != null && !plausible ? 'range' : !room ? 'room' : null;
       const off = v == null && UNAVAILABLE.has(s.state), value = kind === 'temperature' ? convertTemp(v, unit, units.temp) : v;
-      if (!left && v != null) (readings[`${roomId}|${kind}`] ||= []).push([value, id]);
+      const aside = unseen.has(`${roomId}|${id}`);   // hidden here: it stays in the room's list, but not in its reading
+      if (!left && aside) rooms[roomId].aside[kind].push(id);
+      else if (!left && v != null) (readings[`${roomId}|${kind}`] ||= []).push([value, id]);
       else if (!left && off) room.offline[kind].push(id);   // a room sensor that isn't reporting
       // Every one by id, for its history graph (Climate and the room panel) and the lists to choose from.
       if (v != null || off) sensors[id] = {id, room: base.room, kind, name, fullName, left, unit: a.unit_of_measurement || (kind === 'humidity' ? '%' : '\u00b0'), from: unit, value, available: v != null};
@@ -810,7 +878,7 @@ function buildModel(ha, opts = {}) {
   // A sensor chosen for a room is its reading, whatever the checks above made of it. The room's others stay in its history.
   for (const [key, id] of Object.entries(chosenSensors)) {
     const [roomId, kind] = key.split('|'), R = rooms[roomId], x = sensors[id];
-    if (!R || x?.kind !== kind) continue;   // gone from Home Assistant: automatic again until it's back
+    if (!R || x?.kind !== kind || unseen.has(`${roomId}|${id}`)) continue;   // gone from Home Assistant, or hidden here: automatic again until it's back
     R.picked[kind] = id;
     R[kind] = x.value;
     R.sources[kind] = [...(x.available ? [id] : []), ...R.sources[kind].filter(o => o !== id)];
@@ -829,6 +897,10 @@ function buildModel(ha, opts = {}) {
   for (const c of cams) if (c.room) rooms[c.room].cameras.push(c.id);
   const doors = pickOpenings(openings, entities, contacts);
   const {players, offline, playerOf} = mergeMedia(media, entities, rooms, added);
+  for (const [id, from] of Object.entries(opts.volumeFrom || {})) {
+    const e = entities[playerOf[id] || id], v = entities[playerOf[from] || from];
+    if (e?.kind === 'media' && v?.kind === 'media' && e !== v) e.volumeFrom = v.id;
+  }
 
   return {
     floors: floors.map(f => ({id: f.floor_id, name: f.name, rooms: Object.values(rooms).filter(r => r.floor === f.floor_id).map(r => r.id)})),
@@ -836,6 +908,7 @@ function buildModel(ha, opts = {}) {
     rooms, entities, players, offlinePlayers: offline, mediaAll: mediaAll.sort((a, b) => a.name.localeCompare(b.name)),
     sensors,    // temperature and humidity sensors by id; `left` says why one isn't in its room's reading
     readings: extra,   // sensors added to a room by hand, by id
+    vehicles,   // what belongs to a car and is left out of the house's lists, by id
     contacts,   // every door and window sensor, with what it counts as and what its name suggested
     switches: switches.sort(byName(entities)),
     playerOf,   // any media_player copy's id \u2192 the id of the player shown for it (saved picks survive a copy going offline)
@@ -1174,7 +1247,7 @@ function findIssues(model, {commonRooms = [], evening = false, now = Date.now()}
 //   Zigbee and Z-Wave (which apply their own sleep-aware timeouts) get a long one, since they may sleep between reports.
 //   A Z-Wave node that's "asleep" is normal and never counts.
 // - Left out: phones and watches (the people strip covers them), TVs, speakers and cast groups (they drop off when
-//   switched off; the Media page lists them), Bluetooth beacons, 3D printers, and the Android TV bridge's made-up batteries.
+//   switched off; the Media page lists them), cars (they sleep, and their batteries aren't ones to replace), Bluetooth beacons, 3D printers, and the Android TV bridge's made-up batteries.
 // - Low battery: a battery level at or below 20%, or a "replace battery" sensor that's on, unless it's charging.
 
 const HEALTH_TYPES = {offline: 'Offline', battery: 'Low battery', temp: 'Too warm', update: 'Update available', repair: 'Repair', backup: 'Backup'};
@@ -1200,6 +1273,7 @@ const MEDIA_DOMAINS = new Set(['media_player', 'remote', 'button', 'camera']);
 const OFFLINE_STATES = new Set(['unavailable']);
 
 
+
 /** The key a display ignores: one device, one kind of problem. */
 const issueKey = (type, device) => `${type}|${device}`;
 const ISSUE_KEY = /^(battery|offline|temp|update|repair|backup)\|[\w.:-]{1,160}$/;
@@ -1217,6 +1291,7 @@ const changedAt = s => Date.parse(s?.last_changed || '') || 0;
  * @param {Array} [ha.areas]
  * @param {object} [opts]
  * @param {string[]} [opts.exclude]  entity ids PG Dash ignores everywhere
+ * @param {Record<string,string>} [opts.vehicleKinds]  devices set by hand to be a car or part of the house
  * @param {number} [opts.now]
  * @param {Array} [opts.repairs]  active repairs [{domain, issue_id, severity, title}] (admin only; see index.js)
  * @param {Map} [opts.seen]  remembers when a fridge or freezer was first seen too warm (kept by the caller)
@@ -1225,7 +1300,7 @@ const changedAt = s => Date.parse(s?.last_changed || '') || 0;
  * @returns {Array<{key:string, type:string, device:string|null, name:string, room:string|null, system?:boolean,
  *   detail:string, reading:string|null, severity:'bad'|'warn', entity:string|null, page?:string, since:number|null}>}
  */
-function findHealth(ha, {exclude = [], now = Date.now(), repairs = [], seen = new Map(), admin = true, temp = null} = {}) {
+function findHealth(ha, {exclude = [], vehicleKinds = {}, now = Date.now(), repairs = [], seen = new Map(), admin = true, temp = null} = {}) {
   const states = ha.states || {}, skip = new Set(exclude);
   const areas = new Map((ha.areas || []).map(a => [a.area_id, a.name]));
   const byDevice = new Map();
@@ -1236,10 +1311,11 @@ function findHealth(ha, {exclude = [], now = Date.now(), repairs = [], seen = ne
     if (!list) byDevice.set(r.device_id, list = []);
     list.push([r, s]);
   }
+  const cars = vehicleDevices(states, ha.entities, vehicleKinds);
   const out = [], offlineDevices = new Set();
   for (const d of ha.devices || []) {
     const list = byDevice.get(d.id);
-    if (!list || d.entry_type === 'service') continue;
+    if (!list || d.entry_type === 'service' || cars.has(d.id)) continue;
     if (list.every(([r]) => SKIP_PLATFORMS.has(r.platform))) continue;
     const main = list.filter(([r]) => !r.entity_category), use = main.length ? main : list;
     const domains = new Set(use.map(([r]) => r.entity_id.split('.')[0]));
@@ -1798,6 +1874,7 @@ function shiftAt(step, range) {
 
 
 
+
 const SERVICES = ['rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts'];
 /** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
 function withoutOldCards({'home-cards': cards = [], ...rest}) {
@@ -1826,7 +1903,7 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, aliases: {}, hidden: {}, order: {}, alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
     navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'amber', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
 }
 
@@ -1897,6 +1974,9 @@ function normalizeProfile(p, id = p?.id) {
     // The sensor chosen for a room's temperature or humidity, and what a door or window sensor was set to. Anything not in here is automatic.
     roomSensors: cleanMap(p.roomSensors, (key, id) => /^[\w-]+\|(temperature|humidity)$/.test(key) && /^sensor\.\w+$/.test(id)),
     contactKinds: cleanMap(p.contactKinds, (id, kind) => /^binary_sensor\.\w+$/.test(id) && CONTACT_KINDS.includes(kind)),
+    // Devices set by hand to be a vehicle or part of the house (vehicles.js), and players whose volume is another's: a TV that plays through a sound bar.
+    vehicleKinds: cleanMap(p.vehicleKinds, (id, kind) => /^[\w-]+$/.test(id) && VEHICLE_KINDS.includes(kind)),
+    volumeFrom: cleanMap(p.volumeFrom, (id, from) => isPlayer(id) && isPlayer(from) && id !== from),
     // Names shown on this display only; Home Assistant's names are never changed.
     aliases: Object.fromEntries(Object.entries(p.aliases && typeof p.aliases === 'object' ? p.aliases : {})
       .filter(([k, v]) => ITEM_ID.test(k) && typeof v === 'string' && v.trim()).slice(0, 300).map(([k, v]) => [k, v.trim().slice(0, 60)])),
@@ -4077,6 +4157,10 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .vrow .volpct{font-size:12.5px;color:var(--ink2);min-width:46px;text-align:right;flex:none}
 .vrow .vlabel{font-size:13px;color:var(--ink2);font-weight:600;min-width:58px;text-align:center}
 .vrow.step{flex:0 1 auto}
+/* whose volume it is, when a TV shows its sound bar's */
+.vrow .vfrom{flex:0 1 auto;min-width:0;max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:600;color:var(--ink2)}
+.vrow.big .vfrom{font-size:14px}
+[data-layout=mini] .player .vfrom{display:none}   /* no room beside the slider; the large player says it */
 .vrow .iconbtn.sm{flex:none}
 .vmute.on{color:var(--warn,#e5534b)}
 /* Player rows (Home, room panels): a thin music-app volume bar with a round knob; the touch area stays 28px tall */
@@ -4282,6 +4366,12 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pg[data-layout=mini] .rail>.navbtn.navbtn{flex:0 1 44px;min-height:32px;padding:0;align-content:center}
 .pg[data-layout=mini] .rail>.navbtn.navbtn .pill{height:100%;min-height:30px;max-height:36px;align-self:center}
 .pg[data-layout=mini] .rail>.logo.logo{flex:none;height:38px;margin-bottom:2px}
+/* In a column, the space left over is shared out evenly: above, below and between, however many pages are on. (Margins rather than
+   justify-content, so nothing is cut off at the top when it has to scroll.) */
+.pg[data-layout=mini]:not([data-bar]) .rail.rail{gap:0;padding:4px 0}
+.pg[data-layout=mini]:not([data-bar]) .rail>.spacer.spacer{display:none}
+.pg[data-layout=mini]:not([data-bar]) .rail>:is(.logo.logo,.navbtn.navbtn){margin:auto 0 0}
+.pg[data-layout=mini]:not([data-bar]) .rail>:last-child:last-child{margin-bottom:auto}
 .pg[data-tiny] .rail.rail{padding:4px 0;gap:2px}
 .pg[data-tiny] .rail>.logo.logo{height:34px;margin-bottom:0}
 .pg[data-tiny] .rail>.spacer.spacer{flex:0 1 0;min-height:0}
@@ -4887,26 +4977,28 @@ const devIcon = e => (e.deviceClass === 'tv' || /tv|shield|roku|canvas/i.test(`$
  * those that can only step (an Android TV remote passes the keys on to the TV or sound bar), and mute.
  * `tapSet`: a plain tap on the slider sets the level (the Media page's big player); elsewhere it takes a sideways drag,
  * so scrolling a list past it never changes the volume. `labels`: \u2212/+ as "Vol \u2212" and "Vol +".
+ * `m`: the model, so a player set to another's volume (a TV that plays through a sound bar) shows and changes that one, by name.
  */
-function volumeRow(e, {tapSet = false, big = false, labels = false} = {}) {
-  if (!e.available || isOff(e)) return '';
-  const {kind, mute} = volumeControl(e);
+function volumeRow(shown, {tapSet = false, big = false, labels = false, m = null} = {}) {
+  if (!shown.available || isOff(shown)) return '';
+  const e = m ? volumePlayer(m, shown) : shown, {kind, mute} = volumeControl(e);
+  const from = e === shown ? '' : `<small class="vfrom">${esc(e.name)}</small>`;
   if (!kind && !mute) return '';
-  const id = esc(e.id), muted = e.muted;
+  const id = esc(e.id), muted = e.muted, what = from ? `${esc(e.name)} volume` : 'Volume';
   const muteBtn = mute ? `<button class="iconbtn sm vmute ${muted ? 'on' : ''}" data-act="mute" data-id="${id}" aria-pressed="${muted}" aria-label="${muted ? 'Unmute' : 'Mute'} ${esc(e.name)}">${icon(muted ? 'volOff' : kind === 'level' && e.volume < .34 ? 'volLow' : 'vol')}</button>` : '';
   if (kind === 'level') {
     const v = muted ? 0 : e.volume;
-    return `<div class="vrow ${big ? 'big' : ''}">${muteBtn || icon('volLow')}<div class="hslider ${muted ? 'muted' : ''}" data-vol="${id}" ${tapSet ? 'data-tap="1"' : ''} style="--v:${v}" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(e.volume * 100)}"><i></i></div><span class="num volpct">${muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}</span></div>`;
+    return `<div class="vrow ${big ? 'big' : ''}">${muteBtn || icon('volLow')}${from}<div class="hslider ${muted ? 'muted' : ''}" data-vol="${id}" ${tapSet ? 'data-tap="1"' : ''} style="--v:${v}" role="slider" aria-label="${what}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(e.volume * 100)}"><i></i></div><span class="num volpct">${muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}</span></div>`;
   }
   if (kind === 'step' && labels) {
-    const b = (v, text) => `<button class="chip" data-act="vol-step" data-id="${id}" data-v="${v}" aria-label="Volume ${v}">${text}</button>`;
-    return `<div class="vrow step">${muteBtn}${b('down', 'Vol \u2212')}${b('up', 'Vol +')}</div>`;
+    const b = (v, text) => `<button class="chip" data-act="vol-step" data-id="${id}" data-v="${v}" aria-label="${what} ${v}">${text}</button>`;
+    return `<div class="vrow step">${muteBtn}${from}${b('down', 'Vol \u2212')}${b('up', 'Vol +')}</div>`;
   }
   if (kind === 'step') {
-    return `<div class="vrow step ${big ? 'big' : ''}">${muteBtn}<button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="down" aria-label="Volume down">${icon('minus')}</button>
-      <span class="vlabel">${muted ? 'Muted' : 'Volume'}</span><button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="up" aria-label="Volume up">${icon('plus')}</button></div>`;
+    return `<div class="vrow step ${big ? 'big' : ''}">${muteBtn}<button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="down" aria-label="${what} down">${icon('minus')}</button>
+      ${from && !muted ? from : `<span class="vlabel">${muted ? 'Muted' : 'Volume'}</span>`}<button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="up" aria-label="${what} up">${icon('plus')}</button></div>`;
   }
-  return `<div class="vrow">${muteBtn}<span class="vlabel">${muted ? 'Muted' : ''}</span></div>`;
+  return `<div class="vrow">${muteBtn}${from}<span class="vlabel">${muted ? 'Muted' : ''}</span></div>`;
 }
 
 /**
@@ -4927,13 +5019,31 @@ function playerRow(e, ctx, {hold = '', cls = '', badge = '', multi = false, room
   const ctl = out ? '' : off
     ? (can(MP.on) ? `<button class="chip" data-act="mpower" data-id="${id}" data-v="on">${icon('power')}Turn on</button>` : '')
     : `${multi ? '' : `<button class="iconbtn sm" data-act="media" data-cmd="prev" data-id="${id}" ${can(MP.prev) ? '' : 'disabled'} aria-label="Previous">${icon('prev')}</button>`}<button class="playbtn" data-act="media" data-cmd="toggle" data-id="${id}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'} aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}">${icon(e.state === 'playing' ? 'pause' : 'play')}</button><button class="iconbtn sm" data-act="media" data-cmd="next" data-id="${id}" ${can(MP.next) ? '' : 'disabled'} aria-label="Next">${icon('next')}</button>`;
-  const vol = badge ? '' : volumeRow(e);
+  const vol = badge ? '' : volumeRow(e, {m: ctx.m});
   // Browse sits with the transport, so a player without volume control stays one row tall.
   const tools = !badge && browse ? `<button class="iconbtn sm browse-btn" data-act="browse" data-id="${id}" aria-label="Browse media for ${esc(e.name)}" title="Browse media">${icon('library')}</button>` : '';
   return `<div class="np ${multi ? 'multi' : ''} ${off || out ? 'idle' : ''}${cls}" ${hold} data-key="np-${id}${badge ? '-mv' : ''}">${badge}${art}
     <div style="min-width:0"><div class="src">${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc(away ? `${away} \u00b7 ${e.name}` : e.name)}</div><b>${esc(line)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${prog != null ? `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>` : ''}</div>
     <div class="ctl">${badge ? '' : tools + ctl}</div>
     ${vol ? `<div class="np-foot">${vol}</div>` : ''}</div>`;
+}
+
+/** What can give another player its volume: every one with a slider, \u2212/+ or mute, this room's first. The one chosen stays listed while it's offline. */
+function volumeChoices(m, e) {
+  const can = x => { const c = volumeControl(x); return c.kind || c.mute; }, there = x => (x.room === e.room ? 0 : 1);
+  return [...m.players, ...m.offlinePlayers].map(id => m.entities[id]).filter(x => x && x.id !== e.id && (x.id === e.volumeFrom || (x.available && can(x))))
+    .sort((a, b) => there(a) - there(b) || roomed(m, a).localeCompare(roomed(m, b)));
+}
+/** Whose volume a player's card shows on this display: its own, or another's, such as the sound bar a TV plays through. */
+function volumeFromSheet(m, e) {
+  const {kind} = volumeControl(e), list = volumeChoices(m, e), here = list.filter(x => x.room === e.room), rest = list.filter(x => x.room !== e.room);
+  const row = (id, ic, name, sub, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="volume-from" data-id="${esc(e.id)}" data-v="${esc(id)}" data-key="vf-${esc(id || 'own')}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(name)}</b><small>${esc(sub)}</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
+  const how = x => (!x.available ? 'Offline' : volumeControl(x).kind === 'level' ? `Slider \u00b7 ${Math.round(x.volume * 100)}% now` : volumeControl(x).kind === 'step' ? 'Up and down only' : 'Mute only');
+  const rows = xs => xs.map(x => row(x.id, devIcon(x), roomed(m, x), how(x), x.id === e.volumeFrom)).join('');
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('vol')}</span><div><h2>Volume from</h2><span>${esc(e.name)} \u00b7 on this display only</span></div><span class="end">${closePlayerSheet}</span></div>
+    <p class="set-note">For a TV that plays through a sound bar or speaker: its card shows and changes that one\u2019s volume. While that one is off, the card goes back to its own.</p>
+    <div class="players-pick">${row('', devIcon(e), 'Its own', kind === 'level' ? 'Slider' : kind === 'step' ? 'Up and down only' : 'It has no volume of its own', !e.volumeFrom)}
+      ${here.length ? `<div class="sect-t">In ${esc(m.rooms[e.room]?.name || 'no room')}</div>${rows(here)}` : ''}${rest.length ? `<div class="sect-t">Elsewhere</div>${rows(rest)}` : ''}</div>`;
 }
 
 /** Choosing a player's input or app, or its sound mode: every one it offers, with the current one marked. */
@@ -5962,7 +6072,7 @@ function roomCard(R, c, b) {
 const LOCKED_ACTS = new Set(['home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
-  'find-open', 'place-open', 'place', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set']);
+  'find-open', 'place-open', 'place', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from']);
 // Folding a card is part of using Home, and the lock itself has to turn off.
 const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen']);
 
@@ -6005,7 +6115,7 @@ function fallbackFor(domain) {
 function leftWords(left, s = null, unit = 'F') {
   const range = s?.kind === 'humidity' ? '5\u201395%' : unit === 'C' ? '7\u201335\u00b0' : '45\u201395\u00b0';
   return {name: 'its name suggests an appliance, a device\u2019s own temperature or the outdoors', range: `its reading is outside what a room can be (${range})`,
-    room: 'it isn\u2019t in a room in Home Assistant', hidden: 'Home Assistant hides it, or lists it as a setting or diagnostic'}[left] || '';
+    room: 'it isn\u2019t in a room in Home Assistant', car: 'it belongs to a car', hidden: 'Home Assistant hides it, or lists it as a setting or diagnostic'}[left] || '';
 }
 
 /**
@@ -6029,6 +6139,7 @@ function whereIs(ctx, id) {
     if (shown !== id && e) return add(`Part of ${e.name}`, 'Home Assistant has this speaker or TV more than once, so PG Dash shows it as one.', 'media');
     return e && playerOn(p, m, e) ? on(e.room ? `Media and ${roomName(e.room)}` : 'Media') : add('Not on this display', 'Speakers and TVs are chosen in Settings \u2192 Media.', 'media');
   }
+  if (m.vehicles?.[id]) return add('Part of a car', 'PG Dash leaves a car\u2019s controls and doors out of the house\u2019s pages and alerts. If this isn\u2019t a car, say so below.', 'house');
   const hiddenHa = reg.hidden ? 'It\u2019s hidden in Home Assistant.' : reg.entity_category ? 'Home Assistant lists it as one of the device\u2019s settings or diagnostics.' : '';
   const page = (k, label) => (hasService(p, k) ? null : off(`${label} is off`, `It\u2019s on the ${label} page, which this display doesn\u2019t show.`, 'page'));
   const listed = (sec, k, label) => page(k, label) || (isHidden(p, sec, id) ? off(`Hidden from ${label}`, 'It was hidden on this display.', 'unhide', {sec}) : on(label));
@@ -6100,7 +6211,7 @@ function findDevices(ctx, query, {limit = 60} = {}) {
     const own = tidyWords(`${name} ${alias} ${id} ${kindName(domain)} ${s.attributes?.device_class || ''}`), around = tidyWords(`${dev?.name || ''} ${dev?.manufacturer || ''} ${dev?.model || ''} ${area}`);
     const minor = !!(reg.entity_category || reg.hidden);
     if (words.length) { if (!words.every(w => own.includes(w) || around.includes(w))) continue; }
-    else if (minor || !['light', 'switch', 'fan', 'cover', 'lock', 'climate'].includes(domain) || !['add', 'off'].includes(whereIs(ctx, id).state)) continue;
+    else if (minor || m.vehicles?.[id] || !['light', 'switch', 'fan', 'cover', 'lock', 'climate'].includes(domain) || !['add', 'off'].includes(whereIs(ctx, id).state)) continue;
     const key = dev ? dev.id : id;
     if (!groups.has(key)) groups.set(key, {key, name: dev?.name || alias || name, room: area, items: []});
     groups.get(key).items.push({id, name: alias || name, domain, kind: kindName(domain), minor});
@@ -6140,6 +6251,9 @@ function contactList(m) {
 /** The section a room's sensors are arranged in, in the history panel: "sensors:<room>". */
 const sensorSection = roomId => `sensors:${roomId}`;
 
+/** Every room's sensors this display hides: {room: [ids]}. They don't count toward the room's reading either. */
+const hiddenRoomSensors = p => Object.fromEntries(Object.entries(p.hidden || {}).filter(([k]) => k.startsWith('sensors:')).map(([k, ids]) => [k.slice(8), ids]));
+
 /** The time spans the history panel offers: [id, label, hours]. */
 const HISTORY_RANGES = [['24h', '24 hours', 24], ['3d', '3 days', 72], ['7d', '7 days', 168]];
 const rangeHours = id => (HISTORY_RANGES.find(r => r[0] === id) || HISTORY_RANGES[0])[2];
@@ -6154,7 +6268,7 @@ function roomSensors(m, roomId, p = null) {
   if (!R) return [];
   const ids = [];
   for (const kind of ['temperature', 'humidity']) {
-    for (const id of [...(R.sources?.[kind] || []), ...(R.offline?.[kind] || [])]) if (m.sensors?.[id]) ids.push(id);
+    for (const id of [...(R.sources?.[kind] || []), ...(R.offline?.[kind] || []), ...(R.aside?.[kind] || [])]) if (m.sensors?.[id]) ids.push(id);
   }
   return (p ? arranged(p, sensorSection(roomId), ids) : ids).map(id => m.sensors[id]);
 }
@@ -6418,6 +6532,7 @@ function itemActions(ctx, id, section) {
     if (browseSources(e).length) out.push(['browse', 'library', 'Browse media', `Play something on ${e.name}`, idA]);
     if (off && e.features & MP.on) out.push(['mpower', 'power', 'Turn on', '', `${idA} data-v="on"`]);
     if (!off && e.features & MP.off) out.push(['mpower', 'power', 'Turn off', '', `${idA} data-v="off"`]);
+    if (volumeChoices(m, e).length) out.push(['volume-from-open', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom].name : 'Its own', idA]);
     if (section !== 'home-media') {
       const onHome = homePlayers(ctx).ids.includes(id);
       out.push(['home-player-toggle', onHome ? 'check' : 'plus', onHome ? 'Remove from Home' : 'Show on Home', onHome ? 'On Home now' : "On this display's Home", idA]);
@@ -6464,7 +6579,7 @@ function menuSheet(ctx, s) {
     ${row('rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', `data-id="${esc(id)}"`)}
     ${sec === 'thermostats' ? row('page-arrange', 'grip', 'Move', 'Adjust the Climate page', 'data-v="climate"') : sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Move', `Rearrange ${shortcut ? 'shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
     ${shortcut ? row('add-sc', 'plus', 'Add more shortcuts', 'Scripts, scenes, lights & more') : ''}
-    ${sec ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia ? shortcut ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
+    ${sec ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia ? shortcut ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room\u2019s reading' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
     ${details}
   </div>`;
 }
@@ -6722,12 +6837,12 @@ function thermostatCard(own, b, alias) {
 
 /**
  * The rooms sidebar, grouped by Home Assistant floor (in floor order), then rooms with no floor under "Other rooms".
- * A room shows if it has a valid temperature or humidity; one whose sensors are all offline shows as such.
+ * A room shows if it has a valid temperature or humidity; one whose sensors are all offline, or hidden here, shows as such.
  * Headings appear only when the house has floors. Each floor is an arrange section ("climate:<floor>", or
  * "climate:other"): name order until this display reorders it, minus the rooms it hides.
  */
 function roomGroups(m, p = {}) {
-  const shown = r => r.temperature != null || r.humidity != null || r.offline?.temperature?.length || r.offline?.humidity?.length;
+  const shown = r => r.temperature != null || r.humidity != null || r.offline?.temperature?.length || r.offline?.humidity?.length || r.aside?.temperature?.length || r.aside?.humidity?.length;
   const byName = (a, b) => a.name.localeCompare(b.name);
   const pick = (sec, ids) => arranged(p, sec, ids.map(id => m.rooms[id]).filter(r => r && shown(r) && canReachRoom(p, r.id)).sort(byName).map(r => `area.${r.id}`))
     .map(a => m.rooms[a.slice(5)]);
@@ -6747,7 +6862,7 @@ function roomRow(r, lo, hi, b, marks) {
   const end = text => (b.on ? b.grip : `<b class="num">${text}</b>`);
   if (r.temperature == null) {
     // Humidity only, or a room whose sensors have all stopped reporting: no dot on the bar, no temperature.
-    return `${open(hum ? '' : ' off')}<div>${esc(r.name)}<small>${esc(hum || 'Sensor offline')}</small></div><div class="bar"></div>${end('\u2013')}</div>`;
+    return `${open(hum ? '' : ' off')}<div>${esc(r.name)}<small>${esc(hum || (r.offline?.temperature?.length || r.offline?.humidity?.length ? 'Sensor offline' : 'Sensors hidden'))}</small></div><div class="bar"></div>${end('\u2013')}</div>`;
   }
   const x = ((r.temperature - lo) / Math.max(1, hi - lo) * 100).toFixed(0);
   const col = r.temperature > marks.warm ? 'var(--heat)' : r.temperature < marks.cool ? 'var(--cool)' : 'var(--good)';
@@ -6830,6 +6945,9 @@ const pickChip = (e, kind) => (e.ctl[kind] ? `<button class="chip ghost" data-ac
 /** Opens the list of speakers to play together with. Not shown when there's nothing it could group with. */
 const groupChip = (m, p, e) => (e.group.length || groupable(m, e, playerOrder(m, p)).length ? `<button class="chip ghost ${e.group.length ? 'lit' : ''}" data-act="group-open" data-id="${esc(e.id)}">${icon('group')}${e.group.length ? `${e.group.length} together` : 'Group'}</button>` : '');
 
+/** For a TV without a volume slider of its own: whose volume to show here. Once chosen, it says whose. */
+const volumeChip = (m, p, e) => (!p.locked && (e.volumeFrom || volumeControl(e).kind !== 'level') && volumeChoices(m, e).length ? `<button class="chip ghost" data-act="volume-from-open" data-id="${esc(e.id)}">${icon('vol')}<span class="pc">${esc(e.volumeFrom ? `Volume: ${m.entities[e.volumeFrom].name}` : 'Volume from')}</span></button>` : '');
+
 function bigPlayer(e, {hassUrl, now, m, p}) {
   const room = m.rooms[e.room]?.name;
   const head = `<div class="eyebrow">${esc([room, e.name].filter(Boolean).join(' \u00b7 '))}</div>`;
@@ -6843,7 +6961,7 @@ function bigPlayer(e, {hassUrl, now, m, p}) {
     <div class="bp-top">${artOf(e, hassUrl)}
       <div class="meta"><div class="eyebrow" style="color:var(--accent)">${e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On'}</div>
         <h2>${esc(e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing'))}</h2><div class="artist">${esc(e.title ? e.artist || '' : '')}</div>
-        <div class="groups">${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div></div></div>
+        <div class="groups">${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div></div></div>
     ${prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : '<div class="scrub-gap"></div>'}
     <div class="transport">
       ${ctl.shuffle ? modeButton('shuffle', e, ctl.shuffle.on, 'shuffle', ctl.shuffle.on ? 'Shuffle on' : 'Shuffle off') : ''}
@@ -6851,7 +6969,7 @@ function bigPlayer(e, {hassUrl, now, m, p}) {
       <button class="playbtn" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'}>${icon(e.state === 'playing' ? 'pause' : 'play')}</button>
       <button class="iconbtn" data-act="media" data-cmd="next" data-id="${esc(e.id)}" ${can(MP.next) ? '' : 'disabled'}>${icon('next')}</button>
       ${ctl.repeat ? modeButton('repeat', e, ctl.repeat.mode !== 'off', ctl.repeat.mode === 'one' ? 'repeat1' : 'repeat', {off: 'Repeat off', all: 'Repeat all', one: 'Repeat one'}[ctl.repeat.mode]) : ''}</div>
-    <div class="vol">${volumeRow(e, {tapSet: true, big: true})}</div>`;
+    <div class="vol">${volumeRow(e, {tapSet: true, big: true, m})}</div>`;
 }
 
 /** Media's blocks: the large player, and the list of speakers and TVs. */
@@ -6873,7 +6991,7 @@ function renderMedia(ctx) {
       ${list.map(e => { const b = itemBits(ctx, 'players', e.id, {grip: true}); return `<div role="button" tabindex="0" class="player ${e.id === sel.id ? 'picked' : ''}${b.cls}" ${b.on ? '' : `data-act="sel-player" data-id="${esc(e.id)}"`} ${b.attrs} data-key="pl-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
         ${isOff(e) || !e.available ? `<div class="art off">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>` : artOf(e, hassUrl)}
         <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([m.rooms[e.room]?.name, ...(!e.available ? ["Isn't responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' \u00b7 '))}</span></div>
-        ${b.on ? b.grip : e.available && !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true}) : ''}</div>`; }).join('')}
+        ${b.on ? b.grip : e.available && !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true, m}) : ''}</div>`; }).join('')}
     </div></section>`;
   return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing \u00b7 ${on} on \u00b7 ${list.length} speakers &amp; TVs${offline ? ` \u00b7 ${offline} offline` : ''}</span></div>
   ${pageGrid(ctx, 'media', mediaBlocks(ctx), 'media', ids => ids.map(id => (id === 'card.player' ? player : players)).join('')) || `<div class="media">${player}${players}</div>`}</div>`;
@@ -7609,11 +7727,11 @@ const PLAYING = new Set(['playing', 'paused', 'buffering', 'on']);
 
 /**
  * Could this be suggested? Only what can be put on the display and isn't there. Left out: whatever someone hid or switched off here by
- * hand, another copy of a speaker or TV, a device's own settings, and a wall display's own switches and buttons (screensaver, reload).
+ * hand, another copy of a speaker or TV, a device's own settings, a car's controls, and a wall display's own switches and buttons (screensaver, reload).
  */
 function canSuggest(ctx, id) {
   const {m, p, registry} = ctx, domain = id.split('.')[0], reg = registry.get(id) || {};
-  if (!USED_KINDS.has(domain) || reg.entity_category || reg.hidden) return false;
+  if (!USED_KINDS.has(domain) || reg.entity_category || reg.hidden || m.vehicles?.[id]) return false;
   if (domain === 'media_player' && (isHidden(p, 'players', id) || (m.playerOf?.[id] && m.playerOf[id] !== id))) return false;
   if (['switch', 'button'].includes(domain) && onWallDisplay(ctx, reg.device_id)) return false;
   const w = whereIs(ctx, id);
@@ -7722,6 +7840,7 @@ function foundSheet(ctx, id) {
     m.contacts?.some(c => c.id === id) ? row(`data-act="contact-open" ${idA}`, 'door', 'What is it on?', 'A door, a window or something else') : '',
     PLACEABLE.has(domain) ? row(`data-act="place-open" ${idA}`, 'grid', byHand || (w.state === 'on' && m.entities[id]?.room) ? 'Change its room' : 'Add to a room', byHand ? (m.rooms[p.placed[id]]?.name || 'No room') : 'On this display') : '',
     SHORTCUTTABLE.has(domain) ? row(`data-act="shortcut-toggle" ${idA}`, p.shortcuts.includes(id) ? 'check' : 'plus', p.shortcuts.includes(id) ? 'Remove from shortcuts' : 'Add to shortcuts', p.shortcuts.includes(id) ? 'On Home now' : 'On this display\u2019s Home') : '',
+    m.vehicles?.[id] ? row(`data-act="vehicle-set" ${idA} data-v="house"`, 'home', 'It\u2019s part of the house', 'Not a car') : reg.device_id && (p.vehicleKinds?.[reg.device_id] === 'house' || ['climate', 'lock'].includes(domain)) ? row(`data-act="vehicle-set" ${idA} data-v="car"`, 'eyeoff', 'It\u2019s part of a car', 'Leave it out of the house') : '',
     byHand ? row(`data-act="place-undo" ${idA}`, 'minus', 'Undo adding it', 'Back to automatic') : '',
     known ? row(`data-act="rename" ${idA}`, 'pencil', 'Rename', p.aliases[id] ? 'Renamed \u00b7 this display only' : 'On this display only') : '',
   ].filter(Boolean);
@@ -7746,9 +7865,9 @@ function roomSensorSheet({m, p, units}, {room, kind = 'temperature'}) {
   const R = m.rooms[room];
   if (!R) return '';
   const key = `${room}|${kind}`, chosen = p.roomSensors?.[key], all = Object.values(m.sensors || {}).filter(s => s.kind === kind), lim = units?.ha || 'F';
-  const auto = all.filter(s => s.room === room && !s.left), here = all.filter(s => s.room === room), rest = all.filter(s => s.room !== room);
-  const sub = s => [s.available ? reading(s.value, kind) : 'Offline', s.left && s.room === room ? `left out: ${leftWords(s.left, s, s.from || lim)}` : s.room !== room ? m.rooms[s.room]?.name || 'No room' : ''].filter(Boolean).join(' \u00b7 ');
-  const row = s => pickRow(`data-act="reading-set" data-id="${esc(s.id)}" data-room="${esc(room)}" data-k="${kind}" data-key="rse-${esc(s.id)}"`, s.id === chosen, kind === 'humidity' ? 'droplet' : 'thermo', s.room === room ? s.name : s.fullName || s.name, sub(s), !!s.left && s.room === room);
+  const aside = new Set(R.aside?.[kind] || []), auto = all.filter(s => s.room === room && !s.left && !aside.has(s.id)), here = all.filter(s => s.room === room), rest = all.filter(s => s.room !== room);
+  const sub = s => [s.available ? reading(s.value, kind) : 'Offline', aside.has(s.id) ? 'left out: hidden on this display' : s.left && s.room === room ? `left out: ${leftWords(s.left, s, s.from || lim)}` : s.room !== room ? m.rooms[s.room]?.name || 'No room' : ''].filter(Boolean).join(' \u00b7 ');
+  const row = s => pickRow(`data-act="reading-set" data-id="${esc(s.id)}" data-room="${esc(room)}" data-k="${kind}" data-key="rse-${esc(s.id)}"`, s.id === chosen, kind === 'humidity' ? 'droplet' : 'thermo', s.room === room ? s.name : s.fullName || s.name, sub(s), (!!s.left || aside.has(s.id)) && s.room === room);
   const byName = (a, b) => (a.fullName || a.name).localeCompare(b.fullName || b.name);
   return `${headOf(kind === 'humidity' ? 'droplet' : 'thermo', R.name, `Where its ${kind} comes from on this display`)}
     <div class="seg" role="group" aria-label="Reading">${[['temperature', 'Temperature'], ['humidity', 'Humidity']].map(([k, n]) => `<button data-act="reading-open" data-room="${esc(room)}" data-k="${k}" aria-pressed="${k === kind}">${n}</button>`).join('')}</div>
@@ -8184,7 +8303,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 // whether the touch lesson was done here,
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
-  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames,
+  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, alarm: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText,
@@ -8269,6 +8388,8 @@ function planImport(file, current, has, {fit = false, keepName = false} = {}) {
   if (s.placed) s.placed = Object.fromEntries(Object.entries(s.placed).filter(([id]) => there(id)).map(([id, r]) => [id, r && !area(r) ? '' : r]));
   if (s.roomSensors) s.roomSensors = Object.fromEntries(Object.entries(s.roomSensors).filter(([k, id]) => area(k.split('|')[0]) && there(id)));
   if (s.contactKinds) s.contactKinds = Object.fromEntries(Object.entries(s.contactKinds).filter(([id]) => there(id)));
+  if (s.vehicleKinds) s.vehicleKinds = Object.fromEntries(Object.entries(s.vehicleKinds).filter(([d]) => has.device(d)));
+  if (s.volumeFrom) s.volumeFrom = Object.fromEntries(Object.entries(s.volumeFrom).filter(([id, from]) => there(id) && there(from)));
   for (const k of ['hidden', 'order']) if (s[k]) s[k] = sections(s[k]);
   for (const k of ['alarm', 'weather', 'inside', 'alarmPanel', 'person']) if (s[k] && s[k] !== 'off' && !there(s[k])) s[k] = null;
   if (s.ignored) s.ignored = s.ignored.filter(k => !/^(battery|offline)\|/.test(k) || has.device(k.slice(k.indexOf('|') + 1)));
@@ -8472,6 +8593,7 @@ function renderLesson(s) {
 
 
 
+
 const INTEGRATIONS = {androidtv_remote: 'Android TV Remote', androidtv: 'Android TV (ADB)', androidtv_ha_bridge: 'Android TV HA Bridge', cast: 'Google Cast', music_assistant: 'Music Assistant', mass: 'Music Assistant',
   braviatv: 'Sony Bravia TV', samsungtv: 'Samsung TV', webostv: 'LG webOS TV', apple_tv: 'Apple TV', dlna_dmr: 'DLNA', unifiprotect: 'UniFi Protect', denonavr: 'Denon AVR', homekit_controller: 'HomeKit', smartthings: 'SmartThings'};
 const integrationName = k => (k ? INTEGRATIONS[k] || k.split('_').map(w => w[0]?.toUpperCase() + w.slice(1)).join(' ') : '');
@@ -8516,6 +8638,7 @@ function playerInfoSheet({m, p}, id) {
     ${copies.length ? `<div class="sect-t">Also part of this player</div><p class="set-note">Home Assistant has this device more than once, so PG Dash shows it as one. To give a copy its own place, turn it on in the full list.</p>${copies.map(line).join('')}` : ''}
     ${main ? `<p class="set-note">Added by hand. Without that, it\u2019s part of ${esc(nameIn(m, main))}.</p>` : ''}</div>
     <div class="actions-list">
+      ${!p.locked && e?.kind === 'media' && volumeChoices(m, e).length ? `<button class="gn" data-act="volume-from-open" data-id="${esc(id)}"><span class="st" style="background:var(--track)">${icon('vol')}</span>Volume from<span>${esc(e.volumeFrom ? m.entities[e.volumeFrom].name : 'Its own')}</span></button>` : ''}
       ${copies.length ? `<button class="gn" data-act="player-add-open"><span class="st" style="background:var(--track)">${icon('plus')}</span>Open the full list<span>Every media player</span></button>` : ''}
       ${added ? `<button class="gn" data-act="player-add" data-id="${esc(id)}" data-v="false"><span class="st" style="background:var(--track)">${icon('minus')}</span>Remove from this list<span>Add it again any time</span></button>` : ''}
       <button class="gn" data-act="more" data-id="${esc(id)}"><span class="st" style="background:var(--track)">${icon('settings')}</span>More settings<span>Home Assistant</span></button>
@@ -9048,9 +9171,10 @@ function createScene(host, moves) {
 
 
 
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
-const MODEL_SETTINGS = ['mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp'];
+const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp'];
 const HOLD_MS = 480;
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
@@ -9244,7 +9368,7 @@ class PgDash extends HTMLElement {
     const {exclude} = this._config;
     const names = {...this._config.names, ...this._profile.aliases};   // this display's aliases win
     const m = buildModel({states: this._hass.states, ...this._registries}, {exclude, names, addPlayers: this._profile.mediaAdded, placed: this._profile.placed, roomSensors: this._profile.roomSensors,
-      contactKinds: this._profile.contactKinds, keep: [this._profile.inside], units: this._units()});
+      contactKinds: this._profile.contactKinds, vehicleKinds: this._profile.vehicleKinds, volumeFrom: this._profile.volumeFrom, hiddenSensors: hiddenRoomSensors(this._profile), keep: [this._profile.inside], units: this._units()});
     if (this._store.household().hidden.length && !this._migrating) this._migrateHidden(m);
     const now = Date.now();
     for (const [id, o] of this._opt) {
@@ -9556,7 +9680,7 @@ class PgDash extends HTMLElement {
     if (!stale) return c.list;
     this._tempSeen ||= new Map();
     const list = findHealth({states: this._hass.states, ...this._registries},
-      {exclude: this._config.exclude, now, repairs: this._repairs || [], seen: this._tempSeen, temp: this._units().chosen, admin: !!this._hass.user?.is_admin});
+      {exclude: this._config.exclude, vehicleKinds: this._profile.vehicleKinds, now, repairs: this._repairs || [], seen: this._tempSeen, temp: this._units().chosen, admin: !!this._hass.user?.is_admin});
     this._healthCache = {states: this._hass.states, reg: this._registries, at: now, list};
     return list;
   }
@@ -9893,6 +10017,10 @@ class PgDash extends HTMLElement {
       if (!e?.available) { this._sheet = null; return this._renderSheet(ctx); }
       html = groupSheet(ctx.m, e, groupable(ctx.m, e, playerOrder(ctx.m, ctx.p)));
     }
+    else if (s.type === 'volume-from') {
+      if (ctx.m.entities[s.id]?.kind !== 'media') { this._sheet = null; return this._renderSheet(ctx); }
+      html = volumeFromSheet(ctx.m, ctx.m.entities[s.id]);
+    }
     else if (s.type === 'media-pick') {
       html = ctx.m.entities[s.id] ? mediaPickSheet(ctx.m.entities[s.id], s.kind) : '';
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // switched off while the list was open
@@ -10052,6 +10180,7 @@ class PgDash extends HTMLElement {
 
   async _save(patch) {
     this._profile = {...this._profile, ...patch};
+    if ('vehicleKinds' in patch) this._healthCache = null;
     if ('unitTemp' in patch) { this._hist.clear(); this._healthCache = null; }   // kept in the old unit
     if (MODEL_SETTINGS.some(k => k in patch)) this._refresh(); else this._render();
     const since = this._replaced, {profile, synced} = await this._store.save(this._profile);
@@ -10123,12 +10252,13 @@ class PgDash extends HTMLElement {
     this._render();
   }
 
-  /** Changes a saved choice by hand, keyed in a map (`placed`, `roomSensors`, `contactKinds`); null goes back to automatic. */
-  _setChoice(k, key, v, note) {
+  /** Changes a saved choice by hand, keyed in a map (`placed`, `roomSensors`, `contactKinds`); null goes back to automatic. `also`: other settings changed along with it. */
+  _setChoice(k, key, v, note, also = {}) {
+    const rest0 = Object.fromEntries(Object.keys(also).map(x => [x, this._profile[x]]));
     const before = this._profile[k], {[key]: _was, ...rest} = before;
     this._haptic();
-    this._toast(note, 'check', () => this._save({[k]: before}));
-    return this._save({[k]: v == null ? rest : {...rest, [key]: v}});
+    this._toast(note, 'check', () => this._save({[k]: before, ...rest0}));
+    return this._save({...also, [k]: v == null ? rest : {...rest, [key]: v}});
   }
 
   _setLesson(s) {
@@ -10389,12 +10519,29 @@ class PgDash extends HTMLElement {
       case 'reading-set': {
         const room = el.dataset.room, kind = el.dataset.k, name = m.rooms[room]?.name;
         if (this._sheet?.type === 'room-pick') this._sheet = this._sheet.back || null;
-        return this._setChoice('roomSensors', `${room}|${kind}`, id || null, id ? `${name}\u2019s ${kind} comes from ${this._haName(id)}` : `${name}\u2019s ${kind} is automatic`);
+        const sec = `sensors:${room}`, hidden = this._profile.hidden[sec]?.includes(id);   // a hidden one that's chosen is shown again, so it counts
+        return this._setChoice('roomSensors', `${room}|${kind}`, id || null, id ? `${name}\u2019s ${kind} comes from ${this._haName(id)}` : `${name}\u2019s ${kind} is automatic`, hidden ? hidePatch(this._profile, sec, id, false) : {});
       }
       case 'contact-open': this._sheet = {type: 'contact', id, back: ['found', 'item'].includes(this._sheet?.type) ? this._sheet.type === 'found' ? this._sheet : this._sheet.back : null}; return this._render();
       case 'contact-set': {
         const v = el.dataset.v || null, name = m.contacts.find(c => c.id === id)?.name || this._haName(id);
         return this._setChoice('contactKinds', id, v, v ? `${name}: ${CONTACT_WORDS[v][0].toLowerCase()}` : `${name} is automatic`);
+      }
+      case 'vehicle-set': {
+        // Set by hand only when PG Dash would say otherwise by itself.
+        const dev = (this._registries.entities || []).find(x => x.entity_id === id)?.device_id, v = el.dataset.v;
+        if (!dev) return;
+        const {[dev]: _was, ...rest} = this._profile.vehicleKinds, auto = vehicleDevices(this._hass.states, this._registries.entities, rest).has(dev) ? 'car' : 'house';
+        return this._setChoice('vehicleKinds', dev, v === auto ? null : v, v === 'car' ? `${this._haName(id)} is part of a car: left out of the house` : `${this._haName(id)} is part of the house`);
+      }
+      case 'volume-from-open': this._sheet = {type: 'volume-from', id}; return this._render();
+      case 'volume-from': {
+        const v = el.dataset.v, before = this._profile.volumeFrom, same = k => k === id || m.playerOf[k] === id;
+        this._sheet = null;
+        if (!e) return this._render();
+        this._haptic();
+        this._toast(v ? `${e.name} shows the volume of ${m.entities[v]?.fullName || 'that player'}` : `${e.name} shows its own volume`, 'vol', () => this._save({volumeFrom: before}));
+        return this._save({volumeFrom: {...Object.fromEntries(Object.entries(before).filter(([k]) => !same(k))), ...(v ? {[id]: v} : {})}});
       }
       case 'nav-more': this._sheet = this._sheet?.type === 'more' ? null : {type: 'more'}; return this._render();
       case 'confirm': {
@@ -10886,7 +11033,7 @@ class PgDash extends HTMLElement {
       if (!el || (el.closest('.tile') && !el.classList.contains('rm') && !el.classList.contains('cbtn'))) return;   // tiles handle their own taps
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
       // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
-      if (el.closest('.actions-list') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'reading-rooms', 'contact-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+      if (el.closest('.actions-list') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
       this._act(el);
     });
     root.addEventListener('keydown', ev => {

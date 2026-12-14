@@ -23,11 +23,11 @@ const PLAYING = new Set(['playing', 'paused', 'buffering', 'on']);
 
 /**
  * Could this be suggested? Only what can be put on the display and isn't there. Left out: whatever someone hid or switched off here by
- * hand, another copy of a speaker or TV, a device's own settings, and a wall display's own switches and buttons (screensaver, reload).
+ * hand, another copy of a speaker or TV, a device's own settings, a car's controls, and a wall display's own switches and buttons (screensaver, reload).
  */
 export function canSuggest(ctx, id) {
   const {m, p, registry} = ctx, domain = id.split('.')[0], reg = registry.get(id) || {};
-  if (!USED_KINDS.has(domain) || reg.entity_category || reg.hidden) return false;
+  if (!USED_KINDS.has(domain) || reg.entity_category || reg.hidden || m.vehicles?.[id]) return false;
   if (domain === 'media_player' && (isHidden(p, 'players', id) || (m.playerOf?.[id] && m.playerOf[id] !== id))) return false;
   if (['switch', 'button'].includes(domain) && onWallDisplay(ctx, reg.device_id)) return false;
   const w = whereIs(ctx, id);

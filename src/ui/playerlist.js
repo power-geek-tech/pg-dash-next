@@ -4,6 +4,7 @@ import {esc} from './html.js';
 import {playersOn} from '../core/players.js';
 import {floorRooms} from '../core/quick.js';
 import {roomIcon} from './rooms.js';
+import {volumeChoices} from './player.js';
 
 const INTEGRATIONS = {androidtv_remote: 'Android TV Remote', androidtv: 'Android TV (ADB)', androidtv_ha_bridge: 'Android TV HA Bridge', cast: 'Google Cast', music_assistant: 'Music Assistant', mass: 'Music Assistant',
   braviatv: 'Sony Bravia TV', samsungtv: 'Samsung TV', webostv: 'LG webOS TV', apple_tv: 'Apple TV', dlna_dmr: 'DLNA', unifiprotect: 'UniFi Protect', denonavr: 'Denon AVR', homekit_controller: 'HomeKit', smartthings: 'SmartThings'};
@@ -49,6 +50,7 @@ export function playerInfoSheet({m, p}, id) {
     ${copies.length ? `<div class="sect-t">Also part of this player</div><p class="set-note">Home Assistant has this device more than once, so PG Dash shows it as one. To give a copy its own place, turn it on in the full list.</p>${copies.map(line).join('')}` : ''}
     ${main ? `<p class="set-note">Added by hand. Without that, it’s part of ${esc(nameIn(m, main))}.</p>` : ''}</div>
     <div class="actions-list">
+      ${!p.locked && e?.kind === 'media' && volumeChoices(m, e).length ? `<button class="gn" data-act="volume-from-open" data-id="${esc(id)}"><span class="st" style="background:var(--track)">${icon('vol')}</span>Volume from<span>${esc(e.volumeFrom ? m.entities[e.volumeFrom].name : 'Its own')}</span></button>` : ''}
       ${copies.length ? `<button class="gn" data-act="player-add-open"><span class="st" style="background:var(--track)">${icon('plus')}</span>Open the full list<span>Every media player</span></button>` : ''}
       ${added ? `<button class="gn" data-act="player-add" data-id="${esc(id)}" data-v="false"><span class="st" style="background:var(--track)">${icon('minus')}</span>Remove from this list<span>Add it again any time</span></button>` : ''}
       <button class="gn" data-act="more" data-id="${esc(id)}"><span class="st" style="background:var(--track)">${icon('settings')}</span>More settings<span>Home Assistant</span></button>

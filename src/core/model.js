@@ -5,6 +5,7 @@ import {personStatus} from './people.js';
 import {MP} from './actions.js';
 import {linkGroups} from './groups.js';
 import {convertTemp, tempUnit} from './units.js';
+import {vehicleDevices} from './vehicles.js';
 
 const UNAVAILABLE = new Set(['unavailable', 'unknown']);
 const COLOR_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww', 'color_temp']);
@@ -56,6 +57,7 @@ export const CONTACT_KINDS = ['outside', 'window', 'inside', 'none'];
 const NOT_HOUSE_OPENING = /fridge|freezer|refrigerator|oven|dishwasher|washer|dryer|tank|aquarium|mailbox|cabinet|drawer|holiday|halloween|switch|lid\b|_lock_|lock current/i;
 // Doors that lead outside. Anything else with a door sensor is an inside door (bedrooms, closets).
 const OUTSIDE_DOOR = /\b(front|back|rear|side|mud ?room|garage|porch|patio|deck|slid\w*|french|exterior|outside|basement|cellar|gate|yard|entry ?way|foyer)\b/i;
+const HOUSE_CONTACTS = new Set(['door', 'window', 'garage_door', 'opening']);
 const SAFETY_CLASSES = new Set(['smoke', 'carbon_monoxide', 'gas', 'moisture']);
 
 /** "Cellar Door Sensor Window/door is open" → "Cellar Door"; "Patio Door Contact" → "Patio Door". */
@@ -86,6 +88,9 @@ export function openingKind(id, name, deviceClass) {
  * @param {Record<string,string>} [opts.placed] entity id → area id (or ''): added by hand on this display, so it shows there whatever Home Assistant says
  * @param {Record<string,string>} [opts.roomSensors] "area|temperature" or "area|humidity" → the sensor chosen for that room's reading
  * @param {Record<string,string>} [opts.contactKinds] door or window sensor → what it's on (CONTACT_KINDS), instead of the guess from its name
+ * @param {Record<string,string[]>} [opts.hiddenSensors] room → its sensors hidden on this display: they don't count toward the room's reading
+ * @param {Record<string,string>} [opts.vehicleKinds] device → 'car' or 'house', set by hand (vehicles.js)
+ * @param {Record<string,string>} [opts.volumeFrom] player → the player whose volume its card shows and changes
  * @param {string[]} [opts.keep] temperature sensors to read even when Home Assistant hides them (the Inside tile's)
  * @param {{temp: ('F'|'C'|null), ha: ('F'|'C'|null)}} [opts.units] the temperature unit this display shows, and Home Assistant's
  * @param {string[]} [opts.addPlayers] media players added by hand: each is shown as its own, even one that copies another or is hidden in Home Assistant
@@ -97,6 +102,8 @@ export function buildModel(ha, opts = {}) {
   const keep = new Set([...Object.values(chosenSensors), ...(opts.keep || [])]);
   const devices = new Map((ha.devices || []).map(d => [d.id, d]));
   const registry = new Map((ha.entities || []).map(e => [e.entity_id, e]));
+  const cars = vehicleDevices(ha.states || {}, ha.entities, opts.vehicleKinds), vehicles = {};
+  const unseen = new Set(Object.entries(opts.hiddenSensors || {}).flatMap(([r, ids]) => ids.map(id => `${r}|${id}`)));
   const floors = [...(ha.floors || [])].sort((a, b) => (a.level ?? 99) - (b.level ?? 99));
 
   const rooms = {};
@@ -104,7 +111,7 @@ export function buildModel(ha, opts = {}) {
     id: a.area_id, name: a.name, floor: a.floor_id || null, icon: a.icon || null,
     // Renamed areas keep their original id ("office" → "Library"); entity names often still use it.
     names: [...new Set([a.name, idToName(a.area_id), ...(a.aliases || [])])],
-    lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, picked: {},
+    lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {},
   };
 
   const entities = {}, shortcuts = [], deviceButtons = [], media = [], groups = [], mediaAll = [];
@@ -136,6 +143,13 @@ export function buildModel(ha, opts = {}) {
     if (byHand && room && (domain === 'sensor' || domain === 'binary_sensor')) {
       extra[id] = {...base, kind: 'reading', deviceClass: a.device_class || null, ...readingText(s, units), icon: a.icon || null};
       room.readings.push(id);
+    }
+
+    // A car's thermostat, locks, windows, doors and warnings aren't the house's. Kept apart, unless someone put one in a room by hand.
+    const car = cars.has(reg.device_id);
+    if (car && !byHand && (['climate', 'lock', 'cover'].includes(domain) || (domain === 'binary_sensor' && (HOUSE_CONTACTS.has(a.device_class) || SAFETY_CLASSES.has(a.device_class))))) {
+      vehicles[id] = {id, domain, name: fullName, device: reg.device_id};
+      continue;
     }
 
     let item = null;
@@ -217,7 +231,7 @@ export function buildModel(ha, opts = {}) {
       weather.push({id, name: a.friendly_name || id, state: s.state, temperature: convertTemp(num(a.temperature), tempUnit(a.temperature_unit) || units.ha, units.chosen), unit: a.temperature_unit || '°',
         forecast: !!(a.supported_features & 3), hourly: !!(a.supported_features & 2), room: roomId, device: reg.device_id || null});
       continue;
-    } else if (domain === 'binary_sensor' && ['door', 'window', 'garage_door', 'opening'].includes(a.device_class)) {
+    } else if (domain === 'binary_sensor' && HOUSE_CONTACTS.has(a.device_class)) {
       const guess = openingKind(id, a.friendly_name || id, a.device_class), set = CONTACT_KINDS.includes(contactKinds[id]) ? contactKinds[id] : null;
       const kind = set === 'none' ? null : set || guess;
       const label = aliases[id] || openingName(fullName);
@@ -253,9 +267,11 @@ export function buildModel(ha, opts = {}) {
       // the rooms' readings, with the reason in `left`. They can still be chosen for a room, or for the Inside tile.
       const v = num(s.state), kind = a.device_class, unit = kind === 'temperature' ? tempUnit(a.unit_of_measurement) || units.ha : null;
       const plausible = kind === 'humidity' ? v >= 5 && v <= 95 : a.unit_of_measurement === '°F' || (unit === 'F' && a.unit_of_measurement !== '°C') ? v >= 45 && v <= 95 : v >= 7 && v <= 35;
-      const left = unlisted ? 'hidden' : NOT_ROOM_SENSOR.test(`${id} ${a.friendly_name || ''}`) ? 'name' : v != null && !plausible ? 'range' : !room ? 'room' : null;
+      const left = car ? 'car' : unlisted ? 'hidden' : NOT_ROOM_SENSOR.test(`${id} ${a.friendly_name || ''}`) ? 'name' : v != null && !plausible ? 'range' : !room ? 'room' : null;
       const off = v == null && UNAVAILABLE.has(s.state), value = kind === 'temperature' ? convertTemp(v, unit, units.temp) : v;
-      if (!left && v != null) (readings[`${roomId}|${kind}`] ||= []).push([value, id]);
+      const aside = unseen.has(`${roomId}|${id}`);   // hidden here: it stays in the room's list, but not in its reading
+      if (!left && aside) rooms[roomId].aside[kind].push(id);
+      else if (!left && v != null) (readings[`${roomId}|${kind}`] ||= []).push([value, id]);
       else if (!left && off) room.offline[kind].push(id);   // a room sensor that isn't reporting
       // Every one by id, for its history graph (Climate and the room panel) and the lists to choose from.
       if (v != null || off) sensors[id] = {id, room: base.room, kind, name, fullName, left, unit: a.unit_of_measurement || (kind === 'humidity' ? '%' : '°'), from: unit, value, available: v != null};
@@ -278,7 +294,7 @@ export function buildModel(ha, opts = {}) {
   // A sensor chosen for a room is its reading, whatever the checks above made of it. The room's others stay in its history.
   for (const [key, id] of Object.entries(chosenSensors)) {
     const [roomId, kind] = key.split('|'), R = rooms[roomId], x = sensors[id];
-    if (!R || x?.kind !== kind) continue;   // gone from Home Assistant: automatic again until it's back
+    if (!R || x?.kind !== kind || unseen.has(`${roomId}|${id}`)) continue;   // gone from Home Assistant, or hidden here: automatic again until it's back
     R.picked[kind] = id;
     R[kind] = x.value;
     R.sources[kind] = [...(x.available ? [id] : []), ...R.sources[kind].filter(o => o !== id)];
@@ -297,6 +313,10 @@ export function buildModel(ha, opts = {}) {
   for (const c of cams) if (c.room) rooms[c.room].cameras.push(c.id);
   const doors = pickOpenings(openings, entities, contacts);
   const {players, offline, playerOf} = mergeMedia(media, entities, rooms, added);
+  for (const [id, from] of Object.entries(opts.volumeFrom || {})) {
+    const e = entities[playerOf[id] || id], v = entities[playerOf[from] || from];
+    if (e?.kind === 'media' && v?.kind === 'media' && e !== v) e.volumeFrom = v.id;
+  }
 
   return {
     floors: floors.map(f => ({id: f.floor_id, name: f.name, rooms: Object.values(rooms).filter(r => r.floor === f.floor_id).map(r => r.id)})),
@@ -304,6 +324,7 @@ export function buildModel(ha, opts = {}) {
     rooms, entities, players, offlinePlayers: offline, mediaAll: mediaAll.sort((a, b) => a.name.localeCompare(b.name)),
     sensors,    // temperature and humidity sensors by id; `left` says why one isn't in its room's reading
     readings: extra,   // sensors added to a room by hand, by id
+    vehicles,   // what belongs to a car and is left out of the house's lists, by id
     contacts,   // every door and window sensor, with what it counts as and what its name suggested
     switches: switches.sort(byName(entities)),
     playerOf,   // any media_player copy's id → the id of the player shown for it (saved picks survive a copy going offline)

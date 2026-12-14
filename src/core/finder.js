@@ -32,7 +32,7 @@ function fallbackFor(domain) {
 export function leftWords(left, s = null, unit = 'F') {
   const range = s?.kind === 'humidity' ? '5–95%' : unit === 'C' ? '7–35°' : '45–95°';
   return {name: 'its name suggests an appliance, a device’s own temperature or the outdoors', range: `its reading is outside what a room can be (${range})`,
-    room: 'it isn’t in a room in Home Assistant', hidden: 'Home Assistant hides it, or lists it as a setting or diagnostic'}[left] || '';
+    room: 'it isn’t in a room in Home Assistant', car: 'it belongs to a car', hidden: 'Home Assistant hides it, or lists it as a setting or diagnostic'}[left] || '';
 }
 
 /**
@@ -56,6 +56,7 @@ export function whereIs(ctx, id) {
     if (shown !== id && e) return add(`Part of ${e.name}`, 'Home Assistant has this speaker or TV more than once, so PG Dash shows it as one.', 'media');
     return e && playerOn(p, m, e) ? on(e.room ? `Media and ${roomName(e.room)}` : 'Media') : add('Not on this display', 'Speakers and TVs are chosen in Settings → Media.', 'media');
   }
+  if (m.vehicles?.[id]) return add('Part of a car', 'PG Dash leaves a car’s controls and doors out of the house’s pages and alerts. If this isn’t a car, say so below.', 'house');
   const hiddenHa = reg.hidden ? 'It’s hidden in Home Assistant.' : reg.entity_category ? 'Home Assistant lists it as one of the device’s settings or diagnostics.' : '';
   const page = (k, label) => (hasService(p, k) ? null : off(`${label} is off`, `It’s on the ${label} page, which this display doesn’t show.`, 'page'));
   const listed = (sec, k, label) => page(k, label) || (isHidden(p, sec, id) ? off(`Hidden from ${label}`, 'It was hidden on this display.', 'unhide', {sec}) : on(label));
@@ -127,7 +128,7 @@ export function findDevices(ctx, query, {limit = 60} = {}) {
     const own = tidyWords(`${name} ${alias} ${id} ${kindName(domain)} ${s.attributes?.device_class || ''}`), around = tidyWords(`${dev?.name || ''} ${dev?.manufacturer || ''} ${dev?.model || ''} ${area}`);
     const minor = !!(reg.entity_category || reg.hidden);
     if (words.length) { if (!words.every(w => own.includes(w) || around.includes(w))) continue; }
-    else if (minor || !['light', 'switch', 'fan', 'cover', 'lock', 'climate'].includes(domain) || !['add', 'off'].includes(whereIs(ctx, id).state)) continue;
+    else if (minor || m.vehicles?.[id] || !['light', 'switch', 'fan', 'cover', 'lock', 'climate'].includes(domain) || !['add', 'off'].includes(whereIs(ctx, id).state)) continue;
     const key = dev ? dev.id : id;
     if (!groups.has(key)) groups.set(key, {key, name: dev?.name || alias || name, room: area, items: []});
     groups.get(key).items.push({id, name: alias || name, domain, kind: kindName(domain), minor});

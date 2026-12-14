@@ -44,7 +44,7 @@ import {renderCalendar, monthGrid} from './ui/calendar.js';
 import {renderTasks} from './ui/tasks.js';
 import {homePlayers, homePlayersPatch, addPlayer} from './core/players.js';
 import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet} from './ui/playerlist.js';
-import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, BROWSE_LIMIT} from './ui/player.js';
+import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSheet, BROWSE_LIMIT} from './ui/player.js';
 import {browserInfo} from './core/browser.js';
 import {weatherSheet} from './ui/weather.js';
 import {personSheet} from './ui/person.js';
@@ -57,13 +57,14 @@ import {clockDue, holdsNative, windowStart, shiftRange, shiftAt, clockActions, C
 import {createBacklight} from './core/backlight.js';
 import {clockFace, clockControls, clockPicker, clockActionItems} from './ui/clock.js';
 import {phoneNav, backStep, backDepth, backLevel} from './core/phone.js';
-import {defaultSensor, roomSensors, historyMessage, parseHistory, downsample, rangeHours, pointAt} from './core/history.js';
+import {vehicleDevices} from './core/vehicles.js';
+import {defaultSensor, roomSensors, hiddenRoomSensors, historyMessage, parseHistory, downsample, rangeHours, pointAt} from './core/history.js';
 import {historySheet, readoutText} from './ui/history.js';
 import {createScene} from './ui/synthwave-scene.js';
 
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
-const MODEL_SETTINGS = ['mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp'];
+const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp'];
 const HOLD_MS = 480;
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
@@ -257,7 +258,7 @@ class PgDash extends HTMLElement {
     const {exclude} = this._config;
     const names = {...this._config.names, ...this._profile.aliases};   // this display's aliases win
     const m = buildModel({states: this._hass.states, ...this._registries}, {exclude, names, addPlayers: this._profile.mediaAdded, placed: this._profile.placed, roomSensors: this._profile.roomSensors,
-      contactKinds: this._profile.contactKinds, keep: [this._profile.inside], units: this._units()});
+      contactKinds: this._profile.contactKinds, vehicleKinds: this._profile.vehicleKinds, volumeFrom: this._profile.volumeFrom, hiddenSensors: hiddenRoomSensors(this._profile), keep: [this._profile.inside], units: this._units()});
     if (this._store.household().hidden.length && !this._migrating) this._migrateHidden(m);
     const now = Date.now();
     for (const [id, o] of this._opt) {
@@ -569,7 +570,7 @@ class PgDash extends HTMLElement {
     if (!stale) return c.list;
     this._tempSeen ||= new Map();
     const list = findHealth({states: this._hass.states, ...this._registries},
-      {exclude: this._config.exclude, now, repairs: this._repairs || [], seen: this._tempSeen, temp: this._units().chosen, admin: !!this._hass.user?.is_admin});
+      {exclude: this._config.exclude, vehicleKinds: this._profile.vehicleKinds, now, repairs: this._repairs || [], seen: this._tempSeen, temp: this._units().chosen, admin: !!this._hass.user?.is_admin});
     this._healthCache = {states: this._hass.states, reg: this._registries, at: now, list};
     return list;
   }
@@ -906,6 +907,10 @@ class PgDash extends HTMLElement {
       if (!e?.available) { this._sheet = null; return this._renderSheet(ctx); }
       html = groupSheet(ctx.m, e, groupable(ctx.m, e, playerOrder(ctx.m, ctx.p)));
     }
+    else if (s.type === 'volume-from') {
+      if (ctx.m.entities[s.id]?.kind !== 'media') { this._sheet = null; return this._renderSheet(ctx); }
+      html = volumeFromSheet(ctx.m, ctx.m.entities[s.id]);
+    }
     else if (s.type === 'media-pick') {
       html = ctx.m.entities[s.id] ? mediaPickSheet(ctx.m.entities[s.id], s.kind) : '';
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // switched off while the list was open
@@ -1065,6 +1070,7 @@ class PgDash extends HTMLElement {
 
   async _save(patch) {
     this._profile = {...this._profile, ...patch};
+    if ('vehicleKinds' in patch) this._healthCache = null;
     if ('unitTemp' in patch) { this._hist.clear(); this._healthCache = null; }   // kept in the old unit
     if (MODEL_SETTINGS.some(k => k in patch)) this._refresh(); else this._render();
     const since = this._replaced, {profile, synced} = await this._store.save(this._profile);
@@ -1136,12 +1142,13 @@ class PgDash extends HTMLElement {
     this._render();
   }
 
-  /** Changes a saved choice by hand, keyed in a map (`placed`, `roomSensors`, `contactKinds`); null goes back to automatic. */
-  _setChoice(k, key, v, note) {
+  /** Changes a saved choice by hand, keyed in a map (`placed`, `roomSensors`, `contactKinds`); null goes back to automatic. `also`: other settings changed along with it. */
+  _setChoice(k, key, v, note, also = {}) {
+    const rest0 = Object.fromEntries(Object.keys(also).map(x => [x, this._profile[x]]));
     const before = this._profile[k], {[key]: _was, ...rest} = before;
     this._haptic();
-    this._toast(note, 'check', () => this._save({[k]: before}));
-    return this._save({[k]: v == null ? rest : {...rest, [key]: v}});
+    this._toast(note, 'check', () => this._save({[k]: before, ...rest0}));
+    return this._save({...also, [k]: v == null ? rest : {...rest, [key]: v}});
   }
 
   _setLesson(s) {
@@ -1402,12 +1409,29 @@ class PgDash extends HTMLElement {
       case 'reading-set': {
         const room = el.dataset.room, kind = el.dataset.k, name = m.rooms[room]?.name;
         if (this._sheet?.type === 'room-pick') this._sheet = this._sheet.back || null;
-        return this._setChoice('roomSensors', `${room}|${kind}`, id || null, id ? `${name}’s ${kind} comes from ${this._haName(id)}` : `${name}’s ${kind} is automatic`);
+        const sec = `sensors:${room}`, hidden = this._profile.hidden[sec]?.includes(id);   // a hidden one that's chosen is shown again, so it counts
+        return this._setChoice('roomSensors', `${room}|${kind}`, id || null, id ? `${name}’s ${kind} comes from ${this._haName(id)}` : `${name}’s ${kind} is automatic`, hidden ? hidePatch(this._profile, sec, id, false) : {});
       }
       case 'contact-open': this._sheet = {type: 'contact', id, back: ['found', 'item'].includes(this._sheet?.type) ? this._sheet.type === 'found' ? this._sheet : this._sheet.back : null}; return this._render();
       case 'contact-set': {
         const v = el.dataset.v || null, name = m.contacts.find(c => c.id === id)?.name || this._haName(id);
         return this._setChoice('contactKinds', id, v, v ? `${name}: ${CONTACT_WORDS[v][0].toLowerCase()}` : `${name} is automatic`);
+      }
+      case 'vehicle-set': {
+        // Set by hand only when PG Dash would say otherwise by itself.
+        const dev = (this._registries.entities || []).find(x => x.entity_id === id)?.device_id, v = el.dataset.v;
+        if (!dev) return;
+        const {[dev]: _was, ...rest} = this._profile.vehicleKinds, auto = vehicleDevices(this._hass.states, this._registries.entities, rest).has(dev) ? 'car' : 'house';
+        return this._setChoice('vehicleKinds', dev, v === auto ? null : v, v === 'car' ? `${this._haName(id)} is part of a car: left out of the house` : `${this._haName(id)} is part of the house`);
+      }
+      case 'volume-from-open': this._sheet = {type: 'volume-from', id}; return this._render();
+      case 'volume-from': {
+        const v = el.dataset.v, before = this._profile.volumeFrom, same = k => k === id || m.playerOf[k] === id;
+        this._sheet = null;
+        if (!e) return this._render();
+        this._haptic();
+        this._toast(v ? `${e.name} shows the volume of ${m.entities[v]?.fullName || 'that player'}` : `${e.name} shows its own volume`, 'vol', () => this._save({volumeFrom: before}));
+        return this._save({volumeFrom: {...Object.fromEntries(Object.entries(before).filter(([k]) => !same(k))), ...(v ? {[id]: v} : {})}});
       }
       case 'nav-more': this._sheet = this._sheet?.type === 'more' ? null : {type: 'more'}; return this._render();
       case 'confirm': {
@@ -1899,7 +1923,7 @@ class PgDash extends HTMLElement {
       if (!el || (el.closest('.tile') && !el.classList.contains('rm') && !el.classList.contains('cbtn'))) return;   // tiles handle their own taps
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
       // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
-      if (el.closest('.actions-list') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'reading-rooms', 'contact-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+      if (el.closest('.actions-list') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
       this._act(el);
     });
     root.addEventListener('keydown', ev => {

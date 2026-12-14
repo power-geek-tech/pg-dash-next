@@ -19,6 +19,11 @@ Open **Settings → Climate & Weather → Room readings** and tap the room. Sens
 ### An inside door raises alerts, or an outside one doesn't.
 PG Dash goes by the sensor's name. Correct it in **Settings → Security → Doors & windows**.
 
+Hiding a sensor in the room's history panel also leaves it out of the room's reading. Choosing it in *Room readings* shows it again.
+
+### My car's climate control or lock shows up, or a real thermostat is missing.
+Search for it in **Settings → Find a Device** and choose **It's part of a car** or **It's part of the house**.
+
 ### A speaker or TV shows up twice.
 PG Dash merges copies it can recognize as the same hardware. If one still slips through, press and hold it and choose **Hide**, or add it to `exclude`.
 

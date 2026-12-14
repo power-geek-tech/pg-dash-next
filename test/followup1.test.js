@@ -142,7 +142,7 @@ test('history panel sensors: hold for the shared menu, hide and restore, rename,
   assert.match(menu, /<h2>Humidity<\/h2>/);
   assert.match(menu, /data-act="rename"/);
   assert.match(menu, /data-act="move" data-sec="sensors:den"/);
-  assert.match(menu, /data-act="hide-item" data-sec="sensors:den" data-id="sensor.den_hum"[\s\S]*From Den sensors on this display/);
+  assert.match(menu, /data-act="hide-item" data-sec="sensors:den" data-id="sensor.den_hum"[\s\S]*And leave it out of the room’s reading/);
   assert.match(menu, /History &amp; details/);
   // Hidden on this display: gone from the panel, counted in a Hidden button, skipped when choosing the default.
   const p = {...base, hidden: {'sensors:den': ['sensor.den_a', 'sensor.den_old']}};

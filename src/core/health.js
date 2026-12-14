@@ -10,7 +10,7 @@
 //   Zigbee and Z-Wave (which apply their own sleep-aware timeouts) get a long one, since they may sleep between reports.
 //   A Z-Wave node that's "asleep" is normal and never counts.
 // - Left out: phones and watches (the people strip covers them), TVs, speakers and cast groups (they drop off when
-//   switched off; the Media page lists them), Bluetooth beacons, 3D printers, and the Android TV bridge's made-up batteries.
+//   switched off; the Media page lists them), cars (they sleep, and their batteries aren't ones to replace), Bluetooth beacons, 3D printers, and the Android TV bridge's made-up batteries.
 // - Low battery: a battery level at or below 20%, or a "replace battery" sensor that's on, unless it's charging.
 
 export const HEALTH_TYPES = {offline: 'Offline', battery: 'Low battery', temp: 'Too warm', update: 'Update available', repair: 'Repair', backup: 'Backup'};
@@ -36,6 +36,7 @@ const MEDIA_DOMAINS = new Set(['media_player', 'remote', 'button', 'camera']);
 const OFFLINE_STATES = new Set(['unavailable']);
 
 import {convertTemp} from './units.js';
+import {vehicleDevices} from './vehicles.js';
 
 /** The key a display ignores: one device, one kind of problem. */
 export const issueKey = (type, device) => `${type}|${device}`;
@@ -54,6 +55,7 @@ const changedAt = s => Date.parse(s?.last_changed || '') || 0;
  * @param {Array} [ha.areas]
  * @param {object} [opts]
  * @param {string[]} [opts.exclude]  entity ids PG Dash ignores everywhere
+ * @param {Record<string,string>} [opts.vehicleKinds]  devices set by hand to be a car or part of the house
  * @param {number} [opts.now]
  * @param {Array} [opts.repairs]  active repairs [{domain, issue_id, severity, title}] (admin only; see index.js)
  * @param {Map} [opts.seen]  remembers when a fridge or freezer was first seen too warm (kept by the caller)
@@ -62,7 +64,7 @@ const changedAt = s => Date.parse(s?.last_changed || '') || 0;
  * @returns {Array<{key:string, type:string, device:string|null, name:string, room:string|null, system?:boolean,
  *   detail:string, reading:string|null, severity:'bad'|'warn', entity:string|null, page?:string, since:number|null}>}
  */
-export function findHealth(ha, {exclude = [], now = Date.now(), repairs = [], seen = new Map(), admin = true, temp = null} = {}) {
+export function findHealth(ha, {exclude = [], vehicleKinds = {}, now = Date.now(), repairs = [], seen = new Map(), admin = true, temp = null} = {}) {
   const states = ha.states || {}, skip = new Set(exclude);
   const areas = new Map((ha.areas || []).map(a => [a.area_id, a.name]));
   const byDevice = new Map();
@@ -73,10 +75,11 @@ export function findHealth(ha, {exclude = [], now = Date.now(), repairs = [], se
     if (!list) byDevice.set(r.device_id, list = []);
     list.push([r, s]);
   }
+  const cars = vehicleDevices(states, ha.entities, vehicleKinds);
   const out = [], offlineDevices = new Set();
   for (const d of ha.devices || []) {
     const list = byDevice.get(d.id);
-    if (!list || d.entry_type === 'service') continue;
+    if (!list || d.entry_type === 'service' || cars.has(d.id)) continue;
     if (list.every(([r]) => SKIP_PLATFORMS.has(r.platform))) continue;
     const main = list.filter(([r]) => !r.entity_category), use = main.length ? main : list;
     const domains = new Set(use.map(([r]) => r.entity_id.split('.')[0]));

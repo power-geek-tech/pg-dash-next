@@ -5,6 +5,9 @@ import {arranged} from './arrange.js';
 /** The section a room's sensors are arranged in, in the history panel: "sensors:<room>". */
 export const sensorSection = roomId => `sensors:${roomId}`;
 
+/** Every room's sensors this display hides: {room: [ids]}. They don't count toward the room's reading either. */
+export const hiddenRoomSensors = p => Object.fromEntries(Object.entries(p.hidden || {}).filter(([k]) => k.startsWith('sensors:')).map(([k, ids]) => [k.slice(8), ids]));
+
 /** The time spans the history panel offers: [id, label, hours]. */
 export const HISTORY_RANGES = [['24h', '24 hours', 24], ['3d', '3 days', 72], ['7d', '7 days', 168]];
 export const rangeHours = id => (HISTORY_RANGES.find(r => r[0] === id) || HISTORY_RANGES[0])[2];
@@ -19,7 +22,7 @@ export function roomSensors(m, roomId, p = null) {
   if (!R) return [];
   const ids = [];
   for (const kind of ['temperature', 'humidity']) {
-    for (const id of [...(R.sources?.[kind] || []), ...(R.offline?.[kind] || [])]) if (m.sensors?.[id]) ids.push(id);
+    for (const id of [...(R.sources?.[kind] || []), ...(R.offline?.[kind] || []), ...(R.aside?.[kind] || [])]) if (m.sensors?.[id]) ids.push(id);
   }
   return (p ? arranged(p, sensorSection(roomId), ids) : ids).map(id => m.sensors[id]);
 }

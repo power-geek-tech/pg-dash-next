@@ -62,6 +62,7 @@ In landscape there are columns to drag between, and an empty one gives its space
 
 - **Add** lists every media player in Home Assistant, with a search. Home Assistant often has the same device several times, once for each integration, and PG Dash shows those as one player. Turn on a copy to give it a place of its own, then switch off the other one if you don't want both.
 - **Press and hold a name** for its exact entity ID, and those of its copies.
+- **Volume from:** for a TV that plays through a sound bar or speaker, press and hold the TV and choose **Volume from**. Its card then shows and changes that one's volume, with its name beside the slider where there's room. While that one is off, the card goes back to the TV's own volume.
 - **Home's players follow the Home room,** and each room keeps the ones you chose for it. To change the Home room, press and hold the room's card on Home and choose **Change Home room**. The Mini layout has no room for players on Home; they're in the room's panel.
 
 ## Around the house

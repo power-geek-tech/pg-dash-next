@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.11.0
+
+- **Volume from another player.** For a TV that plays through a sound bar or speaker: press and hold it and choose **Volume from**, and its card shows and changes that one's volume. It works for any player, on this display only. While the other one is off, the card goes back to its own volume.
+- **Cars stay out of the house.** A car's climate control, locks, doors and battery no longer show as a thermostat, a house lock, an open door or an alert. PG Dash recognizes a car by its integration or by its readings, such as an odometer and a fuel level. If it gets one wrong, *Find a Device* has **It's part of the house** and **It's part of a car**.
+- **Hiding a sensor leaves it out of the room's temperature or humidity.** Choosing it again in *Room readings* shows it again.
+- **Even spacing in the Mini layout's side navigation,** however many pages are on.
+
 ## 2.10.0
 
 - **Put the navigation on any side.** Settings → Layout & Default Page → *Navigation position* has Top, Bottom, Left and Right, whichever way the display is turned, on phones too. Landscape and upright each remember their own position. Until you change it, the navigation stays where it was.

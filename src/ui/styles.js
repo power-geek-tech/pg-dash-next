@@ -551,6 +551,10 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .vrow .volpct{font-size:12.5px;color:var(--ink2);min-width:46px;text-align:right;flex:none}
 .vrow .vlabel{font-size:13px;color:var(--ink2);font-weight:600;min-width:58px;text-align:center}
 .vrow.step{flex:0 1 auto}
+/* whose volume it is, when a TV shows its sound bar's */
+.vrow .vfrom{flex:0 1 auto;min-width:0;max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:600;color:var(--ink2)}
+.vrow.big .vfrom{font-size:14px}
+[data-layout=mini] .player .vfrom{display:none}   /* no room beside the slider; the large player says it */
 .vrow .iconbtn.sm{flex:none}
 .vmute.on{color:var(--warn,#e5534b)}
 /* Player rows (Home, room panels): a thin music-app volume bar with a round knob; the touch area stays 28px tall */
@@ -756,6 +760,12 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pg[data-layout=mini] .rail>.navbtn.navbtn{flex:0 1 44px;min-height:32px;padding:0;align-content:center}
 .pg[data-layout=mini] .rail>.navbtn.navbtn .pill{height:100%;min-height:30px;max-height:36px;align-self:center}
 .pg[data-layout=mini] .rail>.logo.logo{flex:none;height:38px;margin-bottom:2px}
+/* In a column, the space left over is shared out evenly: above, below and between, however many pages are on. (Margins rather than
+   justify-content, so nothing is cut off at the top when it has to scroll.) */
+.pg[data-layout=mini]:not([data-bar]) .rail.rail{gap:0;padding:4px 0}
+.pg[data-layout=mini]:not([data-bar]) .rail>.spacer.spacer{display:none}
+.pg[data-layout=mini]:not([data-bar]) .rail>:is(.logo.logo,.navbtn.navbtn){margin:auto 0 0}
+.pg[data-layout=mini]:not([data-bar]) .rail>:last-child:last-child{margin-bottom:auto}
 .pg[data-tiny] .rail.rail{padding:4px 0;gap:2px}
 .pg[data-tiny] .rail>.logo.logo{height:34px;margin-bottom:0}
 .pg[data-tiny] .rail>.spacer.spacer{flex:0 1 0;min-height:0}

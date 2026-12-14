@@ -52,12 +52,13 @@ It has to be done once before the dashboard opens. Anyone who can't slide or pre
 
 Before you type, it lists what's **Frequently Used** in your home and isn't on this display: whatever was used at least 3 times in the past 7 days, by anyone, a remote or an automation. Things used on the most days come first. It doesn't suggest what you hid on this display, kinds PG Dash can't show, a wall display's own switches and buttons, or scripts, scenes and buttons used more than 20 times a day, which are nearly always automations at work. The counts come from Home Assistant's history; without it, or when nothing missing is used that often, the list shows the controls that aren't on this display instead.
 
-Each result says where it is, or why it isn't shown: hidden, its page or room off, no room, hidden in Home Assistant, left out because of its name or reading, offline, on the card's `exclude` list, or a kind PG Dash has no controls for. From there you can:
+Each result says where it is, or why it isn't shown: hidden, its page or room off, no room, hidden in Home Assistant, part of a car, left out because of its name or reading, offline, on the card's `exclude` list, or a kind PG Dash has no controls for. From there you can:
 
 - **Add it to a room.** Lights, fans, switches and covers get a tile, scenes a button, and any sensor a line in the room's panel. Devices added to the Home room show on Home too.
 - **Add it to shortcuts**, **rename** it, or **show it again**.
 - **Use a temperature or humidity sensor** for a room, or for Home's *Inside* tile.
 - **Say what a door or window sensor is on.**
+- **Say whether a thermostat or lock is part of a car.** Cars are left out of the house's thermostats, locks, doors and alerts.
 - **Open it in Home Assistant.**
 
 All of this is saved for this display only. Home Assistant's own areas and names don't change; to change those for every display, edit them in Home Assistant.
