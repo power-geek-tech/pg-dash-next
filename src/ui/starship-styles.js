@@ -63,14 +63,19 @@ ${SHIP} .rail .spacer{width:78px;border-radius:4px;background:var(--lc-dim)}
 ${SHIP}:is([data-layout=compact],[data-layout=mini]) :is(.navbtn,.logo,.rail .spacer){width:58px}
 ${SHIP}:is([data-layout=compact],[data-layout=mini]) .navbtn{padding:2px 0}
 ${SHIP}[data-layout=mini] .navbtn{flex:none}
-${SHIP}:is([data-layout=portrait],[data-layout=phone]) .rail{gap:4px;padding:6px 0 0;background:#000;border:0;border-radius:0;box-shadow:0 0 0 8px #000,0 48px 0 8px #000}   /* black to the screen's edge, so the page doesn't show past the bar */
-${SHIP}[data-dock=top]:is([data-layout=portrait],[data-layout=phone]) .rail{box-shadow:0 0 0 8px #000,0 -48px 0 8px #000}
-${SHIP}:is([data-layout=portrait],[data-layout=phone]) .navbtn{width:auto;letter-spacing:0}
-${SHIP}[data-layout=portrait] .navbtn{font-size:10.5px}
-${SHIP}[data-layout=portrait] .navbtn:last-child{padding-right:5px}
-${SHIP}:is([data-layout=portrait],[data-layout=phone]) .rail>:first-child{border-radius:26px 4px 4px 26px}
-${SHIP}:is([data-layout=portrait],[data-layout=phone]) .rail>.navbtn:last-child{border-radius:4px 26px 26px 4px}
-${SHIP}[data-layout=portrait] .rail .logo{width:58px;height:auto;align-self:stretch;margin:0}
+${SHIP}[data-bar] .rail{gap:4px;padding:6px 0 0;background:#000;border:0;border-radius:0;box-shadow:0 0 0 8px #000,0 48px 0 8px #000}   /* black to the screen's edge, so the page doesn't show past the bar */
+${SHIP}[data-dock=top][data-bar] .rail{box-shadow:0 0 0 8px #000,0 -48px 0 8px #000}
+${SHIP}:is([data-layout=wide],[data-layout=compact],[data-layout=mini])[data-bar] .rail{padding:0;box-shadow:none}   /* a row of its own: nothing shows past it */
+${SHIP}:is([data-layout=wide],[data-layout=compact],[data-layout=mini])[data-bar] .navbtn{max-width:none}
+${SHIP}[data-dock=right] .rail .logo{border-radius:4px 26px 4px 4px}
+${SHIP}[data-dock=right] .rail .navbtn:last-child{border-radius:4px 4px 26px 4px}
+${SHIP}[data-layout=phone]:not([data-bar]) .navbtn{width:60px}
+${SHIP}[data-bar] .navbtn{width:auto;letter-spacing:0}
+${SHIP}[data-layout=portrait][data-bar] .navbtn{font-size:10.5px}
+${SHIP}[data-layout=portrait][data-bar] .navbtn:last-child{padding-right:5px}
+${SHIP}[data-bar] .rail>:first-child{border-radius:26px 4px 4px 26px}
+${SHIP}[data-bar] .rail>.navbtn:last-child{border-radius:4px 26px 26px 4px}
+${SHIP}[data-bar] .rail .logo{width:58px;height:auto;align-self:stretch;margin:0}
 
 /* ── buttons: pills of flat color, orange when on or chosen ── */
 ${SHIP} :is(.chip,.btn){background:var(--lc-blue);border-color:transparent;color:#000;font-weight:700;--ink:#000;--ink2:#000;--ink3:#26263a;--accent:#000}

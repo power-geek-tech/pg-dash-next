@@ -12,6 +12,14 @@ export const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & cl
  */
 export const cardHold = (ctx, id) => ((homeKind(ctx.layout?.name) || id === 'sc' || id === 'room') && !ctx.arrange ? ` data-hold="card.${id}"` : '');
 
+/** What a collapsed card's number counts, in words. */
+const needAttention = n => `${n} need${n === 1 ? 's' : ''} attention`;
+/** The number beside a collapsed card's title. Open, or with nothing to count, it's there but hidden. */
+export function foldCount(p, k, count, counted = needAttention) {
+  const n = p[k] !== false ? 0 : count;
+  return `<span class="fold-n num"${n ? ` aria-label="${counted(n)}"` : ' hidden'}>${n || ''}</span>`;
+}
+
 /** The chevron that collapses or expands a card on Home. `k` is the setting that remembers it. */
 export function foldButton(p, k, title) {
   const open = p[k] !== false, label = `${open ? 'Collapse' : 'Expand'} ${title}`;
@@ -19,9 +27,9 @@ export function foldButton(p, k, title) {
 }
 /**
  * The title row of a card that collapses. Open or not, the markup up to the chevron has the same shape, so it stays the same
- * button and keeps the keyboard's focus. `count` is what a collapsed card still says, in the accent color; `keep` leaves `sub` there too.
+ * button and keeps the keyboard's focus. `count` is what a collapsed card still says, in the accent color (`counted` puts it in words); `keep` leaves `sub` there too.
  */
-export function foldHead(p, k, title, {sub = '', count = 0, keep = false} = {}) {
-  const open = p[k] !== false, n = open ? 0 : count;
-  return `<div class="card-h st-h"><h3>${title}</h3><span class="fold-n num"${n ? ` aria-label="${n} need${n === 1 ? 's' : ''} attention"` : ' hidden'}>${n || ''}</span><span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${foldButton(p, k, title)}</div>`;
+export function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, keep = false} = {}) {
+  const open = p[k] !== false;
+  return `<div class="card-h st-h"><h3>${title}</h3>${foldCount(p, k, count, counted)}<span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${foldButton(p, k, title)}</div>`;
 }

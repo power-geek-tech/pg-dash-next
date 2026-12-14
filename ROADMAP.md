@@ -41,6 +41,7 @@ Ideas without a date:
 - **Almost anything as a shortcut,** such as a door's status or a camera's picture, and Home sections you name and fill yourself.
 - **The display's own alarm.** Show the next alarm set on the tablet or phone itself, and look at other alarm integrations.
 - **More languages.** PG Dash is in American English today. Units and the clock format can already be set for each display.
+- **A Vehicles page.** Each car with its picture, fuel or battery, range, mileage and locks, and the controls its integration supports. Cars' climate controls would stay off the house's Climate page.
 - **Controls for more kinds of device,** such as vacuums.
 - **A companion Home Assistant integration,** if some features turn out to need one.
 

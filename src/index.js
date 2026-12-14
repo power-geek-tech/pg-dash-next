@@ -7,7 +7,7 @@ import {findHealth, splitIgnored} from './core/health.js';
 import {micState, muteMicCalls} from './core/voice.js';
 import {motionState, isSlow} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
-import {createProfileStore, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, MOVING_SKINS} from './core/profiles.js';
+import {createProfileStore, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, MOVING_SKINS, dockKey} from './core/profiles.js';
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoToggleCalls, todoAddCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
@@ -829,7 +829,6 @@ class PgDash extends HTMLElement {
     this._syncScene();
     if (this._clock) { this._renderClock(ctx); return this._syncBack(); }   // nothing underneath is redrawn until it closes
     const phone = this._layoutInfo.name === 'phone';
-    pg.dataset.dock = phone ? 'bottom' : p.dock;   // portrait navigation at the top or the bottom; a phone's stays in thumb reach
     const tabs = this._tabs();
     if (this._view !== 'settings' && !tabs.some(([k]) => k === this._view)) this._view = startPage(p);
     const alerts = ctx.issues.filter(i => !i.key.startsWith('common')).length;
@@ -1007,6 +1006,9 @@ class PgDash extends HTMLElement {
     pg.style.setProperty('--pg-h', `${Math.round(scr.height)}px`);
     pg.style.setProperty('--z', L.zoom);
     pg.dataset.layout = L.name;
+    const dock = this._profile[dockKey(L.name)];
+    pg.dataset.dock = dock;
+    pg.toggleAttribute('data-bar', dock === 'top' || dock === 'bottom');   // the navigation lies flat; otherwise it's a column at one side
     pg.toggleAttribute('data-tiny', L.tiny);
     pg.dataset.density = densityFor(this._profile, L);
     const changed = !this._layoutInfo || ['name', 'width', 'height', 'zoom'].some(k => this._layoutInfo[k] !== L[k]);

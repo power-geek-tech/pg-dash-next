@@ -33,6 +33,7 @@ test('Shortcuts collapses where Home can be arranged; arranging always shows the
     const shut = draw(ctx({shortcuts: ids, shortcutsOpen: false}, name)), fixed = name === 'compact' || name === 'mini';
     assert.equal(/Lights Out/.test(shut), fixed, name);
     assert.equal(/aria-label="Expand Shortcuts"/.test(shut), !fixed, name);
+    if (!fixed) assert.match(shut, new RegExp(`<h3>Shortcuts</h3><span class="fold-n num" aria-label="${ids.length} shortcuts?">${ids.length}<`), name);
     const moving = draw(ctx({shortcuts: ids, shortcutsOpen: false}, name, {arrange: 'shortcuts'}));
     assert.match(moving, /sc-more" data-act="add-sc"[\s\S]*Lights Out/, name);
     assert.equal(draw(ctx({}, name, {arrange: 'shortcuts'})).split('data-act="add-sc"').length, 2, 'none left: only the wide one');

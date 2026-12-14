@@ -9,7 +9,7 @@ const FULL = {
   pageOrder: ['home', 'media', 'rooms', 'climate', 'security', 'calendar', 'tasks', 'alerts'], shortcuts: ['script.lights_out', 'switch.kettle'], roomPlayers: {den: ['media_player.den_tv', 'media_player.den_radio'], '': ['media_player.den_tv']}, mediaAdded: ['media_player.den_radio'],
   placed: {'switch.kettle': 'den'}, roomSensors: {'den|temperature': 'sensor.den_t'}, contactKinds: {'binary_sensor.hatch': 'outside'}, aliases: {'light.den': 'Big Light'}, hidden: {'room:den': ['light.spare']}, order: {'room:den': ['light.b', 'light.a']},
   alarm: 'sensor.phone_next_alarm', weather: 'weather.town', inside: 'sensor.den_t', alarmPanel: 'alarm_control_panel.house', confirmSecurity: false, statusCard: false, statusOpen: false, statusAuto: false, agendaOpen: false, shortcutsOpen: false, houseOpen: false, peopleOpen: false,
-  homeLayout: {}, pageLayouts: {}, person: 'person.robin', calendarsOff: ['calendar.work'], ignored: ['battery|d9'], navV: 2, layout: 'portrait', dock: 'top', defaultPage: 'media', idleHome: 60, zoom: 110, unitTemp: 'C', timeFormat: '24', unitMeasure: 'metric',
+  homeLayout: {}, pageLayouts: {}, person: 'person.robin', calendarsOff: ['calendar.work'], ignored: ['battery|d9'], navV: 2, layout: 'portrait', dock: 'top', dockWide: 'right', dockPhone: 'left', defaultPage: 'media', idleHome: 60, zoom: 110, unitTemp: 'C', timeFormat: '24', unitMeasure: 'metric',
   locked: true, learned: true, skin: 'steampunk', theme: 'light', accent: 'mint', tint: 'blue', motion: 'off', animations: false, clock: {idle: 5, schedule: true, from: '21:30', to: '06:15', date: false}, updatedAt: 100,
 };
 const full = normalizeProfile(FULL);

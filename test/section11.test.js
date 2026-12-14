@@ -36,14 +36,16 @@ test('Phone is a layout choice, saved per display; other displays keep their own
   assert.equal(resolveLayout({width: 1280, height: 800, layout: 'auto'}).name, 'wide');
 });
 
-test('Settings → Layout offers Phone, marks it, and drops the dock row on a phone (its bar stays at the bottom)', () => {
+test('Settings → Layout offers Phone and marks it; the navigation can go to any side, each kind of layout with a setting of its own', () => {
   const html = settingsHtml(normalizeProfile({...defaultProfile('d'), layout: 'phone'}), 'phone');
   assert.match(html, /data-k="layout" data-v="phone" aria-pressed="true">Phone</);
   assert.match(html, /on this device only/);
-  assert.doesNotMatch(html, /data-k="dock"/);
   const tablet = settingsHtml(defaultProfile('d'));
   assert.match(tablet, /data-k="layout" data-v="phone" aria-pressed="false"/);
-  assert.match(tablet, /data-k="dock"/);
+  const sides = (h, k) => [...h.matchAll(new RegExp(`data-k="${k}" data-v="(\\w+)" aria-pressed="(\\w+)"`, 'g'))].map(x => (x[2] === 'true' ? x[1].toUpperCase() : x[1]));
+  assert.deepEqual(sides(html, 'dockPhone'), ['top', 'BOTTOM', 'left', 'right']);
+  for (const name of ['wide', 'compact', 'mini']) assert.deepEqual(sides(settingsHtml(defaultProfile('d'), name), 'dockWide'), ['top', 'bottom', 'LEFT', 'right'], name);
+  assert.deepEqual(sides(settingsHtml(normalizeProfile({...defaultProfile('d'), dock: 'right'}), 'portrait'), 'dock'), ['top', 'bottom', 'left', 'RIGHT']);
 });
 
 test('the phone bar holds five: everything when it fits, otherwise four and More', () => {
@@ -154,8 +156,8 @@ test('Alarm clock → Off is saved per display and takes the next-alarm row off 
   assert.match(set, /<option value="off" selected>Off · no alarm on Home<\/option>/);
 });
 
-test('Up next never scrolls on its own (a swipe over it moves the page) and the family photos spread evenly', () => {
+test('Up next scrolls on its own only on a wide Home, where the page doesn’t move, and the family photos spread evenly', () => {
   assert.ok(CSS.includes('.a-agenda .agenda{flex:1;min-height:0;overflow:hidden;flex-wrap:wrap'));
-  assert.doesNotMatch(CSS, /\.a-agenda \.agenda\{[^}]*overflow-y:auto/);
+  assert.deepEqual([...CSS.matchAll(/([^\n{}]*)\.a-agenda \.agenda\{[^}]*overflow-y:auto/g)].map(x => x[1].trim()), ['.pg[data-layout=wide]']);
   assert.match(CSS, /\.people\{[^}]*justify-content:space-evenly/);
 });

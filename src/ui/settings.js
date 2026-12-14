@@ -10,7 +10,7 @@ import {HOME_CARDS} from '../core/arrange.js';
 import {HOME_CARD_INFO} from './cards.js';
 import {showsCard, showsStatus, hasCard, homeCardName, sourceChoices} from './home.js';
 import {pageLayoutRow} from './pages.js';
-import {PAGES, SERVICES, SKINS, MOVING_SKINS, IDLE_CHOICES, hasService, enabledPages, orderedPages, startPage} from '../core/profiles.js';
+import {PAGES, SERVICES, SKINS, MOVING_SKINS, IDLE_CHOICES, hasService, enabledPages, orderedPages, startPage, DOCKS, dockKey} from '../core/profiles.js';
 import {floorRooms, roomOn, quickGroups} from '../core/quick.js';
 import {homePlayers} from '../core/players.js';
 import {colorFor} from './home.js';
@@ -155,10 +155,10 @@ function devicePage(ctx) {
 
 // Every page in this display's order, each dragged by its grip. Settings stays last, so it's always in the same place.
 function pagesCard(p, layout) {
-  const name = k => pageName(k), phone = layout?.name === 'phone', upright = layout?.name === 'portrait';
+  const name = k => pageName(k), phone = layout?.name === 'phone', dock = p[dockKey(layout?.name)], flat = dock === 'top' || dock === 'bottom';
   const row = ([k, n, ic]) => `<div class="pg-row by-grip${k === 'home' || hasService(p, k) ? '' : ' off'}" data-move="page.${k}" data-key="pg-${k}"><button class="grip" data-page="${k}" aria-label="Move ${name(k)}: drag, or press the up and down arrow keys">${icon('grip')}</button>${k === 'home'
     ? `<div class="page-row"><span class="ic">${icon(ic)}</span><b>${n}</b><small>Always shown</small></div>` : pageRow(p, k, n)}</div>`;
-  const where = phone ? 'the bar at the bottom. When there are more than five, the first four stay in the bar and the rest are under More' : upright ? `the dock at the ${p.dock === 'top' ? 'top' : 'bottom'}, from left to right` : 'the dock, from top to bottom on the side and left to right when the display is upright';
+  const where = `the ${phone ? 'bar' : 'dock'} ${flat ? 'at the' : 'on the'} ${dock}${phone ? '. When there are more than five, the first four stay in the bar and the rest are under More' : `, from ${flat ? 'left to right' : 'top to bottom'}`}`;
   return setCard('Pages', `<p class="set-note">Drag ${icon('grip')} to put the pages in the order you want. That’s their order in ${where}. A switch turns a page on or off, and one that’s off keeps its place.</p>
         <div class="page-list pg-order" data-section="pages">${orderedPages(p).map(row).join('')}</div>
         <div class="pg-row"><span class="grip"></span><div class="page-row"><span class="ic">${icon('settings')}</span><b>Settings</b><small>Always last</small></div></div>`,
@@ -177,10 +177,10 @@ function showPage({m, p, layout}) {
 }
 
 function navigationPage({p, layout}) {
-  const portrait = layout.name === 'portrait' || layout.name === 'phone', start = startPage(p);
-  return setCard('Layout', `<div class="set-row layout-row"><div><b>Layout</b><span>${p.layout === 'phone' ? 'Phone · one column, a bottom bar and back-button support · on this device only' : 'Auto adapts to size and rotation · Phone suits the Home Assistant app'}</span></div>${seg('layout', p.layout, LAYOUT_CHOICES)}</div>
-        ${layout.name === 'phone' ? '' : `<div class="set-row"><div><b>Navigation in portrait</b><span>${portrait ? 'Where the page buttons sit' : 'Used when the display is upright · landscape keeps the side rail'}</span></div>
-          ${seg('dock', p.dock, [['top', 'Top'], ['bottom', 'Bottom']])}</div>`}
+  const dock = dockKey(layout.name), start = startPage(p);
+  return setCard('Layout', `<div class="set-row layout-row"><div><b>Layout</b><span>${p.layout === 'phone' ? 'Phone · one column, five page buttons and back-button support · on this device only' : 'Auto adapts to size and rotation · Phone suits the Home Assistant app'}</span></div>${seg('layout', p.layout, LAYOUT_CHOICES)}</div>
+        <div class="set-row"><div><b>Navigation position</b><span>Where the page buttons sit${layout.name === 'phone' ? '' : ` while this display is ${dock === 'dock' ? 'upright' : 'in landscape'} · turned the other way, it keeps its own`}</span></div>
+          ${seg(dock, p[dock], DOCKS.map(d => [d, d[0].toUpperCase() + d.slice(1)]))}</div>
         ${SCALING ? `<div class="set-row"><div><b>Size</b><span>Scale everything on this screen · ${p.zoom}%</span></div><input type="range" min="70" max="140" step="5" value="${p.zoom}" data-set="zoom"></div>` : ''}`,
   {sub: `now ${layout.width}×${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` · enlarged to ${Math.round(layout.zoom * 100)}%`}`})
     + setCard('Default Page', `<div class="set-row"><div><b>Default Page</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage)} is off on this display, so ${pageName(start)} opens until it’s back on`}</span></div>

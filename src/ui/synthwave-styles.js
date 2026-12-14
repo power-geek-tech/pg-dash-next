@@ -48,6 +48,7 @@ ${WAVE} .arrange-bar{border-color:var(--sw-cyan);box-shadow:0 0 18px rgba(5,217,
 
 /* ── navigation: its own dark strip, so the horizon and grid don't run through the labels ── */
 ${WAVE} .rail{background:rgba(18,0,43,.82);box-shadow:1px 0 0 rgba(5,217,232,.28)}
+${WAVE}[data-dock=right] .rail{box-shadow:-1px 0 0 rgba(5,217,232,.28)}
 ${WAVE} .navbtn{color:var(--ink2)}
 ${WAVE} .navbtn[aria-current=page]{color:#fff}
 ${WAVE} .navbtn[aria-current=page] .pill{background:var(--accent);color:var(--accent-ink);box-shadow:0 0 16px rgba(var(--glow),.65)}
@@ -56,7 +57,7 @@ ${WAVE} .navbtn.bell.alerting .pill{background:rgba(255,92,108,.24);color:#ff8d9
 ${WAVE} .navbtn.bell.alerting[aria-current=page] .pill{background:var(--bad);color:#1d0024}
 ${WAVE} .navbtn .dot{box-shadow:0 0 0 2px #12002b}
 ${WAVE} .logo{background:var(--sw-panel);border-color:var(--sw-cyan);color:var(--sw-cyan);box-shadow:0 0 12px rgba(5,217,232,.35)}
-${WAVE}:is([data-layout=portrait],[data-layout=phone]) .rail{background:var(--sw-panel);border-color:var(--sw-cyan);box-shadow:0 0 16px rgba(5,217,232,.3)}
+${WAVE}[data-bar] .rail{background:var(--sw-panel);border-color:var(--sw-cyan);box-shadow:0 0 16px rgba(5,217,232,.3)}
 
 /* ── buttons: cyan outlines; pink and lit when on or chosen ── */
 ${WAVE} :is(.chip,.btn,.iconbtn){border-color:var(--sw-edge);background:rgba(5,217,232,.1)}

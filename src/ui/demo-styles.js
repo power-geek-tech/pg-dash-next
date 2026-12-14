@@ -591,11 +591,11 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-tiny] .sc{min-height:38px}
 
 /* portrait: vertical tablets & 10" displays */
-:is([data-layout=portrait],[data-layout=phone]) .app{grid-template-columns:1fr}
-:is([data-layout=portrait],[data-layout=phone]) .rail{position:absolute;left:14px;right:14px;bottom:14px;flex-direction:row;justify-content:space-around;gap:0;padding:6px;border-radius:30px;background:var(--glass);border:1px solid var(--stroke);box-shadow:var(--sheen),var(--shadow);backdrop-filter:blur(34px) saturate(1.7);-webkit-backdrop-filter:blur(34px) saturate(1.7)}
-:is([data-layout=portrait],[data-layout=phone]) :is(.rail .logo,.rail .spacer){display:none}
-:is([data-layout=portrait],[data-layout=phone]) .navbtn{flex:1;width:auto;padding:6px 0 4px}
-:is([data-layout=portrait],[data-layout=phone]) .navbtn .pill{width:52px;height:30px}
+[data-bar] .app{grid-template-columns:1fr}
+[data-bar] .rail{position:absolute;left:14px;right:14px;bottom:14px;flex-direction:row;justify-content:space-around;gap:0;padding:6px;border-radius:30px;background:var(--glass);border:1px solid var(--stroke);box-shadow:var(--sheen),var(--shadow);backdrop-filter:blur(34px) saturate(1.7);-webkit-backdrop-filter:blur(34px) saturate(1.7)}
+[data-bar] :is(.rail .logo,.rail .spacer){display:none}
+[data-bar] .navbtn{flex:1;width:auto;padding:6px 0 4px}
+[data-bar] .navbtn .pill{width:52px;height:30px}
 :is([data-layout=portrait],[data-layout=phone]) main{padding:16px 16px 0}
 :is([data-layout=portrait],[data-layout=phone]) #view>.view{padding-bottom:110px;height:auto;min-height:100%}
 [data-layout=portrait] .home{grid-template-columns:1fr 1fr;grid-template-rows:auto;grid-template-areas:"clock clock" "status status" "room room" "sc agenda"}

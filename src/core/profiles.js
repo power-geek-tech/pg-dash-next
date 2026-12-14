@@ -39,8 +39,13 @@ export const PRESETS = {
 
 export function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, aliases: {}, hidden: {}, order: {}, alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'amber', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'amber', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
 }
+
+export const DOCKS = ['top', 'bottom', 'left', 'right'];
+const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
+/** The setting that holds the navigation's side in a layout. (`dock` alone is the upright one, its name since before there were others.) */
+export const dockKey = layout => (layout === 'phone' ? 'dockPhone' : layout === 'portrait' ? 'dock' : 'dockWide');
 
 /** Device types offered for each system. A computer has only one, so it's never asked: its screen resolution is. */
 export const DEVICE_TYPES = {ios: ['phone', 'tablet'], android: ['phone', 'tablet'], computer: ['desktop']};
@@ -139,7 +144,10 @@ export function normalizeProfile(p, id = p?.id) {
     // Alerts this display ignores: `${type}|${deviceId}` (see health.js). Kept until restored, even while the issue is clear.
     ignored: (list(p.ignored) || []).filter(s => ISSUE_KEY.test(s)).slice(0, 500),
     layout: ['auto', 'wide', 'compact', 'mini', 'portrait', 'phone'].includes(p.layout) ? p.layout : 'auto',
-    dock: p.dock === 'top' ? 'top' : 'bottom',   // where the navigation sits in portrait; landscape always uses the side rail
+    // Where the navigation sits: upright, in landscape and on a phone each keep their own side, so a display that turns doesn't lose one.
+    dock: cleanDock(p.dock, d.dock),
+    dockWide: cleanDock(p.dockWide, d.dockWide),
+    dockPhone: cleanDock(p.dockPhone, d.dockPhone),
     pageOrder: cleanPageOrder(p.pageOrder),
     // The page this display opens on and returns to. Kept while that page is switched off; startPage() says what applies.
     defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',

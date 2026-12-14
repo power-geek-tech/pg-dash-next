@@ -80,6 +80,7 @@ ${STEAM} :is(.page-h .sub,.syncnote,.floor-h span,.ph-hi span){color:var(--ink2)
 
 /* ── navigation: its own strip of dark leather, so the gears don't run through the labels ── */
 ${STEAM} .rail{background:rgba(26,16,10,.8);box-shadow:1px 0 0 rgba(169,133,58,.5)}
+${STEAM}[data-dock=right] .rail{box-shadow:-1px 0 0 rgba(169,133,58,.5)}
 ${STEAM} .navbtn{color:#cdb27a}
 ${STEAM} .navbtn .pill{border-radius:10px}
 ${STEAM} .navbtn[aria-current=page]{color:#f8e6b4}
@@ -89,8 +90,8 @@ ${STEAM} .navbtn.bell.alerting .pill{background:rgba(190,60,30,.4);color:#ffb39c
 ${STEAM} .navbtn .dot{box-shadow:0 0 0 2px #22150c}
 ${STEAM} .logo{border-radius:50%;background:radial-gradient(circle,#2a1b10 0 56%,#5e4410 58%,#f3d68a 66%,#b08a2c 82%,#5e4410 100%);border:0;color:#f3d68a;box-shadow:none}
 ${STEAM} .logo b{border:0;font-size:13px}
-${STEAM}[data-layout=portrait] .rail .logo{background:radial-gradient(circle,#2a1b10 0 56%,#5e4410 58%,#f3d68a 66%,#b08a2c 82%,#5e4410 100%)}
-${STEAM}:is([data-layout=portrait],[data-layout=phone]) .rail{background:var(--sp-panel);border:2px solid var(--sp-edge);border-radius:16px}
+${STEAM}[data-bar] .rail .logo{background:radial-gradient(circle,#2a1b10 0 56%,#5e4410 58%,#f3d68a 66%,#b08a2c 82%,#5e4410 100%)}
+${STEAM}[data-bar] .rail{background:var(--sp-panel);border:2px solid var(--sp-edge);border-radius:16px}
 
 /* ── buttons: dark plates in brass; polished brass when on or chosen ── */
 ${STEAM} :is(.chip,.btn){border-radius:9px;background:#2a1b10;border:1.5px solid var(--sp-edge);color:#eed49a}

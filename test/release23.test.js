@@ -36,6 +36,8 @@ test('Settings lists every page in order with a grip and says what it does; the 
   assert.doesNotMatch(page(prof(), 'wide'), /pages-reset/);
   assert.match(page(prof(), 'phone'), /first four stay in the bar/);
   assert.match(page(prof(), 'portrait'), /dock at the bottom, from left to right/);
+  assert.match(page(prof(), 'wide'), /dock on the left, from top to bottom/);
+  assert.match(page(prof({dockWide: 'top'}), 'wide'), /dock at the top, from left to right/);
   const next = planImport(readSettings(exportSettings(p)).file, prof(), {entity: () => true, area: () => true, device: () => true}).profile;
   assert.deepEqual(next.pageOrder, p.pageOrder);
 });

@@ -30,13 +30,15 @@ test('normalize drops junk and clamps values', () => {
 test('navigation settings: return to Home, dock and primary user', () => {
   const d = normalizeProfile({id: 'a'});
   assert.equal(d.idleHome, 120);
-  assert.equal(d.dock, 'bottom');
+  assert.deepEqual([d.dock, d.dockWide, d.dockPhone], ['bottom', 'left', 'bottom'], 'where each was before it could be chosen');
   assert.equal(d.person, null);
   const p = normalizeProfile({id: 'a', idleHome: '300', dock: 'top', person: 'person.sam'});
   assert.deepEqual([p.idleHome, p.dock, p.person], [300, 'top', 'person.sam']);
   assert.equal(normalizeProfile({id: 'a', idleHome: 0}).idleHome, 0);   // off
-  const bad = normalizeProfile({id: 'a', idleHome: 7, dock: 'left', person: 'light.lamp'});
-  assert.deepEqual([bad.idleHome, bad.dock, bad.person], [120, 'bottom', null]);
+  const bad = normalizeProfile({id: 'a', idleHome: 7, dock: 'middle', dockWide: 'middle', dockPhone: 4, person: 'light.lamp'});
+  assert.deepEqual([bad.idleHome, bad.dock, bad.dockWide, bad.dockPhone, bad.person], [120, 'bottom', 'left', 'bottom', null]);
+  // A position chosen for upright before 2.10 says nothing about landscape or a phone: those stay where they were.
+  assert.deepEqual([p.dockWide, p.dockPhone], ['left', 'bottom']);
 });
 
 test('pages can be turned off and back on in the standard order', () => {

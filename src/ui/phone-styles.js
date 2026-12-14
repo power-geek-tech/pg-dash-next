@@ -7,7 +7,7 @@ export const PHONE_CSS = `
 .pg[data-layout=phone]{--gap:12px;
   --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
 /* Nothing wider than the screen: a long name or a select's longest option shrinks or wraps instead of widening the page. */
-.pg[data-layout=phone] .app{grid-template-columns:minmax(0,1fr)}
+.pg[data-layout=phone][data-bar] .app{grid-template-columns:minmax(0,1fr)}
 .pg[data-layout=phone] :is(#view>.view,.grid,.set-col,.card){min-width:0}
 .pg[data-layout=phone] main{padding:12px calc(12px + var(--sar)) 0 calc(12px + var(--sal))}
 .pg[data-layout=phone][data-edge-top] main{padding-top:calc(12px + var(--sat))}   /* no Home Assistant header above */
@@ -18,7 +18,7 @@ export const PHONE_CSS = `
 .pg[data-layout=phone] .tile{touch-action:pan-y}
 
 /* ── bottom bar: five buttons with labels, clear of the gesture bar ── */
-.pg[data-layout=phone] .rail{left:calc(10px + var(--sal));right:calc(10px + var(--sar));bottom:calc(8px + var(--sab));max-width:560px;margin:0 auto;padding:5px 4px;border-radius:28px}
+.pg[data-layout=phone][data-bar] .rail{left:calc(10px + var(--sal));right:calc(10px + var(--sar));bottom:calc(8px + var(--sab));max-width:560px;margin:0 auto;padding:5px 4px;border-radius:28px}
 .pg[data-layout=phone] .navbtn{flex:1 1 0;min-width:0;min-height:56px;padding:5px 0 4px;gap:3px;font-size:11px;font-weight:600;letter-spacing:0;white-space:nowrap}
 .pg[data-layout=phone] .navbtn .pill{width:min(56px,100%);height:30px;border-radius:15px}
 .pg[data-layout=phone] .navbtn .pill svg.i{width:21px;height:21px}

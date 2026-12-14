@@ -12,7 +12,7 @@ import {homeKind, homeArrangement, homeMoved, homeColumns, homeAreas, homeCards}
 import {arranged, isHidden, HOME_CARDS} from '../core/arrange.js';
 import {itemBits, sectionAttr, settingsLink} from './arrange.js';
 import {houseRow, houseRows} from './house.js';
-import {cardHold, foldButton, foldHead, HOME_CARD_INFO} from './cards.js';
+import {cardHold, foldButton, foldCount, foldHead, HOME_CARD_INFO} from './cards.js';
 import {homePlayers} from '../core/players.js';
 import {playerRow, addPlayerButton, homeMediaHeading} from './player.js';
 
@@ -296,13 +296,14 @@ export function primaryName({m, p}) {
   return p.aliases?.[p.person] || m.people.find(x => x.id === p.person)?.name || null;
 }
 
+/** What's coming up on the calendars. Collapsed, no event shows at all, only how many there are. */
 export function agenda(ctx, limit = 12) {
   const {p, events, now, use24} = ctx, open = p.agendaOpen !== false;
-  const coming = (events || []).filter(e => e.end > now), evs = coming.slice(0, limit), next = coming.find(e => !e.allDay);   // collapsed, only the next event with a time: all-day ones wait until it's opened
+  const evs = (events || []).filter(e => e.end > now).slice(0, limit);
   const line = e => `<div class="ev" style="--c:${e.color}" data-key="ev-${esc(e.key)}"><span class="bar"></span><div><b>${esc(e.title)}</b><span>${esc(e.where || e.calendar)}</span></div><div class="when ${whenText(e, now, use24) === 'Now' ? 'now' : ''}">${esc(whenText(e, now, use24))}</div></div>`;
   return `<section class="card a-agenda${open ? '' : ' folded'}" style="flex:${open ? '1' : 'none'};display:flex;flex-direction:column" data-key="agenda"${cardHold(ctx, 'agenda')}>
-    ${foldHead(p, 'agendaOpen', 'Up next')}
-    ${open ? `<div class="agenda">${evs.length ? evs.map(line).join('') : '<div class="empty">Nothing on the calendar this week.</div>'}</div>` : next ? `<div class="next-up">${line(next)}</div>` : ''}
+    ${foldHead(p, 'agendaOpen', 'Up next', {count: evs.length, counted: n => `${n} event${n === 1 ? '' : 's'}`})}
+    ${open ? `<div class="agenda">${evs.length ? evs.map(line).join('') : '<div class="empty">Nothing on the calendar this week.</div>'}</div>` : ''}
   </section>`;
 }
 
@@ -361,7 +362,7 @@ export function shortcutsCard(ctx) {
   const folds = items.length && !edit && homeKind(ctx.layout?.name), open = !folds || p.shortcutsOpen !== false;   // a fixed layout has nothing to give the space to
   const add = `<button class="sc add first" data-act="add-sc" data-key="sc-add" aria-label="Add shortcuts"><span>Add</span>${icon('plus')}</button>`;
   return `<section class="card sc-card a-sc${edit ? ' editing' : ''}${open ? '' : ' folded'}${items.length ? '' : ' none'}" style="flex:${open && items.length ? '1' : 'none'}" data-key="sc"${cardHold(ctx, 'sc')}>
-    ${folds ? foldHead(p, 'shortcutsOpen', 'Shortcuts') : `<div class="card-h"><h3>Shortcuts</h3>${edit && items.length ? `<span class="end"><button class="chip sc-more" data-act="add-sc" aria-label="Add more shortcuts">Add${icon('plus')}</button></span>` : ''}</div>`}
+    ${folds ? foldHead(p, 'shortcutsOpen', 'Shortcuts', {count: items.length, counted: n => `${n} shortcut${n === 1 ? '' : 's'}`}) : `<div class="card-h"><h3>Shortcuts</h3>${edit && items.length ? `<span class="end"><button class="chip sc-more" data-act="add-sc" aria-label="Add more shortcuts">Add${icon('plus')}</button></span>` : ''}</div>`}
     ${open ? `<div class="shortcuts" ${sectionAttr('shortcuts')}>${items.length ? items.map(e => shortcutButton(e, ctx)).join('') : add}</div>` : ''}
   </section>`;
 }
@@ -420,7 +421,7 @@ function houseSection(ctx) {
   // Collapsed, the lines for lights and music go; the players below are this display's own and stay.
   const open = ctx.p.houseOpen !== false;
   return `<section class="card roomcard a-room${open ? '' : ' folded'}" data-key="house"${cardHold(ctx, 'room')}>
-        <div class="room-h st-h"><div><div class="eyebrow">Whole house</div><h2>Around the house</h2></div>${foldButton(ctx.p, 'houseOpen', 'Around the house')}</div>
+        <div class="room-h st-h"><div><div class="eyebrow">Whole house</div><h2>Around the house</h2></div>${foldCount(ctx.p, 'houseOpen', hasService(ctx.p, 'security') ? ctx.issues.length : 0)}${foldButton(ctx.p, 'houseOpen', 'Around the house')}</div>
         ${!open ? '' : houseRows(ctx) || `<div class="empty">Rooms and Media are off on this display. ${settingsLink('show', 'Pages &amp; Rooms')}</div>`}
         <div class="rscenes"></div>
         ${homeMedia(ctx)}

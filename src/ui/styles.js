@@ -2,6 +2,7 @@
 import {DEMO_CSS} from './demo-styles.js';
 import {PHONE_CSS} from './phone-styles.js';
 import {CLOCK_CSS} from './clock-styles.js';
+import {NAV_CSS} from './nav-styles.js';
 import {STARSHIP_CSS} from './starship-styles.js';
 import {SYNTHWAVE_CSS} from './synthwave-styles.js';
 import {STEAMPUNK_CSS} from './steampunk-styles.js';
@@ -116,7 +117,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 [data-layout=portrait] #toasts,[data-layout=phone] #toasts{bottom:96px}
 [data-arranging] #toasts{bottom:90px}
 [data-arranging][data-layout=portrait] #toasts,[data-arranging][data-layout=phone] #toasts{bottom:164px}
-/* portrait navigation docked at the top (Settings → Layout); the bottom dock is the default */
+/* upright, with the navigation at the top; the bottom is the default (the other positions are in nav-styles.js) */
 [data-dock=top]:is([data-layout=portrait],[data-layout=phone]) .rail{top:14px;bottom:auto}
 [data-dock=top]:is([data-layout=portrait],[data-layout=phone]) #view>.view{padding-top:86px;padding-bottom:24px}
 [data-dock=top][data-layout=phone] #view>.view{padding-top:68px}
@@ -228,8 +229,6 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .home .folded .card-h{margin-bottom:0}
 .fold-n{display:grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-size:13.5px;font-weight:750}
 .fold-n[hidden]{display:none}
-.next-up{margin:8px 0 -2px}
-.next-up .ev{padding:4px}
 .chip.lit{color:var(--accent);border-color:rgba(var(--glow),.55);background:rgba(var(--glow),.14)}
 .sheet-h .end{display:flex;gap:8px;align-items:center;flex:none}
 .pg[data-layout=mini] .bigplayer .groups{gap:6px}
@@ -610,10 +609,11 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .bitem .bplay{flex:none}
 .pg:is([data-layout=phone],[data-layout=portrait]) .blist{grid-template-columns:1fr}
 .pg:is([data-layout=mini],[data-layout=phone],[data-layout=compact]) #sheet-root .sheet.browse-sheet{width:calc(100% - 24px);height:calc(100% - 24px)}
-/* Up next doesn't scroll (a swipe over it always moves the page). When the card has a fixed height (landscape),
-   events that don't fit whole wrap into a second column that's clipped out of sight, so none is cut in half. */
+/* Up next doesn't scroll by itself where the page does: a swipe over it moves the page. On a wide Home nothing else moves and
+   the card's height is fixed, so there the list scrolls, as Shortcuts does, and every event can be reached. */
 .a-agenda .agenda{flex:1;min-height:0;overflow:hidden;flex-wrap:wrap;align-content:flex-start}
-.a-agenda .agenda>*{width:100%}
+.a-agenda .agenda>*{width:100%;flex:none}
+.pg[data-layout=wide] .a-agenda .agenda{flex-wrap:nowrap;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
 @media (prefers-reduced-motion: reduce){.iconbtn.fanic.on svg,.tile.fan.on .ic svg{animation:none}}
 
 /* Section 7: people, the expanded forecast and calendar choices */
@@ -781,7 +781,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .card,.logo,.rc{backdrop-filter:none;-webkit-backdrop-filter:none}
 .pg[data-theme=dark]{--glass:rgba(28,31,40,.58)}
 .pg[data-theme=light]{--glass:rgba(255,255,255,.64)}
-:is([data-layout=portrait],[data-layout=phone]) .rail{backdrop-filter:none;-webkit-backdrop-filter:none;background:color-mix(in srgb,var(--glass-solid) 94%,transparent)}
+[data-bar] .rail{backdrop-filter:none;-webkit-backdrop-filter:none;background:color-mix(in srgb,var(--glass-solid) 94%,transparent)}
 /* Tints replace the time-of-day colors; each has a dark and a light version. */
 .pg[data-tint=red]{--amb-base:#120a0d;--amb1:#4d1822;--amb2:#5c2a1c;--amb3:#3d1433}
 .pg[data-tint=green]{--amb-base:#09110d;--amb1:#16432d;--amb2:#28503a;--amb3:#163b40}
@@ -887,4 +887,4 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){.blob{animation:none}*,*::before,*::after{animation-iteration-count:1!important}}
 `;
 
-export const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + CLOCK_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them
+export const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + CLOCK_CSS + NAV_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them

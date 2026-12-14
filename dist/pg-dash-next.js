@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.9.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.10.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.9.1';
+const PG_DASH_VERSION = '2.10.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -1827,8 +1827,13 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, aliases: {}, hidden: {}, order: {}, alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'amber', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'amber', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
 }
+
+const DOCKS = ['top', 'bottom', 'left', 'right'];
+const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
+/** The setting that holds the navigation's side in a layout. (`dock` alone is the upright one, its name since before there were others.) */
+const dockKey = layout => (layout === 'phone' ? 'dockPhone' : layout === 'portrait' ? 'dock' : 'dockWide');
 
 /** Device types offered for each system. A computer has only one, so it's never asked: its screen resolution is. */
 const DEVICE_TYPES = {ios: ['phone', 'tablet'], android: ['phone', 'tablet'], computer: ['desktop']};
@@ -1927,7 +1932,10 @@ function normalizeProfile(p, id = p?.id) {
     // Alerts this display ignores: `${type}|${deviceId}` (see health.js). Kept until restored, even while the issue is clear.
     ignored: (list(p.ignored) || []).filter(s => ISSUE_KEY.test(s)).slice(0, 500),
     layout: ['auto', 'wide', 'compact', 'mini', 'portrait', 'phone'].includes(p.layout) ? p.layout : 'auto',
-    dock: p.dock === 'top' ? 'top' : 'bottom',   // where the navigation sits in portrait; landscape always uses the side rail
+    // Where the navigation sits: upright, in landscape and on a phone each keep their own side, so a display that turns doesn't lose one.
+    dock: cleanDock(p.dock, d.dock),
+    dockWide: cleanDock(p.dockWide, d.dockWide),
+    dockPhone: cleanDock(p.dockPhone, d.dockPhone),
     pageOrder: cleanPageOrder(p.pageOrder),
     // The page this display opens on and returns to. Kept while that page is switched off; startPage() says what applies.
     defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
@@ -2774,11 +2782,11 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-tiny] .sc{min-height:38px}
 
 /* portrait: vertical tablets & 10" displays */
-:is([data-layout=portrait],[data-layout=phone]) .app{grid-template-columns:1fr}
-:is([data-layout=portrait],[data-layout=phone]) .rail{position:absolute;left:14px;right:14px;bottom:14px;flex-direction:row;justify-content:space-around;gap:0;padding:6px;border-radius:30px;background:var(--glass);border:1px solid var(--stroke);box-shadow:var(--sheen),var(--shadow);backdrop-filter:blur(34px) saturate(1.7);-webkit-backdrop-filter:blur(34px) saturate(1.7)}
-:is([data-layout=portrait],[data-layout=phone]) :is(.rail .logo,.rail .spacer){display:none}
-:is([data-layout=portrait],[data-layout=phone]) .navbtn{flex:1;width:auto;padding:6px 0 4px}
-:is([data-layout=portrait],[data-layout=phone]) .navbtn .pill{width:52px;height:30px}
+[data-bar] .app{grid-template-columns:1fr}
+[data-bar] .rail{position:absolute;left:14px;right:14px;bottom:14px;flex-direction:row;justify-content:space-around;gap:0;padding:6px;border-radius:30px;background:var(--glass);border:1px solid var(--stroke);box-shadow:var(--sheen),var(--shadow);backdrop-filter:blur(34px) saturate(1.7);-webkit-backdrop-filter:blur(34px) saturate(1.7)}
+[data-bar] :is(.rail .logo,.rail .spacer){display:none}
+[data-bar] .navbtn{flex:1;width:auto;padding:6px 0 4px}
+[data-bar] .navbtn .pill{width:52px;height:30px}
 :is([data-layout=portrait],[data-layout=phone]) main{padding:16px 16px 0}
 :is([data-layout=portrait],[data-layout=phone]) #view>.view{padding-bottom:110px;height:auto;min-height:100%}
 [data-layout=portrait] .home{grid-template-columns:1fr 1fr;grid-template-rows:auto;grid-template-areas:"clock clock" "status status" "room room" "sc agenda"}
@@ -2821,7 +2829,7 @@ const PHONE_CSS = `
 .pg[data-layout=phone]{--gap:12px;
   --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
 /* Nothing wider than the screen: a long name or a select's longest option shrinks or wraps instead of widening the page. */
-.pg[data-layout=phone] .app{grid-template-columns:minmax(0,1fr)}
+.pg[data-layout=phone][data-bar] .app{grid-template-columns:minmax(0,1fr)}
 .pg[data-layout=phone] :is(#view>.view,.grid,.set-col,.card){min-width:0}
 .pg[data-layout=phone] main{padding:12px calc(12px + var(--sar)) 0 calc(12px + var(--sal))}
 .pg[data-layout=phone][data-edge-top] main{padding-top:calc(12px + var(--sat))}   /* no Home Assistant header above */
@@ -2832,7 +2840,7 @@ const PHONE_CSS = `
 .pg[data-layout=phone] .tile{touch-action:pan-y}
 
 /* \u2500\u2500 bottom bar: five buttons with labels, clear of the gesture bar \u2500\u2500 */
-.pg[data-layout=phone] .rail{left:calc(10px + var(--sal));right:calc(10px + var(--sar));bottom:calc(8px + var(--sab));max-width:560px;margin:0 auto;padding:5px 4px;border-radius:28px}
+.pg[data-layout=phone][data-bar] .rail{left:calc(10px + var(--sal));right:calc(10px + var(--sar));bottom:calc(8px + var(--sab));max-width:560px;margin:0 auto;padding:5px 4px;border-radius:28px}
 .pg[data-layout=phone] .navbtn{flex:1 1 0;min-width:0;min-height:56px;padding:5px 0 4px;gap:3px;font-size:11px;font-weight:600;letter-spacing:0;white-space:nowrap}
 .pg[data-layout=phone] .navbtn .pill{width:min(56px,100%);height:30px;border-radius:15px}
 .pg[data-layout=phone] .navbtn .pill svg.i{width:21px;height:21px}
@@ -2970,7 +2978,7 @@ const CLOCK_CSS = `
 .logo{cursor:pointer;flex:none;padding:0;transition:transform .3s var(--spring)}
 .logo:active{transform:scale(.92)}
 [data-layout=mini] .logo{display:grid;width:38px;height:38px;border-radius:13px;margin-bottom:4px}
-[data-layout=portrait] .rail .logo{display:grid;width:44px;height:44px;margin:0 4px 0 2px;align-self:center;border-radius:22px;background:var(--tile);box-shadow:none}
+[data-bar] .rail .logo{display:grid;width:44px;height:44px;margin:0 4px 0 2px;align-self:center;border-radius:22px;background:var(--tile);box-shadow:none}
 /* The dashboard stays as it was underneath, but isn't drawn (or reachable) while the clock covers it. */
 .pg[data-clock] :is(.ambient,.app,#sheet-root,#arrange-root){visibility:hidden}
 .pg[data-clock] .blob{animation-play-state:paused}
@@ -3009,6 +3017,85 @@ const CLOCK_CSS = `
 .ck-times{gap:12px 20px}
 .set-row.ck-times>.ck-when{flex:1;min-width:140px;display:flex;align-items:center;gap:10px}
 .ck-when .field{flex:1;min-width:0}
+`;
+
+// \u2500\u2500 src/ui/nav-styles.js
+// Where the navigation sits (Settings \u2192 Navigation \u2192 Navigation position): top, bottom, left or right, in every layout.
+// `data-bar` on .pg means it lies flat (top or bottom), and `data-dock` names the side. The two arrangements the layouts were drawn with are in the
+// base styles: a column on the left in landscape, and a bar floating at the bottom of an upright display. This file has all the others.
+const LAND = ':is([data-layout=wide],[data-layout=compact],[data-layout=mini])', TALL = ':is([data-layout=portrait],[data-layout=phone])';
+
+const NAV_CSS = `
+/* \u2500\u2500 a column on the right: the landscape one, mirrored \u2500\u2500 */
+.pg${LAND}[data-dock=right] .app{grid-template-columns:minmax(0,1fr) 92px}
+.pg[data-layout=compact][data-dock=right] .app{grid-template-columns:minmax(0,1fr) 76px}
+.pg[data-layout=mini][data-dock=right] .app{grid-template-columns:minmax(0,1fr) 64px}
+.pg[data-dock=right] .rail{order:2}
+.pg[data-layout=wide][data-dock=right] main{padding:18px 4px 18px 20px}
+.pg[data-layout=compact][data-dock=right] main{padding:12px 0 12px 14px}
+.pg[data-layout=mini][data-dock=right] main{padding:8px 0 8px 10px}
+
+/* \u2500\u2500 a bar in landscape: a row of its own above or below the page, so the page keeps its fixed height \u2500\u2500 */
+.pg${LAND}[data-bar] .app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.pg${LAND}[data-dock=top] .app{grid-template-rows:auto minmax(0,1fr)}
+.pg${LAND}[data-bar] .rail{position:relative;inset:auto;grid-row:2;margin:0 20px 14px;justify-content:center;gap:4px}
+.pg${LAND}[data-dock=top] .rail{grid-row:1;margin:14px 20px 0}
+.pg${LAND}[data-bar] main{grid-row:1}
+.pg${LAND}[data-dock=top] main{grid-row:2}
+.pg${LAND}[data-bar] .navbtn{max-width:120px}
+.pg[data-layout=wide][data-bar] main{padding:18px 20px 14px}
+.pg[data-layout=compact][data-bar] main{padding:12px 14px 10px}
+.pg[data-layout=mini][data-bar] main{padding:8px 10px 6px}
+.pg[data-layout=compact][data-bar] .rail{margin:0 14px 10px;padding:4px 6px}
+.pg[data-layout=compact][data-dock=top] .rail{margin:10px 14px 0}
+.pg:is([data-layout=compact],[data-layout=mini])[data-bar] .navbtn{padding:2px 0}
+.pg:is([data-layout=compact],[data-layout=mini])[data-bar] .navbtn .pill{width:50px;height:36px}
+.pg:is([data-layout=wide],[data-layout=compact],[data-layout=mini])[data-bar] .navbtn .dot{right:calc(50% - 24px)}
+.pg[data-layout=mini][data-bar] .rail.rail{margin:0 10px 6px;padding:2px 6px;overflow:visible;border-radius:20px}
+.pg[data-layout=mini][data-dock=top] .rail.rail{margin:6px 10px 0}
+.pg[data-layout=mini][data-bar] .rail>.navbtn.navbtn{flex:1 1 0;min-width:0}
+.pg[data-layout=mini][data-bar] .rail>.navbtn.navbtn .pill{width:46px;height:32px}
+.pg[data-layout=mini][data-bar] .rail>.logo.logo{width:34px;height:34px;margin:0 2px 0 0}
+/* what's pinned to the bottom of the page stays clear of a bar there */
+.pg[data-layout=wide][data-dock=bottom] .arrange-bar{bottom:96px}
+.pg:is([data-layout=compact],[data-layout=mini])[data-dock=bottom] .arrange-bar{bottom:66px}
+.pg[data-layout=wide][data-dock=bottom] #toasts{bottom:96px}
+.pg:is([data-layout=compact],[data-layout=mini])[data-dock=bottom] #toasts{bottom:66px}
+.pg[data-layout=wide][data-dock=bottom][data-arranging] #toasts{bottom:164px}
+.pg:is([data-layout=compact],[data-layout=mini])[data-dock=bottom][data-arranging] #toasts{bottom:130px}
+
+/* \u2500\u2500 a column on an upright display or a phone: beside the page instead of over it \u2500\u2500 */
+.pg${TALL}[data-dock=left] .app{grid-template-columns:84px minmax(0,1fr)}
+.pg${TALL}[data-dock=right] .app{grid-template-columns:minmax(0,1fr) 84px}
+.pg[data-layout=portrait][data-dock=left] main{padding:16px 16px 0 2px}
+.pg[data-layout=portrait][data-dock=right] main{padding:16px 2px 0 16px}
+.pg[data-layout=portrait]:not([data-bar]) #view>.view{padding-bottom:24px}
+.pg[data-layout=portrait]:not([data-bar]) .home{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.pg${TALL}:not([data-bar]) .rail{overflow-y:auto;scrollbar-width:none}
+.pg${TALL}:not([data-bar]) .arrange-bar{bottom:calc(18px + var(--sab,0px))}
+.pg${TALL}:not([data-bar]) #toasts{bottom:calc(24px + var(--sab,0px))}
+.pg${TALL}:not([data-bar])[data-arranging] #toasts{bottom:calc(90px + var(--sab,0px))}
+.pg[data-layout=phone][data-dock=left] .app{grid-template-columns:calc(66px + var(--sal)) minmax(0,1fr)}
+.pg[data-layout=phone][data-dock=right] .app{grid-template-columns:minmax(0,1fr) calc(66px + var(--sar))}
+.pg[data-layout=phone]:not([data-bar]) .rail{justify-content:center;gap:8px;padding:12px 0 calc(12px + var(--sab)) var(--sal)}
+.pg[data-layout=phone][data-dock=right] .rail{padding-left:0;padding-right:var(--sar)}
+.pg[data-layout=phone]:not([data-bar]) .navbtn{flex:none;width:62px}
+.pg[data-layout=phone][data-dock=left] main{padding-left:2px}
+.pg[data-layout=phone][data-dock=right] main{padding-right:2px}
+.pg[data-layout=phone]:not([data-bar],[data-setup]) #view>.view{padding-bottom:calc(20px + var(--sab))}
+
+/* \u2500\u2500 a phone's bar at the top: below the status bar, when nothing of Home Assistant's is above it \u2500\u2500 */
+.pg[data-layout=phone][data-dock=top] .rail{top:8px;bottom:auto}
+.pg[data-layout=phone][data-dock=top][data-edge-top] .rail{top:calc(8px + var(--sat))}
+.pg[data-layout=phone][data-dock=top]:not([data-setup]) #view>.view{padding-top:72px;padding-bottom:calc(20px + var(--sab))}
+.pg[data-layout=phone][data-dock=top] .arrange-bar{bottom:calc(18px + var(--sab))}
+.pg[data-layout=phone][data-dock=top] #toasts{bottom:calc(24px + var(--sab))}
+.pg[data-layout=phone][data-dock=top][data-arranging] #toasts{bottom:calc(90px + var(--sab))}
+
+/* \u2500\u2500 setup and the tutorial have no navigation, wherever it goes afterwards \u2500\u2500 */
+.pg[data-setup] .app.app{grid-template-rows:minmax(0,1fr)}
+.pg[data-setup] .app>main{grid-row:1}
+.pg[data-setup][data-dock=top]${TALL} #view>.view{padding-top:0}
 `;
 
 // \u2500\u2500 src/ui/starship-styles.js
@@ -3077,14 +3164,19 @@ ${SHIP} .rail .spacer{width:78px;border-radius:4px;background:var(--lc-dim)}
 ${SHIP}:is([data-layout=compact],[data-layout=mini]) :is(.navbtn,.logo,.rail .spacer){width:58px}
 ${SHIP}:is([data-layout=compact],[data-layout=mini]) .navbtn{padding:2px 0}
 ${SHIP}[data-layout=mini] .navbtn{flex:none}
-${SHIP}:is([data-layout=portrait],[data-layout=phone]) .rail{gap:4px;padding:6px 0 0;background:#000;border:0;border-radius:0;box-shadow:0 0 0 8px #000,0 48px 0 8px #000}   /* black to the screen's edge, so the page doesn't show past the bar */
-${SHIP}[data-dock=top]:is([data-layout=portrait],[data-layout=phone]) .rail{box-shadow:0 0 0 8px #000,0 -48px 0 8px #000}
-${SHIP}:is([data-layout=portrait],[data-layout=phone]) .navbtn{width:auto;letter-spacing:0}
-${SHIP}[data-layout=portrait] .navbtn{font-size:10.5px}
-${SHIP}[data-layout=portrait] .navbtn:last-child{padding-right:5px}
-${SHIP}:is([data-layout=portrait],[data-layout=phone]) .rail>:first-child{border-radius:26px 4px 4px 26px}
-${SHIP}:is([data-layout=portrait],[data-layout=phone]) .rail>.navbtn:last-child{border-radius:4px 26px 26px 4px}
-${SHIP}[data-layout=portrait] .rail .logo{width:58px;height:auto;align-self:stretch;margin:0}
+${SHIP}[data-bar] .rail{gap:4px;padding:6px 0 0;background:#000;border:0;border-radius:0;box-shadow:0 0 0 8px #000,0 48px 0 8px #000}   /* black to the screen's edge, so the page doesn't show past the bar */
+${SHIP}[data-dock=top][data-bar] .rail{box-shadow:0 0 0 8px #000,0 -48px 0 8px #000}
+${SHIP}:is([data-layout=wide],[data-layout=compact],[data-layout=mini])[data-bar] .rail{padding:0;box-shadow:none}   /* a row of its own: nothing shows past it */
+${SHIP}:is([data-layout=wide],[data-layout=compact],[data-layout=mini])[data-bar] .navbtn{max-width:none}
+${SHIP}[data-dock=right] .rail .logo{border-radius:4px 26px 4px 4px}
+${SHIP}[data-dock=right] .rail .navbtn:last-child{border-radius:4px 4px 26px 4px}
+${SHIP}[data-layout=phone]:not([data-bar]) .navbtn{width:60px}
+${SHIP}[data-bar] .navbtn{width:auto;letter-spacing:0}
+${SHIP}[data-layout=portrait][data-bar] .navbtn{font-size:10.5px}
+${SHIP}[data-layout=portrait][data-bar] .navbtn:last-child{padding-right:5px}
+${SHIP}[data-bar] .rail>:first-child{border-radius:26px 4px 4px 26px}
+${SHIP}[data-bar] .rail>.navbtn:last-child{border-radius:4px 26px 26px 4px}
+${SHIP}[data-bar] .rail .logo{width:58px;height:auto;align-self:stretch;margin:0}
 
 /* \u2500\u2500 buttons: pills of flat color, orange when on or chosen \u2500\u2500 */
 ${SHIP} :is(.chip,.btn){background:var(--lc-blue);border-color:transparent;color:#000;font-weight:700;--ink:#000;--ink2:#000;--ink3:#26263a;--accent:#000}
@@ -3225,6 +3317,7 @@ ${WAVE} .arrange-bar{border-color:var(--sw-cyan);box-shadow:0 0 18px rgba(5,217,
 
 /* \u2500\u2500 navigation: its own dark strip, so the horizon and grid don't run through the labels \u2500\u2500 */
 ${WAVE} .rail{background:rgba(18,0,43,.82);box-shadow:1px 0 0 rgba(5,217,232,.28)}
+${WAVE}[data-dock=right] .rail{box-shadow:-1px 0 0 rgba(5,217,232,.28)}
 ${WAVE} .navbtn{color:var(--ink2)}
 ${WAVE} .navbtn[aria-current=page]{color:#fff}
 ${WAVE} .navbtn[aria-current=page] .pill{background:var(--accent);color:var(--accent-ink);box-shadow:0 0 16px rgba(var(--glow),.65)}
@@ -3233,7 +3326,7 @@ ${WAVE} .navbtn.bell.alerting .pill{background:rgba(255,92,108,.24);color:#ff8d9
 ${WAVE} .navbtn.bell.alerting[aria-current=page] .pill{background:var(--bad);color:#1d0024}
 ${WAVE} .navbtn .dot{box-shadow:0 0 0 2px #12002b}
 ${WAVE} .logo{background:var(--sw-panel);border-color:var(--sw-cyan);color:var(--sw-cyan);box-shadow:0 0 12px rgba(5,217,232,.35)}
-${WAVE}:is([data-layout=portrait],[data-layout=phone]) .rail{background:var(--sw-panel);border-color:var(--sw-cyan);box-shadow:0 0 16px rgba(5,217,232,.3)}
+${WAVE}[data-bar] .rail{background:var(--sw-panel);border-color:var(--sw-cyan);box-shadow:0 0 16px rgba(5,217,232,.3)}
 
 /* \u2500\u2500 buttons: cyan outlines; pink and lit when on or chosen \u2500\u2500 */
 ${WAVE} :is(.chip,.btn,.iconbtn){border-color:var(--sw-edge);background:rgba(5,217,232,.1)}
@@ -3357,6 +3450,7 @@ ${STEAM} :is(.page-h .sub,.syncnote,.floor-h span,.ph-hi span){color:var(--ink2)
 
 /* \u2500\u2500 navigation: its own strip of dark leather, so the gears don't run through the labels \u2500\u2500 */
 ${STEAM} .rail{background:rgba(26,16,10,.8);box-shadow:1px 0 0 rgba(169,133,58,.5)}
+${STEAM}[data-dock=right] .rail{box-shadow:-1px 0 0 rgba(169,133,58,.5)}
 ${STEAM} .navbtn{color:#cdb27a}
 ${STEAM} .navbtn .pill{border-radius:10px}
 ${STEAM} .navbtn[aria-current=page]{color:#f8e6b4}
@@ -3366,8 +3460,8 @@ ${STEAM} .navbtn.bell.alerting .pill{background:rgba(190,60,30,.4);color:#ffb39c
 ${STEAM} .navbtn .dot{box-shadow:0 0 0 2px #22150c}
 ${STEAM} .logo{border-radius:50%;background:radial-gradient(circle,#2a1b10 0 56%,#5e4410 58%,#f3d68a 66%,#b08a2c 82%,#5e4410 100%);border:0;color:#f3d68a;box-shadow:none}
 ${STEAM} .logo b{border:0;font-size:13px}
-${STEAM}[data-layout=portrait] .rail .logo{background:radial-gradient(circle,#2a1b10 0 56%,#5e4410 58%,#f3d68a 66%,#b08a2c 82%,#5e4410 100%)}
-${STEAM}:is([data-layout=portrait],[data-layout=phone]) .rail{background:var(--sp-panel);border:2px solid var(--sp-edge);border-radius:16px}
+${STEAM}[data-bar] .rail .logo{background:radial-gradient(circle,#2a1b10 0 56%,#5e4410 58%,#f3d68a 66%,#b08a2c 82%,#5e4410 100%)}
+${STEAM}[data-bar] .rail{background:var(--sp-panel);border:2px solid var(--sp-edge);border-radius:16px}
 
 /* \u2500\u2500 buttons: dark plates in brass; polished brass when on or chosen \u2500\u2500 */
 ${STEAM} :is(.chip,.btn){border-radius:9px;background:#2a1b10;border:1.5px solid var(--sp-edge);color:#eed49a}
@@ -3432,6 +3526,7 @@ ${STEAM}[data-clock] .toast svg.i{color:#e9bf62}
 
 // \u2500\u2500 src/ui/styles.js
 // PG Dash additions on top of the demo styles: first run, settings controls, picker search, HA icons.
+
 
 
 
@@ -3548,7 +3643,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 [data-layout=portrait] #toasts,[data-layout=phone] #toasts{bottom:96px}
 [data-arranging] #toasts{bottom:90px}
 [data-arranging][data-layout=portrait] #toasts,[data-arranging][data-layout=phone] #toasts{bottom:164px}
-/* portrait navigation docked at the top (Settings \u2192 Layout); the bottom dock is the default */
+/* upright, with the navigation at the top; the bottom is the default (the other positions are in nav-styles.js) */
 [data-dock=top]:is([data-layout=portrait],[data-layout=phone]) .rail{top:14px;bottom:auto}
 [data-dock=top]:is([data-layout=portrait],[data-layout=phone]) #view>.view{padding-top:86px;padding-bottom:24px}
 [data-dock=top][data-layout=phone] #view>.view{padding-top:68px}
@@ -3660,8 +3755,6 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .home .folded .card-h{margin-bottom:0}
 .fold-n{display:grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-size:13.5px;font-weight:750}
 .fold-n[hidden]{display:none}
-.next-up{margin:8px 0 -2px}
-.next-up .ev{padding:4px}
 .chip.lit{color:var(--accent);border-color:rgba(var(--glow),.55);background:rgba(var(--glow),.14)}
 .sheet-h .end{display:flex;gap:8px;align-items:center;flex:none}
 .pg[data-layout=mini] .bigplayer .groups{gap:6px}
@@ -4042,10 +4135,11 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .bitem .bplay{flex:none}
 .pg:is([data-layout=phone],[data-layout=portrait]) .blist{grid-template-columns:1fr}
 .pg:is([data-layout=mini],[data-layout=phone],[data-layout=compact]) #sheet-root .sheet.browse-sheet{width:calc(100% - 24px);height:calc(100% - 24px)}
-/* Up next doesn't scroll (a swipe over it always moves the page). When the card has a fixed height (landscape),
-   events that don't fit whole wrap into a second column that's clipped out of sight, so none is cut in half. */
+/* Up next doesn't scroll by itself where the page does: a swipe over it moves the page. On a wide Home nothing else moves and
+   the card's height is fixed, so there the list scrolls, as Shortcuts does, and every event can be reached. */
 .a-agenda .agenda{flex:1;min-height:0;overflow:hidden;flex-wrap:wrap;align-content:flex-start}
-.a-agenda .agenda>*{width:100%}
+.a-agenda .agenda>*{width:100%;flex:none}
+.pg[data-layout=wide] .a-agenda .agenda{flex-wrap:nowrap;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
 @media (prefers-reduced-motion: reduce){.iconbtn.fanic.on svg,.tile.fan.on .ic svg{animation:none}}
 
 /* Section 7: people, the expanded forecast and calendar choices */
@@ -4213,7 +4307,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .card,.logo,.rc{backdrop-filter:none;-webkit-backdrop-filter:none}
 .pg[data-theme=dark]{--glass:rgba(28,31,40,.58)}
 .pg[data-theme=light]{--glass:rgba(255,255,255,.64)}
-:is([data-layout=portrait],[data-layout=phone]) .rail{backdrop-filter:none;-webkit-backdrop-filter:none;background:color-mix(in srgb,var(--glass-solid) 94%,transparent)}
+[data-bar] .rail{backdrop-filter:none;-webkit-backdrop-filter:none;background:color-mix(in srgb,var(--glass-solid) 94%,transparent)}
 /* Tints replace the time-of-day colors; each has a dark and a light version. */
 .pg[data-tint=red]{--amb-base:#120a0d;--amb1:#4d1822;--amb2:#5c2a1c;--amb3:#3d1433}
 .pg[data-tint=green]{--amb-base:#09110d;--amb1:#16432d;--amb2:#28503a;--amb3:#163b40}
@@ -4319,7 +4413,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){.blob{animation:none}*,*::before,*::after{animation-iteration-count:1!important}}
 `;
 
-const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + CLOCK_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them
+const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + CLOCK_CSS + NAV_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them
 
 // \u2500\u2500 src/ui/icons.js
 // Line icons (24\u00d724, stroke) shared with the design demo, plus name \u2192 icon guesses for tiles and shortcuts.
@@ -4564,6 +4658,14 @@ const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate',
  */
 const cardHold = (ctx, id) => ((homeKind(ctx.layout?.name) || id === 'sc' || id === 'room') && !ctx.arrange ? ` data-hold="card.${id}"` : '');
 
+/** What a collapsed card's number counts, in words. */
+const needAttention = n => `${n} need${n === 1 ? 's' : ''} attention`;
+/** The number beside a collapsed card's title. Open, or with nothing to count, it's there but hidden. */
+function foldCount(p, k, count, counted = needAttention) {
+  const n = p[k] !== false ? 0 : count;
+  return `<span class="fold-n num"${n ? ` aria-label="${counted(n)}"` : ' hidden'}>${n || ''}</span>`;
+}
+
 /** The chevron that collapses or expands a card on Home. `k` is the setting that remembers it. */
 function foldButton(p, k, title) {
   const open = p[k] !== false, label = `${open ? 'Collapse' : 'Expand'} ${title}`;
@@ -4571,11 +4673,11 @@ function foldButton(p, k, title) {
 }
 /**
  * The title row of a card that collapses. Open or not, the markup up to the chevron has the same shape, so it stays the same
- * button and keeps the keyboard's focus. `count` is what a collapsed card still says, in the accent color; `keep` leaves `sub` there too.
+ * button and keeps the keyboard's focus. `count` is what a collapsed card still says, in the accent color (`counted` puts it in words); `keep` leaves `sub` there too.
  */
-function foldHead(p, k, title, {sub = '', count = 0, keep = false} = {}) {
-  const open = p[k] !== false, n = open ? 0 : count;
-  return `<div class="card-h st-h"><h3>${title}</h3><span class="fold-n num"${n ? ` aria-label="${n} need${n === 1 ? 's' : ''} attention"` : ' hidden'}>${n || ''}</span><span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${foldButton(p, k, title)}</div>`;
+function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, keep = false} = {}) {
+  const open = p[k] !== false;
+  return `<div class="card-h st-h"><h3>${title}</h3>${foldCount(p, k, count, counted)}<span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${foldButton(p, k, title)}</div>`;
 }
 
 // \u2500\u2500 src/ui/arrange.js
@@ -5235,13 +5337,14 @@ function primaryName({m, p}) {
   return p.aliases?.[p.person] || m.people.find(x => x.id === p.person)?.name || null;
 }
 
+/** What's coming up on the calendars. Collapsed, no event shows at all, only how many there are. */
 function agenda(ctx, limit = 12) {
   const {p, events, now, use24} = ctx, open = p.agendaOpen !== false;
-  const coming = (events || []).filter(e => e.end > now), evs = coming.slice(0, limit), next = coming.find(e => !e.allDay);   // collapsed, only the next event with a time: all-day ones wait until it's opened
+  const evs = (events || []).filter(e => e.end > now).slice(0, limit);
   const line = e => `<div class="ev" style="--c:${e.color}" data-key="ev-${esc(e.key)}"><span class="bar"></span><div><b>${esc(e.title)}</b><span>${esc(e.where || e.calendar)}</span></div><div class="when ${whenText(e, now, use24) === 'Now' ? 'now' : ''}">${esc(whenText(e, now, use24))}</div></div>`;
   return `<section class="card a-agenda${open ? '' : ' folded'}" style="flex:${open ? '1' : 'none'};display:flex;flex-direction:column" data-key="agenda"${cardHold(ctx, 'agenda')}>
-    ${foldHead(p, 'agendaOpen', 'Up next')}
-    ${open ? `<div class="agenda">${evs.length ? evs.map(line).join('') : '<div class="empty">Nothing on the calendar this week.</div>'}</div>` : next ? `<div class="next-up">${line(next)}</div>` : ''}
+    ${foldHead(p, 'agendaOpen', 'Up next', {count: evs.length, counted: n => `${n} event${n === 1 ? '' : 's'}`})}
+    ${open ? `<div class="agenda">${evs.length ? evs.map(line).join('') : '<div class="empty">Nothing on the calendar this week.</div>'}</div>` : ''}
   </section>`;
 }
 
@@ -5300,7 +5403,7 @@ function shortcutsCard(ctx) {
   const folds = items.length && !edit && homeKind(ctx.layout?.name), open = !folds || p.shortcutsOpen !== false;   // a fixed layout has nothing to give the space to
   const add = `<button class="sc add first" data-act="add-sc" data-key="sc-add" aria-label="Add shortcuts"><span>Add</span>${icon('plus')}</button>`;
   return `<section class="card sc-card a-sc${edit ? ' editing' : ''}${open ? '' : ' folded'}${items.length ? '' : ' none'}" style="flex:${open && items.length ? '1' : 'none'}" data-key="sc"${cardHold(ctx, 'sc')}>
-    ${folds ? foldHead(p, 'shortcutsOpen', 'Shortcuts') : `<div class="card-h"><h3>Shortcuts</h3>${edit && items.length ? `<span class="end"><button class="chip sc-more" data-act="add-sc" aria-label="Add more shortcuts">Add${icon('plus')}</button></span>` : ''}</div>`}
+    ${folds ? foldHead(p, 'shortcutsOpen', 'Shortcuts', {count: items.length, counted: n => `${n} shortcut${n === 1 ? '' : 's'}`}) : `<div class="card-h"><h3>Shortcuts</h3>${edit && items.length ? `<span class="end"><button class="chip sc-more" data-act="add-sc" aria-label="Add more shortcuts">Add${icon('plus')}</button></span>` : ''}</div>`}
     ${open ? `<div class="shortcuts" ${sectionAttr('shortcuts')}>${items.length ? items.map(e => shortcutButton(e, ctx)).join('') : add}</div>` : ''}
   </section>`;
 }
@@ -5359,7 +5462,7 @@ function houseSection(ctx) {
   // Collapsed, the lines for lights and music go; the players below are this display's own and stay.
   const open = ctx.p.houseOpen !== false;
   return `<section class="card roomcard a-room${open ? '' : ' folded'}" data-key="house"${cardHold(ctx, 'room')}>
-        <div class="room-h st-h"><div><div class="eyebrow">Whole house</div><h2>Around the house</h2></div>${foldButton(ctx.p, 'houseOpen', 'Around the house')}</div>
+        <div class="room-h st-h"><div><div class="eyebrow">Whole house</div><h2>Around the house</h2></div>${foldCount(ctx.p, 'houseOpen', hasService(ctx.p, 'security') ? ctx.issues.length : 0)}${foldButton(ctx.p, 'houseOpen', 'Around the house')}</div>
         ${!open ? '' : houseRows(ctx) || `<div class="empty">Rooms and Media are off on this display. ${settingsLink('show', 'Pages &amp; Rooms')}</div>`}
         <div class="rscenes"></div>
         ${homeMedia(ctx)}
@@ -6515,7 +6618,7 @@ function exportSheet(s, {displays, own, can}) {
     <div class="sheet-actions"><button class="btn" data-act="export-copy">Copy as text</button>${can.share ? '<button class="btn" data-act="export-share">Share</button>' : ''}${can.save ? `<button class="btn primary" data-act="export-save">${icon('download')}Save file</button>` : ''}</div>`;
 }
 
-const SETTING_WORDS = {dock: 'navigation position', defaultPage: 'default page', idleHome: 'return time', skin: 'theme', theme: 'mode', accent: 'accent', tint: 'background', alarm: 'alarm clock', alarmPanel: 'alarm panel', person: 'primary user', layout: 'layout', motion: 'background motion'};
+const SETTING_WORDS = {dock: 'navigation position (upright)', dockWide: 'navigation position (landscape)', dockPhone: 'navigation position (phone)', defaultPage: 'default page', idleHome: 'return time', skin: 'theme', theme: 'mode', accent: 'accent', tint: 'background', alarm: 'alarm clock', alarmPanel: 'alarm panel', person: 'primary user', layout: 'layout', motion: 'background motion'};
 
 /** Choosing a file, then what it would change. `plan` is planImport()'s answer for the file in `s.file`; `skins` and `layouts` name the themes and layouts. */
 function importSheet(s, {m, p, plan, skins, layouts}) {
@@ -7823,10 +7926,10 @@ function devicePage(ctx) {
 
 // Every page in this display's order, each dragged by its grip. Settings stays last, so it's always in the same place.
 function pagesCard(p, layout) {
-  const name = k => pageName(k), phone = layout?.name === 'phone', upright = layout?.name === 'portrait';
+  const name = k => pageName(k), phone = layout?.name === 'phone', dock = p[dockKey(layout?.name)], flat = dock === 'top' || dock === 'bottom';
   const row = ([k, n, ic]) => `<div class="pg-row by-grip${k === 'home' || hasService(p, k) ? '' : ' off'}" data-move="page.${k}" data-key="pg-${k}"><button class="grip" data-page="${k}" aria-label="Move ${name(k)}: drag, or press the up and down arrow keys">${icon('grip')}</button>${k === 'home'
     ? `<div class="page-row"><span class="ic">${icon(ic)}</span><b>${n}</b><small>Always shown</small></div>` : pageRow(p, k, n)}</div>`;
-  const where = phone ? 'the bar at the bottom. When there are more than five, the first four stay in the bar and the rest are under More' : upright ? `the dock at the ${p.dock === 'top' ? 'top' : 'bottom'}, from left to right` : 'the dock, from top to bottom on the side and left to right when the display is upright';
+  const where = `the ${phone ? 'bar' : 'dock'} ${flat ? 'at the' : 'on the'} ${dock}${phone ? '. When there are more than five, the first four stay in the bar and the rest are under More' : `, from ${flat ? 'left to right' : 'top to bottom'}`}`;
   return setCard('Pages', `<p class="set-note">Drag ${icon('grip')} to put the pages in the order you want. That\u2019s their order in ${where}. A switch turns a page on or off, and one that\u2019s off keeps its place.</p>
         <div class="page-list pg-order" data-section="pages">${orderedPages(p).map(row).join('')}</div>
         <div class="pg-row"><span class="grip"></span><div class="page-row"><span class="ic">${icon('settings')}</span><b>Settings</b><small>Always last</small></div></div>`,
@@ -7845,10 +7948,10 @@ function showPage({m, p, layout}) {
 }
 
 function navigationPage({p, layout}) {
-  const portrait = layout.name === 'portrait' || layout.name === 'phone', start = startPage(p);
-  return setCard('Layout', `<div class="set-row layout-row"><div><b>Layout</b><span>${p.layout === 'phone' ? 'Phone \u00b7 one column, a bottom bar and back-button support \u00b7 on this device only' : 'Auto adapts to size and rotation \u00b7 Phone suits the Home Assistant app'}</span></div>${seg('layout', p.layout, LAYOUT_CHOICES)}</div>
-        ${layout.name === 'phone' ? '' : `<div class="set-row"><div><b>Navigation in portrait</b><span>${portrait ? 'Where the page buttons sit' : 'Used when the display is upright \u00b7 landscape keeps the side rail'}</span></div>
-          ${seg('dock', p.dock, [['top', 'Top'], ['bottom', 'Bottom']])}</div>`}
+  const dock = dockKey(layout.name), start = startPage(p);
+  return setCard('Layout', `<div class="set-row layout-row"><div><b>Layout</b><span>${p.layout === 'phone' ? 'Phone \u00b7 one column, five page buttons and back-button support \u00b7 on this device only' : 'Auto adapts to size and rotation \u00b7 Phone suits the Home Assistant app'}</span></div>${seg('layout', p.layout, LAYOUT_CHOICES)}</div>
+        <div class="set-row"><div><b>Navigation position</b><span>Where the page buttons sit${layout.name === 'phone' ? '' : ` while this display is ${dock === 'dock' ? 'upright' : 'in landscape'} \u00b7 turned the other way, it keeps its own`}</span></div>
+          ${seg(dock, p[dock], DOCKS.map(d => [d, d[0].toUpperCase() + d.slice(1)]))}</div>
         ${SCALING ? `<div class="set-row"><div><b>Size</b><span>Scale everything on this screen \u00b7 ${p.zoom}%</span></div><input type="range" min="70" max="140" step="5" value="${p.zoom}" data-set="zoom"></div>` : ''}`,
   {sub: `now ${layout.width}\u00d7${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` \u00b7 enlarged to ${Math.round(layout.zoom * 100)}%`}`})
     + setCard('Default Page', `<div class="set-row"><div><b>Default Page</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage)} is off on this display, so ${pageName(start)} opens until it\u2019s back on`}</span></div>
@@ -8083,7 +8186,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames,
   aliases: aNames, hidden: aSections, order: aSections, alarm: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, defaultPage: aText, idleHome: aNumber,
+  confirmSecurity: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText,
   skin: aText, theme: aText, accent: aText, tint: aText, clock: isObj,
 };
@@ -8093,7 +8196,7 @@ const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: 
 /** The device settings an import can bring along when asked. */
 const FIT_SETTINGS = ['layout', 'motion', 'animations'];
 const ACCENT_NAMES = ['amber', 'coral', 'iris', 'mint', 'sky'];
-const CHOICES = ['dock', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'unitMeasure'];
+const CHOICES = ['dock', 'dockWide', 'dockPhone', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'unitMeasure'];
 
 const only = (from, kinds) => Object.fromEntries(Object.keys(kinds).filter(k => from[k] !== undefined).map(k => [k, from[k]]));
 
@@ -9713,7 +9816,6 @@ class PgDash extends HTMLElement {
     this._syncScene();
     if (this._clock) { this._renderClock(ctx); return this._syncBack(); }   // nothing underneath is redrawn until it closes
     const phone = this._layoutInfo.name === 'phone';
-    pg.dataset.dock = phone ? 'bottom' : p.dock;   // portrait navigation at the top or the bottom; a phone's stays in thumb reach
     const tabs = this._tabs();
     if (this._view !== 'settings' && !tabs.some(([k]) => k === this._view)) this._view = startPage(p);
     const alerts = ctx.issues.filter(i => !i.key.startsWith('common')).length;
@@ -9891,6 +9993,9 @@ class PgDash extends HTMLElement {
     pg.style.setProperty('--pg-h', `${Math.round(scr.height)}px`);
     pg.style.setProperty('--z', L.zoom);
     pg.dataset.layout = L.name;
+    const dock = this._profile[dockKey(L.name)];
+    pg.dataset.dock = dock;
+    pg.toggleAttribute('data-bar', dock === 'top' || dock === 'bottom');   // the navigation lies flat; otherwise it's a column at one side
     pg.toggleAttribute('data-tiny', L.tiny);
     pg.dataset.density = densityFor(this._profile, L);
     const changed = !this._layoutInfo || ['name', 'width', 'height', 'zoom'].some(k => this._layoutInfo[k] !== L[k]);

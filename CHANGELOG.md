@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.10.0
+
+- **Put the navigation on any side.** Settings → Layout & Default Page → *Navigation position* has Top, Bottom, Left and Right, whichever way the display is turned, on phones too. Landscape and upright each remember their own position. Until you change it, the navigation stays where it was.
+- **A collapsed Up next hides every event,** the ones with a time too. Opening it brings them all back.
+- **Collapsed cards say how much is in them.** Up next shows its number of events and Shortcuts its number of shortcuts, the way *Around the house* shows what needs attention. Family still says how many are home.
+- On a landscape tablet, an open Up next now scrolls, so events that don't fit can be reached.
+
 ## 2.9.1
 
 - **Frequently Used suggests fewer things nobody would tap.** It leaves out a wall display's own switches and buttons, such as its screensaver, and scripts, scenes and buttons used more than 20 times a day, which are nearly always automations at work. Searching still finds them.

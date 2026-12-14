@@ -292,7 +292,7 @@ Open **Settings** on a display to make it yours. Changes apply to that display o
 - **This Device**: its name, **Home room** (with *None*, Home shows the whole house), **Primary user** for the greeting, its system, type and size or screen resolution, [Regional formats](#regional-formats), and the [Interface lock](#interface-lock). The size sets the default spacing; the layout still follows the real screen.
 - **Find a Device**: search everything Home Assistant has, see where it is on this display or why it isn't, and add it (see below).
 - **Pages & Rooms**: **Quick Setup** (see below), and a switch for each page and room. Drag a page by its three lines to change its place in the dock. On a phone with more than five, the first four stay in the bar and the rest are under **More**.
-- **Layout & Default Page**: Auto, Wide, Compact, Mini, Portrait or Phone, the navigation position, the **Default Page** (the one it opens on, normally Home), and **Return to Default Page** after a minute or two without a tap. If the default page is switched off, Home takes its place.
+- **Layout & Default Page**: Auto, Wide, Compact, Mini, Portrait or Phone, the **Navigation position** (top, bottom, left or right; landscape and upright each keep their own), the **Default Page** (the one it opens on, normally Home), and **Return to Default Page** after a minute or two without a tap. If the default page is switched off, Home takes its place.
 - **Appearance**: the theme (Flat, Starship, Synthwave or Steampunk) and animations. Flat has a dark or light mode, accent color, background tint and motion.
 - **Clock Mode**: use it as a screensaver, put it on a schedule, and choose what it shows (see below).
 - **Hidden Items**: everything hidden on this display, each with **Show**.
@@ -431,7 +431,7 @@ Press and hold an empty part of a card on Home and choose **Move**, or open **Se
 
 **Weather & climate** shows outside and inside as two tiles. Tap *Outside* for the forecast, or *Inside* for Climate. Press and hold either one to choose which weather service, thermostat or room temperature sensor this display uses; *Automatic* picks the fullest forecast and the Home room's thermostat. The same choices are in **Settings → Climate & Weather**.
 
-**Around the house**, **Up next**, **Shortcuts** and **Family** have a chevron that collapses them. A collapsed Up next still shows the next event that has a time (all-day events are hidden until you open it), and a collapsed Family how many are home.
+**Around the house**, **Up next**, **Shortcuts** and **Family** have a chevron that collapses them. A collapsed card shows only its title and a number: the events in Up next, the shortcuts, or what needs attention in Around the house. A collapsed Family says how many are home.
 
 To hide a card, press and hold it and choose **Hide**, or switch it off in **Settings → Home Page → Cards on Home**. Its place is kept for when you show it again.
 
