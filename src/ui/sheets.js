@@ -181,6 +181,10 @@ function itemActions(ctx, id, section) {
   else if (e.kind === 'cover') out.push(e.state === 'closed' ? ['ask-garage-open', 'garage', 'Open', asks, idA] : ['garage-close', 'garage', 'Close', '', idA]);
   else if (e.kind === 'camera') {
     out.push(['more', 'camera', 'Live video', '', idA]);
+    if (section === 'cameras') {
+      const live = (ctx.p.liveCameras || []).includes(id);
+      out.push(['cam-live', 'camera', live ? 'Show snapshot' : 'Show live view', live ? 'Live view is on · this display' : 'Snapshot is on · this display', idA]);
+    }
     const first = arranged(ctx.p, 'cameras', m.cameras.filter(c => m.entities[c]?.available))[0];
     if (section === 'cameras' && first !== id) out.push(['cam-primary', 'grid', 'Make main view', 'Show it large at the top', idA]);
   }

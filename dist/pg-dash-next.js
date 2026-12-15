@@ -1903,7 +1903,7 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
     navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
 }
 
@@ -1988,6 +1988,7 @@ function normalizeProfile(p, id = p?.id) {
     // Home's two tiles: the weather service, and the thermostat or temperature sensor for inside. null: automatic.
     weather: typeof p.weather === 'string' && /^weather\.[\w]+$/.test(p.weather) ? p.weather : null,
     inside: typeof p.inside === 'string' && /^(climate|sensor)\.[\w]+$/.test(p.inside) ? p.inside : null,
+    liveCameras: (list(p.liveCameras) || []).filter(id => /^camera\.\w+$/.test(id)).slice(0, 300),
     // The alarm panel Security shows (arm/disarm). null: none. Off unless chosen in Settings, since many
     // installs have an alarm_control_panel that isn't a real alarm system.
     alarmPanel: typeof p.alarmPanel === 'string' && /^alarm_control_panel\.[\w]+$/.test(p.alarmPanel) ? p.alarmPanel : null,
@@ -3801,6 +3802,7 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .pg:not([data-layout=wide]) .bigplayer{min-height:420px}
 [data-layout=mini] .cams{grid-auto-rows:minmax(120px,auto)}[data-layout=mini] .cam:first-child{min-height:190px}
 .player>div span .eq{display:inline-flex;height:11px;vertical-align:-1px}
+.cam-stream{position:absolute;inset:0;display:block;pointer-events:none;overflow:hidden}.cam-stream hui-picture-card{display:block;width:100%;height:100%;--ha-card-border-width:0;--ha-card-border-radius:0}
 .cams img.feed{width:100%;height:100%;object-fit:cover;display:block}
 .cams[data-n="1"]{grid-template-rows:1fr}
 .cams[data-n="2"]{grid-template-rows:1fr 1fr}.cams[data-n="2"] .cam{grid-column:span 2}
@@ -6213,7 +6215,7 @@ function roomCard(R, c, b) {
 
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
 const LOCKED_ACTS = new Set(['home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
-  'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
+  'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from']);
 // Folding a card is part of using Home, and the lock itself has to turn off.
@@ -6684,6 +6686,10 @@ function itemActions(ctx, id, section) {
   else if (e.kind === 'cover') out.push(e.state === 'closed' ? ['ask-garage-open', 'garage', 'Open', asks, idA] : ['garage-close', 'garage', 'Close', '', idA]);
   else if (e.kind === 'camera') {
     out.push(['more', 'camera', 'Live video', '', idA]);
+    if (section === 'cameras') {
+      const live = (ctx.p.liveCameras || []).includes(id);
+      out.push(['cam-live', 'camera', live ? 'Show snapshot' : 'Show live view', live ? 'Live view is on \u00b7 this display' : 'Snapshot is on \u00b7 this display', idA]);
+    }
     const first = arranged(ctx.p, 'cameras', m.cameras.filter(c => m.entities[c]?.available))[0];
     if (section === 'cameras' && first !== id) out.push(['cam-primary', 'grid', 'Make main view', 'Show it large at the top', idA]);
   }
@@ -7173,11 +7179,13 @@ const ago = (t, now) => {
 
 function camTile(e, ctx) {
   const {hassUrl, now, camTick} = ctx, b = itemBits(ctx, 'cameras', e.id);
+  const live = (ctx.p.liveCameras || []).includes(e.id);
   const src = e.picture ? `${hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${camTick}` : '';
   return `<button class="cam${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(e.id)}"`} ${b.attrs} data-key="cam-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
     <span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
-    <span class="ts">${timeText(now, ctx.use24)}</span>
-    <span class="lbl">${esc(e.name)}<small>Tap for live video</small></span></button>`;
+    ${live ? `<span class="cam-stream" data-camera-stream="${esc(e.id)}" data-keep></span>` : ''}
+    <span class="ts">${live ? 'LIVE' : timeText(now, ctx.use24)}</span>
+    <span class="lbl">${esc(e.name)}<small>${live ? 'Live view' : 'Tap for live video'}</small></span></button>`;
 }
 
 // Each row takes `b` = itemBits(): hold for the menu, or a grip to drag while its section is arranged.
@@ -8462,7 +8470,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
-  aliases: aNames, hidden: aSections, order: aSections, alarm: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
+  aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText,
   skin: aText, theme: aText, accent: aText, tint: aText, clock: isObj,
@@ -10124,12 +10132,31 @@ class PgDash extends HTMLElement {
       ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
       : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : renderHome(ctx);
     if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
+    this._mountCameraStreams();
     this._renderSheet(ctx);
     pg.toggleAttribute('data-sheet', !!this._sheet);   // the wallpaper pauses under an open panel (its blurred backdrop is costly to redraw)
     pg.toggleAttribute('data-arranging', !!this._arrange);   // lifts toasts above the arranging bar
     const bar = arrangeBar(ctx), barEl = this.shadowRoot.getElementById('arrange-root');
     if (barEl._html !== bar) { morph(barEl, bar); barEl._html = bar; }
     this._syncBack();
+  }
+
+  // HA's picture card owns playback and releases its stream when the host is removed.
+  _mountCameraStreams() {
+    for (const host of this.shadowRoot.querySelectorAll('[data-camera-stream]')) {
+      if (host.firstChild) { host.firstChild.hass = this._hass; continue; }
+      if (host._loading || host._failed) continue;
+      host._loading = true;
+      const id = host.dataset.cameraStream;
+      Promise.resolve().then(async () => {
+        const helpers = window.loadCardHelpers ? await window.loadCardHelpers() : null;
+        if (!helpers?.createCardElement) throw new Error('Home Assistant card helpers are not available');
+        const card = await helpers.createCardElement({type: 'picture', camera_image: id, camera_view: 'live'});
+        if (!host.isConnected) return;
+        card.hass = this._hass;
+        host.appendChild(card);
+      }).catch(err => { host._failed = true; console.warn('PG Dash (Next): live camera unavailable', err); });
+    }
   }
 
   _renderSheet(ctx) {
@@ -11053,6 +11080,12 @@ class PgDash extends HTMLElement {
         if (!had && before.length >= 24) return this._toast('There\u2019s room for 24 shortcuts. Remove one first.', 'alert');
         this._toast(had ? `${name} removed from shortcuts` : `${name} added to shortcuts`, 'check', () => this._save({shortcuts: before}));
         return this._save({shortcuts: had ? before.filter(x => x !== id) : [...before, id]});
+      }
+      case 'cam-live': {
+        const before = this._profile.liveCameras || [], live = before.includes(id);
+        this._sheet = null;
+        this._haptic();
+        return this._save({liveCameras: live ? before.filter(x => x !== id) : [...before, id]});
       }
       case 'cam-primary': {
         const ids = arranged(this._profile, 'cameras', m.cameras.filter(c => m.entities[c]?.available));

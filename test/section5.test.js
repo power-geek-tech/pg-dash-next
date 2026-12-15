@@ -6,6 +6,8 @@ import {buildModel} from '../src/core/model.js';
 import {normalizeProfile, defaultProfile} from '../src/core/profiles.js';
 import {cleanSections, arranged, hidePatch, orderPatch} from '../src/core/arrange.js';
 import {renderSecurity, openingRow, ago} from '../src/ui/security.js';
+import {menuSheet} from '../src/ui/sheets.js';
+import {exportSettings, readSettings} from '../src/core/transfer.js';
 import {allSettings} from './settings-pages.js';
 
 const s = (state, attributes = {}, ago = 0) => ({state, attributes, last_changed: new Date(NOW - ago).toISOString()});
@@ -116,4 +118,16 @@ test('an open garage shows once, by its full name, when its opener and contact s
   assert.equal(gm.entities['cover.opener_door'].name, 'Door');
   const titles = findIssues(gm, {now: NOW}).map(i => i.title);
   assert.deepEqual(titles.sort(), ['Back Door open', 'Garage Door open']);
+});
+
+
+test('live view is saved per camera and offered in its hold menu', () => {
+  const p = normalizeProfile({...defaultProfile('d'), liveCameras: ['camera.yard', 'light.bad']});
+  assert.deepEqual(p.liveCameras, ['camera.yard']);
+  const ctx = ctxFor(p), html = renderSecurity(ctx);
+  assert.match(html, /data-camera-stream="camera.yard"/);
+  assert.doesNotMatch(html, /data-camera-stream="camera.drive"/);
+  assert.match(menuSheet(ctx, {id: 'camera.yard', section: 'cameras', haName: 'Yard'}), /Show snapshot/);
+  assert.match(menuSheet(ctx, {id: 'camera.drive', section: 'cameras', haName: 'Drive'}), /Show live view/);
+  assert.deepEqual(readSettings(exportSettings(p)).file.settings.liveCameras, ['camera.yard']);
 });

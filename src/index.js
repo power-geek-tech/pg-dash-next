@@ -855,12 +855,31 @@ class PgDash extends HTMLElement {
       ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
       : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : renderHome(ctx);
     if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
+    this._mountCameraStreams();
     this._renderSheet(ctx);
     pg.toggleAttribute('data-sheet', !!this._sheet);   // the wallpaper pauses under an open panel (its blurred backdrop is costly to redraw)
     pg.toggleAttribute('data-arranging', !!this._arrange);   // lifts toasts above the arranging bar
     const bar = arrangeBar(ctx), barEl = this.shadowRoot.getElementById('arrange-root');
     if (barEl._html !== bar) { morph(barEl, bar); barEl._html = bar; }
     this._syncBack();
+  }
+
+  // HA's picture card owns playback and releases its stream when the host is removed.
+  _mountCameraStreams() {
+    for (const host of this.shadowRoot.querySelectorAll('[data-camera-stream]')) {
+      if (host.firstChild) { host.firstChild.hass = this._hass; continue; }
+      if (host._loading || host._failed) continue;
+      host._loading = true;
+      const id = host.dataset.cameraStream;
+      Promise.resolve().then(async () => {
+        const helpers = window.loadCardHelpers ? await window.loadCardHelpers() : null;
+        if (!helpers?.createCardElement) throw new Error('Home Assistant card helpers are not available');
+        const card = await helpers.createCardElement({type: 'picture', camera_image: id, camera_view: 'live'});
+        if (!host.isConnected) return;
+        card.hass = this._hass;
+        host.appendChild(card);
+      }).catch(err => { host._failed = true; console.warn('PG Dash (Next): live camera unavailable', err); });
+    }
   }
 
   _renderSheet(ctx) {
@@ -1784,6 +1803,12 @@ class PgDash extends HTMLElement {
         if (!had && before.length >= 24) return this._toast('There’s room for 24 shortcuts. Remove one first.', 'alert');
         this._toast(had ? `${name} removed from shortcuts` : `${name} added to shortcuts`, 'check', () => this._save({shortcuts: before}));
         return this._save({shortcuts: had ? before.filter(x => x !== id) : [...before, id]});
+      }
+      case 'cam-live': {
+        const before = this._profile.liveCameras || [], live = before.includes(id);
+        this._sheet = null;
+        this._haptic();
+        return this._save({liveCameras: live ? before.filter(x => x !== id) : [...before, id]});
       }
       case 'cam-primary': {
         const ids = arranged(this._profile, 'cameras', m.cameras.filter(c => m.entities[c]?.available));

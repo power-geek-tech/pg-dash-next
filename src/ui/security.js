@@ -23,11 +23,13 @@ export const ago = (t, now) => {
 
 function camTile(e, ctx) {
   const {hassUrl, now, camTick} = ctx, b = itemBits(ctx, 'cameras', e.id);
+  const live = (ctx.p.liveCameras || []).includes(e.id);
   const src = e.picture ? `${hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${camTick}` : '';
   return `<button class="cam${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(e.id)}"`} ${b.attrs} data-key="cam-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
     <span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
-    <span class="ts">${timeText(now, ctx.use24)}</span>
-    <span class="lbl">${esc(e.name)}<small>Tap for live video</small></span></button>`;
+    ${live ? `<span class="cam-stream" data-camera-stream="${esc(e.id)}" data-keep></span>` : ''}
+    <span class="ts">${live ? 'LIVE' : timeText(now, ctx.use24)}</span>
+    <span class="lbl">${esc(e.name)}<small>${live ? 'Live view' : 'Tap for live video'}</small></span></button>`;
 }
 
 // Each row takes `b` = itemBits(): hold for the menu, or a grip to drag while its section is arranged.
