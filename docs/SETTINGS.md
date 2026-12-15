@@ -40,7 +40,7 @@ A new display finishes setup with a tutorial of about a minute, on a pretend lam
 4. **Press and hold** to open the menu, and see what such a menu offers.
 5. **Hold an open part of a page** to get to **Adjust layout**.
 
-It has to be done once before the dashboard opens. Anyone who can't slide or press and hold can use the buttons that do the same, or the keyboard. Open it again in **Settings → This Device → Dashboard Tutorial**.
+It runs once before the dashboard opens. **Skip tutorial**, below each step's buttons, goes straight to the dashboard instead, and it doesn't come back. Anyone who can't slide or press and hold can use the buttons that do the same, or the keyboard. Open it again in **Settings → This Device → Dashboard Tutorial**.
 
 - A display that was already set up when you updated skips it.
 - Importing settings doesn't count as the tutorial: a new display still shows it once, and one that has done it doesn't repeat it.

@@ -18,10 +18,10 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 1. Faster background animation, in every moving theme (2.12.1)
 - [ ] 2. Move to another room, from the press-and-hold menu
 - [ ] 10. Entity ID at the bottom of the press-and-hold menu
-- [ ] 11. Skip the tutorial
+- [x] 11. Skip the tutorial (2.12.2)
 - [ ] 9. Rooms page: what each room card says
 - [ ] 3. Rooms page tile sizing (and room photos, if needed)
-- [ ] 12. Climate: the Fan label beside its switch
+- [x] 12. Climate: the Fan label beside its switch (2.12.2)
 - [ ] 4. Climate on phones and mini displays: More button, draggable dial, whole or half degrees
 - [ ] 5. Custom Home room: a canvas the user names and fills
 - [ ] 6. Landscape phones (a live session, with my phone)

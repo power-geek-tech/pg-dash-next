@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.12.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.12.2 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.12.1';
+const PG_DASH_VERSION = '2.12.2';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -3763,7 +3763,7 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .alert{animation:none}
 /* \u2500\u2500 tabs \u2500\u2500 */
 .pg[data-layout=wide] .climate{grid-template-columns:var(--cols,1fr 1fr 320px)}
-.fanrow{display:flex;align-items:center;gap:12px;margin-top:10px;width:100%;justify-content:space-between;color:var(--ink2);font-size:13px;font-weight:600}
+.fanrow{display:flex;align-items:center;gap:12px;margin-top:10px;width:100%;justify-content:center;color:var(--ink2);font-size:13px;font-weight:600}
 .fanrow>span{display:flex;align-items:center;gap:6px}.fanrow svg.i{width:16px;height:16px}.fanrow .seg{margin:0}
 .media .art{background:var(--track) center/cover no-repeat}
 .media .art.ph{display:grid;place-items:center;color:var(--ink3)}.media .art.ph svg.i{width:40%;height:40%}
@@ -4148,7 +4148,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg[data-locked] [data-act=add-sc],.pg[data-locked] [data-act=home-add],.pg[data-locked] [data-act=home-room-open],.pg[data-locked] [data-act=show-hidden],.pg[data-locked] [data-act=show-ignored]{display:none}
 .lock-on{display:flex;gap:14px;align-items:flex-start;margin-bottom:16px}.lock-on .ic{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:rgba(var(--glow),.16);color:var(--accent)}.lock-on b{display:block;font-size:17px}.lock-on div>span{font-size:14px;line-height:1.45;color:var(--ink2)}
 /* The Dashboard Tutorial */
-.lesson h1{outline:0}.lesson-menu .gn .st{margin-left:0}
+.lesson h1{outline:0}.lesson .lesson-skip{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:4px 8px;margin:14px 0 0;text-align:center}.lesson-skip small{color:var(--ink3)}.lesson-menu .gn .st{margin-left:0}
 .lesson .setup-nav{flex-wrap:wrap}.lesson .card{width:min(620px,100%)}.lesson p{line-height:1.5;margin:10px 0}.lesson .eyebrow{margin-bottom:4px}
 .lesson-stage{display:grid;place-items:center;padding:10px 0}.lesson-lamp{width:min(230px,80%);touch-action:pan-y;text-align:left;font:inherit;color:inherit;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .lesson-stage.two{grid-template-columns:repeat(2,minmax(0,230px));justify-content:center;gap:12px}.lesson-stage.two .lesson-lamp{width:100%}.lesson .lesson-colors{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:4px 0 0;min-height:44px}.lesson .lesson-say{min-height:3em;text-align:center}.lesson-menu .gn{flex-wrap:wrap}.lesson-menu .gn[aria-pressed=true]{border-color:rgba(var(--glow),.6)}.lesson-menu .note{flex-basis:100%;margin:0;padding-left:46px;text-align:left;white-space:normal}
@@ -8729,6 +8729,7 @@ function renderLesson(s) {
   return `<div class="setup lesson view" data-key="lesson-${s.step}"><section class="card">
     <div class="eyebrow">Dashboard Tutorial \u00b7 ${STEPS.indexOf(s.step) + 1} of ${STEPS.length}</div><h1 tabindex="-1">${title}</h1>${body}
     <div class="setup-nav">${s.step === 'tap' ? '' : `<button class="chip" data-act="lesson-back">${icon('back')}${s.step === 'menu' || s.step === 'page' ? 'Try again' : 'Back'}</button>`}${s.again ? '<button class="chip" data-act="lesson-close">Close</button>' : ''}${next}</div>
+    ${s.again ? '' : '<p class="lesson-skip"><button class="linkbtn" data-act="lesson-skip">Skip tutorial</button><small>It\u2019s always in Settings \u2192 This Device for later.</small></p>'}
   </section></div>`;
 }
 
@@ -10635,6 +10636,7 @@ class PgDash extends HTMLElement {
       case 'lesson-color': this._haptic(); return this._setLesson(lessonColor(this._lesson, +el.dataset.v));
       case 'lesson-back': return this._setLesson(lessonBack(this._lesson) || this._lesson);
       case 'lesson-close': return this._setLesson(null);
+      case 'lesson-skip':   // the same as finishing: the tutorial doesn't come back
       case 'lesson-done': {
         const first = !this._profile.learned;
         this._profile = {...this._profile, learned: true};   // before it closes, so it isn't shown again

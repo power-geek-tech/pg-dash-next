@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.12.2
+
+- **Skip the tutorial.** Every step of the first-run Dashboard Tutorial has a small **Skip tutorial** link. It goes straight to the dashboard and the tutorial doesn't come back; it's always in Settings → This Device for later. Setup's questions still run, because they choose the display's layout.
+- **The thermostat's Fan label sits beside its switch,** centered under the dial, instead of at the far end of the card.
+
 ## 2.12.1
 
 - **Moving backgrounds are a little faster:** Studio's drifting wallpaper, Steampunk's gears and Synthwave's grid. They look the same otherwise, and still hold still whenever they did before. Flat and Starship have no moving background, so nothing changes there.

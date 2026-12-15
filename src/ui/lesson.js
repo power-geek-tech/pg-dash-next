@@ -77,5 +77,6 @@ export function renderLesson(s) {
   return `<div class="setup lesson view" data-key="lesson-${s.step}"><section class="card">
     <div class="eyebrow">Dashboard Tutorial · ${STEPS.indexOf(s.step) + 1} of ${STEPS.length}</div><h1 tabindex="-1">${title}</h1>${body}
     <div class="setup-nav">${s.step === 'tap' ? '' : `<button class="chip" data-act="lesson-back">${icon('back')}${s.step === 'menu' || s.step === 'page' ? 'Try again' : 'Back'}</button>`}${s.again ? '<button class="chip" data-act="lesson-close">Close</button>' : ''}${next}</div>
+    ${s.again ? '' : '<p class="lesson-skip"><button class="linkbtn" data-act="lesson-skip">Skip tutorial</button><small>It’s always in Settings → This Device for later.</small></p>'}
   </section></div>`;
 }

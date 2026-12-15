@@ -1379,6 +1379,7 @@ class PgDash extends HTMLElement {
       case 'lesson-color': this._haptic(); return this._setLesson(lessonColor(this._lesson, +el.dataset.v));
       case 'lesson-back': return this._setLesson(lessonBack(this._lesson) || this._lesson);
       case 'lesson-close': return this._setLesson(null);
+      case 'lesson-skip':   // the same as finishing: the tutorial doesn't come back
       case 'lesson-done': {
         const first = !this._profile.learned;
         this._profile = {...this._profile, learned: true};   // before it closes, so it isn't shown again
