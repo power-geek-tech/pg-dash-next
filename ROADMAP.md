@@ -38,6 +38,11 @@ Ideas without a date:
 - **The display's own alarm.** Show the next alarm set on the tablet or phone itself, and look at other alarm integrations.
 - **More languages.** PG Dash is in American English today. Units and the clock format can already be set for each display.
 - **A Vehicles page.** A card for each car, laid out like a thermostat card on Climate. Where Climate has its dial, the car's photo sits instead. Directly under it are the car's most important information and controls, such as fuel or battery, range, locks and climate. A **More** button shows the rest of what its integration provides, like mileage, tire pressure and other controls. Since 2.11, cars are kept out of the house's thermostats, locks and alerts.
+
+  ![A mockup of the Vehicles page, with two car cards side by side](docs/roadmap/vehicles-mockup.png)
+
+  *An early mockup, not the final design.*
+
 - **Screen savers you can install.** A screen saver marketplace, like the theme marketplace, with screen savers made for PG Dash. Each has its own settings, and each can show simple widgets such as the time, date, calendar and weather, placed where you choose. First ideas:
   - **Bitten Fruit:** a calm, minimal home screen, with the time and your home's essentials over a soft background.
   - **Data Broker:** bold colors, rounded shapes and big type, in the style of a modern Android phone.
