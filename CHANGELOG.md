@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.0
+
+- **Live camera views on Security.** Press and hold a camera and choose **Show live view** to watch its stream directly on the dashboard. Choose **Show snapshot** to switch back. Each camera’s choice is saved for this display.
+
 ## 2.12.3
 
 - **The press-and-hold menu ends with the item's entity ID,** such as `light.kitchen_island`, small and faint, so you can tell which device is which when troubleshooting. It's the real Home Assistant ID even when the item has its own name on this display, and a room shows its area (`area: kitchen`). Tap it to copy it. It's in the Interface lock menu too, and **Settings → This Device → Show entity IDs in menus** turns it off.
