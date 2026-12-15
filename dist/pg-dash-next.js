@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.12.2 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.12.3 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.12.2';
+const PG_DASH_VERSION = '2.12.3';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -1903,7 +1903,7 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
     navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
 }
 
@@ -1993,6 +1993,8 @@ function normalizeProfile(p, id = p?.id) {
     alarmPanel: typeof p.alarmPanel === 'string' && /^alarm_control_panel\.[\w]+$/.test(p.alarmPanel) ? p.alarmPanel : null,
     // Ask "Are you sure?" before unlocking, opening the garage, or arming or disarming the alarm. On unless switched off.
     confirmSecurity: p.confirmSecurity !== false,
+    // The entity ID at the bottom of the press-and-hold menu (2.12.3). On unless switched off.
+    showIds: p.showIds !== false,
     // Home's Around the house card (called Status before it took in the lights and music): shown unless switched off, and open unless collapsed. Two settings, so hiding the card keeps how it was left.
     statusCard: p.statusCard !== false,
     statusOpen: p.statusOpen !== false,
@@ -3860,6 +3862,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 [data-layout=portrait] .arrange-bar,[data-layout=phone] .arrange-bar{bottom:96px}
 [data-layout=phone] .arrange-bar small,[data-layout=mini] .arrange-bar small{display:none}
 .menu-gap{height:6px}
+.menu-id{display:block;margin:12px auto 0;max-width:100%;padding:4px 8px;background:none;border:0;border-radius:8px;font:inherit;font-size:12px;line-height:1.3;color:var(--ink2);text-align:center;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;cursor:copy}
 [data-layout=portrait] #toasts,[data-layout=phone] #toasts{bottom:96px}
 [data-arranging] #toasts{bottom:90px}
 [data-arranging][data-layout=portrait] #toasts,[data-arranging][data-layout=phone] #toasts{bottom:164px}
@@ -6700,8 +6703,10 @@ function menuSheet(ctx, s) {
   const alias = p.aliases[id], name = itemName(m, id);
   const roomName = isArea ? '' : m.rooms[e?.room]?.name || '';
   const ic = isArea ? icon(roomIcon(name)) : sensor ? (sensor.kind === 'reading' ? entityIcon(sensor) : icon(sensor.kind === 'humidity' ? 'droplet' : 'thermo')) : e?.kind === 'climate' ? icon('thermo') : entityIcon(e || {id});
+  // The real ID at the bottom, for troubleshooting (Settings \u2192 This Device). With it on, an item with no room says so instead of showing its ID twice.
+  const foot = p.showIds ? menuIdLine(id) : '';
   const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${ic}</span>
-      <div><h2>${esc(alias || name)}</h2><span>${alias ? `Home Assistant name: ${esc(s.haName)}` : esc(isArea ? 'Room' : [roomName, e?.available === false ? 'Offline' : ''].filter(Boolean).join(' \u00b7 ') || id)}</span></div><span class="end">${closeX}</span></div>`;
+      <div><h2>${esc(alias || name)}</h2><span>${alias ? `Home Assistant name: ${esc(s.haName)}` : esc(isArea ? 'Room' : [roomName, e?.available === false ? 'Offline' : ''].filter(Boolean).join(' \u00b7 ') || (foot ? 'No room' : id))}</span></div><span class="end">${closeX}</span></div>`;
   if (s.renaming) {
     return `${head}<div class="sect-t">Name on this display</div>
       <div class="rename"><input class="field" data-alias-input value="${esc(alias || name)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off">
@@ -6713,7 +6718,7 @@ function menuSheet(ctx, s) {
   const own = itemActions(ctx, id, sec).filter(a => !p.locked || !isLockedAct(a[0]));
   const details = e && !own.some(a => a[0] === 'more') ? row('more', 'settings', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'More settings', 'Home Assistant', `data-id="${esc(id)}"`) : '';
   // Interface lock: what the thing can do, and nothing that changes the dashboard.
-  if (p.locked) return `${head}<div class="actions-list">${own.map(a => row(...a)).join('')}${details}</div><p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>`;
+  if (p.locked) return `${head}<div class="actions-list">${own.map(a => row(...a)).join('')}${details}</div><p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
   return `${head}<div class="actions-list">
     ${own.map(a => row(...a)).join('')}${own.length ? '<div class="menu-gap"></div>' : ''}
     ${row('rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', `data-id="${esc(id)}"`)}
@@ -6721,7 +6726,13 @@ function menuSheet(ctx, s) {
     ${shortcut ? row('add-sc', 'plus', 'Add more shortcuts', 'Scripts, scenes, lights & more') : ''}
     ${sec ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia ? shortcut ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room\u2019s reading' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
     ${details}
-  </div>`;
+  </div>${foot}`;
+}
+
+/** The menu's last line: the Home Assistant entity ID (a room's area ID), small and faint. A tap copies it. */
+function menuIdLine(id) {
+  const area = id.startsWith('area.'), real = area ? id.slice(5) : id;
+  return `<button class="menu-id" data-act="copy-id" data-v="${esc(real)}" aria-label="Copy ${esc(real)}">${esc(area ? `area: ${real}` : real)}</button>`;
 }
 
 const ROOM_PLAYERS = 3;   // a room panel folds the rest away
@@ -8174,6 +8185,7 @@ function formatsCard({p, units, autoUse24}) {
 
 const LOCK_NOTE = 'Lights, locks and everything else still work. Moving, renaming, hiding and adding things isn\u2019t offered, so nobody changes the dashboard by accident. It isn\u2019t security: anyone can turn it off here, and it doesn\u2019t limit who can control what.';
 const lockCard = p => setCard('Touch and lock', `${setToggle('locked', p.locked, 'Interface lock', LOCK_NOTE)}
+        ${setToggle('showIds', p.showIds, 'Show entity IDs in menus', 'The Home Assistant ID at the bottom of the press-and-hold menu, such as light.kitchen_island, to tell devices apart when troubleshooting. Tap it to copy')}
         <div class="set-row inline"><div><b>Dashboard Tutorial</b><span>How to tap, slide, change colors and hold, with a pretend lamp and fan. Nothing in your home changes</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>`, {key: 'lock-card'});
 
 function devicePage(ctx) {
@@ -8451,7 +8463,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, alarm: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, defaultPage: aText, idleHome: aNumber,
+  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText,
   skin: aText, theme: aText, accent: aText, tint: aText, clock: isObj,
 };
@@ -11064,10 +11076,17 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on \u00b7 turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['confirmSecurity', 'showIds', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();
+      case 'copy-id': {   // the ID at the bottom of the press-and-hold menu
+        const ok = await copyText(el.dataset.v);
+        if (ok) return this._toast('Copied', 'check', null, 1500);
+        const r = document.createRange(), sel = getSelection();   // no clipboard at all: select it, for the device's own Copy
+        r.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(r);
+        return this._toast('Couldn\u2019t copy here \u00b7 it\u2019s selected', 'alert');
+      }
       case 'clock-lights-off': {
         const room = this._profile.room, r = roomOffCalls(m, room, m.rooms[room]?.lights || []);
         this._haptic();

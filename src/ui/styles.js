@@ -115,6 +115,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 [data-layout=portrait] .arrange-bar,[data-layout=phone] .arrange-bar{bottom:96px}
 [data-layout=phone] .arrange-bar small,[data-layout=mini] .arrange-bar small{display:none}
 .menu-gap{height:6px}
+.menu-id{display:block;margin:12px auto 0;max-width:100%;padding:4px 8px;background:none;border:0;border-radius:8px;font:inherit;font-size:12px;line-height:1.3;color:var(--ink2);text-align:center;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;cursor:copy}
 [data-layout=portrait] #toasts,[data-layout=phone] #toasts{bottom:96px}
 [data-arranging] #toasts{bottom:90px}
 [data-arranging][data-layout=portrait] #toasts,[data-arranging][data-layout=phone] #toasts{bottom:164px}

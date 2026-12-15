@@ -8,13 +8,13 @@ const FULL = {
   id: 'd1', name: 'Hallway', os: 'android', deviceType: 'tablet', deviceSize: 'small', room: 'den', preset: 'bedroom', rooms: ['den', 'attic'], roomsOff: ['shed'], services: ['rooms', 'media'],
   pageOrder: ['home', 'media', 'rooms', 'climate', 'security', 'calendar', 'tasks', 'alerts'], shortcuts: ['script.lights_out', 'switch.kettle'], roomPlayers: {den: ['media_player.den_tv', 'media_player.den_radio'], '': ['media_player.den_tv']}, mediaAdded: ['media_player.den_radio'],
   placed: {'switch.kettle': 'den'}, roomSensors: {'den|temperature': 'sensor.den_t'}, contactKinds: {'binary_sensor.hatch': 'outside'}, aliases: {'light.den': 'Big Light'}, hidden: {'room:den': ['light.spare']}, order: {'room:den': ['light.b', 'light.a']},
-  alarm: 'sensor.phone_next_alarm', weather: 'weather.town', inside: 'sensor.den_t', alarmPanel: 'alarm_control_panel.house', confirmSecurity: false, statusCard: false, statusOpen: false, statusAuto: false, agendaOpen: false, shortcutsOpen: false, houseOpen: false, peopleOpen: false,
+  alarm: 'sensor.phone_next_alarm', weather: 'weather.town', inside: 'sensor.den_t', alarmPanel: 'alarm_control_panel.house', confirmSecurity: false, showIds: false, statusCard: false, statusOpen: false, statusAuto: false, agendaOpen: false, shortcutsOpen: false, houseOpen: false, peopleOpen: false,
   vehicleKinds: {d4: 'car'}, volumeFrom: {'media_player.den_tv': 'media_player.bar'}, homeLayout: {}, pageLayouts: {}, person: 'person.robin', calendarsOff: ['calendar.work'], ignored: ['battery|d9'], navV: 2, layout: 'portrait', dock: 'top', dockWide: 'right', dockPhone: 'left', defaultPage: 'media', idleHome: 60, zoom: 110, unitTemp: 'C', timeFormat: '24', unitMeasure: 'metric',
   locked: true, learned: true, skin: 'steampunk', theme: 'light', accent: 'mint', tint: 'blue', motion: 'off', animations: false, clock: {idle: 5, schedule: true, from: '21:30', to: '06:15', date: false}, updatedAt: 100,
 };
 const full = normalizeProfile(FULL);
 const strip = (p, keys) => Object.fromEntries(Object.entries(p).filter(([k]) => !keys.includes(k)));
-const NEW_IN_211 = ['vehicleKinds', 'volumeFrom'], NEW_IN_28 = [...NEW_IN_211, 'placed', 'roomSensors', 'contactKinds', 'unitTemp', 'timeFormat', 'unitMeasure', 'learned'], NEW_IN_27 = ['roomPlayers', 'mediaAdded'];
+const NEW_IN_2123 = ['showIds'], NEW_IN_211 = [...NEW_IN_2123, 'vehicleKinds', 'volumeFrom'], NEW_IN_28 = [...NEW_IN_211, 'placed', 'roomSensors', 'contactKinds', 'unitTemp', 'timeFormat', 'unitMeasure', 'learned'], NEW_IN_27 = ['roomPlayers', 'mediaAdded'];
 
 /** A house: one Home Assistant account, and displays with storage of their own. */
 function house() {

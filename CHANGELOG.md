@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.12.3
+
+- **The press-and-hold menu ends with the item's entity ID,** such as `light.kitchen_island`, small and faint, so you can tell which device is which when troubleshooting. It's the real Home Assistant ID even when the item has its own name on this display, and a room shows its area (`area: kitchen`). Tap it to copy it. It's in the Interface lock menu too, and **Settings → This Device → Show entity IDs in menus** turns it off.
+
 ## 2.12.2
 
 - **Skip the tutorial.** Every step of the first-run Dashboard Tutorial has a small **Skip tutorial** link. It goes straight to the dashboard and the tutorial doesn't come back; it's always in Settings → This Device for later. Setup's questions still run, because they choose the display's layout.

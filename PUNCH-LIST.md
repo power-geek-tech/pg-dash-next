@@ -7,7 +7,7 @@ Claude, this is the work plan for our next stretch on `power-geek-tech/pg-dash-n
 This file lives in the repository root as `PUNCH-LIST.md`, and it's how you keep your place between sessions. The work will span many sessions, and I'll often `/clear` between items. At the start of every session:
 
 1. Read this file and `docs/DEVELOPMENT.md`, plus `CLAUDE.md` if there is one.
-2. Find the first item in **Status** that isn't marked done.
+2. Unless I name an item, find the first one in **Status** that isn't marked done.
 3. Pick up there. Don't ask me where we left off.
 
 ## Status
@@ -17,7 +17,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 0. Setup: point CLAUDE.md at this file (see below) (done, no release needed)
 - [x] 1. Faster background animation, in every moving theme (2.12.1)
 - [ ] 2. Move to another room, from the press-and-hold menu
-- [ ] 10. Entity ID at the bottom of the press-and-hold menu
+- [~] 10. Entity ID at the bottom of the press-and-hold menu (bottom line, tap to copy and the setting in 2.12.3; IDs on list rows wait for my pick of popups, see item 10)
 - [x] 11. Skip the tutorial (2.12.2)
 - [ ] 9. Rooms page: what each room card says
 - [ ] 3. Rooms page tile sizing (and room photos, if needed)
@@ -34,7 +34,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [ ] 8d. Theme naming and asset rules (agree before 8e)
 - [ ] 8e. Inspired themes, one per round
 
-**Work in the order above, not by number.** Items 9 to 13 were added later and kept their own numbers. Why they sit where they do:
+**The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items 9 to 13 were added later and kept their own numbers. Why they sit where they do:
 
 - **10** changes the same menu as 2.
 - **11** is tiny.
@@ -73,7 +73,7 @@ If something in an item turns out to be wrong, impossible, or a bad idea once yo
 
 ## The list
 
-The details are by number. The order to work in is the **Status** list's.
+The details are by number. The **Status** list's order is the suggested one.
 
 ### 0. Setup: point CLAUDE.md at this file
 
@@ -416,6 +416,22 @@ The goal is to identify a device quickly when troubleshooting.
 - The menu's subtitle already shows the ID for an item with no room. Don't show it twice.
 - The room panel (`roomSheet()`) draws lights and fans as tiles, not rows; only its sensors and players are rows. No popup that lists thermostats as rows turned up. To check: choosing a room's sensor (`room-sensor`), *Volume from*, grouping speakers, the speaker and TV lists, and the shortcut picker (`_renderSheet()` in `src/index.js` lists every popup).
 
+**Done in 2.12.3:** the ID line at the bottom of `menuSheet()` (`menuIdLine()`, class `.menu-id`, both menus), tap to copy (`copy-id` in `_act()`, toast "Copied", selects the text if no clipboard works), and the setting `showIds` (Settings → This Device → Touch and lock, on by default). With it on, an item with no room says "No room" in the subtitle instead of its ID. Test: `test/release2123.test.js`.
+
+**Still open: IDs at the right end of list rows.** Popups that list devices as rows, for me to pick from:
+1. The room panel's sensor and player rows (`roomSheet()`, `src/ui/sheets.js`)
+2. A room's temperature or humidity sensor choice (`roomSensorSheet()`, `src/ui/finder.js`)
+3. *Volume from* (`volumeFromSheet()`, `src/ui/player.js`)
+4. Grouping speakers (`groupSheet()`, `src/ui/player.js`)
+5. Choosing a speaker or TV (`playerPickerSheet()`, `src/ui/player.js`)
+6. The full speaker and TV list (`addPlayersList()`, `src/ui/playerlist.js`)
+7. The shortcut picker (`pickerList()`, `src/ui/sheets.js`)
+8. Find a Device's results (`findList()`, `src/ui/finder.js`)
+9. Outside and Inside sources on Home (`sourceSheet()`, `src/ui/home.js`)
+10. Hidden items (`hiddenSheet()`, `src/ui/arrange.js`)
+
+The player info popup (`playerInfoSheet()`) already shows each copy's ID.
+
 ---
 
 ### 11. Skip the tutorial
@@ -471,4 +487,4 @@ Nothing open.
 
 ## Start now
 
-Begin with the first item in **Status** that isn't done. Read the code it touches, give me your short plan, and wait for me to say go.
+Begin with the item I name, or else the first one in **Status** that isn't done. Read the code it touches, give me your short plan, and wait for me to say go.
