@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.3
+
+- **Security shows every camera.** The page used to stop at five, even if Home Assistant had more. Now all of them show. With five or fewer, nothing looks different. With more, they go in an even grid of two across, and the page scrolls.
+
 ## 2.13.2
 
 - **Thermostats always get a proper name.** On some Home Assistant setups a thermostat's card showed just "Thermostat" (its room name was taken out and nothing was left) or its raw ID. It now keeps its full Home Assistant name, then falls back to the device's name, then a readable version of its ID. Names you set yourself still win, and thermostats that already had good names look the same.
