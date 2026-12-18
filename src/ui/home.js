@@ -38,7 +38,7 @@ export function lightTile(e, b = NO_BITS) {
   if (!e.available) return `<button class="tile unavail${b.cls}" ${tileAttrs(e, b)}>${b.badge}<span class="top"><span class="ic">${entityIcon(e, false)}</span></span><span><b>${esc(e.name)}</b><small>Offline</small></span></button>`;
   const v = e.on ? (e.dimmable ? Math.max(.06, (e.brightness || 100) / 100) : 1) : 0;
   // `lvl`: the tile shows a brightness level (a narrow portrait tile shows it in place of the status word)
-  return `<button class="tile ${e.on ? 'on' : ''} ${e.dimmable ? (e.on ? 'lvl' : '') : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:${glowOf(e)}">
+  return `<button class="tile lt ${e.on ? 'on' : ''} ${e.dimmable ? (e.on ? 'lvl' : '') : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:${glowOf(e)};--bulb:${glowOf(e)}">
     ${b.badge}<span class="fill"></span>
     <span class="top"><span class="ic">${entityIcon(e, false)}</span><span class="pct num">${e.on && e.dimmable ? `${e.brightness || 100}%` : ''}</span>${e.hue && !b.on ? colorButton(e) : ''}</span>
     <span><b>${esc(e.name)}</b><small>${e.on ? (e.members ? `Group · ${e.members.length} lights` : e.effect && !/^(none|solid)$/i.test(e.effect) ? esc(e.effect) : 'On') : 'Off'}</small></span></button>`;

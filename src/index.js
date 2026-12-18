@@ -818,6 +818,7 @@ class PgDash extends HTMLElement {
     pg.dataset.skin = p.skin;
     pg.dataset.theme = !MODE_SKINS.includes(p.skin) ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme;
     pg.dataset.accent = p.accent;
+    pg.dataset.sliders = p.accentSliders ? 'accent' : 'bulb';
     pg.dataset.tint = p.tint;            // the flat theme's background color ('auto' follows the time of day)
     pg.dataset.motion = ctx.motion.mode;
     pg.dataset.phase = phaseOf(ctx.now.getHours());
@@ -1888,7 +1889,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on · turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['confirmSecurity', 'showIds', 'accentSliders', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();

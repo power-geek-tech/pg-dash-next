@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.12
+
+- **Light sliders in the accent color, if you like.** A new switch in *Settings → Appearance → Lights*, off unless you turn it on. With it on, light tiles and the brightness slider fill in your theme's accent color, so a room of lights looks tidy and matches the rest of the dashboard. You still see each bulb's real color: the light's icon is drawn in it, and a color bulb's paintbrush button keeps a thicker ring in that color. It works in every theme, in dark and light mode.
+
 ## 2.13.11
 
 - **Cameras: Change camera.** Press and hold a camera on Security and choose **Change camera** to pick which camera fills that spot. The list marks the one there now. Choosing a camera that's already in another spot swaps the two. Choosing one that isn't shown puts it in the spot with the same live view or snapshot setting, and hides the old one on this display (it's in *Settings → Hidden Items*). No other camera moves, and it's per display. With the Interface lock on, it isn't offered.

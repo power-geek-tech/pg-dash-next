@@ -140,6 +140,10 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .actions-list .gn{width:100%;text-align:left;font:inherit;font-size:15px;font-weight:600;color:inherit;transition:transform .3s var(--spring)}
 .gsw-t{display:flex;flex-direction:column;gap:2px;min-width:0}.gsw-t b{font-weight:600}.gsw-t small{font-size:12.5px;font-weight:500;color:var(--ink2)}
 .gn.gsw>.switch{flex:none;margin-left:auto}
+/* Appearance → Accent-colored light sliders: lights fill in the accent; the bulb's color stays on its icon and color button */
+.pg[data-sliders=accent] .lt{--tglow:var(--glow)!important}
+.pg[data-sliders=accent] .tile.lt.on .ic{color:rgb(var(--bulb))}
+.pg[data-sliders=accent] .tile.lt.on .cbtn{box-shadow:inset 0 0 0 3px var(--c)}
 .cam .ts.live{display:flex;align-items:center;gap:6px;letter-spacing:.04em}.cam .ts.live i{width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 2px rgba(255,77,77,.25)}
 .rename{display:flex;gap:10px}.rename .field{flex:1;min-width:0}
 .hint{color:var(--ink2);font-size:13px;margin:10px 2px 0}

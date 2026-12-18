@@ -53,7 +53,7 @@ export function lightSheet(e, m, section, {tab, inShortcuts = null, locked = fal
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(${glowOf(e)},.25);color:rgb(${glowOf(e)})">${entityIcon(e, false)}</span>
       <div><h2>${esc(e.name)}</h2><span>${esc(room)}${room ? ' · ' : ''}${esc(status)}${e.members ? ` · group of ${e.members.length}` : ''}</span></div><span class="end">${closeX}</span></div>
     <div class="light-detail">
-      ${e.dimmable ? `<div class="vslider" data-vs="${esc(e.id)}" style="--v:${pct / 100};--tglow:${glowOf(e)}"><i></i>${icon('sun')}<span class="val num">${pct ? `${pct}%` : 'Off'}</span></div>` : '<div></div>'}
+      ${e.dimmable ? `<div class="vslider lt" data-vs="${esc(e.id)}" style="--v:${pct / 100};--tglow:${glowOf(e)};--bulb:${glowOf(e)}"><i></i>${icon('sun')}<span class="val num">${pct ? `${pct}%` : 'Off'}</span></div>` : '<div></div>'}
       <div class="lpane">
         ${tabBar}
         ${cur === 'white' ? whitePane(e) : cur === 'color' ? colorPane(e) : cur === 'effects' ? effectsPane(e) : ''}
