@@ -26,6 +26,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 10. Entity IDs in menus, popups and list rows (2.12.3 and 2.13.1)
 - [-] 15. Review someone else's version of PG Dash (dropped 2026-12-18: not needed)
 - [-] 16. Climate: the bottom of the thermostat cards is cut off (folded into item 4 on 2026-12-18)
+- [-] 28. iOS: a Wyze camera's thumbnail doesn't show its snapshot (dropped 2026-12-18: Wyze cameras don't provide a snapshot in Home Assistant, so there's nothing for PG Dash to show)
 
 **Models.** Each open item names the model to use. Work in three rounds: **round 1** is every Sonnet item, then **round 2** is the Opus items, then **round 3** is the Sonnet items that need round 2's work first. Within each round, items keep the order of the last sort: top priority, then quick, then heavier. At the start of a session, if the session's model doesn't match the next item's, say so in one line before starting. Use the session's model in the commit's `Co-Authored-By` line.
 
@@ -43,7 +44,6 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 26. Light sliders in the accent color, with the bulb's real color still shown (2.13.12, released on GitHub 2026-12-18; profile `accentSliders`, off by default; `.pg[data-sliders=accent] .lt` swaps `--tglow` for the accent; the bulb color stays in `--bulb` for the icon, and the paintbrush ring keeps it. Checked Flat and Studio in dark and light, Starship, Synthwave and Steampunk) · *Sonnet*
 - [x] 9. Rooms page: what each room card says (2.13.13, released on GitHub 2026-12-18; `roomLine()` in src/ui/rooms.js. Decided: open windows and garage doors show too, in red; *All off* for a room with lights, fans or switches, nothing for one without; the page subtitle and floor headings still count lights only; contacts hidden in Security don't show; at most three parts, then "+N more") · *Sonnet*
 - [x] 27. Phones: the Around the house cards sometimes overlap (2.13.14; cause: `.phone-home` is a flex column whose cards had `flex-shrink:1` and `min-height:0` (Shortcuts also an inline `flex:1`), so once the column got a definite height a card shrank below its content and the next drew over it. Reproduced in the demo by giving `.phone-home` a set height; fixed with `.pg[data-layout=phone] .phone-home>*{flex:none!important}`. Checked 320x568 to 932x430, portrait and landscape, Flat, Studio and Steampunk: no overlaps. Not confirmed on a real phone which container sets the height) · *Sonnet*
-- [ ] 28. iOS: a Wyze camera's thumbnail doesn't show its snapshot · *Sonnet*
 - [ ] 2. Move to another room, from the press-and-hold menu · *Sonnet*
 - [ ] 29. Mini: popups sized for the small screen · *Sonnet*
 - [ ] 30. Press-and-hold menus: dead space and scale, on every layout · *Sonnet*
@@ -674,13 +674,9 @@ On a phone, the top card in *Around the house* sometimes overlaps the middle one
 
 ---
 
-### 28. iOS: a Wyze camera's thumbnail doesn't show its snapshot
+### 28. iOS: a Wyze camera's thumbnail doesn't show its snapshot (dropped)
 
-On an iOS device, a Wyze camera's thumbnail on Security doesn't show its snapshot, but tapping it opens the live view, which works.
-
-- The stream is fine. Look at how the snapshot is loaded on iOS: the image URL and its access token, caching, the image format, and how WebKit handles it.
-- Keep the working tap-to-live behavior.
-- This needs an iOS device. If you can't test on one, say so, and tell me exactly what to check on mine.
+Dropped on 2026-12-18. Wyze cameras don't provide a snapshot in Home Assistant itself, so it isn't a PG Dash problem. Tapping the camera for live video still works.
 
 ---
 
