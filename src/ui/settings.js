@@ -175,11 +175,11 @@ function showPage({m, p, layout}) {
   const rooms = Object.keys(m.rooms), on = rooms.filter(id => roomOn(p, m, id)).length;
   const roomRow = id => (id === p.room && roomOn(p, m, id) ? `<div class="page-row" data-key="show-room-${esc(id)}-home"><b>${esc(m.rooms[id].name)}</b><small>Home room</small></div>`
     : showRow(`data-act="show-tap" data-k="room" data-id="${esc(id)}" data-key="show-room-${esc(id)}"`, roomOn(p, m, id), m.rooms[id].name));
-  return quickCard(m, p)
-    + pagesCard(p, layout)
+  return pagesCard(p, layout)
     + (rooms.length ? setCard('Rooms', `<p class="set-note">Shown on Rooms, Climate and Media. ${p.rooms === 'all' ? 'Rooms you add to Home Assistant later show up too.' : 'Rooms you add to Home Assistant later stay off.'}</p>
         ${floorRooms(m).map(([fid, name, rs]) => `<div data-key="sf-${esc(fid)}"><div class="sect-t">${esc(name)}</div><div class="page-list cols">${rs.map(roomRow).join('')}</div></div>`).join('')}`,
-      {sub: `${on} of ${rooms.length} on this display`, key: 'rooms-card', end: `<button class="chip" data-act="show-tap" data-k="rooms">${on === rooms.length ? 'Turn all off' : 'Turn all on'}</button>`}) : '');
+      {sub: `${on} of ${rooms.length} on this display`, key: 'rooms-card', end: `<button class="chip" data-act="show-tap" data-k="rooms">${on === rooms.length ? 'Turn all off' : 'Turn all on'}</button>`}) : '')
+    + quickCard(m, p);
 }
 
 function navigationPage({p, layout}) {
@@ -343,7 +343,7 @@ const clockWords = ({p: {clock: c}}) => [c.idle ? `Screensaver after ${c.idle / 
 export const SETTINGS_PAGES = {
   device: ['This Device', 'tablet', devicePage, ({p}) => p.name],
   find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
-  show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `Quick Setup · ${some(enabledPages(p).length, 'page')} · ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
+  show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `${some(enabledPages(p).length, 'page')} · ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
   navigation: ['Layout & Default Page', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} · opens on ${pageName(startPage(p))}`],
   look: ['Appearance', 'brush', lookPage, ({p}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' · ')],
   clock: ['Clock Mode', 'moon', clockCard, clockWords],

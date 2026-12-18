@@ -150,7 +150,7 @@ export function densityFor({deviceType, deviceSize}, {name, width, height}) {
 // ── the setup questions ─────────────────────────────────────────────────
 // State: {edit, upgrade, quick, step, os, deviceType, deviceSize, room, preset, draft}. `room` is undefined until answered and '' for None.
 // A new display ends with Quick Setup: a preset, then a review of `draft`, the profile it suggests (quick.js). `quick` is Quick Setup
-// alone, from Settings: 'preset' (choose one, then review) or 'adjust' (review the display as it is).
+// alone, from Settings: 'preset' (choose one, then review) or 'adjust' (review the display's devices as they are).
 // `edit` changes the device from Settings (the Home room has its own setting there); `upgrade` is a display that already
 // has settings of its own.
 

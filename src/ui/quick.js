@@ -40,6 +40,14 @@ export function quickReview(s, m) {
     const name = itemName(m, i.id), room = i.sec === 'players' && m.rooms[m.entities[i.id]?.room]?.name;
     return room && !name.toLowerCase().includes(room.toLowerCase()) ? `${room} · ${name}` : name;
   };
+  // Settings' Devices row (Adjust) shows only these; setup's review shows them after pages and rooms.
+  const devices = () => `${heading('Devices', s.quick === 'adjust' ? 'On the pages and rooms this display shows' : 'On the pages and rooms above')}
+    ${groups.map(g => {
+      const on = g.items.map(i => i.on), shown = open.includes(g.key);
+      return `<div class="q-group" data-key="qg-${esc(g.key)}"><button class="page-row" data-act="quick-open" data-v="${esc(g.key)}" aria-expanded="${shown}"><b>${esc(g.title)}</b><small>${on.filter(Boolean).length} of ${on.length} on</small>${icon(shown ? 'up' : 'down')}</button>
+        ${shown ? `<div class="q-items"><div class="pickrooms">${g.items.map(i => toggle('item', i.id, i.on, label(i), {sec: i.sec})).join('')}</div>${g.items.length > 3 && g.key !== 'shortcuts' ? allButton('group', g.key, on) : ''}</div>` : ''}</div>`;
+    }).join('')}`;
+  if (s.quick === 'adjust') return `<div class="quick">${groups.length ? devices() : '<div class="empty">No devices on the pages and rooms this display shows.</div>'}</div>`;
   return `<div class="quick">
     ${heading('Pages', 'Home and Settings always show')}
     <div class="pickrooms">${pages.map(([k, n, ic]) => toggle('page', k, hasService(p, k), n, {ic})).join('')}</div>${off}
@@ -47,21 +55,16 @@ export function quickReview(s, m) {
     <div class="q-sub">${roomNote}</div>
     ${floorRooms(m).map(([fid, name, rs]) => `<div data-key="qf-${esc(fid)}"><div class="floor-t">${esc(name)}</div><div class="pickrooms">${rs.map(id => (id === p.room && roomOn(p, m, id)
       ? `<span class="chip qt own" data-key="q-room-${esc(id)}-home">${icon('home')}<span>${esc(m.rooms[id].name)}</span><small>Home room</small></span>` : toggle('room', id, roomOn(p, m, id), m.rooms[id].name))).join('')}</div></div>`).join('')}` : ''}
-    ${groups.length ? heading('Devices', 'On the pages and rooms above') : ''}
-    ${groups.map(g => {
-      const on = g.items.map(i => i.on), shown = open.includes(g.key);
-      return `<div class="q-group" data-key="qg-${esc(g.key)}"><button class="page-row" data-act="quick-open" data-v="${esc(g.key)}" aria-expanded="${shown}"><b>${esc(g.title)}</b><small>${on.filter(Boolean).length} of ${on.length} on</small>${icon(shown ? 'up' : 'down')}</button>
-        ${shown ? `<div class="q-items"><div class="pickrooms">${g.items.map(i => toggle('item', i.id, i.on, label(i), {sec: i.sec})).join('')}</div>${g.items.length > 3 && g.key !== 'shortcuts' ? allButton('group', g.key, on) : ''}</div>` : ''}</div>`;
-    }).join('')}
+    ${groups.length ? devices() : ''}
   </div>`;
 }
 
 /** Settings: which preset this display started from, with the same review one tap away. */
 export function quickCard(m, p) {
-  const rooms = Object.keys(m.rooms), shown = rooms.filter(id => roomOn(p, m, id)).length, pages = PAGES.filter(([k]) => k === 'home' || hasService(p, k)).length;
+  const devices = quickGroups(p, m).flatMap(g => g.items);
   return `<section class="card" data-key="quick-card">
-        <div class="card-h"><h3>Quick Setup</h3><span class="sub">Everything below, and devices, in one review</span></div>
-        <div class="set-row inline"><div><b>Pages, rooms and devices</b><span>${pages} of ${PAGES.length} pages · ${shown} of ${rooms.length} rooms</span></div><button class="chip" data-act="quick-adjust">Adjust</button></div>
+        <div class="card-h"><h3>Quick Setup</h3><span class="sub">The devices on the pages and rooms above, and the preset this display started from</span></div>
+        <div class="set-row inline"><div><b>Devices</b><span>${devices.filter(i => i.on).length} of ${devices.length} on · lights, thermostats, cameras and more</span></div><button class="chip" data-act="quick-adjust">Adjust</button></div>
         <div class="set-row inline"><div><b>Preset</b><span>${p.preset ? `Started from ${esc(PRESETS[p.preset].label)}` : 'None chosen'} · you review the changes before they apply</span></div><button class="chip" data-act="quick-preset">${p.preset ? 'Change' : 'Choose'}</button></div>
       </section>`;
 }

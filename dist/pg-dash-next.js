@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.13.5 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.13.6 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.13.5';
+const PG_DASH_VERSION = '2.13.6';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -5945,7 +5945,7 @@ function densityFor({deviceType, deviceSize}, {name, width, height}) {
 // \u2500\u2500 the setup questions \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 // State: {edit, upgrade, quick, step, os, deviceType, deviceSize, room, preset, draft}. `room` is undefined until answered and '' for None.
 // A new display ends with Quick Setup: a preset, then a review of `draft`, the profile it suggests (quick.js). `quick` is Quick Setup
-// alone, from Settings: 'preset' (choose one, then review) or 'adjust' (review the display as it is).
+// alone, from Settings: 'preset' (choose one, then review) or 'adjust' (review the display's devices as they are).
 // `edit` changes the device from Settings (the Home room has its own setting there); `upgrade` is a display that already
 // has settings of its own.
 
@@ -7740,6 +7740,14 @@ function quickReview(s, m) {
     const name = itemName(m, i.id), room = i.sec === 'players' && m.rooms[m.entities[i.id]?.room]?.name;
     return room && !name.toLowerCase().includes(room.toLowerCase()) ? `${room} \u00b7 ${name}` : name;
   };
+  // Settings' Devices row (Adjust) shows only these; setup's review shows them after pages and rooms.
+  const devices = () => `${heading('Devices', s.quick === 'adjust' ? 'On the pages and rooms this display shows' : 'On the pages and rooms above')}
+    ${groups.map(g => {
+      const on = g.items.map(i => i.on), shown = open.includes(g.key);
+      return `<div class="q-group" data-key="qg-${esc(g.key)}"><button class="page-row" data-act="quick-open" data-v="${esc(g.key)}" aria-expanded="${shown}"><b>${esc(g.title)}</b><small>${on.filter(Boolean).length} of ${on.length} on</small>${icon(shown ? 'up' : 'down')}</button>
+        ${shown ? `<div class="q-items"><div class="pickrooms">${g.items.map(i => toggle('item', i.id, i.on, label(i), {sec: i.sec})).join('')}</div>${g.items.length > 3 && g.key !== 'shortcuts' ? allButton('group', g.key, on) : ''}</div>` : ''}</div>`;
+    }).join('')}`;
+  if (s.quick === 'adjust') return `<div class="quick">${groups.length ? devices() : '<div class="empty">No devices on the pages and rooms this display shows.</div>'}</div>`;
   return `<div class="quick">
     ${heading('Pages', 'Home and Settings always show')}
     <div class="pickrooms">${pages.map(([k, n, ic]) => toggle('page', k, hasService(p, k), n, {ic})).join('')}</div>${off}
@@ -7747,21 +7755,16 @@ function quickReview(s, m) {
     <div class="q-sub">${roomNote}</div>
     ${floorRooms(m).map(([fid, name, rs]) => `<div data-key="qf-${esc(fid)}"><div class="floor-t">${esc(name)}</div><div class="pickrooms">${rs.map(id => (id === p.room && roomOn(p, m, id)
       ? `<span class="chip qt own" data-key="q-room-${esc(id)}-home">${icon('home')}<span>${esc(m.rooms[id].name)}</span><small>Home room</small></span>` : toggle('room', id, roomOn(p, m, id), m.rooms[id].name))).join('')}</div></div>`).join('')}` : ''}
-    ${groups.length ? heading('Devices', 'On the pages and rooms above') : ''}
-    ${groups.map(g => {
-      const on = g.items.map(i => i.on), shown = open.includes(g.key);
-      return `<div class="q-group" data-key="qg-${esc(g.key)}"><button class="page-row" data-act="quick-open" data-v="${esc(g.key)}" aria-expanded="${shown}"><b>${esc(g.title)}</b><small>${on.filter(Boolean).length} of ${on.length} on</small>${icon(shown ? 'up' : 'down')}</button>
-        ${shown ? `<div class="q-items"><div class="pickrooms">${g.items.map(i => toggle('item', i.id, i.on, label(i), {sec: i.sec})).join('')}</div>${g.items.length > 3 && g.key !== 'shortcuts' ? allButton('group', g.key, on) : ''}</div>` : ''}</div>`;
-    }).join('')}
+    ${groups.length ? devices() : ''}
   </div>`;
 }
 
 /** Settings: which preset this display started from, with the same review one tap away. */
 function quickCard(m, p) {
-  const rooms = Object.keys(m.rooms), shown = rooms.filter(id => roomOn(p, m, id)).length, pages = PAGES.filter(([k]) => k === 'home' || hasService(p, k)).length;
+  const devices = quickGroups(p, m).flatMap(g => g.items);
   return `<section class="card" data-key="quick-card">
-        <div class="card-h"><h3>Quick Setup</h3><span class="sub">Everything below, and devices, in one review</span></div>
-        <div class="set-row inline"><div><b>Pages, rooms and devices</b><span>${pages} of ${PAGES.length} pages \u00b7 ${shown} of ${rooms.length} rooms</span></div><button class="chip" data-act="quick-adjust">Adjust</button></div>
+        <div class="card-h"><h3>Quick Setup</h3><span class="sub">The devices on the pages and rooms above, and the preset this display started from</span></div>
+        <div class="set-row inline"><div><b>Devices</b><span>${devices.filter(i => i.on).length} of ${devices.length} on \u00b7 lights, thermostats, cameras and more</span></div><button class="chip" data-act="quick-adjust">Adjust</button></div>
         <div class="set-row inline"><div><b>Preset</b><span>${p.preset ? `Started from ${esc(PRESETS[p.preset].label)}` : 'None chosen'} \u00b7 you review the changes before they apply</span></div><button class="chip" data-act="quick-preset">${p.preset ? 'Change' : 'Choose'}</button></div>
       </section>`;
 }
@@ -8253,11 +8256,11 @@ function showPage({m, p, layout}) {
   const rooms = Object.keys(m.rooms), on = rooms.filter(id => roomOn(p, m, id)).length;
   const roomRow = id => (id === p.room && roomOn(p, m, id) ? `<div class="page-row" data-key="show-room-${esc(id)}-home"><b>${esc(m.rooms[id].name)}</b><small>Home room</small></div>`
     : showRow(`data-act="show-tap" data-k="room" data-id="${esc(id)}" data-key="show-room-${esc(id)}"`, roomOn(p, m, id), m.rooms[id].name));
-  return quickCard(m, p)
-    + pagesCard(p, layout)
+  return pagesCard(p, layout)
     + (rooms.length ? setCard('Rooms', `<p class="set-note">Shown on Rooms, Climate and Media. ${p.rooms === 'all' ? 'Rooms you add to Home Assistant later show up too.' : 'Rooms you add to Home Assistant later stay off.'}</p>
         ${floorRooms(m).map(([fid, name, rs]) => `<div data-key="sf-${esc(fid)}"><div class="sect-t">${esc(name)}</div><div class="page-list cols">${rs.map(roomRow).join('')}</div></div>`).join('')}`,
-      {sub: `${on} of ${rooms.length} on this display`, key: 'rooms-card', end: `<button class="chip" data-act="show-tap" data-k="rooms">${on === rooms.length ? 'Turn all off' : 'Turn all on'}</button>`}) : '');
+      {sub: `${on} of ${rooms.length} on this display`, key: 'rooms-card', end: `<button class="chip" data-act="show-tap" data-k="rooms">${on === rooms.length ? 'Turn all off' : 'Turn all on'}</button>`}) : '')
+    + quickCard(m, p);
 }
 
 function navigationPage({p, layout}) {
@@ -8421,7 +8424,7 @@ const clockWords = ({p: {clock: c}}) => [c.idle ? `Screensaver after ${c.idle / 
 const SETTINGS_PAGES = {
   device: ['This Device', 'tablet', devicePage, ({p}) => p.name],
   find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
-  show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `Quick Setup \u00b7 ${some(enabledPages(p).length, 'page')} \u00b7 ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
+  show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `${some(enabledPages(p).length, 'page')} \u00b7 ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
   navigation: ['Layout & Default Page', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} \u00b7 opens on ${pageName(startPage(p))}`],
   look: ['Appearance', 'brush', lookPage, ({p}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' \u00b7 ')],
   clock: ['Clock Mode', 'moon', clockCard, clockWords],
@@ -8731,7 +8734,7 @@ const QUESTIONS = {
   deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What\u2019s the screen\u2019s resolution?', 'The screen\u2019s own resolution, not the window\u2019s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
   room: () => ['Which room is this device in?', 'Home shows this room\u2019s lights, fans and media. Choose None for a device that moves around or covers the whole house.'],
   preset: s => ['How will this display be used?', s.quick ? 'Choose a starting point. You can adjust what it suggests before anything changes.' : 'Choose a starting point. Next, you can turn pages, rooms and devices on or off.'],
-  review: s => [s.quick === 'adjust' ? 'What this display shows' : `Review ${PRESETS[s.preset].label}`, 'Tap anything to turn it on or off here. Other displays and Home Assistant permissions don\u2019t change.'],
+  review: s => [s.quick === 'adjust' ? 'Devices on this display' : `Review ${PRESETS[s.preset].label}`, 'Tap anything to turn it on or off here. Other displays and Home Assistant permissions don\u2019t change.'],
 };
 
 const TAG = 'Detected';

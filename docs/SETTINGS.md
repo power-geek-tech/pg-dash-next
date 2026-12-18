@@ -14,7 +14,7 @@ Open **Settings** on a display to make it yours. Changes apply to that display o
 
 - **This Device**: its name, **Home room** (with *None*, Home shows the whole house), **Primary user** for the greeting, its system, type and size or screen resolution, [Regional formats](#regional-formats), the [Interface lock](#interface-lock), and **Show entity IDs in menus** (the ID at the bottom of the press-and-hold menu and of the light, fan and shade popups, and beside each device in lists to choose from; on unless switched off). The size sets the default spacing; the layout still follows the real screen.
 - **[Find a Device](#find-a-device)**: search everything Home Assistant has, see where it is on this display or why it isn't, and add it.
-- **Pages & Rooms**: **[Quick Setup](#quick-setup)**, and a switch for each page and room. Drag a page by its three lines to change its place in the dock. On a phone with more than five, the first four stay in the bar and the rest are under **More**.
+- **Pages & Rooms**: a switch for each page and room, then **[Quick Setup](#quick-setup)** at the bottom. Drag a page by its three lines to change its place in the dock. On a phone with more than five, the first four stay in the bar and the rest are under **More**.
 - **Layout & Default Page**: Auto, Wide, Compact, Mini, Portrait or Phone, the **Navigation position** (top, bottom, left or right; landscape and upright each keep their own), the **Default Page** (the one it opens on, normally Home), and **Return to Default Page** after a minute or two without a tap. If the default page is switched off, Home takes its place.
 - **Appearance**: the theme (Flat, Studio, Starship, Synthwave or Steampunk) and animations. Flat and Studio have a dark or light mode and six accent colors; Studio also has a background tint and background motion.
 - **Clock Mode**: use it as a screensaver, put it on a schedule, and choose what it shows. See [Clock Mode](CLOCK-AND-KIOSK.md).
@@ -74,7 +74,7 @@ Choose how a display will be used, then review what it suggests before anything 
 | **Kids’ Room** | Climate, Calendar and Tasks, Media if the Home room has a speaker or TV, plus the Home room's own scripts and toggles as shortcuts | Home room only |
 | **Guest** | Media | Home room only |
 
-In the review, tap any page, room, light, fan, scene, speaker, TV, thermostat, camera, door, lock, sensor, calendar, to-do list or shortcut to turn it on or off. Home and Settings always show. Later, **Settings → Pages & Rooms → Quick Setup** opens the same review: **Adjust** starts from what the display shows now, and **Change** starts from another preset.
+In the review, tap any page, room, light, fan, scene, speaker, TV, thermostat, camera, door, lock, sensor, calendar, to-do list or shortcut to turn it on or off. Home and Settings always show. Later, **Settings → Pages & Rooms → Quick Setup** has two rows: **Devices → Adjust** turns devices on or off as the display has them now (the pages and rooms are the switches above it), and **Preset → Change** starts from another preset and reviews pages, rooms and devices together.
 
 Changing the preset sets the pages and rooms. Names, order, items you hid and your other settings stay as they are. Rooms apply to Rooms, Climate's room list and Media; Security and Alerts cover the whole house. If the Default Page is turned off, Home opens instead.
 

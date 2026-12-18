@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.6
+
+- **Settings → Pages & Rooms no longer repeats itself.** The Quick Setup card used to come first, with a row for pages, rooms and devices that opened the same page and room switches shown right below it. The card now sits at the bottom, and its first row is just **Devices**: it says how many are on, and **Adjust** opens only the devices, grouped by room and kind. **Preset** stays in the same card and still reviews pages, rooms and devices together. Nothing a display shows changes.
+
 ## 2.13.5
 
 - **Mini: the two temperatures say which is which.** On the Mini layout, the strip beside the clock now has a small *Outside* above the outdoor temperature and *Inside* above the indoor one, matching the labels on every other layout. The strip stays the same height, so nothing else moves. Phones already had these labels.
