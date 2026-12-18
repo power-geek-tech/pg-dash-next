@@ -185,8 +185,8 @@ function findSystem(ha, {skip, now, repairs, seen, admin, offlineDevices, areas,
   // Repairs Home Assistant suggests (Settings → Repairs). Ignored or dismissed ones are already left out.
   for (const r of repairs) {
     out.push({key: repairKey(r), type: 'repair', name: r.title || humanize(r.issue_id), device: null, room: null, system: true, entity: null,
-      page: '/config/repairs', reading: null, since: Date.parse(r.created || '') || null,
-      severity: r.severity === 'error' || r.severity === 'critical' ? 'bad' : 'warn', detail: `Suggested by ${humanize(r.domain)}`});
+      page: r.page ? (admin ? r.page : null) : '/config/repairs', reading: null, since: Date.parse(r.created || '') || null,
+      severity: r.severity === 'error' || r.severity === 'critical' ? 'bad' : 'warn', detail: r.detail || `Suggested by ${humanize(r.domain)}`});
   }
   return out;
 }

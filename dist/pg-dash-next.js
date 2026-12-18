@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.13.3 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.13.4 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.13.3';
+const PG_DASH_VERSION = '2.13.4';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -1436,8 +1436,8 @@ function findSystem(ha, {skip, now, repairs, seen, admin, offlineDevices, areas,
   // Repairs Home Assistant suggests (Settings \u2192 Repairs). Ignored or dismissed ones are already left out.
   for (const r of repairs) {
     out.push({key: repairKey(r), type: 'repair', name: r.title || humanize(r.issue_id), device: null, room: null, system: true, entity: null,
-      page: '/config/repairs', reading: null, since: Date.parse(r.created || '') || null,
-      severity: r.severity === 'error' || r.severity === 'critical' ? 'bad' : 'warn', detail: `Suggested by ${humanize(r.domain)}`});
+      page: r.page ? (admin ? r.page : null) : '/config/repairs', reading: null, since: Date.parse(r.created || '') || null,
+      severity: r.severity === 'error' || r.severity === 'critical' ? 'bad' : 'warn', detail: r.detail || `Suggested by ${humanize(r.domain)}`});
   }
   return out;
 }
@@ -8627,6 +8627,71 @@ async function freshenScript({url, origin, fetch, caches, wait = 8000}) {
   return true;
 }
 
+// \u2500\u2500 src/core/selfupdate.js
+// Keeping a display on the PG Dash that Home Assistant has installed (item 14).
+// Two things put an old version on screen:
+//  1. Two dashboard resources load PG Dash (say an old /local/pg-dash-next.js beside the Marketplace's /hacsfiles copy). Both
+//     load, the first to finish defines the card and the other is ignored, so which version shows changes from load to load.
+//     Refreshing can't fix that: the old file is still on disk. Alerts names the extra resource so it can be removed.
+//  2. A copy kept on the device (the browser's cache, or the service worker's) outlives an update. When PG Dash's update entity
+//     says a newer version is installed, the display refreshes its copies and reloads once, at a quiet moment.
+
+const cleanVersion = v => String(v ?? '').trim().replace(/^v/i, '');
+
+/** < 0 when a is older than b. Missing parts count as 0; anything after a "-" is ignored. */
+function compareVersions(a, b) {
+  const parts = v => cleanVersion(v).split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+  const x = parts(a), y = parts(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+}
+
+const PG_DASH = /pg[\s_-]*dash[\s_-]*\(?\s*next/i;
+
+/** The version of PG Dash Home Assistant has installed, from its update entity (the Marketplace's), or null. */
+function installedVersion(states) {
+  for (const [id, s] of Object.entries(states || {})) {
+    if (!id.startsWith('update.')) continue;
+    const a = s?.attributes || {};
+    if (PG_DASH.test(`${id} ${a.title || ''} ${a.friendly_name || ''}`) && a.installed_version) return cleanVersion(a.installed_version);
+  }
+  return null;
+}
+
+/** The dashboard resources that load PG Dash, from lovelace/resources. */
+const pgDashResources = list => (list || []).filter(r => /\/pg-dash-next[^/]*\.js(\?|$)/i.test(String(r?.url || '')));
+
+const HEAL_KEY = 'pg-dash-next:heal';
+const HEAL_GAP = 30 * 60000;   // one automatic reload per installed version in this long: a copy that won't freshen can't loop
+
+/**
+ * What to do about the version this display runs.
+ * @param {object} d  running (this build), installed (update entity), resources (PG Dash's), last ({to, at} from HEAL_KEY), now
+ * @returns {{reload: boolean, issues: object[]}}  issues are repair-shaped, for Alerts
+ */
+function healPlan({running, installed, resources = [], last = null, now = Date.now()}) {
+  const issues = [];
+  if (resources.length > 1) {
+    issues.push({domain: 'pg_dash', issue_id: 'two_copies', severity: 'error', page: '/config/lovelace/resources',
+      title: 'PG Dash is set up twice', detail: `Remove all but one in Settings \u2192 Dashboards \u2192 Resources: ${resources.map(r => r.url).join(' \u00b7 ')}`});
+  }
+  const old = !!installed && compareVersions(running, installed) < 0;
+  const tried = !!last && last.to === installed && now - (last.at || 0) < HEAL_GAP;
+  if (old && tried) {
+    issues.push({domain: 'pg_dash', issue_id: 'old_copy', severity: 'error', page: '/config/lovelace/resources',
+      title: `This display runs PG Dash ${cleanVersion(running)}`, detail: `Home Assistant has ${installed}. Refreshing didn't help, so an older copy is still being loaded.`});
+  }
+  return {reload: old && !tried, issues};
+}
+
+/** The absolute addresses to refresh before reloading: every PG Dash resource, and the copy that's running. */
+function healUrls(resources, running, origin) {
+  const urls = new Set();
+  for (const r of resources || []) { try { urls.add(new URL(r.url, `${origin}/`).href); } catch { /* not an address */ } }
+  if (running) urls.add(running);
+  return [...urls];
+}
+
 // \u2500\u2500 src/ui/setup.js
 // Device setup: one question per screen (system, device type, tablet size or screen resolution, Home room), then Quick Setup on a new display. Shown on
 // its first run, once (without Quick Setup) on displays set up before device profiles existed, and from Settings. Nothing is saved until the end.
@@ -9366,6 +9431,7 @@ function createScene(host, moves) {
 
 
 
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp'];
@@ -9472,7 +9538,7 @@ class PgDash extends HTMLElement {
     addEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
     addEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
     // Taps anywhere count as use, including in Home Assistant's own dialogs over the dashboard.
-    this._onTouch = () => { this._lastTouch = Date.now(); };
+    this._onTouch = () => { this._lastTouch = this._touchedAt = Date.now(); };
     for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
     this._onKey = ev => { if (this._clock) { if (ev.key === 'Escape') this._closeClock(); else this._revealClock(); } };
     addEventListener('keydown', this._onKey);
@@ -9528,6 +9594,7 @@ class PgDash extends HTMLElement {
       this._loadEvents();
       this._subscribeWeather();
       this._loadRepairs();
+      this._versionCheck(true);
       setTimeout(() => this._checkMotion(), 10000);
     } catch (err) {
       this.shadowRoot.getElementById('view').innerHTML = `<div class="empty" style="padding:30px">PG Dash (Next) couldn't read Home Assistant: ${esc(err?.message || err)}</div>`;
@@ -9539,7 +9606,7 @@ class PgDash extends HTMLElement {
     this._timers = [
       setInterval(() => this._render(), 15000),                     // clock, media progress
       setInterval(() => { if (this._view === 'security') { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
-      setInterval(() => { this._idleCheck(); this._clockCheck(); }, IDLE_CHECK_MS),
+      setInterval(() => { this._idleCheck(); this._clockCheck(); this._versionCheck(); }, IDLE_CHECK_MS),
       setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
       setInterval(() => this._reloadRegistries(), 30 * 60000),      // new rooms/devices
       setInterval(() => this._loadRepairs(), 10 * 60000),          // Home Assistant's repairs (admins)
@@ -9874,7 +9941,7 @@ class PgDash extends HTMLElement {
     if (!stale) return c.list;
     this._tempSeen ||= new Map();
     const list = findHealth({states: this._hass.states, ...this._registries},
-      {exclude: this._config.exclude, vehicleKinds: this._profile.vehicleKinds, now, repairs: this._repairs || [], seen: this._tempSeen, temp: this._units().chosen, admin: !!this._hass.user?.is_admin});
+      {exclude: this._config.exclude, vehicleKinds: this._profile.vehicleKinds, now, repairs: [...(this._repairs || []), ...(this._selfIssues || [])], seen: this._tempSeen, temp: this._units().chosen, admin: !!this._hass.user?.is_admin});
     this._healthCache = {states: this._hass.states, reg: this._registries, at: now, list};
     return list;
   }
@@ -10555,6 +10622,48 @@ class PgDash extends HTMLElement {
   }
 
   // \u2500\u2500 refresh, backup and reset (Settings) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+
+  /**
+   * Keeps this display on the PG Dash Home Assistant has installed (selfupdate.js). At start it reads the dashboard resources,
+   * so two copies set up show in Alerts; on every idle check it compares this build with PG Dash's update entity and, when an
+   * older copy is running, refreshes the stored copies and reloads once at a quiet moment.
+   */
+  async _versionCheck(start = false) {
+    const installed = installedVersion(this._hass?.states);
+    if (start) {
+      let last = null;
+      try { last = JSON.parse(localStorage.getItem(HEAL_KEY) || 'null'); } catch { /* none */ }
+      if (last?.to && compareVersions(PG_DASH_VERSION, last.to) >= 0 && !last.shown) {
+        localStorage.setItem(HEAL_KEY, JSON.stringify({...last, shown: true}));
+        setTimeout(() => this._toast(`Updated to ${PG_DASH_VERSION}`, 'check', null, 4000), 1500);
+      }
+      try { this._resources = pgDashResources(await this._hass.connection.sendMessagePromise({type: 'lovelace/resources'})); } catch { this._resources = []; }
+      if (this._resources.length > 1) console.warn('PG Dash (Next): set up more than once, so an older copy can load instead:', this._resources.map(r => r.url));
+    }
+    if (!this._resources || this._healing) return;
+    if (installed === this._checkedFor && !start) return;
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem(HEAL_KEY) || 'null'); } catch { /* none */ }
+    const plan = healPlan({running: PG_DASH_VERSION, installed, resources: this._resources, last});
+    const key = plan.issues.map(i => i.issue_id).join();
+    if (key !== (this._selfIssues || []).map(i => i.issue_id).join()) { this._selfIssues = plan.issues; this._healthCache = null; this._render(); }
+    if (!plan.reload) { this._checkedFor = installed; return; }
+    // A quiet moment: just loaded and untouched, Clock Mode, or a minute since the last tap with no panel open. Never with a
+    // thermostat change still waiting to be sent.
+    const now = Date.now(), untouched = !this._touchedAt || now - this._touchedAt > 60000;
+    if (this._sendLater.size || !(this._clock || (untouched && !this._sheet))) return;
+    this._healing = true;
+    try { localStorage.setItem(HEAL_KEY, JSON.stringify({to: installed, at: now})); } catch { /* the gap check then can't hold: still reload once now */ }
+    console.info(`PG Dash (Next): running ${PG_DASH_VERSION}, Home Assistant has ${installed}. Refreshing.`);
+    let up = true;
+    for (const url of healUrls(this._resources, SCRIPT_URL, location.origin)) {
+      up = await freshenScript({url, origin: location.origin, fetch: (...a) => fetch(...a), caches: window.caches});
+      if (!up) break;
+    }
+    this._healing = false;
+    if (up) return location.reload();
+    try { localStorage.removeItem(HEAL_KEY); } catch { /* none */ }   // Home Assistant didn't answer: try again later
+  }
 
   async _refreshPage() {
     if (this._refreshing) return;

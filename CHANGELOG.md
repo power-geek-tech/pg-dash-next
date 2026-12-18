@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.4
+
+- **Displays stop going back to an old version.** If PG Dash is set up twice in Home Assistant's resources (say an old `/local/pg-dash-next.js` beside the Marketplace's copy), whichever loads first wins, so the version on screen changed from one load to the next. Alerts now names the extra copy so you can remove it. And when Home Assistant has a newer PG Dash installed than the one a display is running, the display refreshes its stored copies and reloads by itself at a quiet moment, then says "Updated to …". If that doesn't help, Alerts says so instead of reloading again.
+
 ## 2.13.3
 
 - **Security shows every camera.** The page used to stop at five, even if Home Assistant had more. Now all of them show. With five or fewer, nothing looks different. With more, they go in an even grid of two across, and the page scrolls.
