@@ -60,7 +60,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 
 **Round 2: Opus 5.5** (hard root causes, tricky logic or big design decisions)
 
-- [~] 14. Phones sometimes load an old version of PG Dash (top priority) (2.13.4 on branch item-14-old-version: duplicate resources show in Alerts; a display older than the update entity's installed version refreshes and reloads once at a quiet moment. Still to do: confirm the cause on the real install and test repeated loads on a phone) · *Opus*
+- [~] 14. Phones sometimes load an old version of PG Dash (top priority) (2.13.4 on branch item-14-old-version: duplicate resources show in Alerts; a display older than the update entity's installed version refreshes and reloads once at a quiet moment. Cause confirmed 2026-12-18: a leftover /local/pg-dash-next-2.11.0.js resource beside the Marketplace copy, now removed. Still to do: test repeated loads on a phone) · *Opus*
 - [ ] 4. Climate on phones and mini displays: More button, draggable dial, whole or half degrees (also covers item 16) · *Opus*
 - [ ] 5. Custom Home room: a canvas the user names and fills (after 2) · *Opus*
 - [ ] 39. Performance, storage and logging audit · *Opus*
