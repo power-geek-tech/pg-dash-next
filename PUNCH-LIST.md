@@ -562,7 +562,6 @@ The bottom of the Climate page's thermostat cards is cut off, so the controls an
 
 - Check the sizing, overflow and scrolling of the Climate page and its cards.
 - Test with one, two, three and more thermostats, on every layout, in Flat dark and light.
-- Remember that item 4 will add a *More* button on phones and Mini. Fix what's broken now, and leave the redesign to item 4.
 
 ---
 
