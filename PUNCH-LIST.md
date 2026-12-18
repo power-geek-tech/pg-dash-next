@@ -551,7 +551,11 @@ Dropped on 2026-12-18. I don't need it.
 
 ### 16. Climate: the bottom of the thermostat cards is cut off
 
-The bottom of the Climate page's thermostat cards is cut off, so the controls and status at the bottom can't be seen or used. (I had a screenshot of this, but it was lost in the handoff, and the brief doesn't say which display or layout it was. Ask me, since it may have been Mini on an Echo Show.)
+The bottom of the Climate page's thermostat cards is cut off, so the controls and status at the bottom can't be seen or used. **The photo** (taken 2026-12-16) is kept outside the repo, in `../pg-dash-notes/evidence/item16-climate-cut-off-echo-show-5.jpg`, because it shows my home. Don't commit it. What it shows:
+
+- An **Echo Show 5** (960 × 480) in the **Mini** layout, with the side navigation and the Studio theme.
+- **Two thermostats** side by side (*Downstairs* and *Upstairs*), each showing its name, humidity, the dial (*Fan running*, the temperature, *Heat to 64°*) and the *Heat to* row with − and +.
+- **Both cards stop at the bottom edge of the screen, just under the *Heat to* row.** Everything under it is cut off: the mode buttons, and the fan row. There's no sign that the page scrolls.
 
 - Check the sizing, overflow and scrolling of the Climate page and its cards.
 - Test with one, two, three and more thermostats, on every layout, in Flat dark and light.
