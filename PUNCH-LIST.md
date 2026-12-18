@@ -2,6 +2,8 @@
 
 Claude, this is the work plan for our next stretch on `power-geek-tech/pg-dash-next` (2.12.0 when this list started; item 1 is 2.12.1). PG Dash is a single custom Lovelace card, `custom:pg-dash-next`, written in plain JavaScript with no framework and no runtime dependencies.
 
+**KS** always means **Kiosk Satellite**, the kiosk app many displays run PG Dash in.
+
 **Theme names since 2.12.0:** the old Flat (frosted glass, background tints, drifting wallpaper) is now **Studio** (`studio`). **Flat** (`flat`, the default) is a new look with neutral surfaces, six accents, no tints, no wallpaper and nothing moving behind the cards. The themes that move are Studio, Synthwave and Steampunk (`MOVING_SKINS`).
 
 This file lives in the repository root as `PUNCH-LIST.md`, and it's how you keep your place between sessions. The work will span many sessions, and I'll often `/clear` between items. At the start of every session:
@@ -12,7 +14,7 @@ This file lives in the repository root as `PUNCH-LIST.md`, and it's how you keep
 
 ## Status
 
-Update this list as you go: `[~]` means in progress, `[x]` means done, with the version it shipped in. Commit it along with each item.
+Update this list as you go: `[~]` means in progress, `[x]` means done, with the version it shipped in. Commit it along with each item. An item marked **waiting** can't start yet, so skip it until I say it's ready.
 
 **Done**
 
@@ -25,7 +27,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 **Top priority**
 
 - [ ] 14. Phones sometimes load an old version of PG Dash
-- [ ] 15. Fork audit, with a recommendation for each change (stop first: which two forks?)
+- [ ] 15. Review someone else's version of PG Dash (a sports section), with a recommendation for each change (**waiting:** I need their copy first)
 
 **Quick and easy**
 
@@ -541,19 +543,19 @@ Today the rows in Security's lists (locks and garage, outside doors and windows,
 
 ---
 
-### 15. Fork audit, with a recommendation for each change (top priority)
+### 15. Review someone else's version of PG Dash, with a recommendation for each change (top priority, waiting)
 
-**Stop first:** I need to tell you which two forks I mean. GitHub lists two forks of this repo, `solacedesigns/pg-dash-next` and `carloslebreiro/pg-dash-next`, but on 2026-12-18 neither had a commit of its own, so they're probably not the ones.
+Someone used PG Dash and added a **sports section** to their own copy. I'd like to know what they changed and whether any of it belongs in PG Dash.
 
-Once you know which ones, for every change a fork makes compared with our build, list:
+**Waiting: I need their copy first.** On 2026-12-18 it wasn't on GitHub. This repo's only two forks (`solacedesigns/pg-dash-next` and `carloslebreiro/pg-dash-next`) had no changes of their own, and a search found no other public copy. I'll ask them to share it: a link to their fork or repo, or their `pg-dash-next.js` file. Once I have it:
 
-- which fork it's from
-- what it does
-- what it would take to bring it in
-- any compatibility concerns (profiles, updates never undoing anyone's setup, the browser floor, the bundler rules)
-- **your recommendation:** *incorporate*, *adapt differently*, *defer* or *do not incorporate*, with your reasons
+- Compare it with the release it started from (its `VERSION` line says which), so only their own changes show.
+- For every change, list what it does, what it would take to bring it in, and any compatibility concerns (profiles, updates never undoing anyone's setup, the browser floor, the bundler rules).
+- **Give your recommendation** for each: *incorporate*, *adapt differently*, *defer* or *do not incorporate*, with your reasons. Unlike most items, I want your opinion here.
+- **The sports section and the roadmap's *Sports scores* idea are probably the same thing.** It likely uses [TeamTracker](https://github.com/vasqued2/ha-teamtracker) (see the research notes). Compare their approach with that idea's requirements: optional, found automatically, and PG Dash working the same without it.
+- **Credit and license:** PG Dash's license lets them change their copy. If we bring in their code, credit them in the changelog, and ask them first.
 
-Unlike most items, I want your opinion here. Write it up as a document, then stop for my decisions. Anything I approve becomes its own punch-list items.
+Write it up, then stop for my decisions. Anything I approve becomes its own punch-list item.
 
 ---
 
@@ -729,14 +731,14 @@ Flat today is neutral surfaces with one accent (`src/ui/flat-styles.js`). Give i
 
 Build timers into PG Dash, so they feel like part of the dashboard rather than something you leave PG Dash for. [ha-simple-timer](https://github.com/ArikShemesh/ha-simple-timer) is the inspiration.
 
-- Start with research: what ha-simple-timer does, which parts are worth having, its license, and which timer sources a display can use. Home Assistant has `timer.*` helpers, and *KS timers* is what the brief calls the other source (I think that means Kiosk Satellite's own timers; check with me).
+- Start with research: what ha-simple-timer does, which parts are worth having, its license, and which timer sources a display can use. There are two sources: Home Assistant's `timer.*` helpers, and Kiosk Satellite's own timers. Check what Kiosk Satellite offers for timers, and how PG Dash can reach them (`window.kioskSatellite`, as `src/core/backlight.js` does for the screen's brightness).
 - Propose where timers live (Home, Clock Mode, a page of their own), and how to start, see and cancel them. Then wait for my go before building.
 
 ---
 
 ### 36. Settings: a default timer (after 35)
 
-In Settings, add a default timer choice, like the existing *Alarm clock* choice (`alarmRow()` in `src/ui/settings.js`). The sources include KS timers and Home Assistant's timers, so each display can choose which one PG Dash uses. Per display, with *Automatic* as the default.
+In Settings, add a default timer choice, like the existing *Alarm clock* choice (`alarmRow()` in `src/ui/settings.js`). The sources include Kiosk Satellite's timers and Home Assistant's timers, so each display can choose which one PG Dash uses. Per display, with *Automatic* as the default.
 
 ---
 
@@ -796,8 +798,8 @@ A handoff brief dated 2026-12-18, numbered 1 to 36. The original is on this lapt
 | 1 | 14 | 13 | 37 | 25 | 20 |
 | 2 | 15 | 14 | 22 | 26 | 38 |
 | 3 | 35 | 15 | 24 | 27 | 39 |
-| 4 | 36 | 16 | 28 | 28 | Home Assistant notes* |
-| 5 | 10 | 17 | 25 | 29 | Home Assistant notes* |
+| 4 | 36 | 16 | 28 | 28 | not PG Dash* |
+| 5 | 10 | 17 | 25 | 29 | not PG Dash* |
 | 6 | 29 | 18 | 18 | 30 to 36 | Roadmap research notes |
 | 7 | 30 | 19 | 16 | | |
 | 8 | 23 | 20 | 17 | | |
@@ -806,7 +808,7 @@ A handoff brief dated 2026-12-18, numbered 1 to 36. The original is on this lapt
 | 11 | 31 | 23 | 34 | | |
 | 12 | 19 | 24 | 26 | | |
 
-\* Brief items 28 (the UniFi doorbell-to-Sonos blueprint) and 29 (an entity ID naming cleanup in my own Home Assistant) aren't PG Dash work. They're kept outside this public repo, in `../pg-dash-notes/HA-MAINTENANCE.md`.
+\* Brief items 28 (the UniFi doorbell-to-Sonos blueprint) and 29 (an entity ID naming cleanup in my own Home Assistant) aren't PG Dash work, so they're not tracked here.
 
 ---
 
