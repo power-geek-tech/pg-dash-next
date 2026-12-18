@@ -3,7 +3,7 @@
 // section is being arranged its items wiggle, carry data-move (drag to reorder) and a red badge (hide).
 // Long lists drag by a grip on the right so the rest of the row still scrolls.
 import {icon} from './icons.js';
-import {esc} from './html.js';
+import {esc, rowId} from './html.js';
 import {hiddenIn} from '../core/arrange.js';
 import {HOME_CARD_INFO} from './cards.js';
 import {PAGES} from '../core/profiles.js';
@@ -64,11 +64,11 @@ export function hiddenSheet(ctx, section) {
   const groups = sections.map(s => [s, hiddenIn(ctx.p, s)]).filter(([, ids]) => ids.length);
   return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
       <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
+    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section, ctx.p.showIds)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
 }
 
-export function hiddenGroup(m, s, ids, title = true) {
-  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(itemName(m, id))}</span><button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
+export function hiddenGroup(m, s, ids, title = true, showIds = false) {
+  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(itemName(m, id))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
 }
 
 /** A button that opens one of Settings' sections (SETTINGS_PAGES in settings.js), for a page that has nothing to show. */

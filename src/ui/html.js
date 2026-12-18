@@ -67,3 +67,14 @@ function patchElement(x, y) {
   if (x.tagName === 'HA-ICON' || x.hasAttribute('data-keep')) return;   // data-keep: content mounted by script (a map)
   patchChildren(x, y);
 }
+
+/** The menu's last line: the Home Assistant entity ID (a room's area ID), small and faint. A tap copies it. */
+export function menuIdLine(id) {
+  const area = id.startsWith('area.'), real = area ? id.slice(5) : id;
+  return `<button class="menu-id" data-act="copy-id" data-v="${esc(real)}" aria-label="Copy ${esc(real)}">${esc(area ? `area: ${real}` : real)}</button>`;
+}
+
+/** A list row's entity ID, faint at its right end (on its own line on small screens). Empty with Settings → Show entity IDs off. */
+export function rowId(id, show = true) {
+  return show && id ? `<small class="row-id">${esc(id)}</small>` : '';
+}

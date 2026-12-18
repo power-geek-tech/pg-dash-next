@@ -117,6 +117,12 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 [data-layout=phone] .arrange-bar small,[data-layout=mini] .arrange-bar small{display:none}
 .menu-gap{height:6px}
 .menu-id{display:block;margin:12px auto 0;max-width:100%;padding:4px 8px;background:none;border:0;border-radius:8px;font:inherit;font-size:12px;line-height:1.3;color:var(--ink2);text-align:center;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;cursor:copy}
+.row-id{flex:1 1 0;min-width:0;max-width:42%;contain:inline-size;text-align:right;font:400 11px/1.3 ui-monospace,Menlo,Consolas,monospace;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-user-select:text;user-select:text}
+.gpick>.row-id{grid-column:2/-1;max-width:none;margin:2px 0 0;text-align:left}.hidden-list .gn>.row-id~button{margin-left:12px}
+.rs-lines .page-row{flex-wrap:wrap}.rs-lines .page-row>.row-id{order:9;flex-basis:100%;max-width:none;margin:0;text-align:left}
+[data-layout=phone] .pick,[data-layout=mini] .pick,[data-tiny] .pick,[data-layout=phone] .hidden-list .gn,[data-layout=mini] .hidden-list .gn,[data-tiny] .hidden-list .gn{flex-wrap:wrap}
+[data-layout=phone] .pick>.row-id,[data-layout=mini] .pick>.row-id,[data-tiny] .pick>.row-id{order:9;flex-basis:100%;max-width:none;margin:-4px 0 0 50px;text-align:left}
+[data-layout=phone] .hidden-list .gn>.row-id,[data-layout=mini] .hidden-list .gn>.row-id,[data-tiny] .hidden-list .gn>.row-id{order:9;flex-basis:100%;max-width:none;margin:-6px 0 0;text-align:left}
 [data-layout=portrait] #toasts,[data-layout=phone] #toasts{bottom:96px}
 [data-arranging] #toasts{bottom:90px}
 [data-arranging][data-layout=portrait] #toasts,[data-arranging][data-layout=phone] #toasts{bottom:164px}

@@ -1,7 +1,7 @@
 // Speakers and TVs wherever they appear: the compact player row (Home, room panels), its volume controls,
 // the picker for this display's Home players, and the media browser.
 import {icon} from './icons.js';
-import {esc} from './html.js';
+import {esc, rowId} from './html.js';
 import {MP, mediaProgress, volumeControl, volumePlayer, browseSources} from '../core/actions.js';
 import {MAX_HOME_PLAYERS} from '../core/profiles.js';
 import {homePlayers, playersOn} from '../core/players.js';
@@ -73,9 +73,9 @@ export function volumeChoices(m, e) {
     .sort((a, b) => there(a) - there(b) || roomed(m, a).localeCompare(roomed(m, b)));
 }
 /** Whose volume a player's card shows on this display: its own, or another's, such as the sound bar a TV plays through. */
-export function volumeFromSheet(m, e) {
+export function volumeFromSheet(m, e, ids = false) {
   const {kind} = volumeControl(e), list = volumeChoices(m, e), here = list.filter(x => x.room === e.room), rest = list.filter(x => x.room !== e.room);
-  const row = (id, ic, name, sub, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="volume-from" data-id="${esc(e.id)}" data-v="${esc(id)}" data-key="vf-${esc(id || 'own')}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(name)}</b><small>${esc(sub)}</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
+  const row = (id, ic, name, sub, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="volume-from" data-id="${esc(e.id)}" data-v="${esc(id)}" data-key="vf-${esc(id || 'own')}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${rowId(id || e.id, ids)}<span class="st">${on ? icon('check') : ''}</span></button>`;
   const how = x => (!x.available ? 'Offline' : volumeControl(x).kind === 'level' ? `Slider · ${Math.round(x.volume * 100)}% now` : volumeControl(x).kind === 'step' ? 'Up and down only' : 'Mute only');
   const rows = xs => xs.map(x => row(x.id, devIcon(x), roomed(m, x), how(x), x.id === e.volumeFrom)).join('');
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('vol')}</span><div><h2>Volume from</h2><span>${esc(e.name)} · on this display only</span></div><span class="end">${closePlayerSheet}</span></div>
@@ -99,10 +99,10 @@ export function groupNote(m, e) {
   return rest.length ? `With ${m.rooms[rest[0].room]?.name || rest[0].name}${rest.length > 1 ? ` +${rest.length - 1}` : ''}` : '';
 }
 /** Choosing which speakers play together with `e`: those in the group are marked and have their own volume. `list` is what can join. */
-export function groupSheet(m, e, list) {
+export function groupSheet(m, e, list, ids = false) {
   const inIt = x => e.group.includes(x.id), all = [...list].sort((a, b) => inIt(b) - inIt(a) || roomed(m, a).localeCompare(roomed(m, b)));
   const note = x => (inIt(x) ? 'Playing together' : x.state === 'playing' ? `Playing ${x.title || x.app || 'something else'}` : x.state === 'paused' ? 'Paused' : isOff(x) ? 'Off' : 'Ready');
-  const row = (x, self) => { const on = self || inIt(x); return `<div ${self ? '' : `role="button" tabindex="0" data-act="group-toggle" data-id="${esc(e.id)}" data-v="${esc(x.id)}" aria-pressed="${on}"`} class="pick gpick${on ? ' sel' : ''}${self ? ' self' : ''}" data-key="gp-${esc(x.id)}"><span class="ic">${icon(devIcon(x))}</span><span class="gt"><b>${esc(roomed(m, x))}</b><small>${esc(self ? 'This player' : note(x))}</small></span><span class="st">${on ? icon('check') : ''}</span>${on ? volumeRow(x, {labels: true}) : ''}</div>`; };
+  const row = (x, self) => { const on = self || inIt(x); return `<div ${self ? '' : `role="button" tabindex="0" data-act="group-toggle" data-id="${esc(e.id)}" data-v="${esc(x.id)}" aria-pressed="${on}"`} class="pick gpick${on ? ' sel' : ''}${self ? ' self' : ''}" data-key="gp-${esc(x.id)}"><span class="ic">${icon(devIcon(x))}</span><span class="gt"><b>${esc(roomed(m, x))}</b><small>${esc(self ? 'This player' : note(x))}</small></span><span class="st">${on ? icon('check') : ''}</span>${rowId(x.id, ids)}${on ? volumeRow(x, {labels: true}) : ''}</div>`; };
   return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('group')}</span><div><h2>Play together</h2><span>${e.group.length ? `${e.group.length} speakers` : 'Tap speakers to add them'}</span></div><span class="end">${e.group.length ? `<button class="chip" data-act="group-clear" data-id="${esc(e.id)}">Ungroup</button>` : ''}${closePlayerSheet}</span></div>
     <div class="mpick">${row(e, true)}${all.map(x => row(x)).join('')}</div>`;
 }
@@ -141,7 +141,7 @@ export function playerPickerSheet(ctx, s) {
     <div class="picker players-pick">${groups.map(([title, list]) => `<div class="sect-t">${esc(title)}</div>${list.map(e => {
       const on = change ? e.id === s.replace : chosen.includes(e.id);
       const state = !e.available ? 'Offline' : isOff(e) ? 'Off' : e.state === 'playing' ? `Playing${e.title ? ` · ${e.title}` : ''}` : e.state === 'paused' ? 'Paused' : 'On';
-      return `<button class="pick ${on ? 'sel' : ''}" data-act="pick-player" data-id="${esc(e.id)}" ${!on && full ? 'disabled' : ''}><span class="ic">${icon(devIcon(e))}</span><span style="min-width:0"><b>${esc(e.name)}</b><small>${esc(state)}</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
+      return `<button class="pick ${on ? 'sel' : ''}" data-act="pick-player" data-id="${esc(e.id)}" ${!on && full ? 'disabled' : ''}><span class="ic">${icon(devIcon(e))}</span><span style="min-width:0"><b>${esc(e.name)}</b><small>${esc(state)}</small></span>${rowId(e.id, p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
     }).join('')}`).join('')}</div>
     ${full ? `<p class="hint">Home shows up to ${MAX_HOME_PLAYERS}. Remove one to add another.</p>` : ''}
     ${change ? '' : `<div class="pick-foot">${auto || !home ? '' : `<button class="chip" data-act="home-auto">${icon('sparkle')}Back to automatic</button>`}<button class="chip ghost" data-act="set-open" data-v="media">${icon('settings')}Missing one? Choose which show in Settings</button></div>`}`;

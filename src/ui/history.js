@@ -2,7 +2,7 @@
 // chosen sensor's Home Assistant history. Opened from Climate (tap or hold a room) and from a room panel's
 // temperature or humidity. The graph is plain SVG with HTML labels: no chart library, cheap on older tablets.
 import {icon} from './icons.js';
-import {esc} from './html.js';
+import {esc, menuIdLine} from './html.js';
 import {HISTORY_RANGES, rangeHours, roomSensors, sensorSection, summarize, niceTicks} from '../core/history.js';
 import {itemBits, sectionAttr} from './arrange.js';
 import {timeText} from '../core/time.js';
@@ -112,7 +112,7 @@ export function historySheet(ctx, s, data) {
         <p class="hc-read" aria-live="polite">Touch the graph to read a value.</p>`;
     }
   }
-  return `${head}${picker}<div class="hist-bar">${ranges}</div>${note}<div class="hist-body">${body}</div>`;
+  return `${head}${picker}<div class="hist-bar">${ranges}</div>${note}<div class="hist-body">${body}</div>${sel && ctx.p.showIds ? menuIdLine(sel.id) : ''}`;
 }
 
 /** The readout while a finger is on the graph: "71.4° · Tue 3:20 PM". */

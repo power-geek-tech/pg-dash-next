@@ -11,7 +11,7 @@ Press and hold any tile, shortcut, room, player, thermostat, lock, door or camer
 - its own actions (toggle, run, unlock, open the camera);
 - **Rename**, **Move** and **Hide**, saved for this display and this section only;
 - **More settings**, which opens Home Assistant's own panel for it;
-- at the very bottom, in small faint text, its Home Assistant entity ID (such as `light.kitchen_island`, or `area: kitchen` for a room), for telling devices apart when troubleshooting. Tap it to copy it. **Settings → This Device → Show entity IDs in menus** turns it off.
+- at the very bottom, in small faint text, its Home Assistant entity ID (such as `light.kitchen_island`, or `area: kitchen` for a room), for telling devices apart when troubleshooting. Tap it to copy it. The light, fan and shade popups end with it too. Lists of devices to choose from (a room's sensor, *Volume from*, *Play together*, speakers and TVs, shortcuts, Find a Device, the Outside and Inside sources, hidden items) show each row's ID at its right end, or under its name on small screens. **Settings → This Device → Show entity IDs in menus** turns all of them off.
 
 Home Assistant's own names and areas are never changed. Hidden items come back from the arranging bar or **Settings → Hidden Items**.
 

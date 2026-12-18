@@ -1,6 +1,6 @@
 // Pop-up sheets: light detail, the whole room, alerts, and the shortcut picker.
 import {icon} from './icons.js';
-import {esc, entityIcon, glowOf, rgbToHs} from './html.js';
+import {esc, entityIcon, glowOf, rgbToHs, menuIdLine, rowId} from './html.js';
 import {roomTiles, roomDeviceIds, alertRow, sceneChips, fanStatus, coverStatus, speedLabel, presetLabel, micClass} from './home.js';
 import {playerRow, volumeChoices} from './player.js';
 import {homePlayers, roomPlayersOn} from '../core/players.js';
@@ -40,7 +40,7 @@ function currentHs(e) {
   return [30, 0];
 }
 
-export function lightSheet(e, m, section, {tab, inShortcuts = null, locked = false} = {}) {
+export function lightSheet(e, m, section, {tab, inShortcuts = null, locked = false, ids = false} = {}) {
   const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0;
   const room = m.rooms[e.room]?.name || '';
   const tabs = lightTabs(e);
@@ -64,7 +64,7 @@ export function lightSheet(e, m, section, {tab, inShortcuts = null, locked = fal
         </div>
         ${sharedChips(m, e.id, section, inShortcuts, locked)}
       </div>
-    </div>`;
+    </div>${ids ? menuIdLine(e.id) : ''}`;
 }
 
 function whitePane(e) {
@@ -91,7 +91,7 @@ function effectsPane(e) {
 }
 
 /** A fan's panel: speed (a slider, steps or percent), presets, oscillation and direction — whichever it supports. */
-export function fanSheet(e, m, section, {inShortcuts = null, locked = false} = {}) {
+export function fanSheet(e, m, section, {inShortcuts = null, locked = false, ids = false} = {}) {
   const room = m.rooms[e.room]?.name || '', n = e.speeds, id = esc(e.id), step = fanStep(e);
   const frac = e.on ? (n ? step / n : 1) : 0;
   const steps = !n ? [] : n <= 6 ? [...Array(n)].map((_, i) => [i + 1, speedLabel(e, i + 1)]) : [25, 50, 75, 100].map(p => [Math.max(1, Math.round(p * n / 100)), `${p}%`]);
@@ -112,11 +112,11 @@ export function fanSheet(e, m, section, {inShortcuts = null, locked = false} = {
         </div>
         ${sharedChips(m, e.id, section, inShortcuts, locked)}
       </div>
-    </div>`;
+    </div>${ids ? menuIdLine(e.id) : ''}`;
 }
 
 /** A shade, blind, awning or other cover: only the buttons it supports, and a slider where it can stop part way. Opening a garage, gate or door asks first. */
-export function coverSheet(e, m, section, {locked = false} = {}) {
+export function coverSheet(e, m, section, {locked = false, ids = false} = {}) {
   const f = e.features || 0, id = esc(e.id), room = m.rooms[e.room]?.name || '', at = e.state === 'closed' ? 0 : e.position ?? (e.state === 'open' ? 100 : 0), slides = (f & COVER.position) && !e.access;
   const btn = (bit, attrs, ic, label, off = false) => (f & bit ? `<button class="btn" ${attrs} ${off ? 'disabled' : ''}>${icon(ic)}${label}</button>` : '');
   const main = [btn(COVER.open, e.access ? `data-act="ask-garage-open" data-id="${id}"` : `data-act="cover" data-id="${id}" data-v="open"`, 'upload', 'Open', e.state === 'open' && (e.position == null || e.position >= 100)),
@@ -131,7 +131,7 @@ export function coverSheet(e, m, section, {locked = false} = {}) {
         <div class="sheet-actions" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn" data-act="more" data-id="${id}">More settings</button></div>
         ${sharedChips(m, e.id, section, null, locked)}
       </div>
-    </div>`;
+    </div>${ids ? menuIdLine(e.id) : ''}`;
 }
 
 /** Things you can do with this particular item, shown first in its hold menu: [act, icon, label, detail, attrs]. */
@@ -230,12 +230,6 @@ export function menuSheet(ctx, s) {
   </div>${foot}`;
 }
 
-/** The menu's last line: the Home Assistant entity ID (a room's area ID), small and faint. A tap copies it. */
-export function menuIdLine(id) {
-  const area = id.startsWith('area.'), real = area ? id.slice(5) : id;
-  return `<button class="menu-id" data-act="copy-id" data-v="${esc(real)}" aria-label="Copy ${esc(real)}">${esc(area ? `area: ${real}` : real)}</button>`;
-}
-
 const ROOM_PLAYERS = 3;   // a room panel folds the rest away
 
 /**
@@ -280,7 +274,7 @@ export function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false
       ${switches.length ? group('Switches', switchesOn ? `${switchesOn} on` : 'Off', switches) : ''}
       ${covers.length ? group('Shades & covers', coversOpen ? `${coversOpen} open` : 'Closed', covers) : ''}
       ${nothing}
-      ${lines.length ? `<div class="rs-group" data-key="rs-lines"><div class="sect-t">Sensors</div><div class="rs-lines" ${sectionAttr(sec)}>${lines.map(id => { const x = m.readings[id], b = itemBits(ctx, sec, id); return `<button class="page-row${x.lit ? ' lit' : ''}${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(id)}"`} ${b.attrs} data-key="rl-${esc(id)}${b.on ? '-mv' : ''}">${b.badge}<span class="ic">${entityIcon(x)}</span><b>${esc(x.name)}</b><small class="num">${esc(x.text)}</small></button>`; }).join('')}</div></div>` : ''}
+      ${lines.length ? `<div class="rs-group" data-key="rs-lines"><div class="sect-t">Sensors</div><div class="rs-lines" ${sectionAttr(sec)}>${lines.map(id => { const x = m.readings[id], b = itemBits(ctx, sec, id); return `<button class="page-row${x.lit ? ' lit' : ''}${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(id)}"`} ${b.attrs} data-key="rl-${esc(id)}${b.on ? '-mv' : ''}">${b.badge}<span class="ic">${entityIcon(x)}</span><b>${esc(x.name)}</b><small class="num">${esc(x.text)}</small>${rowId(id, ctx.p.showIds)}</button>`; }).join('')}</div></div>` : ''}
       ${scenes ? `<div class="rs-group" data-key="rs-scenes"><div class="sect-t">Scenes</div>${scenes}</div>` : ''}
       ${players.length ? `<div class="rs-group rs-media" data-key="rs-media"><div class="sect-t">Media</div>${few.map(e => playerRow(e, ctx, {hold: `data-hold="${esc(e.id)}" data-sec="players"`, multi: players.length > 1})).join('')}
         ${players.length > ROOM_PLAYERS + 1 ? `<button class="chip ghost more-off" data-act="room-players" aria-expanded="${showPlayers}">${icon(showPlayers ? 'minus' : 'plus')}${showPlayers ? 'Show fewer' : `Show ${players.length - few.length} more`}</button>` : ''}</div>` : ''}
@@ -315,20 +309,20 @@ export const PICKER_GROUPS = ['Scripts', 'Scenes', 'Toggles', 'Lights', 'Switche
  * The shortcut picker. The list part is re-rendered on its own while typing in the search box. `pick` adapts it for another
  * list (Clock Mode's quick actions): its title, its count and an entry of its own to put first.
  */
-export function pickerSheet(m, chosen, group, query, pick = null) {
+export function pickerSheet(m, chosen, group, query, pick = null, ids = false) {
   const counts = Object.fromEntries(PICKER_GROUPS.map(g => [g, pickerItems(m, g, '').length]));
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('plus')}</span><div><h2>${pick ? esc(pick.title) : 'Add shortcuts'}</h2><span>${pick ? pick.note : `<b>${chosen.length}</b> on this display`}</span></div><span class="end"><button class="btn primary" data-act="close-sheet" style="height:44px">Done</button></span></div>
     <div class="picker-top"><div class="seg picker-tabs" style="margin:0">${PICKER_GROUPS.filter(g => counts[g]).map(g => `<button data-act="pgroup" data-g="${esc(g)}" aria-pressed="${g === group}">${esc(g === 'Device buttons' ? 'More' : g)} <span style="opacity:.5">${counts[g]}</span></button>`).join('')}</div>
       <label class="search">${icon('search')}<input data-picker-search type="search" placeholder="Search all" value="${esc(query)}"></label></div>
-    <div class="picker" data-picker-list>${query ? '' : pick?.lead || ''}${pickerList(m, chosen, group, query)}</div>`;
+    <div class="picker" data-picker-list>${query ? '' : pick?.lead || ''}${pickerList(m, chosen, group, query, ids)}</div>`;
 }
 
-export function pickerList(m, chosen, group, query) {
+export function pickerList(m, chosen, group, query, ids = false) {
   const items = pickerItems(m, query ? null : group, query);
   if (!items.length) return `<div class="empty">${query ? 'Nothing matches.' : 'Nothing here.'}</div>`;
   return items.map(e => {
     const on = chosen.includes(e.id);
-    return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span style="min-width:0"><b>${esc(e.name)}</b><small>${esc(e.kind === 'light' ? (m.rooms[e.room]?.name || 'Light') : query ? `${e.group} · ${e.id}` : e.id)}</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
+    return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span style="min-width:0"><b>${esc(e.name)}</b><small>${esc(e.kind === 'light' ? (m.rooms[e.room]?.name || 'Light') : query ? `${e.group} · ${e.id}` : e.id)}</small></span>${e.kind === 'light' && !query ? rowId(e.id, ids) : ''}<span class="st">${on ? icon('check') : ''}</span></button>`;
   }).join('');
 }
 

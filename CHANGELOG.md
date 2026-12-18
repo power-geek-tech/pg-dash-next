@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.13.1
+
+- **The light, fan and shade popups end with the entity ID too.** Press and hold a light or fan in a room and its popup now has the same small, faint ID at the bottom as every other menu, and a tap copies it. So does a door or window sensor's *What is it on?* popup, and a sensor's history graph.
+- **Lists of devices show each one's entity ID** at the right end of its row, in the same faint text, or on its own line under the name on phones and small screens. That's choosing a room's temperature or humidity sensor, *Volume from*, *Play together*, choosing speakers and TVs for Home, the lights in *Add shortcuts*, Find a Device's results, the Outside and Inside sources, hidden items and the sensors in a room's panel. These IDs are for reading; to copy one, use the device's own menu. **Settings → This Device → Show entity IDs in menus** turns them all off.
+
 ## 2.13.0
 
 - **Live camera views on Security.** Press and hold a camera and choose **Show live view** to watch its stream directly on the dashboard. Choose **Show snapshot** to switch back. Each camera’s choice is saved for this display.

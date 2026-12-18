@@ -1,6 +1,6 @@
 // Settings → Find a Device, and the panels that correct what PG Dash worked out by itself: a room's sensor, and what a door sensor is on.
 import {icon, guessIcon} from './icons.js';
-import {esc} from './html.js';
+import {esc, menuIdLine, rowId} from './html.js';
 import {findDevices, whereIs, leftWords, PLACEABLE, SHORTCUTTABLE, kindName, CONTACT_WORDS} from '../core/finder.js';
 import {frequentDevices, USAGE_DAYS} from '../core/usage.js';
 import {floorRooms} from '../core/quick.js';
@@ -12,7 +12,7 @@ const headOf = (ic, title, sub) => `<div class="sheet-h"><span class="iconbtn" s
 const DOMAIN_ICONS = {light: 'bulb', switch: 'plug', cover: 'blinds', lock: 'lock', climate: 'thermo', media_player: 'speaker', camera: 'camera', sensor: 'gauge', binary_sensor: 'gauge', fan: 'fan', scene: 'sparkles', script: 'sparkle', weather: 'cloudsun', person: 'people', calendar: 'calendar', todo: 'tasks', button: 'power', input_button: 'power', input_boolean: 'power', alarm_control_panel: 'shield', vacuum: 'sparkles', update: 'download'};
 const iconFor = (id, name) => DOMAIN_ICONS[id.split('.')[0]] || guessIcon({id, name});
 // `say`: the second line is a sentence, so it wraps instead of being cut off.
-const pickRow = (attrs, on, ic, name, sub, say = false) => `<button class="pick ${on ? 'sel' : ''}${say ? ' say' : ''}" ${attrs} aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="st">${on ? icon('check') : ''}</span></button>`;
+const pickRow = (attrs, on, ic, name, sub, say = false, eid = '') => `<button class="pick ${on ? 'sel' : ''}${say ? ' say' : ''}" ${attrs} aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${rowId(eid)}<span class="st">${on ? icon('check') : ''}</span></button>`;
 
 /** The section of Settings: a search over everything Home Assistant has. */
 export function findPage(ctx) {
@@ -31,7 +31,7 @@ export function findList(ctx, query) {
   const often = !q && usage?.status === 'ok' ? frequentDevices(ctx.find, usage.uses) : [];
   const {groups, rows, total} = often.length ? {groups: often, rows: 0, total: 0} : findDevices(ctx.find, q);
   if (!groups.length) return `<div class="empty">${q ? `Nothing in Home Assistant matches “${esc(q)}”. If the device is new, check that it’s set up in Home Assistant first.` : 'Every light, fan, switch, shade, lock and thermostat is on this display. Search to see where something is.'}</div>`;
-  const row = i => { const w = whereIs(ctx.find, i.id); return `<button class="pick find-${w.state}${i.uses ? ' say' : ''}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} · ${esc(w.text)}${i.uses ? ` · used ${i.uses} times in ${USAGE_DAYS} days` : ''}</small></span><span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
+  const row = i => { const w = whereIs(ctx.find, i.id); return `<button class="pick find-${w.state}${i.uses ? ' say' : ''}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} · ${esc(w.text)}${i.uses ? ` · used ${i.uses} times in ${USAGE_DAYS} days` : ''}</small></span>${rowId(i.id, ctx.p.showIds)}<span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
   return `${q ? '' : often.length ? '<div class="sect-t">Frequently Used</div><p class="set-note find-often">Used often in your home, by anyone, a remote or an automation, and not on this display.</p>' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
     ${total > rows ? `<p class="set-note">${total - rows} more. Type a little more of the name to narrow it down.</p>` : ''}`;
 }
@@ -81,7 +81,7 @@ export function roomSensorSheet({m, p, units}, {room, kind = 'temperature'}) {
   const key = `${room}|${kind}`, chosen = p.roomSensors?.[key], all = Object.values(m.sensors || {}).filter(s => s.kind === kind), lim = units?.ha || 'F';
   const aside = new Set(R.aside?.[kind] || []), auto = all.filter(s => s.room === room && !s.left && !aside.has(s.id)), here = all.filter(s => s.room === room), rest = all.filter(s => s.room !== room);
   const sub = s => [s.available ? reading(s.value, kind) : 'Offline', aside.has(s.id) ? 'left out: hidden on this display' : s.left && s.room === room ? `left out: ${leftWords(s.left, s, s.from || lim)}` : s.room !== room ? m.rooms[s.room]?.name || 'No room' : ''].filter(Boolean).join(' · ');
-  const row = s => pickRow(`data-act="reading-set" data-id="${esc(s.id)}" data-room="${esc(room)}" data-k="${kind}" data-key="rse-${esc(s.id)}"`, s.id === chosen, kind === 'humidity' ? 'droplet' : 'thermo', s.room === room ? s.name : s.fullName || s.name, sub(s), (!!s.left || aside.has(s.id)) && s.room === room);
+  const row = s => pickRow(`data-act="reading-set" data-id="${esc(s.id)}" data-room="${esc(room)}" data-k="${kind}" data-key="rse-${esc(s.id)}"`, s.id === chosen, kind === 'humidity' ? 'droplet' : 'thermo', s.room === room ? s.name : s.fullName || s.name, sub(s), (!!s.left || aside.has(s.id)) && s.room === room, p.showIds ? s.id : '');
   const byName = (a, b) => (a.fullName || a.name).localeCompare(b.fullName || b.name);
   return `${headOf(kind === 'humidity' ? 'droplet' : 'thermo', R.name, `Where its ${kind} comes from on this display`)}
     <div class="seg" role="group" aria-label="Reading">${[['temperature', 'Temperature'], ['humidity', 'Humidity']].map(([k, n]) => `<button data-act="reading-open" data-room="${esc(room)}" data-k="${k}" aria-pressed="${k === kind}">${n}</button>`).join('')}</div>
@@ -99,5 +99,5 @@ export function contactSheet({m, p}, id) {
   const set = p.contactKinds?.[id] || '';
   return `${headOf('door', c.name, 'What this sensor is on, for this display')}
     <div class="players-pick">${pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v=""`, !set, 'sparkle', 'Automatic', `${guessWords(c)}, judging by its name`)}
-      ${Object.entries(CONTACT_WORDS).map(([k, [name, note, ic]]) => pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v="${k}"`, set === k, ic, name, note, true)).join('')}</div>`;
+      ${Object.entries(CONTACT_WORDS).map(([k, [name, note, ic]]) => pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v="${k}"`, set === k, ic, name, note, true)).join('')}</div>${p.showIds ? menuIdLine(id) : ''}`;
 }

@@ -23,6 +23,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 11. Skip the tutorial (2.12.2)
 - [x] 12. Climate: the Fan label beside its switch (2.12.2)
 - [x] Camera live view from the press-and-hold menu (2.13.0, made outside this list; item 24 finishes it)
+- [x] 10. Entity IDs in menus, popups and list rows (2.12.3 and 2.13.1)
 - [-] 15. Review someone else's version of PG Dash (dropped 2026-12-18: not needed)
 - [-] 16. Climate: the bottom of the thermostat cards is cut off (folded into item 4 on 2026-12-18)
 
@@ -30,7 +31,6 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 
 **Round 1: Sonnet 5.5**
 
-- [~] 10. Entity IDs: the light and fan popups, then the list rows (the bottom line, tap to copy and the setting shipped in 2.12.3) · *Sonnet*
 - [ ] 17. Climate: thermostat names don't fill in on a friend's install · *Sonnet*
 - [ ] 18. Security shows only 5 cameras · *Sonnet*
 - [ ] 19. Mini: "outside" and "inside" above the two temperatures · *Sonnet*
@@ -485,6 +485,8 @@ The player info popup (`playerInfoSheet()`) already shows each copy's ID.
 **Added 2026-12-18, from the handoff brief:**
 
 - **Bug: the light popup has no ID.** Press and hold a light in a room and you get `lightSheet()` (and for a fan, `fanSheet()`) in `src/ui/sheets.js`, not `menuSheet()`. Those two never got `menuIdLine()`. Add it at the bottom of both, with the same `showIds` setting. Check `coverSheet()` and any other popup that acts on one item too.
+**Done in 2.13.1:** the ID line at the bottom of `lightSheet()`, `fanSheet()` and `coverSheet()` (option `ids`), `contactSheet()` and `historySheet()`. Row IDs come from `rowId()` in `src/ui/html.js` (`<small class="row-id">`, faint, cut short at the right end; their own line under the name on phone, Mini and `tiny`). They're in lists 1 (the sensor rows only), 2, 3, 4, 5, 7 (lights only; the rest already showed their ID), 8, 9 (real entities only) and 10 (and Settings' hidden lists). List 6 already showed IDs. They're read-only, because rows are buttons already. Left out: the room panel's player rows (full player controls, and holding one shows the ID), and the person and weather popups (the user's call). `menuIdLine()` moved to `html.js`. Test: `test/release2131.test.js`.
+
 - **The list rows: my answer is "every applicable popup".** The brief asks for the ID wherever a dashboard item is managed or acted on, so that means all ten lists above. In the plan, say if any of them shouldn't get it (for example, if it makes a row too crowded on a phone), and list any popup the audit finds that isn't on the list.
 
 ---
@@ -815,7 +817,7 @@ A handoff brief dated 2026-12-18, numbered 1 to 36. The original is on this lapt
 
 Things noticed while working on another item. Don't fix them unless I ask.
 
-Nothing open.
+- *Play together* (`groupSheet()`, `src/ui/player.js`): each row's name sits in a `span.gt`, and `.gt` is also the class of the Around the house tiles, so the name gets drawn as a pill. Seen on Mini in item 10's screenshots.
 
 ## Start now
 

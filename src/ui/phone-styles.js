@@ -135,7 +135,7 @@ export const PHONE_CSS = `
 .pg[data-layout=phone] .ct-sw{grid-template-columns:repeat(auto-fill,40px);gap:8px}
 .pg[data-layout=phone] .ct-sw button{width:40px;height:40px}
 .pg[data-layout=phone] .picker{grid-template-columns:minmax(0,1fr)}
-.pg[data-layout=phone] .pick>:not(.ic):not(.st){min-width:0;flex:1}
+.pg[data-layout=phone] .pick>:not(.ic):not(.st):not(.row-id){min-width:0;flex:1}
 .pg[data-layout=phone] .pick b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pg[data-layout=phone] .pick small{max-width:100%}
 .more-list .page-row{min-height:60px}

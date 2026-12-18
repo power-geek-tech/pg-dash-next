@@ -129,7 +129,7 @@ function hiddenLists(p, kinds = null) { return Object.entries(p.hidden || {}).fi
 const hiddenTotal = lists => lists.reduce((n, [, ids]) => n + ids.length, 0);
 function hiddenCard(m, p, kinds) {
   const lists = hiddenLists(p, kinds);
-  return lists.length ? setCard('Hidden here', lists.map(([sec, ids]) => hiddenGroup(m, sec, ids)).join(''), {sub: `${hiddenTotal(lists)} on this display`, key: 'hidden-here'}) : '';
+  return lists.length ? setCard('Hidden here', lists.map(([sec, ids]) => hiddenGroup(m, sec, ids, true, p.showIds)).join(''), {sub: `${hiddenTotal(lists)} on this display`, key: 'hidden-here'}) : '';
 }
 
 // ── the sections ──
@@ -144,7 +144,7 @@ function formatsCard({p, units, autoUse24}) {
 
 const LOCK_NOTE = 'Lights, locks and everything else still work. Moving, renaming, hiding and adding things isn’t offered, so nobody changes the dashboard by accident. It isn’t security: anyone can turn it off here, and it doesn’t limit who can control what.';
 const lockCard = p => setCard('Touch and lock', `${setToggle('locked', p.locked, 'Interface lock', LOCK_NOTE)}
-        ${setToggle('showIds', p.showIds, 'Show entity IDs in menus', 'The Home Assistant ID at the bottom of the press-and-hold menu, such as light.kitchen_island, to tell devices apart when troubleshooting. Tap it to copy')}
+        ${setToggle('showIds', p.showIds, 'Show entity IDs in menus', 'The Home Assistant ID at the bottom of the press-and-hold menu, such as light.kitchen_island, and beside each device in lists, to tell devices apart when troubleshooting. Tap the one in a menu to copy it')}
         <div class="set-row inline"><div><b>Dashboard Tutorial</b><span>How to tap, slide, change colors and hold, with a pretend lamp and fan. Nothing in your home changes</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>`, {key: 'lock-card'});
 
 function devicePage(ctx) {
@@ -207,7 +207,7 @@ function lookPage({p, motion}) {
 
 function hiddenPage({m, p, household, states}) {
   const lists = hiddenLists(p);
-  return setCard('Hidden on this display', lists.length ? lists.map(([sec, ids]) => hiddenGroup(m, sec, ids)).join('')
+  return setCard('Hidden on this display', lists.length ? lists.map(([sec, ids]) => hiddenGroup(m, sec, ids, true, p.showIds)).join('')
     : '<div class="empty">Nothing. Press and hold anything on the dashboard and choose Hide to tidy a section. It only hides it there, on this display.</div>', {sub: lists.length ? itemCount(hiddenTotal(lists)) : ''})
     + (household.hidden.length ? setCard('Hidden on every display', `<div class="hidden-list">${household.hidden.map(id => `<div class="gn"><span>${esc(states[id]?.attributes?.friendly_name || id)}</span><button class="chip" data-act="unhide" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`, {sub: 'An older setting'}) : '');
 }
