@@ -25,3 +25,11 @@ test('more than five cameras all show', () => {
     assert.ok(html.includes(`Cam ${String(n).padStart(2, '0')}`), 'the last one is there');
   }
 });
+
+test('a TV bridge\'s screen mirror is not a camera', async () => {
+  const {buildModel} = await import('../src/core/model.js');
+  const st = id => ({state: 'streaming', attributes: {friendly_name: id}});
+  const states = {'camera.family_room_shield_tv_screen': st('a'), 'camera.chromecast_screen': st('b'), 'camera.front_door': st('c'), 'camera.kitchen_display_screenshot': st('d')};
+  const m = buildModel({areas: [], entities: Object.keys(states).map(entity_id => ({entity_id})), states});
+  assert.deepEqual(m.cameras, ['camera.front_door']);
+});

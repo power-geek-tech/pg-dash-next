@@ -3,6 +3,7 @@
 ## 2.13.3
 
 - **Security shows every camera.** The page used to stop at five, even if Home Assistant had more. Now all of them show. With five or fewer, nothing looks different. With more, they go in an even grid of two across, and the page scrolls.
+- **TV bridge screens no longer show as cameras.** Some TV bridges publish a picture of the TV's screen as a camera (its ID ends in `_screen`). Those aren't security cameras, so Security leaves them out. A camera you've renamed yourself still shows.
 
 ## 2.13.2
 

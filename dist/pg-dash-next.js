@@ -938,7 +938,9 @@ function buildModel(ha, opts = {}) {
  */
 function pickCameras(cameras, entities, devices, states, registry) {
   const kioskDevices = new Set(Object.keys(states).filter(id => /^camera\..*_screenshot$/.test(id)).map(id => registry.get(id)?.device_id).filter(Boolean));
-  const keep = cameras.filter(c => !(c.device && kioskDevices.has(c.device)))
+  // A TV bridge's mirror of the TV's screen (camera.living_room_tv_screen) is a picture of a screen, not a camera.
+  const keep = cameras.filter(c => c.aliased || !/_screen$/.test(c.id))
+    .filter(c => !(c.device && kioskDevices.has(c.device)))
     .filter(c => !c.lowRes || !cameras.some(o => o !== c && o.device && o.device === c.device && !o.lowRes));
   for (const c of cameras) if (!keep.includes(c)) delete entities[c.id];
   for (const c of keep) {
