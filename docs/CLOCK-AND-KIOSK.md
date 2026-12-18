@@ -12,6 +12,7 @@ Each display has its own choices in **Settings → Clock Mode**:
 - **Schedule** opens and closes it at set times, such as 10 PM to 6 AM. It waits until nobody has touched the display for a minute. If you close it early, it returns after 5 minutes without a tap.
 - **Date**, **Weather** and **Upcoming events** can each be switched off. Events come from the calendars on for that display.
 - **Quick actions**: up to four scripts, scenes, lights, toggles or buttons, plus *Lights off* for the Home room.
+- **Tap anywhere to close** (off by default). With quick actions, the first tap still only shows the buttons, and a tap anywhere outside the bottom row of buttons then closes Clock Mode. With no quick actions, one tap closes it. A tap in the bottom row never closes it, even between buttons or on a grayed-out one. Closing this way counts as closing by hand, so a schedule brings it back after 5 minutes without a tap.
 - **Reduce burn-in** moves the clock to a new spot every minute, staying inside the screen. Without animations or with reduced motion, it moves in a step instead of gliding.
 
 *Return to Default Page* keeps working underneath, so closing Clock Mode lands where the display would have been anyway.

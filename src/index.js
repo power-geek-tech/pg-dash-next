@@ -54,7 +54,7 @@ import {renderPhoneHome, moreSheet} from './ui/phone.js';
 import {pageBlocks, canAdjust, arrangePage, pageMenuSheet} from './ui/pages.js';
 import {pageName} from './ui/quick.js';
 import {pageLayoutPatch} from './core/pagelayout.js';
-import {clockDue, holdsNative, windowStart, shiftRange, shiftAt, clockActions, CLOCK_MAX_ACTIONS} from './core/clock.js';
+import {clockDue, holdsNative, windowStart, shiftRange, shiftAt, clockActions, clockTap, CLOCK_MAX_ACTIONS} from './core/clock.js';
 import {createBacklight} from './core/backlight.js';
 import {clockFace, clockControls, clockPicker, clockActionItems} from './ui/clock.js';
 import {phoneNav, backStep, backDepth, backLevel} from './core/phone.js';
@@ -1990,9 +1990,11 @@ class PgDash extends HTMLElement {
     root.addEventListener('click', ev => {
       if (Date.now() - (this._heldAt || 0) < 350) return;   // the click fired by lifting the finger after a hold
       if (this._clock) {   // the first tap only brings up the buttons, so a tap in the dark never presses one
-        const ready = this._clock.revealAt && Date.now() - this._clock.revealAt > 300;
+        const ready = !!this._clock.revealAt && Date.now() - this._clock.revealAt > 300;
+        const tap = clockTap({tapClose: this._profile.clock.tapClose, inRow: !!ev.target.closest('.ck-ctl'), hasActions: !!this.shadowRoot.querySelector('.ck-ctl button:not(.ck-exit)'), ready});
+        if (tap === 'close') return this._closeClock();
         this._revealClock();
-        if (!ready) return;
+        if (tap === 'reveal') return;
       }
       const practice = !ev.target.closest('.cbtn') && ev.target.closest('[data-lesson]');
       if (practice) return this._setLesson(lessonTap(this._lesson, practice.dataset.lesson));   // a tap on the tutorial's lamp or fan, or Enter

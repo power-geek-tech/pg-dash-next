@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.7
+
+- **Clock Mode: Tap anywhere to close.** A new switch in *Settings → Clock Mode*, off unless you turn it on. If you have quick actions, the first tap still only shows the buttons, so a tap in the dark never presses anything; the next tap anywhere outside the buttons closes Clock Mode. With no quick actions, a single tap closes it. Taps on the row of buttons at the bottom, including the gaps between them, never close it. The setting comes along when you export a display's settings.
+
 ## 2.13.6
 
 - **Settings → Pages & Rooms no longer repeats itself.** The Quick Setup card used to come first, with a row for pages, rooms and devices that opened the same page and room switches shown right below it. The card now sits at the bottom, and its first row is just **Devices**: it says how many are on, and **Adjust** opens only the devices, grouped by room and kind. **Preset** stays in the same card and still reviews pages, rooms and devices together. Nothing a display shows changes.
