@@ -24,7 +24,7 @@ Open **Settings** on a display to make it yours. Changes apply to that display o
 **Pages & features**
 
 - **Home Page**: the page layout, Around the house, shortcuts, speakers and TVs on Home, and the **Alarm clock**: Automatic, a specific phone's next alarm, or Off.
-- **Climate & Weather**, **Media**, **Security**, **Calendar**, **Tasks** and **Alerts**: whether the page shows, and what's on it, such as which thermostats, speakers, calendars and to-do lists. **Security → Cameras** has a **Live view** switch for each camera: on shows a moving picture, off a snapshot that refreshes every 10 seconds. Each camera card says *LIVE* with a red dot, or *Snapshot* and the time.
+- **Climate & Weather**, **Media**, **Security**, **Calendar**, **Tasks** and **Alerts**: whether the page shows, and what's on it, such as which thermostats, speakers, calendars and to-do lists. **Security → Cameras** has a **Live view** switch for each camera: on shows a moving picture, off a snapshot that refreshes every 10 seconds. Each camera card says *LIVE* with a red dot, or *Snapshot* and the time. To show a different camera in a spot, press and hold it and choose **Change camera**: one that's already in another spot swaps places with it, and one that isn't shown takes the spot while the old one is hidden (it's in Hidden Items).
 
 **About** has the version and a card to screenshot when asking for help.
 

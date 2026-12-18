@@ -22,7 +22,7 @@ import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
 import {renderHome, homeCardSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds} from './ui/home.js';
 import {lightSheet, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet} from './ui/sheets.js';
 import {arrangeBar, hiddenSheet, itemName, sectionLabel} from './ui/arrange.js';
-import {arranged, hidePatch, orderPatch} from './core/arrange.js';
+import {arranged, hidePatch, orderPatch, cameraSwapPatch} from './core/arrange.js';
 import {renderSettings, settingsSplit, SETTINGS_PAGES, SKIN_INFO, LAYOUT_NAMES} from './ui/settings.js';
 import {resetSheet, exportSheet, importSheet} from './ui/backup.js';
 import {exportSettings, exportFileName, readSettings, planImport, EXPORT_MAX_BYTES} from './core/transfer.js';
@@ -44,7 +44,7 @@ import {renderSecurity} from './ui/security.js';
 import {renderCalendar, monthGrid} from './ui/calendar.js';
 import {renderTasks} from './ui/tasks.js';
 import {homePlayers, homePlayersPatch, addPlayer} from './core/players.js';
-import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet} from './ui/playerlist.js';
+import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet, cameraPickSheet} from './ui/playerlist.js';
 import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSheet, BROWSE_LIMIT} from './ui/player.js';
 import {browserInfo} from './core/browser.js';
 import {weatherSheet} from './ui/weather.js';
@@ -943,6 +943,10 @@ class PgDash extends HTMLElement {
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }
     }
     else if (s.type === 'home-room') html = homeRoomSheet(ctx);
+    else if (s.type === 'cam-change') {
+      if (!ctx.m.entities[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
+      html = cameraPickSheet(ctx, s.id);
+    }
     else if (s.type === 'browse') {
       if (!ctx.m.entities[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = browseSheet(ctx, s);
@@ -1852,6 +1856,15 @@ class PgDash extends HTMLElement {
         const before = this._profile.liveCameras || [], live = before.includes(id);
         this._haptic();   // the menu stays open: its switch shows the change
         return this._save({liveCameras: live ? before.filter(x => x !== id) : [...before, id]});
+      }
+      case 'cam-change': this._sheet = {type: 'cam-change', id}; return this._render();
+      case 'cam-swap': {
+        const to = el.dataset.v, before = this._profile;
+        this._sheet = null;
+        if (to === id) return this._render();
+        this._haptic();
+        this._toast(`${itemName(m, to)} is in ${itemName(m, id)}’s spot`, 'camera', () => this._save({order: before.order, hidden: before.hidden, liveCameras: before.liveCameras}));
+        return this._save(cameraSwapPatch(this._profile, m.cameras, id, to));
       }
       case 'cam-primary': {
         const ids = arranged(this._profile, 'cameras', m.cameras.filter(c => m.entities[c]?.available));

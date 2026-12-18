@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.11
+
+- **Cameras: Change camera.** Press and hold a camera on Security and choose **Change camera** to pick which camera fills that spot. The list marks the one there now. Choosing a camera that's already in another spot swaps the two. Choosing one that isn't shown puts it in the spot with the same live view or snapshot setting, and hides the old one on this display (it's in *Settings → Hidden Items*). No other camera moves, and it's per display. With the Interface lock on, it isn't offered.
+
 ## 2.13.10
 
 - **Cameras: live view or snapshot, in Settings too.** *Settings → Security* has a new **Cameras** card with a **Live view** switch for each camera, the same choice as in its press-and-hold menu. Off shows a snapshot that refreshes every 10 seconds, which is lighter on slower displays. Each camera card now says which it is: *LIVE* with a red dot, or *Snapshot* and the time it was taken.

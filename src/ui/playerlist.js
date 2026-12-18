@@ -5,6 +5,8 @@ import {playersOn} from '../core/players.js';
 import {floorRooms} from '../core/quick.js';
 import {roomIcon} from './rooms.js';
 import {volumeChoices} from './player.js';
+import {itemName} from './arrange.js';
+import {arranged} from '../core/arrange.js';
 
 const INTEGRATIONS = {androidtv_remote: 'Android TV Remote', androidtv: 'Android TV (ADB)', androidtv_ha_bridge: 'Android TV HA Bridge', cast: 'Google Cast', music_assistant: 'Music Assistant', mass: 'Music Assistant',
   braviatv: 'Sony Bravia TV', samsungtv: 'Samsung TV', webostv: 'LG webOS TV', apple_tv: 'Apple TV', dlna_dmr: 'DLNA', unifiprotect: 'UniFi Protect', denonavr: 'Denon AVR', homekit_controller: 'HomeKit', smartthings: 'SmartThings'};
@@ -62,4 +64,14 @@ export function homeRoomSheet({m, p}) {
   const row = (id, name, sub) => `<button class="pick ${id === (p.room || '') ? 'sel' : ''}" data-act="home-room" data-v="${esc(id)}" data-key="hr-${esc(id)}" aria-pressed="${id === (p.room || '')}"><span class="ic">${icon(id ? roomIcon(name) : 'grid')}</span><span class="t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="st">${id === (p.room || '') ? icon('check') : ''}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('home')}</span><div><h2>Home room</h2><span>Lights, fans, scenes, speakers and TVs follow it</span></div><span class="end">${closeIt}</span></div>
     <div class="players-pick">${floorRooms(m).map(([, name, rs]) => `<div class="sect-t">${esc(name)}</div>${rs.map(r => row(r, m.rooms[r].name)).join('')}`).join('')}<div class="sect-t">No room</div>${row('', 'None', 'Home shows the whole house')}</div>`;
+}
+
+/** Change device on a camera: every camera, the one in this spot marked, each saying what choosing it does. */
+export function cameraPickSheet({m, p}, from) {
+  const shown = new Set(arranged(p, 'cameras', m.cameras)), cur = m.entities[from];
+  const sub = id => (id === from ? 'In this spot now' : !m.entities[id].available ? 'Offline' : shown.has(id) ? `In another spot · swaps places with ${itemName(m, from)}` : 'Not shown · takes this spot');
+  const row = id => `<button class="pick ${id === from ? 'sel' : ''}" data-act="cam-swap" data-id="${esc(from)}" data-v="${esc(id)}" data-key="cs-${esc(id)}" aria-pressed="${id === from}" ${id !== from && !m.entities[id].available ? 'disabled' : ''}><span class="ic">${icon('camera')}</span><span class="t"><b>${esc(itemName(m, id))}</b><small>${esc(sub(id))}</small></span><span class="st">${id === from ? icon('check') : ''}</span></button>`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('swap')}</span><div><h2>Change camera</h2><span>In ${esc(itemName(m, from))}’s spot on Security</span></div><span class="end">${closeIt}</span></div>
+    <div class="players-pick">${m.cameras.filter(id => m.entities[id]).map(row).join('')}</div>
+    <p class="hint">Choosing a camera that isn’t shown hides ${esc(cur ? itemName(m, from) : 'the one here')} on this display; show it again in Settings → Hidden Items. Home Assistant isn’t changed.</p>`;
 }

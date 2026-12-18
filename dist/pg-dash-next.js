@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.13.10 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.13.11 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.13.10';
+const PG_DASH_VERSION = '2.13.11';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -1676,6 +1676,21 @@ function cleanSections(v) {
     if (list.length) out[k] = list;
   }
   return out;
+}
+
+/**
+ * Change device on a camera (Security): `to` takes the spot `from` has, in this display's order. If `to` is already in
+ * another spot, the two swap places and nothing is hidden. Otherwise `from` is hidden (it comes back from Hidden Items)
+ * and `to` takes its live view or snapshot setting. `cameras` is every camera. Every other spot stays as it was.
+ */
+function cameraSwapPatch(p, cameras, from, to) {
+  if (from === to || !cameras.includes(from) || !cameras.includes(to)) return {};
+  const shown = arranged(p, 'cameras', cameras), at = shown.indexOf(from), there = shown.indexOf(to);
+  if (at < 0) return {};
+  if (there >= 0) { shown[at] = to; shown[there] = from; return orderPatch(p, 'cameras', shown); }
+  shown[at] = to;
+  const live = (p.liveCameras || []).filter(id => id !== to), hide = hidePatch({hidden: hidePatch(p, 'cameras', to, false).hidden}, 'cameras', from, true);
+  return {...orderPatch(p, 'cameras', shown), ...hide, liveCameras: (p.liveCameras || []).includes(from) ? [...live, to] : live};
 }
 
 // \u2500\u2500 src/core/homelayout.js
@@ -6282,7 +6297,7 @@ function roomCard(R, c, b) {
 
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
 const LOCKED_ACTS = new Set(['home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
-  'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
+  'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from']);
 // Folding a card is part of using Home, and the lock itself has to turn off.
@@ -6759,6 +6774,7 @@ function itemActions(ctx, id, section) {
     }
     const first = arranged(ctx.p, 'cameras', m.cameras.filter(c => m.entities[c]?.available))[0];
     if (section === 'cameras' && first !== id) out.push(['cam-primary', 'grid', 'Make main view', 'Show it large at the top', idA]);
+    if (section === 'cameras' && m.cameras.some(c => c !== id && m.entities[c]?.available)) out.push(['cam-change', 'swap', 'Change camera', 'Show another one in this spot', idA]);
   }
   if (sc) out.push(sc);
   return out;
@@ -8933,6 +8949,8 @@ function renderLesson(s) {
 
 
 
+
+
 const INTEGRATIONS = {androidtv_remote: 'Android TV Remote', androidtv: 'Android TV (ADB)', androidtv_ha_bridge: 'Android TV HA Bridge', cast: 'Google Cast', music_assistant: 'Music Assistant', mass: 'Music Assistant',
   braviatv: 'Sony Bravia TV', samsungtv: 'Samsung TV', webostv: 'LG webOS TV', apple_tv: 'Apple TV', dlna_dmr: 'DLNA', unifiprotect: 'UniFi Protect', denonavr: 'Denon AVR', homekit_controller: 'HomeKit', smartthings: 'SmartThings'};
 const integrationName = k => (k ? INTEGRATIONS[k] || k.split('_').map(w => w[0]?.toUpperCase() + w.slice(1)).join(' ') : '');
@@ -8989,6 +9007,16 @@ function homeRoomSheet({m, p}) {
   const row = (id, name, sub) => `<button class="pick ${id === (p.room || '') ? 'sel' : ''}" data-act="home-room" data-v="${esc(id)}" data-key="hr-${esc(id)}" aria-pressed="${id === (p.room || '')}"><span class="ic">${icon(id ? roomIcon(name) : 'grid')}</span><span class="t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="st">${id === (p.room || '') ? icon('check') : ''}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('home')}</span><div><h2>Home room</h2><span>Lights, fans, scenes, speakers and TVs follow it</span></div><span class="end">${closeIt}</span></div>
     <div class="players-pick">${floorRooms(m).map(([, name, rs]) => `<div class="sect-t">${esc(name)}</div>${rs.map(r => row(r, m.rooms[r].name)).join('')}`).join('')}<div class="sect-t">No room</div>${row('', 'None', 'Home shows the whole house')}</div>`;
+}
+
+/** Change device on a camera: every camera, the one in this spot marked, each saying what choosing it does. */
+function cameraPickSheet({m, p}, from) {
+  const shown = new Set(arranged(p, 'cameras', m.cameras)), cur = m.entities[from];
+  const sub = id => (id === from ? 'In this spot now' : !m.entities[id].available ? 'Offline' : shown.has(id) ? `In another spot \u00b7 swaps places with ${itemName(m, from)}` : 'Not shown \u00b7 takes this spot');
+  const row = id => `<button class="pick ${id === from ? 'sel' : ''}" data-act="cam-swap" data-id="${esc(from)}" data-v="${esc(id)}" data-key="cs-${esc(id)}" aria-pressed="${id === from}" ${id !== from && !m.entities[id].available ? 'disabled' : ''}><span class="ic">${icon('camera')}</span><span class="t"><b>${esc(itemName(m, id))}</b><small>${esc(sub(id))}</small></span><span class="st">${id === from ? icon('check') : ''}</span></button>`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('swap')}</span><div><h2>Change camera</h2><span>In ${esc(itemName(m, from))}\u2019s spot on Security</span></div><span class="end">${closeIt}</span></div>
+    <div class="players-pick">${m.cameras.filter(id => m.entities[id]).map(row).join('')}</div>
+    <p class="hint">Choosing a camera that isn\u2019t shown hides ${esc(cur ? itemName(m, from) : 'the one here')} on this display; show it again in Settings \u2192 Hidden Items. Home Assistant isn\u2019t changed.</p>`;
 }
 
 // \u2500\u2500 src/core/browser.js
@@ -10392,6 +10420,10 @@ class PgDash extends HTMLElement {
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }
     }
     else if (s.type === 'home-room') html = homeRoomSheet(ctx);
+    else if (s.type === 'cam-change') {
+      if (!ctx.m.entities[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
+      html = cameraPickSheet(ctx, s.id);
+    }
     else if (s.type === 'browse') {
       if (!ctx.m.entities[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = browseSheet(ctx, s);
@@ -11301,6 +11333,15 @@ class PgDash extends HTMLElement {
         const before = this._profile.liveCameras || [], live = before.includes(id);
         this._haptic();   // the menu stays open: its switch shows the change
         return this._save({liveCameras: live ? before.filter(x => x !== id) : [...before, id]});
+      }
+      case 'cam-change': this._sheet = {type: 'cam-change', id}; return this._render();
+      case 'cam-swap': {
+        const to = el.dataset.v, before = this._profile;
+        this._sheet = null;
+        if (to === id) return this._render();
+        this._haptic();
+        this._toast(`${itemName(m, to)} is in ${itemName(m, id)}\u2019s spot`, 'camera', () => this._save({order: before.order, hidden: before.hidden, liveCameras: before.liveCameras}));
+        return this._save(cameraSwapPatch(this._profile, m.cameras, id, to));
       }
       case 'cam-primary': {
         const ids = arranged(this._profile, 'cameras', m.cameras.filter(c => m.entities[c]?.available));
