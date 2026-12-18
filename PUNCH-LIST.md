@@ -32,7 +32,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 **Round 1: Sonnet 5.5**
 
 - [x] 17. Climate: thermostat names don't fill in on a friend's install (2.13.2, on branch item-17-thermostat-names, awaiting review; can't confirm the friend's exact case) · *Sonnet*
-- [x] 18. Security shows only 5 cameras (2.13.3, on branch item-18-security-cameras, awaiting review; cause was a hard cap of 5 in security.js) · *Sonnet*
+- [x] 18. Security shows only 5 cameras (2.13.3, on branch item-18-security-cameras, awaiting review; cause was a hard cap of 5 in security.js. Tested 2026-12-18 on the .144 Fire tablet with real Home Assistant data: 6 of 6 available cameras show; the garage low-res channel is a deliberate duplicate, and the 3D printer camera shows only when it's available) · *Sonnet*
 - [ ] 19. Mini: "outside" and "inside" above the two temperatures · *Sonnet*
 - [ ] 20. Settings → Pages and Rooms: the first item becomes Devices only, at the bottom · *Sonnet*
 - [ ] 21. Clock Mode: a setting to close it with a tap anywhere · *Sonnet*
@@ -817,6 +817,7 @@ A handoff brief dated 2026-12-18, numbered 1 to 36. The original is on this lapt
 
 Things noticed while working on another item. Don't fix them unless I ask.
 
+- The .144 Fire tablet loads two copies of PG Dash: `/local/pg-dash-next-2.11.0.js` and the HACS `/local/community/pg-dash-next/pg-dash-next.js` (2.13.0). The 2.11.0 file registers the card first, so that tablet runs 2.11.0. Remove the old `/local` resource in Home Assistant (Settings → Dashboards → Resources). This may be related to item 14.
 - *Play together* (`groupSheet()`, `src/ui/player.js`): each row's name sits in a `span.gt`, and `.gt` is also the class of the Around the house tiles, so the name gets drawn as a pill. Seen on Mini in item 10's screenshots.
 
 ## Start now
