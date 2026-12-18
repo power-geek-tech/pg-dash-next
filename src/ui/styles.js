@@ -275,11 +275,13 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg:is([data-layout=wide],[data-layout=compact]) .gt{padding:11px 12px 12px;border-radius:18px}
 .pg:is([data-layout=wide],[data-layout=compact]) .gv{font-size:38px;margin:7px 0}
 .pg[data-layout=compact] .gv{font-size:30px;margin:4px 0}
-/* Mini: one strip beside the clock, icon and temperature only */
+/* Mini: one strip beside the clock: a small Outside or Inside above the icon and temperature */
 .pg[data-layout=mini] .view .a-glance{padding:6px;display:flex}
 .pg[data-layout=mini] .gtiles{flex:1;gap:6px}
-.pg[data-layout=mini] .gt{display:flex;justify-content:center;gap:8px;padding:4px 8px;border-radius:14px}
-.pg[data-layout=mini] :is(.gl,.gd){display:none}
+.pg[data-layout=mini] .gt{display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:0 8px;padding:2px 8px;border-radius:14px}
+.pg[data-layout=mini] .gl{flex:0 0 100%;text-align:center;font-size:11px;line-height:12px}
+.pg[data-layout=mini] .gi{height:22px}
+.pg[data-layout=mini] .gd{display:none}
 .pg[data-layout=mini] .gv{order:2;font-size:22px;font-weight:400;margin:0}
 .pg[data-layout=mini] .gi svg.i{width:22px;height:22px}.pg[data-layout=mini] .gi .dual svg.i{width:15px;height:15px}
 .pg[data-layout=mini] .hero{min-width:0}.pg[data-layout=mini] .hero-sub{min-width:0}.pg[data-layout=mini] .date{overflow:hidden;text-overflow:ellipsis}

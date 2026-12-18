@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.5
+
+- **Mini: the two temperatures say which is which.** On the Mini layout, the strip beside the clock now has a small *Outside* above the outdoor temperature and *Inside* above the indoor one, matching the labels on every other layout. The strip stays the same height, so nothing else moves. Phones already had these labels.
+
 ## 2.13.4
 
 - **Displays stop going back to an old version.** If PG Dash is set up twice in Home Assistant's resources (say an old `/local/pg-dash-next.js` beside the Marketplace's copy), whichever loads first wins, so the version on screen changed from one load to the next. Alerts now names the extra copy so you can remove it. And when Home Assistant has a newer PG Dash installed than the one a display is running, the display refreshes its stored copies and reloads by itself at a quiet moment, then says "Updated to …". If that doesn't help, Alerts says so instead of reloading again.

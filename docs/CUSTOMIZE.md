@@ -35,7 +35,7 @@ The layout is chosen from the screen's size, so rotation just works. Each displa
 
 Press and hold an empty part of a card on Home and choose **Move**, or open **Settings → Home Page → Page layout → Adjust**. Drag the cards into any column in landscape, or into order in portrait and on a phone; a column left empty gives its space to the others. Each of those layouts keeps its own arrangement on that display, and **Reset** brings back the standard one. The Compact and Mini layouts are fixed.
 
-**Weather & climate** shows outside and inside as two tiles. Tap *Outside* for the forecast, or *Inside* for Climate. Press and hold either one to choose which weather service, thermostat or room temperature sensor this display uses; *Automatic* picks the fullest forecast and the Home room's thermostat. The same choices are in **Settings → Climate & Weather**.
+**Weather & climate** shows outside and inside as two tiles. Tap *Outside* for the forecast, or *Inside* for Climate. Press and hold either one to choose which weather service, thermostat or room temperature sensor this display uses; *Automatic* picks the fullest forecast and the Home room's thermostat. The same choices are in **Settings → Climate & Weather**. On the Mini layout the two tiles are a strip beside the clock, with a small *Outside* or *Inside* above each temperature.
 
 **Around the house**, **Up next**, **Shortcuts** and **Family** have a chevron that collapses them. A collapsed card shows only its title and a number: the events in Up next, the shortcuts, or what needs attention in Around the house. A collapsed Family says how many are home.
 

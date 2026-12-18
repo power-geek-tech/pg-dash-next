@@ -33,7 +33,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 
 - [x] 17. Climate: thermostat names don't fill in on a friend's install (2.13.2, on branch item-17-thermostat-names, awaiting review; can't confirm the friend's exact case) · *Sonnet*
 - [x] 18. Security shows only 5 cameras (2.13.3, on branch item-18-security-cameras, awaiting review; cause was a hard cap of 5 in security.js. Tested 2026-12-18 on the .144 Fire tablet with real Home Assistant data: 6 of 6 available cameras show; the garage low-res channel is a deliberate duplicate, and the 3D printer camera shows only when it's available) · *Sonnet*
-- [ ] 19. Mini: "outside" and "inside" above the two temperatures · *Sonnet*
+- [x] 19. Mini: "outside" and "inside" above the two temperatures (2.13.5, on branch item-19-mini-labels, awaiting review; shows the existing *Outside* and *Inside* labels, capitalized as on every display, at 11px; `tiny` shares the rules and the strip keeps its height; phones already had the labels) · *Sonnet*
 - [ ] 20. Settings → Pages and Rooms: the first item becomes Devices only, at the bottom · *Sonnet*
 - [ ] 21. Clock Mode: a setting to close it with a tap anywhere · *Sonnet*
 - [ ] 22. Clock Mode: whose calendar each event is from · *Sonnet*
@@ -60,7 +60,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 
 **Round 2: Opus 5.5** (hard root causes, tricky logic or big design decisions)
 
-- [~] 14. Phones sometimes load an old version of PG Dash (top priority) (2.13.4 on branch item-14-old-version: duplicate resources show in Alerts; a display older than the update entity's installed version refreshes and reloads once at a quiet moment. Cause confirmed 2026-12-18: a leftover /local/pg-dash-next-2.11.0.js resource beside the Marketplace copy, now removed. Still to do: test repeated loads on a phone) · *Opus*
+- [x] 14. Phones sometimes load an old version of PG Dash (top priority) (2.13.4 on branch item-14-old-version, confirmed fixed 2026-12-18: duplicate resources show in Alerts; a display older than the update entity's installed version refreshes and reloads once at a quiet moment. Cause confirmed 2026-12-18: a leftover /local/pg-dash-next-2.11.0.js resource beside the Marketplace copy, now removed.) · *Opus*
 - [ ] 4. Climate on phones and mini displays: More button, draggable dial, whole or half degrees (also covers item 16) · *Opus*
 - [ ] 5. Custom Home room: a canvas the user names and fills (after 2) · *Opus*
 - [ ] 39. Performance, storage and logging audit · *Opus*
