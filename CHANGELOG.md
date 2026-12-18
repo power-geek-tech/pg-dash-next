@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.14
+
+- **Phones: Home's cards no longer overlap.** On a phone, the *Around the house* card could sometimes be drawn over by the card below it. The cards on a phone's Home were allowed to shrink, so when the page was given a fixed height (which the Home Assistant app can do), a card could end up shorter than what was in it. Each card now keeps its full height and the page scrolls instead.
+
 ## 2.13.13
 
 - **Room cards say what matters.** On the Rooms page, each card now leads with an open door, window or garage door, in Security's colors: red for a way into the house, amber for an inside door. Then it says how many lights are on ("3 lights on", without the total), fans on, and now switches on ("1 switch on"), then *Playing* and anything offline. A room with nothing on says *All off*, and a room with nothing to turn on no longer says "No lights". It stays within two lines, folding extras into "+2 more". A switch you've hidden in a room isn't counted, so an always-on plug can be left out.
