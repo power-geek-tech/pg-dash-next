@@ -14,7 +14,7 @@ This file lives in the repository root as `PUNCH-LIST.md`, and it's how you keep
 
 ## Status
 
-Update this list as you go: `[~]` means in progress, `[x]` means done, with the version it shipped in. Commit it along with each item. An item marked **waiting** can't start yet, so skip it until I say it's ready.
+Update this list as you go: `[~]` means in progress, `[x]` means done, with the version it shipped in. Commit it along with each item. `[-]` means dropped. An item marked **waiting** can't start yet, so skip it until I say it's ready.
 
 **Done**
 
@@ -23,11 +23,11 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 11. Skip the tutorial (2.12.2)
 - [x] 12. Climate: the Fan label beside its switch (2.12.2)
 - [x] Camera live view from the press-and-hold menu (2.13.0, made outside this list; item 24 finishes it)
+- [-] 15. Review someone else's version of PG Dash (dropped 2026-12-18: not needed)
 
 **Top priority**
 
 - [ ] 14. Phones sometimes load an old version of PG Dash
-- [ ] 15. Review someone else's version of PG Dash (a sports section), with a recommendation for each change (**waiting:** I need their copy first)
 
 **Quick and easy**
 
@@ -543,25 +543,15 @@ Today the rows in Security's lists (locks and garage, outside doors and windows,
 
 ---
 
-### 15. Review someone else's version of PG Dash, with a recommendation for each change (top priority, waiting)
+### 15. Review someone else's version of PG Dash (dropped)
 
-Someone used PG Dash and added a **sports section** to their own copy. I'd like to know what they changed and whether any of it belongs in PG Dash.
-
-**Waiting: I need their copy first.** On 2026-12-18 it wasn't on GitHub. This repo's only two forks (`solacedesigns/pg-dash-next` and `carloslebreiro/pg-dash-next`) had no changes of their own, and a search found no other public copy. I'll ask them to share it: a link to their fork or repo, or their `pg-dash-next.js` file. Once I have it:
-
-- Compare it with the release it started from (its `VERSION` line says which), so only their own changes show.
-- For every change, list what it does, what it would take to bring it in, and any compatibility concerns (profiles, updates never undoing anyone's setup, the browser floor, the bundler rules).
-- **Give your recommendation** for each: *incorporate*, *adapt differently*, *defer* or *do not incorporate*, with your reasons. Unlike most items, I want your opinion here.
-- **The sports section and the roadmap's *Sports scores* idea are probably the same thing.** It likely uses [TeamTracker](https://github.com/vasqued2/ha-teamtracker) (see the research notes). Compare their approach with that idea's requirements: optional, found automatically, and PG Dash working the same without it.
-- **Credit and license:** PG Dash's license lets them change their copy. If we bring in their code, credit them in the changelog, and ask them first.
-
-Write it up, then stop for my decisions. Anything I approve becomes its own punch-list item.
+Dropped on 2026-12-18. I don't need it.
 
 ---
 
 ### 16. Climate: the bottom of the thermostat cards is cut off
 
-The bottom of the Climate page's thermostat cards is cut off, so the controls and status at the bottom can't be seen or used. (I had a screenshot of this, but it was lost in the handoff.)
+The bottom of the Climate page's thermostat cards is cut off, so the controls and status at the bottom can't be seen or used. (I had a screenshot of this, but it was lost in the handoff, and the brief doesn't say which display or layout it was. Ask me, since it may have been Mini on an Echo Show.)
 
 - Check the sizing, overflow and scrolling of the Climate page and its cards.
 - Test with one, two, three and more thermostats, on every layout, in Flat dark and light.
