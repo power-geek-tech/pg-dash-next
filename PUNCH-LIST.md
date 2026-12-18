@@ -24,6 +24,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 12. Climate: the Fan label beside its switch (2.12.2)
 - [x] Camera live view from the press-and-hold menu (2.13.0, made outside this list; item 24 finishes it)
 - [-] 15. Review someone else's version of PG Dash (dropped 2026-12-18: not needed)
+- [-] 16. Climate: the bottom of the thermostat cards is cut off (folded into item 4 on 2026-12-18)
 
 **Top priority**
 
@@ -32,7 +33,6 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 **Quick and easy**
 
 - [~] 10. Entity IDs: the light and fan popups, then the list rows (the bottom line, tap to copy and the setting shipped in 2.12.3)
-- [ ] 16. Climate: the bottom of the thermostat cards is cut off
 - [ ] 17. Climate: thermostat names don't fill in on a friend's install
 - [ ] 18. Security shows only 5 cameras
 - [ ] 19. Mini: "outside" and "inside" above the two temperatures
@@ -179,7 +179,7 @@ Add **Move to another room** to the existing press-and-hold menu for devices tha
 
 ### 4. Climate on phones and mini displays: More button, draggable dial, and whole or half degrees
 
-**4.1 A simpler card on small screens.** On the **Phone** and **Mini** layouts (including Mini's `tiny` variant, such as an Echo Show 5), each thermostat card shows the dial and its setpoint row by default. A **More** button expands the modes, the fan row and anything else below the dial. Remember open or closed per display, like the other fold states (`…Open` profile fields). Larger layouts stay as they are.
+**4.1 A simpler card on small screens.** (This also covers item 16: on an Echo Show 5 today, a thermostat card is taller than the screen and gets split by its bottom edge. The simpler card must fit, see item 16's notes.) On the **Phone** and **Mini** layouts (including Mini's `tiny` variant, such as an Echo Show 5), each thermostat card shows the dial and its setpoint row by default. A **More** button expands the modes, the fan row and anything else below the dial. Remember open or closed per display, like the other fold states (`…Open` profile fields). Larger layouts stay as they are.
 
 **4.2 The dial looks exactly the same.** Don't redesign it.
 
@@ -549,7 +549,9 @@ Dropped on 2026-12-18. I don't need it.
 
 ---
 
-### 16. Climate: the bottom of the thermostat cards is cut off
+### 16. Climate: the bottom of the thermostat cards is cut off (folded into item 4)
+
+**Folded into item 4 on 2026-12-18.** The page scrolls, so nothing is broken. Item 4.1's simpler Mini card, with the dial and setpoint row and a **More** button, makes the card fit the screen. When doing item 4, check that a Mini display such as an Echo Show 5 (960 × 480) shows each whole card without scrolling, with two thermostats side by side. The notes below are kept for that.
 
 The bottom of the Climate page's thermostat cards is cut off, so the controls and status at the bottom can't be seen or used. **The photo** (taken 2026-12-16) is kept outside the repo, in `../pg-dash-notes/evidence/item16-climate-cut-off-echo-show-5.jpg`, because it shows my home. Don't commit it. What it shows:
 
