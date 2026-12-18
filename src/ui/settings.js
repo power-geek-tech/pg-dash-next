@@ -6,7 +6,7 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {hiddenGroup, itemName} from './arrange.js';
 import {homeKind, homeCards} from '../core/homelayout.js';
-import {HOME_CARDS} from '../core/arrange.js';
+import {HOME_CARDS, arranged} from '../core/arrange.js';
 import {HOME_CARD_INFO} from './cards.js';
 import {showsCard, showsStatus, hasCard, homeCardName, sourceChoices} from './home.js';
 import {pageLayoutRow} from './pages.js';
@@ -293,8 +293,18 @@ function securityPage(ctx) {
     + setCard('', `${setToggle('confirmSecurity', p.confirmSecurity, 'Confirm sensitive security actions', p.confirmSecurity ? 'Asks “Are you sure?” before unlocking a door, opening the garage, or arming or disarming the alarm' : 'Off · one tap unlocks, opens, arms or disarms. Home Assistant permissions and alarm PINs still apply')}
         ${panels.length ? `<div class="set-row"><div><b>Alarm panel</b><span>${cur ? 'Arm and disarm from the Security page' : 'Hidden · doors, locks and cameras show either way'}</span></div>
           <select class="field" data-set="alarmPanel" aria-label="Alarm panel"><option value="">Off</option>${panels.map(e => `<option value="${esc(e.id)}" ${e === cur ? 'selected' : ''}>${esc(e.fullName)}${e.available ? '' : ' (offline)'}</option>`).join('')}</select></div>` : ''}`)
+    + camerasCard(ctx)
     + contactsCard(ctx)
     + hiddenCard(m, p, ['cameras', 'locks', 'doors-out', 'doors-in', 'safety']);
+}
+
+// Live view or a snapshot, for each camera on the Security page (the same switch as in its press-and-hold menu).
+function camerasCard({m, p}) {
+  const ids = arranged(p, 'cameras', m.cameras.filter(id => m.entities[id])), live = p.liveCameras || [];
+  if (!ids.length) return '';
+  return setCard('Cameras', `<p class="set-note">On: a moving picture on the Security page. Off: a snapshot that refreshes every 10 seconds, lighter on slower displays and the network. Either way, a tap opens the live video.</p>
+        <div class="page-list cols">${ids.map(id => showRow(`data-act="cam-live" data-id="${esc(id)}" data-key="scl-${esc(id)}"`, live.includes(id), itemName(m, id), {ic: 'camera', label: `Live view: ${itemName(m, id)}`})).join('')}</div>`,
+  {sub: `${ids.filter(id => live.includes(id)).length} of ${ids.length} in live view`, key: 'cameras-card'});
 }
 
 // Which calendars this display shows, each with a switch. Off: gone from the Calendar page and Home's Up next.

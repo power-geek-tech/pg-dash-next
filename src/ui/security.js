@@ -28,8 +28,8 @@ function camTile(e, ctx) {
   return `<button class="cam${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(e.id)}"`} ${b.attrs} data-key="cam-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
     <span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
     ${live ? `<span class="cam-stream" data-camera-stream="${esc(e.id)}" data-keep></span>` : ''}
-    <span class="ts">${live ? 'LIVE' : timeText(now, ctx.use24)}</span>
-    <span class="lbl">${esc(e.name)}<small>${live ? 'Live view' : 'Tap for live video'}</small></span></button>`;
+    <span class="ts${live ? ' live' : ''}">${live ? '<i></i>LIVE' : `Snapshot · ${timeText(now, ctx.use24)}`}</span>
+    <span class="lbl">${esc(e.name)}<small>${live ? 'Live view · tap for full screen' : 'Snapshot · tap for live video'}</small></span></button>`;
 }
 
 // Each row takes `b` = itemBits(): hold for the menu, or a grip to drag while its section is arranged.

@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.13.9 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.13.10 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.13.9';
+const PG_DASH_VERSION = '2.13.10';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -3924,6 +3924,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .actions-list .gn{width:100%;text-align:left;font:inherit;font-size:15px;font-weight:600;color:inherit;transition:transform .3s var(--spring)}
 .gsw-t{display:flex;flex-direction:column;gap:2px;min-width:0}.gsw-t b{font-weight:600}.gsw-t small{font-size:12.5px;font-weight:500;color:var(--ink2)}
 .gn.gsw>.switch{flex:none;margin-left:auto}
+.cam .ts.live{display:flex;align-items:center;gap:6px;letter-spacing:.04em}.cam .ts.live i{width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 2px rgba(255,77,77,.25)}
 .rename{display:flex;gap:10px}.rename .field{flex:1;min-width:0}
 .hint{color:var(--ink2);font-size:13px;margin:10px 2px 0}
 .linkbtn{font:inherit;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;font-weight:600}
@@ -7245,8 +7246,8 @@ function camTile(e, ctx) {
   return `<button class="cam${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(e.id)}"`} ${b.attrs} data-key="cam-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
     <span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
     ${live ? `<span class="cam-stream" data-camera-stream="${esc(e.id)}" data-keep></span>` : ''}
-    <span class="ts">${live ? 'LIVE' : timeText(now, ctx.use24)}</span>
-    <span class="lbl">${esc(e.name)}<small>${live ? 'Live view' : 'Tap for live video'}</small></span></button>`;
+    <span class="ts${live ? ' live' : ''}">${live ? '<i></i>LIVE' : `Snapshot \u00b7 ${timeText(now, ctx.use24)}`}</span>
+    <span class="lbl">${esc(e.name)}<small>${live ? 'Live view \u00b7 tap for full screen' : 'Snapshot \u00b7 tap for live video'}</small></span></button>`;
 }
 
 // Each row takes `b` = itemBits(): hold for the menu, or a grip to drag while its section is arranged.
@@ -8438,8 +8439,18 @@ function securityPage(ctx) {
     + setCard('', `${setToggle('confirmSecurity', p.confirmSecurity, 'Confirm sensitive security actions', p.confirmSecurity ? 'Asks \u201cAre you sure?\u201d before unlocking a door, opening the garage, or arming or disarming the alarm' : 'Off \u00b7 one tap unlocks, opens, arms or disarms. Home Assistant permissions and alarm PINs still apply')}
         ${panels.length ? `<div class="set-row"><div><b>Alarm panel</b><span>${cur ? 'Arm and disarm from the Security page' : 'Hidden \u00b7 doors, locks and cameras show either way'}</span></div>
           <select class="field" data-set="alarmPanel" aria-label="Alarm panel"><option value="">Off</option>${panels.map(e => `<option value="${esc(e.id)}" ${e === cur ? 'selected' : ''}>${esc(e.fullName)}${e.available ? '' : ' (offline)'}</option>`).join('')}</select></div>` : ''}`)
+    + camerasCard(ctx)
     + contactsCard(ctx)
     + hiddenCard(m, p, ['cameras', 'locks', 'doors-out', 'doors-in', 'safety']);
+}
+
+// Live view or a snapshot, for each camera on the Security page (the same switch as in its press-and-hold menu).
+function camerasCard({m, p}) {
+  const ids = arranged(p, 'cameras', m.cameras.filter(id => m.entities[id])), live = p.liveCameras || [];
+  if (!ids.length) return '';
+  return setCard('Cameras', `<p class="set-note">On: a moving picture on the Security page. Off: a snapshot that refreshes every 10 seconds, lighter on slower displays and the network. Either way, a tap opens the live video.</p>
+        <div class="page-list cols">${ids.map(id => showRow(`data-act="cam-live" data-id="${esc(id)}" data-key="scl-${esc(id)}"`, live.includes(id), itemName(m, id), {ic: 'camera', label: `Live view: ${itemName(m, id)}`})).join('')}</div>`,
+  {sub: `${ids.filter(id => live.includes(id)).length} of ${ids.length} in live view`, key: 'cameras-card'});
 }
 
 // Which calendars this display shows, each with a switch. Off: gone from the Calendar page and Home's Up next.

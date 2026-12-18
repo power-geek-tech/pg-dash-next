@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.10
+
+- **Cameras: live view or snapshot, in Settings too.** *Settings → Security* has a new **Cameras** card with a **Live view** switch for each camera, the same choice as in its press-and-hold menu. Off shows a snapshot that refreshes every 10 seconds, which is lighter on slower displays. Each camera card now says which it is: *LIVE* with a red dot, or *Snapshot* and the time it was taken.
+
 ## 2.13.9
 
 - **Press-and-hold menus: settings look like settings.** A yes-or-no choice in a menu used to be a button whose words changed (*Show live view*, with "Snapshot is on" under it), so it wasn't clear which was active. Now each is a row with a switch, like the ones in Settings: **Live view** on a camera, **On Home's shortcuts** on a light, fan, switch, scene or script, and **Show on Home** on a speaker or TV. Find a Device uses the same shortcuts switch. Tapping one keeps the menu open, so you see it change. Actions such as Rename, Move, Hide and Turn on are unchanged. A camera's *Live video* is now *Watch live video*, so it isn't confused with the Live view switch.
