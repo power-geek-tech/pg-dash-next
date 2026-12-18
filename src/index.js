@@ -1850,8 +1850,7 @@ class PgDash extends HTMLElement {
       }
       case 'cam-live': {
         const before = this._profile.liveCameras || [], live = before.includes(id);
-        this._sheet = null;
-        this._haptic();
+        this._haptic();   // the menu stays open: its switch shows the change
         return this._save({liveCameras: live ? before.filter(x => x !== id) : [...before, id]});
       }
       case 'cam-primary': {
@@ -2002,7 +2001,7 @@ class PgDash extends HTMLElement {
       if (!el || (el.closest('.tile') && !el.classList.contains('rm') && !el.classList.contains('cbtn'))) return;   // tiles handle their own taps
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
       // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
-      if (el.closest('.actions-list') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
       this._act(el);
     });
     root.addEventListener('keydown', ev => {

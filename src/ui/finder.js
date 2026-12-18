@@ -1,6 +1,6 @@
 // Settings → Find a Device, and the panels that correct what PG Dash worked out by itself: a room's sensor, and what a door sensor is on.
 import {icon, guessIcon} from './icons.js';
-import {esc, menuIdLine, rowId} from './html.js';
+import {esc, menuIdLine, rowId, menuSwitch} from './html.js';
 import {findDevices, whereIs, leftWords, PLACEABLE, SHORTCUTTABLE, kindName, CONTACT_WORDS} from '../core/finder.js';
 import {frequentDevices, USAGE_DAYS} from '../core/usage.js';
 import {floorRooms} from '../core/quick.js';
@@ -53,7 +53,7 @@ export function foundSheet(ctx, id) {
     temp && cls === 'temperature' && p.inside !== id ? row(`data-act="source" data-k="inside" data-v="${esc(id)}"`, 'home', 'Use it for the Inside tile', 'On Home') : '',
     m.contacts?.some(c => c.id === id) ? row(`data-act="contact-open" ${idA}`, 'door', 'What is it on?', 'A door, a window or something else') : '',
     PLACEABLE.has(domain) ? row(`data-act="place-open" ${idA}`, 'grid', byHand || (w.state === 'on' && m.entities[id]?.room) ? 'Change its room' : 'Add to a room', byHand ? (m.rooms[p.placed[id]]?.name || 'No room') : 'On this display') : '',
-    SHORTCUTTABLE.has(domain) ? row(`data-act="shortcut-toggle" ${idA}`, p.shortcuts.includes(id) ? 'check' : 'plus', p.shortcuts.includes(id) ? 'Remove from shortcuts' : 'Add to shortcuts', p.shortcuts.includes(id) ? 'On Home now' : 'On this display’s Home') : '',
+    SHORTCUTTABLE.has(domain) ? menuSwitch('shortcut-toggle', 'sparkle', 'On Home’s shortcuts', 'On this display’s Home', p.shortcuts.includes(id), idA) : '',
     m.vehicles?.[id] ? row(`data-act="vehicle-set" ${idA} data-v="house"`, 'home', 'It’s part of the house', 'Not a car') : reg.device_id && (p.vehicleKinds?.[reg.device_id] === 'house' || ['climate', 'lock'].includes(domain)) ? row(`data-act="vehicle-set" ${idA} data-v="car"`, 'eyeoff', 'It’s part of a car', 'Leave it out of the house') : '',
     byHand ? row(`data-act="place-undo" ${idA}`, 'minus', 'Undo adding it', 'Back to automatic') : '',
     known ? row(`data-act="rename" ${idA}`, 'pencil', 'Rename', p.aliases[id] ? 'Renamed · this display only' : 'On this display only') : '',

@@ -127,7 +127,8 @@ test('live view is saved per camera and offered in its hold menu', () => {
   const ctx = ctxFor(p), html = renderSecurity(ctx);
   assert.match(html, /data-camera-stream="camera.yard"/);
   assert.doesNotMatch(html, /data-camera-stream="camera.drive"/);
-  assert.match(menuSheet(ctx, {id: 'camera.yard', section: 'cameras', haName: 'Yard'}), /Show snapshot/);
-  assert.match(menuSheet(ctx, {id: 'camera.drive', section: 'cameras', haName: 'Drive'}), /Show live view/);
+  // Since 2.13.9 (item 23) a switch: Live view, on or off.
+  assert.match(menuSheet(ctx, {id: 'camera.yard', section: 'cameras', haName: 'Yard'}), /data-act="cam-live"[^>]*role="switch" aria-checked="true"/);
+  assert.match(menuSheet(ctx, {id: 'camera.drive', section: 'cameras', haName: 'Drive'}), /data-act="cam-live"[^>]*role="switch" aria-checked="false"/);
   assert.deepEqual(readSettings(exportSettings(p)).file.settings.liveCameras, ['camera.yard']);
 });

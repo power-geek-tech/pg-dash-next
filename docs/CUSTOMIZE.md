@@ -8,7 +8,8 @@ Move, rename and hide things, and choose what Home shows. Jump to: [Shortcuts](#
 
 Press and hold any tile, shortcut, room, player, thermostat, lock, door or camera for one menu. It sinks in slightly while you hold it:
 
-- its own actions (toggle, run, unlock, open the camera);
+- its own actions (toggle, run, unlock, watch the camera's live video);
+- its on/off settings for this display, each a row with a switch like the ones in Settings: **On Home's shortcuts** (lights, fans, switches, scenes and scripts), **Show on Home** (speakers and TVs) and **Live view** (a camera on Security). The menu stays open, so you see the switch change;
 - **Rename**, **Move** and **Hide**, saved for this display and this section only;
 - **More settings**, which opens Home Assistant's own panel for it;
 - at the very bottom, in small faint text, its Home Assistant entity ID (such as `light.kitchen_island`, or `area: kitchen` for a room), for telling devices apart when troubleshooting. Tap it to copy it. The light, fan and shade popups end with it too. Lists of devices to choose from (a room's sensor, *Volume from*, *Play together*, speakers and TVs, shortcuts, Find a Device, the Outside and Inside sources, hidden items) show each row's ID at its right end, or under its name on small screens. **Settings → This Device → Show entity IDs in menus** turns all of them off.
@@ -17,7 +18,7 @@ Home Assistant's own names and areas are never changed. Hidden items come back f
 
 ## Shortcuts
 
-Home has a shortcuts panel for scripts, scenes, lights, switches, toggles and buttons you use every day. Tap **Add +** to pick the first ones from a searchable list. For more, press and hold the panel or any shortcut and choose **Add more shortcuts**, or hold any device and choose **Add to shortcuts**. **Rearrange shortcuts** in the panel's menu lets you drag them into order, remove them or add more.
+Home has a shortcuts panel for scripts, scenes, lights, switches, toggles and buttons you use every day. Tap **Add +** to pick the first ones from a searchable list. For more, press and hold the panel or any shortcut and choose **Add more shortcuts**, or hold any device and switch on **On Home's shortcuts**. **Rearrange shortcuts** in the panel's menu lets you drag them into order, remove them or add more.
 
 ## Layouts
 

@@ -1,6 +1,6 @@
 // Pop-up sheets: light detail, the whole room, alerts, and the shortcut picker.
 import {icon} from './icons.js';
-import {esc, entityIcon, glowOf, rgbToHs, menuIdLine, rowId} from './html.js';
+import {esc, entityIcon, glowOf, rgbToHs, menuIdLine, rowId, menuSwitch} from './html.js';
 import {roomTiles, roomDeviceIds, alertRow, sceneChips, fanStatus, coverStatus, speedLabel, presetLabel, micClass} from './home.js';
 import {playerRow, volumeChoices} from './player.js';
 import {homePlayers, roomPlayersOn} from '../core/players.js';
@@ -150,7 +150,7 @@ function itemActions(ctx, id, section) {
   // Scenes, scripts, toggles, lights and fans can go on this display's Home shortcuts from wherever they're held.
   const inSc = (ctx.p.shortcuts || []).includes(id);
   const sc = section !== 'shortcuts' && (e.kind === 'action' || e.kind === 'light' || e.kind === 'fan' || e.kind === 'switch')
-    ? ['shortcut-toggle', inSc ? 'check' : 'plus', inSc ? 'Remove from shortcuts' : 'Add to shortcuts', inSc ? 'On Home now' : "On this display's Home", idA] : null;
+    ? ['shortcut-toggle', 'sparkle', 'On Home’s shortcuts', 'On this display’s Home', idA, inSc] : null;
   if (!e.available) return sc ? [sc] : out;
   const asks = ctx.p.confirmSecurity === false ? '' : 'Asks first';
   if (e.kind === 'action') out.push(e.domain === 'input_boolean' ? ['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA] : ['run', 'sparkle', 'Run now', '', idA]);
@@ -175,15 +175,15 @@ function itemActions(ctx, id, section) {
     if (volumeChoices(m, e).length) out.push(['volume-from-open', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom].name : 'Its own', idA]);
     if (section !== 'home-media') {
       const onHome = homePlayers(ctx).ids.includes(id);
-      out.push(['home-player-toggle', onHome ? 'check' : 'plus', onHome ? 'Remove from Home' : 'Show on Home', onHome ? 'On Home now' : "On this display's Home", idA]);
+      out.push(['home-player-toggle', 'home', 'Show on Home', 'On this display’s Home', idA, onHome]);
     }
   } else if (e.kind === 'lock' && !e.jammed && e.locked != null) out.push(e.locked ? ['ask-unlock', 'unlock', 'Unlock', asks, idA] : ['lock', 'lock', 'Lock', '', idA]);
   else if (e.kind === 'cover') out.push(e.state === 'closed' ? ['ask-garage-open', 'garage', 'Open', asks, idA] : ['garage-close', 'garage', 'Close', '', idA]);
   else if (e.kind === 'camera') {
-    out.push(['more', 'camera', 'Live video', '', idA]);
+    out.push(['more', 'camera', 'Watch live video', 'Full screen', idA]);
     if (section === 'cameras') {
       const live = (ctx.p.liveCameras || []).includes(id);
-      out.push(['cam-live', 'camera', live ? 'Show snapshot' : 'Show live view', live ? 'Live view is on · this display' : 'Snapshot is on · this display', idA]);
+      out.push(['cam-live', 'camera', 'Live view', 'Moving picture on this display · off shows a snapshot', idA, live]);
     }
     const first = arranged(ctx.p, 'cameras', m.cameras.filter(c => m.entities[c]?.available))[0];
     if (section === 'cameras' && first !== id) out.push(['cam-primary', 'grid', 'Make main view', 'Show it large at the top', idA]);
@@ -214,7 +214,8 @@ export function menuSheet(ctx, s) {
         <button class="btn primary" data-act="alias-save" data-id="${esc(id)}">Save</button></div>
       <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(id)}">Use “${esc(s.haName)}” again</button>` : ''}</p>`;
   }
-  const row = (act, i, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`;
+  // An item's own row: an action, or with a sixth part (on or off) a setting with a switch.
+  const row = (act, i, label, sub, attrs = '', on) => (on == null ? `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>` : menuSwitch(act, i, label, sub, on, attrs));
   const sec = s.section, shortcut = sec === 'shortcuts', homeMedia = sec === 'home-media';
   const own = itemActions(ctx, id, sec).filter(a => !p.locked || !isLockedAct(a[0]));
   const details = e && !own.some(a => a[0] === 'more') ? row('more', 'settings', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'More settings', 'Home Assistant', `data-id="${esc(id)}"`) : '';

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.9
+
+- **Press-and-hold menus: settings look like settings.** A yes-or-no choice in a menu used to be a button whose words changed (*Show live view*, with "Snapshot is on" under it), so it wasn't clear which was active. Now each is a row with a switch, like the ones in Settings: **Live view** on a camera, **On Home's shortcuts** on a light, fan, switch, scene or script, and **Show on Home** on a speaker or TV. Find a Device uses the same shortcuts switch. Tapping one keeps the menu open, so you see it change. Actions such as Rename, Move, Hide and Turn on are unchanged. A camera's *Live video* is now *Watch live video*, so it isn't confused with the Live view switch.
+
 ## 2.13.8
 
 - **Clock Mode: whose calendar each event is from.** When a display has more than one calendar on, each upcoming event in Clock Mode now has a small dot in its calendar's color and the calendar's short name after the title, such as *Mia* for "Mia's Calendar" or *Family*. On a phone the name sits under the title, so the title keeps its room. With just one calendar on, Clock Mode looks the same as before.
