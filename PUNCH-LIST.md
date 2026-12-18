@@ -26,57 +26,59 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [-] 15. Review someone else's version of PG Dash (dropped 2026-12-18: not needed)
 - [-] 16. Climate: the bottom of the thermostat cards is cut off (folded into item 4 on 2026-12-18)
 
-**Top priority**
+**Models.** Each open item names the model to use. Work in three rounds: **round 1** is every Sonnet item, then **round 2** is the Opus items, then **round 3** is the Sonnet items that need round 2's work first. Within each round, items keep the order of the last sort: top priority, then quick, then heavier. At the start of a session, if the session's model doesn't match the next item's, say so in one line before starting. Use the session's model in the commit's `Co-Authored-By` line.
 
-- [ ] 14. Phones sometimes load an old version of PG Dash
+**Round 1: Sonnet 5.5**
 
-**Quick and easy**
+- [~] 10. Entity IDs: the light and fan popups, then the list rows (the bottom line, tap to copy and the setting shipped in 2.12.3) · *Sonnet*
+- [ ] 17. Climate: thermostat names don't fill in on a friend's install · *Sonnet*
+- [ ] 18. Security shows only 5 cameras · *Sonnet*
+- [ ] 19. Mini: "outside" and "inside" above the two temperatures · *Sonnet*
+- [ ] 20. Settings → Pages and Rooms: the first item becomes Devices only, at the bottom · *Sonnet*
+- [ ] 21. Clock Mode: a setting to close it with a tap anywhere · *Sonnet*
+- [ ] 22. Clock Mode: whose calendar each event is from · *Sonnet*
+- [ ] 23. One clear on/off pattern for settings in press-and-hold menus · *Sonnet*
+- [ ] 24. Cameras: live or snapshot, in Settings too · *Sonnet*
+- [ ] 25. Cameras: *Change device* in the press-and-hold menu · *Sonnet*
+- [ ] 26. Light sliders in the accent color, with the bulb's real color still shown · *Sonnet*
+- [ ] 9. Rooms page: what each room card says · *Sonnet*
+- [ ] 27. Phones: the Around the house cards sometimes overlap · *Sonnet*
+- [ ] 28. iOS: a Wyze camera's thumbnail doesn't show its snapshot · *Sonnet*
+- [ ] 2. Move to another room, from the press-and-hold menu · *Sonnet*
+- [ ] 29. Mini: popups sized for the small screen · *Sonnet*
+- [ ] 30. Press-and-hold menus: dead space and scale, on every layout · *Sonnet*
+- [ ] 31. Mini: room cards without the dead space · *Sonnet*
+- [ ] 32. Mini: Security shows more than one camera · *Sonnet*
+- [ ] 3. Rooms page tile sizing (and room photos, if needed) · *Sonnet*
+- [ ] 33. Home: media player cards with a power button and the full player · *Sonnet*
+- [ ] 13. Security: tap a lock, door or window for its history · *Sonnet*
+- [ ] 34. Flat: more color than black and white · *Sonnet*
+- [ ] 35. Timers in PG Dash · *Sonnet*
+- [ ] 36. Settings: a default timer (after 35) · *Sonnet*
+- [ ] 37. Calendar redesign · *Sonnet*
+- [ ] 38. Weather: optional *Enhanced animations* · *Sonnet*
 
-- [~] 10. Entity IDs: the light and fan popups, then the list rows (the bottom line, tap to copy and the setting shipped in 2.12.3)
-- [ ] 17. Climate: thermostat names don't fill in on a friend's install
-- [ ] 18. Security shows only 5 cameras
-- [ ] 19. Mini: "outside" and "inside" above the two temperatures
-- [ ] 20. Settings → Pages and Rooms: the first item becomes Devices only, at the bottom
-- [ ] 21. Clock Mode: a setting to close it with a tap anywhere
-- [ ] 22. Clock Mode: whose calendar each event is from
-- [ ] 23. One clear on/off pattern for settings in press-and-hold menus
-- [ ] 24. Cameras: live or snapshot, in Settings too
-- [ ] 25. Cameras: *Change device* in the press-and-hold menu
-- [ ] 26. Light sliders in the accent color, with the bulb's real color still shown
-- [ ] 9. Rooms page: what each room card says
+**Round 2: Opus 5.5** (hard root causes, tricky logic or big design decisions)
 
-**Heavier, or research first**
+- [ ] 14. Phones sometimes load an old version of PG Dash (top priority) · *Opus*
+- [ ] 4. Climate on phones and mini displays: More button, draggable dial, whole or half degrees (also covers item 16) · *Opus*
+- [ ] 5. Custom Home room: a canvas the user names and fills (after 2) · *Opus*
+- [ ] 39. Performance, storage and logging audit · *Opus*
+- [ ] 7A. Theme marketplace research (stop for my decision) · *Opus*
+- [ ] 7B. Theme marketplace build, and migrating the three themes · *Opus*
 
-- [ ] 27. Phones: the Around the house cards sometimes overlap
-- [ ] 28. iOS: a Wyze camera's thumbnail doesn't show its snapshot
-- [ ] 2. Move to another room, from the press-and-hold menu
-- [ ] 29. Mini: popups sized for the small screen
-- [ ] 30. Press-and-hold menus: dead space and scale, on every layout
-- [ ] 31. Mini: room cards without the dead space
-- [ ] 32. Mini: Security shows more than one camera
-- [ ] 3. Rooms page tile sizing (and room photos, if needed)
-- [ ] 33. Home: media player cards with a power button and the full player
-- [ ] 13. Security: tap a lock, door or window for its history
-- [ ] 4. Climate on phones and mini displays: More button, draggable dial, whole or half degrees
-- [ ] 6. Landscape phones (a live session, with my phone)
-- [ ] 5. Custom Home room: a canvas the user names and fills
-- [ ] 34. Flat: more color than black and white
-- [ ] 35. Timers in PG Dash
-- [ ] 36. Settings: a default timer (after 35)
-- [ ] 37. Calendar redesign
-- [ ] 38. Weather: optional *Enhanced animations*
-- [ ] 39. Performance, storage and logging audit
-- [ ] 7A. Theme marketplace research (stop for my decision)
-- [ ] 7B. Theme marketplace build, and migrating the three themes
-- [ ] 8a. Theme scheduling
-- [ ] 8b. Seasonal themes
-- [ ] 8c. Birthday overlay
-- [ ] 8d. Theme naming and asset rules (agree before 8e)
-- [ ] 8e. Inspired themes, one per round
+**Round 3: Sonnet 5.5** (these need round 2's work first)
 
-**The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items keep their numbers when the list is re-sorted. It was last sorted on 2026-12-18: what I marked top priority first, then quick items, then the heavier and research-first ones. Within each group, bugs come before new features. Items 14 to 39 came from a handoff brief on 2026-12-18 (see *Where items 14 to 39 came from* at the end). Why some items sit where they do:
+- [ ] 6. Landscape phones (a live session, with my phone; after 4) · *Sonnet*
+- [ ] 8a. Theme scheduling (after 7B) · *Sonnet*
+- [ ] 8b. Seasonal themes · *Sonnet*
+- [ ] 8c. Birthday overlay · *Sonnet*
+- [ ] 8d. Theme naming and asset rules (agree before 8e) · *Sonnet*
+- [ ] 8e. Inspired themes, one per round · *Sonnet*
 
-- **10** comes first among the quick ones because the light and fan popups missing their ID is a reported bug.
+**The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items keep their numbers when the list is re-sorted. On 2026-12-18 it was sorted with what I marked top priority first, then quick items, then the heavier and research-first ones, with bugs before new features in each group. Then it was split by model, keeping that order. Item 14 is top priority but needs Opus, so it waits for round 2 unless I start it sooner. Items 14 to 39 came from a handoff brief on 2026-12-18 (see *Where items 14 to 39 came from* at the end). Why some items sit where they do:
+
+- **10** comes first because the light and fan popups missing their ID is a reported bug.
 - **23** comes before **24**, because 24 uses the on/off pattern 23 settles.
 - **9** settles what a room card says before 3 makes some cards shorter, so the short tiles are sized for the final text.
 - **10** changes the same menu as 2, and **2** comes before 5, which builds on the same "put this device here" idea.
@@ -84,7 +86,8 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - **4** comes before **6**, whose landscape-phone fixes must work with 4's Climate changes.
 - **35** comes before **36**, which needs 35's timer sources.
 - **37** is the roadmap's January 2027 *Calendar redesign*, and **38** is the roadmap's *Animated weather*.
-- **7 and 8** are the biggest, so they're last.
+- **7 and 8** are the biggest, so they're last. 8 builds on 7's theme format.
+- **If a Sonnet item turns out harder than expected** (it goes in circles, or the cause stays unclear), stop and tell me, so I can switch that item to Opus.
 
 ## How to work through this list. Read this first.
 
