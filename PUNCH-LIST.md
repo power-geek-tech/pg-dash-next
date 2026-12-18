@@ -31,7 +31,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 
 **Round 1: Sonnet 5.5**
 
-- [ ] 17. Climate: thermostat names don't fill in on a friend's install · *Sonnet*
+- [x] 17. Climate: thermostat names don't fill in on a friend's install (2.13.2, on branch item-17-thermostat-names, awaiting review; can't confirm the friend's exact case) · *Sonnet*
 - [ ] 18. Security shows only 5 cameras · *Sonnet*
 - [ ] 19. Mini: "outside" and "inside" above the two temperatures · *Sonnet*
 - [ ] 20. Settings → Pages and Rooms: the first item becomes Devices only, at the bottom · *Sonnet*

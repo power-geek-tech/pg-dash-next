@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.2
+
+- **Thermostats always get a proper name.** On some Home Assistant setups a thermostat's card showed just "Thermostat" (its room name was taken out and nothing was left) or its raw ID. It now keeps its full Home Assistant name, then falls back to the device's name, then a readable version of its ID. Names you set yourself still win, and thermostats that already had good names look the same.
+
 ## 2.13.1
 
 - **The light, fan and shade popups end with the entity ID too.** Press and hold a light or fan in a room and its popup now has the same small, faint ID at the bottom as every other menu, and a tap copies it. So does a door or window sensor's *What is it on?* popup, and a sensor's history graph.

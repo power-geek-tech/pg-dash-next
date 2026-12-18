@@ -128,10 +128,12 @@ export function buildModel(ha, opts = {}) {
     const device = devices.get(reg.device_id);
     const roomId = (byHand && rooms[placed[id]] ? placed[id] : null) || reg.area_id || device?.area_id || null;
     const room = rooms[roomId] || null;
-    const name = displayName({
+    let name = displayName({
       friendly: a.friendly_name || id, area: room?.names, override: aliases[id],
       entityName: reg.has_entity_name ? (reg.name || '') : '',
     });
+    // A thermostat's name can come out empty or generic once the room is stripped ("Living Room Thermostat" in Living Room): keep the full one.
+    if (domain === 'climate' && !aliases[id] && (!name || name === id || /^(thermostat|climate)$/i.test(name.trim()))) name = climateFallbackName(a.friendly_name, device, room, id);
     // Buttons and scenes that were never pressed are "unknown" — that's normal, not offline.
     const stateless = domain === 'scene' || domain === 'button' || domain === 'input_button';
     // Shortcuts appear outside their room, so they keep the room in their name ("Guest Room Reading Time").
@@ -575,3 +577,14 @@ const byName = entities => (x, y) => entities[x].name.localeCompare(entities[y].
 function idToName(id) { return String(id).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).replace(/ S\b/g, "'s"); }
 const names = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x) : []);
 function num(v) { const n = Number(v); return v === null || v === '' || !Number.isFinite(n) ? null : n; }
+
+/** A thermostat's name when stripping its room left nothing useful: its own full name, else the room, device or entity id. */
+export function climateFallbackName(friendly, device, room, id) {
+  const clean = t => (t || '').trim();
+  const generic = t => !clean(t) || /^(thermostat|climate)$/i.test(clean(t)) || clean(t) === id;
+  if (!generic(friendly)) return clean(friendly);
+  if (!generic(device?.name)) return clean(device.name);
+  if (room?.name) return `${room.name} Thermostat`;
+  const raw = id.split('.')[1].replace(/_/g, ' ').trim();
+  return raw.replace(/\b\w/g, c => c.toUpperCase());
+}
