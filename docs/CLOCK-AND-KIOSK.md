@@ -10,7 +10,7 @@ Each display has its own choices in **Settings → Clock Mode**:
 
 - **Use as screensaver** opens it after 1 to 30 minutes without a tap. It's off by default.
 - **Schedule** opens and closes it at set times, such as 10 PM to 6 AM. It waits until nobody has touched the display for a minute. If you close it early, it returns after 5 minutes without a tap.
-- **Date**, **Weather** and **Upcoming events** can each be switched off. Events come from the calendars on for that display.
+- **Date**, **Weather** and **Upcoming events** can each be switched off. Events come from the calendars on for that display. With more than one calendar on, each event has a dot in its calendar's color and the calendar's short name after the title ("Mia's Calendar" shows as *Mia*); on a phone the name sits under the title. Two calendars can share a color, so the name is what tells them apart for sure.
 - **Quick actions**: up to four scripts, scenes, lights, toggles or buttons, plus *Lights off* for the Home room.
 - **Tap anywhere to close** (off by default). With quick actions, the first tap still only shows the buttons, and a tap anywhere outside the bottom row of buttons then closes Clock Mode. With no quick actions, one tap closes it. A tap in the bottom row never closes it, even between buttons or on a grayed-out one. Closing this way counts as closing by hand, so a schedule brings it back after 5 minutes without a tap.
 - **Reduce burn-in** moves the clock to a new spot every minute, staying inside the screen. Without animations or with reduced motion, it moves in a step instead of gliding.

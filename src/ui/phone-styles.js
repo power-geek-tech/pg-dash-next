@@ -147,4 +147,10 @@ export const PHONE_CSS = `
 .more-list .page-row.warn .ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
 .more-list .page-row.warn small{color:var(--bad)}
 .pg[data-layout=phone][data-motion=static] #sheet-root .sheet{animation:none}
+/* Clock Mode events with whose calendar they're from: the short name goes under the title, so the title keeps the width */
+.pg[data-layout=phone] .ck-events>div{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:0 16px;align-items:baseline}
+.pg[data-layout=phone] .ck-events .cal-dot{margin-right:-8px}
+.pg[data-layout=phone] .ck-events{gap:12px}
+.pg[data-layout=phone] .ck-events>div>b{line-height:1.2}
+.pg[data-layout=phone] .ck-events .cal-tag{grid-column:3;max-width:none;line-height:1.2}
 `;

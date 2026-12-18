@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.13.7 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.13.8 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.13.7';
+const PG_DASH_VERSION = '2.13.8';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -3082,6 +3082,12 @@ const PHONE_CSS = `
 .more-list .page-row.warn .ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
 .more-list .page-row.warn small{color:var(--bad)}
 .pg[data-layout=phone][data-motion=static] #sheet-root .sheet{animation:none}
+/* Clock Mode events with whose calendar they're from: the short name goes under the title, so the title keeps the width */
+.pg[data-layout=phone] .ck-events>div{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:0 16px;align-items:baseline}
+.pg[data-layout=phone] .ck-events .cal-dot{margin-right:-8px}
+.pg[data-layout=phone] .ck-events{gap:12px}
+.pg[data-layout=phone] .ck-events>div>b{line-height:1.2}
+.pg[data-layout=phone] .ck-events .cal-tag{grid-column:3;max-width:none;line-height:1.2}
 `;
 
 // \u2500\u2500 src/ui/clock-styles.js
@@ -3110,7 +3116,9 @@ const CLOCK_CSS = `
 .ck-sub svg.i{width:1.15em;height:1.15em}
 .ck-events{display:inline-grid;gap:8px;max-width:100%;margin-top:calc(var(--ch) * 3.6);font-size:clamp(14px,calc(var(--ch) * 2.5),22px);text-align:left;opacity:var(--ck-lo)}
 .ck-events>div{display:flex;gap:16px;align-items:baseline;min-width:0}
-.ck-events span{flex:none;min-width:7.2em;text-align:right;font-weight:500}
+.ck-events>div>.num{flex:none;min-width:7.2em;text-align:right;font-weight:500}
+.ck-events .cal-dot{flex:none;align-self:center;width:.5em;height:.5em;margin-right:-6px;border-radius:50%;background:var(--c);opacity:.75}
+.ck-events .cal-tag{flex:none;max-width:9em;font-size:.78em;font-weight:500;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ck-events b{min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ck-ctl{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding:10px 20px max(28px,env(safe-area-inset-bottom,0px));visibility:hidden;opacity:0;transition:opacity .4s,visibility 0s .4s}
 .clockm.reveal .ck-ctl{visibility:visible;opacity:1;transition:opacity .25s}
@@ -3126,6 +3134,8 @@ const CLOCK_CSS = `
 .pg[data-layout=mini] .ck-ctl button{height:44px;padding:0 14px;font-size:13.5px;min-width:0}
 .pg[data-layout=mini] .ck-ctl .ck-exit{flex:none}
 .pg[data-layout=mini] .ck-events{gap:4px}
+.pg[data-layout=mini] .ck-events>div{gap:10px}
+.pg[data-layout=mini] .ck-events .cal-dot{margin-right:-3px}
 .pg[data-clock] .toast{background:#1a0d05;color:#ff9f5a;border-color:rgba(255,159,90,.3);box-shadow:none}
 .pg[data-clock] .toast svg.i{color:#ff9f5a}
 .pg[data-clock] #toasts{top:22px;bottom:auto}
@@ -7605,8 +7615,32 @@ function pageLayoutRow(ctx, page, why = 'There\u2019s only one thing on this pag
   return `<div class="set-row inline" data-key="layout-${page}"><div><b>Page layout</b><span>${can ? `${moved ? 'Your own arrangement' : 'Standard'} \u00b7 or hold an open part of the page` : why}</span></div>${can ? `<span class="row-end">${moved ? `<button class="chip ghost" ${resetAct(page)}>Reset</button>` : ''}<button class="chip" ${adjustAct(page)}>${icon('grip')}Adjust</button></span>` : ''}</div>`;
 }
 
+// \u2500\u2500 src/ui/calmark.js
+// Whose calendar an event is from: a dot in the calendar's color and a short name. Clock Mode uses it; the Calendar page can too.
+
+/** A calendar's name, short enough for a tag: "Mia's Calendar" \u2192 "Mia", "Family calendar" \u2192 "Family". At most 12 characters. */
+function calendarShortName(name) {
+  const s = String(name || '').replace(/\bcalendar\b/gi, '').replace(/['\u2019]s\s*$/i, '').replace(/\s+/g, ' ').trim() || String(name || '').trim();
+  return s.length > 12 ? `${s.slice(0, 11).trimEnd()}\u2026` : s;
+}
+
+/** Does this display show events from more than one calendar? With just one, there is nothing to tell apart. */
+function severalCalendars(m, p) {
+  const off = p.calendarsOff || [];
+  return (m.calendars || []).filter(c => !off.includes(c.id)).length > 1;
+}
+
+/** The marker's two parts for an event ({calendar, color}): the dot goes before the title, the tag after it. */
+function calendarMark(e) {
+  return {
+    dot: `<i class="cal-dot" style="--c:${esc(e.color || 'currentColor')}" aria-hidden="true"></i>`,
+    tag: `<small class="cal-tag" title="${esc(e.calendar || '')}">${esc(calendarShortName(e.calendar))}</small>`,
+  };
+}
+
 // \u2500\u2500 src/ui/clock.js
 // Clock Mode's screen, its Settings card and its quick-action list. Returns HTML; index.js opens, moves and closes it.
+
 
 
 
@@ -7635,9 +7669,16 @@ function clockFace(ctx) {
   // The same calendars as Home's Up next: the ones on for this display, and none with the Calendar page off.
   const max = ctx.layout.tiny ? 1 : ctx.layout.name === 'mini' ? 2 : MAX_EVENTS;
   const evs = c.events && hasService(p, 'calendar') ? (ctx.events || []).filter(e => e.end > now).slice(0, max) : [];
+  const several = evs.length > 0 && severalCalendars(ctx.m || {}, p);
   return `<div class="ck-time num">${clockParts(now, use24).time}</div>
     ${sub ? `<div class="ck-sub">${sub}</div>` : ''}
-    ${evs.length ? `<div class="ck-events">${evs.map(e => `<div data-key="ck-${esc(e.key)}"><span class="num">${esc(whenText(e, now, use24))}</span><b>${esc(e.title)}</b></div>`).join('')}</div>` : ''}`;
+    ${evs.length ? `<div class="ck-events">${evs.map(e => clockEvent(e, now, use24, several)).join('')}</div>` : ''}`;
+}
+
+// One event: its time and title, and with several calendars on, whose calendar it's from (a dot and a short name).
+function clockEvent(e, now, use24, several) {
+  const mark = several ? calendarMark(e) : null;
+  return `<div data-key="ck-${esc(e.key)}"><span class="num">${esc(whenText(e, now, use24))}</span>${mark ? mark.dot : ''}<b>${esc(e.title)}</b>${mark ? mark.tag : ''}</div>`;
 }
 
 /** A quick action's name and icon, or null when it isn't available here (no Home room, or the entity is gone). */

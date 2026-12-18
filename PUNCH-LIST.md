@@ -35,8 +35,8 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 18. Security shows only 5 cameras (2.13.3, released on GitHub 2026-12-18; cause was a hard cap of 5 in security.js. Tested 2026-12-18 on the .144 Fire tablet with real Home Assistant data: 6 of 6 available cameras show; the garage low-res channel is a deliberate duplicate, and the 3D printer camera shows only when it's available) · *Sonnet*
 - [x] 19. Mini: "outside" and "inside" above the two temperatures (2.13.5, released on GitHub 2026-12-18; shows the existing *Outside* and *Inside* labels, capitalized as on every display, at 11px; `tiny` shares the rules and the strip keeps its height; phones already had the labels) · *Sonnet*
 - [x] 20. Settings → Pages and Rooms: the first item becomes Devices only, at the bottom (2.13.6; the Quick Setup card moved below Pages and Rooms, its first row is *Devices · N of M on* and Adjust opens only the device groups; Preset stays in the card. Previewed on the tablet via the demo 2026-12-18; released on GitHub 2026-12-18) · *Sonnet*
-- [x] 21. Clock Mode: a setting to close it with a tap anywhere (2.13.7; `clock.tapClose`, off by default; option B: with quick actions the first tap shows them and a tap outside the bottom row `.ck-ctl` closes; with none, one tap closes; the row never closes, gaps and grayed-out buttons included; rule is `clockTap()` in src/core/clock.js) · *Sonnet*
-- [ ] 22. Clock Mode: whose calendar each event is from · *Sonnet*
+- [x] 21. Clock Mode: a setting to close it with a tap anywhere (2.13.7, released on GitHub 2026-12-18; `clock.tapClose`, off by default; option B: with quick actions the first tap shows them and a tap outside the bottom row `.ck-ctl` closes; with none, one tap closes; the row never closes, gaps and grayed-out buttons included; rule is `clockTap()` in src/core/clock.js) · *Sonnet*
+- [x] 22. Clock Mode: whose calendar each event is from (2.13.8; a dot in the calendar's color plus its short name after the title, only with more than one calendar on; under the title on phones. Reusable for item 37: `calendarMark()`, `calendarShortName()`, `severalCalendars()` in src/ui/calmark.js. Photos left out: Home Assistant doesn't link calendars to people) · *Sonnet*
 - [ ] 23. One clear on/off pattern for settings in press-and-hold menus · *Sonnet*
 - [ ] 24. Cameras: live or snapshot, in Settings too · *Sonnet*
 - [ ] 25. Cameras: *Change device* in the press-and-hold menu · *Sonnet*
@@ -819,6 +819,7 @@ Things noticed while working on another item. Don't fix them unless I ask.
 
 - The .144 Fire tablet loads two copies of PG Dash: `/local/pg-dash-next-2.11.0.js` and the HACS `/local/community/pg-dash-next/pg-dash-next.js` (2.13.0). The 2.11.0 file registers the card first, so that tablet runs 2.11.0. Remove the old `/local` resource in Home Assistant (Settings → Dashboards → Resources). This may be related to item 14.
 - *Play together* (`groupSheet()`, `src/ui/player.js`): each row's name sits in a `span.gt`, and `.gt` is also the class of the Around the house tiles, so the name gets drawn as a pill. Seen on Mini in item 10's screenshots.
+- Calendar colors come from a hash of the calendar's ID (`colorFor()`, `src/ui/home.js`, 8 colors), so two calendars can share one. The demo's Family and School both get `#e0679b`. Giving calendars distinct colors would change the Calendar page on update, so it's a decision for item 37. Found in item 22.
 
 ## Start now
 

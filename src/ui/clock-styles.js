@@ -23,7 +23,9 @@ export const CLOCK_CSS = `
 .ck-sub svg.i{width:1.15em;height:1.15em}
 .ck-events{display:inline-grid;gap:8px;max-width:100%;margin-top:calc(var(--ch) * 3.6);font-size:clamp(14px,calc(var(--ch) * 2.5),22px);text-align:left;opacity:var(--ck-lo)}
 .ck-events>div{display:flex;gap:16px;align-items:baseline;min-width:0}
-.ck-events span{flex:none;min-width:7.2em;text-align:right;font-weight:500}
+.ck-events>div>.num{flex:none;min-width:7.2em;text-align:right;font-weight:500}
+.ck-events .cal-dot{flex:none;align-self:center;width:.5em;height:.5em;margin-right:-6px;border-radius:50%;background:var(--c);opacity:.75}
+.ck-events .cal-tag{flex:none;max-width:9em;font-size:.78em;font-weight:500;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ck-events b{min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ck-ctl{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding:10px 20px max(28px,env(safe-area-inset-bottom,0px));visibility:hidden;opacity:0;transition:opacity .4s,visibility 0s .4s}
 .clockm.reveal .ck-ctl{visibility:visible;opacity:1;transition:opacity .25s}
@@ -39,6 +41,8 @@ export const CLOCK_CSS = `
 .pg[data-layout=mini] .ck-ctl button{height:44px;padding:0 14px;font-size:13.5px;min-width:0}
 .pg[data-layout=mini] .ck-ctl .ck-exit{flex:none}
 .pg[data-layout=mini] .ck-events{gap:4px}
+.pg[data-layout=mini] .ck-events>div{gap:10px}
+.pg[data-layout=mini] .ck-events .cal-dot{margin-right:-3px}
 .pg[data-clock] .toast{background:#1a0d05;color:#ff9f5a;border-color:rgba(255,159,90,.3);box-shadow:none}
 .pg[data-clock] .toast svg.i{color:#ff9f5a}
 .pg[data-clock] #toasts{top:22px;bottom:auto}

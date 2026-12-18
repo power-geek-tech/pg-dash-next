@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.8
+
+- **Clock Mode: whose calendar each event is from.** When a display has more than one calendar on, each upcoming event in Clock Mode now has a small dot in its calendar's color and the calendar's short name after the title, such as *Mia* for "Mia's Calendar" or *Family*. On a phone the name sits under the title, so the title keeps its room. With just one calendar on, Clock Mode looks the same as before.
+
 ## 2.13.7
 
 - **Clock Mode: Tap anywhere to close.** A new switch in *Settings → Clock Mode*, off unless you turn it on. If you have quick actions, the first tap still only shows the buttons, so a tap in the dark never presses anything; the next tap anywhere outside the buttons closes Clock Mode. With no quick actions, a single tap closes it. Taps on the row of buttons at the bottom, including the gaps between them, never close it. The setting comes along when you export a display's settings.

@@ -5,6 +5,7 @@ import {clockParts, timeText, whenText} from '../core/time.js';
 import {CLOCK_IDLE, CLOCK_MAX_ACTIONS, LIGHTS_OFF, clockActions} from '../core/clock.js';
 import {hasService} from '../core/profiles.js';
 import {itemName} from './arrange.js';
+import {calendarMark, severalCalendars} from './calmark.js';
 import {weatherIcon, weatherLabel, alarmFor} from './home.js';
 
 const MAX_EVENTS = 3;
@@ -28,9 +29,16 @@ export function clockFace(ctx) {
   // The same calendars as Home's Up next: the ones on for this display, and none with the Calendar page off.
   const max = ctx.layout.tiny ? 1 : ctx.layout.name === 'mini' ? 2 : MAX_EVENTS;
   const evs = c.events && hasService(p, 'calendar') ? (ctx.events || []).filter(e => e.end > now).slice(0, max) : [];
+  const several = evs.length > 0 && severalCalendars(ctx.m || {}, p);
   return `<div class="ck-time num">${clockParts(now, use24).time}</div>
     ${sub ? `<div class="ck-sub">${sub}</div>` : ''}
-    ${evs.length ? `<div class="ck-events">${evs.map(e => `<div data-key="ck-${esc(e.key)}"><span class="num">${esc(whenText(e, now, use24))}</span><b>${esc(e.title)}</b></div>`).join('')}</div>` : ''}`;
+    ${evs.length ? `<div class="ck-events">${evs.map(e => clockEvent(e, now, use24, several)).join('')}</div>` : ''}`;
+}
+
+// One event: its time and title, and with several calendars on, whose calendar it's from (a dot and a short name).
+function clockEvent(e, now, use24, several) {
+  const mark = several ? calendarMark(e) : null;
+  return `<div data-key="ck-${esc(e.key)}"><span class="num">${esc(whenText(e, now, use24))}</span>${mark ? mark.dot : ''}<b>${esc(e.title)}</b>${mark ? mark.tag : ''}</div>`;
 }
 
 /** A quick action's name and icon, or null when it isn't available here (no Home room, or the entity is gone). */
