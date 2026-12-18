@@ -14,18 +14,56 @@ This file lives in the repository root as `PUNCH-LIST.md`, and it's how you keep
 
 Update this list as you go: `[~]` means in progress, `[x]` means done, with the version it shipped in. Commit it along with each item.
 
+**Done**
+
 - [x] 0. Setup: point CLAUDE.md at this file (see below) (done, no release needed)
 - [x] 1. Faster background animation, in every moving theme (2.12.1)
-- [ ] 2. Move to another room, from the press-and-hold menu
-- [~] 10. Entity ID at the bottom of the press-and-hold menu (bottom line, tap to copy and the setting in 2.12.3; IDs on list rows wait for my pick of popups, see item 10)
 - [x] 11. Skip the tutorial (2.12.2)
-- [ ] 9. Rooms page: what each room card says
-- [ ] 3. Rooms page tile sizing (and room photos, if needed)
 - [x] 12. Climate: the Fan label beside its switch (2.12.2)
-- [ ] 4. Climate on phones and mini displays: More button, draggable dial, whole or half degrees
-- [ ] 5. Custom Home room: a canvas the user names and fills
-- [ ] 6. Landscape phones (a live session, with my phone)
+- [x] Camera live view from the press-and-hold menu (2.13.0, made outside this list; item 24 finishes it)
+
+**Top priority**
+
+- [ ] 14. Phones sometimes load an old version of PG Dash
+- [ ] 15. Fork audit, with a recommendation for each change (stop first: which two forks?)
+
+**Quick and easy**
+
+- [~] 10. Entity IDs: the light and fan popups, then the list rows (the bottom line, tap to copy and the setting shipped in 2.12.3)
+- [ ] 16. Climate: the bottom of the thermostat cards is cut off
+- [ ] 17. Climate: thermostat names don't fill in on a friend's install
+- [ ] 18. Security shows only 5 cameras
+- [ ] 19. Mini: "outside" and "inside" above the two temperatures
+- [ ] 20. Settings → Pages and Rooms: the first item becomes Devices only, at the bottom
+- [ ] 21. Clock Mode: a setting to close it with a tap anywhere
+- [ ] 22. Clock Mode: whose calendar each event is from
+- [ ] 23. One clear on/off pattern for settings in press-and-hold menus
+- [ ] 24. Cameras: live or snapshot, in Settings too
+- [ ] 25. Cameras: *Change device* in the press-and-hold menu
+- [ ] 26. Light sliders in the accent color, with the bulb's real color still shown
+- [ ] 9. Rooms page: what each room card says
+
+**Heavier, or research first**
+
+- [ ] 27. Phones: the Around the house cards sometimes overlap
+- [ ] 28. iOS: a Wyze camera's thumbnail doesn't show its snapshot
+- [ ] 2. Move to another room, from the press-and-hold menu
+- [ ] 29. Mini: popups sized for the small screen
+- [ ] 30. Press-and-hold menus: dead space and scale, on every layout
+- [ ] 31. Mini: room cards without the dead space
+- [ ] 32. Mini: Security shows more than one camera
+- [ ] 3. Rooms page tile sizing (and room photos, if needed)
+- [ ] 33. Home: media player cards with a power button and the full player
 - [ ] 13. Security: tap a lock, door or window for its history
+- [ ] 4. Climate on phones and mini displays: More button, draggable dial, whole or half degrees
+- [ ] 6. Landscape phones (a live session, with my phone)
+- [ ] 5. Custom Home room: a canvas the user names and fills
+- [ ] 34. Flat: more color than black and white
+- [ ] 35. Timers in PG Dash
+- [ ] 36. Settings: a default timer (after 35)
+- [ ] 37. Calendar redesign
+- [ ] 38. Weather: optional *Enhanced animations*
+- [ ] 39. Performance, storage and logging audit
 - [ ] 7A. Theme marketplace research (stop for my decision)
 - [ ] 7B. Theme marketplace build, and migrating the three themes
 - [ ] 8a. Theme scheduling
@@ -34,12 +72,17 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [ ] 8d. Theme naming and asset rules (agree before 8e)
 - [ ] 8e. Inspired themes, one per round
 
-**The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items 9 to 13 were added later and kept their own numbers. Why they sit where they do:
+**The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items keep their numbers when the list is re-sorted. It was last sorted on 2026-12-18: what I marked top priority first, then quick items, then the heavier and research-first ones. Within each group, bugs come before new features. Items 14 to 39 came from a handoff brief on 2026-12-18 (see *Where items 14 to 39 came from* at the end). Why some items sit where they do:
 
-- **10** changes the same menu as 2.
-- **11** is tiny.
+- **10** comes first among the quick ones because the light and fan popups missing their ID is a reported bug.
+- **23** comes before **24**, because 24 uses the on/off pattern 23 settles.
 - **9** settles what a room card says before 3 makes some cards shorter, so the short tiles are sized for the final text.
-- **12** is a small fix to the same thermostat card that 4 reworks.
+- **10** changes the same menu as 2, and **2** comes before 5, which builds on the same "put this device here" idea.
+- **29 to 32** are the Mini work, kept together. 29 and 30 both size popups, so do them one after the other.
+- **4** comes before **6**, whose landscape-phone fixes must work with 4's Climate changes.
+- **35** comes before **36**, which needs 35's timer sources.
+- **37** is the roadmap's January 2027 *Calendar redesign*, and **38** is the roadmap's *Animated weather*.
+- **7 and 8** are the biggest, so they're last.
 
 ## How to work through this list. Read this first.
 
@@ -68,6 +111,8 @@ If something in an item turns out to be wrong, impossible, or a bad idea once yo
 - **Motion rules for every theme:** movement stops for every `data-motion` except `on`, under an open panel and in Clock Mode, and with *Settings → Appearance → Animations* off or reduced motion. Every theme must look finished as a still picture.
 - **Interface lock:** anything that changes the dashboard goes in `LOCKED_ACTS`.
 - Keep the README short. Details go in the guides.
+- **Code from other projects:** where an item names another project (a calendar card, a weather card, a timer card), check its license and whether it fits the bundler rules and the browser floor before copying anything. Borrowing ideas and looks is fine; copied code keeps its license notice.
+- **A bug fix stays a bug fix.** Don't fold unrelated redesign or cleanup into it. Put what you notice under *Found along the way*.
 
 ---
 
@@ -432,6 +477,11 @@ The goal is to identify a device quickly when troubleshooting.
 
 The player info popup (`playerInfoSheet()`) already shows each copy's ID.
 
+**Added 2026-12-18, from the handoff brief:**
+
+- **Bug: the light popup has no ID.** Press and hold a light in a room and you get `lightSheet()` (and for a fan, `fanSheet()`) in `src/ui/sheets.js`, not `menuSheet()`. Those two never got `menuIdLine()`. Add it at the bottom of both, with the same `showIds` setting. Check `coverSheet()` and any other popup that acts on one item too.
+- **The list rows: my answer is "every applicable popup".** The brief asks for the ID wherever a dashboard item is managed or acted on, so that means all ten lists above. In the plan, say if any of them shouldn't get it (for example, if it makes a row too crowded on a phone), and list any popup the audit finds that isn't on the list.
+
 ---
 
 ### 11. Skip the tutorial
@@ -476,6 +526,287 @@ Today the rows in Security's lists (locks and garage, outside doors and windows,
 - The rows are `lockRow()`, `garageRow()` and `openingRow()` in `src/ui/security.js`. An offline or jammed lock has a *View* button, which keeps its behavior too.
 - The sensor history only handles numbers: `parseHistory()` turns any other state into a gap, and `historyMessage()` asks for no attributes, so `changed_by` doesn't arrive. `_loadHistory()` in `src/index.js` and the popup itself are tied to a room's sensors. Expect to share the time spans and caching, with a parser for states beside the one for numbers.
 - *Who did it* needs a logbook request, which PG Dash doesn't make yet. Add it to `demo/mock-ha.js`, whose made-up history is also numbers only.
+
+---
+
+### 14. Phones sometimes load an old version of PG Dash (top priority)
+
+**What I see:** on my phone, PG Dash sometimes goes back from the latest release to an old version. Reloading Settings a few times, or clearing the app's or browser's cache, brings the new one back for a while, but it keeps happening at random.
+
+- **Fix the cause for good.** Clearing caches by hand is not a fix.
+- **Look at every layer:** Home Assistant's service worker and its cache, the browser's or Companion app's own cache, the cache headers on `/local` and `/hacsfiles`, the URL the resource is loaded from (does it change with each version, for example HACS's `?hacstag=`?), and whether two different URLs for the same file can each keep their own copy.
+- **From the code (2.13.0):** `freshenScript()` in `src/core/refresh.js` (*Refresh Dashboard*) already deletes the stored copy and fetches a fresh one, and its header comment explains the caching (`/local` is cached for a month, and the service worker keeps a day's copy). The fix probably belongs in how the file is loaded or checked on every start, not only when someone taps Refresh.
+- Consider having PG Dash notice that it's older than what Home Assistant has, and refresh itself once at a quiet moment. Item 7.6's automatic reload is related, so don't build the same thing twice.
+- **Prove it:** document the cause, the fix and how versions are kept from coming back. Test it with repeated fresh loads and return visits on a phone after a release.
+
+---
+
+### 15. Fork audit, with a recommendation for each change (top priority)
+
+**Stop first:** I need to tell you which two forks I mean. GitHub lists two forks of this repo, `solacedesigns/pg-dash-next` and `carloslebreiro/pg-dash-next`, but on 2026-12-18 neither had a commit of its own, so they're probably not the ones.
+
+Once you know which ones, for every change a fork makes compared with our build, list:
+
+- which fork it's from
+- what it does
+- what it would take to bring it in
+- any compatibility concerns (profiles, updates never undoing anyone's setup, the browser floor, the bundler rules)
+- **your recommendation:** *incorporate*, *adapt differently*, *defer* or *do not incorporate*, with your reasons
+
+Unlike most items, I want your opinion here. Write it up as a document, then stop for my decisions. Anything I approve becomes its own punch-list items.
+
+---
+
+### 16. Climate: the bottom of the thermostat cards is cut off
+
+The bottom of the Climate page's thermostat cards is cut off, so the controls and status at the bottom can't be seen or used. (I had a screenshot of this, but it was lost in the handoff.)
+
+- Check the sizing, overflow and scrolling of the Climate page and its cards.
+- Test with one, two, three and more thermostats, on every layout, in Flat dark and light.
+- Remember that item 4 will add a *More* button on phones and Mini. Fix what's broken now, and leave the redesign to item 4.
+
+---
+
+### 17. Climate: thermostat names don't fill in on a friend's install
+
+On a friend's Home Assistant, thermostat cards don't show their names automatically.
+
+- **Their log** is kept on this laptop outside the repo, in `../pg-dash-notes/evidence/`, because it has their account and device details in it. Never commit it. I read it on 2026-12-18. It has warnings from other integrations, and nothing from PG Dash or about thermostats, so it doesn't show the cause.
+- Follow how a thermostat gets its name in PG Dash: the device and entity registries, `friendly_name`, the device's name and any per-display name (`src/core/names.js`, and the climate part of `src/core/model.js`). Find which case leaves it empty. Likely suspects are an entity with no `friendly_name`, an entity whose name is only its device's name, and a thermostat with no device.
+- Show the proper Home Assistant name, with a sensible fallback only when there truly isn't one.
+- Add the case to the test fixture. If you need details from their install (the thermostat's integration, and what the registries say about it), tell me exactly what to ask them.
+- Make sure my own Climate page doesn't change.
+
+---
+
+### 18. Security shows only 5 cameras
+
+The Security page shows 5 cameras, but Home Assistant has more.
+
+- **From the code (2.13.0):** nothing sets a limit of 5. `pickCameras()` in `src/core/model.js` drops a wall display's own front camera (any camera on a device that also has a `camera.*_screenshot`), and a camera's low-resolution channel when that camera has another one. Check those two rules first, then hidden items, the page layout, and anything that fails to render.
+- List the camera entities in Home Assistant and compare them with what Security shows. Fix the cause, and say how many show afterwards.
+- If the missing cameras turn out to be deliberately dropped (for example, as duplicates of the same camera), tell me rather than changing the rule.
+
+---
+
+### 19. Mini: "outside" and "inside" above the two temperatures
+
+On the Mini layout's compact temperatures, put a small **outside** label above the outdoor temperature and **inside** above the indoor one, so the two can't be confused. Match the size and color of the other small labels. Check `tiny` too, and say if the phone's version would benefit as well.
+
+---
+
+### 20. Settings → Pages and Rooms: the first item becomes Devices only, at the bottom
+
+The first item in the list combines Pages, Rooms and Devices. That repeats the separate switches for Pages and Rooms right below it.
+
+- **What I'd like:** make that item **Devices** only, and move it to the bottom of the list.
+- If you think a different arrangement would work better, propose it and wait. Don't choose it on your own.
+- Updates mustn't change what a display shows.
+
+---
+
+### 21. Clock Mode: a setting to close it with a tap anywhere
+
+Add a setting to Clock Mode: **Tap anywhere to close**.
+
+- Taps on the quick-action buttons must still do their action and must never close Clock Mode. Define the area that doesn't close it clearly, and test it.
+- **From the code (2.13.0):** today, tapping the clock *shows* the quick actions (Settings → Clock Mode → Quick actions says "tap the clock to show them"). In your plan, say how the two fit together, for example the first tap shows the actions and a tap outside them closes, and ask me before choosing.
+- Off by default, so updates change nothing.
+
+---
+
+### 22. Clock Mode: whose calendar each event is from
+
+Clock Mode's calendar doesn't show whose calendar an event belongs to. Add a small, clear marker, such as the person's or calendar's name, a photo, a color dot, or a mix. It must be readable in the compact widget and tell several household calendars apart. Propose the look in your plan. Item 37 may use the same marker on the Calendar page, so keep it reusable.
+
+---
+
+### 23. One clear on/off pattern for settings in press-and-hold menus
+
+The press-and-hold menus show yes/no settings in different ways. **The example:** a camera's menu says *Show live view* and, separately, *Snapshot is on this display*, so it isn't obvious which one is active.
+
+- Choose one pattern, for example a row with a switch that shows its state, like the ones in Settings, and use it in every press-and-hold menu that has one of these settings.
+- List each menu and setting it changes in your plan.
+- The menus' *actions* (Rename, Move, Hide) stay as they are. This is only for settings that are on or off.
+
+---
+
+### 24. Cameras: live or snapshot, in Settings too
+
+2.13.0 added *Show live view* and *Show snapshot* to a camera's press-and-hold menu (`liveCameras` in the profile). To finish it:
+
+- Use item 23's pattern in the menu.
+- Add the same choice in Settings, for example a list of the cameras with a live/snapshot switch for each, in the section that fits best.
+- The card must make it clear which mode it's in. It already shows *LIVE* or the time.
+
+---
+
+### 25. Cameras: *Change device* in the press-and-hold menu
+
+Add **Change device** to a camera's press-and-hold menu. It opens a list of Home Assistant's cameras, and the one chosen replaces the camera in that spot.
+
+- The list makes clear which camera is in that spot now.
+- It's saved per display. Only that spot changes and refreshes, and the other camera cards are untouched.
+- Decide in your plan what happens to the camera that was replaced (does it go back to the list of cameras, or get hidden?), and what *Change device* means for a camera that's in more than one place.
+- Add the action to `LOCKED_ACTS`.
+
+---
+
+### 26. Light sliders in the accent color, with the bulb's real color still shown
+
+Add an option for light sliders to use the accent color chosen in Appearance.
+
+- With it on, a color bulb still shows its real color somewhere small and clear. My suggestion is the pencil (edit) icon, or something equally compact. The slider's accent color must not hide what color the bulb is.
+- Off by default, so updates change nothing. Check every theme, and dark and light.
+
+---
+
+### 27. Phones: the Around the house cards sometimes overlap
+
+On a phone, the top card in *Around the house* sometimes overlaps the middle one.
+
+- Try every variable: screen sizes, portrait and landscape, long and short text, which cards show and in what order, themes, and the state changing while the page is open (a card appearing or growing).
+- Find the cause. It's probably a height worked out once, or a fixed height that content outgrows. Fix it so the cards never overlap.
+- Check the whole section stays stable on phones afterwards.
+
+---
+
+### 28. iOS: a Wyze camera's thumbnail doesn't show its snapshot
+
+On an iOS device, a Wyze camera's thumbnail on Security doesn't show its snapshot, but tapping it opens the live view, which works.
+
+- The stream is fine. Look at how the snapshot is loaded on iOS: the image URL and its access token, caching, the image format, and how WebKit handles it.
+- Keep the working tap-to-live behavior.
+- This needs an iOS device. If you can't test on one, say so, and tell me exactly what to check on mine.
+
+---
+
+### 29. Mini: popups sized for the small screen
+
+On the Mini layout, popups take up nearly the whole screen. Size them for the Mini screen: still readable and easy to use, with enough of the page showing around them. Check `tiny`, and every kind of popup.
+
+---
+
+### 30. Press-and-hold menus: dead space and scale, on every layout
+
+Go through the press-and-hold menus and their submenus on every layout. Tidy the extra empty space and the uneven sizes, so they're compact and readable without feeling cramped, especially on small screens. Item 29 sizes popups on Mini, so do these two together and check one doesn't undo the other. Take before and after screenshots.
+
+---
+
+### 31. Mini: room cards without the dead space
+
+On Mini, room cards have a lot of unused space. Tighten them so more rooms fit on screen, without making them harder to read or tap. Item 3 also resizes Rooms tiles, so say in your plan how the two fit.
+
+---
+
+### 32. Mini: Security shows more than one camera
+
+Rework Security on Mini so more than one camera shows.
+
+- **My preferred starting point:** two cameras side by side across the top, the other cameras under them, then the locks, and the doors and windows below.
+- Check it on Mini and `tiny`, and with 1, 2, 3 and many cameras, and propose changes if it doesn't work in practice.
+
+---
+
+### 33. Home: media player cards with a power button and the full player
+
+- When a media player is on, show a **power button** that turns it off. Only show it when turning off makes sense for that device and its state.
+- Open the full player for **that** device, with more controls. To avoid opening it by accident, the whole card doesn't have to be the button: the album art and/or the title could be. Pick the clearest, most reliable target after looking at the card, and say why.
+- The full player must be the one for the card that was tapped.
+
+---
+
+### 34. Flat: more color than black and white
+
+Flat today is neutral surfaces with one accent (`src/ui/flat-styles.js`). Give it more intentional color, for more variety, clearer hierarchy, and telling states and kinds of devices apart, without making it busy or losing the clean flat look.
+
+- Propose a palette and where each color goes, with screenshots of a few pages in dark and light, and wait for my pick before building it.
+- If it changes how existing displays look, it needs to be a choice in Appearance, since updates never undo anyone's setup.
+
+---
+
+### 35. Timers in PG Dash
+
+Build timers into PG Dash, so they feel like part of the dashboard rather than something you leave PG Dash for. [ha-simple-timer](https://github.com/ArikShemesh/ha-simple-timer) is the inspiration.
+
+- Start with research: what ha-simple-timer does, which parts are worth having, its license, and which timer sources a display can use. Home Assistant has `timer.*` helpers, and *KS timers* is what the brief calls the other source (I think that means Kiosk Satellite's own timers; check with me).
+- Propose where timers live (Home, Clock Mode, a page of their own), and how to start, see and cancel them. Then wait for my go before building.
+
+---
+
+### 36. Settings: a default timer (after 35)
+
+In Settings, add a default timer choice, like the existing *Alarm clock* choice (`alarmRow()` in `src/ui/settings.js`). The sources include KS timers and Home Assistant's timers, so each display can choose which one PG Dash uses. Per display, with *Automatic* as the default.
+
+---
+
+### 37. Calendar redesign
+
+This is the roadmap's January 2027 *Calendar redesign*. [Atomic Calendar Revive](https://github.com/totaldebug/atomic-calendar-revive) is the visual reference.
+
+- Make the Home page's calendar look like the reference project's polished, easy-to-scan calendar.
+- Then look at the Calendar page: which of its looks, interactions and approaches would make PG Dash's calendar nicer to look at and easier for people who aren't technical.
+- Keep every bit of today's calendar data and behavior, and each display's choice of calendars. Use the roadmap's description (an agenda beside a smaller month grid, today's events visible without scrolling) as well.
+- Check the license before reusing any code. Plan it in steps, and stop after each.
+
+---
+
+### 38. Weather: optional *Enhanced animations*
+
+This is the roadmap's *Animated weather*. [cielo-weather-card](https://github.com/fabioscarparo/cielo-weather-card) is the reference.
+
+- In **Settings → Climate & Weather**, add **Enhanced animations**. On: a richer animated weather card. Off (the default): today's card.
+- The weather data must stay accurate. Measure the cost on a slow display, and follow every motion rule (the slow-display check, reduced motion, Clock Mode and open panels).
+- Check the license before reusing code. Start with a short proposal and screenshots of the look.
+
+---
+
+### 39. Performance, storage and logging audit
+
+Audit PG Dash and how it uses Home Assistant, for:
+
+- memory that grows over time, or leaks
+- polling or redrawing more than needed
+- noisy or repeated messages in the browser console and Home Assistant's log
+- data saved in Home Assistant that isn't needed and could make its storage grow
+
+Cut or gate the noise, but keep the errors that someone can act on. Report what you found, what you changed, and numbers or tests that show normal behavior (memory over a long run, redraws per minute, the size of what's saved). Long-running tests in the demo count.
+
+---
+
+## Roadmap research notes
+
+The roadmap's ideas from the 2026-12-18 brief. **These are for research and discussion only. Don't build any of them until I approve it as a punch-list item.** When one comes up, write up what you find and recommend, then stop.
+
+- **Pages you make yourself** (roadmap: *Pages you make yourself*). For example, a Network page with Pi-hole's filtering and a UniFi Wi-Fi switch. Look at whether it's feasible, how it would be built, what makes it safe (which devices and actions a page could hold, and the interface lock), how it's set up, where it's saved, and how it sits beside the built-in pages without being fragile. Item 5's Custom Home room is a first step.
+- **Arrange and resize cards freely** (roadmap). Look at [Panalume](https://github.com/leacho73/panalume)'s drag, resize and move. Check how it would keep responsive layouts working, save per display and per layout, stay accessible, and have a reliable *reset* to undo it.
+- **Sports scores with TeamTracker** (roadmap). For displays whose Home Assistant has [TeamTracker](https://github.com/vasqued2/ha-teamtracker). Look at how its entities could be found, chosen, shown and hidden when it isn't installed, with the rest of PG Dash never depending on it.
+- **Beta features** (roadmap). A *Beta* tab in Settings for trying newer, less-tested features, with the stable version as the default. Beta settings, controls and text show in the display's accent color where they'd otherwise be white. Look at how the feature flags are built, opting in and out, where it's saved, safe defaults, turning a beta feature off cleanly, and the labels.
+- **Your settings follow you** (roadmap). Setup asks *Who are you?*, or recognizes the signed-in Home Assistant user. Settings are then saved per person through Home Assistant, so things I hide on my phone are also hidden on the tablet I use. A whole-house option with no person stays. Look at how the user is identified, secure storage, syncing, conflicts with per-display settings and layouts, privacy, moving existing displays over and opting out, and whether it can be done reliably. `src/core/profiles.js` already keeps profiles, and the existing `person` field is part of the picture.
+- **More ways to personalize** (roadmap). Look at [myHA Theme Park](https://github.com/jingle-jew/mha-theme-park) for customization ideas per display: palettes, settings per display or layout, card shapes and surfaces, navigation styles, backgrounds, chart styles, subtle animation that respects reduced motion, and presets you can export and import. Pick only what fits PG Dash's design, accessibility and performance. Check the license before reusing code. Item 7's theme format may be the place for much of it.
+- **Animation ideas** (no roadmap entry yet). Review the animated UI elements in [this post](https://x.com/Ethanm876/status/2133277869728301491). For each one, say what it does, where it could fit in PG Dash, what it costs in performance and accessibility, and whether it's worth exploring. A post on X may need me to open it, so ask if you can't read it.
+- **Family location** (roadmap: *Better family location*). A reference picture I liked: the people listed beside a large map, with the selected person highlighted, and each person's home or away status and battery shown clearly. The same picture also had vehicle cards (battery, range, charging, climate, location), which fit the roadmap's Vehicles page. (The picture itself was lost in the handoff.)
+
+## Where items 14 to 39 came from
+
+A handoff brief dated 2026-12-18, numbered 1 to 36. The original is on this laptop outside the repo. Its numbers, for reference:
+
+| Brief | Here | Brief | Here | Brief | Here |
+|---|---|---|---|---|---|
+| 1 | 14 | 13 | 37 | 25 | 20 |
+| 2 | 15 | 14 | 22 | 26 | 38 |
+| 3 | 35 | 15 | 24 | 27 | 39 |
+| 4 | 36 | 16 | 28 | 28 | Home Assistant notes* |
+| 5 | 10 | 17 | 25 | 29 | Home Assistant notes* |
+| 6 | 29 | 18 | 18 | 30 to 36 | Roadmap research notes |
+| 7 | 30 | 19 | 16 | | |
+| 8 | 23 | 20 | 17 | | |
+| 9 | 21 | 21 | 33 | | |
+| 10 | 32 | 22 | 27 | | |
+| 11 | 31 | 23 | 34 | | |
+| 12 | 19 | 24 | 26 | | |
+
+\* Brief items 28 (the UniFi doorbell-to-Sonos blueprint) and 29 (an entity ID naming cleanup in my own Home Assistant) aren't PG Dash work. They're kept outside this public repo, in `../pg-dash-notes/HA-MAINTENANCE.md`.
 
 ---
 
