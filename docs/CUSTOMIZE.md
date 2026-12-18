@@ -58,6 +58,12 @@ Every other page can be rearranged too. Press and hold an open part of the page,
 
 In landscape there are columns to drag between, and an empty one gives its space to the others. On an upright display or a phone, the blocks go in order from top to bottom. Each kind of layout keeps its own arrangement on that display, and **Standard layout** puts everything back.
 
+## Room cards
+
+Each card on the Rooms page says what's going on in that room, in this order: an open door (red for a way into the house, amber for an inside door), an open window or garage door (red), then how many lights, fans and switches are on, *Playing*, and anything offline. With nothing on or open it says *All off*, and a room with nothing to turn on shows just its name and temperature. If there's too much for two lines, what's open and the lights stay and the rest becomes *+2 more*. Only lights make a card glow, and the page's heading still counts lights only.
+
+Switches count when they're on and shown in the room. To stop an always-on plug (a fridge, the network gear) being counted, press and hold it in the room and choose **Hide**. Scripts, scenes and helpers never count.
+
 ## Speakers and TVs
 
 **Settings → Media** has the one list of speakers and TVs this display uses. The Media page, Home and the room panels show only those that are on.

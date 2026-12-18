@@ -5,6 +5,7 @@ import {esc} from './html.js';
 import {shownRooms} from '../core/quick.js';
 import {itemBits, sectionAttr, settingsLink} from './arrange.js';
 import {roomDeviceIds} from './home.js';
+import {isHidden} from '../core/arrange.js';
 import {padColumns, isStacked} from '../core/pagelayout.js';
 import {pageGrid} from './pagegrid.js';
 
@@ -21,10 +22,40 @@ export function roomIcon(name) { return (ROOM_ICONS.find(([re]) => re.test(name)
  * groups are counted through their members).
  */
 export function roomCounts(ctx, R) {
-  const {m} = ctx, shown = roomDeviceIds(ctx, R.id).map(id => m.entities[id]);
-  const lights = shown.filter(e => e.kind === 'light' && !e.members);
+  const {m, p} = ctx, shown = roomDeviceIds(ctx, R.id, true).map(id => m.entities[id]).filter(Boolean);   // every switch the room panel shows; hidden ones don't count
+  const lights = shown.filter(e => e.kind === 'light' && !e.members), switches = shown.filter(e => e.kind === 'switch');
+  // Door and window contacts and garage doors in the room that are open now (offline ones are Security's to report).
+  const opened = (m.openings || []).map(id => m.entities[id]).filter(e => e?.room === R.id && e.available && e.open && !isHidden(p, 'doors-out', e.id) && !isHidden(p, 'doors-in', e.id));
+  const doors = opened.filter(e => e.where === 'outside' || e.where === 'inside');
+  const garages = (R.covers || []).map(id => m.entities[id]).filter(e => e?.access && e.available && e.state !== 'closed');
   return {on: lights.filter(e => e.on).length, total: lights.filter(e => e.available).length, offline: lights.filter(e => !e.available).length,
-    fansOn: shown.filter(e => e.kind === 'fan' && e.on).length, playing: roomPlayersOn(ctx.p, m, R.id).some(e => e.state === 'playing')};
+    fansOn: shown.filter(e => e.kind === 'fan' && e.on).length, switchesOn: switches.filter(e => e.on).length,
+    things: lights.length + shown.filter(e => e.kind === 'fan').length + switches.length,
+    doorsOpen: doors.length, doorOut: doors.some(e => e.where === 'outside'), windowsOpen: opened.filter(e => e.where === 'window').length, garageOpen: garages.length,
+    playing: roomPlayersOn(ctx.p, m, R.id).some(e => e.state === 'playing')};
+}
+
+const several = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/**
+ * What a room card says, in order: what's open (in Security's colors), lights, fans and switches on, Playing, offline. With
+ * nothing on or open, "All off" for a room that has lights, fans or switches, and nothing for one that has none. At most
+ * three parts: past that, what's open and the lights stay, and the rest becomes "+2 more".
+ */
+export function roomLine(c) {
+  const open = [
+    c.doorsOpen ? [c.doorOut ? 'bad' : 'warn', 'dooropen', c.doorsOpen === 1 ? 'Door open' : `${c.doorsOpen} doors open`] : null,
+    c.windowsOpen ? ['bad', 'window', c.windowsOpen === 1 ? 'Window open' : `${c.windowsOpen} windows open`] : null,
+    c.garageOpen ? ['bad', 'garage', c.garageOpen === 1 ? 'Garage open' : `${c.garageOpen} garage doors open`] : null,
+  ].filter(Boolean);
+  const lights = c.on ? `${several(c.on, 'light')} on` : '';
+  const rest = [c.fansOn ? `${several(c.fansOn, 'fan')} on` : '', c.switchesOn ? `${several(c.switchesOn, 'switch', 'switches')} on` : '', c.playing ? 'Playing' : '', c.offline ? `${c.offline} offline` : ''].filter(Boolean);
+  let parts = [...open.map(([tone, ic, text]) => ({tone, ic, text})), ...[lights, ...rest].filter(Boolean).map(text => ({text}))];
+  if (parts.length > 3) {
+    const keep = [...open.map(([tone, ic, text]) => ({tone, ic, text})), ...(lights ? [{text: lights}] : [])].slice(0, 2);
+    parts = [...keep, {text: `+${parts.length - keep.length} more`}];
+  }
+  if (!parts.length && c.things) parts = [{text: 'All off'}];
+  return parts;
 }
 
 const floorId = fid => `floor.${String(fid).replace(/[^\w-]/g, '_')}`;
@@ -56,9 +87,8 @@ export function renderRooms(ctx) {
 }
 
 function roomCard(R, c, b) {
-  const what = c.total ? (c.on ? `${c.on} of ${c.total} light${c.total > 1 ? 's' : ''} on` : 'Lights off') : 'No lights';
-  const extra = [c.fansOn ? `${c.fansOn} fan${c.fansOn > 1 ? 's' : ''} on` : '', c.playing ? 'Playing' : '', c.offline ? `${c.offline} offline` : ''].filter(Boolean);
+  const line = roomLine(c).map(x => (x.tone ? `<span class="rc-open ${x.tone}">${icon(x.ic)}${esc(x.text)}</span>` : `<span>${esc(x.text)}</span>`)).join('<i> · </i>');
   return `<button class="rc ${c.on ? 'lit' : ''}${b.cls}" ${b.on ? '' : `data-act="open-room" data-room="${esc(R.id)}"`} ${b.attrs} data-key="rc-${esc(R.id)}${b.on ? '-mv' : ''}">
     ${b.badge}<span class="row"><span class="ric">${icon(roomIcon(R.name))}</span>${R.temperature != null ? `<span class="temp num">${Math.round(R.temperature)}°</span>` : ''}</span>
-    <b>${esc(R.name)}</b><small>${esc([what, ...extra].join(' · '))}</small></button>`;
+    <b>${esc(R.name)}</b>${line ? `<small class="rc-line">${line}</small>` : ''}</button>`;
 }

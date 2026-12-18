@@ -140,6 +140,11 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .actions-list .gn{width:100%;text-align:left;font:inherit;font-size:15px;font-weight:600;color:inherit;transition:transform .3s var(--spring)}
 .gsw-t{display:flex;flex-direction:column;gap:2px;min-width:0}.gsw-t b{font-weight:600}.gsw-t small{font-size:12.5px;font-weight:500;color:var(--ink2)}
 .gn.gsw>.switch{flex:none;margin-left:auto}
+/* A room card's line: at most two lines; what's open comes first, in Security's colors */
+.rc .rc-line{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.rc .rc-line i{font-style:normal}
+.rc .rc-open{font-weight:650;white-space:nowrap}.rc .rc-open svg.i{width:1.15em;height:1.15em;vertical-align:-.2em;margin-right:3px}
+.rc .rc-open.bad{color:var(--bad)}.rc .rc-open.warn{color:var(--warn)}
 /* Appearance → Accent-colored light sliders: lights fill in the accent; the bulb's color stays on its icon and color button */
 .pg[data-sliders=accent] .lt{--tglow:var(--glow)!important}
 .pg[data-sliders=accent] .tile.lt.on .ic{color:rgb(var(--bulb))}
