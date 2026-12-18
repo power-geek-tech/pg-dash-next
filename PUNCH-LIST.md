@@ -555,7 +555,8 @@ The bottom of the Climate page's thermostat cards is cut off, so the controls an
 
 - An **Echo Show 5** (960 × 480) in the **Mini** layout, with the side navigation and the Studio theme.
 - **Two thermostats** side by side (*Downstairs* and *Upstairs*), each showing its name, humidity, the dial (*Fan running*, the temperature, *Heat to 64°*) and the *Heat to* row with − and +.
-- **Both cards stop at the bottom edge of the screen, just under the *Heat to* row.** Everything under it is cut off: the mode buttons, and the fan row. There's no sign that the page scrolls.
+- **Both cards stop at the bottom edge of the screen, just under the *Heat to* row.** Everything under it is cut off: the mode buttons, and the fan row.
+- **The page does scroll** (I checked on 2026-12-18), so nothing is out of reach. The problem is that a thermostat card is taller than the Mini screen, so its controls are split by the screen's bottom edge, and at first sight the card looks broken.
 
 - Check the sizing, overflow and scrolling of the Climate page and its cards.
 - Test with one, two, three and more thermostats, on every layout, in Flat dark and light.
