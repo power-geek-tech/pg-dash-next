@@ -9,9 +9,8 @@ import {weatherTiles} from '../src/ui/home.js';
 import {weatherSheet} from '../src/ui/weather.js';
 import {CSS} from '../src/ui/styles.js';
 
-test('off by default, older profiles read as off, and it travels in an export', () => {
-  assert.equal(defaultProfile('d').weatherFx, false);
-  assert.equal(normalizeProfile({...defaultProfile('d'), weatherFx: undefined}).weatherFx, false);
+test('on by default since 2.15.7 (it was off before), and it travels in an export', () => {
+  assert.equal(defaultProfile('d').weatherFx, true);
   assert.equal(normalizeProfile({...defaultProfile('d'), weatherFx: 'yes'}).weatherFx, false);
   const p = normalizeProfile({...defaultProfile('d'), weatherFx: true});
   assert.equal(readSettings(exportSettings(p)).file.settings.weatherFx, true);

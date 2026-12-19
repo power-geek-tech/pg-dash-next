@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.15.7
+
+- **Enhanced animations are on.** The moving sky behind *Outside* on Home and at the top of the forecast is now on by default, and this update turns it on for every display, including ones where it was off. To turn it off again, open **Settings → Climate & Weather → Weather** and switch off **Enhanced animations**. Your choice stays after that. It still holds still when *Animations* is off, on slow displays and in Clock Mode.
+- **Easier to read over the sky.** The small *Outside* label is now full strength while the sky is showing, so a passing cloud no longer hides it.
+- **Phones: no more touching rows.** On a phone's Home, *All secure* in *Around the house* sat right against the lights line under it. They now have the same gap as the other lines.
+- The demo shows Enhanced animations unless you add `fx=0`.
+
 ## 2.15.6
 
 - **A phone's page buttons slide.** When a phone has more pages than fit in its bar, the bar now slides sideways to show the rest, instead of putting them under **More**. The buttons and the bar keep their size. A thin line under the buttons shows how much of the row is in view and where you are, and a small red dot at its end says a page out of view needs attention. Opening a page slides its button into view. With the bar on the left or right, it slides up and down the same way.

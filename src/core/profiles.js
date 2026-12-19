@@ -41,7 +41,7 @@ export const PRESETS = {
 
 export function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: false, flatColor: 'neutral', roomTiles: 'large', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -198,7 +198,9 @@ export function normalizeProfile(p, id = p?.id) {
     // Light sliders and tiles fill in the accent color; the bulb's own color stays on its icon and color button.
     accentSliders: p.accentSliders === true,
     // Enhanced animations: an animated sky behind Home's Outside tile and the forecast (src/ui/wxsky.js). Off by default (2.14.4).
-    weatherFx: p.weatherFx === true,
+    // Enhanced weather animations: on by default since 2.15.7, and switched on once for displays saved before then (no fxV); after that, their choice stands.
+    weatherFx: p.fxV >= 1 ? p.weatherFx === true : true,
+    fxV: 1,
     // The update notice on Home (admins only): on unless switched off; `updateLater` is the version put off with Later.
     updateNotice: p.updateNotice !== false,
     updateLater: typeof p.updateLater === 'string' && /^v?\d+(\.\d+){0,3}([-+][\w.]+)?$/.test(p.updateLater) ? p.updateLater : null,

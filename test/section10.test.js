@@ -102,7 +102,7 @@ test('Animations off (low-power mode): saved per display, overrides everything, 
 
 test('Flat, the default, offers mode and accent but no background: nothing moves behind its cards', () => {
   const house = {areas: [{area_id: 'den', name: 'Den'}], entities: [], states: {}};
-  const p = normalizeProfile({...defaultProfile('d'), accent: 'mint'});
+  const p = normalizeProfile({...defaultProfile('d'), accent: 'mint', weatherFx: false});   // Enhanced animations (on by default since 2.15.7) offer Background motion
   assert.equal(p.skin, 'flat');
   assert.equal(defaultProfile('d').accent, 'blue');
   const html = allSettings({m: buildModel(house), p, layout: {name: 'wide', width: 1280, height: 800}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null, motion: motionState(p.motion)});

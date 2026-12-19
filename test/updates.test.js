@@ -10,7 +10,7 @@ const FULL = {
   placed: {'switch.kettle': 'den'}, roomSensors: {'den|temperature': 'sensor.den_t'}, contactKinds: {'binary_sensor.hatch': 'outside'}, aliases: {'light.den': 'Big Light'}, hidden: {'room:den': ['light.spare']}, order: {'room:den': ['light.b', 'light.a']},
   liveCameras: ['camera.yard'], alarm: 'sensor.phone_next_alarm', timer: 'timer.kitchen', weather: 'weather.town', inside: 'sensor.den_t', alarmPanel: 'alarm_control_panel.house', confirmSecurity: false, showIds: false, statusCard: false, statusOpen: false, statusAuto: false, agendaOpen: false, shortcutsOpen: false, houseOpen: false, peopleOpen: false, climateOpen: true,
   vehicleKinds: {d4: 'car'}, volumeFrom: {'media_player.den_tv': 'media_player.bar'}, homeLayout: {}, pageLayouts: {}, person: 'person.robin', calendarsOff: ['calendar.work'], ignored: ['battery|d9'], navV: 2, layout: 'portrait', dock: 'top', dockWide: 'right', dockPhone: 'left', dockPhoneWide: 'right', navScroll: false, defaultPage: 'media', idleHome: 60, zoom: 110, unitTemp: 'C', timeFormat: '24', unitMeasure: 'metric', tempStep: 'half',
-  locked: true, learned: true, skin: 'steampunk', theme: 'light', accent: 'mint', tint: 'blue', motion: 'off', animations: false, accentSliders: true, weatherFx: true, flatColor: 'kind', roomTiles: 'photos', spaces: [{id: 's1', name: 'Garden', items: ['light.porch']}], updateNotice: false, updateLater: '2.15.1', clock: {idle: 5, schedule: true, from: '21:30', to: '06:15', date: false, tapClose: true}, updatedAt: 100,
+  locked: true, learned: true, skin: 'steampunk', theme: 'light', accent: 'mint', tint: 'blue', motion: 'off', animations: false, accentSliders: true, weatherFx: false, fxV: 1, flatColor: 'kind', roomTiles: 'photos', spaces: [{id: 's1', name: 'Garden', items: ['light.porch']}], updateNotice: false, updateLater: '2.15.1', clock: {idle: 5, schedule: true, from: '21:30', to: '06:15', date: false, tapClose: true}, updatedAt: 100,
 };
 const full = normalizeProfile(FULL);
 const strip = (p, keys) => Object.fromEntries(Object.entries(p).filter(([k]) => !keys.includes(k)));
@@ -34,7 +34,7 @@ const setUp = async (h, patch = FULL) => { const local = h.disk(); local.setItem
 const same = (a, b) => assert.deepEqual({...a, updatedAt: 0}, {...b, updatedAt: 0});
 
 test('every setting is covered here, and comes back from storage as it was saved', () => {
-  const d = defaultProfile('x'), plain = ['navV', 'homeLayout', 'pageLayouts'];   // the two layouts have tests of their own
+  const d = defaultProfile('x'), plain = ['navV', 'fxV', 'homeLayout', 'pageLayouts'];   // the two layouts have tests of their own
   for (const k of Object.keys(d)) { assert.ok(k in FULL, `${k} is missing from this test`); if (!plain.includes(k)) assert.notDeepEqual(full[k], d[k], `${k} should differ from its default here`); }
   for (const k of Object.keys(FULL)) if (!['clock', ...plain].includes(k)) assert.deepEqual(full[k], FULL[k], k);
   assert.deepEqual(normalizeProfile(structuredClone(full)), full);

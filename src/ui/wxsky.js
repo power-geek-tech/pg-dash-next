@@ -47,6 +47,7 @@ ${HOST}{position:relative;isolation:isolate;overflow:hidden}
 ${HOST}>:not(.wxsky){position:relative;z-index:1}
 ${HOST}>:not(.wxsky){text-shadow:0 1px 3px rgba(0,0,0,.5)}   /* the text stays readable over a cloud or the sun */
 .pg[data-theme=light] ${HOST}>:not(.wxsky){text-shadow:0 0 3px rgba(255,255,255,.85),0 0 1px rgba(255,255,255,.9)}
+.gt.out:has(>.wxsky) .gl{color:var(--ink)}   /* the small label is full ink over the sky, or a passing cloud hides it */
 .gt.out:has(>.wxsky) .gi{visibility:hidden}   /* the sky draws the condition; the label still names it */
 .wxsky{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none;contain:strict}
 .wxsky>i{position:absolute;display:block;will-change:transform}   /* each moving part on its own layer: moved, never repainted */
