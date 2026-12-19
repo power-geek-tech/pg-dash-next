@@ -162,6 +162,7 @@ function formatsCard({p, units, autoUse24}) {
 const LOCK_NOTE = 'Lights, locks and everything else still work. Moving, renaming, hiding and adding things isn’t offered, so nobody changes the dashboard by accident. It isn’t security: anyone can turn it off here, and it doesn’t limit who can control what.';
 const lockCard = p => setCard('Touch and lock', `${setToggle('locked', p.locked, 'Interface lock', LOCK_NOTE)}
         ${setToggle('showIds', p.showIds, 'Show entity IDs in menus', 'The Home Assistant ID at the bottom of the press-and-hold menu, such as light.kitchen_island, and beside each device in lists, to tell devices apart when troubleshooting. Tap the one in a menu to copy it')}
+        ${setToggle('navScroll', p.navScroll, 'Scrolling navigation', p.navScroll ? 'On a phone, slide the page buttons sideways when they don’t all fit · a thin bar under them shows there’s more' : 'On a phone, the first four page buttons stay put and the rest are under More')}
         <div class="set-row inline"><div><b>Dashboard Tutorial</b><span>How to tap, slide, change colors and hold, with a pretend lamp and fan. Nothing in your home changes</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>`, {key: 'lock-card'});
 
 /** Custom (no single room): its name, and Add devices. Home shows the card once either is set; until then it looks as before. */
@@ -189,7 +190,7 @@ function pagesCard(p, layout) {
   const name = k => pageName(k), phone = layout?.name === 'phone', dock = dockOf(p, layout?.name, layout?.width > layout?.height), flat = dock === 'top' || dock === 'bottom';
   const row = ([k, n, ic]) => `<div class="pg-row by-grip${k === 'home' || hasService(p, k) ? '' : ' off'}" data-move="page.${k}" data-key="pg-${k}"><button class="grip" data-page="${k}" aria-label="Move ${name(k)}: drag, or press the up and down arrow keys">${icon('grip')}</button>${k === 'home'
     ? `<div class="page-row"><span class="ic">${icon(ic)}</span><b>${n}</b><small>Always shown</small></div>` : pageRow(p, k, n)}</div>`;
-  const where = `the ${phone ? 'bar' : 'dock'} ${flat ? 'at the' : 'on the'} ${dock}${phone ? '. When there are more than five, the first four stay in the bar and the rest are under More' : `, from ${flat ? 'left to right' : 'top to bottom'}`}`;
+  const where = `the ${phone ? 'bar' : 'dock'} ${flat ? 'at the' : 'on the'} ${dock}${phone ? (p.navScroll ? '. When they don’t all fit, slide the bar to see the rest' : '. When there are more than five, the first four stay in the bar and the rest are under More') : `, from ${flat ? 'left to right' : 'top to bottom'}`}`;
   return setCard('Pages', `<p class="set-note">Drag ${icon('grip')} to put the pages in the order you want. That’s their order in ${where}. A switch turns a page on or off, and one that’s off keeps its place.</p>
         <div class="page-list pg-order" data-section="pages">${orderedPages(p).map(row).join('')}</div>
         <div class="pg-row"><span class="grip"></span><div class="page-row"><span class="ic">${icon('settings')}</span><b>Settings</b><small>Always last</small></div></div>`,

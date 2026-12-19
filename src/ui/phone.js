@@ -29,7 +29,7 @@ export function renderPhoneHome(ctx) {
     <header class="ph-head" data-key="ph-head">
       <div class="ph-hi"><h1>${esc(greetingFor(now.getHours(), primaryName(ctx)))}</h1>
         <span>${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
-      <div class="ph-tools">${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
+      <div class="ph-tools">${ctx.p.navScroll ? `<button class="iconbtn" data-act="clock" data-key="ph-clock" aria-label="Open Clock Mode" title="Clock Mode">${icon('moon')}</button>` : ''}${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
     </header>
     ${homeTimers(ctx, {button: false})}
     ${updateNotice(ctx)}

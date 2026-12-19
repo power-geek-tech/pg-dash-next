@@ -37,7 +37,7 @@ test('the overview opens every section; on a wide screen the list stays beside t
 
 test('every setting has its place', () => {
   const HOMES = {
-    device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-set="deviceSize"', 'data-act="device-edit"', 'data-k="unitTemp"', 'data-k="timeFormat"', 'data-k="unitMeasure"', 'data-k="locked"', 'data-k="showIds"', 'lesson-open-again'],
+    device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-set="deviceSize"', 'data-act="device-edit"', 'data-k="unitTemp"', 'data-k="timeFormat"', 'data-k="unitMeasure"', 'data-k="locked"', 'data-k="showIds"', 'data-k="navScroll"', 'lesson-open-again'],
     find: ['data-find-search', 'data-find-list'],
     show: ['quick-adjust', 'quick-preset', 'data-act="toggle-page" data-v="rooms"', 'data-act="toggle-page" data-v="alerts"', 'data-k="room"', 'data-k="rooms"'],
     navigation: ['data-k="layout"', 'data-k="dock"', 'data-k="dockWide"', 'data-set="defaultPage"', 'data-k="idleHome"'],

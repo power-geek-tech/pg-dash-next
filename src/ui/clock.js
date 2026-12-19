@@ -80,7 +80,7 @@ export function clockCard(ctx) {
   const when = c.from === c.to ? 'All day' : `${clockTimeText(c.from, use24)} to ${clockTimeText(c.to, use24)}${c.from > c.to ? ' the next day' : ''}`;
   const calOff = !hasService(p, 'calendar') || !m.calendars.length;
   return `<section class="card" data-key="clock-card">
-        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? 'More, then Clock Mode' : 'the PG logo'} on any page</span></div><button class="chip" data-act="clock">${icon('moon')}Open now</button></div>
+        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? (ctx.p.navScroll ? 'the moon at the top of Home' : 'More, then Clock Mode') : 'the PG logo'} on any page</span></div><button class="chip" data-act="clock">${icon('moon')}Open now</button></div>
         <div class="set-row"><div><b>Use as screensaver</b><span>${saver}</span></div>
           <div class="seg">${CLOCK_IDLE.map(v => `<button data-act="clock-set" data-k="idle" data-v="${v}" aria-pressed="${c.idle === v}">${idleWords(v)}</button>`).join('')}</div></div>
         ${clockSwitch('schedule', c.schedule, 'Schedule', c.schedule ? `${when} · if you close it early, it returns after 5 min without a tap` : 'Off · opens and closes Clock Mode at set times')}

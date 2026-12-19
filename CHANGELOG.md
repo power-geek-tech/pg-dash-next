@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.15.6
+
+- **A phone's page buttons slide.** When a phone has more pages than fit in its bar, the bar now slides sideways to show the rest, instead of putting them under **More**. The buttons and the bar keep their size. A thin line under the buttons shows how much of the row is in view and where you are, and a small red dot at its end says a page out of view needs attention. Opening a page slides its button into view. With the bar on the left or right, it slides up and down the same way.
+- **This is on for every phone, including ones you've already set up.** To go back to the fixed bar with **More**, open **Settings → This Device** and turn off **Scrolling navigation**. Each display keeps its own choice.
+- **Clock Mode on a phone** opens from the new moon button at the top of Home, since More, where it used to be, is gone while the bar slides. With Scrolling navigation off, it's under More as before.
+- The demo takes `nav=more` for the fixed bar and `dock=top|bottom|left|right` for where a phone's bar sits.
+
 ## 2.15.5
 
 - **Put a door in the right section.** Pressing and holding a door or window on Security now says **Move to…** and which section it's in, and each choice says where it puts it: *Outside doors & windows*, *Inside doors*, or left out. Before, the same choice was hidden behind *What is it on?*.

@@ -62,7 +62,7 @@ import {pageLayoutPatch} from './core/pagelayout.js';
 import {clockDue, holdsNative, windowStart, shiftRange, shiftAt, clockActions, clockTap, CLOCK_MAX_ACTIONS} from './core/clock.js';
 import {createBacklight} from './core/backlight.js';
 import {clockFace, clockControls, clockPicker, clockActionItems} from './ui/clock.js';
-import {phoneNav, backStep, backDepth, backLevel} from './core/phone.js';
+import {phoneNav, navIndicator, backStep, backDepth, backLevel} from './core/phone.js';
 import {vehicleDevices} from './core/vehicles.js';
 import {defaultSensor, roomSensors, hiddenRoomSensors, historyMessage, parseHistory, downsample, rangeHours, pointAt} from './core/history.js';
 import {historySheet, readoutText} from './ui/history.js';
@@ -868,6 +868,34 @@ class PgDash extends HTMLElement {
     try { return !new Intl.DateTimeFormat(this._hass.locale?.language, {hour: 'numeric'}).resolvedOptions().hour12; } catch { return false; }
   }
 
+  /**
+   * Scrolling navigation (phones): keeps the current page's button in view when the page changes, and sizes the indicator from the scroll
+   * position. A page out of view that needs attention marks the indicator's end on its side (data-flag).
+   */
+  _navScroll(rail) {
+    const row = rail.querySelector('.navscroll'), ind = rail.querySelector('.navind');
+    if (!row || !ind) return;
+    if (!row._pgScroll) { row._pgScroll = true; row.addEventListener('scroll', () => this._navInd(row, ind), {passive: true}); }
+    const cur = row.querySelector('[aria-current=page]');
+    if (cur && this._navAt !== this._view) {
+      this._navAt = this._view;
+      const across = row.scrollWidth > row.clientWidth + 1, a = across ? cur.offsetLeft - row.offsetLeft : cur.offsetTop - row.offsetTop, len = across ? cur.offsetWidth : cur.offsetHeight;
+      const pos = across ? row.scrollLeft : row.scrollTop, size = across ? row.clientWidth : row.clientHeight;
+      if (a < pos || a + len > pos + size) row.scrollTo({[across ? 'left' : 'top']: Math.max(0, a + len / 2 - size / 2)});
+    }
+    this._navInd(row, ind);
+  }
+
+  _navInd(row, ind) {
+    const across = row.scrollWidth > row.clientWidth + 1, down = row.scrollHeight > row.clientHeight + 1;
+    const [pos, size, all] = across ? [row.scrollLeft, row.clientWidth, row.scrollWidth] : [row.scrollTop, row.clientHeight, row.scrollHeight];
+    const view = navIndicator({pos, size, all, flagged: [...row.querySelectorAll('.navbtn')].filter(b => b.querySelector('.dot') || b.classList.contains('alerting')).map(b => (across ? [b.offsetLeft - row.offsetLeft, b.offsetWidth] : [b.offsetTop - row.offsetTop, b.offsetHeight]))});
+    setData(ind, 'over', across || down ? '' : null);
+    setData(ind, 'flag', view.flag);
+    ind.style.setProperty('--a', view.start.toFixed(4));
+    ind.style.setProperty('--w', view.width.toFixed(4));
+  }
+
   /** This display's motion: its setting, the device's reduced-motion preference and the frame check's verdict. */
   _motion() {
     this._rmq ||= window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -975,15 +1003,18 @@ class PgDash extends HTMLElement {
     if (phone) {
       // A phone's bar holds five: Home and the first pages, then More for the rest (Alerts and Settings included).
       const all = [...tabs, ['settings', 'Settings', 'settings']];
-      const {bar, more} = phoneNav(all);
+      const {bar, more} = p.navScroll ? {bar: all, more: []} : phoneNav(all);
       this._more = more;
       const inMore = more.some(([k]) => k === this._view);
       const flag = more.some(([k]) => (k === 'alerts' && n) || (k === 'security' && alerts));
       const moreBtn = more.length ? `<button class="navbtn more" data-act="nav-more" ${inMore ? 'aria-current="page"' : ''} aria-label="More pages${flag ? ', something needs attention' : ''}" aria-expanded="${this._sheet?.type === 'more'}"><span class="pill">${icon('apps')}</span>More${flag ? '<span class="dot"></span>' : ''}</button>` : '';
-      rail = bar.map(item).join('') + moreBtn;
+      // Scrolling navigation: every button in one sliding row, and a thin bar in the rail's own padding that shows how much of it is in view.
+      rail = p.navScroll ? `<div class="navscroll">${bar.map(item).join('')}</div><i class="navind" aria-hidden="true"><b><s></s></b></i>` : bar.map(item).join('') + moreBtn;
     } else this._more = [];
     const railEl = this.shadowRoot.querySelector('.rail');
     if (railEl._html !== rail) { morph(railEl, rail); railEl._html = rail; }
+    setData(pg, 'navscroll', phone && p.navScroll ? '' : null);
+    this._navScroll(railEl);
     const html = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._lesson ? renderLesson(this._lesson) : this._view === 'settings'
       ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
       : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : renderHome(ctx);
@@ -2119,7 +2150,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on · turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['confirmSecurity', 'showIds', 'navScroll', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();

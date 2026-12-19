@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.15.5 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.15.6 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.15.5';
+const PG_DASH_VERSION = '2.15.6';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2144,7 +2144,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: false, flatColor: 'neutral', roomTiles: 'large', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: false, flatColor: 'neutral', roomTiles: 'large', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -2273,6 +2273,8 @@ function normalizeProfile(p, id = p?.id) {
     dockWide: cleanDock(p.dockWide, d.dockWide),
     dockPhone: cleanDock(p.dockPhone, d.dockPhone),
     dockPhoneWide: DOCKS.includes(p.dockPhoneWide) ? p.dockPhoneWide : null,
+    // A phone's page buttons slide when they don't all fit (2.15.6, on for every display), or the first four stay put and the rest go under More.
+    navScroll: p.navScroll !== false,
     pageOrder: cleanPageOrder(p.pageOrder),
     // The page this display opens on and returns to. Kept while that page is switched off; startPage() says what applies.
     defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
@@ -3298,6 +3300,33 @@ const PHONE_CSS = `
 .pg[data-layout=phone] .navbtn .pill svg.i{width:21px;height:21px}
 .pg[data-layout=phone] .navbtn .dot{top:5px;right:calc(50% - 21px)}
 .pg[data-layout=phone] .navbtn.bell.alerting .pill{color:var(--bad)}
+/* \u2500\u2500 scrolling navigation (navScroll): every page in one sliding row, each button a fifth of the bar as before, so the bar keeps its size.
+   The indicator is a 3px pill in the bar's own bottom padding (beside it in a column): its length is how much fits, its place where you are.
+   A page out of view that needs attention puts a red dot at that end. \u2500\u2500 */
+.pg[data-layout=phone][data-navscroll] .navscroll{display:flex;flex:1 1 auto;min-width:0;min-height:0;align-self:stretch;overflow:auto;scrollbar-width:none;overscroll-behavior:contain;scroll-snap-type:x mandatory}
+.pg[data-layout=phone][data-navscroll] .navscroll::-webkit-scrollbar{display:none}
+.pg[data-layout=phone][data-navscroll] .navscroll>.navbtn{flex:0 0 20%;scroll-snap-align:start}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .rail{overflow:hidden}
+.pg[data-layout=phone][data-navscroll] .navscroll>.navbtn:first-child{margin-left:auto}
+.pg[data-layout=phone][data-navscroll] .navscroll>.navbtn:last-child{margin-right:auto}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll>.navbtn:first-child{margin:auto 0 0}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll>.navbtn:last-child{margin:0 0 auto}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll{flex-direction:column;gap:8px;scroll-snap-type:y mandatory;padding:0}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll>.navbtn{flex:none}
+.pg[data-layout=phone] .navind{display:none;position:absolute;left:0;right:0;bottom:1px;height:3px;pointer-events:none}
+.pg[data-layout=phone] .navind[data-over]{display:block}
+.pg[data-layout=phone] .navind>b{position:absolute;left:30%;right:30%;top:0;bottom:0}
+.pg[data-layout=phone] .navind>b>s{position:absolute;top:0;bottom:0;left:calc(var(--a,0) * 100%);width:calc(var(--w,1) * 100%);border-radius:2px;background:var(--ink3,var(--ink2));opacity:.55}
+.pg[data-layout=phone] .navind::before,.pg[data-layout=phone] .navind::after{content:'';display:none;position:absolute;top:-1px;width:5px;height:5px;border-radius:50%;background:var(--bad)}
+.pg[data-layout=phone] .navind::before{left:24px}
+.pg[data-layout=phone] .navind::after{right:24px}
+.pg[data-layout=phone] .navind:is([data-flag=start],[data-flag=both])::before,.pg[data-layout=phone] .navind:is([data-flag=end],[data-flag=both])::after{display:block}
+.pg[data-layout=phone]:not([data-bar]) .navind{left:auto;right:2px;top:0;bottom:0;width:3px;height:auto}
+.pg[data-layout=phone][data-dock=left] .navind{right:auto;left:calc(2px + var(--sal))}
+.pg[data-layout=phone]:not([data-bar]) .navind>b{left:0;right:0;top:30%;bottom:30%}
+.pg[data-layout=phone]:not([data-bar]) .navind>b>s{left:0;right:0;width:auto;top:calc(var(--a,0) * 100%);height:calc(var(--w,1) * 100%)}
+.pg[data-layout=phone]:not([data-bar]) .navind::before{left:-1px;top:14px}
+.pg[data-layout=phone]:not([data-bar]) .navind::after{left:-1px;right:auto;top:auto;bottom:14px}
 .pg[data-layout=phone] #toasts{bottom:calc(84px + var(--sab));width:calc(100% - 24px)}
 .pg[data-layout=phone] .toast{max-width:100%}
 .pg[data-layout=phone] .arrange-bar{bottom:calc(84px + var(--sab))}
@@ -8709,7 +8738,7 @@ function clockCard(ctx) {
   const when = c.from === c.to ? 'All day' : `${clockTimeText(c.from, use24)} to ${clockTimeText(c.to, use24)}${c.from > c.to ? ' the next day' : ''}`;
   const calOff = !hasService(p, 'calendar') || !m.calendars.length;
   return `<section class="card" data-key="clock-card">
-        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? 'More, then Clock Mode' : 'the PG logo'} on any page</span></div><button class="chip" data-act="clock">${icon('moon')}Open now</button></div>
+        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? (ctx.p.navScroll ? 'the moon at the top of Home' : 'More, then Clock Mode') : 'the PG logo'} on any page</span></div><button class="chip" data-act="clock">${icon('moon')}Open now</button></div>
         <div class="set-row"><div><b>Use as screensaver</b><span>${saver}</span></div>
           <div class="seg">${CLOCK_IDLE.map(v => `<button data-act="clock-set" data-k="idle" data-v="${v}" aria-pressed="${c.idle === v}">${idleWords(v)}</button>`).join('')}</div></div>
         ${clockSwitch('schedule', c.schedule, 'Schedule', c.schedule ? `${when} \u00b7 if you close it early, it returns after 5 min without a tap` : 'Off \u00b7 opens and closes Clock Mode at set times')}
@@ -9322,6 +9351,7 @@ function formatsCard({p, units, autoUse24}) {
 const LOCK_NOTE = 'Lights, locks and everything else still work. Moving, renaming, hiding and adding things isn\u2019t offered, so nobody changes the dashboard by accident. It isn\u2019t security: anyone can turn it off here, and it doesn\u2019t limit who can control what.';
 const lockCard = p => setCard('Touch and lock', `${setToggle('locked', p.locked, 'Interface lock', LOCK_NOTE)}
         ${setToggle('showIds', p.showIds, 'Show entity IDs in menus', 'The Home Assistant ID at the bottom of the press-and-hold menu, such as light.kitchen_island, and beside each device in lists, to tell devices apart when troubleshooting. Tap the one in a menu to copy it')}
+        ${setToggle('navScroll', p.navScroll, 'Scrolling navigation', p.navScroll ? 'On a phone, slide the page buttons sideways when they don\u2019t all fit \u00b7 a thin bar under them shows there\u2019s more' : 'On a phone, the first four page buttons stay put and the rest are under More')}
         <div class="set-row inline"><div><b>Dashboard Tutorial</b><span>How to tap, slide, change colors and hold, with a pretend lamp and fan. Nothing in your home changes</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>`, {key: 'lock-card'});
 
 /** Custom (no single room): its name, and Add devices. Home shows the card once either is set; until then it looks as before. */
@@ -9349,7 +9379,7 @@ function pagesCard(p, layout) {
   const name = k => pageName(k), phone = layout?.name === 'phone', dock = dockOf(p, layout?.name, layout?.width > layout?.height), flat = dock === 'top' || dock === 'bottom';
   const row = ([k, n, ic]) => `<div class="pg-row by-grip${k === 'home' || hasService(p, k) ? '' : ' off'}" data-move="page.${k}" data-key="pg-${k}"><button class="grip" data-page="${k}" aria-label="Move ${name(k)}: drag, or press the up and down arrow keys">${icon('grip')}</button>${k === 'home'
     ? `<div class="page-row"><span class="ic">${icon(ic)}</span><b>${n}</b><small>Always shown</small></div>` : pageRow(p, k, n)}</div>`;
-  const where = `the ${phone ? 'bar' : 'dock'} ${flat ? 'at the' : 'on the'} ${dock}${phone ? '. When there are more than five, the first four stay in the bar and the rest are under More' : `, from ${flat ? 'left to right' : 'top to bottom'}`}`;
+  const where = `the ${phone ? 'bar' : 'dock'} ${flat ? 'at the' : 'on the'} ${dock}${phone ? (p.navScroll ? '. When they don\u2019t all fit, slide the bar to see the rest' : '. When there are more than five, the first four stay in the bar and the rest are under More') : `, from ${flat ? 'left to right' : 'top to bottom'}`}`;
   return setCard('Pages', `<p class="set-note">Drag ${icon('grip')} to put the pages in the order you want. That\u2019s their order in ${where}. A switch turns a page on or off, and one that\u2019s off keeps its place.</p>
         <div class="page-list pg-order" data-section="pages">${orderedPages(p).map(row).join('')}</div>
         <div class="pg-row"><span class="grip"></span><div class="page-row"><span class="ic">${icon('settings')}</span><b>Settings</b><small>Always last</small></div></div>`,
@@ -9637,7 +9667,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), defaultPage: aText, idleHome: aNumber,
+  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   skin: aText, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
@@ -10563,7 +10593,7 @@ function renderPhoneHome(ctx) {
     <header class="ph-head" data-key="ph-head">
       <div class="ph-hi"><h1>${esc(greetingFor(now.getHours(), primaryName(ctx)))}</h1>
         <span>${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
-      <div class="ph-tools">${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
+      <div class="ph-tools">${ctx.p.navScroll ? `<button class="iconbtn" data-act="clock" data-key="ph-clock" aria-label="Open Clock Mode" title="Clock Mode">${icon('moon')}</button>` : ''}${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
     </header>
     ${homeTimers(ctx, {button: false})}
     ${updateNotice(ctx)}
@@ -10715,6 +10745,18 @@ function backStep({view = 'home', sheet = null, arrange = null, base = 'home', c
   if (view === 'settings' && section) return 'settings';
   if (view !== base) return 'base';
   return null;
+}
+
+/**
+ * Scrolling navigation's indicator: where its thumb starts and how long it is, as fractions of the track, from the row's scroll position (pos),
+ * its visible length (size) and its whole length (all). The thumb is never shorter than a sixth, so it stays easy to see. `flagged` holds
+ * [offset, length] for buttons that need attention: one wholly out of view marks that end ('start', 'end', 'both' or null).
+ */
+function navIndicator({pos = 0, size = 0, all = 0, flagged = []} = {}) {
+  if (!(all > size) || size <= 0) return {start: 0, width: 1, flag: null};
+  const width = Math.max(1 / 6, size / all), start = Math.min(1 - width, Math.max(0, pos / (all - size)) * (1 - width));
+  const before = flagged.some(([a, n]) => a + n <= pos + 1), after = flagged.some(([a]) => a >= pos + size - 1);
+  return {start, width, flag: before && after ? 'both' : before ? 'start' : after ? 'end' : null};
 }
 
 // \u2500\u2500 src/core/statehistory.js
@@ -11854,6 +11896,34 @@ class PgDash extends HTMLElement {
     try { return !new Intl.DateTimeFormat(this._hass.locale?.language, {hour: 'numeric'}).resolvedOptions().hour12; } catch { return false; }
   }
 
+  /**
+   * Scrolling navigation (phones): keeps the current page's button in view when the page changes, and sizes the indicator from the scroll
+   * position. A page out of view that needs attention marks the indicator's end on its side (data-flag).
+   */
+  _navScroll(rail) {
+    const row = rail.querySelector('.navscroll'), ind = rail.querySelector('.navind');
+    if (!row || !ind) return;
+    if (!row._pgScroll) { row._pgScroll = true; row.addEventListener('scroll', () => this._navInd(row, ind), {passive: true}); }
+    const cur = row.querySelector('[aria-current=page]');
+    if (cur && this._navAt !== this._view) {
+      this._navAt = this._view;
+      const across = row.scrollWidth > row.clientWidth + 1, a = across ? cur.offsetLeft - row.offsetLeft : cur.offsetTop - row.offsetTop, len = across ? cur.offsetWidth : cur.offsetHeight;
+      const pos = across ? row.scrollLeft : row.scrollTop, size = across ? row.clientWidth : row.clientHeight;
+      if (a < pos || a + len > pos + size) row.scrollTo({[across ? 'left' : 'top']: Math.max(0, a + len / 2 - size / 2)});
+    }
+    this._navInd(row, ind);
+  }
+
+  _navInd(row, ind) {
+    const across = row.scrollWidth > row.clientWidth + 1, down = row.scrollHeight > row.clientHeight + 1;
+    const [pos, size, all] = across ? [row.scrollLeft, row.clientWidth, row.scrollWidth] : [row.scrollTop, row.clientHeight, row.scrollHeight];
+    const view = navIndicator({pos, size, all, flagged: [...row.querySelectorAll('.navbtn')].filter(b => b.querySelector('.dot') || b.classList.contains('alerting')).map(b => (across ? [b.offsetLeft - row.offsetLeft, b.offsetWidth] : [b.offsetTop - row.offsetTop, b.offsetHeight]))});
+    setData(ind, 'over', across || down ? '' : null);
+    setData(ind, 'flag', view.flag);
+    ind.style.setProperty('--a', view.start.toFixed(4));
+    ind.style.setProperty('--w', view.width.toFixed(4));
+  }
+
   /** This display's motion: its setting, the device's reduced-motion preference and the frame check's verdict. */
   _motion() {
     this._rmq ||= window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -11961,15 +12031,18 @@ class PgDash extends HTMLElement {
     if (phone) {
       // A phone's bar holds five: Home and the first pages, then More for the rest (Alerts and Settings included).
       const all = [...tabs, ['settings', 'Settings', 'settings']];
-      const {bar, more} = phoneNav(all);
+      const {bar, more} = p.navScroll ? {bar: all, more: []} : phoneNav(all);
       this._more = more;
       const inMore = more.some(([k]) => k === this._view);
       const flag = more.some(([k]) => (k === 'alerts' && n) || (k === 'security' && alerts));
       const moreBtn = more.length ? `<button class="navbtn more" data-act="nav-more" ${inMore ? 'aria-current="page"' : ''} aria-label="More pages${flag ? ', something needs attention' : ''}" aria-expanded="${this._sheet?.type === 'more'}"><span class="pill">${icon('apps')}</span>More${flag ? '<span class="dot"></span>' : ''}</button>` : '';
-      rail = bar.map(item).join('') + moreBtn;
+      // Scrolling navigation: every button in one sliding row, and a thin bar in the rail's own padding that shows how much of it is in view.
+      rail = p.navScroll ? `<div class="navscroll">${bar.map(item).join('')}</div><i class="navind" aria-hidden="true"><b><s></s></b></i>` : bar.map(item).join('') + moreBtn;
     } else this._more = [];
     const railEl = this.shadowRoot.querySelector('.rail');
     if (railEl._html !== rail) { morph(railEl, rail); railEl._html = rail; }
+    setData(pg, 'navscroll', phone && p.navScroll ? '' : null);
+    this._navScroll(railEl);
     const html = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._lesson ? renderLesson(this._lesson) : this._view === 'settings'
       ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
       : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : renderHome(ctx);
@@ -13105,7 +13178,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on \u00b7 turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['confirmSecurity', 'showIds', 'navScroll', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();

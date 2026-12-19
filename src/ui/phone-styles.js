@@ -24,6 +24,33 @@ export const PHONE_CSS = `
 .pg[data-layout=phone] .navbtn .pill svg.i{width:21px;height:21px}
 .pg[data-layout=phone] .navbtn .dot{top:5px;right:calc(50% - 21px)}
 .pg[data-layout=phone] .navbtn.bell.alerting .pill{color:var(--bad)}
+/* ── scrolling navigation (navScroll): every page in one sliding row, each button a fifth of the bar as before, so the bar keeps its size.
+   The indicator is a 3px pill in the bar's own bottom padding (beside it in a column): its length is how much fits, its place where you are.
+   A page out of view that needs attention puts a red dot at that end. ── */
+.pg[data-layout=phone][data-navscroll] .navscroll{display:flex;flex:1 1 auto;min-width:0;min-height:0;align-self:stretch;overflow:auto;scrollbar-width:none;overscroll-behavior:contain;scroll-snap-type:x mandatory}
+.pg[data-layout=phone][data-navscroll] .navscroll::-webkit-scrollbar{display:none}
+.pg[data-layout=phone][data-navscroll] .navscroll>.navbtn{flex:0 0 20%;scroll-snap-align:start}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .rail{overflow:hidden}
+.pg[data-layout=phone][data-navscroll] .navscroll>.navbtn:first-child{margin-left:auto}
+.pg[data-layout=phone][data-navscroll] .navscroll>.navbtn:last-child{margin-right:auto}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll>.navbtn:first-child{margin:auto 0 0}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll>.navbtn:last-child{margin:0 0 auto}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll{flex-direction:column;gap:8px;scroll-snap-type:y mandatory;padding:0}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll>.navbtn{flex:none}
+.pg[data-layout=phone] .navind{display:none;position:absolute;left:0;right:0;bottom:1px;height:3px;pointer-events:none}
+.pg[data-layout=phone] .navind[data-over]{display:block}
+.pg[data-layout=phone] .navind>b{position:absolute;left:30%;right:30%;top:0;bottom:0}
+.pg[data-layout=phone] .navind>b>s{position:absolute;top:0;bottom:0;left:calc(var(--a,0) * 100%);width:calc(var(--w,1) * 100%);border-radius:2px;background:var(--ink3,var(--ink2));opacity:.55}
+.pg[data-layout=phone] .navind::before,.pg[data-layout=phone] .navind::after{content:'';display:none;position:absolute;top:-1px;width:5px;height:5px;border-radius:50%;background:var(--bad)}
+.pg[data-layout=phone] .navind::before{left:24px}
+.pg[data-layout=phone] .navind::after{right:24px}
+.pg[data-layout=phone] .navind:is([data-flag=start],[data-flag=both])::before,.pg[data-layout=phone] .navind:is([data-flag=end],[data-flag=both])::after{display:block}
+.pg[data-layout=phone]:not([data-bar]) .navind{left:auto;right:2px;top:0;bottom:0;width:3px;height:auto}
+.pg[data-layout=phone][data-dock=left] .navind{right:auto;left:calc(2px + var(--sal))}
+.pg[data-layout=phone]:not([data-bar]) .navind>b{left:0;right:0;top:30%;bottom:30%}
+.pg[data-layout=phone]:not([data-bar]) .navind>b>s{left:0;right:0;width:auto;top:calc(var(--a,0) * 100%);height:calc(var(--w,1) * 100%)}
+.pg[data-layout=phone]:not([data-bar]) .navind::before{left:-1px;top:14px}
+.pg[data-layout=phone]:not([data-bar]) .navind::after{left:-1px;right:auto;top:auto;bottom:14px}
 .pg[data-layout=phone] #toasts{bottom:calc(84px + var(--sab));width:calc(100% - 24px)}
 .pg[data-layout=phone] .toast{max-width:100%}
 .pg[data-layout=phone] .arrange-bar{bottom:calc(84px + var(--sab))}

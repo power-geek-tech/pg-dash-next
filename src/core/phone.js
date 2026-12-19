@@ -50,3 +50,15 @@ export function backStep({view = 'home', sheet = null, arrange = null, base = 'h
   if (view !== base) return 'base';
   return null;
 }
+
+/**
+ * Scrolling navigation's indicator: where its thumb starts and how long it is, as fractions of the track, from the row's scroll position (pos),
+ * its visible length (size) and its whole length (all). The thumb is never shorter than a sixth, so it stays easy to see. `flagged` holds
+ * [offset, length] for buttons that need attention: one wholly out of view marks that end ('start', 'end', 'both' or null).
+ */
+export function navIndicator({pos = 0, size = 0, all = 0, flagged = []} = {}) {
+  if (!(all > size) || size <= 0) return {start: 0, width: 1, flag: null};
+  const width = Math.max(1 / 6, size / all), start = Math.min(1 - width, Math.max(0, pos / (all - size)) * (1 - width));
+  const before = flagged.some(([a, n]) => a + n <= pos + 1), after = flagged.some(([a]) => a >= pos + size - 1);
+  return {start, width, flag: before && after ? 'both' : before ? 'start' : after ? 'end' : null};
+}

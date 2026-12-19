@@ -34,7 +34,8 @@ test('Settings lists every page in order with a grip and says what it does; the 
   assert.match(html, /Drag [\s\S]*order you want[\s\S]*keeps its place/);
   assert.match(html, /data-act="pages-reset"/);
   assert.doesNotMatch(page(prof(), 'wide'), /pages-reset/);
-  assert.match(page(prof(), 'phone'), /first four stay in the bar/);
+  assert.match(page(prof({navScroll: false}), 'phone'), /first four stay in the bar/);
+  assert.match(page(prof(), 'phone'), /slide the bar to see the rest/, 'scrolling navigation, on since 2.15.6');
   assert.match(page(prof(), 'portrait'), /dock at the bottom, from left to right/);
   assert.match(page(prof(), 'wide'), /dock on the left, from top to bottom/);
   assert.match(page(prof({dockWide: 'top'}), 'wide'), /dock at the top, from left to right/);
