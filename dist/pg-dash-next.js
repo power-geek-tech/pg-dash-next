@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.14.3 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.14.4 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.14.3';
+const PG_DASH_VERSION = '2.14.4';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -1949,7 +1949,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, flatColor: 'neutral', roomTiles: 'large', clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: false, flatColor: 'neutral', roomTiles: 'large', clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -2090,6 +2090,8 @@ function normalizeProfile(p, id = p?.id) {
     animations: p.animations !== false,
     // Light sliders and tiles fill in the accent color; the bulb's own color stays on its icon and color button.
     accentSliders: p.accentSliders === true,
+    // Enhanced animations: an animated sky behind Home's Outside tile and the forecast (src/ui/wxsky.js). Off by default (2.14.4).
+    weatherFx: p.weatherFx === true,
     // Flat's color: neutral (one accent, as before 2.14.1) or by kind (each page and kind of device has a hue of its own).
     flatColor: p.flatColor === 'kind' ? 'kind' : 'neutral',
     // Rooms page tiles: large (as before 2.14.1), short (about half as tall), or photos (rooms with a Home Assistant photo stay large and show it).
@@ -3940,8 +3942,108 @@ ${F} .switch i{transition:transform .5s var(--spring)}
 ${F} .navbtn .pill{transition:background .35s var(--ease),box-shadow .35s var(--ease),transform .45s var(--spring)}
 `;
 
+// \u2500\u2500 src/ui/wxsky.js
+// Enhanced animations (Settings \u2192 Climate & Weather, profile `weatherFx`): an animated sky behind Home's Outside tile and the top
+// of the forecast. Drawn only with CSS: a few elements per condition that move or fade (transform and opacity), no canvas,
+// images or WebGL. The idea comes from cielo-weather-card (MIT); none of its code is used. The sky follows the same state as the
+// icon and label beside it, and the forecast's night rule (sun.sun), so it never says something the text doesn't.
+// It moves only with data-motion=on, holds still under an open panel (on Home) and in Clock Mode, and every frame is a finished
+// still picture, so lite, still, off and static show the same sky without motion.
+
+/** The sky drawn for a Home Assistant condition: one of sun, clear, part, cloud, fog, rain, pour, storm, stormrain, snow, sleet, hail, wind, plain. */
+function skyKind(cond, night = false) {
+  const k = {sunny: 'sun', 'clear-night': 'clear', partlycloudy: 'part', cloudy: 'cloud', fog: 'fog', rainy: 'rain', pouring: 'pour', lightning: 'storm',
+    'lightning-rainy': 'stormrain', snowy: 'snow', 'snowy-rainy': 'sleet', hail: 'hail', windy: 'wind', 'windy-variant': 'wind'}[cond] || 'plain';
+  return k === 'sun' && night ? 'clear' : k;
+}
+
+/** Night for the sky: sun.sun below the horizon, or without it, before 7 or from 19 (as the forecast decides). */
+const skyNight = (states, now) => { const sun = states?.['sun.sun']; return sun ? sun.state === 'below_horizon' : now.getHours() < 7 || now.getHours() >= 19; };
+
+// --x is where the cloud sits when nothing moves: the same spot its drift (-100px to 260px) starts from, so a still sky matches a paused one.
+const skyCloud = (top, w, a, d, dl) => `<i class="wx-cl" style="top:${top}%;width:${w}px;--a:${a};--d:${d}s;--dl:${dl}s;--x:${Math.round(-100 + 360 * (-dl / d))}px"></i>`;
+const SKY_PARTS = {
+  sun: '<i class="wx-rays"></i><i class="wx-sun"></i>',
+  clear: '<i class="wx-stars"></i><i class="wx-stars b"></i><i class="wx-moon"></i>',
+  cloud: skyCloud(10, 90, .5, 44, -5) + skyCloud(40, 70, .4, 58, -25) + skyCloud(68, 80, .35, 50, -40),
+  fog: '<i class="wx-fog" style="top:30%;--d:20s"></i><i class="wx-fog" style="top:55%;--d:28s"></i><i class="wx-fog" style="top:78%;--d:24s"></i>',
+  rain: skyCloud(6, 90, .45, 44, -5) + skyCloud(28, 70, .35, 58, -25) + '<i class="wx-rain"></i><i class="wx-rain b"></i>',
+  pour: skyCloud(6, 100, .5, 40, -5) + skyCloud(30, 80, .4, 50, -25) + '<i class="wx-rain"></i><i class="wx-rain b"></i>',
+  storm: '<i class="wx-flash"></i>' + skyCloud(6, 100, .5, 40, -5) + skyCloud(34, 80, .4, 50, -25),
+  stormrain: '<i class="wx-flash"></i>' + skyCloud(6, 100, .45, 40, -5) + '<i class="wx-rain"></i>',
+  snow: skyCloud(8, 80, .45, 50, -5) + '<i class="wx-snow"></i><i class="wx-snow b"></i>',
+  sleet: skyCloud(8, 80, .45, 50, -5) + '<i class="wx-rain b"></i><i class="wx-snow"></i>',
+  hail: skyCloud(8, 90, .5, 44, -5) + '<i class="wx-snow hail"></i><i class="wx-rain b"></i>',
+  wind: skyCloud(14, 70, .4, 14, -3) + skyCloud(50, 56, .32, 18, -11) + skyCloud(76, 64, .28, 16, -7),
+  plain: '',
+};
+
+/** The sky's HTML, the first child of the tile or the forecast's top. Partly cloudy at night keeps its clouds under a moon. */
+function skyScene(cond, night = false) {
+  const kind = skyKind(cond, night);
+  const parts = kind === 'part' ? (night ? '<i class="wx-moon"></i>' : SKY_PARTS.sun) + skyCloud(22, 70, .6, 38, -10) + skyCloud(60, 54, .45, 52, -30) : SKY_PARTS[kind];
+  return `<div class="wxsky" data-sky="${kind}"${night ? ' data-night' : ''} aria-hidden="true"><i class="wx-bg"></i>${parts}</div>`;
+}
+
+// The tile or forecast that holds a sky: .gt.out on Home, .wxbig in the forecast. Its own content sits above the sky.
+const HOST = ':is(.gt.out,.wxbig):has(>.wxsky)';
+const WXSKY_CSS = `
+${HOST}{position:relative;isolation:isolate;overflow:hidden}
+${HOST}>:not(.wxsky){position:relative;z-index:1}
+${HOST}>:not(.wxsky){text-shadow:0 1px 3px rgba(0,0,0,.5)}   /* the text stays readable over a cloud or the sun */
+.pg[data-theme=light] ${HOST}>:not(.wxsky){text-shadow:0 0 3px rgba(255,255,255,.85),0 0 1px rgba(255,255,255,.9)}
+.gt.out:has(>.wxsky) .gi{visibility:hidden}   /* the sky draws the condition; the label still names it */
+.wxsky{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none;contain:strict}
+.wxsky>i{position:absolute;display:block;will-change:transform}   /* each moving part on its own layer: moved, never repainted */
+.wx-bg{inset:0}
+.wxsky[data-sky=sun] .wx-bg{background:linear-gradient(170deg,rgba(90,170,255,.45),rgba(255,200,110,.18) 80%)}
+.wxsky[data-sky=part] .wx-bg{background:linear-gradient(170deg,rgba(100,160,230,.4),rgba(200,210,230,.12))}
+.wxsky:is([data-sky=cloud],[data-sky=wind],[data-sky=plain]) .wx-bg{background:linear-gradient(170deg,rgba(140,150,170,.4),rgba(90,100,120,.15))}
+.wxsky:is([data-sky=rain],[data-sky=pour],[data-sky=sleet],[data-sky=hail]) .wx-bg{background:linear-gradient(170deg,rgba(70,90,130,.55),rgba(40,55,85,.2))}
+.wxsky:is([data-sky=storm],[data-sky=stormrain]) .wx-bg{background:linear-gradient(170deg,rgba(60,55,100,.6),rgba(30,30,60,.25))}
+.wxsky[data-sky=snow] .wx-bg{background:linear-gradient(170deg,rgba(170,190,220,.4),rgba(220,230,245,.12))}
+.wxsky[data-sky=fog] .wx-bg{background:linear-gradient(170deg,rgba(160,165,175,.4),rgba(120,125,135,.2))}
+.wxsky:is([data-sky=clear],[data-night]) .wx-bg{background:linear-gradient(170deg,rgba(20,30,80,.7),rgba(60,40,110,.25))}
+.wx-sun{right:-46px;top:-46px;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(255,226,120,.95) 0 22%,rgba(255,200,80,.35) 34%,transparent 66%);animation:wxPulse 6s ease-in-out infinite alternate}
+.wx-rays{right:-90px;top:-90px;width:240px;height:240px;border-radius:50%;background:repeating-conic-gradient(rgba(255,220,130,.16) 0 6deg,transparent 6deg 22deg);-webkit-mask:radial-gradient(circle,#000 20%,transparent 70%);mask:radial-gradient(circle,#000 20%,transparent 70%);animation:wxSpin 60s linear infinite}
+.wx-moon{right:16px;top:12px;width:32px;height:32px;border-radius:50%;box-shadow:inset -9px 3px 0 0 rgba(240,240,255,.9);filter:drop-shadow(0 0 8px rgba(200,210,255,.5))}
+.wx-stars{inset:0;background-image:radial-gradient(1.2px 1.2px at 12% 20%,#fff,transparent),radial-gradient(1px 1px at 30% 60%,#fff,transparent),radial-gradient(1.4px 1.4px at 55% 25%,#fff,transparent),radial-gradient(1px 1px at 70% 75%,#fff,transparent),radial-gradient(1.2px 1.2px at 85% 45%,#fff,transparent),radial-gradient(1px 1px at 20% 85%,#fff,transparent),radial-gradient(1px 1px at 45% 45%,#fff,transparent);animation:wxTwinkle 4s ease-in-out infinite alternate}
+.wx-stars.b{transform:translate(17px,11px) scaleX(-1);animation-delay:-2s}
+.wx-cl{left:0;height:28px;border-radius:28px;background:rgba(255,255,255,calc(var(--a,.55) * .75));animation:wxDrift var(--d,40s) linear infinite;animation-delay:var(--dl,0s)}
+.wx-cl::before,.wx-cl::after{content:"";position:absolute;background:inherit;border-radius:50%}
+.wx-cl::before{width:44%;height:150%;left:14%;bottom:20%}
+.wx-cl::after{width:36%;height:120%;left:46%;bottom:30%}
+.wxsky:not([data-sky=part]) .wx-cl{background:rgba(190,198,215,calc(var(--a,.5) * .75))}
+.wx-rain{inset:-60px 0 0;background:repeating-linear-gradient(105deg,transparent 0 13px,rgba(190,215,255,.45) 13px 14px,transparent 14px 31px);-webkit-mask:repeating-linear-gradient(180deg,#000 0 14px,transparent 14px 30px);mask:repeating-linear-gradient(180deg,#000 0 14px,transparent 14px 30px);animation:wxFall .7s linear infinite}
+.wx-rain.b{animation-duration:1.05s;opacity:.55;background-position:9px 0}
+.wxsky[data-sky=pour] .wx-rain{animation-duration:.45s}
+.wx-snow{inset:-60px 0 0;background-image:radial-gradient(2px 2px at 10% 10%,#fff,transparent),radial-gradient(2.4px 2.4px at 35% 40%,#fff,transparent),radial-gradient(1.8px 1.8px at 60% 15%,#fff,transparent),radial-gradient(2.2px 2.2px at 82% 50%,#fff,transparent),radial-gradient(2px 2px at 25% 75%,#fff,transparent),radial-gradient(1.6px 1.6px at 70% 85%,#fff,transparent);background-size:100% 60px;animation:wxSnow 6s linear infinite}
+.wx-snow.b{animation-duration:9s;opacity:.6;background-size:100% 45px;left:13px}
+.wx-snow.hail{animation-duration:1.4s}
+.wx-flash{inset:0;background:rgba(220,220,255,.5);opacity:0;animation:wxFlash 7s infinite}
+.wx-fog{left:-50%;width:200%;height:22px;border-radius:20px;background:linear-gradient(90deg,transparent,rgba(230,232,238,.35),transparent 45%,rgba(230,232,238,.3) 70%,transparent);filter:blur(4px);animation:wxFog var(--d,24s) ease-in-out infinite alternate}
+.pg[data-theme=light] .wx-snow{filter:drop-shadow(0 0 1px rgba(60,90,140,.9))}
+.pg[data-theme=light] .wxsky:is([data-sky=clear],[data-night]) .wx-bg{background:linear-gradient(170deg,rgba(60,80,160,.35),rgba(140,120,200,.12))}
+.pg[data-theme=light] .wx-stars{filter:brightness(.4) drop-shadow(0 0 1px #446)}
+.pg[data-theme=light] .wx-moon{box-shadow:inset -9px 3px 0 0 rgba(90,100,170,.85)}
+@keyframes wxSpin{to{transform:rotate(360deg)}}
+@keyframes wxPulse{to{transform:scale(1.08)}}
+@keyframes wxTwinkle{to{opacity:.35}}
+@keyframes wxDrift{from{transform:translateX(-100px)}to{transform:translateX(260px)}}
+@keyframes wxFall{to{transform:translate(-8px,30px)}}
+@keyframes wxSnow{to{transform:translateY(60px)}}
+@keyframes wxFlash{0%,88%,92%,100%{opacity:0}89%,91%{opacity:1}90%{opacity:.2}}
+@keyframes wxFog{to{transform:translateX(18%)}}
+.pg:not([data-motion=on]) .wxsky *,.pg[data-clock] .wxsky *,.pg[data-sheet] .gt .wxsky *{animation-play-state:paused!important}
+:is(.pg[data-motion=off],.pg[data-motion=static]) .wxsky *{animation:none!important}
+:is(.pg[data-motion=off],.pg[data-motion=static]) .wx-flash{opacity:0}
+:is(.pg[data-motion=off],.pg[data-motion=static]) .wx-cl{transform:translateX(var(--x))}
+.pg[data-motion=static] .wx-fog{filter:none}
+`;
+
 // \u2500\u2500 src/ui/styles.js
 // PG Dash additions on top of the demo styles: first run, settings controls, picker search, HA icons.
+
 
 
 
@@ -4903,7 +5005,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){.blob{animation:none}*,*::before,*::after{animation-iteration-count:1!important}}
 `;
 
-const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them
+const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + WXSKY_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them
 
 // \u2500\u2500 src/ui/icons.js
 // Line icons (24\u00d724, stroke) shared with the design demo, plus name \u2192 icon guesses for tiles and shortcuts.
@@ -5743,6 +5845,7 @@ function browseSheet(ctx, s) {
 
 
 
+
 const WX = {
   'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
   lightning: ['rain', 'Storms'], 'lightning-rainy': ['rain', 'Storms'], partlycloudy: ['cloudsun', 'Partly cloudy'], pouring: ['rain', 'Pouring'],
@@ -5895,10 +5998,11 @@ const thermostatName = c => c.name.replace(/\s*thermostat$/i, '') || c.name;
  */
 function weatherTiles(ctx) {
   const {weather, m, p, arrange} = ctx, w = weather?.entity, c = shownClimate(insideFor(m, p));
-  const tile = (cls, act, id, label, {name, ic, value, lines}) => `<button class="gt ${cls}" data-act="${act}" data-id="${esc(id)}"${arrange ? '' : ` data-hold="tile.${cls}"`} data-key="gt-${cls}" aria-label="${esc(label)}">
-      <span class="gl">${name}</span><span class="gi">${ic}</span><span class="gv num">${value}\u00b0</span><span class="gd"><b class="num">${lines[0]}</b><span class="num">${lines[1] || '&nbsp;'}</span></span></button>`;
+  const tile = (cls, act, id, label, {name, ic, value, lines, sky = ''}) => `<button class="gt ${cls}" data-act="${act}" data-id="${esc(id)}"${arrange ? '' : ` data-hold="tile.${cls}"`} data-key="gt-${cls}" aria-label="${esc(label)}">
+      ${sky}<span class="gl">${name}</span><span class="gi">${ic}</span><span class="gv num">${value}\u00b0</span><span class="gd"><b class="num">${lines[0]}</b><span class="num">${lines[1] || '&nbsp;'}</span></span></button>`;
   const out = w ? tile('out', 'weather', w.id, `Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}\u00b0`, {name: 'Outside', ic: icon(weatherIcon(w.state)), value: r0(w.temperature),
-    lines: [esc(weatherLabel(w.state)), weather.hi != null ? `H ${r0(weather.hi)}\u00b0 \u00b7 L ${r0(weather.lo)}\u00b0` : '']}) : '';
+    lines: [esc(weatherLabel(w.state)), weather.hi != null ? `H ${r0(weather.hi)}\u00b0 \u00b7 L ${r0(weather.lo)}\u00b0` : ''],
+    sky: p.weatherFx ? skyScene(w.state, skyNight(ctx.states, ctx.now)) : ''}) : '';
   let inside = '';
   if (c && c.kind === 'temperature') {
     const room = c.left && !Object.values(p.roomSensors || {}).includes(c.id) ? null : m.rooms[c.room];
@@ -8738,7 +8842,7 @@ function lookPage({p, motion}) {
         ${p.skin === 'studio' ? `<div class="set-row"><div><b>Background</b><span>${TINT_NAMES[p.tint]}${p.tint === 'auto' ? ' \u00b7 shifts from night to dawn, day and dusk' : ''}</span></div><div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${k}" aria-pressed="${p.tint === k}" aria-label="Background: ${TINT_NAMES[k]}"></button>`).join('')}</div></div>` : ''}`)
     + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color \u00b7 a color bulb\u2019s own color stays on its icon and paintbrush' : 'Off \u00b7 each light fills in its bulb\u2019s own color'))
     + setCard('Motion', `${setToggle('animations', p.animations, 'Animations', p.animations ? 'Turn off on older or slower displays \u00b7 everything holds still, nothing blurs' : esc(motion?.why || ''))}
-        ${p.animations && MOVING_SKINS.includes(p.skin) ? `<div class="set-row"><div><b>Background motion</b><span>${motion ? esc(motion.why) : ''}</span></div>${seg('motion', p.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']])}</div>` : ''}`);
+        ${p.animations && (MOVING_SKINS.includes(p.skin) || p.weatherFx) ? `<div class="set-row"><div><b>Background motion</b><span>${motion ? esc(motion.why) : ''}</span></div>${seg('motion', p.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']])}</div>` : ''}`);
 }
 
 function hiddenPage({m, p, household, states}) {
@@ -8803,7 +8907,8 @@ function climatePage(ctx) {
     + hiddenCard(m, p, ['climate', 'sensors'])
     + (sourceChoices(ctx, 'in').groups.length ? setCard('Inside temperature', sourceRow(ctx, 'in', 'inside', 'Thermostat or sensor', 'For the Inside tile on Home'), {key: 'inside-card'}) : '')
     + setCard('Weather', `${weather ? sourceRow(ctx, 'out', 'weather', 'Source', 'For Home, the forecast and Clock Mode') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
-        ${clockSwitch('weather', p.clock.weather, 'Weather in Clock Mode', 'The temperature and conditions outside')}`, {key: 'weather-card'});
+        ${clockSwitch('weather', p.clock.weather, 'Weather in Clock Mode', 'The temperature and conditions outside')}
+        ${setToggle('weatherFx', p.weatherFx, 'Enhanced animations', p.weatherFx ? 'A moving sky behind Outside on Home and the forecast \u00b7 holds still on slow displays and with Animations off' : 'Off \u00b7 the weather shows as an icon')}`, {key: 'weather-card'});
 }
 
 // The one list of speakers and TVs: what's on here is what the Media page, Home and the rooms can show.
@@ -8973,7 +9078,7 @@ const PORTABLE = {
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText,
-  skin: aText, theme: aText, accent: aText, accentSliders: aFlag, flatColor: aText, roomTiles: aText, tint: aText, clock: isObj,
+  skin: aText, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: aFlag, actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.
@@ -9782,6 +9887,7 @@ function browserInfo(ua = '', uaData = null) {
 
 
 
+
 const wxClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const wnum = v => (v == null || v === '' || !Number.isFinite(+v) ? null : +v);
@@ -9818,7 +9924,7 @@ function wxDayName(d, i) {
 }
 
 /** `forecast` is already in this display's units (index.js); the entity's own attributes are converted here. */
-function weatherSheet({states, now, use24, forecast = {}, units = null}, id) {
+function weatherSheet({states, now, use24, forecast = {}, units = null, p = null}, id) {
   const s = states[id];
   if (!s) return `<div class="sheet-h"><div><h2>Weather</h2><span>Not available</span></div><span class="end">${wxClose}</span></div>`;
   const a = weatherIn(s.attributes || {}, units), sf = +a.supported_features || 0;   // 1 daily, 2 hourly forecasts
@@ -9830,7 +9936,7 @@ function weatherSheet({states, now, use24, forecast = {}, units = null}, id) {
   const wind = wnum(a.wind_speed), bearing = wnum(a.wind_bearing), dir = compassPoint(bearing);
   const feels = wnum(a.apparent_temperature);
 
-  const hero = `<div class="wxbig">
+  const hero = `<div class="wxbig">${p?.weatherFx ? skyScene(s.state, night) : ''}
       <span class="wic">${icon(weatherIcon(cond))}</span>
       <div><div class="wt num">${wdeg(a.temperature)}</div>
       <div class="wc">${esc(weatherLabel(cond))}</div>
@@ -11215,7 +11321,7 @@ class PgDash extends HTMLElement {
    */
   async _checkMotion(tries = 0) {
     if (this._slow !== undefined || !this.isConnected || tries > 20) return;
-    if (!MOVING_SKINS.includes(this._profile.skin) || this._profile.motion !== 'auto' || this._motion().mode !== 'on') return;
+    if (!(MOVING_SKINS.includes(this._profile.skin) || this._profile.weatherFx) || this._profile.motion !== 'auto' || this._motion().mode !== 'on') return;
     const busy = this._clock || this._sheet || this._arrange || (this._view !== 'home' && this._view !== startPage(this._profile)) || document.hidden;
     if (busy) { setTimeout(() => this._checkMotion(tries + 1), 30000); return; }
     const skin = this._profile.skin, slow = await isSlow();
@@ -12388,7 +12494,7 @@ class PgDash extends HTMLElement {
       case 'unhide': await this._store.setHidden(id, false); return this._refresh();
       case 'set':
         if (el.dataset.k === 'skin' && el.dataset.v !== this._profile.skin) this._slow = undefined;   // each theme's background is its own measure
-        if (((el.dataset.k === 'motion' && el.dataset.v === 'auto') || el.dataset.k === 'skin') && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
+        if (((el.dataset.k === 'motion' && el.dataset.v === 'auto') || el.dataset.k === 'skin' || (el.dataset.k === 'weatherFx' && el.dataset.v === 'true')) && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
         if (el.dataset.k === 'animations') {
           const on = el.dataset.v === 'true';
           if (on && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
@@ -12401,7 +12507,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on \u00b7 turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'accentSliders', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['confirmSecurity', 'showIds', 'accentSliders', 'weatherFx', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();

@@ -7,6 +7,7 @@ import {STARSHIP_CSS} from './starship-styles.js';
 import {SYNTHWAVE_CSS} from './synthwave-styles.js';
 import {STEAMPUNK_CSS} from './steampunk-styles.js';
 import {FLAT_CSS} from './flat-styles.js';
+import {WXSKY_CSS} from './wxsky.js';
 
 const EXTRA_CSS = `
 .pg{background:var(--amb-base,#0b0d12)}
@@ -961,4 +962,4 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){.blob{animation:none}*,*::before,*::after{animation-iteration-count:1!important}}
 `;
 
-export const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them
+export const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + WXSKY_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them

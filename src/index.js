@@ -838,7 +838,7 @@ class PgDash extends HTMLElement {
    */
   async _checkMotion(tries = 0) {
     if (this._slow !== undefined || !this.isConnected || tries > 20) return;
-    if (!MOVING_SKINS.includes(this._profile.skin) || this._profile.motion !== 'auto' || this._motion().mode !== 'on') return;
+    if (!(MOVING_SKINS.includes(this._profile.skin) || this._profile.weatherFx) || this._profile.motion !== 'auto' || this._motion().mode !== 'on') return;
     const busy = this._clock || this._sheet || this._arrange || (this._view !== 'home' && this._view !== startPage(this._profile)) || document.hidden;
     if (busy) { setTimeout(() => this._checkMotion(tries + 1), 30000); return; }
     const skin = this._profile.skin, slow = await isSlow();
@@ -2011,7 +2011,7 @@ class PgDash extends HTMLElement {
       case 'unhide': await this._store.setHidden(id, false); return this._refresh();
       case 'set':
         if (el.dataset.k === 'skin' && el.dataset.v !== this._profile.skin) this._slow = undefined;   // each theme's background is its own measure
-        if (((el.dataset.k === 'motion' && el.dataset.v === 'auto') || el.dataset.k === 'skin') && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
+        if (((el.dataset.k === 'motion' && el.dataset.v === 'auto') || el.dataset.k === 'skin' || (el.dataset.k === 'weatherFx' && el.dataset.v === 'true')) && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
         if (el.dataset.k === 'animations') {
           const on = el.dataset.v === 'true';
           if (on && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
@@ -2024,7 +2024,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on · turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'accentSliders', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['confirmSecurity', 'showIds', 'accentSliders', 'weatherFx', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();

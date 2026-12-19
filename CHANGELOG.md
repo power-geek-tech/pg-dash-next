@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.4
+
+- **Weather: Enhanced animations.** A new switch in *Settings → Climate & Weather → Weather*. Turn it on and Home's *Outside* tile, and the top of the forecast, show a moving sky that matches the weather outside: the sun with slowly turning rays, clouds drifting by, rain (heavier when it's pouring), snow, hail, a flash of lightning in a storm, bands of fog, or stars and the moon at night. The temperature, the condition and the high and low stay exactly as they were, and the sky stands in for the tile's small icon. It's drawn with simple shapes, so it costs a slow tablet next to nothing, and it holds still when the display is too slow, when Animations are off, when the device asks for reduced motion, under an open panel and in Clock Mode. It's off by default, so nothing changes until you turn it on, and it comes along when you export a display's settings.
+
 ## 2.14.3
 
 - **A new Calendar page.** On tablets and computers, the Calendar page is now a month like Google Calendar's, filling the screen with every event inside its day. All-day events are colored bars, and one that runs over several days is a single bar across them, carrying on into the next week. Timed events show a dot in the calendar's color, the start time and the title, such as *6:30p Dinner with the Parks*. When a day is too full, it says *+2 more*. Today's date is circled, events that already ended are faded, and the calendars you show are along the top beside the month's name. On phones and Mini, the page is a list by day instead, starting with today (even when nothing's planned), with each event's time, place and calendar, and a progress bar while it's happening. Tap a day or *+2 more* to see all of its events, and tap an event for its details: when, where, whose calendar, and the notes from Home Assistant. Each display still shows only the calendars chosen for it. The Calendar page no longer has *Adjust layout*, since it's one month now.

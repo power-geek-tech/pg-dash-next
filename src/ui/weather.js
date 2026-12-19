@@ -7,6 +7,7 @@ import {esc} from './html.js';
 import {timeText} from '../core/time.js';
 import {weatherIn} from '../core/units.js';
 import {weatherIcon, weatherLabel} from './home.js';
+import {skyScene} from './wxsky.js';
 
 const wxClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -44,7 +45,7 @@ function wxDayName(d, i) {
 }
 
 /** `forecast` is already in this display's units (index.js); the entity's own attributes are converted here. */
-export function weatherSheet({states, now, use24, forecast = {}, units = null}, id) {
+export function weatherSheet({states, now, use24, forecast = {}, units = null, p = null}, id) {
   const s = states[id];
   if (!s) return `<div class="sheet-h"><div><h2>Weather</h2><span>Not available</span></div><span class="end">${wxClose}</span></div>`;
   const a = weatherIn(s.attributes || {}, units), sf = +a.supported_features || 0;   // 1 daily, 2 hourly forecasts
@@ -56,7 +57,7 @@ export function weatherSheet({states, now, use24, forecast = {}, units = null}, 
   const wind = wnum(a.wind_speed), bearing = wnum(a.wind_bearing), dir = compassPoint(bearing);
   const feels = wnum(a.apparent_temperature);
 
-  const hero = `<div class="wxbig">
+  const hero = `<div class="wxbig">${p?.weatherFx ? skyScene(s.state, night) : ''}
       <span class="wic">${icon(weatherIcon(cond))}</span>
       <div><div class="wt num">${wdeg(a.temperature)}</div>
       <div class="wc">${esc(weatherLabel(cond))}</div>
