@@ -1,0 +1,2 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 340"><defs><filter id="b" x="-60%" y="-20%" width="220%" height="140%"><feGaussianBlur stdDeviation="9"/></filter></defs>
+<path d="M70 0L52 92L76 98L40 210L60 214L22 330L84 186L62 182L98 86L74 82L92 0z" fill="#cbbcff" opacity=".8" filter="url(#b)"/><path d="M58 150l-26 40M70 70l20 34" stroke="#e8e0ff" stroke-width="3" stroke-linecap="round" opacity=".8"/><path d="M70 0L52 92L76 98L40 210L60 214L22 330L84 186L62 182L98 86L74 82L92 0z" fill="#fbf8ff"/></svg>

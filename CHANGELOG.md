@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.25.1
+
+- **Halloween is spookier, and sillier.** Ghosts appear out of nowhere, wobble about (one turns a loop-the-loop) and vanish in a puff. Another hangs down from the top of the screen to peek. Skeletons stroll along the bottom: one stops for a little hop, the other tips its top hat. Bats flap past, a jack-o'-lantern pops up to grin and wink, and now and then lightning flashes across the sky. They come and go at odd times, never in step, and pass in front of the cards without getting in the way of a tap. With Animation off, they all stay away and the picture is as before.
+- **Starship, Synthwave and Steampunk** are now listed under *Inspired* in Settings → Appearance, so *Everyday* has Flat and Studio.
+
 ## 2.25.0
 
 - **One Animation switch for the whole display**, in *Settings → This Device*. On, everything moves as it was drawn to: the theme's background and effects, the weather sky, panels, cards and players. Off, nothing moves and nothing blurs, for older or slower displays. A device set to reduce motion in its own settings still holds still.

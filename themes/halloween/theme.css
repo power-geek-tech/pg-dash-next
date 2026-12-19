@@ -3,7 +3,12 @@
    Every picture here is original SVG drawn for PG Dash. Layers (supplied by the core, which stops their motion by its rules): .th-wall
    holds the sky and moon, its ::before the far hills (the house's lit windows painted in) and ::after the ground and trees; .th-d (in front
    of the cards) the pumpkins' glow (::before, flickering) and the pumpkins (::after); .th-b two banks of fog; .th-c the bats.
-   Settings ride on the card: data-t-fog and data-t-bats (on, off). */
+   Since 2.25.1, visitors: lightning behind the cards (.th-a: the sky's flash and one bolt, .th-c::after another), and in front of them
+   (pointer-events none, so every tap still reaches the cards) two ghosts that appear, fly about and vanish (.th-e), one that hangs down
+   from the top edge to peek (.th-f::before), a jack-o'-lantern that pops up from the bottom to wink (.th-f::after), two skeletons that
+   walk along the bottom (.th-g) and two flapping bats (.th-h). Each has a cycle of its own length (prime numbers of seconds) with its
+   appearances spread unevenly through it, so they never line up the same way twice in a short while. Still, all of them are out of sight,
+   so the picture is the house, the pumpkins, fog and bats as before. Settings ride on the card: data-t-fog and data-t-bats (on, off). */
 
 .pg[data-season=halloween]{--amb-base:#0b0811;
   --hw-sky:linear-gradient(180deg,#09060f 0%,#130c1c 50%,#221329 100%);
@@ -43,3 +48,79 @@
   -webkit-mask:url(bats.svg) 0 0/2400px 300px repeat-x;mask:url(bats.svg) 0 0/2400px 300px repeat-x;animation:halloween-bats 70s linear infinite}
 @keyframes halloween-bats{to{-webkit-mask-position:-2400px 0;mask-position:-2400px 0}}
 .pg[data-season=halloween][data-t-bats=off] .th-c{display:none}
+
+/* ── visitors (2.25.1). Front layers measure in their own size (cqw, cqh), so paths cross any screen. ── */
+.pg[data-season=halloween] :is(.th-a,.th-c,.th-e,.th-f,.th-g,.th-h){container-type:size}
+.pg[data-season=halloween] :is(.th-e,.th-f,.th-g,.th-h)::before,.pg[data-season=halloween] :is(.th-e,.th-f,.th-g,.th-h)::after{content:"";position:absolute;left:0;top:0;opacity:0;background:center/contain no-repeat}
+.pg[data-season=halloween]:is([data-clock],[data-sheet]) :is(.th-e,.th-f,.th-g,.th-h){display:none}
+
+/* lightning: now and then the sky flashes and a bolt strikes, twice in a 97-second cycle, once with a second flicker */
+.pg[data-season=halloween] .th-a::before{content:"";position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse 70% 60% at 30% 8%,rgba(226,216,255,.5),rgba(190,170,240,.14) 55%,transparent 80%);animation:halloween-flash 97s linear infinite}
+.pg[data-season=halloween] .th-a::after,.pg[data-season=halloween] .th-c::after{content:"";position:absolute;top:0;left:24%;width:clamp(60px,8cqw,110px);height:clamp(170px,40cqh,320px);opacity:0;background:url(bolt.svg) center top/100% 100% no-repeat;animation:halloween-bolt-a 97s linear infinite}
+.pg[data-season=halloween] .th-c::after{left:70%;scale:-1 .8;transform-origin:top;animation-name:halloween-bolt-b}
+@keyframes halloween-flash{0%,31%{opacity:0}31.3%{opacity:1}31.8%{opacity:.15}32.2%{opacity:.85}33.4%{opacity:0}77%{opacity:0}77.3%{opacity:.8}78.2%{opacity:0}100%{opacity:0}}
+@keyframes halloween-bolt-a{0%,31%{opacity:0}31.3%{opacity:1}31.8%{opacity:.2}32.2%{opacity:1}33%{opacity:0}100%{opacity:0}}
+@keyframes halloween-bolt-b{0%,77%{opacity:0}77.3%{opacity:1}78%{opacity:0}100%{opacity:0}}
+.pg[data-season=halloween][data-theme=light] .th-a::before{background:radial-gradient(ellipse 70% 60% at 30% 8%,rgba(255,255,255,.85),rgba(236,228,255,.3) 55%,transparent 80%)}
+
+/* ghosts: out of nowhere, a wobbly flight, then gone in a puff */
+.pg[data-season=halloween] .th-e::before,.pg[data-season=halloween] .th-e::after{width:clamp(56px,8cqw,100px);aspect-ratio:100/120;background-image:url(ghost.svg);animation:halloween-ghost-a 61s ease-in-out infinite}
+.pg[data-season=halloween] .th-e::after{background-image:url(ghost2.svg);animation:halloween-ghost-b 83s ease-in-out infinite;animation-delay:-20s}
+@keyframes halloween-ghost-a{
+  0%,9%{opacity:0;translate:62cqw 18cqh;scale:.2;rotate:0deg}
+  10%{opacity:.8;translate:61cqw 19cqh;scale:1;rotate:-6deg}
+  12.5%{translate:52cqw 30cqh;rotate:8deg}
+  15%{translate:43cqw 21cqh;rotate:-8deg}
+  17.5%{translate:33cqw 34cqh;rotate:6deg;opacity:.75}
+  19.5%{translate:26cqw 28cqh;rotate:-4deg;opacity:.7;scale:1}
+  20.5%{translate:25cqw 27cqh;opacity:0;scale:1.5;rotate:0deg}
+  20.6%,56%{opacity:0;translate:10cqw 52cqh;scale:.2}
+  57%{opacity:.8;translate:10cqw 52cqh;scale:1;rotate:5deg}
+  59.5%{translate:22cqw 40cqh;rotate:-7deg}
+  62%{translate:30cqw 48cqh;rotate:7deg}
+  64.5%{translate:44cqw 30cqh;rotate:-6deg}
+  67%{translate:58cqw 38cqh;rotate:4deg;opacity:.75;scale:1}
+  68%{translate:60cqw 37cqh;opacity:0;scale:1.5;rotate:0deg}
+  68.1%,100%{opacity:0;translate:62cqw 18cqh;scale:.2}}
+/* the second ghost is sillier: it turns a loop-the-loop on its way */
+@keyframes halloween-ghost-b{
+  0%,32%{opacity:0;translate:84cqw 44cqh;scale:.2;rotate:0deg}
+  33%{opacity:.8;translate:84cqw 44cqh;scale:1;rotate:0deg}
+  36%{translate:72cqw 26cqh;rotate:-10deg}
+  38%{translate:64cqw 30cqh;rotate:-180deg}
+  40%{translate:58cqw 24cqh;rotate:-360deg}
+  43%{translate:48cqw 36cqh;rotate:-354deg;opacity:.75;scale:1}
+  44%{translate:47cqw 35cqh;rotate:-360deg;opacity:0;scale:1.5}
+  44.1%,81%{opacity:0;translate:36cqw 14cqh;scale:.2;rotate:0deg}
+  82%{opacity:.8;translate:36cqw 14cqh;scale:1;rotate:6deg}
+  85%{translate:46cqw 26cqh;rotate:-8deg}
+  88%{translate:40cqw 40cqh;rotate:8deg}
+  91%{translate:28cqw 30cqh;rotate:-5deg;opacity:.75;scale:1}
+  92%{translate:27cqw 29cqh;opacity:0;scale:1.5;rotate:0deg}
+  92.1%,100%{opacity:0;translate:84cqw 44cqh;scale:.2}}
+
+/* a ghost hanging upside down from the top edge, peeking, then pulling back up */
+.pg[data-season=halloween] .th-f::before{width:clamp(56px,7cqw,90px);aspect-ratio:100/120;left:73%;top:auto;bottom:100%;opacity:1;rotate:180deg;background-image:url(ghost.svg);animation:halloween-peek 97s ease-in-out infinite;animation-delay:-11s}
+@keyframes halloween-peek{0%,44%{translate:0 0;rotate:180deg}45.5%{translate:0 72%;rotate:180deg}46.5%{translate:0 70%;rotate:170deg}47.5%{translate:0 74%;rotate:190deg}48.8%{translate:0 72%;rotate:180deg}50%,100%{translate:0 0;rotate:180deg}}
+
+/* a jack-o'-lantern pops up from the bottom edge, grins, winks, and ducks back down */
+.pg[data-season=halloween] .th-f::after{width:clamp(70px,9cqw,120px);aspect-ratio:110/100;top:auto;bottom:calc(var(--hw-floor) - 2px);opacity:1;translate:30cqw 100%;background:url(jack.svg) 0 0/200% 100% no-repeat;animation:halloween-jack 73s ease-in-out infinite,halloween-wink 73s step-end infinite}
+@keyframes halloween-jack{0%,14%{translate:30cqw 100%}15.2%{translate:30cqw -8%}15.8%{translate:30cqw 4%}16.4%{translate:30cqw 0}20%{translate:30cqw 0}21.5%,63%{translate:30cqw 100%}
+  63.1%{translate:78cqw 100%}64.3%{translate:78cqw -8%}64.9%{translate:78cqw 4%}65.5%{translate:78cqw 0}69%{translate:78cqw 0}70.5%{translate:78cqw 100%}70.6%,100%{translate:30cqw 100%}}
+@keyframes halloween-wink{0%{background-position:0 0}18%{background-position:100% 0}19.4%{background-position:0 0}66.5%{background-position:100% 0}68%{background-position:0 0}}
+
+/* skeletons stroll along the bottom; the first stops halfway for a little hop, the second tips its hat */
+.pg[data-season=halloween]{--hw-floor:2px}
+.pg[data-season=halloween][data-dock=bottom][data-bar]{--hw-floor:76px}   /* above a bar of buttons along the bottom */
+.pg[data-season=halloween] .th-g::before,.pg[data-season=halloween] .th-g::after{height:clamp(58px,10cqh,92px);aspect-ratio:70/124;top:auto;bottom:var(--hw-floor);opacity:1;translate:-15cqw 0;background:url(skeleton.svg) 0 0/200% 100% no-repeat;animation:halloween-walk-a 67s linear infinite,halloween-step .76s step-end infinite}
+.pg[data-season=halloween] .th-g::after{background-image:url(skeleton-hat.svg);scale:-1 1;translate:115cqw 0;animation:halloween-walk-b 89s linear infinite,halloween-step .84s step-end infinite;animation-delay:-30s,0s}
+@keyframes halloween-step{0%{background-position:0 0}50%{background-position:100% 0}}
+@keyframes halloween-walk-a{0%,8%{translate:-15cqw 0}24%{translate:38cqw 0}25%{translate:40cqw 0}26%{translate:40cqw -30%}27%{translate:40cqw 0}27.6%{translate:40cqw -14%}28.2%{translate:40cqw 0}29%{translate:42cqw 0}46%,100%{translate:115cqw 0}}
+@keyframes halloween-walk-b{0%,52%{translate:115cqw 0;rotate:0deg}68%{translate:55cqw 0;rotate:0deg}69%{translate:54cqw 0;rotate:-10deg}71%{translate:53cqw 0;rotate:-10deg}72%{translate:52cqw 0;rotate:0deg}90%,100%{translate:-15cqw 0;rotate:0deg}}
+
+/* bats: one at a time, flapping and zigzagging across */
+.pg[data-season=halloween] .th-h::before,.pg[data-season=halloween] .th-h::after{width:clamp(36px,4.4cqw,56px);aspect-ratio:60/40;opacity:1;translate:-10cqw 10cqh;background:url(bat.svg) 0 0/200% 100% no-repeat;animation:halloween-bat-a 41s linear infinite,halloween-flap .26s step-end infinite}
+.pg[data-season=halloween] .th-h::after{width:clamp(28px,3.4cqw,44px);translate:110cqw 20cqh;animation:halloween-bat-b 53s linear infinite,halloween-flap .22s step-end infinite;animation-delay:-9s,0s}
+@keyframes halloween-flap{0%{background-position:0 0}50%{background-position:100% 0}}
+@keyframes halloween-bat-a{0%,5%{translate:110cqw 8cqh}8%{translate:86cqw 22cqh}10%{translate:74cqw 10cqh}13%{translate:60cqw 30cqh}15%{translate:52cqw 18cqh}17%{translate:40cqw 26cqh}20%{translate:24cqw 8cqh}24%,100%{translate:-10cqw 20cqh}}
+@keyframes halloween-bat-b{0%,40%{translate:-10cqw 36cqh}43%{translate:14cqw 18cqh}45%{translate:24cqw 34cqh}47%{translate:32cqw 30cqh}48%{translate:36cqw 12cqh}51%{translate:58cqw 26cqh}53%{translate:70cqw 6cqh}56%,100%{translate:110cqw 14cqh}}
