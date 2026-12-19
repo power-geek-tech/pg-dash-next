@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.15.10
+
+- **The All secure choice moved to Settings → Home Page** and is now a switch, **Detailed secure status**. Off (the default) is the chip beside *Around the house*'s title; on gives *All secure* a row of its own that says what was checked. A display that picked *Own row* in 2.15.9 keeps it.
+
 ## 2.15.9
 
 - **Choose how All secure shows.** **Settings → Security → All secure on Home** switches between the chip beside *Around the house*'s title (**Title line**, as in 2.15.8) and a row of its own (**Own row**), which names what was checked, such as *Doors locked · garage closed*, as before 2.15.8. Each display keeps its own choice, and it travels with an export.
