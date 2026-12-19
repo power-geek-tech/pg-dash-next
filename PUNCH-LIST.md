@@ -83,7 +83,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
   - **Need from you:** which door was in the wrong place, the rename, and whether to read labels.
 - [x] 8d. Theme naming and asset rules (approved as written 2026-12-19: the rules and names under item 8d stand for 8b, 8c and 8e; nothing to build, no release) · *Sonnet*
 - [x] 6. Landscape phones (2.15.5; you said 2026-12-19 the landscape layout works but the bottom navigation is in the way, and asked for a navigation setting per orientation instead of the live session. Profile `dockPhoneWide` (null = same as `dockPhone`, so nothing changes on update; exported, in `CHOICES`); `dockOf()` and `dockPair()` in src/core/profiles.js; Settings shows both rows for the pair this display uses (Auto phones sideways get Mini, which uses `dockWide`). Checked in the demo at 844×390 and 390×844 with Phone layout. Not checked on your phone) · *Sonnet*
-- [ ] 7A. Theme marketplace research (stop for my decision) · *Opus*
+- [~] 7A. Theme marketplace research (stop for my decision) (research written 2026-12-19 in docs/THEME-MARKETPLACE.md; waiting for your five decisions at its end) · *Opus*
 - [ ] 7B. Theme marketplace build, and migrating the three themes · *Opus*
 - [ ] 8a. Theme scheduling (after 7B) · *Sonnet*
 - [ ] 8c. Birthday overlay (after 7B) · *Sonnet*
