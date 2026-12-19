@@ -99,8 +99,10 @@ test('7C: every theme in themes/ builds into a scoped, styles-only file whose mo
 });
 
 test('7C: the core stops a theme’s motion by its rules', () => {
-  assert.match(CSS, /:is\(\.pg:not\(\[data-motion=on\]\),\.pg\[data-sheet\],\.pg\[data-clock\]\) :is\(\.th-fx,\.th-fx \*,\.th-fx::before,\.th-fx::after\)\{animation-play-state:paused!important\}/);
-  assert.match(CSS, /:is\(\.pg\[data-motion=off\],\.pg\[data-motion=static\],\.pg\[data-motion=still\]\) :is\(\.th-fx[^)]*\)\{animation:none!important\}/);
+  const P = ':is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock])', N = ':is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still])';
+  assert.ok(CSS.includes(`${P} :is(.th-fx,.th-fx *),${P} .th-fx::before,${P} .th-fx::after{animation-play-state:paused!important}`), 'paused, pseudo-elements included');
+  assert.ok(CSS.includes(`${N} :is(.th-fx,.th-fx *),${N} .th-fx::before,${N} .th-fx::after{animation:none!important}`), 'stopped, pseudo-elements included');
+  assert.doesNotMatch(CSS, /:is\([^()]*\.th-fx::/, 'a pseudo-element inside :is() matches nothing');
   assert.match(CSS, /prefers-reduced-motion:reduce\)\{:is\(\.th-fx/);
   assert.match(CSS, /\.th-wall,\.th-fx\)\{position:absolute;inset:0;display:none;pointer-events:none\}/);
 });

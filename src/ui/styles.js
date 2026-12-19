@@ -1030,9 +1030,10 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pg[data-season] .th-front{display:block}
 .pg[data-season][data-bar] .rail{z-index:31}   /* a bar of buttons stays above the trim */
 :where(.pg[data-season]) :where(.ambient,.th-front) :where(.th-wall,.th-fx){display:block}   /* no weight, so a theme's own rules always win */
-:is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) :is(.th-fx,.th-fx *,.th-fx::before,.th-fx::after){animation-play-state:paused!important}
-:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) :is(.th-fx,.th-fx *,.th-fx::before,.th-fx::after){animation:none!important}
-@media (prefers-reduced-motion:reduce){:is(.th-fx,.th-fx *,.th-fx::before,.th-fx::after){animation:none!important}}
+/* pseudo-elements can't go inside :is(), so each gets a selector of its own */
+:is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) :is(.th-fx,.th-fx *),:is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) .th-fx::before,:is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) .th-fx::after{animation-play-state:paused!important}
+:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) :is(.th-fx,.th-fx *),:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::before,:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::after{animation:none!important}
+@media (prefers-reduced-motion:reduce){:is(.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
 export const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them

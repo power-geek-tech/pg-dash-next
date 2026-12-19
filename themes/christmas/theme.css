@@ -6,17 +6,36 @@
 .pg[data-season=christmas]{--amb-base:#0a100d;--xm-wire:#1f3a2a;--xm-snow:rgba(255,255,255,.8);--xm-trees:rgba(38,92,62,.30)}
 .pg[data-season=christmas][data-theme=light]{--amb-base:#eef2ee;--xm-snow:rgba(112,140,170,.55);--xm-trees:rgba(46,110,76,.13)}
 
-/* the wallpaper: a faint berry glow from above, pine from the lower corners, and a line of distant fir trees */
+/* the wallpaper: a moon and stars above, a faint berry glow, pine from the lower corners, and along the bottom a snowy hillside with
+   decorated trees, snowmen, presents, Santa waving beside his sack and a reindeer (scene.svg, one 1600-wide tile that repeats), in front of a
+   line of distant fir trees. It shows through the see-through cards and wherever they leave a gap */
 .pg[data-season=christmas] .th-wall{background:
+  radial-gradient(circle at 84% 13%,rgba(255,248,226,.95) 0 34px,rgba(255,240,200,.16) 36px,rgba(255,236,190,.05) 110px,transparent 200px),
+  url(stars.svg) 0 0/480px 300px repeat-x,
   radial-gradient(110% 70% at 50% -12%,rgba(200,40,58,.13),transparent 62%),
   radial-gradient(80% 60% at -5% 105%,rgba(28,112,70,.22),transparent 70%),
   radial-gradient(80% 60% at 105% 105%,rgba(28,112,70,.18),transparent 70%)}
 .pg[data-season=christmas][data-theme=light] .th-wall{background:
+  radial-gradient(circle at 84% 13%,rgba(255,255,255,.95) 0 34px,rgba(255,250,235,.6) 36px,rgba(255,246,220,.2) 110px,transparent 200px),
+  linear-gradient(180deg,#dfe8f1,transparent 60%),
   radial-gradient(110% 70% at 50% -12%,rgba(220,60,70,.08),transparent 62%),
   radial-gradient(80% 60% at -5% 105%,rgba(40,130,80,.10),transparent 70%),
   radial-gradient(80% 60% at 105% 105%,rgba(40,130,80,.08),transparent 70%)}
-.pg[data-season=christmas] .th-wall::after{content:"";position:absolute;left:0;right:0;bottom:0;height:120px;background:var(--xm-trees);
-  -webkit-mask:url(trees.svg) left bottom/640px 120px repeat-x;mask:url(trees.svg) left bottom/640px 120px repeat-x}
+.pg[data-season=christmas] .th-wall::before,.pg[data-season=christmas] .th-wall::after{content:"";position:absolute;left:0;right:0;bottom:0}
+.pg[data-season=christmas] .th-wall::before{height:min(46%,400px);background:var(--xm-trees);
+  -webkit-mask:url(trees.svg) left bottom/640px 160px repeat-x;mask:url(trees.svg) left bottom/640px 160px repeat-x}
+.pg[data-season=christmas] .th-wall::after{height:min(40%,340px);background:url(scene.svg) left bottom/auto 100% repeat-x}
+.pg[data-season=christmas][data-dock=right] .th-wall::after{background-position:right bottom}
+/* the scene fades out under a navigation on the side, so its labels stay readable */
+.pg[data-season=christmas][data-dock=left] .th-wall::after{-webkit-mask:linear-gradient(90deg,transparent 70px,#000 150px);mask:linear-gradient(90deg,transparent 70px,#000 150px)}
+.pg[data-season=christmas][data-dock=right] .th-wall::after{-webkit-mask:linear-gradient(270deg,transparent 70px,#000 150px);mask:linear-gradient(270deg,transparent 70px,#000 150px)}
+
+/* Santa's sleigh and his reindeer: in front of the moon while nothing moves, and with Background motion on, flying across the sky now and then.
+   The -16.4 s start puts a paused flight (motion paused from the first frame) at the same spot as the still picture */
+.pg[data-season=christmas] .th-b::before{content:"";position:absolute;left:0;top:calc(13% - 50px);width:100%;height:120px;
+  background:url(sleigh.svg) left top/396px 120px no-repeat;transform:translate(calc(76% - 101px),-13px);animation:christmas-sleigh 48s linear -16.4s infinite}
+.pg[data-season=christmas][data-layout=phone] .th-b::before{top:calc(13% - 30px);background-size:264px 80px;opacity:.6}
+@keyframes christmas-sleigh{0%{transform:translate(-420px,40px)}45%{transform:translate(100%,-30px)}100%{transform:translate(100%,-30px)}}
 
 /* the lights, in front of the cards, on every edge (the navigation's too): the wire and the bulbs unlit on .th-d, and each bulb of the four in a
    192px run lit on a layer of its own (.th-d and .th-e's ::before and ::after), so the lights can chase, take turns and fade like a real string.

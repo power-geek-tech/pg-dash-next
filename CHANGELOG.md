@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.22.3
+
+- **More Christmas in the Christmas theme.** Behind the cards there's now a snowy hillside with decorated trees, snowmen, a pile of presents, Santa waving beside his sack of toys and a reindeer, under a moon and stars. Santa's sleigh and his reindeer sit in front of the moon, and with Background motion on they fly across the sky now and then. The scene fades out under a navigation on the side, so its labels stay readable.
+- Background motion off, an open popup and Clock Mode now also stop the seasonal themes' lights, snow, fog and the like, which kept moving before.
+
 ## 2.22.2
 
 - **Christmas lights that come alive.** The bulbs now light and go dark like a real string: *Twinkle* runs a show that chases along the string, takes turns between two sets, fades in a slow wave and sparkles, and a new *Chase* setting only chases. *Steady* keeps them all lit.
