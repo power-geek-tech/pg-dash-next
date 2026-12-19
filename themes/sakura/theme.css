@@ -1,51 +1,77 @@
-/* Sakura City (item 8e): Flat underneath, in the colors of an anime evening: a city skyline under a big pale moon, cherry trees in
-   bloom along the bottom, a blossoming branch reaching in from the top corner and petals drifting past. A pastel spring day in light mode.
-   Every picture here is original SVG drawn for PG Dash.
-   Layers (supplied by the core, which stops their motion by its rules): .th-wall the sky and moon, its ::before the far towers and ::after
-   the nearer blocks with their windows; .th-a (still) the blossom trees and the wall also the blossoming branch; .th-b two depths of
-   petals, .th-c a third for Many. Setting: data-t-petals (gentle, many, off). */
+/* Sakura City (item 8e; a picture since 2.25.5): Flat underneath, always dark. The background is the owner's picture of a city street on a
+   wet night: brick walk-ups with fire escapes, a red neon BAR sign, an elevated train, a skyline under dark cloud, a man smoking in the
+   corner and people round a burning barrel (photo.webp). What moves is drawn over it in its own places, the glows taken from the picture
+   itself (its lit pixels, with a halo): the neon buzzes and its R stutters, rain falls, the barrel fire flickers with smoke and embers
+   rising, the cigarette glows and trails a wisp, the street lamps hum and the one over the door is dying, windows in the skyline go dark
+   and light again, the tower's beacon blinks, and cloud drifts. The neon and the windows are dimmed in the picture so off is dark.
+   Layers (supplied by the core, which stops their motion by its rules), on a "stage" the picture's shape covering the screen except the
+   rain: .th-wall the picture; .th-a the neon; .th-b fire and its smoke; .th-c the cigarette and beacon; .th-i windows; .th-j lamps;
+   .th-k the rain (over the whole screen); .th-l cloud and embers. Setting: data-t-rain (on, off). */
 
-.pg[data-season=sakura][data-skin][data-accent]{--amb-base:#0d0a1c;
-  --ink:#fbeef5;--ink2:#b9a6c4;--ink3:#857596;
-  --glass:rgba(20,15,36,.72);--glass-hi:rgba(30,22,50,.84);--glass-solid:#1a1430;
-  --stroke:rgba(255,190,225,.1);--stroke-hi:rgba(255,190,225,.2);
-  --tile:rgba(44,32,70,.55);--tile-press:rgba(60,44,92,.72);--track:rgba(255,190,225,.1);
-  --accent:#f472b6;--accent-ink:#2a0518;--glow:244,114,182;
-  --sk-sky:linear-gradient(180deg,#120d2a 0%,#2a1846 48%,#5a2a5e 78%,#8a3e64 100%);
-  --sk-moon:radial-gradient(circle at 78% 22%,#fff1f6 0 4.2%,rgba(255,214,232,.32) 5%,rgba(255,180,214,.1) 13%,transparent 30%);
-  --sk-far:rgba(76,48,104,.55);--sk-city:rgba(22,14,40,.92);--sk-canopy:rgba(232,126,176,.42);--sk-trunk:rgba(20,10,26,.9);--sk-petal:rgba(255,196,222,.85);--sk-windows:1}
-.pg[data-season=sakura][data-skin][data-accent][data-theme=light]{--amb-base:#fbeef3;
-  --ink:#2a1a2c;--ink2:#6e5870;--ink3:#9c869e;
-  --glass:rgba(255,255,255,.74);--glass-hi:rgba(255,255,255,.86);--glass-solid:#fff;
-  --stroke:rgba(140,40,90,.09);--stroke-hi:rgba(140,40,90,.16);
-  --tile:rgba(255,244,249,.62);--tile-press:rgba(250,226,238,.85);--track:rgba(140,40,90,.08);
-  --accent:#db2777;--accent-ink:#fff;--glow:219,39,119;
-  --sk-sky:linear-gradient(180deg,#bfd8f6 0%,#e4def6 45%,#fbe3ec 78%,#ffe9e0 100%);
-  --sk-moon:radial-gradient(circle at 78% 22%,#fffdf6 0 4.2%,rgba(255,248,226,.6) 6%,transparent 26%);
-  --sk-far:rgba(160,140,200,.28);--sk-city:rgba(122,96,150,.4);--sk-canopy:rgba(244,154,190,.55);--sk-trunk:rgba(96,62,82,.55);--sk-petal:rgba(232,110,160,.7);--sk-windows:0}
-.pg[data-season=sakura][data-skin][data-theme] #sheet-root .sheet{background:#1a1430}
-.pg[data-season=sakura][data-skin][data-theme=light] #sheet-root .sheet{background:#fff}
+.pg[data-season=sakura][data-skin][data-accent]{--amb-base:#0b0a12;
+  --ink:#f4eef2;--ink2:#b8acb8;--ink3:#8a7f8c;
+  --glass:rgba(14,12,20,.74);--glass-hi:rgba(24,20,32,.88);--glass-solid:#17141e;
+  --stroke:rgba(255,170,160,.1);--stroke-hi:rgba(255,170,160,.2);
+  --tile:rgba(40,32,44,.58);--tile-press:rgba(58,44,60,.76);--track:rgba(255,170,160,.1);
+  --accent:#ff4a52;--accent-ink:#2a0004;--glow:255,74,82}
+.pg[data-season=sakura][data-skin][data-theme] #sheet-root .sheet{background:#17141e}
 
-.pg[data-season=sakura] .th-wall{background:url(branch.svg) right top/min(38vw,480px) auto no-repeat,var(--sk-moon),var(--sk-sky)}
-.pg[data-season=sakura][data-dock=right] .th-wall{background:url(branch.svg) left top/min(38vw,480px) auto no-repeat,var(--sk-moon),var(--sk-sky)}
-.pg[data-season=sakura] :is(.th-wall,.th-a)::before,.pg[data-season=sakura] :is(.th-wall,.th-a)::after{content:"";position:absolute;left:0;right:0;bottom:0}
-.pg[data-season=sakura] .th-wall::before{height:min(52%,470px);background:var(--sk-far);-webkit-mask:url(far.svg) left 300px bottom/1600px 100% repeat-x;mask:url(far.svg) left 300px bottom/1600px 100% repeat-x}
-.pg[data-season=sakura] .th-wall::after{height:min(40%,360px);background:url(windows.svg) left bottom/1600px 100% repeat-x,var(--sk-city);background-blend-mode:normal;
-  -webkit-mask:url(city.svg) left bottom/1600px 100% repeat-x;mask:url(city.svg) left bottom/1600px 100% repeat-x}
-.pg[data-season=sakura][data-theme=light] .th-wall::after{background:var(--sk-city)}
-.pg[data-season=sakura] .th-a::before{height:min(22%,200px);background:var(--sk-canopy);-webkit-mask:url(canopy.svg) left bottom/1600px 100% repeat-x;mask:url(canopy.svg) left bottom/1600px 100% repeat-x}
-.pg[data-season=sakura] .th-a::after{height:min(22%,200px);background:var(--sk-trunk);-webkit-mask:url(trunks.svg) left bottom/1600px 100% repeat-x;mask:url(trunks.svg) left bottom/1600px 100% repeat-x}
+/* the stage: the picture's shape (1882×836), as large as it takes to cover the screen */
+.pg[data-season=sakura] .ambient{container-type:size;background:#0b0a12}
+.pg[data-season=sakura] :is(.th-wall,.th-a,.th-b,.th-c,.th-i,.th-j,.th-l){inset:auto;left:50%;top:50%;aspect-ratio:1882/836;transform:translate(-50%,-50%);
+  width:max(100vw,225.1vh);width:max(100cqw,225.1cqh)}
+.pg[data-season=sakura] .th-wall{background:url(photo.webp) 0 0/100% 100% no-repeat}
+.pg[data-season=sakura] :is(.th-a,.th-b,.th-c,.th-i,.th-j,.th-l)::before,.pg[data-season=sakura] :is(.th-a,.th-b,.th-c,.th-i,.th-j,.th-l)::after{content:"";position:absolute;inset:0;
+  background:0 0/100% 100% no-repeat;mix-blend-mode:screen}
 
+/* the neon: on, with a stutter now and then; the R buzzes on its own, more often */
+.pg[data-season=sakura] .th-a::before{background-image:url(neon1.webp);animation:sakura-neon 9s steps(1,end) infinite}
+.pg[data-season=sakura] .th-a::after{background-image:url(r1.webp);animation:sakura-r 4.3s steps(1,end) infinite}
+@keyframes sakura-neon{0%{opacity:1}61%{opacity:.25}62%{opacity:1}63.5%{opacity:.15}64.5%{opacity:1}66%{opacity:.5}67%{opacity:1}}
+@keyframes sakura-r{0%{opacity:1}30%{opacity:.1}31%{opacity:1}32%{opacity:.2}34%{opacity:.85}35%{opacity:1}72%{opacity:.1}76%{opacity:1}78%{opacity:.3}79%{opacity:1}}
 
-.pg[data-season=sakura] :is(.th-b,.th-c)::before,.pg[data-season=sakura] :is(.th-b,.th-c)::after{content:"";position:absolute;inset:-30px;background:var(--sk-petal)}
-.pg[data-season=sakura] .th-b{animation:sakura-sway 9s ease-in-out infinite alternate}
-.pg[data-season=sakura] .th-b::before{opacity:.7;-webkit-mask:url(petals1.svg) 0 0/400px 400px repeat;mask:url(petals1.svg) 0 0/400px 400px repeat;animation:sakura-a 46s linear infinite}
-.pg[data-season=sakura] .th-b::after{-webkit-mask:url(petals2.svg) 140px 80px/520px 520px repeat;mask:url(petals2.svg) 140px 80px/520px 520px repeat;animation:sakura-b 34s linear infinite}
-.pg[data-season=sakura] .th-c{display:none;animation:sakura-sway 7s ease-in-out -3s infinite alternate}
-.pg[data-season=sakura] .th-c::before{opacity:.6;-webkit-mask:url(petals2.svg) 60px 200px/360px 360px repeat;mask:url(petals2.svg) 60px 200px/360px 360px repeat;animation:sakura-c 28s linear infinite}
-.pg[data-season=sakura][data-t-petals=many] .th-c{display:block}
-.pg[data-season=sakura][data-t-petals=off] :is(.th-b,.th-c){display:none}
-@keyframes sakura-sway{from{translate:-14px 0}to{translate:14px 0}}
-@keyframes sakura-a{to{-webkit-mask-position:-400px 400px;mask-position:-400px 400px}}
-@keyframes sakura-b{to{-webkit-mask-position:-380px 600px;mask-position:-380px 600px}}
-@keyframes sakura-c{to{-webkit-mask-position:-300px 560px;mask-position:-300px 560px}}
+/* the barrel fire: flickering like a flame, its light dancing on the people round it; smoke rising off it and thinning away */
+.pg[data-season=sakura] .th-b::before{background-image:url(fire.webp);animation:sakura-fire 1.7s linear infinite}
+@keyframes sakura-fire{0%{opacity:.8}9%{opacity:1}17%{opacity:.6}26%{opacity:.95}38%{opacity:.7}47%{opacity:1}58%{opacity:.55}69%{opacity:.9}80%{opacity:.65}91%{opacity:1}100%{opacity:.8}}
+.pg[data-season=sakura] .th-b::after{inset:auto;left:78%;top:36%;width:5.4%;height:26.5%;mix-blend-mode:normal;opacity:.7;background:url(smoke.svg) 0 0/100% 50% repeat-y;
+  -webkit-mask:linear-gradient(transparent,#000 35%,#000 78%,transparent);mask:linear-gradient(transparent,#000 35%,#000 78%,transparent);animation:sakura-rise 7s linear infinite}
+@keyframes sakura-rise{to{background-position:0 -100%}}
+
+/* the cigarette: its tip glowing brighter as he draws on it, and a thin wisp curling up; the tower's red beacon blinking */
+.pg[data-season=sakura] .th-c::before{background:radial-gradient(.5% 1.1% at 12.5% 86.5%,#fff0c0,#ff4a1a 45%,transparent),radial-gradient(1.4% 2.6% at 12.5% 86.5%,rgba(255,80,30,.5),transparent),
+  radial-gradient(.35% .8% at 94.05% 2.6%,#ff6a6a,#ff2020 50%,transparent),radial-gradient(1% 2.2% at 94.05% 2.6%,rgba(255,40,40,.45),transparent);animation:sakura-glow 4.6s ease-in-out infinite}
+@keyframes sakura-glow{0%,100%{opacity:.35}45%{opacity:1}60%{opacity:.9}}
+.pg[data-season=sakura] .th-c::after{inset:auto;left:11%;top:67%;width:3%;height:18%;mix-blend-mode:normal;background:url(wisp.svg) 0 0/100% 50% repeat-y;
+  -webkit-mask:linear-gradient(transparent,#000 40%,#000 85%,transparent);mask:linear-gradient(transparent,#000 40%,#000 85%,transparent);animation:sakura-rise 5s linear infinite}
+
+/* windows in the skyline: two sets, each going dark for a while now and then */
+.pg[data-season=sakura] .th-i::before{background-image:url(win1.webp);animation:sakura-win1 13s steps(1,end) infinite}
+.pg[data-season=sakura] .th-i::after{background-image:url(win2.webp);animation:sakura-win2 17s steps(1,end) -6s infinite}
+@keyframes sakura-win1{0%{opacity:1}40%{opacity:0}58%{opacity:1}}
+@keyframes sakura-win2{0%{opacity:1}22%{opacity:0}35%{opacity:1}70%{opacity:0}78%{opacity:1}}
+
+/* street lamps humming; the lamp over the door is dying, flickering out and catching again */
+.pg[data-season=sakura] .th-j::before{background-image:url(lamps.webp);animation:sakura-hum 3.2s ease-in-out infinite}
+@keyframes sakura-hum{0%,100%{opacity:.75}50%{opacity:1}}
+.pg[data-season=sakura] .th-j::after{background-image:url(door.webp);animation:sakura-door 6.5s steps(1,end) infinite}
+@keyframes sakura-door{0%{opacity:1}52%{opacity:.1}53%{opacity:.9}54%{opacity:.05}57%{opacity:.7}58%{opacity:1}83%{opacity:.2}84%{opacity:1}}
+
+/* rain over the whole screen, two depths */
+.pg[data-season=sakura] .th-k::before,.pg[data-season=sakura] .th-k::after{content:"";position:absolute;left:-80px;right:-80px}
+.pg[data-season=sakura] .th-k::before{top:-260px;height:calc(100% + 260px);opacity:.55;background:url(rain1.svg) 0 0/260px 260px repeat;animation:sakura-rain1 .55s linear infinite}
+.pg[data-season=sakura] .th-k::after{top:-180px;height:calc(100% + 180px);opacity:.4;background:url(rain2.svg) 0 0/180px 180px repeat;animation:sakura-rain2 .8s linear infinite}
+@keyframes sakura-rain1{to{transform:translate(-46.8px,260px)}}
+@keyframes sakura-rain2{to{transform:translate(-32.4px,180px)}}
+.pg[data-season=sakura][data-t-rain=off] .th-k{display:none}
+
+/* dark cloud drifting slowly over the skyline (two tiles wide, moved by one, so it wraps); embers rising off the barrel */
+.pg[data-season=sakura] .th-l::before{inset:auto;left:0;top:-3%;width:200%;height:36%;mix-blend-mode:normal;opacity:.6;background:url(cloud.svg) 0 0/50% 100% repeat-x;
+  -webkit-mask:linear-gradient(#000 45%,transparent);mask:linear-gradient(#000 45%,transparent);animation:sakura-cloud 220s linear infinite}
+@keyframes sakura-cloud{to{transform:translateX(-50%)}}
+.pg[data-season=sakura] .th-l::after{inset:auto;left:77.3%;top:41%;width:6.6%;height:23%;background:url(embers.svg) 0 0/100% 50% repeat-y;
+  -webkit-mask:linear-gradient(transparent,#000 30%,#000 80%,transparent);mask:linear-gradient(transparent,#000 30%,#000 80%,transparent);animation:sakura-rise 3.2s linear infinite}
+
+/* a shade behind the navigation (over the picture, under the navigation and the cards), so its labels stay clear of the busy picture */
+.pg[data-season=sakura] .ambient::after{content:"";position:absolute;top:0;bottom:0;left:0;width:120px;background:linear-gradient(90deg,rgba(11,10,18,.8) 60%,transparent)}
+.pg[data-season=sakura][data-dock=right] .ambient::after{left:auto;right:0;background:linear-gradient(270deg,rgba(11,10,18,.8) 60%,transparent)}
+.pg[data-season=sakura]:is([data-dock=bottom],[data-dock=top]) .ambient::after{display:none}

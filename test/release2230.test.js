@@ -13,7 +13,7 @@ import {renderSettings, SKIN_INFO} from '../src/ui/settings.js';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const V = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
-const NEW = {datarain: {rain: 'gentle'}, sakura: {petals: 'gentle'}, beach: {waves: 'on', gulls: 'on'}, lodge: {mist: 'on'}, chalet: {fire: 'flicker', snow: 'on'},
+const NEW = {datarain: {rain: 'gentle'}, sakura: {rain: 'on'}, beach: {waves: 'on', gulls: 'on'}, lodge: {mist: 'on'}, chalet: {fire: 'flicker', snow: 'on'},
   hyperspace: {stars: 'cruise'}, command: {lights: 'blink'}, kaiju: {alert: 'flicker', ash: 'on'}};
 const NAMES = {datarain: 'Data Rain', sakura: 'Sakura City', beach: 'Beach House', lodge: 'Mountain Lodge', chalet: 'Ski Chalet', hyperspace: 'Hyperspace', command: 'Command Center', kaiju: 'Kaiju Alert'};
 const m = buildModel({areas: [], entities: [], states: {}});
@@ -24,7 +24,7 @@ test('all eight are themes in their own files, drawn over Flat, and they move; o
   for (const id of INSPIRED_SKINS) {
     for (const list of [SKINS, MOVING_SKINS, FILE_SKINS, OVER_FLAT_SKINS]) assert.ok(list.includes(id), id);
     assert.ok(!SEASON_SKINS.includes(id), `${id}: not seasonal`);
-    assert.equal(MODE_SKINS.includes(id), id === 'sakura' || id === 'beach', `${id}: mode`);
+    assert.equal(MODE_SKINS.includes(id), id === 'beach', `${id}: mode`);   // Sakura City always dark since 2.25.5 (a night picture)
     assert.equal(SKIN_INFO[id][0], NAMES[id]);
     assert.ok(/^<(rect|image) /.test(SKIN_INFO[id][2]), `${id}: a drawing for the picker`);   // Kaiju's is a small copy of its photo (2.25.2)
     const shipped = JSON.parse(fs.readFileSync(path.join(root, `dist/pg-dash-theme-${id}.json`), 'utf8'));

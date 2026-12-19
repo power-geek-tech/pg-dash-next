@@ -77,7 +77,6 @@
 <td><img src="screenshots/theme-sakura.webp" alt="Home in the Sakura City theme"><br><b>Sakura City</b></td>
 </tr>
 <tr>
-<td><img src="screenshots/theme-sakura-light.webp" alt="Home in the Sakura City theme, light mode"><br><b>Sakura City</b>, light mode</td>
 <td><img src="screenshots/theme-beach.webp" alt="Home in the Beach House theme"><br><b>Beach House</b></td>
 </tr>
 <tr>

@@ -64,7 +64,6 @@ const SHOTS = {
   'theme-hyperspace': {size: tablet, q: 'skin=hyperspace'},
   'theme-command': {size: tablet, q: 'skin=command'},
   'theme-kaiju': {size: tablet, q: 'skin=kaiju'},
-  'theme-sakura-light': {size: tablet, q: 'skin=sakura&theme=light'},
   'theme-beach-light': {size: tablet, q: 'skin=beach&theme=light'},
   'birthday': {size: tablet, q: 'bday=1'},
   'portrait': {size: portrait, q: 'tint=blue'},

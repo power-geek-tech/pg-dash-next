@@ -24,7 +24,7 @@ export const THEME_OPTS = {
   fall: [['leaves', 'Falling leaves', [['gentle', 'Gentle'], ['many', 'Many'], ['off', 'Off']]]],
   halloween: [['fog', 'Fog', [['on', 'On'], ['off', 'Off']]], ['bats', 'Bats', [['on', 'On'], ['off', 'Off']]]],
   datarain: [['rain', 'Falling code', [['gentle', 'Gentle'], ['fast', 'Fast'], ['off', 'Off']]]],
-  sakura: [['petals', 'Petals', [['gentle', 'Gentle'], ['many', 'Many'], ['off', 'Off']]]],
+  sakura: [['rain', 'Rain', [['on', 'On'], ['off', 'Off']]]],
   beach: [['waves', 'Waves', [['on', 'On'], ['off', 'Off']]], ['gulls', 'Gulls', [['on', 'On'], ['off', 'Off']]]],
   lodge: [['mist', 'Valley mist', [['on', 'On'], ['off', 'Off']]]],
   chalet: [['fire', 'Fireplace', [['flicker', 'Flicker'], ['steady', 'Steady'], ['off', 'Off']]], ['snow', 'Snow outside', [['on', 'On'], ['off', 'Off']]]],
