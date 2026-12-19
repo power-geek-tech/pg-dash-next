@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.13.16 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.13.17 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.13.16';
+const PG_DASH_VERSION = '2.13.17';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2957,6 +2957,18 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 .pg[data-tiny] .sheet-h .iconbtn{width:36px;height:36px}
 .pg[data-tiny] .light-detail{grid-template-columns:96px 1fr;gap:12px}
 .pg[data-tiny] .vslider{height:170px}
+/* Press-and-hold menus and their steps (rename): a list of rows, so no wider than the rows need, on every layout but the phone's bottom sheet.
+   Rows stay at least 44px to tap; the tiny Mini tightens them a little more. */
+.pg:not([data-layout=phone]) #sheet-root .sheet.s-item{width:min(520px,calc(100% - 64px))}
+.pg[data-layout=mini] #sheet-root .sheet.s-item{width:min(480px,calc(100% - 96px))}
+.pg[data-tiny] #sheet-root .sheet.s-item{width:min(460px,calc(100% - 48px))}
+.s-item .actions-list{gap:6px}
+.s-item .actions-list .gn{padding:10px 12px;min-height:48px}
+.s-item .menu-gap{height:4px}
+.s-item .menu-id{margin-top:8px}
+.pg[data-tiny] .s-item .actions-list{gap:5px}
+.pg[data-tiny] .s-item .actions-list .gn{padding:7px 10px;min-height:44px;font-size:14px}
+.pg[data-tiny] .s-item .gsw-t small{font-size:12px}
 :is([data-layout=mini],[data-layout=phone]) .vslider{height:220px}
 :is([data-layout=mini]) .doorbell .cam{height:200px!important}
 [data-layout=phone] .picker{grid-template-columns:1fr}

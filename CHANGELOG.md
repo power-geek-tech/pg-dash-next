@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.17
+
+- **Tidier press-and-hold menus.** On tablets, computers and Mini displays, a press-and-hold menu is now only as wide as its rows need (about 520 points at most, a bit less on Mini), so a short label and its note no longer sit at opposite ends of a wide box. The rows are a little closer together and slightly less padded, and still easy to tap. On the smallest Mini screens they're tighter again, so one more row fits before scrolling. Phones keep their full-width menu from the bottom of the screen.
+
 ## 2.13.16
 
 - **Mini: popups sized for the small screen.** On the Mini layout, popups used to fill nearly the whole screen. Menus, lists and questions such as *Needs attention*, a press-and-hold menu or *Which room?* are now narrower, and panels full of controls, such as a light, fan, shade, room or history, are a little narrower, so the page still shows around them. Their headings are a touch smaller. On the smallest Mini screens, popups use a little less padding and the light and fan sliders are shorter, so more of each popup fits. The weather, browsing media and a person's page still fill the screen.
