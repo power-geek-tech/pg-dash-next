@@ -4,6 +4,7 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {greetingFor} from '../core/time.js';
 import {homeArrangement} from '../core/homelayout.js';
+import {homeTimers, canStartTimer} from './timers.js';
 import {arrangeHome, shortcutsCard, agenda, peopleCard, hasCard, glanceCard, nextAlarmRow, micButton, primaryName, statusCard, showsCard, emptyHome} from './home.js';
 
 const PAGE_NOTES = {rooms: 'Every room’s lights and fans', climate: 'Thermostats and room temperatures', media: 'Speakers and TVs',
@@ -26,8 +27,9 @@ export function renderPhoneHome(ctx) {
     <header class="ph-head" data-key="ph-head">
       <div class="ph-hi"><h1>${esc(greetingFor(now.getHours(), primaryName(ctx)))}</h1>
         <span>${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
-      <div class="ph-tools">${micButton(ctx.mic)}</div>
+      <div class="ph-tools">${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
     </header>
+    ${homeTimers(ctx, {button: false})}
     ${homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;
 }

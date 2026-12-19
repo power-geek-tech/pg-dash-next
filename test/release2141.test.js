@@ -87,3 +87,39 @@ test('item 34: Flat color by kind is a choice, neutral until picked, and only in
   assert.match(FLAT_CSS, /\.pg\[data-skin=flat\]\[data-palette=kind\] \.navbtn\[data-v\]\[aria-current=page\] \.pill\{background:rgba\(var\(--k\),\.16\)/);
   assert.doesNotMatch(FLAT_CSS.replace(/\[data-palette=kind\][^{]*\{[^}]*\}/g, ''), /--k-media/);
 });
+
+import {timerList, timerLeft, leftText, durationSeconds, helperCalls, helperStart, idleHelpers} from '../src/core/timers.js';
+import {homeTimers, timerSheet} from '../src/ui/timers.js';
+import {normalizeClock, TIMER_ACTION} from '../src/core/clock.js';
+
+const T0 = Date.parse('2026-12-18T12:00:00Z');
+const tstates = {'timer.laundry': {state: 'active', attributes: {friendly_name: 'Laundry', duration: '0:45:00', finishes_at: new Date(T0 + 600e3).toISOString()}},
+  'timer.oven': {state: 'paused', attributes: {friendly_name: 'Oven', duration: '0:20:00', remaining: '0:04:12'}}, 'timer.spare': {state: 'idle', attributes: {friendly_name: 'Spare'}}};
+
+test('item 35: helpers and kiosk timers become one list; idle helpers are the ones to start', () => {
+  const ks = {canStart: true, timers: [{id: 7, name: 'Pasta', remaining: 0, duration: 600, active: false, finished: true, endsAt: null, canEdit: true, origin: ''}]};
+  const list = timerList(tstates, ks, T0);
+  assert.deepEqual(list.map(t => [t.src, t.name, t.state]), [['ks', 'Pasta', 'ringing'], ['ha', 'Laundry', 'running'], ['ha', 'Oven', 'paused']]);
+  assert.equal(timerLeft(list[1], T0), 600); assert.equal(timerLeft(list[2], T0), 252);
+  assert.equal(leftText(252), '4:12'); assert.equal(leftText(3723), '1:02:03'); assert.equal(durationSeconds('1:00:05'), 3605);
+  assert.deepEqual(idleHelpers(tstates).map(h => h.id), ['timer.spare']);
+});
+
+test('item 35: helper calls: pause, resume, +1 min and start', () => {
+  const [run, paused] = timerList(tstates, null, T0);
+  assert.deepEqual(helperCalls(run.id, 'pause', run), [{domain: 'timer', service: 'pause', data: {entity_id: 'timer.laundry'}}]);
+  assert.deepEqual(helperCalls(run.id, 'add', run)[0], {domain: 'timer', service: 'change', data: {entity_id: 'timer.laundry', duration: '00:01:00'}});
+  assert.equal(helperCalls(paused.id, 'add', paused)[0].data.duration, '00:05:12');
+  assert.deepEqual(helperStart('timer.spare', 900)[0].data, {entity_id: 'timer.spare', duration: '00:15:00'});
+});
+
+test('item 35: Home shows running timers with a ticking countdown; nothing without timers or a way to start one', () => {
+  const ctx = {now: new Date(T0), states: tstates, timers: timerList(tstates, null, T0), ksTimers: null};
+  const html = homeTimers(ctx);
+  assert.match(html, /class="tm-left num" data-end="\d+">10:00</);
+  assert.match(html, /data-act="timer-open"/);
+  assert.equal(homeTimers({now: new Date(T0), states: {}, timers: [], ksTimers: null}), '');
+  assert.match(timerSheet({states: {}, timers: [], ksTimers: null}, {}), /No timer to start/);
+  assert.match(timerSheet({states: tstates, timers: [], ksTimers: {canStart: true}}, {min: 10}), /data-timer-name[\s\S]*data-act="timer-start" data-v="600">Start/);
+  assert.deepEqual(normalizeClock({actions: [TIMER_ACTION, 'bogus']}).actions, [TIMER_ACTION]);
+});

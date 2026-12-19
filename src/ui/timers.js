@@ -1,0 +1,56 @@
+// Timers on the dashboard (core/timers.js): the running ones on Home's clock card and in Clock Mode, and the Timer popup that
+// starts one. A countdown carries data-end, so a one-second tick in index.js changes its digits without drawing the page again.
+import {icon} from './icons.js';
+import {esc} from './html.js';
+import {TIMER_PRESETS, timerLeft, leftText, timerDone, idleHelpers} from '../core/timers.js';
+
+/** Whether this display can start a timer: on the kiosk, or on an idle timer.* helper. */
+export function canStartTimer(ctx) { return !!ctx.ksTimers?.canStart || idleHelpers(ctx.states).length > 0; }
+
+const tmClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;   // sheets.js's closeX; importing it would make a cycle through home.js
+const countdown = (t, now, cls) => `<b class="${cls} num"${t.state === 'running' ? ` data-end="${t.endsAt}"` : ''}>${t.state === 'ringing' ? 'Done' : leftText(timerLeft(t, now))}</b>`;
+const tmBtn = (t, action, ic, label) => `<button class="iconbtn sm" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="${action}" aria-label="${esc(`${label} ${t.name}`)}" title="${label}">${ic}</button>`;
+
+/** One running, paused or ringing timer: its name, the time left, a bar, and Pause or Resume, +1 min and Cancel (Dismiss while ringing). */
+function timerRow(t, now) {
+  const ctl = t.state === 'ringing' ? `<button class="chip accent" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="dismiss">Dismiss</button>`
+    : `${t.state === 'running' ? tmBtn(t, 'pause', icon('pause'), 'Pause') : tmBtn(t, 'resume', icon('play'), 'Resume')}${t.canEdit ? tmBtn(t, 'add', '<span class="tm-plus">+1</span>', 'One more minute for') : ''}${tmBtn(t, 'cancel', icon('x'), 'Cancel')}`;
+  return `<div class="tm-row ${t.state}" data-key="tm-${esc(t.src)}-${esc(t.id)}"><span class="ic">${icon('clock')}</span>
+    <div class="tm-t"><span class="tm-n">${esc(t.name)}${t.origin ? ` · ${esc(t.origin)}` : ''}${t.state === 'paused' ? ' · Paused' : ''}</span>${countdown(t, now, 'tm-left')}<i class="tm-bar" style="--p:${(timerDone(t, now) * 100).toFixed(1)}%"></i></div>
+    <div class="tm-ctl">${ctl}</div></div>`;
+}
+
+/** Home's clock card: the timers, if any, then a Timer button when one can be started here. `button: false` (phones): the timers only. */
+export function homeTimers(ctx, {button = true} = {}) {
+  const list = ctx.timers || [], can = button && canStartTimer(ctx);
+  if (!list.length && !can) return '';
+  return `<div class="tm-home">${list.map(t => timerRow(t, ctx.now)).join('')}
+    ${can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}${list.length ? 'Another timer' : 'Timer'}</button>` : ''}</div>`;
+}
+
+/** Clock Mode: each timer as a pill under the time. */
+export function clockTimers(ctx) {
+  const list = ctx.timers || [];
+  return list.length ? `<div class="ck-timers">${list.map(t => `<span class="ck-tm ${t.state}" data-key="ckt-${esc(t.id)}">${icon('clock')}<span>${esc(t.name)}</span>${countdown(t, ctx.now, 'ck-tm-left')}</span>`).join('')}</div>` : '';
+}
+
+/**
+ * The Timer popup. `s`: {min (the custom length, minutes), helper (the timer.* helper chosen, without a kiosk)}.
+ * On a kiosk the timer is the kiosk's own, so it rings there; otherwise it runs on a Home Assistant timer helper.
+ */
+export function timerSheet(ctx, s) {
+  const ks = !!ctx.ksTimers?.canStart, helpers = idleHelpers(ctx.states), helper = helpers.find(h => h.id === s.helper) || helpers[0];
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>`;
+  if (!ks && !helper) {
+    return `${head}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings → Devices &amp; services → Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk's own.</span></div>`;
+  }
+  const min = Math.min(23 * 60 + 59, Math.max(1, s.min || 10));
+  const preset = m => `<button class="chip tm-preset" data-act="timer-start" data-v="${m * 60}">${m < 60 ? `${m} min` : `${m / 60} h`}</button>`;
+  const step = (d, label) => `<button class="chip" data-act="timer-min" data-v="${d}" aria-label="${label}">${d > 0 ? '+' : '−'}${Math.abs(d)}</button>`;
+  return `${head}
+    ${!ks && helpers.length > 1 ? `<div class="set-row"><div><b>Timer helper</b></div><select class="field" data-timer-helper aria-label="Timer helper">${helpers.map(h => `<option value="${esc(h.id)}" ${h.id === helper.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>` : ''}
+    ${ks ? `<input class="field tm-name" data-timer-name maxlength="40" placeholder="Name (optional), such as Pasta" aria-label="Timer name" value="${esc(s.name || '')}">` : ''}
+    <div class="tm-presets">${TIMER_PRESETS.map(preset).join('')}</div>
+    <div class="tm-custom">${step(-5, '5 minutes less')}${step(-1, 'One minute less')}<b class="num">${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60 ? `${min % 60} min` : ''}`}</b>${step(1, 'One minute more')}${step(5, '5 minutes more')}
+      <button class="btn primary" data-act="timer-start" data-v="${min * 60}">Start</button></div>`;
+}

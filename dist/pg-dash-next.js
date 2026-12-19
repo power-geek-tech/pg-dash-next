@@ -1819,6 +1819,8 @@ const CLOCK_IDLE = [0, 60, 120, 300, 600, 900, 1800];
 const CLOCK_MAX_ACTIONS = 4;
 /** A built-in quick action: the Home room's lights off. The others are entities, as in Home's shortcuts. */
 const LIGHTS_OFF = 'pg.lights_off';
+/** The Timer quick action: leaves Clock Mode and opens the Timer popup (ui/timers.js). */
+const TIMER_ACTION = 'pg.timer';
 /** The schedule waits for this long without a tap before it opens, so it doesn't cover a display someone is using. */
 const SCHEDULE_QUIET_MS = 60e3;
 /** Closed by hand during the schedule, Clock Mode stays away until the display has been left alone this long. */
@@ -1840,7 +1842,7 @@ function normalizeClock(c) {
     idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
     schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
     date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: flag('tapClose'),
-    actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
+    actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || x === TIMER_ACTION || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
   };
 }
 
@@ -3199,6 +3201,9 @@ const CLOCK_CSS = `
 .ck-stage{flex:1;min-height:0;display:grid;place-items:center;padding:0 14px}
 .ck-block{max-width:90%;text-align:center;transition:transform 4s ease-in-out}
 .ck-time{font-size:min(300px,calc(var(--ch) * 38),calc(var(--cw) * 33));font-weight:200;letter-spacing:-.055em;line-height:1;opacity:var(--ck-hi)}
+.ck-timers{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 12px;margin-top:calc(var(--ch) * 1.4)}
+.ck-tm{display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);font-size:clamp(14px,calc(var(--ch) * 2.4),22px);font-weight:550}
+.ck-tm svg.i{width:1.1em;height:1.1em}.ck-tm b{font-weight:650}.ck-tm.paused{opacity:.6}
 .ck-sub{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 26px;margin-top:calc(var(--ch) * 1.6);font-size:clamp(15px,calc(var(--ch) * 2.9),26px);font-weight:500;opacity:var(--ck-lo)}
 .ck-sub span{display:flex;align-items:center;gap:8px}
 .ck-sub b{font-weight:600}
@@ -4805,6 +4810,21 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .hc-read{margin:10px 0 0;font-size:14px;color:var(--ink2);font-weight:550;text-align:center;min-height:20px}
 .hist-msg,.hist-empty{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:var(--ink2);font-size:14px;padding:20px;border-radius:20px;background:var(--tile)}
 .hist-msg b,.hist-empty b{color:var(--ink);font-size:15px}
+/* Timers (timers.js): on Home's clock card, and the Timer popup. */
+.tm-home{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.tm-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke)}
+.tm-row .ic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:rgba(var(--glow),.16);color:var(--accent)}
+.tm-row.ringing{border-color:rgba(var(--glow),.6)}.tm-row.paused .tm-left{color:var(--ink2)}
+.tm-t{min-width:0;display:flex;flex-direction:column}
+.tm-t .tm-n{display:block;line-height:1.2;font-size:13px;color:var(--ink2);font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm-left{font-size:20px;font-weight:650}
+.tm-left{line-height:1.15}
+.tm-bar{display:block;height:4px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--p),var(--track) var(--p))}
+.tm-ctl{display:flex;gap:4px}.tm-plus{font-size:13px;font-weight:700}
+.tm-new{align-self:flex-start}
+.tm-name{width:100%;margin-bottom:12px}
+.tm-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}.tm-preset{justify-content:center;height:52px;font-size:16px}
+.tm-custom{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.tm-custom b{min-width:92px;text-align:center;font-size:20px}.tm-custom .btn{margin-left:auto}
 /* State history (statehistory.js): a lock, garage door, door, window or safety sensor over time. */
 .lockrow[data-act]{cursor:pointer}
 .sh-sum{margin:0 2px 12px;font-size:17px;font-weight:650;color:var(--ink)}
@@ -5086,6 +5106,143 @@ function newAttention(st, issues, now) {
   for (const k of keys) if (!st.since.has(k)) st.since.set(k, now);
   for (const k of Object.keys(st.seen)) if (keys.includes(k)) st.seen[k] = now; else if (now - st.seen[k] > FORGET) delete st.seen[k];
   return keys.filter(k => !(k in st.seen) && (k.startsWith('safety:') || now - st.since.get(k) >= SETTLE));
+}
+
+// \u2500\u2500 src/core/timers.js
+// Timers: Home Assistant's timer.* helpers, and on a Kiosk Satellite display, the kiosk's own timers (window.kioskSatellite:
+// getTimers(), startTimer(), controlTimer(); they ring on the kiosk and include voice timers). One shape for both, so Home and
+// Clock Mode show them the same way. Pure functions, so they can be tested without a browser.
+
+/** The presets the Timer popup offers, in minutes. */
+const TIMER_PRESETS = [1, 5, 10, 15, 30, 60];
+
+/** "0:05:00" (Home Assistant's form) \u2192 300 seconds; a number of seconds passes through. */
+function durationSeconds(v) {
+  if (typeof v === 'number') return Math.max(0, v);
+  const parts = String(v ?? '').split(':').map(Number);
+  if (!parts.length || parts.some(n => !Number.isFinite(n))) return 0;
+  return parts.reduce((n, x) => n * 60 + x, 0);
+}
+/** 300 \u2192 "00:05:00", for timer.start's duration. */
+function hms(sec) {
+  const s = Math.max(0, Math.round(sec)), pad = n => String(n).padStart(2, '0');
+  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+}
+
+/**
+ * Every timer to show: {id, src: 'ha' | 'ks', name, state: 'running' | 'paused' | 'ringing', endsAt (ms, running only),
+ * left (seconds, when not running), duration (seconds), canEdit}. Kiosk timers first (the ringing ones lead), then the
+ * helpers that are active or paused. `ks` is getTimers()'s result ({timers: [...]}) or null.
+ */
+function timerList(states = {}, ks = null, now = Date.now()) {
+  const out = [];
+  for (const t of ks?.timers || []) {
+    if (!t || t.id == null) continue;
+    const state = t.finished ? 'ringing' : t.endsAt ? 'running' : 'paused';
+    out.push({id: String(t.id), src: 'ks', name: t.name || 'Timer', state, endsAt: state === 'running' ? +t.endsAt : null,
+      left: state === 'running' ? null : Math.max(0, +t.remaining || 0), duration: +t.duration || 0, canEdit: !!t.canEdit, origin: t.origin || ''});
+  }
+  for (const [id, s] of Object.entries(states)) {
+    if (!id.startsWith('timer.') || (s.state !== 'active' && s.state !== 'paused')) continue;
+    const a = s.attributes || {}, ends = Date.parse(a.finishes_at);
+    const running = s.state === 'active' && Number.isFinite(ends);
+    out.push({id, src: 'ha', name: a.friendly_name || id.slice(6), state: running ? 'running' : 'paused', endsAt: running ? ends : null,
+      left: running ? null : durationSeconds(a.remaining), duration: durationSeconds(a.duration), canEdit: true, origin: ''});
+  }
+  return out;
+}
+
+/** Seconds left on a timer at `now`. */
+function timerLeft(t, now = Date.now()) {
+  return t.state === 'running' ? Math.max(0, Math.ceil((t.endsAt - now) / 1000)) : t.left || 0;
+}
+
+/** 252 \u2192 "4:12", 3723 \u2192 "1:02:03". */
+function leftText(sec) {
+  const s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, pad = n => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+/** How far through a timer is, 0\u20131 (1 while ringing). */
+function timerDone(t, now = Date.now()) {
+  if (t.state === 'ringing') return 1;
+  return t.duration ? Math.min(1, Math.max(0, 1 - timerLeft(t, now) / t.duration)) : 0;
+}
+
+/** The timer.* helpers a timer can be started on from PG Dash: the ones sitting idle. */
+function idleHelpers(states = {}) {
+  return Object.entries(states).filter(([id, s]) => id.startsWith('timer.') && s.state === 'idle')
+    .map(([id, s]) => ({id, name: s.attributes?.friendly_name || id.slice(6)})).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Home Assistant calls for a helper: pause, resume, cancel, or one more minute ({domain, service, data}); null for anything else. */
+function helperCalls(id, action, t) {
+  const target = {entity_id: id}, c = (service, data = target) => [{domain: 'timer', service, data}];
+  if (action === 'pause') return c('pause');
+  if (action === 'resume') return c('start');
+  if (action === 'cancel') return c('cancel');
+  if (action === 'add') return t?.state === 'running' ? c('change', {...target, duration: '00:01:00'}) : c('start', {...target, duration: hms(timerLeft(t) + 60)});
+  return null;
+}
+
+/** Starting a helper for `sec` seconds. */
+function helperStart(id, sec) { return [{domain: 'timer', service: 'start', data: {entity_id: id, duration: hms(sec)}}]; }
+
+// \u2500\u2500 src/ui/timers.js
+// Timers on the dashboard (core/timers.js): the running ones on Home's clock card and in Clock Mode, and the Timer popup that
+// starts one. A countdown carries data-end, so a one-second tick in index.js changes its digits without drawing the page again.
+
+
+
+/** Whether this display can start a timer: on the kiosk, or on an idle timer.* helper. */
+function canStartTimer(ctx) { return !!ctx.ksTimers?.canStart || idleHelpers(ctx.states).length > 0; }
+
+const tmClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;   // sheets.js's closeX; importing it would make a cycle through home.js
+const countdown = (t, now, cls) => `<b class="${cls} num"${t.state === 'running' ? ` data-end="${t.endsAt}"` : ''}>${t.state === 'ringing' ? 'Done' : leftText(timerLeft(t, now))}</b>`;
+const tmBtn = (t, action, ic, label) => `<button class="iconbtn sm" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="${action}" aria-label="${esc(`${label} ${t.name}`)}" title="${label}">${ic}</button>`;
+
+/** One running, paused or ringing timer: its name, the time left, a bar, and Pause or Resume, +1 min and Cancel (Dismiss while ringing). */
+function timerRow(t, now) {
+  const ctl = t.state === 'ringing' ? `<button class="chip accent" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="dismiss">Dismiss</button>`
+    : `${t.state === 'running' ? tmBtn(t, 'pause', icon('pause'), 'Pause') : tmBtn(t, 'resume', icon('play'), 'Resume')}${t.canEdit ? tmBtn(t, 'add', '<span class="tm-plus">+1</span>', 'One more minute for') : ''}${tmBtn(t, 'cancel', icon('x'), 'Cancel')}`;
+  return `<div class="tm-row ${t.state}" data-key="tm-${esc(t.src)}-${esc(t.id)}"><span class="ic">${icon('clock')}</span>
+    <div class="tm-t"><span class="tm-n">${esc(t.name)}${t.origin ? ` \u00b7 ${esc(t.origin)}` : ''}${t.state === 'paused' ? ' \u00b7 Paused' : ''}</span>${countdown(t, now, 'tm-left')}<i class="tm-bar" style="--p:${(timerDone(t, now) * 100).toFixed(1)}%"></i></div>
+    <div class="tm-ctl">${ctl}</div></div>`;
+}
+
+/** Home's clock card: the timers, if any, then a Timer button when one can be started here. `button: false` (phones): the timers only. */
+function homeTimers(ctx, {button = true} = {}) {
+  const list = ctx.timers || [], can = button && canStartTimer(ctx);
+  if (!list.length && !can) return '';
+  return `<div class="tm-home">${list.map(t => timerRow(t, ctx.now)).join('')}
+    ${can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}${list.length ? 'Another timer' : 'Timer'}</button>` : ''}</div>`;
+}
+
+/** Clock Mode: each timer as a pill under the time. */
+function clockTimers(ctx) {
+  const list = ctx.timers || [];
+  return list.length ? `<div class="ck-timers">${list.map(t => `<span class="ck-tm ${t.state}" data-key="ckt-${esc(t.id)}">${icon('clock')}<span>${esc(t.name)}</span>${countdown(t, ctx.now, 'ck-tm-left')}</span>`).join('')}</div>` : '';
+}
+
+/**
+ * The Timer popup. `s`: {min (the custom length, minutes), helper (the timer.* helper chosen, without a kiosk)}.
+ * On a kiosk the timer is the kiosk's own, so it rings there; otherwise it runs on a Home Assistant timer helper.
+ */
+function timerSheet(ctx, s) {
+  const ks = !!ctx.ksTimers?.canStart, helpers = idleHelpers(ctx.states), helper = helpers.find(h => h.id === s.helper) || helpers[0];
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>`;
+  if (!ks && !helper) {
+    return `${head}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings \u2192 Devices &amp; services \u2192 Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk's own.</span></div>`;
+  }
+  const min = Math.min(23 * 60 + 59, Math.max(1, s.min || 10));
+  const preset = m => `<button class="chip tm-preset" data-act="timer-start" data-v="${m * 60}">${m < 60 ? `${m} min` : `${m / 60} h`}</button>`;
+  const step = (d, label) => `<button class="chip" data-act="timer-min" data-v="${d}" aria-label="${label}">${d > 0 ? '+' : '\u2212'}${Math.abs(d)}</button>`;
+  return `${head}
+    ${!ks && helpers.length > 1 ? `<div class="set-row"><div><b>Timer helper</b></div><select class="field" data-timer-helper aria-label="Timer helper">${helpers.map(h => `<option value="${esc(h.id)}" ${h.id === helper.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>` : ''}
+    ${ks ? `<input class="field tm-name" data-timer-name maxlength="40" placeholder="Name (optional), such as Pasta" aria-label="Timer name" value="${esc(s.name || '')}">` : ''}
+    <div class="tm-presets">${TIMER_PRESETS.map(preset).join('')}</div>
+    <div class="tm-custom">${step(-5, '5 minutes less')}${step(-1, 'One minute less')}<b class="num">${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60 ? `${min % 60} min` : ''}`}</b>${step(1, 'One minute more')}${step(5, '5 minutes more')}
+      <button class="btn primary" data-act="timer-start" data-v="${min * 60}">Start</button></div>`;
 }
 
 // \u2500\u2500 src/ui/cards.js
@@ -5525,6 +5682,7 @@ function browseSheet(ctx, s) {
 
 
 
+
 const WX = {
   'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
   lightning: ['rain', 'Storms'], 'lightning-rainy': ['rain', 'Storms'], partlycloudy: ['cloudsun', 'Partly cloudy'], pouring: ['rain', 'Pouring'],
@@ -5783,6 +5941,7 @@ function hero(ctx, issues) {
     <div class="date">${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
     ${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
     ${alarmRow}
+    ${homeTimers(ctx)}
   </section>`;
 }
 
@@ -7855,6 +8014,7 @@ function calendarMark(e) {
 
 
 
+
 const MAX_EVENTS = 3;
 const whole = n => Math.round(n);
 
@@ -7879,6 +8039,7 @@ function clockFace(ctx) {
   const several = evs.length > 0 && severalCalendars(ctx.m || {}, p);
   return `<div class="ck-time num">${clockParts(now, use24).time}</div>
     ${sub ? `<div class="ck-sub">${sub}</div>` : ''}
+    ${clockTimers(ctx)}
     ${evs.length ? `<div class="ck-events">${evs.map(e => clockEvent(e, now, use24, several)).join('')}</div>` : ''}`;
 }
 
@@ -7891,6 +8052,7 @@ function clockEvent(e, now, use24, several) {
 /** A quick action's name and icon, or null when it isn't available here (no Home room, or the entity is gone). */
 function actionItem({m, p}, id) {
   if (id === LIGHTS_OFF) return m.rooms[p.room]?.lights.length ? {id, name: 'Lights off', icon: icon('power')} : null;
+  if (id === TIMER_ACTION) return {id, name: 'Timer', icon: icon('clock')};
   const e = m.entities[id];
   return e ? {id, e, name: itemName(m, id), icon: entityIcon(e)} : null;
 }
@@ -7898,7 +8060,7 @@ function clockActionItems(ctx) { return clockActions(ctx.p.clock).map(id => acti
 
 /** The buttons along the bottom, shown after a tap: the quick actions, then the way out. */
 function clockControls(ctx) {
-  return `${clockActionItems(ctx).map(({id, e, name, icon: ic}) => `<button class="${e?.on ? 'on' : ''}" data-act="${id === LIGHTS_OFF ? 'clock-lights-off' : 'run'}" data-id="${esc(id)}" data-key="cka-${esc(id)}" ${e && !e.available ? 'disabled' : ''}>${ic}<span>${esc(name)}</span></button>`).join('')}
+  return `${clockActionItems(ctx).map(({id, e, name, icon: ic}) => `<button class="${e?.on ? 'on' : ''}" data-act="${id === LIGHTS_OFF ? 'clock-lights-off' : id === TIMER_ACTION ? 'clock-timer' : 'run'}" data-id="${esc(id)}" data-key="cka-${esc(id)}" ${e && !e.available ? 'disabled' : ''}>${ic}<span>${esc(name)}</span></button>`).join('')}
     <button class="ck-exit" data-act="clock-exit" data-key="ck-exit">${icon('x')}<span>Exit Clock Mode</span></button>`;
 }
 
@@ -7948,7 +8110,12 @@ function clockCard(ctx) {
 /** What Home's shortcut picker shows when it's choosing quick actions: its own title and count, and the built-in Lights off first. */
 function clockPicker(m, p) {
   const chosen = clockActionItems({m, p}).map(a => a.id);
-  return {title: 'Clock Mode quick actions', note: `<b>${chosen.length}</b> of up to ${CLOCK_MAX_ACTIONS}`, lead: lightsOffPick(m, p, chosen)};
+  return {title: 'Clock Mode quick actions', note: `<b>${chosen.length}</b> of up to ${CLOCK_MAX_ACTIONS}`, lead: lightsOffPick(m, p, chosen) + timerPick(chosen)};
+}
+
+function timerPick(chosen) {
+  const on = chosen.includes(TIMER_ACTION);
+  return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${TIMER_ACTION}"><span class="ic">${icon('clock')}</span><span style="min-width:0"><b>Timer</b><small>Leaves Clock Mode and opens the Timer</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
 }
 
 function lightsOffPick(m, p, chosen) {
@@ -9420,6 +9587,7 @@ function personSheet({m, now, use24, hassUrl}, id, mapState) {
 
 
 
+
 const PAGE_NOTES = {rooms: 'Every room\u2019s lights and fans', climate: 'Thermostats and room temperatures', media: 'Speakers and TVs',
   security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', settings: 'Layout and look on this phone'};
 const MAX_ATTENTION = 3;
@@ -9440,8 +9608,9 @@ function renderPhoneHome(ctx) {
     <header class="ph-head" data-key="ph-head">
       <div class="ph-hi"><h1>${esc(greetingFor(now.getHours(), primaryName(ctx)))}</h1>
         <span>${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
-      <div class="ph-tools">${micButton(ctx.mic)}</div>
+      <div class="ph-tools">${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
     </header>
+    ${homeTimers(ctx, {button: false})}
     ${homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;
 }
@@ -9926,6 +10095,8 @@ function createScene(host, moves) {
 
 
 
+
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp'];
@@ -10029,8 +10200,10 @@ class PgDash extends HTMLElement {
     // Kiosk Satellite says when its screensaver ends: start again from the default page, as the idle return would have.
     this._onSaverStop = () => { this._nativeSaver = false; this._wokeAt = Date.now(); this._idleCheck(true); this._syncNative(true); this._syncScene(); };
     this._onSaverStart = () => { this._nativeSaver = true; };
+    this._onKsTimers = ev => { this._ksTimers = ev.detail || null; this._render(); };   // Kiosk Satellite's timers changed
     addEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
     addEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
+    addEventListener('kiosksatellite:timers', this._onKsTimers);
     // Taps anywhere count as use, including in Home Assistant's own dialogs over the dashboard.
     this._onTouch = () => { this._lastTouch = this._touchedAt = Date.now(); };
     for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
@@ -10053,6 +10226,7 @@ class PgDash extends HTMLElement {
     removeEventListener('resize', this._onResize);
     removeEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
     removeEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
+    removeEventListener('kiosksatellite:timers', this._onKsTimers);
     for (const t of ['pointerdown', 'keydown', 'wheel']) removeEventListener(t, this._onTouch, {capture: true});
     removeEventListener('keydown', this._onKey);
     document.removeEventListener('visibilitychange', this._onVisible);
@@ -10080,6 +10254,7 @@ class PgDash extends HTMLElement {
       else this._kioskChecked = true;
       // The page can load underneath Kiosk Satellite's screensaver; its start event has already passed then.
       window.kioskSatellite?.getKioskState?.().then(s => { this._nativeSaver = !!s?.screensaver?.active; }, () => {});
+      this._loadKsTimers();
       this._light.set(null);   // a reload while Clock Mode had the screen dimmed: its own brightness back
       this._view = startPage(this._profile);   // this display's default page
       this._refresh();
@@ -10099,12 +10274,22 @@ class PgDash extends HTMLElement {
     this._stopTimers();
     this._timers = [
       setInterval(() => this._render(), 15000),                     // clock, media progress
+      setInterval(() => this._tickTimers(), 1000),                  // timer countdowns
       setInterval(() => { if (this._view === 'security') { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
       setInterval(() => { this._idleCheck(); this._clockCheck(); this._versionCheck(); }, IDLE_CHECK_MS),
       setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
       setInterval(() => this._reloadRegistries(), 30 * 60000),      // new rooms/devices
       setInterval(() => this._loadRepairs(), 10 * 60000),          // Home Assistant's repairs (admins)
     ];
+  }
+  /** Kiosk Satellite's own timers (voice timers too), on a kiosk only. Its 'kiosksatellite:timers' event keeps them current. */
+  _loadKsTimers() {
+    try { window.kioskSatellite?.getTimers?.()?.then?.(r => { this._ksTimers = r || null; this._render(); }, () => {}); } catch { /* an older Kiosk Satellite: no timers */ }
+  }
+  /** Each running timer's digits, once a second, without drawing the page again. */
+  _tickTimers() {
+    const now = Date.now();
+    for (const el of this.shadowRoot?.querySelectorAll('[data-end]') || []) { const t = leftText(Math.max(0, Math.ceil((+el.dataset.end - now) / 1000))); if (el.textContent !== t) el.textContent = t; }
   }
   _stopTimers() { (this._timers || []).forEach(clearInterval); this._timers = []; }
 
@@ -10428,6 +10613,37 @@ class PgDash extends HTMLElement {
     if (this._sheet?.type === 'state-history') this._render();
   }
 
+  async _startTimer(sec) {
+    const s = this._sheet, ks = this._ksTimers?.canStart && window.kioskSatellite?.startTimer;
+    if (!(sec > 0) || s?.type !== 'timer') return;
+    const name = this.shadowRoot.querySelector('[data-timer-name]')?.value.trim() || '';
+    const helper = s.helper || Object.keys(this._hass.states).filter(id => id.startsWith('timer.') && this._hass.states[id].state === 'idle').sort((a, b) => (this._hass.states[a].attributes?.friendly_name || a).localeCompare(this._hass.states[b].attributes?.friendly_name || b))[0];
+    this._haptic();
+    this._sheet = null; this._render();
+    const words = `${leftText(sec)}${name ? ` \u00b7 ${name}` : ''}`;
+    if (ks) {
+      const ok = await window.kioskSatellite.startTimer({hours: Math.floor(sec / 3600), minutes: Math.floor(sec / 60) % 60, seconds: sec % 60, name});
+      return ok ? this._toast(`Timer started \u00b7 ${words}`, 'clock') : this._toast("The timer didn't start \u00b7 Home Assistant didn't answer", 'alert');
+    }
+    if (!helper) return this._toast('No timer helper to start', 'alert');
+    this._call(helperStart(helper, sec));
+    return this._toast(`Timer started \u00b7 ${words}`, 'clock');
+  }
+
+  /** Pause, resume, one more minute, cancel or dismiss a timer, on the kiosk or its Home Assistant helper. */
+  _timerCtl(id, src, action) {
+    const t = timerList(this._hass.states, this._ksTimers).find(x => x.id === id && x.src === src);
+    if (!t) return;
+    this._haptic();
+    if (src === 'ks') {
+      const ks = window.kioskSatellite;
+      if (action === 'add') { const left = Math.max(0, Math.ceil(((t.endsAt || 0) - Date.now()) / 1000)) || t.left || 0, sec = left + 60; return ks?.controlTimer?.(id, 'set', {hours: Math.floor(sec / 3600), minutes: Math.floor(sec / 60) % 60, seconds: sec % 60}); }
+      return ks?.controlTimer?.(id, action);
+    }
+    const calls = helperCalls(id, action, t);
+    if (calls) this._call(calls);
+  }
+
   _haName(id) {
     if (id.startsWith('area.')) return (this._registries.areas || []).find(a => a.area_id === id.slice(5))?.name || id.slice(5);
     return this._hass.states[id]?.attributes?.friendly_name || id;
@@ -10672,6 +10888,7 @@ class PgDash extends HTMLElement {
     });
     return {
       m, p, now, use24, arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
+      timers: timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
       selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
@@ -10855,7 +11072,8 @@ class PgDash extends HTMLElement {
     else if (s.type === 'item') {
       if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = menuSheet(ctx, s);
-    } else if (s.type === 'state-history') {
+    } else if (s.type === 'timer') html = timerSheet(ctx, s);
+    else if (s.type === 'state-history') {
       html = stateHistorySheet(ctx, s, this._hist.get(`st|${s.id}|${s.range}`));
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
     } else if (s.type === 'history') {
@@ -11839,6 +12057,12 @@ class PgDash extends HTMLElement {
         r.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(r);
         return this._toast('Couldn\u2019t copy here \u00b7 it\u2019s selected', 'alert');
       }
+      // Timers (core/timers.js): the Timer popup, its custom length, starting one, and a running timer's buttons.
+      case 'timer-open': this._sheet = {type: 'timer', min: this._sheet?.type === 'timer' ? this._sheet.min : 10}; return this._render();
+      case 'clock-timer': this._closeClock(); this._sheet = {type: 'timer', min: 10}; return this._render();
+      case 'timer-min': if (this._sheet?.type === 'timer') this._sheet = {...this._sheet, min: Math.min(1439, Math.max(1, (this._sheet.min || 10) + +el.dataset.v)), name: this.shadowRoot.querySelector('[data-timer-name]')?.value || ''}; return this._render();
+      case 'timer-start': return this._startTimer(+el.dataset.v);
+      case 'timer-ctl': return this._timerCtl(id, el.dataset.src, el.dataset.v);
       case 'clock-lights-off': {
         const room = this._profile.room, r = roomOffCalls(m, room, m.rooms[room]?.lights || []);
         this._haptic();
@@ -12008,6 +12232,7 @@ class PgDash extends HTMLElement {
     root.addEventListener('change', ev => {
       const t = ev.target;
       if (t.matches('[data-export-id]')) { this._sheet = {...this._sheet, id: t.value}; this._render(); }
+      else if (t.matches('[data-timer-helper]') && this._sheet?.type === 'timer') this._sheet = {...this._sheet, helper: t.value};
       else if (t.matches('[data-set=room]')) this._save({room: t.value || null});   // None: a phone with no Home room
       else if (t.matches('[data-set=alarm]')) this._save({alarm: t.value || null});
       else if (t.matches('[data-set=weather],[data-set=inside]')) this._setSource(t.dataset.set, t.value);

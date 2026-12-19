@@ -1,0 +1,78 @@
+// Timers: Home Assistant's timer.* helpers, and on a Kiosk Satellite display, the kiosk's own timers (window.kioskSatellite:
+// getTimers(), startTimer(), controlTimer(); they ring on the kiosk and include voice timers). One shape for both, so Home and
+// Clock Mode show them the same way. Pure functions, so they can be tested without a browser.
+
+/** The presets the Timer popup offers, in minutes. */
+export const TIMER_PRESETS = [1, 5, 10, 15, 30, 60];
+
+/** "0:05:00" (Home Assistant's form) → 300 seconds; a number of seconds passes through. */
+export function durationSeconds(v) {
+  if (typeof v === 'number') return Math.max(0, v);
+  const parts = String(v ?? '').split(':').map(Number);
+  if (!parts.length || parts.some(n => !Number.isFinite(n))) return 0;
+  return parts.reduce((n, x) => n * 60 + x, 0);
+}
+/** 300 → "00:05:00", for timer.start's duration. */
+export function hms(sec) {
+  const s = Math.max(0, Math.round(sec)), pad = n => String(n).padStart(2, '0');
+  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+}
+
+/**
+ * Every timer to show: {id, src: 'ha' | 'ks', name, state: 'running' | 'paused' | 'ringing', endsAt (ms, running only),
+ * left (seconds, when not running), duration (seconds), canEdit}. Kiosk timers first (the ringing ones lead), then the
+ * helpers that are active or paused. `ks` is getTimers()'s result ({timers: [...]}) or null.
+ */
+export function timerList(states = {}, ks = null, now = Date.now()) {
+  const out = [];
+  for (const t of ks?.timers || []) {
+    if (!t || t.id == null) continue;
+    const state = t.finished ? 'ringing' : t.endsAt ? 'running' : 'paused';
+    out.push({id: String(t.id), src: 'ks', name: t.name || 'Timer', state, endsAt: state === 'running' ? +t.endsAt : null,
+      left: state === 'running' ? null : Math.max(0, +t.remaining || 0), duration: +t.duration || 0, canEdit: !!t.canEdit, origin: t.origin || ''});
+  }
+  for (const [id, s] of Object.entries(states)) {
+    if (!id.startsWith('timer.') || (s.state !== 'active' && s.state !== 'paused')) continue;
+    const a = s.attributes || {}, ends = Date.parse(a.finishes_at);
+    const running = s.state === 'active' && Number.isFinite(ends);
+    out.push({id, src: 'ha', name: a.friendly_name || id.slice(6), state: running ? 'running' : 'paused', endsAt: running ? ends : null,
+      left: running ? null : durationSeconds(a.remaining), duration: durationSeconds(a.duration), canEdit: true, origin: ''});
+  }
+  return out;
+}
+
+/** Seconds left on a timer at `now`. */
+export function timerLeft(t, now = Date.now()) {
+  return t.state === 'running' ? Math.max(0, Math.ceil((t.endsAt - now) / 1000)) : t.left || 0;
+}
+
+/** 252 → "4:12", 3723 → "1:02:03". */
+export function leftText(sec) {
+  const s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, pad = n => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+/** How far through a timer is, 0–1 (1 while ringing). */
+export function timerDone(t, now = Date.now()) {
+  if (t.state === 'ringing') return 1;
+  return t.duration ? Math.min(1, Math.max(0, 1 - timerLeft(t, now) / t.duration)) : 0;
+}
+
+/** The timer.* helpers a timer can be started on from PG Dash: the ones sitting idle. */
+export function idleHelpers(states = {}) {
+  return Object.entries(states).filter(([id, s]) => id.startsWith('timer.') && s.state === 'idle')
+    .map(([id, s]) => ({id, name: s.attributes?.friendly_name || id.slice(6)})).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Home Assistant calls for a helper: pause, resume, cancel, or one more minute ({domain, service, data}); null for anything else. */
+export function helperCalls(id, action, t) {
+  const target = {entity_id: id}, c = (service, data = target) => [{domain: 'timer', service, data}];
+  if (action === 'pause') return c('pause');
+  if (action === 'resume') return c('start');
+  if (action === 'cancel') return c('cancel');
+  if (action === 'add') return t?.state === 'running' ? c('change', {...target, duration: '00:01:00'}) : c('start', {...target, duration: hms(timerLeft(t) + 60)});
+  return null;
+}
+
+/** Starting a helper for `sec` seconds. */
+export function helperStart(id, sec) { return [{domain: 'timer', service: 'start', data: {entity_id: id, duration: hms(sec)}}]; }

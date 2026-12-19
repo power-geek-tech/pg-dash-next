@@ -1,5 +1,6 @@
 // The Home page: the display's own room, with the clock, weather, agenda, alerts and its shortcuts.
 // Every room uses the same layout. Returns HTML; index.js binds the events.
+import {homeTimers} from './timers.js';
 import {icon} from './icons.js';
 import {esc, entityIcon, glowOf, rowId} from './html.js';
 import {greetingFor, clockParts, whenText, timeText, alarmWhen, untilText} from '../core/time.js';
@@ -274,6 +275,7 @@ function hero(ctx, issues) {
     <div class="date">${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
     ${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
     ${alarmRow}
+    ${homeTimers(ctx)}
   </section>`;
 }
 

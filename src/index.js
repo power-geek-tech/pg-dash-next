@@ -63,6 +63,8 @@ import {defaultSensor, roomSensors, hiddenRoomSensors, historyMessage, parseHist
 import {historySheet, readoutText} from './ui/history.js';
 import {stateKind, stateHistoryMessage, logbookMessage, parseStateRows, whoDid} from './core/statehistory.js';
 import {stateHistorySheet} from './ui/statehistory.js';
+import {timerList, helperCalls, helperStart, leftText} from './core/timers.js';
+import {timerSheet} from './ui/timers.js';
 import {createScene} from './ui/synthwave-scene.js';
 
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
@@ -168,8 +170,10 @@ class PgDash extends HTMLElement {
     // Kiosk Satellite says when its screensaver ends: start again from the default page, as the idle return would have.
     this._onSaverStop = () => { this._nativeSaver = false; this._wokeAt = Date.now(); this._idleCheck(true); this._syncNative(true); this._syncScene(); };
     this._onSaverStart = () => { this._nativeSaver = true; };
+    this._onKsTimers = ev => { this._ksTimers = ev.detail || null; this._render(); };   // Kiosk Satellite's timers changed
     addEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
     addEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
+    addEventListener('kiosksatellite:timers', this._onKsTimers);
     // Taps anywhere count as use, including in Home Assistant's own dialogs over the dashboard.
     this._onTouch = () => { this._lastTouch = this._touchedAt = Date.now(); };
     for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
@@ -192,6 +196,7 @@ class PgDash extends HTMLElement {
     removeEventListener('resize', this._onResize);
     removeEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
     removeEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
+    removeEventListener('kiosksatellite:timers', this._onKsTimers);
     for (const t of ['pointerdown', 'keydown', 'wheel']) removeEventListener(t, this._onTouch, {capture: true});
     removeEventListener('keydown', this._onKey);
     document.removeEventListener('visibilitychange', this._onVisible);
@@ -219,6 +224,7 @@ class PgDash extends HTMLElement {
       else this._kioskChecked = true;
       // The page can load underneath Kiosk Satellite's screensaver; its start event has already passed then.
       window.kioskSatellite?.getKioskState?.().then(s => { this._nativeSaver = !!s?.screensaver?.active; }, () => {});
+      this._loadKsTimers();
       this._light.set(null);   // a reload while Clock Mode had the screen dimmed: its own brightness back
       this._view = startPage(this._profile);   // this display's default page
       this._refresh();
@@ -238,12 +244,22 @@ class PgDash extends HTMLElement {
     this._stopTimers();
     this._timers = [
       setInterval(() => this._render(), 15000),                     // clock, media progress
+      setInterval(() => this._tickTimers(), 1000),                  // timer countdowns
       setInterval(() => { if (this._view === 'security') { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
       setInterval(() => { this._idleCheck(); this._clockCheck(); this._versionCheck(); }, IDLE_CHECK_MS),
       setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
       setInterval(() => this._reloadRegistries(), 30 * 60000),      // new rooms/devices
       setInterval(() => this._loadRepairs(), 10 * 60000),          // Home Assistant's repairs (admins)
     ];
+  }
+  /** Kiosk Satellite's own timers (voice timers too), on a kiosk only. Its 'kiosksatellite:timers' event keeps them current. */
+  _loadKsTimers() {
+    try { window.kioskSatellite?.getTimers?.()?.then?.(r => { this._ksTimers = r || null; this._render(); }, () => {}); } catch { /* an older Kiosk Satellite: no timers */ }
+  }
+  /** Each running timer's digits, once a second, without drawing the page again. */
+  _tickTimers() {
+    const now = Date.now();
+    for (const el of this.shadowRoot?.querySelectorAll('[data-end]') || []) { const t = leftText(Math.max(0, Math.ceil((+el.dataset.end - now) / 1000))); if (el.textContent !== t) el.textContent = t; }
   }
   _stopTimers() { (this._timers || []).forEach(clearInterval); this._timers = []; }
 
@@ -567,6 +583,37 @@ class PgDash extends HTMLElement {
     if (this._sheet?.type === 'state-history') this._render();
   }
 
+  async _startTimer(sec) {
+    const s = this._sheet, ks = this._ksTimers?.canStart && window.kioskSatellite?.startTimer;
+    if (!(sec > 0) || s?.type !== 'timer') return;
+    const name = this.shadowRoot.querySelector('[data-timer-name]')?.value.trim() || '';
+    const helper = s.helper || Object.keys(this._hass.states).filter(id => id.startsWith('timer.') && this._hass.states[id].state === 'idle').sort((a, b) => (this._hass.states[a].attributes?.friendly_name || a).localeCompare(this._hass.states[b].attributes?.friendly_name || b))[0];
+    this._haptic();
+    this._sheet = null; this._render();
+    const words = `${leftText(sec)}${name ? ` · ${name}` : ''}`;
+    if (ks) {
+      const ok = await window.kioskSatellite.startTimer({hours: Math.floor(sec / 3600), minutes: Math.floor(sec / 60) % 60, seconds: sec % 60, name});
+      return ok ? this._toast(`Timer started · ${words}`, 'clock') : this._toast("The timer didn't start · Home Assistant didn't answer", 'alert');
+    }
+    if (!helper) return this._toast('No timer helper to start', 'alert');
+    this._call(helperStart(helper, sec));
+    return this._toast(`Timer started · ${words}`, 'clock');
+  }
+
+  /** Pause, resume, one more minute, cancel or dismiss a timer, on the kiosk or its Home Assistant helper. */
+  _timerCtl(id, src, action) {
+    const t = timerList(this._hass.states, this._ksTimers).find(x => x.id === id && x.src === src);
+    if (!t) return;
+    this._haptic();
+    if (src === 'ks') {
+      const ks = window.kioskSatellite;
+      if (action === 'add') { const left = Math.max(0, Math.ceil(((t.endsAt || 0) - Date.now()) / 1000)) || t.left || 0, sec = left + 60; return ks?.controlTimer?.(id, 'set', {hours: Math.floor(sec / 3600), minutes: Math.floor(sec / 60) % 60, seconds: sec % 60}); }
+      return ks?.controlTimer?.(id, action);
+    }
+    const calls = helperCalls(id, action, t);
+    if (calls) this._call(calls);
+  }
+
   _haName(id) {
     if (id.startsWith('area.')) return (this._registries.areas || []).find(a => a.area_id === id.slice(5))?.name || id.slice(5);
     return this._hass.states[id]?.attributes?.friendly_name || id;
@@ -811,6 +858,7 @@ class PgDash extends HTMLElement {
     });
     return {
       m, p, now, use24, arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
+      timers: timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
       selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
@@ -994,7 +1042,8 @@ class PgDash extends HTMLElement {
     else if (s.type === 'item') {
       if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = menuSheet(ctx, s);
-    } else if (s.type === 'state-history') {
+    } else if (s.type === 'timer') html = timerSheet(ctx, s);
+    else if (s.type === 'state-history') {
       html = stateHistorySheet(ctx, s, this._hist.get(`st|${s.id}|${s.range}`));
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
     } else if (s.type === 'history') {
@@ -1978,6 +2027,12 @@ class PgDash extends HTMLElement {
         r.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(r);
         return this._toast('Couldn’t copy here · it’s selected', 'alert');
       }
+      // Timers (core/timers.js): the Timer popup, its custom length, starting one, and a running timer's buttons.
+      case 'timer-open': this._sheet = {type: 'timer', min: this._sheet?.type === 'timer' ? this._sheet.min : 10}; return this._render();
+      case 'clock-timer': this._closeClock(); this._sheet = {type: 'timer', min: 10}; return this._render();
+      case 'timer-min': if (this._sheet?.type === 'timer') this._sheet = {...this._sheet, min: Math.min(1439, Math.max(1, (this._sheet.min || 10) + +el.dataset.v)), name: this.shadowRoot.querySelector('[data-timer-name]')?.value || ''}; return this._render();
+      case 'timer-start': return this._startTimer(+el.dataset.v);
+      case 'timer-ctl': return this._timerCtl(id, el.dataset.src, el.dataset.v);
       case 'clock-lights-off': {
         const room = this._profile.room, r = roomOffCalls(m, room, m.rooms[room]?.lights || []);
         this._haptic();
@@ -2147,6 +2202,7 @@ class PgDash extends HTMLElement {
     root.addEventListener('change', ev => {
       const t = ev.target;
       if (t.matches('[data-export-id]')) { this._sheet = {...this._sheet, id: t.value}; this._render(); }
+      else if (t.matches('[data-timer-helper]') && this._sheet?.type === 'timer') this._sheet = {...this._sheet, helper: t.value};
       else if (t.matches('[data-set=room]')) this._save({room: t.value || null});   // None: a phone with no Home room
       else if (t.matches('[data-set=alarm]')) this._save({alarm: t.value || null});
       else if (t.matches('[data-set=weather],[data-set=inside]')) this._setSource(t.dataset.set, t.value);

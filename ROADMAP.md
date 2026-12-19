@@ -26,7 +26,7 @@ We're looking at a richer family map built into PG Dash, using your existing Hom
 
 ## Next up
 
-- **Timers.** Start, see and cancel timers without leaving PG Dash, using Home Assistant's timers or the display's own, with a default chosen in Settings. [ha-simple-timer](https://github.com/ArikShemesh/ha-simple-timer) is the inspiration.
+- **A default timer.** Settings chooses the length the Timer popup starts on.
 - **Doorbell popup.** When someone rings, their picture appears over whatever is on the display, with buttons to talk back and unlock the door. It isn't built yet. On Kiosk Satellite displays, its own UniFi Protect support covers this for UniFi doorbells in the meantime.
 
 ## Later

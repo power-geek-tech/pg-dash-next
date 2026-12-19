@@ -154,6 +154,9 @@ export function demoHouse(now = new Date()) {
     add(`person.${id}`, where, {friendly_name: name, latitude: 0, longitude: 0, device_trackers: [`device_tracker.${id}s_phone`], source: `device_tracker.${id}s_phone`, user_id: `user_${id}`});
   }
   add('zone.work', '1', {friendly_name: 'Work'});
+  // Timer helpers: one running (the laundry), one ready to start from PG Dash.
+  add('timer.laundry', 'active', {friendly_name: 'Laundry', duration: '0:45:00', remaining: '0:45:00', finishes_at: iso(23 * 60e3), editable: true});
+  add('timer.kitchen', 'idle', {friendly_name: 'Kitchen Timer', duration: '0:10:00', remaining: '0:10:00', editable: true});
   add('zone.school', '1', {friendly_name: 'School'});
   add('sensor.sams_phone_next_alarm', iso(21 * 3600e3), {friendly_name: "Sam's Phone Next alarm", device_class: 'timestamp'}, {area: 'primary_bedroom'});
 

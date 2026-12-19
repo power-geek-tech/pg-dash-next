@@ -913,6 +913,21 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .hc-read{margin:10px 0 0;font-size:14px;color:var(--ink2);font-weight:550;text-align:center;min-height:20px}
 .hist-msg,.hist-empty{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:var(--ink2);font-size:14px;padding:20px;border-radius:20px;background:var(--tile)}
 .hist-msg b,.hist-empty b{color:var(--ink);font-size:15px}
+/* Timers (timers.js): on Home's clock card, and the Timer popup. */
+.tm-home{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.tm-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke)}
+.tm-row .ic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:rgba(var(--glow),.16);color:var(--accent)}
+.tm-row.ringing{border-color:rgba(var(--glow),.6)}.tm-row.paused .tm-left{color:var(--ink2)}
+.tm-t{min-width:0;display:flex;flex-direction:column}
+.tm-t .tm-n{display:block;line-height:1.2;font-size:13px;color:var(--ink2);font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm-left{font-size:20px;font-weight:650}
+.tm-left{line-height:1.15}
+.tm-bar{display:block;height:4px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--p),var(--track) var(--p))}
+.tm-ctl{display:flex;gap:4px}.tm-plus{font-size:13px;font-weight:700}
+.tm-new{align-self:flex-start}
+.tm-name{width:100%;margin-bottom:12px}
+.tm-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}.tm-preset{justify-content:center;height:52px;font-size:16px}
+.tm-custom{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.tm-custom b{min-width:92px;text-align:center;font-size:20px}.tm-custom .btn{margin-left:auto}
 /* State history (statehistory.js): a lock, garage door, door, window or safety sensor over time. */
 .lockrow[data-act]{cursor:pointer}
 .sh-sum{margin:0 2px 12px;font-size:17px;font-weight:650;color:var(--ink)}

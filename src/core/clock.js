@@ -6,6 +6,8 @@ export const CLOCK_IDLE = [0, 60, 120, 300, 600, 900, 1800];
 export const CLOCK_MAX_ACTIONS = 4;
 /** A built-in quick action: the Home room's lights off. The others are entities, as in Home's shortcuts. */
 export const LIGHTS_OFF = 'pg.lights_off';
+/** The Timer quick action: leaves Clock Mode and opens the Timer popup (ui/timers.js). */
+export const TIMER_ACTION = 'pg.timer';
 /** The schedule waits for this long without a tap before it opens, so it doesn't cover a display someone is using. */
 export const SCHEDULE_QUIET_MS = 60e3;
 /** Closed by hand during the schedule, Clock Mode stays away until the display has been left alone this long. */
@@ -27,7 +29,7 @@ export function normalizeClock(c) {
     idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
     schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
     date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: flag('tapClose'),
-    actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
+    actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || x === TIMER_ACTION || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
   };
 }
 

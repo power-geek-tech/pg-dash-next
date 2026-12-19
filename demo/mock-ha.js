@@ -54,6 +54,8 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   }
   const changed = () => { hass.states = house.states; onChange(); };
   const soon = (fn, ms) => later(() => { fn(); changed(); }, ms);
+  const durationOf = v => String(v).split(':').map(Number).reduce((n, x) => n * 60 + x, 0), hmsOf = s => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  const timerEnd = (id, ends) => soon(() => { const a = get(id).attributes; if (get(id).state === 'active' && Date.parse(a.finishes_at) <= clock() + 500) set(id, 'idle', {finishes_at: null, remaining: a.duration}); }, Math.max(0, ends - clock()));
 
   // ── lights and fans ──
   function lightOn(id, d = {}) {
@@ -174,6 +176,14 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       set_percentage: (id, d) => (d.percentage ? fanOn(id, d.percentage) : fanOff(id)), set_preset_mode: (id, d) => { fanOn(id); set(id, 'on', {preset_mode: d.preset_mode}); },
       oscillate: (id, d) => set(id, null, {oscillating: d.oscillating}), set_direction: (id, d) => set(id, null, {direction: d.direction})},
     input_boolean: onOff, switch: onOff,
+    // Timer helpers: start (or resume), pause, cancel, and change (one more minute). One that runs out goes back to idle.
+    timer: {
+      start: (id, d) => { const a = get(id).attributes, left = d.duration ? durationOf(d.duration) : get(id).state === 'paused' ? durationOf(a.remaining) : durationOf(a.duration), ends = clock() + left * 1000;
+        set(id, 'active', {finishes_at: new Date(ends).toISOString(), remaining: a.remaining, ...(d.duration ? {duration: d.duration} : {})}); timerEnd(id, ends); },
+      pause: id => { const a = get(id).attributes, left = Math.max(0, Math.round((Date.parse(a.finishes_at) - clock()) / 1000)); set(id, 'paused', {remaining: hmsOf(left), finishes_at: null}); },
+      cancel: id => set(id, 'idle', {finishes_at: null, remaining: get(id).attributes.duration}),
+      change: (id, d) => { const a = get(id).attributes, ends = Date.parse(a.finishes_at) + durationOf(d.duration) * 1000; set(id, null, {finishes_at: new Date(ends).toISOString()}); timerEnd(id, ends); },
+    },
     script: {turn_on: id => { set(id, 'on'); RUN[id]?.(); soon(() => set(id, 'off'), 1200); }},
     scene: {turn_on: id => { set(id, new Date(clock()).toISOString()); RUN[id]?.(); }},
     climate: {set_hvac_mode: (id, d) => hvacMode(id, d.hvac_mode), set_fan_mode: (id, d) => set(id, null, {fan_mode: d.fan_mode}),

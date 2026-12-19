@@ -2,7 +2,8 @@
 import {icon} from './icons.js';
 import {esc, entityIcon} from './html.js';
 import {clockParts, timeText, whenText} from '../core/time.js';
-import {CLOCK_IDLE, CLOCK_MAX_ACTIONS, LIGHTS_OFF, clockActions} from '../core/clock.js';
+import {CLOCK_IDLE, CLOCK_MAX_ACTIONS, LIGHTS_OFF, TIMER_ACTION, clockActions} from '../core/clock.js';
+import {clockTimers} from './timers.js';
 import {hasService} from '../core/profiles.js';
 import {itemName} from './arrange.js';
 import {calendarMark, severalCalendars} from './calmark.js';
@@ -32,6 +33,7 @@ export function clockFace(ctx) {
   const several = evs.length > 0 && severalCalendars(ctx.m || {}, p);
   return `<div class="ck-time num">${clockParts(now, use24).time}</div>
     ${sub ? `<div class="ck-sub">${sub}</div>` : ''}
+    ${clockTimers(ctx)}
     ${evs.length ? `<div class="ck-events">${evs.map(e => clockEvent(e, now, use24, several)).join('')}</div>` : ''}`;
 }
 
@@ -44,6 +46,7 @@ function clockEvent(e, now, use24, several) {
 /** A quick action's name and icon, or null when it isn't available here (no Home room, or the entity is gone). */
 function actionItem({m, p}, id) {
   if (id === LIGHTS_OFF) return m.rooms[p.room]?.lights.length ? {id, name: 'Lights off', icon: icon('power')} : null;
+  if (id === TIMER_ACTION) return {id, name: 'Timer', icon: icon('clock')};
   const e = m.entities[id];
   return e ? {id, e, name: itemName(m, id), icon: entityIcon(e)} : null;
 }
@@ -51,7 +54,7 @@ export function clockActionItems(ctx) { return clockActions(ctx.p.clock).map(id 
 
 /** The buttons along the bottom, shown after a tap: the quick actions, then the way out. */
 export function clockControls(ctx) {
-  return `${clockActionItems(ctx).map(({id, e, name, icon: ic}) => `<button class="${e?.on ? 'on' : ''}" data-act="${id === LIGHTS_OFF ? 'clock-lights-off' : 'run'}" data-id="${esc(id)}" data-key="cka-${esc(id)}" ${e && !e.available ? 'disabled' : ''}>${ic}<span>${esc(name)}</span></button>`).join('')}
+  return `${clockActionItems(ctx).map(({id, e, name, icon: ic}) => `<button class="${e?.on ? 'on' : ''}" data-act="${id === LIGHTS_OFF ? 'clock-lights-off' : id === TIMER_ACTION ? 'clock-timer' : 'run'}" data-id="${esc(id)}" data-key="cka-${esc(id)}" ${e && !e.available ? 'disabled' : ''}>${ic}<span>${esc(name)}</span></button>`).join('')}
     <button class="ck-exit" data-act="clock-exit" data-key="ck-exit">${icon('x')}<span>Exit Clock Mode</span></button>`;
 }
 
@@ -101,7 +104,12 @@ export function clockCard(ctx) {
 /** What Home's shortcut picker shows when it's choosing quick actions: its own title and count, and the built-in Lights off first. */
 export function clockPicker(m, p) {
   const chosen = clockActionItems({m, p}).map(a => a.id);
-  return {title: 'Clock Mode quick actions', note: `<b>${chosen.length}</b> of up to ${CLOCK_MAX_ACTIONS}`, lead: lightsOffPick(m, p, chosen)};
+  return {title: 'Clock Mode quick actions', note: `<b>${chosen.length}</b> of up to ${CLOCK_MAX_ACTIONS}`, lead: lightsOffPick(m, p, chosen) + timerPick(chosen)};
+}
+
+function timerPick(chosen) {
+  const on = chosen.includes(TIMER_ACTION);
+  return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${TIMER_ACTION}"><span class="ic">${icon('clock')}</span><span style="min-width:0"><b>Timer</b><small>Leaves Clock Mode and opens the Timer</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
 }
 
 function lightsOffPick(m, p, chosen) {
