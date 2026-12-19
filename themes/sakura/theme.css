@@ -3,10 +3,10 @@
    corner and people round a burning barrel (photo.webp). What moves is drawn over it in its own places, the glows taken from the picture
    itself (its lit pixels, with a halo): the neon buzzes and its R stutters, rain falls, the barrel fire flickers with smoke and embers
    rising, the cigarette glows and trails a wisp, the street lamps hum and the one over the door is dying, windows in the skyline go dark
-   and light again, the tower's beacon blinks, and cloud drifts. The neon and the windows are dimmed in the picture so off is dark.
+   and light again, the elevated train rolls by without end, the tower's beacon blinks, and cloud drifts. The neon and the windows are dimmed in the picture so off is dark.
    Layers (supplied by the core, which stops their motion by its rules), on a "stage" the picture's shape covering the screen except the
    rain: .th-wall the picture; .th-a the neon; .th-b fire and its smoke; .th-c the cigarette and beacon; .th-i windows; .th-j lamps;
-   .th-k the rain (over the whole screen); .th-l cloud and embers. Setting: data-t-rain (on, off). */
+   .th-k the rain (over the whole screen); .th-l cloud and embers; .th-m the train (since 2.25.6). Setting: data-t-rain (on, off). */
 
 .pg[data-season=sakura][data-skin][data-accent]{--amb-base:#0b0a12;
   --ink:#f4eef2;--ink2:#b8acb8;--ink3:#8a7f8c;
@@ -18,7 +18,7 @@
 
 /* the stage: the picture's shape (1882×836), as large as it takes to cover the screen */
 .pg[data-season=sakura] .ambient{container-type:size;background:#0b0a12}
-.pg[data-season=sakura] :is(.th-wall,.th-a,.th-b,.th-c,.th-i,.th-j,.th-l){inset:auto;left:50%;top:50%;aspect-ratio:1882/836;transform:translate(-50%,-50%);
+.pg[data-season=sakura] :is(.th-wall,.th-a,.th-b,.th-c,.th-i,.th-j,.th-l,.th-m){inset:auto;left:50%;top:50%;aspect-ratio:1882/836;transform:translate(-50%,-50%);
   width:max(100vw,225.1vh);width:max(100cqw,225.1cqh)}
 .pg[data-season=sakura] .th-wall{background:url(photo.webp) 0 0/100% 100% no-repeat}
 .pg[data-season=sakura] :is(.th-a,.th-b,.th-c,.th-i,.th-j,.th-l)::before,.pg[data-season=sakura] :is(.th-a,.th-b,.th-c,.th-i,.th-j,.th-l)::after{content:"";position:absolute;inset:0;
@@ -70,6 +70,17 @@
 @keyframes sakura-cloud{to{transform:translateX(-50%)}}
 .pg[data-season=sakura] .th-l::after{inset:auto;left:77.3%;top:41%;width:6.6%;height:23%;background:url(embers.svg) 0 0/100% 50% repeat-y;
   -webkit-mask:linear-gradient(transparent,#000 30%,#000 80%,transparent);mask:linear-gradient(transparent,#000 30%,#000 80%,transparent);animation:sakura-rise 3.2s linear infinite}
+
+/* the elevated train, rolling toward us without end. Its side is a flat panel seen at an angle, so a straight strip of cars (train.webp,
+   two cars cut from the picture and straightened) is turned in 3D to lie exactly over the picture's own train: in picture pixels, the
+   strip is 1176 long and 95 tall with its near end at (1882, 233), turned 57.5° away about that end, seen from 1200 away toward (941, 476),
+   the point the train's lines run to. --u is one picture pixel on this screen, so it all scales with the stage. The far end fades into
+   the haze; the cars move one tile (512 of the 1176) every 6 s */
+.pg[data-season=sakura] .th-m{--u:calc(max(100vw,225.1vh)/1882);--u:calc(max(100cqw,225.1cqh)/1882)}
+.pg[data-season=sakura] .th-m::before{content:"";position:absolute;left:calc(var(--u)*706);top:calc(var(--u)*233);width:calc(var(--u)*1176);height:calc(var(--u)*95);
+  transform-origin:calc(var(--u)*235) calc(var(--u)*243);transform:perspective(calc(var(--u)*1200)) translateX(calc(var(--u)*941)) rotateY(-57.5deg) translateX(calc(var(--u)*-941));
+  background:linear-gradient(90deg,rgba(9,9,15,.9),rgba(9,9,15,.45) 15%,transparent 55%),url(train.webp) 0 0/43.57% 100% repeat-x;animation:sakura-train 6s linear infinite}
+@keyframes sakura-train{from{background-position:0 0,0 0}to{background-position:0 0,77.21% 0}}
 
 /* a shade behind the navigation (over the picture, under the navigation and the cards), so its labels stay clear of the busy picture */
 .pg[data-season=sakura] .ambient::after{content:"";position:absolute;top:0;bottom:0;left:0;width:120px;background:linear-gradient(90deg,rgba(11,10,18,.8) 60%,transparent)}

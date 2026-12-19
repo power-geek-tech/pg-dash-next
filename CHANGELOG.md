@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.25.6
+
+- **Sakura City's elevated train now rolls by**, car after car without end, along the track in the picture and at its own angle, coming out of the haze at the far end. With Animation off, it stands still.
+
 ## 2.25.5
 
 - **Sakura City is now a wet city street at night:** brick walk-ups with fire escapes, a red neon BAR sign, an elevated train and a skyline under dark cloud. The neon buzzes and stutters (its R more than the rest), rain falls, a fire in a barrel flickers with smoke and embers rising off it, a smoker's cigarette glows as he draws on it and trails a curl of smoke, the street lamps hum while the one over a door is dying, windows in the skyline go dark and light again, the tower's beacon blinks and the cloud drifts by. With Animation off, it all holds still.

@@ -1036,7 +1036,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pg[data-layout=phone] .hc-plot,.pg[data-layout=phone] .hc-y{height:180px}
 .set-switch{flex:none;display:flex;padding:4px;margin:-4px}.set-switch .switch{display:block;flex:none}
 @media (prefers-reduced-motion:reduce){.blob{animation:none}*,*::before,*::after{animation-iteration-count:1!important}}
-/* ── layers a theme file draws in (core/themefile.js): the wallpaper and seven .th-fx layers in .ambient (.th-a to .th-c, .th-i to .th-l), behind the cards, and five more
+/* ── layers a theme file draws in (core/themefile.js): the wallpaper and eight .th-fx layers in .ambient (.th-a to .th-c, .th-i to .th-m), behind the cards, and five more
    (.th-d to .th-h) in .th-front, in front of the cards and under popups, for what trims the screen's edge or passes by in front. None of them takes a tap.
    The core applies the motion rules, so a theme can't forget them: moving only with data-motion=on, still under a panel and in Clock Mode,
    and not at all with Animations off or reduced motion ── */
