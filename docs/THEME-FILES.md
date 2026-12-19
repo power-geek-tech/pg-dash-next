@@ -25,3 +25,7 @@ There's no theme marketplace. Every theme ships in PG Dash's release and shows i
   - **The family map:** Home Assistant's own map card loads map tiles from the internet.
   - **Some media artwork:** a player's `entity_picture` can be a direct internet address, such as Spotify's cover art.
   - **The README's privacy line:** if 7C ever has to fetch from jsDelivr, give it an asterisk that names these.
+
+## Marketplace test (2.16.1, 2026-12-19)
+
+The Marketplace installed only `pg-dash-next.js`, the file attached to the release: `dist/pg-dash-theme-probe.json` was not copied (404 under `/hacsfiles/pg-dash-next/`). jsDelivr served it at the release tag with `access-control-allow-origin: *`. Theme files therefore load from jsDelivr at `@v<version>`, and the README privacy line gets its asterisk when the first such theme ships.
