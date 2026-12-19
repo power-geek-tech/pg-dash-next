@@ -1,0 +1,12 @@
+<!DOCTYPE html><html><body style="background:#111"><script>
+window.calls=[];
+const store={sidebar:{value:{panelOrder:['energy','map']}}};
+const ha=document.createElement('home-assistant');document.body.append(ha);
+ha.hass={user:{is_admin:true},connection:{sendMessagePromise:async m=>{calls.push(m);
+ if(m.type==='frontend/get_user_data')return store[m.key]||{value:null};
+ if(m.type==='frontend/set_user_data'){store[m.key]={value:m.value};return null}
+ if(m.type==='lovelace/dashboards/list')return [{url_path:'pg-dash',mode:'storage'}];
+ if(m.type==='lovelace/config')throw {code:'config_not_found',message:'no'};
+ return {}; }}};
+history.replaceState(null,'', location.pathname + '#');
+</script><script type="module" src="/dist/pg-dash-next.js"></script></body></html>

@@ -123,3 +123,39 @@ test('item 35: Home shows running timers with a ticking countdown; nothing witho
   assert.match(timerSheet({states: tstates, timers: [], ksTimers: {canStart: true}}, {min: 10}), /data-timer-name[\s\S]*data-act="timer-start" data-v="600">Start/);
   assert.deepEqual(normalizeClock({actions: [TIMER_ACTION, 'bogus']}).actions, [TIMER_ACTION]);
 });
+
+// Item 40: first-run setup offer.
+import {boardHasCard, boardPath, boardCreateMsg, boardConfig, sidebarFirst, boardOffer, BOARD_PATH} from '../src/core/firstrun.js';
+
+test('setup offer: only an admin, only once, only where PG Dash is not in use yet', () => {
+  assert.equal(boardOffer({admin: true}), true);
+  assert.equal(boardOffer({admin: false}), false);
+  assert.equal(boardOffer({admin: true, mark: {state: 'dismissed'}}), false);
+  assert.equal(boardOffer({admin: true, cardSeen: true}), false);
+  assert.equal(boardOffer({admin: true, displays: 2}), false);
+  assert.equal(boardOffer({admin: true, inUse: true}), false);
+});
+
+test('setup offer: finds the card in any dashboard, old name included', () => {
+  assert.equal(boardHasCard(boardConfig()), true);
+  assert.equal(boardHasCard({views: [{cards: [{type: 'custom:pg-dash'}]}]}), true);
+  assert.equal(boardHasCard({views: [{cards: [{type: 'entities'}]}]}), false);
+  assert.equal(boardHasCard(null), false);
+});
+
+test('setup offer: a free URL path, the README view, and a storage dashboard in the sidebar', () => {
+  assert.equal(boardPath([]), BOARD_PATH);
+  assert.equal(boardPath([{url_path: 'pg-dash'}, {url_path: 'pg-dash-2'}]), 'pg-dash-3');
+  assert.deepEqual(boardConfig().views[0], {title: 'Home', path: 'home', type: 'panel', cards: [{type: 'custom:pg-dash-next'}]});
+  const m = boardCreateMsg('pg-dash');
+  assert.equal(m.type, 'lovelace/dashboards/create');
+  assert.equal(m.show_in_sidebar, true);
+  assert.equal(m.require_admin, false);
+  assert.match(m.url_path, /-/);   // Home Assistant requires a hyphen
+});
+
+test('setup offer: the sidebar puts PG Dash first and keeps everything else in place', () => {
+  assert.deepEqual(sidebarFirst(null, 'pg-dash'), {panelOrder: ['pg-dash'], hiddenPanels: []});
+  assert.deepEqual(sidebarFirst({panelOrder: ['energy', 'pg-dash', 'map'], hiddenPanels: ['pg-dash', 'logbook'], x: 1}, 'pg-dash'),
+    {panelOrder: ['pg-dash', 'energy', 'map'], hiddenPanels: ['logbook'], x: 1});
+});

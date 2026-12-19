@@ -14,7 +14,8 @@ Set up a display, then use it on a made-up house, in your browser on a computer,
 
 **[Install](#install)** · **[What you get](#what-you-get)** · **[Guides](#guides)** · **[Screenshots](docs/SCREENSHOTS.md)** · **[Questions](docs/FAQ.md)**
 
-[![Home Assistant Marketplace](https://img.shields.io/badge/Marketplace-Add%20from%20link-41BDF5.svg)](#install)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=power-geek-tech&repository=pg-dash-next&category=plugin)
+
 [![Version](https://img.shields.io/github/v/release/power-geek-tech/pg-dash-next?label=version)](https://github.com/power-geek-tech/pg-dash-next/releases)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.4%2B-18BCF2.svg)](https://www.home-assistant.io/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -49,7 +50,7 @@ Use the button, or follow these steps as an administrator:
 1. In Home Assistant, go to **Settings → Marketplace**. The first time, read and accept its notice.
 2. Select **Add from link**, enter `https://github.com/power-geek-tech/pg-dash-next` and select **Add**. If it asks for a type, choose **Dashboard**.
 3. Open **PG Dash (Next)** in the list and select **Install**.
-4. Reload your browser.
+4. Reload your browser. PG Dash asks **Set up PG Dash?** Select **Set up**: it creates its dashboard, puts it at the top of your sidebar and opens it. Then skip to step 3 below.
 
 The Marketplace adds the dashboard resource for you and offers new versions under **Settings → Updates**. If you manage resources in YAML, it shows you what to add.
 
@@ -65,6 +66,8 @@ The Marketplace adds the dashboard resource for you and offers new versions unde
 <!-- ha-marketplace:exclude-end -->
 
 ## Set up the dashboard
+
+If you selected **Set up** after installing, only step 3 is left. Otherwise, or after a manual install:
 
 1. Go to **Settings → Dashboards → Add dashboard → New dashboard from scratch**. Name it, for example, *Home Panel*, then open it.
 2. Open **✏️ Edit → ⋮ → Raw configuration editor**, replace everything with the YAML below, and save:

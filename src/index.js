@@ -27,6 +27,7 @@ import {renderSettings, settingsSplit, SETTINGS_PAGES, SKIN_INFO, LAYOUT_NAMES} 
 import {resetSheet, exportSheet, importSheet} from './ui/backup.js';
 import {exportSettings, exportFileName, readSettings, planImport, EXPORT_MAX_BYTES} from './core/transfer.js';
 import {scriptUrlOf, freshenScript} from './core/refresh.js';
+import {offerBoard} from './ui/firstrun.js';
 import {installedVersion, pgDashResources, healPlan, healUrls, HEAL_KEY, compareVersions} from './core/selfupdate.js';
 import {renderSetup} from './ui/setup.js';
 import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonColor, lessonText, renderLesson} from './ui/lesson.js';
@@ -154,6 +155,7 @@ class PgDash extends HTMLElement {
   get hass() { return this._hass; }
 
   connectedCallback() {
+    window.__pgDashCardSeen = true;   // the first-run setup offer stays away where the card is already in use
     if (!this.shadowRoot) {
       this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
         <div class="pg" data-theme="dark" data-accent="amber" data-phase="day">
@@ -2622,4 +2624,5 @@ if (!customElements.get('pg-dash-next')) customElements.define('pg-dash-next', P
 if (!customElements.get('pg-dash')) customElements.define('pg-dash', class extends PgDash {});
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === 'pg-dash-next')) window.customCards.push({type: 'pg-dash-next', name: 'PG Dash (Next)', description: 'A room-aware dashboard for wall tablets, smart displays and phones', preview: false, documentationURL: 'https://github.com/power-geek-tech/pg-dash-next'});
+offerBoard();
 console.info(`%c PG Dash (Next) %c v${PG_DASH_VERSION} `, 'background:#ffb340;color:#2a1a00;font-weight:700', 'background:#222;color:#fff');
