@@ -26,7 +26,7 @@ test('all eight are themes in their own files, drawn over Flat, and they move; o
     assert.ok(!SEASON_SKINS.includes(id), `${id}: not seasonal`);
     assert.equal(MODE_SKINS.includes(id), id === 'sakura' || id === 'beach', `${id}: mode`);
     assert.equal(SKIN_INFO[id][0], NAMES[id]);
-    assert.ok(SKIN_INFO[id][2].startsWith('<rect'), `${id}: a drawing for the picker`);
+    assert.ok(/^<(rect|image) /.test(SKIN_INFO[id][2]), `${id}: a drawing for the picker`);   // Kaiju's is a small copy of its photo (2.25.2)
     const shipped = JSON.parse(fs.readFileSync(path.join(root, `dist/pg-dash-theme-${id}.json`), 'utf8'));
     assert.equal(shipped.id, id);
     assert.equal(shipped.version, V);
@@ -41,7 +41,7 @@ test('all eight are themes in their own files, drawn over Flat, and they move; o
 test('no franchise names anywhere in what ships', () => {
   const words = /matrix|godzilla|power ranger|morphin|star wars|jedi|millennium|anime studio|j-alert/i;
   for (const id of INSPIRED_SKINS) {
-    assert.ok(!words.test(fs.readFileSync(path.join(root, `dist/pg-dash-theme-${id}.json`), 'utf8')), id);
+    assert.ok(!words.test(fs.readFileSync(path.join(root, `dist/pg-dash-theme-${id}.json`), 'utf8').replace(/;base64,[\w+/=]+/g, '')), id);   // a photo's bytes can spell anything
     assert.ok(!words.test(SKIN_INFO[id].slice(0, 2).join(' ')), id);
   }
 });

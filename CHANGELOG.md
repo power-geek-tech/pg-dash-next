@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.25.2
+
+- **Kaiju Alert has a new background:** a city burning at night, a giant creature rising over it and helicopters overhead. It moves where the picture does: the creature's spines swell with light and its eye and open jaws burn brighter, the fires flicker, two helicopter searchlights sweep over the city and their red beacons blink, dark smoke drifts across the sky, embers rise and ash falls. The alert bar along the bottom now has a pulsing *Emergency Alert* label and a scrolling ticker of notices. With Animation off, it all holds still.
+- The picture fills any screen shape, kept centered on the creature.
+
 ## 2.25.1
 
 - **Halloween is spookier, and sillier.** Ghosts appear out of nowhere, wobble about (one turns a loop-the-loop) and vanish in a puff. Another hangs down from the top of the screen to peek. Skeletons stroll along the bottom: one stops for a little hop, the other tips its top hat. Bats flap past, a jack-o'-lantern pops up to grin and wink, and now and then lightning flashes across the sky. They come and go at odd times, never in step, and pass in front of the cards without getting in the way of a tap. With Animation off, they all stay away and the picture is as before.
