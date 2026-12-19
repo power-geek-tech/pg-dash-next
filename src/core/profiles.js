@@ -249,6 +249,11 @@ export function orderedPages(profile) {
   const order = profile.pageOrder || [];
   return order.length ? order.map(k => PAGES.find(([id]) => id === k)) : PAGES;
 }
+/** The full page order after the dock's icons were dragged: the dock's pages take the dock's new order, in the places dock pages held; the rest stay where they were. */
+export function dockOrder(all, moved) {
+  const q = [...moved];
+  return all.map(k => (moved.includes(k) ? q.shift() : k));
+}
 /** The pages this display shows, in its order. Settings isn't one of them: it's always reachable, and always last. */
 export function enabledPages(profile) { return orderedPages(profile).filter(([k]) => k === 'home' || hasService(profile, k)); }
 /** The page to open at startup and return to: the chosen one while it's switched on, otherwise Home. */

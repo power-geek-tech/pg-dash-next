@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.15.13
+
+- **Move the dock's icons.** Press and hold any page in the dock (or the phone's bar) and its icons start to wiggle. Keep your finger down to drag that icon straight away, or lift it and drag any of them into the order you like. Tap anywhere outside the dock to finish. Nothing can be removed from here; turn pages on and off in **Settings → Pages and Rooms**, which shows the same order.
+- The PG logo, Settings and More stay where they are. Holding does nothing while the interface is locked.
+
 ## 2.15.12
 
 - **Cleaner camera tiles on Security.** Each camera shows only its name. The snapshot time and the line under the name are gone.
