@@ -64,6 +64,7 @@ test('every setting has its place', () => {
   // A theme's own settings show while it's chosen (2.18.0: Christmas's lights and snow).
   for (const w of ['data-act="topt" data-k="christmas.lights"', 'data-act="topt" data-k="christmas.snow"']) assert.ok(page('look', portrait, {skin: 'christmas'}).includes(w), `look: ${w}`);
   assert.ok(page('look', portrait, {skin: 'winter'}).includes('data-act="topt" data-k="winter.snow"'), 'look: winter.snow');
+  for (const k of ['spring.petals', 'summer.shimmer', 'summer.fireflies', 'fall.leaves', 'halloween.fog', 'halloween.bats']) assert.ok(page('look', portrait, {skin: k.split('.')[0]}).includes(`data-act="topt" data-k="${k}"`), `look: ${k}`);
 });
 
 test('what is hidden shows with its feature, and all of it under Hidden Items', () => {

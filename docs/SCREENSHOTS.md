@@ -56,6 +56,22 @@
 <td><img src="screenshots/theme-winter-light.webp" alt="Home in the Winter theme, light mode"><br><b>Winter</b>, light mode</td>
 <td></td>
 </tr>
+<tr>
+<td><img src="screenshots/theme-spring.webp" alt="Home in the Spring theme"><br><b>Spring</b></td>
+<td><img src="screenshots/theme-spring-light.webp" alt="Home in the Spring theme, light mode"><br><b>Spring</b>, light mode</td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-summer.webp" alt="Home in the Summer theme"><br><b>Summer</b></td>
+<td><img src="screenshots/theme-summer-light.webp" alt="Home in the Summer theme, light mode"><br><b>Summer</b>, light mode</td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-fall.webp" alt="Home in the Fall theme"><br><b>Fall</b></td>
+<td><img src="screenshots/theme-fall-light.webp" alt="Home in the Fall theme, light mode"><br><b>Fall</b>, light mode</td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-halloween.webp" alt="Home in the Halloween theme"><br><b>Halloween</b></td>
+<td><img src="screenshots/theme-halloween-light.webp" alt="Home in the Halloween theme, light mode"><br><b>Halloween</b>, light mode</td>
+</tr>
 </table>
 
 ## On a phone and an upright display

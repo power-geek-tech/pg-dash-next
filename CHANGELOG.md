@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.20.0
+
+- **Four more seasonal themes**, completing the set: **Spring**, **Summer**, **Fall** and **Halloween**, in **Settings → Appearance**. Like Christmas and Winter, each is Flat underneath, so it keeps your light or dark mode, accent and color choice, and all the decoration stays behind the cards.
+  - **Spring:** blossoming branches reaching in from the top corners, a soft green meadow, and petals drifting down. **Petals**: *Gentle*, *Many* or *Off*.
+  - **Summer:** a meadow with long grass and a big shade tree. In light mode a warm sun glows in the corner with faint, slowly turning rays; in dark mode it's a summer night with stars and fireflies glowing on and off. **Sun shimmer** and **Fireflies**, each *On* or *Off*.
+  - **Fall:** wooded ridges in rust and amber, fallen leaves along the bottom, and leaves in three colors swaying down. **Falling leaves**: *Gentle*, *Many* or *Off*.
+  - **Halloween:** a moonlit night with an old house on the hill (its windows lit), bare trees and leaning gravestones, little carved pumpkins whose glow flickers, low drifting fog and the odd bat crossing the sky. **Fog** and **Bats**, each *On* or *Off*.
+- **A year of themes:** with a theme schedule you can run Spring, Summer, Fall, Halloween, Christmas and Winter by date, and the display changes at midnight by itself.
+- Each loads from a file of its own the first time it shows. Displays that update keep their theme.
+
 ## 2.19.0
 
 - **A Winter theme.** Choose **Winter** in **Settings → Appearance**. Like Christmas, it's Flat underneath, so it keeps your light or dark mode, accent and color choice. In dark mode it's a clear winter night: deep blue sky, a soft moon glow and stars, with snowy peaks, rolling hills and a line of pines along the bottom of the screen. In light mode it's a pale winter morning. The pines leave room for a navigation bar on the side.

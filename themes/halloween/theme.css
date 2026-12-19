@@ -1,0 +1,45 @@
+/* Halloween (item 8b): Flat underneath, on a moonlit autumn night (a dusky lavender evening in light mode): far hills with a crooked old
+   house, bare trees and leaning gravestones along the bottom, carved pumpkins with a flickering glow, drifting fog and the odd bat.
+   Every picture here is original SVG drawn for PG Dash. Layers (supplied by the core, which stops their motion by its rules): .th-wall
+   holds the sky and moon, its ::before the far hills (the house's lit windows painted in) and ::after the ground and trees; .th-a the
+   pumpkins' glow (::before, flickering) and the pumpkins (::after); .th-b two banks of fog; .th-c the bats.
+   Settings ride on the card: data-t-fog and data-t-bats (on, off). */
+
+.pg[data-season=halloween]{--amb-base:#0b0811;
+  --hw-sky:linear-gradient(180deg,#09060f 0%,#130c1c 50%,#221329 100%);
+  --hw-moon:radial-gradient(circle at 82% 12%,rgba(255,232,190,.20) 0 3%,rgba(255,214,150,.07) 9%,transparent 26%);
+  --hw-hills:rgba(64,38,78,.55);--hw-ground:rgba(6,4,10,.94);--hw-pumpkin:#c9580f;--hw-glow:rgba(255,166,60,.55);
+  --hw-fog:rgba(196,176,222,.10);--hw-bats:rgba(4,2,8,.92)}
+.pg[data-season=halloween][data-theme=light]{--amb-base:#efeaf0;
+  --hw-sky:linear-gradient(180deg,#e4dce8 0%,#eee8ee 52%,#f5ebe0 100%);
+  --hw-moon:radial-gradient(circle at 82% 12%,rgba(255,246,226,.9) 0 3%,rgba(255,236,200,.4) 9%,transparent 26%);
+  --hw-hills:rgba(122,100,142,.24);--hw-ground:rgba(58,44,70,.5);--hw-pumpkin:#e06d17;--hw-glow:rgba(255,170,70,.32);
+  --hw-fog:rgba(255,255,255,.55);--hw-bats:rgba(46,34,58,.62)}
+
+.pg[data-season=halloween] .th-wall{background:var(--hw-moon),var(--hw-sky)}
+
+/* the landscape: far hills (with the house's lit windows) and the ground with its trees and stones; each tile repeats across */
+.pg[data-season=halloween] :is(.th-wall,.th-a)::before,.pg[data-season=halloween] :is(.th-wall,.th-a)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:min(34%,320px)}
+.pg[data-season=halloween] .th-wall::before{height:min(40%,380px);background:url(windows.svg) left bottom/1600px 100% repeat-x,var(--hw-hills);
+  -webkit-mask:url(hills.svg) left bottom/1600px 100% repeat-x;mask:url(hills.svg) left bottom/1600px 100% repeat-x}
+.pg[data-season=halloween] .th-wall::after{background:var(--hw-ground);-webkit-mask:url(ground.svg) left bottom/1600px 100% repeat-x;mask:url(ground.svg) left bottom/1600px 100% repeat-x}
+.pg[data-season=halloween][data-dock=right] :is(.th-wall,.th-a)::after,.pg[data-season=halloween][data-dock=right] .th-a::before{-webkit-mask-position:right bottom;mask-position:right bottom}
+
+/* pumpkins: the glow sits behind them and shows through their carved faces, flickering like candles */
+.pg[data-season=halloween] .th-a::before{background:var(--hw-glow);height:300px;-webkit-mask:url(glow.svg) left bottom/1600px 300px repeat-x;mask:url(glow.svg) left bottom/1600px 300px repeat-x;animation:halloween-flicker 5.2s steps(1,end) infinite}
+.pg[data-season=halloween] .th-a::after{background:var(--hw-pumpkin);height:300px;-webkit-mask:url(pumpkins.svg) left bottom/1600px 300px repeat-x;mask:url(pumpkins.svg) left bottom/1600px 300px repeat-x}
+@keyframes halloween-flicker{0%{opacity:1}12%{opacity:.82}18%{opacity:.95}34%{opacity:.76}41%{opacity:1}63%{opacity:.88}70%{opacity:.7}76%{opacity:.96}90%{opacity:.84}}
+
+/* fog: two banks drifting slowly sideways, low over the ground */
+.pg[data-season=halloween] .th-b::before,.pg[data-season=halloween] .th-b::after{content:"";position:absolute;left:0;right:0;bottom:0;background:var(--hw-fog)}
+.pg[data-season=halloween] .th-b::before{height:min(46%,420px);-webkit-mask:url(fog1.svg) 0 100%/1600px 100% repeat-x;mask:url(fog1.svg) 0 100%/1600px 100% repeat-x;animation:halloween-fog1 140s linear infinite}
+.pg[data-season=halloween] .th-b::after{height:min(26%,240px);opacity:.9;-webkit-mask:url(fog2.svg) 400px 100%/1600px 100% repeat-x;mask:url(fog2.svg) 400px 100%/1600px 100% repeat-x;animation:halloween-fog2 95s linear infinite}
+@keyframes halloween-fog1{to{-webkit-mask-position:1600px 100%;mask-position:1600px 100%}}
+@keyframes halloween-fog2{to{-webkit-mask-position:-1200px 100%;mask-position:-1200px 100%}}
+.pg[data-season=halloween][data-t-fog=off] .th-b{display:none}
+
+/* bats: a few on a wide tile, so one crosses the sky only now and then */
+.pg[data-season=halloween] .th-c::before{content:"";position:absolute;left:0;right:0;top:4%;height:300px;background:var(--hw-bats);
+  -webkit-mask:url(bats.svg) 0 0/2400px 300px repeat-x;mask:url(bats.svg) 0 0/2400px 300px repeat-x;animation:halloween-bats 70s linear infinite}
+@keyframes halloween-bats{to{-webkit-mask-position:-2400px 0;mask-position:-2400px 0}}
+.pg[data-season=halloween][data-t-bats=off] .th-c{display:none}

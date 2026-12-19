@@ -1,0 +1,41 @@
+/* Fall (item 8b): Flat underneath, on an autumn evening (a warm, hazy afternoon in light mode): wooded ridges in rust and amber, a
+   scatter of fallen leaves along the bottom, and leaves in three colors drifting down behind the cards with a gentle sway.
+   Every picture here is original SVG drawn for PG Dash. Layers (supplied by the core, which stops their motion by its rules): .th-wall
+   holds the sky, its ::before the far wooded ridge and ::after the nearer trees; .th-a (still) the fallen leaves; .th-b two colors of
+   falling leaves, .th-c the third for Many. The setting rides on the card: data-t-leaves (gentle, many, off). */
+
+.pg[data-season=fall]{--amb-base:#110b08;
+  --fl-sky:linear-gradient(180deg,#0d0806 0%,#170e09 52%,#26140b 100%);
+  --fl-glow:radial-gradient(90% 46% at 50% 108%,rgba(226,116,40,.16),transparent 70%);
+  --fl-hills:rgba(128,62,28,.30);--fl-ground:rgba(14,8,5,.9);--fl-litter:rgba(170,72,26,.55);
+  --fl-1:#c4521f;--fl-2:#df8a2b;--fl-3:#e6b43c}
+.pg[data-season=fall][data-theme=light]{--amb-base:#f5efe6;
+  --fl-sky:linear-gradient(180deg,#f2e7d8 0%,#f6f0e7 55%,#f8ecd9 100%);
+  --fl-glow:radial-gradient(90% 46% at 50% 108%,rgba(236,150,70,.18),transparent 70%);
+  --fl-hills:rgba(200,124,70,.26);--fl-ground:rgba(150,74,34,.38);--fl-litter:rgba(196,96,40,.5);
+  --fl-1:#cf5a24;--fl-2:#e0902e;--fl-3:#d9a92e}
+
+.pg[data-season=fall] .th-wall{background:var(--fl-glow),var(--fl-sky)}
+
+/* the landscape: a far wooded ridge, then nearer trees, then the fallen leaves; each tile repeats across */
+.pg[data-season=fall] .th-wall::before,.pg[data-season=fall] .th-wall::after,.pg[data-season=fall] .th-a::before{content:"";position:absolute;left:0;right:0;bottom:0}
+.pg[data-season=fall] .th-wall::before{height:min(40%,380px);background:var(--fl-hills);-webkit-mask:url(hills.svg) left -300px bottom/1600px 100% repeat-x;mask:url(hills.svg) left -300px bottom/1600px 100% repeat-x}
+.pg[data-season=fall] .th-wall::after{height:min(34%,320px);background:var(--fl-ground);-webkit-mask:url(ground.svg) left bottom/1600px 100% repeat-x;mask:url(ground.svg) left bottom/1600px 100% repeat-x}
+.pg[data-season=fall][data-dock=right] .th-wall::after{-webkit-mask-position:right bottom;mask-position:right bottom}
+.pg[data-season=fall] .th-a::before{height:300px;background:var(--fl-litter);-webkit-mask:url(litter.svg) left bottom/1600px 300px repeat-x;mask:url(litter.svg) left bottom/1600px 300px repeat-x}
+
+/* falling leaves: each color its own depth and speed, the layers swaying a little from side to side as they fall */
+.pg[data-season=fall] :is(.th-b,.th-c)::before,.pg[data-season=fall] :is(.th-b,.th-c)::after{content:"";position:absolute;inset:-40px}
+.pg[data-season=fall] .th-b{animation:fall-sway 9s ease-in-out infinite alternate}
+.pg[data-season=fall] .th-c{display:none;animation:fall-sway 7s ease-in-out -3s infinite alternate}
+.pg[data-season=fall] .th-b::before{background:var(--fl-1);-webkit-mask:url(leaves1.svg) 0 0/420px 420px repeat;mask:url(leaves1.svg) 0 0/420px 420px repeat;animation:fall-a 46s linear infinite}
+.pg[data-season=fall] .th-b::after{background:var(--fl-2);opacity:.9;-webkit-mask:url(leaves2.svg) 130px 60px/520px 520px repeat;mask:url(leaves2.svg) 130px 60px/520px 520px repeat;animation:fall-b 34s linear infinite}
+.pg[data-season=fall] .th-c::before{background:var(--fl-3);opacity:.8;-webkit-mask:url(leaves3.svg) 60px 200px/360px 360px repeat;mask:url(leaves3.svg) 60px 200px/360px 360px repeat;animation:fall-c 40s linear infinite}
+.pg[data-season=fall] .th-c::after{background:var(--fl-1);opacity:.7;-webkit-mask:url(leaves3.svg) 240px 20px/300px 300px repeat;mask:url(leaves3.svg) 240px 20px/300px 300px repeat;animation:fall-d 30s linear infinite}
+.pg[data-season=fall][data-t-leaves=many] .th-c{display:block}
+.pg[data-season=fall][data-t-leaves=off] :is(.th-b,.th-c){display:none}
+@keyframes fall-sway{from{transform:translateX(-14px)}to{transform:translateX(14px)}}
+@keyframes fall-a{to{-webkit-mask-position:420px 840px;mask-position:420px 840px}}
+@keyframes fall-b{to{-webkit-mask-position:-390px 1100px;mask-position:-390px 1100px}}
+@keyframes fall-c{to{-webkit-mask-position:420px 920px;mask-position:420px 920px}}
+@keyframes fall-d{to{-webkit-mask-position:-60px 620px;mask-position:-60px 620px}}

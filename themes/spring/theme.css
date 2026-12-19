@@ -1,0 +1,43 @@
+/* Spring (item 8b): Flat underneath, on a soft spring evening (a fresh, blush-pink morning in light mode): blossoming branches reaching
+   in from the top corners, a green meadow along the bottom, and petals drifting down behind the cards.
+   Every picture here is original SVG drawn for PG Dash. Layers (supplied by the core, which stops their motion by its rules): .th-wall
+   holds the sky, its ::before the far meadow and ::after the near one with its grass; .th-a (still) the two branches; .th-b two depths
+   of petals, .th-c a third for Many. The setting rides on the card: data-t-petals (gentle, many, off). */
+
+.pg[data-season=spring]{--amb-base:#0a0f12;
+  --sp-sky:linear-gradient(180deg,#0a0e14 0%,#0f171d 55%,#13211f 100%);
+  --sp-glow:radial-gradient(70% 40% at 50% -8%,rgba(240,150,180,.10),transparent 70%);
+  --sp-hills:rgba(74,128,94,.20);--sp-meadow:rgba(44,88,62,.42);--sp-branch:.5;--sp-petal:rgba(248,192,208,.82)}
+.pg[data-season=spring][data-theme=light]{--amb-base:#f6f3f2;
+  --sp-sky:linear-gradient(180deg,#fbecef 0%,#f7f3f2 55%,#eef5ee 100%);
+  --sp-glow:radial-gradient(70% 40% at 50% -8%,rgba(255,200,215,.5),transparent 70%);
+  --sp-hills:rgba(150,196,150,.34);--sp-meadow:rgba(112,170,112,.46);--sp-branch:.92;--sp-petal:rgba(232,128,158,.62)}
+
+.pg[data-season=spring] .th-wall{background:var(--sp-glow),var(--sp-sky)}
+
+/* the meadow: two soft ridges, the nearer one edged with grass; each tile repeats across */
+.pg[data-season=spring] .th-wall::before,.pg[data-season=spring] .th-wall::after{content:"";position:absolute;left:0;right:0;bottom:0}
+.pg[data-season=spring] .th-wall::before{height:min(36%,340px);background:var(--sp-hills);-webkit-mask:url(hills.svg) left 520px bottom/1600px 100% repeat-x;mask:url(hills.svg) left 520px bottom/1600px 100% repeat-x}
+.pg[data-season=spring] .th-wall::after{height:min(26%,240px);background:var(--sp-meadow);-webkit-mask:url(meadow.svg) left bottom/1600px 100% repeat-x;mask:url(meadow.svg) left bottom/1600px 100% repeat-x}
+
+/* the branches, in the top corners; never on the edge the navigation sits on */
+.pg[data-season=spring] .th-a::before,.pg[data-season=spring] .th-a::after{content:"";position:absolute;top:0;width:min(560px,60%);height:300px;opacity:var(--sp-branch)}
+.pg[data-season=spring] .th-a::before{left:0;background:url(branch-left.svg) left top/560px 300px no-repeat}
+.pg[data-season=spring] .th-a::after{right:0;background:url(branch-right.svg) right top/560px 300px no-repeat}
+.pg[data-season=spring]:is([data-dock=left],[data-dock=top]) .th-a::before,.pg[data-season=spring]:is([data-dock=right],[data-dock=top]) .th-a::after{display:none}
+
+/* petals: two depths tumbling down and a little sideways; Many adds a third */
+.pg[data-season=spring] :is(.th-b,.th-c)::before,.pg[data-season=spring] :is(.th-b,.th-c)::after{content:"";position:absolute;inset:-30px;background:var(--sp-petal)}
+.pg[data-season=spring] .th-b{animation:spring-sway 8s ease-in-out infinite alternate}
+.pg[data-season=spring] .th-b::before{opacity:.75;-webkit-mask:url(petals1.svg) 0 0/400px 400px repeat;mask:url(petals1.svg) 0 0/400px 400px repeat;animation:spring-a 48s linear infinite}
+.pg[data-season=spring] .th-b::after{-webkit-mask:url(petals2.svg) 160px 90px/500px 500px repeat;mask:url(petals2.svg) 160px 90px/500px 500px repeat;animation:spring-b 36s linear infinite}
+.pg[data-season=spring] .th-c{display:none;animation:spring-sway 6s ease-in-out -2s infinite alternate}
+.pg[data-season=spring] .th-c::before{opacity:.65;-webkit-mask:url(petals3.svg) 80px 160px/340px 340px repeat;mask:url(petals3.svg) 80px 160px/340px 340px repeat;animation:spring-c 30s linear infinite}
+.pg[data-season=spring] .th-c::after{opacity:.5;-webkit-mask:url(petals1.svg) 260px 40px/300px 300px repeat;mask:url(petals1.svg) 260px 40px/300px 300px repeat;animation:spring-d 42s linear infinite}
+.pg[data-season=spring][data-t-petals=many] .th-c{display:block}
+.pg[data-season=spring][data-t-petals=off] :is(.th-b,.th-c){display:none}
+@keyframes spring-sway{from{transform:translateX(-12px)}to{transform:translateX(12px)}}
+@keyframes spring-a{to{-webkit-mask-position:400px 800px;mask-position:400px 800px}}
+@keyframes spring-b{to{-webkit-mask-position:660px 1090px;mask-position:660px 1090px}}
+@keyframes spring-c{to{-webkit-mask-position:420px 840px;mask-position:420px 840px}}
+@keyframes spring-d{to{-webkit-mask-position:560px 640px;mask-position:560px 640px}}

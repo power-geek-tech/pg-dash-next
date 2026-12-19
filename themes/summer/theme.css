@@ -1,0 +1,41 @@
+/* Summer (item 8b): Flat underneath. In light mode, a bright summer day: a warm sun in the corner whose glow and faint rays shimmer
+   slowly, over a meadow with long grass and a big shade tree. In dark mode, a warm summer night over the same meadow, with stars and
+   fireflies glowing on and off. Every picture here is original SVG drawn for PG Dash. Layers (supplied by the core, which stops their
+   motion by its rules): .th-wall holds the sky, its ::before the far hills and ::after the meadow; .th-a the sun's shimmer (day);
+   .th-b the fireflies (night). Settings ride on the card: data-t-shimmer and data-t-fireflies (on, off). */
+
+.pg[data-season=summer]{--amb-base:#07100f;
+  --su-sky:radial-gradient(40% 30% at 18% 8%,rgba(170,200,255,.07),transparent 70%),url(stars.svg) left top/800px 400px repeat-x,linear-gradient(180deg,#060c12 0%,#0a161a 55%,#0f211b 100%);
+  --su-hills:rgba(66,108,78,.22);--su-meadow:rgba(8,18,13,.9);--su-fly:#e8f57a}
+.pg[data-season=summer][data-theme=light]{--amb-base:#f3f6f1;
+  --su-sky:radial-gradient(60% 46% at 88% 0%,rgba(255,226,150,.55),transparent 70%),linear-gradient(180deg,#d8ebf6 0%,#eef5f6 55%,#f8f3e2 100%);
+  --su-hills:rgba(150,186,120,.36);--su-meadow:rgba(118,162,84,.52)}
+
+.pg[data-season=summer] .th-wall{background:var(--su-sky)}
+
+/* the landscape: far hills with copses, then the meadow with its long grass and shade tree; each tile repeats across */
+.pg[data-season=summer] .th-wall::before,.pg[data-season=summer] .th-wall::after{content:"";position:absolute;left:0;right:0;bottom:0}
+.pg[data-season=summer] .th-wall::before{height:min(38%,360px);background:var(--su-hills);-webkit-mask:url(hills.svg) left 260px bottom/1600px 100% repeat-x;mask:url(hills.svg) left 260px bottom/1600px 100% repeat-x}
+.pg[data-season=summer] .th-wall::after{height:min(34%,320px);background:var(--su-meadow);-webkit-mask:url(meadow.svg) left bottom/1600px 100% repeat-x;mask:url(meadow.svg) left bottom/1600px 100% repeat-x}
+
+/* the sun's shimmer, by day only: its glow breathes, and faint rays turn very slowly around it */
+.pg[data-season=summer] .th-a{display:none}
+.pg[data-season=summer][data-theme=light]:not([data-t-shimmer=off]) .th-a{display:block}
+.pg[data-season=summer] .th-a::before,.pg[data-season=summer] .th-a::after{content:"";position:absolute;pointer-events:none}
+.pg[data-season=summer] .th-a::before{right:-18vmax;top:-18vmax;width:52vmax;height:52vmax;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(255,236,180,.75),rgba(255,214,130,.28) 45%,transparent);animation:summer-breathe 7s ease-in-out infinite alternate}
+.pg[data-season=summer] .th-a::after{right:-60vmax;top:-60vmax;width:120vmax;height:120vmax;opacity:.5;
+  background:repeating-conic-gradient(from 0deg,rgba(255,226,160,.22) 0deg 4deg,transparent 4deg 15deg);
+  -webkit-mask:radial-gradient(closest-side,#000 8%,transparent 62%);mask:radial-gradient(closest-side,#000 8%,transparent 62%);animation:summer-rays 160s linear infinite}
+@keyframes summer-breathe{from{opacity:.75;transform:scale(1)}to{opacity:1;transform:scale(1.07)}}
+@keyframes summer-rays{to{transform:rotate(360deg)}}
+
+/* fireflies, at night only: two swarms drifting slowly, each glowing on and off at its own pace */
+.pg[data-season=summer] .th-b{display:none}
+.pg[data-season=summer]:not([data-theme=light]):not([data-t-fireflies=off]) .th-b{display:block}
+.pg[data-season=summer] .th-b::before,.pg[data-season=summer] .th-b::after{content:"";position:absolute;left:0;right:0;bottom:0;height:62%;background:var(--su-fly)}
+.pg[data-season=summer] .th-b::before{-webkit-mask:url(fireflies1.svg) 0 0/420px 420px repeat;mask:url(fireflies1.svg) 0 0/420px 420px repeat;animation:summer-drift1 90s linear infinite,summer-blink 4.6s ease-in-out infinite alternate}
+.pg[data-season=summer] .th-b::after{-webkit-mask:url(fireflies2.svg) 150px 90px/340px 340px repeat;mask:url(fireflies2.svg) 150px 90px/340px 340px repeat;animation:summer-drift2 70s linear infinite,summer-blink 3.4s ease-in-out -1.7s infinite alternate}
+@keyframes summer-drift1{to{-webkit-mask-position:420px -420px;mask-position:420px -420px}}
+@keyframes summer-drift2{to{-webkit-mask-position:-190px 430px;mask-position:-190px 430px}}
+@keyframes summer-blink{0%,20%{opacity:.15}60%,100%{opacity:1}}
