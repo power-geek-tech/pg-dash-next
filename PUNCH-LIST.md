@@ -60,6 +60,13 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 37. Calendar redesign (2.14.3, released on GitHub 2026-12-18; **the Calendar page only, not Home's Up next**: you corrected the item on 2026-12-18. Google Calendar style, approved from a mock-up: a month on wide, compact and portrait, a list by day on phone and Mini (`calListView()`). Pure parts in src/core/calmonth.js (`monthWeeks` 5 or 6 weeks, `weekSegments` lanes with bars first, `weekFit` and "+N more", `monthCap` rows per day from `layout.height`, `listDays` from today with today always shown, `eventProgress`, `shortTime`); drawing and the popups in src/ui/calendar.js (`renderCalendar`, `calDaySheet` `{type: 'cal-day', day}`, `calEventSheet` `{type: 'cal-event', key, back}`). Events now carry `description`. The page lost its arrange blocks (`calendarBlocks` removed from PAGE_BLOCKS); saved arrangements stay stored, unused. Only Month was wanted, no Week, Day or Schedule views. Checked wide, compact, portrait, Mini, tiny and phone, Flat dark and light, Studio, Steampunk, Starship and Synthwave, and both popups. Still open: calendar colors can collide, see *Found along the way*) · *Sonnet*
 - [x] 38. Weather: optional *Enhanced animations* (2.14.4, released on GitHub 2026-12-18; approved 2026-12-18 from a mock-up with the three recommendations: the sky stands in for the Outside tile's icon (the popup keeps its big icon), the forecast's top gets it too, and wind speeds up clouds only for the *windy* condition. Profile `weatherFx` (off, exported); `skyKind()`, `skyNight()`, `skyScene()` and `WXSKY_CSS` in src/ui/wxsky.js, CSS only (transform and opacity keyframes, 2 to 7 elements, `will-change` so nothing repaints); cielo-weather-card (MIT, WebGL) borrowed as an idea only. Paused unless `data-motion=on`, in Clock Mode and on Home under a sheet; off and static stop it with clouds at `--x`. The slow-display check now also runs on Flat and Starship while it's on, and *Background motion* shows then. Demo: `fx=1`, `sky=<condition>`. Measured in headless Chromium with the CPU slowed 6x: Flat 60.3 fps on and off, Studio about 25 fps either way. Not yet measured on a real slow tablet) · *Sonnet*
 
+**New items, 2026-12-19** (from a second punch list, *PG-Dash-new-punch-list.md*; its items 1 to 4 are 42 to 45 here; three bugs, then research that stops for my decision)
+
+- [ ] 42. Room popups: device tiles follow Room tiles (short) · *Sonnet*
+- [ ] 43. The full player's artwork is cropped · *Sonnet*
+- [ ] 44. Security: *Live view* from the press-and-hold menu doesn't take effect · *Sonnet*
+- [ ] 45. Security: doors, windows and safety sensors in the wrong section (research, stop for my decision) · *Sonnet*
+
 - [x] GitHub issue #3: Security cuts off cameras past the eighth on wide (2.15.3, released on GitHub 2026-12-19; asked for directly, outside the list. Cause: wide pages are the screen's height and the camera grid had no scrolling of its own; `.pg[data-layout=wide] .security>.cams[data-n=many]` now scrolls inside its card. Demo `cams=N`. Checked 12 cameras at 1280×800, 1470×956 and 2560×1440 on wide, plus compact and portrait (already scrolled)). Issue #2 (a picture or video in Clock Mode) went on the roadmap under *Later*.
 
 **Round 2: Opus 5.5** (hard root causes, tricky logic or big design decisions)
@@ -818,6 +825,54 @@ Added 2026-12-18. When the Marketplace's update entity for PG Dash says a newer 
 - A Settings switch to turn the notice off. Whether it starts on or off is a decision for the plan, given *updates never undo anyone's setup*.
 - First confirm, read-only on the real Home Assistant, that PG Dash's Marketplace update entity supports `update.install`. If it doesn't, the button opens the Marketplace page instead.
 - Add an `update.install` handler to `demo/mock-ha.js`, and a demo option that shows the notice.
+
+---
+
+### 42. Room popups: device tiles follow Room tiles
+
+Added 2026-12-19. With **Settings → Rooms → Room tiles** on **Short** (item 3, `roomTiles`), tapping a room on the Rooms page opens its popup, but the device tiles in it (lights, fans, media players and every other kind it shows) stay full size. They should be short too. With Large or Photos, the popup keeps today's tiles. The popup mustn't have its own tile size that overrides this setting.
+
+Check Short and the others, several rooms, lights, fans, players and the other kinds, and that the setting is still there after reopening a room and reloading.
+
+---
+
+### 43. The full player's artwork is cropped
+
+Added 2026-12-19. On Home, tapping the art or title of something playing on a TV opens the full player (item 33's `playerSheet()`, which wraps `bigPlayer()`). Its square art shows only part of the image. Show the whole image, scaled down to fit the square without stretching it, and styled like the Home player card and the full player.
+
+Check art of different shapes (wide, tall and square): the whole image shows, nothing stretches, overflows or breaks the layout, and the Home player card and the full player still work.
+
+---
+
+### 44. Security: *Live view* from the press-and-hold menu doesn't take effect
+
+Added 2026-12-19, a bug in items 23 to 25. On Security, pressing and holding a camera and turning on *Live view* doesn't switch its card to live video. It keeps showing snapshots.
+
+Follow the whole path: the menu switch, the saved setting (one camera's or every camera's), how Security picks live or snapshot, the redraw after the change, and anything cached or stale that keeps the snapshot. Reproduce it first.
+
+- Turning on *Live view* reliably shows live video for that camera, and only that one.
+- The card shows clearly which it is (item 24's *LIVE* or *Snapshot · time*).
+- The choice is kept after leaving Security, coming back and reloading.
+- Snapshot still works when chosen again.
+
+Check more than one camera.
+
+---
+
+### 45. Security: doors, windows and safety sensors in the wrong section
+
+Added 2026-12-19. **Research first, then stop for my decision.** Security sorts door and window contacts into *Outside doors* and *Inside doors*, and some land in the wrong one: a door that belongs outside shows as inside. Smoke, CO and leak sensors may have the same problem.
+
+First find out whether Home Assistant itself can say which section each of these belongs in (outside or inside contacts, smoke, CO, leak), in a way PG Dash could use as the source of truth.
+
+- **If it can:** report how, and how PG Dash should read it. Don't add a PG Dash control to move cards unless I approve one separately.
+- **If it can't:** propose a PG Dash fix: press and hold a Security card, move it to another fitting section, and keep that choice through refreshes and reloads.
+
+Report before building anything: whether Home Assistant can do it, the source of truth you'd recommend, the PG Dash design if it can't, and any concerns about compatibility, moving existing setups over, or settings already saved.
+
+---
+
+**For items 42 to 45**, the report at the end of each also says what was looked at, the cause (or what the research found), what changed, what was checked and how it went, and what's still unchecked or needs my decision.
 
 ---
 
