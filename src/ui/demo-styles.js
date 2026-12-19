@@ -248,6 +248,16 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .rc small{font-size:12.5px;color:var(--ink2);font-weight:550;margin-top:2px}
 .rc .temp{font-size:14px;font-weight:600;color:var(--ink2)}
 .rc .qt{width:36px;height:36px}
+/* Mini: a room is one short row (icon, name and what's on, temperature), so more rooms fit. Item 3's short tiles can build on this. */
+.pg[data-layout=mini] .rooms{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.pg[data-layout=mini] .rc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b t" "ic s t";column-gap:12px;row-gap:2px;align-items:center;align-content:center;min-height:68px;padding:10px 14px}
+.pg[data-layout=mini] .rc .row{display:contents}
+.pg[data-layout=mini] .rc .ric{grid-area:ic}
+.pg[data-layout=mini] .rc .temp{grid-area:t}
+.pg[data-layout=mini] .rc b{grid-area:b;margin:0;padding:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg[data-layout=mini] .rc small{grid-area:s;margin:0;font-size:12px;line-height:1.3}
+.pg[data-tiny] .rc{min-height:60px;padding:8px 12px;column-gap:10px}
+.pg[data-tiny] .rc .ric{width:36px;height:36px;border-radius:12px}
 
 /* ───────────────────────── Climate ───────────────────────── */
 .climate{display:grid;grid-template-columns:1fr 1fr 320px;gap:var(--gap);height:calc(100% - 58px)}

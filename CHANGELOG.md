@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.18
+
+- **Mini: more rooms on the Rooms page.** On the Mini layout, each room card is now one short row: the room's icon, then its name with what's on or open underneath, then its temperature. Cards are about half as tall as before, so a whole floor usually fits without scrolling. They're still as easy to tap, and the other layouts are unchanged.
+
 ## 2.13.17
 
 - **Tidier press-and-hold menus.** On tablets, computers and Mini displays, a press-and-hold menu is now only as wide as its rows need (about 520 points at most, a bit less on Mini), so a short label and its note no longer sit at opposite ends of a wide box. The rows are a little closer together and slightly less padded, and still easy to tap. On the smallest Mini screens they're tighter again, so one more row fits before scrolling. Phones keep their full-width menu from the bottom of the screen.

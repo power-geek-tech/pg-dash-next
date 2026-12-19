@@ -33,7 +33,7 @@ The layout is chosen from the screen's size, so rotation just works. Each displa
 | Portrait | Upright, 560 wide or more | Upright 8–10″ tablets (800 × 1280) |
 | Phone | Upright, under 560 wide, or chosen in Settings | Phones, in the Companion app or a browser |
 
-On Mini, popups are sized for the small screen with the page still showing around them: menus, lists and questions are narrow, and panels full of controls (a light, fan, shade, room or history) are wider. The weather, browsing media and a person's page still fill the screen. Under 400 tall (the *tiny* Mini, such as a 5″ display), popups are a little tighter still. Press-and-hold menus are only as wide as their rows on every layout except the phone, where they rise from the bottom.
+On Mini, popups are sized for the small screen with the page still showing around them: menus, lists and questions are narrow, and panels full of controls (a light, fan, shade, room or history) are wider. The weather, browsing media and a person's page still fill the screen. Under 400 tall (the *tiny* Mini, such as a 5″ display), popups are a little tighter still. Press-and-hold menus are only as wide as their rows on every layout except the phone, where they rise from the bottom. The Rooms page on Mini shows each room as one short row, so more of them fit.
 
 ## Arranging Home
 
