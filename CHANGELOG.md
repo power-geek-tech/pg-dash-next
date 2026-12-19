@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.18.0
+
+- **A Christmas theme.** Choose **Christmas** in **Settings → Appearance**. It's Flat underneath, so it keeps your light or dark mode, accent and color choice, with deep pine and berry tones behind the cards, a line of distant fir trees along the bottom, and a string of colored lights around the edge of the screen that twinkles gently. The lights leave out the edge your navigation sits on.
+- **Its own settings**, under **Appearance → Christmas** while it's chosen: **Lights** (*Twinkle*, *Steady* or *Off*) and **Snow** (*Off* by default, or *On* for flakes drifting down behind the cards). It moves only while background motion is on, and holds still under a panel, in Clock Mode, with Animations off, or when the device asks for reduced motion.
+- **Schedule it:** add a rule in **Theme schedule** for Christmas from Dec 1 to Dec 31, and the display changes back by itself after.
+- **The theme comes in its own file,** so PG Dash stays quick to load on every display. The display fetches it the first time the theme shows, from beside PG Dash or else from jsDelivr, a public file host that serves PG Dash's own release files, and the browser keeps it. While it loads, or if it can't, the display shows Flat and says so, with **Retry**.
+- Each theme's settings belong to the display and are part of **Export Dashboard Settings**. Displays that update keep their theme, so nothing changes until you choose Christmas.
+- The small test file 2.16.1 added beside PG Dash is gone.
+
 ## 2.17.0
 
 - **Birthday decorations.** On someone's birthday, a display dresses up over whatever theme it shows: a string of cloth pennants spelling HAPPY BIRTHDAY across the top, curled foil streamers and a bunch of balloons in the corners, and a burst of confetti when Home opens or the display wakes. Home's clock card says *Happy Birthday, Mia!* with their photo and *Turns 8 today*, and Clock Mode says *Happy Birthday, Mia* at the top. Everything stays at the edges and lets taps through, so every control works as usual.

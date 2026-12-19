@@ -46,6 +46,10 @@
 </tr>
 <tr>
 <td><img src="screenshots/birthday.webp" alt="Home with the birthday decorations"><br><b>Birthday decorations</b>, over any theme</td>
+<td><img src="screenshots/theme-christmas.webp" alt="Home in the Christmas theme, with snow"><br><b>Christmas</b>, with snow on</td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-christmas-light.webp" alt="Home in the Christmas theme, light mode"><br><b>Christmas</b>, light mode</td>
 <td></td>
 </tr>
 </table>

@@ -61,6 +61,8 @@ test('every setting has its place', () => {
   for (const [id, wants] of Object.entries(HOMES)) for (const w of wants) assert.ok(page(id, portrait, patch, {household: {hidden: ['light.secret']}}).includes(w), `${id}: ${w}`);
   // Custom (no single room): its name and Add devices sit under the Home room choice (2.15.0, item 5).
   for (const w of ['data-set="spaceName"', 'data-act="space-add"']) assert.ok(page('device', portrait, {room: null}).includes(w), `device: ${w}`);
+  // A theme's own settings show while it's chosen (2.18.0: Christmas's lights and snow).
+  for (const w of ['data-act="topt" data-k="christmas.lights"', 'data-act="topt" data-k="christmas.snow"']) assert.ok(page('look', portrait, {skin: 'christmas'}).includes(w), `look: ${w}`);
 });
 
 test('what is hidden shows with its feature, and all of it under Hidden Items', () => {

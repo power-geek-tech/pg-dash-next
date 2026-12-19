@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.17.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.18.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.17.0';
+const PG_DASH_VERSION = '2.18.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2362,11 +2362,88 @@ function editBirthday(b, id, field, value) {
   return clean.list.length === s.list.length ? clean : s;
 }
 
+// \u2500\u2500 src/core/themefile.js
+// Themes in their own file (item 7C). A theme with pictures lives in themes/<id>/ and the build turns it into
+// dist/pg-dash-theme-<id>.json: {id, version, css}. Only styles and pictures (as data: addresses), never script.
+// A display fetches the file when the theme shows, first from beside the main file, then from jsDelivr at this release's tag
+// (the Marketplace installs only the main file: docs/THEME-FILES.md). The browser's cache keeps it; nothing is installed.
+
+/** Themes whose styles come from their own file. */
+const FILE_SKINS = ['christmas'];
+/** Seasonal themes: Flat underneath (its modes, accent and layouts), with the theme's palette and decorations over it. */
+const SEASON_SKINS = ['christmas'];
+
+/**
+ * Each theme's own settings, shown in Settings \u2192 Appearance while it's chosen: [key, label, [[value, label], \u2026]], the first value
+ * the default. The card carries each as data-t-<key>, which the theme file's styles read.
+ */
+const THEME_OPTS = {
+  christmas: [['lights', 'Lights', [['twinkle', 'Twinkle'], ['steady', 'Steady'], ['off', 'Off']]], ['snow', 'Snow', [['off', 'Off'], ['on', 'On']]]],
+};
+
+/** The saved theme settings, cleaned: only known themes, keys and values are kept. */
+function normalizeThemeOpts(v) {
+  const out = {};
+  for (const [skin, opts] of Object.entries(THEME_OPTS)) {
+    const saved = v && typeof v === 'object' && v[skin] && typeof v[skin] === 'object' ? v[skin] : {}, keep = {};
+    for (const [k, , choices] of opts) if (choices.some(([c]) => c === saved[k])) keep[k] = saved[k];
+    if (Object.keys(keep).length) out[skin] = keep;
+  }
+  return out;
+}
+
+/** A theme's settings with their defaults filled in: {lights: 'twinkle', snow: 'off'}. */
+const themeOptsOf = (saved, skin) => Object.fromEntries((THEME_OPTS[skin] || []).map(([k, , c]) => [k, saved?.[skin]?.[k] ?? c[0][0]]));
+
+/** Where the theme's file can come from, in order: beside the main file, then jsDelivr at the release tag. */
+function themeFileUrls(id, scriptUrl, version) {
+  const name = `pg-dash-theme-${id}.json`, out = [];
+  try { if (scriptUrl) out.push(new URL(name, scriptUrl).href); } catch { /* no usable address for the main file */ }
+  out.push(`https://cdn.jsdelivr.net/gh/power-geek-tech/pg-dash-next@v${version}/dist/${name}`);
+  return out;
+}
+
+/** A theme file's contents, checked: the right theme and version, and styles only. \u2192 the CSS, or null. */
+function themeFileCss(data, id, version) {
+  if (!data || data.id !== id || data.version !== version || typeof data.css !== 'string') return null;
+  return /@import|<\/?style|<script|url\(\s*(?!['"]?data:)/i.test(data.css) ? null : data.css;
+}
+
+/**
+ * The theme files this page has loaded. `state(id)` is 'ready', 'loading', 'failed' or undefined (not asked for yet);
+ * `load(id)` starts loading (once; again after a failure only through `retry`) and calls `onChange` when it's settled.
+ */
+function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}}) {
+  const files = new Map();
+  async function get(id) {
+    for (const url of themeFileUrls(id, scriptUrl, version)) {
+      try {
+        const r = await fetch(url, {credentials: 'omit'});
+        const css = r.ok ? themeFileCss(await r.json(), id, version) : null;
+        if (css !== null) return css;
+      } catch { /* next place */ }
+    }
+    return null;
+  }
+  const load = id => {
+    if (files.has(id)) return;
+    files.set(id, {state: 'loading', css: ''});
+    get(id).then(css => { files.set(id, css === null ? {state: 'failed', css: ''} : {state: 'ready', css}); onChange(id); });
+  };
+  return {
+    load,
+    retry: id => { if (files.get(id)?.state === 'failed') files.delete(id); load(id); },
+    state: id => files.get(id)?.state,
+    css: id => files.get(id)?.css || '',
+  };
+}
+
 // \u2500\u2500 src/core/profiles.js
 // Display profiles: what each screen in the house shows.
 // Stored in Home Assistant (frontend user data, so every tablet signed in as that user can see and
 // manage them) with a local copy on the device, so a cleared cache or a dropped connection never
 // leaves a kid's tablet unconfigured. Each device remembers which profile is its own.
+
 
 
 
@@ -2407,7 +2484,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeSchedule: {rules: [], helper: null}, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {rules: [], helper: null}, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -2555,6 +2632,8 @@ function normalizeProfile(p, id = p?.id) {
     learned: typeof p.learned === 'boolean' ? p.learned : !!(p.os || p.room || p.updatedAt > 0),
     // The theme (SKINS). Mode (saved as `theme`, its name since the first release) and accent belong to Flat and Studio, tint to Studio; another theme leaves them as they were.
     skin: SKINS.includes(p.skin) ? p.skin : 'flat',
+    // Each theme's own settings (2.18: Christmas's lights and snow), kept when another theme is chosen (themefile.js THEME_OPTS).
+    themeOpts: normalizeThemeOpts(p.themeOpts),
     // Theme schedule (2.16): rules of a date range and a theme, top wins, and an input_select that can name the theme (schedule.js). `skin` stays the display's own.
     themeSchedule: normalizeSchedule(p.themeSchedule, SKINS),
     // Birthdays (2.17): people to celebrate with the birthday overlay, and a calendar of birthdays (birthday.js). Empty until someone is added.
@@ -2589,11 +2668,11 @@ function normalizeProfile(p, id = p?.id) {
 }
 
 /** Themes: 'flat' is the default, with its modes and accents; 'studio' (Flat before 2.12) adds a background that can move. The others bring their own colors and are always dark. */
-const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk'];
-/** Themes that follow the display's Mode (auto, dark or light) and accent. Only Studio has a background (tint). */
-const MODE_SKINS = ['flat', 'studio'];
+const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk', 'christmas'];
+/** Themes that follow the display's Mode (auto, dark or light) and accent. Only Studio has a background (tint); the seasonal themes are Flat underneath. */
+const MODE_SKINS = ['flat', 'studio', 'christmas'];
 /** Themes with something moving behind the cards, so Background motion applies to them. */
-const MOVING_SKINS = ['studio', 'synthwave', 'steampunk'];
+const MOVING_SKINS = ['studio', 'synthwave', 'steampunk', 'christmas'];
 const TINTS = ['auto', 'red', 'green', 'blue', 'purple', 'neutral'];
 
 function applyPreset(profile, key) {
@@ -6132,6 +6211,15 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pg[data-layout=phone] .hc-plot,.pg[data-layout=phone] .hc-y{height:180px}
 .set-switch{flex:none;display:flex;padding:4px;margin:-4px}.set-switch .switch{display:block;flex:none}
 @media (prefers-reduced-motion:reduce){.blob{animation:none}*,*::before,*::after{animation-iteration-count:1!important}}
+/* \u2500\u2500 layers a theme file draws in (core/themefile.js): the wallpaper and three .th-fx layers in .ambient, behind the cards, never taking a tap.
+   The core applies the motion rules, so a theme can't forget them: moving only with data-motion=on, still under a panel and in Clock Mode,
+   and not at all with Animations off or reduced motion \u2500\u2500 */
+:where(.ambient) :where(.th-wall,.th-fx){position:absolute;inset:0;display:none;pointer-events:none}
+.pg[data-season] .ambient{inset:0}
+:where(.pg[data-season] .ambient) :where(.th-wall,.th-fx){display:block}   /* no weight, so a theme's own rules always win */
+:is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) :is(.th-fx,.th-fx *,.th-fx::before,.th-fx::after){animation-play-state:paused!important}
+:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) :is(.th-fx,.th-fx *,.th-fx::before,.th-fx::after){animation:none!important}
+@media (prefers-reduced-motion:reduce){:is(.th-fx,.th-fx *,.th-fx::before,.th-fx::after){animation:none!important}}
 `;
 
 const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
@@ -7733,7 +7821,7 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 const LOCKED_ACTS = new Set(['space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
-  'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-add', 'sched-move', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del']);
+  'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-add', 'sched-move', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
 // Folding a card is part of using Home, and the lock itself has to turn off.
 const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen']);
 
@@ -9681,10 +9769,12 @@ function contactSheet({m, p}, id) {
 
 
 
+
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
 const ACCENTS = {
   flat: {blue: '#3b82f6', sky: '#38bdf8', mint: '#34d399', iris: '#818cf8', coral: '#fb7185', amber: '#f59e0b'},
+  get christmas() { return this.flat; },   // a seasonal theme is Flat underneath, with Flat's accents
   studio: {blue: '#6b9bff', sky: '#5cb8ff', mint: '#3fe0b0', iris: '#9b8cff', coral: '#ff7a59', amber: '#ffb340'},
 };
 // Background tints for the flat theme. Auto follows the time of day (night, dawn, day, dusk), as before.
@@ -9697,6 +9787,7 @@ const SKIN_INFO = {
   starship: ['Starship', 'Blocks of color on black \u00b7 always dark', `<rect width="160" height="84" fill="#000"/><path d="M4 20V14a7 7 0 0 1 7-7h7v13z" fill="#fc9"/><g fill="#99c"><rect x="4" y="22" width="14" height="10"/><rect x="4" y="46" width="14" height="10"/></g><rect x="4" y="34" width="14" height="10" fill="#f90"/><path d="M4 58h14v19h-7a7 7 0 0 1-7-7z" fill="#c9c"/><path d="M24 77V15a8 8 0 0 1 8-8h30v4H32a3 3 0 0 0-3 3v63z" fill="#c9c"/><path d="M67 77V15a8 8 0 0 1 8-8h42v4H75a3 3 0 0 0-3 3v63z" fill="#f90"/><path d="M122 77V15a8 8 0 0 1 8-8h24v4h-24a3 3 0 0 0-3 3v63z" fill="#99c"/><rect x="34" y="17" width="22" height="9" fill="#fc9"/><rect x="77" y="17" width="38" height="14" fill="#f90"/><g fill="#33334a"><rect x="77" y="35" width="38" height="14"/><rect x="77" y="53" width="38" height="14"/><rect x="132" y="17" width="22" height="11"/><rect x="132" y="32" width="22" height="11"/></g>`],
   synthwave: ['Synthwave', 'Neon over a sunset and a moving grid \u00b7 always dark', `<rect width="160" height="84" fill="#2a0c55"/><rect y="34" width="160" height="16" fill="#8f2480"/><circle cx="80" cy="38" r="19" fill="#ff8a5c"/><path d="M60 37h40M60 42h40M60 47h40" stroke="#8f2480" stroke-width="1.6"/><rect y="50" width="160" height="34" fill="#16032f"/><path d="M0 50h160M0 54h160M0 60h160M0 69h160M80 50v34M72 50 48 84M88 50l24 34M62 50-12 84M98 50l74 34M50 50-70 84M110 50l120 34" stroke="#ff38aa" stroke-width=".9" fill="none"/><g fill="#1b0a38" fill-opacity=".86" stroke="#05d9e8" stroke-width="1"><rect x="24" y="8" width="38" height="68" rx="5"/><rect x="67" y="8" width="50" height="68" rx="5" stroke="#ff4fa5"/><rect x="122" y="8" width="32" height="68" rx="5"/></g><rect x="5" y="9" width="12" height="10" rx="3" fill="#ff4fa5"/><rect x="29" y="15" width="24" height="9" rx="2" fill="#4fe9f5"/><rect x="72" y="15" width="40" height="15" rx="4" fill="#a03a78"/><g fill="#43286a"><rect x="72" y="34" width="40" height="15" rx="4"/><rect x="72" y="53" width="40" height="15" rx="4"/><rect x="127" y="15" width="22" height="12" rx="4"/><rect x="127" y="31" width="22" height="12" rx="4"/></g>`],
   steampunk: ['Steampunk', 'Brass, leather and turning gears \u00b7 always dark', `<rect width="160" height="84" fill="#3a2415"/><g fill="none" stroke="#c9a13b" stroke-opacity=".6"><circle cx="10" cy="70" r="17" stroke-width="5" stroke-dasharray="3.6 3"/><circle cx="10" cy="70" r="13" stroke-width="3"/><circle cx="152" cy="4" r="25" stroke-width="5" stroke-dasharray="3.6 3"/></g><g fill="#2a1b11" stroke="#b08d3a" stroke-width="1.6"><rect x="24" y="8" width="38" height="68" rx="4"/><rect x="67" y="8" width="50" height="68" rx="4"/><rect x="122" y="8" width="32" height="68" rx="4"/></g><rect x="5" y="9" width="12" height="10" rx="3" fill="#d6b04c"/><rect x="29" y="15" width="24" height="9" rx="2" fill="#f3d68a"/><rect x="72" y="15" width="40" height="15" rx="3" fill="#b98a35"/><g fill="#1a100a" stroke="#6e5620" stroke-width=".8"><rect x="72" y="34" width="40" height="15" rx="3"/><rect x="72" y="53" width="40" height="15" rx="3"/><rect x="127" y="15" width="22" height="12" rx="3"/><rect x="127" y="31" width="22" height="12" rx="3"/></g>`],
+  christmas: ['Christmas', 'Flat with pine and berry colors, twinkling lights around the edge and optional snow \u00b7 light or dark', `<rect width="160" height="84" fill="#0d1512"/><g fill="#1d2a24"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/><rect x="10" y="50" width="140" height="22" rx="4"/></g><path d="M2 4Q22 10 42 4T82 4T122 4T160 4" fill="none" stroke="#2f5d3f" stroke-width="1.5"/><g><circle cx="12" cy="7" r="2.2" fill="#ff5a5f"/><circle cx="32" cy="7" r="2.2" fill="#ffd166"/><circle cx="52" cy="7" r="2.2" fill="#4cc9f0"/><circle cx="72" cy="7" r="2.2" fill="#7bd389"/><circle cx="92" cy="7" r="2.2" fill="#ff5a5f"/><circle cx="112" cy="7" r="2.2" fill="#ffd166"/><circle cx="132" cy="7" r="2.2" fill="#4cc9f0"/><circle cx="152" cy="7" r="2.2" fill="#7bd389"/></g><g fill="#fff" opacity=".55"><circle cx="30" cy="30" r=".9"/><circle cx="120" cy="24" r=".9"/><circle cx="64" cy="62" r=".9"/><circle cx="140" cy="60" r=".9"/></g>`],
 };
 const skinPicker = cur => `<div class="skins" role="group" aria-label="Theme">${SKINS.map(k => { const [name, note, art] = SKIN_INFO[k]; return `<button class="skin" data-act="set" data-k="skin" data-v="${k}" aria-pressed="${cur === k}"><svg class="pv" viewBox="0 0 160 84" aria-hidden="true">${art}</svg><b>${name}${cur === k ? icon('check') : ''}</b><small>${note}</small></button>`; }).join('')}</div>`;
 const idleLabel = s => (!s ? 'Off' : s < 60 ? `${s} s` : `${s / 60} min`);
@@ -9950,14 +10041,25 @@ function birthdayCard({m, p, states = {}, bday = [], now = new Date()}) {
         <select class="field" data-set="bdayCalendar" aria-label="Birthdays calendar"><option value="">None</option>${b.calendar && !states[b.calendar] ? `<option value="${esc(b.calendar)}" selected>${esc(b.calendar)} (missing)</option>` : ''}${cals.map(id => `<option value="${esc(id)}" ${id === b.calendar ? 'selected' : ''}>${esc(states[id].attributes?.friendly_name || id)}</option>`).join('')}</select></div>` : ''}`, {sub});
 }
 
+/** The chosen theme's own settings (core/themefile.js THEME_OPTS), and whether its file loaded. */
+function themeOptsCard({p, themeFile}) {
+  const opts = THEME_OPTS[p.skin];
+  if (!opts) return '';
+  const now = themeOptsOf(p.themeOpts, p.skin), state = FILE_SKINS.includes(p.skin) ? themeFile?.(p.skin) : 'ready';
+  const status = state === 'failed' ? `<div class="set-row"><div><b>Couldn\u2019t load the theme</b><span>Showing Flat until it does \u00b7 it comes from beside PG Dash, or from jsDelivr</span></div><button class="chip" data-act="theme-retry" data-v="${p.skin}">Retry</button></div>`
+    : state === 'loading' ? '<div class="set-row"><div><b>Loading the theme\u2026</b><span>Showing Flat meanwhile</span></div></div>' : '';
+  return setCard(SKIN_INFO[p.skin][0], status + opts.map(([k, label, choices]) => `<div class="set-row"><div><b>${label}</b></div><div class="seg">${choices.map(([v, n]) => `<button data-act="topt" data-k="${p.skin}.${k}" data-v="${v}" aria-pressed="${now[k] === v}">${n}</button>`).join('')}</div></div>`).join(''));
+}
+
 function lookPage(ctx) {
   const {p, motion, states, skinNow} = ctx;
   const mine = MODE_SKINS.includes(p.skin);   // Flat and Studio: mode and accent; Studio also its background
   return setCard('Theme', `${skinPicker(p.skin)}
         ${mine ? `<div class="set-row"><div><b>Mode</b><span>Auto follows Home Assistant</span></div>${seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])}</div>
-        ${p.skin === 'flat' ? `<div class="set-row"><div><b>Color</b><span>${p.flatColor === 'kind' ? 'Each page and kind of device has a color of its own, on its icons and edges' : 'Neutral surfaces with one accent'}</span></div>${seg('flatColor', p.flatColor, [['neutral', 'Neutral'], ['kind', 'By kind']])}</div>` : ''}
-        <div class="set-row"><div><b>Accent</b></div><div class="swatches">${Object.entries(ACCENTS[p.skin]).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${k}" aria-pressed="${p.accent === k}" aria-label="${k}"></button>`).join('')}</div></div>` : '<div class="set-row"><div><b>Mode, accent and background</b><span>Part of the Flat and Studio themes \u00b7 kept as you left them for when you switch back</span></div></div>'}
+        ${p.skin === 'flat' || SEASON_SKINS.includes(p.skin) ? `<div class="set-row"><div><b>Color</b><span>${p.flatColor === 'kind' ? 'Each page and kind of device has a color of its own, on its icons and edges' : 'Neutral surfaces with one accent'}</span></div>${seg('flatColor', p.flatColor, [['neutral', 'Neutral'], ['kind', 'By kind']])}</div>` : ''}
+        <div class="set-row"><div><b>Accent</b></div><div class="swatches">${Object.entries(ACCENTS[p.skin]).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${k}" aria-pressed="${p.accent === k}" aria-label="${k}"></button>`).join('')}</div></div>` : '<div class="set-row"><div><b>Mode, accent and background</b><span>Part of the Flat, Studio and seasonal themes \u00b7 kept as you left them for when you switch back</span></div></div>'}
         ${p.skin === 'studio' ? `<div class="set-row"><div><b>Background</b><span>${TINT_NAMES[p.tint]}${p.tint === 'auto' ? ' \u00b7 shifts from night to dawn, day and dusk' : ''}</span></div><div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${k}" aria-pressed="${p.tint === k}" aria-label="Background: ${TINT_NAMES[k]}"></button>`).join('')}</div></div>` : ''}`)
+    + themeOptsCard(ctx)
     + scheduleCard({p, states, skinNow})
     + birthdayCard(ctx)
     + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color \u00b7 a color bulb\u2019s own color stays on its icon and paintbrush' : 'Off \u00b7 each light fills in its bulb\u2019s own color'))
@@ -10213,7 +10315,7 @@ const PORTABLE = {
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
-  skin: aText, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
+  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: aFlag, actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.
@@ -11648,6 +11750,7 @@ function createScene(host, moves) {
 
 
 
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep'];
@@ -11746,7 +11849,7 @@ class PgDash extends HTMLElement {
     if (!this.shadowRoot) {
       this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
         <div class="pg" data-theme="dark" data-accent="amber" data-phase="day">
-          <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div></div>
+          <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div><div class="th-wall"></div><div class="th-fx th-a"></div><div class="th-fx th-b"></div><div class="th-fx th-c"></div></div><style id="theme-file"></style>
           <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home\u2026</div></div><div id="bday-root"></div></main></div>
           <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts"></div></div>
         </div>`;
@@ -12572,6 +12675,26 @@ class PgDash extends HTMLElement {
     return shownSkin(this._profile, {tz: this._hass?.config?.time_zone, states: this._hass?.states, names: this._skinNames});
   }
 
+  /**
+   * A theme from its own file (core/themefile.js): loads it the first time it shows, and puts its styles in the page. Until it's ready,
+   * or if it can't load, the display shows Flat, and a failure says so with Retry. Its settings ride on the card as data-t-<key>.
+   */
+  _syncThemeFile(pg, skin) {
+    this._themeFiles ||= createThemeFiles({fetch: (...a) => fetch(...a), scriptUrl: SCRIPT_URL, version: PG_DASH_VERSION, onChange: id => {
+      if (this._themeFiles.state(id) === 'failed' && this._skinNow().skin === id) this._toast(`The ${SKIN_INFO[id][0]} theme couldn\u2019t load \u00b7 showing Flat`, 'alert', () => this._themeFiles.retry(id), 15000, 'Retry');
+      this._render();
+    }});
+    const file = FILE_SKINS.includes(skin);
+    if (file) this._themeFiles.load(skin);
+    const ready = file && this._themeFiles.state(skin) === 'ready', css = ready ? this._themeFiles.css(skin) : '';
+    const style = this.shadowRoot.getElementById('theme-file');
+    if (style.textContent !== css) style.textContent = css;
+    setData(pg, 'season', ready || (!file && SEASON_SKINS.includes(skin)) ? skin : null);
+    const opts = themeOptsOf(this._profile.themeOpts, skin), keys = new Set([...(this._themeOptKeys || []), ...Object.keys(opts)]);
+    for (const k of keys) setData(pg, `t${k[0].toUpperCase()}${k.slice(1)}`, opts[k] ?? null);   // data-t-lights
+    this._themeOptKeys = Object.keys(opts);
+  }
+
   _ctx() {
     const now = new Date(), m = this._model, p = this._profile, use24 = this._use24(), units = this._units();
     const issues = findIssues(m, {commonRooms: this._config.common_rooms, evening: isEvening(now.getHours()), now: +now});
@@ -12591,7 +12714,7 @@ class PgDash extends HTMLElement {
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
       hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
       layout: this._layoutInfo || this._resolve(this._screen()),
-      motion: this._motion(), skinNow: this._skinNow(), bday: this._bday(now, m, p),
+      motion: this._motion(), skinNow: this._skinNow(), themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
       climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
     };
   }
@@ -12621,7 +12744,8 @@ class PgDash extends HTMLElement {
     const skin = ctx.skinNow.skin;
     if (this._skinWas !== undefined && skin !== this._skinWas) { this._slow = undefined; setTimeout(() => this._checkMotion(), 10000); }   // each theme's background is its own measure
     this._skinWas = skin;
-    setData(pg, 'skin', skin);
+    setData(pg, 'skin', SEASON_SKINS.includes(skin) ? 'flat' : skin);   // a seasonal theme is Flat underneath
+    this._syncThemeFile(pg, skin);
     setData(pg, 'theme', !MODE_SKINS.includes(skin) ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme);
     setData(pg, 'accent', p.accent);
     setData(pg, 'sliders', p.accentSliders ? 'accent' : 'bulb');
@@ -12930,10 +13054,10 @@ class PgDash extends HTMLElement {
     for (const id of ids) this._optimistic(id, {group: ids.length > 1 ? ids : []});
   }
 
-  _toast(msg, ic = 'check', undo, ms) {
+  _toast(msg, ic = 'check', undo, ms, label = 'Undo') {
     const t = document.createElement('div');
     t.className = 'toast';
-    t.innerHTML = `${icon(ic)}<span>${esc(msg)}</span>${undo ? '<button>Undo</button>' : ''}`;
+    t.innerHTML = `${icon(ic)}<span>${esc(msg)}</span>${undo ? `<button>${esc(label)}</button>` : ''}`;
     this.shadowRoot.getElementById('toasts').append(t);
     const kill = () => { t.classList.add('out'); setTimeout(() => t.remove(), 300); };
     if (undo) t.querySelector('button').onclick = () => { undo(); kill(); };
@@ -13793,6 +13917,8 @@ class PgDash extends HTMLElement {
       case 'bday-del': return this._save({birthdays: editBirthday(this._profile.birthdays, el.dataset.id, 'remove')});
       case 'bday-photo-del': return this._save({birthdays: editBirthday(this._profile.birthdays, el.dataset.id, 'photo', null)});
       case 'bday-preview': return this._bdayShow();
+      case 'topt': { const [skin, k] = (el.dataset.k || '').split('.'), o = this._profile.themeOpts || {}; return this._save({themeOpts: {...o, [skin]: {...o[skin], [k]: el.dataset.v}}}); }
+      case 'theme-retry': this._themeFiles?.retry(el.dataset.v); return this._render();
       case 'sched-add': { const s = normalizeSchedule(this._profile.themeSchedule); return this._save({themeSchedule: {...s, rules: [...s.rules, newRule(this._profile, SKINS)]}}); }
       case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
       case 'set':

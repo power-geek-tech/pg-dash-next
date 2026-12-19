@@ -92,7 +92,9 @@ Most homes need no other configuration. If you do, see the [card options](docs/S
 - 💡 **Control made for fingers.** Tap to switch, slide to dim, press and hold for more: lights, fans, shades, climate and media.
 - 🔒 **The house at a glance.** Doors, locks, cameras, who's home, and alerts for what needs attention.
 - 🗓️ **The day ahead.** Calendar, to-do lists and weather.
-- 🔐 **Private by design.** It runs entirely inside Home Assistant, with no cloud, accounts or tracking.
+- 🔐 **Private by design.** It runs entirely inside Home Assistant, with no cloud, accounts or tracking.\*
+
+\* A few things reach the internet only when you use them: themes with pictures (such as Christmas) load from jsDelivr when they aren't beside PG Dash, Home Assistant's own map card loads map tiles, and some media players' artwork, such as Spotify's, comes straight from the service.
 
 <table>
 <tr>

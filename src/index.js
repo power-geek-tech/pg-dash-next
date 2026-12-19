@@ -71,6 +71,7 @@ import {stateHistorySheet} from './ui/statehistory.js';
 import {timerList, helperCalls, helperStart, leftText, timerTarget} from './core/timers.js';
 import {timerSheet} from './ui/timers.js';
 import {createScene} from './ui/synthwave-scene.js';
+import {createThemeFiles, FILE_SKINS, SEASON_SKINS, themeOptsOf} from './core/themefile.js';
 import {shownSkin, newRule, editRule, shiftRule, normalizeSchedule} from './core/schedule.js';
 import {birthdaysNow, normalizeBirthdays, newBirthday, editBirthday, namesText, PREVIEW_MS} from './core/birthday.js';
 import {bdDecor, bdConfetti} from './ui/birthday.js';
@@ -173,7 +174,7 @@ class PgDash extends HTMLElement {
     if (!this.shadowRoot) {
       this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
         <div class="pg" data-theme="dark" data-accent="amber" data-phase="day">
-          <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div></div>
+          <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div><div class="th-wall"></div><div class="th-fx th-a"></div><div class="th-fx th-b"></div><div class="th-fx th-c"></div></div><style id="theme-file"></style>
           <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home…</div></div><div id="bday-root"></div></main></div>
           <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts"></div></div>
         </div>`;
@@ -999,6 +1000,26 @@ class PgDash extends HTMLElement {
     return shownSkin(this._profile, {tz: this._hass?.config?.time_zone, states: this._hass?.states, names: this._skinNames});
   }
 
+  /**
+   * A theme from its own file (core/themefile.js): loads it the first time it shows, and puts its styles in the page. Until it's ready,
+   * or if it can't load, the display shows Flat, and a failure says so with Retry. Its settings ride on the card as data-t-<key>.
+   */
+  _syncThemeFile(pg, skin) {
+    this._themeFiles ||= createThemeFiles({fetch: (...a) => fetch(...a), scriptUrl: SCRIPT_URL, version: PG_DASH_VERSION, onChange: id => {
+      if (this._themeFiles.state(id) === 'failed' && this._skinNow().skin === id) this._toast(`The ${SKIN_INFO[id][0]} theme couldn’t load · showing Flat`, 'alert', () => this._themeFiles.retry(id), 15000, 'Retry');
+      this._render();
+    }});
+    const file = FILE_SKINS.includes(skin);
+    if (file) this._themeFiles.load(skin);
+    const ready = file && this._themeFiles.state(skin) === 'ready', css = ready ? this._themeFiles.css(skin) : '';
+    const style = this.shadowRoot.getElementById('theme-file');
+    if (style.textContent !== css) style.textContent = css;
+    setData(pg, 'season', ready || (!file && SEASON_SKINS.includes(skin)) ? skin : null);
+    const opts = themeOptsOf(this._profile.themeOpts, skin), keys = new Set([...(this._themeOptKeys || []), ...Object.keys(opts)]);
+    for (const k of keys) setData(pg, `t${k[0].toUpperCase()}${k.slice(1)}`, opts[k] ?? null);   // data-t-lights
+    this._themeOptKeys = Object.keys(opts);
+  }
+
   _ctx() {
     const now = new Date(), m = this._model, p = this._profile, use24 = this._use24(), units = this._units();
     const issues = findIssues(m, {commonRooms: this._config.common_rooms, evening: isEvening(now.getHours()), now: +now});
@@ -1018,7 +1039,7 @@ class PgDash extends HTMLElement {
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
       hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
       layout: this._layoutInfo || this._resolve(this._screen()),
-      motion: this._motion(), skinNow: this._skinNow(), bday: this._bday(now, m, p),
+      motion: this._motion(), skinNow: this._skinNow(), themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
       climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
     };
   }
@@ -1048,7 +1069,8 @@ class PgDash extends HTMLElement {
     const skin = ctx.skinNow.skin;
     if (this._skinWas !== undefined && skin !== this._skinWas) { this._slow = undefined; setTimeout(() => this._checkMotion(), 10000); }   // each theme's background is its own measure
     this._skinWas = skin;
-    setData(pg, 'skin', skin);
+    setData(pg, 'skin', SEASON_SKINS.includes(skin) ? 'flat' : skin);   // a seasonal theme is Flat underneath
+    this._syncThemeFile(pg, skin);
     setData(pg, 'theme', !MODE_SKINS.includes(skin) ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme);
     setData(pg, 'accent', p.accent);
     setData(pg, 'sliders', p.accentSliders ? 'accent' : 'bulb');
@@ -1357,10 +1379,10 @@ class PgDash extends HTMLElement {
     for (const id of ids) this._optimistic(id, {group: ids.length > 1 ? ids : []});
   }
 
-  _toast(msg, ic = 'check', undo, ms) {
+  _toast(msg, ic = 'check', undo, ms, label = 'Undo') {
     const t = document.createElement('div');
     t.className = 'toast';
-    t.innerHTML = `${icon(ic)}<span>${esc(msg)}</span>${undo ? '<button>Undo</button>' : ''}`;
+    t.innerHTML = `${icon(ic)}<span>${esc(msg)}</span>${undo ? `<button>${esc(label)}</button>` : ''}`;
     this.shadowRoot.getElementById('toasts').append(t);
     const kill = () => { t.classList.add('out'); setTimeout(() => t.remove(), 300); };
     if (undo) t.querySelector('button').onclick = () => { undo(); kill(); };
@@ -2220,6 +2242,8 @@ class PgDash extends HTMLElement {
       case 'bday-del': return this._save({birthdays: editBirthday(this._profile.birthdays, el.dataset.id, 'remove')});
       case 'bday-photo-del': return this._save({birthdays: editBirthday(this._profile.birthdays, el.dataset.id, 'photo', null)});
       case 'bday-preview': return this._bdayShow();
+      case 'topt': { const [skin, k] = (el.dataset.k || '').split('.'), o = this._profile.themeOpts || {}; return this._save({themeOpts: {...o, [skin]: {...o[skin], [k]: el.dataset.v}}}); }
+      case 'theme-retry': this._themeFiles?.retry(el.dataset.v); return this._render();
       case 'sched-add': { const s = normalizeSchedule(this._profile.themeSchedule); return this._save({themeSchedule: {...s, rules: [...s.rules, newRule(this._profile, SKINS)]}}); }
       case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
       case 'set':

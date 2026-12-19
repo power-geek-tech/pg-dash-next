@@ -11,7 +11,7 @@ There's no theme marketplace. Every theme ships in PG Dash's release and shows i
 - **A theme that's only styles, under about 10 KB gzipped, stays in the main file.** Starship, Synthwave and Steampunk are 12.9 KB gzipped together, about 4% of the 306 KB bundle in 2.15.5, so moving them out isn't worth it.
 - **A theme with pictures, or anything bigger, goes in its own file**, `themes/<id>/` → `dist/pg-dash-theme-<id>.json`. A display fetches that file from beside the main file only when it picks the theme, and the browser's cache keeps it. A theme with WebP or detailed SVG art is 50 to 300 KB, so 15 of them in the main file would add 1 to 3 MB that every display parses on every load. Punch list item 7C builds this with the first theme that needs it.
 - **Theme files hold styles and pictures, never script.** Code inside the dashboard runs with the signed-in user's Home Assistant connection. Motion that needs code (Synthwave's canvas grid, particles for snow, leaves or confetti) stays in the core, and a theme turns it on.
-- **The core applies the motion rules.** A theme moves things only in the `.ambient` layer or on elements with the class `fx`, and the core's rules pause or stop them for every `data-motion` except `on`, under an open panel and in Clock Mode, as `src/ui/wxsky.js` does today.
+- **The core applies the motion rules.** A theme moves things only on the `.th-fx` layers the core puts in `.ambient` (`.fx` was already taken, by rows of chips), and the core's rules pause or stop them for every `data-motion` except `on`, under an open panel and in Clock Mode, as `src/ui/wxsky.js` does today.
 
 ## Findings worth keeping (checked 2026-12-19)
 
@@ -29,3 +29,7 @@ There's no theme marketplace. Every theme ships in PG Dash's release and shows i
 ## Marketplace test (2.16.1, 2026-12-19)
 
 The Marketplace installed only `pg-dash-next.js`, the file attached to the release: `dist/pg-dash-theme-probe.json` was not copied (404 under `/hacsfiles/pg-dash-next/`). jsDelivr served it at the release tag with `access-control-allow-origin: *`. Theme files therefore load from jsDelivr at `@v<version>`, and the README privacy line gets its asterisk when the first such theme ships.
+
+## The loader (2.18.0)
+
+Built with the Christmas theme. A display tries the file beside the main file first (a manual install that copies `dist/`, and the demo), then jsDelivr at `@v<version>`; it checks the file's id and version, and refuses CSS with `@import` or a `url()` that isn't `data:`. The file is fetched once per page load and left to the browser's cache. How to add one: `docs/DEVELOPMENT.md` → Themes.

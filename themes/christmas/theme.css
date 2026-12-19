@@ -1,0 +1,49 @@
+/* Christmas (item 8b): Flat underneath, with pine and berry colors, a string of lights around the screen's edge and optional snow.
+   Every picture here is original SVG drawn for PG Dash; the build inlines them as data: addresses.
+   The core supplies the layers (.th-wall, .th-fx.th-a/.th-b/.th-c in .ambient) and stops their motion by its rules;
+   the settings ride on the card: data-t-lights (twinkle, steady, off) and data-t-snow (off, on). */
+
+.pg[data-season=christmas]{--amb-base:#0a100d;--xm-wire:#1f3a2a;--xm-snow:rgba(255,255,255,.8);--xm-trees:rgba(38,92,62,.30)}
+.pg[data-season=christmas][data-theme=light]{--amb-base:#eef2ee;--xm-snow:rgba(112,140,170,.55);--xm-trees:rgba(46,110,76,.13)}
+
+/* the wallpaper: a faint berry glow from above, pine from the lower corners, and a line of distant fir trees */
+.pg[data-season=christmas] .th-wall{background:
+  radial-gradient(110% 70% at 50% -12%,rgba(200,40,58,.13),transparent 62%),
+  radial-gradient(80% 60% at -5% 105%,rgba(28,112,70,.22),transparent 70%),
+  radial-gradient(80% 60% at 105% 105%,rgba(28,112,70,.18),transparent 70%)}
+.pg[data-season=christmas][data-theme=light] .th-wall{background:
+  radial-gradient(110% 70% at 50% -12%,rgba(220,60,70,.08),transparent 62%),
+  radial-gradient(80% 60% at -5% 105%,rgba(40,130,80,.10),transparent 70%),
+  radial-gradient(80% 60% at 105% 105%,rgba(40,130,80,.08),transparent 70%)}
+.pg[data-season=christmas] .th-wall::after{content:"";position:absolute;left:0;right:0;bottom:0;height:120px;background:var(--xm-trees);
+  -webkit-mask:url(trees.svg) left bottom/640px 120px repeat-x;mask:url(trees.svg) left bottom/640px 120px repeat-x}
+
+/* the lights: the bulbs and wire on .th-a, and two sets of glows on .th-b that take turns. One string per edge, except the edge
+   the navigation sits on (data-dock), so no bulb shows between its icons and labels */
+.pg[data-season=christmas]{
+  --xm-t:url(lights-top.svg) left 12px top 0/192px 26px repeat-x;--xm-b:url(lights-bottom.svg) left 108px bottom 0/192px 26px repeat-x;
+  --xm-l:url(lights-left.svg) left 0 top 30px/26px 192px repeat-y;--xm-r:url(lights-right.svg) right 0 top 126px/26px 192px repeat-y;
+  --xm-1t:url(glow1-top.svg) left 12px top 0/192px 26px repeat-x;--xm-1b:url(glow1-bottom.svg) left 108px bottom 0/192px 26px repeat-x;
+  --xm-1l:url(glow1-left.svg) left 0 top 30px/26px 192px repeat-y;--xm-1r:url(glow1-right.svg) right 0 top 126px/26px 192px repeat-y;
+  --xm-2t:url(glow2-top.svg) left 12px top 0/192px 26px repeat-x;--xm-2b:url(glow2-bottom.svg) left 108px bottom 0/192px 26px repeat-x;
+  --xm-2l:url(glow2-left.svg) left 0 top 30px/26px 192px repeat-y;--xm-2r:url(glow2-right.svg) right 0 top 126px/26px 192px repeat-y}
+.pg[data-season=christmas][data-dock=top]{--xm-t:none;--xm-1t:none;--xm-2t:none}
+.pg[data-season=christmas][data-dock=bottom]{--xm-b:none;--xm-1b:none;--xm-2b:none}
+.pg[data-season=christmas][data-dock=left]{--xm-l:none;--xm-1l:none;--xm-2l:none}
+.pg[data-season=christmas][data-dock=right]{--xm-r:none;--xm-1r:none;--xm-2r:none}
+.pg[data-season=christmas] .th-a{background:var(--xm-t),var(--xm-b),var(--xm-l),var(--xm-r)}
+.pg[data-season=christmas] .th-b::before,.pg[data-season=christmas] .th-b::after{content:"";position:absolute;inset:0}
+.pg[data-season=christmas] .th-b::before{background:var(--xm-1t),var(--xm-1b),var(--xm-1l),var(--xm-1r);animation:christmas-twinkle 3.6s ease-in-out infinite alternate}
+.pg[data-season=christmas] .th-b::after{background:var(--xm-2t),var(--xm-2b),var(--xm-2l),var(--xm-2r);animation:christmas-twinkle 3.6s ease-in-out -1.8s infinite alternate}
+@keyframes christmas-twinkle{from{opacity:1}to{opacity:.3}}
+.pg[data-season=christmas][data-t-lights=off] :is(.th-a,.th-b){display:none}
+.pg[data-season=christmas][data-t-lights=steady] .th-b::before,.pg[data-season=christmas][data-t-lights=steady] .th-b::after{animation:none}
+
+/* snow: two depths of flakes drifting down behind the cards, only when it's switched on */
+.pg[data-season=christmas] .th-c{display:none}
+.pg[data-season=christmas][data-t-snow=on] .th-c{display:block}
+.pg[data-season=christmas] .th-c::before,.pg[data-season=christmas] .th-c::after{content:"";position:absolute;inset:0;background:var(--xm-snow)}
+.pg[data-season=christmas] .th-c::before{-webkit-mask:url(snow.svg) 0 0/240px 240px repeat;mask:url(snow.svg) 0 0/240px 240px repeat;animation:christmas-snow1 26s linear infinite}
+.pg[data-season=christmas] .th-c::after{opacity:.6;-webkit-mask:url(snow.svg) 60px 40px/150px 150px repeat;mask:url(snow.svg) 60px 40px/150px 150px repeat;animation:christmas-snow2 40s linear infinite}
+@keyframes christmas-snow1{to{-webkit-mask-position:240px 480px;mask-position:240px 480px}}
+@keyframes christmas-snow2{to{-webkit-mask-position:-90px 340px;mask-position:-90px 340px}}

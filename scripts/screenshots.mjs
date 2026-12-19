@@ -44,6 +44,8 @@ const SHOTS = {
   'theme-starship': {size: tablet, q: 'skin=starship'},
   'theme-synthwave': {size: tablet, q: 'skin=synthwave'},
   'theme-steampunk': {size: tablet, q: 'skin=steampunk'},
+  'theme-christmas': {size: tablet, q: 'skin=christmas&snow=1'},
+  'theme-christmas-light': {size: tablet, q: 'skin=christmas&theme=light'},
   'birthday': {size: tablet, q: 'bday=1'},
   'portrait': {size: portrait, q: 'tint=blue'},
   'phone-home': {size: phone, q: 'layout=phone&room=none', scale: 2},

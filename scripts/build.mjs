@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
+import {buildThemes} from './themes.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const entry = path.join(root, 'src/index.js');
@@ -42,6 +43,9 @@ fs.mkdirSync(path.join(root, 'dist'), {recursive: true});
 const dest = path.join(root, 'dist/pg-dash-next.js');
 fs.writeFileSync(dest, out);
 execFileSync(process.execPath, ['--check', dest], {stdio: 'inherit'});
-// Item 7C's test: does the Marketplace install a JSON file from dist/ beside the main file? Nothing reads it yet.
-fs.writeFileSync(path.join(root, 'dist/pg-dash-theme-probe.json'), JSON.stringify({probe: true, version: pkg.version}) + '\n');
+// Themes in their own file (item 7C): themes/<id>/theme.css, with the pictures it names inlined → dist/pg-dash-theme-<id>.json.
+fs.rmSync(path.join(root, 'dist/pg-dash-theme-probe.json'), {force: true});   // 2.16.1's Marketplace test, done
+const themes = buildThemes(path.join(root, 'themes'), pkg.version);
+for (const t of themes) fs.writeFileSync(path.join(root, `dist/pg-dash-theme-${t.id}.json`), JSON.stringify(t) + '\n');
 console.log(`Built dist/pg-dash-next.js · v${pkg.version} · ${order.length} modules · ${(out.length / 1024).toFixed(1)} KB`);
+for (const t of themes) console.log(`Built dist/pg-dash-theme-${t.id}.json · ${(t.css.length / 1024).toFixed(1)} KB`);
