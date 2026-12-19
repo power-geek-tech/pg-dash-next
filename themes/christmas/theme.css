@@ -1,7 +1,7 @@
 /* Christmas (item 8b): Flat underneath, with pine and berry colors, a string of lights around the screen's edge and optional snow.
    Every picture here is original SVG drawn for PG Dash; the build inlines them as data: addresses.
    The core supplies the layers (.th-wall, .th-fx.th-a/.th-b/.th-c in .ambient behind the cards, .th-d/.th-e in .th-front before them) and stops their motion by its rules;
-   the settings ride on the card: data-t-lights (twinkle, steady, off) and data-t-snow (off, on). */
+   the settings ride on the card: data-t-lights (twinkle, chase, steady, off) and data-t-snow (off, on). */
 
 .pg[data-season=christmas]{--amb-base:#0a100d;--xm-wire:#1f3a2a;--xm-snow:rgba(255,255,255,.8);--xm-trees:rgba(38,92,62,.30)}
 .pg[data-season=christmas][data-theme=light]{--amb-base:#eef2ee;--xm-snow:rgba(112,140,170,.55);--xm-trees:rgba(46,110,76,.13)}
@@ -18,26 +18,26 @@
 .pg[data-season=christmas] .th-wall::after{content:"";position:absolute;left:0;right:0;bottom:0;height:120px;background:var(--xm-trees);
   -webkit-mask:url(trees.svg) left bottom/640px 120px repeat-x;mask:url(trees.svg) left bottom/640px 120px repeat-x}
 
-/* the lights, in front of the cards: the bulbs and wire on .th-d, and two sets of glows on .th-e that take turns. One string per edge, except the edge
-   the navigation sits on (data-dock), so no bulb shows between its icons and labels */
-.pg[data-season=christmas]{
-  --xm-t:url(lights-top.svg) left 12px top 0/192px 26px repeat-x;--xm-b:url(lights-bottom.svg) left 108px bottom 0/192px 26px repeat-x;
-  --xm-l:url(lights-left.svg) left 0 top 30px/26px 192px repeat-y;--xm-r:url(lights-right.svg) right 0 top 126px/26px 192px repeat-y;
-  --xm-1t:url(glow1-top.svg) left 12px top 0/192px 26px repeat-x;--xm-1b:url(glow1-bottom.svg) left 108px bottom 0/192px 26px repeat-x;
-  --xm-1l:url(glow1-left.svg) left 0 top 30px/26px 192px repeat-y;--xm-1r:url(glow1-right.svg) right 0 top 126px/26px 192px repeat-y;
-  --xm-2t:url(glow2-top.svg) left 12px top 0/192px 26px repeat-x;--xm-2b:url(glow2-bottom.svg) left 108px bottom 0/192px 26px repeat-x;
-  --xm-2l:url(glow2-left.svg) left 0 top 30px/26px 192px repeat-y;--xm-2r:url(glow2-right.svg) right 0 top 126px/26px 192px repeat-y}
-.pg[data-season=christmas][data-dock=top]{--xm-t:none;--xm-1t:none;--xm-2t:none}
-.pg[data-season=christmas][data-dock=bottom]{--xm-b:none;--xm-1b:none;--xm-2b:none}
-.pg[data-season=christmas][data-dock=left]{--xm-l:none;--xm-1l:none;--xm-2l:none}
-.pg[data-season=christmas][data-dock=right]{--xm-r:none;--xm-1r:none;--xm-2r:none}
-.pg[data-season=christmas] .th-d{background:var(--xm-t),var(--xm-b),var(--xm-l),var(--xm-r)}
-.pg[data-season=christmas] .th-e::before,.pg[data-season=christmas] .th-e::after{content:"";position:absolute;inset:0}
-.pg[data-season=christmas] .th-e::before{background:var(--xm-1t),var(--xm-1b),var(--xm-1l),var(--xm-1r);animation:christmas-twinkle 3.6s ease-in-out infinite alternate}
-.pg[data-season=christmas] .th-e::after{background:var(--xm-2t),var(--xm-2b),var(--xm-2l),var(--xm-2r);animation:christmas-twinkle 3.6s ease-in-out -1.8s infinite alternate}
-@keyframes christmas-twinkle{from{opacity:1}to{opacity:.3}}
+/* the lights, in front of the cards, on every edge (the navigation's too): the wire and the bulbs unlit on .th-d, and each bulb of the four in a
+   192px run lit on a layer of its own (.th-d and .th-e's ::before and ::after), so the lights can chase, take turns and fade like a real string.
+   Twinkle runs a 24 s show (a chase, the two sets taking turns, a slow wave, then all on with a sparkle); Chase only chases; Steady leaves them all lit */
+.pg[data-season=christmas] .th-d{background:url(lights-top.svg) left 12px top 0/192px 26px repeat-x,url(lights-bottom.svg) left 108px bottom 0/192px 26px repeat-x,url(lights-left.svg) left 0 top 30px/26px 192px repeat-y,url(lights-right.svg) right 0 top 126px/26px 192px repeat-y}
+.pg[data-season=christmas] :is(.th-d,.th-e)::before,.pg[data-season=christmas] :is(.th-d,.th-e)::after{content:"";position:absolute;inset:0;animation:24s linear infinite}
+.pg[data-season=christmas] .th-d::before{background:url(lit1-top.svg) left 12px top 0/192px 26px repeat-x,url(lit1-bottom.svg) left 108px bottom 0/192px 26px repeat-x,url(lit1-left.svg) left 0 top 30px/26px 192px repeat-y,url(lit1-right.svg) right 0 top 126px/26px 192px repeat-y;animation-name:christmas-show1}
+.pg[data-season=christmas] .th-d::after{background:url(lit2-top.svg) left 12px top 0/192px 26px repeat-x,url(lit2-bottom.svg) left 108px bottom 0/192px 26px repeat-x,url(lit2-left.svg) left 0 top 30px/26px 192px repeat-y,url(lit2-right.svg) right 0 top 126px/26px 192px repeat-y;animation-name:christmas-show2}
+.pg[data-season=christmas] .th-e::before{background:url(lit3-top.svg) left 12px top 0/192px 26px repeat-x,url(lit3-bottom.svg) left 108px bottom 0/192px 26px repeat-x,url(lit3-left.svg) left 0 top 30px/26px 192px repeat-y,url(lit3-right.svg) right 0 top 126px/26px 192px repeat-y;animation-name:christmas-show3}
+.pg[data-season=christmas] .th-e::after{background:url(lit4-top.svg) left 12px top 0/192px 26px repeat-x,url(lit4-bottom.svg) left 108px bottom 0/192px 26px repeat-x,url(lit4-left.svg) left 0 top 30px/26px 192px repeat-y,url(lit4-right.svg) right 0 top 126px/26px 192px repeat-y;animation-name:christmas-show4}
+@keyframes christmas-show1{0%,2.62%,5.83%,8.46%,11.67%,14.29%,17.5%,20.12%,23.33%,25.96%,29.17%,31.79%,33.33%,35.96%,39.17%,41.79%,45%,47.62%,50.83%,53.46%,56.67%,58.33%,66.67%,75%,83.33%,83.75%,90.13%,90.83%,92.21%,92.92%,97.21%,97.92%,99.71%{opacity:1}2.92%,5.54%,8.75%,11.38%,14.58%,17.21%,20.42%,23.04%,26.25%,28.87%,32.08%,33.04%,36.25%,38.87%,42.08%,44.71%,47.92%,50.54%,53.75%,56.37%,62.5%,70.83%,79.17%{opacity:0}59.38%,65.63%,67.71%,73.96%,76.04%,82.29%{opacity:0.85}60.42%,64.58%,68.75%,72.92%,77.08%,81.25%{opacity:0.5}61.46%,63.54%,69.79%,71.88%,78.13%,80.21%,83.33%,83.46%,90.42%,90.54%,92.5%,92.63%,97.5%,97.63%{opacity:0.15}100%{opacity:1}}
+@keyframes christmas-show2{0%,1.17%,4.37%,7%,10.21%,12.83%,16.04%,18.67%,21.87%,24.5%,27.71%,30.33%,33.33%,35.96%,39.17%,41.79%,45%,47.62%,50.83%,53.46%,56.67%,58.04%,64.58%,72.92%,81.25%{opacity:0}1.46%,4.08%,7.29%,9.92%,13.13%,15.75%,18.96%,21.58%,24.79%,27.42%,30.62%,33.04%,36.25%,38.87%,42.08%,44.71%,47.92%,50.54%,53.75%,56.37%,60.42%,68.75%,77.08%,83.33%,83.88%,84.58%,86.79%,87.5%,89.29%,90%,99.71%{opacity:1}58.33%,62.5%,66.67%,70.83%,75%,79.17%,83.33%{opacity:0.5}59.38%,61.46%,67.71%,69.79%,76.04%,78.13%{opacity:0.85}63.54%,65.63%,71.88%,73.96%,80.21%,82.29%,84.17%,84.29%,87.08%,87.21%,89.58%,89.71%{opacity:0.15}100%{opacity:1}}
+@keyframes christmas-show3{0%,2.62%,5.83%,8.46%,11.67%,14.29%,17.5%,20.12%,23.33%,25.96%,29.17%,31.79%,36.25%,38.87%,42.08%,44.71%,47.92%,50.54%,53.75%,56.37%,58.33%,66.67%,75%,83.33%{opacity:0}2.92%,5.54%,8.75%,11.38%,14.58%,17.21%,20.42%,23.04%,26.25%,28.87%,32.08%,35.96%,39.17%,41.79%,45%,47.62%,50.83%,53.46%,56.67%,58.04%,62.5%,70.83%,79.17%,83.33%,83.88%,84.58%,84.71%,85.42%,85.54%,86.67%,87.63%,88.33%,88.88%,89.58%,92.21%,92.92%,93.04%,94.17%,98.04%,98.75%,98.88%,99.58%,99.71%{opacity:1}59.38%,65.63%,67.71%,73.96%,76.04%,82.29%,84.17%,84.29%,85%,85.13%,85.83%,86.38%,87.92%,88.04%,89.17%,89.29%,92.5%,92.63%,93.33%,93.88%,98.33%,98.46%,99.17%,99.29%{opacity:0.15}60.42%,64.58%,68.75%,72.92%,77.08%,81.25%{opacity:0.5}61.46%,63.54%,69.79%,71.88%,78.13%,80.21%{opacity:0.85}100%{opacity:1}}
+@keyframes christmas-show4{0%,1.17%,4.37%,7%,10.21%,12.83%,16.04%,18.67%,21.87%,24.5%,27.71%,30.33%,36.25%,38.87%,42.08%,44.71%,47.92%,50.54%,53.75%,56.37%,64.58%,72.92%,81.25%,83.33%,83.88%,84.58%,88.04%,88.75%,90.13%,91.25%,91.38%,92.08%,92.63%,93.33%,99.71%{opacity:1}1.46%,4.08%,7.29%,9.92%,13.13%,15.75%,18.96%,21.58%,24.79%,27.42%,30.62%,35.96%,39.17%,41.79%,45%,47.62%,50.83%,53.46%,56.67%,58.04%,60.42%,68.75%,77.08%{opacity:0}58.33%,62.5%,66.67%,70.83%,75%,79.17%,83.33%{opacity:0.5}59.38%,61.46%,67.71%,69.79%,76.04%,78.13%,84.17%,84.29%,88.33%,88.46%,90.42%,90.96%,91.67%,91.79%,92.92%,93.04%{opacity:0.15}63.54%,65.63%,71.88%,73.96%,80.21%,82.29%{opacity:0.85}100%{opacity:1}}
+.pg[data-season=christmas][data-t-lights=chase] .th-d::before{animation:christmas-chase 1.4s linear -1.40s infinite}
+.pg[data-season=christmas][data-t-lights=chase] .th-d::after{animation:christmas-chase 1.4s linear -1.05s infinite}
+.pg[data-season=christmas][data-t-lights=chase] .th-e::before{animation:christmas-chase 1.4s linear -0.70s infinite}
+.pg[data-season=christmas][data-t-lights=chase] .th-e::after{animation:christmas-chase 1.4s linear -0.35s infinite}
+@keyframes christmas-chase{0%,45%{opacity:1}50%,95%{opacity:0}100%{opacity:1}}
 .pg[data-season=christmas][data-t-lights=off] :is(.th-d,.th-e){display:none}
-.pg[data-season=christmas][data-t-lights=steady] .th-e::before,.pg[data-season=christmas][data-t-lights=steady] .th-e::after{animation:none}
+.pg[data-season=christmas][data-t-lights=steady] :is(.th-d,.th-e)::before,.pg[data-season=christmas][data-t-lights=steady] :is(.th-d,.th-e)::after{animation:none}
 
 /* snow: two depths of flakes drifting down behind the cards, only when it's switched on */
 .pg[data-season=christmas] .th-c{display:none}

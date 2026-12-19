@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.22.2
+
+- **Christmas lights that come alive.** The bulbs now light and go dark like a real string: *Twinkle* runs a show that chases along the string, takes turns between two sets, fades in a slow wave and sparkles, and a new *Chase* setting only chases. *Steady* keeps them all lit.
+- **Lights all around the screen.** The string now runs along every edge, including the one the navigation is on.
+
 ## 2.22.1
 
 - **Seasonal decorations in front.** In the Christmas, Spring, Fall and Halloween themes, what trims the edge of the screen (the string of lights, the blossoming branches, the fallen leaves and the pumpkins) now sits in front of the cards instead of hiding behind them. They never take a tap, so everything under them still works, and they stay under popups. Spring's branches are smaller, so they only trim the corner.

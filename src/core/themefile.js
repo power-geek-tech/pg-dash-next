@@ -13,7 +13,7 @@ export const SEASON_SKINS = ['christmas', 'winter', 'spring', 'summer', 'fall', 
  * the default. The card carries each as data-t-<key>, which the theme file's styles read.
  */
 export const THEME_OPTS = {
-  christmas: [['lights', 'Lights', [['twinkle', 'Twinkle'], ['steady', 'Steady'], ['off', 'Off']]], ['snow', 'Snow', [['off', 'Off'], ['on', 'On']]]],
+  christmas: [['lights', 'Lights', [['twinkle', 'Twinkle'], ['chase', 'Chase'], ['steady', 'Steady'], ['off', 'Off']]], ['snow', 'Snow', [['off', 'Off'], ['on', 'On']]]],
   winter: [['snow', 'Snowfall', [['gentle', 'Gentle'], ['heavy', 'Heavy'], ['off', 'Off']]]],
   spring: [['petals', 'Petals', [['gentle', 'Gentle'], ['many', 'Many'], ['off', 'Off']]]],
   summer: [['shimmer', 'Sun shimmer (light mode)', [['on', 'On'], ['off', 'Off']]], ['fireflies', 'Fireflies (dark mode)', [['on', 'On'], ['off', 'Off']]]],
