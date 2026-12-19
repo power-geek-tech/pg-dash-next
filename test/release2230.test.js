@@ -61,7 +61,7 @@ test('their settings start at the defaults, are cleaned, kept per display and ex
 test('Settings → Appearance: each theme’s own settings; no Accent or Color for them, Mode only where it applies', () => {
   for (const [id, want] of Object.entries(NEW)) {
     const html = look(normalizeProfile({...defaultProfile('d'), skin: id}));
-    assert.match(html, new RegExp(`<h3>${NAMES[id]}</h3>`));
+    assert.match(html, new RegExp(`data-v="${id}" aria-pressed="true"[^]*class="th-more"`));
     for (const [k, v] of Object.entries(want)) assert.match(html, new RegExp(`data-k="${id}.${k}" data-v="${v}" aria-pressed="true"`), `${id}.${k}`);
     assert.doesNotMatch(html, /data-k="accent"/, `${id}: no accent`);
     assert.doesNotMatch(html, /data-k="flatColor"/, `${id}: no Color`);

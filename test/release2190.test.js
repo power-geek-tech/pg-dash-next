@@ -44,6 +44,6 @@ test('The example schedule: Christmas in December, then Winter until a chosen da
 test('Settings → Appearance shows Winter’s Snowfall while it’s chosen', () => {
   const m = buildModel({areas: [], entities: [], states: {}});
   const html = renderSettings({m, p: normalizeProfile({...defaultProfile('d'), skin: 'winter'}), now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday: [], themeFile: () => 'ready'});
-  assert.match(html, /<h3>Winter<\/h3>[^]*<b>Snowfall<\/b>[^]*data-k="winter.snow" data-v="gentle" aria-pressed="true"[^]*data-v="heavy"[^]*data-v="off"/);
+  assert.match(html, /data-v="winter" aria-pressed="true"[^]*class="th-more"[^]*<b>Snowfall<\/b>[^]*data-k="winter.snow" data-v="gentle" aria-pressed="true"[^]*data-v="heavy"[^]*data-v="off"/);
   assert.match(html, /data-k="theme"/, 'Mode, as on Flat');
 });

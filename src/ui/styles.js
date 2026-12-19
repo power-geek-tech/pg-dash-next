@@ -488,14 +488,25 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .lesson-art{width:min(320px,100%);height:auto;fill:var(--track);stroke:none}.lesson-art .pg0{fill:none;stroke:var(--stroke-hi);stroke-width:2}.lesson-art .cd{fill:var(--tile-press)}.lesson-art .rg{fill:rgba(var(--glow),.25)}.lesson-art .dt{fill:var(--accent)}
 .pg:is([data-layout=mini],[data-layout=phone]) .lesson p{font-size:14px;margin:6px 0}.pg[data-layout=mini] .lesson-menu{display:grid;grid-template-columns:1fr 1fr}.pg[data-layout=mini] .lesson-art{width:200px}.pg[data-layout=mini] .lesson .lesson-say{min-height:0}
 /* Theme picker: each theme drawn small, in its own colors whichever one is in use */
-.skins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:4px 0 14px}
-.skin{display:flex;flex-direction:column;min-width:0;padding:8px;border-radius:16px;background:var(--tile);border:2px solid var(--stroke);color:var(--ink);text-align:left}
-.skin:active{background:var(--tile-press)}
-.skin[aria-pressed=true]{border-color:var(--accent)}
-.skin .pv{display:block;flex:none;width:100%;height:auto;border-radius:9px}
-.skin b{display:flex;align-items:center;gap:6px;margin:8px 4px 0;font-size:14.5px;font-weight:600}
-.skin b svg.i{width:16px;height:16px;margin-left:auto;stroke-width:2.6;color:var(--accent)}
-.skin small{display:block;margin:2px 4px 2px;font-size:12.5px;color:var(--ink2)}
+/* Settings → Appearance: the theme list. A row is a small drawing, the name and a line about it; the chosen one opens with its settings. */
+.th-groups{display:flex;flex-direction:column;gap:14px;padding-top:2px}
+.th-group .sect-t{margin:0 2px 8px}
+.th-list{display:flex;flex-direction:column;gap:6px}
+.th-item{border-radius:14px;border:1px solid transparent;transition:background .2s,border-color .2s}
+.th-item.on{background:var(--tile);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+.th-row{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:8px 12px 8px 8px;border-radius:13px;color:var(--ink);text-align:left;font:inherit}
+.th-row:active{background:var(--tile-press)}
+.th-row .pv{flex:none;width:92px;height:48px;border-radius:8px;box-shadow:0 0 0 1px var(--stroke)}
+.th-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.th-txt b{display:flex;align-items:baseline;gap:8px;font-size:14.5px;font-weight:600}
+.th-txt em{font-style:normal;font-size:11px;font-weight:600;color:var(--ink3)}
+.th-txt small{font-size:12.5px;line-height:1.35;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.th-item.on .th-txt small{display:block}
+.th-row>svg.i{flex:none;width:18px;height:18px;stroke-width:2.6;color:var(--accent)}
+.th-more{margin:0 12px;padding:2px 0 6px;border-top:1px solid var(--stroke)}
+.th-more>.set-row:first-child{border-top:0}
+.set-col>.set-sect{margin:10px 4px -4px}
+.pg[data-layout=phone] .th-row .pv,.pg[data-layout=tiny] .th-row .pv{width:76px;height:40px}
 .settings-v{height:100%;overflow-y:auto;scrollbar-width:none;padding-bottom:24px}
 .field{height:44px;border-radius:14px;padding:0 14px;background:var(--tile);border:1px solid var(--stroke-hi);color:var(--ink);font:inherit;font-size:14.5px;font-weight:550;min-width:220px;max-width:100%}
 select.field{appearance:none;-webkit-appearance:none;padding-right:36px;background-image:linear-gradient(45deg,transparent 50%,var(--ink2) 50%),linear-gradient(135deg,var(--ink2) 50%,transparent 50%);background-position:calc(100% - 20px) 19px,calc(100% - 15px) 19px;background-size:5px 5px;background-repeat:no-repeat}

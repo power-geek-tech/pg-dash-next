@@ -40,7 +40,7 @@ test('Settings → Appearance shows each theme’s own settings while it’s cho
   const look = skin => renderSettings({m, p: normalizeProfile({...defaultProfile('d'), skin}), now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday: [], themeFile: () => 'ready'});
   for (const [id, want] of Object.entries(NEW)) {
     const html = look(id);
-    assert.match(html, new RegExp(`<h3>${SKIN_INFO[id][0]}</h3>`));
+    assert.match(html, new RegExp(`data-v="${id}" aria-pressed="true"[^]*class="th-more"`));
     for (const [k, v] of Object.entries(want)) assert.match(html, new RegExp(`data-k="${id}.${k}" data-v="${v}" aria-pressed="true"`), `${id}.${k}`);
   }
 });

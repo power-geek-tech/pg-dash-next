@@ -65,7 +65,19 @@ export const SKIN_INFO = {
   command: ['Command Center', 'Bold 90s team-hero colors: a glowing viewing portal, hero-color bands and blinking consoles · always dark', `<rect width="160" height="84" fill="#05071a"/><g opacity=".5"><path d="M0 84L40 0h8L8 84z" fill="#e53935"/><path d="M10 84L50 0h8L18 84z" fill="#1e63d6"/><path d="M20 84L60 0h8L28 84z" fill="#f4c20d"/><path d="M30 84L70 0h8L38 84z" fill="#e754a6"/><path d="M40 84L80 0h8L48 84z" fill="#20a84a"/></g><circle cx="110" cy="20" r="16" fill="none" stroke="#9cc4ff" stroke-opacity=".5" stroke-width="2"/><rect y="70" width="160" height="14" fill="#1a2140"/><g fill="#e53935"><rect x="10" y="74" width="5" height="4"/><rect x="60" y="74" width="5" height="4"/></g><g fill="#f4c20d"><rect x="30" y="74" width="5" height="4"/><rect x="110" y="74" width="5" height="4"/></g><g fill="#20a84a"><rect x="86" y="74" width="5" height="4"/><rect x="140" y="74" width="5" height="4"/></g><g fill="#0e1236"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><rect x="16" y="20" width="18" height="4" rx="2" fill="#ef3b3b"/>`],
   kaiju: ['Kaiju Alert', 'A disaster-film city under ash: an evacuation grid, power lines, a distant creature in the haze and an alert bar · always dark', `<rect width="160" height="84" fill="#2a2a2c"/><rect y="44" width="160" height="40" fill="#46403b"/><g stroke="#f0a640" stroke-opacity=".25"><path d="M0 20h160M0 40h160M40 0v84M80 0v84M120 0v84"/></g><path d="M100 70q0-20 6-30q4-8 12-8q8 0 12 8q6 10 6 30z" fill="#3b3a3d" opacity=".85"/><path d="M118 36q-2 12 0 30" stroke="#ff6a2a" stroke-width="1.2" fill="none"/><path d="M0 76V66h8v-6h10v16zM24 76V62h12v14zM44 76V68h10v-8h8v16zM70 76V64h14v12zM140 76V60h10v16z" fill="#0d0d0f"/><path d="M0 52Q40 60 80 52T160 52" stroke="#050506" fill="none"/><rect y="78" width="160" height="6" fill="#b3121f"/><rect y="76.5" width="160" height="1.5" fill="#f5b301"/><g fill="#1e1e20"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><rect x="16" y="20" width="18" height="4" rx="2" fill="#ff5a1f"/>`],
 };
-const skinPicker = cur => `<div class="skins" role="group" aria-label="Theme">${SKINS.map(k => { const [name, note, art] = SKIN_INFO[k]; return `<button class="skin" data-act="set" data-k="skin" data-v="${k}" aria-pressed="${cur === k}"><svg class="pv" viewBox="0 0 160 84" aria-hidden="true">${art}</svg><b>${name}${cur === k ? icon('check') : ''}</b><small>${note}</small></button>`; }).join('')}</div>`;
+// The theme list: a small drawing beside each name, in three groups. The chosen theme opens in place with its own settings.
+const SKIN_GROUPS = [['Everyday', SKINS.filter(k => !SEASON_SKINS.includes(k) && !INSPIRED_SKINS.includes(k))], ['Seasonal', SEASON_SKINS], ['Inspired', INSPIRED_SKINS]];
+function skinPicker(ctx) {
+  const cur = ctx.p.skin;
+  const item = k => {
+    const [name, note, art] = SKIN_INFO[k], on = cur === k, cut = note.lastIndexOf(' · ');
+    const about = cut < 0 ? note : note.slice(0, cut), mode = cut < 0 ? '' : MODE_SKINS.includes(k) ? 'Light & dark' : 'Dark';
+    const more = on ? skinOptions(ctx) : '';
+    return `<div class="th-item${on ? ' on' : ''}"><button class="th-row" data-act="set" data-k="skin" data-v="${k}" aria-pressed="${on}"><svg class="pv" viewBox="0 0 160 84" aria-hidden="true">${art}</svg>
+        <span class="th-txt"><b>${name}${mode ? `<em>${mode}</em>` : ''}</b><small>${about}</small></span>${on ? icon('check') : ''}</button>${more ? `<div class="th-more">${more}</div>` : ''}</div>`;
+  };
+  return SKIN_GROUPS.map(([title, ks]) => `<div class="th-group"><div class="sect-t">${title}</div><div class="th-list" role="group" aria-label="${title} themes">${ks.map(item).join('')}</div></div>`).join('');
+}
 const idleLabel = s => (!s ? 'Off' : s < 60 ? `${s} s` : `${s / 60} min`);
 
 function personRow(m, p) {
@@ -322,25 +334,25 @@ function birthdayCard({m, p, states = {}, bday = [], now = new Date()}) {
         <select class="field" data-set="bdayCalendar" aria-label="Birthdays calendar"><option value="">None</option>${b.calendar && !states[b.calendar] ? `<option value="${esc(b.calendar)}" selected>${esc(b.calendar)} (missing)</option>` : ''}${cals.map(id => `<option value="${esc(id)}" ${id === b.calendar ? 'selected' : ''}>${esc(states[id].attributes?.friendly_name || id)}</option>`).join('')}</select></div>` : ''}`, {sub});
 }
 
-/** The chosen theme's own settings (core/themefile.js THEME_OPTS), and whether its file loaded. */
-function themeOptsCard({p, themeFile}) {
-  const opts = THEME_OPTS[p.skin];
-  if (!opts) return '';
-  const now = themeOptsOf(p.themeOpts, p.skin), state = FILE_SKINS.includes(p.skin) ? themeFile?.(p.skin) : 'ready';
-  const status = state === 'failed' ? `<div class="set-row"><div><b>Couldn’t load the theme</b><span>Showing Flat until it does · it comes from beside PG Dash, or from jsDelivr</span></div><button class="chip" data-act="theme-retry" data-v="${p.skin}">Retry</button></div>`
-    : state === 'loading' ? '<div class="set-row"><div><b>Loading the theme…</b><span>Showing Flat meanwhile</span></div></div>' : '';
-  return setCard(SKIN_INFO[p.skin][0], status + opts.map(([k, label, choices]) => `<div class="set-row"><div><b>${label}</b></div><div class="seg">${choices.map(([v, n]) => `<button data-act="topt" data-k="${p.skin}.${k}" data-v="${v}" aria-pressed="${now[k] === v}">${n}</button>`).join('')}</div></div>`).join(''));
+/** The chosen theme's settings, shown under it in the list: mode, color, accent and background, its own options (core/themefile.js THEME_OPTS), and whether its file loaded. */
+function skinOptions({p, states, themeFile}) {
+  const k = p.skin, opts = THEME_OPTS[k] || [], now = themeOptsOf(p.themeOpts, k), state = FILE_SKINS.includes(k) ? themeFile?.(k) : 'ready';
+  const row = (label, ctl, note = '') => `<div class="set-row"><div><b>${label}</b>${note ? `<span>${note}</span>` : ''}</div>${ctl}</div>`;
+  return [
+    state === 'failed' ? `<div class="set-row"><div><b>Couldn’t load the theme</b><span>Showing Flat until it does · it comes from beside PG Dash, or from jsDelivr</span></div><button class="chip" data-act="theme-retry" data-v="${k}">Retry</button></div>`
+      : state === 'loading' ? row('Loading the theme…', '', 'Showing Flat meanwhile') : '',
+    MODE_SKINS.includes(k) ? row('Mode', seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']]), p.theme === 'auto' ? (states?.['sun.sun'] ? 'Auto is light from sunrise and dark from sunset' : 'Auto follows Home Assistant’s dark mode until it has sun.sun') : '') : '',
+    k === 'flat' || SEASON_SKINS.includes(k) ? row('Color', seg('flatColor', p.flatColor, [['neutral', 'Neutral'], ['kind', 'By kind']]), p.flatColor === 'kind' ? 'A color for each page and kind of device' : 'Neutral surfaces with one accent') : '',
+    MODE_SKINS.includes(k) && !INSPIRED_SKINS.includes(k) ? row('Accent', `<div class="swatches">${Object.entries(ACCENTS[k]).map(([a, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${a}" aria-pressed="${p.accent === a}" aria-label="${a}"></button>`).join('')}</div>`) : '',
+    k === 'studio' ? row('Background', `<div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([t, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${t}" aria-pressed="${p.tint === t}" aria-label="Background: ${TINT_NAMES[t]}"></button>`).join('')}</div>`, TINT_NAMES[p.tint] + (p.tint === 'auto' ? ' · night, dawn, day and dusk' : '')) : '',
+    ...opts.map(([o, label, choices]) => row(label, `<div class="seg">${choices.map(([v, n]) => `<button data-act="topt" data-k="${k}.${o}" data-v="${v}" aria-pressed="${now[o] === v}">${n}</button>`).join('')}</div>`)),
+  ].join('');
 }
 
 function lookPage(ctx) {
   const {p, motion, states, skinNow} = ctx;
-  const mine = MODE_SKINS.includes(p.skin);   // Flat and Studio: mode and accent; Studio also its background
-  return setCard('Theme', `${skinPicker(p.skin)}
-        ${mine ? `<div class="set-row"><div><b>Mode</b><span>${p.theme === 'auto' ? (states?.['sun.sun'] ? 'Auto is light from sunrise and dark from sunset, by Home Assistant’s sun' : 'Auto follows Home Assistant’s dark mode · it follows the sun once Home Assistant has sun.sun') : 'Auto is light from sunrise and dark from sunset'}</span></div>${seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])}</div>
-        ${p.skin === 'flat' || SEASON_SKINS.includes(p.skin) ? `<div class="set-row"><div><b>Color</b><span>${p.flatColor === 'kind' ? 'Each page and kind of device has a color of its own, on its icons and edges' : 'Neutral surfaces with one accent'}</span></div>${seg('flatColor', p.flatColor, [['neutral', 'Neutral'], ['kind', 'By kind']])}</div>` : ''}
-        ${INSPIRED_SKINS.includes(p.skin) ? '' : `<div class="set-row"><div><b>Accent</b></div><div class="swatches">${Object.entries(ACCENTS[p.skin]).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${k}" aria-pressed="${p.accent === k}" aria-label="${k}"></button>`).join('')}</div></div>`}` : '<div class="set-row"><div><b>Mode, accent and background</b><span>Part of the Flat, Studio and seasonal themes · kept as you left them for when you switch back</span></div></div>'}
-        ${p.skin === 'studio' ? `<div class="set-row"><div><b>Background</b><span>${TINT_NAMES[p.tint]}${p.tint === 'auto' ? ' · shifts from night to dawn, day and dusk' : ''}</span></div><div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${k}" aria-pressed="${p.tint === k}" aria-label="Background: ${TINT_NAMES[k]}"></button>`).join('')}</div></div>` : ''}`)
-    + themeOptsCard(ctx)
+  return setCard('Theme', `<div class="th-groups">${skinPicker(ctx)}</div>`, {sub: SKIN_INFO[p.skin][0]})
+    + '<div class="sect-t set-sect">General</div>'
     + scheduleCard({p, states, skinNow})
     + birthdayCard(ctx)
     + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color · a color bulb’s own color stays on its icon and paintbrush' : 'Off · each light fills in its bulb’s own color'))

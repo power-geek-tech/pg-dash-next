@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.24.2
+
+- **Settings → Appearance is easier to look through.** The themes are now a list, each with a small picture, its name and a line about it, grouped as Everyday, Seasonal and Inspired. Before, they were large cards two to a row, with a lot of scrolling to see them all.
+- Tap a theme to choose it, and it opens right there with its own settings: Mode, Color, Accent, Background, and things like Christmas's lights or Winter's snow. They used to sit in separate cards further down.
+- Theme schedule, Birthdays, Lights and Motion are under a **General** heading below the themes.
+
 ## 2.24.1
 
 - **Picking a theme works while the theme schedule is on.** Before, if the schedule was showing a theme today (Christmas in December, say), choosing another theme in Settings → Appearance seemed to do nothing. Now your pick shows straight away, and the schedule takes over again when its own choice changes, such as on January 1 when the Christmas rule ends.
