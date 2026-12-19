@@ -1,6 +1,7 @@
 // Settings for this display: an overview that lists every section with its current state, and one page per section (SETTINGS_PAGES).
 // Device holds what applies to the whole display; Pages & features has one section for each part of the dashboard with settings
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
+import {halfFallsBack} from '../core/units.js';
 import {backupCard} from './backup.js';
 import {icon} from './icons.js';
 import {esc} from './html.js';
@@ -279,12 +280,23 @@ function climatePage(ctx) {
   const {m, p, weather} = ctx, items = featureItems(m, p, 'thermostats');
   return pageCard(ctx, 'climate')
     + (items.length ? setCard('Thermostats', `<div class="page-list cols">${items.map(i => itemRow(i, itemName(m, i.id))).join('')}</div>`, {sub: `${onOf(items)} on this display`}) : '')
+    + stepsCard(m, p)
     + readingsCard(ctx)
     + hiddenCard(m, p, ['climate', 'sensors'])
     + (sourceChoices(ctx, 'in').groups.length ? setCard('Inside temperature', sourceRow(ctx, 'in', 'inside', 'Thermostat or sensor', 'For the Inside tile on Home'), {key: 'inside-card'}) : '')
     + setCard('Weather', `${weather ? sourceRow(ctx, 'out', 'weather', 'Source', 'For Home, the forecast and Clock Mode') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
         ${clockSwitch('weather', p.clock.weather, 'Weather in Clock Mode', 'The temperature and conditions outside')}
         ${setToggle('weatherFx', p.weatherFx, 'Enhanced animations', p.weatherFx ? 'A moving sky behind Outside on Home and the forecast · holds still on slow displays and with Animations off' : 'Off · the weather shows as an icon')}`, {key: 'weather-card'});
+}
+
+// Temperature steps: how thermostats show their temperature and setting, and how far a tap or drag moves it. Half degrees can't go
+// finer than a thermostat accepts, so one that only takes whole degrees is named.
+function stepsCard(m, p) {
+  if (!m.climates.length) return '';
+  const whole = p.tempStep === 'half' ? m.climates.map(id => m.entities[id]).filter(halfFallsBack).map(e => itemName(m, e.id)) : [];
+  const sub = whole.length ? `${whole.join(', ')} ${whole.length === 1 ? 'only takes' : 'only take'} whole degrees, so ${whole.length === 1 ? 'it stays' : 'they stay'} at 1°`
+    : 'How thermostats show their temperature and setting, and how far one tap or drag step moves it';
+  return setCard('Temperature steps', `<div class="set-row"><div><b>Thermostats</b><span>${esc(sub)}</span></div>${seg('tempStep', p.tempStep, [['auto', 'Automatic'], ['whole', 'Whole degrees (68°)'], ['half', 'Half degrees (67.5°)']])}</div>`, {key: 'steps-card'});
 }
 
 // The one list of speakers and TVs: what's on here is what the Media page, Home and the rooms can show.

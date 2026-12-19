@@ -5,6 +5,8 @@
 export const TEMP_UNITS = ['auto', 'F', 'C'];
 export const TIME_FORMATS = ['auto', '12', '24'];
 export const MEASURES = ['auto', 'imperial', 'metric'];
+/** Temperature steps (Settings → Climate & Weather): 'auto' follows each thermostat's own step. */
+export const TEMP_STEPS = ['auto', 'whole', 'half'];
 
 /** 'F' or 'C' from any way of writing it ("°F", "F", "°C"); null for anything else. */
 export const tempUnit = u => { const m = /^°?\s*([FC])$/i.exec(String(u ?? '').trim()); return m ? m[1].toUpperCase() : null; };
@@ -23,7 +25,8 @@ export function convertTemp(v, from, to) {
 export function displayUnits(p, config) {
   const ha = tempUnit(config?.unit_system?.temperature);
   const chosen = tempUnit(p?.unitTemp);
-  return {ha, chosen, temp: chosen || ha, measure: ['imperial', 'metric'].includes(p?.unitMeasure) ? p.unitMeasure : null};
+  return {ha, chosen, temp: chosen || ha, measure: ['imperial', 'metric'].includes(p?.unitMeasure) ? p.unitMeasure : null,
+    step: ['whole', 'half'].includes(p?.tempStep) ? p.tempStep : null};
 }
 
 /** 24-hour time? This display's choice, else what Home Assistant (or, through it, the device) uses. */
@@ -67,13 +70,30 @@ export function weatherIn(values, u, from = values) {
 }
 
 /**
+ * The step a thermostat is shown and moved by, in the unit shown. `pick` (Temperature steps) is 'whole', 'half' or null. With none it's
+ * the thermostat's own step, or 1 °F or 0.5 °C when the display converts. A pick is never finer than the thermostat accepts: Half
+ * degrees on one that takes whole degrees stays at 1.
+ */
+export function climateGrid(e) {
+  const same = !e.show || e.show === e.unit, pick = e.pick === 'whole' ? 1 : e.pick === 'half' ? 0.5 : null;
+  if (!pick) return same ? e.step : e.show === 'C' ? 0.5 : 1;
+  return same ? Math.max(pick, e.step) : pick;
+}
+
+/** Half degrees picked, but this thermostat only takes whole degrees (or coarser), so it keeps its own step. */
+export const halfFallsBack = e => e?.pick === 'half' && (!e.show || e.show === e.unit) && e.step > 0.5;
+
+/**
  * A thermostat as this display shows it: the same entity with its temperatures converted, setpoints to the step used in that unit
- * (1 °F or 0.5 °C). Only for drawing; commands use the entity itself.
+ * (1 °F or 0.5 °C, or the Temperature steps pick). Only for drawing; commands use the entity itself.
  */
 export function shownClimate(e) {
-  if (!e || !e.show || e.show === e.unit) return e;
-  const step = e.show === 'C' ? 0.5 : 1, at = grid => v => (v == null ? v : Math.round(convertTemp(v, e.unit, e.show) / grid) * grid), set = at(step);
-  return {...e, unit: e.show, step, current: e.current == null ? null : Math.round(at(0.1)(e.current) * 10) / 10, target: set(e.target), low: set(e.low), high: set(e.high), min: set(e.min), max: set(e.max)};
+  const same = !e?.show || e.show === e.unit;
+  if (!e || (same && !e.pick)) return e;
+  const to = same ? e.unit : e.show, step = climateGrid(e);
+  const at = grid => v => (v == null ? v : Math.round(Math.round(convertTemp(v, e.unit, to) / grid) * grid * 1000) / 1000), set = at(step);
+  return {...e, unit: to, step, current: e.current == null ? null : e.pick ? set(e.current) : Math.round(at(0.1)(e.current) * 10) / 10,
+    target: set(e.target), low: set(e.low), high: set(e.high), min: set(e.min), max: set(e.max)};
 }
 
 /** Comfort marks in a unit: below `cool` a room is cold, above `warm` it's hot; the dial runs from `lo` to `hi`. */

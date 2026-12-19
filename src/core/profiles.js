@@ -9,7 +9,7 @@ import {normalizePageLayouts} from './pagelayout.js';
 import {defaultClock, normalizeClock} from './clock.js';
 import {CONTACT_KINDS} from './model.js';
 import {VEHICLE_KINDS} from './vehicles.js';
-import {TEMP_UNITS, TIME_FORMATS, MEASURES} from './units.js';
+import {TEMP_UNITS, TIME_FORMATS, MEASURES, TEMP_STEPS} from './units.js';
 
 export const SERVICES = ['rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts'];
 /** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
@@ -39,8 +39,8 @@ export const PRESETS = {
 };
 
 export function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: false, flatColor: 'neutral', roomTiles: 'large', clock: defaultClock(), updatedAt: 0};
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: false, flatColor: 'neutral', roomTiles: 'large', clock: defaultClock(), updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -143,6 +143,8 @@ export function normalizeProfile(p, id = p?.id) {
     shortcutsOpen: p.shortcutsOpen !== false,
     houseOpen: p.houseOpen !== false,
     peopleOpen: p.peopleOpen !== false,
+    // Climate on Phone and Mini: the modes and fan row under More, closed until opened (2.14.5).
+    climateOpen: p.climateOpen === true,
     // Where Home's cards sit, for each kind of layout that was rearranged (see homelayout.js).
     homeLayout: normalizeHomeLayout(p.homeLayout),
     pageLayouts: normalizePageLayouts(p.pageLayouts),
@@ -166,6 +168,7 @@ export function normalizeProfile(p, id = p?.id) {
     unitTemp: TEMP_UNITS.includes(p.unitTemp) ? p.unitTemp : 'auto',
     timeFormat: TIME_FORMATS.includes(p.timeFormat) ? p.timeFormat : 'auto',
     unitMeasure: MEASURES.includes(p.unitMeasure) ? p.unitMeasure : 'auto',
+    tempStep: TEMP_STEPS.includes(p.tempStep) ? p.tempStep : 'auto',   // Temperature steps: 'auto' follows each thermostat
     locked: p.locked === true,   // Interface lock: controls work, rearranging doesn't. A guard against slips, not security, so it has no PIN.
     // The touch lesson was finished (or a display saved before there was one was already set up, so its people know their way around).
     learned: typeof p.learned === 'boolean' ? p.learned : !!(p.os || p.room || p.updatedAt > 0),

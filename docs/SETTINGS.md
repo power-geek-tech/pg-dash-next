@@ -86,6 +86,7 @@ These choices decide what PG Dash shows on one display. They aren't parental con
 In **Settings → This Device**, each display can have its own:
 
 - **Temperature:** Home Assistant's unit, °F or °C, for rooms, thermostats, weather and graphs. Thermostats still get their setpoints in Home Assistant's unit.
+- **Temperature steps** (in *Settings → Climate & Weather*): *Automatic* follows each thermostat's own step. *Whole degrees (68°)* and *Half degrees (67.5°)* set how thermostats show their temperature and setting, and how far one tap or drag step moves it. A thermostat that only takes whole degrees stays at whole degrees, and the setting names it. Room readings keep their one decimal.
 - **Time:** Home Assistant's format, 12-hour or 24-hour.
 - **Measurements:** as Home Assistant gives them, imperial or metric, for wind, pressure, visibility and rain in the weather.
 

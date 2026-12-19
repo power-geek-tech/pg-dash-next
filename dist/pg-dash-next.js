@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.14.4 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.14.5 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.14.4';
+const PG_DASH_VERSION = '2.14.5';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -156,6 +156,8 @@ function personStatus(id, states, registry = new Map(), now = Date.now()) {
 const TEMP_UNITS = ['auto', 'F', 'C'];
 const TIME_FORMATS = ['auto', '12', '24'];
 const MEASURES = ['auto', 'imperial', 'metric'];
+/** Temperature steps (Settings \u2192 Climate & Weather): 'auto' follows each thermostat's own step. */
+const TEMP_STEPS = ['auto', 'whole', 'half'];
 
 /** 'F' or 'C' from any way of writing it ("\u00b0F", "F", "\u00b0C"); null for anything else. */
 const tempUnit = u => { const m = /^\u00b0?\s*([FC])$/i.exec(String(u ?? '').trim()); return m ? m[1].toUpperCase() : null; };
@@ -174,7 +176,8 @@ function convertTemp(v, from, to) {
 function displayUnits(p, config) {
   const ha = tempUnit(config?.unit_system?.temperature);
   const chosen = tempUnit(p?.unitTemp);
-  return {ha, chosen, temp: chosen || ha, measure: ['imperial', 'metric'].includes(p?.unitMeasure) ? p.unitMeasure : null};
+  return {ha, chosen, temp: chosen || ha, measure: ['imperial', 'metric'].includes(p?.unitMeasure) ? p.unitMeasure : null,
+    step: ['whole', 'half'].includes(p?.tempStep) ? p.tempStep : null};
 }
 
 /** 24-hour time? This display's choice, else what Home Assistant (or, through it, the device) uses. */
@@ -218,13 +221,30 @@ function weatherIn(values, u, from = values) {
 }
 
 /**
+ * The step a thermostat is shown and moved by, in the unit shown. `pick` (Temperature steps) is 'whole', 'half' or null. With none it's
+ * the thermostat's own step, or 1 \u00b0F or 0.5 \u00b0C when the display converts. A pick is never finer than the thermostat accepts: Half
+ * degrees on one that takes whole degrees stays at 1.
+ */
+function climateGrid(e) {
+  const same = !e.show || e.show === e.unit, pick = e.pick === 'whole' ? 1 : e.pick === 'half' ? 0.5 : null;
+  if (!pick) return same ? e.step : e.show === 'C' ? 0.5 : 1;
+  return same ? Math.max(pick, e.step) : pick;
+}
+
+/** Half degrees picked, but this thermostat only takes whole degrees (or coarser), so it keeps its own step. */
+const halfFallsBack = e => e?.pick === 'half' && (!e.show || e.show === e.unit) && e.step > 0.5;
+
+/**
  * A thermostat as this display shows it: the same entity with its temperatures converted, setpoints to the step used in that unit
- * (1 \u00b0F or 0.5 \u00b0C). Only for drawing; commands use the entity itself.
+ * (1 \u00b0F or 0.5 \u00b0C, or the Temperature steps pick). Only for drawing; commands use the entity itself.
  */
 function shownClimate(e) {
-  if (!e || !e.show || e.show === e.unit) return e;
-  const step = e.show === 'C' ? 0.5 : 1, at = grid => v => (v == null ? v : Math.round(convertTemp(v, e.unit, e.show) / grid) * grid), set = at(step);
-  return {...e, unit: e.show, step, current: e.current == null ? null : Math.round(at(0.1)(e.current) * 10) / 10, target: set(e.target), low: set(e.low), high: set(e.high), min: set(e.min), max: set(e.max)};
+  const same = !e?.show || e.show === e.unit;
+  if (!e || (same && !e.pick)) return e;
+  const to = same ? e.unit : e.show, step = climateGrid(e);
+  const at = grid => v => (v == null ? v : Math.round(Math.round(convertTemp(v, e.unit, to) / grid) * grid * 1000) / 1000), set = at(step);
+  return {...e, unit: to, step, current: e.current == null ? null : e.pick ? set(e.current) : Math.round(at(0.1)(e.current) * 10) / 10,
+    target: set(e.target), low: set(e.low), high: set(e.high), min: set(e.min), max: set(e.max)};
 }
 
 /** Comfort marks in a unit: below `cool` a room is cold, above `warm` it's hot; the dial runs from `lo` to `hi`. */
@@ -360,23 +380,40 @@ const setpointGap = e => Math.max(e.step, e.unit === 'C' ? 0.5 : 1);
 
 /**
  * One +/\u2212 tap on a setpoint. `which` is 'low', 'high' or 'target'. Everything on `e`, and the patch returned for it, is in the
- * thermostat's own unit. On a display showing the other unit a tap moves what's shown by one step there (1 \u00b0F or 0.5 \u00b0C), to the
- * nearest setting the thermostat has. Stays within its limits, and keeps heat below cool.
+ * thermostat's own unit. The tap moves what's shown by one step there (climateGrid(): the thermostat's step, 1 \u00b0F or 0.5 \u00b0C on a
+ * display showing the other unit, or the Temperature steps pick), to the nearest setting the thermostat has. Stays within its limits,
+ * and keeps heat below cool.
  */
 function bumpSetpoint(e, which, delta, gap = setpointGap(e)) {
   const tidy = v => Math.round(v * 1000) / 1000, snap = v => tidy(Math.round(v / e.step) * e.step), clampT = v => Math.min(e.max, Math.max(e.min, v));
   const cur = e[which] ?? e.current ?? (e.unit === 'C' ? 21 : 70);
+  const same = !e.show || e.show === e.unit, to = same ? e.unit : e.show, grid = climateGrid(e);
   let v = snap(cur + delta * e.step);
-  if (e.show && e.show !== e.unit) {
-    const grid = e.show === 'C' ? 0.5 : 1, shown = Math.round(convertTemp(cur, e.unit, e.show) / grid) * grid;
-    const to = snap(convertTemp(shown + delta * grid, e.show, e.unit));
-    v = (to - cur) * delta > 0 ? to : v;   // a coarse thermostat still moves by a step of its own
+  if (!same || grid !== e.step) {
+    const shown = Math.round(convertTemp(cur, e.unit, to) / grid) * grid;
+    const next = snap(convertTemp(shown + delta * grid, to, e.unit));
+    v = (next - cur) * delta > 0 ? next : v;   // a coarse thermostat still moves by a step of its own
+    if (same) gap = Math.max(gap, grid);
   }
   v = clampT(v);
   // Against the other setpoint: stop short of it, and never jump the other way because the two were already closer than this.
   if (which === 'low') { const top = Math.max(e.min, tidy((e.high ?? e.max) - gap)); return {low: v > top ? (delta > 0 ? Math.max(cur, Math.min(v, top)) : v) : v}; }
   if (which === 'high') { const floor = Math.min(e.max, tidy((e.low ?? e.min) + gap)); return {high: v < floor ? (delta < 0 ? Math.min(cur, Math.max(v, floor)) : v) : v}; }
   return {target: v};
+}
+
+/**
+ * A setpoint dragged on the dial to `shown` (in the unit shown): snapped to the step shown, then to a setting the thermostat has,
+ * within its limits. Heat stops short of cool and cool short of heat, by setpointGap(), so the two knobs never cross.
+ */
+function dragSetpoint(e, which, shown, gap = setpointGap(e)) {
+  const tidy = v => Math.round(v * 1000) / 1000;
+  const same = !e.show || e.show === e.unit, to = same ? e.unit : e.show, grid = climateGrid(e);
+  if (same) gap = Math.max(gap, grid);
+  let v = tidy(Math.round(convertTemp(Math.round(shown / grid) * grid, to, e.unit) / e.step) * e.step);
+  if (which === 'low' && e.high != null) v = Math.min(v, tidy(e.high - gap));
+  if (which === 'high' && e.low != null) v = Math.max(v, tidy(e.low + gap));
+  return {[which]: Math.min(e.max, Math.max(e.min, v))};
 }
 
 function hvacModeCalls(e, mode) { return [call('climate', 'set_hvac_mode', {entity_id: e.id, hvac_mode: mode})]; }
@@ -767,7 +804,7 @@ function buildModel(ha, opts = {}) {
         target: num(a.temperature), low: num(a.target_temp_low), high: num(a.target_temp_high), modes: a.hvac_modes || [],
         fanMode: a.fan_mode || null, fanModes: a.fan_modes || [], preset: a.preset_mode || null,
         // Every temperature here is in Home Assistant's unit (`unit`), as it expects them back. `show` is the unit this display shows.
-        unit: units.ha || 'F', show: units.temp || units.ha || 'F',
+        unit: units.ha || 'F', show: units.temp || units.ha || 'F', pick: units.step || null,
         step: num(a.target_temp_step) || (units.ha === 'C' ? 0.5 : 1), min: num(a.min_temp) ?? (units.ha === 'C' ? 7 : 45), max: num(a.max_temp) ?? (units.ha === 'C' ? 35 : 95),
         humidity: num(a.current_humidity), activity: hvacActivity(s.state, a)};
       room?.climate.push(id);
@@ -1948,8 +1985,8 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: false, flatColor: 'neutral', roomTiles: 'large', clock: defaultClock(), updatedAt: 0};
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: false, flatColor: 'neutral', roomTiles: 'large', clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -2052,6 +2089,8 @@ function normalizeProfile(p, id = p?.id) {
     shortcutsOpen: p.shortcutsOpen !== false,
     houseOpen: p.houseOpen !== false,
     peopleOpen: p.peopleOpen !== false,
+    // Climate on Phone and Mini: the modes and fan row under More, closed until opened (2.14.5).
+    climateOpen: p.climateOpen === true,
     // Where Home's cards sit, for each kind of layout that was rearranged (see homelayout.js).
     homeLayout: normalizeHomeLayout(p.homeLayout),
     pageLayouts: normalizePageLayouts(p.pageLayouts),
@@ -2075,6 +2114,7 @@ function normalizeProfile(p, id = p?.id) {
     unitTemp: TEMP_UNITS.includes(p.unitTemp) ? p.unitTemp : 'auto',
     timeFormat: TIME_FORMATS.includes(p.timeFormat) ? p.timeFormat : 'auto',
     unitMeasure: MEASURES.includes(p.unitMeasure) ? p.unitMeasure : 'auto',
+    tempStep: TEMP_STEPS.includes(p.tempStep) ? p.tempStep : 'auto',   // Temperature steps: 'auto' follows each thermostat
     locked: p.locked === true,   // Interface lock: controls work, rearranging doesn't. A guard against slips, not security, so it has no PIN.
     // The touch lesson was finished (or a display saved before there was one was already set up, so its people know their way around).
     learned: typeof p.learned === 'boolean' ? p.learned : !!(p.os || p.room || p.updatedAt > 0),
@@ -4092,6 +4132,23 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 :is([data-layout=mini],[data-layout=compact]) .tstat .dial{width:min(230px,100%)}
 [data-layout=mini] .tstat .dial{width:min(190px,100%)}
 [data-layout=mini] .dial .big{font-size:40px}
+/* Thermostats (2.14.5): knobs drag (only they stop the page scrolling), a setpoint about to be sent is underlined, and Phone and Mini fold
+   the modes and fan row behind More. The fold is invisible elsewhere. */
+.dial .center{pointer-events:none}
+.dial .knob{touch-action:none;cursor:grab;outline:none}
+.dial .knob:focus-visible{stroke:var(--accent);stroke-width:3;stroke-opacity:.6}
+.tstat.wait .sp b,.tstat.wait .dial .lbl{text-decoration:underline dotted;text-underline-offset:4px;text-decoration-thickness:2px}
+.tstat .ts-fold{display:contents}
+.tstat .ts-more{display:none}
+.pg:is([data-layout=phone],[data-layout=mini]) .tstat .ts-more{display:inline-flex;align-self:center;margin-top:10px}
+.pg:is([data-layout=phone],[data-layout=mini]) .tstat:not(.open) .ts-fold{display:none}
+/* tiny (an Echo Show 5 at 640 \u00d7 360): a smaller dial, so the dial, setpoints and More fit on the screen. The bottom of the dial's square is
+   empty (the arc stops at 45\u00b0 below the middle), so the setpoints come up into it. */
+.pg[data-tiny] .tstat .dial{width:min(150px,100%);margin-bottom:-22px}
+.pg[data-tiny] .dial .big{font-size:32px}
+.pg[data-tiny] .dial .act{font-size:10px;margin-bottom:2px}
+.pg[data-tiny] .dial .lbl{font-size:11px;margin-top:2px}
+.pg[data-tiny] .tstat .ts-more{margin-top:6px}
 :is([data-layout=mini],[data-layout=compact]) .bigplayer .art{width:120px;height:120px;border-radius:20px}
 :is([data-layout=mini],[data-layout=compact]) .bigplayer h2{font-size:20px}
 :is([data-layout=mini],[data-layout=compact]) .bigplayer{min-height:340px}
@@ -7512,12 +7569,28 @@ const isRange = e => e.mode === 'heat_cool' || e.mode === 'auto';
 /** "Upstairs Thermostat" \u2192 "Upstairs"; a name given on this display shows as typed. */
 const shortName = (e, alias) => alias || e.name.replace(/\s*thermostat$/i, '') || e.name;
 
-/** The SVG dial: the track, the setpoint arc, and a dot for the room's current temperature. */
-function dial(e) {
-  const marks = tempMarks(e.unit);
-  const R = 118, cx = 150, cy = 150, a0 = 135, sweep = 270;
-  const vals = [e.current, e.low, e.high, e.target].filter(v => v != null);
-  const min = Math.min(marks.lo, ...vals.map(v => Math.floor(v - 3))), max = Math.max(marks.hi, ...vals.map(v => Math.ceil(v + 3)));
+const DIAL_A0 = 135, DIAL_SWEEP = 270;
+
+/** The dial's scale, {min, max}, from its comfort marks and the values on it. A drag keeps the one it started with. */
+function dialFrame(e) {
+  const marks = tempMarks(e.unit), vals = [e.current, e.low, e.high, e.target].filter(v => v != null);
+  return {min: Math.min(marks.lo, ...vals.map(v => Math.floor(v - 3))), max: Math.max(marks.hi, ...vals.map(v => Math.ceil(v + 3)))};
+}
+
+/** The temperature at a point on the dial (x and y in its 300 \u00d7 300 drawing), on `frame`'s scale. The gap at the bottom goes to the nearer end. */
+function dialValue(x, y, frame) {
+  let rel = ((Math.atan2(y - 150, x - 150) * 180 / Math.PI - DIAL_A0) % 360 + 360) % 360;
+  if (rel > DIAL_SWEEP) rel = rel > DIAL_SWEEP + (360 - DIAL_SWEEP) / 2 ? 0 : DIAL_SWEEP;
+  return frame.min + rel / DIAL_SWEEP * (frame.max - frame.min);
+}
+
+/**
+ * The SVG dial: the track, the setpoint arc, and a dot for the room's current temperature. `frame` is a scale to keep (while dragging).
+ * Each knob has a larger invisible circle around it to drag or focus (arrow keys step it).
+ */
+function dial(e, frame = null) {
+  const R = 118, cx = 150, cy = 150, a0 = DIAL_A0, sweep = DIAL_SWEEP;
+  const {min, max} = frame || dialFrame(e);
   const ang = v => a0 + (Math.min(max, Math.max(min, v)) - min) / (max - min) * sweep;
   const pt = a => [cx + R * Math.cos(a * Math.PI / 180), cy + R * Math.sin(a * Math.PI / 180)];
   const arc = (s, t) => { const [x1, y1] = pt(s), [x2, y2] = pt(t); return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${R} ${R} 0 ${t - s > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`; };
@@ -7531,8 +7604,13 @@ function dial(e) {
   if (on && isRange(e) && e.low != null && e.high != null) seg = `<path d="${arc(ang(e.low), ang(e.high))}" stroke="url(#${gid})" stroke-width="14" fill="none" stroke-linecap="round"/>`;
   else if (on && e.mode === 'heat' && e.target != null) seg = `<path d="${arc(a0, ang(e.target))}" stroke="var(--heat)" stroke-width="14" fill="none" stroke-linecap="round"/>`;
   else if (on && e.mode === 'cool' && e.target != null) seg = `<path d="${arc(ang(e.target), a0 + sweep)}" stroke="var(--cool)" stroke-width="14" fill="none" stroke-linecap="round"/>`;
-  const knob = (v, col) => { if (v == null) return ''; const [x, y] = pt(ang(v)); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="13" fill="var(--glass-solid)" stroke="${col}" stroke-width="4"/>`; };
-  const knobs = !on ? '' : isRange(e) ? knob(e.low, 'var(--heat)') + knob(e.high, 'var(--cool)') : e.mode === 'heat' ? knob(e.target, 'var(--heat)') : e.mode === 'cool' ? knob(e.target, 'var(--cool)') : '';
+  const knob = (v, col, which, label) => {
+    if (v == null) return '';
+    const [x, y] = pt(ang(v)), at = `cx="${x.toFixed(1)}" cy="${y.toFixed(1)}"`;
+    return `<circle ${at} r="13" fill="var(--glass-solid)" stroke="${col}" stroke-width="4"/><circle class="knob" ${at} r="36" fill="transparent" data-knob="${which}" data-id="${esc(e.id)}" tabindex="0" role="slider" aria-label="${label}" aria-valuenow="${v}" aria-valuemin="${e.min}" aria-valuemax="${e.max}"/>`;
+  };
+  const knobs = !on ? '' : isRange(e) ? knob(e.low, 'var(--heat)', 'low', 'Heat to') + knob(e.high, 'var(--cool)', 'high', 'Cool to')
+    : e.mode === 'heat' ? knob(e.target, 'var(--heat)', 'target', 'Heat to') : e.mode === 'cool' ? knob(e.target, 'var(--cool)', 'target', 'Cool to') : '';
   const cur = e.current != null ? pt(ang(e.current)) : null;
   const act = !e.available ? ['Offline', 'var(--ink3)'] : e.mode === 'off' ? ACTION_INFO.off
     : ACTION_INFO[e.action] || ACTION_INFO[{heat: 'heating', cool: 'cooling'}[e.activity]] || ['', 'var(--ink2)'];
@@ -7544,8 +7622,11 @@ function dial(e) {
     <div class="center"><div class="act" style="color:${act[1]}">${act[0]}</div><div class="big num">${e.current != null ? `${tnum(e.current)}\u00b0` : '\u2013'}</div><div class="lbl">${esc(lbl)}</div></div></div>`;
 }
 
-/** `b` is itemBits(): hold the card (not its buttons) for the menu. */
-function thermostatCard(own, b, alias) {
+/**
+ * `b` is itemBits(): hold the card (not its buttons) for the menu. `ui`: {wait (ids with a setpoint about to be sent), frame ({id, min, max}
+ * of a dial being dragged), open (Phone and Mini: the modes and fan row are showing)}.
+ */
+function thermostatCard(own, b, alias, ui = {}) {
   const e = shownClimate(own);
   const sp = (which, label, cls) => `<div class="sp ${cls}"><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="-1" aria-label="Lower">${icon('minus')}</button>
     <div><span>${label}</span><b class="num">${tnum(e[which])}\u00b0</b></div><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="1" aria-label="Raise">${icon('plus')}</button></div>`;
@@ -7555,13 +7636,17 @@ function thermostatCard(own, b, alias) {
   const modes = e.modes.filter(md => MODE_INFO[md]);
   // Tinted only while the equipment is really heating or cooling (hvac_action), never for the selected mode alone.
   const act = e.available && e.mode !== 'off' ? e.activity : null;
-  return `<section class="card tstat${act ? ` running-${act}` : ''}" ${b.attrs} data-key="ts-${esc(e.id)}">
+  const modeRow = e.available && modes.length ? `<div class="seg modes">${modes.map(md => `<button data-act="hvac" data-id="${esc(e.id)}" data-v="${md}" aria-pressed="${e.mode === md}">${icon(MODE_INFO[md][1])}${MODE_INFO[md][0]}</button>`).join('')}</div>` : '';
+  const fanRow = e.available && e.fanModes.length > 1 && e.fanModes.length <= 4 ? `<div class="fanrow"><span>${icon('fan')}Fan</span><div class="seg">${e.fanModes.map(f => `<button data-act="fanmode" data-id="${esc(e.id)}" data-v="${esc(f)}" aria-pressed="${e.fanMode === f}">${esc(f[0].toUpperCase() + f.slice(1))}</button>`).join('')}</div></div>` : '';
+  // Phone and Mini fold the modes and fan row behind More (styles.js); other layouts never show the button.
+  const more = modeRow || fanRow ? `<button class="chip ts-more" data-act="climate-more" aria-expanded="${!!ui.open}"><span style="display:grid;transform:rotate(${ui.open ? -90 : 90}deg)">${icon('chev')}</span>${ui.open ? 'Less' : 'More'}</button>` : '';
+  const frame = ui.frame?.id === e.id ? ui.frame : null;
+  return `<section class="card tstat${act ? ` running-${act}` : ''}${ui.wait?.has(e.id) ? ' wait' : ''}${ui.open ? ' open' : ''}" ${b.attrs} data-key="ts-${esc(e.id)}">
     <div class="card-h"><h3>${esc(shortName(e, alias))}</h3><span class="sub">${e.humidity != null ? `${Math.round(e.humidity)}% humidity` : 'Thermostat'}</span>
       <span class="end"><button class="iconbtn sm" data-act="more" data-id="${esc(e.id)}" aria-label="More settings">${icon('settings')}</button></span></div>
-    ${dial(e)}
+    ${dial(e, frame)}
     <div class="setpts">${pts}</div>
-    ${e.available && modes.length ? `<div class="seg modes">${modes.map(md => `<button data-act="hvac" data-id="${esc(e.id)}" data-v="${md}" aria-pressed="${e.mode === md}">${icon(MODE_INFO[md][1])}${MODE_INFO[md][0]}</button>`).join('')}</div>` : ''}
-    ${e.available && e.fanModes.length > 1 && e.fanModes.length <= 4 ? `<div class="fanrow"><span>${icon('fan')}Fan</span><div class="seg">${e.fanModes.map(f => `<button data-act="fanmode" data-id="${esc(e.id)}" data-v="${esc(f)}" aria-pressed="${e.fanMode === f}">${esc(f[0].toUpperCase() + f.slice(1))}</button>`).join('')}</div></div>` : ''}
+    ${more}<div class="ts-fold">${modeRow}${fanRow}</div>
   </section>`;
 }
 
@@ -7622,7 +7707,8 @@ function renderClimate(ctx) {
     <div class="roomtemps">${groups.map(g => `${g.name ? `<div class="rt-floor">${esc(g.name)}</div>` : ''}<div class="rt-group" ${sectionAttr(g.section)}>${g.rooms.map(r => roomRow(r, lo, hi, itemBits(ctx, g.section, `area.${r.id}`, {grip: true}), marks)).join('')}</div>`).join('')}</div></section>` : '';
   if (!ts.length && !rooms.length) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('show', 'Pages &amp; Rooms')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
   const cols = `${ts.length ? `repeat(${Math.min(ts.length, 3)},minmax(0,1fr))` : ''}${roomsCard ? ' 320px' : ''}`;
-  const tstat = t => thermostatCard(t, itemBits(ctx, 'thermostats', t.id), ctx.p?.aliases?.[t.id]);
+  const ui = {...ctx.climateUi, open: !!ctx.p?.climateOpen};
+  const tstat = t => thermostatCard(t, itemBits(ctx, 'thermostats', t.id), ctx.p?.aliases?.[t.id], ui);
   const own = pageGrid(ctx, 'climate', climateBlocks(ctx), 'climate', ids => ids.map(id => (id === 'card.rooms' ? roomsCard : tstat(m.entities[id]))).join(''));
   return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1><span class="sub">${esc(sub)}</span></div>
     ${own || `<div class="climate" style="--cols:${cols}">${ts.map(tstat).join('')}${roomsCard}</div>`}</div>`;
@@ -8647,6 +8733,7 @@ function contactSheet({m, p}, id) {
 
 
 
+
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
 const ACCENTS = {
@@ -8903,12 +8990,23 @@ function climatePage(ctx) {
   const {m, p, weather} = ctx, items = featureItems(m, p, 'thermostats');
   return pageCard(ctx, 'climate')
     + (items.length ? setCard('Thermostats', `<div class="page-list cols">${items.map(i => itemRow(i, itemName(m, i.id))).join('')}</div>`, {sub: `${onOf(items)} on this display`}) : '')
+    + stepsCard(m, p)
     + readingsCard(ctx)
     + hiddenCard(m, p, ['climate', 'sensors'])
     + (sourceChoices(ctx, 'in').groups.length ? setCard('Inside temperature', sourceRow(ctx, 'in', 'inside', 'Thermostat or sensor', 'For the Inside tile on Home'), {key: 'inside-card'}) : '')
     + setCard('Weather', `${weather ? sourceRow(ctx, 'out', 'weather', 'Source', 'For Home, the forecast and Clock Mode') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
         ${clockSwitch('weather', p.clock.weather, 'Weather in Clock Mode', 'The temperature and conditions outside')}
         ${setToggle('weatherFx', p.weatherFx, 'Enhanced animations', p.weatherFx ? 'A moving sky behind Outside on Home and the forecast \u00b7 holds still on slow displays and with Animations off' : 'Off \u00b7 the weather shows as an icon')}`, {key: 'weather-card'});
+}
+
+// Temperature steps: how thermostats show their temperature and setting, and how far a tap or drag moves it. Half degrees can't go
+// finer than a thermostat accepts, so one that only takes whole degrees is named.
+function stepsCard(m, p) {
+  if (!m.climates.length) return '';
+  const whole = p.tempStep === 'half' ? m.climates.map(id => m.entities[id]).filter(halfFallsBack).map(e => itemName(m, e.id)) : [];
+  const sub = whole.length ? `${whole.join(', ')} ${whole.length === 1 ? 'only takes' : 'only take'} whole degrees, so ${whole.length === 1 ? 'it stays' : 'they stay'} at 1\u00b0`
+    : 'How thermostats show their temperature and setting, and how far one tap or drag step moves it';
+  return setCard('Temperature steps', `<div class="set-row"><div><b>Thermostats</b><span>${esc(sub)}</span></div>${seg('tempStep', p.tempStep, [['auto', 'Automatic'], ['whole', 'Whole degrees (68\u00b0)'], ['half', 'Half degrees (67.5\u00b0)']])}</div>`, {key: 'steps-card'});
 }
 
 // The one list of speakers and TVs: what's on here is what the Media page, Home and the rooms can show.
@@ -9076,8 +9174,8 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, defaultPage: aText, idleHome: aNumber,
-  unitTemp: aText, timeFormat: aText, unitMeasure: aText,
+  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, defaultPage: aText, idleHome: aNumber,
+  unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   skin: aText, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: aFlag, actions: orNull(aList)};
@@ -9086,7 +9184,7 @@ const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: 
 /** The device settings an import can bring along when asked. */
 const FIT_SETTINGS = ['layout', 'motion', 'animations'];
 const ACCENT_NAMES = ['blue', 'sky', 'mint', 'iris', 'coral', 'amber'];
-const CHOICES = ['dock', 'dockWide', 'dockPhone', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'unitMeasure'];
+const CHOICES = ['dock', 'dockWide', 'dockPhone', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'unitMeasure', 'tempStep'];
 
 const only = (from, kinds) => Object.fromEntries(Object.keys(kinds).filter(k => from[k] !== undefined).map(k => [k, from[k]]));
 
@@ -10553,7 +10651,7 @@ function createScene(host, moves) {
 
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
-const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp'];
+const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep'];
 const HOLD_MS = 480;
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
@@ -10664,9 +10762,9 @@ class PgDash extends HTMLElement {
     for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
     this._onKey = ev => { if (this._clock) { if (ev.key === 'Escape') this._closeClock(); else this._revealClock(); } };
     addEventListener('keydown', this._onKey);
-    this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); };
+    this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); else this._flushSetpoints(); };
     document.addEventListener('visibilitychange', this._onVisible);
-    this._onLeave = () => { this._light.leave(); this._holdNative(false); };
+    this._onLeave = () => { this._flushSetpoints(); this._light.leave(); this._holdNative(false); };
     addEventListener('pagehide', this._onLeave);
     // Phones: the on-screen keyboard and the browser's toolbars change the visible height without always resizing the window.
     window.visualViewport?.addEventListener('resize', this._onResize);
@@ -10676,6 +10774,7 @@ class PgDash extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._flushSetpoints();
     this._ro?.disconnect();
     this._scene?.remove(); this._scene = null;
     removeEventListener('resize', this._onResize);
@@ -10893,6 +10992,7 @@ class PgDash extends HTMLElement {
   /** Opens Clock Mode. `tapped`: someone asked for it, so its buttons (and the way out) show at once. */
   _openClock({tapped = false} = {}) {
     if (this._clock || !this._model) return;
+    this._flushSetpoints();
     if (!tapped && history.state?.dialog && history.state.open !== false) history.back();   // a Home Assistant dialog left open would sit on top: Back closes it
     this._clock = {tapped, openedAt: Date.now(), scheduled: !!windowStart(this._profile.clock)};
     this.shadowRoot.getElementById('clock-root').innerHTML = '<div class="clockm" role="dialog" aria-label="Clock Mode"><div class="ck-stage"><div class="ck-block"></div></div><div class="ck-ctl"></div></div>';
@@ -11182,6 +11282,7 @@ class PgDash extends HTMLElement {
    * where you left it), and tapping the page you're on scrolls it to the top.
    */
   _go(view) {
+    if (view !== this._view) this._flushSetpoints();
     const viewEl = this.shadowRoot.getElementById('view');
     const same = view === this._view && !this._sheet;
     this._scrolls ||= {};
@@ -11351,6 +11452,7 @@ class PgDash extends HTMLElement {
       hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
       layout: this._layoutInfo || this._resolve(this._screen()),
       motion: this._motion(),
+      climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
     };
   }
 
@@ -12134,20 +12236,11 @@ class PgDash extends HTMLElement {
       }
       case 'bump': {
         if (!e) return;
-        const patch = bumpSetpoint(e, el.dataset.w, +el.dataset.d);
-        Object.assign(e, patch);
-        const pending = this._sendLater.get(id);
-        clearTimeout(pending?.timer);
-        const merged = {...pending?.patch, ...patch};
-        // Taps are gathered and sent once the finger rests, so the thermostat isn't flooded with changes.
-        this._sendLater.set(id, {patch: merged, timer: setTimeout(() => {
-          this._sendLater.delete(id);
-          const cur = this._model.entities[id];
-          if (cur) { this._call(setpointCalls({...cur, ...merged})); this._optimistic(id, merged); }
-        }, 900)});
+        this._setpointLater(id, bumpSetpoint(e, el.dataset.w, +el.dataset.d));
         this._haptic();
         return this._render();
       }
+      case 'climate-more': return this._save({climateOpen: !this._profile.climateOpen});
       case 'hvac': this._call(hvacModeCalls(e, el.dataset.v)); return this._optimistic(id, {mode: el.dataset.v});
       case 'fanmode': this._call(fanModeCalls(e, el.dataset.v)); return this._optimistic(id, {fanMode: el.dataset.v});
       case 'sel-player': this._selPlayer = id; return this._render();
@@ -12507,7 +12600,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on \u00b7 turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'accentSliders', 'weatherFx', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['confirmSecurity', 'showIds', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();
@@ -12644,6 +12737,13 @@ class PgDash extends HTMLElement {
     });
     root.addEventListener('keydown', ev => {
       if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('div[role=button][data-act],.cbtn[data-act]')) { ev.preventDefault(); this._act(ev.target); return; }
+      // A thermostat's knob steps with the arrow keys, like + and \u2212.
+      const kn = ev.target.closest?.('.knob[data-knob]');
+      if (kn && /^Arrow(Up|Down|Left|Right)$/.test(ev.key)) {
+        ev.preventDefault();
+        this._act({dataset: {act: 'bump', id: kn.dataset.id, w: kn.dataset.knob, d: /Up|Right/.test(ev.key) ? '1' : '-1'}});
+        return;
+      }
       // A page's grip also moves it with the arrow keys.
       if ((ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && ev.target.matches('.grip[data-page]')) {
         ev.preventDefault();
@@ -12727,6 +12827,71 @@ class PgDash extends HTMLElement {
     a.reverse();
   }
 
+  /**
+   * A setpoint changed here (a +/\u2212 tap or a drag on the dial). Changes are gathered and sent once, 0.9 s after the last one, so the
+   * thermostat isn't flooded; `hold` (a finger still on the dial) waits with no timer. Until then Home Assistant's updates don't undo it.
+   */
+  _setpointLater(id, patch, {hold = false} = {}) {
+    const e = this._model.entities[id];
+    if (e) Object.assign(e, patch);
+    const pending = this._sendLater.get(id);
+    clearTimeout(pending?.timer);
+    const merged = {...pending?.patch, ...patch};
+    this._sendLater.set(id, {patch: merged, timer: hold ? null : setTimeout(() => this._sendSetpoint(id), 900)});
+  }
+
+  _sendSetpoint(id) {
+    const o = this._sendLater.get(id);
+    if (!o) return;
+    clearTimeout(o.timer);
+    this._sendLater.delete(id);
+    const cur = this._model?.entities[id];
+    if (cur && this._hass) { this._call(setpointCalls({...cur, ...o.patch})); this._optimistic(id, o.patch); }
+  }
+
+  /** Never lose a change: leaving the page, Clock Mode, a hidden screen or a removed card sends what's waiting at once. */
+  _flushSetpoints() {
+    if (this._dialDrag) { this._dialDrag = null; this._drag = false; }
+    for (const id of [...this._sendLater.keys()]) this._sendSetpoint(id);
+  }
+
+  /** A finger (or mouse) on a thermostat's knob: the dial keeps its scale, and only that card redraws until the finger lifts. */
+  _dialMove(g, ev) {
+    const e = this._model.entities[g.id];
+    if (!e) return;
+    const r = g.svg.getBoundingClientRect();
+    const v = dialValue((ev.clientX - r.left) / r.width * 300, (ev.clientY - r.top) / r.height * 300, g.frame);
+    const patch = dragSetpoint(e, g.which, v);
+    if (patch[g.which] === e[g.which]) return;
+    this._setpointLater(g.id, patch, {hold: true});
+    g.moved = true;
+    this._haptic();
+    cancelAnimationFrame(g.raf);
+    g.raf = requestAnimationFrame(() => this._dialPaint(g));
+  }
+
+  _dialPaint(g) {
+    const e = this._model.entities[g.id], card = g.card;
+    if (!e || !card.isConnected) return;
+    const shown = shownClimate(e), box = card.querySelector('.dial'), tpl = document.createElement('template');
+    tpl.innerHTML = dial(shown, g.frame);
+    if (box) box.innerHTML = tpl.content.firstElementChild.innerHTML;
+    card.classList.add('wait');
+    const b = card.querySelector(`[data-act=bump][data-w="${g.which}"]`)?.parentElement.querySelector('b');
+    const v = shown[g.which];
+    if (b && v != null) b.textContent = `${Number.isInteger(v) ? v : v.toFixed(1)}\u00b0`;
+    g.svg = box?.querySelector('svg') || g.svg;
+  }
+
+  _dialEnd(g) {
+    cancelAnimationFrame(g.raf);
+    this._dialDrag = null;
+    this._drag = false;
+    if (this._sendLater.has(g.id)) this._setpointLater(g.id, {});   // the 0.9 s wait starts when the finger lifts
+    this._html = null;
+    this._render();
+  }
+
   _down(ev) {
     this._rise(this._g);   // a second finger takes over
     if (this._clock || Date.now() - (this._clockClosedAt || 0) < 350) return;   // Clock Mode has plain buttons only
@@ -12734,6 +12899,17 @@ class PgDash extends HTMLElement {
     const sh = this._layoutInfo?.name === 'phone' && ev.target.closest('#sheet-root .sheet');
     if (sh && ev.target.closest('.sheet-h') && !ev.target.closest('button,input,select,textarea,[data-act]') && sh.scrollTop <= 0) {
       this._g = {sheet: sh, sy: ev.clientY, pid: ev.pointerId, dy: 0};
+      return;
+    }
+    // A thermostat's knob: drag it around the dial (not while arranging). Nothing else on the card reacts, so no hold starts.
+    const kn = ev.target.closest('.knob[data-knob]');
+    if (kn && !this._arrange && this._model.entities[kn.dataset.id]) {
+      const e = this._model.entities[kn.dataset.id], card = kn.closest('.tstat');
+      if (!e.available || e.mode === 'off' || !card) return;
+      ev.preventDefault();
+      try { card.setPointerCapture(ev.pointerId); } catch { /* pointer already gone */ }
+      this._drag = true;
+      this._g = this._dialDrag = {knob: true, id: e.id, which: kn.dataset.knob, card, svg: kn.ownerSVGElement, frame: dialFrame(shownClimate(e)), moved: false};
       return;
     }
     // The history graph: a finger on it reads the value at that time (a vertical swipe still scrolls the panel).
@@ -12830,6 +13006,7 @@ class PgDash extends HTMLElement {
       return;
     }
     if (g.mv) return this._moveItem(g, ev.clientX, ev.clientY);
+    if (g.knob) return this._dialMove(g, ev);
     if (g.hc) return this._scrub(g, ev.clientX);
     if (g.hs) {
       if (!g.started) {
@@ -12929,6 +13106,7 @@ class PgDash extends HTMLElement {
     this._g = null;
     if (!g) return;
     this._rise(g);
+    if (g.knob) { if (g.moved) this._heldAt = Date.now(); return this._dialEnd(g); }
     if (g.sheet) return this._sheetDrop(g, g.dy > Math.min(120, g.sheet.offsetHeight * 0.25));
     if (g.held) this._heldAt = Date.now();   // the click that follows lifting the finger is not a tap
     if (g.h) {
@@ -13098,6 +13276,7 @@ class PgDash extends HTMLElement {
     const g = this._g;
     this._g = null;
     this._rise(g);
+    if (g?.knob) return this._dialEnd(g);   // a change made before the cancel is still sent
     if (g?.sheet) return this._sheetDrop(g, false);
     if (g?.mv) return this._dropItem(g);
     if (g?.hold) clearTimeout(g.hold);

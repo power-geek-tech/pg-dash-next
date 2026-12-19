@@ -8,7 +8,7 @@ import {micState, muteMicCalls} from './core/voice.js';
 import {motionState, isSlow} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
 import {createProfileStore, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, MOVING_SKINS, MODE_SKINS, dockKey} from './core/profiles.js';
-import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, hvacModeCalls,
+import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoToggleCalls, todoAddCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
   browseSources, shuffleCalls, repeatCalls, nextRepeat, seekCalls, stopCalls, mediaPickCalls} from './core/actions.js';
@@ -32,14 +32,14 @@ import {installedVersion, pgDashResources, healPlan, healUrls, HEAL_KEY, compare
 import {renderSetup} from './ui/setup.js';
 import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonColor, lessonText, renderLesson} from './ui/lesson.js';
 import {findList, foundSheet, pickRoomSheet, roomSensorSheet, contactSheet, moveInfo} from './ui/finder.js';
-import {displayUnits, shows24, weatherIn, convertTemp} from './core/units.js';
+import {displayUnits, shows24, weatherIn, convertTemp, shownClimate} from './core/units.js';
 import {isLockedAct, isLockedHold} from './core/lock.js';
 import {CONTACT_WORDS} from './core/finder.js';
 import {canSuggest, usageMessages, countUses} from './core/usage.js';
 import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, startQuick, setupPick, setupMove, setupSteps, setupDone, setupPatch} from './core/device.js';
 import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
-import {renderClimate} from './ui/climate.js';
+import {renderClimate, dial, dialFrame, dialValue} from './ui/climate.js';
 import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet} from './ui/media.js';
 import {renderSecurity} from './ui/security.js';
 import {renderCalendar, monthGrid, calDaySheet, calEventSheet} from './ui/calendar.js';
@@ -70,7 +70,7 @@ import {createScene} from './ui/synthwave-scene.js';
 
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
-const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp'];
+const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep'];
 const HOLD_MS = 480;
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
@@ -181,9 +181,9 @@ class PgDash extends HTMLElement {
     for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
     this._onKey = ev => { if (this._clock) { if (ev.key === 'Escape') this._closeClock(); else this._revealClock(); } };
     addEventListener('keydown', this._onKey);
-    this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); };
+    this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); else this._flushSetpoints(); };
     document.addEventListener('visibilitychange', this._onVisible);
-    this._onLeave = () => { this._light.leave(); this._holdNative(false); };
+    this._onLeave = () => { this._flushSetpoints(); this._light.leave(); this._holdNative(false); };
     addEventListener('pagehide', this._onLeave);
     // Phones: the on-screen keyboard and the browser's toolbars change the visible height without always resizing the window.
     window.visualViewport?.addEventListener('resize', this._onResize);
@@ -193,6 +193,7 @@ class PgDash extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._flushSetpoints();
     this._ro?.disconnect();
     this._scene?.remove(); this._scene = null;
     removeEventListener('resize', this._onResize);
@@ -410,6 +411,7 @@ class PgDash extends HTMLElement {
   /** Opens Clock Mode. `tapped`: someone asked for it, so its buttons (and the way out) show at once. */
   _openClock({tapped = false} = {}) {
     if (this._clock || !this._model) return;
+    this._flushSetpoints();
     if (!tapped && history.state?.dialog && history.state.open !== false) history.back();   // a Home Assistant dialog left open would sit on top: Back closes it
     this._clock = {tapped, openedAt: Date.now(), scheduled: !!windowStart(this._profile.clock)};
     this.shadowRoot.getElementById('clock-root').innerHTML = '<div class="clockm" role="dialog" aria-label="Clock Mode"><div class="ck-stage"><div class="ck-block"></div></div><div class="ck-ctl"></div></div>';
@@ -699,6 +701,7 @@ class PgDash extends HTMLElement {
    * where you left it), and tapping the page you're on scrolls it to the top.
    */
   _go(view) {
+    if (view !== this._view) this._flushSetpoints();
     const viewEl = this.shadowRoot.getElementById('view');
     const same = view === this._view && !this._sheet;
     this._scrolls ||= {};
@@ -868,6 +871,7 @@ class PgDash extends HTMLElement {
       hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
       layout: this._layoutInfo || this._resolve(this._screen()),
       motion: this._motion(),
+      climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
     };
   }
 
@@ -1651,20 +1655,11 @@ class PgDash extends HTMLElement {
       }
       case 'bump': {
         if (!e) return;
-        const patch = bumpSetpoint(e, el.dataset.w, +el.dataset.d);
-        Object.assign(e, patch);
-        const pending = this._sendLater.get(id);
-        clearTimeout(pending?.timer);
-        const merged = {...pending?.patch, ...patch};
-        // Taps are gathered and sent once the finger rests, so the thermostat isn't flooded with changes.
-        this._sendLater.set(id, {patch: merged, timer: setTimeout(() => {
-          this._sendLater.delete(id);
-          const cur = this._model.entities[id];
-          if (cur) { this._call(setpointCalls({...cur, ...merged})); this._optimistic(id, merged); }
-        }, 900)});
+        this._setpointLater(id, bumpSetpoint(e, el.dataset.w, +el.dataset.d));
         this._haptic();
         return this._render();
       }
+      case 'climate-more': return this._save({climateOpen: !this._profile.climateOpen});
       case 'hvac': this._call(hvacModeCalls(e, el.dataset.v)); return this._optimistic(id, {mode: el.dataset.v});
       case 'fanmode': this._call(fanModeCalls(e, el.dataset.v)); return this._optimistic(id, {fanMode: el.dataset.v});
       case 'sel-player': this._selPlayer = id; return this._render();
@@ -2024,7 +2019,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on · turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'accentSliders', 'weatherFx', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['confirmSecurity', 'showIds', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();
@@ -2161,6 +2156,13 @@ class PgDash extends HTMLElement {
     });
     root.addEventListener('keydown', ev => {
       if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('div[role=button][data-act],.cbtn[data-act]')) { ev.preventDefault(); this._act(ev.target); return; }
+      // A thermostat's knob steps with the arrow keys, like + and −.
+      const kn = ev.target.closest?.('.knob[data-knob]');
+      if (kn && /^Arrow(Up|Down|Left|Right)$/.test(ev.key)) {
+        ev.preventDefault();
+        this._act({dataset: {act: 'bump', id: kn.dataset.id, w: kn.dataset.knob, d: /Up|Right/.test(ev.key) ? '1' : '-1'}});
+        return;
+      }
       // A page's grip also moves it with the arrow keys.
       if ((ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && ev.target.matches('.grip[data-page]')) {
         ev.preventDefault();
@@ -2244,6 +2246,71 @@ class PgDash extends HTMLElement {
     a.reverse();
   }
 
+  /**
+   * A setpoint changed here (a +/− tap or a drag on the dial). Changes are gathered and sent once, 0.9 s after the last one, so the
+   * thermostat isn't flooded; `hold` (a finger still on the dial) waits with no timer. Until then Home Assistant's updates don't undo it.
+   */
+  _setpointLater(id, patch, {hold = false} = {}) {
+    const e = this._model.entities[id];
+    if (e) Object.assign(e, patch);
+    const pending = this._sendLater.get(id);
+    clearTimeout(pending?.timer);
+    const merged = {...pending?.patch, ...patch};
+    this._sendLater.set(id, {patch: merged, timer: hold ? null : setTimeout(() => this._sendSetpoint(id), 900)});
+  }
+
+  _sendSetpoint(id) {
+    const o = this._sendLater.get(id);
+    if (!o) return;
+    clearTimeout(o.timer);
+    this._sendLater.delete(id);
+    const cur = this._model?.entities[id];
+    if (cur && this._hass) { this._call(setpointCalls({...cur, ...o.patch})); this._optimistic(id, o.patch); }
+  }
+
+  /** Never lose a change: leaving the page, Clock Mode, a hidden screen or a removed card sends what's waiting at once. */
+  _flushSetpoints() {
+    if (this._dialDrag) { this._dialDrag = null; this._drag = false; }
+    for (const id of [...this._sendLater.keys()]) this._sendSetpoint(id);
+  }
+
+  /** A finger (or mouse) on a thermostat's knob: the dial keeps its scale, and only that card redraws until the finger lifts. */
+  _dialMove(g, ev) {
+    const e = this._model.entities[g.id];
+    if (!e) return;
+    const r = g.svg.getBoundingClientRect();
+    const v = dialValue((ev.clientX - r.left) / r.width * 300, (ev.clientY - r.top) / r.height * 300, g.frame);
+    const patch = dragSetpoint(e, g.which, v);
+    if (patch[g.which] === e[g.which]) return;
+    this._setpointLater(g.id, patch, {hold: true});
+    g.moved = true;
+    this._haptic();
+    cancelAnimationFrame(g.raf);
+    g.raf = requestAnimationFrame(() => this._dialPaint(g));
+  }
+
+  _dialPaint(g) {
+    const e = this._model.entities[g.id], card = g.card;
+    if (!e || !card.isConnected) return;
+    const shown = shownClimate(e), box = card.querySelector('.dial'), tpl = document.createElement('template');
+    tpl.innerHTML = dial(shown, g.frame);
+    if (box) box.innerHTML = tpl.content.firstElementChild.innerHTML;
+    card.classList.add('wait');
+    const b = card.querySelector(`[data-act=bump][data-w="${g.which}"]`)?.parentElement.querySelector('b');
+    const v = shown[g.which];
+    if (b && v != null) b.textContent = `${Number.isInteger(v) ? v : v.toFixed(1)}°`;
+    g.svg = box?.querySelector('svg') || g.svg;
+  }
+
+  _dialEnd(g) {
+    cancelAnimationFrame(g.raf);
+    this._dialDrag = null;
+    this._drag = false;
+    if (this._sendLater.has(g.id)) this._setpointLater(g.id, {});   // the 0.9 s wait starts when the finger lifts
+    this._html = null;
+    this._render();
+  }
+
   _down(ev) {
     this._rise(this._g);   // a second finger takes over
     if (this._clock || Date.now() - (this._clockClosedAt || 0) < 350) return;   // Clock Mode has plain buttons only
@@ -2251,6 +2318,17 @@ class PgDash extends HTMLElement {
     const sh = this._layoutInfo?.name === 'phone' && ev.target.closest('#sheet-root .sheet');
     if (sh && ev.target.closest('.sheet-h') && !ev.target.closest('button,input,select,textarea,[data-act]') && sh.scrollTop <= 0) {
       this._g = {sheet: sh, sy: ev.clientY, pid: ev.pointerId, dy: 0};
+      return;
+    }
+    // A thermostat's knob: drag it around the dial (not while arranging). Nothing else on the card reacts, so no hold starts.
+    const kn = ev.target.closest('.knob[data-knob]');
+    if (kn && !this._arrange && this._model.entities[kn.dataset.id]) {
+      const e = this._model.entities[kn.dataset.id], card = kn.closest('.tstat');
+      if (!e.available || e.mode === 'off' || !card) return;
+      ev.preventDefault();
+      try { card.setPointerCapture(ev.pointerId); } catch { /* pointer already gone */ }
+      this._drag = true;
+      this._g = this._dialDrag = {knob: true, id: e.id, which: kn.dataset.knob, card, svg: kn.ownerSVGElement, frame: dialFrame(shownClimate(e)), moved: false};
       return;
     }
     // The history graph: a finger on it reads the value at that time (a vertical swipe still scrolls the panel).
@@ -2347,6 +2425,7 @@ class PgDash extends HTMLElement {
       return;
     }
     if (g.mv) return this._moveItem(g, ev.clientX, ev.clientY);
+    if (g.knob) return this._dialMove(g, ev);
     if (g.hc) return this._scrub(g, ev.clientX);
     if (g.hs) {
       if (!g.started) {
@@ -2446,6 +2525,7 @@ class PgDash extends HTMLElement {
     this._g = null;
     if (!g) return;
     this._rise(g);
+    if (g.knob) { if (g.moved) this._heldAt = Date.now(); return this._dialEnd(g); }
     if (g.sheet) return this._sheetDrop(g, g.dy > Math.min(120, g.sheet.offsetHeight * 0.25));
     if (g.held) this._heldAt = Date.now();   // the click that follows lifting the finger is not a tap
     if (g.h) {
@@ -2615,6 +2695,7 @@ class PgDash extends HTMLElement {
     const g = this._g;
     this._g = null;
     this._rise(g);
+    if (g?.knob) return this._dialEnd(g);   // a change made before the cancel is still sent
     if (g?.sheet) return this._sheetDrop(g, false);
     if (g?.mv) return this._dropItem(g);
     if (g?.hold) clearTimeout(g.hold);

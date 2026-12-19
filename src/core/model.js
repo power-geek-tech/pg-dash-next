@@ -183,7 +183,7 @@ export function buildModel(ha, opts = {}) {
         target: num(a.temperature), low: num(a.target_temp_low), high: num(a.target_temp_high), modes: a.hvac_modes || [],
         fanMode: a.fan_mode || null, fanModes: a.fan_modes || [], preset: a.preset_mode || null,
         // Every temperature here is in Home Assistant's unit (`unit`), as it expects them back. `show` is the unit this display shows.
-        unit: units.ha || 'F', show: units.temp || units.ha || 'F',
+        unit: units.ha || 'F', show: units.temp || units.ha || 'F', pick: units.step || null,
         step: num(a.target_temp_step) || (units.ha === 'C' ? 0.5 : 1), min: num(a.min_temp) ?? (units.ha === 'C' ? 7 : 45), max: num(a.max_temp) ?? (units.ha === 'C' ? 35 : 95),
         humidity: num(a.current_humidity), activity: hvacActivity(s.state, a)};
       room?.climate.push(id);

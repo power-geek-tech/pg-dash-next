@@ -9,7 +9,7 @@ Everything PG Dash does, in one list. To see it, look through the [screenshots](
 - 📐 **Fits any screen.** Five layouts (wide, compact, mini, portrait and phone) are picked from the screen's own size, so rotating a tablet just works. From a 5″ smart display to a 13″ tablet to a phone.
 - 👆 **Made for fingers.** Tap a tile to toggle it, drag it to dim, hold it for details. Big targets, no tiny icons, no hover-only controls.
 - 💡 **Real light control.** Brightness, white temperature, color wheel, swatches, effects and saved presets. Light groups, fans with speeds, presets, oscillation and direction, plus switches, shades and blinds.
-- 🌡️ **Climate at a glance.** Thermostat dials with dual setpoints (heat/cool), modes and fan, plus every room's temperature and humidity. Tap a room (or its reading in the room panel) for a history graph of its sensors.
+- 🌡️ **Climate at a glance.** Thermostat dials with dual setpoints (heat/cool), modes and fan, plus every room's temperature and humidity. Drag a knob around the dial to change the temperature, or use + and −; with a keyboard, the arrow keys step a focused knob. On phones and Mini, each thermostat shows its dial and setpoints, and **More** shows the modes and fan. Tap a room (or its reading in the room panel) for a history graph of its sensors.
 - 🎵 **Media that makes sense.** Every speaker and TV once, even when it appears through Cast, AirPlay, Music Assistant and more, with artwork, a progress bar, volume and a media browser.
 - 🔒 **Security in one place.** Cameras, locks, the garage, outside and inside doors, windows, the alarm panel, and smoke, CO and leak sensors. Unlocking and opening ask first, unless you switch that off on a display. Tap a lock, garage door, door, window or safety sensor (anywhere but its button) for its history: how often it was opened or unlocked and for how long, a timeline, and each change with who or what made it when Home Assistant knows.
 - 🔔 **Alerts that matter.** Doors left open, low batteries, offline devices, updates, failed backups and Home Assistant repairs, grouped by room, with quick fixes.
@@ -31,7 +31,7 @@ Everything PG Dash does, in one list. To see it, look through the [screenshots](
 - Unlocking a door, opening the garage, and arming or disarming the alarm ask **"Are you sure?"**. Locking and closing don't. Each display can turn this off in *Settings → Security → Confirm sensitive security actions*; Home Assistant permissions and alarm PINs still apply.
 - A tablet's own screen exposed as a light is never treated as room lighting, so *All off* can't black out the display.
 - A display's own front camera is never shown on the Security page.
-- Thermostat taps are gathered and sent once, and heat always stays below cool, by one step of the thermostat and at least 1 °F or 0.5 °C.
+- Thermostat taps and drags are gathered and sent once, 0.9 seconds after the last one (at once if you leave the page, Clock Mode opens or the screen turns off), and heat always stays below cool, by one step of the thermostat and at least 1 °F or 0.5 °C.
 
 ## Privacy
 

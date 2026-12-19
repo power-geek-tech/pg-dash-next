@@ -18,12 +18,28 @@ const isRange = e => e.mode === 'heat_cool' || e.mode === 'auto';
 /** "Upstairs Thermostat" → "Upstairs"; a name given on this display shows as typed. */
 const shortName = (e, alias) => alias || e.name.replace(/\s*thermostat$/i, '') || e.name;
 
-/** The SVG dial: the track, the setpoint arc, and a dot for the room's current temperature. */
-export function dial(e) {
-  const marks = tempMarks(e.unit);
-  const R = 118, cx = 150, cy = 150, a0 = 135, sweep = 270;
-  const vals = [e.current, e.low, e.high, e.target].filter(v => v != null);
-  const min = Math.min(marks.lo, ...vals.map(v => Math.floor(v - 3))), max = Math.max(marks.hi, ...vals.map(v => Math.ceil(v + 3)));
+const DIAL_A0 = 135, DIAL_SWEEP = 270;
+
+/** The dial's scale, {min, max}, from its comfort marks and the values on it. A drag keeps the one it started with. */
+export function dialFrame(e) {
+  const marks = tempMarks(e.unit), vals = [e.current, e.low, e.high, e.target].filter(v => v != null);
+  return {min: Math.min(marks.lo, ...vals.map(v => Math.floor(v - 3))), max: Math.max(marks.hi, ...vals.map(v => Math.ceil(v + 3)))};
+}
+
+/** The temperature at a point on the dial (x and y in its 300 × 300 drawing), on `frame`'s scale. The gap at the bottom goes to the nearer end. */
+export function dialValue(x, y, frame) {
+  let rel = ((Math.atan2(y - 150, x - 150) * 180 / Math.PI - DIAL_A0) % 360 + 360) % 360;
+  if (rel > DIAL_SWEEP) rel = rel > DIAL_SWEEP + (360 - DIAL_SWEEP) / 2 ? 0 : DIAL_SWEEP;
+  return frame.min + rel / DIAL_SWEEP * (frame.max - frame.min);
+}
+
+/**
+ * The SVG dial: the track, the setpoint arc, and a dot for the room's current temperature. `frame` is a scale to keep (while dragging).
+ * Each knob has a larger invisible circle around it to drag or focus (arrow keys step it).
+ */
+export function dial(e, frame = null) {
+  const R = 118, cx = 150, cy = 150, a0 = DIAL_A0, sweep = DIAL_SWEEP;
+  const {min, max} = frame || dialFrame(e);
   const ang = v => a0 + (Math.min(max, Math.max(min, v)) - min) / (max - min) * sweep;
   const pt = a => [cx + R * Math.cos(a * Math.PI / 180), cy + R * Math.sin(a * Math.PI / 180)];
   const arc = (s, t) => { const [x1, y1] = pt(s), [x2, y2] = pt(t); return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${R} ${R} 0 ${t - s > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`; };
@@ -37,8 +53,13 @@ export function dial(e) {
   if (on && isRange(e) && e.low != null && e.high != null) seg = `<path d="${arc(ang(e.low), ang(e.high))}" stroke="url(#${gid})" stroke-width="14" fill="none" stroke-linecap="round"/>`;
   else if (on && e.mode === 'heat' && e.target != null) seg = `<path d="${arc(a0, ang(e.target))}" stroke="var(--heat)" stroke-width="14" fill="none" stroke-linecap="round"/>`;
   else if (on && e.mode === 'cool' && e.target != null) seg = `<path d="${arc(ang(e.target), a0 + sweep)}" stroke="var(--cool)" stroke-width="14" fill="none" stroke-linecap="round"/>`;
-  const knob = (v, col) => { if (v == null) return ''; const [x, y] = pt(ang(v)); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="13" fill="var(--glass-solid)" stroke="${col}" stroke-width="4"/>`; };
-  const knobs = !on ? '' : isRange(e) ? knob(e.low, 'var(--heat)') + knob(e.high, 'var(--cool)') : e.mode === 'heat' ? knob(e.target, 'var(--heat)') : e.mode === 'cool' ? knob(e.target, 'var(--cool)') : '';
+  const knob = (v, col, which, label) => {
+    if (v == null) return '';
+    const [x, y] = pt(ang(v)), at = `cx="${x.toFixed(1)}" cy="${y.toFixed(1)}"`;
+    return `<circle ${at} r="13" fill="var(--glass-solid)" stroke="${col}" stroke-width="4"/><circle class="knob" ${at} r="36" fill="transparent" data-knob="${which}" data-id="${esc(e.id)}" tabindex="0" role="slider" aria-label="${label}" aria-valuenow="${v}" aria-valuemin="${e.min}" aria-valuemax="${e.max}"/>`;
+  };
+  const knobs = !on ? '' : isRange(e) ? knob(e.low, 'var(--heat)', 'low', 'Heat to') + knob(e.high, 'var(--cool)', 'high', 'Cool to')
+    : e.mode === 'heat' ? knob(e.target, 'var(--heat)', 'target', 'Heat to') : e.mode === 'cool' ? knob(e.target, 'var(--cool)', 'target', 'Cool to') : '';
   const cur = e.current != null ? pt(ang(e.current)) : null;
   const act = !e.available ? ['Offline', 'var(--ink3)'] : e.mode === 'off' ? ACTION_INFO.off
     : ACTION_INFO[e.action] || ACTION_INFO[{heat: 'heating', cool: 'cooling'}[e.activity]] || ['', 'var(--ink2)'];
@@ -50,8 +71,11 @@ export function dial(e) {
     <div class="center"><div class="act" style="color:${act[1]}">${act[0]}</div><div class="big num">${e.current != null ? `${tnum(e.current)}°` : '–'}</div><div class="lbl">${esc(lbl)}</div></div></div>`;
 }
 
-/** `b` is itemBits(): hold the card (not its buttons) for the menu. */
-function thermostatCard(own, b, alias) {
+/**
+ * `b` is itemBits(): hold the card (not its buttons) for the menu. `ui`: {wait (ids with a setpoint about to be sent), frame ({id, min, max}
+ * of a dial being dragged), open (Phone and Mini: the modes and fan row are showing)}.
+ */
+function thermostatCard(own, b, alias, ui = {}) {
   const e = shownClimate(own);
   const sp = (which, label, cls) => `<div class="sp ${cls}"><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="-1" aria-label="Lower">${icon('minus')}</button>
     <div><span>${label}</span><b class="num">${tnum(e[which])}°</b></div><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="1" aria-label="Raise">${icon('plus')}</button></div>`;
@@ -61,13 +85,17 @@ function thermostatCard(own, b, alias) {
   const modes = e.modes.filter(md => MODE_INFO[md]);
   // Tinted only while the equipment is really heating or cooling (hvac_action), never for the selected mode alone.
   const act = e.available && e.mode !== 'off' ? e.activity : null;
-  return `<section class="card tstat${act ? ` running-${act}` : ''}" ${b.attrs} data-key="ts-${esc(e.id)}">
+  const modeRow = e.available && modes.length ? `<div class="seg modes">${modes.map(md => `<button data-act="hvac" data-id="${esc(e.id)}" data-v="${md}" aria-pressed="${e.mode === md}">${icon(MODE_INFO[md][1])}${MODE_INFO[md][0]}</button>`).join('')}</div>` : '';
+  const fanRow = e.available && e.fanModes.length > 1 && e.fanModes.length <= 4 ? `<div class="fanrow"><span>${icon('fan')}Fan</span><div class="seg">${e.fanModes.map(f => `<button data-act="fanmode" data-id="${esc(e.id)}" data-v="${esc(f)}" aria-pressed="${e.fanMode === f}">${esc(f[0].toUpperCase() + f.slice(1))}</button>`).join('')}</div></div>` : '';
+  // Phone and Mini fold the modes and fan row behind More (styles.js); other layouts never show the button.
+  const more = modeRow || fanRow ? `<button class="chip ts-more" data-act="climate-more" aria-expanded="${!!ui.open}"><span style="display:grid;transform:rotate(${ui.open ? -90 : 90}deg)">${icon('chev')}</span>${ui.open ? 'Less' : 'More'}</button>` : '';
+  const frame = ui.frame?.id === e.id ? ui.frame : null;
+  return `<section class="card tstat${act ? ` running-${act}` : ''}${ui.wait?.has(e.id) ? ' wait' : ''}${ui.open ? ' open' : ''}" ${b.attrs} data-key="ts-${esc(e.id)}">
     <div class="card-h"><h3>${esc(shortName(e, alias))}</h3><span class="sub">${e.humidity != null ? `${Math.round(e.humidity)}% humidity` : 'Thermostat'}</span>
       <span class="end"><button class="iconbtn sm" data-act="more" data-id="${esc(e.id)}" aria-label="More settings">${icon('settings')}</button></span></div>
-    ${dial(e)}
+    ${dial(e, frame)}
     <div class="setpts">${pts}</div>
-    ${e.available && modes.length ? `<div class="seg modes">${modes.map(md => `<button data-act="hvac" data-id="${esc(e.id)}" data-v="${md}" aria-pressed="${e.mode === md}">${icon(MODE_INFO[md][1])}${MODE_INFO[md][0]}</button>`).join('')}</div>` : ''}
-    ${e.available && e.fanModes.length > 1 && e.fanModes.length <= 4 ? `<div class="fanrow"><span>${icon('fan')}Fan</span><div class="seg">${e.fanModes.map(f => `<button data-act="fanmode" data-id="${esc(e.id)}" data-v="${esc(f)}" aria-pressed="${e.fanMode === f}">${esc(f[0].toUpperCase() + f.slice(1))}</button>`).join('')}</div></div>` : ''}
+    ${more}<div class="ts-fold">${modeRow}${fanRow}</div>
   </section>`;
 }
 
@@ -128,7 +156,8 @@ export function renderClimate(ctx) {
     <div class="roomtemps">${groups.map(g => `${g.name ? `<div class="rt-floor">${esc(g.name)}</div>` : ''}<div class="rt-group" ${sectionAttr(g.section)}>${g.rooms.map(r => roomRow(r, lo, hi, itemBits(ctx, g.section, `area.${r.id}`, {grip: true}), marks)).join('')}</div>`).join('')}</div></section>` : '';
   if (!ts.length && !rooms.length) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('show', 'Pages &amp; Rooms')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
   const cols = `${ts.length ? `repeat(${Math.min(ts.length, 3)},minmax(0,1fr))` : ''}${roomsCard ? ' 320px' : ''}`;
-  const tstat = t => thermostatCard(t, itemBits(ctx, 'thermostats', t.id), ctx.p?.aliases?.[t.id]);
+  const ui = {...ctx.climateUi, open: !!ctx.p?.climateOpen};
+  const tstat = t => thermostatCard(t, itemBits(ctx, 'thermostats', t.id), ctx.p?.aliases?.[t.id], ui);
   const own = pageGrid(ctx, 'climate', climateBlocks(ctx), 'climate', ids => ids.map(id => (id === 'card.rooms' ? roomsCard : tstat(m.entities[id]))).join(''));
   return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1><span class="sub">${esc(sub)}</span></div>
     ${own || `<div class="climate" style="--cols:${cols}">${ts.map(tstat).join('')}${roomsCard}</div>`}</div>`;

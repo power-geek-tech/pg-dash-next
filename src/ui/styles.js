@@ -49,6 +49,23 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 :is([data-layout=mini],[data-layout=compact]) .tstat .dial{width:min(230px,100%)}
 [data-layout=mini] .tstat .dial{width:min(190px,100%)}
 [data-layout=mini] .dial .big{font-size:40px}
+/* Thermostats (2.14.5): knobs drag (only they stop the page scrolling), a setpoint about to be sent is underlined, and Phone and Mini fold
+   the modes and fan row behind More. The fold is invisible elsewhere. */
+.dial .center{pointer-events:none}
+.dial .knob{touch-action:none;cursor:grab;outline:none}
+.dial .knob:focus-visible{stroke:var(--accent);stroke-width:3;stroke-opacity:.6}
+.tstat.wait .sp b,.tstat.wait .dial .lbl{text-decoration:underline dotted;text-underline-offset:4px;text-decoration-thickness:2px}
+.tstat .ts-fold{display:contents}
+.tstat .ts-more{display:none}
+.pg:is([data-layout=phone],[data-layout=mini]) .tstat .ts-more{display:inline-flex;align-self:center;margin-top:10px}
+.pg:is([data-layout=phone],[data-layout=mini]) .tstat:not(.open) .ts-fold{display:none}
+/* tiny (an Echo Show 5 at 640 × 360): a smaller dial, so the dial, setpoints and More fit on the screen. The bottom of the dial's square is
+   empty (the arc stops at 45° below the middle), so the setpoints come up into it. */
+.pg[data-tiny] .tstat .dial{width:min(150px,100%);margin-bottom:-22px}
+.pg[data-tiny] .dial .big{font-size:32px}
+.pg[data-tiny] .dial .act{font-size:10px;margin-bottom:2px}
+.pg[data-tiny] .dial .lbl{font-size:11px;margin-top:2px}
+.pg[data-tiny] .tstat .ts-more{margin-top:6px}
 :is([data-layout=mini],[data-layout=compact]) .bigplayer .art{width:120px;height:120px;border-radius:20px}
 :is([data-layout=mini],[data-layout=compact]) .bigplayer h2{font-size:20px}
 :is([data-layout=mini],[data-layout=compact]) .bigplayer{min-height:340px}
