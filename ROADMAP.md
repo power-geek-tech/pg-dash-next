@@ -23,6 +23,7 @@ We're looking at a richer family map built into PG Dash, using your existing Hom
 ## Next up
 
 - **Doorbell popup.** When someone rings, their picture appears over whatever is on the display, with buttons to talk back and unlock the door. It isn't built yet. On Kiosk Satellite displays, its own UniFi Protect support covers this for UniFi doorbells in the meantime.
+- **More languages, starting with Italian.** PG Dash's own text in Italian, with the aim of following the language set in your Home Assistant profile. It's in American English today; units and the clock format can already be set for each display. Other languages can follow the same way. Requested in [issue 9](https://github.com/power-geek-tech/pg-dash-next/issues/9).
 
 ## Later
 
@@ -36,7 +37,6 @@ Ideas without a date:
 - **Browse everything in Find a Device.** Besides searching, a list you can scroll through of everything in Home Assistant, by room or by kind, for the entity you forgot the name of ([issue 4](https://github.com/power-geek-tech/pg-dash-next/issues/4)).
 - **Add a room from PG Dash.** Settings → *Add a room*, with a checkbox for admins to create it in Home Assistant too.
 - **The display's own alarm.** Show the next alarm set on the tablet or phone itself, and look at other alarm integrations.
-- **More languages.** PG Dash is in American English today. Units and the clock format can already be set for each display.
 - **A Vehicles page.** A card for each car, laid out like a thermostat card on Climate. Where Climate has its dial, the car's photo sits instead. Directly under it are the car's most important information and controls, such as fuel or battery, range, locks and climate. A **More** button shows the rest of what its integration provides, like mileage, tire pressure and other controls. Since 2.11, cars are kept out of the house's thermostats, locks and alerts.
 
   ![A mockup of the Vehicles page, with two car cards side by side](docs/roadmap/vehicles-mockup.png)
