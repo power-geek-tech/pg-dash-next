@@ -11,10 +11,11 @@ Press and hold any tile, shortcut, room, player, thermostat, lock, door or camer
 - its own actions (toggle, run, unlock, watch the camera's live video);
 - its on/off settings for this display, each a row with a switch like the ones in Settings: **On Home's shortcuts** (lights, fans, switches, scenes and scripts), **Show on Home** (speakers and TVs) and **Live view** (a camera on Security). The menu stays open, so you see the switch change;
 - **Rename**, **Move** and **Hide**, saved for this display and this section only;
+- **Move to another room** (lights, switches, fans, shades, scenes and sensors), the same room picker as *Find a Device → Change its room*. It moves it on this display only. A Home Assistant administrator also sees **Also move it in Home Assistant**: with it on, PG Dash asks first, then changes the room in Home Assistant itself, so every dashboard, automation and voice assistant that uses rooms sees it. If the device has other entities, you choose between *the whole device* (they move too, and they're named) and *just this one*. If Home Assistant refuses, nothing changes;
 - **More settings**, which opens Home Assistant's own panel for it;
 - at the very bottom, in small faint text, its Home Assistant entity ID (such as `light.kitchen_island`, or `area: kitchen` for a room), for telling devices apart when troubleshooting. Tap it to copy it. The light, fan and shade popups end with it too. Lists of devices to choose from (a room's sensor, *Volume from*, *Play together*, speakers and TVs, shortcuts, Find a Device, the Outside and Inside sources, hidden items) show each row's ID at its right end, or under its name on small screens. **Settings → This Device → Show entity IDs in menus** turns all of them off.
 
-Home Assistant's own names and areas are never changed. Hidden items come back from the arranging bar or **Settings → Hidden Items**.
+Home Assistant's own names and areas are never changed, except by *Also move it in Home Assistant* above. Hidden items come back from the arranging bar or **Settings → Hidden Items**.
 
 ## Shortcuts
 

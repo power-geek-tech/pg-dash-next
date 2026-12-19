@@ -44,7 +44,7 @@ export function demoHouse(now = new Date()) {
   const states = {}, entities = [], devices = [];
   const add = (id, state, attributes = {}, reg = {}) => {
     states[id] = {entity_id: id, state, attributes, last_changed: reg.changed ? iso(reg.changed) : iso(-3600e3), last_updated: iso(-60e3)};
-    entities.push({ei: id, ai: reg.area || undefined, di: reg.device || undefined, pl: reg.platform || undefined});
+    entities.push({ei: id, ai: reg.area || undefined, di: reg.device || undefined, pl: reg.platform || undefined, ec: reg.category});
   };
   const W = 'color_temp', B = 'brightness', HS = 'hs';
   const light = (id, name, area, on, {pct = 80, modes = [B], kelvin = 2700, hs = null, ...rest} = {}) => add(`light.${id}`, on ? 'on' : 'off', {
@@ -89,7 +89,10 @@ export function demoHouse(now = new Date()) {
   add('input_boolean.guest_mode', 'off', {friendly_name: 'Guest Mode', icon: 'mdi:account-group'});
 
   // Switches and shades; Patio Heater has no room yet, for Settings → Find a Device
-  add('switch.coffee_maker', 'on', {friendly_name: 'Coffee Maker', device_class: 'outlet'}, {area: 'kitchen'});
+  // A smart plug: the switch takes its room from the plug, which also reports its power (a diagnostic entity, so not shown).
+  devices.push({id: 'dev_coffee_plug', name: 'Coffee Maker Plug', area_id: 'kitchen', manufacturer: 'Demo', model: 'Smart Plug'});
+  add('switch.coffee_maker', 'on', {friendly_name: 'Coffee Maker', device_class: 'outlet'}, {device: 'dev_coffee_plug'});
+  add('sensor.coffee_maker_plug_power', '4.2', {friendly_name: 'Coffee Maker Plug Power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement'}, {device: 'dev_coffee_plug', category: 1});
   add('switch.office_printer', 'off', {friendly_name: 'Office Printer', device_class: 'outlet'}, {area: 'office'});
   add('switch.patio_heater', 'off', {friendly_name: 'Patio Heater', device_class: 'outlet'});
   add('cover.living_room_shades', 'open', {friendly_name: 'Living Room Shades', device_class: 'shade', supported_features: 15, current_position: 60}, {area: 'living_room'});

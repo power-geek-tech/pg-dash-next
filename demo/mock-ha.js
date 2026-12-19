@@ -217,6 +217,19 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     'frontend/get_user_data': () => ({value: null}), 'frontend/set_user_data': () => null,
     'repairs/list_issues': () => ({issues: []}), 'auth/sign_path': msg => ({path: msg.path}),
     'history/history_during_period': history,
+    // Moving a device or an entity to another area (Find a Device and the press-and-hold menu, for admins).
+    'config/device_registry/update': ({device_id, area_id}) => {
+      const d = house.devices.find(x => x.id === device_id);
+      if (!d) throw new Error('Device not found');
+      if (area_id !== undefined) d.area_id = area_id;
+      return {...d};
+    },
+    'config/entity_registry/update': ({entity_id, area_id}) => {
+      const e = house.display.entities.find(x => x.ei === entity_id);
+      if (!e) throw new Error('Entity not found');
+      if (area_id !== undefined) { if (area_id) e.ai = area_id; else delete e.ai; }
+      return {entity_entry: {entity_id, area_id: e.ai || null, device_id: e.di || null}};
+    },
     'media_player/browse_media': () => ({title: 'Library', media_class: 'directory', can_expand: true, can_play: false,
       children: LIBRARY.map(x => ({title: x.title, media_content_id: x.id, media_content_type: 'playlist', media_class: x.cls, can_expand: false, can_play: true, thumbnail: x.art}))}),
   };

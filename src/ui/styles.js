@@ -414,7 +414,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .empty .chip{margin:10px 4px 0;vertical-align:middle}
 /* Find a Device, and rows with a second line */
 .find-box{margin:12px 0 14px}.sheet .seg+.players-pick{margin-top:12px}.pick.say small{white-space:normal;overflow:visible;-webkit-line-clamp:none;display:block;line-height:1.35}
-.find-dev{margin-top:10px}.find-dev .players-pick{max-height:none;overflow:visible}
+.place-ha{margin-bottom:12px}.find-dev{margin-top:10px}.find-dev .players-pick{max-height:none;overflow:visible}
 .find-list .pick .st{background:none;color:var(--ink3)}.find-list .find-on .st{color:var(--good)}.find-list .find-add .st{color:var(--accent)}
 .find-why{margin-top:0}.find-often{margin:2px 0 4px}
 .page-row.two .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:6px}.page-row.two .t>*{padding:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

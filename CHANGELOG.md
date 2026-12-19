@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.15
+
+- **Move to another room, from the press-and-hold menu.** Hold a light, switch, fan, shade, scene or sensor and choose *Move to another room*. It opens the same room picker as *Find a Device → Change its room*, and moves it on this display only. If you're a Home Assistant administrator, the picker also has *Also move it in Home Assistant*. With it on, PG Dash asks *Move it in Home Assistant?* before changing the room in Home Assistant itself, where every dashboard, automation and voice assistant will see it. When the device has other entities, it names them and asks whether to move the whole device or just this one. If Home Assistant says no, nothing changes. Everyone else sees a short note that an administrator can do it.
+
 ## 2.13.14
 
 - **Phones: Home's cards no longer overlap.** On a phone, the *Around the house* card could sometimes be drawn over by the card below it. The cards on a phone's Home were allowed to shrink, so when the page was given a fixed height (which the Home Assistant app can do), a card could end up shorter than what was in it. Each card now keeps its full height and the page scrolls instead.

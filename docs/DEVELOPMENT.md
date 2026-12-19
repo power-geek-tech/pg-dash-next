@@ -31,7 +31,7 @@ Commit `dist/pg-dash-next.js` with the sources: the demo uses it, the Marketplac
 ## Principles
 
 - **Nothing household-specific in code.** Rooms, devices and names come from Home Assistant's areas, floors, and device and entity registries. Tests and the demo use fictional houses only.
-- **Everything is per display.** Renaming, moving and hiding are saved in the display's profile and never change Home Assistant.
+- **Everything is per display.** Renaming, moving and hiding are saved in the display's profile and never change Home Assistant. The one exception is *Also move it in Home Assistant* in the room picker (`_moveInHa()` in `src/index.js`): admins only, after asking.
 - **Browser support is in** [Browsers and displays](BROWSERS-AND-DISPLAYS.md), with a short table in the README: Chrome and Android WebView 111, Safari and iOS 16.4. The newest features in use are `color-mix()` (Chrome 111, Safari 16.2), container units and `:has()` (Chrome 105) and the separate `translate` and `scale` properties (Chrome 104). Those minimums come from the features, not from testing on those versions, so don't describe them as tested. Check support before using anything newer, and update both if it raises a minimum. There are no fallbacks for older engines. Settings → About shows each display's browser.
 - **Safety rules are tested:** an unanswering lock is never shown as locked; unlocking, opening, arming and disarming ask first unless that display switched it off (`confirmSecurity`); a tablet's own screen light and front camera are never treated as room devices; dual setpoints keep heat below cool by `setpointGap()`; a garage, gate or door never moves on a tap.
 

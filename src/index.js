@@ -30,7 +30,7 @@ import {scriptUrlOf, freshenScript} from './core/refresh.js';
 import {installedVersion, pgDashResources, healPlan, healUrls, HEAL_KEY, compareVersions} from './core/selfupdate.js';
 import {renderSetup} from './ui/setup.js';
 import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonColor, lessonText, renderLesson} from './ui/lesson.js';
-import {findList, foundSheet, pickRoomSheet, roomSensorSheet, contactSheet} from './ui/finder.js';
+import {findList, foundSheet, pickRoomSheet, roomSensorSheet, contactSheet, moveInfo} from './ui/finder.js';
 import {displayUnits, shows24, weatherIn, convertTemp} from './core/units.js';
 import {isLockedAct, isLockedHold} from './core/lock.js';
 import {CONTACT_WORDS} from './core/finder.js';
@@ -900,7 +900,7 @@ class PgDash extends HTMLElement {
       if (e?.kind !== 'cover') { this._sheet = s.back || null; return this._renderSheet(ctx); }
       html = coverSheet(e, ctx.m, s.section, {locked: ctx.p.locked, ids: ctx.p.showIds});
     } else if (s.type === 'found' || s.type === 'room-pick' || s.type === 'room-sensor' || s.type === 'contact') {
-      html = s.type === 'found' ? foundSheet(ctx, s.id) : s.type === 'room-pick' ? pickRoomSheet(ctx, s) : s.type === 'room-sensor' ? roomSensorSheet(ctx, s) : contactSheet(ctx, s.id);
+      html = s.type === 'found' ? foundSheet(ctx, s.id) : s.type === 'room-pick' ? pickRoomSheet({...ctx, admin: !!this._hass.user?.is_admin, move: s.ask ? this._moveInfo(s.id) : null}, s) : s.type === 'room-sensor' ? roomSensorSheet(ctx, s) : contactSheet(ctx, s.id);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
     } else if (s.type === 'room') html = roomSheet(ctx, s.room || ctx.p.room, s);
     else if (s.type === 'hidden') html = hiddenSheet(ctx, s.section);
@@ -1175,6 +1175,37 @@ class PgDash extends HTMLElement {
     this._haptic();
     this._toast(note, 'check', () => this._save({[k]: before, ...rest0}));
     return this._save({...also, [k]: v == null ? rest : {...rest, [key]: v}});
+  }
+
+  /** What a move in Home Assistant would touch for this entity (see `moveInfo()`). */
+  _moveInfo(id) { return moveInfo(id, this._registries.entities, this._registries.devices, this._hass.states); }
+
+  /**
+   * Moves an entity, or its whole device, to another area in Home Assistant itself (admins only, after asking). It then drops this display's
+   * own room for it, so that doesn't hide the change. If Home Assistant refuses, nothing changes.
+   */
+  async _moveInHa(s, whole) {
+    if (s?.type !== 'room-pick' || !s.ask || s.busy || !this._hass.user?.is_admin) return;
+    const id = s.id, room = s.ask, info = this._moveInfo(id), send = msg => this._hass.connection.sendMessagePromise(msg);
+    this._sheet = {...s, busy: true};
+    this._render();
+    try {
+      if (whole && info.device) {
+        await send({type: 'config/device_registry/update', device_id: info.device.id, area_id: room});
+        if (info.own && info.own !== room) await send({type: 'config/entity_registry/update', entity_id: id, area_id: null});   // so it follows its device
+      } else await send({type: 'config/entity_registry/update', entity_id: id, area_id: room});
+    } catch (err) {
+      if (this._sheet?.type === 'room-pick') this._sheet = {...this._sheet, busy: false};
+      this._toast(`Home Assistant said no, so nothing moved: ${err?.message || err}`, 'alert', null, 5000);
+      return this._render();
+    }
+    const hidden = this._profile.hidden[`room:${room}`]?.includes(id) ? hidePatch(this._profile, `room:${room}`, id, false) : {};
+    const {[id]: _was, ...placed} = this._profile.placed;
+    this._sheet = s.back?.type === 'item' ? null : s.back || null;
+    this._haptic();
+    this._toast(`${this._haName(id)} is in ${this._model.rooms[room]?.name || room} in Home Assistant`, 'check');
+    await this._save({...hidden, placed});
+    await this._reloadRegistries();
   }
 
   _setLesson(s) {
@@ -1468,10 +1499,14 @@ class PgDash extends HTMLElement {
       case 'place-open': this._sheet = {type: 'room-pick', id, back: this._sheet}; return this._render();
       case 'place': {
         const room = el.dataset.room, hidden = this._profile.hidden[`room:${room}`]?.includes(id) ? hidePatch(this._profile, `room:${room}`, id, false) : null;
-        this._sheet = this._sheet?.back || null;
+        if (this._sheet?.ha && this._hass.user?.is_admin) { this._sheet = {...this._sheet, ask: room}; return this._render(); }
+        this._sheet = this._sheet?.back?.type === 'item' ? null : this._sheet?.back || null;   // from a press-and-hold menu, the move is the end of it
         if (hidden) await this._save(hidden);
         return this._setChoice('placed', id, room, `${this._haName(id)} is in ${m.rooms[room]?.name} on this display`);
       }
+      case 'place-ha': if (this._sheet?.type === 'room-pick') { this._haptic(); this._sheet = {...this._sheet, ha: !this._sheet.ha}; } return this._render();
+      case 'place-ha-cancel': if (this._sheet?.type === 'room-pick') this._sheet = {...this._sheet, ask: null}; return this._render();
+      case 'place-ha-do': return this._moveInHa(this._sheet, el.dataset.v === 'device');
       case 'place-undo': return this._setChoice('placed', id, null, `${this._haName(id)} is back to automatic`);
       case 'reading-rooms': this._sheet = {type: 'room-pick', id, kind: el.dataset.k, back: this._sheet}; return this._render();
       case 'reading-open': this._sheet = {type: 'room-sensor', room: el.dataset.room, kind: el.dataset.k, back: this._sheet?.type === 'room-sensor' ? this._sheet.back : null}; return this._render();

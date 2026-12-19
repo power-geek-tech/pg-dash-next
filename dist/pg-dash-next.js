@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.13.14 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.13.15 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.13.14';
+const PG_DASH_VERSION = '2.13.15';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -4218,7 +4218,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .empty .chip{margin:10px 4px 0;vertical-align:middle}
 /* Find a Device, and rows with a second line */
 .find-box{margin:12px 0 14px}.sheet .seg+.players-pick{margin-top:12px}.pick.say small{white-space:normal;overflow:visible;-webkit-line-clamp:none;display:block;line-height:1.35}
-.find-dev{margin-top:10px}.find-dev .players-pick{max-height:none;overflow:visible}
+.place-ha{margin-bottom:12px}.find-dev{margin-top:10px}.find-dev .players-pick{max-height:none;overflow:visible}
 .find-list .pick .st{background:none;color:var(--ink3)}.find-list .find-on .st{color:var(--good)}.find-list .find-add .st{color:var(--accent)}
 .find-why{margin-top:0}.find-often{margin:2px 0 4px}
 .page-row.two .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:6px}.page-row.two .t>*{padding:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -6343,7 +6343,7 @@ function roomCard(R, c, b) {
 const LOCKED_ACTS = new Set(['home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
-  'find-open', 'place-open', 'place', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from']);
+  'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from']);
 // Folding a card is part of using Home, and the lock itself has to turn off.
 const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen']);
 
@@ -6856,6 +6856,7 @@ function menuSheet(ctx, s) {
   return `${head}<div class="actions-list">
     ${own.map(a => row(...a)).join('')}${own.length ? '<div class="menu-gap"></div>' : ''}
     ${row('rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', `data-id="${esc(id)}"`)}
+    ${!isArea && PLACEABLE.has(id.split('.')[0]) ? row('place-open', 'home', 'Move to another room', roomName ? `Now in ${roomName}` : 'Choose its room', `data-id="${esc(id)}"`) : ''}
     ${sec === 'thermostats' ? row('page-arrange', 'grip', 'Move', 'Adjust the Climate page', 'data-v="climate"') : sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Move', `Rearrange ${shortcut ? 'shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
     ${shortcut ? row('add-sc', 'plus', 'Add more shortcuts', 'Scripts, scenes, lights & more') : ''}
     ${sec ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia ? shortcut ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room\u2019s reading' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
@@ -8167,13 +8168,41 @@ function foundSheet(ctx, id) {
     <div class="sect-t">Details</div><div class="kv">${facts.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('')}</div>`;
 }
 
-/** Which room an added device goes in, or which room's reading a sensor gives (`kind`). */
-function pickRoomSheet({m, p}, {id, kind = null}) {
+/**
+ * Which room an added device goes in, or which room's reading a sensor gives (`kind`). A move is on this display only; an admin can
+ * also move it in Home Assistant (`s.ha`), which asks first (`s.ask`, the room) and, when its device has other entities, whether to move them too.
+ * `move`: what the move would touch in Home Assistant ({device, others, own}), from `moveInfo()`.
+ */
+function pickRoomSheet({m, p, admin = false, move = null}, {id, kind = null, ha = false, ask = null, busy = false}) {
   const name = p.aliases[id] || m.entities[id]?.name || m.sensors?.[id]?.name || m.readings?.[id]?.name || id, now = kind ? null : p.placed?.[id] ?? m.entities[id]?.room;
+  if (ask && !kind && m.rooms[ask]) return askMoveSheet(name, m.rooms[ask].name, move, busy);
   const row = r => pickRow(`data-act="${kind ? 'reading-set' : 'place'}" data-id="${esc(id)}" data-room="${esc(r)}" ${kind ? `data-k="${kind}"` : ''} data-key="pr-${esc(r)}"`, kind ? p.roomSensors?.[`${r}|${kind}`] === id : now === r, roomIcon(m.rooms[r].name), m.rooms[r].name, '');
   const floors = floorRooms(m);
-  return `${headOf('grid', kind ? `Whose ${kind} is it?` : 'Which room?', `${name} \u00b7 on this display only`)}
+  const where = kind ? '' : admin
+    ? `<div class="actions-list place-ha">${menuSwitch('place-ha', 'home', 'Also move it in Home Assistant', 'Changes its room in Home Assistant itself, so every dashboard, automation and voice assistant that uses rooms sees the change', ha, `data-id="${esc(id)}"`)}</div>`
+    : '<p class="set-note place-ha">Moving it in Home Assistant itself needs an administrator. Ask yours to do it.</p>';
+  return `${headOf('grid', kind ? `Whose ${kind} is it?` : 'Which room?', `${name} \u00b7 ${ha && !kind ? 'in Home Assistant too' : 'on this display only'}`)}${where}
     <div class="players-pick">${floors.length ? floors.map(([, title, rs]) => `<div class="sect-t">${esc(title)}</div>${rs.map(row).join('')}`).join('') : '<div class="empty">Home Assistant has no areas yet. Add some there first.</div>'}</div>`;
+}
+
+/** What moving an entity in Home Assistant touches: its device, the device's other entities that take their room from it, and its own room if it has one. */
+function moveInfo(id, entities = [], devices = [], states = {}) {
+  const reg = entities.find(e => e.entity_id === id), dev = reg?.device_id ? devices.find(d => d.id === reg.device_id) : null;
+  const others = dev ? entities.filter(e => e.device_id === dev.id && e.entity_id !== id && !e.area_id).map(e => states[e.entity_id]?.attributes?.friendly_name || e.name || e.entity_id) : [];
+  return {device: dev ? {id: dev.id, name: dev.name || dev.rawName || 'its device'} : null, others, own: reg?.area_id || null};
+}
+
+const nameList = (xs, max = 4) => (xs.length > max ? `${xs.slice(0, max).join(', ')} and ${xs.length - max} more` : xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0] || '');
+
+/** The step before a move in Home Assistant: Cancel, or Move (the whole device, or just this one, when the device has others). */
+function askMoveSheet(name, room, move, busy) {
+  const others = move?.others || [], dis = busy ? 'disabled' : '';
+  const btn = (v, label, cls = 'primary') => `<button class="btn ${cls}" data-act="place-ha-do" data-v="${v}" ${dis}>${esc(label)}</button>`;
+  const single = move?.device && !move.own ? 'device' : 'entity';
+  return `${headOf('home', 'Move it in Home Assistant?', `${name} \u2192 ${room}`)}
+    <p class="set-note">This changes its room in Home Assistant itself, not just on this display. Every dashboard, automation and voice assistant that uses rooms will see the change.</p>
+    ${others.length ? `<p class="set-note">It\u2019s part of <b>${esc(move.device.name)}</b>, which also has ${others.length === 1 ? 'one other entity' : `${others.length} other entities`}: ${esc(nameList(others))}. Moving the whole device moves ${others.length === 1 ? 'it' : 'them'} too.</p>` : ''}
+    <div class="sheet-actions" data-key="place-ha-ask"><button class="btn" data-act="place-ha-cancel" ${dis}>Cancel</button>${others.length ? `${btn('entity', 'Just this one', '')}${btn('device', 'The whole device')}` : btn(single, busy ? 'Moving\u2026' : 'Move')}</div>`;
 }
 
 /** A room's temperature or humidity: automatic, or one sensor. Those left out say why. */
@@ -10422,7 +10451,7 @@ class PgDash extends HTMLElement {
       if (e?.kind !== 'cover') { this._sheet = s.back || null; return this._renderSheet(ctx); }
       html = coverSheet(e, ctx.m, s.section, {locked: ctx.p.locked, ids: ctx.p.showIds});
     } else if (s.type === 'found' || s.type === 'room-pick' || s.type === 'room-sensor' || s.type === 'contact') {
-      html = s.type === 'found' ? foundSheet(ctx, s.id) : s.type === 'room-pick' ? pickRoomSheet(ctx, s) : s.type === 'room-sensor' ? roomSensorSheet(ctx, s) : contactSheet(ctx, s.id);
+      html = s.type === 'found' ? foundSheet(ctx, s.id) : s.type === 'room-pick' ? pickRoomSheet({...ctx, admin: !!this._hass.user?.is_admin, move: s.ask ? this._moveInfo(s.id) : null}, s) : s.type === 'room-sensor' ? roomSensorSheet(ctx, s) : contactSheet(ctx, s.id);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
     } else if (s.type === 'room') html = roomSheet(ctx, s.room || ctx.p.room, s);
     else if (s.type === 'hidden') html = hiddenSheet(ctx, s.section);
@@ -10697,6 +10726,37 @@ class PgDash extends HTMLElement {
     this._haptic();
     this._toast(note, 'check', () => this._save({[k]: before, ...rest0}));
     return this._save({...also, [k]: v == null ? rest : {...rest, [key]: v}});
+  }
+
+  /** What a move in Home Assistant would touch for this entity (see `moveInfo()`). */
+  _moveInfo(id) { return moveInfo(id, this._registries.entities, this._registries.devices, this._hass.states); }
+
+  /**
+   * Moves an entity, or its whole device, to another area in Home Assistant itself (admins only, after asking). It then drops this display's
+   * own room for it, so that doesn't hide the change. If Home Assistant refuses, nothing changes.
+   */
+  async _moveInHa(s, whole) {
+    if (s?.type !== 'room-pick' || !s.ask || s.busy || !this._hass.user?.is_admin) return;
+    const id = s.id, room = s.ask, info = this._moveInfo(id), send = msg => this._hass.connection.sendMessagePromise(msg);
+    this._sheet = {...s, busy: true};
+    this._render();
+    try {
+      if (whole && info.device) {
+        await send({type: 'config/device_registry/update', device_id: info.device.id, area_id: room});
+        if (info.own && info.own !== room) await send({type: 'config/entity_registry/update', entity_id: id, area_id: null});   // so it follows its device
+      } else await send({type: 'config/entity_registry/update', entity_id: id, area_id: room});
+    } catch (err) {
+      if (this._sheet?.type === 'room-pick') this._sheet = {...this._sheet, busy: false};
+      this._toast(`Home Assistant said no, so nothing moved: ${err?.message || err}`, 'alert', null, 5000);
+      return this._render();
+    }
+    const hidden = this._profile.hidden[`room:${room}`]?.includes(id) ? hidePatch(this._profile, `room:${room}`, id, false) : {};
+    const {[id]: _was, ...placed} = this._profile.placed;
+    this._sheet = s.back?.type === 'item' ? null : s.back || null;
+    this._haptic();
+    this._toast(`${this._haName(id)} is in ${this._model.rooms[room]?.name || room} in Home Assistant`, 'check');
+    await this._save({...hidden, placed});
+    await this._reloadRegistries();
   }
 
   _setLesson(s) {
@@ -10990,10 +11050,14 @@ class PgDash extends HTMLElement {
       case 'place-open': this._sheet = {type: 'room-pick', id, back: this._sheet}; return this._render();
       case 'place': {
         const room = el.dataset.room, hidden = this._profile.hidden[`room:${room}`]?.includes(id) ? hidePatch(this._profile, `room:${room}`, id, false) : null;
-        this._sheet = this._sheet?.back || null;
+        if (this._sheet?.ha && this._hass.user?.is_admin) { this._sheet = {...this._sheet, ask: room}; return this._render(); }
+        this._sheet = this._sheet?.back?.type === 'item' ? null : this._sheet?.back || null;   // from a press-and-hold menu, the move is the end of it
         if (hidden) await this._save(hidden);
         return this._setChoice('placed', id, room, `${this._haName(id)} is in ${m.rooms[room]?.name} on this display`);
       }
+      case 'place-ha': if (this._sheet?.type === 'room-pick') { this._haptic(); this._sheet = {...this._sheet, ha: !this._sheet.ha}; } return this._render();
+      case 'place-ha-cancel': if (this._sheet?.type === 'room-pick') this._sheet = {...this._sheet, ask: null}; return this._render();
+      case 'place-ha-do': return this._moveInHa(this._sheet, el.dataset.v === 'device');
       case 'place-undo': return this._setChoice('placed', id, null, `${this._haName(id)} is back to automatic`);
       case 'reading-rooms': this._sheet = {type: 'room-pick', id, kind: el.dataset.k, back: this._sheet}; return this._render();
       case 'reading-open': this._sheet = {type: 'room-sensor', room: el.dataset.room, kind: el.dataset.k, back: this._sheet?.type === 'room-sensor' ? this._sheet.back : null}; return this._render();
