@@ -23,6 +23,7 @@ import {SCALING} from '../core/layout.js';
 import {reading} from './history.js';
 import {findPage} from './finder.js';
 import {contactList, CONTACT_WORDS} from '../core/finder.js';
+import {MONTH_NAMES, WEEKDAY_NAMES, NTH_NAMES, MAX_THEME_RULES, rangeText} from '../core/schedule.js';
 import {OS_NAMES, TYPE_NAMES, sizeInfo, sizesFor, hasDevice} from '../core/device.js';
 
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
@@ -231,16 +232,49 @@ function navigationPage({p, layout}) {
           ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>`);
 }
 
-function lookPage({p, motion}) {
+/** The options of a select, `cur` selected. */
+const choiceList = (list, cur) => list.map(([v, n]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(n)}</option>`).join('');
+
+/** One end of a rule's range: a date, or the nth weekday of a month. `data-sched` is the rule, `data-f` the part (schedule.js editRule). */
+function schedEnd(i, part, e, word) {
+  const sel = (f, list, cur, label) => `<select class="field" data-sched="${i}" data-f="${part}.${f}" aria-label="${word}: ${label}">${choiceList(list, cur)}</select>`;
+  const months = MONTH_NAMES.map((n, k) => [k + 1, n]);
+  return `<div class="sched-end"><span>${word}</span>${sel('kind', [['date', 'Date'], ['nth', 'Weekday']], e.nth == null ? 'date' : 'nth', 'kind')}
+    ${e.nth == null ? `${sel('m', months, e.m, 'month')}${sel('d', Array.from({length: 31}, (_, k) => [k + 1, k + 1]), e.d, 'day')}`
+    : `${sel('nth', Object.entries(NTH_NAMES).sort((a, b) => (a[0] === '-1') - (b[0] === '-1') || a[0] - b[0]), e.nth, 'which')}${sel('wd', WEEKDAY_NAMES.map((n, k) => [k, n]), e.wd, 'weekday')}<span>of</span>${sel('m', months, e.m, 'month')}`}</div>`;
+}
+
+/** Settings → Appearance → Theme schedule: rules in priority order, and a helper that can name the theme. */
+function scheduleCard({p, states = {}, skinNow}) {
+  const {rules, helper} = p.themeSchedule || {rules: [], helper: null}, now = skinNow || {skin: p.skin, by: null, rule: -1};
+  const name = k => SKIN_INFO[k]?.[0] || k;
+  const helpers = Object.keys(states).filter(id => id.startsWith('input_select.')).sort((a, b) => (states[a].attributes?.friendly_name || a).localeCompare(states[b].attributes?.friendly_name || b));
+  const list = rules.map((r, i) => `<div class="sched-rule${now.rule === i ? ' on' : ''}">
+      <div class="set-row inline"><div><b>${i + 1}. ${esc(name(r.skin))}${now.rule === i ? ' · today' : ''}</b><span>${esc(rangeText(r))}</span></div>
+        <div class="sched-tools"><button class="chip" data-act="sched-move" data-i="${i}" data-v="-1" aria-label="Move up" ${i ? '' : 'disabled'}>${icon('up')}</button><button class="chip" data-act="sched-move" data-i="${i}" data-v="1" aria-label="Move down" ${i < rules.length - 1 ? '' : 'disabled'}>${icon('down')}</button><button class="chip" data-act="sched-move" data-i="${i}" data-v="0" aria-label="Remove">${icon('x')}</button></div></div>
+      <div class="sched-edit"><div class="sched-end"><span>Theme</span><select class="field" data-sched="${i}" data-f="skin" aria-label="Theme">${choiceList(SKINS.map(k => [k, name(k)]), r.skin)}</select></div>
+        ${schedEnd(i, 'from', r.from, 'From')}${schedEnd(i, 'to', r.to, 'To')}</div></div>`).join('');
+  const gone = helper && !states[helper] ? `<option value="${esc(helper)}" selected>${esc(helper)} (missing)</option>` : '';
+  const status = now.by === 'helper' ? `Now ${name(now.skin)}, chosen by ${esc(states[helper]?.attributes?.friendly_name || helper)}`
+    : now.by === 'rule' ? `Now ${name(now.skin)}, from rule ${now.rule + 1}` : rules.length || helper ? `No rule today · your theme, ${name(p.skin)}` : '';
+  return setCard('Theme schedule', `<div class="set-row"><div><b>Rules</b><span>${rules.length ? 'The first rule that holds today wins · outside every rule, the theme above shows · changes at midnight, Home Assistant’s time' : 'Show another theme on dates you choose, such as Christmas from Dec 1 to Dec 31 · a range can run past New Year, and a holiday can be a weekday, such as the fourth Thursday of November'}</span></div>
+        ${rules.length < MAX_THEME_RULES ? '<button class="chip" data-act="sched-add">Add a rule</button>' : ''}</div>
+      ${list}
+      ${helpers.length || helper ? `<div class="set-row"><div><b>Follow a helper</b><span>${helper ? 'While its option is a theme’s name (Flat, Studio, Starship, Synthwave or Steampunk), that theme shows, ahead of the rules · any other option leaves it to them' : 'An input_select whose options are theme names, so automations can choose the theme'}</span></div>
+        <select class="field" data-set="themeHelper" aria-label="Follow a helper"><option value="">None</option>${gone}${helpers.map(id => `<option value="${esc(id)}" ${id === helper ? 'selected' : ''}>${esc(states[id].attributes?.friendly_name || id)}</option>`).join('')}</select></div>` : ''}`, {sub: status});
+}
+
+function lookPage({p, motion, states, skinNow}) {
   const mine = MODE_SKINS.includes(p.skin);   // Flat and Studio: mode and accent; Studio also its background
   return setCard('Theme', `${skinPicker(p.skin)}
         ${mine ? `<div class="set-row"><div><b>Mode</b><span>Auto follows Home Assistant</span></div>${seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])}</div>
         ${p.skin === 'flat' ? `<div class="set-row"><div><b>Color</b><span>${p.flatColor === 'kind' ? 'Each page and kind of device has a color of its own, on its icons and edges' : 'Neutral surfaces with one accent'}</span></div>${seg('flatColor', p.flatColor, [['neutral', 'Neutral'], ['kind', 'By kind']])}</div>` : ''}
         <div class="set-row"><div><b>Accent</b></div><div class="swatches">${Object.entries(ACCENTS[p.skin]).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${k}" aria-pressed="${p.accent === k}" aria-label="${k}"></button>`).join('')}</div></div>` : '<div class="set-row"><div><b>Mode, accent and background</b><span>Part of the Flat and Studio themes · kept as you left them for when you switch back</span></div></div>'}
         ${p.skin === 'studio' ? `<div class="set-row"><div><b>Background</b><span>${TINT_NAMES[p.tint]}${p.tint === 'auto' ? ' · shifts from night to dawn, day and dusk' : ''}</span></div><div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${k}" aria-pressed="${p.tint === k}" aria-label="Background: ${TINT_NAMES[k]}"></button>`).join('')}</div></div>` : ''}`)
+    + scheduleCard({p, states, skinNow})
     + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color · a color bulb’s own color stays on its icon and paintbrush' : 'Off · each light fills in its bulb’s own color'))
     + setCard('Motion', `${setToggle('animations', p.animations, 'Animations', p.animations ? 'Turn off on older or slower displays · everything holds still, nothing blurs' : esc(motion?.why || ''))}
-        ${p.animations && (MOVING_SKINS.includes(p.skin) || p.weatherFx) ? `<div class="set-row"><div><b>Background motion</b><span>${motion ? esc(motion.why) : ''}</span></div>${seg('motion', p.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']])}</div>` : ''}`);
+        ${p.animations && (MOVING_SKINS.includes(skinNow?.skin || p.skin) || p.weatherFx) ? `<div class="set-row"><div><b>Background motion</b><span>${motion ? esc(motion.why) : ''}</span></div>${seg('motion', p.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']])}</div>` : ''}`);
 }
 
 function hiddenPage({m, p, household, states}) {
@@ -412,7 +446,7 @@ export const SETTINGS_PAGES = {
   find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
   show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `${some(enabledPages(p).length, 'page')} · ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
   navigation: ['Layout & Default Page', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} · opens on ${pageName(startPage(p))}`],
-  look: ['Appearance', 'brush', lookPage, ({p}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' · ')],
+  look: ['Appearance', 'brush', lookPage, ({p, skinNow}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', skinNow?.by ? `${SKIN_INFO[skinNow.skin][0]} today` : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' · ')],
   clock: ['Clock Mode', 'moon', clockCard, clockWords],
   hidden: ['Hidden Items', 'eyeoff', hiddenPage, ({p, household}) => { const n = hiddenTotal(hiddenLists(p)) + household.hidden.length; return n ? itemCount(n) : 'None'; }],
   backup: ['Backup & Reset', 'refresh', backupCard, () => 'Refresh · Export · Import'],

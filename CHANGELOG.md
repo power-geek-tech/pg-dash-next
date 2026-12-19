@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.16.0
+
+- **Theme schedule.** In **Settings → Appearance → Theme schedule**, choose a theme for the dates you pick, such as Synthwave from Dec 1 to Dec 31. Add as many rules as you like and put them in order: the first rule that holds today wins, and outside every rule the display shows its usual theme. A range can run past New Year (Dec 15 to Jan 5), and either end can be a weekday of a month, such as the fourth Thursday of November for Thanksgiving.
+- **The theme changes at midnight where your home is**, by Home Assistant's time zone, with no reload.
+- **Follow a helper:** choose an `input_select` whose options are theme names (Flat, Studio, Starship, Synthwave or Steampunk), and automations can choose the theme. While the helper names a theme, it comes ahead of the rules; any other option, such as *Automatic*, leaves it to them.
+- Each display has its own schedule, and it's part of **Export Dashboard Settings**. Displays that update have no rules, so nothing changes until you add one.
+
 ## 2.15.14
 
 - **The dock's icons wiggle much more while you move them:** a faster, wider shake, with neighbors swinging the opposite way, so it's obvious they can be moved.

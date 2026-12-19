@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.15.14 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.16.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.15.14';
+const PG_DASH_VERSION = '2.16.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2101,11 +2101,136 @@ function spaceChoices(m, {q = '', kind = 'all', found = null} = {}) {
   return [...named, ...(rooms.has('No room') ? ['No room'] : [])].map(room => ({room, items: rooms.get(room).sort((a, b) => (a.fullName || a.name).localeCompare(b.fullName || b.name))}));
 }
 
+// \u2500\u2500 src/core/schedule.js
+// Theme scheduling (profile `themeSchedule`): rules of a recurring date range and a theme, top wins, and optionally an input_select
+// helper that names the theme, so automations can drive it. Outside every rule the display shows its own theme (`skin`).
+// Days are Home Assistant's: the date is read in its time zone, so a theme changes at the house's midnight, at the next redraw.
+
+const MAX_THEME_RULES = 20;
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const NTH_NAMES = {1: 'First', 2: 'Second', 3: 'Third', 4: 'Fourth', 5: 'Fifth', '-1': 'Last'};
+
+const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+
+/** One end of a range: a date ({m, d}) or the nth weekday of a month ({m, nth, wd}; nth -1 is the last). Anything else is null. */
+function cleanEnd(e) {
+  if (!e || typeof e !== 'object' || !intIn(e.m, 1, 12)) return null;
+  if (e.nth != null) return intIn(e.wd, 0, 6) && [1, 2, 3, 4, 5, -1].includes(e.nth) ? {m: e.m, nth: e.nth, wd: e.wd} : null;
+  return intIn(e.d, 1, 31) ? {m: e.m, d: e.d} : null;
+}
+
+/**
+ * The saved schedule, cleaned: broken ends drop their rule, and so does a theme not in `skins` (when given; profiles.js passes SKINS).
+ * Missing (every profile before 2.16) is an empty one.
+ */
+function normalizeSchedule(s, skins) {
+  const rules = (Array.isArray(s?.rules) ? s.rules : []).map(r => {
+    const from = cleanEnd(r?.from), to = cleanEnd(r?.to);
+    return r && typeof r.skin === 'string' && (!skins || skins.includes(r.skin)) && from && to ? {skin: r.skin, from, to} : null;
+  }).filter(Boolean).slice(0, MAX_THEME_RULES);
+  const helper = typeof s?.helper === 'string' && s.helper.startsWith('input_select.') ? s.helper : null;
+  return {rules, helper};
+}
+
+/** Today's year, month and day where the house is (`tz`, Home Assistant's time zone); the browser's own if that's missing or unknown. */
+function dateIn(now, tz) {
+  if (tz) {
+    try {
+      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric'}).formatToParts(now).map(x => [x.type, x.value]));
+      return {y: +parts.year, m: +parts.month, d: +parts.day};
+    } catch { /* not a time zone this browser knows */ }
+  }
+  return {y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate()};
+}
+
+const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+/** The day of the month an end falls on in year `y` (a 31st in a shorter month is its last day; a fifth weekday that isn't there is the last). */
+function endDay(e, y) {
+  const len = daysIn(y, e.m);
+  if (e.nth == null) return Math.min(e.d, len);
+  if (e.nth === -1) { const last = new Date(Date.UTC(y, e.m - 1, len)).getUTCDay(); return len - ((last - e.wd + 7) % 7); }
+  const first = new Date(Date.UTC(y, e.m - 1, 1)).getUTCDay(), d = 1 + ((e.wd - first + 7) % 7) + 7 * (e.nth - 1);
+  return d > len ? d - 7 : d;
+}
+
+const key = (m, d) => m * 100 + d;
+
+/** Is the date in the rule's range? A range whose end comes before its start wraps the new year (Dec 15 to Jan 5). */
+function ruleOn(r, {y, m, d}) {
+  const today = key(m, d), from = key(r.from.m, endDay(r.from, y)), to = key(r.to.m, endDay(r.to, y));
+  return from <= to ? today >= from && today <= to : today >= from || today <= to;
+}
+
+/** The theme a helper's state names: a theme's id or its name (`names`: id \u2192 name, one per theme), any case. Anything else names none. */
+function helperSkin(state, names = {}) {
+  const s = String(state ?? '').trim().toLowerCase();
+  return Object.keys(names).find(k => k === s || String(names[k]).toLowerCase() === s) || null;
+}
+
+/**
+ * The theme the display shows now and why: {skin, by: 'helper' | 'rule' | null, rule (its index)}. The helper wins while it names a
+ * theme, then the first rule whose range holds today, then the display's own theme.
+ */
+function shownSkin(p, {now = new Date(), tz, states = {}, names = {}} = {}) {
+  const s = normalizeSchedule(p.themeSchedule, Object.keys(names).length ? Object.keys(names) : null);
+  const fromHelper = s.helper && helperSkin(states[s.helper]?.state, names);
+  if (fromHelper) return {skin: fromHelper, by: 'helper', rule: -1};
+  const today = dateIn(now, tz), i = s.rules.findIndex(r => ruleOn(r, today));
+  return i >= 0 ? {skin: s.rules[i].skin, by: 'rule', rule: i} : {skin: p.skin, by: null, rule: -1};
+}
+
+/** An end in words: "Dec 1", "4th Thursday of November". */
+function endText(e) {
+  return e.nth == null ? `${MONTH_NAMES[e.m - 1].slice(0, 3)} ${e.d}` : `${NTH_NAMES[e.nth]} ${WEEKDAY_NAMES[e.wd]} of ${MONTH_NAMES[e.m - 1]}`;
+}
+
+/** A rule's range in words: "Dec 1 to Dec 31", or just one end when they're the same day. */
+function rangeText(r) {
+  const a = endText(r.from), b = endText(r.to);
+  return a === b ? a : `${a} to ${b}`;
+}
+
+/** A new rule to add: Dec 1 to Dec 31, in a theme other than the display's own (`skins`, the themes there are). */
+function newRule(p, skins) {
+  return {skin: skins.find(k => k !== p.skin) || skins[0], from: {m: 12, d: 1}, to: {m: 12, d: 31}};
+}
+
+/**
+ * One change to the schedule, from Settings: `field` is `skin`, `from.kind` / `to.kind` (`date` or `nth`), `from.m`, `from.d`, `from.nth`,
+ * `from.wd` and the same for `to`. Returns the new schedule; a value that doesn't fit leaves it as it was.
+ */
+function editRule(s, i, field, value) {
+  const sched = normalizeSchedule(s), r = sched.rules[i];
+  if (!r) return sched;
+  const [part, k] = field.split('.');
+  let next = r;
+  if (field === 'skin') next = {...r, skin: value};
+  else if ((part === 'from' || part === 'to') && k === 'kind') {
+    const e = r[part];
+    next = {...r, [part]: value === 'nth' ? {m: e.m, nth: e.nth ?? 1, wd: e.wd ?? 4} : {m: e.m, d: e.d ?? endDay(e, new Date().getFullYear())}};
+  } else if (part === 'from' || part === 'to') next = {...r, [part]: {...r[part], [k]: +value}};
+  const rules = sched.rules.map((x, j) => (j === i ? next : x));
+  const clean = normalizeSchedule({...sched, rules});
+  return clean.rules.length === sched.rules.length ? clean : sched;
+}
+
+/** Moves rule `i` up (-1) or down (+1), or removes it (0). */
+function shiftRule(s, i, by) {
+  const rules = [...normalizeSchedule(s).rules];
+  if (!rules[i]) return normalizeSchedule(s);
+  if (by === 0) rules.splice(i, 1);
+  else if (rules[i + by]) [rules[i], rules[i + by]] = [rules[i + by], rules[i]];
+  return {...normalizeSchedule(s), rules};
+}
+
 // \u2500\u2500 src/core/profiles.js
 // Display profiles: what each screen in the house shows.
 // Stored in Home Assistant (frontend user data, so every tablet signed in as that user can see and
 // manage them) with a local copy on the device, so a cleared cache or a dropped connection never
 // leaves a kid's tablet unconfigured. Each device remembers which profile is its own.
+
 
 
 
@@ -2144,7 +2269,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeSchedule: {rules: [], helper: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -2292,6 +2417,8 @@ function normalizeProfile(p, id = p?.id) {
     learned: typeof p.learned === 'boolean' ? p.learned : !!(p.os || p.room || p.updatedAt > 0),
     // The theme (SKINS). Mode (saved as `theme`, its name since the first release) and accent belong to Flat and Studio, tint to Studio; another theme leaves them as they were.
     skin: SKINS.includes(p.skin) ? p.skin : 'flat',
+    // Theme schedule (2.16): rules of a date range and a theme, top wins, and an input_select that can name the theme (schedule.js). `skin` stays the display's own.
+    themeSchedule: normalizeSchedule(p.themeSchedule, SKINS),
     theme: ['auto', 'dark', 'light'].includes(p.theme) ? p.theme : 'auto',
     accent: str(p.accent, d.accent),
     // Background tint for the flat theme: 'auto' follows the time of day, the rest are fixed colors (both modes).
@@ -5136,6 +5263,10 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .set-col .card>.set-row:last-child{padding-bottom:0}
 .set-col .card-h+.set-row{padding-top:2px}
 .set-row.inline{flex-wrap:nowrap}.set-row.inline>div:first-child{min-width:0}
+.sched-rule{margin:4px 0 10px;padding:2px 0 10px 14px;border-left:2px solid var(--stroke)}.sched-rule.on{border-left-color:var(--accent)}   /* Theme schedule: one rule; today's has the accent */
+.sched-tools{display:flex;gap:6px;flex:none}.sched-tools .chip{width:40px;padding:0;justify-content:center}.sched-tools .chip:disabled{opacity:.35}
+.sched-edit{display:flex;flex-direction:column;gap:8px}
+.sched-end{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.sched-end>span{font-size:13.5px;color:var(--ink2)}.sched-end>span:first-child{min-width:44px}.sched-end .field{min-width:0;padding-left:12px}
 .settings-v .seg button{height:40px}.settings-v .swatches button{width:40px;height:40px}
 .settings-v .backup-list b{color:var(--ink);font-size:14.5px}
 .page-list.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
@@ -7291,7 +7422,7 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 const LOCKED_ACTS = new Set(['space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
-  'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from']);
+  'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-add', 'sched-move']);
 // Folding a card is part of using Home, and the lock itself has to turn off.
 const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen']);
 
@@ -9237,6 +9368,7 @@ function contactSheet({m, p}, id) {
 
 
 
+
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
 const ACCENTS = {
@@ -9443,16 +9575,49 @@ function navigationPage({p, layout}) {
           ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>`);
 }
 
-function lookPage({p, motion}) {
+/** The options of a select, `cur` selected. */
+const choiceList = (list, cur) => list.map(([v, n]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(n)}</option>`).join('');
+
+/** One end of a rule's range: a date, or the nth weekday of a month. `data-sched` is the rule, `data-f` the part (schedule.js editRule). */
+function schedEnd(i, part, e, word) {
+  const sel = (f, list, cur, label) => `<select class="field" data-sched="${i}" data-f="${part}.${f}" aria-label="${word}: ${label}">${choiceList(list, cur)}</select>`;
+  const months = MONTH_NAMES.map((n, k) => [k + 1, n]);
+  return `<div class="sched-end"><span>${word}</span>${sel('kind', [['date', 'Date'], ['nth', 'Weekday']], e.nth == null ? 'date' : 'nth', 'kind')}
+    ${e.nth == null ? `${sel('m', months, e.m, 'month')}${sel('d', Array.from({length: 31}, (_, k) => [k + 1, k + 1]), e.d, 'day')}`
+    : `${sel('nth', Object.entries(NTH_NAMES).sort((a, b) => (a[0] === '-1') - (b[0] === '-1') || a[0] - b[0]), e.nth, 'which')}${sel('wd', WEEKDAY_NAMES.map((n, k) => [k, n]), e.wd, 'weekday')}<span>of</span>${sel('m', months, e.m, 'month')}`}</div>`;
+}
+
+/** Settings \u2192 Appearance \u2192 Theme schedule: rules in priority order, and a helper that can name the theme. */
+function scheduleCard({p, states = {}, skinNow}) {
+  const {rules, helper} = p.themeSchedule || {rules: [], helper: null}, now = skinNow || {skin: p.skin, by: null, rule: -1};
+  const name = k => SKIN_INFO[k]?.[0] || k;
+  const helpers = Object.keys(states).filter(id => id.startsWith('input_select.')).sort((a, b) => (states[a].attributes?.friendly_name || a).localeCompare(states[b].attributes?.friendly_name || b));
+  const list = rules.map((r, i) => `<div class="sched-rule${now.rule === i ? ' on' : ''}">
+      <div class="set-row inline"><div><b>${i + 1}. ${esc(name(r.skin))}${now.rule === i ? ' \u00b7 today' : ''}</b><span>${esc(rangeText(r))}</span></div>
+        <div class="sched-tools"><button class="chip" data-act="sched-move" data-i="${i}" data-v="-1" aria-label="Move up" ${i ? '' : 'disabled'}>${icon('up')}</button><button class="chip" data-act="sched-move" data-i="${i}" data-v="1" aria-label="Move down" ${i < rules.length - 1 ? '' : 'disabled'}>${icon('down')}</button><button class="chip" data-act="sched-move" data-i="${i}" data-v="0" aria-label="Remove">${icon('x')}</button></div></div>
+      <div class="sched-edit"><div class="sched-end"><span>Theme</span><select class="field" data-sched="${i}" data-f="skin" aria-label="Theme">${choiceList(SKINS.map(k => [k, name(k)]), r.skin)}</select></div>
+        ${schedEnd(i, 'from', r.from, 'From')}${schedEnd(i, 'to', r.to, 'To')}</div></div>`).join('');
+  const gone = helper && !states[helper] ? `<option value="${esc(helper)}" selected>${esc(helper)} (missing)</option>` : '';
+  const status = now.by === 'helper' ? `Now ${name(now.skin)}, chosen by ${esc(states[helper]?.attributes?.friendly_name || helper)}`
+    : now.by === 'rule' ? `Now ${name(now.skin)}, from rule ${now.rule + 1}` : rules.length || helper ? `No rule today \u00b7 your theme, ${name(p.skin)}` : '';
+  return setCard('Theme schedule', `<div class="set-row"><div><b>Rules</b><span>${rules.length ? 'The first rule that holds today wins \u00b7 outside every rule, the theme above shows \u00b7 changes at midnight, Home Assistant\u2019s time' : 'Show another theme on dates you choose, such as Christmas from Dec 1 to Dec 31 \u00b7 a range can run past New Year, and a holiday can be a weekday, such as the fourth Thursday of November'}</span></div>
+        ${rules.length < MAX_THEME_RULES ? '<button class="chip" data-act="sched-add">Add a rule</button>' : ''}</div>
+      ${list}
+      ${helpers.length || helper ? `<div class="set-row"><div><b>Follow a helper</b><span>${helper ? 'While its option is a theme\u2019s name (Flat, Studio, Starship, Synthwave or Steampunk), that theme shows, ahead of the rules \u00b7 any other option leaves it to them' : 'An input_select whose options are theme names, so automations can choose the theme'}</span></div>
+        <select class="field" data-set="themeHelper" aria-label="Follow a helper"><option value="">None</option>${gone}${helpers.map(id => `<option value="${esc(id)}" ${id === helper ? 'selected' : ''}>${esc(states[id].attributes?.friendly_name || id)}</option>`).join('')}</select></div>` : ''}`, {sub: status});
+}
+
+function lookPage({p, motion, states, skinNow}) {
   const mine = MODE_SKINS.includes(p.skin);   // Flat and Studio: mode and accent; Studio also its background
   return setCard('Theme', `${skinPicker(p.skin)}
         ${mine ? `<div class="set-row"><div><b>Mode</b><span>Auto follows Home Assistant</span></div>${seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])}</div>
         ${p.skin === 'flat' ? `<div class="set-row"><div><b>Color</b><span>${p.flatColor === 'kind' ? 'Each page and kind of device has a color of its own, on its icons and edges' : 'Neutral surfaces with one accent'}</span></div>${seg('flatColor', p.flatColor, [['neutral', 'Neutral'], ['kind', 'By kind']])}</div>` : ''}
         <div class="set-row"><div><b>Accent</b></div><div class="swatches">${Object.entries(ACCENTS[p.skin]).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${k}" aria-pressed="${p.accent === k}" aria-label="${k}"></button>`).join('')}</div></div>` : '<div class="set-row"><div><b>Mode, accent and background</b><span>Part of the Flat and Studio themes \u00b7 kept as you left them for when you switch back</span></div></div>'}
         ${p.skin === 'studio' ? `<div class="set-row"><div><b>Background</b><span>${TINT_NAMES[p.tint]}${p.tint === 'auto' ? ' \u00b7 shifts from night to dawn, day and dusk' : ''}</span></div><div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${k}" aria-pressed="${p.tint === k}" aria-label="Background: ${TINT_NAMES[k]}"></button>`).join('')}</div></div>` : ''}`)
+    + scheduleCard({p, states, skinNow})
     + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color \u00b7 a color bulb\u2019s own color stays on its icon and paintbrush' : 'Off \u00b7 each light fills in its bulb\u2019s own color'))
     + setCard('Motion', `${setToggle('animations', p.animations, 'Animations', p.animations ? 'Turn off on older or slower displays \u00b7 everything holds still, nothing blurs' : esc(motion?.why || ''))}
-        ${p.animations && (MOVING_SKINS.includes(p.skin) || p.weatherFx) ? `<div class="set-row"><div><b>Background motion</b><span>${motion ? esc(motion.why) : ''}</span></div>${seg('motion', p.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']])}</div>` : ''}`);
+        ${p.animations && (MOVING_SKINS.includes(skinNow?.skin || p.skin) || p.weatherFx) ? `<div class="set-row"><div><b>Background motion</b><span>${motion ? esc(motion.why) : ''}</span></div>${seg('motion', p.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']])}</div>` : ''}`);
 }
 
 function hiddenPage({m, p, household, states}) {
@@ -9624,7 +9789,7 @@ const SETTINGS_PAGES = {
   find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
   show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `${some(enabledPages(p).length, 'page')} \u00b7 ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
   navigation: ['Layout & Default Page', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} \u00b7 opens on ${pageName(startPage(p))}`],
-  look: ['Appearance', 'brush', lookPage, ({p}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' \u00b7 ')],
+  look: ['Appearance', 'brush', lookPage, ({p, skinNow}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', skinNow?.by ? `${SKIN_INFO[skinNow.skin][0]} today` : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' \u00b7 ')],
   clock: ['Clock Mode', 'moon', clockCard, clockWords],
   hidden: ['Hidden Items', 'eyeoff', hiddenPage, ({p, household}) => { const n = hiddenTotal(hiddenLists(p)) + household.hidden.length; return n ? itemCount(n) : 'None'; }],
   backup: ['Backup & Reset', 'refresh', backupCard, () => 'Refresh \u00b7 Export \u00b7 Import'],
@@ -9701,7 +9866,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
+  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   skin: aText, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
@@ -11134,6 +11299,7 @@ function createScene(host, moves) {
 
 
 
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep'];
@@ -11966,9 +12132,9 @@ class PgDash extends HTMLElement {
 
   /** The Synthwave theme's drawn background: there only while that theme is on, and moving only while it can be seen. */
   _syncScene() {
-    const on = this._profile?.skin === 'synthwave';
+    const on = this._profile && (this._skinWas ?? this._skinNow().skin) === 'synthwave';
     if (!on) { this._scene?.remove(); this._scene = null; return; }
-    this._scene ||= createScene(this.shadowRoot.querySelector('.ambient'), () => this._profile.skin === 'synthwave' && this._motion().mode === 'on' && !this._clock && !this._sheet && !this._nativeSaver);
+    this._scene ||= createScene(this.shadowRoot.querySelector('.ambient'), () => this._skinWas === 'synthwave' && this._motion().mode === 'on' && !this._clock && !this._sheet && !this._nativeSaver);
     this._scene.sync();
   }
 
@@ -11978,14 +12144,23 @@ class PgDash extends HTMLElement {
    */
   async _checkMotion(tries = 0) {
     if (this._slow !== undefined || !this.isConnected || tries > 20) return;
-    if (!(MOVING_SKINS.includes(this._profile.skin) || this._profile.weatherFx) || this._profile.motion !== 'auto' || this._motion().mode !== 'on') return;
+    if (!(MOVING_SKINS.includes(this._skinNow().skin) || this._profile.weatherFx) || this._profile.motion !== 'auto' || this._motion().mode !== 'on') return;
     const busy = this._clock || this._sheet || this._arrange || (this._view !== 'home' && this._view !== startPage(this._profile)) || document.hidden;
     if (busy) { setTimeout(() => this._checkMotion(tries + 1), 30000); return; }
-    const skin = this._profile.skin, slow = await isSlow();
-    if (skin !== this._profile.skin) return;   // another theme was chosen meanwhile: it gets its own check
+    const skin = this._skinNow().skin, slow = await isSlow();
+    if (skin !== this._skinNow().skin) return;   // another theme was chosen meanwhile: it gets its own check
     if (slow === null) { setTimeout(() => this._checkMotion(tries + 1), 30000); return; }
     this._slow = slow;
     if (slow) this._render();
+  }
+
+  /**
+   * The theme showing now: the display's own, unless its theme schedule's helper or one of its rules says otherwise. The date is Home
+   * Assistant's, so the 15-second redraw changes it soon after the house's midnight.
+   */
+  _skinNow() {
+    this._skinNames ||= Object.fromEntries(Object.entries(SKIN_INFO).map(([k, v]) => [k, v[0]]));
+    return shownSkin(this._profile, {tz: this._hass?.config?.time_zone, states: this._hass?.states, names: this._skinNames});
   }
 
   _ctx() {
@@ -12007,7 +12182,7 @@ class PgDash extends HTMLElement {
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
       hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
       layout: this._layoutInfo || this._resolve(this._screen()),
-      motion: this._motion(),
+      motion: this._motion(), skinNow: this._skinNow(),
       climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
     };
   }
@@ -12034,8 +12209,11 @@ class PgDash extends HTMLElement {
     if (this._view === 'settings' && this._section === 'find') this._loadUsage();
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
-    setData(pg, 'skin', p.skin);
-    setData(pg, 'theme', !MODE_SKINS.includes(p.skin) ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme);
+    const skin = ctx.skinNow.skin;
+    if (this._skinWas !== undefined && skin !== this._skinWas) { this._slow = undefined; setTimeout(() => this._checkMotion(), 10000); }   // each theme's background is its own measure
+    this._skinWas = skin;
+    setData(pg, 'skin', skin);
+    setData(pg, 'theme', !MODE_SKINS.includes(skin) ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme);
     setData(pg, 'accent', p.accent);
     setData(pg, 'sliders', p.accentSliders ? 'accent' : 'bulb');
     setData(pg, 'palette', p.flatColor);   // Flat only: 'kind' colors each page and kind of device (flat-styles.js)
@@ -13200,9 +13378,10 @@ class PgDash extends HTMLElement {
         return this._save(orderPatch(this._profile, 'cameras', [id, ...ids.filter(x => x !== id)]));
       }
       case 'unhide': await this._store.setHidden(id, false); return this._refresh();
+      case 'sched-add': { const s = normalizeSchedule(this._profile.themeSchedule); return this._save({themeSchedule: {...s, rules: [...s.rules, newRule(this._profile, SKINS)]}}); }
+      case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
       case 'set':
-        if (el.dataset.k === 'skin' && el.dataset.v !== this._profile.skin) this._slow = undefined;   // each theme's background is its own measure
-        if (((el.dataset.k === 'motion' && el.dataset.v === 'auto') || el.dataset.k === 'skin' || (el.dataset.k === 'weatherFx' && el.dataset.v === 'true')) && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
+        if (((el.dataset.k === 'motion' && el.dataset.v === 'auto') || (el.dataset.k === 'weatherFx' && el.dataset.v === 'true')) && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
         if (el.dataset.k === 'animations') {
           const on = el.dataset.v === 'true';
           if (on && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
@@ -13428,6 +13607,8 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
       else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
       else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display'});
+      else if (t.matches('[data-sched]')) this._save({themeSchedule: editRule(this._profile.themeSchedule, +t.dataset.sched, t.dataset.f, t.value)});
+      else if (t.matches('[data-set=themeHelper]')) this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), helper: t.value || null}});
       else if (t.matches('[data-set=spaceName]')) this._save(spaceNamePatch(this._profile, t.value));
     });
   }

@@ -455,6 +455,10 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .set-col .card>.set-row:last-child{padding-bottom:0}
 .set-col .card-h+.set-row{padding-top:2px}
 .set-row.inline{flex-wrap:nowrap}.set-row.inline>div:first-child{min-width:0}
+.sched-rule{margin:4px 0 10px;padding:2px 0 10px 14px;border-left:2px solid var(--stroke)}.sched-rule.on{border-left-color:var(--accent)}   /* Theme schedule: one rule; today's has the accent */
+.sched-tools{display:flex;gap:6px;flex:none}.sched-tools .chip{width:40px;padding:0;justify-content:center}.sched-tools .chip:disabled{opacity:.35}
+.sched-edit{display:flex;flex-direction:column;gap:8px}
+.sched-end{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.sched-end>span{font-size:13.5px;color:var(--ink2)}.sched-end>span:first-child{min-width:44px}.sched-end .field{min-width:0;padding-left:12px}
 .settings-v .seg button{height:40px}.settings-v .swatches button{width:40px;height:40px}
 .settings-v .backup-list b{color:var(--ink);font-size:14.5px}
 .page-list.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
