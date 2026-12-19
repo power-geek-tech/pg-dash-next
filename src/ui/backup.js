@@ -41,7 +41,7 @@ export function exportSheet(s, {displays, own, can}) {
     <div class="sheet-actions"><button class="btn" data-act="export-copy">Copy as text</button>${can.share ? '<button class="btn" data-act="export-share">Share</button>' : ''}${can.save ? `<button class="btn primary" data-act="export-save">${icon('download')}Save file</button>` : ''}</div>`;
 }
 
-const SETTING_WORDS = {dock: 'navigation position (upright)', dockWide: 'navigation position (landscape)', dockPhone: 'navigation position (phone)', defaultPage: 'default page', idleHome: 'return time', skin: 'theme', theme: 'mode', accent: 'accent', tint: 'background', alarm: 'alarm clock', alarmPanel: 'alarm panel', person: 'primary user', layout: 'layout', motion: 'background motion'};
+const SETTING_WORDS = {dock: 'navigation position (upright)', dockWide: 'navigation position (landscape)', dockPhone: 'navigation position (phone)', dockPhoneWide: 'navigation position (phone, landscape)', defaultPage: 'default page', idleHome: 'return time', skin: 'theme', theme: 'mode', accent: 'accent', tint: 'background', alarm: 'alarm clock', alarmPanel: 'alarm panel', person: 'primary user', layout: 'layout', motion: 'background motion'};
 
 /** Choosing a file, then what it would change. `plan` is planImport()'s answer for the file in `s.file`; `skins` and `layouts` name the themes and layouts. */
 export function importSheet(s, {m, p, plan, skins, layouts}) {

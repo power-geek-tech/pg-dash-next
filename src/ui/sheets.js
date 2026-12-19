@@ -10,7 +10,7 @@ import {arranged} from '../core/arrange.js';
 import {MP, fanStep, browseSources} from '../core/actions.js';
 import {COVER} from '../core/model.js';
 import {isLockedAct} from '../core/lock.js';
-import {CONTACT_WORDS, PLACEABLE} from '../core/finder.js';
+import {CONTACT_WORDS, CONTACT_SECTIONS, PLACEABLE} from '../core/finder.js';
 import {roomSensors} from '../core/history.js';
 import {roomOf} from '../core/spaces.js';
 
@@ -158,7 +158,7 @@ function itemActions(ctx, id, section) {
   const asks = ctx.p.confirmSecurity === false ? '' : 'Asks first';
   if (e.kind === 'action') out.push(e.domain === 'input_boolean' ? ['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA] : ['run', 'sparkle', 'Run now', '', idA]);
   else if (e.kind === 'switch') out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
-  else if (e.kind === 'opening') out.push(['contact-open', 'door', 'What is it on?', `${CONTACT_WORDS[e.where][0]} now`, idA]);
+  else if (e.kind === 'opening') out.push(['contact-open', 'door', 'Move to…', `In ${CONTACT_SECTIONS[e.where]} now`, idA]);
   else if (e.kind === 'light') {
     if (e.hue) out.push(['color', 'brush', 'Color & effects', '', idA]);
     if (e.dimmable || e.color) out.push(['light-sheet', 'sun', e.hue ? 'Brightness' : 'Brightness & white', '', idA]);

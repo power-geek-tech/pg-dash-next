@@ -8,7 +8,7 @@ import {findHealth, splitIgnored} from './core/health.js';
 import {micState, muteMicCalls} from './core/voice.js';
 import {motionState, isSlow} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
-import {createProfileStore, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, MOVING_SKINS, MODE_SKINS, dockKey} from './core/profiles.js';
+import {createProfileStore, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, MOVING_SKINS, MODE_SKINS, dockOf} from './core/profiles.js';
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoToggleCalls, todoAddCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
@@ -1186,7 +1186,7 @@ class PgDash extends HTMLElement {
     pg.style.setProperty('--pg-h', `${Math.round(scr.height)}px`);
     pg.style.setProperty('--z', L.zoom);
     setData(pg, 'layout', L.name);
-    const dock = this._profile[dockKey(L.name)];
+    const dock = dockOf(this._profile, L.name, L.width > L.height);
     setData(pg, 'dock', dock);
     pg.toggleAttribute('data-bar', dock === 'top' || dock === 'bottom');   // the navigation lies flat; otherwise it's a column at one side
     pg.toggleAttribute('data-tiny', L.tiny);

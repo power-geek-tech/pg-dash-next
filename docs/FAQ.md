@@ -18,8 +18,8 @@ Search for it in **Settings → Find a Device**. It says why it isn't there, and
 ### A room's temperature is missing or wrong.
 Open **Settings → Climate & Weather → Room readings** and tap the room. Sensors that were left out say why, and you can choose one.
 
-### An inside door raises alerts, or an outside one doesn't.
-PG Dash goes by the sensor's name. Correct it in **Settings → Security → Doors & windows**.
+### A door is in the wrong section, or raises alerts it shouldn't.
+PG Dash goes by the sensor's name. On one display, press and hold the door on Security and choose **Move to…** (or use **Settings → Security → Doors & windows**). For every display at once, give the sensor a label in Home Assistant (*Settings → Entities*, the sensor, *Labels*) named **Outside door**, **Inside door**, **Window** or **Not a door**. A display's own choice still wins over the label. Smoke, CO and leak sensors are one list, chosen by their *Show as* in Home Assistant.
 
 Hiding a sensor in the room's history panel also leaves it out of the room's reading. Choosing it in *Room readings* shows it again.
 

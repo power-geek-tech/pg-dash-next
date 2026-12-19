@@ -89,7 +89,7 @@ test('layout follows the shape of the screen', () => {
 
 test('entity registry short keys are expanded', () => {
   const out = fromDisplayRegistry({entity_categories: {0: 'config', 1: 'diagnostic'}, entities: [{ei: 'light.a', di: 'd', ai: 'k', en: 'A', hn: true, ec: 1, hb: true}]});
-  assert.deepEqual(out[0], {entity_id: 'light.a', device_id: 'd', area_id: 'k', name: 'A', has_entity_name: true, platform: null, entity_category: 'diagnostic', hidden: true});
+  assert.deepEqual(out[0], {entity_id: 'light.a', device_id: 'd', area_id: 'k', name: 'A', has_entity_name: true, platform: null, entity_category: 'diagnostic', hidden: true, labels: []});
 });
 
 test('a light group goes to the room its lamps share, next to the lamps', () => {

@@ -40,7 +40,7 @@ test('every setting has its place', () => {
     device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-set="deviceSize"', 'data-act="device-edit"', 'data-k="unitTemp"', 'data-k="timeFormat"', 'data-k="unitMeasure"', 'data-k="locked"', 'data-k="showIds"', 'lesson-open-again'],
     find: ['data-find-search', 'data-find-list'],
     show: ['quick-adjust', 'quick-preset', 'data-act="toggle-page" data-v="rooms"', 'data-act="toggle-page" data-v="alerts"', 'data-k="room"', 'data-k="rooms"'],
-    navigation: ['data-k="layout"', 'data-k="dock"', 'data-set="defaultPage"', 'data-k="idleHome"'],
+    navigation: ['data-k="layout"', 'data-k="dock"', 'data-k="dockWide"', 'data-set="defaultPage"', 'data-k="idleHome"'],
     look: ['data-k="skin"', 'data-k="theme"', 'data-k="accent"', 'data-k="tint"', 'data-k="animations"', 'data-k="accentSliders"', 'data-k="motion"'],
     clock: ['data-act="clock"', ...['idle', 'schedule', 'date', 'weather', 'events', 'tapClose', 'dim', 'shift'].map(k => `data-act="clock-set" data-k="${k}"`), 'clock-actions', 'data-clock="from"', 'data-clock="to"'],
     hidden: ['data-act="unhide-item"', 'data-act="unhide"'],

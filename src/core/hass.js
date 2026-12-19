@@ -3,12 +3,12 @@
 /** Loads areas, floors, devices and entity display info. Missing APIs (older HA) degrade to empty lists. */
 export async function loadRegistries(connection) {
   const ask = type => connection.sendMessagePromise({type}).catch(() => null);
-  const [areas, floors, devices, display] = await Promise.all([
+  const [areas, floors, devices, display, labels] = await Promise.all([
     ask('config/area_registry/list'), ask('config/floor_registry/list'),
-    ask('config/device_registry/list'), ask('config/entity_registry/list_for_display'),
+    ask('config/device_registry/list'), ask('config/entity_registry/list_for_display'), ask('config/label_registry/list'),
   ]);
   return {
-    areas: areas || [], floors: floors || [],
+    areas: areas || [], floors: floors || [], labels: (labels || []).map(l => ({id: l.label_id, name: l.name || ''})),
     devices: (devices || []).map(d => ({id: d.id, name: d.name_by_user || d.name, rawName: d.name || null, area_id: d.area_id, manufacturer: d.manufacturer || null, model: d.model || null, entry_type: d.entry_type || null})),
     entities: fromDisplayRegistry(display),
   };
@@ -20,6 +20,6 @@ export function fromDisplayRegistry(display) {
   const cats = display.entity_categories || {};
   return display.entities.map(e => ({
     entity_id: e.ei, device_id: e.di || null, area_id: e.ai || null, name: e.en || '',
-    has_entity_name: !!e.hn, platform: e.pl || null, entity_category: e.ec != null ? (cats[e.ec] || 'other') : null, hidden: !!e.hb,
+    has_entity_name: !!e.hn, platform: e.pl || null, entity_category: e.ec != null ? (cats[e.ec] || 'other') : null, hidden: !!e.hb, labels: e.lb || [],
   }));
 }

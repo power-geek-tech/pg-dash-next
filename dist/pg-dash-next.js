@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.15.4 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.15.5 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.15.4';
+const PG_DASH_VERSION = '2.15.5';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -687,6 +687,15 @@ function openingName(name) {
     .replace(/\s+/g, ' ').trim().replace(/\b(\w+)( \1\b)+/gi, '$1') || name;
 }
 
+/** Home Assistant labels that say what a door or window sensor is on, for every display: matched by name, any case. */
+const CONTACT_LABELS = {'outside door': 'outside', 'inside door': 'inside', window: 'window', 'not a door': 'none'};
+
+/** What an entity's labels say it's on (CONTACT_KINDS), or null. `names` maps label id \u2192 name. */
+function labelKind(labelIds, names) {
+  for (const l of labelIds || []) { const k = CONTACT_LABELS[String(names.get(l) ?? l).trim().toLowerCase().replace(/[_-]+/g, ' ')]; if (k) return k; }
+  return null;
+}
+
 /** 'outside' (a way into the house), 'window', 'inside' (room doors, closets) or null (not part of the house). */
 function openingKind(id, name, deviceClass) {
   if (NOT_HOUSE_OPENING.test(`${id} ${name}`)) return null;
@@ -722,7 +731,7 @@ function buildModel(ha, opts = {}) {
   const placed = opts.placed || {}, chosenSensors = opts.roomSensors || {}, contactKinds = opts.contactKinds || {}, units = opts.units || {};
   const keep = new Set([...Object.values(chosenSensors), ...(opts.keep || [])]);
   const devices = new Map((ha.devices || []).map(d => [d.id, d]));
-  const registry = new Map((ha.entities || []).map(e => [e.entity_id, e]));
+  const registry = new Map((ha.entities || []).map(e => [e.entity_id, e])), labelNames = new Map((ha.labels || []).map(l => [l.id, l.name]));
   const cars = vehicleDevices(ha.states || {}, ha.entities, opts.vehicleKinds), vehicles = {};
   const unseen = new Set(Object.entries(opts.hiddenSensors || {}).flatMap(([r, ids]) => ids.map(id => `${r}|${id}`)));
   const floors = [...(ha.floors || [])].sort((a, b) => (a.level ?? 99) - (b.level ?? 99));
@@ -857,10 +866,12 @@ function buildModel(ha, opts = {}) {
         forecast: !!(a.supported_features & 3), hourly: !!(a.supported_features & 2), room: roomId, device: reg.device_id || null});
       continue;
     } else if (domain === 'binary_sensor' && HOUSE_CONTACTS.has(a.device_class)) {
+      // This display's choice wins, then a label in Home Assistant (shared by every display), then the guess from the name.
       const guess = openingKind(id, a.friendly_name || id, a.device_class), set = CONTACT_KINDS.includes(contactKinds[id]) ? contactKinds[id] : null;
-      const kind = set === 'none' ? null : set || guess;
+      const labeled = labelKind(reg.labels, labelNames), pick = set || labeled || guess;
+      const kind = pick === 'none' ? null : pick;
       const label = aliases[id] || openingName(fullName);
-      contacts.push({id, name: label, room: base.room, device: base.device, available: base.available, guess, set, kind});
+      contacts.push({id, name: label, room: base.room, device: base.device, available: base.available, guess, labeled, set, kind});
       if (!kind) continue;
       item = {...base, kind: 'opening', where: kind, set: !!set, name: label, fullName: label, open: s.state === 'on',
         since: Date.parse(s.last_changed || '') || null};
@@ -1220,12 +1231,12 @@ function climateFallbackName(friendly, device, room, id) {
 /** Loads areas, floors, devices and entity display info. Missing APIs (older HA) degrade to empty lists. */
 async function loadRegistries(connection) {
   const ask = type => connection.sendMessagePromise({type}).catch(() => null);
-  const [areas, floors, devices, display] = await Promise.all([
+  const [areas, floors, devices, display, labels] = await Promise.all([
     ask('config/area_registry/list'), ask('config/floor_registry/list'),
-    ask('config/device_registry/list'), ask('config/entity_registry/list_for_display'),
+    ask('config/device_registry/list'), ask('config/entity_registry/list_for_display'), ask('config/label_registry/list'),
   ]);
   return {
-    areas: areas || [], floors: floors || [],
+    areas: areas || [], floors: floors || [], labels: (labels || []).map(l => ({id: l.label_id, name: l.name || ''})),
     devices: (devices || []).map(d => ({id: d.id, name: d.name_by_user || d.name, rawName: d.name || null, area_id: d.area_id, manufacturer: d.manufacturer || null, model: d.model || null, entry_type: d.entry_type || null})),
     entities: fromDisplayRegistry(display),
   };
@@ -1237,7 +1248,7 @@ function fromDisplayRegistry(display) {
   const cats = display.entity_categories || {};
   return display.entities.map(e => ({
     entity_id: e.ei, device_id: e.di || null, area_id: e.ai || null, name: e.en || '',
-    has_entity_name: !!e.hn, platform: e.pl || null, entity_category: e.ec != null ? (cats[e.ec] || 'other') : null, hidden: !!e.hb,
+    has_entity_name: !!e.hn, platform: e.pl || null, entity_category: e.ec != null ? (cats[e.ec] || 'other') : null, hidden: !!e.hb, labels: e.lb || [],
   }));
 }
 
@@ -2133,13 +2144,20 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: false, flatColor: 'neutral', roomTiles: 'large', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: false, flatColor: 'neutral', roomTiles: 'large', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
 /** The setting that holds the navigation's side in a layout. (`dock` alone is the upright one, its name since before there were others.) */
-const dockKey = layout => (layout === 'phone' ? 'dockPhone' : layout === 'portrait' ? 'dock' : 'dockWide');
+const dockKey = (layout, landscape = false) => (layout === 'phone' ? (landscape ? 'dockPhoneWide' : 'dockPhone') : layout === 'portrait' ? 'dock' : 'dockWide');
+/**
+ * The two navigation settings this display uses: [upright, landscape]. Upright is the phone's own when it's a phone. Landscape is the
+ * phone's own only with the layout set to Phone; on Auto a phone turned sideways gets a landscape layout (Mini), which uses dockWide.
+ */
+const dockPair = (p, layout) => [layout === 'phone' || p.deviceType === 'phone' ? 'dockPhone' : 'dock', p.layout === 'phone' ? 'dockPhoneWide' : 'dockWide'];
+/** Where the navigation sits. The Phone layout turned sideways keeps its upright place until one is chosen for landscape (dockPhoneWide null). */
+const dockOf = (p, layout, landscape = false) => p[dockKey(layout, landscape)] ?? p.dockPhone;
 
 /** Device types offered for each system. A computer has only one, so it's never asked: its screen resolution is. */
 const DEVICE_TYPES = {ios: ['phone', 'tablet'], android: ['phone', 'tablet'], computer: ['desktop']};
@@ -2254,6 +2272,7 @@ function normalizeProfile(p, id = p?.id) {
     dock: cleanDock(p.dock, d.dock),
     dockWide: cleanDock(p.dockWide, d.dockWide),
     dockPhone: cleanDock(p.dockPhone, d.dockPhone),
+    dockPhoneWide: DOCKS.includes(p.dockPhoneWide) ? p.dockPhoneWide : null,
     pageOrder: cleanPageOrder(p.pageOrder),
     // The page this display opens on and returns to. Kept while that page is switched off; startPage() says what applies.
     defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
@@ -7376,6 +7395,8 @@ function findDevices(ctx, query, {limit = 60} = {}) {
 }
 
 /** What a door or window sensor can be on, as people read it: [name, what it means here, icon]. */
+/** The Security section each kind of contact is listed in, as its heading says. */
+const CONTACT_SECTIONS = {outside: 'Outside doors & windows', window: 'Outside doors & windows', inside: 'Inside doors', none: 'nothing (left out of Security)'};
 const CONTACT_WORDS = {outside: ['Outside door', 'A way into the house. It shows in red while it\u2019s open, and raises an alert after 10 minutes.', 'door'], window: ['Window', 'Listed with the outside doors, with the same alert after 10 minutes open.', 'window'],
   inside: ['Inside door', 'Shows whether it\u2019s open. Never an alert.', 'dooropen'], none: ['Not part of the house', 'A cabinet, a mailbox or a fridge. Left out of Security and alerts.', 'eyeoff']};
 
@@ -7665,7 +7686,7 @@ function itemActions(ctx, id, section) {
   const asks = ctx.p.confirmSecurity === false ? '' : 'Asks first';
   if (e.kind === 'action') out.push(e.domain === 'input_boolean' ? ['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA] : ['run', 'sparkle', 'Run now', '', idA]);
   else if (e.kind === 'switch') out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
-  else if (e.kind === 'opening') out.push(['contact-open', 'door', 'What is it on?', `${CONTACT_WORDS[e.where][0]} now`, idA]);
+  else if (e.kind === 'opening') out.push(['contact-open', 'door', 'Move to\u2026', `In ${CONTACT_SECTIONS[e.where]} now`, idA]);
   else if (e.kind === 'light') {
     if (e.hue) out.push(['color', 'brush', 'Color & effects', '', idA]);
     if (e.dimmable || e.color) out.push(['light-sheet', 'sun', e.hue ? 'Brightness' : 'Brightness & white', '', idA]);
@@ -7898,7 +7919,7 @@ function exportSheet(s, {displays, own, can}) {
     <div class="sheet-actions"><button class="btn" data-act="export-copy">Copy as text</button>${can.share ? '<button class="btn" data-act="export-share">Share</button>' : ''}${can.save ? `<button class="btn primary" data-act="export-save">${icon('download')}Save file</button>` : ''}</div>`;
 }
 
-const SETTING_WORDS = {dock: 'navigation position (upright)', dockWide: 'navigation position (landscape)', dockPhone: 'navigation position (phone)', defaultPage: 'default page', idleHome: 'return time', skin: 'theme', theme: 'mode', accent: 'accent', tint: 'background', alarm: 'alarm clock', alarmPanel: 'alarm panel', person: 'primary user', layout: 'layout', motion: 'background motion'};
+const SETTING_WORDS = {dock: 'navigation position (upright)', dockWide: 'navigation position (landscape)', dockPhone: 'navigation position (phone)', dockPhoneWide: 'navigation position (phone, landscape)', defaultPage: 'default page', idleHome: 'return time', skin: 'theme', theme: 'mode', accent: 'accent', tint: 'background', alarm: 'alarm clock', alarmPanel: 'alarm panel', person: 'primary user', layout: 'layout', motion: 'background motion'};
 
 /** Choosing a file, then what it would change. `plan` is planImport()'s answer for the file in `s.file`; `skins` and `layouts` name the themes and layouts. */
 function importSheet(s, {m, p, plan, skins, layouts}) {
@@ -9057,7 +9078,7 @@ function foundSheet(ctx, id) {
     domain === 'media_player' ? row('data-act="player-add-open"', 'plus', 'Choose speakers & TVs', 'The full list') : '',
     temp ? row(`data-act="reading-rooms" ${idA} data-k="${cls}"`, cls === 'humidity' ? 'droplet' : 'thermo', `Use it for a room\u2019s ${cls}`, 'Choose the room') : '',
     temp && cls === 'temperature' && p.inside !== id ? row(`data-act="source" data-k="inside" data-v="${esc(id)}"`, 'home', 'Use it for the Inside tile', 'On Home') : '',
-    m.contacts?.some(c => c.id === id) ? row(`data-act="contact-open" ${idA}`, 'door', 'What is it on?', 'A door, a window or something else') : '',
+    m.contacts?.some(c => c.id === id) ? row(`data-act="contact-open" ${idA}`, 'door', 'Move to\u2026', 'Outside doors & windows, Inside doors, or left out') : '',
     PLACEABLE.has(domain) ? row(`data-act="place-open" ${idA}`, 'grid', byHand || (w.state === 'on' && m.entities[id]?.room) ? 'Change its room' : 'Add to a room', byHand ? (m.rooms[p.placed[id]]?.name || 'No room') : 'On this display') : '',
     SHORTCUTTABLE.has(domain) ? menuSwitch('shortcut-toggle', 'sparkle', 'On Home\u2019s shortcuts', 'On this display\u2019s Home', p.shortcuts.includes(id), idA) : '',
     m.vehicles?.[id] ? row(`data-act="vehicle-set" ${idA} data-v="house"`, 'home', 'It\u2019s part of the house', 'Not a car') : reg.device_id && (p.vehicleKinds?.[reg.device_id] === 'house' || ['climate', 'lock'].includes(domain)) ? row(`data-act="vehicle-set" ${idA} data-v="car"`, 'eyeoff', 'It\u2019s part of a car', 'Leave it out of the house') : '',
@@ -9124,16 +9145,17 @@ function roomSensorSheet({m, p, units}, {room, kind = 'temperature'}) {
     ${chosen && !m.sensors[chosen] ? '<p class="set-note">The sensor chosen here isn\u2019t in Home Assistant now, so the room is automatic until it\u2019s back.</p>' : ''}`;
 }
 
-const guessWords = c => (c.guess ? CONTACT_WORDS[c.guess][0] : CONTACT_WORDS.none[0]);
+const guessWords = c => (c.labeled ? `${CONTACT_WORDS[c.labeled][0]}, from its label in Home Assistant` : `${c.guess ? CONTACT_WORDS[c.guess][0] : CONTACT_WORDS.none[0]}, judging by its name`);
 
 /** What a door or window sensor is on. The guess comes from its name; a choice here replaces it on this display. */
 function contactSheet({m, p}, id) {
   const c = m.contacts?.find(x => x.id === id);
   if (!c) return '';
   const set = p.contactKinds?.[id] || '';
-  return `${headOf('door', c.name, 'What this sensor is on, for this display')}
-    <div class="players-pick">${pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v=""`, !set, 'sparkle', 'Automatic', `${guessWords(c)}, judging by its name`)}
-      ${Object.entries(CONTACT_WORDS).map(([k, [name, note, ic]]) => pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v="${k}"`, set === k, ic, name, note, true)).join('')}</div>${p.showIds ? menuIdLine(id) : ''}`;
+  return `${headOf('door', c.name, 'Which Security section it\u2019s in, on this display')}
+    <div class="players-pick">${pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v=""`, !set, 'sparkle', 'Automatic', guessWords(c))}
+      ${Object.entries(CONTACT_WORDS).map(([k, [name, note, ic]]) => pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v="${k}"`, set === k, ic, name, `${k === 'none' ? '' : `In ${CONTACT_SECTIONS[k]} \u00b7 `}${note}`, true)).join('')}</div>
+    <p class="set-note">To set it for every display, give the sensor a label in Home Assistant named Outside door, Inside door, Window or Not a door. A choice here still wins on this display.</p>${p.showIds ? menuIdLine(id) : ''}`;
 }
 
 // \u2500\u2500 src/ui/settings.js
@@ -9324,7 +9346,7 @@ function devicePage(ctx) {
 
 // Every page in this display's order, each dragged by its grip. Settings stays last, so it's always in the same place.
 function pagesCard(p, layout) {
-  const name = k => pageName(k), phone = layout?.name === 'phone', dock = p[dockKey(layout?.name)], flat = dock === 'top' || dock === 'bottom';
+  const name = k => pageName(k), phone = layout?.name === 'phone', dock = dockOf(p, layout?.name, layout?.width > layout?.height), flat = dock === 'top' || dock === 'bottom';
   const row = ([k, n, ic]) => `<div class="pg-row by-grip${k === 'home' || hasService(p, k) ? '' : ' off'}" data-move="page.${k}" data-key="pg-${k}"><button class="grip" data-page="${k}" aria-label="Move ${name(k)}: drag, or press the up and down arrow keys">${icon('grip')}</button>${k === 'home'
     ? `<div class="page-row"><span class="ic">${icon(ic)}</span><b>${n}</b><small>Always shown</small></div>` : pageRow(p, k, n)}</div>`;
   const where = `the ${phone ? 'bar' : 'dock'} ${flat ? 'at the' : 'on the'} ${dock}${phone ? '. When there are more than five, the first four stay in the bar and the rest are under More' : `, from ${flat ? 'left to right' : 'top to bottom'}`}`;
@@ -9346,10 +9368,13 @@ function showPage({m, p, layout}) {
 }
 
 function navigationPage({p, layout}) {
-  const dock = dockKey(layout.name), start = startPage(p);
+  const [up, side] = dockPair(p, layout.name), start = startPage(p), now = layout.width > layout.height ? side : up;
+  const sides = DOCKS.map(d => [d, d[0].toUpperCase() + d.slice(1)]);
+  const dockRow = (k, title, when) => `<div class="set-row"><div><b>${title}</b><span>Where the page buttons sit while this ${layout.name === 'phone' ? 'phone' : 'display'} is ${when}${k === now ? ' \u00b7 now' : ''}${k === 'dockPhoneWide' && !p.dockPhoneWide ? ' \u00b7 the same as upright until you pick one' : ''}</span></div>
+          ${seg(k, k === 'dockPhoneWide' ? dockOf(p, 'phone', true) : p[k], sides)}</div>`;
   return setCard('Layout', `<div class="set-row layout-row"><div><b>Layout</b><span>${p.layout === 'phone' ? 'Phone \u00b7 one column, five page buttons and back-button support \u00b7 on this device only' : 'Auto adapts to size and rotation \u00b7 Phone suits the Home Assistant app'}</span></div>${seg('layout', p.layout, LAYOUT_CHOICES)}</div>
-        <div class="set-row"><div><b>Navigation position</b><span>Where the page buttons sit${layout.name === 'phone' ? '' : ` while this display is ${dock === 'dock' ? 'upright' : 'in landscape'} \u00b7 turned the other way, it keeps its own`}</span></div>
-          ${seg(dock, p[dock], DOCKS.map(d => [d, d[0].toUpperCase() + d.slice(1)]))}</div>
+        ${dockRow(up, 'Navigation position, upright', 'upright')}
+        ${dockRow(side, 'Navigation position, landscape', 'turned sideways')}
         ${SCALING ? `<div class="set-row"><div><b>Size</b><span>Scale everything on this screen \u00b7 ${p.zoom}%</span></div><input type="range" min="70" max="140" step="5" value="${p.zoom}" data-set="zoom"></div>` : ''}`,
   {sub: `now ${layout.width}\u00d7${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` \u00b7 enlarged to ${Math.round(layout.zoom * 100)}%`}`})
     + setCard('Default Page', `<div class="set-row"><div><b>Default Page</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage)} is off on this display, so ${pageName(start)} opens until it\u2019s back on`}</span></div>
@@ -9460,7 +9485,7 @@ function mediaPage(ctx) {
 // What each door and window sensor counts as. PG Dash goes by the name; a tap corrects it on this display.
 function contactsCard({m}) {
   const list = contactList(m);
-  return list.length ? setCard('Doors & windows', `<p class="set-note">Outside doors and windows raise an alert after 10 minutes open. Inside doors never do. PG Dash goes by each sensor\u2019s name, so tap one to correct it.</p><div class="page-list cols">${list.map(c => `<button class="page-row two" data-act="contact-open" data-id="${esc(c.id)}" data-key="ct-${esc(c.id)}"><span class="ic">${icon(CONTACT_WORDS[c.kind || 'none'][2])}</span><span class="t"><b>${esc(c.name)}</b><small>${CONTACT_WORDS[c.kind || 'none'][0]}${c.set ? ' \u00b7 set here' : ''}</small></span></button>`).join('')}</div>`, {key: 'contacts-card'}) : '';
+  return list.length ? setCard('Doors & windows', `<p class="set-note">Outside doors and windows raise an alert after 10 minutes open. Inside doors never do. PG Dash goes by each sensor\u2019s name, or its label in Home Assistant (Outside door, Inside door, Window or Not a door), so tap one to move it to another section on this display.</p><div class="page-list cols">${list.map(c => `<button class="page-row two" data-act="contact-open" data-id="${esc(c.id)}" data-key="ct-${esc(c.id)}"><span class="ic">${icon(CONTACT_WORDS[c.kind || 'none'][2])}</span><span class="t"><b>${esc(c.name)}</b><small>${CONTACT_WORDS[c.kind || 'none'][0]}${c.set ? ' \u00b7 set here' : ''}</small></span></button>`).join('')}</div>`, {key: 'contacts-card'}) : '';
 }
 
 // Whether this display asks before sensitive actions, and Security's arm/disarm panel: off unless chosen, and
@@ -9612,7 +9637,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, defaultPage: aText, idleHome: aNumber,
+  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   skin: aText, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
@@ -9622,7 +9647,7 @@ const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: 
 /** The device settings an import can bring along when asked. */
 const FIT_SETTINGS = ['layout', 'motion', 'animations'];
 const ACCENT_NAMES = ['blue', 'sky', 'mint', 'iris', 'coral', 'amber'];
-const CHOICES = ['dock', 'dockWide', 'dockPhone', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'unitMeasure', 'tempStep'];
+const CHOICES = ['dock', 'dockWide', 'dockPhone', 'dockPhoneWide', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'unitMeasure', 'tempStep'];
 
 const only = (from, kinds) => Object.fromEntries(Object.keys(kinds).filter(k => from[k] !== undefined).map(k => [k, from[k]]));
 
@@ -12147,7 +12172,7 @@ class PgDash extends HTMLElement {
     pg.style.setProperty('--pg-h', `${Math.round(scr.height)}px`);
     pg.style.setProperty('--z', L.zoom);
     setData(pg, 'layout', L.name);
-    const dock = this._profile[dockKey(L.name)];
+    const dock = dockOf(this._profile, L.name, L.width > L.height);
     setData(pg, 'dock', dock);
     pg.toggleAttribute('data-bar', dock === 'top' || dock === 'bottom');   // the navigation lies flat; otherwise it's a column at one side
     pg.toggleAttribute('data-tiny', L.tiny);

@@ -146,6 +146,8 @@ export function findDevices(ctx, query, {limit = 60} = {}) {
 }
 
 /** What a door or window sensor can be on, as people read it: [name, what it means here, icon]. */
+/** The Security section each kind of contact is listed in, as its heading says. */
+export const CONTACT_SECTIONS = {outside: 'Outside doors & windows', window: 'Outside doors & windows', inside: 'Inside doors', none: 'nothing (left out of Security)'};
 export const CONTACT_WORDS = {outside: ['Outside door', 'A way into the house. It shows in red while it’s open, and raises an alert after 10 minutes.', 'door'], window: ['Window', 'Listed with the outside doors, with the same alert after 10 minutes open.', 'window'],
   inside: ['Inside door', 'Shows whether it’s open. Never an alert.', 'dooropen'], none: ['Not part of the house', 'A cabinet, a mailbox or a fridge. Left out of Security and alerts.', 'eyeoff']};
 

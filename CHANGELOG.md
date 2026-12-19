@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.15.5
+
+- **Put a door in the right section.** Pressing and holding a door or window on Security now says **Move to…** and which section it's in, and each choice says where it puts it: *Outside doors & windows*, *Inside doors*, or left out. Before, the same choice was hidden behind *What is it on?*.
+- **Labels in Home Assistant, for every display.** Give a door or window sensor a label named **Outside door**, **Inside door**, **Window** or **Not a door**, and every display puts it there. A choice made on one display still wins there. Without either, PG Dash still goes by the name.
+- **Navigation for a phone on its side.** *Settings → Layout & Default Page* now shows the navigation position for upright and for landscape together. With the layout set to Phone, the phone turned sideways can have its page buttons on the left or right while they stay at the bottom upright. Until you pick one, landscape stays where it was.
+
 ## 2.15.4
 
 - **Live view works.** Turning on *Live view* for a camera (press and hold it on Security, or *Settings → Security*) now plays live video in its tile. Before, the tile said *LIVE* but kept showing the snapshot, because PG Dash asked Home Assistant for a card that can't play video. It now uses the camera card Home Assistant streams with. Each camera still has its own setting, and turning it off goes back to the snapshot.

@@ -251,7 +251,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   const ANSWERS = {
     'update/release_notes': msg => get(msg.entity_id)?.attributes.demo_notes ?? null,
     'config/area_registry/list': () => house.areas, 'config/floor_registry/list': () => house.floors, 'config/device_registry/list': () => house.devices,
-    'config/entity_registry/list_for_display': () => house.display,
+    'config/entity_registry/list_for_display': () => house.display, 'config/label_registry/list': () => house.labels || [],
     'frontend/get_user_data': () => ({value: null}), 'frontend/set_user_data': () => null,
     'repairs/list_issues': () => ({issues: []}), 'auth/sign_path': msg => ({path: msg.path}),
     'history/history_during_period': history,

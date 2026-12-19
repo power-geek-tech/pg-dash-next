@@ -41,13 +41,20 @@ export const PRESETS = {
 
 export function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: false, flatColor: 'neutral', roomTiles: 'large', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: false, flatColor: 'neutral', roomTiles: 'large', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
 /** The setting that holds the navigation's side in a layout. (`dock` alone is the upright one, its name since before there were others.) */
-export const dockKey = layout => (layout === 'phone' ? 'dockPhone' : layout === 'portrait' ? 'dock' : 'dockWide');
+export const dockKey = (layout, landscape = false) => (layout === 'phone' ? (landscape ? 'dockPhoneWide' : 'dockPhone') : layout === 'portrait' ? 'dock' : 'dockWide');
+/**
+ * The two navigation settings this display uses: [upright, landscape]. Upright is the phone's own when it's a phone. Landscape is the
+ * phone's own only with the layout set to Phone; on Auto a phone turned sideways gets a landscape layout (Mini), which uses dockWide.
+ */
+export const dockPair = (p, layout) => [layout === 'phone' || p.deviceType === 'phone' ? 'dockPhone' : 'dock', p.layout === 'phone' ? 'dockPhoneWide' : 'dockWide'];
+/** Where the navigation sits. The Phone layout turned sideways keeps its upright place until one is chosen for landscape (dockPhoneWide null). */
+export const dockOf = (p, layout, landscape = false) => p[dockKey(layout, landscape)] ?? p.dockPhone;
 
 /** Device types offered for each system. A computer has only one, so it's never asked: its screen resolution is. */
 export const DEVICE_TYPES = {ios: ['phone', 'tablet'], android: ['phone', 'tablet'], computer: ['desktop']};
@@ -162,6 +169,7 @@ export function normalizeProfile(p, id = p?.id) {
     dock: cleanDock(p.dock, d.dock),
     dockWide: cleanDock(p.dockWide, d.dockWide),
     dockPhone: cleanDock(p.dockPhone, d.dockPhone),
+    dockPhoneWide: DOCKS.includes(p.dockPhoneWide) ? p.dockPhoneWide : null,
     pageOrder: cleanPageOrder(p.pageOrder),
     // The page this display opens on and returns to. Kept while that page is switched off; startPage() says what applies.
     defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
