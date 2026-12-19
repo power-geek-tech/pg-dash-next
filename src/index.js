@@ -45,7 +45,7 @@ import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
 import {renderClimate, dial, dialFrame, dialValue} from './ui/climate.js';
 import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet} from './ui/media.js';
-import {renderSecurity} from './ui/security.js';
+import {renderSecurity, liveCameraCard} from './ui/security.js';
 import {renderCalendar, monthGrid, calDaySheet, calEventSheet} from './ui/calendar.js';
 import {renderTasks} from './ui/tasks.js';
 import {homePlayers, homePlayersPatch, addPlayer} from './core/players.js';
@@ -997,7 +997,8 @@ class PgDash extends HTMLElement {
     this._syncBack();
   }
 
-  // HA's picture card owns playback and releases its stream when the host is removed.
+  // HA's picture-entity card owns playback and releases its stream when the host is removed. (Its plain picture card
+  // ignores camera_view and draws nothing, which left the snapshot showing: item 44.)
   _mountCameraStreams() {
     for (const host of this.shadowRoot.querySelectorAll('[data-camera-stream]')) {
       if (host.firstChild) { host.firstChild.hass = this._hass; continue; }
@@ -1007,7 +1008,7 @@ class PgDash extends HTMLElement {
       Promise.resolve().then(async () => {
         const helpers = window.loadCardHelpers ? await window.loadCardHelpers() : null;
         if (!helpers?.createCardElement) throw new Error('Home Assistant card helpers are not available');
-        const card = await helpers.createCardElement({type: 'picture', camera_image: id, camera_view: 'live'});
+        const card = await helpers.createCardElement(liveCameraCard(id));
         if (!host.isConnected) return;
         card.hass = this._hass;
         host.appendChild(card);

@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.15.3 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.15.4 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.15.3';
+const PG_DASH_VERSION = '2.15.4';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -4646,6 +4646,7 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .media .art{background:var(--track) center/cover no-repeat}
 .media .art.ph{display:grid;place-items:center;color:var(--ink3)}.media .art.ph svg.i{width:40%;height:40%}
 .bigplayer .bg{background-size:cover;background-position:center}
+.bigplayer .art:not(.ph){background:var(--track) center/contain no-repeat}
 .bp-empty{flex:1;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;color:var(--ink2);font-size:16px;font-weight:550}
 .bp-empty>svg.i{width:48px;height:48px;color:var(--ink3)}
 .scrub-gap{margin-top:auto}
@@ -4693,7 +4694,7 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 :is([data-layout=mini],[data-layout=compact]) .bigplayer{min-height:340px}
 .pg:not([data-layout=wide]) .bigplayer{min-height:420px}
 .player>div span .eq{display:inline-flex;height:11px;vertical-align:-1px}
-.cam-stream{position:absolute;inset:0;display:block;pointer-events:none;overflow:hidden}.cam-stream hui-picture-card{display:block;width:100%;height:100%;--ha-card-border-width:0;--ha-card-border-radius:0}
+.cam-stream{position:absolute;inset:0;display:block;pointer-events:none;overflow:hidden}.cam-stream>*{display:block;width:100%;height:100%;--ha-card-border-width:0;--ha-card-border-radius:0}
 .cams img.feed{width:100%;height:100%;object-fit:cover;display:block}
 .cams[data-n="1"]{grid-template-rows:1fr}
 .cams[data-n="2"]{grid-template-rows:1fr 1fr}.cams[data-n="2"] .cam{grid-column:span 2}
@@ -5211,6 +5212,20 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile.fan:not(.dragging) .pct{display:none}
 /* Landscape: as many columns as keep a tile about as wide as it is in portrait */
 .pg:is([data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))!important}
+/* Room panels with Settings \u2192 Rooms \u2192 Room tiles on Short: the same short tiles as Home's room card, on every layout */
+.room-panel[data-tiles=short] .tiles{grid-auto-rows:max-content!important}
+.room-panel[data-tiles=short] .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"ic b b b" "ic s pct cb";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:68px;padding:10px 12px}
+.room-panel[data-tiles=short] .tile>.top,.room-panel[data-tiles=short] .tile>span:last-child{display:contents}
+.room-panel[data-tiles=short] .tile .ic{grid-area:ic;width:36px;height:36px}
+.room-panel[data-tiles=short] .tile .ic svg.i{width:20px;height:20px}
+.room-panel[data-tiles=short] .tile b{grid-area:b;margin:0;font-size:15px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.room-panel[data-tiles=short] .tile small{grid-area:s;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.room-panel[data-tiles=short] .tile .pct{grid-area:pct;margin:0;font-size:15px;font-weight:650}
+.room-panel[data-tiles=short] .tile .cbtn{grid-area:cb;margin:0;width:36px;height:36px}
+.room-panel[data-tiles=short] .tile .cbtn svg.i{width:17px;height:17px}
+.room-panel[data-tiles=short] .tile:is(.lvl,.dragging) small{display:none}
+.room-panel[data-tiles=short] .tile:is(.lvl,.dragging) .pct{grid-column:2/4;grid-row:2;justify-self:start}
+.room-panel[data-tiles=short] .tile.fan:not(.dragging) .pct{display:none}
 /* Players on Home and in room panels: transport, then volume and Browse along the bottom */
 .home-media{display:flex;flex-direction:column;gap:8px;flex:none}
 .home-media.none{margin-top:12px}
@@ -7750,6 +7765,8 @@ function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false} = {})
   const scenes = arranged(ctx.p, `scenes:${roomId}`, (R.scenes || []).filter(id => m.entities[id])).length || ctx.arrange === `scenes:${roomId}` ? sceneChips(ctx, roomId) : '';
   const anyOn = lightsOn + fansOn > 0;
   const cols = n => (n > 2 ? 3 : 2);
+  // Settings \u2192 Rooms \u2192 Room tiles: Short makes the panel's tiles and players short too
+  const short = ctx.p.roomTiles === 'short';
   // Offline devices fold away behind "N offline" (all show while arranging), so working ones stay on top.
   const arranging = ctx.arrange === sec;
   const group = (title, sub, list) => {
@@ -7768,7 +7785,7 @@ function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false} = {})
   const tv = `${Math.round(R.temperature)}\u00b0`, hv = `${Math.round(R.humidity)}%`;
   const reads = R.temperature != null || R.humidity != null ? `<div class="rs-read">${R.temperature != null ? rd('temperature', tv, tv, 'rs-t num') : ''}${R.humidity != null ? rd('humidity', hv, `${hv} humidity`, 'rs-h') : ''}</div>` : '';
   return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span><div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span></div>${reads}<span class="end" style="display:flex;gap:8px">${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
-    <div class="room-panel">
+    <div class="room-panel" data-tiles="${short ? 'short' : 'large'}">
       ${lights.length ? group('Lights', real.length ? `${lightsOn} of ${real.length} on` : '', lights) : ''}
       ${fans.length ? group('Fans', fansOn ? `${fansOn} on` : 'Off', fans) : ''}
       ${switches.length ? group('Switches', switchesOn ? `${switchesOn} on` : 'Off', switches) : ''}
@@ -7778,7 +7795,7 @@ function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false} = {})
       ${nothing}
       ${lines.length ? `<div class="rs-group" data-key="rs-lines"><div class="sect-t">Sensors</div><div class="rs-lines" ${sectionAttr(sec)}>${lines.map(id => { const x = m.readings[id], b = itemBits(ctx, sec, id); return `<button class="page-row${x.lit ? ' lit' : ''}${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(id)}"`} ${b.attrs} data-key="rl-${esc(id)}${b.on ? '-mv' : ''}">${b.badge}<span class="ic">${entityIcon(x)}</span><b>${esc(x.name)}</b><small class="num">${esc(x.text)}</small>${rowId(id, ctx.p.showIds)}</button>`; }).join('')}</div></div>` : ''}
       ${scenes ? `<div class="rs-group" data-key="rs-scenes"><div class="sect-t">Scenes</div>${scenes}</div>` : ''}
-      ${players.length ? `<div class="rs-group rs-media" data-key="rs-media"><div class="sect-t">Media</div>${few.map(e => playerRow(e, ctx, {hold: `data-hold="${esc(e.id)}" data-sec="players"`, multi: players.length > 1})).join('')}
+      ${players.length ? `<div class="rs-group rs-media" data-key="rs-media"><div class="sect-t">Media</div>${few.map(e => playerRow(e, ctx, {hold: `data-hold="${esc(e.id)}" data-sec="players"`, multi: short || players.length > 1})).join('')}
         ${players.length > ROOM_PLAYERS + 1 ? `<button class="chip ghost more-off" data-act="room-players" aria-expanded="${showPlayers}">${icon(showPlayers ? 'minus' : 'plus')}${showPlayers ? 'Show fewer' : `Show ${players.length - few.length} more`}</button>` : ''}</div>` : ''}
     </div>`;
 }
@@ -8248,6 +8265,10 @@ const ago = (t, now) => {
   if (mins < 1440) return `${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}`;
   return `${Math.floor(mins / 1440)} d`;
 };
+
+/** Home Assistant's card for a camera's live video: picture-entity with camera_view live. Name and state are off (the tile
+ * shows its own), and taps reach the tile underneath. Its plain picture card ignores camera_view and draws nothing. */
+const liveCameraCard = id => ({type: 'picture-entity', entity: id, camera_view: 'live', show_name: false, show_state: false, tap_action: {action: 'none'}, hold_action: {action: 'none'}});
 
 function camTile(e, ctx) {
   const {hassUrl, now, camTick} = ctx, b = itemBits(ctx, 'cameras', e.id);
@@ -11937,7 +11958,8 @@ class PgDash extends HTMLElement {
     this._syncBack();
   }
 
-  // HA's picture card owns playback and releases its stream when the host is removed.
+  // HA's picture-entity card owns playback and releases its stream when the host is removed. (Its plain picture card
+  // ignores camera_view and draws nothing, which left the snapshot showing: item 44.)
   _mountCameraStreams() {
     for (const host of this.shadowRoot.querySelectorAll('[data-camera-stream]')) {
       if (host.firstChild) { host.firstChild.hass = this._hass; continue; }
@@ -11947,7 +11969,7 @@ class PgDash extends HTMLElement {
       Promise.resolve().then(async () => {
         const helpers = window.loadCardHelpers ? await window.loadCardHelpers() : null;
         if (!helpers?.createCardElement) throw new Error('Home Assistant card helpers are not available');
-        const card = await helpers.createCardElement({type: 'picture', camera_image: id, camera_view: 'live'});
+        const card = await helpers.createCardElement(liveCameraCard(id));
         if (!host.isConnected) return;
         card.hass = this._hass;
         host.appendChild(card);

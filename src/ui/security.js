@@ -21,6 +21,10 @@ export const ago = (t, now) => {
   return `${Math.floor(mins / 1440)} d`;
 };
 
+/** Home Assistant's card for a camera's live video: picture-entity with camera_view live. Name and state are off (the tile
+ * shows its own), and taps reach the tile underneath. Its plain picture card ignores camera_view and draws nothing. */
+export const liveCameraCard = id => ({type: 'picture-entity', entity: id, camera_view: 'live', show_name: false, show_state: false, tap_action: {action: 'none'}, hold_action: {action: 'none'}});
+
 function camTile(e, ctx) {
   const {hassUrl, now, camTick} = ctx, b = itemBits(ctx, 'cameras', e.id);
   const live = (ctx.p.liveCameras || []).includes(e.id);

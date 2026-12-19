@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.15.4
+
+- **Live view works.** Turning on *Live view* for a camera (press and hold it on Security, or *Settings → Security*) now plays live video in its tile. Before, the tile said *LIVE* but kept showing the snapshot, because PG Dash asked Home Assistant for a card that can't play video. It now uses the camera card Home Assistant streams with. Each camera still has its own setting, and turning it off goes back to the snapshot.
+- **The whole picture in the full player.** Tapping what's playing opens the full player, whose square artwork used to show only part of the picture, the middle of it at full size. It now shows the whole picture, scaled down to fit the square without stretching, with the square's color around it when the picture isn't square. TV shows and films, whose pictures are usually wide, are the ones that gain the most. The Media page's large player does the same.
+- **Short room popups.** With *Settings → Rooms → Room tiles* on **Short**, tapping a room now opens a popup with short tiles too, and its speakers and TVs use the compact player row. Large and Photos keep the popup as it was.
+
 ## 2.15.3
 
 - **Every camera on a big screen.** On the wide (computer) layout, a home with more cameras than fit on the Security page now scrolls the cameras inside their card, so the last ones are no longer cut off at the bottom, and arranging can reach them all. The locks and doors beside them stay put. Thanks to GobraKi for the report ([#3](https://github.com/power-geek-tech/pg-dash-next/issues/3)).
