@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.24.2 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.25.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.24.2';
+const PG_DASH_VERSION = '2.25.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -1653,48 +1653,17 @@ function micLabel(s) {
 }
 
 // \u2500\u2500 src/core/motion.js
-// Motion for this display. Two settings: Animations (on/off) and Background motion (auto/on/off).
-//   'on'     the wallpaper drifts; short transitions (page changes, panels, toasts) and live icons (fan spin) run
-//   'lite'   Auto found this display too slow: the wallpaper holds still, panels get a plain dim, transitions stay
-//   'still'  Background motion is off: the wallpaper holds still, everything else moves
+// Motion for this display: one switch, Animation (since 2.25.0). On, everything moves as it was drawn to: themes, weather skies,
+// transitions, live icons. Off, nothing moves and nothing is blurred, for older or slower displays.
+//   'on'     everything moves
 //   'off'    the device asks for reduced motion: nothing moves
-//   'static' Animations off (low-power mode): nothing moves and nothing is blurred
+//   'static' Animation off (low-power mode): nothing moves and nothing is blurred
 
-const SLOW_FPS = 30;   // below this, with the wallpaper drifting, Auto stops the drift
-
-/** What this display does: {mode, why}. `reduced` is prefers-reduced-motion; `slow` is the frame check's verdict. */
-function motionState(pref, {animations = true, reduced = false, slow = false} = {}) {
-  if (!animations) return {mode: 'static', why: 'Off \u00b7 everything holds still, for older or slower displays'};
-  if (reduced) return {mode: 'off', why: 'Still \u00b7 the device asks for reduced motion'};
-  if (pref === 'off') return {mode: 'still', why: 'The background holds still'};
-  if (pref === 'on') return {mode: 'on', why: 'The background moves slowly'};
-  if (slow) return {mode: 'lite', why: 'Background held still \u00b7 this display was slow to animate'};
-  return {mode: 'on', why: 'The background moves slowly \u00b7 stops by itself on slow displays'};
-}
-
-/** Frames per second over `ms`, or null if the page was hidden meanwhile (no frames are drawn then). */
-function sampleFps(ms = 2000, raf = requestAnimationFrame, now = () => performance.now(), hidden = () => document.hidden) {
-  return new Promise(resolve => {
-    let n = 0, t0 = null;
-    const tick = t => {
-      if (hidden()) return resolve(null);
-      if (t0 === null) t0 = now();
-      else n++;
-      const dt = now() - t0;
-      if (dt < ms) raf(tick);
-      else resolve(n * 1000 / dt);
-    };
-    raf(tick);
-  });
-}
-
-/** Two samples a few seconds apart; the better one counts, so one busy moment (an update, a reload) doesn't decide it. */
-async function isSlow(sample = sampleFps, wait = ms => new Promise(r => setTimeout(r, ms))) {
-  const a = await sample();
-  await wait(4000);
-  const b = await sample();
-  const best = Math.max(a ?? -1, b ?? -1);
-  return best < 0 ? null : best < SLOW_FPS;   // null: never visible, so no verdict
+/** What this display does: {mode, why}. `reduced` is prefers-reduced-motion. */
+function motionState({animations = true, reduced = false} = {}) {
+  if (!animations) return {mode: 'static', why: 'Off \u00b7 everything holds still: themes, weather, panels and cards'};
+  if (reduced) return {mode: 'off', why: 'Still \u00b7 this device asks for reduced motion in its own settings'};
+  return {mode: 'on', why: 'On \u00b7 themes, weather, panels and cards move \u00b7 turn off on older or slower displays'};
 }
 
 // \u2500\u2500 src/core/layout.js
@@ -2439,6 +2408,9 @@ const THEME_OPTS = {
   kaiju: [['alert', 'Alert bar', [['flicker', 'Flicker'], ['steady', 'Steady'], ['off', 'Off']]], ['ash', 'Falling ash', [['on', 'On'], ['off', 'Off']]]],
 };
 
+/** A theme's effects as they were drawn, all of them (2.25.0): the first value of each that isn't 'off'. Animation decides whether they move. */
+const themeFull = skin => Object.fromEntries((THEME_OPTS[skin] || []).map(([k, , choices]) => [k, (choices.find(([v]) => v !== 'off') || choices[0])[0]]));
+
 /** The saved theme settings, cleaned: only known themes, keys and values are kept. */
 function normalizeThemeOpts(v) {
   const out = {};
@@ -2542,7 +2514,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -2705,7 +2677,10 @@ function normalizeProfile(p, id = p?.id) {
     // Background motion: 'auto' moves unless the device asks for reduced motion or the display is too slow; 'on' always moves; 'off' holds the background still.
     motion: ['auto', 'on', 'off'].includes(p.motion) ? p.motion : 'auto',
     // Animations off: low-power mode for older or slower displays. Everything is static: no animation, transition or blur.
-    animations: p.animations !== false,
+    // One Animation switch since 2.25.0. A display saved before then with Background motion off (no motionV) starts with Animation off,
+    // the nearest to holding still; Background motion and the theme effects' own settings are kept but nothing reads them.
+    animations: p.animations !== false && (p.motionV >= 1 || p.motion !== 'off'),
+    motionV: 1,
     // Light sliders and tiles fill in the accent color; the bulb's own color stays on its icon and color button.
     accentSliders: p.accentSliders === true,
     // Enhanced animations: an animated sky behind Home's Outside tile and the forecast (src/ui/wxsky.js). Off by default (2.14.4).
@@ -5113,7 +5088,7 @@ function skyKind(cond, night = false) {
 }
 
 /** Night for the sky: sun.sun below the horizon, or without it, before 7 or from 19 (as the forecast decides). */
-const skyNight = (states, now) => { const sun = states?.['sun.sun']; return sun ? sun.state === 'below_horizon' : now.getHours() < 7 || now.getHours() >= 19; };
+const skyNight = (states, now = new Date()) => { const sun = states?.['sun.sun']; return sun ? sun.state === 'below_horizon' : now.getHours() < 7 || now.getHours() >= 19; };
 
 /** The sky's HTML, the first child of the tile or the forecast's top. data-keep: its canvas is mounted by script, so a redraw leaves it alone. */
 function skyScene(cond, night = false) {
@@ -6184,12 +6159,17 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg:is([data-layout=mini],[data-layout=phone]) .lesson p{font-size:14px;margin:6px 0}.pg[data-layout=mini] .lesson-menu{display:grid;grid-template-columns:1fr 1fr}.pg[data-layout=mini] .lesson-art{width:200px}.pg[data-layout=mini] .lesson .lesson-say{min-height:0}
 /* Theme picker: each theme drawn small, in its own colors whichever one is in use */
 /* Settings \u2192 Appearance: the theme list. A row is a small drawing, the name and a line about it; the chosen one opens with its settings. */
-.th-groups{display:flex;flex-direction:column;gap:14px;padding-top:2px}
-.th-group .sect-t{margin:0 2px 8px}
+.th-groups{display:flex;flex-direction:column;gap:4px;padding-top:2px}
+.th-fold{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 4px 4px 2px;border-radius:10px;color:var(--ink3);text-align:left;font:inherit}
+.th-fold .sect-t{margin:0}.th-fold small{font-size:12.5px;color:var(--ink3)}.th-fold svg.i{margin-left:auto;width:18px;height:18px}
+.th-group.open{padding-bottom:8px}
+.th-head{display:flex;align-items:center;gap:8px;padding-right:10px}
+.th-head .th-row{flex:1;min-width:0}
+.th-try{flex:none}.chip.th-try{background:none;box-shadow:inset 0 0 0 1px var(--stroke);color:var(--ink2);font-size:12.5px}.chip.th-try[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .th-list{display:flex;flex-direction:column;gap:6px}
 .th-item{border-radius:14px;border:1px solid transparent;transition:background .2s,border-color .2s}
 .th-item.on{background:var(--tile);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
-.th-row{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:8px 12px 8px 8px;border-radius:13px;color:var(--ink);text-align:left;font:inherit}
+.th-row{flex:1;display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:8px 12px 8px 8px;border-radius:13px;color:var(--ink);text-align:left;font:inherit}
 .th-row:active{background:var(--tile-press)}
 .th-row .pv{flex:none;width:92px;height:48px;border-radius:8px;box-shadow:0 0 0 1px var(--stroke)}
 .th-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
@@ -7542,7 +7522,7 @@ function weatherTiles(ctx) {
       ${sky}<span class="gl">${name}</span><span class="gi">${ic}</span><span class="gv num">${value}\u00b0</span><span class="gd"><b class="num">${lines[0]}</b><span class="num">${lines[1] || '&nbsp;'}</span></span></button>`;
   const out = w ? tile('out', 'weather', w.id, `Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}\u00b0`, {name: 'Outside', ic: icon(weatherIcon(w.state)), value: r0(w.temperature),
     lines: [esc(weatherLabel(w.state)), weather.hi != null ? `H ${r0(weather.hi)}\u00b0 \u00b7 L ${r0(weather.lo)}\u00b0` : ''],
-    sky: p.weatherFx ? skyScene(w.state, skyNight(ctx.states, ctx.now)) : ''}) : '';
+    sky: skyScene(w.state, skyNight(ctx.states, ctx.now))}) : '';
   let inside = '';
   if (c && c.kind === 'temperature') {
     const room = c.left && !Object.values(p.roomSensors || {}).includes(c.id) ? null : m.rooms[c.room];
@@ -10330,18 +10310,24 @@ const SKIN_INFO = {
   command: ['Command Center', 'Bold 90s team-hero colors: a glowing viewing portal, hero-color bands and blinking consoles \u00b7 always dark', `<rect width="160" height="84" fill="#05071a"/><g opacity=".5"><path d="M0 84L40 0h8L8 84z" fill="#e53935"/><path d="M10 84L50 0h8L18 84z" fill="#1e63d6"/><path d="M20 84L60 0h8L28 84z" fill="#f4c20d"/><path d="M30 84L70 0h8L38 84z" fill="#e754a6"/><path d="M40 84L80 0h8L48 84z" fill="#20a84a"/></g><circle cx="110" cy="20" r="16" fill="none" stroke="#9cc4ff" stroke-opacity=".5" stroke-width="2"/><rect y="70" width="160" height="14" fill="#1a2140"/><g fill="#e53935"><rect x="10" y="74" width="5" height="4"/><rect x="60" y="74" width="5" height="4"/></g><g fill="#f4c20d"><rect x="30" y="74" width="5" height="4"/><rect x="110" y="74" width="5" height="4"/></g><g fill="#20a84a"><rect x="86" y="74" width="5" height="4"/><rect x="140" y="74" width="5" height="4"/></g><g fill="#0e1236"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><rect x="16" y="20" width="18" height="4" rx="2" fill="#ef3b3b"/>`],
   kaiju: ['Kaiju Alert', 'A disaster-film city under ash: an evacuation grid, power lines, a distant creature in the haze and an alert bar \u00b7 always dark', `<rect width="160" height="84" fill="#2a2a2c"/><rect y="44" width="160" height="40" fill="#46403b"/><g stroke="#f0a640" stroke-opacity=".25"><path d="M0 20h160M0 40h160M40 0v84M80 0v84M120 0v84"/></g><path d="M100 70q0-20 6-30q4-8 12-8q8 0 12 8q6 10 6 30z" fill="#3b3a3d" opacity=".85"/><path d="M118 36q-2 12 0 30" stroke="#ff6a2a" stroke-width="1.2" fill="none"/><path d="M0 76V66h8v-6h10v16zM24 76V62h12v14zM44 76V68h10v-8h8v16zM70 76V64h14v12zM140 76V60h10v16z" fill="#0d0d0f"/><path d="M0 52Q40 60 80 52T160 52" stroke="#050506" fill="none"/><rect y="78" width="160" height="6" fill="#b3121f"/><rect y="76.5" width="160" height="1.5" fill="#f5b301"/><g fill="#1e1e20"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><rect x="16" y="20" width="18" height="4" rx="2" fill="#ff5a1f"/>`],
 };
-// The theme list: a small drawing beside each name, in three groups. The chosen theme opens in place with its own settings.
-const SKIN_GROUPS = [['Everyday', SKINS.filter(k => !SEASON_SKINS.includes(k) && !INSPIRED_SKINS.includes(k))], ['Seasonal', SEASON_SKINS], ['Inspired', INSPIRED_SKINS]];
+// The theme list: a small drawing beside each name, in three groups. Everyday is open; the others fold, unless they hold the theme
+// chosen (ctx.thOpen: the groups opened or closed by a tap, for this visit). The chosen theme opens in place with its own settings.
+const SKIN_GROUPS = [['everyday', 'Everyday', SKINS.filter(k => !SEASON_SKINS.includes(k) && !INSPIRED_SKINS.includes(k))], ['seasonal', 'Seasonal', SEASON_SKINS], ['inspired', 'Inspired', INSPIRED_SKINS]];
 function skinPicker(ctx) {
-  const cur = ctx.p.skin;
+  const cur = ctx.p.skin, previewing = ctx.skinNow?.by === 'preview' ? ctx.skinNow.skin : null;
   const item = k => {
     const [name, note, art] = SKIN_INFO[k], on = cur === k, cut = note.lastIndexOf(' \u00b7 ');
     const about = cut < 0 ? note : note.slice(0, cut), mode = cut < 0 ? '' : MODE_SKINS.includes(k) ? 'Light & dark' : 'Dark';
     const more = on ? skinOptions(ctx) : '';
-    return `<div class="th-item${on ? ' on' : ''}"><button class="th-row" data-act="set" data-k="skin" data-v="${k}" aria-pressed="${on}"><svg class="pv" viewBox="0 0 160 84" aria-hidden="true">${art}</svg>
-        <span class="th-txt"><b>${name}${mode ? `<em>${mode}</em>` : ''}</b><small>${about}</small></span>${on ? icon('check') : ''}</button>${more ? `<div class="th-more">${more}</div>` : ''}</div>`;
+    return `<div class="th-item${on ? ' on' : ''}"><div class="th-head"><button class="th-row" data-act="set" data-k="skin" data-v="${k}" aria-pressed="${on}"><svg class="pv" viewBox="0 0 160 84" aria-hidden="true">${art}</svg>
+        <span class="th-txt"><b>${name}${mode ? `<em>${mode}</em>` : ''}</b><small>${about}</small></span>${on ? icon('check') : ''}</button>
+        ${on ? '' : `<button class="chip th-try" data-act="th-preview" data-v="${k}" aria-label="Preview ${name} for 10 seconds"${previewing === k ? ' aria-pressed="true"' : ''}>${previewing === k ? 'Showing' : 'Preview'}</button>`}</div>${more ? `<div class="th-more">${more}</div>` : ''}</div>`;
   };
-  return SKIN_GROUPS.map(([title, ks]) => `<div class="th-group"><div class="sect-t">${title}</div><div class="th-list" role="group" aria-label="${title} themes">${ks.map(item).join('')}</div></div>`).join('');
+  return SKIN_GROUPS.map(([id, title, ks]) => {
+    const open = ctx.thOpen?.[id] ?? (id === 'everyday' || ks.includes(cur));
+    return `<div class="th-group${open ? ' open' : ''}"><button class="th-fold" data-act="th-group" data-v="${id}" aria-expanded="${open}"><span class="sect-t">${title}</span><small>${ks.length} themes${ks.includes(cur) ? ` \u00b7 ${SKIN_INFO[cur][0]}` : ''}</small>${icon(open ? 'up' : 'down')}</button>
+      ${open ? `<div class="th-list" role="group" aria-label="${title} themes">${ks.map(item).join('')}</div>` : ''}</div>`;
+  }).join('');
 }
 const idleLabel = s => (!s ? 'Off' : s < 60 ? `${s} s` : `${s / 60} min`);
 
@@ -10488,6 +10474,7 @@ function devicePage(ctx) {
         ${m.rooms[p.room] ? '' : spaceRows(p)}
         ${personRow(m, p)}`)
     + formatsCard(ctx)
+    + setCard('', setToggle('animations', p.animations, 'Animation', esc(ctx.motion?.why || (p.animations ? 'On' : 'Off'))))
     + lockCard(p)
     + setCard('Device profile', deviceRow(p, detected));
 }
@@ -10557,7 +10544,7 @@ function scheduleCard({p, states = {}, skinNow}) {
   const status = now.by === 'pick' ? `Now ${name(p.skin)}, your pick \u00b7 ${name(now.held)} comes back when the schedule changes`
     : now.by === 'helper' ? `Now ${name(now.skin)}, chosen by ${esc(states[helper]?.attributes?.friendly_name || helper)}`
     : now.by === 'rule' ? `Now ${name(now.skin)}, from rule ${now.rule + 1}` : rules.length || helper ? `No rule today \u00b7 your theme, ${name(p.skin)}` : '';
-  const toggle = `<div class="set-row inline"><div><b>Change the theme by date</b><span>${on ? 'On \u00b7 the rules below choose the theme by date' : 'Off \u00b7 the theme above shows every day \u00b7 turn on for a theme each season: Winter, Spring, Summer, Halloween, Fall and Christmas'}</span></div>
+  const toggle = `<div class="set-row inline"><div><b>Change the theme by date</b><span>${on ? 'On \u00b7 the rules below choose the theme by date' : 'Off \u00b7 turn on for a theme each season'}</span></div>
         <button class="set-switch" data-act="sched-on" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="Theme schedule"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
   if (!on) return setCard('Theme schedule', toggle, {sub: 'Off'});
   const pick = now.by === 'pick' ? `<div class="set-row"><div><b>Showing your pick, ${esc(name(p.skin))}</b><span>The schedule would show ${esc(name(now.held))} today \u00b7 it takes over again when its choice changes</span></div><button class="chip" data-act="sched-resume">Back to the schedule</button></div>` : '';
@@ -10599,9 +10586,9 @@ function birthdayCard({m, p, states = {}, bday = [], now = new Date()}) {
         <select class="field" data-set="bdayCalendar" aria-label="Birthdays calendar"><option value="">None</option>${b.calendar && !states[b.calendar] ? `<option value="${esc(b.calendar)}" selected>${esc(b.calendar)} (missing)</option>` : ''}${cals.map(id => `<option value="${esc(id)}" ${id === b.calendar ? 'selected' : ''}>${esc(states[id].attributes?.friendly_name || id)}</option>`).join('')}</select></div>` : ''}`, {sub});
 }
 
-/** The chosen theme's settings, shown under it in the list: mode, color, accent and background, its own options (core/themefile.js THEME_OPTS), and whether its file loaded. */
+/** The chosen theme's settings, shown under it in the list: mode, color, accent and background, and whether its file loaded. Its effects all run, moving or still by Animation (This Device). */
 function skinOptions({p, states, themeFile}) {
-  const k = p.skin, opts = THEME_OPTS[k] || [], now = themeOptsOf(p.themeOpts, k), state = FILE_SKINS.includes(k) ? themeFile?.(k) : 'ready';
+  const k = p.skin, state = FILE_SKINS.includes(k) ? themeFile?.(k) : 'ready';
   const row = (label, ctl, note = '') => `<div class="set-row"><div><b>${label}</b>${note ? `<span>${note}</span>` : ''}</div>${ctl}</div>`;
   return [
     state === 'failed' ? `<div class="set-row"><div><b>Couldn\u2019t load the theme</b><span>Showing Flat until it does \u00b7 it comes from beside PG Dash, or from jsDelivr</span></div><button class="chip" data-act="theme-retry" data-v="${k}">Retry</button></div>`
@@ -10610,19 +10597,16 @@ function skinOptions({p, states, themeFile}) {
     k === 'flat' || SEASON_SKINS.includes(k) ? row('Color', seg('flatColor', p.flatColor, [['neutral', 'Neutral'], ['kind', 'By kind']]), p.flatColor === 'kind' ? 'A color for each page and kind of device' : 'Neutral surfaces with one accent') : '',
     MODE_SKINS.includes(k) && !INSPIRED_SKINS.includes(k) ? row('Accent', `<div class="swatches">${Object.entries(ACCENTS[k]).map(([a, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${a}" aria-pressed="${p.accent === a}" aria-label="${a}"></button>`).join('')}</div>`) : '',
     k === 'studio' ? row('Background', `<div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([t, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${t}" aria-pressed="${p.tint === t}" aria-label="Background: ${TINT_NAMES[t]}"></button>`).join('')}</div>`, TINT_NAMES[p.tint] + (p.tint === 'auto' ? ' \u00b7 night, dawn, day and dusk' : '')) : '',
-    ...opts.map(([o, label, choices]) => row(label, `<div class="seg">${choices.map(([v, n]) => `<button data-act="topt" data-k="${k}.${o}" data-v="${v}" aria-pressed="${now[o] === v}">${n}</button>`).join('')}</div>`)),
   ].join('');
 }
 
 function lookPage(ctx) {
-  const {p, motion, states, skinNow} = ctx;
+  const {p, states} = ctx, skinNow = ctx.skinNow?.by === 'preview' ? ctx.skinNow.under : ctx.skinNow;
   return setCard('Theme', `<div class="th-groups">${skinPicker(ctx)}</div>`, {sub: SKIN_INFO[p.skin][0]})
     + '<div class="sect-t set-sect">General</div>'
     + scheduleCard({p, states, skinNow})
     + birthdayCard(ctx)
-    + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color \u00b7 a color bulb\u2019s own color stays on its icon and paintbrush' : 'Off \u00b7 each light fills in its bulb\u2019s own color'))
-    + setCard('Motion', `${setToggle('animations', p.animations, 'Animations', p.animations ? 'Turn off on older or slower displays \u00b7 everything holds still, nothing blurs' : esc(motion?.why || ''))}
-        ${p.animations && (MOVING_SKINS.includes(skinNow?.skin || p.skin) || p.weatherFx) ? `<div class="set-row"><div><b>Background motion</b><span>${motion ? esc(motion.why) : ''}</span></div>${seg('motion', p.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']])}</div>` : ''}`);
+    + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color \u00b7 a color bulb\u2019s own color stays on its icon and paintbrush' : 'Off \u00b7 each light fills in its bulb\u2019s own color'));
 }
 
 function hiddenPage({m, p, household, states}) {
@@ -10692,8 +10676,7 @@ function climatePage(ctx) {
     + hiddenCard(m, p, ['climate', 'sensors'])
     + (sourceChoices(ctx, 'in').groups.length ? setCard('Inside temperature', sourceRow(ctx, 'in', 'inside', 'Thermostat or sensor', 'For the Inside tile on Home'), {key: 'inside-card'}) : '')
     + setCard('Weather', `${weather ? sourceRow(ctx, 'out', 'weather', 'Source', 'For Home, the forecast and Clock Mode') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
-        ${clockSwitch('weather', p.clock.weather, 'Weather in Clock Mode', 'The temperature and conditions outside')}
-        ${setToggle('weatherFx', p.weatherFx, 'Enhanced animations', p.weatherFx ? 'A moving sky behind Outside on Home and the forecast \u00b7 holds still on slow displays and with Animations off' : 'Off \u00b7 the weather shows as an icon')}`, {key: 'weather-card'});
+        ${clockSwitch('weather', p.clock.weather, 'Weather in Clock Mode', 'The temperature and conditions outside')}`, {key: 'weather-card'});
 }
 
 // Temperature steps: how thermostats show their temperature and setting, and how far a tap or drag moves it. Half degrees can't go
@@ -10794,7 +10777,7 @@ const SETTINGS_PAGES = {
   find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
   show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `${some(enabledPages(p).length, 'page')} \u00b7 ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
   navigation: ['Layout & Default Page', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} \u00b7 opens on ${pageName(startPage(p))}`],
-  look: ['Appearance', 'brush', lookPage, ({p, skinNow, bday}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', skinNow?.by && skinNow.by !== 'pick' ? `${SKIN_INFO[skinNow.skin][0]} today` : '', bday?.length ? 'Birthday' : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' \u00b7 ')],
+  look: ['Appearance', 'brush', lookPage, ({p, skinNow, bday}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', (n => n?.by && n.by !== 'pick' ? `${SKIN_INFO[n.skin][0]} today` : '')(skinNow?.by === 'preview' ? skinNow.under : skinNow), bday?.length ? 'Birthday' : ''].filter(Boolean).join(' \u00b7 ')],
   clock: ['Clock Mode', 'moon', clockCard, clockWords],
   hidden: ['Hidden Items', 'eyeoff', hiddenPage, ({p, household}) => { const n = hiddenTotal(hiddenLists(p)) + household.hidden.length; return n ? itemCount(n) : 'None'; }],
   backup: ['Backup & Reset', 'refresh', backupCard, () => 'Refresh \u00b7 Export \u00b7 Import'],
@@ -11670,7 +11653,7 @@ function weatherSheet({states, now, use24, forecast = {}, units = null, p = null
   const wind = wnum(a.wind_speed), bearing = wnum(a.wind_bearing), dir = compassPoint(bearing);
   const feels = wnum(a.apparent_temperature);
 
-  const hero = `<div class="wxbig">${p?.weatherFx ? skyScene(s.state, night) : ''}
+  const hero = `<div class="wxbig">${skyScene(s.state, night)}
       <span class="wic">${icon(weatherIcon(cond))}</span>
       <div><div class="wt num">${wdeg(a.temperature)}</div>
       <div class="wc">${esc(weatherLabel(cond))}</div>
@@ -12528,7 +12511,6 @@ class PgDash extends HTMLElement {
       this._watchRegistries();
       this._loadRepairs();
       this._versionCheck(true);
-      setTimeout(() => this._checkMotion(), 10000);
     } catch (err) {
       this.shadowRoot.getElementById('view').innerHTML = `<div class="empty" style="padding:30px">PG Dash (Next) couldn't read Home Assistant: ${esc(err?.message || err)}</div>`;
     }
@@ -13087,6 +13069,7 @@ class PgDash extends HTMLElement {
     const split = settingsSplit(this._layoutInfo);
     if (id && !was) this._setTops = tops().map(x => x.scrollTop);
     this._section = SETTINGS_PAGES[id] ? id : null;
+    this._thOpen = null;   // the theme list's groups fold as they first did
     this._sheet = null;
     this._render();
     if (split) return;
@@ -13212,7 +13195,7 @@ class PgDash extends HTMLElement {
   /** This display's motion: its setting, the device's reduced-motion preference and the frame check's verdict. */
   _motion() {
     this._rmq ||= window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    return motionState(this._profile.motion, {animations: this._profile.animations, reduced: !!this._rmq?.matches, slow: !!this._slow});
+    return motionState({animations: this._profile.animations, reduced: !!this._rmq?.matches});
   }
 
   /** The Synthwave theme's drawn background: there only while that theme is on, and moving only while it can be seen. */
@@ -13238,30 +13221,44 @@ class PgDash extends HTMLElement {
   }
 
   /**
-   * Auto motion: once per page load, while Home or the default page is showing with nothing open, count frames with the wallpaper
-   * drifting. Too few, and the drift stops for this session (everything else keeps its short transitions).
-   */
-  async _checkMotion(tries = 0) {
-    if (this._slow !== undefined || !this.isConnected || tries > 20) return;
-    if (!(MOVING_SKINS.includes(this._skinNow().skin) || this._profile.weatherFx) || this._profile.motion !== 'auto' || this._motion().mode !== 'on') return;
-    const busy = this._clock || this._sheet || this._arrange || (this._view !== 'home' && this._view !== startPage(this._profile)) || document.hidden;
-    if (busy) { setTimeout(() => this._checkMotion(tries + 1), 30000); return; }
-    const skin = this._skinNow().skin, slow = await isSlow();
-    if (skin !== this._skinNow().skin) return;   // another theme was chosen meanwhile: it gets its own check
-    if (slow === null) { setTimeout(() => this._checkMotion(tries + 1), 30000); return; }
-    this._slow = slow;
-    if (slow) this._render();
-  }
-
-  /**
    * The theme showing now: the display's own, unless its theme schedule's helper or one of its rules says otherwise. The date is Home
    * Assistant's, so the 15-second redraw changes it soon after the house's midnight.
    */
   _skinNow() {
+    const now = this._skinShown();
+    return this._preview ? {skin: this._preview, by: 'preview', under: now} : now;
+  }
+
+  /** A theme picked in Settings. Picked while the schedule shows another theme, the pick shows until the schedule's choice changes. */
+  _pickSkin(k) {
+    this._endPreview(false);
+    const hold = holdFor(this._skinShown(), k);
+    if (hold) this._toast(`Showing ${SKIN_INFO[k][0]} \u00b7 ${SKIN_INFO[hold.over][0]} comes back when your theme schedule changes`, 'brush', null, 6000);
+    return this._save({skin: k, themeHold: hold});
+  }
+
+  /** Preview in the theme list: the theme shows for 10 seconds, on this display only, and nothing is saved unless Use it is tapped. */
+  _previewSkin(k) {
+    this._endPreview(false);
+    this._preview = k;
+    this._previewT = setTimeout(() => this._endPreview(), 10000);
+    this._toast(`Previewing ${SKIN_INFO[k][0]} for 10 seconds`, 'brush', () => this._pickSkin(k), 10000, 'Use it');
+    this._render();
+  }
+
+  _endPreview(render = true) {
+    clearTimeout(this._previewT);
+    if (!this._preview) return;
+    this._preview = null;
+    if (render) this._render();
+  }
+
+  /** The theme the display's settings show now, without a preview. */
+  _skinShown() {
     this._skinNames ||= Object.fromEntries(Object.entries(SKIN_INFO).map(([k, v]) => [k, v[0]]));
     const now = shownSkin(this._profile, {tz: this._hass?.config?.time_zone, states: this._hass?.states, names: this._skinNames});
     // a pick that has lapsed (the schedule moved on, or was switched off) is forgotten, so the same rule next year isn't held
-    if (this._profile.themeHold && now.by !== 'pick' && !this._holdClearing) { this._holdClearing = true; setTimeout(() => { this._holdClearing = false; if (this._profile.themeHold && this._skinNow().by !== 'pick') this._save({themeHold: null}); }, 0); }
+    if (this._profile.themeHold && now.by !== 'pick' && !this._holdClearing) { this._holdClearing = true; setTimeout(() => { this._holdClearing = false; if (this._profile.themeHold && this._skinShown().by !== 'pick') this._save({themeHold: null}); }, 0); }
     return now;
   }
 
@@ -13280,7 +13277,7 @@ class PgDash extends HTMLElement {
     const style = this.shadowRoot.getElementById('theme-file');
     if (style.textContent !== css) style.textContent = css;
     setData(pg, 'season', ready || (!file && OVER_FLAT_SKINS.includes(skin)) ? skin : null);
-    const opts = themeOptsOf(this._profile.themeOpts, skin), keys = new Set([...(this._themeOptKeys || []), ...Object.keys(opts)]);
+    const opts = themeFull(skin), keys = new Set([...(this._themeOptKeys || []), ...Object.keys(opts)]);
     for (const k of keys) setData(pg, `t${k[0].toUpperCase()}${k.slice(1)}`, opts[k] ?? null);   // data-t-lights
     this._themeOptKeys = Object.keys(opts);
   }
@@ -13304,7 +13301,7 @@ class PgDash extends HTMLElement {
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
       hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
       layout: this._layoutInfo || this._resolve(this._screen()),
-      motion: this._motion(), skinNow: this._skinNow(), themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
+      motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
       climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
     };
   }
@@ -13332,7 +13329,6 @@ class PgDash extends HTMLElement {
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
     const skin = ctx.skinNow.skin;
-    if (this._skinWas !== undefined && skin !== this._skinWas) { this._slow = undefined; setTimeout(() => this._checkMotion(), 10000); }   // each theme's background is its own measure
     this._skinWas = skin;
     setData(pg, 'skin', OVER_FLAT_SKINS.includes(skin) ? 'flat' : skin);   // a seasonal or inspired theme is Flat underneath
     this._syncThemeFile(pg, skin);
@@ -13928,7 +13924,6 @@ class PgDash extends HTMLElement {
     this._refresh();
     this._loadEvents();
     this._syncNative();
-    if (this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
     return true;
   }
 
@@ -14509,20 +14504,16 @@ class PgDash extends HTMLElement {
       case 'bday-del': return this._save({birthdays: editBirthday(this._profile.birthdays, el.dataset.id, 'remove')});
       case 'bday-photo-del': return this._save({birthdays: editBirthday(this._profile.birthdays, el.dataset.id, 'photo', null)});
       case 'bday-preview': return this._bdayShow();
-      case 'topt': { const [skin, k] = (el.dataset.k || '').split('.'), o = this._profile.themeOpts || {}; return this._save({themeOpts: {...o, [skin]: {...o[skin], [k]: el.dataset.v}}}); }
       case 'theme-retry': this._themeFiles?.retry(el.dataset.v); return this._render();
       case 'sched-add': { const s = normalizeSchedule(this._profile.themeSchedule); return this._save({themeSchedule: {...s, rules: [...s.rules, newRule(this._profile, SKINS)]}}); }
       case 'sched-resume': return this._save({themeHold: null});
+      case 'th-preview': return this._previewSkin(el.dataset.v);
+      case 'th-group': this._thOpen = {...this._thOpen, [el.dataset.v]: el.getAttribute('aria-expanded') !== 'true'}; return this._render();
       case 'sched-on': return this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), on: el.dataset.v === 'true'}});
       case 'sched-defaults': return this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), rules: defaultRules()}});
       case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
       case 'set':
-        if (((el.dataset.k === 'motion' && el.dataset.v === 'auto') || (el.dataset.k === 'weatherFx' && el.dataset.v === 'true')) && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
-        if (el.dataset.k === 'animations') {
-          const on = el.dataset.v === 'true';
-          if (on && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
-          return this._save({animations: on});
-        }
+        if (el.dataset.k === 'animations') return this._save({animations: el.dataset.v === 'true'});
         if (el.dataset.k === 'statusOpen' && el.dataset.v === 'false') { const c = this._ctx(); this._attn ||= createAttention(); seenAll(this._attn, c.issues, +c.now); }
         if (el.dataset.k === 'locked') {
           const on = el.dataset.v === 'true';
@@ -14530,12 +14521,8 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on \u00b7 turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
-        if (el.dataset.k === 'skin') {   // picked while the schedule shows another theme: the pick shows until the schedule's choice changes
-          const hold = holdFor(this._skinNow(), el.dataset.v);
-          if (hold) this._toast(`Showing ${SKIN_INFO[el.dataset.v][0]} \u00b7 ${SKIN_INFO[hold.over][0]} comes back when your theme schedule changes`, 'brush', null, 6000);
-          return this._save({skin: el.dataset.v, themeHold: hold});
-        }
+        if (['confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});   // the Alarm clock switch: 'off', or back to Automatic
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});

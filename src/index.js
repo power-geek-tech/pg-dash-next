@@ -6,7 +6,7 @@ import {changeUrgency, changeWait, unlistedIds, CHANGE_NOW, REGISTRY_EVENTS, REG
 import {findIssues} from './core/issues.js';
 import {findHealth, splitIgnored} from './core/health.js';
 import {micState, muteMicCalls} from './core/voice.js';
-import {motionState, isSlow} from './core/motion.js';
+import {motionState} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
 import {createProfileStore, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder} from './core/profiles.js';
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
@@ -72,7 +72,7 @@ import {timerList, helperCalls, helperStart, leftText, timerTarget} from './core
 import {timerSheet} from './ui/timers.js';
 import {createScene} from './ui/synthwave-scene.js';
 import {createSky} from './ui/skyscape.js';
-import {createThemeFiles, FILE_SKINS, OVER_FLAT_SKINS, themeOptsOf} from './core/themefile.js';
+import {createThemeFiles, FILE_SKINS, OVER_FLAT_SKINS, themeFull} from './core/themefile.js';
 import {shownSkin, holdFor, newRule, editRule, shiftRule, normalizeSchedule, defaultRules, modeNow} from './core/schedule.js';
 import {birthdaysNow, normalizeBirthdays, newBirthday, editBirthday, namesText, PREVIEW_MS} from './core/birthday.js';
 import {bdDecor, bdConfetti} from './ui/birthday.js';
@@ -295,7 +295,6 @@ class PgDash extends HTMLElement {
       this._watchRegistries();
       this._loadRepairs();
       this._versionCheck(true);
-      setTimeout(() => this._checkMotion(), 10000);
     } catch (err) {
       this.shadowRoot.getElementById('view').innerHTML = `<div class="empty" style="padding:30px">PG Dash (Next) couldn't read Home Assistant: ${esc(err?.message || err)}</div>`;
     }
@@ -854,6 +853,7 @@ class PgDash extends HTMLElement {
     const split = settingsSplit(this._layoutInfo);
     if (id && !was) this._setTops = tops().map(x => x.scrollTop);
     this._section = SETTINGS_PAGES[id] ? id : null;
+    this._thOpen = null;   // the theme list's groups fold as they first did
     this._sheet = null;
     this._render();
     if (split) return;
@@ -979,7 +979,7 @@ class PgDash extends HTMLElement {
   /** This display's motion: its setting, the device's reduced-motion preference and the frame check's verdict. */
   _motion() {
     this._rmq ||= window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    return motionState(this._profile.motion, {animations: this._profile.animations, reduced: !!this._rmq?.matches, slow: !!this._slow});
+    return motionState({animations: this._profile.animations, reduced: !!this._rmq?.matches});
   }
 
   /** The Synthwave theme's drawn background: there only while that theme is on, and moving only while it can be seen. */
@@ -1005,30 +1005,44 @@ class PgDash extends HTMLElement {
   }
 
   /**
-   * Auto motion: once per page load, while Home or the default page is showing with nothing open, count frames with the wallpaper
-   * drifting. Too few, and the drift stops for this session (everything else keeps its short transitions).
-   */
-  async _checkMotion(tries = 0) {
-    if (this._slow !== undefined || !this.isConnected || tries > 20) return;
-    if (!(MOVING_SKINS.includes(this._skinNow().skin) || this._profile.weatherFx) || this._profile.motion !== 'auto' || this._motion().mode !== 'on') return;
-    const busy = this._clock || this._sheet || this._arrange || (this._view !== 'home' && this._view !== startPage(this._profile)) || document.hidden;
-    if (busy) { setTimeout(() => this._checkMotion(tries + 1), 30000); return; }
-    const skin = this._skinNow().skin, slow = await isSlow();
-    if (skin !== this._skinNow().skin) return;   // another theme was chosen meanwhile: it gets its own check
-    if (slow === null) { setTimeout(() => this._checkMotion(tries + 1), 30000); return; }
-    this._slow = slow;
-    if (slow) this._render();
-  }
-
-  /**
    * The theme showing now: the display's own, unless its theme schedule's helper or one of its rules says otherwise. The date is Home
    * Assistant's, so the 15-second redraw changes it soon after the house's midnight.
    */
   _skinNow() {
+    const now = this._skinShown();
+    return this._preview ? {skin: this._preview, by: 'preview', under: now} : now;
+  }
+
+  /** A theme picked in Settings. Picked while the schedule shows another theme, the pick shows until the schedule's choice changes. */
+  _pickSkin(k) {
+    this._endPreview(false);
+    const hold = holdFor(this._skinShown(), k);
+    if (hold) this._toast(`Showing ${SKIN_INFO[k][0]} · ${SKIN_INFO[hold.over][0]} comes back when your theme schedule changes`, 'brush', null, 6000);
+    return this._save({skin: k, themeHold: hold});
+  }
+
+  /** Preview in the theme list: the theme shows for 10 seconds, on this display only, and nothing is saved unless Use it is tapped. */
+  _previewSkin(k) {
+    this._endPreview(false);
+    this._preview = k;
+    this._previewT = setTimeout(() => this._endPreview(), 10000);
+    this._toast(`Previewing ${SKIN_INFO[k][0]} for 10 seconds`, 'brush', () => this._pickSkin(k), 10000, 'Use it');
+    this._render();
+  }
+
+  _endPreview(render = true) {
+    clearTimeout(this._previewT);
+    if (!this._preview) return;
+    this._preview = null;
+    if (render) this._render();
+  }
+
+  /** The theme the display's settings show now, without a preview. */
+  _skinShown() {
     this._skinNames ||= Object.fromEntries(Object.entries(SKIN_INFO).map(([k, v]) => [k, v[0]]));
     const now = shownSkin(this._profile, {tz: this._hass?.config?.time_zone, states: this._hass?.states, names: this._skinNames});
     // a pick that has lapsed (the schedule moved on, or was switched off) is forgotten, so the same rule next year isn't held
-    if (this._profile.themeHold && now.by !== 'pick' && !this._holdClearing) { this._holdClearing = true; setTimeout(() => { this._holdClearing = false; if (this._profile.themeHold && this._skinNow().by !== 'pick') this._save({themeHold: null}); }, 0); }
+    if (this._profile.themeHold && now.by !== 'pick' && !this._holdClearing) { this._holdClearing = true; setTimeout(() => { this._holdClearing = false; if (this._profile.themeHold && this._skinShown().by !== 'pick') this._save({themeHold: null}); }, 0); }
     return now;
   }
 
@@ -1047,7 +1061,7 @@ class PgDash extends HTMLElement {
     const style = this.shadowRoot.getElementById('theme-file');
     if (style.textContent !== css) style.textContent = css;
     setData(pg, 'season', ready || (!file && OVER_FLAT_SKINS.includes(skin)) ? skin : null);
-    const opts = themeOptsOf(this._profile.themeOpts, skin), keys = new Set([...(this._themeOptKeys || []), ...Object.keys(opts)]);
+    const opts = themeFull(skin), keys = new Set([...(this._themeOptKeys || []), ...Object.keys(opts)]);
     for (const k of keys) setData(pg, `t${k[0].toUpperCase()}${k.slice(1)}`, opts[k] ?? null);   // data-t-lights
     this._themeOptKeys = Object.keys(opts);
   }
@@ -1071,7 +1085,7 @@ class PgDash extends HTMLElement {
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
       hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
       layout: this._layoutInfo || this._resolve(this._screen()),
-      motion: this._motion(), skinNow: this._skinNow(), themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
+      motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
       climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
     };
   }
@@ -1099,7 +1113,6 @@ class PgDash extends HTMLElement {
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
     const skin = ctx.skinNow.skin;
-    if (this._skinWas !== undefined && skin !== this._skinWas) { this._slow = undefined; setTimeout(() => this._checkMotion(), 10000); }   // each theme's background is its own measure
     this._skinWas = skin;
     setData(pg, 'skin', OVER_FLAT_SKINS.includes(skin) ? 'flat' : skin);   // a seasonal or inspired theme is Flat underneath
     this._syncThemeFile(pg, skin);
@@ -1695,7 +1708,6 @@ class PgDash extends HTMLElement {
     this._refresh();
     this._loadEvents();
     this._syncNative();
-    if (this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
     return true;
   }
 
@@ -2276,20 +2288,16 @@ class PgDash extends HTMLElement {
       case 'bday-del': return this._save({birthdays: editBirthday(this._profile.birthdays, el.dataset.id, 'remove')});
       case 'bday-photo-del': return this._save({birthdays: editBirthday(this._profile.birthdays, el.dataset.id, 'photo', null)});
       case 'bday-preview': return this._bdayShow();
-      case 'topt': { const [skin, k] = (el.dataset.k || '').split('.'), o = this._profile.themeOpts || {}; return this._save({themeOpts: {...o, [skin]: {...o[skin], [k]: el.dataset.v}}}); }
       case 'theme-retry': this._themeFiles?.retry(el.dataset.v); return this._render();
       case 'sched-add': { const s = normalizeSchedule(this._profile.themeSchedule); return this._save({themeSchedule: {...s, rules: [...s.rules, newRule(this._profile, SKINS)]}}); }
       case 'sched-resume': return this._save({themeHold: null});
+      case 'th-preview': return this._previewSkin(el.dataset.v);
+      case 'th-group': this._thOpen = {...this._thOpen, [el.dataset.v]: el.getAttribute('aria-expanded') !== 'true'}; return this._render();
       case 'sched-on': return this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), on: el.dataset.v === 'true'}});
       case 'sched-defaults': return this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), rules: defaultRules()}});
       case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
       case 'set':
-        if (((el.dataset.k === 'motion' && el.dataset.v === 'auto') || (el.dataset.k === 'weatherFx' && el.dataset.v === 'true')) && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
-        if (el.dataset.k === 'animations') {
-          const on = el.dataset.v === 'true';
-          if (on && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
-          return this._save({animations: on});
-        }
+        if (el.dataset.k === 'animations') return this._save({animations: el.dataset.v === 'true'});
         if (el.dataset.k === 'statusOpen' && el.dataset.v === 'false') { const c = this._ctx(); this._attn ||= createAttention(); seenAll(this._attn, c.issues, +c.now); }
         if (el.dataset.k === 'locked') {
           const on = el.dataset.v === 'true';
@@ -2297,12 +2305,8 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on · turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
-        if (el.dataset.k === 'skin') {   // picked while the schedule shows another theme: the pick shows until the schedule's choice changes
-          const hold = holdFor(this._skinNow(), el.dataset.v);
-          if (hold) this._toast(`Showing ${SKIN_INFO[el.dataset.v][0]} · ${SKIN_INFO[hold.over][0]} comes back when your theme schedule changes`, 'brush', null, 6000);
-          return this._save({skin: el.dataset.v, themeHold: hold});
-        }
+        if (['confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});   // the Alarm clock switch: 'off', or back to Automatic
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});

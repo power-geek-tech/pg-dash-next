@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.25.0
+
+- **One Animation switch for the whole display**, in *Settings → This Device*. On, everything moves as it was drawn to: the theme's background and effects, the weather sky, panels, cards and players. Off, nothing moves and nothing blurs, for older or slower displays. A device set to reduce motion in its own settings still holds still.
+- **Gone, because Animation covers them:** *Background motion* (Auto, On, Off), the slow-display check, each theme's own effect settings (Christmas's lights and snow, Winter's snowfall, Spring's petals and so on), and *Enhanced animations* under Climate & Weather. Every theme now runs all of its effects, Christmas's snow included, and the weather sky is always there, moving or still by Animation.
+- A display that had *Background motion* set to *Off* starts with Animation off, which is the closest match. Turn it back on in This Device if you like.
+- **Appearance:** Seasonal and Inspired fold away unless they hold the theme you're using, and each shows how many themes it has. **Preview** beside a theme shows it for 10 seconds without choosing it, with *Use it* to keep it. The Theme schedule's description is shorter while it's off.
+
 ## 2.24.2
 
 - **Settings → Appearance is easier to look through.** The themes are now a list, each with a small picture, its name and a line about it, grouped as Everyday, Seasonal and Inspired. Before, they were large cards two to a row, with a lot of scrolling to see them all.

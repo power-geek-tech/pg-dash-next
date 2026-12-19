@@ -200,7 +200,7 @@ export function weatherTiles(ctx) {
       ${sky}<span class="gl">${name}</span><span class="gi">${ic}</span><span class="gv num">${value}°</span><span class="gd"><b class="num">${lines[0]}</b><span class="num">${lines[1] || '&nbsp;'}</span></span></button>`;
   const out = w ? tile('out', 'weather', w.id, `Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}°`, {name: 'Outside', ic: icon(weatherIcon(w.state)), value: r0(w.temperature),
     lines: [esc(weatherLabel(w.state)), weather.hi != null ? `H ${r0(weather.hi)}° · L ${r0(weather.lo)}°` : ''],
-    sky: p.weatherFx ? skyScene(w.state, skyNight(ctx.states, ctx.now)) : ''}) : '';
+    sky: skyScene(w.state, skyNight(ctx.states, ctx.now))}) : '';
   let inside = '';
   if (c && c.kind === 'temperature') {
     const room = c.left && !Object.values(p.roomSensors || {}).includes(c.id) ? null : m.rooms[c.room];

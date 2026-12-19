@@ -33,6 +33,9 @@ export const THEME_OPTS = {
   kaiju: [['alert', 'Alert bar', [['flicker', 'Flicker'], ['steady', 'Steady'], ['off', 'Off']]], ['ash', 'Falling ash', [['on', 'On'], ['off', 'Off']]]],
 };
 
+/** A theme's effects as they were drawn, all of them (2.25.0): the first value of each that isn't 'off'. Animation decides whether they move. */
+export const themeFull = skin => Object.fromEntries((THEME_OPTS[skin] || []).map(([k, , choices]) => [k, (choices.find(([v]) => v !== 'off') || choices[0])[0]]));
+
 /** The saved theme settings, cleaned: only known themes, keys and values are kept. */
 export function normalizeThemeOpts(v) {
   const out = {};

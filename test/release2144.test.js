@@ -42,9 +42,9 @@ const ctx = fx => ({
   m: {rooms: {}, sensors: {}, entities: {}, climates: [], weather: []},
 });
 
-test('Home’s Outside tile gets the sky only when it’s on, and keeps its label', () => {
+test('Home’s Outside tile always gets the sky (2.25.0: Animation decides whether it moves), and keeps its label', () => {
   const off = weatherTiles(ctx(false)), on = weatherTiles(ctx(true));
-  assert.doesNotMatch(off, /wxsky/);
+  assert.match(off, /wxsky/, 'the old Enhanced animations switch no longer hides it');
   assert.match(on, /class="gt out"[^>]*>\s*<div class="wxsky" data-sky="rain"/);
   assert.match(on, /<b class="num">Rain<\/b>/, 'the text still names the condition');
   assert.match(on, /52°/);
@@ -53,7 +53,7 @@ test('Home’s Outside tile gets the sky only when it’s on, and keeps its labe
 test('the forecast gets the same sky', () => {
   const states = {'weather.home': {state: 'snowy', attributes: {temperature: 30, supported_features: 0}}};
   const base = {states, now: new Date(2026, 4, 12, 9), use24: false};
-  assert.doesNotMatch(weatherSheet({...base, p: {weatherFx: false}}, 'weather.home'), /wxsky/);
+  assert.match(weatherSheet({...base, p: {weatherFx: false}}, 'weather.home'), /wxsky/);
   assert.match(weatherSheet({...base, p: {weatherFx: true}}, 'weather.home'), /<div class="wxbig"><div class="wxsky" data-sky="snow"/);
-  assert.doesNotMatch(weatherSheet(base, 'weather.home'), /wxsky/, 'no profile, no sky');
+  assert.match(weatherSheet(base, 'weather.home'), /wxsky/);
 });

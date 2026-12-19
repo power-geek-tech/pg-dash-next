@@ -37,17 +37,17 @@ test('the overview opens every section; on a wide screen the list stays beside t
 
 test('every setting has its place', () => {
   const HOMES = {
-    device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-set="deviceSize"', 'data-act="device-edit"', 'data-k="unitTemp"', 'data-k="timeFormat"', 'data-k="unitMeasure"', 'data-k="locked"', 'data-k="showIds"', 'data-k="navScroll"', 'lesson-open-again'],
+    device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-set="deviceSize"', 'data-act="device-edit"', 'data-k="unitTemp"', 'data-k="timeFormat"', 'data-k="unitMeasure"', 'data-k="locked"', 'data-k="showIds"', 'data-k="navScroll"', 'data-k="animations"', 'lesson-open-again'],
     find: ['data-find-search', 'data-find-list'],
     show: ['quick-adjust', 'quick-preset', 'data-act="toggle-page" data-v="rooms"', 'data-act="toggle-page" data-v="alerts"', 'data-k="room"', 'data-k="rooms"'],
     navigation: ['data-k="layout"', 'data-k="dock"', 'data-k="dockWide"', 'data-set="defaultPage"', 'data-k="idleHome"'],
-    look: ['data-k="skin"', 'data-k="theme"', 'data-k="accent"', 'data-k="tint"', 'data-k="animations"', 'data-k="accentSliders"', 'data-k="motion"', 'data-act="sched-on"', 'data-act="sched-add"', 'data-act="bday-add"', 'data-act="bday-preview"', 'data-act="bday-set"'],
+    look: ['data-k="skin"', 'data-k="theme"', 'data-k="accent"', 'data-k="tint"', 'data-k="accentSliders"', 'data-act="th-preview"', 'data-act="th-group"', 'data-act="sched-on"', 'data-act="sched-add"', 'data-act="bday-add"', 'data-act="bday-preview"', 'data-act="bday-set"'],
     clock: ['data-act="clock"', ...['idle', 'schedule', 'date', 'weather', 'events', 'tapClose', 'dim', 'shift'].map(k => `data-act="clock-set" data-k="${k}"`), 'clock-actions', 'data-clock="from"', 'data-clock="to"'],
     hidden: ['data-act="unhide-item"', 'data-act="unhide"'],
     backup: ['refresh-page', 'export-open', 'import-open', 'reset-ask'],
     home: ['data-k="statusCard"', 'data-k="allSecure"', 'data-k="timersOn"', 'add-sc', 'home-add', 'data-set="alarm"', 'data-set="timer"'],
     rooms: ['data-act="toggle-page" data-v="rooms"', 'data-k="roomTiles"', 'data-key="layout-rooms"', 'data-act="set-open" data-v="show"'],
-    climate: ['data-v="climate"', 'data-sec="thermostats"', 'data-act="reading-open"', 'data-act="clock-set" data-k="weather"', 'data-k="weatherFx"', 'data-k="tempStep"'],
+    climate: ['data-v="climate"', 'data-sec="thermostats"', 'data-act="reading-open"', 'data-act="clock-set" data-k="weather"', 'data-k="tempStep"'],
     media: ['data-v="media"', 'player-add-open', 'data-sec="players"', 'data-hold="player.media_player.'],
     security: ['data-v="security"', 'data-k="confirmSecurity"', 'data-set="alarmPanel"', 'data-act="contact-open"'],
     calendar: ['data-v="calendar"', 'data-act="toggle-cal"', 'data-act="clock-set" data-k="events"'],
@@ -61,10 +61,6 @@ test('every setting has its place', () => {
   for (const [id, wants] of Object.entries(HOMES)) for (const w of wants) assert.ok(page(id, portrait, patch, {household: {hidden: ['light.secret']}}).includes(w), `${id}: ${w}`);
   // Custom (no single room): its name and Add devices sit under the Home room choice (2.15.0, item 5).
   for (const w of ['data-set="spaceName"', 'data-act="space-add"']) assert.ok(page('device', portrait, {room: null}).includes(w), `device: ${w}`);
-  // A theme's own settings show while it's chosen (2.18.0: Christmas's lights and snow).
-  for (const w of ['data-act="topt" data-k="christmas.lights"', 'data-act="topt" data-k="christmas.snow"']) assert.ok(page('look', portrait, {skin: 'christmas'}).includes(w), `look: ${w}`);
-  assert.ok(page('look', portrait, {skin: 'winter'}).includes('data-act="topt" data-k="winter.snow"'), 'look: winter.snow');
-  for (const k of ['spring.petals', 'summer.shimmer', 'summer.fireflies', 'fall.leaves', 'halloween.fog', 'halloween.bats']) assert.ok(page('look', portrait, {skin: k.split('.')[0]}).includes(`data-act="topt" data-k="${k}"`), `look: ${k}`);
 });
 
 test('what is hidden shows with its feature, and all of it under Hidden Items', () => {

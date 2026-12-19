@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {defaultProfile, normalizeProfile, SKINS, MODE_SKINS, MOVING_SKINS} from '../src/core/profiles.js';
 import {exportSettings, readSettings} from '../src/core/transfer.js';
-import {FILE_SKINS, SEASON_SKINS, THEME_OPTS, normalizeThemeOpts, themeOptsOf} from '../src/core/themefile.js';
+import {FILE_SKINS, SEASON_SKINS, THEME_OPTS, normalizeThemeOpts, themeOptsOf, themeFull} from '../src/core/themefile.js';
 import {buildModel} from '../src/core/model.js';
 import {renderSettings, SKIN_INFO} from '../src/ui/settings.js';
 
@@ -41,6 +41,7 @@ test('Settings → Appearance shows each theme’s own settings while it’s cho
   for (const [id, want] of Object.entries(NEW)) {
     const html = look(id);
     assert.match(html, new RegExp(`data-v="${id}" aria-pressed="true"[^]*class="th-more"`));
-    for (const [k, v] of Object.entries(want)) assert.match(html, new RegExp(`data-k="${id}.${k}" data-v="${v}" aria-pressed="true"`), `${id}.${k}`);
+    assert.doesNotMatch(html, /data-act="topt"/, id);
+    assert.deepEqual(themeFull(id), want, `${id}: every effect, as drawn`);
   }
 });

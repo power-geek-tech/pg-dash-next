@@ -57,7 +57,7 @@ export function weatherSheet({states, now, use24, forecast = {}, units = null, p
   const wind = wnum(a.wind_speed), bearing = wnum(a.wind_bearing), dir = compassPoint(bearing);
   const feels = wnum(a.apparent_temperature);
 
-  const hero = `<div class="wxbig">${p?.weatherFx ? skyScene(s.state, night) : ''}
+  const hero = `<div class="wxbig">${skyScene(s.state, night)}
       <span class="wic">${icon(weatherIcon(cond))}</span>
       <div><div class="wt num">${wdeg(a.temperature)}</div>
       <div class="wc">${esc(weatherLabel(cond))}</div>

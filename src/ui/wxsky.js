@@ -14,7 +14,7 @@ export function skyKind(cond, night = false) {
 }
 
 /** Night for the sky: sun.sun below the horizon, or without it, before 7 or from 19 (as the forecast decides). */
-export const skyNight = (states, now) => { const sun = states?.['sun.sun']; return sun ? sun.state === 'below_horizon' : now.getHours() < 7 || now.getHours() >= 19; };
+export const skyNight = (states, now = new Date()) => { const sun = states?.['sun.sun']; return sun ? sun.state === 'below_horizon' : now.getHours() < 7 || now.getHours() >= 19; };
 
 /** The sky's HTML, the first child of the tile or the forecast's top. data-keep: its canvas is mounted by script, so a redraw leaves it alone. */
 export function skyScene(cond, night = false) {

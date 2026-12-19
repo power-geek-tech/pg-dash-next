@@ -23,7 +23,7 @@ const house = {
   },
 };
 
-const settingsHtml = (p, name = 'wide') => allSettings({m: buildModel(house), p, layout: {name, width: 412, height: 800}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null, motion: motionState(p.motion)});
+const settingsHtml = (p, name = 'wide') => allSettings({m: buildModel(house), p, layout: {name, width: 412, height: 800}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null, motion: motionState(p)});
 
 test('Phone is a layout choice, saved per display; other displays keep their own', () => {
   const phone = normalizeProfile({...defaultProfile('phone-1'), layout: 'phone'});
@@ -152,7 +152,7 @@ test('Alarm clock → Off is saved per display and takes the next-alarm row off 
   assert.equal(alarmFor(ctx), null);
   assert.equal(nextAlarmRow(ctx), '');
   assert.doesNotMatch(renderPhoneHome(ctx), /class="alarm"/);
-  const set = allSettings({m: buildModel({...house, states}), p: ctx.p, layout: {name: 'wide', width: 1280, height: 800}, household: {hidden: []}, states, synced: true, version: 't', browser: null, motion: motionState('auto')});
+  const set = allSettings({m: buildModel({...house, states}), p: ctx.p, layout: {name: 'wide', width: 1280, height: 800}, household: {hidden: []}, states, synced: true, version: 't', browser: null, motion: motionState()});
   assert.match(set, /data-k="alarm" data-v="" role="switch" aria-checked="false"/, 'since 2.15.11 a switch, which turns it back to Automatic');
   assert.doesNotMatch(set, /data-set="alarm"/, 'switched off: no choice of whose alarm');
 });

@@ -3,7 +3,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeProfile, defaultProfile, TINTS} from '../src/core/profiles.js';
-import {motionState, isSlow, sampleFps, SLOW_FPS} from '../src/core/motion.js';
+import {motionState} from '../src/core/motion.js';
 import {allSettings} from './settings-pages.js';
 import {buildModel} from '../src/core/model.js';
 import {CSS} from '../src/ui/styles.js';
@@ -24,41 +24,29 @@ test('tint and motion are saved per display, default to Auto, and reject unknown
   assert.deepEqual([normalizeProfile(saved).tint, normalizeProfile(saved).motion], ['purple', 'on']);
 });
 
-test('motion: reduced-motion holds everything still; Background motion Off stops the drift; Auto stops only the drift on a slow display; On ignores the frame check', () => {
-  assert.equal(motionState('auto').mode, 'on');
-  assert.equal(motionState('auto', {slow: true}).mode, 'lite');
-  assert.equal(motionState('on', {slow: true}).mode, 'on');
-  assert.equal(motionState('off').mode, 'still');                // Background motion off: only the drift stops
-  for (const p of ['auto', 'on']) {
-    const s = motionState(p, {reduced: true});
-    assert.equal(s.mode, 'off');
-    assert.match(s.why, /reduced motion/);
-  }
+test('motion: one Animation switch (2.25.0); reduced motion on the device holds everything still', () => {
+  assert.equal(motionState().mode, 'on');
+  assert.equal(motionState({animations: false}).mode, 'static');
+  const s = motionState({reduced: true});
+  assert.equal(s.mode, 'off');
+  assert.match(s.why, /reduced motion/);
 });
 
-test('the frame check: two samples, the better counts; a hidden page gives no verdict', async () => {
-  const seq = list => { let i = 0; return async () => list[i++]; };
-  const now = async () => {};
-  assert.equal(await isSlow(seq([12, 22]), now), true);
-  assert.equal(await isSlow(seq([12, 55]), now), false);        // one busy moment doesn't decide it
-  assert.equal(await isSlow(seq([null, SLOW_FPS - 1]), now), true);
-  assert.equal(await isSlow(seq([null, null]), now), null);
-  // sampleFps counts frames over the window and gives up when the page is hidden
-  let t = 0;
-  const raf = cb => setImmediate(() => { t += 20; cb(t); });
-  assert.equal(Math.round(await sampleFps(1000, raf, () => t, () => false)), 50);
-  assert.equal(await sampleFps(1000, raf, () => t, () => true), null);
+test('a display saved with Background motion off starts with Animation off; after that its choice stands', () => {
+  const d = defaultProfile('d');
+  assert.equal(normalizeProfile({id: 'd', motion: 'off'}).animations, false);
+  assert.equal(normalizeProfile({id: 'd', motion: 'auto'}).animations, true);
+  assert.equal(normalizeProfile({...d, motion: 'off', animations: true}).animations, true, 'saved since 2.25.0 (motionV)');
 });
 
 test('Settings → Look offers Studio the tints and motion, marking this display’s choice', () => {
   const house = {areas: [{area_id: 'den', name: 'Den'}], entities: [], states: {}};
   const p = normalizeProfile({...defaultProfile('d'), skin: 'studio', tint: 'green', motion: 'off'});
-  const html = allSettings({m: buildModel(house), p, layout: {name: 'wide', width: 1280, height: 800}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null, motion: motionState(p.motion)});
+  const html = allSettings({m: buildModel(house), p, layout: {name: 'wide', width: 1280, height: 800}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null, motion: motionState(p)});
   for (const t of TINTS) assert.match(html, new RegExp(`data-k="tint" data-v="${t}"`));
   assert.match(html, /data-k="tint" data-v="green" aria-pressed="true" aria-label="Background: Green"/);
   assert.match(html, /data-k="tint" data-v="red" aria-pressed="false"/);
-  assert.match(html, /data-k="motion" data-v="off" aria-pressed="true"/);
-  assert.match(html, /The background holds still/);
+  assert.doesNotMatch(html, /data-k="motion"/, 'no Background motion any more: Animation covers it');
   assert.match(html, /data-k="animations" data-v="false" role="switch" aria-checked="true"/);
   // theme and accent rows are still there
   assert.match(html, /data-k="theme" data-v="light"/);
@@ -83,15 +71,13 @@ test('Animations off (low-power mode): saved per display, overrides everything, 
   assert.equal(normalizeProfile({...d, animations: false}).animations, false);
   assert.equal(normalizeProfile({id: 'd'}).animations, true);              // older profiles keep animations
   assert.equal(normalizeProfile({...d, animations: 'nope'}).animations, true);
-  for (const pref of ['auto', 'on', 'off']) for (const reduced of [false, true]) {
-    assert.equal(motionState(pref, {animations: false, reduced, slow: true}).mode, 'static');
-  }
+  for (const reduced of [false, true]) assert.equal(motionState({animations: false, reduced}).mode, 'static');
   // Settings: the switch reads off, and Background motion is hidden while everything is static.
   const house = {areas: [{area_id: 'den', name: 'Den'}], entities: [], states: {}};
   const p = normalizeProfile({...d, animations: false});
-  const html = allSettings({m: buildModel(house), p, layout: {name: 'wide', width: 1280, height: 800}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null, motion: motionState(p.motion, {animations: false})});
+  const html = allSettings({m: buildModel(house), p, layout: {name: 'wide', width: 1280, height: 800}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null, motion: motionState({animations: false})});
   assert.match(html, /data-k="animations" data-v="true" role="switch" aria-checked="false"/);
-  assert.match(html, /everything holds still, for older or slower displays/);
+  assert.match(html, /everything holds still/);
   assert.doesNotMatch(html, /data-k="motion"/);
   // CSS: no animation, transition or blur; plain gradients instead of blurred blobs.
   assert.match(CSS, /\.pg\[data-motion=static\]\) :is\(\*,\*::before,\*::after\)\{animation-duration:\.01s!important;animation-iteration-count:1!important/);
@@ -105,7 +91,7 @@ test('Flat, the default, offers mode and accent but no background: nothing moves
   const p = normalizeProfile({...defaultProfile('d'), accent: 'mint', weatherFx: false});   // Enhanced animations (on by default since 2.15.7) offer Background motion
   assert.equal(p.skin, 'flat');
   assert.equal(defaultProfile('d').accent, 'blue');
-  const html = allSettings({m: buildModel(house), p, layout: {name: 'wide', width: 1280, height: 800}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null, motion: motionState(p.motion)});
+  const html = allSettings({m: buildModel(house), p, layout: {name: 'wide', width: 1280, height: 800}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null, motion: motionState(p)});
   for (const a of ['blue', 'sky', 'mint', 'iris', 'coral', 'amber']) assert.match(html, new RegExp(`data-k="accent" data-v="${a}"`));
   assert.match(html, /data-k="accent" data-v="mint" aria-pressed="true"/);
   assert.match(html, /data-k="theme" data-v="light"/);

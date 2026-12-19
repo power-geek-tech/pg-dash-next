@@ -23,7 +23,7 @@ PG Dash runs in the Home Assistant Companion app or Safari on **iOS / iPadOS 16.
 - [ ] **Guided Access** (optional) keeps people from leaving the app. iPad *Settings → Accessibility → Guided Access*.
 - [ ] **Low Power Mode off.** It locks the screen after 30 seconds and dims it.
 
-**What iOS doesn't offer:** the iOS app has no *Next alarm* sensor, so an iPhone's alarm can't appear on Home, and it doesn't report being turned off. If background motion doesn't move, check whether *Settings → Accessibility → Motion → Reduce Motion* is on; PG Dash respects it.
+**What iOS doesn't offer:** the iOS app has no *Next alarm* sensor, so an iPhone's alarm can't appear on Home, and it doesn't report being turned off. If nothing moves with Animation on, check whether *Settings → Accessibility → Motion → Reduce Motion* is on; PG Dash respects it.
 
 > [!NOTE]
 > These steps come from Apple's and Home Assistant's documentation and the iOS app's own code. PG Dash hasn't been tested on an iPhone or iPad yet. If you use one, please tell us how it goes in [Issues](https://github.com/power-geek-tech/pg-dash-next/issues), with a screenshot of **Settings → About**.

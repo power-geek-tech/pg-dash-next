@@ -489,12 +489,17 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg:is([data-layout=mini],[data-layout=phone]) .lesson p{font-size:14px;margin:6px 0}.pg[data-layout=mini] .lesson-menu{display:grid;grid-template-columns:1fr 1fr}.pg[data-layout=mini] .lesson-art{width:200px}.pg[data-layout=mini] .lesson .lesson-say{min-height:0}
 /* Theme picker: each theme drawn small, in its own colors whichever one is in use */
 /* Settings → Appearance: the theme list. A row is a small drawing, the name and a line about it; the chosen one opens with its settings. */
-.th-groups{display:flex;flex-direction:column;gap:14px;padding-top:2px}
-.th-group .sect-t{margin:0 2px 8px}
+.th-groups{display:flex;flex-direction:column;gap:4px;padding-top:2px}
+.th-fold{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 4px 4px 2px;border-radius:10px;color:var(--ink3);text-align:left;font:inherit}
+.th-fold .sect-t{margin:0}.th-fold small{font-size:12.5px;color:var(--ink3)}.th-fold svg.i{margin-left:auto;width:18px;height:18px}
+.th-group.open{padding-bottom:8px}
+.th-head{display:flex;align-items:center;gap:8px;padding-right:10px}
+.th-head .th-row{flex:1;min-width:0}
+.th-try{flex:none}.chip.th-try{background:none;box-shadow:inset 0 0 0 1px var(--stroke);color:var(--ink2);font-size:12.5px}.chip.th-try[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .th-list{display:flex;flex-direction:column;gap:6px}
 .th-item{border-radius:14px;border:1px solid transparent;transition:background .2s,border-color .2s}
 .th-item.on{background:var(--tile);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
-.th-row{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:8px 12px 8px 8px;border-radius:13px;color:var(--ink);text-align:left;font:inherit}
+.th-row{flex:1;display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:8px 12px 8px 8px;border-radius:13px;color:var(--ink);text-align:left;font:inherit}
 .th-row:active{background:var(--tile-press)}
 .th-row .pv{flex:none;width:92px;height:48px;border-radius:8px;box-shadow:0 0 0 1px var(--stroke)}
 .th-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}

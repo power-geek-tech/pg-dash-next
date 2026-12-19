@@ -13,8 +13,8 @@ import {HOME_CARD_INFO} from './cards.js';
 import {showsCard, showsStatus, hasCard, homeCardName, sourceChoices, homeRoomId} from './home.js';
 import {spaceNameInput} from './spaces.js';
 import {pageLayoutRow} from './pages.js';
-import {THEME_OPTS, themeOptsOf, FILE_SKINS, SEASON_SKINS, INSPIRED_SKINS} from '../core/themefile.js';
-import {PAGES, SERVICES, SKINS, MOVING_SKINS, MODE_SKINS, IDLE_CHOICES, hasService, enabledPages, orderedPages, startPage, DOCKS, dockOf, dockPair} from '../core/profiles.js';
+import {FILE_SKINS, SEASON_SKINS, INSPIRED_SKINS} from '../core/themefile.js';
+import {PAGES, SERVICES, SKINS, MODE_SKINS, IDLE_CHOICES, hasService, enabledPages, orderedPages, startPage, DOCKS, dockOf, dockPair} from '../core/profiles.js';
 import {floorRooms, roomOn, quickGroups} from '../core/quick.js';
 import {homePlayers} from '../core/players.js';
 import {colorFor} from './home.js';
@@ -65,18 +65,24 @@ export const SKIN_INFO = {
   command: ['Command Center', 'Bold 90s team-hero colors: a glowing viewing portal, hero-color bands and blinking consoles · always dark', `<rect width="160" height="84" fill="#05071a"/><g opacity=".5"><path d="M0 84L40 0h8L8 84z" fill="#e53935"/><path d="M10 84L50 0h8L18 84z" fill="#1e63d6"/><path d="M20 84L60 0h8L28 84z" fill="#f4c20d"/><path d="M30 84L70 0h8L38 84z" fill="#e754a6"/><path d="M40 84L80 0h8L48 84z" fill="#20a84a"/></g><circle cx="110" cy="20" r="16" fill="none" stroke="#9cc4ff" stroke-opacity=".5" stroke-width="2"/><rect y="70" width="160" height="14" fill="#1a2140"/><g fill="#e53935"><rect x="10" y="74" width="5" height="4"/><rect x="60" y="74" width="5" height="4"/></g><g fill="#f4c20d"><rect x="30" y="74" width="5" height="4"/><rect x="110" y="74" width="5" height="4"/></g><g fill="#20a84a"><rect x="86" y="74" width="5" height="4"/><rect x="140" y="74" width="5" height="4"/></g><g fill="#0e1236"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><rect x="16" y="20" width="18" height="4" rx="2" fill="#ef3b3b"/>`],
   kaiju: ['Kaiju Alert', 'A disaster-film city under ash: an evacuation grid, power lines, a distant creature in the haze and an alert bar · always dark', `<rect width="160" height="84" fill="#2a2a2c"/><rect y="44" width="160" height="40" fill="#46403b"/><g stroke="#f0a640" stroke-opacity=".25"><path d="M0 20h160M0 40h160M40 0v84M80 0v84M120 0v84"/></g><path d="M100 70q0-20 6-30q4-8 12-8q8 0 12 8q6 10 6 30z" fill="#3b3a3d" opacity=".85"/><path d="M118 36q-2 12 0 30" stroke="#ff6a2a" stroke-width="1.2" fill="none"/><path d="M0 76V66h8v-6h10v16zM24 76V62h12v14zM44 76V68h10v-8h8v16zM70 76V64h14v12zM140 76V60h10v16z" fill="#0d0d0f"/><path d="M0 52Q40 60 80 52T160 52" stroke="#050506" fill="none"/><rect y="78" width="160" height="6" fill="#b3121f"/><rect y="76.5" width="160" height="1.5" fill="#f5b301"/><g fill="#1e1e20"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><rect x="16" y="20" width="18" height="4" rx="2" fill="#ff5a1f"/>`],
 };
-// The theme list: a small drawing beside each name, in three groups. The chosen theme opens in place with its own settings.
-const SKIN_GROUPS = [['Everyday', SKINS.filter(k => !SEASON_SKINS.includes(k) && !INSPIRED_SKINS.includes(k))], ['Seasonal', SEASON_SKINS], ['Inspired', INSPIRED_SKINS]];
+// The theme list: a small drawing beside each name, in three groups. Everyday is open; the others fold, unless they hold the theme
+// chosen (ctx.thOpen: the groups opened or closed by a tap, for this visit). The chosen theme opens in place with its own settings.
+const SKIN_GROUPS = [['everyday', 'Everyday', SKINS.filter(k => !SEASON_SKINS.includes(k) && !INSPIRED_SKINS.includes(k))], ['seasonal', 'Seasonal', SEASON_SKINS], ['inspired', 'Inspired', INSPIRED_SKINS]];
 function skinPicker(ctx) {
-  const cur = ctx.p.skin;
+  const cur = ctx.p.skin, previewing = ctx.skinNow?.by === 'preview' ? ctx.skinNow.skin : null;
   const item = k => {
     const [name, note, art] = SKIN_INFO[k], on = cur === k, cut = note.lastIndexOf(' · ');
     const about = cut < 0 ? note : note.slice(0, cut), mode = cut < 0 ? '' : MODE_SKINS.includes(k) ? 'Light & dark' : 'Dark';
     const more = on ? skinOptions(ctx) : '';
-    return `<div class="th-item${on ? ' on' : ''}"><button class="th-row" data-act="set" data-k="skin" data-v="${k}" aria-pressed="${on}"><svg class="pv" viewBox="0 0 160 84" aria-hidden="true">${art}</svg>
-        <span class="th-txt"><b>${name}${mode ? `<em>${mode}</em>` : ''}</b><small>${about}</small></span>${on ? icon('check') : ''}</button>${more ? `<div class="th-more">${more}</div>` : ''}</div>`;
+    return `<div class="th-item${on ? ' on' : ''}"><div class="th-head"><button class="th-row" data-act="set" data-k="skin" data-v="${k}" aria-pressed="${on}"><svg class="pv" viewBox="0 0 160 84" aria-hidden="true">${art}</svg>
+        <span class="th-txt"><b>${name}${mode ? `<em>${mode}</em>` : ''}</b><small>${about}</small></span>${on ? icon('check') : ''}</button>
+        ${on ? '' : `<button class="chip th-try" data-act="th-preview" data-v="${k}" aria-label="Preview ${name} for 10 seconds"${previewing === k ? ' aria-pressed="true"' : ''}>${previewing === k ? 'Showing' : 'Preview'}</button>`}</div>${more ? `<div class="th-more">${more}</div>` : ''}</div>`;
   };
-  return SKIN_GROUPS.map(([title, ks]) => `<div class="th-group"><div class="sect-t">${title}</div><div class="th-list" role="group" aria-label="${title} themes">${ks.map(item).join('')}</div></div>`).join('');
+  return SKIN_GROUPS.map(([id, title, ks]) => {
+    const open = ctx.thOpen?.[id] ?? (id === 'everyday' || ks.includes(cur));
+    return `<div class="th-group${open ? ' open' : ''}"><button class="th-fold" data-act="th-group" data-v="${id}" aria-expanded="${open}"><span class="sect-t">${title}</span><small>${ks.length} themes${ks.includes(cur) ? ` · ${SKIN_INFO[cur][0]}` : ''}</small>${icon(open ? 'up' : 'down')}</button>
+      ${open ? `<div class="th-list" role="group" aria-label="${title} themes">${ks.map(item).join('')}</div>` : ''}</div>`;
+  }).join('');
 }
 const idleLabel = s => (!s ? 'Off' : s < 60 ? `${s} s` : `${s / 60} min`);
 
@@ -223,6 +229,7 @@ function devicePage(ctx) {
         ${m.rooms[p.room] ? '' : spaceRows(p)}
         ${personRow(m, p)}`)
     + formatsCard(ctx)
+    + setCard('', setToggle('animations', p.animations, 'Animation', esc(ctx.motion?.why || (p.animations ? 'On' : 'Off'))))
     + lockCard(p)
     + setCard('Device profile', deviceRow(p, detected));
 }
@@ -292,7 +299,7 @@ function scheduleCard({p, states = {}, skinNow}) {
   const status = now.by === 'pick' ? `Now ${name(p.skin)}, your pick · ${name(now.held)} comes back when the schedule changes`
     : now.by === 'helper' ? `Now ${name(now.skin)}, chosen by ${esc(states[helper]?.attributes?.friendly_name || helper)}`
     : now.by === 'rule' ? `Now ${name(now.skin)}, from rule ${now.rule + 1}` : rules.length || helper ? `No rule today · your theme, ${name(p.skin)}` : '';
-  const toggle = `<div class="set-row inline"><div><b>Change the theme by date</b><span>${on ? 'On · the rules below choose the theme by date' : 'Off · the theme above shows every day · turn on for a theme each season: Winter, Spring, Summer, Halloween, Fall and Christmas'}</span></div>
+  const toggle = `<div class="set-row inline"><div><b>Change the theme by date</b><span>${on ? 'On · the rules below choose the theme by date' : 'Off · turn on for a theme each season'}</span></div>
         <button class="set-switch" data-act="sched-on" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="Theme schedule"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
   if (!on) return setCard('Theme schedule', toggle, {sub: 'Off'});
   const pick = now.by === 'pick' ? `<div class="set-row"><div><b>Showing your pick, ${esc(name(p.skin))}</b><span>The schedule would show ${esc(name(now.held))} today · it takes over again when its choice changes</span></div><button class="chip" data-act="sched-resume">Back to the schedule</button></div>` : '';
@@ -334,9 +341,9 @@ function birthdayCard({m, p, states = {}, bday = [], now = new Date()}) {
         <select class="field" data-set="bdayCalendar" aria-label="Birthdays calendar"><option value="">None</option>${b.calendar && !states[b.calendar] ? `<option value="${esc(b.calendar)}" selected>${esc(b.calendar)} (missing)</option>` : ''}${cals.map(id => `<option value="${esc(id)}" ${id === b.calendar ? 'selected' : ''}>${esc(states[id].attributes?.friendly_name || id)}</option>`).join('')}</select></div>` : ''}`, {sub});
 }
 
-/** The chosen theme's settings, shown under it in the list: mode, color, accent and background, its own options (core/themefile.js THEME_OPTS), and whether its file loaded. */
+/** The chosen theme's settings, shown under it in the list: mode, color, accent and background, and whether its file loaded. Its effects all run, moving or still by Animation (This Device). */
 function skinOptions({p, states, themeFile}) {
-  const k = p.skin, opts = THEME_OPTS[k] || [], now = themeOptsOf(p.themeOpts, k), state = FILE_SKINS.includes(k) ? themeFile?.(k) : 'ready';
+  const k = p.skin, state = FILE_SKINS.includes(k) ? themeFile?.(k) : 'ready';
   const row = (label, ctl, note = '') => `<div class="set-row"><div><b>${label}</b>${note ? `<span>${note}</span>` : ''}</div>${ctl}</div>`;
   return [
     state === 'failed' ? `<div class="set-row"><div><b>Couldn’t load the theme</b><span>Showing Flat until it does · it comes from beside PG Dash, or from jsDelivr</span></div><button class="chip" data-act="theme-retry" data-v="${k}">Retry</button></div>`
@@ -345,19 +352,16 @@ function skinOptions({p, states, themeFile}) {
     k === 'flat' || SEASON_SKINS.includes(k) ? row('Color', seg('flatColor', p.flatColor, [['neutral', 'Neutral'], ['kind', 'By kind']]), p.flatColor === 'kind' ? 'A color for each page and kind of device' : 'Neutral surfaces with one accent') : '',
     MODE_SKINS.includes(k) && !INSPIRED_SKINS.includes(k) ? row('Accent', `<div class="swatches">${Object.entries(ACCENTS[k]).map(([a, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${a}" aria-pressed="${p.accent === a}" aria-label="${a}"></button>`).join('')}</div>`) : '',
     k === 'studio' ? row('Background', `<div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([t, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${t}" aria-pressed="${p.tint === t}" aria-label="Background: ${TINT_NAMES[t]}"></button>`).join('')}</div>`, TINT_NAMES[p.tint] + (p.tint === 'auto' ? ' · night, dawn, day and dusk' : '')) : '',
-    ...opts.map(([o, label, choices]) => row(label, `<div class="seg">${choices.map(([v, n]) => `<button data-act="topt" data-k="${k}.${o}" data-v="${v}" aria-pressed="${now[o] === v}">${n}</button>`).join('')}</div>`)),
   ].join('');
 }
 
 function lookPage(ctx) {
-  const {p, motion, states, skinNow} = ctx;
+  const {p, states} = ctx, skinNow = ctx.skinNow?.by === 'preview' ? ctx.skinNow.under : ctx.skinNow;
   return setCard('Theme', `<div class="th-groups">${skinPicker(ctx)}</div>`, {sub: SKIN_INFO[p.skin][0]})
     + '<div class="sect-t set-sect">General</div>'
     + scheduleCard({p, states, skinNow})
     + birthdayCard(ctx)
-    + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color · a color bulb’s own color stays on its icon and paintbrush' : 'Off · each light fills in its bulb’s own color'))
-    + setCard('Motion', `${setToggle('animations', p.animations, 'Animations', p.animations ? 'Turn off on older or slower displays · everything holds still, nothing blurs' : esc(motion?.why || ''))}
-        ${p.animations && (MOVING_SKINS.includes(skinNow?.skin || p.skin) || p.weatherFx) ? `<div class="set-row"><div><b>Background motion</b><span>${motion ? esc(motion.why) : ''}</span></div>${seg('motion', p.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']])}</div>` : ''}`);
+    + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color · a color bulb’s own color stays on its icon and paintbrush' : 'Off · each light fills in its bulb’s own color'));
 }
 
 function hiddenPage({m, p, household, states}) {
@@ -427,8 +431,7 @@ function climatePage(ctx) {
     + hiddenCard(m, p, ['climate', 'sensors'])
     + (sourceChoices(ctx, 'in').groups.length ? setCard('Inside temperature', sourceRow(ctx, 'in', 'inside', 'Thermostat or sensor', 'For the Inside tile on Home'), {key: 'inside-card'}) : '')
     + setCard('Weather', `${weather ? sourceRow(ctx, 'out', 'weather', 'Source', 'For Home, the forecast and Clock Mode') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
-        ${clockSwitch('weather', p.clock.weather, 'Weather in Clock Mode', 'The temperature and conditions outside')}
-        ${setToggle('weatherFx', p.weatherFx, 'Enhanced animations', p.weatherFx ? 'A moving sky behind Outside on Home and the forecast · holds still on slow displays and with Animations off' : 'Off · the weather shows as an icon')}`, {key: 'weather-card'});
+        ${clockSwitch('weather', p.clock.weather, 'Weather in Clock Mode', 'The temperature and conditions outside')}`, {key: 'weather-card'});
 }
 
 // Temperature steps: how thermostats show their temperature and setting, and how far a tap or drag moves it. Half degrees can't go
@@ -529,7 +532,7 @@ export const SETTINGS_PAGES = {
   find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
   show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `${some(enabledPages(p).length, 'page')} · ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
   navigation: ['Layout & Default Page', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} · opens on ${pageName(startPage(p))}`],
-  look: ['Appearance', 'brush', lookPage, ({p, skinNow, bday}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', skinNow?.by && skinNow.by !== 'pick' ? `${SKIN_INFO[skinNow.skin][0]} today` : '', bday?.length ? 'Birthday' : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' · ')],
+  look: ['Appearance', 'brush', lookPage, ({p, skinNow, bday}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', (n => n?.by && n.by !== 'pick' ? `${SKIN_INFO[n.skin][0]} today` : '')(skinNow?.by === 'preview' ? skinNow.under : skinNow), bday?.length ? 'Birthday' : ''].filter(Boolean).join(' · ')],
   clock: ['Clock Mode', 'moon', clockCard, clockWords],
   hidden: ['Hidden Items', 'eyeoff', hiddenPage, ({p, household}) => { const n = hiddenTotal(hiddenLists(p)) + household.hidden.length; return n ? itemCount(n) : 'None'; }],
   backup: ['Backup & Reset', 'refresh', backupCard, () => 'Refresh · Export · Import'],

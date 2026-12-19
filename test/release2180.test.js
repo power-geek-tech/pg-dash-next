@@ -111,7 +111,8 @@ test('8b: Settings → Appearance shows Christmas’s own settings, and Retry wh
   const m = buildModel({areas: [], entities: [], states: {}});
   const look = (p, themeFile) => renderSettings({m, p: normalizeProfile({...defaultProfile('d'), ...p}), now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday: [], themeFile});
   const html = look({skin: 'christmas', themeOpts: {christmas: {snow: 'on'}}}, () => 'ready');
-  assert.match(html, /data-v="christmas" aria-pressed="true"[^]*class="th-more"[^]*data-act="topt" data-k="christmas.lights" data-v="twinkle" aria-pressed="true"[^]*data-k="christmas.snow" data-v="on" aria-pressed="true"/);
+  assert.match(html, /data-v="christmas" aria-pressed="true"[^]*class="th-more"/);
+  assert.doesNotMatch(html, /data-act="topt"/, 'since 2.25.0 its lights and snow all run, by Animation');
   assert.match(html, /data-k="theme"/, 'Mode, as on Flat');
   assert.match(html, /data-k="flatColor"/, 'and Flat’s Color');
   assert.doesNotMatch(html, /theme-retry/);

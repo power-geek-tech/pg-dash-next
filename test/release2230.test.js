@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {defaultProfile, normalizeProfile, SKINS, MODE_SKINS, MOVING_SKINS} from '../src/core/profiles.js';
 import {exportSettings, readSettings} from '../src/core/transfer.js';
-import {FILE_SKINS, SEASON_SKINS, INSPIRED_SKINS, OVER_FLAT_SKINS, THEME_OPTS, normalizeThemeOpts, themeOptsOf} from '../src/core/themefile.js';
+import {FILE_SKINS, SEASON_SKINS, INSPIRED_SKINS, OVER_FLAT_SKINS, THEME_OPTS, normalizeThemeOpts, themeOptsOf, themeFull} from '../src/core/themefile.js';
 import {normalizeSchedule, shownSkin} from '../src/core/schedule.js';
 import {buildModel} from '../src/core/model.js';
 import {renderSettings, SKIN_INFO} from '../src/ui/settings.js';
@@ -61,8 +61,9 @@ test('their settings start at the defaults, are cleaned, kept per display and ex
 test('Settings → Appearance: each theme’s own settings; no Accent or Color for them, Mode only where it applies', () => {
   for (const [id, want] of Object.entries(NEW)) {
     const html = look(normalizeProfile({...defaultProfile('d'), skin: id}));
-    assert.match(html, new RegExp(`data-v="${id}" aria-pressed="true"[^]*class="th-more"`));
-    for (const [k, v] of Object.entries(want)) assert.match(html, new RegExp(`data-k="${id}.${k}" data-v="${v}" aria-pressed="true"`), `${id}.${k}`);
+    assert.match(html, new RegExp(`data-v="${id}" aria-pressed="true"`));
+    assert.doesNotMatch(html, /data-act="topt"/, id);
+    assert.deepEqual(themeFull(id), want, `${id}: every effect, as drawn`);
     assert.doesNotMatch(html, /data-k="accent"/, `${id}: no accent`);
     assert.doesNotMatch(html, /data-k="flatColor"/, `${id}: no Color`);
     assert.equal(/data-k="theme"/.test(html), MODE_SKINS.includes(id), `${id}: mode`);
