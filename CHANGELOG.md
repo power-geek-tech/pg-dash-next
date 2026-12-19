@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.15.3
+
+- **Every camera on a big screen.** On the wide (computer) layout, a home with more cameras than fit on the Security page now scrolls the cameras inside their card, so the last ones are no longer cut off at the bottom, and arranging can reach them all. The locks and doors beside them stay put. Thanks to GobraKi for the report ([#3](https://github.com/power-geek-tech/pg-dash-next/issues/3)).
+- The demo takes `cams=N` (up to 16) to show a property with many cameras.
+
 ## 2.15.2
 
 - **Lighter on busy homes.** A home with thousands of entities, some of them changing every second, used to make PG Dash rebuild everything up to once a second. Now lights, switches, locks, doors, windows, motion, thermostats and media players still show within a second; plain sensor readings, such as power and temperature, show within 5 seconds; and diagnostic or hidden sensors PG Dash doesn't show wait for its regular redraw every 15 seconds. In a 30-minute test with a large, busy made-up home, rebuilds went from about 60 a minute to about 16.

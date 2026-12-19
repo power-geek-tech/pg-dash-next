@@ -45,6 +45,7 @@ Ideas without a date:
   - **Bitten Fruit:** a calm, minimal home screen, with the time and your home's essentials over a soft background.
   - **Data Broker:** bold colors, rounded shapes and big type, in the style of a modern Android phone.
   - **Pixel Saver:** a blocky 8-bit world.
+- **Your own picture or video in Clock Mode.** Choose a photo, or a short looping video, from Home Assistant's media to fill the screen behind the clock, such as a starfield behind the Starship theme. Suggested in [issue #2](https://github.com/power-geek-tech/pg-dash-next/issues/2).
 - **A screen saver schedule, with Clock Mode folded in.** Settings → Clock Mode becomes part of a new **Screen Saver** section. A schedule chooses which screen saver shows when. For example, a bedroom display could show its usual screen saver all day and switch to the clock at 9 PM. Clock Mode may get a better name, and its button leaves the dock and its More menu, since the schedule or the PG button starts it.
 - **The PG button, your way.** The PG logo becomes a hidden shortcut that you set up in Settings, with one action for a tap and another for a press and hold. It could open a page, run a scene or script, or turn a device on, off or toggle it. By default, a tap starts the screen saver, as it does today.
 - **Arrange the dock.** Press and hold a page in the dock and the icons wiggle. Drag them into the order you want, or tap the small red ✕ to hide a page.

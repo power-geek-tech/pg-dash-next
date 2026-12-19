@@ -79,6 +79,8 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .cams[data-n="4"],.cams[data-n="5"]{grid-template-rows:1.3fr 1fr 1fr}
 .cams[data-n="4"] .cam:last-child{grid-column:span 2}
 .cams[data-n=many]{grid-template-rows:none;grid-auto-rows:minmax(150px,1fr);height:auto;min-height:100%}.cams[data-n=many] .cam:first-child{grid-column:auto}
+/* Wide pages are the screen's height and each card scrolls inside itself: so do the cameras, when more than fit (GitHub issue #3). */
+.pg[data-layout=wide] .security>.cams[data-n=many]{height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 /* Mini: one column that scrolls. Two cameras side by side across the top, the rest three to a row under them (in this display's order),
    then the locks and the doors and windows. One camera alone is a wide picture of a set height; three are three across. */
 .pg[data-layout=mini] .view[data-key=security]{overflow-y:auto;scrollbar-width:none}
