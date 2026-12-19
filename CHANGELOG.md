@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.21.1
+
+Fixes for the issues reported on GitHub (thank you!):
+
+- **Home's room card with several speakers and TVs** ([#8](https://github.com/power-geek-tech/pg-dash-next/issues/8)): the players no longer cover the devices. The devices and the players now share the card's height, and each scrolls on its own when there are more than fit. The card's header also counts switches that are on (*All off* still turns off only lights and fans).
+- **Phones: the page slid under Home Assistant's header** ([#7](https://github.com/power-geek-tech/pg-dash-next/issues/7)) and stayed there. Changing pages now puts it back in place.
+- **Phones: the greeting has your name** ([#7](https://github.com/power-geek-tech/pg-dash-next/issues/7)). With no person chosen for the display, a phone greets the person linked to the Home Assistant user signed in on it. Other displays are unchanged.
+- **Phones: moving the dock's icons** ([#6](https://github.com/power-geek-tech/pg-dash-next/issues/6)). With *Scrolling navigation*, a move wasn't saved, so the icons jumped back; now it is. Drag an icon to either end of the bar to scroll it, and tap **Done** (in place of Settings or More) when you've finished. A tap anywhere else still ends it, and keeps your order.
+- **Settings → Appearance → Birthdays** ([#5](https://github.com/power-geek-tech/pg-dash-next/issues/5)): *Add someone* and *Show it now* no longer run together over the description.
+- **Settings → Find a Device** ([#4](https://github.com/power-geek-tech/pg-dash-next/issues/4)): in Frequently Used, a long entity ID no longer runs into the next device. Browsing everything without searching is on the roadmap.
+
 ## 2.21.0
 
 - **A theme for every season, built in.** **Settings → Appearance → Theme schedule** now has a switch, **Change the theme by date**, and comes with a rule for each season: **Winter** from Jan 1 to Mar 19, **Spring** from Mar 20, **Summer** from Jun 21, **Fall** from Sep 22 to Nov 30 with **Halloween** for all of October, and **Christmas** for December. Turn it on and the display changes theme by itself at midnight.

@@ -33,6 +33,7 @@ Ideas without a date:
 - **Sensor tiles on Home.** Put any sensor's reading on Home as a tile. Today only door and window sensors can go there, on a Custom Home room card, plus one temperature sensor as the Inside tile. Other sensors show as a line in a room's popup.
 - **Whose task is it?** Tasks and chores with the person they belong to, and a kid's own chores on their Home page.
 - **Almost anything as a shortcut,** and more than one Home section you name and fill yourself (2.15.0 has the first: a Custom Home room).
+- **Browse everything in Find a Device.** Besides searching, a list you can scroll through of everything in Home Assistant, by room or by kind, for the entity you forgot the name of ([issue 4](https://github.com/power-geek-tech/pg-dash-next/issues/4)).
 - **Add a room from PG Dash.** Settings → *Add a room*, with a checkbox for admins to create it in Home Assistant too.
 - **The display's own alarm.** Show the next alarm set on the tablet or phone itself, and look at other alarm integrations.
 - **More languages.** PG Dash is in American English today. Units and the clock format can already be set for each display.

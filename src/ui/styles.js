@@ -458,6 +458,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .set-row.inline{flex-wrap:nowrap}.set-row.inline>div:first-child{min-width:0}
 .sched-rule{margin:4px 0 10px;padding:2px 0 10px 14px;border-left:2px solid var(--stroke)}.sched-rule.on{border-left-color:var(--accent)}   /* Theme schedule: one rule; today's has the accent */
 .sched-tools{display:flex;gap:6px;flex:none}.sched-tools .chip{width:40px;padding:0;justify-content:center}.sched-tools .chip:disabled{opacity:.35}
+.sched-tools.txt{flex-wrap:wrap;justify-content:flex-end}.sched-tools.txt .chip{width:auto;padding:0 14px;white-space:nowrap}
 .sched-edit{display:flex;flex-direction:column;gap:8px}
 .sched-end{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.sched-end>span{font-size:13.5px;color:var(--ink2)}.sched-end>span:first-child{min-width:44px}.sched-end .field{min-width:0;padding-left:12px}
 .settings-v .seg button{height:40px}.settings-v .swatches button{width:40px;height:40px}
@@ -467,7 +468,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .page-list.cols b{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .empty .chip{margin:10px 4px 0;vertical-align:middle}
 /* Find a Device, and rows with a second line */
-.find-box{margin:12px 0 14px}.sheet .seg+.players-pick{margin-top:12px}.pick.say small{white-space:normal;overflow:visible;-webkit-line-clamp:none;display:block;line-height:1.35}
+.find-box{margin:12px 0 14px}.sheet .seg+.players-pick{margin-top:12px}.pick.say .t small{white-space:normal;overflow:visible;-webkit-line-clamp:none;display:block;line-height:1.35}
 .place-ha{margin-bottom:12px}.find-dev{margin-top:10px}.find-dev .players-pick{max-height:none;overflow:visible}
 .find-list .pick .st{background:none;color:var(--ink3)}.find-list .find-on .st{color:var(--good)}.find-list .find-add .st{color:var(--accent)}
 .find-why{margin-top:0}.find-often{margin:2px 0 4px}
@@ -674,6 +675,9 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .home-media.arranging .np{grid-template-columns:52px 1fr}
 .home-media.arranging .np .art{width:52px;height:52px}
 [data-layout=mini] :is(.home-media,.hm-h){display:none}
+/* Home's room card with devices and several players: both share the height and scroll on their own, so the players never cover the devices (issue 8) */
+.pg:not([data-layout=phone]):not([data-layout=mini]) .roomcard>.tiles{flex:1 1 auto;min-height:min(96px,100%)}
+.pg:not([data-layout=phone]):not([data-layout=mini]) .roomcard:has(>.tiles) .home-media{flex:0 4 auto;min-height:120px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 /* Choosing Home players */
 .players-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:min(460px,calc(var(--pg-h,800px) / var(--z,1) - 220px));overflow:auto}
 .players-pick .sect-t{grid-column:1/-1;margin:8px 2px 0}

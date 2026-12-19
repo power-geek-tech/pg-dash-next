@@ -111,6 +111,15 @@ function scrollerOf(el) {
   return null;
 }
 
+/** Everything above the card that has scrolled (Home Assistant's page and its containers), across shadow roots. */
+function outerScrolled(el) {
+  const out = [];
+  for (let n = el.parentNode || el.host; n; n = n.parentNode || n.host) if (n.nodeType === 1 && n.scrollTop > 0) out.push(n);
+  const d = document.scrollingElement;
+  if (d && d.scrollTop > 0 && !out.includes(d)) out.push(d);
+  return out;
+}
+
 class PgDash extends HTMLElement {
   static version = PG_DASH_VERSION;
 
@@ -825,6 +834,9 @@ class PgDash extends HTMLElement {
     if (view === 'media') this._selPlayer = null;
     this._render();
     const phone = this._layoutInfo?.name === 'phone';
+    // On a phone, Home Assistant's own page can be dragged (from the dock, or past the end of a page), which slides the card under its
+    // header and leaves it there: changing pages puts it back (issue 7).
+    if (phone && !this._typing()) { const outer = outerScrolled(this); for (const n of outer) n.scrollTop = 0; if (outer.length) this._layout(); }
     if (same) viewEl.scrollTo?.({top: 0, behavior: this._motion().mode === 'on' ? 'smooth' : 'auto'});
     else viewEl.scrollTop = phone ? this._scrolls[view] || 0 : 0;
   }
@@ -1031,7 +1043,7 @@ class PgDash extends HTMLElement {
       return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, condition: h.condition, temperature: h.temperature};
     });
     return {
-      m, p, now, use24, arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
+      m, p, now, use24, arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
       selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
@@ -1094,7 +1106,8 @@ class PgDash extends HTMLElement {
     const alerts = ctx.issues.filter(i => !i.key.startsWith('common')).length;
     // Moving the dock's icons (hold one): the pages wiggle and drag; the logo, Settings and More stay put and do nothing.
     const docking = this._arrange === 'dock';
-    const nav = (v, label, ic) => `<button class="navbtn${docking && v !== 'settings' ? ' wiggle' : ''}" ${docking ? (v === 'settings' ? '' : `data-move="page.${v}"`) : `data-act="nav" data-v="${v}"`} ${this._view === v ? 'aria-current="page"' : ''}><span class="pill">${icon(ic)}</span>${label}${v === 'security' && alerts ? '<span class="dot"></span>' : ''}</button>`;
+    const done = '<button class="navbtn dock-done" data-act="arrange-done"><span class="pill">' + icon('check') + '</span>Done</button>';
+    const nav = (v, label, ic) => docking && v === 'settings' ? done : `<button class="navbtn${docking && v !== 'settings' ? ' wiggle' : ''}" ${docking ? (v === 'settings' ? '' : `data-move="page.${v}"`) : `data-act="nav" data-v="${v}"`} ${this._view === v ? 'aria-current="page"' : ''}><span class="pill">${icon(ic)}</span>${label}${v === 'security' && alerts ? '<span class="dot"></span>' : ''}</button>`;
     // Last in the order, as it starts out, the bell sits directly above Settings. It has the usual color when all is well, red while anything needs attention.
     const n = ctx.alerts.count;
     const bell = `<button class="navbtn bell ${n ? 'alerting' : ''}${docking ? ' wiggle' : ''}" ${docking ? 'data-move="page.alerts"' : 'data-act="nav" data-v="alerts"'} ${this._view === 'alerts' ? 'aria-current="page"' : ''} aria-label="${n ? `Alerts: ${n} need${n === 1 ? 's' : ''} attention` : 'Alerts: all clear'}"><span class="pill">${icon('bell')}</span>Alerts</button>`;
@@ -1107,9 +1120,9 @@ class PgDash extends HTMLElement {
       this._more = more;
       const inMore = more.some(([k]) => k === this._view);
       const flag = more.some(([k]) => (k === 'alerts' && n) || (k === 'security' && alerts));
-      const moreBtn = more.length ? `<button class="navbtn more" ${docking ? '' : 'data-act="nav-more"'} ${inMore ? 'aria-current="page"' : ''} aria-label="More pages${flag ? ', something needs attention' : ''}" aria-expanded="${this._sheet?.type === 'more'}"><span class="pill">${icon('apps')}</span>More${flag ? '<span class="dot"></span>' : ''}</button>` : '';
+      const moreBtn = more.length && docking ? done : more.length ? `<button class="navbtn more" ${docking ? '' : 'data-act="nav-more"'} ${inMore ? 'aria-current="page"' : ''} aria-label="More pages${flag ? ', something needs attention' : ''}" aria-expanded="${this._sheet?.type === 'more'}"><span class="pill">${icon('apps')}</span>More${flag ? '<span class="dot"></span>' : ''}</button>` : '';
       // Scrolling navigation: every button in one sliding row, and a thin bar in the rail's own padding that shows how much of it is in view.
-      rail = p.navScroll ? `<div class="navscroll">${bar.map(item).join('')}</div><i class="navind" aria-hidden="true"><b><s></s></b></i>` : bar.map(item).join('') + moreBtn;
+      rail = p.navScroll ? `<div class="navscroll" data-section="dock">${bar.map(item).join('')}</div><i class="navind" aria-hidden="true"><b><s></s></b></i>` : bar.map(item).join('') + moreBtn;
     } else this._more = [];
     const railEl = this.shadowRoot.querySelector('.rail');
     railEl.dataset.section = 'dock';
@@ -2390,7 +2403,7 @@ class PgDash extends HTMLElement {
         this._revealClock();
         if (tap === 'reveal') return;
       }
-      if (this._arrange === 'dock') { if (!ev.target.closest('.rail')) { this._arrange = null; this._html = null; this._render(); } return; }   // moving the dock's icons: a tap anywhere else ends it
+      if (this._arrange === 'dock') { if (!ev.target.closest('.rail') || ev.target.closest('.dock-done')) { this._arrange = null; this._html = null; this._render(); } return; }   // moving the dock's icons: a tap anywhere else ends it
       const practice = !ev.target.closest('.cbtn') && ev.target.closest('[data-lesson]');
       if (practice) return this._setLesson(lessonTap(this._lesson, practice.dataset.lesson));   // a tap on the tutorial's lamp or fan, or Enter
       const el = ev.target.closest('[data-act]');
@@ -2870,7 +2883,10 @@ class PgDash extends HTMLElement {
       el.classList.add('lifting');
       const r = el.getBoundingClientRect();
       g.ox = g.sx - r.left; g.oy = g.sy - r.top;
-      g.scroller = scrollerOf(el);
+      const row = el.closest('.navscroll');   // the phone's scrolling dock: drag to its end to see more of it
+      g.across = !!row && row.scrollWidth > row.clientWidth + 1;
+      g.scroller = row || scrollerOf(el);
+      if (row) row.style.scrollSnapType = 'none';   // snapping would undo the scroll at its ends while the icon is dragged
       if (g.scroller) g.raf = requestAnimationFrame(() => this._autoScroll(g));
     }
     const board = el.closest('[data-cards]');   // Home's cards move between columns; everything else within its own list
@@ -2905,12 +2921,12 @@ class PgDash extends HTMLElement {
 
   _autoScroll(g) {
     if (!g.started || this._g !== g) return;
-    const r = g.scroller.getBoundingClientRect(), edge = 56;
-    const d = g.ly < r.top + edge ? -Math.ceil((r.top + edge - g.ly) / 5) : g.ly > r.bottom - edge ? Math.ceil((g.ly - r.bottom + edge) / 5) : 0;
+    const r = g.scroller.getBoundingClientRect(), edge = 56, [p, lo, hi, side] = g.across ? [g.lx, r.left, r.right, 'scrollLeft'] : [g.ly, r.top, r.bottom, 'scrollTop'];
+    const d = p < lo + edge ? -Math.ceil((lo + edge - p) / 5) : p > hi - edge ? Math.ceil((p - hi + edge) / 5) : 0;
     if (d) {
-      const before = g.scroller.scrollTop;
-      g.scroller.scrollTop = before + d;
-      if (g.scroller.scrollTop !== before) this._moveItem(g, g.lx, g.ly);
+      const before = g.scroller[side];
+      g.scroller[side] = before + d;
+      if (g.scroller[side] !== before) this._moveItem(g, g.lx, g.ly);
     }
     g.raf = requestAnimationFrame(() => this._autoScroll(g));
   }
@@ -2922,6 +2938,7 @@ class PgDash extends HTMLElement {
     if (!g.started) return;
     el.classList.remove('lifting');
     el.style.translate = '';
+    if (g.across) g.scroller.style.scrollSnapType = '';
     this._drag = false;
     const parent = el.parentElement, section = parent.dataset.section;
     const ids = [...parent.children].filter(c => c.hasAttribute('data-move')).map(c => c.dataset.move);

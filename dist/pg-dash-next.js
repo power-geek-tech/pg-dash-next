@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.21.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.21.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.21.0';
+const PG_DASH_VERSION = '2.21.1';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -5676,6 +5676,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .set-row.inline{flex-wrap:nowrap}.set-row.inline>div:first-child{min-width:0}
 .sched-rule{margin:4px 0 10px;padding:2px 0 10px 14px;border-left:2px solid var(--stroke)}.sched-rule.on{border-left-color:var(--accent)}   /* Theme schedule: one rule; today's has the accent */
 .sched-tools{display:flex;gap:6px;flex:none}.sched-tools .chip{width:40px;padding:0;justify-content:center}.sched-tools .chip:disabled{opacity:.35}
+.sched-tools.txt{flex-wrap:wrap;justify-content:flex-end}.sched-tools.txt .chip{width:auto;padding:0 14px;white-space:nowrap}
 .sched-edit{display:flex;flex-direction:column;gap:8px}
 .sched-end{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.sched-end>span{font-size:13.5px;color:var(--ink2)}.sched-end>span:first-child{min-width:44px}.sched-end .field{min-width:0;padding-left:12px}
 .settings-v .seg button{height:40px}.settings-v .swatches button{width:40px;height:40px}
@@ -5685,7 +5686,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .page-list.cols b{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .empty .chip{margin:10px 4px 0;vertical-align:middle}
 /* Find a Device, and rows with a second line */
-.find-box{margin:12px 0 14px}.sheet .seg+.players-pick{margin-top:12px}.pick.say small{white-space:normal;overflow:visible;-webkit-line-clamp:none;display:block;line-height:1.35}
+.find-box{margin:12px 0 14px}.sheet .seg+.players-pick{margin-top:12px}.pick.say .t small{white-space:normal;overflow:visible;-webkit-line-clamp:none;display:block;line-height:1.35}
 .place-ha{margin-bottom:12px}.find-dev{margin-top:10px}.find-dev .players-pick{max-height:none;overflow:visible}
 .find-list .pick .st{background:none;color:var(--ink3)}.find-list .find-on .st{color:var(--good)}.find-list .find-add .st{color:var(--accent)}
 .find-why{margin-top:0}.find-often{margin:2px 0 4px}
@@ -5892,6 +5893,9 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .home-media.arranging .np{grid-template-columns:52px 1fr}
 .home-media.arranging .np .art{width:52px;height:52px}
 [data-layout=mini] :is(.home-media,.hm-h){display:none}
+/* Home's room card with devices and several players: both share the height and scroll on their own, so the players never cover the devices (issue 8) */
+.pg:not([data-layout=phone]):not([data-layout=mini]) .roomcard>.tiles{flex:1 1 auto;min-height:min(96px,100%)}
+.pg:not([data-layout=phone]):not([data-layout=mini]) .roomcard:has(>.tiles) .home-media{flex:0 4 auto;min-height:120px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 /* Choosing Home players */
 .players-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:min(460px,calc(var(--pg-h,800px) / var(--z,1) - 220px));overflow:auto}
 .players-pick .sect-t{grid-column:1/-1;margin:8px 2px 0}
@@ -7167,9 +7171,11 @@ function micButton(mic) {
 const micClass = mic => mic.status === 'live' ? 'mic-on' : mic.status === 'muted' ? 'mic-off' : 'mic-na';
 
 /** This display's primary user, by first name (a display alias wins), or null for a plain greeting. */
-function primaryName({m, p}) {
-  if (!p.person) return null;
-  return p.aliases?.[p.person] || m.people.find(x => x.id === p.person)?.name || null;
+function primaryName({m, p, states, user, layout}) {
+  // A phone is someone's own: with no person chosen, the person linked to the Home Assistant user signed in on it (issue 7).
+  const id = p.person || (layout?.name === 'phone' && user?.id ? Object.keys(states || {}).find(k => k.startsWith('person.') && states[k].attributes?.user_id === user.id) : null);
+  if (!id) return null;
+  return p.aliases?.[id] || m.people.find(x => x.id === id)?.name || null;
 }
 
 /** What's coming up on the calendars. Collapsed, no event shows at all, only how many there are. */
@@ -7317,10 +7323,11 @@ function roomSection(ctx) {
   const tiles = roomTiles(ctx, rid, shown), many = tiles.length > 6;
   const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && !m.entities[id].members).length;
   const fansOn = shown.filter(id => m.entities[id]?.kind === 'fan' && m.entities[id].on).length;
+  const switchesOn = shown.filter(id => m.entities[id]?.kind === 'switch' && m.entities[id].on).length;   // counted, but All off leaves switches alone
   return `<section class="card roomcard a-room" data-key="room"${cardHold(ctx, 'room')}>
         <div class="room-h">
           <div><div class="eyebrow">This room</div><h2>${esc(R.name)}</h2>
-            <div class="meta">${R.temperature != null ? `<span>${icon('thermo')}<span class="num">${Math.round(R.temperature)}\u00b0</span></span>` : ''}${R.humidity != null ? `<span>${icon('droplet')}<span class="num">${Math.round(R.humidity)}%</span></span>` : ''}${shown.some(id => m.entities[id].kind === 'light') ? `<span>${icon('bulb')}${lightsOn} on</span>` : ''}${shown.some(id => m.entities[id].kind === 'fan') ? `<span>${icon('fan')}${fansOn} on</span>` : ''}</div></div>
+            <div class="meta">${R.temperature != null ? `<span>${icon('thermo')}<span class="num">${Math.round(R.temperature)}\u00b0</span></span>` : ''}${R.humidity != null ? `<span>${icon('droplet')}<span class="num">${Math.round(R.humidity)}%</span></span>` : ''}${shown.some(id => m.entities[id].kind === 'light') ? `<span>${icon('bulb')}${lightsOn} on</span>` : ''}${shown.some(id => m.entities[id].kind === 'fan') ? `<span>${icon('fan')}${fansOn} on</span>` : ''}${shown.some(id => m.entities[id].kind === 'switch') ? `<span>${icon('power')}${switchesOn} on</span>` : ''}</div></div>
           <div class="end">${lightsOn + fansOn ? `<button class="chip" data-act="room-off" data-room="${esc(rid)}">${icon('power')}All off</button>` : ''}${R.space && tiles.length && !arranging ? `<button class="iconbtn sm" data-act="space-add" title="Add devices" aria-label="Add devices">${icon('plus')}</button>` : ''}${shown.length > 6 ? `<button class="iconbtn sm" data-act="room-sheet" data-room="${esc(rid)}" title="All devices" aria-label="All devices">${icon('grid')}</button>` : ''}</div>
         </div>
         ${tiles.length ? `<div class="tiles ${many ? 'many' : ''} ${arranging ? 'arranging' : ''}" ${sectionAttr(`room:${rid}`)} style="grid-template-columns:repeat(${tiles.length > 4 ? 3 : 2},1fr)">${tiles.join('')}</div>`
@@ -10072,7 +10079,7 @@ function birthdayCard({m, p, states = {}, bday = [], now = new Date()}) {
         <button class="set-switch" data-act="bday-set" data-v="${!b.on}" role="switch" aria-checked="${b.on}" aria-label="Birthday decorations"><span class="switch ${b.on ? 'on' : ''}"><i></i></span></button></div>
       ${rows}
       <div class="set-row"><div><b>${b.list.length ? 'Someone else' : 'People'}</b><span>A person in Home Assistant uses their name and picture \u00b7 anyone else, a pet too, gets a typed name and a photo if you like \u00b7 for this display only</span></div>
-        <div class="sched-tools">${b.list.length < MAX_BIRTHDAYS ? '<button class="chip" data-act="bday-add">Add someone</button>' : ''}<button class="chip" data-act="bday-preview">Show it now</button></div></div>
+        <div class="sched-tools txt">${b.list.length < MAX_BIRTHDAYS ? '<button class="chip" data-act="bday-add">Add someone</button>' : ''}<button class="chip" data-act="bday-preview">Show it now</button></div></div>
       ${cals.length || b.calendar ? `<div class="set-row"><div><b>Birthdays calendar</b><span>An all-day event such as \u201cMia\u2019s birthday\u201d is celebrated that day, by the name in its title \u00b7 a year in brackets, such as (2018), gives the age</span></div>
         <select class="field" data-set="bdayCalendar" aria-label="Birthdays calendar"><option value="">None</option>${b.calendar && !states[b.calendar] ? `<option value="${esc(b.calendar)}" selected>${esc(b.calendar)} (missing)</option>` : ''}${cals.map(id => `<option value="${esc(id)}" ${id === b.calendar ? 'selected' : ''}>${esc(states[id].attributes?.friendly_name || id)}</option>`).join('')}</select></div>` : ''}`, {sub});
 }
@@ -11822,6 +11829,15 @@ function scrollerOf(el) {
   return null;
 }
 
+/** Everything above the card that has scrolled (Home Assistant's page and its containers), across shadow roots. */
+function outerScrolled(el) {
+  const out = [];
+  for (let n = el.parentNode || el.host; n; n = n.parentNode || n.host) if (n.nodeType === 1 && n.scrollTop > 0) out.push(n);
+  const d = document.scrollingElement;
+  if (d && d.scrollTop > 0 && !out.includes(d)) out.push(d);
+  return out;
+}
+
 class PgDash extends HTMLElement {
   static version = PG_DASH_VERSION;
 
@@ -12536,6 +12552,9 @@ class PgDash extends HTMLElement {
     if (view === 'media') this._selPlayer = null;
     this._render();
     const phone = this._layoutInfo?.name === 'phone';
+    // On a phone, Home Assistant's own page can be dragged (from the dock, or past the end of a page), which slides the card under its
+    // header and leaves it there: changing pages puts it back (issue 7).
+    if (phone && !this._typing()) { const outer = outerScrolled(this); for (const n of outer) n.scrollTop = 0; if (outer.length) this._layout(); }
     if (same) viewEl.scrollTo?.({top: 0, behavior: this._motion().mode === 'on' ? 'smooth' : 'auto'});
     else viewEl.scrollTop = phone ? this._scrolls[view] || 0 : 0;
   }
@@ -12742,7 +12761,7 @@ class PgDash extends HTMLElement {
       return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, condition: h.condition, temperature: h.temperature};
     });
     return {
-      m, p, now, use24, arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
+      m, p, now, use24, arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
       selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
@@ -12805,7 +12824,8 @@ class PgDash extends HTMLElement {
     const alerts = ctx.issues.filter(i => !i.key.startsWith('common')).length;
     // Moving the dock's icons (hold one): the pages wiggle and drag; the logo, Settings and More stay put and do nothing.
     const docking = this._arrange === 'dock';
-    const nav = (v, label, ic) => `<button class="navbtn${docking && v !== 'settings' ? ' wiggle' : ''}" ${docking ? (v === 'settings' ? '' : `data-move="page.${v}"`) : `data-act="nav" data-v="${v}"`} ${this._view === v ? 'aria-current="page"' : ''}><span class="pill">${icon(ic)}</span>${label}${v === 'security' && alerts ? '<span class="dot"></span>' : ''}</button>`;
+    const done = '<button class="navbtn dock-done" data-act="arrange-done"><span class="pill">' + icon('check') + '</span>Done</button>';
+    const nav = (v, label, ic) => docking && v === 'settings' ? done : `<button class="navbtn${docking && v !== 'settings' ? ' wiggle' : ''}" ${docking ? (v === 'settings' ? '' : `data-move="page.${v}"`) : `data-act="nav" data-v="${v}"`} ${this._view === v ? 'aria-current="page"' : ''}><span class="pill">${icon(ic)}</span>${label}${v === 'security' && alerts ? '<span class="dot"></span>' : ''}</button>`;
     // Last in the order, as it starts out, the bell sits directly above Settings. It has the usual color when all is well, red while anything needs attention.
     const n = ctx.alerts.count;
     const bell = `<button class="navbtn bell ${n ? 'alerting' : ''}${docking ? ' wiggle' : ''}" ${docking ? 'data-move="page.alerts"' : 'data-act="nav" data-v="alerts"'} ${this._view === 'alerts' ? 'aria-current="page"' : ''} aria-label="${n ? `Alerts: ${n} need${n === 1 ? 's' : ''} attention` : 'Alerts: all clear'}"><span class="pill">${icon('bell')}</span>Alerts</button>`;
@@ -12818,9 +12838,9 @@ class PgDash extends HTMLElement {
       this._more = more;
       const inMore = more.some(([k]) => k === this._view);
       const flag = more.some(([k]) => (k === 'alerts' && n) || (k === 'security' && alerts));
-      const moreBtn = more.length ? `<button class="navbtn more" ${docking ? '' : 'data-act="nav-more"'} ${inMore ? 'aria-current="page"' : ''} aria-label="More pages${flag ? ', something needs attention' : ''}" aria-expanded="${this._sheet?.type === 'more'}"><span class="pill">${icon('apps')}</span>More${flag ? '<span class="dot"></span>' : ''}</button>` : '';
+      const moreBtn = more.length && docking ? done : more.length ? `<button class="navbtn more" ${docking ? '' : 'data-act="nav-more"'} ${inMore ? 'aria-current="page"' : ''} aria-label="More pages${flag ? ', something needs attention' : ''}" aria-expanded="${this._sheet?.type === 'more'}"><span class="pill">${icon('apps')}</span>More${flag ? '<span class="dot"></span>' : ''}</button>` : '';
       // Scrolling navigation: every button in one sliding row, and a thin bar in the rail's own padding that shows how much of it is in view.
-      rail = p.navScroll ? `<div class="navscroll">${bar.map(item).join('')}</div><i class="navind" aria-hidden="true"><b><s></s></b></i>` : bar.map(item).join('') + moreBtn;
+      rail = p.navScroll ? `<div class="navscroll" data-section="dock">${bar.map(item).join('')}</div><i class="navind" aria-hidden="true"><b><s></s></b></i>` : bar.map(item).join('') + moreBtn;
     } else this._more = [];
     const railEl = this.shadowRoot.querySelector('.rail');
     railEl.dataset.section = 'dock';
@@ -14101,7 +14121,7 @@ class PgDash extends HTMLElement {
         this._revealClock();
         if (tap === 'reveal') return;
       }
-      if (this._arrange === 'dock') { if (!ev.target.closest('.rail')) { this._arrange = null; this._html = null; this._render(); } return; }   // moving the dock's icons: a tap anywhere else ends it
+      if (this._arrange === 'dock') { if (!ev.target.closest('.rail') || ev.target.closest('.dock-done')) { this._arrange = null; this._html = null; this._render(); } return; }   // moving the dock's icons: a tap anywhere else ends it
       const practice = !ev.target.closest('.cbtn') && ev.target.closest('[data-lesson]');
       if (practice) return this._setLesson(lessonTap(this._lesson, practice.dataset.lesson));   // a tap on the tutorial's lamp or fan, or Enter
       const el = ev.target.closest('[data-act]');
@@ -14581,7 +14601,10 @@ class PgDash extends HTMLElement {
       el.classList.add('lifting');
       const r = el.getBoundingClientRect();
       g.ox = g.sx - r.left; g.oy = g.sy - r.top;
-      g.scroller = scrollerOf(el);
+      const row = el.closest('.navscroll');   // the phone's scrolling dock: drag to its end to see more of it
+      g.across = !!row && row.scrollWidth > row.clientWidth + 1;
+      g.scroller = row || scrollerOf(el);
+      if (row) row.style.scrollSnapType = 'none';   // snapping would undo the scroll at its ends while the icon is dragged
       if (g.scroller) g.raf = requestAnimationFrame(() => this._autoScroll(g));
     }
     const board = el.closest('[data-cards]');   // Home's cards move between columns; everything else within its own list
@@ -14616,12 +14639,12 @@ class PgDash extends HTMLElement {
 
   _autoScroll(g) {
     if (!g.started || this._g !== g) return;
-    const r = g.scroller.getBoundingClientRect(), edge = 56;
-    const d = g.ly < r.top + edge ? -Math.ceil((r.top + edge - g.ly) / 5) : g.ly > r.bottom - edge ? Math.ceil((g.ly - r.bottom + edge) / 5) : 0;
+    const r = g.scroller.getBoundingClientRect(), edge = 56, [p, lo, hi, side] = g.across ? [g.lx, r.left, r.right, 'scrollLeft'] : [g.ly, r.top, r.bottom, 'scrollTop'];
+    const d = p < lo + edge ? -Math.ceil((lo + edge - p) / 5) : p > hi - edge ? Math.ceil((p - hi + edge) / 5) : 0;
     if (d) {
-      const before = g.scroller.scrollTop;
-      g.scroller.scrollTop = before + d;
-      if (g.scroller.scrollTop !== before) this._moveItem(g, g.lx, g.ly);
+      const before = g.scroller[side];
+      g.scroller[side] = before + d;
+      if (g.scroller[side] !== before) this._moveItem(g, g.lx, g.ly);
     }
     g.raf = requestAnimationFrame(() => this._autoScroll(g));
   }
@@ -14633,6 +14656,7 @@ class PgDash extends HTMLElement {
     if (!g.started) return;
     el.classList.remove('lifting');
     el.style.translate = '';
+    if (g.across) g.scroller.style.scrollSnapType = '';
     this._drag = false;
     const parent = el.parentElement, section = parent.dataset.section;
     const ids = [...parent.children].filter(c => c.hasAttribute('data-move')).map(c => c.dataset.move);
