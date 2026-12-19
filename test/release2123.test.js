@@ -56,6 +56,6 @@ test('Show entity IDs in menus: on by default, saved, and carried by an export',
 });
 
 test('the ID is small, faint, centered and selectable', () => {
-  const rule = CSS.match(/\.menu-id\{[^}]*\}/)[0];
+  const rule = CSS.match(/(?:^|[}\n])\.menu-id\{[^}]*\}/)[0];   // the rule itself, not one scoped to a menu
   for (const want of ['font-size:12px', 'color:var(--ink2)', 'text-align:center', 'user-select:text', 'overflow-wrap:anywhere']) assert.ok(rule.includes(want), want);
 });
