@@ -71,6 +71,7 @@ import {stateHistorySheet} from './ui/statehistory.js';
 import {timerList, helperCalls, helperStart, leftText, timerTarget} from './core/timers.js';
 import {timerSheet} from './ui/timers.js';
 import {createScene} from './ui/synthwave-scene.js';
+import {createSky} from './ui/skyscape.js';
 import {createThemeFiles, FILE_SKINS, SEASON_SKINS, themeOptsOf} from './core/themefile.js';
 import {shownSkin, newRule, editRule, shiftRule, normalizeSchedule, defaultRules} from './core/schedule.js';
 import {birthdaysNow, normalizeBirthdays, newBirthday, editBirthday, namesText, PREVIEW_MS} from './core/birthday.js';
@@ -194,7 +195,7 @@ class PgDash extends HTMLElement {
     this._ro.observe(this);
     addEventListener('resize', this._onResize);
     // Kiosk Satellite says when its screensaver ends: start again from the default page, as the idle return would have.
-    this._onSaverStop = () => { this._nativeSaver = false; this._wokeAt = Date.now(); this._idleCheck(true); this._syncNative(true); this._syncScene(); };
+    this._onSaverStop = () => { this._nativeSaver = false; this._wokeAt = Date.now(); this._idleCheck(true); this._syncNative(true); this._syncScene(); this._syncSkies(); };
     this._onSaverStart = () => { this._nativeSaver = true; };
     this._onKsTimers = ev => { this._ksTimers = ev.detail || null; this._render(); };   // Kiosk Satellite's timers changed
     addEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
@@ -220,6 +221,8 @@ class PgDash extends HTMLElement {
     this._flushSetpoints();
     this._ro?.disconnect();
     this._scene?.remove(); this._scene = null;
+    for (const s of this._skies || []) s.remove();
+    this._skies = [];
     removeEventListener('resize', this._onResize);
     removeEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
     removeEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
@@ -988,6 +991,20 @@ class PgDash extends HTMLElement {
   }
 
   /**
+   * Enhanced animations: a painter for each sky on the page (Home's Outside tile, the forecast), made and let go as they come and go.
+   * On Home a sky holds still under an open panel; in Clock Mode and under Kiosk Satellite's screensaver every sky does.
+   */
+  _syncSkies() {
+    const here = [...this.shadowRoot.querySelectorAll('.wxsky')];
+    this._skies = (this._skies || []).filter(s => here.includes(s.host) || s.remove());
+    for (const host of here) if (!this._skies.some(s => s.host === host)) {
+      const inPanel = !!host.closest('#sheet-root');
+      this._skies.push(createSky(host, () => this._motion().mode === 'on' && !this._clock && !this._nativeSaver && (inPanel || !this._sheet), () => this._layoutInfo?.zoom));
+    }
+    for (const s of this._skies) s.sync();
+  }
+
+  /**
    * Auto motion: once per page load, while Home or the default page is showing with nothing open, count frames with the wallpaper
    * drifting. Too few, and the drift stops for this session (everything else keeps its short transitions).
    */
@@ -1099,7 +1116,7 @@ class PgDash extends HTMLElement {
     pg.toggleAttribute('data-locked', p.locked);
     pg.toggleAttribute('data-setup', !!(this._setup || this._lesson));   // the questions take the whole screen: no navigation
     this._syncScene();
-    if (this._clock) { this._renderClock(ctx); return this._syncBack(); }   // nothing underneath is redrawn until it closes
+    if (this._clock) { this._syncSkies(); this._renderClock(ctx); return this._syncBack(); }   // nothing underneath is redrawn until it closes
     const phone = this._layoutInfo.name === 'phone';
     const tabs = this._tabs();
     if (this._view !== 'settings' && !tabs.some(([k]) => k === this._view)) this._view = startPage(p);
@@ -1136,6 +1153,7 @@ class PgDash extends HTMLElement {
     this._mountCameraStreams();
     this._renderBday(ctx);
     this._renderSheet(ctx);
+    this._syncSkies();
     pg.toggleAttribute('data-sheet', !!this._sheet);   // the wallpaper pauses under an open panel (its blurred backdrop is costly to redraw)
     pg.toggleAttribute('data-arranging', !!this._arrange);   // lifts toasts above the arranging bar
     const bar = arrangeBar(ctx), barEl = this.shadowRoot.getElementById('arrange-root');
@@ -1339,7 +1357,7 @@ class PgDash extends HTMLElement {
     setData(pg, 'density', densityFor(this._profile, L));
     const changed = !this._layoutInfo || ['name', 'width', 'height', 'zoom'].some(k => this._layoutInfo[k] !== L[k]);
     this._layoutInfo = L;
-    if (changed) this._scene?.sync();
+    if (changed) { this._scene?.sync(); for (const s of this._skies || []) s.sync(); }
     if (changed && this._view === 'settings' && this._model && !this._inLayout) { this._inLayout = true; this._render(); this._inLayout = false; }
   }
 

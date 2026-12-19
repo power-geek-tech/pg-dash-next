@@ -1,5 +1,5 @@
 // 2.14.4: Settings → Climate & Weather → Enhanced animations (item 38). Off by default; an animated sky behind Home's Outside
-// tile and the forecast, drawn with CSS only, that says what the label says and follows every motion rule.
+// tile and the forecast, that says what the label says. Its painter and motion rules are in release2220.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
@@ -7,7 +7,6 @@ import {exportSettings, readSettings} from '../src/core/transfer.js';
 import {skyKind, skyNight, skyScene} from '../src/ui/wxsky.js';
 import {weatherTiles} from '../src/ui/home.js';
 import {weatherSheet} from '../src/ui/weather.js';
-import {CSS} from '../src/ui/styles.js';
 
 test('on by default since 2.15.7 (it was off before), and it travels in an export', () => {
   assert.equal(defaultProfile('d').weatherFx, true);
@@ -31,14 +30,10 @@ test('night follows sun.sun, else the clock', () => {
   assert.equal(skyNight({}, noon), false);
 });
 
-test('the scene: partly cloudy keeps its clouds under a moon at night, and the sky is hidden from screen readers', () => {
-  const day = skyScene('partlycloudy'), night = skyScene('partlycloudy', true);
-  assert.match(day, /wx-sun/); assert.doesNotMatch(day, /wx-moon/);
-  assert.match(night, /wx-moon/); assert.doesNotMatch(night, /wx-sun/);
-  assert.equal((night.match(/wx-cl/g) || []).length, 2);
-  assert.match(day, /aria-hidden="true"/);
-  for (const c of ['sunny', 'rainy', 'pouring', 'lightning-rainy', 'snowy', 'fog', 'clear-night', 'windy', 'hail']) assert.ok((skyScene(c).match(/<i /g) || []).length <= 7, `${c} stays small`);
-  assert.equal(skyScene('exceptional'), '<div class="wxsky" data-sky="plain" aria-hidden="true"><i class="wx-bg"></i></div>');
+test('the scene: one element that names its sky, marked for night, left alone by a redraw and hidden from screen readers', () => {
+  assert.equal(skyScene('partlycloudy'), '<div class="wxsky" data-sky="part" data-key="wxsky" data-keep aria-hidden="true"></div>');
+  assert.match(skyScene('partlycloudy', true), /data-sky="part" data-night /);
+  assert.match(skyScene('exceptional'), /data-sky="plain"/);
 });
 
 const ctx = fx => ({
@@ -61,13 +56,4 @@ test('the forecast gets the same sky', () => {
   assert.doesNotMatch(weatherSheet({...base, p: {weatherFx: false}}, 'weather.home'), /wxsky/);
   assert.match(weatherSheet({...base, p: {weatherFx: true}}, 'weather.home'), /<div class="wxbig"><div class="wxsky" data-sky="snow"/);
   assert.doesNotMatch(weatherSheet(base, 'weather.home'), /wxsky/, 'no profile, no sky');
-});
-
-test('motion rules: moves only with data-motion=on, holds still under a panel on Home and in Clock Mode, nothing moves when off', () => {
-  assert.ok(CSS.includes('.pg:not([data-motion=on]) .wxsky *,.pg[data-clock] .wxsky *,.pg[data-sheet] .gt .wxsky *{animation-play-state:paused!important}'));
-  assert.ok(CSS.includes(':is(.pg[data-motion=off],.pg[data-motion=static]) .wxsky *{animation:none!important}'));
-  assert.ok(CSS.includes(':is(.pg[data-motion=off],.pg[data-motion=static]) .wx-cl{transform:translateX(var(--x))}'), 'a still sky keeps its clouds where a paused one has them');
-  const keyframes = CSS.match(/@keyframes wx\w+\{[^@]*?\}\}/g);
-  assert.equal(keyframes.length, 8);
-  for (const k of keyframes) assert.doesNotMatch(k, /(left|top|width|height|background)\s*:/, `${k} animates only transform and opacity`);
 });

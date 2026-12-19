@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.22.0
+
+- **New weather skies.** The moving sky behind *Outside* on Home, and at the top of the forecast, is redrawn to look like a TV forecast: full, sunlit clouds that drift at different depths, a bright sun with soft shafts of light, rain with near and far drops that splash at the bottom, branching lightning that lights up the clouds, soft falling snow, hailstones that bounce, fog rolling through a tree line, gusts of wind, and a detailed moon with twinkling stars. Every kind of weather has its own night version.
+- **Easier to read.** The words on the sky are white in every theme, dark or light, and clouds thin out as they pass behind them.
+- It still follows the same rules: it moves only while *Animations* is on and the display is fast enough, and holds still under an open panel on Home and in Clock Mode. A still sky is a finished picture. Scrolled out of view, it rests.
+- It's on wherever **Enhanced animations** was on. To go back to the plain tile, open **Settings → Climate & Weather → Weather** and switch it off.
+
 ## 2.21.1
 
 Fixes for the issues reported on GitHub (thank you!):
