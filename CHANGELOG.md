@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.16.1
+
+- **Nothing changes on your displays.** This release adds a small test file beside PG Dash, to check that the Marketplace installs it. Later themes with pictures will come in files like it, so the main file stays small.
+
 ## 2.16.0
 
 - **Theme schedule.** In **Settings → Appearance → Theme schedule**, choose a theme for the dates you pick, such as Synthwave from Dec 1 to Dec 31. Add as many rules as you like and put them in order: the first rule that holds today wins, and outside every rule the display shows its usual theme. A range can run past New Year (Dec 15 to Jan 5), and either end can be a weekday of a month, such as the fourth Thursday of November for Thanksgiving.

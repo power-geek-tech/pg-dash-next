@@ -42,4 +42,6 @@ fs.mkdirSync(path.join(root, 'dist'), {recursive: true});
 const dest = path.join(root, 'dist/pg-dash-next.js');
 fs.writeFileSync(dest, out);
 execFileSync(process.execPath, ['--check', dest], {stdio: 'inherit'});
+// Item 7C's test: does the Marketplace install a JSON file from dist/ beside the main file? Nothing reads it yet.
+fs.writeFileSync(path.join(root, 'dist/pg-dash-theme-probe.json'), JSON.stringify({probe: true, version: pkg.version}) + '\n');
 console.log(`Built dist/pg-dash-next.js · v${pkg.version} · ${order.length} modules · ${(out.length / 1024).toFixed(1)} KB`);
