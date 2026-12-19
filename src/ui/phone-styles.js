@@ -88,6 +88,7 @@ export const PHONE_CSS = `
 .ph-tools .vmic{margin:0;width:44px;height:44px}
 .ph-rows{display:flex;flex-direction:column;gap:8px}
 .ph-row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 12px 8px 8px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);text-align:left;color:inherit;font:inherit}
+.ph-row.ph-ok .ic{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
 .ph-row .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--track);color:var(--ink2)}
 .status+.ph-rows,.ph-all+.ph-rows,.ph-rows+.ph-rows{margin-top:8px}
 .ph-row.lit .ic{background:rgba(var(--glow),.18);color:var(--accent)}

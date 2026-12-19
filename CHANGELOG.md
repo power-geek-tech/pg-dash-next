@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.15.9
+
+- **Choose how All secure shows.** **Settings → Security → All secure on Home** switches between the chip beside *Around the house*'s title (**Title line**, as in 2.15.8) and a row of its own (**Own row**), which names what was checked, such as *Doors locked · garage closed*, as before 2.15.8. Each display keeps its own choice, and it travels with an export.
+
 ## 2.15.8
 
 - **All secure moves up.** When nothing needs attention, *Around the house* on Home no longer gives *All secure* a row of its own. It's now a small green chip in the card's title line, which still opens Security, and stays there with the card folded. That frees a row for the lights and what's playing. When something needs attention, those lines show as before. On a very narrow card the chip shows only its shield.
