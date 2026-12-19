@@ -1,8 +1,11 @@
-/* Command Center (item 8e): Flat underneath, in the bold colors of 90s team-hero TV: a dark command room with a glowing round viewing
-   portal, five bands of hero colors sweeping across the wall, a floor grid, and banks of consoles whose buttons blink in turn. Always dark.
-   Every picture here is original SVG drawn for PG Dash.
-   Layers (supplied by the core, which stops their motion by its rules): .th-wall the room and portal, its ::before the color bands and
-   ::after the floor; .th-a (still) the consoles; .th-b two sets of lit buttons taking turns. Setting: data-t-lights (blink, steady). */
+/* Command Center (item 8e; a picture since 2.25.3): Flat underneath, always dark. The background is the owner's picture of a command room:
+   six heroes in their colors with their backs to us, facing a tall glowing tube with a face in it, orange light rings on the pillars,
+   blue light strips, columns of lamps and banks of consoles (photo.webp). What moves is drawn over it in its own places, and every glow
+   but the tube's liquid is taken from the picture itself (its lit pixels, with a halo): the tube glows and its liquid rises with bubbles,
+   the rings glow and flare, the strips shimmer, the lamp columns chase, the console buttons blink at random (dimmed in the picture,
+   lit again by five sets).
+   Layers (supplied by the core, which stops their motion by its rules), all on a "stage" the picture's shape covering the screen:
+   .th-wall the picture; .th-a the tube (liquid, glow); .th-b rings and strips; .th-c the lamp columns; .th-i the consoles. Setting: data-t-lights (blink, steady): steady keeps the lamps and buttons lit. */
 
 .pg[data-season=command][data-skin][data-accent]{--amb-base:#05071a;
   --ink:#f2f4ff;--ink2:#a0a8cc;--ink3:#6f789e;
@@ -12,17 +15,45 @@
   --accent:#ef3b3b;--accent-ink:#fff;--glow:239,59,59;--good:#20c65a;--warn:#f4c20d;--cool:#3d8bff}
 .pg[data-season=command][data-skin][data-theme] #sheet-root .sheet{background:#0c1030}
 
-.pg[data-season=command] .th-wall{background:url(portal.svg) center top 4%/min(52vw,640px) auto no-repeat,radial-gradient(80% 60% at 50% 20%,#141a4a,transparent 70%),linear-gradient(180deg,#05071a,#0a0f30)}
-.pg[data-season=command] .th-wall::before{content:"";position:absolute;inset:0;opacity:.26;background:url(bands.svg) left bottom/auto 100% no-repeat}
-.pg[data-season=command][data-dock=left] .th-wall::before{background-position:left 80px bottom}
-.pg[data-season=command] .th-wall::after{content:"";position:absolute;left:0;right:0;bottom:0;height:min(26%,220px);background:url(floor.svg) center bottom/1600px 100% repeat-x}
-.pg[data-season=command] :is(.th-a,.th-b)::before,.pg[data-season=command] .th-b::after{content:"";position:absolute;left:0;right:0;bottom:0;height:min(18vh,150px)}
-.pg[data-season=command] .th-a::before{background:url(consoles.svg) center bottom/auto 100% repeat-x}
-/* the consoles fade out under the navigation, so its labels stay clear */
-.pg[data-season=command][data-dock=left] :is(.th-a,.th-b){-webkit-mask:linear-gradient(90deg,transparent 110px,#000 200px);mask:linear-gradient(90deg,transparent 110px,#000 200px)}
-.pg[data-season=command][data-dock=right] :is(.th-a,.th-b){-webkit-mask:linear-gradient(270deg,transparent 110px,#000 200px);mask:linear-gradient(270deg,transparent 110px,#000 200px)}
-.pg[data-season=command][data-dock=bottom] :is(.th-a,.th-b){display:none}
-.pg[data-season=command] .th-b::before{background:url(lit1.svg) center bottom/auto 100% repeat-x;animation:command-a 2.4s steps(1,end) infinite}
-.pg[data-season=command] .th-b::after{background:url(lit2.svg) center bottom/auto 100% repeat-x;animation:command-a 2.4s steps(1,end) -1.2s infinite}
-@keyframes command-a{0%{opacity:1}50%{opacity:.15}}
-.pg[data-season=command][data-t-lights=steady] .th-b::before,.pg[data-season=command][data-t-lights=steady] .th-b::after{animation:none}
+/* the stage: the picture's shape (1672×941), as large as it takes to cover the screen, centered on the tube and the heroes */
+.pg[data-season=command] .ambient{container-type:size;background:#05071a}
+.pg[data-season=command] :is(.th-wall,.th-a,.th-b,.th-c,.th-i){inset:auto;left:50%;top:50%;aspect-ratio:1672/941;transform:translate(-50%,-50%);
+  width:max(100vw,177.7vh);width:max(100cqw,177.7cqh)}
+.pg[data-season=command] .th-wall{background:url(photo.webp) 0 0/100% 100% no-repeat}
+.pg[data-season=command] :is(.th-a,.th-b,.th-c,.th-i)::before,.pg[data-season=command] :is(.th-a,.th-b,.th-c,.th-i)::after{content:"";position:absolute;inset:0;
+  background-position:0 0;background-size:100% 100%;background-repeat:no-repeat;mix-blend-mode:screen}
+
+/* the tube: liquid rising inside it, streaks of light and bubbles, faded toward the glass's edges; and the whole tube breathing light */
+.pg[data-season=command] .th-a::before{inset:auto;left:36.6%;top:4.4%;width:27.2%;height:58.2%;opacity:.55;
+  background:url(streaks.svg) 0 0/200px 300px repeat,url(bubbles.svg) 40px 0/150px 150px repeat;
+  -webkit-mask:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(transparent,#000 10%,#000 85%,transparent);-webkit-mask-composite:source-in;
+  mask:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(transparent,#000 10%,#000 85%,transparent);mask-composite:intersect;
+  animation:command-rise 14s linear infinite}
+@keyframes command-rise{to{background-position:0 -300px,40px -600px}}
+.pg[data-season=command] .th-a::after{background-image:url(tube.webp);animation:command-tube 5.5s ease-in-out infinite}
+@keyframes command-tube{0%,100%{opacity:.2}50%{opacity:.85}}
+
+/* the orange rings glow, their light spilling onto the pillars, and flare brighter in a double beat; the blue strips shimmer slowly */
+.pg[data-season=command] .th-b::before{background-image:url(rings.webp),url(rings.webp);animation:command-rings 3.6s ease-in-out infinite}
+.pg[data-season=command] .th-b::after{background-image:url(strips.webp);animation:command-strips 4.4s ease-in-out -1s infinite}
+@keyframes command-rings{0%,100%{opacity:.7}12%{opacity:1;filter:brightness(1.35)}22%{opacity:.75}32%{opacity:1;filter:brightness(1.35)}55%{opacity:.65}}
+@keyframes command-strips{0%,100%{opacity:.25}50%{opacity:.8}}
+
+/* the lamp columns: every other lamp lights in turn, so the light runs up and down */
+.pg[data-season=command] .th-c::before{background-image:url(cols1.webp);animation:command-blink 1.2s steps(1,end) infinite}
+.pg[data-season=command] .th-c::after{background-image:url(cols2.webp);animation:command-blink 1.2s steps(1,end) -.6s infinite}
+/* the console buttons: dimmed in the picture, each one is in one of five sets chosen at random, and the sets light and go out on
+   patterns of their own (13 and 9 steps, over 3.9 s and 2.3 s), so the buttons blink with no pattern to see */
+.pg[data-season=command] .th-i{--c1:url(cons1.webp);--c2:url(cons2.webp);--c3:url(cons3.webp);--c4:url(cons4.webp);--c5:url(cons5.webp)}
+.pg[data-season=command] .th-i::before{background-image:var(--c1),var(--c2),var(--c3);animation:command-cons1 3.9s steps(1,end) infinite}
+.pg[data-season=command] .th-i::after{background-image:var(--c4),var(--c5);animation:command-cons2 2.3s steps(1,end) infinite}
+@keyframes command-cons1{0%{background-image:var(--c1),var(--c3)}7.69%{background-image:var(--c1)}15.38%{background-image:var(--c3)}23.08%{background-image:var(--c1),var(--c2)}30.77%{background-image:var(--c1),var(--c2),var(--c3)}38.46%{background-image:var(--c2),var(--c3)}46.15%{background-image:var(--c2)}53.85%{background-image:none}61.54%{background-image:var(--c1)}69.23%{background-image:var(--c1),var(--c2),var(--c3)}76.92%{background-image:var(--c1),var(--c2)}84.62%{background-image:var(--c1),var(--c2),var(--c3)}92.31%{background-image:var(--c1),var(--c2)}}
+@keyframes command-cons2{0%{background-image:none}11.11%{background-image:none}22.22%{background-image:var(--c4),var(--c5)}33.33%{background-image:none}44.44%{background-image:var(--c4)}55.56%{background-image:var(--c5)}66.67%{background-image:none}77.78%{background-image:none}88.89%{background-image:var(--c4),var(--c5)}}
+@keyframes command-blink{0%{opacity:1}50%{opacity:0}}
+.pg[data-season=command][data-t-lights=steady] :is(.th-c,.th-i)::before,.pg[data-season=command][data-t-lights=steady] :is(.th-c,.th-i)::after{animation:none}
+.pg[data-season=command][data-t-lights=steady] .th-i::before{background-image:var(--c1),var(--c2),var(--c3)}.pg[data-season=command][data-t-lights=steady] .th-i::after{background-image:var(--c4),var(--c5)}
+
+/* a shade behind the navigation (over the picture, under the navigation and the cards), so its labels stay clear of the busy picture */
+.pg[data-season=command] .ambient::after{content:"";position:absolute;top:0;bottom:0;left:0;width:120px;background:linear-gradient(90deg,rgba(5,7,26,.8) 60%,transparent)}
+.pg[data-season=command][data-dock=right] .ambient::after{left:auto;right:0;background:linear-gradient(270deg,rgba(5,7,26,.8) 60%,transparent)}
+.pg[data-season=command]:is([data-dock=bottom],[data-dock=top]) .ambient::after{display:none}

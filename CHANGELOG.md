@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.25.3
+
+- **Command Center has a new background:** six heroes in their colors, seen from behind, facing a tall glowing tube in a command room. Liquid rises inside the tube in streaks of light and bubbles while the tube glows brighter and dimmer. The orange rings on the pillars glow, their light spilling onto the pillars, and flare in a double beat. The blue light strips shimmer, light runs up and down the lamp columns, and the console buttons blink on and off at random. With Animation off, it all holds still.
+- A soft shade behind the navigation keeps its labels easy to read over the picture.
+
 ## 2.25.2
 
 - **Kaiju Alert has a new background:** a city burning at night, a giant creature rising over it and helicopters overhead. It moves where the picture does: the creature's spines swell with light and its eye and open jaws burn brighter, the fires flicker, two helicopter searchlights sweep over the city and their red beacons blink, dark smoke drifts across the sky, embers rise and ash falls. The alert bar along the bottom now has a pulsing *Emergency Alert* label and a scrolling ticker of notices. With Animation off, it all holds still.
