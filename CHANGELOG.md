@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.19
+
+- **Mini: Security shows your cameras together.** On the Mini layout, Security showed one large camera and little else until you scrolled. It's now one column you scroll: two cameras side by side across the top, any others three to a row under them, then the security status, locks and garage, and the doors and windows. Three cameras sit three across. One camera on its own is a wide picture of a set height. Cameras keep the order you gave them.
+
 ## 2.13.18
 
 - **Mini: more rooms on the Rooms page.** On the Mini layout, each room card is now one short row: the room's icon, then its name with what's on or open underneath, then its temperature. Cards are about half as tall as before, so a whole floor usually fits without scrolling. They're still as easy to tap, and the other layouts are unchanged.

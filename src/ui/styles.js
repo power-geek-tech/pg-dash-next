@@ -52,7 +52,6 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 :is([data-layout=mini],[data-layout=compact]) .bigplayer h2{font-size:20px}
 :is([data-layout=mini],[data-layout=compact]) .bigplayer{min-height:340px}
 .pg:not([data-layout=wide]) .bigplayer{min-height:420px}
-[data-layout=mini] .cams{grid-auto-rows:minmax(120px,auto)}[data-layout=mini] .cam:first-child{min-height:190px}
 .player>div span .eq{display:inline-flex;height:11px;vertical-align:-1px}
 .cam-stream{position:absolute;inset:0;display:block;pointer-events:none;overflow:hidden}.cam-stream hui-picture-card{display:block;width:100%;height:100%;--ha-card-border-width:0;--ha-card-border-radius:0}
 .cams img.feed{width:100%;height:100%;object-fit:cover;display:block}
@@ -61,6 +60,18 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .cams[data-n="4"],.cams[data-n="5"]{grid-template-rows:1.3fr 1fr 1fr}
 .cams[data-n="4"] .cam:last-child{grid-column:span 2}
 .cams[data-n=many]{grid-template-rows:none;grid-auto-rows:minmax(150px,1fr);height:auto;min-height:100%}.cams[data-n=many] .cam:first-child{grid-column:auto}
+/* Mini: one column that scrolls. Two cameras side by side across the top, the rest three to a row under them (in this display's order),
+   then the locks and the doors and windows. One camera alone is a wide picture of a set height; three are three across. */
+.pg[data-layout=mini] .view[data-key=security]{overflow-y:auto;scrollbar-width:none}
+.pg[data-layout=mini] .security{grid-template-columns:minmax(0,1fr);height:auto}
+.pg[data-layout=mini] .security>.card.scroll{overflow:visible;max-height:none;height:auto;-webkit-mask-image:none;mask-image:none}
+.pg[data-layout=mini] .cams{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:auto;height:auto;min-height:0;gap:10px}
+.pg[data-layout=mini] .cams .cam{grid-column:span 2;aspect-ratio:16/9;min-height:0;height:auto}
+.pg[data-layout=mini] .cams:not([data-n="3"]) .cam:nth-child(-n+2){grid-column:span 3}
+.pg[data-layout=mini] .cams[data-n="1"] .cam:first-child{grid-column:1/-1;aspect-ratio:auto;height:240px}
+.pg[data-tiny] .cams{gap:8px}
+.pg[data-tiny] .cams[data-n="1"] .cam:first-child{height:170px}
+.pg[data-tiny] .cams .cam:not(:nth-child(-n+2)) .lbl small,.pg[data-tiny] .cams[data-n="3"] .cam .lbl small{display:none}
 .security.nocams{grid-template-columns:minmax(0,640px)}
 .alarmseg{margin:0 0 14px;width:100%;display:flex}.alarmseg button{flex:1}
 .sect-count{display:flex;justify-content:space-between;align-items:baseline}.sect-count span{text-transform:none;letter-spacing:0;font-weight:700;color:var(--warn);font-size:12.5px}
