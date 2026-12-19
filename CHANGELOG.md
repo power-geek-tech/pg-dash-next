@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.2
+
+- **Choose where each display starts a timer.** A new choice in *Settings → Home Page*: **Timer**. *Automatic* stays the default and works as before: a Kiosk Satellite display uses its own timers, which ring on the display, and anything else uses the first Home Assistant timer helper that's free. You can now pick **This display (Kiosk Satellite)** or a particular timer helper, such as *Kitchen Timer*, so the kitchen tablet always starts the kitchen's timer. If the one you picked is already running, PG Dash uses another free helper instead, so a timer always starts. Each display keeps its own choice, and it comes along when you export your settings.
+
 ## 2.14.1
 
 - **Set up in one tap after installing.** The first time an admin opens Home Assistant after installing PG Dash, it asks *Set up PG Dash?* Select **Set up** and it creates a *PG Dash* dashboard with everything already in place, puts it at the top of your sidebar (untick that if you'd rather not), and opens it. **No thanks** means it never asks again. It only asks once, only admins, and never where PG Dash is already in use, so updating changes nothing for anyone who has it set up.

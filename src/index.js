@@ -64,7 +64,7 @@ import {defaultSensor, roomSensors, hiddenRoomSensors, historyMessage, parseHist
 import {historySheet, readoutText} from './ui/history.js';
 import {stateKind, stateHistoryMessage, logbookMessage, parseStateRows, whoDid} from './core/statehistory.js';
 import {stateHistorySheet} from './ui/statehistory.js';
-import {timerList, helperCalls, helperStart, leftText} from './core/timers.js';
+import {timerList, helperCalls, helperStart, leftText, timerTarget} from './core/timers.js';
 import {timerSheet} from './ui/timers.js';
 import {createScene} from './ui/synthwave-scene.js';
 
@@ -586,10 +586,10 @@ class PgDash extends HTMLElement {
   }
 
   async _startTimer(sec) {
-    const s = this._sheet, ks = this._ksTimers?.canStart && window.kioskSatellite?.startTimer;
+    const s = this._sheet, target = timerTarget(this._profile.timer, this._hass.states, !!(this._ksTimers?.canStart && window.kioskSatellite?.startTimer));
     if (!(sec > 0) || s?.type !== 'timer') return;
-    const name = this.shadowRoot.querySelector('[data-timer-name]')?.value.trim() || '';
-    const helper = s.helper || Object.keys(this._hass.states).filter(id => id.startsWith('timer.') && this._hass.states[id].state === 'idle').sort((a, b) => (this._hass.states[a].attributes?.friendly_name || a).localeCompare(this._hass.states[b].attributes?.friendly_name || b))[0];
+    const ks = target?.src === 'ks', name = this.shadowRoot.querySelector('[data-timer-name]')?.value.trim() || '';
+    const helper = s.helper || target?.id;
     this._haptic();
     this._sheet = null; this._render();
     const words = `${leftText(sec)}${name ? ` · ${name}` : ''}`;
@@ -2207,6 +2207,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-timer-helper]') && this._sheet?.type === 'timer') this._sheet = {...this._sheet, helper: t.value};
       else if (t.matches('[data-set=room]')) this._save({room: t.value || null});   // None: a phone with no Home room
       else if (t.matches('[data-set=alarm]')) this._save({alarm: t.value || null});
+      else if (t.matches('[data-set=timer]')) this._save({timer: t.value || null});
       else if (t.matches('[data-set=weather],[data-set=inside]')) this._setSource(t.dataset.set, t.value);
       else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});
       else if (t.matches('[data-set=deviceSize]')) this._save({deviceSize: t.value});

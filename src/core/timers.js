@@ -64,6 +64,19 @@ export function idleHelpers(states = {}) {
     .map(([id, s]) => ({id, name: s.attributes?.friendly_name || id.slice(6)})).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * Where a new timer starts: {src: 'ks'} (the kiosk), {src: 'ha', id} (an idle timer.* helper), or null. `choice` is the display's
+ * Timer setting (profile `timer`): null (automatic: the kiosk, else the first idle helper), 'kiosk', or a timer.* helper. A chosen
+ * helper that's busy gives way to another idle helper, then the kiosk; a kiosk that can't start timers gives way to a helper.
+ */
+export function timerTarget(choice, states = {}, ksCanStart = false) {
+  const idle = idleHelpers(states);
+  const ha = idle.find(h => h.id === choice) || (choice?.startsWith?.('timer.') ? idle[0] : null);
+  if (ha) return {src: 'ha', id: ha.id};
+  if (ksCanStart) return {src: 'ks'};
+  return idle[0] ? {src: 'ha', id: idle[0].id} : null;
+}
+
 /** Home Assistant calls for a helper: pause, resume, cancel, or one more minute ({domain, service, data}); null for anything else. */
 export function helperCalls(id, action, t) {
   const target = {entity_id: id}, c = (service, data = target) => [{domain: 'timer', service, data}];

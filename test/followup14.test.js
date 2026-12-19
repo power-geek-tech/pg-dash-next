@@ -9,7 +9,7 @@ import {backDepth, backStep} from '../src/core/phone.js';
 import {renderSettings, settingsSplit, SETTINGS_PAGES} from '../src/ui/settings.js';
 
 const states = {...house.states, 'calendar.family': {state: 'off', attributes: {friendly_name: 'Family'}}, 'todo.chores': {state: '1', attributes: {friendly_name: 'Chores'}},
-  'person.sam': {state: 'home', attributes: {friendly_name: 'Sam'}}, 'sensor.den_next_alarm': {state: 'unavailable', attributes: {device_class: 'timestamp'}},
+  'person.sam': {state: 'home', attributes: {friendly_name: 'Sam'}}, 'sensor.den_next_alarm': {state: 'unavailable', attributes: {device_class: 'timestamp'}}, 'timer.egg': {state: 'idle', attributes: {friendly_name: 'Egg'}},
   'binary_sensor.kitchen_back_door': {state: 'off', attributes: {friendly_name: 'Back Door', device_class: 'door'}},
   'alarm_control_panel.home': {state: 'disarmed', attributes: {friendly_name: 'Alarm', supported_features: 3}}};
 const m = buildModel({...house, states});
@@ -45,7 +45,7 @@ test('every setting has its place', () => {
     clock: ['data-act="clock"', ...['idle', 'schedule', 'date', 'weather', 'events', 'tapClose', 'dim', 'shift'].map(k => `data-act="clock-set" data-k="${k}"`), 'clock-actions', 'data-clock="from"', 'data-clock="to"'],
     hidden: ['data-act="unhide-item"', 'data-act="unhide"'],
     backup: ['refresh-page', 'export-open', 'import-open', 'reset-ask'],
-    home: ['data-k="statusCard"', 'add-sc', 'home-add', 'data-set="alarm"'],
+    home: ['data-k="statusCard"', 'add-sc', 'home-add', 'data-set="alarm"', 'data-set="timer"'],
     rooms: ['data-act="toggle-page" data-v="rooms"', 'data-k="roomTiles"', 'data-key="layout-rooms"', 'data-act="set-open" data-v="show"'],
     climate: ['data-v="climate"', 'data-sec="thermostats"', 'data-act="reading-open"', 'data-act="clock-set" data-k="weather"'],
     media: ['data-v="media"', 'player-add-open', 'data-sec="players"', 'data-hold="player.media_player.'],

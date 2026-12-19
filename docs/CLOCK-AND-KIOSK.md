@@ -25,6 +25,7 @@ Running timers show on Home's clock card (on a phone, under the greeting) with t
 
 - **On Kiosk Satellite**, timers are the kiosk's own: they ring on the display, can have a name ("Pasta"), and include timers set by voice. A ringing one has **Dismiss**.
 - **Everywhere else**, PG Dash starts a Home Assistant **Timer helper** (Settings → Devices & services → Helpers → Timer) that's sitting idle, and shows every helper that's running or paused. A helper doesn't ring by itself; an automation on `timer.finished` can announce it. With no helper and no kiosk, Home shows no Timer button.
+- **Settings → Home Page → Timer** chooses where this display starts a timer: *Automatic* (the kiosk's own timers, else the first free helper), *This display (Kiosk Satellite)*, or a particular helper. A chosen helper that's already running gives way to another free one, then to the kiosk, so a timer always starts. A kiosk that can't start timers right now gives way to a helper.
 
 ## Voice assistant button (Kiosk Satellite)
 

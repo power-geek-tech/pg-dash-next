@@ -2,10 +2,10 @@
 // starts one. A countdown carries data-end, so a one-second tick in index.js changes its digits without drawing the page again.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {TIMER_PRESETS, timerLeft, leftText, timerDone, idleHelpers} from '../core/timers.js';
+import {TIMER_PRESETS, timerLeft, leftText, timerDone, idleHelpers, timerTarget} from '../core/timers.js';
 
 /** Whether this display can start a timer: on the kiosk, or on an idle timer.* helper. */
-export function canStartTimer(ctx) { return !!ctx.ksTimers?.canStart || idleHelpers(ctx.states).length > 0; }
+export function canStartTimer(ctx) { return !!timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart); }
 
 const tmClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;   // sheets.js's closeX; importing it would make a cycle through home.js
 const countdown = (t, now, cls) => `<b class="${cls} num"${t.state === 'running' ? ` data-end="${t.endsAt}"` : ''}>${t.state === 'ringing' ? 'Done' : leftText(timerLeft(t, now))}</b>`;
@@ -36,10 +36,12 @@ export function clockTimers(ctx) {
 
 /**
  * The Timer popup. `s`: {min (the custom length, minutes), helper (the timer.* helper chosen, without a kiosk)}.
- * On a kiosk the timer is the kiosk's own, so it rings there; otherwise it runs on a Home Assistant timer helper.
+ * Where it runs follows the display's Timer setting (timerTarget()): the kiosk's own timer, which rings there, or a Home Assistant
+ * timer helper.
  */
 export function timerSheet(ctx, s) {
-  const ks = !!ctx.ksTimers?.canStart, helpers = idleHelpers(ctx.states), helper = helpers.find(h => h.id === s.helper) || helpers[0];
+  const target = timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart), ks = target?.src === 'ks', helpers = idleHelpers(ctx.states);
+  const helper = helpers.find(h => h.id === s.helper) || helpers.find(h => h.id === target?.id) || helpers[0];
   const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>`;
   if (!ks && !helper) {
     return `${head}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings → Devices &amp; services → Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk's own.</span></div>`;
