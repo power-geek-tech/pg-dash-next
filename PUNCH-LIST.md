@@ -53,8 +53,8 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 3. Rooms page tile sizing and room photos (2.14.1, not released yet; **Settings → Rooms → Room tiles** `roomTiles`: `large` (default, unchanged, since updates mustn't change the look), `short` (Mini's one-row tile, 60px) or `photos` (area `picture` from the registry on a large tile, the rest short); `roomTile()` in src/ui/rooms.js. Picked the dense version: rows are 60px and a photo tile spans two, order kept. Simple mixed heights left a gap under each short row; screenshots of both were taken. HA serves `/api/image/serve/…` without auth, so `hassUrl()` is enough. Demo: `tiles=` option; Garage, Front Yard and Backyard have photos. Arrange mode not screenshotted) · *Sonnet*
 - [x] 33. Home: media player cards with a power button and the full player (2.14.1, not released yet; `playerRow()` in src/ui/player.js: `.np-power` (`mpower` off) only while on, available and `MP.off` is supported; the art and `.np-info` (name and what's playing) carry `player-open`, so the transport, Browse and volume never open it. Chosen because they're the largest area with no button in it, and they name the device. `playerSheet()` in src/ui/media.js wraps Media's `bigPlayer()` in a sheet `{type: 'player', id, back}`; from a room panel it goes back to the room, and Group, Source, Sound and Volume from go back to the player. Checked wide, Mini (via a room panel) and phone (room panel); phone Home has no player rows) · *Sonnet*
 - [x] 13. Security: tap a lock, door or window for its history (2.14.1, not released yet; every Security row (`rowOpen()` in src/ui/security.js: locks, garage doors, doors and windows, and the safety list, as suggested) carries `data-act="state-history"`, so its own buttons (Lock, Unlock, Open, Close, View) still win and a tap never acts; not while arranging. Pure parts in src/core/statehistory.js (`parseStateRows`, `stateTone`, `stateSummary`, `whoDid`), the popup in src/ui/statehistory.js, `_loadStateHistory()` in src/index.js shares `_hist` and `HISTORY_RANGES`. Locks ask for attributes (`changed_by`); the logbook (`logbook/get_events`) names the person (HA user → `person` entity's `user_id`) or the automation. Demo: made-up open and close history and a logbook in demo/mock-ha.js. Checked wide, Mini and phone) · *Sonnet*
-- [ ] 34. Flat: more color than black and white · *Sonnet*
-- [ ] 35. Timers in PG Dash · *Sonnet*
+- [~] 34. Flat: more color than black and white (**waiting for your pick**: proposal below, in item 34) · *Sonnet*
+- [~] 35. Timers in PG Dash (**waiting for your go**: research and proposal below, in item 35) · *Sonnet*
 - [ ] 36. Settings: a default timer (after 35) · *Sonnet*
 - [ ] 37. Calendar redesign · *Sonnet*
 - [ ] 38. Weather: optional *Enhanced animations* · *Sonnet*
@@ -723,6 +723,22 @@ Flat today is neutral surfaces with one accent (`src/ui/flat-styles.js`). Give i
 - Propose a palette and where each color goes, with screenshots of a few pages in dark and light, and wait for my pick before building it.
 - If it changes how existing displays look, it needs to be a choice in Appearance, since updates never undo anyone's setup.
 
+**Proposal (2026-12-18, waiting for a pick).** A new choice in *Appearance* for Flat: **Color: Neutral / By kind**. Neutral is today's look and stays the default. *By kind* gives each page and each kind of device one hue, used only on icons, the current page's pill and a thin edge, never as a background wash, so surfaces stay flat and neutral:
+
+| Kind | Dark | Light | Where it shows |
+|---|---|---|---|
+| Home | blue (the accent) | deep blue | nav icon |
+| Rooms, lights | amber (`--lit`) | deep amber | nav icon, room icons, floor-heading dot, lights (as today) |
+| Climate | orange / sky (heat / cool) | deeper | nav icon, thermostats (as today) |
+| Media | violet `#a78bfa` | `#7c3aed` | nav icon, player card's edge, its name and playing bars |
+| Security | green `#22c55e` (red stays for trouble) | `#16a34a` | nav icon, a locked row's icon |
+| Calendar | pink `#ec4899` | `#db2777` | nav icon |
+| Tasks, fans | teal `#14b8a6` / `#2dd4bf` | `#0d9488` | nav icon, fan tiles |
+| Switches, toggles | sky `#38bdf8` | `#0284c7` | switch tiles and shortcuts |
+| Scenes / scripts | purple `#c084fc` / indigo `#818cf8` | `#9333ea` / `#4f46e5` | shortcut icons, even when off |
+
+The current page's nav pill takes its page's color instead of the accent. Prototype CSS: `docs/roadmap/flat-color/proposal.css`. Screenshots in dark and light of Home, Rooms and Security: `docs/roadmap/flat-color/*.webp`. To build: a profile field (e.g. `flatColor: 'neutral' | 'kind'`, default neutral) as `data-palette` on `.pg`, with the rules moved into src/ui/flat-styles.js under `[data-palette=kind]`. Open questions for the pick: whether room icons should be amber or keep ink, and whether calendar event bars should use the calendar colors (they already do).
+
 ---
 
 ### 35. Timers in PG Dash
@@ -731,6 +747,17 @@ Build timers into PG Dash, so they feel like part of the dashboard rather than s
 
 - Start with research: what ha-simple-timer does, which parts are worth having, its license, and which timer sources a display can use. There are two sources: Home Assistant's `timer.*` helpers, and Kiosk Satellite's own timers. Check what Kiosk Satellite offers for timers, and how PG Dash can reach them (`window.kioskSatellite`, as `src/core/backlight.js` does for the screen's brightness).
 - Propose where timers live (Home, Clock Mode, a page of their own), and how to start, see and cancel them. Then wait for my go before building.
+
+**Research (2026-12-18).**
+- **ha-simple-timer** is a Home Assistant *integration* with its own card. It turns a switch, light, fan or climate on and off again when a countdown ends, with preset buttons (`[15, 30, 45, "1h"]`), a slider, scheduled starts, daily runtime and notifications. Its timers survive restarts because the integration holds them. **License: GPL-3.0** (its LICENSE file; the README wrongly says MIT). PG Dash is MIT, so borrow ideas only, no code.
+- **Home Assistant `timer.*` helpers:** state `idle` / `active` / `paused`, attributes `duration`, `remaining`, `finishes_at`; services `timer.start` (with `duration`), `timer.pause`, `timer.cancel`, `timer.finish`, `timer.change`. They need a helper made in Home Assistant first, and nothing rings unless an automation does it.
+- **Kiosk Satellite** has timers of its own, held in Home Assistant, shared between kiosks, set by voice or in its Timers view (`ks://timers`). Its page API (kiosksatellite.com/docs/js-api): `getTimers()`, `startTimer({hours, minutes, seconds, name})`, `controlTimer(id, action, {…})` (pause, resume, cancel, dismiss, set), and the `kiosksatellite:timers` event; voice timers also via `getVoiceTimers()` / `controlVoiceTimer()`. They ring on the kiosk. Alarms aren't in the API (only `ks://alarms`).
+
+**Proposal (waiting for a go).**
+1. **Sources:** on a Kiosk Satellite display, its own timers (start, pause, cancel and see them, ringing on the device, voice timers included). Everywhere, `timer.*` helpers that are running (see, pause, cancel; start one with a duration). A display with neither shows nothing new.
+2. **Where:** (a) a **Timers** card on Home that appears only while a timer runs (name, big countdown, progress ring, Pause, +1 min, Cancel), like Around the house; (b) running timers as pills in **Clock Mode** under the time; (c) a **Timer** popup to start one: presets 1, 5, 10, 15, 30 min and 1 h, plus a custom wheel, and an optional name ("Pasta"). It opens from a new **Timer** shortcut, which can also be a Clock Mode quick action. No page of its own: they're short-lived, and a page would mostly be empty.
+3. **Not in the first round:** ha-simple-timer's "turn this off in 30 min" for a device. Without an integration it can't survive the display reloading or going to sleep, so it would be unreliable. It could come later, through a `timer.*` helper plus an automation the user sets up, or by supporting ha-simple-timer's own entities if it's installed.
+4. Item 36's default timer would be the preset the Timer popup opens on.
 
 ---
 
