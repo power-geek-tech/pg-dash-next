@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.15.13 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.15.14 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.15.13';
+const PG_DASH_VERSION = '2.15.14';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -4809,6 +4809,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* big cards bob instead of tilting (tilted thin borders shimmer); list rows stay still and show their grip */
 .cam.wiggle,.rc.wiggle{animation-name:wig-s}
 @keyframes wig-s{from{transform:translateY(-1px)}to{transform:translateY(1px)}}
+.rail .navbtn.wiggle{animation:wig-d .16s ease-in-out infinite alternate}.rail .navbtn.wiggle:nth-child(2n){animation-delay:-.08s;animation-direction:alternate-reverse}
+@keyframes wig-d{from{transform:rotate(-4deg) translateY(-1px)}to{transform:rotate(4deg) translateY(1px)}}
 .wiggle.by-grip{animation:none}
 [data-move]{position:relative;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
 .pg[data-layout] [data-move]:not(.by-grip){touch-action:none}   /* a phone's own tile and button rules would let the page scroll instead */

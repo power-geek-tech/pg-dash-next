@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.15.14
+
+- **The dock's icons wiggle much more while you move them:** a faster, wider shake, with neighbors swinging the opposite way, so it's obvious they can be moved.
+
 ## 2.15.13
 
 - **Move the dock's icons.** Press and hold any page in the dock (or the phone's bar) and its icons start to wiggle. Keep your finger down to drag that icon straight away, or lift it and drag any of them into the order you like. Tap anywhere outside the dock to finish. Nothing can be removed from here; turn pages on and off in **Settings → Pages and Rooms**, which shows the same order.
