@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.19.0
+
+- **A Winter theme.** Choose **Winter** in **Settings → Appearance**. Like Christmas, it's Flat underneath, so it keeps your light or dark mode, accent and color choice. In dark mode it's a clear winter night: deep blue sky, a soft moon glow and stars, with snowy peaks, rolling hills and a line of pines along the bottom of the screen. In light mode it's a pale winter morning. The pines leave room for a navigation bar on the side.
+- **Snowfall**, under **Appearance → Winter** while it's chosen: *Gentle* (the default), *Heavy* or *Off*. The snow falls behind the cards, never over them, and follows the same motion rules as every theme.
+- **Schedule them together:** Christmas from Dec 1 to Dec 31, then Winter from Dec 1 to a date you choose. The rule on top wins, so Winter takes over on January 1.
+- Like Christmas, Winter loads from a file of its own the first time it shows. Displays that update keep their theme.
+
 ## 2.18.0
 
 - **A Christmas theme.** Choose **Christmas** in **Settings → Appearance**. It's Flat underneath, so it keeps your light or dark mode, accent and color choice, with deep pine and berry tones behind the cards, a line of distant fir trees along the bottom, and a string of colored lights around the edge of the screen that twinkles gently. The lights leave out the edge your navigation sits on.

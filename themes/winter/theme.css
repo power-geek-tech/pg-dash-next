@@ -1,0 +1,46 @@
+/* Winter (item 8b): Flat underneath, outdoors on a winter night (or a pale winter morning in light mode): layered snowy peaks and hills,
+   a line of pines and snow falling at two depths behind the cards. Every picture here is original SVG drawn for PG Dash.
+   Layers (supplied by the core, which stops their motion by its rules): .th-wall holds the sky and stars, its ::before and ::after the
+   far peaks and nearer hills; .th-a (still) the pines and the drift in front of them; .th-b two depths of snow; .th-c the extra snow
+   for Heavy. The setting rides on the card: data-t-snow (gentle, heavy, off). */
+
+.pg[data-season=winter]{--amb-base:#070b13;
+  --wt-sky:linear-gradient(180deg,#060a12 0%,#0a1220 52%,#111d31 100%);
+  --wt-glow:radial-gradient(34% 26% at 84% 6%,rgba(196,214,255,.11),transparent 72%);
+  --wt-peaks:rgba(122,148,190,.12);--wt-hills:rgba(150,174,212,.12);--wt-pines:rgba(6,11,19,.88);--wt-drift:rgba(196,214,240,.17);
+  --wt-snow:rgba(236,243,255,.82)}
+.pg[data-season=winter][data-theme=light]{--amb-base:#edf2f7;
+  --wt-sky:linear-gradient(180deg,#dfe8f2 0%,#edf2f7 55%,#f4f7fa 100%);
+  --wt-glow:radial-gradient(34% 26% at 84% 6%,rgba(255,240,214,.55),transparent 72%);
+  --wt-peaks:rgba(118,142,172,.17);--wt-hills:rgba(206,219,233,.9);--wt-pines:rgba(56,82,94,.42);--wt-drift:rgba(255,255,255,.96);
+  --wt-snow:rgba(118,142,176,.42)}
+
+/* the sky: deep blue with a soft moon glow and a scatter of stars at night, a pale sun glow by day */
+.pg[data-season=winter] .th-wall{background:var(--wt-glow),url(stars.svg) left top/800px 400px repeat-x,var(--wt-sky)}
+.pg[data-season=winter][data-theme=light] .th-wall{background:var(--wt-glow),var(--wt-sky)}
+
+/* the landscape, back to front: far peaks, nearer hills, pines, and the drift at their feet. Each tile repeats across, so any width works */
+.pg[data-season=winter] :is(.th-wall,.th-a)::before,.pg[data-season=winter] :is(.th-wall,.th-a)::after{content:"";position:absolute;left:0;right:0;bottom:0}
+.pg[data-season=winter] .th-wall::before{height:min(44%,400px);background:var(--wt-peaks);
+  -webkit-mask:url(peaks.svg) left -220px bottom/1600px 100% repeat-x;mask:url(peaks.svg) left -220px bottom/1600px 100% repeat-x}
+.pg[data-season=winter] .th-wall::after{height:min(36%,330px);background:var(--wt-hills);
+  -webkit-mask:url(hills.svg) left 380px bottom/1600px 100% repeat-x;mask:url(hills.svg) left 380px bottom/1600px 100% repeat-x}
+.pg[data-season=winter] .th-a::before{height:min(30%,270px);background:var(--wt-pines);
+  -webkit-mask:url(pines.svg) left bottom/1600px 100% repeat-x;mask:url(pines.svg) left bottom/1600px 100% repeat-x}
+.pg[data-season=winter][data-dock=right] .th-a::before{-webkit-mask-position:right bottom;mask-position:right bottom}   /* the pines' clear ends sit under a side navigation */
+.pg[data-season=winter] .th-a::after{height:min(30%,270px);background:var(--wt-drift);
+  -webkit-mask:url(drift.svg) left bottom/1600px 100% repeat-x;mask:url(drift.svg) left bottom/1600px 100% repeat-x}
+
+/* falling snow: small, slow flakes far off and larger ones nearer, drifting a little sideways; Heavy adds a third, denser fall */
+.pg[data-season=winter] :is(.th-b,.th-c)::before,.pg[data-season=winter] :is(.th-b,.th-c)::after{content:"";position:absolute;inset:0;background:var(--wt-snow)}
+.pg[data-season=winter] .th-b::before{opacity:.7;-webkit-mask:url(flakes-far.svg) 0 0/340px 340px repeat;mask:url(flakes-far.svg) 0 0/260px 260px repeat;animation:winter-far 52s linear infinite}
+.pg[data-season=winter] .th-b::after{-webkit-mask:url(flakes-near.svg) 90px 30px/460px 460px repeat;mask:url(flakes-near.svg) 90px 30px/300px 300px repeat;animation:winter-near 34s linear infinite}
+.pg[data-season=winter] .th-c{display:none}
+.pg[data-season=winter] .th-c::before{opacity:.8;-webkit-mask:url(flakes-heavy.svg) 40px 120px/300px 300px repeat;mask:url(flakes-heavy.svg) 40px 120px/220px 220px repeat;animation:winter-heavy 17s linear infinite}
+.pg[data-season=winter] .th-c::after{opacity:.55;-webkit-mask:url(flakes-far.svg) 150px 70px/250px 250px repeat;mask:url(flakes-far.svg) 150px 70px/190px 190px repeat;animation:winter-heavy2 27s linear infinite}
+.pg[data-season=winter][data-t-snow=heavy] .th-c{display:block}
+.pg[data-season=winter][data-t-snow=off] :is(.th-b,.th-c){display:none}
+@keyframes winter-far{to{-webkit-mask-position:-340px 680px;mask-position:-340px 680px}}
+@keyframes winter-near{to{-webkit-mask-position:550px 950px;mask-position:550px 950px}}
+@keyframes winter-heavy{to{-webkit-mask-position:340px 720px;mask-position:340px 720px}}
+@keyframes winter-heavy2{to{-webkit-mask-position:-100px 570px;mask-position:-100px 570px}}

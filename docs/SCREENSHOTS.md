@@ -50,6 +50,10 @@
 </tr>
 <tr>
 <td><img src="screenshots/theme-christmas-light.webp" alt="Home in the Christmas theme, light mode"><br><b>Christmas</b>, light mode</td>
+<td><img src="screenshots/theme-winter.webp" alt="Home in the Winter theme, at night"><br><b>Winter</b></td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-winter-light.webp" alt="Home in the Winter theme, light mode"><br><b>Winter</b>, light mode</td>
 <td></td>
 </tr>
 </table>

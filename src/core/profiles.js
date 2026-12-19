@@ -228,11 +228,11 @@ export function normalizeProfile(p, id = p?.id) {
 }
 
 /** Themes: 'flat' is the default, with its modes and accents; 'studio' (Flat before 2.12) adds a background that can move. The others bring their own colors and are always dark. */
-export const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk', 'christmas'];
+export const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk', 'christmas', 'winter'];
 /** Themes that follow the display's Mode (auto, dark or light) and accent. Only Studio has a background (tint); the seasonal themes are Flat underneath. */
-export const MODE_SKINS = ['flat', 'studio', 'christmas'];
+export const MODE_SKINS = ['flat', 'studio', 'christmas', 'winter'];
 /** Themes with something moving behind the cards, so Background motion applies to them. */
-export const MOVING_SKINS = ['studio', 'synthwave', 'steampunk', 'christmas'];
+export const MOVING_SKINS = ['studio', 'synthwave', 'steampunk', 'christmas', 'winter'];
 export const TINTS = ['auto', 'red', 'green', 'blue', 'purple', 'neutral'];
 
 export function applyPreset(profile, key) {

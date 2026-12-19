@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.18.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.19.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.18.0';
+const PG_DASH_VERSION = '2.19.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2369,9 +2369,9 @@ function editBirthday(b, id, field, value) {
 // (the Marketplace installs only the main file: docs/THEME-FILES.md). The browser's cache keeps it; nothing is installed.
 
 /** Themes whose styles come from their own file. */
-const FILE_SKINS = ['christmas'];
+const FILE_SKINS = ['christmas', 'winter'];
 /** Seasonal themes: Flat underneath (its modes, accent and layouts), with the theme's palette and decorations over it. */
-const SEASON_SKINS = ['christmas'];
+const SEASON_SKINS = ['christmas', 'winter'];
 
 /**
  * Each theme's own settings, shown in Settings \u2192 Appearance while it's chosen: [key, label, [[value, label], \u2026]], the first value
@@ -2379,6 +2379,7 @@ const SEASON_SKINS = ['christmas'];
  */
 const THEME_OPTS = {
   christmas: [['lights', 'Lights', [['twinkle', 'Twinkle'], ['steady', 'Steady'], ['off', 'Off']]], ['snow', 'Snow', [['off', 'Off'], ['on', 'On']]]],
+  winter: [['snow', 'Snowfall', [['gentle', 'Gentle'], ['heavy', 'Heavy'], ['off', 'Off']]]],
 };
 
 /** The saved theme settings, cleaned: only known themes, keys and values are kept. */
@@ -2668,11 +2669,11 @@ function normalizeProfile(p, id = p?.id) {
 }
 
 /** Themes: 'flat' is the default, with its modes and accents; 'studio' (Flat before 2.12) adds a background that can move. The others bring their own colors and are always dark. */
-const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk', 'christmas'];
+const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk', 'christmas', 'winter'];
 /** Themes that follow the display's Mode (auto, dark or light) and accent. Only Studio has a background (tint); the seasonal themes are Flat underneath. */
-const MODE_SKINS = ['flat', 'studio', 'christmas'];
+const MODE_SKINS = ['flat', 'studio', 'christmas', 'winter'];
 /** Themes with something moving behind the cards, so Background motion applies to them. */
-const MOVING_SKINS = ['studio', 'synthwave', 'steampunk', 'christmas'];
+const MOVING_SKINS = ['studio', 'synthwave', 'steampunk', 'christmas', 'winter'];
 const TINTS = ['auto', 'red', 'green', 'blue', 'purple', 'neutral'];
 
 function applyPreset(profile, key) {
@@ -9774,7 +9775,8 @@ const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
 const ACCENTS = {
   flat: {blue: '#3b82f6', sky: '#38bdf8', mint: '#34d399', iris: '#818cf8', coral: '#fb7185', amber: '#f59e0b'},
-  get christmas() { return this.flat; },   // a seasonal theme is Flat underneath, with Flat's accents
+  get christmas() { return this.flat; },
+  get winter() { return this.flat; },   // a seasonal theme is Flat underneath, with Flat's accents
   studio: {blue: '#6b9bff', sky: '#5cb8ff', mint: '#3fe0b0', iris: '#9b8cff', coral: '#ff7a59', amber: '#ffb340'},
 };
 // Background tints for the flat theme. Auto follows the time of day (night, dawn, day, dusk), as before.
@@ -9788,6 +9790,7 @@ const SKIN_INFO = {
   synthwave: ['Synthwave', 'Neon over a sunset and a moving grid \u00b7 always dark', `<rect width="160" height="84" fill="#2a0c55"/><rect y="34" width="160" height="16" fill="#8f2480"/><circle cx="80" cy="38" r="19" fill="#ff8a5c"/><path d="M60 37h40M60 42h40M60 47h40" stroke="#8f2480" stroke-width="1.6"/><rect y="50" width="160" height="34" fill="#16032f"/><path d="M0 50h160M0 54h160M0 60h160M0 69h160M80 50v34M72 50 48 84M88 50l24 34M62 50-12 84M98 50l74 34M50 50-70 84M110 50l120 34" stroke="#ff38aa" stroke-width=".9" fill="none"/><g fill="#1b0a38" fill-opacity=".86" stroke="#05d9e8" stroke-width="1"><rect x="24" y="8" width="38" height="68" rx="5"/><rect x="67" y="8" width="50" height="68" rx="5" stroke="#ff4fa5"/><rect x="122" y="8" width="32" height="68" rx="5"/></g><rect x="5" y="9" width="12" height="10" rx="3" fill="#ff4fa5"/><rect x="29" y="15" width="24" height="9" rx="2" fill="#4fe9f5"/><rect x="72" y="15" width="40" height="15" rx="4" fill="#a03a78"/><g fill="#43286a"><rect x="72" y="34" width="40" height="15" rx="4"/><rect x="72" y="53" width="40" height="15" rx="4"/><rect x="127" y="15" width="22" height="12" rx="4"/><rect x="127" y="31" width="22" height="12" rx="4"/></g>`],
   steampunk: ['Steampunk', 'Brass, leather and turning gears \u00b7 always dark', `<rect width="160" height="84" fill="#3a2415"/><g fill="none" stroke="#c9a13b" stroke-opacity=".6"><circle cx="10" cy="70" r="17" stroke-width="5" stroke-dasharray="3.6 3"/><circle cx="10" cy="70" r="13" stroke-width="3"/><circle cx="152" cy="4" r="25" stroke-width="5" stroke-dasharray="3.6 3"/></g><g fill="#2a1b11" stroke="#b08d3a" stroke-width="1.6"><rect x="24" y="8" width="38" height="68" rx="4"/><rect x="67" y="8" width="50" height="68" rx="4"/><rect x="122" y="8" width="32" height="68" rx="4"/></g><rect x="5" y="9" width="12" height="10" rx="3" fill="#d6b04c"/><rect x="29" y="15" width="24" height="9" rx="2" fill="#f3d68a"/><rect x="72" y="15" width="40" height="15" rx="3" fill="#b98a35"/><g fill="#1a100a" stroke="#6e5620" stroke-width=".8"><rect x="72" y="34" width="40" height="15" rx="3"/><rect x="72" y="53" width="40" height="15" rx="3"/><rect x="127" y="15" width="22" height="12" rx="3"/><rect x="127" y="31" width="22" height="12" rx="3"/></g>`],
   christmas: ['Christmas', 'Flat with pine and berry colors, twinkling lights around the edge and optional snow \u00b7 light or dark', `<rect width="160" height="84" fill="#0d1512"/><g fill="#1d2a24"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/><rect x="10" y="50" width="140" height="22" rx="4"/></g><path d="M2 4Q22 10 42 4T82 4T122 4T160 4" fill="none" stroke="#2f5d3f" stroke-width="1.5"/><g><circle cx="12" cy="7" r="2.2" fill="#ff5a5f"/><circle cx="32" cy="7" r="2.2" fill="#ffd166"/><circle cx="52" cy="7" r="2.2" fill="#4cc9f0"/><circle cx="72" cy="7" r="2.2" fill="#7bd389"/><circle cx="92" cy="7" r="2.2" fill="#ff5a5f"/><circle cx="112" cy="7" r="2.2" fill="#ffd166"/><circle cx="132" cy="7" r="2.2" fill="#4cc9f0"/><circle cx="152" cy="7" r="2.2" fill="#7bd389"/></g><g fill="#fff" opacity=".55"><circle cx="30" cy="30" r=".9"/><circle cx="120" cy="24" r=".9"/><circle cx="64" cy="62" r=".9"/><circle cx="140" cy="60" r=".9"/></g>`],
+  winter: ['Winter', 'Flat on a snowy night: mountains, pines and gently falling snow \u00b7 light or dark', `<rect width="160" height="84" fill="#0a1220"/><circle cx="136" cy="10" r="4" fill="#dfe7ff" opacity=".7"/><path d="M0 62L22 44L36 54L58 34L80 52L98 40L122 56L140 42L160 52V84H0z" fill="#1c2a40"/><path d="M0 70Q40 60 80 68T160 66V84H0z" fill="#2c3d58"/><g fill="#060b13"><path d="M14 76l5-14 5 14z"/><path d="M21 76l4-10 4 10z"/><path d="M128 76l5-15 5 15z"/><path d="M136 76l4-10 4 10z"/></g><path d="M0 78Q50 72 100 77T160 76V84H0z" fill="#8fa3c2"/><g fill="#1a2232"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><g fill="#fff" opacity=".7"><circle cx="40" cy="52" r="1"/><circle cx="96" cy="8" r=".9"/><circle cx="78" cy="58" r="1.1"/><circle cx="150" cy="30" r=".9"/><circle cx="6" cy="32" r=".9"/></g>`],
 };
 const skinPicker = cur => `<div class="skins" role="group" aria-label="Theme">${SKINS.map(k => { const [name, note, art] = SKIN_INFO[k]; return `<button class="skin" data-act="set" data-k="skin" data-v="${k}" aria-pressed="${cur === k}"><svg class="pv" viewBox="0 0 160 84" aria-hidden="true">${art}</svg><b>${name}${cur === k ? icon('check') : ''}</b><small>${note}</small></button>`; }).join('')}</div>`;
 const idleLabel = s => (!s ? 'Off' : s < 60 ? `${s} s` : `${s / 60} min`);

@@ -4,9 +4,9 @@
 // (the Marketplace installs only the main file: docs/THEME-FILES.md). The browser's cache keeps it; nothing is installed.
 
 /** Themes whose styles come from their own file. */
-export const FILE_SKINS = ['christmas'];
+export const FILE_SKINS = ['christmas', 'winter'];
 /** Seasonal themes: Flat underneath (its modes, accent and layouts), with the theme's palette and decorations over it. */
-export const SEASON_SKINS = ['christmas'];
+export const SEASON_SKINS = ['christmas', 'winter'];
 
 /**
  * Each theme's own settings, shown in Settings → Appearance while it's chosen: [key, label, [[value, label], …]], the first value
@@ -14,6 +14,7 @@ export const SEASON_SKINS = ['christmas'];
  */
 export const THEME_OPTS = {
   christmas: [['lights', 'Lights', [['twinkle', 'Twinkle'], ['steady', 'Steady'], ['off', 'Off']]], ['snow', 'Snow', [['off', 'Off'], ['on', 'On']]]],
+  winter: [['snow', 'Snowfall', [['gentle', 'Gentle'], ['heavy', 'Heavy'], ['off', 'Off']]]],
 };
 
 /** The saved theme settings, cleaned: only known themes, keys and values are kept. */

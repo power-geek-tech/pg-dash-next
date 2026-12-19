@@ -65,7 +65,7 @@ dialog .end{display:flex;justify-content:flex-end}
 <script type="module">
 // PG Dash (Next), the real card, running on a made-up house (house.js) and a stand-in for Home Assistant (mock-ha.js).
 // With no options the demo opens on first-run setup, as on a new device. Any option (such as setup=0) starts from a finished display instead.
-// Query options: setup=0 layout=auto|wide|compact|mini|portrait|phone  skin=flat|studio|starship|synthwave|steampunk|christmas  snow=1 (Christmas's snow)  sched=1 (a theme schedule)  theme=dark|light  accent=blue|sky|mint|iris|coral|amber
+// Query options: setup=0 layout=auto|wide|compact|mini|portrait|phone  skin=flat|studio|starship|synthwave|steampunk|christmas|winter  snow=1 (Christmas's snow; Heavy on Winter)  sched=1 (a theme schedule)  theme=dark|light  accent=blue|sky|mint|iris|coral|amber
 //                tint=auto|red|green|blue|purple|neutral  room=<area id>|none  view=<page>  tiles=large|short|photos  color=neutral|kind  update=1 (the update notice on Home)  space=1 (a Custom Home room named Doors, with room=none)  fx=0 (Enhanced animations off)  sky=<weather condition>  nav=more (a phone's fixed bar with More)  dock=top|bottom|left|right (a phone's bar)  bar=0 (hide the demo's own bar)
 import {demoHouse} from './house.js';
 import {mockHomeAssistant} from './mock-ha.js';
@@ -86,7 +86,7 @@ if (sessionStorage.getItem(MARK) !== mark) {
     localStorage.setItem('pg-dash:displays', JSON.stringify({demo: {
       id: 'demo', name: 'Living Room display', os: 'android', deviceType: small ? 'phone' : 'tablet', deviceSize: small ? null : 'medium', room: q.get('room') === 'none' ? null : q.get('room') || 'living_room', person: 'person.sam',
       layout: q.get('layout') || 'auto', skin: q.get('skin') || 'flat', theme: q.get('theme') || 'dark', accent: q.get('accent') || 'blue', tint: q.get('tint') || 'auto', alarm: q.get('alarm') || null, roomTiles: q.get('tiles') || 'large', flatColor: q.get('color') || 'neutral', weatherFx: q.get('fx') !== '0', navScroll: q.get('nav') !== 'more', ...(q.get('dock') ? {dockPhone: q.get('dock')} : {}), idleHome: 0,
-      themeOpts: q.get('snow') === '1' ? {christmas: {snow: 'on'}} : {}, themeSchedule: q.get('sched') === '1' ? {rules: [{skin: 'synthwave', from: {m: 12, d: 1}, to: {m: 12, d: 31}}, {skin: 'studio', from: {m: 12, d: 1}, to: {m: 3, d: 20}}, {skin: 'steampunk', from: {m: 11, nth: 4, wd: 4}, to: {m: 11, nth: 4, wd: 4}}], helper: 'input_select.house_theme'} : {rules: [], helper: null},
+      themeOpts: q.get('snow') === '1' ? {christmas: {snow: 'on'}, winter: {snow: 'heavy'}} : {}, themeSchedule: q.get('sched') === '1' ? {rules: [{skin: 'synthwave', from: {m: 12, d: 1}, to: {m: 12, d: 31}}, {skin: 'studio', from: {m: 12, d: 1}, to: {m: 3, d: 20}}, {skin: 'steampunk', from: {m: 11, nth: 4, wd: 4}, to: {m: 11, nth: 4, wd: 4}}], helper: 'input_select.house_theme'} : {rules: [], helper: null},
       // bday=1: Mia's eighth birthday today (bday=2: Leo's too, with no picture), so the birthday overlay shows.
       birthdays: q.get('bday') ? {on: true, calendar: null, list: [{id: 'b1', person: 'person.mia', m: new Date().getMonth() + 1, d: new Date().getDate(), year: new Date().getFullYear() - 8, span: 'day'},
         ...(q.get('bday') === '2' ? [{id: 'b2', person: 'person.leo', m: new Date().getMonth() + 1, d: new Date().getDate(), year: null, span: 'day'}] : [])]} : undefined,

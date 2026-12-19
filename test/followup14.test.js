@@ -63,6 +63,7 @@ test('every setting has its place', () => {
   for (const w of ['data-set="spaceName"', 'data-act="space-add"']) assert.ok(page('device', portrait, {room: null}).includes(w), `device: ${w}`);
   // A theme's own settings show while it's chosen (2.18.0: Christmas's lights and snow).
   for (const w of ['data-act="topt" data-k="christmas.lights"', 'data-act="topt" data-k="christmas.snow"']) assert.ok(page('look', portrait, {skin: 'christmas'}).includes(w), `look: ${w}`);
+  assert.ok(page('look', portrait, {skin: 'winter'}).includes('data-act="topt" data-k="winter.snow"'), 'look: winter.snow');
 });
 
 test('what is hidden shows with its feature, and all of it under Hidden Items', () => {
