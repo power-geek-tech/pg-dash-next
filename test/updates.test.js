@@ -10,7 +10,7 @@ const FULL = {
   placed: {'switch.kettle': 'den'}, roomSensors: {'den|temperature': 'sensor.den_t'}, contactKinds: {'binary_sensor.hatch': 'outside'}, aliases: {'light.den': 'Big Light'}, hidden: {'room:den': ['light.spare']}, order: {'room:den': ['light.b', 'light.a']},
   liveCameras: ['camera.yard'], alarm: 'sensor.phone_next_alarm', weather: 'weather.town', inside: 'sensor.den_t', alarmPanel: 'alarm_control_panel.house', confirmSecurity: false, showIds: false, statusCard: false, statusOpen: false, statusAuto: false, agendaOpen: false, shortcutsOpen: false, houseOpen: false, peopleOpen: false,
   vehicleKinds: {d4: 'car'}, volumeFrom: {'media_player.den_tv': 'media_player.bar'}, homeLayout: {}, pageLayouts: {}, person: 'person.robin', calendarsOff: ['calendar.work'], ignored: ['battery|d9'], navV: 2, layout: 'portrait', dock: 'top', dockWide: 'right', dockPhone: 'left', defaultPage: 'media', idleHome: 60, zoom: 110, unitTemp: 'C', timeFormat: '24', unitMeasure: 'metric',
-  locked: true, learned: true, skin: 'steampunk', theme: 'light', accent: 'mint', tint: 'blue', motion: 'off', animations: false, accentSliders: true, roomTiles: 'photos', clock: {idle: 5, schedule: true, from: '21:30', to: '06:15', date: false, tapClose: true}, updatedAt: 100,
+  locked: true, learned: true, skin: 'steampunk', theme: 'light', accent: 'mint', tint: 'blue', motion: 'off', animations: false, accentSliders: true, flatColor: 'kind', roomTiles: 'photos', clock: {idle: 5, schedule: true, from: '21:30', to: '06:15', date: false, tapClose: true}, updatedAt: 100,
 };
 const full = normalizeProfile(FULL);
 const strip = (p, keys) => Object.fromEntries(Object.entries(p).filter(([k]) => !keys.includes(k)));

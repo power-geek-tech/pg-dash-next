@@ -847,6 +847,7 @@ class PgDash extends HTMLElement {
     pg.dataset.theme = !MODE_SKINS.includes(p.skin) ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme;
     pg.dataset.accent = p.accent;
     pg.dataset.sliders = p.accentSliders ? 'accent' : 'bulb';
+    pg.dataset.palette = p.flatColor;   // Flat only: 'kind' colors each page and kind of device (flat-styles.js)
     pg.dataset.tint = p.tint;            // the flat theme's background color ('auto' follows the time of day)
     pg.dataset.motion = ctx.motion.mode;
     pg.dataset.phase = phaseOf(ctx.now.getHours());

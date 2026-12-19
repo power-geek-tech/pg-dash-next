@@ -78,3 +78,12 @@ test('item 13: a Security row opens its history; its Lock or Unlock button keeps
   assert.match(openingRow(door, new Date(), b), /class="lockrow[^"]*" data-act="state-history" data-id="binary_sensor\.d"/);
   assert.doesNotMatch(openingRow(door, new Date(), {...b, on: true}), /state-history/);
 });
+
+import {FLAT_CSS} from '../src/ui/flat-styles.js';
+
+test('item 34: Flat color by kind is a choice, neutral until picked, and only in Flat', () => {
+  assert.equal(normalizeProfile({id: 'a'}).flatColor, 'neutral');
+  assert.equal(normalizeProfile({id: 'a', flatColor: 'kind'}).flatColor, 'kind');
+  assert.match(FLAT_CSS, /\.pg\[data-skin=flat\]\[data-palette=kind\] \.navbtn\[data-v\]\[aria-current=page\] \.pill\{background:rgba\(var\(--k\),\.16\)/);
+  assert.doesNotMatch(FLAT_CSS.replace(/\[data-palette=kind\][^{]*\{[^}]*\}/g, ''), /--k-media/);
+});

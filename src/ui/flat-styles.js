@@ -124,6 +124,25 @@ ${F}[data-theme=light] .tile.on small{color:var(--ink2)}
 ${F}[data-theme=light] .tile .fill{background:rgba(var(--tglow,var(--glow)),.3)}
 ${F} .vslider i{background:rgba(var(--tglow,var(--glow)),.9)}
 
+/* ── Color: By kind (Settings → Appearance → Color, off unless chosen). One hue per page and kind of device, only on icons, the
+   current page's pill and thin edges, never as a wash, so surfaces stay flat. Proposal and screenshots: docs/roadmap/flat-color ── */
+${F}[data-palette=kind]{--k-home:59,130,246;--k-rooms:245,158,11;--k-climate:249,115,22;--k-media:167,139,250;--k-security:34,197,94;--k-calendar:236,72,153;--k-tasks:20,184,166;--k-alerts:239,68,68;--k-settings:148,163,184;--k-fan:45,212,191;--k-switch:56,189,248;--k-scene:192,132,252;--k-script:129,140,248}
+${F}[data-palette=kind][data-theme=light]{--k-home:37,99,235;--k-rooms:217,119,6;--k-climate:234,88,12;--k-media:124,58,237;--k-security:22,163,74;--k-calendar:219,39,119;--k-tasks:13,148,136;--k-fan:13,148,136;--k-switch:2,132,199;--k-scene:147,51,234;--k-script:79,70,229}
+${F}[data-palette=kind] .navbtn[data-v=home]{--k:var(--k-home)}${F}[data-palette=kind] .navbtn[data-v=rooms]{--k:var(--k-rooms)}${F}[data-palette=kind] .navbtn[data-v=climate]{--k:var(--k-climate)}${F}[data-palette=kind] .navbtn[data-v=media]{--k:var(--k-media)}${F}[data-palette=kind] .navbtn[data-v=security]{--k:var(--k-security)}${F}[data-palette=kind] .navbtn[data-v=calendar]{--k:var(--k-calendar)}${F}[data-palette=kind] .navbtn[data-v=tasks]{--k:var(--k-tasks)}${F}[data-palette=kind] .navbtn[data-v=settings]{--k:var(--k-settings)}
+${F}[data-palette=kind] .navbtn[data-v] .pill{color:rgb(var(--k,var(--k-settings)))}
+${F}[data-palette=kind] .navbtn[data-v][aria-current=page] .pill{background:rgba(var(--k),.16);box-shadow:inset 0 0 0 1px rgba(var(--k),.4);color:rgb(var(--k))}
+${F}[data-palette=kind] .sc[data-id^="scene."] .ic{background:rgba(var(--k-scene),.15);color:rgb(var(--k-scene))}
+${F}[data-palette=kind] .sc[data-id^="script."] .ic{background:rgba(var(--k-script),.15);color:rgb(var(--k-script))}
+${F}[data-palette=kind] .sc[data-id^="input_boolean."] .ic,${F}[data-palette=kind] .sc[data-id^="switch."] .ic{background:rgba(var(--k-switch),.15);color:rgb(var(--k-switch))}
+${F}[data-palette=kind] .sc[data-id^="light."]:not(.on) .ic{background:rgba(var(--lit),.12);color:rgb(var(--lit))}
+${F}[data-palette=kind] .tile.fan.on{border-color:rgba(var(--k-fan),.5)}${F}[data-palette=kind] .tile.fan.on .fill{background:rgba(var(--k-fan),.22)}${F}[data-palette=kind] .tile.fan .ic{color:rgb(var(--k-fan))}
+${F}[data-palette=kind] .tile.sw.on{border-color:rgba(var(--k-switch),.5)}${F}[data-palette=kind] .tile.sw.on .fill{background:rgba(var(--k-switch),.22)}${F}[data-palette=kind] .tile.sw .ic{color:rgb(var(--k-switch))}
+${F}[data-palette=kind] .np{border-color:rgba(var(--k-media),.35)}${F}[data-palette=kind] .np .src{color:rgb(var(--k-media))}${F}[data-palette=kind] .np .eq i{background:rgb(var(--k-media))}
+${F}[data-palette=kind] .lockrow.ok .ic{background:rgba(var(--k-security),.14)}
+${F}[data-palette=kind] .rc .ric{color:rgb(var(--k-rooms))}
+${F}[data-palette=kind] .card-h h3,${F}[data-palette=kind] .floor-h h2{display:flex;align-items:center;gap:8px}
+${F}[data-palette=kind] .floor-h h2::before{content:"";width:8px;height:8px;border-radius:3px;background:rgb(var(--k-rooms))}
+
 /* ── springs on the shared presses: pressing sinks, letting go settles back with one small overshoot ── */
 ${F} :is(.tile,.sc,.rc,.chip,.btn,.iconbtn,.playbtn){transition-duration:.45s}
 ${F} .switch i{transition:transform .5s var(--spring)}
