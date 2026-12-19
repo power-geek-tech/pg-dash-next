@@ -1,0 +1,28 @@
+/* Command Center (item 8e): Flat underneath, in the bold colors of 90s team-hero TV: a dark command room with a glowing round viewing
+   portal, five bands of hero colors sweeping across the wall, a floor grid, and banks of consoles whose buttons blink in turn. Always dark.
+   Every picture here is original SVG drawn for PG Dash.
+   Layers (supplied by the core, which stops their motion by its rules): .th-wall the room and portal, its ::before the color bands and
+   ::after the floor; .th-a (still) the consoles; .th-b two sets of lit buttons taking turns. Setting: data-t-lights (blink, steady). */
+
+.pg[data-season=command][data-skin][data-accent]{--amb-base:#05071a;
+  --ink:#f2f4ff;--ink2:#a0a8cc;--ink3:#6f789e;
+  --glass:rgba(8,11,32,.74);--glass-hi:rgba(14,18,46,.88);--glass-solid:#0c1030;
+  --stroke:rgba(150,170,255,.12);--stroke-hi:rgba(150,170,255,.24);
+  --tile:rgba(22,28,70,.56);--tile-press:rgba(32,40,96,.76);--track:rgba(150,170,255,.11);
+  --accent:#ef3b3b;--accent-ink:#fff;--glow:239,59,59;--good:#20c65a;--warn:#f4c20d;--cool:#3d8bff}
+.pg[data-season=command][data-skin][data-theme] #sheet-root .sheet{background:#0c1030}
+
+.pg[data-season=command] .th-wall{background:url(portal.svg) center top 4%/min(52vw,640px) auto no-repeat,radial-gradient(80% 60% at 50% 20%,#141a4a,transparent 70%),linear-gradient(180deg,#05071a,#0a0f30)}
+.pg[data-season=command] .th-wall::before{content:"";position:absolute;inset:0;opacity:.26;background:url(bands.svg) left bottom/auto 100% no-repeat}
+.pg[data-season=command][data-dock=left] .th-wall::before{background-position:left 80px bottom}
+.pg[data-season=command] .th-wall::after{content:"";position:absolute;left:0;right:0;bottom:0;height:min(26%,220px);background:url(floor.svg) center bottom/1600px 100% repeat-x}
+.pg[data-season=command] :is(.th-a,.th-b)::before,.pg[data-season=command] .th-b::after{content:"";position:absolute;left:0;right:0;bottom:0;height:min(18vh,150px)}
+.pg[data-season=command] .th-a::before{background:url(consoles.svg) center bottom/auto 100% repeat-x}
+/* the consoles fade out under the navigation, so its labels stay clear */
+.pg[data-season=command][data-dock=left] :is(.th-a,.th-b){-webkit-mask:linear-gradient(90deg,transparent 110px,#000 200px);mask:linear-gradient(90deg,transparent 110px,#000 200px)}
+.pg[data-season=command][data-dock=right] :is(.th-a,.th-b){-webkit-mask:linear-gradient(270deg,transparent 110px,#000 200px);mask:linear-gradient(270deg,transparent 110px,#000 200px)}
+.pg[data-season=command][data-dock=bottom] :is(.th-a,.th-b){display:none}
+.pg[data-season=command] .th-b::before{background:url(lit1.svg) center bottom/auto 100% repeat-x;animation:command-a 2.4s steps(1,end) infinite}
+.pg[data-season=command] .th-b::after{background:url(lit2.svg) center bottom/auto 100% repeat-x;animation:command-a 2.4s steps(1,end) -1.2s infinite}
+@keyframes command-a{0%{opacity:1}50%{opacity:.15}}
+.pg[data-season=command][data-t-lights=steady] .th-b::before,.pg[data-season=command][data-t-lights=steady] .th-b::after{animation:none}

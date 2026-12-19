@@ -4,9 +4,13 @@
 // (the Marketplace installs only the main file: docs/THEME-FILES.md). The browser's cache keeps it; nothing is installed.
 
 /** Themes whose styles come from their own file. */
-export const FILE_SKINS = ['christmas', 'winter', 'spring', 'summer', 'fall', 'halloween'];
+export const FILE_SKINS = ['christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'datarain', 'sakura', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju'];
 /** Seasonal themes: Flat underneath (its modes, accent and layouts), with the theme's palette and decorations over it. */
 export const SEASON_SKINS = ['christmas', 'winter', 'spring', 'summer', 'fall', 'halloween'];
+/** Inspired themes (item 8e): Flat underneath too, but with colors of their own, so the display's accent and Color don't apply. */
+export const INSPIRED_SKINS = ['datarain', 'sakura', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju'];
+/** Every theme drawn over Flat: the card keeps data-skin=flat and carries data-season=<id> once its file is in. */
+export const OVER_FLAT_SKINS = [...SEASON_SKINS, ...INSPIRED_SKINS];
 
 /**
  * Each theme's own settings, shown in Settings → Appearance while it's chosen: [key, label, [[value, label], …]], the first value
@@ -19,6 +23,14 @@ export const THEME_OPTS = {
   summer: [['shimmer', 'Sun shimmer (light mode)', [['on', 'On'], ['off', 'Off']]], ['fireflies', 'Fireflies (dark mode)', [['on', 'On'], ['off', 'Off']]]],
   fall: [['leaves', 'Falling leaves', [['gentle', 'Gentle'], ['many', 'Many'], ['off', 'Off']]]],
   halloween: [['fog', 'Fog', [['on', 'On'], ['off', 'Off']]], ['bats', 'Bats', [['on', 'On'], ['off', 'Off']]]],
+  datarain: [['rain', 'Falling code', [['gentle', 'Gentle'], ['fast', 'Fast'], ['off', 'Off']]]],
+  sakura: [['petals', 'Petals', [['gentle', 'Gentle'], ['many', 'Many'], ['off', 'Off']]]],
+  beach: [['waves', 'Waves', [['on', 'On'], ['off', 'Off']]], ['gulls', 'Gulls', [['on', 'On'], ['off', 'Off']]]],
+  lodge: [['mist', 'Valley mist', [['on', 'On'], ['off', 'Off']]]],
+  chalet: [['fire', 'Fireplace', [['flicker', 'Flicker'], ['steady', 'Steady'], ['off', 'Off']]], ['snow', 'Snow outside', [['on', 'On'], ['off', 'Off']]]],
+  hyperspace: [['stars', 'Stars', [['cruise', 'Cruise'], ['jump', 'Jump'], ['off', 'Still']]]],
+  command: [['lights', 'Console lights', [['blink', 'Blink'], ['steady', 'Steady']]]],
+  kaiju: [['alert', 'Alert bar', [['flicker', 'Flicker'], ['steady', 'Steady'], ['off', 'Off']]], ['ash', 'Falling ash', [['on', 'On'], ['off', 'Off']]]],
 };
 
 /** The saved theme settings, cleaned: only known themes, keys and values are kept. */

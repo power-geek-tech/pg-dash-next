@@ -1,0 +1,44 @@
+/* Kaiju Alert (item 8e): Flat underneath, in the tone of a modern disaster film: an ash-gray sky over an evacuation-map grid, a city
+   skyline with power lines, a distant creature of our own design in the haze with a faint inner glow, drifting ash, and an emergency
+   broadcast bar at the screen's edge with bilingual-looking labels (original text). The creature is no existing monster: hunched and
+   broad, a low domed head, long arms, swept horns and crystal shards. Always dark. Every picture here is original SVG drawn for PG Dash.
+   Layers (supplied by the core, which stops their motion by its rules): .th-wall the sky and grid, its ::before the creature and ::after the
+   skyline; .th-a the creature's glow (slowly breathing) with the pylons on its ::after; .th-b two depths of ash; .th-e (in front of the
+   cards) the alert bar. Settings: data-t-alert (flicker, steady, off) and data-t-ash (on, off). */
+
+.pg[data-season=kaiju][data-skin][data-accent]{--amb-base:#141416;
+  --ink:#f2eee8;--ink2:#bdb7ae;--ink3:#9a948b;
+  --glass:rgba(22,22,24,.72);--glass-hi:rgba(32,31,32,.88);--glass-solid:#1c1c1e;
+  --stroke:rgba(255,220,190,.09);--stroke-hi:rgba(255,220,190,.18);
+  --tile:rgba(48,46,44,.56);--tile-press:rgba(64,60,56,.76);--track:rgba(255,220,190,.09);
+  --accent:#ff5a1f;--accent-ink:#2a0a00;--glow:255,90,31;--warn:#f5b301;--bad:#ff3b30}
+.pg[data-season=kaiju][data-skin][data-theme] #sheet-root .sheet{background:#1c1c1e}
+
+.pg[data-season=kaiju] .th-wall{background:url(grid.svg) 0 0/160px 160px repeat,radial-gradient(70% 34% at 62% 86%,rgba(220,90,40,.32),transparent 75%),
+  linear-gradient(180deg,#26272b 0%,#3c3b3d 38%,#5e5650 68%,#7a6250 100%)}
+.pg[data-season=kaiju] .th-wall::before,.pg[data-season=kaiju] .th-a::before{content:"";position:absolute;right:16%;bottom:min(14%,110px);height:min(64%,560px);aspect-ratio:540/470}
+.pg[data-season=kaiju] .th-wall::before{background:url(creature.svg) 0 0/100% 100% no-repeat;filter:blur(1px)}
+.pg[data-season=kaiju] .th-a::before{background:url(glow.svg) 0 0/100% 100% no-repeat;animation:kaiju-breathe 7s ease-in-out infinite alternate}
+@keyframes kaiju-breathe{from{opacity:.45}to{opacity:1}}
+.pg[data-season=kaiju][data-dock=right] :is(.th-wall,.th-a)::before{right:auto;left:16%}
+/* the haze: a band of ash-colored air over the creature's feet and the far city */
+.pg[data-season=kaiju] .th-wall::after{content:"";position:absolute;left:0;right:0;bottom:0;height:min(34%,310px);background:#0d0d0f;
+  -webkit-mask:url(city.svg) left bottom/1600px 100% repeat-x;mask:url(city.svg) left bottom/1600px 100% repeat-x;box-shadow:0 -60px 80px -20px rgba(80,72,66,.6)}
+.pg[data-season=kaiju] .th-a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:min(30%,270px);background:#050506;
+  -webkit-mask:url(pylons.svg) left bottom/1600px 100% repeat-x;mask:url(pylons.svg) left bottom/1600px 100% repeat-x}
+
+.pg[data-season=kaiju] .th-b::before,.pg[data-season=kaiju] .th-b::after{content:"";position:absolute;inset:-40px;background:rgba(210,200,190,.5)}
+.pg[data-season=kaiju] .th-b::before{-webkit-mask:url(ash1.svg) 0 0/420px 420px repeat;mask:url(ash1.svg) 0 0/420px 420px repeat;animation:kaiju-ash1 60s linear infinite}
+.pg[data-season=kaiju] .th-b::after{opacity:.6;-webkit-mask:url(ash2.svg) 100px 40px/560px 560px repeat;mask:url(ash2.svg) 100px 40px/560px 560px repeat;animation:kaiju-ash2 90s linear infinite}
+@keyframes kaiju-ash1{to{-webkit-mask-position:-420px 420px;mask-position:-420px 420px}}
+@keyframes kaiju-ash2{to{-webkit-mask-position:-460px 600px;mask-position:-460px 600px}}
+.pg[data-season=kaiju][data-t-ash=off] .th-b{display:none}
+
+/* the emergency bar along the bottom edge (under a navigation bar there, which stays on top): a hazard stripe and a red band of labels */
+.pg[data-season=kaiju] .th-e{top:auto;height:18px;background:#b3121f;box-shadow:0 -3px 0 0 #1a1a1a,0 -6px 0 0 #f5b301;animation:kaiju-alert 4.8s steps(1,end) infinite}
+.pg[data-season=kaiju] .th-e::before{content:"緊急警報　ALERT ・ 避難区域 C-4　EVACUATION ZONE ・ 屋内待機　STAY INDOORS ・ 緊急警報　ALERT ・ 避難区域 C-4　EVACUATION ZONE ・ 屋内待機　STAY INDOORS ・ 緊急警報　ALERT ・ 避難区域 C-4　EVACUATION ZONE";
+  position:absolute;inset:0;padding-left:18px;white-space:nowrap;overflow:hidden;font:700 10.5px/18px var(--font);letter-spacing:.16em;color:#fff}
+.pg[data-season=kaiju][data-dock=left] .th-e::before{padding-left:130px}
+@keyframes kaiju-alert{0%{opacity:1}46%{opacity:.55}50%{opacity:1}54%{opacity:.6}58%{opacity:1}}
+.pg[data-season=kaiju][data-t-alert=steady] .th-e{animation:none}
+.pg[data-season=kaiju][data-t-alert=off] .th-e{display:none}

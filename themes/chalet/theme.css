@@ -1,0 +1,35 @@
+/* Ski Chalet (item 8e): Flat underneath, indoors and cozy: a wall of round logs, a big window onto the slopes at night (pistes, pines,
+   a chairlift and a lit hut, with snow falling outside), and a stone fireplace whose fire flickers and warms the room. It's a home, unlike
+   the outdoor Winter theme. Always dark. Every picture here is original SVG drawn for PG Dash.
+   Layers (supplied by the core, which stops their motion by its rules): .th-wall the logs, its ::before the window and ::after the
+   fireplace; .th-b the snow inside the window; .th-c the fire's glow on the room (::before) and its flames (::after, two pictures taking
+   turns). Settings: data-t-fire (flicker, steady, off) and data-t-snow (on, off). */
+
+.pg[data-season=chalet][data-skin][data-accent]{--amb-base:#140c07;
+  --ink:#fbf1e6;--ink2:#c3ab94;--ink3:#917a64;
+  --glass:rgba(28,18,12,.74);--glass-hi:rgba(40,27,18,.88);--glass-solid:#24170e;
+  --stroke:rgba(255,200,150,.1);--stroke-hi:rgba(255,200,150,.2);
+  --tile:rgba(56,38,26,.58);--tile-press:rgba(76,52,36,.76);--track:rgba(255,200,150,.1);
+  --accent:#fb923c;--accent-ink:#2b1102;--glow:251,146,60;--lit:255,180,100;
+  --ch-win-x:14%;--ch-win-w:min(36vw,520px)}
+.pg[data-season=chalet][data-skin][data-theme] #sheet-root .sheet{background:#24170e}
+
+.pg[data-season=chalet] .th-wall{background:linear-gradient(180deg,rgba(0,0,0,.45),transparent 30%,transparent 70%,rgba(0,0,0,.4)),url(logs.svg) 0 0/400px 72px repeat}
+.pg[data-season=chalet] .th-wall::before,.pg[data-season=chalet] .th-b::before{content:"";position:absolute;left:var(--ch-win-x);top:7%;width:var(--ch-win-w);aspect-ratio:520/400}
+.pg[data-season=chalet] .th-wall::before{background:url(window.svg) 0 0/100% 100% no-repeat;box-shadow:0 14px 40px rgba(0,0,0,.5)}
+.pg[data-season=chalet] .th-wall::after{content:"";position:absolute;right:4%;bottom:0;width:min(30vw,360px);aspect-ratio:360/300;background:url(hearth.svg) 0 0/100% 100% no-repeat}
+.pg[data-season=chalet][data-dock=right] .th-wall::after,.pg[data-season=chalet][data-dock=right] .th-c::after{right:auto;left:4%}
+.pg[data-season=chalet][data-dock=right] .th-c::before{background:radial-gradient(40% 55% at 18% 100%,rgba(255,140,50,.34),rgba(255,110,40,.1) 55%,transparent 80%)}
+
+/* snow inside the window only: the layer is the window's own box, inset by the frame */
+.pg[data-season=chalet] .th-b::before{clip-path:inset(4.5% 3.5% 7% 3.5%);background:rgba(255,255,255,.9);-webkit-mask:url(snow.svg) 0 0/200px 200px repeat;mask:url(snow.svg) 0 0/200px 200px repeat;animation:chalet-snow 22s linear infinite}
+@keyframes chalet-snow{to{-webkit-mask-position:-60px 200px;mask-position:-60px 200px}}
+.pg[data-season=chalet][data-t-snow=off] .th-b{display:none}
+
+/* the fire: a warm glow over the room and the flames in the firebox, flickering */
+.pg[data-season=chalet] .th-c::before{content:"";position:absolute;inset:0;background:radial-gradient(40% 55% at 82% 100%,rgba(255,140,50,.34),rgba(255,110,40,.1) 55%,transparent 80%);animation:chalet-glow 3.6s steps(1,end) infinite}
+.pg[data-season=chalet] .th-c::after{content:"";position:absolute;right:4%;bottom:0;width:min(30vw,360px);aspect-ratio:360/300;background:url(flames1.svg) 0 0/100% 100%,url(flames2.svg) 0 0/100% 100%;animation:chalet-flames 1.4s steps(1,end) infinite}
+@keyframes chalet-glow{0%{opacity:1}14%{opacity:.84}22%{opacity:.96}40%{opacity:.78}52%{opacity:1}70%{opacity:.88}86%{opacity:.94}}
+@keyframes chalet-flames{0%{background:url(flames1.svg) 0 0/100% 100%}50%{background:url(flames2.svg) 0 0/100% 100%}}
+.pg[data-season=chalet][data-t-fire=steady] .th-c::before,.pg[data-season=chalet][data-t-fire=steady] .th-c::after{animation:none}
+.pg[data-season=chalet][data-t-fire=off] .th-c{display:none}

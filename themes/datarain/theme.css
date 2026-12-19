@@ -1,0 +1,24 @@
+/* Data Rain (item 8e): Flat underneath, recolored green on black, with columns of glowing glyphs falling behind the cards, the way
+   old green terminals and 90s cyber-thrillers drew code. The glyphs are original shapes made from strokes on a small grid, not any real
+   script. Always dark. Every picture here is original SVG drawn for PG Dash.
+   Layers (supplied by the core, which stops their motion by its rules): .th-wall the black with a faint still field of glyphs; .th-a the
+   far rain; .th-b the near rain with bright heads. Both step down a glyph at a time. Setting: data-t-rain (gentle, fast, off). */
+
+.pg[data-season=datarain][data-skin][data-accent]{--amb-base:#010604;
+  --ink:#d9ffe5;--ink2:#7dc495;--ink3:#4d8a62;
+  --glass:rgba(2,12,6,.72);--glass-hi:rgba(6,22,12,.86);--glass-solid:#04140a;
+  --stroke:rgba(80,255,140,.12);--stroke-hi:rgba(80,255,140,.24);
+  --tile:rgba(8,30,16,.62);--tile-press:rgba(14,46,26,.78);--track:rgba(80,255,140,.1);
+  --accent:#22e36b;--accent-ink:#00170a;--glow:34,227,107;--cool:#5ef0c8;--good:#22e36b;
+  --scrim:rgba(0,6,2,.7)}
+.pg[data-season=datarain][data-skin][data-theme] #sheet-root .sheet{background:#03110a}
+
+.pg[data-season=datarain] .th-wall{background:radial-gradient(120% 90% at 50% 40%,transparent 40%,rgba(0,0,0,.75)),url(glyphs.svg) 0 0/480px 480px repeat,#010604}
+.pg[data-season=datarain] :is(.th-a,.th-b)::before{content:"";position:absolute;inset:0}
+.pg[data-season=datarain] .th-a::before{opacity:.7;background:url(far.svg) 6px 0/480px 960px repeat;animation:datarain-far 48s steps(60) infinite}
+.pg[data-season=datarain] .th-b::before{opacity:1;background:url(near.svg) 20px 0/600px 1200px repeat;animation:datarain-near 30s steps(60) infinite}
+@keyframes datarain-far{to{background-position:6px 960px}}
+@keyframes datarain-near{to{background-position:20px 1200px}}
+.pg[data-season=datarain][data-t-rain=fast] .th-a::before{animation-duration:20s}
+.pg[data-season=datarain][data-t-rain=fast] .th-b::before{animation-duration:12s}
+.pg[data-season=datarain][data-t-rain=off] :is(.th-a,.th-b){display:none}

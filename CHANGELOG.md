@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.23.0
+
+- **Eight new themes, each inspired by a familiar look and with colors of its own.** Choose one in Settings → Appearance, or put one in your theme schedule.
+  - **Data Rain:** green on black, with columns of glowing code falling behind the cards, like a 90s cyber-thriller.
+  - **Sakura City:** an anime-style evening, with a city skyline under a big moon, cherry trees in bloom, a blossoming branch and drifting petals. In light mode it's a pastel spring day.
+  - **Beach House:** a wide sea under the sun or the moon, a dune with beach grass, a cottage on stilts and a lighthouse, with waves rolling in and the odd gull.
+  - **Mountain Lodge:** warm timber colors and snow-capped ranges at dusk, a lodge with glowing windows on the ridge, and mist drifting through the valley.
+  - **Ski Chalet:** indoors and cozy, with a log wall, a window onto the slopes at night with a chairlift and snow falling outside, and a stone fireplace with a flickering fire.
+  - **Hyperspace:** deep space for space-opera fans, with nebulae, the edge of a planet, and stars flying past as if you're at speed. *Jump* turns them into long streaks.
+  - **Command Center:** the bold colors of 90s team-hero TV, with a glowing viewing portal, bands of hero colors and consoles whose buttons blink.
+  - **Kaiju Alert:** a disaster-film city under an ash-gray sky, with an evacuation-map grid, power lines, a distant creature glowing in the haze, falling ash and an emergency alert bar along the bottom.
+- Sakura City and Beach House follow your Mode (light or dark). The other six are always dark. None of them uses the accent color, because each has its own.
+- Each theme has its own settings for its motion, such as the petals, the fire, the stars or the alert bar. Like every moving theme, they hold still with Background motion off, under a popup and in Clock Mode.
+- All the art is original and drawn for PG Dash. The themes use no names, characters or pictures from the films and shows that inspired them.
+- Like the seasonal themes, each one is downloaded only when a display first shows it.
+
 ## 2.22.3
 
 - **More Christmas in the Christmas theme.** Behind the cards there's now a snowy hillside with decorated trees, snowmen, a pile of presents, Santa waving beside his sack of toys and a reindeer, under a moon and stars. Santa's sleigh and his reindeer sit in front of the moon, and with Background motion on they fly across the sky now and then. The scene fades out under a navigation on the side, so its labels stay readable.

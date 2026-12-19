@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.22.3 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.23.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.22.3';
+const PG_DASH_VERSION = '2.23.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2387,9 +2387,13 @@ function editBirthday(b, id, field, value) {
 // (the Marketplace installs only the main file: docs/THEME-FILES.md). The browser's cache keeps it; nothing is installed.
 
 /** Themes whose styles come from their own file. */
-const FILE_SKINS = ['christmas', 'winter', 'spring', 'summer', 'fall', 'halloween'];
+const FILE_SKINS = ['christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'datarain', 'sakura', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju'];
 /** Seasonal themes: Flat underneath (its modes, accent and layouts), with the theme's palette and decorations over it. */
 const SEASON_SKINS = ['christmas', 'winter', 'spring', 'summer', 'fall', 'halloween'];
+/** Inspired themes (item 8e): Flat underneath too, but with colors of their own, so the display's accent and Color don't apply. */
+const INSPIRED_SKINS = ['datarain', 'sakura', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju'];
+/** Every theme drawn over Flat: the card keeps data-skin=flat and carries data-season=<id> once its file is in. */
+const OVER_FLAT_SKINS = [...SEASON_SKINS, ...INSPIRED_SKINS];
 
 /**
  * Each theme's own settings, shown in Settings \u2192 Appearance while it's chosen: [key, label, [[value, label], \u2026]], the first value
@@ -2402,6 +2406,14 @@ const THEME_OPTS = {
   summer: [['shimmer', 'Sun shimmer (light mode)', [['on', 'On'], ['off', 'Off']]], ['fireflies', 'Fireflies (dark mode)', [['on', 'On'], ['off', 'Off']]]],
   fall: [['leaves', 'Falling leaves', [['gentle', 'Gentle'], ['many', 'Many'], ['off', 'Off']]]],
   halloween: [['fog', 'Fog', [['on', 'On'], ['off', 'Off']]], ['bats', 'Bats', [['on', 'On'], ['off', 'Off']]]],
+  datarain: [['rain', 'Falling code', [['gentle', 'Gentle'], ['fast', 'Fast'], ['off', 'Off']]]],
+  sakura: [['petals', 'Petals', [['gentle', 'Gentle'], ['many', 'Many'], ['off', 'Off']]]],
+  beach: [['waves', 'Waves', [['on', 'On'], ['off', 'Off']]], ['gulls', 'Gulls', [['on', 'On'], ['off', 'Off']]]],
+  lodge: [['mist', 'Valley mist', [['on', 'On'], ['off', 'Off']]]],
+  chalet: [['fire', 'Fireplace', [['flicker', 'Flicker'], ['steady', 'Steady'], ['off', 'Off']]], ['snow', 'Snow outside', [['on', 'On'], ['off', 'Off']]]],
+  hyperspace: [['stars', 'Stars', [['cruise', 'Cruise'], ['jump', 'Jump'], ['off', 'Still']]]],
+  command: [['lights', 'Console lights', [['blink', 'Blink'], ['steady', 'Steady']]]],
+  kaiju: [['alert', 'Alert bar', [['flicker', 'Flicker'], ['steady', 'Steady'], ['off', 'Off']]], ['ash', 'Falling ash', [['on', 'On'], ['off', 'Off']]]],
 };
 
 /** The saved theme settings, cleaned: only known themes, keys and values are kept. */
@@ -2691,11 +2703,11 @@ function normalizeProfile(p, id = p?.id) {
 }
 
 /** Themes: 'flat' is the default, with its modes and accents; 'studio' (Flat before 2.12) adds a background that can move. The others bring their own colors and are always dark. */
-const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween'];
-/** Themes that follow the display's Mode (auto, dark or light) and accent. Only Studio has a background (tint); the seasonal themes are Flat underneath. */
-const MODE_SKINS = ['flat', 'studio', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween'];
+const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'datarain', 'sakura', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju'];
+/** Themes that follow the display's Mode (auto, dark or light) and accent. Only Studio has a background (tint); the seasonal themes are Flat underneath. Sakura City and Beach House follow the Mode but keep their own accent. */
+const MODE_SKINS = ['flat', 'studio', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'sakura', 'beach'];
 /** Themes with something moving behind the cards, so Background motion applies to them. */
-const MOVING_SKINS = ['studio', 'synthwave', 'steampunk', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween'];
+const MOVING_SKINS = ['studio', 'synthwave', 'steampunk', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'datarain', 'sakura', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju'];
 const TINTS = ['auto', 'red', 'green', 'blue', 'purple', 'neutral'];
 
 function applyPreset(profile, key) {
@@ -10273,6 +10285,14 @@ const SKIN_INFO = {
   summer: ['Summer', 'Flat over a summer meadow: a shimmering sun by day, fireflies at night \u00b7 light or dark', `<rect width="160" height="84" fill="#dcebf4"/><circle cx="150" cy="4" r="22" fill="#ffe7a8" opacity=".7"/><circle cx="150" cy="4" r="10" fill="#fff3cf"/><path d="M0 64Q40 54 80 62T160 58V84H0z" fill="#b9cf98"/><path d="M0 72Q50 66 100 71T160 70V84H0z" fill="#8bb062"/><circle cx="122" cy="58" r="9" fill="#7aa055"/><rect x="121" y="60" width="2" height="10" fill="#6a8a48"/><g fill="#fff"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g>`],
   fall: ['Fall', 'Flat with wooded ridges in rust and amber, and leaves drifting down \u00b7 light or dark', `<rect width="160" height="84" fill="#140d09"/><path d="M0 62Q40 50 80 60T160 54V84H0z" fill="#5b2c15"/><g fill="#7a3a1a"><circle cx="20" cy="58" r="6"/><circle cx="30" cy="56" r="7"/><circle cx="130" cy="54" r="7"/><circle cx="142" cy="56" r="6"/></g><path d="M0 76Q50 70 100 75T160 74V84H0z" fill="#22140c"/><g fill="#1a1d22"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><g><path d="M40 52l3 2-3 2-3-2z" fill="#df8a2b"/><path d="M110 60l3 2-3 2-3-2z" fill="#c4521f"/><path d="M78 50l2.5 2-2.5 2-2.5-2z" fill="#e6b43c"/></g>`],
   halloween: ['Halloween', 'Flat on a moonlit night: an old house on the hill, carved pumpkins, fog and the odd bat \u00b7 light or dark', `<rect width="160" height="84" fill="#100a17"/><circle cx="136" cy="12" r="7" fill="#f6e4bd" opacity=".85"/><path d="M0 64Q40 52 80 62T160 56V84H0z" fill="#3a2446"/><path d="M96 58v-10h-3l9-9 7 7v-4h3v12z" fill="#3a2446"/><rect x="99" y="51" width="2.4" height="3" fill="#ffc35c"/><path d="M0 76Q50 70 100 75T160 74V84H0z" fill="#07050b"/><g fill="#1a1d22"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><ellipse cx="24" cy="78" rx="6" ry="4.4" fill="#c9580f"/><ellipse cx="34" cy="79" rx="4" ry="3" fill="#c9580f"/><path d="M60 50l3-2 1 1.6 1-1.6 3 2-3-.6-1 1.2-1-1.2z" fill="#050308"/>`],
+  datarain: ['Data Rain', 'Green on black, with columns of glowing code falling behind the cards, like a 90s cyber-thriller \u00b7 always dark', `<rect width="160" height="84" fill="#010604"/><g fill="#1fae55"><rect x="4" y="0" width="3" height="40" opacity="0.5"/><rect x="16" y="20" width="3" height="50" opacity="0.7"/><rect x="30" y="8" width="3" height="30" opacity="0.4"/><rect x="44" y="40" width="3" height="44" opacity="0.6"/><rect x="80" y="30" width="3" height="40" opacity="0.5"/><rect x="96" y="2" width="3" height="28" opacity="0.7"/><rect x="118" y="36" width="3" height="48" opacity="0.6"/><rect x="134" y="10" width="3" height="40" opacity="0.5"/><rect x="148" y="44" width="3" height="36" opacity="0.7"/><rect x="62" y="50" width="3" height="34" opacity="0.5"/></g><g fill="#c8ffd9"><rect x="16" y="68" width="3" height="3"/><rect x="44" y="82" width="3" height="2"/><rect x="96" y="28" width="3" height="3"/><rect x="134" y="48" width="3" height="3"/></g><g fill="#06180d"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><rect x="10" y="50" width="140" height="22" rx="4" fill="#06180d"/><rect x="16" y="20" width="18" height="4" rx="2" fill="#22e36b"/>`],
+  sakura: ['Sakura City', 'An anime evening: a city skyline under a big moon, cherry trees in bloom and drifting petals \u00b7 light or dark', `<rect width="160" height="84" fill="#2a1846"/><rect y="50" width="160" height="34" fill="#5a2a5e"/><circle cx="126" cy="18" r="9" fill="#fff1f6"/><path d="M0 84V58h10V48h12v10h8V40h10v44zM60 84V52h14V44h10v40zM96 84V56h12V46h14v38zM132 84V50h12v-6h10v40z" fill="#160e28"/><g fill="#e87eb0" opacity=".7"><circle cx="20" cy="76" r="8"/><circle cx="30" cy="74" r="7"/><circle cx="110" cy="77" r="8"/><circle cx="120" cy="75" r="6"/></g><g fill="#221a3a"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><path d="M160 0Q140 6 128 18" stroke="#3a2530" stroke-width="3" fill="none"/><g fill="#ffc4dc"><circle cx="144" cy="6" r="3"/><circle cx="134" cy="12" r="3"/><circle cx="152" cy="10" r="2.4"/></g>`],
+  beach: ['Beach House', 'Sea and sand: a dune with a cottage and a lighthouse, waves rolling in and the odd gull \u00b7 light or dark', `<rect width="160" height="84" fill="#c6e6f2"/><rect y="48" width="160" height="36" fill="#3ea6c0"/><circle cx="124" cy="14" r="7" fill="#fffbe8"/><g stroke="#fff" stroke-linecap="round" fill="none" opacity=".8"><path d="M20 56h12M70 60h16M120 55h10M40 64h18"/></g><path d="M0 84V72Q40 64 80 70T160 68V84z" fill="#ecdcbc"/><path d="M122 68V62l6-4 6 4v6z" fill="#ecdcbc"/><g fill="#ffffff"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><rect x="16" y="20" width="18" height="4" rx="2" fill="#0d9488"/>`],
+  lodge: ['Mountain Lodge', 'Warm timber colors and snow-capped ranges at dusk, a lit lodge on the ridge and valley mist \u00b7 always dark', `<rect width="160" height="84" fill="#1e1a33"/><rect y="40" width="160" height="44" fill="#9a5634"/><path d="M0 60L24 34L40 48L66 22L90 46L110 30L136 50L160 36V84H0z" fill="#5c5a7a"/><path d="M66 22l-6 7 6-2 5 3z" fill="#e6e8f4"/><path d="M0 70Q40 62 80 68T160 64V84H0z" fill="#0b0a0c"/><rect x="104" y="64" width="12" height="6" fill="#0b0a0c"/><rect x="106" y="66" width="3" height="2" fill="#ffc46b"/><rect x="111" y="66" width="3" height="2" fill="#ffc46b"/><g fill="#2a1e15"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g>`],
+  chalet: ['Ski Chalet', 'A cozy chalet: log walls, a window onto the slopes with snow falling, and a crackling fire \u00b7 always dark', `<rect width="160" height="84" fill="#4a2e1a"/><g fill="#5a3a22"><rect y="2" width="160" height="10" rx="5"/><rect y="14" width="160" height="10" rx="5"/><rect y="26" width="160" height="10" rx="5"/><rect y="38" width="160" height="10" rx="5"/><rect y="50" width="160" height="10" rx="5"/><rect y="62" width="160" height="10" rx="5"/><rect y="74" width="160" height="10" rx="5"/></g><rect x="20" y="6" width="44" height="34" fill="#1a2c4a" stroke="#3a2212" stroke-width="3"/><path d="M21 34L38 20L50 28L63 18V39H21z" fill="#dfe8f4"/><rect x="116" y="56" width="36" height="28" fill="#55504a"/><path d="M124 84V70q10-8 20 0v14z" fill="#120a06"/><path d="M128 84q2-10 6-12q4 4 6 12z" fill="#ff8a30"/><g fill="#2b1c12"><rect x="84" y="14" width="66" height="30" rx="4"/><rect x="10" y="50" width="96" height="22" rx="4"/></g>`],
+  hyperspace: ['Hyperspace', 'Deep space for space-opera fans: a planet\u2019s edge, nebulae, and stars flying past at speed \u00b7 always dark', `<rect width="160" height="84" fill="#02030a"/><g stroke="#cfe8ff" stroke-linecap="round" opacity=".7"><path d="M80 42L40 30M80 42L30 60M80 42L130 22M80 42L140 64M80 42L60 8M80 42L104 80M80 42L12 40M80 42L150 42"/></g><path d="M90 84Q120 64 160 62V84z" fill="#1b2c4a"/><path d="M90 84Q120 64 160 62" stroke="#5ec8ff" stroke-opacity=".6" fill="none"/><g fill="#0e1428"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><rect x="16" y="20" width="18" height="4" rx="2" fill="#4cc3ff"/>`],
+  command: ['Command Center', 'Bold 90s team-hero colors: a glowing viewing portal, hero-color bands and blinking consoles \u00b7 always dark', `<rect width="160" height="84" fill="#05071a"/><g opacity=".5"><path d="M0 84L40 0h8L8 84z" fill="#e53935"/><path d="M10 84L50 0h8L18 84z" fill="#1e63d6"/><path d="M20 84L60 0h8L28 84z" fill="#f4c20d"/><path d="M30 84L70 0h8L38 84z" fill="#e754a6"/><path d="M40 84L80 0h8L48 84z" fill="#20a84a"/></g><circle cx="110" cy="20" r="16" fill="none" stroke="#9cc4ff" stroke-opacity=".5" stroke-width="2"/><rect y="70" width="160" height="14" fill="#1a2140"/><g fill="#e53935"><rect x="10" y="74" width="5" height="4"/><rect x="60" y="74" width="5" height="4"/></g><g fill="#f4c20d"><rect x="30" y="74" width="5" height="4"/><rect x="110" y="74" width="5" height="4"/></g><g fill="#20a84a"><rect x="86" y="74" width="5" height="4"/><rect x="140" y="74" width="5" height="4"/></g><g fill="#0e1236"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><rect x="16" y="20" width="18" height="4" rx="2" fill="#ef3b3b"/>`],
+  kaiju: ['Kaiju Alert', 'A disaster-film city under ash: an evacuation grid, power lines, a distant creature in the haze and an alert bar \u00b7 always dark', `<rect width="160" height="84" fill="#2a2a2c"/><rect y="44" width="160" height="40" fill="#46403b"/><g stroke="#f0a640" stroke-opacity=".25"><path d="M0 20h160M0 40h160M40 0v84M80 0v84M120 0v84"/></g><path d="M100 70q0-20 6-30q4-8 12-8q8 0 12 8q6 10 6 30z" fill="#3b3a3d" opacity=".85"/><path d="M118 36q-2 12 0 30" stroke="#ff6a2a" stroke-width="1.2" fill="none"/><path d="M0 76V66h8v-6h10v16zM24 76V62h12v14zM44 76V68h10v-8h8v16zM70 76V64h14v12zM140 76V60h10v16z" fill="#0d0d0f"/><path d="M0 52Q40 60 80 52T160 52" stroke="#050506" fill="none"/><rect y="78" width="160" height="6" fill="#b3121f"/><rect y="76.5" width="160" height="1.5" fill="#f5b301"/><g fill="#1e1e20"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><rect x="16" y="20" width="18" height="4" rx="2" fill="#ff5a1f"/>`],
 };
 const skinPicker = cur => `<div class="skins" role="group" aria-label="Theme">${SKINS.map(k => { const [name, note, art] = SKIN_INFO[k]; return `<button class="skin" data-act="set" data-k="skin" data-v="${k}" aria-pressed="${cur === k}"><svg class="pv" viewBox="0 0 160 84" aria-hidden="true">${art}</svg><b>${name}${cur === k ? icon('check') : ''}</b><small>${note}</small></button>`; }).join('')}</div>`;
 const idleLabel = s => (!s ? 'Off' : s < 60 ? `${s} s` : `${s / 60} min`);
@@ -10545,7 +10565,7 @@ function lookPage(ctx) {
   return setCard('Theme', `${skinPicker(p.skin)}
         ${mine ? `<div class="set-row"><div><b>Mode</b><span>Auto follows Home Assistant</span></div>${seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])}</div>
         ${p.skin === 'flat' || SEASON_SKINS.includes(p.skin) ? `<div class="set-row"><div><b>Color</b><span>${p.flatColor === 'kind' ? 'Each page and kind of device has a color of its own, on its icons and edges' : 'Neutral surfaces with one accent'}</span></div>${seg('flatColor', p.flatColor, [['neutral', 'Neutral'], ['kind', 'By kind']])}</div>` : ''}
-        <div class="set-row"><div><b>Accent</b></div><div class="swatches">${Object.entries(ACCENTS[p.skin]).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${k}" aria-pressed="${p.accent === k}" aria-label="${k}"></button>`).join('')}</div></div>` : '<div class="set-row"><div><b>Mode, accent and background</b><span>Part of the Flat, Studio and seasonal themes \u00b7 kept as you left them for when you switch back</span></div></div>'}
+        ${INSPIRED_SKINS.includes(p.skin) ? '' : `<div class="set-row"><div><b>Accent</b></div><div class="swatches">${Object.entries(ACCENTS[p.skin]).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${k}" aria-pressed="${p.accent === k}" aria-label="${k}"></button>`).join('')}</div></div>`}` : '<div class="set-row"><div><b>Mode, accent and background</b><span>Part of the Flat, Studio and seasonal themes \u00b7 kept as you left them for when you switch back</span></div></div>'}
         ${p.skin === 'studio' ? `<div class="set-row"><div><b>Background</b><span>${TINT_NAMES[p.tint]}${p.tint === 'auto' ? ' \u00b7 shifts from night to dawn, day and dusk' : ''}</span></div><div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${k}" aria-pressed="${p.tint === k}" aria-label="Background: ${TINT_NAMES[k]}"></button>`).join('')}</div></div>` : ''}`)
     + themeOptsCard(ctx)
     + scheduleCard({p, states, skinNow})
@@ -13206,7 +13226,7 @@ class PgDash extends HTMLElement {
     const ready = file && this._themeFiles.state(skin) === 'ready', css = ready ? this._themeFiles.css(skin) : '';
     const style = this.shadowRoot.getElementById('theme-file');
     if (style.textContent !== css) style.textContent = css;
-    setData(pg, 'season', ready || (!file && SEASON_SKINS.includes(skin)) ? skin : null);
+    setData(pg, 'season', ready || (!file && OVER_FLAT_SKINS.includes(skin)) ? skin : null);
     const opts = themeOptsOf(this._profile.themeOpts, skin), keys = new Set([...(this._themeOptKeys || []), ...Object.keys(opts)]);
     for (const k of keys) setData(pg, `t${k[0].toUpperCase()}${k.slice(1)}`, opts[k] ?? null);   // data-t-lights
     this._themeOptKeys = Object.keys(opts);
@@ -13261,7 +13281,7 @@ class PgDash extends HTMLElement {
     const skin = ctx.skinNow.skin;
     if (this._skinWas !== undefined && skin !== this._skinWas) { this._slow = undefined; setTimeout(() => this._checkMotion(), 10000); }   // each theme's background is its own measure
     this._skinWas = skin;
-    setData(pg, 'skin', SEASON_SKINS.includes(skin) ? 'flat' : skin);   // a seasonal theme is Flat underneath
+    setData(pg, 'skin', OVER_FLAT_SKINS.includes(skin) ? 'flat' : skin);   // a seasonal or inspired theme is Flat underneath
     this._syncThemeFile(pg, skin);
     setData(pg, 'theme', !MODE_SKINS.includes(skin) ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme);
     setData(pg, 'accent', p.accent);

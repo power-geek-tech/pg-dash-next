@@ -1,0 +1,51 @@
+/* Beach House (item 8e): Flat underneath, in sea and sand colors: a wide horizon, a dune with beach grass, a cottage on stilts and a
+   lighthouse, wave crests rolling in and the odd gull. A bright day in light mode, a moonlit night with the lighthouse lit in dark mode.
+   Every picture here is original SVG drawn for PG Dash.
+   Layers (supplied by the core, which stops their motion by its rules): .th-wall the sky, the sun or moon and the sea, its ::before the
+   horizon's shine and ::after the dune; .th-b the wave crests and the glitter; .th-c the gulls. Settings: data-t-waves and
+   data-t-gulls (on, off). */
+
+.pg[data-season=beach][data-skin][data-accent]{--amb-base:#06121c;
+  --ink:#eef7fb;--ink2:#9bb4c2;--ink3:#6c8796;
+  --glass:rgba(8,22,34,.72);--glass-hi:rgba(12,32,48,.84);--glass-solid:#0c2030;
+  --stroke:rgba(160,220,240,.1);--stroke-hi:rgba(160,220,240,.2);
+  --tile:rgba(20,44,62,.55);--tile-press:rgba(28,60,84,.72);--track:rgba(160,220,240,.1);
+  --accent:#2dd4bf;--accent-ink:#032623;--glow:45,212,191;
+  --bh-sky:linear-gradient(180deg,#040a14 0%,#0c1d33 40%,#24425f 60%);
+  --bh-orb:radial-gradient(circle at 76% 18%,#f4f1e6 0 2.6%,rgba(240,236,220,.22) 3.4%,rgba(200,214,236,.07) 11%,transparent 26%);
+  --bh-sea:linear-gradient(180deg,#0a2133 0%,#0d2a40 30%,#081a29 100%);
+  --bh-sand:rgba(16,24,30,.96);--bh-crest:rgba(200,226,246,.5);--bh-glitter:rgba(240,236,220,.5);--bh-gull:rgba(220,232,244,.5)}
+.pg[data-season=beach][data-skin][data-accent][data-theme=light]{--amb-base:#eaf5f8;
+  --ink:#0f2530;--ink2:#3f5964;--ink3:#5a7480;
+  --glass:rgba(255,255,255,.74);--glass-hi:rgba(255,255,255,.86);--glass-solid:#fff;
+  --stroke:rgba(10,60,80,.08);--stroke-hi:rgba(10,60,80,.14);
+  --tile:rgba(244,250,251,.62);--tile-press:rgba(226,240,243,.85);--track:rgba(10,60,80,.07);
+  --accent:#0d9488;--accent-ink:#fff;--glow:13,148,136;
+  --bh-sky:linear-gradient(180deg,#8fcbe6 0%,#c6e6f2 56%,#e6f4f6 62%);
+  --bh-orb:radial-gradient(circle at 76% 16%,#fffdf0 0 3%,rgba(255,246,214,.7) 4.5%,rgba(255,240,200,.25) 12%,transparent 30%);
+  --bh-sea:linear-gradient(180deg,#7cc6d6 0%,#96d3df 45%,#b4e0e6 100%);
+  --bh-sand:#ecdcbc;--bh-crest:rgba(255,255,255,.75);--bh-glitter:rgba(255,252,236,.4);--bh-gull:rgba(40,60,72,.55)}
+.pg[data-season=beach][data-skin][data-theme] #sheet-root .sheet{background:#0c2030}
+.pg[data-season=beach][data-skin][data-theme=light] #sheet-root .sheet{background:#fff}
+
+/* the sea fills the bottom 40% up to a straight horizon; the dune sits on its shore */
+.pg[data-season=beach] .th-wall{background:var(--bh-orb),var(--bh-sea) left bottom/100% 40% no-repeat,var(--bh-sky)}
+.pg[data-season=beach] .th-wall::before{content:"";position:absolute;left:0;right:0;top:60%;height:2px;background:linear-gradient(90deg,transparent,var(--bh-glitter) 30%,var(--bh-glitter) 70%,transparent);opacity:.6}
+.pg[data-season=beach] .th-wall::after{content:"";position:absolute;left:0;right:0;bottom:0;height:min(28%,260px)}
+.pg[data-season=beach] .th-wall::after{background:url(windows.svg) left bottom/1600px 100% repeat-x,var(--bh-sand);
+  -webkit-mask:url(dunes.svg) left bottom/1600px 100% repeat-x;mask:url(dunes.svg) left bottom/1600px 100% repeat-x}
+.pg[data-season=beach][data-theme=light] .th-wall::after{background:var(--bh-sand)}
+.pg[data-season=beach][data-dock=right] .th-wall::after{-webkit-mask-position:right bottom;mask-position:right bottom;background-position:right bottom}
+
+/* waves: crests on the sea between the horizon and the shore, drifting toward land; a strip of glitter under the sun or moon */
+.pg[data-season=beach] .th-b::before,.pg[data-season=beach] .th-b::after{content:"";position:absolute;left:0;right:0;bottom:18%;height:22%}
+.pg[data-season=beach] .th-b::before{background:var(--bh-crest);-webkit-mask:url(waves.svg) 0 0/1600px 100% repeat-x;mask:url(waves.svg) 0 0/1600px 100% repeat-x;animation:beach-waves 90s linear infinite}
+.pg[data-season=beach] .th-b::after{left:66%;right:14%;background:linear-gradient(90deg,transparent,var(--bh-glitter),transparent);-webkit-mask:url(waves.svg) 200px 0/800px 100% repeat-x;mask:url(waves.svg) 200px 0/800px 100% repeat-x;animation:beach-glitter 6s ease-in-out infinite alternate}
+@keyframes beach-waves{to{-webkit-mask-position:-1600px 0;mask-position:-1600px 0}}
+@keyframes beach-glitter{from{opacity:.5}to{opacity:1}}
+.pg[data-season=beach][data-t-waves=off] .th-b{display:none}
+
+.pg[data-season=beach] .th-c::before{content:"";position:absolute;left:0;right:0;top:6%;height:260px;background:var(--bh-gull);
+  -webkit-mask:url(gulls.svg) 0 0/2400px 260px repeat-x;mask:url(gulls.svg) 0 0/2400px 260px repeat-x;animation:beach-gulls 110s linear infinite}
+@keyframes beach-gulls{to{-webkit-mask-position:2400px 0;mask-position:2400px 0}}
+.pg[data-season=beach][data-t-gulls=off] .th-c{display:none}

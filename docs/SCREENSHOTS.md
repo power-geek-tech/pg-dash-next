@@ -72,6 +72,26 @@
 <td><img src="screenshots/theme-halloween.webp" alt="Home in the Halloween theme"><br><b>Halloween</b></td>
 <td><img src="screenshots/theme-halloween-light.webp" alt="Home in the Halloween theme, light mode"><br><b>Halloween</b>, light mode</td>
 </tr>
+<tr>
+<td><img src="screenshots/theme-datarain.webp" alt="Home in the Data Rain theme"><br><b>Data Rain</b></td>
+<td><img src="screenshots/theme-sakura.webp" alt="Home in the Sakura City theme"><br><b>Sakura City</b></td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-sakura-light.webp" alt="Home in the Sakura City theme, light mode"><br><b>Sakura City</b>, light mode</td>
+<td><img src="screenshots/theme-beach.webp" alt="Home in the Beach House theme"><br><b>Beach House</b></td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-beach-light.webp" alt="Home in the Beach House theme, light mode"><br><b>Beach House</b>, light mode</td>
+<td><img src="screenshots/theme-lodge.webp" alt="Home in the Mountain Lodge theme"><br><b>Mountain Lodge</b></td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-chalet.webp" alt="Home in the Ski Chalet theme"><br><b>Ski Chalet</b></td>
+<td><img src="screenshots/theme-hyperspace.webp" alt="Home in the Hyperspace theme"><br><b>Hyperspace</b></td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-command.webp" alt="Home in the Command Center theme"><br><b>Command Center</b></td>
+<td><img src="screenshots/theme-kaiju.webp" alt="Home in the Kaiju Alert theme"><br><b>Kaiju Alert</b></td>
+</tr>
 </table>
 
 ## On a phone and an upright display

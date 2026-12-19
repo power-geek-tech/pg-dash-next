@@ -1,0 +1,29 @@
+/* Mountain Lodge (item 8e): Flat underneath, in warm timber and dusk colors: snow-capped ranges under a fading amber sky, a forested
+   ridge with a lodge whose windows glow, and mist drifting through the valley. Always dark. Every picture here is original SVG drawn for PG Dash.
+   Layers (supplied by the core, which stops their motion by its rules): .th-wall the sky and the first stars, its ::before the far range and
+   ::after the nearer one; .th-a (still) the forested ridge and the lodge; .th-b two banks of mist. Setting: data-t-mist (on, off). */
+
+.pg[data-season=lodge][data-skin][data-accent]{--amb-base:#0f0b10;
+  --ink:#f7eee4;--ink2:#bba796;--ink3:#8a7766;
+  --glass:rgba(26,18,14,.72);--glass-hi:rgba(38,27,20,.86);--glass-solid:#21170f;
+  --stroke:rgba(255,214,170,.1);--stroke-hi:rgba(255,214,170,.2);
+  --tile:rgba(52,38,28,.56);--tile-press:rgba(70,52,38,.74);--track:rgba(255,214,170,.1);
+  --accent:#e8964a;--accent-ink:#2a1404;--glow:232,150,74;--lit:255,190,110}
+.pg[data-season=lodge][data-skin][data-theme] #sheet-root .sheet{background:#21170f}
+
+.pg[data-season=lodge] .th-wall{background:radial-gradient(60% 40% at 30% 72%,rgba(255,150,70,.28),transparent 70%),url(stars.svg) left top/800px 300px repeat-x,
+  linear-gradient(180deg,#0c0d1c 0%,#1e1a33 34%,#4a2c3c 58%,#9a5634 76%,#c8783e 86%)}
+.pg[data-season=lodge] :is(.th-wall,.th-a)::before,.pg[data-season=lodge] :is(.th-wall,.th-a)::after{content:"";position:absolute;left:0;right:0;bottom:0}
+.pg[data-season=lodge] .th-wall::before{height:min(56%,520px);background:linear-gradient(180deg,#d6dcef 0%,#8c8fb0 18%,#4a4566 46%);opacity:.75;
+  -webkit-mask:url(peaks.svg) left -300px bottom/1600px 100% repeat-x;mask:url(peaks.svg) left -300px bottom/1600px 100% repeat-x}
+.pg[data-season=lodge] .th-wall::after{height:min(44%,410px);background:linear-gradient(180deg,#5c4a63 0%,#2c2236 60%);
+  -webkit-mask:url(mid.svg) left 500px bottom/1600px 100% repeat-x;mask:url(mid.svg) left 500px bottom/1600px 100% repeat-x}
+.pg[data-season=lodge] .th-a::before{height:min(36%,330px);background:url(windows.svg) left bottom/1600px 100% repeat-x,#0b0a0c;
+  -webkit-mask:url(forest.svg) left bottom/1600px 100% repeat-x;mask:url(forest.svg) left bottom/1600px 100% repeat-x}
+
+.pg[data-season=lodge] .th-b::before,.pg[data-season=lodge] .th-b::after{content:"";position:absolute;left:0;right:0;background:rgba(220,200,210,.16)}
+.pg[data-season=lodge] .th-b::before{bottom:min(22%,200px);height:min(24%,220px);-webkit-mask:url(mist1.svg) 0 0/1600px 100% repeat-x;mask:url(mist1.svg) 0 0/1600px 100% repeat-x;animation:lodge-mist1 160s linear infinite}
+.pg[data-season=lodge] .th-b::after{bottom:min(8%,70px);height:min(20%,180px);opacity:.8;-webkit-mask:url(mist2.svg) 500px 0/1600px 100% repeat-x;mask:url(mist2.svg) 500px 0/1600px 100% repeat-x;animation:lodge-mist2 120s linear infinite}
+@keyframes lodge-mist1{to{-webkit-mask-position:1600px 0;mask-position:1600px 0}}
+@keyframes lodge-mist2{to{-webkit-mask-position:-1100px 0;mask-position:-1100px 0}}
+.pg[data-season=lodge][data-t-mist=off] .th-b{display:none}

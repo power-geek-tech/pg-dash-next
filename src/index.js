@@ -72,7 +72,7 @@ import {timerList, helperCalls, helperStart, leftText, timerTarget} from './core
 import {timerSheet} from './ui/timers.js';
 import {createScene} from './ui/synthwave-scene.js';
 import {createSky} from './ui/skyscape.js';
-import {createThemeFiles, FILE_SKINS, SEASON_SKINS, themeOptsOf} from './core/themefile.js';
+import {createThemeFiles, FILE_SKINS, OVER_FLAT_SKINS, themeOptsOf} from './core/themefile.js';
 import {shownSkin, newRule, editRule, shiftRule, normalizeSchedule, defaultRules} from './core/schedule.js';
 import {birthdaysNow, normalizeBirthdays, newBirthday, editBirthday, namesText, PREVIEW_MS} from './core/birthday.js';
 import {bdDecor, bdConfetti} from './ui/birthday.js';
@@ -1043,7 +1043,7 @@ class PgDash extends HTMLElement {
     const ready = file && this._themeFiles.state(skin) === 'ready', css = ready ? this._themeFiles.css(skin) : '';
     const style = this.shadowRoot.getElementById('theme-file');
     if (style.textContent !== css) style.textContent = css;
-    setData(pg, 'season', ready || (!file && SEASON_SKINS.includes(skin)) ? skin : null);
+    setData(pg, 'season', ready || (!file && OVER_FLAT_SKINS.includes(skin)) ? skin : null);
     const opts = themeOptsOf(this._profile.themeOpts, skin), keys = new Set([...(this._themeOptKeys || []), ...Object.keys(opts)]);
     for (const k of keys) setData(pg, `t${k[0].toUpperCase()}${k.slice(1)}`, opts[k] ?? null);   // data-t-lights
     this._themeOptKeys = Object.keys(opts);
@@ -1098,7 +1098,7 @@ class PgDash extends HTMLElement {
     const skin = ctx.skinNow.skin;
     if (this._skinWas !== undefined && skin !== this._skinWas) { this._slow = undefined; setTimeout(() => this._checkMotion(), 10000); }   // each theme's background is its own measure
     this._skinWas = skin;
-    setData(pg, 'skin', SEASON_SKINS.includes(skin) ? 'flat' : skin);   // a seasonal theme is Flat underneath
+    setData(pg, 'skin', OVER_FLAT_SKINS.includes(skin) ? 'flat' : skin);   // a seasonal or inspired theme is Flat underneath
     this._syncThemeFile(pg, skin);
     setData(pg, 'theme', !MODE_SKINS.includes(skin) ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme);
     setData(pg, 'accent', p.accent);
