@@ -11,7 +11,7 @@ Everything PG Dash does, in one list. To see it, look through the [screenshots](
 - 💡 **Real light control.** Brightness, white temperature, color wheel, swatches, effects and saved presets. Light groups, fans with speeds, presets, oscillation and direction, plus switches, shades and blinds.
 - 🌡️ **Climate at a glance.** Thermostat dials with dual setpoints (heat/cool), modes and fan, plus every room's temperature and humidity. Tap a room (or its reading in the room panel) for a history graph of its sensors.
 - 🎵 **Media that makes sense.** Every speaker and TV once, even when it appears through Cast, AirPlay, Music Assistant and more, with artwork, a progress bar, volume and a media browser.
-- 🔒 **Security in one place.** Cameras, locks, the garage, outside and inside doors, windows, the alarm panel, and smoke, CO and leak sensors. Unlocking and opening ask first, unless you switch that off on a display.
+- 🔒 **Security in one place.** Cameras, locks, the garage, outside and inside doors, windows, the alarm panel, and smoke, CO and leak sensors. Unlocking and opening ask first, unless you switch that off on a display. Tap a lock, garage door, door, window or safety sensor (anywhere but its button) for its history: how often it was opened or unlocked and for how long, a timeline, and each change with who or what made it when Home Assistant knows.
 - 🔔 **Alerts that matter.** Doors left open, low batteries, offline devices, updates, failed backups and Home Assistant repairs, grouped by room, with quick fixes.
 - 🗓️ **Calendar and to-dos.** An agenda on Home, a month view, and your Home Assistant to-do lists you can check off from the wall.
 - 👨‍👩‍👧‍👦 **Who's home.** Family photos with a ring for home, away or phone offline, and each phone's battery.
@@ -27,7 +27,7 @@ Everything PG Dash does, in one list. To see it, look through the [screenshots](
 ## Safety built in
 
 - A lock that isn't answering is shown as **unconfirmed**, never as locked.
-- A garage, gate or door never moves on a tap of its tile: the tile opens its controls.
+- A garage, gate or door never moves on a tap of its tile: the tile opens its controls. On Security, a tap on a row opens its history; only its Lock, Unlock, Open or Close button acts, and still asks first.
 - Unlocking a door, opening the garage, and arming or disarming the alarm ask **"Are you sure?"**. Locking and closing don't. Each display can turn this off in *Settings → Security → Confirm sensitive security actions*; Home Assistant permissions and alarm PINs still apply.
 - A tablet's own screen exposed as a light is never treated as room lighting, so *All off* can't black out the display.
 - A display's own front camera is never shown on the Security page.

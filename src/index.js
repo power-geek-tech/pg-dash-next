@@ -61,6 +61,8 @@ import {phoneNav, backStep, backDepth, backLevel} from './core/phone.js';
 import {vehicleDevices} from './core/vehicles.js';
 import {defaultSensor, roomSensors, hiddenRoomSensors, historyMessage, parseHistory, downsample, rangeHours, pointAt} from './core/history.js';
 import {historySheet, readoutText} from './ui/history.js';
+import {stateKind, stateHistoryMessage, logbookMessage, parseStateRows, whoDid} from './core/statehistory.js';
+import {stateHistorySheet} from './ui/statehistory.js';
 import {createScene} from './ui/synthwave-scene.js';
 
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
@@ -539,6 +541,32 @@ class PgDash extends HTMLElement {
     if (this._sheet?.type === 'history') this._render();
   }
 
+  /**
+   * Loads the open state history popup (a lock, garage door, door, window or safety sensor): its states for the span, and
+   * the logbook for who made each change. Kept for a minute like sensor history; without the logbook it still shows.
+   */
+  async _loadStateHistory(force = false) {
+    const s = this._sheet;
+    if (s?.type !== 'state-history' || !s.id) return;
+    const key = `st|${s.id}|${s.range}`, have = this._hist.get(key), now = Date.now();
+    if (!force && have && now - have.at < 60e3) return;
+    const hours = rangeHours(s.range), start = now - hours * 36e5, ask = msg => this._hass.connection.sendMessagePromise(msg);
+    this._hist.set(key, {status: 'loading', at: now});
+    let entry;
+    try {
+      const lock = this._model.entities[s.id]?.kind === 'lock';
+      const [res, log] = await Promise.all([ask(stateHistoryMessage(s.id, hours, now, lock)), ask(logbookMessage(s.id, hours, now)).catch(() => null)]);
+      // Home Assistant users → their person's name, for "by Sam".
+      const people = Object.fromEntries(Object.values(this._hass.states).filter(x => x.entity_id.startsWith('person.') && x.attributes?.user_id).map(x => [x.attributes.user_id, x.attributes.friendly_name || x.entity_id]));
+      entry = {status: 'ok', at: Date.now(), start, end: now, rows: whoDid(parseStateRows(res, s.id, start), log, people)};
+    } catch (err) {
+      entry = {status: 'error', at: Date.now()};
+    }
+    this._hist.set(key, entry);
+    if (this._hist.size > 12) this._hist.delete(this._hist.keys().next().value);
+    if (this._sheet?.type === 'state-history') this._render();
+  }
+
   _haName(id) {
     if (id.startsWith('area.')) return (this._registries.areas || []).find(a => a.area_id === id.slice(5))?.name || id.slice(5);
     return this._hass.states[id]?.attributes?.friendly_name || id;
@@ -965,6 +993,9 @@ class PgDash extends HTMLElement {
     else if (s.type === 'item') {
       if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = menuSheet(ctx, s);
+    } else if (s.type === 'state-history') {
+      html = stateHistorySheet(ctx, s, this._hist.get(`st|${s.id}|${s.range}`));
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
     } else if (s.type === 'history') {
       if (!ctx.m.rooms[s.room]) { this._sheet = s.back || null; return this._renderSheet(ctx); }
       // The chosen sensor was just hidden (or removed): move to the first one still shown.
@@ -1754,6 +1785,10 @@ class PgDash extends HTMLElement {
         this._loadHistory();
         return this._render();
       }
+      // A Security row, tapped anywhere but its buttons: that device's history. Never locks, unlocks, opens or closes anything.
+      case 'state-history': if (!stateKind(e)) return; this._sheet = {type: 'state-history', id, range: '24h', back: null}; this._loadStateHistory(); return this._render();
+      case 'sh-range': if (this._sheet?.type === 'state-history') { this._sheet = {...this._sheet, range: el.dataset.v}; this._loadStateHistory(); } return this._render();
+      case 'sh-retry': if (this._sheet?.type === 'state-history') this._loadStateHistory(true); return this._render();
       case 'hist-sensor': if (this._sheet?.type === 'history') { this._sheet = {...this._sheet, id}; this._loadHistory(); } return this._render();
       case 'hist-range': if (this._sheet?.type === 'history') { this._sheet = {...this._sheet, range: el.dataset.v}; this._loadHistory(); } return this._render();
       case 'hist-retry': if (this._sheet?.type === 'history') this._loadHistory(true); return this._render();

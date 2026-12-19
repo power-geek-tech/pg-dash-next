@@ -12,6 +12,21 @@ function usedWeek(hours, from, to) {
   for (day.setHours(0, 0, 0, 0); +day <= to; day.setDate(day.getDate() + 1)) for (const span of hours) span.forEach((h, i) => { const t = +day + h * 36e5; if (t > from && t < to) out.push({s: i ? 'off' : 'on', lu: t / 1000}); });
   return out;
 }
+// Made-up history for locks, garage doors, and doors and windows: closed or locked most of the time, opened for a few minutes
+// every few hours, the same on every load. Smoke, CO and leak sensors stay clear. Ends in the state they're in now.
+const AT_REST = {lock: ['locked', 'unlocked'], cover: ['closed', 'open'], binary_sensor: ['off', 'on']};
+function openedWeek(id, s, from, to) {
+  const [rest, act] = AT_REST[id.split('.')[0]], quiet = /smoke|leak|moisture|_co$|carbon|gas/.test(`${id} ${s?.attributes?.device_class || ''}`);
+  let seed = [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32, out = [{s: rest, lu: from / 1000}];
+  const nowAt = Math.min(to, Date.parse(s?.last_changed) || to);
+  if (!quiet) for (let t = from + rnd() * 5 * 36e5; t < nowAt - 40 * 60e3; t += (2 + rnd() * 6) * 36e5) {
+    const len = (1 + rnd() * 18) * 60e3, by = id.startsWith('lock.') && rnd() < 0.4 ? {a: {changed_by: 'Keypad'}} : {};
+    out.push({s: act, lu: t / 1000, ...by}, {s: rest, lu: (t + len) / 1000});
+  }
+  if (s && out[out.length - 1].s !== s.state) out.push({s: s.state, lu: nowAt / 1000});
+  return out;
+}
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /**
@@ -203,6 +218,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     for (const id of list) {
       const s = get(id);
       if (USED_AT[id]) { out[id] = usedWeek(USED_AT[id], from, to); continue; }
+      if (AT_REST[id.split('.')[0]] && isNaN(Number(s?.state))) { out[id] = openedWeek(id, s, from, to); continue; }
       const v = Number(s?.state), size = s?.attributes.device_class === 'humidity' ? 4 : 2;
       const wave = t => Math.sin((t / 864e5) * 2 * Math.PI) + 0.35 * Math.sin((t / 864e5) * 10 * Math.PI + id.length);
       out[id] = [];
@@ -217,6 +233,9 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     'frontend/get_user_data': () => ({value: null}), 'frontend/set_user_data': () => null,
     'repairs/list_issues': () => ({issues: []}), 'auth/sign_path': msg => ({path: msg.path}),
     'history/history_during_period': history,
+    // Who made each change to a lock or garage door: a person for most, the evening lock-up automation for some locks. A door sensor's logbook names no one.
+    'logbook/get_events': ({entity_ids: list, start_time, end_time}) => list.filter(id => /^(lock|cover)\./.test(id)).flatMap(id => (history({entity_ids: [id], start_time, end_time})[id] || []).slice(1).map((r, i) => ({
+      when: r.lu, state: r.s, entity_id: id, ...(id.startsWith('lock.') && r.s === 'locked' && i % 3 === 1 ? {context_name: 'Evening lock-up', context_domain: 'automation'} : i % 2 ? {} : {context_user_id: i % 4 ? 'user_alex' : 'user_sam'})}))),
     // Moving a device or an entity to another area (Find a Device and the press-and-hold menu, for admins).
     'config/device_registry/update': ({device_id, area_id}) => {
       const d = house.devices.find(x => x.id === device_id);

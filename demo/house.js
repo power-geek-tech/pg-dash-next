@@ -151,7 +151,7 @@ export function demoHouse(now = new Date()) {
     add(`sensor.${id}s_phone_battery_level`, String(battery), {friendly_name: `${name.split(' ')[0]}'s Phone Battery`, device_class: 'battery', unit_of_measurement: '%'});
     add(`sensor.${id}s_phone_last_update_trigger`, 'Periodic', {friendly_name: `${name.split(' ')[0]}'s Phone Last update trigger`});
     // 0°, 0° is open ocean: a position is only needed for the panel to ask for a map, which the demo draws itself.
-    add(`person.${id}`, where, {friendly_name: name, latitude: 0, longitude: 0, device_trackers: [`device_tracker.${id}s_phone`], source: `device_tracker.${id}s_phone`});
+    add(`person.${id}`, where, {friendly_name: name, latitude: 0, longitude: 0, device_trackers: [`device_tracker.${id}s_phone`], source: `device_tracker.${id}s_phone`, user_id: `user_${id}`});
   }
   add('zone.work', '1', {friendly_name: 'Work'});
   add('zone.school', '1', {friendly_name: 'School'});

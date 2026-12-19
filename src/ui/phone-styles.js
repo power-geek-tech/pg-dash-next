@@ -118,6 +118,7 @@ export const PHONE_CSS = `
 .pg[data-layout=phone] .rc.short{grid-template-areas:"ic b t" "ic s s"}
 .pg[data-layout=phone] .rc.short b{font-size:14px;padding:0;white-space:normal;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .pg[data-layout=phone] .rc.photo{min-height:0}
+.pg[data-layout=phone] .sh-row{grid-template-columns:auto minmax(0,1fr);row-gap:2px}.pg[data-layout=phone] .sh-row span{grid-column:2;white-space:normal}
 .pg[data-layout=phone] .floor-h{flex-wrap:wrap}
 .pg[data-layout=phone] .tstat .dial{width:min(250px,100%);margin-left:auto;margin-right:auto}
 .pg[data-layout=phone] .bigplayer .art{width:150px;height:150px}

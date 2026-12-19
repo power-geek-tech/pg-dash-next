@@ -2978,13 +2978,13 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 /* Mini (Echo Show 8 and similar) and tiny: popups sized for the screen, with the page still showing around them. Panels full of controls
    (a light, fan, shade, room, the weather, a history) stay wide; menus, lists and questions are narrower. Full-screen ones keep their own size. */
 .pg[data-layout=mini] #sheet-root .sheet{width:min(560px,calc(100% - 96px));max-height:calc(100% - 40px);padding:16px 18px;border-radius:24px}
-.pg[data-layout=mini] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick,.s-player){width:min(720px,calc(100% - 64px))}
+.pg[data-layout=mini] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick,.s-player,.s-state-history){width:min(720px,calc(100% - 64px))}
 .pg[data-layout=mini] .sheet-h{gap:12px;margin-bottom:14px}
 .pg[data-layout=mini] .sheet-h h2{font-size:20px}
 .pg[data-layout=mini] .sheet-h span{font-size:13px}
 .pg[data-layout=mini] .sheet-h .iconbtn{width:40px;height:40px}
 .pg[data-tiny] #sheet-root .sheet{width:min(520px,calc(100% - 56px));max-height:calc(100% - 20px);padding:12px 14px;border-radius:20px}
-.pg[data-tiny] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick,.s-player){width:calc(100% - 28px)}
+.pg[data-tiny] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick,.s-player,.s-state-history){width:calc(100% - 28px)}
 .pg[data-tiny] .sheet-h{margin-bottom:10px}
 .pg[data-tiny] .sheet-h h2{font-size:18px}
 .pg[data-tiny] .sheet-h .iconbtn{width:36px;height:36px}
@@ -3130,6 +3130,7 @@ const PHONE_CSS = `
 .pg[data-layout=phone] .rc.short{grid-template-areas:"ic b t" "ic s s"}
 .pg[data-layout=phone] .rc.short b{font-size:14px;padding:0;white-space:normal;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .pg[data-layout=phone] .rc.photo{min-height:0}
+.pg[data-layout=phone] .sh-row{grid-template-columns:auto minmax(0,1fr);row-gap:2px}.pg[data-layout=phone] .sh-row span{grid-column:2;white-space:normal}
 .pg[data-layout=phone] .floor-h{flex-wrap:wrap}
 .pg[data-layout=phone] .tstat .dial{width:min(250px,100%);margin-left:auto;margin-right:auto}
 .pg[data-layout=phone] .bigplayer .art{width:150px;height:150px}
@@ -4783,6 +4784,20 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .hc-read{margin:10px 0 0;font-size:14px;color:var(--ink2);font-weight:550;text-align:center;min-height:20px}
 .hist-msg,.hist-empty{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:var(--ink2);font-size:14px;padding:20px;border-radius:20px;background:var(--tile)}
 .hist-msg b,.hist-empty b{color:var(--ink);font-size:15px}
+/* State history (statehistory.js): a lock, garage door, door, window or safety sensor over time. */
+.lockrow[data-act]{cursor:pointer}
+.sh-sum{margin:0 2px 12px;font-size:17px;font-weight:650;color:var(--ink)}
+.sh-bar{position:relative;height:30px;border-radius:10px;overflow:hidden;background:var(--track)}
+.sh-bar i{position:absolute;top:0;bottom:0;min-width:2px}
+.sh-ok{background:var(--good)}.sh-bad{background:var(--bad)}.sh-warn{background:var(--warn)}.sh-off{background:var(--ink3);opacity:.45}
+.sh-bar .sh-ok{opacity:.55}
+.sh-key{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 2px 14px;font-size:12.5px;color:var(--ink2);font-weight:550}
+.sh-key span{display:flex;align-items:center;gap:6px}.sh-key i{width:10px;height:10px;border-radius:3px}
+.sh-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto}
+.sh-row{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:10px;padding:9px 12px;border-radius:14px;background:var(--tile)}
+.sh-row b{font-size:14.5px;font-weight:650}.sh-row span{font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sh-dot{width:10px;height:10px;border-radius:50%}
+.sh-foot{display:flex;justify-content:center;margin-top:12px}
 .hist-msg span,.hist-empty span{max-width:440px}
 .hist-empty svg.i{width:30px;height:30px;color:var(--ink3)}
 .hist-msg .btn{margin-top:6px}
@@ -7409,7 +7424,8 @@ function camTile(e, ctx) {
 }
 
 // Each row takes `b` = itemBits(): hold for the menu, or a grip to drag while its section is arranged.
-const rowOpen = (cls, e, b, key) => `<div class="lockrow ${cls}${b.cls}" ${b.attrs} data-key="${key}-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}`;
+// A tap anywhere on a row but its buttons opens the device's history (statehistory.js); not while arranging.
+const rowOpen = (cls, e, b, key) => `<div class="lockrow ${cls}${b.cls}" ${b.on ? '' : `data-act="state-history" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.fullName || e.name}: history`)}"`} ${b.attrs} data-key="${key}-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}`;
 const rowEnd = (b, buttons) => `${b.on ? b.grip : buttons}</div>`;
 
 function lockRow(e, b) {
@@ -9554,6 +9570,178 @@ function backStep({view = 'home', sheet = null, arrange = null, base = 'home', c
   return null;
 }
 
+// \u2500\u2500 src/core/statehistory.js
+// History for things that are open or closed rather than numbers: locks, garage doors, doors and windows, and smoke,
+// CO and leak sensors (Security's lists). The requests Home Assistant answers, its states as spans of time, a summary,
+// and who or what made each change. Pure functions, so they can be tested without a browser. Numbers are history.js's.
+
+/** Which of Security's kinds a device is: 'lock', 'garage', 'opening' or 'safety'; null for anything else. */
+function stateKind(e) {
+  if (!e) return null;
+  if (e.kind === 'lock') return 'lock';
+  if (e.kind === 'cover' && e.access) return 'garage';
+  if (e.kind === 'opening' || e.kind === 'safety') return e.kind;
+  return null;
+}
+
+/** One device's states over the last `hours`. A lock's attributes come too, for its `changed_by`. */
+function stateHistoryMessage(id, hours, now = Date.now(), attributes = false) {
+  return {type: 'history/history_during_period', entity_ids: [id], start_time: new Date(now - hours * 36e5).toISOString(),
+    end_time: new Date(now).toISOString(), minimal_response: !attributes, no_attributes: !attributes, significant_changes_only: false};
+}
+
+/** The logbook for one device over the last `hours`: it says which person, automation or script made each change. */
+function logbookMessage(id, hours, now = Date.now()) {
+  return {type: 'logbook/get_events', entity_ids: [id], start_time: new Date(now - hours * 36e5).toISOString(), end_time: new Date(now).toISOString()};
+}
+
+const STATE_OFF = new Set(['unavailable', 'unknown', '']);
+/**
+ * Home Assistant's compressed history ({[id]: [{s, a, lc, lu}, \u2026]}, times in seconds) \u2192 [{t, s, by}], oldest first, one
+ * row per change of state (an attribute-only update is not a change). The first row can predate the span: it's pinned to
+ * `start`. `by` is a lock's own `changed_by` ("Keypad"), when it reports one.
+ */
+function parseStateRows(res, id, start = 0) {
+  const rows = res?.[id];
+  if (!Array.isArray(rows)) return [];
+  const all = rows.map(r => ({t: Math.max(start, (r.lc ?? r.lu ?? 0) * 1000), s: String(r.s ?? r.state ?? ''), by: r.a?.changed_by || r.attributes?.changed_by || ''}))
+    .sort((a, b) => a.t - b.t), out = [];
+  for (const r of all) {
+    const last = out[out.length - 1];
+    if (last && last.s === r.s) { if (!last.by && r.by && r.t - last.t < 5e3) last.by = r.by; continue; }
+    out.push({t: r.t, s: r.s, by: r.by ? String(r.by) : ''});
+  }
+  return out;
+}
+
+/**
+ * How a state reads: 'ok' (locked, closed, clear), 'bad' (unlocked, open, detected, jammed), 'warn' (an inside door
+ * open, or a lock or door moving) or 'off' (offline: never shown as locked or closed).
+ */
+function stateTone(kind, s, inside = false) {
+  if (STATE_OFF.has(s)) return 'off';
+  if (kind === 'lock') return s === 'locked' ? 'ok' : s === 'locking' || s === 'unlocking' ? 'warn' : 'bad';
+  if (kind === 'garage') return s === 'closed' ? 'ok' : s === 'opening' || s === 'closing' ? 'warn' : 'bad';
+  if (kind === 'opening') return s === 'on' ? (inside ? 'warn' : 'bad') : 'ok';
+  return s === 'on' ? 'bad' : 'ok';
+}
+
+/** A change in words: "Locked", "Unlocked", "Opened", "Closed", "Detected", "Cleared", "Offline". */
+function stateWord(kind, s) {
+  if (STATE_OFF.has(s)) return 'Offline';
+  if (kind === 'lock') return {locked: 'Locked', unlocked: 'Unlocked', jammed: 'Jammed', locking: 'Locking', unlocking: 'Unlocking', open: 'Opened', opening: 'Opening'}[s] || s;
+  if (kind === 'garage') return {closed: 'Closed', open: 'Opened', opening: 'Opening', closing: 'Closing'}[s] || s;
+  if (kind === 'safety') return s === 'on' ? 'Detected' : 'Cleared';
+  return s === 'on' ? 'Opened' : 'Closed';
+}
+
+/** Whether a state is the one the summary counts: unlocked or open, open, or detected (moving and offline aren't). */
+const stateActive = (kind, s) => (kind === 'lock' ? s === 'unlocked' || s === 'open' : kind === 'garage' ? s === 'open' : s === 'on');
+
+/** The rows as spans of time from `start` to `end`: [{from, to, s}]. Before the first row, nothing is known. */
+function stateSpans(rows, start, end) {
+  return rows.map((r, i) => ({from: Math.max(start, r.t), to: Math.min(end, rows[i + 1]?.t ?? end), s: r.s})).filter(x => x.to > x.from);
+}
+
+/** "3 min", "2 h 5 min", "3 days": how long something lasted. */
+function lasted(ms) {
+  const min = Math.round(ms / 6e4);
+  if (min < 1) return 'under a minute';
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  if (h < 24) return m ? `${h} h ${m} min` : `${h} h`;
+  const d = Math.round(h / 24);
+  return `${d} day${d === 1 ? '' : 's'}`;
+}
+
+/**
+ * The line at the top: "Opened 6 times \u00b7 longest 14 min", "Unlocked once \u00b7 3 min", "Locked the whole time",
+ * "Clear the whole time". The first row (the state the span started in) only counts toward how long.
+ */
+function stateSummary(kind, rows, start, end) {
+  const spans = stateSpans(rows, start, end), on = spans.filter(x => stateActive(kind, x.s));
+  const times = rows.filter((r, i) => i > 0 && r.t > start && stateActive(kind, r.s)).length;
+  const verb = {lock: 'Unlocked', garage: 'Opened', opening: 'Opened', safety: 'Detected'}[kind];
+  if (!spans.length) return 'Nothing recorded';
+  if (!on.length) {
+    const quiet = spans.every(x => !STATE_OFF.has(x.s));
+    return quiet ? {lock: 'Locked the whole time', garage: 'Closed the whole time', opening: 'Closed the whole time', safety: 'Clear the whole time'}[kind] : `Not ${verb.toLowerCase()}`;
+  }
+  const longest = Math.max(...on.map(x => x.to - x.from)), n = Math.max(1, times);
+  return `${verb} ${n === 1 ? 'once' : `${n} times`} \u00b7 ${n === 1 ? '' : 'longest '}${lasted(longest)}`;
+}
+
+/**
+ * Who or what made each change, from the logbook: a person's name (Home Assistant user \u2192 person entity), else the
+ * automation, script or device that did it. A lock's own `changed_by` stays when the logbook names no one.
+ * `events`: logbook rows [{when (s), state, context_user_id, context_name, context_entity_id_name}]; `people`: {user id: name}.
+ */
+function whoDid(rows, events, people = {}) {
+  if (!Array.isArray(events) || !events.length) return rows;
+  return rows.map(r => {
+    const ev = events.find(x => x.state === r.s && Math.abs(x.when * 1000 - r.t) < 3e3);
+    const name = ev && (people[ev.context_user_id] || ev.context_name || ev.context_entity_id_name || '');
+    return name ? {...r, by: name} : r;
+  });
+}
+
+// \u2500\u2500 src/ui/statehistory.js
+// The history popup for Security's rows: a lock, garage door, door or window, or a smoke, CO or leak sensor. Opened by
+// tapping the row anywhere except its buttons. A summary, a timeline bar for the time span, and the changes, newest first,
+// with who or what made each one when Home Assistant knows. Plain HTML: no chart library.
+
+
+
+
+
+
+
+const SH_ICONS = {lock: 'lock', garage: 'garage', opening: 'door', safety: 'shield'};
+const SH_KEY = {lock: [['ok', 'Locked'], ['bad', 'Unlocked'], ['off', 'Offline']], garage: [['ok', 'Closed'], ['bad', 'Open'], ['off', 'Offline']],
+  opening: [['ok', 'Closed'], ['bad', 'Open'], ['off', 'Offline']], safety: [['ok', 'Clear'], ['bad', 'Detected'], ['off', 'Offline']]};
+
+/** "7:42 PM" today, "Tue 7:42 PM" earlier. */
+function whenShort(t, now, use24) {
+  const d = new Date(t);
+  return `${d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`;
+}
+
+/**
+ * The popup. `s` is the sheet ({id, range}); `data` is what's loaded: {status: 'loading' | 'ok' | 'error', rows, start, end}.
+ */
+function stateHistorySheet(ctx, s, data) {
+  const {m, now, use24} = ctx, e = m.entities[s.id], kind = stateKind(e);
+  if (!kind) return '';
+  const inside = e.where === 'inside', name = e.fullName || e.name;
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(e.where === 'window' ? 'window' : SH_ICONS[kind])}</span>
+    <div><h2>${esc(name)}</h2><span>${esc([m.rooms[e.room]?.name, 'History'].filter(Boolean).join(' \u00b7 '))}</span></div><span class="end">${closeX}</span></div>`;
+  const ranges = `<div class="seg hist-range" role="group" aria-label="Time span">${HISTORY_RANGES.map(([id, label]) => `<button data-act="sh-range" data-v="${id}" aria-pressed="${id === (s.range || '24h')}">${label}</button>`).join('')}</div>`;
+  const hours = rangeHours(s.range);
+  let body;
+  if (!data || data.status === 'loading') body = '<div class="hist-msg"><span class="spin"></span>Loading history\u2026</div>';
+  else if (data.status === 'error') body = `<div class="hist-msg"><b>History isn't available</b><span>Home Assistant didn't return this device's history. The recorder may be off or set to skip it.</span><button class="btn" data-act="sh-retry">Try again</button></div>`;
+  else if (!data.rows.length) body = `<div class="hist-msg"><b>Nothing recorded in the last ${esc(HISTORY_RANGES.find(r => r[2] === hours)[1])}</b><span>Home Assistant has no history for ${esc(name)} in this time.</span></div>`;
+  else {
+    const {rows, start, end} = data, span = end - start;
+    const bar = stateSpans(rows, start, end).map(x => `<i class="sh-${stateTone(kind, x.s, inside)}" style="left:${((x.from - start) / span * 100).toFixed(2)}%;width:${((x.to - x.from) / span * 100).toFixed(2)}%" title="${esc(`${stateWord(kind, x.s)} \u00b7 ${lasted(x.to - x.from)}`)}"></i>`).join('');
+    const xlab = timeLabels(start, end, hours, use24).map(([f, t]) => `<span style="left:${(f * 100).toFixed(2)}%">${esc(t)}</span>`).join('');
+    const key = SH_KEY[kind].map(([tone, word]) => `<span><i class="sh-${tone === 'bad' && inside && kind === 'opening' ? 'warn' : tone}"></i>${word}</span>`).join('');
+    // Newest first; the first row is the state the span started in, so it isn't a change.
+    const changes = rows.map((r, i) => ({...r, i, to: rows[i + 1]?.t ?? null})).filter(r => r.i > 0 || r.t > start).reverse().slice(0, 60);
+    const item = r => {
+      const tone = stateTone(kind, r.s, inside), held = r.to ? lasted(r.to - r.t) : '';
+      const how = [whenShort(r.t, now, use24), held ? `${stateWord(kind, r.s).toLowerCase()} for ${held}` : `still ${stateWord(kind, r.s).toLowerCase()}`, r.by ? `by ${r.by}` : ''].filter(Boolean).join(' \u00b7 ');
+      return `<li class="sh-row"><i class="sh-dot sh-${tone}"></i><b>${esc(stateWord(kind, r.s))}</b><span>${esc(how)}</span></li>`;
+    };
+    body = `<p class="sh-sum">${esc(stateSummary(kind, rows, start, end))}</p>
+      <div class="sh-time"><div class="sh-bar" role="img" aria-label="${esc(`${name} over the last ${HISTORY_RANGES.find(r => r[2] === hours)[1]}`)}">${bar}</div><div class="hc-x" aria-hidden="true">${xlab}</div></div>
+      <div class="sh-key">${key}</div>
+      ${changes.length ? `<ul class="sh-list">${changes.map(item).join('')}</ul>` : `<p class="hint">No changes in this time.</p>`}`;
+  }
+  return `${head}<div class="hist-bar">${ranges}</div><div class="hist-body">${body}</div>
+    <div class="sh-foot"><button class="chip ghost" data-act="more" data-id="${esc(e.id)}">${icon('info')}History &amp; details in Home Assistant</button></div>${ctx.p.showIds ? menuIdLine(e.id) : ''}`;
+}
+
 // \u2500\u2500 src/ui/synthwave-scene.js
 // The Synthwave theme's background: a dusk sky, a striped sun behind hills and a neon grid running toward you.
 // Two canvases. The picture (sky, sun, hills, floor and the grid's fixed lines) is drawn once per size; only the grid's
@@ -9655,6 +9843,8 @@ function createScene(host, moves) {
 // \u2500\u2500 src/index.js
 // PG Dash (Next) custom card: `type: custom:pg-dash-next`, meant for a panel view on a wall display or a phone.
 // Home is this display's own room; Rooms, Climate, Media, Security, Calendar and Tasks are the same on every display.
+
+
 
 
 
@@ -10190,6 +10380,32 @@ class PgDash extends HTMLElement {
     if (this._sheet?.type === 'history') this._render();
   }
 
+  /**
+   * Loads the open state history popup (a lock, garage door, door, window or safety sensor): its states for the span, and
+   * the logbook for who made each change. Kept for a minute like sensor history; without the logbook it still shows.
+   */
+  async _loadStateHistory(force = false) {
+    const s = this._sheet;
+    if (s?.type !== 'state-history' || !s.id) return;
+    const key = `st|${s.id}|${s.range}`, have = this._hist.get(key), now = Date.now();
+    if (!force && have && now - have.at < 60e3) return;
+    const hours = rangeHours(s.range), start = now - hours * 36e5, ask = msg => this._hass.connection.sendMessagePromise(msg);
+    this._hist.set(key, {status: 'loading', at: now});
+    let entry;
+    try {
+      const lock = this._model.entities[s.id]?.kind === 'lock';
+      const [res, log] = await Promise.all([ask(stateHistoryMessage(s.id, hours, now, lock)), ask(logbookMessage(s.id, hours, now)).catch(() => null)]);
+      // Home Assistant users \u2192 their person's name, for "by Sam".
+      const people = Object.fromEntries(Object.values(this._hass.states).filter(x => x.entity_id.startsWith('person.') && x.attributes?.user_id).map(x => [x.attributes.user_id, x.attributes.friendly_name || x.entity_id]));
+      entry = {status: 'ok', at: Date.now(), start, end: now, rows: whoDid(parseStateRows(res, s.id, start), log, people)};
+    } catch (err) {
+      entry = {status: 'error', at: Date.now()};
+    }
+    this._hist.set(key, entry);
+    if (this._hist.size > 12) this._hist.delete(this._hist.keys().next().value);
+    if (this._sheet?.type === 'state-history') this._render();
+  }
+
   _haName(id) {
     if (id.startsWith('area.')) return (this._registries.areas || []).find(a => a.area_id === id.slice(5))?.name || id.slice(5);
     return this._hass.states[id]?.attributes?.friendly_name || id;
@@ -10616,6 +10832,9 @@ class PgDash extends HTMLElement {
     else if (s.type === 'item') {
       if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = menuSheet(ctx, s);
+    } else if (s.type === 'state-history') {
+      html = stateHistorySheet(ctx, s, this._hist.get(`st|${s.id}|${s.range}`));
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
     } else if (s.type === 'history') {
       if (!ctx.m.rooms[s.room]) { this._sheet = s.back || null; return this._renderSheet(ctx); }
       // The chosen sensor was just hidden (or removed): move to the first one still shown.
@@ -11405,6 +11624,10 @@ class PgDash extends HTMLElement {
         this._loadHistory();
         return this._render();
       }
+      // A Security row, tapped anywhere but its buttons: that device's history. Never locks, unlocks, opens or closes anything.
+      case 'state-history': if (!stateKind(e)) return; this._sheet = {type: 'state-history', id, range: '24h', back: null}; this._loadStateHistory(); return this._render();
+      case 'sh-range': if (this._sheet?.type === 'state-history') { this._sheet = {...this._sheet, range: el.dataset.v}; this._loadStateHistory(); } return this._render();
+      case 'sh-retry': if (this._sheet?.type === 'state-history') this._loadStateHistory(true); return this._render();
       case 'hist-sensor': if (this._sheet?.type === 'history') { this._sheet = {...this._sheet, id}; this._loadHistory(); } return this._render();
       case 'hist-range': if (this._sheet?.type === 'history') { this._sheet = {...this._sheet, range: el.dataset.v}; this._loadHistory(); } return this._render();
       case 'hist-retry': if (this._sheet?.type === 'history') this._loadHistory(true); return this._render();

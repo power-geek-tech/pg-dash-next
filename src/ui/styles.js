@@ -913,6 +913,20 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .hc-read{margin:10px 0 0;font-size:14px;color:var(--ink2);font-weight:550;text-align:center;min-height:20px}
 .hist-msg,.hist-empty{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:var(--ink2);font-size:14px;padding:20px;border-radius:20px;background:var(--tile)}
 .hist-msg b,.hist-empty b{color:var(--ink);font-size:15px}
+/* State history (statehistory.js): a lock, garage door, door, window or safety sensor over time. */
+.lockrow[data-act]{cursor:pointer}
+.sh-sum{margin:0 2px 12px;font-size:17px;font-weight:650;color:var(--ink)}
+.sh-bar{position:relative;height:30px;border-radius:10px;overflow:hidden;background:var(--track)}
+.sh-bar i{position:absolute;top:0;bottom:0;min-width:2px}
+.sh-ok{background:var(--good)}.sh-bad{background:var(--bad)}.sh-warn{background:var(--warn)}.sh-off{background:var(--ink3);opacity:.45}
+.sh-bar .sh-ok{opacity:.55}
+.sh-key{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 2px 14px;font-size:12.5px;color:var(--ink2);font-weight:550}
+.sh-key span{display:flex;align-items:center;gap:6px}.sh-key i{width:10px;height:10px;border-radius:3px}
+.sh-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto}
+.sh-row{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:10px;padding:9px 12px;border-radius:14px;background:var(--tile)}
+.sh-row b{font-size:14.5px;font-weight:650}.sh-row span{font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sh-dot{width:10px;height:10px;border-radius:50%}
+.sh-foot{display:flex;justify-content:center;margin-top:12px}
 .hist-msg span,.hist-empty span{max-width:440px}
 .hist-empty svg.i{width:30px;height:30px;color:var(--ink3)}
 .hist-msg .btn{margin-top:6px}

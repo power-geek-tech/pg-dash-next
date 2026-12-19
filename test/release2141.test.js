@@ -40,3 +40,41 @@ test('item 33: the art and words open the full player for that one device; the b
   assert.doesNotMatch(playerRow(e, pctx(e), {badge: '<i></i>'}), /player-open/);
   assert.match(playerSheet(e, pctx(e)), /<h2>Den TV<\/h2>[\s\S]*class="bigplayer sheet-player" data-key="sp-media_player\.den_tv"/);
 });
+
+import {stateKind, stateHistoryMessage, parseStateRows, stateTone, stateSummary, whoDid, lasted} from '../src/core/statehistory.js';
+import {openingRow} from '../src/ui/security.js';
+
+test('item 13: state history parses changes, not attribute updates, and pins the first to the span', () => {
+  const res = {'lock.front': [{s: 'locked', lu: 100}, {s: 'locked', lu: 200}, {s: 'unlocked', lu: 300, a: {changed_by: 'Keypad'}}, {s: 'locked', lu: 400}]};
+  assert.deepEqual(parseStateRows(res, 'lock.front', 150e3), [{t: 150e3, s: 'locked', by: ''}, {t: 300e3, s: 'unlocked', by: 'Keypad'}, {t: 400e3, s: 'locked', by: ''}]);
+  assert.equal(stateHistoryMessage('lock.front', 24, 0, true).no_attributes, false);
+  assert.equal(stateHistoryMessage('binary_sensor.d', 24, 0).no_attributes, true);
+});
+
+test('item 13: an offline lock or door is never shown as locked or closed', () => {
+  for (const k of ['lock', 'garage', 'opening', 'safety']) assert.equal(stateTone(k, 'unavailable'), 'off');
+  assert.equal(stateTone('lock', 'locked'), 'ok'); assert.equal(stateTone('lock', 'unlocked'), 'bad');
+  assert.equal(stateTone('opening', 'on', true), 'warn'); assert.equal(stateTone('opening', 'on'), 'bad');
+});
+
+test('item 13: the summary counts openings in the span and the longest', () => {
+  const m = 6e4, rows = [{t: 0, s: 'off'}, {t: 10 * m, s: 'on'}, {t: 13 * m, s: 'off'}, {t: 30 * m, s: 'on'}, {t: 44 * m, s: 'off'}];
+  assert.equal(stateSummary('opening', rows, 0, 60 * m), 'Opened 2 times · longest 14 min');
+  assert.equal(stateSummary('lock', [{t: 0, s: 'locked'}], 0, 60 * m), 'Locked the whole time');
+  assert.equal(lasted(125 * m), '2 h 5 min');
+});
+
+test('item 13: who made a change: a person by their user, else the automation', () => {
+  const rows = [{t: 0, s: 'locked', by: ''}, {t: 5000, s: 'unlocked', by: ''}, {t: 9000, s: 'locked', by: 'Keypad'}];
+  const out = whoDid(rows, [{when: 5.5, state: 'unlocked', context_user_id: 'u1'}, {when: 9, state: 'locked', context_name: 'Evening lock-up'}], {u1: 'Sam'});
+  assert.deepEqual(out.map(r => r.by), ['', 'Sam', 'Evening lock-up']);
+});
+
+test('item 13: a Security row opens its history; its Lock or Unlock button keeps its own action', () => {
+  assert.equal(stateKind({kind: 'cover', access: true}), 'garage');
+  assert.equal(stateKind({kind: 'light'}), null);
+  const b = {cls: '', attrs: 'data-hold="binary_sensor.d"', badge: '', on: false, grip: ''};
+  const door = {id: 'binary_sensor.d', name: 'Back Door', where: 'outside', available: true, open: false};
+  assert.match(openingRow(door, new Date(), b), /class="lockrow[^"]*" data-act="state-history" data-id="binary_sensor\.d"/);
+  assert.doesNotMatch(openingRow(door, new Date(), {...b, on: true}), /state-history/);
+});

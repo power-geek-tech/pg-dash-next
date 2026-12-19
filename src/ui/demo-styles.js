@@ -655,13 +655,13 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 /* Mini (Echo Show 8 and similar) and tiny: popups sized for the screen, with the page still showing around them. Panels full of controls
    (a light, fan, shade, room, the weather, a history) stay wide; menus, lists and questions are narrower. Full-screen ones keep their own size. */
 .pg[data-layout=mini] #sheet-root .sheet{width:min(560px,calc(100% - 96px));max-height:calc(100% - 40px);padding:16px 18px;border-radius:24px}
-.pg[data-layout=mini] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick,.s-player){width:min(720px,calc(100% - 64px))}
+.pg[data-layout=mini] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick,.s-player,.s-state-history){width:min(720px,calc(100% - 64px))}
 .pg[data-layout=mini] .sheet-h{gap:12px;margin-bottom:14px}
 .pg[data-layout=mini] .sheet-h h2{font-size:20px}
 .pg[data-layout=mini] .sheet-h span{font-size:13px}
 .pg[data-layout=mini] .sheet-h .iconbtn{width:40px;height:40px}
 .pg[data-tiny] #sheet-root .sheet{width:min(520px,calc(100% - 56px));max-height:calc(100% - 20px);padding:12px 14px;border-radius:20px}
-.pg[data-tiny] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick,.s-player){width:calc(100% - 28px)}
+.pg[data-tiny] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick,.s-player,.s-state-history){width:calc(100% - 28px)}
 .pg[data-tiny] .sheet-h{margin-bottom:10px}
 .pg[data-tiny] .sheet-h h2{font-size:18px}
 .pg[data-tiny] .sheet-h .iconbtn{width:36px;height:36px}
