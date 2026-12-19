@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.15.2
+
+- **Lighter on busy homes.** A home with thousands of entities, some of them changing every second, used to make PG Dash rebuild everything up to once a second. Now lights, switches, locks, doors, windows, motion, thermostats and media players still show within a second; plain sensor readings, such as power and temperature, show within 5 seconds; and diagnostic or hidden sensors PG Dash doesn't show wait for its regular redraw every 15 seconds. In a 30-minute test with a large, busy made-up home, rebuilds went from about 60 a minute to about 16.
+- **New rooms and devices without the downloads.** PG Dash used to read Home Assistant's whole device and entity lists every 30 minutes on every display, about 1 MB each time on a large home. Now it reads them when Home Assistant says something was added, renamed or moved, 10 seconds after the last change, and every 6 hours to be sure.
+- **Nothing left running when the card goes.** When the dashboard is edited or the card is taken off the page, PG Dash now stops its forecast, to-do and registry subscriptions, and starts them again if the card comes back. Before, the old card kept listening, and stayed in memory, out of sight.
+- For developers: `scripts/soak.mjs`, a long run in the demo that reports rebuilds, memory, subscriptions and console messages.
+
 ## 2.15.1
 
 - **Update from the dashboard.** When the Marketplace has a newer PG Dash, administrators see a small *PG Dash 2.15.1 is ready* chip in Home's clock card, or under the greeting on a phone. Tap it to read what's new. **Update now** asks once, then has Home Assistant install it: the chip says *Installing…* while it does, and every display reloads onto the new version at a quiet moment. If Home Assistant refuses, it says why. **Later** hides the chip on that display until the next version. People who aren't administrators never see it, and *Settings → About → Update notice on Home* turns it off for a display.

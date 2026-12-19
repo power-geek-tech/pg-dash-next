@@ -38,6 +38,12 @@ export function rgbToHs([r, g, b]) {
   return [Math.round((h * 60 + 360) % 360), Math.round((d / max) * 100)];
 }
 
+/** Sets (or with null, removes) one data attribute, only when it changes: setting the same value again still counts as a change for the browser's observers. */
+export function setData(el, key, value) {
+  if (value == null) { if (key in el.dataset) delete el.dataset[key]; }
+  else if (el.dataset[key] !== String(value)) el.dataset[key] = value;
+}
+
 /** Replaces `parent`'s children with `html`, reusing existing nodes where the structure matches. */
 export function morph(parent, html) {
   const tpl = document.createElement('template');

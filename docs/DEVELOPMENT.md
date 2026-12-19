@@ -94,6 +94,18 @@ PLAYWRIGHT=/path/to/playwright-core/index.mjs node scripts/screenshots.mjs [name
 
 It needs a Playwright Chromium (set `CHROMIUM=/path/to/chrome` if it isn't Playwright's default) and converts to WebP when ImageMagick is installed.
 
+## Performance and long runs
+
+A change in Home Assistant rebuilds the model, which reads every entity: on a home with about 3,700 entities that's about 74 ms on a tablet-speed CPU. `src/core/churn.js` decides how soon each change rebuilds: at most once a second for anything switched, opened or locked, and for doors, windows and motion; within 5 s for a plain `sensor.*` reading; and at the next 15-second redraw for a hidden, config or diagnostic sensor the model doesn't keep (`_shows()` in `src/index.js`). The registries reload on Home Assistant's registry events, 10 s after the last one, with a 6-hour fallback (every 30 minutes where those events can't be subscribed to). A card taken off the page stops its subscriptions (`_unwatch()`) and starts them again when it comes back (`_watch()`).
+
+`scripts/soak.mjs` runs the demo for a long time with a busy, large home and reports rebuilds, redraws and page changes per minute, memory, open subscriptions and console messages, then removes and adds the card 50 times. Serve the repository on port 8765 first; the options are at the top of the script.
+
+```sh
+PLAYWRIGHT=/path/to/playwright-core/index.mjs MIN=30 node scripts/soak.mjs
+```
+
+The demo's `connection.liveSubscriptions()` counts open subscriptions, and `connection.fireEvent(type)` sends a registry event.
+
 ## Releasing
 
 1. Update `version` in `package.json` and add the release to `CHANGELOG.md`.

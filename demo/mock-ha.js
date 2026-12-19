@@ -41,6 +41,8 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   const before = new Map();    // a light's brightness or a fan's speed before it was switched off
   const queue = new Map(Object.entries(START_QUEUE).map(([id, name]) => [id, {name, at: 0}]));
   const todoSubs = new Map();
+  const events = new Map(), live = new Set();   // registry event listeners; every open subscription
+  const track = stop => { const token = {}; live.add(token); return () => { live.delete(token); stop(); }; };
   let stamp = 0;
   const get = id => house.states[id];
   const ids = domain => Object.keys(house.states).filter(id => id.startsWith(`${domain}.`));
@@ -290,13 +292,18 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
         return ANSWERS[msg.type](msg);
       },
       subscribeMessage: async (cb, msg) => {
-        if (msg.type === 'weather/subscribe_forecast') { later(() => cb({forecast: msg.forecast_type === 'daily' ? daily : hourly}), 20); return () => {}; }
-        if (msg.type !== 'todo/item/subscribe') return () => {};
+        if (msg.type === 'weather/subscribe_forecast') { later(() => cb({forecast: msg.forecast_type === 'daily' ? daily : hourly}), 20); return track(() => {}); }
+        if (msg.type !== 'todo/item/subscribe') return track(() => {});
         const subs = todoSubs.get(msg.entity_id) || todoSubs.set(msg.entity_id, new Set()).get(msg.entity_id);
         subs.add(cb);
         later(() => cb({items: todo[msg.entity_id] || []}), 20);
-        return () => subs.delete(cb);
+        return track(() => subs.delete(cb));
       },
+      // Registry events: the demo's registries never change, but fireEvent() lets a test say they did.
+      subscribeEvents: async (cb, type) => { const set = events.get(type) || events.set(type, new Set()).get(type); set.add(cb); return track(() => set.delete(cb)); },
+      fireEvent: type => { for (const cb of events.get(type) || []) cb({event_type: type}); },
+      /** How many subscriptions are open now: a removed card should leave none. */
+      liveSubscriptions: () => live.size,
     },
   };
 

@@ -2,6 +2,7 @@
 // Home is this display's own room; Rooms, Climate, Media, Security, Calendar and Tasks are the same on every display.
 import {buildModel} from './core/model.js';
 import {loadRegistries} from './core/hass.js';
+import {changeUrgency, changeWait, unlistedIds, CHANGE_NOW, REGISTRY_EVENTS, REGISTRY_SETTLE_MS, REGISTRY_FALLBACK_MS} from './core/churn.js';
 import {findIssues} from './core/issues.js';
 import {findHealth, splitIgnored} from './core/health.js';
 import {micState, muteMicCalls} from './core/voice.js';
@@ -15,7 +16,7 @@ import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, brightness
 import {phaseOf, isEvening, eventTimes} from './core/time.js';
 import {CSS} from './ui/styles.js';
 import {icon} from './ui/icons.js';
-import {esc, morph, hsToRgb} from './ui/html.js';
+import {esc, morph, hsToRgb, setData} from './ui/html.js';
 import {homeKind, homeArrangement, keepHidden} from './core/homelayout.js';
 import {createAttention, newAttention, seenAll} from './core/attention.js';
 import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
@@ -149,13 +150,20 @@ class PgDash extends HTMLElement {
   getCardSize() { return 12; }
 
   set hass(hass) {
-    const first = !this._hass;
+    const first = !this._hass, before = this._hass?.states;
     this._hass = hass;
     if (this._mapCard) this._mapCard.hass = hass;   // the open person panel's map follows them
     if (first) this._init();
-    else if (this._model) this._schedule();
+    else if (this._model) this._schedule(this._pendingLevel === CHANGE_NOW ? CHANGE_NOW
+      : changeUrgency(before, hass.states, {unlisted: this._unlisted || new Set(), shown: id => this._shows(id)}));
   }
   get hass() { return this._hass; }
+  /** Does the model keep this entity anywhere (a device, a reading, a door, a car's part), or has this display chosen it? */
+  _shows(id) {
+    const m = this._model, p = this._profile;
+    return !!(m.entities[id] || m.sensors?.[id] || m.readings?.[id] || m.contacts?.[id] || m.vehicles?.[id]
+      || Object.hasOwn(p.placed || {}, id) || p.inside === id || p.alarm === id || JSON.stringify(p.roomSensors || {}).includes(`"${id}"`));
+  }
 
   connectedCallback() {
     window.__pgDashCardSeen = true;   // the first-run setup offer stays away where the card is already in use
@@ -192,7 +200,7 @@ class PgDash extends HTMLElement {
     window.visualViewport?.addEventListener('resize', this._onResize);
     this._onPop = ev => this._onPopState(ev);
     addEventListener('popstate', this._onPop);
-    if (this._model) { this._startTimers(); this._render(); }
+    if (this._model) { this._startTimers(); this._watch(); this._render(); }
   }
 
   disconnectedCallback() {
@@ -213,6 +221,35 @@ class PgDash extends HTMLElement {
     removeEventListener('popstate', this._onPop);
     this._have = undefined;   // entries left behind are adopted (and taken away) when the card connects again
     this._stopTimers();
+    this._unwatch();
+  }
+
+  /** The live subscriptions: forecasts, to-do lists and registry changes. Started again when the card comes back. */
+  _watch() {
+    this._subscribeWeather();
+    this._syncTodoSubs();
+    this._watchRegistries();
+  }
+  /** Stops everything that would keep a removed card working (and kept in memory): a removed card draws nothing. */
+  _unwatch() {
+    clearTimeout(this._pending); this._pending = null; this._pendingLevel = null;
+    clearTimeout(this._regTimer); this._regTimer = null;
+    for (const u of this._unsubWx || []) if (typeof u === 'function') u();
+    this._unsubWx = null; this._wxId = null;
+    for (const unsub of this._todoSubs.values()) unsub.then(u => u?.());
+    this._todoSubs.clear();
+    for (const p of this._regSubs || []) p.then(u => u?.());
+    this._regSubs = null;
+    this._hass?.connection?.removeEventListener?.('ready', this._onReady);
+  }
+  /** Reads the registries again when Home Assistant says they changed, once the burst is over; and after a reconnect, which may have missed some. */
+  _watchRegistries() {
+    if (this._regSubs || !this._hass?.connection?.subscribeEvents) return;
+    const later = () => { clearTimeout(this._regTimer); this._regTimer = setTimeout(() => { this._regTimer = null; this._reloadRegistries(); }, REGISTRY_SETTLE_MS); };
+    this._regPoll = false;
+    this._regSubs = REGISTRY_EVENTS.map(type => this._hass.connection.subscribeEvents(later, type).catch(() => { this._regPoll = true; return null; }));
+    this._onReady = later;
+    this._hass.connection.addEventListener?.('ready', this._onReady);
   }
 
   // ── data ──────────────────────────────────────────────────────────────
@@ -222,6 +259,8 @@ class PgDash extends HTMLElement {
       this._store = createProfileStore({connection: this._hass.connection});
       const [registries] = await Promise.all([loadRegistries(this._hass.connection), this._store.load()]);
       this._registries = registries;
+      this._regAt = Date.now();
+      this._unlisted = unlistedIds(registries.entities);
       this._profile = this._store.current();
       // Under Kiosk Satellite, learn this tablet's name so the Home page can find its own alarm sensor.
       // Its name also finds this display's voice mute switch (the Home microphone button).
@@ -237,7 +276,7 @@ class PgDash extends HTMLElement {
       this._startTimers();
       if (this._view === 'calendar') this._loadMonth();
       this._loadEvents();
-      this._subscribeWeather();
+      this._watchRegistries();
       this._loadRepairs();
       this._versionCheck(true);
       setTimeout(() => this._checkMotion(), 10000);
@@ -249,12 +288,12 @@ class PgDash extends HTMLElement {
   _startTimers() {
     this._stopTimers();
     this._timers = [
-      setInterval(() => this._render(), 15000),                     // clock, media progress
+      setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),   // clock, media progress, and readings nobody sees
       setInterval(() => this._tickTimers(), 1000),                  // timer countdowns
       setInterval(() => { if (this._view === 'security') { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
       setInterval(() => { this._idleCheck(); this._clockCheck(); this._versionCheck(); }, IDLE_CHECK_MS),
       setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
-      setInterval(() => this._reloadRegistries(), 30 * 60000),      // new rooms/devices
+      setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),   // no registry events: new rooms and devices the old way
       setInterval(() => this._loadRepairs(), 10 * 60000),          // Home Assistant's repairs (admins)
     ];
   }
@@ -270,17 +309,22 @@ class PgDash extends HTMLElement {
   _stopTimers() { (this._timers || []).forEach(clearInterval); this._timers = []; }
 
   async _reloadRegistries() {
-    try { this._registries = await loadRegistries(this._hass.connection); this._refresh(); } catch { /* keep the last good copy */ }
+    try { this._registries = await loadRegistries(this._hass.connection); this._regAt = Date.now(); this._unlisted = unlistedIds(this._registries.entities); this._refresh(); } catch { /* keep the last good copy */ }
   }
 
-  _schedule() {
-    if (this._pending) return;
-    const wait = Math.max(0, REFRESH_MS - (Date.now() - (this._lastRefresh || 0)));
-    this._pending = setTimeout(() => { this._pending = null; this._refresh(); }, wait);
+  /** A rebuild for a change of this urgency (core/churn.js): at most once a second, sensor readings within 5 s, unseen ones at the next redraw. */
+  _schedule(level = CHANGE_NOW) {
+    const wait = changeWait(level, Date.now() - (this._lastRefresh || 0), REFRESH_MS);
+    if (wait === null) { this._stale = true; return; }
+    if (this._pending && this._pendingLevel <= level) return;   // one at least as soon is on its way
+    clearTimeout(this._pending);
+    this._pendingLevel = level;
+    this._pending = setTimeout(() => { this._pending = null; this._pendingLevel = null; this._refresh(); }, wait);
   }
 
   _refresh() {
     this._lastRefresh = Date.now();
+    this._stale = false;
     const {exclude} = this._config;
     const names = {...this._config.names, ...this._profile.aliases};   // this display's aliases win
     const m = buildModel({states: this._hass.states, ...this._registries}, {exclude, names, addPlayers: this._profile.mediaAdded, placed: this._profile.placed, roomSensors: this._profile.roomSensors,
@@ -294,8 +338,7 @@ class PgDash extends HTMLElement {
     }
     for (const [id, o] of this._sendLater) if (m.entities[id]) Object.assign(m.entities[id], o.patch);   // setpoints still being tapped
     this._model = m;
-    if (m.weather.length) this._subscribeWeather();
-    this._syncTodoSubs();
+    if (this.isConnected) { if (m.weather.length) this._subscribeWeather(); this._syncTodoSubs(); }   // a removed card subscribes to nothing
     this._render();
   }
 
@@ -340,13 +383,14 @@ class PgDash extends HTMLElement {
     const id = mine || this._config.weather || all.find(w => w.forecast)?.id || all[0]?.id;
     if (!id || id === this._wxId) return;
     this._wxId = id;
-    const wx = this._wx = {daily: null, hourly: null}, stop = subs => (subs || []).forEach(u => typeof u === 'function' && u());
+    const kept = this._wx?.id === id ? this._wx : null;   // the same forecast again (the card came back): keep showing it meanwhile
+    const wx = this._wx = {id, daily: kept?.daily || null, hourly: kept?.hourly || null}, stop = subs => (subs || []).forEach(u => typeof u === 'function' && u());
     stop(this._unsubWx);
     this._unsubWx = null;
     const sub = type => this._hass.connection.subscribeMessage(ev => { wx[type] = ev.forecast; this._render(); },
       {type: 'weather/subscribe_forecast', forecast_type: type, entity_id: id}).catch(() => null);
     const subs = await Promise.all([sub('daily'), sub('hourly')]);
-    if (this._wx === wx) this._unsubWx = subs; else stop(subs);   // another was chosen meanwhile
+    if (this._wx === wx && this._wxId === id && this.isConnected) this._unsubWx = subs; else stop(subs);   // another was chosen meanwhile, or the card was removed
   }
 
   async _loadEvents() {
@@ -900,16 +944,16 @@ class PgDash extends HTMLElement {
     if (this._view === 'settings' && this._section === 'find') this._loadUsage();
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
-    pg.dataset.skin = p.skin;
-    pg.dataset.theme = !MODE_SKINS.includes(p.skin) ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme;
-    pg.dataset.accent = p.accent;
-    pg.dataset.sliders = p.accentSliders ? 'accent' : 'bulb';
-    pg.dataset.palette = p.flatColor;   // Flat only: 'kind' colors each page and kind of device (flat-styles.js)
-    pg.dataset.tint = p.tint;            // the flat theme's background color ('auto' follows the time of day)
-    pg.dataset.motion = ctx.motion.mode;
-    pg.dataset.phase = phaseOf(ctx.now.getHours());
+    setData(pg, 'skin', p.skin);
+    setData(pg, 'theme', !MODE_SKINS.includes(p.skin) ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme);
+    setData(pg, 'accent', p.accent);
+    setData(pg, 'sliders', p.accentSliders ? 'accent' : 'bulb');
+    setData(pg, 'palette', p.flatColor);   // Flat only: 'kind' colors each page and kind of device (flat-styles.js)
+    setData(pg, 'tint', p.tint);            // the flat theme's background color ('auto' follows the time of day)
+    setData(pg, 'motion', ctx.motion.mode);
+    setData(pg, 'phase', phaseOf(ctx.now.getHours()));
     // The device profile, for styles that need to target one combination of system, type and size.
-    for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) if (v) pg.dataset[k] = v; else delete pg.dataset[k];
+    for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) setData(pg, k, v || null);
     this._layout();
     if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone'}); }
     // A new display practices holding before its first use. One set up before the lesson existed has already learned (profiles.js).
@@ -1140,12 +1184,12 @@ class PgDash extends HTMLElement {
     pg.toggleAttribute('data-edge-top', scr.top < 1);   // no Home Assistant header above: keep clear of the status bar and notch
     pg.style.setProperty('--pg-h', `${Math.round(scr.height)}px`);
     pg.style.setProperty('--z', L.zoom);
-    pg.dataset.layout = L.name;
+    setData(pg, 'layout', L.name);
     const dock = this._profile[dockKey(L.name)];
-    pg.dataset.dock = dock;
+    setData(pg, 'dock', dock);
     pg.toggleAttribute('data-bar', dock === 'top' || dock === 'bottom');   // the navigation lies flat; otherwise it's a column at one side
     pg.toggleAttribute('data-tiny', L.tiny);
-    pg.dataset.density = densityFor(this._profile, L);
+    setData(pg, 'density', densityFor(this._profile, L));
     const changed = !this._layoutInfo || ['name', 'width', 'height', 'zoom'].some(k => this._layoutInfo[k] !== L[k]);
     this._layoutInfo = L;
     if (changed) this._scene?.sync();
