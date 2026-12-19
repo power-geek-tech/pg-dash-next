@@ -86,9 +86,9 @@ test('phone Home: greeting, Around the house, shortcuts, agenda; no room devices
   const at = s => html.indexOf(s);
   assert.match(html, /class="home phone-home view"/);
   assert.match(html, /Good Morning/i);
-  assert.ok(at('ph-head') < at('ph-ok'), 'greeting above the status line');
-  assert.ok(at('ph-ok') < at('sc-card'), 'all-secure line above shortcuts');
-  assert.ok(at('ph-ok') < at('ph-row-rooms') && at('ph-row-media') < at('sc-card'), 'the house lines are in the same card');
+  assert.ok(at('ph-head') < at('st-ok'), 'greeting above the status line');
+  assert.ok(at('st-ok') < at('sc-card'), 'all-secure line above shortcuts');
+  assert.ok(at('st-ok') < at('ph-row-rooms') && at('ph-row-media') < at('sc-card'), 'the house lines are in the same card');
   assert.ok(!html.includes('a-agenda') && !html.includes('a-people'), 'no calendar and no people here: neither card');
   assert.match(html, /Movie Time/);
   assert.match(html, /1 light on[\s\S]*Den/);

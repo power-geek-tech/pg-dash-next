@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.15.8
+
+- **All secure moves up.** When nothing needs attention, *Around the house* on Home no longer gives *All secure* a row of its own. It's now a small green chip in the card's title line, which still opens Security, and stays there with the card folded. That frees a row for the lights and what's playing. When something needs attention, those lines show as before. On a very narrow card the chip shows only its shield.
+
 ## 2.15.7
 
 - **Enhanced animations are on.** The moving sky behind *Outside* on Home and at the top of the forecast is now on by default, and this update turns it on for every display, including ones where it was off. To turn it off again, open **Settings → Climate & Weather → Weather** and switch off **Enhanced animations**. Your choice stays after that. It still holds still when *Animations* is off, on slow displays and in Clock Mode.

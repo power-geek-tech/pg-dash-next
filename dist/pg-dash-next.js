@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.15.7 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.15.8 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.15.7';
+const PG_DASH_VERSION = '2.15.8';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -3367,7 +3367,6 @@ const PHONE_CSS = `
 .ph-rows{display:flex;flex-direction:column;gap:8px}
 .ph-row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 12px 8px 8px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);text-align:left;color:inherit;font:inherit}
 .ph-row .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--track);color:var(--ink2)}
-.ph-row.ph-ok .ic{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
 .status+.ph-rows,.ph-all+.ph-rows,.ph-rows+.ph-rows{margin-top:8px}
 .ph-row.lit .ic{background:rgba(var(--glow),.18);color:var(--accent)}
 .ph-row .t{flex:1;min-width:0}
@@ -4959,6 +4958,14 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* Home's Status card: the chevron's tap area is 44px, set into the card's padding so the title row stays its usual height */
 .st-h .fold{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:-12px -10px -12px auto;border-radius:14px;color:var(--ink2)}
 .st-h .fold:active{background:var(--tile-press)}
+.st-ok{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:30px;margin:-6px 0 -6px auto;padding:0 9px 0 7px;border-radius:15px;background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good);font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap}
+.st-ok svg.i{width:16px;height:16px;stroke-width:2.2}
+.st-ok:active{background:color-mix(in srgb,var(--good) 26%,transparent)}
+.st-ok+.fold{margin-left:0}
+.st-h:has(>.st-ok){container-type:inline-size}
+.st-h:has(>.st-ok) h3{flex:none;white-space:nowrap}
+@container (max-width:300px){.st-ok{padding:0 7px}.st-ok>span{display:none}}   /* a narrow card: the shield alone (its label still says All secure) */
+.st-h:has(>.st-ok) .sub{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .home .folded .card-h{margin-bottom:0}
 .fold-n{display:grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-size:13.5px;font-weight:750}
 .fold-n[hidden]{display:none}
@@ -5885,9 +5892,9 @@ function foldButton(p, k, title) {
  * The title row of a card that collapses. Open or not, the markup up to the chevron has the same shape, so it stays the same
  * button and keeps the keyboard's focus. `count` is what a collapsed card still says, in the accent color (`counted` puts it in words); `keep` leaves `sub` there too.
  */
-function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, keep = false} = {}) {
-  const open = p[k] !== false;
-  return `<div class="card-h st-h"><h3>${title}</h3>${foldCount(p, k, count, counted)}<span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${foldButton(p, k, title)}</div>`;
+function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, keep = false, extra = ''} = {}) {
+  const open = p[k] !== false;   // extra: HTML after the sub, shown open or folded (Around the house's All secure)
+  return `<div class="card-h st-h"><h3>${title}</h3>${foldCount(p, k, count, counted)}<span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${extra}${foldButton(p, k, title)}</div>`;
 }
 
 // \u2500\u2500 src/ui/arrange.js
@@ -6657,8 +6664,10 @@ function statusCard(ctx, max = Infinity) {
   const locks = E.filter(e => e.kind === 'lock').length, garages = E.filter(e => e.kind === 'cover' && e.deviceClass === 'garage').length;
   const summary = [locks ? 'Doors locked' : '', garages ? `garage${garages > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' \u00b7 ') || 'Nothing needs attention';
   const body = () => (issues.length ? `<div class="status">${issues.slice(0, max).map(alertRow).join('')}</div>${issues.length > max ? `<button class="chip ph-all" data-act="nav" data-v="security">${issues.length - max} more on Security${icon('chev')}</button>` : ''}`
-    : secure ? `<div class="ph-rows">${houseRow('security', 'shield', 'All secure', summary, 'ph-ok')}</div>` : '') + houseRows(ctx);
-  return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: issues.length})}${open ? body() : ''}</section>`;
+    : '') + houseRows(ctx);
+  // Nothing needs attention: All secure is a chip in the title line (2.15.8), not a row of its own. It opens Security.
+  const ok = secure && !issues.length ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="All secure: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>All secure</span></button>` : '';
+  return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: issues.length, extra: ok})}${open ? body() : ''}</section>`;
 }
 
 /** Shortcuts. With none, one wide Add button; after that, more are added from the menu that holding the card (or a shortcut) opens, or from Add in the title row while they're being arranged (there, because the end of a long list is out of sight). */

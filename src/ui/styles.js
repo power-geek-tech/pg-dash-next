@@ -287,6 +287,14 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* Home's Status card: the chevron's tap area is 44px, set into the card's padding so the title row stays its usual height */
 .st-h .fold{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:-12px -10px -12px auto;border-radius:14px;color:var(--ink2)}
 .st-h .fold:active{background:var(--tile-press)}
+.st-ok{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:30px;margin:-6px 0 -6px auto;padding:0 9px 0 7px;border-radius:15px;background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good);font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap}
+.st-ok svg.i{width:16px;height:16px;stroke-width:2.2}
+.st-ok:active{background:color-mix(in srgb,var(--good) 26%,transparent)}
+.st-ok+.fold{margin-left:0}
+.st-h:has(>.st-ok){container-type:inline-size}
+.st-h:has(>.st-ok) h3{flex:none;white-space:nowrap}
+@container (max-width:300px){.st-ok{padding:0 7px}.st-ok>span{display:none}}   /* a narrow card: the shield alone (its label still says All secure) */
+.st-h:has(>.st-ok) .sub{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .home .folded .card-h{margin-bottom:0}
 .fold-n{display:grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-size:13.5px;font-weight:750}
 .fold-n[hidden]{display:none}

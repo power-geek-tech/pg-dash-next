@@ -36,7 +36,7 @@ test('collapsed: only the title, how many things need attention and a downward c
     const c = card(render(ctx({statusOpen: false}, issues)));
     assert.match(c, /data-k="statusOpen" data-v="true"[^>]*aria-expanded="false" aria-label="Expand Around the house"/, name);
     assert.match(c, /m6 9 6 6 6-6/, name);
-    assert.equal(c.replace(/<[^>]+>/g, '').trim(), issues.length ? 'Around the house1' : 'Around the house', name);
+    assert.equal(c.replace(/<[^>]+>/g, '').trim(), issues.length ? 'Around the house1' : 'Around the houseAll secure', name);
   }
 });
 

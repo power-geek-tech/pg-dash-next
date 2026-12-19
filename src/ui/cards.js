@@ -29,7 +29,7 @@ export function foldButton(p, k, title) {
  * The title row of a card that collapses. Open or not, the markup up to the chevron has the same shape, so it stays the same
  * button and keeps the keyboard's focus. `count` is what a collapsed card still says, in the accent color (`counted` puts it in words); `keep` leaves `sub` there too.
  */
-export function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, keep = false} = {}) {
-  const open = p[k] !== false;
-  return `<div class="card-h st-h"><h3>${title}</h3>${foldCount(p, k, count, counted)}<span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${foldButton(p, k, title)}</div>`;
+export function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, keep = false, extra = ''} = {}) {
+  const open = p[k] !== false;   // extra: HTML after the sub, shown open or folded (Around the house's All secure)
+  return `<div class="card-h st-h"><h3>${title}</h3>${foldCount(p, k, count, counted)}<span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${extra}${foldButton(p, k, title)}</div>`;
 }
