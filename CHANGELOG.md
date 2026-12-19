@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.25.4
+
+- **Hyperspace has a new background:** a space battle over a planet, with a ringed station, a great cruiser, a burning warship and fighters everywhere. Red and green lasers now fire from the ships' guns at random: each bolt leaves the muzzle, flies out and fades away into space. The stars twinkle, engines and thrusters flicker like big candle flames, and smoke drifts up from the fires and thins away. With Animation off, it all holds still and no lasers show.
+- A soft shade behind the navigation keeps its labels easy to read over the picture.
+
 ## 2.25.3
 
 - **Command Center has a new background:** six heroes in their colors, seen from behind, facing a tall glowing tube in a command room. Liquid rises inside the tube in streaks of light and bubbles while the tube glows brighter and dimmer. The orange rings on the pillars glow, their light spilling onto the pillars, and flare in a double beat. The blue light strips shimmer, light runs up and down the lamp columns, and the console buttons blink on and off at random. With Animation off, it all holds still.
