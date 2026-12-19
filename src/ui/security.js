@@ -1,6 +1,5 @@
 // Security: camera snapshots, the alarm panel, locks, garage doors, outside doors, inside doors and safety sensors.
 // An offline lock or door is "unknown", never "locked" or "closed".
-import {timeText} from '../core/time.js';
 import {icon} from './icons.js';
 import {esc} from './html.js';
 import {alarmModes} from '../core/actions.js';
@@ -26,14 +25,14 @@ export const ago = (t, now) => {
 export const liveCameraCard = id => ({type: 'picture-entity', entity: id, camera_view: 'live', show_name: false, show_state: false, tap_action: {action: 'none'}, hold_action: {action: 'none'}});
 
 function camTile(e, ctx) {
-  const {hassUrl, now, camTick} = ctx, b = itemBits(ctx, 'cameras', e.id);
+  const {hassUrl, camTick} = ctx, b = itemBits(ctx, 'cameras', e.id);
   const live = (ctx.p.liveCameras || []).includes(e.id);
   const src = e.picture ? `${hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${camTick}` : '';
   return `<button class="cam${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(e.id)}"`} ${b.attrs} data-key="cam-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
     <span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
     ${live ? `<span class="cam-stream" data-camera-stream="${esc(e.id)}" data-keep></span>` : ''}
-    <span class="ts${live ? ' live' : ''}">${live ? '<i></i>LIVE' : `Snapshot · ${timeText(now, ctx.use24)}`}</span>
-    <span class="lbl">${esc(e.name)}<small>${live ? 'Live view · tap for full screen' : 'Snapshot · tap for live video'}</small></span></button>`;
+    ${live ? '<span class="ts live"><i></i>LIVE</span>' : ''}
+    <span class="lbl">${esc(e.name)}</span></button>`;
 }
 
 // Each row takes `b` = itemBits(): hold for the menu, or a grip to drag while its section is arranged.

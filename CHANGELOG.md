@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.15.12
+
+- **Cleaner camera tiles on Security.** Each camera shows only its name. The snapshot time and the line under the name are gone.
+- **The LIVE pill is smaller.** A live camera's *LIVE* and red dot sit in a small, darker pill in the top-left corner, no longer in a bar across the whole image. The pill hides while you're moving cameras around.
+
 ## 2.15.11
 
 - **Switches for the alarm clock and the timer.** In **Settings → Home Page**, *Alarm clock* and *Timer* each have a switch. While one is on, its options show under it: **Whose alarm** for the alarm clock, and **Starts on** (where the Timer button starts a timer) for the timer. Turn one off and its options go away.

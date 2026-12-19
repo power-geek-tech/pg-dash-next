@@ -28,9 +28,9 @@ test('a hidden camera is left out; with no cameras there is no card', () => {
   assert.doesNotMatch(allSettings({m: none, p: prof({}), layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null}), /cameras-card/);
 });
 
-test('the card says which it is: LIVE with a dot, or Snapshot and its time', () => {
+test('the card shows only the name, plus a LIVE pill when live', () => {
   const html = renderSecurity({m, p: prof({liveCameras: ['camera.yard']}), issues: [], now: new Date(2026, 11, 18, 18, 38), arrange: null, hassUrl: u => u, camTick: 1});
   assert.match(html, /<span class="ts live"><i><\/i>LIVE<\/span>/);
-  assert.match(html, /<span class="ts">Snapshot · 6:38 PM<\/span>/);
-  assert.match(html, /Snapshot · tap for live video/);
+  assert.doesNotMatch(html, /Snapshot|tap for/);
+  assert.equal((html.match(/class="ts/g) || []).length, 1);
 });
