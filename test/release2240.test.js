@@ -34,3 +34,8 @@ test('Settings → Appearance says what Auto does here', () => {
   assert.match(look(sun('above_horizon')), /light from sunrise and dark from sunset/);
   assert.match(look({}), /follows Home Assistant’s dark mode/);
 });
+
+test('a new display starts on Auto, so it follows the sun from the first day', () => {
+  assert.equal(defaultProfile('d').theme, 'auto');
+  assert.equal(normalizeProfile({...defaultProfile('d'), theme: 'nonsense'}).theme, 'auto');
+});
