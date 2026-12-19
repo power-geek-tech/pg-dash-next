@@ -18,6 +18,7 @@ import {homePlayers} from '../core/players.js';
 import {playerRow, addPlayerButton, homeMediaHeading} from './player.js';
 import {skyScene, skyNight} from './wxsky.js';
 import {homeSpace, roomOf, spaceKey, isSpaceId} from '../core/spaces.js';
+import {updateNotice} from './update.js';
 
 const WX = {
   'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
@@ -299,7 +300,7 @@ function hero(ctx, issues) {
     <div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
     <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(greetingFor(now.getHours(), primaryName(ctx)))}</div>
     <div class="date">${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
-    ${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
+    ${updateNotice(ctx)}${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
     ${alarmRow}
     ${homeTimers(ctx)}
   </section>`;

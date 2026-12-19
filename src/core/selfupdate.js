@@ -61,3 +61,46 @@ export function healUrls(resources, running, origin) {
   if (running) urls.add(running);
   return [...urls];
 }
+
+const UPDATE_INSTALL = 1, UPDATE_NOTES = 16;   // UpdateEntityFeature: INSTALL, RELEASE_NOTES
+
+/** PG Dash's own update entity (the Marketplace's), as [id, state] or null. */
+export function pgDashUpdate(states) {
+  for (const [id, s] of Object.entries(states || {})) {
+    if (id.startsWith('update.') && PG_DASH.test(`${id} ${s?.attributes?.title || ''} ${s?.attributes?.friendly_name || ''}`)) return [id, s];
+  }
+  return null;
+}
+
+/**
+ * The update notice on Home (item 41), or null. Only for administrators (installing needs one), only while Home Assistant offers a newer
+ * version, and not on a display that switched it off or chose Later for this version. `installing` while Home Assistant is at it.
+ */
+export function updateOffer(states, p, admin) {
+  const u = pgDashUpdate(states);
+  if (!admin || !u || p?.updateNotice === false) return null;
+  const [id, s] = u, a = s.attributes || {}, latest = cleanVersion(a.latest_version), installed = cleanVersion(a.installed_version);
+  const installing = a.in_progress === true || (typeof a.in_progress === 'number' && a.in_progress > 0);
+  if (!latest || !installed || (!installing && (s.state !== 'on' || compareVersions(latest, installed) <= 0))) return null;
+  if (!installing && cleanVersion(p?.updateLater) === latest) return null;
+  const f = a.supported_features || 0;
+  return {id, version: latest, installed, installing, percent: typeof a.update_percentage === 'number' ? Math.round(a.update_percentage) : null,
+    canInstall: !!(f & UPDATE_INSTALL), hasNotes: !!(f & UPDATE_NOTES), url: typeof a.release_url === 'string' ? a.release_url : null};
+}
+
+/** The release notes Home Assistant gives (Markdown), as safe HTML: headings, bullets, bold, code and links' text; everything else is plain text. */
+export function notesHtml(md) {
+  const esc2 = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const inline = t => esc2(t).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/(^|\W)\*([^*\s][^*]*)\*(?=\W|$)/g, '$1<i>$2</i>');
+  const out = [];
+  let list = false;
+  for (const raw of String(md || '').replace(/\r/g, '').split('\n')) {
+    const line = raw.trimEnd(), item = /^\s*[-*]\s+(.*)$/.exec(line), head = /^#{1,6}\s+(.*)$/.exec(line);
+    if (item) { if (!list) { out.push('<ul>'); list = true; } out.push(`<li>${inline(item[1])}</li>`); continue; }
+    if (list) { out.push('</ul>'); list = false; }
+    if (head) out.push(`<h3>${inline(head[1])}</h3>`);
+    else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+  }
+  if (list) out.push('</ul>');
+  return out.join('');
+}

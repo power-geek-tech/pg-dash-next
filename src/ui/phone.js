@@ -6,6 +6,7 @@ import {greetingFor} from '../core/time.js';
 import {homeArrangement} from '../core/homelayout.js';
 import {homeTimers, canStartTimer} from './timers.js';
 import {arrangeHome, shortcutsCard, agenda, peopleCard, hasCard, glanceCard, nextAlarmRow, micButton, primaryName, statusCard, showsCard, emptyHome, roomSection, homeRoomId} from './home.js';
+import {updateNotice} from './update.js';
 
 const PAGE_NOTES = {rooms: 'Every room’s lights and fans', climate: 'Thermostats and room temperatures', media: 'Speakers and TVs',
   security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', settings: 'Layout and look on this phone'};
@@ -31,6 +32,7 @@ export function renderPhoneHome(ctx) {
       <div class="ph-tools">${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
     </header>
     ${homeTimers(ctx, {button: false})}
+    ${updateNotice(ctx)}
     ${homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;
 }

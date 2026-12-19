@@ -66,7 +66,7 @@ dialog .end{display:flex;justify-content:flex-end}
 // PG Dash (Next), the real card, running on a made-up house (house.js) and a stand-in for Home Assistant (mock-ha.js).
 // With no options the demo opens on first-run setup, as on a new device. Any option (such as setup=0) starts from a finished display instead.
 // Query options: setup=0 layout=auto|wide|compact|mini|portrait|phone  skin=flat|studio|starship|synthwave|steampunk  theme=dark|light  accent=blue|sky|mint|iris|coral|amber
-//                tint=auto|red|green|blue|purple|neutral  room=<area id>|none  view=<page>  tiles=large|short|photos  color=neutral|kind  space=1 (a Custom Home room named Doors, with room=none)  fx=1 (Enhanced animations)  sky=<weather condition>  bar=0 (hide the demo's own bar)
+//                tint=auto|red|green|blue|purple|neutral  room=<area id>|none  view=<page>  tiles=large|short|photos  color=neutral|kind  update=1 (the update notice on Home)  space=1 (a Custom Home room named Doors, with room=none)  fx=1 (Enhanced animations)  sky=<weather condition>  bar=0 (hide the demo's own bar)
 import {demoHouse} from './house.js';
 import {mockHomeAssistant} from './mock-ha.js';
 
@@ -76,7 +76,7 @@ const small = Math.min(innerWidth, innerHeight) < 560;
 document.body.classList.toggle('bare', q.get('bar') === '0');
 
 // This display's settings live in this browser. They last while the tab stays on the same address, so Refresh Dashboard keeps them.
-const options = [...q.keys()].some(k => ['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space'].includes(k));
+const options = [...q.keys()].some(k => ['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space', 'update'].includes(k));
 const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space'].map(k => q.get(k) || '').join()}` : 'new';
 if (sessionStorage.getItem(MARK) !== mark) {
   for (const k of Object.keys(localStorage)) if (k.startsWith('pg-dash:')) localStorage.removeItem(k);
@@ -94,7 +94,10 @@ if (sessionStorage.getItem(MARK) !== mark) {
   sessionStorage.setItem(MARK, mark);
 }
 
-const home = mockHomeAssistant(demoHouse(new Date()), {dark: q.get('theme') !== 'light', onChange: () => { card.hass = {...home.hass}; }});
+const house = demoHouse(new Date());
+// update=1: the Marketplace has a newer PG Dash than the one installed, so Home shows the update notice.
+if (q.get('update') === '1') house.states['update.pg_dash_next'] = {state: 'on', last_changed: new Date().toISOString(), last_updated: new Date().toISOString(), attributes: {friendly_name: 'PG Dash (Next)', installed_version: 'v2.15.0', latest_version: 'v2.15.1', in_progress: false, supported_features: 23, release_url: null, demo_notes: '## What’s new\n\n- **An update notice on Home.** Administrators see when a newer PG Dash is ready, with *Update now*.\n- **What’s new** shows these notes.\n- `Later` hides it until the next version.'}};
+const home = mockHomeAssistant(house, {dark: q.get('theme') !== 'light', onChange: () => { card.hass = {...home.hass}; }});
 if (q.get('sky') && home.hass.states['weather.home']) home.hass.states['weather.home'] = {...home.hass.states['weather.home'], state: q.get('sky')};   // another condition, to see its sky
 
 // Home Assistant's map card, as a drawing: the demo loads no map and has no real places.

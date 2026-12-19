@@ -52,6 +52,7 @@ export const PHONE_CSS = `
 /* The page scrolls, so every card keeps its own height. Shrinking (or Shortcuts' flex:1) let a card fall below its content
    when the column got a set height, and the next card drew over it. */
 .pg[data-layout=phone] .phone-home>*{flex:none!important}
+.pg[data-layout=phone] .phone-home>.upd-chip{align-self:flex-start;margin:0}
 .ph-head{display:flex;align-items:center;gap:12px;padding:4px 6px 2px}
 .ph-hi{flex:1;min-width:0}
 .ph-hi h1{margin:0;font-size:25px;font-weight:650;letter-spacing:-.02em;line-height:1.15}

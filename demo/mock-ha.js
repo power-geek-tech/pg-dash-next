@@ -170,7 +170,16 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   }
 
   const onOff = {turn_on: id => set(id, 'on'), turn_off: id => set(id, 'off'), toggle: id => set(id, get(id).state === 'on' ? 'off' : 'on')};
+  // PG Dash's own update (the demo's update=1): install shows progress, then the new version is installed.
+  function installUpdate(id) {
+    const v = get(id).attributes.latest_version;
+    set(id, 'on', {in_progress: true, update_percentage: 0});
+    for (const [ms, pct] of [[700, 40], [1400, 80]]) soon(() => set(id, 'on', {update_percentage: pct}), ms);
+    soon(() => set(id, 'off', {in_progress: false, update_percentage: null, installed_version: v}), 2200);
+  }
+
   const SERVICES = {
+    update: {install: installUpdate},
     light: {turn_on: lightOn, turn_off: lightOff, toggle: id => (get(id).state === 'on' ? lightOff(id) : lightOn(id))},
     fan: {turn_on: (id, d) => fanOn(id, d.percentage), turn_off: fanOff, toggle: id => (get(id).state === 'on' ? fanOff(id) : fanOn(id)),
       set_percentage: (id, d) => (d.percentage ? fanOn(id, d.percentage) : fanOff(id)), set_preset_mode: (id, d) => { fanOn(id); set(id, 'on', {preset_mode: d.preset_mode}); },
@@ -238,6 +247,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   }
 
   const ANSWERS = {
+    'update/release_notes': msg => get(msg.entity_id)?.attributes.demo_notes ?? null,
     'config/area_registry/list': () => house.areas, 'config/floor_registry/list': () => house.floors, 'config/device_registry/list': () => house.devices,
     'config/entity_registry/list_for_display': () => house.display,
     'frontend/get_user_data': () => ({value: null}), 'frontend/set_user_data': () => null,

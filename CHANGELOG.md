@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.15.1
+
+- **Update from the dashboard.** When the Marketplace has a newer PG Dash, administrators see a small *PG Dash 2.15.1 is ready* chip in Home's clock card, or under the greeting on a phone. Tap it to read what's new. **Update now** asks once, then has Home Assistant install it: the chip says *Installing…* while it does, and every display reloads onto the new version at a quiet moment. If Home Assistant refuses, it says why. **Later** hides the chip on that display until the next version. People who aren't administrators never see it, and *Settings → About → Update notice on Home* turns it off for a display.
+
 ## 2.15.0
 
 - **A Custom Home room.** The Home room's *None* is now **Custom (no single room)**, with "Pick devices from any room" under it. Choose it in setup, in *Settings → This Device* or from the room card's press-and-hold menu, and give it a name, such as *Garden*, *Doors* or *At a glance*. Home's room card then says *This room* with that name, and **Add devices** fills it with lights, fans, switches, shades, locks, door and window sensors and garage doors from anywhere in the house, with a search and buttons for each kind. *All off*, moving, hiding, renaming and the room's panel work just as in a real room, and *Add a speaker or TV* stays. Locks still ask before unlocking, garage doors only move from their panel, and door sensors only show their state. Phones show it too. Rename it from the card's menu or in Settings. A display with no Home room looks exactly as before until you name it or add a device.
