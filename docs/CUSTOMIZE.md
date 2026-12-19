@@ -63,6 +63,8 @@ In landscape there are columns to drag between, and an empty one gives its space
 
 ## Room cards
 
+**Settings → Rooms → Room tiles** picks the card's size. **Large**, the default, is a square tile for every room. **Short** is one row (icon, name, what's on, temperature), about half as tall, so more rooms fit. **Photos** shows the picture from each area's settings in Home Assistant (*Settings → Areas*): a room with one keeps the large tile with its photo behind the name, and every other room gets a short tile. A photo tile is exactly two short tiles tall, so each floor stays a tidy grid. Photos come straight from Home Assistant, which serves area pictures without a sign-in. On Mini, rooms are always one short row and a photo tile spans two.
+
 Each card on the Rooms page says what's going on in that room, in this order: an open door (red for a way into the house, amber for an inside door), an open window or garage door (red), then how many lights, fans and switches are on, *Playing*, and anything offline. With nothing on or open it says *All off*, and a room with nothing to turn on shows just its name and temperature. If there's too much for two lines, what's open and the lights stay and the rest becomes *+2 more*. Only lights make a card glow, and the page's heading still counts lights only.
 
 Switches count when they're on and shown in the room. To stop an always-on plug (a fridge, the network gear) being counted, press and hold it in the room and choose **Hide**. Scripts, scenes and helpers never count.

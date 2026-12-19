@@ -258,6 +258,21 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .pg[data-layout=mini] .rc small{grid-area:s;margin:0;font-size:12px;line-height:1.3}
 .pg[data-tiny] .rc{min-height:60px;padding:8px 12px;column-gap:10px}
 .pg[data-tiny] .rc .ric{width:36px;height:36px;border-radius:12px}
+/* Room tiles (Settings → Rooms): short is one row, as on Mini; rows are half a large tile, and a photo tile spans two of them, so a floor stays a clean rectangle. */
+.rooms:is([data-tiles=short],[data-tiles=photos]){grid-auto-rows:minmax(60px,auto)}
+.rc.short{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b t" "ic s t";column-gap:12px;row-gap:2px;align-items:center;align-content:center;min-height:60px;padding:8px 14px}
+.rc.short .row{display:contents}.rc.short .ric{grid-area:ic;width:38px;height:38px;border-radius:12px}.rc.short .temp{grid-area:t}
+.rc.short b{grid-area:b;margin:0;padding:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc.short small{grid-area:s;margin:0;font-size:12px;line-height:1.3}
+.rc.photo{grid-row:span 2;color:#fff;isolation:isolate}
+.rc.photo .rc-ph{position:absolute;inset:0;z-index:-1;background:#333 center/cover no-repeat}
+.rc.photo .rc-ph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.3),rgba(0,0,0,0) 40%,rgba(0,0,0,.72))}
+.rc.photo.lit::before{display:none}
+.pg .rooms .rc.photo .ric{background:rgba(0,0,0,.45);color:#fff;box-shadow:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}.pg .rooms .rc.photo.lit .ric{background:var(--accent);color:#fff}
+.rc.photo :is(.temp,small,b){color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.rc.photo .rc-open.bad{color:#ff8a80}.rc.photo .rc-open.warn{color:#ffd180}
+.pg[data-layout=mini] .rc.photo{display:flex;align-items:stretch;min-height:0;padding:12px 14px}
+.pg[data-layout=mini] .rc.photo .row{display:flex}.pg[data-layout=mini] .rc.photo b{margin-top:auto;padding-top:6px}
 
 /* ───────────────────────── Climate ───────────────────────── */
 .climate{display:grid;grid-template-columns:1fr 1fr 320px;gap:var(--gap);height:calc(100% - 58px)}

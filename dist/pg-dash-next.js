@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.14.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.14.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.14.0';
+const PG_DASH_VERSION = '2.14.1';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -693,6 +693,8 @@ function buildModel(ha, opts = {}) {
   const rooms = {};
   for (const a of ha.areas || []) rooms[a.area_id] = {
     id: a.area_id, name: a.name, floor: a.floor_id || null, icon: a.icon || null,
+    // The photo set in the area's settings in Home Assistant (/api/image/serve/\u2026, which needs no sign-in, or an outside link).
+    picture: typeof a.picture === 'string' && a.picture ? a.picture : null,
     // Renamed areas keep their original id ("office" \u2192 "Library"); entity names often still use it.
     names: [...new Set([a.name, idToName(a.area_id), ...(a.aliases || [])])],
     lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {},
@@ -1945,7 +1947,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, roomTiles: 'large', clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -2084,6 +2086,8 @@ function normalizeProfile(p, id = p?.id) {
     animations: p.animations !== false,
     // Light sliders and tiles fill in the accent color; the bulb's own color stays on its icon and color button.
     accentSliders: p.accentSliders === true,
+    // Rooms page tiles: large (as before 2.14.1), short (about half as tall), or photos (rooms with a Home Assistant photo stay large and show it).
+    roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
     // Clock Mode: screensaver, schedule, what it shows, its quick actions and burn-in reduction (see clock.js).
     clock: normalizeClock(p.clock),
     updatedAt: Number.isFinite(+p.updatedAt) ? +p.updatedAt : 0,
@@ -2577,6 +2581,21 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .pg[data-layout=mini] .rc small{grid-area:s;margin:0;font-size:12px;line-height:1.3}
 .pg[data-tiny] .rc{min-height:60px;padding:8px 12px;column-gap:10px}
 .pg[data-tiny] .rc .ric{width:36px;height:36px;border-radius:12px}
+/* Room tiles (Settings \u2192 Rooms): short is one row, as on Mini; rows are half a large tile, and a photo tile spans two of them, so a floor stays a clean rectangle. */
+.rooms:is([data-tiles=short],[data-tiles=photos]){grid-auto-rows:minmax(60px,auto)}
+.rc.short{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b t" "ic s t";column-gap:12px;row-gap:2px;align-items:center;align-content:center;min-height:60px;padding:8px 14px}
+.rc.short .row{display:contents}.rc.short .ric{grid-area:ic;width:38px;height:38px;border-radius:12px}.rc.short .temp{grid-area:t}
+.rc.short b{grid-area:b;margin:0;padding:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc.short small{grid-area:s;margin:0;font-size:12px;line-height:1.3}
+.rc.photo{grid-row:span 2;color:#fff;isolation:isolate}
+.rc.photo .rc-ph{position:absolute;inset:0;z-index:-1;background:#333 center/cover no-repeat}
+.rc.photo .rc-ph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.3),rgba(0,0,0,0) 40%,rgba(0,0,0,.72))}
+.rc.photo.lit::before{display:none}
+.pg .rooms .rc.photo .ric{background:rgba(0,0,0,.45);color:#fff;box-shadow:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}.pg .rooms .rc.photo.lit .ric{background:var(--accent);color:#fff}
+.rc.photo :is(.temp,small,b){color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.rc.photo .rc-open.bad{color:#ff8a80}.rc.photo .rc-open.warn{color:#ffd180}
+.pg[data-layout=mini] .rc.photo{display:flex;align-items:stretch;min-height:0;padding:12px 14px}
+.pg[data-layout=mini] .rc.photo .row{display:flex}.pg[data-layout=mini] .rc.photo b{margin-top:auto;padding-top:6px}
 
 /* \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Climate \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
 .climate{display:grid;grid-template-columns:1fr 1fr 320px;gap:var(--gap);height:calc(100% - 58px)}
@@ -3101,6 +3120,12 @@ const PHONE_CSS = `
 .pg[data-layout=phone] .rc .ric{width:36px;height:36px;border-radius:12px}
 .pg[data-layout=phone] .rc b{font-size:15px;padding-top:10px}
 .pg[data-layout=phone] .rc small{font-size:12px;line-height:1.3}
+.pg[data-layout=phone] .rooms:is([data-tiles=short],[data-tiles=photos]){grid-auto-rows:minmax(56px,auto)}
+.pg[data-layout=phone] .rc.short{min-height:56px;padding:8px 11px;column-gap:9px;border-radius:16px}
+.pg[data-layout=phone] .rc.short .ric{width:32px;height:32px;border-radius:10px}
+.pg[data-layout=phone] .rc.short{grid-template-areas:"ic b t" "ic s s"}
+.pg[data-layout=phone] .rc.short b{font-size:14px;padding:0;white-space:normal;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.pg[data-layout=phone] .rc.photo{min-height:0}
 .pg[data-layout=phone] .floor-h{flex-wrap:wrap}
 .pg[data-layout=phone] .tstat .dial{width:min(250px,100%);margin-left:auto;margin-right:auto}
 .pg[data-layout=phone] .bigplayer .art{width:150px;height:150px}
@@ -6366,7 +6391,7 @@ function renderRooms(ctx) {
     const temps = rs.map(id => m.rooms[id].temperature).filter(t => t != null);
     const fOn = counts.reduce((n, c) => n + c.on, 0);
     return `<div class="floor" data-key="floor-${esc(fid)}"><div class="floor-h"><h2>${esc(fname)}</h2><span>${fOn} on${temps.length > 1 ? ` \u00b7 ${Math.round(Math.min(...temps))}\u2013${Math.round(Math.max(...temps))}\u00b0` : ''}</span></div>
-      <div class="rooms" ${sectionAttr(sec)}>${rs.map((id, i) => roomCard(m.rooms[id], counts[i], itemBits(ctx, sec, `area.${id}`))).join('')}</div></div>`;
+      <div class="rooms" data-tiles="${p.roomTiles}" ${sectionAttr(sec)}>${rs.map((id, i) => roomCard(m.rooms[id], counts[i], itemBits(ctx, sec, `area.${id}`), roomTile(p, m.rooms[id]), ctx.hassUrl)).join('')}</div></div>`;
   };
   const own = pageGrid(ctx, 'rooms', roomsBlocks(ctx), 'floors', ids => ids.map(id => floor(floors.find(([fid]) => floorId(fid) === id))).join(''));
   return `<div class="view scroll" data-key="rooms">
@@ -6376,10 +6401,20 @@ function renderRooms(ctx) {
   </div>`;
 }
 
-function roomCard(R, c, b) {
+/**
+ * Which tile a room gets on the Rooms page: 'large' (as before), 'short' (one row, about half as tall) or 'photo' (large, with
+ * the room's Home Assistant photo). With photos on, a room without one gets the short tile.
+ */
+function roomTile(p, R) {
+  if (p.roomTiles === 'photos') return R.picture ? 'photo' : 'short';
+  return p.roomTiles === 'short' ? 'short' : 'large';
+}
+
+function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
+  const bg = tile === 'photo' ? `<span class="rc-ph" style="background-image:url('${esc(hassUrl(R.picture))}')"></span>` : '';
   const line = roomLine(c).map(x => (x.tone ? `<span class="rc-open ${x.tone}">${icon(x.ic)}${esc(x.text)}</span>` : `<span>${esc(x.text)}</span>`)).join('<i> \u00b7 </i>');
-  return `<button class="rc ${c.on ? 'lit' : ''}${b.cls}" ${b.on ? '' : `data-act="open-room" data-room="${esc(R.id)}"`} ${b.attrs} data-key="rc-${esc(R.id)}${b.on ? '-mv' : ''}">
-    ${b.badge}<span class="row"><span class="ric">${icon(roomIcon(R.name))}</span>${R.temperature != null ? `<span class="temp num">${Math.round(R.temperature)}\u00b0</span>` : ''}</span>
+  return `<button class="rc ${c.on ? 'lit' : ''}${tile === 'large' ? '' : ` ${tile}`}${b.cls}" ${b.on ? '' : `data-act="open-room" data-room="${esc(R.id)}"`} ${b.attrs} data-key="rc-${esc(R.id)}${b.on ? '-mv' : ''}">
+    ${bg}${b.badge}<span class="row"><span class="ric">${icon(roomIcon(R.name))}</span>${R.temperature != null ? `<span class="temp num">${Math.round(R.temperature)}\u00b0</span>` : ''}</span>
     <b>${esc(R.name)}</b>${line ? `<small class="rc-line">${line}</small>` : ''}</button>`;
 }
 
@@ -8515,10 +8550,13 @@ function homePage(ctx) {
     + hiddenCard(m, p, [`room:${p.room}`, `scenes:${p.room}`]);
 }
 
+const ROOM_TILE_NOTES = {large: 'Every room gets a large square tile', short: 'Shorter tiles, so more rooms fit on screen',
+  photos: 'Rooms with a photo in Home Assistant\u2019s area settings show it \u00b7 the rest get short tiles'};
 function roomsPage(ctx) {
   const {m, p} = ctx;
   return pageCard(ctx, 'rooms')
-    + setCard('', `<div class="set-row inline"><div><b>Rooms on this display</b><span>${Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length} of ${Object.keys(m.rooms).length} \u00b7 for Rooms, Climate and Media</span></div><button class="chip" data-act="set-open" data-v="show">Choose</button></div>`)
+    + setCard('', `<div class="set-row"><div><b>Room tiles</b><span>${ROOM_TILE_NOTES[p.roomTiles]}</span></div>${seg('roomTiles', p.roomTiles, [['large', 'Large'], ['short', 'Short'], ['photos', 'Photos']])}</div>
+      <div class="set-row inline"><div><b>Rooms on this display</b><span>${Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length} of ${Object.keys(m.rooms).length} \u00b7 for Rooms, Climate and Media</span></div><button class="chip" data-act="set-open" data-v="show">Choose</button></div>`)
     + hiddenCard(m, p, ['rooms']);
 }
 
@@ -8718,7 +8756,7 @@ const PORTABLE = {
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText,
-  skin: aText, theme: aText, accent: aText, accentSliders: aFlag, tint: aText, clock: isObj,
+  skin: aText, theme: aText, accent: aText, accentSliders: aFlag, roomTiles: aText, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: aFlag, actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.

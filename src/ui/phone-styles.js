@@ -112,6 +112,12 @@ export const PHONE_CSS = `
 .pg[data-layout=phone] .rc .ric{width:36px;height:36px;border-radius:12px}
 .pg[data-layout=phone] .rc b{font-size:15px;padding-top:10px}
 .pg[data-layout=phone] .rc small{font-size:12px;line-height:1.3}
+.pg[data-layout=phone] .rooms:is([data-tiles=short],[data-tiles=photos]){grid-auto-rows:minmax(56px,auto)}
+.pg[data-layout=phone] .rc.short{min-height:56px;padding:8px 11px;column-gap:9px;border-radius:16px}
+.pg[data-layout=phone] .rc.short .ric{width:32px;height:32px;border-radius:10px}
+.pg[data-layout=phone] .rc.short{grid-template-areas:"ic b t" "ic s s"}
+.pg[data-layout=phone] .rc.short b{font-size:14px;padding:0;white-space:normal;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.pg[data-layout=phone] .rc.photo{min-height:0}
 .pg[data-layout=phone] .floor-h{flex-wrap:wrap}
 .pg[data-layout=phone] .tstat .dial{width:min(250px,100%);margin-left:auto;margin-right:auto}
 .pg[data-layout=phone] .bigplayer .art{width:150px;height:150px}

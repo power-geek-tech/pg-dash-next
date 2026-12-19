@@ -232,10 +232,13 @@ function homePage(ctx) {
     + hiddenCard(m, p, [`room:${p.room}`, `scenes:${p.room}`]);
 }
 
+const ROOM_TILE_NOTES = {large: 'Every room gets a large square tile', short: 'Shorter tiles, so more rooms fit on screen',
+  photos: 'Rooms with a photo in Home Assistant’s area settings show it · the rest get short tiles'};
 function roomsPage(ctx) {
   const {m, p} = ctx;
   return pageCard(ctx, 'rooms')
-    + setCard('', `<div class="set-row inline"><div><b>Rooms on this display</b><span>${Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length} of ${Object.keys(m.rooms).length} · for Rooms, Climate and Media</span></div><button class="chip" data-act="set-open" data-v="show">Choose</button></div>`)
+    + setCard('', `<div class="set-row"><div><b>Room tiles</b><span>${ROOM_TILE_NOTES[p.roomTiles]}</span></div>${seg('roomTiles', p.roomTiles, [['large', 'Large'], ['short', 'Short'], ['photos', 'Photos']])}</div>
+      <div class="set-row inline"><div><b>Rooms on this display</b><span>${Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length} of ${Object.keys(m.rooms).length} · for Rooms, Climate and Media</span></div><button class="chip" data-act="set-open" data-v="show">Choose</button></div>`)
     + hiddenCard(m, p, ['rooms']);
 }
 

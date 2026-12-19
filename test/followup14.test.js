@@ -46,7 +46,7 @@ test('every setting has its place', () => {
     hidden: ['data-act="unhide-item"', 'data-act="unhide"'],
     backup: ['refresh-page', 'export-open', 'import-open', 'reset-ask'],
     home: ['data-k="statusCard"', 'add-sc', 'home-add', 'data-set="alarm"'],
-    rooms: ['data-act="toggle-page" data-v="rooms"', 'data-key="layout-rooms"', 'data-act="set-open" data-v="show"'],
+    rooms: ['data-act="toggle-page" data-v="rooms"', 'data-k="roomTiles"', 'data-key="layout-rooms"', 'data-act="set-open" data-v="show"'],
     climate: ['data-v="climate"', 'data-sec="thermostats"', 'data-act="reading-open"', 'data-act="clock-set" data-k="weather"'],
     media: ['data-v="media"', 'player-add-open', 'data-sec="players"', 'data-hold="player.media_player.'],
     security: ['data-v="security"', 'data-k="confirmSecurity"', 'data-set="alarmPanel"', 'data-act="contact-open"'],

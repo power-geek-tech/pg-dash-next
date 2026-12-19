@@ -35,7 +35,9 @@ export const AREAS = [
   ['entry', 'Entry', 'ground'], ['office', 'Office', 'ground'], ['garage', 'Garage', 'ground'],
   ['primary_bedroom', 'Primary Bedroom', 'upstairs'], ['mias_room', "Mia's Room", 'upstairs'], ['leos_room', "Leo's Room", 'upstairs'],
   ['bathroom', 'Bathroom', 'upstairs'], ['front_yard', 'Front Yard', null], ['backyard', 'Backyard', null],
-].map(([area_id, name, floor_id]) => ({area_id, name, floor_id, aliases: [], icon: null}));
+].map(([area_id, name, floor_id]) => ({area_id, name, floor_id, aliases: [], icon: null, picture: null}));
+// Photos for a few rooms, as Home Assistant's area settings would give them (made-up drawings).
+for (const [area, k] of [['garage', 'driveway'], ['front_yard', 'porch'], ['backyard', 'backyard']]) AREAS.find(a => a.area_id === area).picture = new URL(`./cam-${k}.svg`, import.meta.url).href;
 
 /** The demo's Home Assistant states and registries at `now` (a Date). */
 export function demoHouse(now = new Date()) {

@@ -109,6 +109,8 @@ export function buildModel(ha, opts = {}) {
   const rooms = {};
   for (const a of ha.areas || []) rooms[a.area_id] = {
     id: a.area_id, name: a.name, floor: a.floor_id || null, icon: a.icon || null,
+    // The photo set in the area's settings in Home Assistant (/api/image/serve/…, which needs no sign-in, or an outside link).
+    picture: typeof a.picture === 'string' && a.picture ? a.picture : null,
     // Renamed areas keep their original id ("office" → "Library"); entity names often still use it.
     names: [...new Set([a.name, idToName(a.area_id), ...(a.aliases || [])])],
     lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {},

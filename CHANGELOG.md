@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.1
+
+- **Rooms: shorter tiles, or your room photos.** A new choice in *Settings → Rooms*: **Room tiles**. *Large* is the square tile every room has had, and stays the default, so nothing changes until you pick something else. *Short* makes each room one row, about half as tall, with the same icon, name, what's on and temperature, so more rooms fit on screen. *Photos* shows the picture you've set for an area in Home Assistant (*Settings → Areas*) behind that room's name, on a large tile; rooms without a photo get the short tile. A photo tile is as tall as two short ones, so a floor stays a neat grid instead of a ragged row. On phones and Mini it works the same way. The choice comes along when you export a display's settings.
+
 ## 2.14.0
 
 A minor release that brings together everything from 2.13.0 to 2.13.19.
