@@ -17,10 +17,11 @@ const xmas = {skin: 'synthwave', from: {m: 12, d: 1}, to: {m: 12, d: 31}}, winte
 const thanks = {skin: 'steampunk', from: {m: 11, nth: 4, wd: 4}, to: {m: 11, nth: 4, wd: 4}};
 const prof = (rules, helper = null) => normalizeProfile({...defaultProfile('d'), themeSchedule: {rules, helper}});
 
-test('8a: displays saved before 2.16 have an empty schedule and show their own theme', () => {
+test('8a: displays saved before 2.16 have no schedule on and show their own theme (since 2.21: the seasonal rules, switched off)', () => {
   const old = {...defaultProfile('d'), skin: 'starship'}; delete old.themeSchedule;
   const p = normalizeProfile(old);
-  assert.deepEqual(p.themeSchedule, {rules: [], helper: null});
+  assert.equal(p.themeSchedule.on, false);
+  assert.equal(p.themeSchedule.helper, null);
   assert.equal(shown(p, '2026-12-25T12:00:00Z'), 'starship');
 });
 

@@ -72,7 +72,7 @@ import {timerList, helperCalls, helperStart, leftText, timerTarget} from './core
 import {timerSheet} from './ui/timers.js';
 import {createScene} from './ui/synthwave-scene.js';
 import {createThemeFiles, FILE_SKINS, SEASON_SKINS, themeOptsOf} from './core/themefile.js';
-import {shownSkin, newRule, editRule, shiftRule, normalizeSchedule} from './core/schedule.js';
+import {shownSkin, newRule, editRule, shiftRule, normalizeSchedule, defaultRules} from './core/schedule.js';
 import {birthdaysNow, normalizeBirthdays, newBirthday, editBirthday, namesText, PREVIEW_MS} from './core/birthday.js';
 import {bdDecor, bdConfetti} from './ui/birthday.js';
 
@@ -2245,6 +2245,8 @@ class PgDash extends HTMLElement {
       case 'topt': { const [skin, k] = (el.dataset.k || '').split('.'), o = this._profile.themeOpts || {}; return this._save({themeOpts: {...o, [skin]: {...o[skin], [k]: el.dataset.v}}}); }
       case 'theme-retry': this._themeFiles?.retry(el.dataset.v); return this._render();
       case 'sched-add': { const s = normalizeSchedule(this._profile.themeSchedule); return this._save({themeSchedule: {...s, rules: [...s.rules, newRule(this._profile, SKINS)]}}); }
+      case 'sched-on': return this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), on: el.dataset.v === 'true'}});
+      case 'sched-defaults': return this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), rules: defaultRules()}});
       case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
       case 'set':
         if (((el.dataset.k === 'motion' && el.dataset.v === 'auto') || (el.dataset.k === 'weatherFx' && el.dataset.v === 'true')) && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);

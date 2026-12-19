@@ -260,7 +260,7 @@ function schedEnd(i, part, e, word) {
 
 /** Settings → Appearance → Theme schedule: rules in priority order, and a helper that can name the theme. */
 function scheduleCard({p, states = {}, skinNow}) {
-  const {rules, helper} = p.themeSchedule || {rules: [], helper: null}, now = skinNow || {skin: p.skin, by: null, rule: -1};
+  const {on = false, rules = [], helper = null} = p.themeSchedule || {}, now = skinNow || {skin: p.skin, by: null, rule: -1};
   const name = k => SKIN_INFO[k]?.[0] || k;
   const helpers = Object.keys(states).filter(id => id.startsWith('input_select.')).sort((a, b) => (states[a].attributes?.friendly_name || a).localeCompare(states[b].attributes?.friendly_name || b));
   const list = rules.map((r, i) => `<div class="sched-rule${now.rule === i ? ' on' : ''}">
@@ -271,10 +271,13 @@ function scheduleCard({p, states = {}, skinNow}) {
   const gone = helper && !states[helper] ? `<option value="${esc(helper)}" selected>${esc(helper)} (missing)</option>` : '';
   const status = now.by === 'helper' ? `Now ${name(now.skin)}, chosen by ${esc(states[helper]?.attributes?.friendly_name || helper)}`
     : now.by === 'rule' ? `Now ${name(now.skin)}, from rule ${now.rule + 1}` : rules.length || helper ? `No rule today · your theme, ${name(p.skin)}` : '';
-  return setCard('Theme schedule', `<div class="set-row"><div><b>Rules</b><span>${rules.length ? 'The first rule that holds today wins · outside every rule, the theme above shows · changes at midnight, Home Assistant’s time' : 'Show another theme on dates you choose, such as Christmas from Dec 1 to Dec 31 · a range can run past New Year, and a holiday can be a weekday, such as the fourth Thursday of November'}</span></div>
-        ${rules.length < MAX_THEME_RULES ? '<button class="chip" data-act="sched-add">Add a rule</button>' : ''}</div>
+  const toggle = `<div class="set-row inline"><div><b>Change the theme by date</b><span>${on ? 'On · the rules below choose the theme by date' : 'Off · the theme above shows every day · turn on for a theme each season: Winter, Spring, Summer, Halloween, Fall and Christmas'}</span></div>
+        <button class="set-switch" data-act="sched-on" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="Theme schedule"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
+  if (!on) return setCard('Theme schedule', toggle, {sub: 'Off'});
+  return setCard('Theme schedule', `${toggle}<div class="set-row"><div><b>Rules</b><span>${rules.length ? 'The first rule that holds today wins · outside every rule, the theme above shows · changes at midnight, Home Assistant’s time' : 'Show another theme on dates you choose, such as Christmas from Dec 1 to Dec 31 · a range can run past New Year, and a holiday can be a weekday, such as the fourth Thursday of November'}</span></div>
+        ${rules.length ? '' : '<button class="chip" data-act="sched-defaults">Use the seasonal rules</button>'}${rules.length < MAX_THEME_RULES ? '<button class="chip" data-act="sched-add">Add a rule</button>' : ''}</div>
       ${list}
-      ${helpers.length || helper ? `<div class="set-row"><div><b>Follow a helper</b><span>${helper ? 'While its option is a theme’s name (Flat, Studio, Starship, Synthwave or Steampunk), that theme shows, ahead of the rules · any other option leaves it to them' : 'An input_select whose options are theme names, so automations can choose the theme'}</span></div>
+      ${helpers.length || helper ? `<div class="set-row"><div><b>Follow a helper</b><span>${helper ? 'While its option is a theme’s name (Flat, Winter, Halloween and so on), that theme shows, ahead of the rules · any other option leaves it to them' : 'An input_select whose options are theme names, so automations can choose the theme'}</span></div>
         <select class="field" data-set="themeHelper" aria-label="Follow a helper"><option value="">None</option>${gone}${helpers.map(id => `<option value="${esc(id)}" ${id === helper ? 'selected' : ''}>${esc(states[id].attributes?.friendly_name || id)}</option>`).join('')}</select></div>` : ''}`, {sub: status});
 }
 

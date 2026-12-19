@@ -41,7 +41,7 @@ test('every setting has its place', () => {
     find: ['data-find-search', 'data-find-list'],
     show: ['quick-adjust', 'quick-preset', 'data-act="toggle-page" data-v="rooms"', 'data-act="toggle-page" data-v="alerts"', 'data-k="room"', 'data-k="rooms"'],
     navigation: ['data-k="layout"', 'data-k="dock"', 'data-k="dockWide"', 'data-set="defaultPage"', 'data-k="idleHome"'],
-    look: ['data-k="skin"', 'data-k="theme"', 'data-k="accent"', 'data-k="tint"', 'data-k="animations"', 'data-k="accentSliders"', 'data-k="motion"', 'data-act="sched-add"', 'data-act="bday-add"', 'data-act="bday-preview"', 'data-act="bday-set"'],
+    look: ['data-k="skin"', 'data-k="theme"', 'data-k="accent"', 'data-k="tint"', 'data-k="animations"', 'data-k="accentSliders"', 'data-k="motion"', 'data-act="sched-on"', 'data-act="sched-add"', 'data-act="bday-add"', 'data-act="bday-preview"', 'data-act="bday-set"'],
     clock: ['data-act="clock"', ...['idle', 'schedule', 'date', 'weather', 'events', 'tapClose', 'dim', 'shift'].map(k => `data-act="clock-set" data-k="${k}"`), 'clock-actions', 'data-clock="from"', 'data-clock="to"'],
     hidden: ['data-act="unhide-item"', 'data-act="unhide"'],
     backup: ['refresh-page', 'export-open', 'import-open', 'reset-ask'],
@@ -57,7 +57,7 @@ test('every setting has its place', () => {
   };
   assert.deepEqual(Object.keys(HOMES), Object.keys(SETTINGS_PAGES));
   // Studio is the theme with every Appearance setting (Flat has no background, so no tint or background motion).
-  const patch = {skin: 'studio', hidden: {cameras: ['camera.x']}, ignored: ['offline|d1'], clock: {schedule: true, from: '22:00', to: '06:00'}};
+  const patch = {skin: 'studio', hidden: {cameras: ['camera.x']}, ignored: ['offline|d1'], clock: {schedule: true, from: '22:00', to: '06:00'}, themeSchedule: {on: true, rules: [], helper: null}};
   for (const [id, wants] of Object.entries(HOMES)) for (const w of wants) assert.ok(page(id, portrait, patch, {household: {hidden: ['light.secret']}}).includes(w), `${id}: ${w}`);
   // Custom (no single room): its name and Add devices sit under the Home room choice (2.15.0, item 5).
   for (const w of ['data-set="spaceName"', 'data-act="space-add"']) assert.ok(page('device', portrait, {room: null}).includes(w), `device: ${w}`);

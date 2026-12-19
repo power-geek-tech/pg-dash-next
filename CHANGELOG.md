@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.21.0
+
+- **A theme for every season, built in.** **Settings → Appearance → Theme schedule** now has a switch, **Change the theme by date**, and comes with a rule for each season: **Winter** from Jan 1 to Mar 19, **Spring** from Mar 20, **Summer** from Jun 21, **Fall** from Sep 22 to Nov 30 with **Halloween** for all of October, and **Christmas** for December. Turn it on and the display changes theme by itself at midnight.
+- The rules are yours to change: edit their dates or themes, reorder them, remove them, or add your own. If you remove them all, **Use the seasonal rules** brings them back.
+- **Off** means no rule applies, and neither does a helper the schedule follows, so the theme you chose shows every day.
+- **New displays start with it off.** Displays that update get the seasonal rules too, switched off, so nothing changes until you turn it on. A display that already had its own rules or a helper keeps them, with the schedule on, as before.
+
 ## 2.20.0
 
 - **Four more seasonal themes**, completing the set: **Spring**, **Summer**, **Fall** and **Halloween**, in **Settings → Appearance**. Like Christmas and Winter, each is Flat underneath, so it keeps your light or dark mode, accent and color choice, and all the decoration stays behind the cards.

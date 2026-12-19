@@ -17,8 +17,23 @@ function cleanEnd(e) {
 }
 
 /**
+ * The seasonal rules every display has (2.21): in priority order, top wins, so Halloween holds October inside Fall. Season starts are
+ * fixed dates (the March, June and September equinox and solstice fall on these or a day either side).
+ */
+export const DEFAULT_THEME_RULES = [
+  {skin: 'winter', from: {m: 1, d: 1}, to: {m: 3, d: 19}},
+  {skin: 'spring', from: {m: 3, d: 20}, to: {m: 6, d: 20}},
+  {skin: 'summer', from: {m: 6, d: 21}, to: {m: 9, d: 21}},
+  {skin: 'halloween', from: {m: 10, d: 1}, to: {m: 10, d: 31}},
+  {skin: 'fall', from: {m: 9, d: 22}, to: {m: 11, d: 30}},
+  {skin: 'christmas', from: {m: 12, d: 1}, to: {m: 12, d: 31}},
+];
+export const defaultRules = () => DEFAULT_THEME_RULES.map(r => ({skin: r.skin, from: {...r.from}, to: {...r.to}}));
+
+/**
  * The saved schedule, cleaned: broken ends drop their rule, and so does a theme not in `skins` (when given; profiles.js passes SKINS).
- * Missing (every profile before 2.16) is an empty one.
+ * `on` (2.21) switches the whole schedule, rules and helper alike. A schedule saved before 2.21 has no `on`: one with rules or a helper
+ * stays on as it was; an empty one (or none, before 2.16) gets the seasonal rules, switched off, so nothing changes until it's turned on.
  */
 export function normalizeSchedule(s, skins) {
   const rules = (Array.isArray(s?.rules) ? s.rules : []).map(r => {
@@ -26,7 +41,9 @@ export function normalizeSchedule(s, skins) {
     return r && typeof r.skin === 'string' && (!skins || skins.includes(r.skin)) && from && to ? {skin: r.skin, from, to} : null;
   }).filter(Boolean).slice(0, MAX_THEME_RULES);
   const helper = typeof s?.helper === 'string' && s.helper.startsWith('input_select.') ? s.helper : null;
-  return {rules, helper};
+  if (typeof s?.on === 'boolean') return {on: s.on, rules, helper};
+  if (rules.length || helper) return {on: true, rules, helper};
+  return {on: false, rules: defaultRules().filter(r => !skins || skins.includes(r.skin)), helper};
 }
 
 /** Today's year, month and day where the house is (`tz`, Home Assistant's time zone); the browser's own if that's missing or unknown. */
@@ -71,6 +88,7 @@ export function helperSkin(state, names = {}) {
  */
 export function shownSkin(p, {now = new Date(), tz, states = {}, names = {}} = {}) {
   const s = normalizeSchedule(p.themeSchedule, Object.keys(names).length ? Object.keys(names) : null);
+  if (!s.on) return {skin: p.skin, by: null, rule: -1};
   const fromHelper = s.helper && helperSkin(states[s.helper]?.state, names);
   if (fromHelper) return {skin: fromHelper, by: 'helper', rule: -1};
   const today = dateIn(now, tz), i = s.rules.findIndex(r => ruleOn(r, today));

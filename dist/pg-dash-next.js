@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.20.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.21.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.20.0';
+const PG_DASH_VERSION = '2.21.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2121,8 +2121,23 @@ function cleanEnd(e) {
 }
 
 /**
+ * The seasonal rules every display has (2.21): in priority order, top wins, so Halloween holds October inside Fall. Season starts are
+ * fixed dates (the March, June and September equinox and solstice fall on these or a day either side).
+ */
+const DEFAULT_THEME_RULES = [
+  {skin: 'winter', from: {m: 1, d: 1}, to: {m: 3, d: 19}},
+  {skin: 'spring', from: {m: 3, d: 20}, to: {m: 6, d: 20}},
+  {skin: 'summer', from: {m: 6, d: 21}, to: {m: 9, d: 21}},
+  {skin: 'halloween', from: {m: 10, d: 1}, to: {m: 10, d: 31}},
+  {skin: 'fall', from: {m: 9, d: 22}, to: {m: 11, d: 30}},
+  {skin: 'christmas', from: {m: 12, d: 1}, to: {m: 12, d: 31}},
+];
+const defaultRules = () => DEFAULT_THEME_RULES.map(r => ({skin: r.skin, from: {...r.from}, to: {...r.to}}));
+
+/**
  * The saved schedule, cleaned: broken ends drop their rule, and so does a theme not in `skins` (when given; profiles.js passes SKINS).
- * Missing (every profile before 2.16) is an empty one.
+ * `on` (2.21) switches the whole schedule, rules and helper alike. A schedule saved before 2.21 has no `on`: one with rules or a helper
+ * stays on as it was; an empty one (or none, before 2.16) gets the seasonal rules, switched off, so nothing changes until it's turned on.
  */
 function normalizeSchedule(s, skins) {
   const rules = (Array.isArray(s?.rules) ? s.rules : []).map(r => {
@@ -2130,7 +2145,9 @@ function normalizeSchedule(s, skins) {
     return r && typeof r.skin === 'string' && (!skins || skins.includes(r.skin)) && from && to ? {skin: r.skin, from, to} : null;
   }).filter(Boolean).slice(0, MAX_THEME_RULES);
   const helper = typeof s?.helper === 'string' && s.helper.startsWith('input_select.') ? s.helper : null;
-  return {rules, helper};
+  if (typeof s?.on === 'boolean') return {on: s.on, rules, helper};
+  if (rules.length || helper) return {on: true, rules, helper};
+  return {on: false, rules: defaultRules().filter(r => !skins || skins.includes(r.skin)), helper};
 }
 
 /** Today's year, month and day where the house is (`tz`, Home Assistant's time zone); the browser's own if that's missing or unknown. */
@@ -2175,6 +2192,7 @@ function helperSkin(state, names = {}) {
  */
 function shownSkin(p, {now = new Date(), tz, states = {}, names = {}} = {}) {
   const s = normalizeSchedule(p.themeSchedule, Object.keys(names).length ? Object.keys(names) : null);
+  if (!s.on) return {skin: p.skin, by: null, rule: -1};
   const fromHelper = s.helper && helperSkin(states[s.helper]?.state, names);
   if (fromHelper) return {skin: fromHelper, by: 'helper', rule: -1};
   const today = dateIn(now, tz), i = s.rules.findIndex(r => ruleOn(r, today));
@@ -2489,7 +2507,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {rules: [], helper: null}, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -7826,7 +7844,7 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 const LOCKED_ACTS = new Set(['space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
-  'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-add', 'sched-move', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
+  'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
 // Folding a card is part of using Home, and the lock itself has to turn off.
 const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen']);
 
@@ -10007,7 +10025,7 @@ function schedEnd(i, part, e, word) {
 
 /** Settings \u2192 Appearance \u2192 Theme schedule: rules in priority order, and a helper that can name the theme. */
 function scheduleCard({p, states = {}, skinNow}) {
-  const {rules, helper} = p.themeSchedule || {rules: [], helper: null}, now = skinNow || {skin: p.skin, by: null, rule: -1};
+  const {on = false, rules = [], helper = null} = p.themeSchedule || {}, now = skinNow || {skin: p.skin, by: null, rule: -1};
   const name = k => SKIN_INFO[k]?.[0] || k;
   const helpers = Object.keys(states).filter(id => id.startsWith('input_select.')).sort((a, b) => (states[a].attributes?.friendly_name || a).localeCompare(states[b].attributes?.friendly_name || b));
   const list = rules.map((r, i) => `<div class="sched-rule${now.rule === i ? ' on' : ''}">
@@ -10018,10 +10036,13 @@ function scheduleCard({p, states = {}, skinNow}) {
   const gone = helper && !states[helper] ? `<option value="${esc(helper)}" selected>${esc(helper)} (missing)</option>` : '';
   const status = now.by === 'helper' ? `Now ${name(now.skin)}, chosen by ${esc(states[helper]?.attributes?.friendly_name || helper)}`
     : now.by === 'rule' ? `Now ${name(now.skin)}, from rule ${now.rule + 1}` : rules.length || helper ? `No rule today \u00b7 your theme, ${name(p.skin)}` : '';
-  return setCard('Theme schedule', `<div class="set-row"><div><b>Rules</b><span>${rules.length ? 'The first rule that holds today wins \u00b7 outside every rule, the theme above shows \u00b7 changes at midnight, Home Assistant\u2019s time' : 'Show another theme on dates you choose, such as Christmas from Dec 1 to Dec 31 \u00b7 a range can run past New Year, and a holiday can be a weekday, such as the fourth Thursday of November'}</span></div>
-        ${rules.length < MAX_THEME_RULES ? '<button class="chip" data-act="sched-add">Add a rule</button>' : ''}</div>
+  const toggle = `<div class="set-row inline"><div><b>Change the theme by date</b><span>${on ? 'On \u00b7 the rules below choose the theme by date' : 'Off \u00b7 the theme above shows every day \u00b7 turn on for a theme each season: Winter, Spring, Summer, Halloween, Fall and Christmas'}</span></div>
+        <button class="set-switch" data-act="sched-on" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="Theme schedule"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
+  if (!on) return setCard('Theme schedule', toggle, {sub: 'Off'});
+  return setCard('Theme schedule', `${toggle}<div class="set-row"><div><b>Rules</b><span>${rules.length ? 'The first rule that holds today wins \u00b7 outside every rule, the theme above shows \u00b7 changes at midnight, Home Assistant\u2019s time' : 'Show another theme on dates you choose, such as Christmas from Dec 1 to Dec 31 \u00b7 a range can run past New Year, and a holiday can be a weekday, such as the fourth Thursday of November'}</span></div>
+        ${rules.length ? '' : '<button class="chip" data-act="sched-defaults">Use the seasonal rules</button>'}${rules.length < MAX_THEME_RULES ? '<button class="chip" data-act="sched-add">Add a rule</button>' : ''}</div>
       ${list}
-      ${helpers.length || helper ? `<div class="set-row"><div><b>Follow a helper</b><span>${helper ? 'While its option is a theme\u2019s name (Flat, Studio, Starship, Synthwave or Steampunk), that theme shows, ahead of the rules \u00b7 any other option leaves it to them' : 'An input_select whose options are theme names, so automations can choose the theme'}</span></div>
+      ${helpers.length || helper ? `<div class="set-row"><div><b>Follow a helper</b><span>${helper ? 'While its option is a theme\u2019s name (Flat, Winter, Halloween and so on), that theme shows, ahead of the rules \u00b7 any other option leaves it to them' : 'An input_select whose options are theme names, so automations can choose the theme'}</span></div>
         <select class="field" data-set="themeHelper" aria-label="Follow a helper"><option value="">None</option>${gone}${helpers.map(id => `<option value="${esc(id)}" ${id === helper ? 'selected' : ''}>${esc(states[id].attributes?.friendly_name || id)}</option>`).join('')}</select></div>` : ''}`, {sub: status});
 }
 
@@ -13935,6 +13956,8 @@ class PgDash extends HTMLElement {
       case 'topt': { const [skin, k] = (el.dataset.k || '').split('.'), o = this._profile.themeOpts || {}; return this._save({themeOpts: {...o, [skin]: {...o[skin], [k]: el.dataset.v}}}); }
       case 'theme-retry': this._themeFiles?.retry(el.dataset.v); return this._render();
       case 'sched-add': { const s = normalizeSchedule(this._profile.themeSchedule); return this._save({themeSchedule: {...s, rules: [...s.rules, newRule(this._profile, SKINS)]}}); }
+      case 'sched-on': return this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), on: el.dataset.v === 'true'}});
+      case 'sched-defaults': return this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), rules: defaultRules()}});
       case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
       case 'set':
         if (((el.dataset.k === 'motion' && el.dataset.v === 'auto') || (el.dataset.k === 'weatherFx' && el.dataset.v === 'true')) && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
