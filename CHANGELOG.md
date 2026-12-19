@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.14.0
+
+A minor release that brings together 2.13.15 to 2.13.19.
+
+- **Move to another room, from the press-and-hold menu.** Hold a light, switch, fan, shade, scene or sensor and choose *Move to another room*. It opens the same room picker as *Find a Device → Change its room*, and moves it on this display only. If you're a Home Assistant administrator, the picker also has *Also move it in Home Assistant*. With it on, PG Dash asks *Move it in Home Assistant?* before changing the room in Home Assistant itself, where every dashboard, automation and voice assistant will see it. When the device has other entities, it names them and asks whether to move the whole device or just this one. If Home Assistant says no, nothing changes. Everyone else sees a short note that an administrator can do it.
+- **Mini: popups sized for the small screen.** On the Mini layout, popups used to fill nearly the whole screen. Menus, lists and questions such as *Needs attention*, a press-and-hold menu or *Which room?* are now narrower, and panels full of controls, such as a light, fan, shade, room or history, are a little narrower, so the page still shows around them. Their headings are a touch smaller. On the smallest Mini screens, popups use a little less padding and the light and fan sliders are shorter, so more of each popup fits. The weather, browsing media and a person's page still fill the screen.
+- **Tidier press-and-hold menus.** On tablets, computers and Mini displays, a press-and-hold menu is now only as wide as its rows need (about 520 points at most, a bit less on Mini), so a short label and its note no longer sit at opposite ends of a wide box. The rows are a little closer together and slightly less padded, and still easy to tap. On the smallest Mini screens they're tighter again, so one more row fits before scrolling. Phones keep their full-width menu from the bottom of the screen.
+- **Mini: more rooms on the Rooms page.** On the Mini layout, each room card is now one short row: the room's icon, then its name with what's on or open underneath, then its temperature. Cards are about half as tall as before, so a whole floor usually fits without scrolling. They're still as easy to tap, and the other layouts are unchanged.
+- **Mini: Security shows your cameras together.** On the Mini layout, Security showed one large camera and little else until you scrolled. It's now one column you scroll: two cameras side by side across the top, any others three to a row under them, then the security status, locks and garage, and the doors and windows. Three cameras sit three across. One camera on its own is a wide picture of a set height. Cameras keep the order you gave them.
+
 ## 2.13.19
 
 - **Mini: Security shows your cameras together.** On the Mini layout, Security showed one large camera and little else until you scrolled. It's now one column you scroll: two cameras side by side across the top, any others three to a row under them, then the security status, locks and garage, and the doors and windows. Three cameras sit three across. One camera on its own is a wide picture of a set height. Cameras keep the order you gave them.
