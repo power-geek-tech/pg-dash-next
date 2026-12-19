@@ -72,6 +72,12 @@ function bigPlayer(e, {hassUrl, now, m, p}) {
     <div class="vol">${volumeRow(e, {tapSet: true, big: true, m})}</div>`;
 }
 
+/** The full player for one speaker or TV, as a popup: opened from its card on Home or in a room. The same controls as Media's large player. */
+export function playerSheet(e, ctx) {
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</span><div><h2>${esc(e.name)}</h2><span>${esc(ctx.m.rooms[e.room]?.name || 'Speakers & TVs')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="bigplayer sheet-player" data-key="sp-${esc(e.id)}">${bigPlayer(e, ctx)}</div>`;
+}
+
 /** Media's blocks: the large player, and the list of speakers and TVs. */
 export function mediaBlocks({layout}) {
   const ids = ['card.player', 'card.players'];

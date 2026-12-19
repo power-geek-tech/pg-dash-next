@@ -75,6 +75,7 @@ Switches count when they're on and shown in the room. To stop an always-on plug 
 
 - **Add** lists every media player in Home Assistant, with a search. Home Assistant often has the same device several times, once for each integration, and PG Dash shows those as one player. Turn on a copy to give it a place of its own, then switch off the other one if you don't want both.
 - **Press and hold a name** for its exact entity ID, and those of its copies.
+- **The full player:** on Home and in a room's panel, tap a player's picture or what's playing to open all its controls in a popup: seek, shuffle and repeat, source, sound mode, grouping and Browse, for that one player. The buttons beside it (play, skip, Browse) still do just what they say. While a player is on and Home Assistant can turn it off, its card has a power button too. Speakers that can't be turned off, such as Sonos, don't get one.
 - **Volume from:** for a TV that plays through a sound bar or speaker, press and hold the TV and choose **Volume from**. Its card then shows and changes that one's volume, with its name beside the slider where there's room. While that one is off, the card goes back to the TV's own volume.
 - **Home's players follow the Home room,** and each room keeps the ones you chose for it. To change the Home room, press and hold the room's card on Home and choose **Change Home room**. The Mini layout has no room for players on Home; they're in the room's panel.
 

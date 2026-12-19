@@ -39,7 +39,7 @@ import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, 
 import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
 import {renderClimate} from './ui/climate.js';
-import {renderMedia, pickPlayer, playerOrder, mmss} from './ui/media.js';
+import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet} from './ui/media.js';
 import {renderSecurity} from './ui/security.js';
 import {renderCalendar, monthGrid} from './ui/calendar.js';
 import {renderTasks} from './ui/tasks.js';
@@ -937,6 +937,11 @@ class PgDash extends HTMLElement {
       html = ctx.m.entities[s.id] ? mediaPickSheet(ctx.m.entities[s.id], s.kind) : '';
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // switched off while the list was open
     }
+    else if (s.type === 'player') {
+      const e = ctx.m.entities[s.id];
+      if (e?.kind !== 'media') { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
+      html = playerSheet(e, ctx);
+    }
     else if (s.type === 'players') html = playerPickerSheet(ctx, s);
     else if (s.type === 'add-players') html = addPlayersSheet(ctx, s);
     else if (s.type === 'player-info') {
@@ -1528,10 +1533,12 @@ class PgDash extends HTMLElement {
         const {[dev]: _was, ...rest} = this._profile.vehicleKinds, auto = vehicleDevices(this._hass.states, this._registries.entities, rest).has(dev) ? 'car' : 'house';
         return this._setChoice('vehicleKinds', dev, v === auto ? null : v, v === 'car' ? `${this._haName(id)} is part of a car: left out of the house` : `${this._haName(id)} is part of the house`);
       }
-      case 'volume-from-open': this._sheet = {type: 'volume-from', id}; return this._render();
+      case 'volume-from-open': this._sheet = {type: 'volume-from', id, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
+      // A player's card on Home or in a room: its full controls. From a room's panel, closing it goes back to the room.
+      case 'player-open': this._sheet = {type: 'player', id, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render();
       case 'volume-from': {
         const v = el.dataset.v, before = this._profile.volumeFrom, same = k => k === id || m.playerOf[k] === id;
-        this._sheet = null;
+        this._sheet = this._sheet?.back || null;
         if (!e) return this._render();
         this._haptic();
         this._toast(v ? `${e.name} shows the volume of ${m.entities[v]?.fullName || 'that player'}` : `${e.name} shows its own volume`, 'vol', () => this._save({volumeFrom: before}));
@@ -1636,7 +1643,7 @@ class PgDash extends HTMLElement {
         return this._optimistic(id, {ctl: {...e.ctl, repeat: {...c, mode}}});
       }
       case 'media-stop': this._keepPlayer(); this._haptic(); return this._call(stopCalls(e));
-      case 'group-open': this._keepPlayer(); this._sheet = {type: 'group', id}; return this._render();
+      case 'group-open': this._keepPlayer(); this._sheet = {type: 'group', id, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
       case 'group-toggle': {
         const x = m.entities[el.dataset.v];
         if (!e || !x) return;
@@ -1653,10 +1660,10 @@ class PgDash extends HTMLElement {
         this._haptic(); this._call(who.flatMap(x => unjoinCalls(m.entities[x])));
         return this._showGroup(e.group.filter(x => !who.includes(x)), who);
       }
-      case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k}; return this._render();
+      case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
       case 'media-pick': {
         const k = el.dataset.k, c = e?.ctl?.[k];
-        this._sheet = null;
+        this._sheet = this._sheet?.back || null;
         if (!c) return this._render();
         this._haptic(); this._call(mediaPickCalls(e, k, el.dataset.v));
         return this._optimistic(id, {ctl: {...e.ctl, [k]: {...c, now: el.dataset.v}}});

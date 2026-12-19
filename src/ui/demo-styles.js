@@ -203,6 +203,10 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .prog{height:4px;border-radius:2px;background:var(--track);margin-top:9px;overflow:hidden}
 .prog i{display:block;height:100%;width:var(--p);background:var(--ink);border-radius:2px;transition:width 1s linear}
 .np .ctl{display:flex;gap:6px;align-items:center}
+.np :is(.art,.np-info)[data-act]{cursor:pointer}
+.np .np-power{margin-right:6px}
+.sheet .sheet-player{position:relative;isolation:isolate;min-height:0;padding:18px;border-radius:var(--r-lg);background:var(--tile)}
+.pg .sheet .sheet-player>.eyebrow{display:none!important}
 .playbtn{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--glass-solid);transition:transform .3s var(--spring)}
 .playbtn:active{transform:scale(.9)}
 .playbtn svg.i{width:22px;height:22px;stroke:none}
@@ -651,13 +655,13 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 /* Mini (Echo Show 8 and similar) and tiny: popups sized for the screen, with the page still showing around them. Panels full of controls
    (a light, fan, shade, room, the weather, a history) stay wide; menus, lists and questions are narrower. Full-screen ones keep their own size. */
 .pg[data-layout=mini] #sheet-root .sheet{width:min(560px,calc(100% - 96px));max-height:calc(100% - 40px);padding:16px 18px;border-radius:24px}
-.pg[data-layout=mini] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick){width:min(720px,calc(100% - 64px))}
+.pg[data-layout=mini] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick,.s-player){width:min(720px,calc(100% - 64px))}
 .pg[data-layout=mini] .sheet-h{gap:12px;margin-bottom:14px}
 .pg[data-layout=mini] .sheet-h h2{font-size:20px}
 .pg[data-layout=mini] .sheet-h span{font-size:13px}
 .pg[data-layout=mini] .sheet-h .iconbtn{width:40px;height:40px}
 .pg[data-tiny] #sheet-root .sheet{width:min(520px,calc(100% - 56px));max-height:calc(100% - 20px);padding:12px 14px;border-radius:20px}
-.pg[data-tiny] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick){width:calc(100% - 28px)}
+.pg[data-tiny] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick,.s-player){width:calc(100% - 28px)}
 .pg[data-tiny] .sheet-h{margin-bottom:10px}
 .pg[data-tiny] .sheet-h h2{font-size:18px}
 .pg[data-tiny] .sheet-h .iconbtn{width:36px;height:36px}

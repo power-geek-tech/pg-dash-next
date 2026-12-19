@@ -2,6 +2,7 @@
 
 ## 2.14.1
 
+- **Speakers and TVs on Home: a power button and the full player.** While a speaker or TV is on, its card on Home and in a room's panel has a power button that turns it off, if Home Assistant can (a Sonos speaker can't, so it doesn't get one). Tap the card's picture or the name of what's playing to open the full player for that device, with the same controls as the Media page: seek, shuffle, repeat, source, sound mode, *Group* and *Browse*. The play, skip and Browse buttons beside it work as before, so they never open it by accident. Close it from a room's panel and you're back in the room.
 - **Rooms: shorter tiles, or your room photos.** A new choice in *Settings → Rooms*: **Room tiles**. *Large* is the square tile every room has had, and stays the default, so nothing changes until you pick something else. *Short* makes each room one row, about half as tall, with the same icon, name, what's on and temperature, so more rooms fit on screen. *Photos* shows the picture you've set for an area in Home Assistant (*Settings → Areas*) behind that room's name, on a large tile; rooms without a photo get the short tile. A photo tile is as tall as two short ones, so a floor stays a neat grid instead of a ragged row. On phones and Mini it works the same way. The choice comes along when you export a display's settings.
 
 ## 2.14.0
