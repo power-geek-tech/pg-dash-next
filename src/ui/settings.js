@@ -2,6 +2,7 @@
 // Device holds what applies to the whole display; Pages & features has one section for each part of the dashboard with settings
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
 import {halfFallsBack} from '../core/units.js';
+import {MAX_BIRTHDAYS, SPAN_NAMES, birthdayDate, namesText} from '../core/birthday.js';
 import {backupCard} from './backup.js';
 import {icon} from './icons.js';
 import {esc} from './html.js';
@@ -264,7 +265,39 @@ function scheduleCard({p, states = {}, skinNow}) {
         <select class="field" data-set="themeHelper" aria-label="Follow a helper"><option value="">None</option>${gone}${helpers.map(id => `<option value="${esc(id)}" ${id === helper ? 'selected' : ''}>${esc(states[id].attributes?.friendly_name || id)}</option>`).join('')}</select></div>` : ''}`, {sub: status});
 }
 
-function lookPage({p, motion, states, skinNow}) {
+/** Settings → Appearance → Birthdays: who to celebrate with the birthday overlay, how long, and a calendar of birthdays. */
+function birthdayCard({m, p, states = {}, bday = [], now = new Date()}) {
+  const b = p.birthdays || {on: true, list: [], calendar: null}, people = m.people || [];
+  const months = MONTH_NAMES.map((n, k) => [k + 1, n]), days = n => Array.from({length: n}, (_, k) => [k + 1, k + 1]);
+  const sel = (e, f, list, cur, label) => `<select class="field" data-bd="${e.id}" data-f="${f}" aria-label="${label}">${choiceList(list, cur)}</select>`;
+  const rows = b.list.map(e => {
+    const who = e.person ? people.find(x => x.id === e.person)?.name || e.person : e.name || 'Someone';
+    const on = bday.some(x => x.id === e.id);
+    return `<div class="sched-rule bd-row${on ? ' on' : ''}">
+      <div class="set-row inline"><div><b>${esc(who)}${on ? ' · celebrating now' : ''}</b><span>${esc(birthdayDate(e))} · ${esc(SPAN_NAMES[e.span])}</span></div>
+        <div class="sched-tools"><button class="chip" data-act="bday-del" data-id="${e.id}" aria-label="Remove ${esc(who)}">${icon('x')}</button></div></div>
+      <div class="sched-edit">
+        <div class="sched-end"><span>Who</span>${sel(e, 'who', [...people.map(x => [x.id, x.name]), ['', 'Someone else (type a name)']], e.person || '', 'Who')}
+          ${e.person ? '' : `<input class="field" data-bd="${e.id}" data-f="name" value="${esc(e.name)}" placeholder="Name" maxlength="40" aria-label="Name">`}</div>
+        <div class="sched-end"><span>Birthday</span>${sel(e, 'm', months, e.m, 'Month')}${sel(e, 'd', days([31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][e.m - 1]), e.d, 'Day')}
+          <input class="field bd-year" data-bd="${e.id}" data-f="year" type="number" inputmode="numeric" min="1900" max="${now.getFullYear()}" value="${e.year || ''}" placeholder="Year" aria-label="Birth year (optional)"></div>
+        <div class="sched-end"><span>Celebrate</span>${sel(e, 'span', Object.entries(SPAN_NAMES), e.span, 'Celebrate')}</div>
+        ${e.person ? '' : `<div class="sched-end"><span>Photo</span><label class="chip bd-up">${e.photo ? 'Change photo' : 'Upload a photo'}<input type="file" accept="image/*" data-bd-photo="${e.id}" hidden></label>${e.photo ? `<button class="chip" data-act="bday-photo-del" data-id="${e.id}">Remove photo</button>` : ''}</div>`}
+      </div></div>`;
+  }).join('');
+  const cals = Object.keys(states).filter(id => id.startsWith('calendar.')).sort();
+  const sub = bday.length ? `${namesText(bday)} now` : b.list.length ? `${b.list.length} ${b.list.length === 1 ? 'person' : 'people'}` : '';
+  return setCard('Birthdays', `<div class="set-row inline"><div><b>Birthday decorations</b><span>${b.on ? 'Pennants, balloons and confetti over any theme while someone below has a birthday, with their photo and name on Home and in Clock Mode' : 'Off · nothing changes on birthdays'}</span></div>
+        <button class="set-switch" data-act="bday-set" data-v="${!b.on}" role="switch" aria-checked="${b.on}" aria-label="Birthday decorations"><span class="switch ${b.on ? 'on' : ''}"><i></i></span></button></div>
+      ${rows}
+      <div class="set-row"><div><b>${b.list.length ? 'Someone else' : 'People'}</b><span>A person in Home Assistant uses their name and picture · anyone else, a pet too, gets a typed name and a photo if you like · for this display only</span></div>
+        <div class="sched-tools">${b.list.length < MAX_BIRTHDAYS ? '<button class="chip" data-act="bday-add">Add someone</button>' : ''}<button class="chip" data-act="bday-preview">Show it now</button></div></div>
+      ${cals.length || b.calendar ? `<div class="set-row"><div><b>Birthdays calendar</b><span>An all-day event such as “Mia’s birthday” is celebrated that day, by the name in its title · a year in brackets, such as (2018), gives the age</span></div>
+        <select class="field" data-set="bdayCalendar" aria-label="Birthdays calendar"><option value="">None</option>${b.calendar && !states[b.calendar] ? `<option value="${esc(b.calendar)}" selected>${esc(b.calendar)} (missing)</option>` : ''}${cals.map(id => `<option value="${esc(id)}" ${id === b.calendar ? 'selected' : ''}>${esc(states[id].attributes?.friendly_name || id)}</option>`).join('')}</select></div>` : ''}`, {sub});
+}
+
+function lookPage(ctx) {
+  const {p, motion, states, skinNow} = ctx;
   const mine = MODE_SKINS.includes(p.skin);   // Flat and Studio: mode and accent; Studio also its background
   return setCard('Theme', `${skinPicker(p.skin)}
         ${mine ? `<div class="set-row"><div><b>Mode</b><span>Auto follows Home Assistant</span></div>${seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])}</div>
@@ -272,6 +305,7 @@ function lookPage({p, motion, states, skinNow}) {
         <div class="set-row"><div><b>Accent</b></div><div class="swatches">${Object.entries(ACCENTS[p.skin]).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${k}" aria-pressed="${p.accent === k}" aria-label="${k}"></button>`).join('')}</div></div>` : '<div class="set-row"><div><b>Mode, accent and background</b><span>Part of the Flat and Studio themes · kept as you left them for when you switch back</span></div></div>'}
         ${p.skin === 'studio' ? `<div class="set-row"><div><b>Background</b><span>${TINT_NAMES[p.tint]}${p.tint === 'auto' ? ' · shifts from night to dawn, day and dusk' : ''}</span></div><div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${k}" aria-pressed="${p.tint === k}" aria-label="Background: ${TINT_NAMES[k]}"></button>`).join('')}</div></div>` : ''}`)
     + scheduleCard({p, states, skinNow})
+    + birthdayCard(ctx)
     + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color · a color bulb’s own color stays on its icon and paintbrush' : 'Off · each light fills in its bulb’s own color'))
     + setCard('Motion', `${setToggle('animations', p.animations, 'Animations', p.animations ? 'Turn off on older or slower displays · everything holds still, nothing blurs' : esc(motion?.why || ''))}
         ${p.animations && (MOVING_SKINS.includes(skinNow?.skin || p.skin) || p.weatherFx) ? `<div class="set-row"><div><b>Background motion</b><span>${motion ? esc(motion.why) : ''}</span></div>${seg('motion', p.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']])}</div>` : ''}`);
@@ -446,7 +480,7 @@ export const SETTINGS_PAGES = {
   find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
   show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `${some(enabledPages(p).length, 'page')} · ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
   navigation: ['Layout & Default Page', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} · opens on ${pageName(startPage(p))}`],
-  look: ['Appearance', 'brush', lookPage, ({p, skinNow}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', skinNow?.by ? `${SKIN_INFO[skinNow.skin][0]} today` : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' · ')],
+  look: ['Appearance', 'brush', lookPage, ({p, skinNow, bday}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', skinNow?.by ? `${SKIN_INFO[skinNow.skin][0]} today` : '', bday?.length ? 'Birthday' : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' · ')],
   clock: ['Clock Mode', 'moon', clockCard, clockWords],
   hidden: ['Hidden Items', 'eyeoff', hiddenPage, ({p, household}) => { const n = hiddenTotal(hiddenLists(p)) + household.hidden.length; return n ? itemCount(n) : 'None'; }],
   backup: ['Backup & Reset', 'refresh', backupCard, () => 'Refresh · Export · Import'],

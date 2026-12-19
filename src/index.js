@@ -72,6 +72,8 @@ import {timerList, helperCalls, helperStart, leftText, timerTarget} from './core
 import {timerSheet} from './ui/timers.js';
 import {createScene} from './ui/synthwave-scene.js';
 import {shownSkin, newRule, editRule, shiftRule, normalizeSchedule} from './core/schedule.js';
+import {birthdaysNow, normalizeBirthdays, newBirthday, editBirthday, namesText, PREVIEW_MS} from './core/birthday.js';
+import {bdDecor, bdConfetti} from './ui/birthday.js';
 
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
@@ -172,7 +174,7 @@ class PgDash extends HTMLElement {
       this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
         <div class="pg" data-theme="dark" data-accent="amber" data-phase="day">
           <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div></div>
-          <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home…</div></div></main></div>
+          <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home…</div></div><div id="bday-root"></div></main></div>
           <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts"></div></div>
         </div>`;
       this._bindEvents();
@@ -396,8 +398,67 @@ class PgDash extends HTMLElement {
 
   async _loadEvents() {
     const start = new Date(), end = new Date(Date.now() + 7 * 864e5);
+    this._loadBdayEvents();
     this._events = await this._fetchEvents(start, end);
     this._render();
+  }
+
+  /** The birthdays calendar's events from yesterday to tomorrow (core/birthday.js reads today's all-day ones), shown on Home or not. */
+  async _loadBdayEvents() {
+    const id = this._profile?.birthdays?.calendar;
+    if (!id || !this._hass?.callApi) { this._bdayEvents = []; return; }
+    const q = `start=${encodeURIComponent(new Date(Date.now() - 864e5).toISOString())}&end=${encodeURIComponent(new Date(Date.now() + 864e5).toISOString())}`;
+    this._bdayEvents = await this._hass.callApi('GET', `calendars/${id}?${q}`).then(evs => evs.map(e => ({...eventTimes(e), title: e.summary || '', description: e.description || '', calendarId: id}))).catch(() => []);
+    this._render();
+  }
+
+  /** Who is being celebrated now on this display (core/birthday.js), with each person's name and picture. */
+  _bday(now, m, p) {
+    const states = this._hass.states, people = Object.fromEntries((m.people || []).map(x => [x.id, {name: x.name.split(' ')[0], picture: states[x.id]?.attributes?.entity_picture || null}]));
+    return birthdaysNow(p.birthdays, {now, tz: this._hass.config?.time_zone, people, events: this._bdayEvents || [], preview: (this._bdayPreview || 0) > Date.now()});
+  }
+
+  /**
+   * The birthday overlay over the page area (ui/birthday.js), redrawn only when its size changes, and a confetti burst when Home
+   * opens or the display wakes, at most every two minutes and only while things move.
+   */
+  _renderBday(ctx) {
+    const root = this.shadowRoot.getElementById('bday-root'), on = ctx.bday.length > 0 && !this._setup && !this._lesson && !this._arrange;
+    const main = root.parentElement, L = this._layoutInfo, key = on ? [L.name, L.tiny, main.clientWidth].join() : '';
+    if (key !== this._bdayKey) { this._bdayKey = key; root.innerHTML = on ? `<div class="bd-decor">${bdDecor(L, main.clientWidth)}</div>` : ''; }
+    const home = this._view === 'home', woke = this._wokeAt > (this._burstAt || 0), opened = home && this._bdayView !== 'home';
+    this._bdayView = this._view;
+    if (on && (opened || (home && woke)) && ctx.motion.mode === 'on' && !this._sheet && Date.now() - (this._burstAt || 0) > 120000) {
+      this._burstAt = Date.now();
+      root.querySelector('.bd-burst')?.remove();
+      root.insertAdjacentHTML('beforeend', bdConfetti(main.clientHeight));
+      const burst = root.lastElementChild;
+      setTimeout(() => burst.remove(), 4500);
+    }
+  }
+
+  /** Settings → Show it now: the overlay for a minute, as if today were the first person's birthday, with its confetti. */
+  _bdayShow() {
+    this._bdayPreview = Date.now() + PREVIEW_MS; this._burstAt = 0; this._bdayView = null;
+    clearTimeout(this._bdayTimer);
+    this._bdayTimer = setTimeout(() => this._render(), PREVIEW_MS + 50);
+    this._render();
+    const root = this.shadowRoot.getElementById('bday-root');
+    if (this._motion().mode === 'on' && root.firstChild) { this._burstAt = Date.now(); root.insertAdjacentHTML('beforeend', bdConfetti(root.parentElement.clientHeight)); const b = root.lastElementChild; setTimeout(() => b.remove(), 4500); }
+  }
+
+  /** A typed name's photo, through Home Assistant's image upload (as person and area pictures use); its address is kept, not the picture. */
+  async _bdayPhoto(id, file) {
+    if (!file) return;
+    try {
+      const body = new FormData(); body.append('file', file);
+      const r = await this._hass.fetchWithAuth('/api/image/upload', {method: 'POST', body});
+      if (!r.ok) throw new Error(String(r.status));
+      const {id: img} = await r.json();
+      this._save({birthdays: editBirthday(this._profile.birthdays, id, 'photo', `/api/image/serve/${img}/512x512`)});
+    } catch (err) {
+      this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload photos to Home Assistant' : 'The photo didn’t upload · Home Assistant didn’t take it', 'alert');
+    }
   }
 
   async _fetchEvents(start, end) {
@@ -462,7 +523,7 @@ class PgDash extends HTMLElement {
     this._flushSetpoints();
     if (!tapped && history.state?.dialog && history.state.open !== false) history.back();   // a Home Assistant dialog left open would sit on top: Back closes it
     this._clock = {tapped, openedAt: Date.now(), scheduled: !!windowStart(this._profile.clock)};
-    this.shadowRoot.getElementById('clock-root').innerHTML = '<div class="clockm" role="dialog" aria-label="Clock Mode"><div class="ck-stage"><div class="ck-block"></div></div><div class="ck-ctl"></div></div>';
+    this.shadowRoot.getElementById('clock-root').innerHTML = '<div class="clockm" role="dialog" aria-label="Clock Mode"><div class="ck-bday"></div><div class="ck-stage"><div class="ck-block"></div></div><div class="ck-ctl"></div></div>';
     this._lightClock();   // before the native screensaver is stopped: while it shows, it reports its own brightness
     this._syncNative(true);
     this._render();
@@ -553,6 +614,8 @@ class PgDash extends HTMLElement {
     root.style.setProperty('--ch', `${height / 100}px`);
     root.classList.toggle('dim', this._darkHours(ctx.now) && !(ctx.p.clock.dim && window.kioskSatellite?.setBrightness));   // with the backlight down, full-strength text stays readable
     const face = clockFace(ctx), controls = clockControls(ctx), c = this._clock;
+    const hb = ctx.bday.length ? `Happy Birthday, ${namesText(ctx.bday)}` : '', hbEl = root.querySelector('.ck-bday');   // top center, while a birthday is on
+    if (hbEl.textContent !== hb) hbEl.textContent = hb;
     const step = ctx.p.clock.shift ? Math.floor((Date.now() - c.openedAt) / 60000 + .5) : 0;
     const at = [step, width, height, face.length].join();
     if (face !== c.face) { morph(block, face); c.face = face; }
@@ -955,7 +1018,7 @@ class PgDash extends HTMLElement {
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
       hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
       layout: this._layoutInfo || this._resolve(this._screen()),
-      motion: this._motion(), skinNow: this._skinNow(),
+      motion: this._motion(), skinNow: this._skinNow(), bday: this._bday(now, m, p),
       climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
     };
   }
@@ -1036,6 +1099,7 @@ class PgDash extends HTMLElement {
       : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : renderHome(ctx);
     if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
     this._mountCameraStreams();
+    this._renderBday(ctx);
     this._renderSheet(ctx);
     pg.toggleAttribute('data-sheet', !!this._sheet);   // the wallpaper pauses under an open panel (its blurred backdrop is costly to redraw)
     pg.toggleAttribute('data-arranging', !!this._arrange);   // lifts toasts above the arranging bar
@@ -2151,6 +2215,11 @@ class PgDash extends HTMLElement {
         return this._save(orderPatch(this._profile, 'cameras', [id, ...ids.filter(x => x !== id)]));
       }
       case 'unhide': await this._store.setHidden(id, false); return this._refresh();
+      case 'bday-add': return this._save({birthdays: newBirthday(this._profile.birthdays, {people: this._model.people.map(x => x.id), tz: this._hass.config?.time_zone})});
+      case 'bday-set': return this._save({birthdays: {...normalizeBirthdays(this._profile.birthdays), on: el.dataset.v === 'true'}});
+      case 'bday-del': return this._save({birthdays: editBirthday(this._profile.birthdays, el.dataset.id, 'remove')});
+      case 'bday-photo-del': return this._save({birthdays: editBirthday(this._profile.birthdays, el.dataset.id, 'photo', null)});
+      case 'bday-preview': return this._bdayShow();
       case 'sched-add': { const s = normalizeSchedule(this._profile.themeSchedule); return this._save({themeSchedule: {...s, rules: [...s.rules, newRule(this._profile, SKINS)]}}); }
       case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
       case 'set':
@@ -2383,6 +2452,9 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-sched]')) this._save({themeSchedule: editRule(this._profile.themeSchedule, +t.dataset.sched, t.dataset.f, t.value)});
       else if (t.matches('[data-set=themeHelper]')) this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), helper: t.value || null}});
       else if (t.matches('[data-set=spaceName]')) this._save(spaceNamePatch(this._profile, t.value));
+      else if (t.matches('[data-bd]')) this._save({birthdays: editBirthday(this._profile.birthdays, t.dataset.bd, t.dataset.f, t.value)});
+      else if (t.matches('[data-bd-photo]')) { this._bdayPhoto(t.dataset.bdPhoto, t.files?.[0]); t.value = ''; }
+      else if (t.matches('[data-set=bdayCalendar]')) { this._save({birthdays: {...normalizeBirthdays(this._profile.birthdays), calendar: t.value || null}}); this._loadBdayEvents(); }
     });
   }
 

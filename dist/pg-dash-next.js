@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.16.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.17.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.16.1';
+const PG_DASH_VERSION = '2.17.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2225,11 +2225,149 @@ function shiftRule(s, i, by) {
   return {...normalizeSchedule(s), rules};
 }
 
+// \u2500\u2500 src/core/birthday.js
+// Birthdays (profile `birthdays`, per display): a list of people to celebrate, and optionally a Home Assistant calendar of birthdays.
+// While someone's celebration is on, the birthday overlay (src/ui/birthday.js) decorates the dashboard on top of whatever theme shows.
+// Days are Home Assistant's (schedule.js dateIn), so a celebration starts and ends at the house's midnight, at the next redraw.
+
+const MAX_BIRTHDAYS = 30;
+/** How long to celebrate, as days either side of the birthday: the day, a weekend (2 days either side), a week (3 either side). */
+const BIRTHDAY_SPANS = {day: 0, weekend: 2, week: 3};
+const SPAN_NAMES = {day: 'The day', weekend: '5 days (2 either side)', week: 'The week (3 either side)'};
+/** How long "Show it now" in Settings shows the overlay for. */
+const PREVIEW_MS = 60000;
+
+const bdInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const bdText = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+// A photo: Home Assistant's own (/api/image/serve/\u2026, as person and area pictures use) or a web address. No data: URLs, so the profile stays small.
+const bdPhoto = v => (typeof v === 'string' && /^(\/api\/image\/serve\/[\w-]+\/[\w-]+|\/local\/[\w./-]+|https?:\/\/\S+)$/.test(v.trim()) && v.length <= 500 ? v.trim() : null);
+
+/** One recipient, cleaned, or null: a Home Assistant person or a typed name, with a month and day that exist (Feb 29 is allowed). */
+function bdEntry(e, i) {
+  if (!e || typeof e !== 'object' || !bdInt(e.m, 1, 12) || !bdInt(e.d, 1, [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][e.m - 1])) return null;
+  const person = typeof e.person === 'string' && e.person.startsWith('person.') ? e.person : null, name = bdText(e.name, 40);
+  return {id: typeof e.id === 'string' && /^b\d{1,6}$/.test(e.id) ? e.id : `b${i + 1}`, person, name: person ? '' : name, photo: person ? null : bdPhoto(e.photo),
+    m: e.m, d: e.d, year: bdInt(e.year, 1900, 2100) ? e.year : null, span: Object.hasOwn(BIRTHDAY_SPANS, e.span) ? e.span : 'day'};
+}
+
+/** The saved birthdays, cleaned. Missing (every profile before 2.17) is an empty list, on, with no calendar: nothing shows until someone is added. */
+function normalizeBirthdays(b) {
+  const seen = new Set();
+  const list = (Array.isArray(b?.list) ? b.list : []).map(bdEntry).filter(Boolean).map(e => {
+    let id = e.id; for (let n = 1; seen.has(id); n++) id = `b${n}`;
+    seen.add(id); return {...e, id};
+  }).slice(0, MAX_BIRTHDAYS);
+  return {on: b?.on !== false, list, calendar: typeof b?.calendar === 'string' && b.calendar.startsWith('calendar.') ? b.calendar : null};
+}
+
+const bdDayNo = (y, m, d) => Math.round(Date.UTC(y, m - 1, d) / 864e5);
+const bdLeap = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+
+/** Days from the nearest birthday to today (-3 means it's in 3 days, 2 means it was 2 days ago), with the year it falls in. Feb 29 is Feb 28 in other years. */
+function birthdayOffset({m, d}, today) {
+  let best = null;
+  for (const y of [today.y - 1, today.y, today.y + 1]) {
+    const dd = m === 2 && d === 29 && !bdLeap(y) ? 28 : d, off = bdDayNo(today.y, today.m, today.d) - bdDayNo(y, m, dd);
+    if (!best || Math.abs(off) < Math.abs(best.off)) best = {off, y};
+  }
+  return best;
+}
+
+/**
+ * A calendar event that names a birthday: its name, from the title ("Mia's birthday", "Birthday: Leo", "Sam \ud83c\udf82"), and the birth year
+ * when the title or description has one in brackets ("Mia's birthday (2018)"). Only all-day events count. Null for anything else.
+ */
+function eventBirthday(e) {
+  if (!e?.allDay || typeof e.title !== 'string') return null;
+  const year = +((e.title + ' ' + (e.description || '')).match(/\((\d{4})\)/)?.[1] || 0);
+  const name = e.title.replace(/\(\d{4}\)/g, '').replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27bf\ufe0f]/gu, '')
+    .replace(/\b(happy\s+)?(birthday|bday|b-day)\b\s*:?/gi, '').replace(/['\u2019]s\b/g, '').replace(/[-\u2013:\u00b7|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return name ? {name: name.slice(0, 40), year: bdInt(year, 1900, 2100) ? year : null} : null;
+}
+
+/**
+ * Who is being celebrated today: [{id, name, photo, age, off}] (off as birthdayOffset), the birthday's own day first, then the nearest.
+ * `people` gives a person's name and picture ({id: {name, picture}}); `events` are the birthday calendar's (eventTimes form).
+ * `preview` (Settings \u2192 Show it now) shows the first in the list, or an example, as if today were the birthday.
+ */
+function birthdaysNow(b, {now = new Date(), tz, people = {}, events = [], preview = false} = {}) {
+  const s = normalizeBirthdays(b), today = dateIn(now, tz), out = [];
+  if (!s.on && !preview) return out;
+  for (const e of s.list) {
+    const who = e.person ? people[e.person] : null, name = e.person ? who?.name : e.name;
+    if (!name) continue;
+    const at = birthdayOffset(e, today);
+    if (Math.abs(at.off) > BIRTHDAY_SPANS[e.span]) continue;
+    out.push({id: e.id, name, photo: e.person ? who?.picture || null : e.photo, age: e.year && at.y - e.year > 0 ? at.y - e.year : null, off: at.off});
+  }
+  const t = bdDayNo(today.y, today.m, today.d);
+  for (const ev of s.calendar ? events : []) {
+    if (ev.calendarId && ev.calendarId !== s.calendar) continue;
+    const hit = eventBirthday(ev), st = ev.start && new Date(ev.start);
+    if (!hit || !st) continue;
+    const off = t - bdDayNo(st.getFullYear(), st.getMonth() + 1, st.getDate());   // all-day starts are local dates
+    if (off !== 0 || out.some(x => x.name.toLowerCase() === hit.name.toLowerCase())) continue;
+    out.push({id: `cal-${hit.name}`, name: hit.name, photo: null, age: hit.year && today.y - hit.year > 0 ? today.y - hit.year : null, off: 0});
+  }
+  if (preview && !out.length) {
+    const e = s.list[0], who = e?.person ? people[e.person] : null;
+    out.push({id: 'preview', name: (e?.person ? who?.name : e?.name) || 'Sam', photo: e ? (e.person ? who?.picture || null : e.photo) : null, age: e?.year ? today.y - e.year : null, off: 0});
+  }
+  return out.sort((a, b) => Math.abs(a.off) - Math.abs(b.off) || a.off - b.off).slice(0, 3);
+}
+
+/** Names together: "Mia", "Mia & Leo", "Mia, Leo & Sam". */
+function namesText(list) {
+  const n = list.map(x => x.name);
+  return n.length < 2 ? n[0] || '' : `${n.slice(0, -1).join(', ')} & ${n[n.length - 1]}`;
+}
+
+/** The line under the greeting for the first one: "Turns 8 today", "Turned 8 yesterday", "Turns 8 on Saturday", "Birthday today". */
+function birthdayLine(x, now = new Date()) {
+  if (!x) return '';
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - x.off), wd = WEEKDAY_NAMES[day.getDay()];
+  const when = x.off === 0 ? 'today' : x.off === 1 ? 'yesterday' : x.off === -1 ? 'tomorrow' : `on ${wd}`;
+  if (x.age) return `${x.off > 0 ? 'Turned' : 'Turns'} ${x.age} ${when}`;
+  return x.off === 0 ? 'Birthday today' : x.off > 0 ? `Birthday was ${when}` : `Birthday ${when}`;
+}
+
+/** A recipient's date in words: "May 12, 2018" or "May 12". */
+const birthdayDate = e => `${MONTH_NAMES[e.m - 1].slice(0, 3)} ${e.d}${e.year ? `, ${e.year}` : ''}`;
+
+/** A new recipient: the first household person not on the list, else a typed name; today's date where the house is. */
+function newBirthday(b, {people = [], now = new Date(), tz} = {}) {
+  const s = normalizeBirthdays(b), t = dateIn(now, tz), taken = new Set(s.list.map(e => e.person));
+  const person = people.find(id => !taken.has(id)) || null;
+  let n = s.list.length + 1; while (s.list.some(e => e.id === `b${n}`)) n++;
+  return {...s, list: [...s.list, {id: `b${n}`, person, name: '', photo: null, m: t.m, d: t.d, year: null, span: 'day'}]};
+}
+
+/**
+ * One change from Settings to recipient `id`: `who` (a person's id, or '' for a typed name), `name`, `photo`, `m`, `d`, `year`
+ * ('' clears it), `span`, or `remove`. A value that doesn't fit leaves the list as it was. Feb 30 becomes Feb 29.
+ */
+function editBirthday(b, id, field, value) {
+  const s = normalizeBirthdays(b), i = s.list.findIndex(e => e.id === id);
+  if (i < 0) return s;
+  if (field === 'remove') return {...s, list: s.list.filter(e => e.id !== id)};
+  const e = s.list[i];
+  let next = e;
+  if (field === 'who') next = value ? {...e, person: value, name: '', photo: null} : {...e, person: null};
+  else if (field === 'name' || field === 'photo') next = {...e, [field]: value};
+  else if (field === 'year') next = {...e, year: value === '' || value == null ? null : +value};
+  else if (field === 'm') { const m = +value; next = {...e, m, d: Math.min(e.d, [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1] || e.d)}; }
+  else if (field === 'd') next = {...e, d: +value};
+  else if (field === 'span') next = {...e, span: value};
+  const clean = normalizeBirthdays({...s, list: s.list.map((x, j) => (j === i ? next : x))});
+  return clean.list.length === s.list.length ? clean : s;
+}
+
 // \u2500\u2500 src/core/profiles.js
 // Display profiles: what each screen in the house shows.
 // Stored in Home Assistant (frontend user data, so every tablet signed in as that user can see and
 // manage them) with a local copy on the device, so a cleared cache or a dropped connection never
 // leaves a kid's tablet unconfigured. Each device remembers which profile is its own.
+
 
 
 
@@ -2269,7 +2407,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeSchedule: {rules: [], helper: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeSchedule: {rules: [], helper: null}, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -2419,6 +2557,8 @@ function normalizeProfile(p, id = p?.id) {
     skin: SKINS.includes(p.skin) ? p.skin : 'flat',
     // Theme schedule (2.16): rules of a date range and a theme, top wins, and an input_select that can name the theme (schedule.js). `skin` stays the display's own.
     themeSchedule: normalizeSchedule(p.themeSchedule, SKINS),
+    // Birthdays (2.17): people to celebrate with the birthday overlay, and a calendar of birthdays (birthday.js). Empty until someone is added.
+    birthdays: normalizeBirthdays(p.birthdays),
     theme: ['auto', 'dark', 'light'].includes(p.theme) ? p.theme : 'auto',
     accent: str(p.accent, d.accent),
     // Background tint for the flat theme: 'auto' follows the time of day, the rest are fixed colors (both modes).
@@ -4650,6 +4790,174 @@ function menuSwitch(act, ic, label, note, on, attrs = '') {
   return `<button class="gn gsw" data-act="${act}" ${attrs} role="switch" aria-checked="${on}"><span class="st" style="background:var(--track)">${icon(ic)}</span><span class="gsw-t"><b>${esc(label)}</b><small>${esc(note)}</small></span><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
 }
 
+// \u2500\u2500 src/ui/birthday.js
+// The birthday overlay (item 8c): decorations on top of whatever theme shows, while someone's birthday is on (core/birthday.js).
+// Everything is SVG and CSS drawn for PG Dash: a pennant garland across the top of the page area, foil streamers and a bunch of
+// balloons in its corners, a confetti burst when Home opens or the display wakes, and the person's photo and name on Home.
+// It sits above the cards and below panels and toasts, never takes a tap (pointer-events:none), stays at the edges, and is a
+// finished still picture: it sways and bobs only with data-motion=on, and holds still under a panel and in Clock Mode.
+
+
+// Six party colors, each a light and a shaded face.
+const BD_COLORS = [['#ff6b6b', '#d63c4a'], ['#ffc94d', '#e29a17'], ['#2ec4b6', '#178f86'], ['#8b7bff', '#5a45e0'], ['#ff7eb6', '#e0458c'], ['#4dabf7', '#1c7ed6']];
+// A fixed scatter, so the same screen draws the same picture every time (a redraw changes nothing).
+const bdRand = i => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+const f1 = n => Math.round(n * 10) / 10;
+
+// A cloth pennant: a triangle lit from above, with a folded hem, a stitched edge, a shaded half and an optional letter.
+function bdPennant(x, y, w, h, [a, b], ch, i) {
+  const id = `bdp${i}`, l = f1(x - w / 2), r = f1(x + w / 2), hem = f1(y + w * 0.16), tip = f1(y + h);
+  return `<g class="bd-pn" style="--dl:${f1(-bdRand(i) * 5)}s;transform-origin:${f1(x)}px ${f1(y)}px">
+    <linearGradient id="${id}" x1="0" y1="0" x2=".25" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>
+    <path d="M${l} ${f1(y)}L${r} ${f1(y)}L${f1(x)} ${tip}Z" fill="url(#${id})"/>
+    <path d="M${l} ${f1(y)}L${r} ${f1(y)}L${f1(r - 1.2)} ${hem}L${f1(l + 1.2)} ${hem}Z" fill="${b}"/>
+    <path d="M${f1(x)} ${hem}L${f1(r - 1.2)} ${hem}L${f1(x)} ${tip}Z" fill="#000" opacity=".1"/>
+    <path d="M${f1(l + w * .15)} ${f1(hem + 2.5)}L${f1(r - w * .15)} ${f1(hem + 2.5)}L${f1(x)} ${f1(tip - h * .2)}Z" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width=".8" stroke-dasharray="2 2"/>
+    ${ch ? `<text x="${f1(x)}" y="${f1(y + h * .5)}" text-anchor="middle" font-size="${Math.round(w * .46)}" font-weight="800" fill="#fff">${ch}</text>` : ''}</g>`;
+}
+
+/**
+ * The garland across `width` pixels: a twine cord in shallow swags between pins, with pennants (`size` wide) hanging from it, the
+ * center ones spelling HAPPY BIRTHDAY when there's room. Returns the SVG.
+ */
+function bdGarland(width, size = 28, word = 'HAPPY BIRTHDAY') {
+  const x0 = 6, x1 = Math.max(x0 + 100, width - 8), span = x1 - x0, step = size * 1.18, n = Math.max(3, Math.floor(span / step)), gap = span / n;
+  const swags = Math.max(1, Math.round(span / 330)), sw = span / swags, dip = size * .18, top = 4;
+  const yAt = x => { const t = ((x - x0) % sw) / sw; return top + dip * 4 * t * (1 - t); };
+  const letters = n >= word.length + 2 ? word : '', first = Math.floor((n - letters.length) / 2);
+  let cord = `M${x0} ${top}`, pins = '', pns = '';
+  for (let i = 0; i < swags; i++) { const a = x0 + i * sw; cord += `Q${f1(a + sw / 2)} ${f1(top + dip * 2)} ${f1(a + sw)} ${top}`; }
+  for (let i = 0; i <= swags; i++) { const x = f1(x0 + i * sw); pins += `<circle cx="${x}" cy="${top}" r="3.2" fill="#f4e6c8"/><circle cx="${x}" cy="${top}" r="1.4" fill="#b89b6a"/>`; }
+  for (let i = 0; i < n; i++) {
+    const c = letters[i - first], x = x0 + gap * (i + .5);
+    if (c === ' ') continue;   // the space between the words
+    const k = c ? 1 : .78;
+    pns += bdPennant(x, yAt(x) + 1, size * k, size * k * (c ? 1.03 : 1.12), BD_COLORS[i % 6], c || '', i);
+  }
+  const h = Math.ceil(top + dip + size * 1.2 + 10);
+  return `<svg class="bd-garland" width="${Math.round(width)}" height="${h}" viewBox="0 0 ${Math.round(width)} ${h}" aria-hidden="true">
+    <path d="${cord}" fill="none" stroke="#000" stroke-opacity=".25" stroke-width="2.4" transform="translate(0 1.5)"/><path d="${cord}" fill="none" stroke="#eadbbd" stroke-width="1.6"/>${pns}${pins}</svg>`;
+}
+
+// A latex balloon: a teardrop with a soft rim, a highlight, a knot and a curling string.
+function bdBalloon(cx, cy, r, [a, b], len, curl, i) {
+  const id = `bdb${i}`, h = r * 1.22;
+  const body = `M${cx} ${f1(cy + h)}C${f1(cx - r * 1.05)} ${f1(cy + h * .62)} ${f1(cx - r * 1.1)} ${f1(cy - h * .95)} ${cx} ${f1(cy - h)}C${f1(cx + r * 1.1)} ${f1(cy - h * .95)} ${f1(cx + r * 1.05)} ${f1(cy + h * .62)} ${cx} ${f1(cy + h)}Z`;
+  let s = `M${cx} ${f1(cy + h + 5)}`; for (let k = 1; k <= 4; k++) s += `q${k % 2 ? curl : -curl} ${f1(len / 8)} 0 ${f1(len / 4)}`;
+  const hx = f1(cx - r * .38), hy = f1(cy - h * .42);
+  return `<g class="bd-bl" style="--dl:${f1(-bdRand(i + 40) * 6)}s;--d:${f1(6 + bdRand(i + 50) * 3)}s">
+    <radialGradient id="${id}" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".18" stop-color="${a}"/><stop offset=".78" stop-color="${b}"/><stop offset="1" stop-color="${b}" stop-opacity=".92"/></radialGradient>
+    <path d="${s}" fill="none" stroke="#e8e2d6" stroke-opacity=".75" stroke-width="1.1"/><path d="${body}" fill="url(#${id})"/>
+    <ellipse cx="${hx}" cy="${hy}" rx="${f1(r * .16)}" ry="${f1(r * .3)}" fill="#fff" opacity=".55" transform="rotate(28 ${hx} ${hy})"/>
+    <path d="M${cx - 4} ${f1(cy + h + 6)}L${cx + 4} ${f1(cy + h + 6)}L${cx} ${f1(cy + h - 1)}Z" fill="${b}"/></g>`;
+}
+
+/** Three balloons tied with a bow, for the page area's bottom corner (`scale` 1 is about 90 by 190 pixels). */
+function bdBalloons(scale = 1) {
+  const w = Math.round(90 * scale), h = Math.round(190 * scale);
+  return `<svg class="bd-balloons" width="${w}" height="${h}" viewBox="0 0 90 190" aria-hidden="true">
+    ${bdBalloon(64, 58, 24, BD_COLORS[3], 110, 4, 1)}${bdBalloon(84, 92, 22, BD_COLORS[0], 80, -4, 2)}${bdBalloon(54, 120, 20, BD_COLORS[1], 60, 3, 3)}
+    <path d="M60 178q-8-6-2-12q8 4 2 12q10 0 12-8q-8-4-12 8" fill="#ff7eb6"/></svg>`;
+}
+
+// A curled foil streamer hanging from the top, its two faces in two shades and a glint along it.
+function bdStreamer(x, len, [a, b], amp, flip) {
+  let d = `M${x} -4`; const turns = Math.round(len / 34);
+  for (let i = 0; i < turns; i++) { const s = (i % 2 ? -1 : 1) * amp * (flip ? -1 : 1); d += `c${s} 8 ${s} 26 0 34`; }
+  return `<path d="${d}" fill="none" stroke="${b}" stroke-width="6" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${a}" stroke-width="3.4" stroke-linecap="round" transform="translate(-1 0)"/>
+    <path d="${d}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1" stroke-dasharray="6 28" transform="translate(-1.5 0)"/>`;
+}
+
+/** Two streamers for the page area's top right, in the margin beside the cards. */
+const bdStreamers = () => `<svg class="bd-streamers" width="22" height="210" viewBox="0 0 22 210" aria-hidden="true">${bdStreamer(9, 200, BD_COLORS[1], 5, true)}${bdStreamer(15, 130, BD_COLORS[4], 4, false)}</svg>`;
+
+/** Sizes for each layout: the pennants' width, the balloons' scale (0: none) and whether streamers fit in the margin. */
+function bdSizes(layout = {}) {
+  if (layout.tiny) return {pennant: 15, balloons: 0, streamers: false};
+  return {wide: {pennant: 28, balloons: 1, streamers: true}, portrait: {pennant: 28, balloons: 1, streamers: true}, compact: {pennant: 20, balloons: .72, streamers: false},
+    mini: {pennant: 17, balloons: 0, streamers: false}}[layout.name] || {pennant: 28, balloons: 1, streamers: true};
+}
+
+/** The decorations over the page area (`width` pixels wide), or '' on phones, whose garland is a strip at the top of Home instead. */
+function bdDecor(layout, width) {
+  if (!width || layout.name === 'phone') return '';
+  const s = bdSizes(layout);
+  return `${bdGarland(width, s.pennant)}${s.streamers ? bdStreamers() : ''}${s.balloons ? bdBalloons(s.balloons) : ''}`;
+}
+
+/** A confetti burst: about 70 pieces of paper falling the screen's `height`, once. */
+function bdConfetti(height = 800) {
+  let out = '';
+  for (let i = 0; i < 70; i++) {
+    out += `<i class="${['', 'c', 's'][i % 3]}" style="left:${f1(bdRand(i + 100) * 100)}%;background:${BD_COLORS[i % 6][0]};--d:${f1(2.2 + bdRand(i + 200) * 1.6)}s;--dl:${f1(bdRand(i + 300) * .6)}s;--x:${Math.round(bdRand(i + 400) * 160 - 80)}px;--rt:${Math.round(bdRand(i + 500) * 900 - 450)}deg"></i>`;
+  }
+  return `<div class="bd-burst" style="--h:${Math.round(height) + 40}px" aria-hidden="true">${out}</div>`;
+}
+
+/** The phone's garland, a strip at the top of Home that scrolls away with it. */
+const bdStrip = width => `<div class="bd-strip" aria-hidden="true">${bdGarland(width, 20)}</div>`;
+
+/** Photos in a rainbow ring (overlapping when there are two or three), with the age on a badge when there's one person. */
+function bdPhotos(list, hassUrl = u => u, cls = '') {
+  const one = x => `<span class="bd-ph">${x.photo ? `<img src="${esc(hassUrl(x.photo))}" alt="">` : `<b>${esc([...x.name][0]?.toUpperCase() || '?')}</b>`}</span>`;
+  const age = list.length === 1 && list[0].age ? `<em class="num">${list[0].age}</em>` : '';
+  return `<span class="bd-photos ${cls}" data-n="${list.length}" aria-hidden="true">${list.map(one).join('')}${age}</span>`;
+}
+
+/** Home's greeting while a birthday is on: "Happy Birthday, Mia!" (or null when none is). */
+const bdGreeting = list => (list?.length ? `Happy Birthday, ${namesText(list)}!` : null);
+
+/** The date line's lead while a birthday is on: "Turns 8 today \u00b7", or ''. */
+const bdWhen = (list, now) => (list?.length ? `<b class="bd-when">${esc(birthdayLine(list[0], now))}</b> \u00b7 ` : '');
+
+const ON = '.pg[data-motion=on]:not([data-sheet]):not([data-clock])';
+const BDAY_CSS = `
+#bday-root{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:hidden}
+#bday-root:empty{display:none}
+#bday-root svg{position:absolute;overflow:visible}
+.bd-garland{top:0;left:0;filter:drop-shadow(0 4px 5px rgba(0,0,0,.35))}
+.bd-garland text{font-family:inherit;paint-order:stroke;stroke:rgba(0,0,0,.18);stroke-width:1.2px}
+.bd-streamers{top:0;right:0;filter:drop-shadow(0 4px 6px rgba(0,0,0,.3))}
+.bd-balloons{right:0;bottom:0;filter:drop-shadow(0 6px 8px rgba(0,0,0,.35))}
+.pg[data-theme=light] :is(.bd-garland,.bd-streamers,.bd-balloons){filter:drop-shadow(0 3px 4px rgba(0,0,0,.18))}
+${ON} .bd-pn{animation:bdSway 5s ease-in-out var(--dl) infinite alternate}
+${ON} .bd-bl{animation:bdBob var(--d) ease-in-out var(--dl) infinite alternate}
+@keyframes bdSway{from{transform:rotate(-2.5deg)}to{transform:rotate(2.5deg)}}
+@keyframes bdBob{from{transform:translateY(0) rotate(-1.5deg)}to{transform:translateY(-7px) rotate(1.5deg)}}
+.bd-burst{position:absolute;inset:0;overflow:hidden}
+.bd-burst i{position:absolute;top:-20px;width:8px;height:14px;border-radius:2px;will-change:transform;animation:bdFall var(--d) cubic-bezier(.25,.6,.4,1) var(--dl) both}
+.bd-burst i.c{width:9px;height:9px;border-radius:50%}
+.bd-burst i.s{width:4px;height:16px}
+.pg:not([data-motion=on]) .bd-burst{display:none}
+@keyframes bdFall{0%{transform:translate(0,0) rotate(0);opacity:1}85%{opacity:1}100%{transform:translate(var(--x),var(--h)) rotate(var(--rt));opacity:0}}
+.bd-photos{display:flex;align-items:center;flex:none;position:relative}
+.bd-ph{flex:none;position:relative;display:grid;place-items:center;width:66px;height:66px;border-radius:50%;padding:3px;box-sizing:border-box;
+  background:conic-gradient(#ff6b6b,#ffc94d,#2ec4b6,#8b7bff,#ff7eb6,#ff6b6b);box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.bd-ph+.bd-ph{margin-left:-22px}
+.bd-ph img,.bd-ph b{width:100%;height:100%;border-radius:50%;display:block;box-sizing:border-box;border:2px solid var(--glass-solid,#1c1c1f);object-fit:cover}
+.bd-ph b{display:grid;place-items:center;background:linear-gradient(150deg,#ffd59e,#ff9fb4);color:#5a2a3a;font-size:26px;font-weight:800}
+.bd-photos em{position:absolute;right:-4px;bottom:-4px;min-width:24px;height:24px;padding:0 5px;box-sizing:border-box;border-radius:12px;background:#ffc94d;color:#3b2400;font-size:13px;line-height:20px;font-weight:800;font-style:normal;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.35);border:2px solid var(--glass-solid,#1c1c1f)}
+.hero:has(>.bd-photos){position:relative}
+.hero>.bd-photos{position:absolute;top:26px;right:22px;z-index:1}
+.pg[data-layout=compact] .hero>.bd-photos{top:20px;right:18px}
+.pg[data-layout=compact] .hero>.bd-photos .bd-ph{width:56px;height:56px}
+.pg[data-layout=mini] .hero>.bd-photos{display:none}   /* Mini's clock card is one row with no room: the greeting says it */
+.pg[data-bar] .bd-balloons{display:none}   /* a bar along the bottom (or top) has pages scrolling under it: no room in the corner */
+.bd-when{color:#ffc94d;font-weight:700}
+.pg[data-theme=light] .bd-when{color:#b86e00}
+.bd-strip{height:36px;margin:-8px -12px 0;overflow:hidden;position:relative;pointer-events:none}
+.bd-strip svg{position:absolute;top:0;left:0;filter:drop-shadow(0 3px 4px rgba(0,0,0,.3))}
+.bd-strip text{font-family:inherit}
+.ph-head>.bd-photos{align-self:center;margin-right:10px}
+.ph-head:has(>.bd-photos) h1{font-size:22px}
+.ph-head>.bd-photos .bd-ph{width:44px;height:44px;padding:2.5px}
+.ph-head>.bd-photos .bd-ph+.bd-ph{margin-left:-16px}
+.ph-head>.bd-photos .bd-ph b{font-size:18px}
+.ph-head>.bd-photos em{min-width:20px;height:20px;font-size:11px;line-height:16px;right:-5px;bottom:-5px}
+.ck-bday{position:absolute;top:calc(var(--ch,8px)*4);left:0;right:0;text-align:center;font-size:clamp(16px,calc(var(--ch,8px)*4.2),44px);font-weight:600;letter-spacing:.01em;opacity:var(--ck-lo);pointer-events:none}
+.ck-bday:empty{display:none}
+`;
+
 // \u2500\u2500 src/core/selfupdate.js
 // Keeping a display on the PG Dash that Home Assistant has installed (item 14).
 // Two things put an old version on screen:
@@ -4808,6 +5116,7 @@ const UPDATE_CSS = `
 
 // \u2500\u2500 src/ui/styles.js
 // PG Dash additions on top of the demo styles: first run, settings controls, picker search, HA icons.
+
 
 
 
@@ -5825,7 +6134,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){.blob{animation:none}*,*::before,*::after{animation-iteration-count:1!important}}
 `;
 
-const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them
+const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
 
 // \u2500\u2500 src/core/attention.js
 // When a collapsed Status card opens by itself: something needs attention that wasn't there when it was collapsed.
@@ -6445,6 +6754,7 @@ function browseSheet(ctx, s) {
 
 
 
+
 const WX = {
   'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
   lightning: ['rain', 'Storms'], 'lightning-rainy': ['rain', 'Storms'], partlycloudy: ['cloudsun', 'Partly cloudy'], pouring: ['rain', 'Pouring'],
@@ -6721,10 +7031,11 @@ function hero(ctx, issues) {
   const {now, use24} = ctx;
   const c = clockParts(now, use24);
   const alarmRow = nextAlarmRow(ctx);
+  const bd = ctx.bday || [];   // a birthday on (core/birthday.js): the greeting, the date line's lead and the photos say so
   return `<section class="card hero a-clock" data-key="clock"${cardHold(ctx, 'clock')}>
-    <div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
-    <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(greetingFor(now.getHours(), primaryName(ctx)))}</div>
-    <div class="date">${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
+    ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
+    <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</div>
+    <div class="date">${bdWhen(bd, now)}${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
     ${updateNotice(ctx)}${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
     ${alarmRow}
     ${homeTimers(ctx)}
@@ -7422,7 +7733,7 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 const LOCKED_ACTS = new Set(['space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
-  'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-add', 'sched-move']);
+  'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-add', 'sched-move', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del']);
 // Folding a card is part of using Home, and the lock itself has to turn off.
 const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen']);
 
@@ -9369,6 +9680,7 @@ function contactSheet({m, p}, id) {
 
 
 
+
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
 const ACCENTS = {
@@ -9607,7 +9919,39 @@ function scheduleCard({p, states = {}, skinNow}) {
         <select class="field" data-set="themeHelper" aria-label="Follow a helper"><option value="">None</option>${gone}${helpers.map(id => `<option value="${esc(id)}" ${id === helper ? 'selected' : ''}>${esc(states[id].attributes?.friendly_name || id)}</option>`).join('')}</select></div>` : ''}`, {sub: status});
 }
 
-function lookPage({p, motion, states, skinNow}) {
+/** Settings \u2192 Appearance \u2192 Birthdays: who to celebrate with the birthday overlay, how long, and a calendar of birthdays. */
+function birthdayCard({m, p, states = {}, bday = [], now = new Date()}) {
+  const b = p.birthdays || {on: true, list: [], calendar: null}, people = m.people || [];
+  const months = MONTH_NAMES.map((n, k) => [k + 1, n]), days = n => Array.from({length: n}, (_, k) => [k + 1, k + 1]);
+  const sel = (e, f, list, cur, label) => `<select class="field" data-bd="${e.id}" data-f="${f}" aria-label="${label}">${choiceList(list, cur)}</select>`;
+  const rows = b.list.map(e => {
+    const who = e.person ? people.find(x => x.id === e.person)?.name || e.person : e.name || 'Someone';
+    const on = bday.some(x => x.id === e.id);
+    return `<div class="sched-rule bd-row${on ? ' on' : ''}">
+      <div class="set-row inline"><div><b>${esc(who)}${on ? ' \u00b7 celebrating now' : ''}</b><span>${esc(birthdayDate(e))} \u00b7 ${esc(SPAN_NAMES[e.span])}</span></div>
+        <div class="sched-tools"><button class="chip" data-act="bday-del" data-id="${e.id}" aria-label="Remove ${esc(who)}">${icon('x')}</button></div></div>
+      <div class="sched-edit">
+        <div class="sched-end"><span>Who</span>${sel(e, 'who', [...people.map(x => [x.id, x.name]), ['', 'Someone else (type a name)']], e.person || '', 'Who')}
+          ${e.person ? '' : `<input class="field" data-bd="${e.id}" data-f="name" value="${esc(e.name)}" placeholder="Name" maxlength="40" aria-label="Name">`}</div>
+        <div class="sched-end"><span>Birthday</span>${sel(e, 'm', months, e.m, 'Month')}${sel(e, 'd', days([31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][e.m - 1]), e.d, 'Day')}
+          <input class="field bd-year" data-bd="${e.id}" data-f="year" type="number" inputmode="numeric" min="1900" max="${now.getFullYear()}" value="${e.year || ''}" placeholder="Year" aria-label="Birth year (optional)"></div>
+        <div class="sched-end"><span>Celebrate</span>${sel(e, 'span', Object.entries(SPAN_NAMES), e.span, 'Celebrate')}</div>
+        ${e.person ? '' : `<div class="sched-end"><span>Photo</span><label class="chip bd-up">${e.photo ? 'Change photo' : 'Upload a photo'}<input type="file" accept="image/*" data-bd-photo="${e.id}" hidden></label>${e.photo ? `<button class="chip" data-act="bday-photo-del" data-id="${e.id}">Remove photo</button>` : ''}</div>`}
+      </div></div>`;
+  }).join('');
+  const cals = Object.keys(states).filter(id => id.startsWith('calendar.')).sort();
+  const sub = bday.length ? `${namesText(bday)} now` : b.list.length ? `${b.list.length} ${b.list.length === 1 ? 'person' : 'people'}` : '';
+  return setCard('Birthdays', `<div class="set-row inline"><div><b>Birthday decorations</b><span>${b.on ? 'Pennants, balloons and confetti over any theme while someone below has a birthday, with their photo and name on Home and in Clock Mode' : 'Off \u00b7 nothing changes on birthdays'}</span></div>
+        <button class="set-switch" data-act="bday-set" data-v="${!b.on}" role="switch" aria-checked="${b.on}" aria-label="Birthday decorations"><span class="switch ${b.on ? 'on' : ''}"><i></i></span></button></div>
+      ${rows}
+      <div class="set-row"><div><b>${b.list.length ? 'Someone else' : 'People'}</b><span>A person in Home Assistant uses their name and picture \u00b7 anyone else, a pet too, gets a typed name and a photo if you like \u00b7 for this display only</span></div>
+        <div class="sched-tools">${b.list.length < MAX_BIRTHDAYS ? '<button class="chip" data-act="bday-add">Add someone</button>' : ''}<button class="chip" data-act="bday-preview">Show it now</button></div></div>
+      ${cals.length || b.calendar ? `<div class="set-row"><div><b>Birthdays calendar</b><span>An all-day event such as \u201cMia\u2019s birthday\u201d is celebrated that day, by the name in its title \u00b7 a year in brackets, such as (2018), gives the age</span></div>
+        <select class="field" data-set="bdayCalendar" aria-label="Birthdays calendar"><option value="">None</option>${b.calendar && !states[b.calendar] ? `<option value="${esc(b.calendar)}" selected>${esc(b.calendar)} (missing)</option>` : ''}${cals.map(id => `<option value="${esc(id)}" ${id === b.calendar ? 'selected' : ''}>${esc(states[id].attributes?.friendly_name || id)}</option>`).join('')}</select></div>` : ''}`, {sub});
+}
+
+function lookPage(ctx) {
+  const {p, motion, states, skinNow} = ctx;
   const mine = MODE_SKINS.includes(p.skin);   // Flat and Studio: mode and accent; Studio also its background
   return setCard('Theme', `${skinPicker(p.skin)}
         ${mine ? `<div class="set-row"><div><b>Mode</b><span>Auto follows Home Assistant</span></div>${seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])}</div>
@@ -9615,6 +9959,7 @@ function lookPage({p, motion, states, skinNow}) {
         <div class="set-row"><div><b>Accent</b></div><div class="swatches">${Object.entries(ACCENTS[p.skin]).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${k}" aria-pressed="${p.accent === k}" aria-label="${k}"></button>`).join('')}</div></div>` : '<div class="set-row"><div><b>Mode, accent and background</b><span>Part of the Flat and Studio themes \u00b7 kept as you left them for when you switch back</span></div></div>'}
         ${p.skin === 'studio' ? `<div class="set-row"><div><b>Background</b><span>${TINT_NAMES[p.tint]}${p.tint === 'auto' ? ' \u00b7 shifts from night to dawn, day and dusk' : ''}</span></div><div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${k}" aria-pressed="${p.tint === k}" aria-label="Background: ${TINT_NAMES[k]}"></button>`).join('')}</div></div>` : ''}`)
     + scheduleCard({p, states, skinNow})
+    + birthdayCard(ctx)
     + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color \u00b7 a color bulb\u2019s own color stays on its icon and paintbrush' : 'Off \u00b7 each light fills in its bulb\u2019s own color'))
     + setCard('Motion', `${setToggle('animations', p.animations, 'Animations', p.animations ? 'Turn off on older or slower displays \u00b7 everything holds still, nothing blurs' : esc(motion?.why || ''))}
         ${p.animations && (MOVING_SKINS.includes(skinNow?.skin || p.skin) || p.weatherFx) ? `<div class="set-row"><div><b>Background motion</b><span>${motion ? esc(motion.why) : ''}</span></div>${seg('motion', p.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']])}</div>` : ''}`);
@@ -9789,7 +10134,7 @@ const SETTINGS_PAGES = {
   find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
   show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `${some(enabledPages(p).length, 'page')} \u00b7 ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
   navigation: ['Layout & Default Page', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} \u00b7 opens on ${pageName(startPage(p))}`],
-  look: ['Appearance', 'brush', lookPage, ({p, skinNow}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', skinNow?.by ? `${SKIN_INFO[skinNow.skin][0]} today` : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' \u00b7 ')],
+  look: ['Appearance', 'brush', lookPage, ({p, skinNow, bday}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', skinNow?.by ? `${SKIN_INFO[skinNow.skin][0]} today` : '', bday?.length ? 'Birthday' : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' \u00b7 ')],
   clock: ['Clock Mode', 'moon', clockCard, clockWords],
   hidden: ['Hidden Items', 'eyeoff', hiddenPage, ({p, household}) => { const n = hiddenTotal(hiddenLists(p)) + household.hidden.length; return n ? itemCount(n) : 'None'; }],
   backup: ['Backup & Reset', 'refresh', backupCard, () => 'Refresh \u00b7 Export \u00b7 Import'],
@@ -9866,7 +10211,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
+  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   skin: aText, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
@@ -10771,6 +11116,7 @@ function personSheet({m, now, use24, hassUrl}, id, mapState) {
 
 
 
+
 const PAGE_NOTES = {rooms: 'Every room\u2019s lights and fans', climate: 'Thermostats and room temperatures', media: 'Speakers and TVs',
   security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', settings: 'Layout and look on this phone'};
 const MAX_ATTENTION = 3;
@@ -10785,13 +11131,13 @@ const MAX_ATTENTION = 3;
  */
 function renderPhoneHome(ctx) {
   if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
-  const {p, now} = ctx;
+  const {p, now} = ctx, bd = ctx.bday || [];
   const cards = {glance: () => glanceCard(ctx, nextAlarmRow(ctx)),
     status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), people: () => peopleCard(ctx)};
   return `<div class="home phone-home view" data-key="home">
-    <header class="ph-head" data-key="ph-head">
-      <div class="ph-hi"><h1>${esc(greetingFor(now.getHours(), primaryName(ctx)))}</h1>
-        <span>${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
+    ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
+      ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="ph-hi"><h1>${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</h1>
+        <span>${bdWhen(bd, now)}${esc(now.toLocaleDateString('en-US', bd.length ? {weekday: 'short', month: 'short', day: 'numeric'} : {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
       <div class="ph-tools">${ctx.p.navScroll ? `<button class="iconbtn" data-act="clock" data-key="ph-clock" aria-label="Open Clock Mode" title="Clock Mode">${icon('moon')}</button>` : ''}${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
     </header>
     ${homeTimers(ctx, {button: false})}
@@ -11300,6 +11646,8 @@ function createScene(host, moves) {
 
 
 
+
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep'];
@@ -11399,7 +11747,7 @@ class PgDash extends HTMLElement {
       this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
         <div class="pg" data-theme="dark" data-accent="amber" data-phase="day">
           <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div></div>
-          <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home\u2026</div></div></main></div>
+          <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home\u2026</div></div><div id="bday-root"></div></main></div>
           <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts"></div></div>
         </div>`;
       this._bindEvents();
@@ -11623,8 +11971,67 @@ class PgDash extends HTMLElement {
 
   async _loadEvents() {
     const start = new Date(), end = new Date(Date.now() + 7 * 864e5);
+    this._loadBdayEvents();
     this._events = await this._fetchEvents(start, end);
     this._render();
+  }
+
+  /** The birthdays calendar's events from yesterday to tomorrow (core/birthday.js reads today's all-day ones), shown on Home or not. */
+  async _loadBdayEvents() {
+    const id = this._profile?.birthdays?.calendar;
+    if (!id || !this._hass?.callApi) { this._bdayEvents = []; return; }
+    const q = `start=${encodeURIComponent(new Date(Date.now() - 864e5).toISOString())}&end=${encodeURIComponent(new Date(Date.now() + 864e5).toISOString())}`;
+    this._bdayEvents = await this._hass.callApi('GET', `calendars/${id}?${q}`).then(evs => evs.map(e => ({...eventTimes(e), title: e.summary || '', description: e.description || '', calendarId: id}))).catch(() => []);
+    this._render();
+  }
+
+  /** Who is being celebrated now on this display (core/birthday.js), with each person's name and picture. */
+  _bday(now, m, p) {
+    const states = this._hass.states, people = Object.fromEntries((m.people || []).map(x => [x.id, {name: x.name.split(' ')[0], picture: states[x.id]?.attributes?.entity_picture || null}]));
+    return birthdaysNow(p.birthdays, {now, tz: this._hass.config?.time_zone, people, events: this._bdayEvents || [], preview: (this._bdayPreview || 0) > Date.now()});
+  }
+
+  /**
+   * The birthday overlay over the page area (ui/birthday.js), redrawn only when its size changes, and a confetti burst when Home
+   * opens or the display wakes, at most every two minutes and only while things move.
+   */
+  _renderBday(ctx) {
+    const root = this.shadowRoot.getElementById('bday-root'), on = ctx.bday.length > 0 && !this._setup && !this._lesson && !this._arrange;
+    const main = root.parentElement, L = this._layoutInfo, key = on ? [L.name, L.tiny, main.clientWidth].join() : '';
+    if (key !== this._bdayKey) { this._bdayKey = key; root.innerHTML = on ? `<div class="bd-decor">${bdDecor(L, main.clientWidth)}</div>` : ''; }
+    const home = this._view === 'home', woke = this._wokeAt > (this._burstAt || 0), opened = home && this._bdayView !== 'home';
+    this._bdayView = this._view;
+    if (on && (opened || (home && woke)) && ctx.motion.mode === 'on' && !this._sheet && Date.now() - (this._burstAt || 0) > 120000) {
+      this._burstAt = Date.now();
+      root.querySelector('.bd-burst')?.remove();
+      root.insertAdjacentHTML('beforeend', bdConfetti(main.clientHeight));
+      const burst = root.lastElementChild;
+      setTimeout(() => burst.remove(), 4500);
+    }
+  }
+
+  /** Settings \u2192 Show it now: the overlay for a minute, as if today were the first person's birthday, with its confetti. */
+  _bdayShow() {
+    this._bdayPreview = Date.now() + PREVIEW_MS; this._burstAt = 0; this._bdayView = null;
+    clearTimeout(this._bdayTimer);
+    this._bdayTimer = setTimeout(() => this._render(), PREVIEW_MS + 50);
+    this._render();
+    const root = this.shadowRoot.getElementById('bday-root');
+    if (this._motion().mode === 'on' && root.firstChild) { this._burstAt = Date.now(); root.insertAdjacentHTML('beforeend', bdConfetti(root.parentElement.clientHeight)); const b = root.lastElementChild; setTimeout(() => b.remove(), 4500); }
+  }
+
+  /** A typed name's photo, through Home Assistant's image upload (as person and area pictures use); its address is kept, not the picture. */
+  async _bdayPhoto(id, file) {
+    if (!file) return;
+    try {
+      const body = new FormData(); body.append('file', file);
+      const r = await this._hass.fetchWithAuth('/api/image/upload', {method: 'POST', body});
+      if (!r.ok) throw new Error(String(r.status));
+      const {id: img} = await r.json();
+      this._save({birthdays: editBirthday(this._profile.birthdays, id, 'photo', `/api/image/serve/${img}/512x512`)});
+    } catch (err) {
+      this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload photos to Home Assistant' : 'The photo didn\u2019t upload \u00b7 Home Assistant didn\u2019t take it', 'alert');
+    }
   }
 
   async _fetchEvents(start, end) {
@@ -11689,7 +12096,7 @@ class PgDash extends HTMLElement {
     this._flushSetpoints();
     if (!tapped && history.state?.dialog && history.state.open !== false) history.back();   // a Home Assistant dialog left open would sit on top: Back closes it
     this._clock = {tapped, openedAt: Date.now(), scheduled: !!windowStart(this._profile.clock)};
-    this.shadowRoot.getElementById('clock-root').innerHTML = '<div class="clockm" role="dialog" aria-label="Clock Mode"><div class="ck-stage"><div class="ck-block"></div></div><div class="ck-ctl"></div></div>';
+    this.shadowRoot.getElementById('clock-root').innerHTML = '<div class="clockm" role="dialog" aria-label="Clock Mode"><div class="ck-bday"></div><div class="ck-stage"><div class="ck-block"></div></div><div class="ck-ctl"></div></div>';
     this._lightClock();   // before the native screensaver is stopped: while it shows, it reports its own brightness
     this._syncNative(true);
     this._render();
@@ -11780,6 +12187,8 @@ class PgDash extends HTMLElement {
     root.style.setProperty('--ch', `${height / 100}px`);
     root.classList.toggle('dim', this._darkHours(ctx.now) && !(ctx.p.clock.dim && window.kioskSatellite?.setBrightness));   // with the backlight down, full-strength text stays readable
     const face = clockFace(ctx), controls = clockControls(ctx), c = this._clock;
+    const hb = ctx.bday.length ? `Happy Birthday, ${namesText(ctx.bday)}` : '', hbEl = root.querySelector('.ck-bday');   // top center, while a birthday is on
+    if (hbEl.textContent !== hb) hbEl.textContent = hb;
     const step = ctx.p.clock.shift ? Math.floor((Date.now() - c.openedAt) / 60000 + .5) : 0;
     const at = [step, width, height, face.length].join();
     if (face !== c.face) { morph(block, face); c.face = face; }
@@ -12182,7 +12591,7 @@ class PgDash extends HTMLElement {
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
       hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
       layout: this._layoutInfo || this._resolve(this._screen()),
-      motion: this._motion(), skinNow: this._skinNow(),
+      motion: this._motion(), skinNow: this._skinNow(), bday: this._bday(now, m, p),
       climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
     };
   }
@@ -12263,6 +12672,7 @@ class PgDash extends HTMLElement {
       : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : renderHome(ctx);
     if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
     this._mountCameraStreams();
+    this._renderBday(ctx);
     this._renderSheet(ctx);
     pg.toggleAttribute('data-sheet', !!this._sheet);   // the wallpaper pauses under an open panel (its blurred backdrop is costly to redraw)
     pg.toggleAttribute('data-arranging', !!this._arrange);   // lifts toasts above the arranging bar
@@ -13378,6 +13788,11 @@ class PgDash extends HTMLElement {
         return this._save(orderPatch(this._profile, 'cameras', [id, ...ids.filter(x => x !== id)]));
       }
       case 'unhide': await this._store.setHidden(id, false); return this._refresh();
+      case 'bday-add': return this._save({birthdays: newBirthday(this._profile.birthdays, {people: this._model.people.map(x => x.id), tz: this._hass.config?.time_zone})});
+      case 'bday-set': return this._save({birthdays: {...normalizeBirthdays(this._profile.birthdays), on: el.dataset.v === 'true'}});
+      case 'bday-del': return this._save({birthdays: editBirthday(this._profile.birthdays, el.dataset.id, 'remove')});
+      case 'bday-photo-del': return this._save({birthdays: editBirthday(this._profile.birthdays, el.dataset.id, 'photo', null)});
+      case 'bday-preview': return this._bdayShow();
       case 'sched-add': { const s = normalizeSchedule(this._profile.themeSchedule); return this._save({themeSchedule: {...s, rules: [...s.rules, newRule(this._profile, SKINS)]}}); }
       case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
       case 'set':
@@ -13610,6 +14025,9 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-sched]')) this._save({themeSchedule: editRule(this._profile.themeSchedule, +t.dataset.sched, t.dataset.f, t.value)});
       else if (t.matches('[data-set=themeHelper]')) this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), helper: t.value || null}});
       else if (t.matches('[data-set=spaceName]')) this._save(spaceNamePatch(this._profile, t.value));
+      else if (t.matches('[data-bd]')) this._save({birthdays: editBirthday(this._profile.birthdays, t.dataset.bd, t.dataset.f, t.value)});
+      else if (t.matches('[data-bd-photo]')) { this._bdayPhoto(t.dataset.bdPhoto, t.files?.[0]); t.value = ''; }
+      else if (t.matches('[data-set=bdayCalendar]')) { this._save({birthdays: {...normalizeBirthdays(this._profile.birthdays), calendar: t.value || null}}); this._loadBdayEvents(); }
     });
   }
 

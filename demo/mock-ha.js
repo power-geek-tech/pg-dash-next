@@ -275,10 +275,19 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       children: LIBRARY.map(x => ({title: x.title, media_content_id: x.id, media_content_type: 'playlist', media_class: x.cls, can_expand: false, can_play: true, thumbnail: x.art}))}),
   };
 
+  const uploads = new Map();
   const hass = {
     config: {unit_system: {temperature: '°F', length: 'mi', wind_speed: 'mph', pressure: 'psi', accumulated_precipitation: 'in'}, time_zone: 'America/New_York'},
     states: house.states, themes: {darkMode: dark}, locale: {time_format: '12', language: 'en'}, language: 'en',
-    user: {is_admin: true, name: 'Sam Rivera'}, hassUrl: u => u, callService,
+    user: {is_admin: true, name: 'Sam Rivera'}, callService,
+    // Uploaded pictures (Settings → Birthdays) stay in this page: /api/image/serve/<id>/… is drawn from the file itself.
+    hassUrl: u => (uploads.get(String(u).split('/')[4]) || u),
+    fetchWithAuth: async (path, init = {}) => {
+      if (path !== '/api/image/upload' || init.method !== 'POST') return new Response('', {status: 404});
+      const id = `demo${uploads.size + 1}`, file = init.body.get('file');
+      uploads.set(id, await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(file); }));   // the demo page allows data: pictures only
+      return new Response(JSON.stringify({id, filesize: 1}), {status: 200, headers: {'content-type': 'application/json'}});
+    },
     callApi: async (method, path) => {
       const m = path.match(/^calendars\/([^?]+)\?(.*)/);
       if (!m) return [];

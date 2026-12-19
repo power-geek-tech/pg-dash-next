@@ -44,6 +44,7 @@ const SHOTS = {
   'theme-starship': {size: tablet, q: 'skin=starship'},
   'theme-synthwave': {size: tablet, q: 'skin=synthwave'},
   'theme-steampunk': {size: tablet, q: 'skin=steampunk'},
+  'birthday': {size: tablet, q: 'bday=1'},
   'portrait': {size: portrait, q: 'tint=blue'},
   'phone-home': {size: phone, q: 'layout=phone&room=none', scale: 2},
   'phone-more': {size: phone, q: 'layout=phone&room=none', scale: 2, then: open({type: 'more'})},

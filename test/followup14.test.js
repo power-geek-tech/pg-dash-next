@@ -41,7 +41,7 @@ test('every setting has its place', () => {
     find: ['data-find-search', 'data-find-list'],
     show: ['quick-adjust', 'quick-preset', 'data-act="toggle-page" data-v="rooms"', 'data-act="toggle-page" data-v="alerts"', 'data-k="room"', 'data-k="rooms"'],
     navigation: ['data-k="layout"', 'data-k="dock"', 'data-k="dockWide"', 'data-set="defaultPage"', 'data-k="idleHome"'],
-    look: ['data-k="skin"', 'data-k="theme"', 'data-k="accent"', 'data-k="tint"', 'data-k="animations"', 'data-k="accentSliders"', 'data-k="motion"', 'data-act="sched-add"'],
+    look: ['data-k="skin"', 'data-k="theme"', 'data-k="accent"', 'data-k="tint"', 'data-k="animations"', 'data-k="accentSliders"', 'data-k="motion"', 'data-act="sched-add"', 'data-act="bday-add"', 'data-act="bday-preview"', 'data-act="bday-set"'],
     clock: ['data-act="clock"', ...['idle', 'schedule', 'date', 'weather', 'events', 'tapClose', 'dim', 'shift'].map(k => `data-act="clock-set" data-k="${k}"`), 'clock-actions', 'data-clock="from"', 'data-clock="to"'],
     hidden: ['data-act="unhide-item"', 'data-act="unhide"'],
     backup: ['refresh-page', 'export-open', 'import-open', 'reset-ask'],

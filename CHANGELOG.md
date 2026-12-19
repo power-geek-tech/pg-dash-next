@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.17.0
+
+- **Birthday decorations.** On someone's birthday, a display dresses up over whatever theme it shows: a string of cloth pennants spelling HAPPY BIRTHDAY across the top, curled foil streamers and a bunch of balloons in the corners, and a burst of confetti when Home opens or the display wakes. Home's clock card says *Happy Birthday, Mia!* with their photo and *Turns 8 today*, and Clock Mode says *Happy Birthday, Mia* at the top. Everything stays at the edges and lets taps through, so every control works as usual.
+- **Set it up in Settings → Appearance → Birthdays.** Add a person from Home Assistant, which uses their name and picture, or type a name (a pet works too) and upload a photo, which goes to Home Assistant like a person's picture. Give the date, the birth year if you'd like the age shown, and how long to celebrate: *the day*, *5 days* (2 either side) or *the week* (3 either side). *Show it now* shows it for a minute.
+- **A birthdays calendar works too:** choose one, and an all-day event such as *Mia's birthday* is celebrated that day. A year in brackets, such as *(2018)*, gives the age.
+- The balloons and pennants sway gently only while animations are on, and hold still under a panel and in Clock Mode. Two or three birthdays on the same day share the greeting.
+- Each display has its own list, and it's part of **Export Dashboard Settings**. Displays that update have nobody listed, so nothing changes until you add someone.
+
 ## 2.16.1
 
 - **Nothing changes on your displays.** This release adds a small test file beside PG Dash, to check that the Marketplace installs it. Later themes with pictures will come in files like it, so the main file stays small.

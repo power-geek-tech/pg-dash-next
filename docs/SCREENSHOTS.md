@@ -44,6 +44,10 @@
 <td><img src="screenshots/theme-synthwave.webp" alt="Home in the Synthwave theme"><br><b>Synthwave</b></td>
 <td><img src="screenshots/theme-steampunk.webp" alt="Home in the Steampunk theme"><br><b>Steampunk</b></td>
 </tr>
+<tr>
+<td><img src="screenshots/birthday.webp" alt="Home with the birthday decorations"><br><b>Birthday decorations</b>, over any theme</td>
+<td></td>
+</tr>
 </table>
 
 ## On a phone and an upright display

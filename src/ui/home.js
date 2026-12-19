@@ -3,6 +3,7 @@
 import {homeTimers} from './timers.js';
 import {icon} from './icons.js';
 import {esc, entityIcon, glowOf, rowId} from './html.js';
+import {bdPhotos, bdGreeting, bdWhen} from './birthday.js';
 import {greetingFor, clockParts, whenText, timeText, alarmWhen, untilText} from '../core/time.js';
 import {fanStep} from '../core/actions.js';
 import {shownClimate} from '../core/units.js';
@@ -296,10 +297,11 @@ function hero(ctx, issues) {
   const {now, use24} = ctx;
   const c = clockParts(now, use24);
   const alarmRow = nextAlarmRow(ctx);
+  const bd = ctx.bday || [];   // a birthday on (core/birthday.js): the greeting, the date line's lead and the photos say so
   return `<section class="card hero a-clock" data-key="clock"${cardHold(ctx, 'clock')}>
-    <div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
-    <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(greetingFor(now.getHours(), primaryName(ctx)))}</div>
-    <div class="date">${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
+    ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
+    <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</div>
+    <div class="date">${bdWhen(bd, now)}${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
     ${updateNotice(ctx)}${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
     ${alarmRow}
     ${homeTimers(ctx)}

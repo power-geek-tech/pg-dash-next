@@ -77,7 +77,7 @@ document.body.classList.toggle('bare', q.get('bar') === '0');
 
 // This display's settings live in this browser. They last while the tab stays on the same address, so Refresh Dashboard keeps them.
 const options = [...q.keys()].some(k => ['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space', 'update', 'cams', 'nav', 'dock', 'sched'].includes(k));
-const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space', 'nav', 'dock', 'sched'].map(k => q.get(k) || '').join()}` : 'new';
+const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space', 'nav', 'dock', 'sched', 'bday'].map(k => q.get(k) || '').join()}` : 'new';
 if (sessionStorage.getItem(MARK) !== mark) {
   for (const k of Object.keys(localStorage)) if (k.startsWith('pg-dash:')) localStorage.removeItem(k);
   // The finished display: what setup and Settings would have saved on this device.
@@ -87,6 +87,9 @@ if (sessionStorage.getItem(MARK) !== mark) {
       id: 'demo', name: 'Living Room display', os: 'android', deviceType: small ? 'phone' : 'tablet', deviceSize: small ? null : 'medium', room: q.get('room') === 'none' ? null : q.get('room') || 'living_room', person: 'person.sam',
       layout: q.get('layout') || 'auto', skin: q.get('skin') || 'flat', theme: q.get('theme') || 'dark', accent: q.get('accent') || 'blue', tint: q.get('tint') || 'auto', alarm: q.get('alarm') || null, roomTiles: q.get('tiles') || 'large', flatColor: q.get('color') || 'neutral', weatherFx: q.get('fx') !== '0', navScroll: q.get('nav') !== 'more', ...(q.get('dock') ? {dockPhone: q.get('dock')} : {}), idleHome: 0,
       themeSchedule: q.get('sched') === '1' ? {rules: [{skin: 'synthwave', from: {m: 12, d: 1}, to: {m: 12, d: 31}}, {skin: 'studio', from: {m: 12, d: 1}, to: {m: 3, d: 20}}, {skin: 'steampunk', from: {m: 11, nth: 4, wd: 4}, to: {m: 11, nth: 4, wd: 4}}], helper: 'input_select.house_theme'} : {rules: [], helper: null},
+      // bday=1: Mia's eighth birthday today (bday=2: Leo's too, with no picture), so the birthday overlay shows.
+      birthdays: q.get('bday') ? {on: true, calendar: null, list: [{id: 'b1', person: 'person.mia', m: new Date().getMonth() + 1, d: new Date().getDate(), year: new Date().getFullYear() - 8, span: 'day'},
+        ...(q.get('bday') === '2' ? [{id: 'b2', person: 'person.leo', m: new Date().getMonth() + 1, d: new Date().getDate(), year: null, span: 'day'}] : [])]} : undefined,
       spaces: q.get('space') === '1' ? [{id: 's1', name: 'Doors', items: ['lock.front_door', 'lock.back_door', 'cover.garage_door', 'binary_sensor.kitchen_window', 'light.porch_light', 'cover.living_room_shades']}] : [],
       roomPlayers: q.get('room') || innerHeight < 900 ? {} : {living_room: ['media_player.living_room_tv', 'media_player.kitchen_speaker']},   // the second one where it fits
       shortcuts: ['script.good_night', 'script.movie_time', 'script.leaving_home', 'scene.dining_room_dinner', 'script.kids_bedtime', 'light.porch_light', 'input_boolean.guest_mode', 'script.wake_up'],
@@ -96,6 +99,7 @@ if (sessionStorage.getItem(MARK) !== mark) {
 }
 
 const house = demoHouse(new Date(), {cams: +q.get('cams') || 3});   // cams=N: N cameras, up to 16
+if (q.get('bday')) house.states['person.mia'].attributes.entity_picture = 'mia.svg';   // a person's picture, as Home Assistant gives one
 // update=1: the Marketplace has a newer PG Dash than the one installed, so Home shows the update notice.
 if (q.get('update') === '1') house.states['update.pg_dash_next'] = {state: 'on', last_changed: new Date().toISOString(), last_updated: new Date().toISOString(), attributes: {friendly_name: 'PG Dash (Next)', installed_version: 'v2.15.0', latest_version: 'v2.15.1', in_progress: false, supported_features: 23, release_url: null, demo_notes: '## What’s new\n\n- **An update notice on Home.** Administrators see when a newer PG Dash is ready, with *Update now*.\n- **What’s new** shows these notes.\n- `Later` hides it until the next version.'}};
 const home = mockHomeAssistant(house, {dark: q.get('theme') !== 'light', onChange: () => { card.hass = {...home.hass}; }});
