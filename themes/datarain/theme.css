@@ -2,7 +2,8 @@
    old green terminals and 90s cyber-thrillers drew code. The glyphs are original shapes made from strokes on a small grid, not any real
    script. Always dark. Every picture here is original SVG drawn for PG Dash.
    Layers (supplied by the core, which stops their motion by its rules): .th-wall the black with a faint still field of glyphs; .th-a the
-   far rain; .th-b the near rain with bright heads. Both step down a glyph at a time. Setting: data-t-rain (gentle, fast, off). */
+   far rain; .th-b the near rain with bright heads, its tails fading to nothing. Both step down a glyph at a time, fast (2.25.8: 12 and
+   20 glyphs a second). Setting: data-t-rain (gentle, fast, off). */
 
 .pg[data-season=datarain][data-skin][data-accent]{--amb-base:#010604;
   --ink:#d9ffe5;--ink2:#7dc495;--ink3:#4d8a62;
@@ -15,10 +16,10 @@
 
 .pg[data-season=datarain] .th-wall{background:radial-gradient(120% 90% at 50% 40%,transparent 40%,rgba(0,0,0,.75)),url(glyphs.svg) 0 0/480px 480px repeat,#010604}
 .pg[data-season=datarain] :is(.th-a,.th-b)::before{content:"";position:absolute;inset:0}
-.pg[data-season=datarain] .th-a::before{opacity:.7;background:url(far.svg) 6px 0/480px 960px repeat;animation:datarain-far 48s steps(60) infinite}
-.pg[data-season=datarain] .th-b::before{opacity:1;background:url(near.svg) 20px 0/600px 1200px repeat;animation:datarain-near 30s steps(60) infinite}
+.pg[data-season=datarain] .th-a::before{opacity:.7;background:url(far.svg) 6px 0/480px 960px repeat;animation:datarain-far 5s steps(60) infinite}
+.pg[data-season=datarain] .th-b::before{opacity:1;background:url(near.svg) 20px 0/600px 1200px repeat;animation:datarain-near 3s steps(60) infinite}
 @keyframes datarain-far{to{background-position:6px 960px}}
 @keyframes datarain-near{to{background-position:20px 1200px}}
-.pg[data-season=datarain][data-t-rain=fast] .th-a::before{animation-duration:20s}
-.pg[data-season=datarain][data-t-rain=fast] .th-b::before{animation-duration:12s}
+.pg[data-season=datarain][data-t-rain=fast] .th-a::before{animation-duration:3s}
+.pg[data-season=datarain][data-t-rain=fast] .th-b::before{animation-duration:1.8s}
 .pg[data-season=datarain][data-t-rain=off] :is(.th-a,.th-b){display:none}

@@ -86,3 +86,9 @@
 .pg[data-season=sakura] .ambient::after{content:"";position:absolute;top:0;bottom:0;left:0;width:120px;background:linear-gradient(90deg,rgba(11,10,18,.8) 60%,transparent)}
 .pg[data-season=sakura][data-dock=right] .ambient::after{left:auto;right:0;background:linear-gradient(270deg,rgba(11,10,18,.8) 60%,transparent)}
 .pg[data-season=sakura]:is([data-dock=bottom],[data-dock=top]) .ambient::after{display:none}
+
+/* the navigation (2.25.8): labels in the street lamps' sodium amber, the page you're on lit like the neon BAR sign; the bar edged in neon red */
+.pg[data-season=sakura] .navbtn{color:#c4a07c}
+.pg[data-season=sakura] .navbtn[aria-current=page]{color:#fff;text-shadow:0 0 8px rgba(255,60,70,.7)}
+.pg[data-season=sakura] .navbtn[aria-current=page] .pill{background:rgba(255,74,82,.15);box-shadow:inset 0 0 0 1px rgba(255,90,96,.6),0 0 16px rgba(255,40,60,.5);color:#ff5a62}
+.pg[data-season=sakura][data-bar] .rail{background:rgba(14,12,20,.95);border-color:rgba(255,74,82,.4);box-shadow:0 0 18px rgba(255,40,60,.22)}

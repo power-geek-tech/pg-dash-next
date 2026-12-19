@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.25.8
+
+- **Data Rain pours down much faster** now, many times its old speed, and each stream of code fades away to nothing behind its bright head.
+- **The navigation matches the picture themes:** Kaiju Alert's is ash and alarm orange with a red-edged bar, Command Center's buttons each take a hero's color, Hyperspace's glows cockpit cyan, and Dead End ’77's has street-lamp amber labels with the page you're on lit like the neon sign. Kaiju Alert also gets the soft shade behind a side navigation.
+- **Beach House, Mountain Lodge and Ski Chalet are under *Everyday*** in Settings → Appearance, with Flat and Studio. **Dead End ’77 is last in Inspired**, after Kaiju Alert, and the themes' one-line descriptions in Settings → Appearance match how they look now.
+
 ## 2.25.7
 
 - **Sakura City is now called Dead End ’77**, after its run-down street at night. A display already using it keeps it, under the new name.

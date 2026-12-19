@@ -86,3 +86,13 @@
 @keyframes kaiju-ticker{to{transform:translateX(calc(-50% + 90px))}}
 .pg[data-season=kaiju][data-t-alert=steady] .th-e::before{animation:none}
 .pg[data-season=kaiju][data-t-alert=off] .th-e{display:none}
+
+/* the navigation (2.25.8): ash-warm labels, the page you're on lit in alarm orange, a smoky shade behind a side bar so it reads over the
+   fire, and a bar edged in red like the alert */
+.pg[data-season=kaiju] .navbtn{color:#c9a58a}
+.pg[data-season=kaiju] .navbtn[aria-current=page]{color:#fff}
+.pg[data-season=kaiju] .navbtn[aria-current=page] .pill{background:rgba(255,90,31,.2);box-shadow:inset 0 0 0 1px rgba(255,120,60,.55),0 0 14px rgba(255,70,20,.45);color:#ff7a3d}
+.pg[data-season=kaiju][data-bar] .rail{background:rgba(22,10,8,.94);border-color:rgba(255,60,30,.45);box-shadow:0 0 18px rgba(255,50,20,.25)}
+.pg[data-season=kaiju] .ambient::after{content:"";position:absolute;top:0;bottom:0;left:0;width:120px;background:linear-gradient(90deg,rgba(16,8,6,.82) 60%,transparent)}
+.pg[data-season=kaiju][data-dock=right] .ambient::after{left:auto;right:0;background:linear-gradient(270deg,rgba(16,8,6,.82) 60%,transparent)}
+.pg[data-season=kaiju]:is([data-dock=bottom],[data-dock=top]) .ambient::after{display:none}
