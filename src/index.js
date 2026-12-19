@@ -73,7 +73,7 @@ import {timerSheet} from './ui/timers.js';
 import {createScene} from './ui/synthwave-scene.js';
 import {createSky} from './ui/skyscape.js';
 import {createThemeFiles, FILE_SKINS, OVER_FLAT_SKINS, themeOptsOf} from './core/themefile.js';
-import {shownSkin, newRule, editRule, shiftRule, normalizeSchedule, defaultRules, modeNow} from './core/schedule.js';
+import {shownSkin, holdFor, newRule, editRule, shiftRule, normalizeSchedule, defaultRules, modeNow} from './core/schedule.js';
 import {birthdaysNow, normalizeBirthdays, newBirthday, editBirthday, namesText, PREVIEW_MS} from './core/birthday.js';
 import {bdDecor, bdConfetti} from './ui/birthday.js';
 
@@ -1026,7 +1026,10 @@ class PgDash extends HTMLElement {
    */
   _skinNow() {
     this._skinNames ||= Object.fromEntries(Object.entries(SKIN_INFO).map(([k, v]) => [k, v[0]]));
-    return shownSkin(this._profile, {tz: this._hass?.config?.time_zone, states: this._hass?.states, names: this._skinNames});
+    const now = shownSkin(this._profile, {tz: this._hass?.config?.time_zone, states: this._hass?.states, names: this._skinNames});
+    // a pick that has lapsed (the schedule moved on, or was switched off) is forgotten, so the same rule next year isn't held
+    if (this._profile.themeHold && now.by !== 'pick' && !this._holdClearing) { this._holdClearing = true; setTimeout(() => { this._holdClearing = false; if (this._profile.themeHold && this._skinNow().by !== 'pick') this._save({themeHold: null}); }, 0); }
+    return now;
   }
 
   /**
@@ -2276,6 +2279,7 @@ class PgDash extends HTMLElement {
       case 'topt': { const [skin, k] = (el.dataset.k || '').split('.'), o = this._profile.themeOpts || {}; return this._save({themeOpts: {...o, [skin]: {...o[skin], [k]: el.dataset.v}}}); }
       case 'theme-retry': this._themeFiles?.retry(el.dataset.v); return this._render();
       case 'sched-add': { const s = normalizeSchedule(this._profile.themeSchedule); return this._save({themeSchedule: {...s, rules: [...s.rules, newRule(this._profile, SKINS)]}}); }
+      case 'sched-resume': return this._save({themeHold: null});
       case 'sched-on': return this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), on: el.dataset.v === 'true'}});
       case 'sched-defaults': return this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), rules: defaultRules()}});
       case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
@@ -2294,6 +2298,11 @@ class PgDash extends HTMLElement {
           return this._save({locked: on});
         }
         if (['confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (el.dataset.k === 'skin') {   // picked while the schedule shows another theme: the pick shows until the schedule's choice changes
+          const hold = holdFor(this._skinNow(), el.dataset.v);
+          if (hold) this._toast(`Showing ${SKIN_INFO[el.dataset.v][0]} · ${SKIN_INFO[hold.over][0]} comes back when your theme schedule changes`, 'brush', null, 6000);
+          return this._save({skin: el.dataset.v, themeHold: hold});
+        }
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});   // the Alarm clock switch: 'off', or back to Automatic
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});

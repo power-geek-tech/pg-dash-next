@@ -86,13 +86,24 @@ export function helperSkin(state, names = {}) {
  * The theme the display shows now and why: {skin, by: 'helper' | 'rule' | null, rule (its index)}. The helper wins while it names a
  * theme, then the first rule whose range holds today, then the display's own theme.
  */
+/** A theme picked while the schedule showed another (profile `themeHold`) wins for as long as the schedule's choice stays the same. */
+function held(p, now) {
+  return now.by && p.themeHold?.over === now.skin && p.skin !== now.skin ? {skin: p.skin, by: 'pick', rule: now.rule, held: now.skin} : now;
+}
+
+/** The hold to save when a theme is picked: the schedule's own choice, if it's choosing another theme right now. */
+export function holdFor(now, skin) {
+  const sched = now?.by === 'pick' ? {skin: now.held} : now?.by ? now : null;
+  return sched && sched.skin !== skin ? {over: sched.skin} : null;
+}
+
 export function shownSkin(p, {now = new Date(), tz, states = {}, names = {}} = {}) {
   const s = normalizeSchedule(p.themeSchedule, Object.keys(names).length ? Object.keys(names) : null);
   if (!s.on) return {skin: p.skin, by: null, rule: -1};
   const fromHelper = s.helper && helperSkin(states[s.helper]?.state, names);
-  if (fromHelper) return {skin: fromHelper, by: 'helper', rule: -1};
+  if (fromHelper) return held(p, {skin: fromHelper, by: 'helper', rule: -1});
   const today = dateIn(now, tz), i = s.rules.findIndex(r => ruleOn(r, today));
-  return i >= 0 ? {skin: s.rules[i].skin, by: 'rule', rule: i} : {skin: p.skin, by: null, rule: -1};
+  return held(p, i >= 0 ? {skin: s.rules[i].skin, by: 'rule', rule: i} : {skin: p.skin, by: null, rule: -1});
 }
 
 /** An end in words: "Dec 1", "4th Thursday of November". */

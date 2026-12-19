@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.24.1
+
+- **Picking a theme works while the theme schedule is on.** Before, if the schedule was showing a theme today (Christmas in December, say), choosing another theme in Settings → Appearance seemed to do nothing. Now your pick shows straight away, and the schedule takes over again when its own choice changes, such as on January 1 when the Christmas rule ends.
+- While your pick is showing, the Theme schedule card says so and offers **Back to the schedule**.
+
 ## 2.24.0
 
 - **Auto follows the sun.** In Settings → Appearance, a Mode of *Auto* now turns light at sunrise and dark at sunset, by Home Assistant's sun. It works in every theme with a light and a dark mode: Flat, Studio, the seasonal themes, Sakura City and Beach House. Before, Auto followed Home Assistant's own dark mode, and it still does on a Home Assistant without the sun.
