@@ -29,7 +29,7 @@ export function sectionAttr(section) { return `data-section="${esc(section)}"`; 
 export function sectionLabel(m, section) {
   const [kind, arg] = section.split(':');
   if (kind === 'page') return PAGES.find(([id]) => id === arg)?.[1] || 'Page';
-  if (kind === 'room') return m.rooms[arg]?.name || 'Room';
+  if (kind === 'room') return m.rooms[arg]?.name || (arg?.startsWith('pg~') ? 'This room card' : 'Room');
   if (kind === 'scenes') return `${m.rooms[arg]?.name || 'Room'} scenes`;
   if (kind === 'rooms') return `Rooms · ${m.floors.find(f => f.id === arg)?.name || 'Other'}`;
   if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;

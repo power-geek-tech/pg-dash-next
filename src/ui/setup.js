@@ -5,6 +5,7 @@ import {esc} from './html.js';
 import {presetChoices, quickReview} from './quick.js';
 import {PRESETS} from '../core/profiles.js';
 import {OS_NAMES, TYPE_NAMES, typesFor, sizesFor, setupSteps, setupAnswered, setupIsLast, setupDone} from '../core/device.js';
+import {spaceNameInput} from './spaces.js';
 
 const OS_CHOICES = [['ios', 'tabletup', 'iPhone and iPad'], ['android', 'android', 'Phones, tablets, Fire tablets, converted smart displays'], ['computer', 'monitor', 'Windows, Mac, Linux, ChromeOS']];
 const TYPE_ICONS = {phone: 'phone', tablet: 'tablet'};
@@ -33,7 +34,7 @@ const QUESTIONS = {
   os: () => ['What does this device run?', 'For a converted device, choose what it runs now.'],
   deviceType: () => ['What kind of device is it?', ''],
   deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What’s the screen’s resolution?', 'The screen’s own resolution, not the window’s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
-  room: () => ['Which room is this device in?', 'Home shows this room’s lights, fans and media. Choose None for a device that moves around or covers the whole house.'],
+  room: () => ['Which room is this device in?', 'Home shows this room’s lights, fans and media. Choose Custom for a device that moves around or covers the whole house, then pick its devices from any room.'],
   preset: s => ['How will this display be used?', s.quick ? 'Choose a starting point. You can adjust what it suggests before anything changes.' : 'Choose a starting point. Next, you can turn pages, rooms and devices on or off.'],
   review: s => [s.quick === 'adjust' ? 'Devices on this display' : `Review ${PRESETS[s.preset].label}`, 'Tap anything to turn it on or off here. Other displays and Home Assistant permissions don’t change.'],
 };
@@ -50,9 +51,12 @@ function body(s, m, seen, p) {
   if (s.step === 'deviceSize') return `<div class="dchoices sizes">${sizesFor(s.os).map(z => choice(z.id, s.deviceSize === z.id, s.os === 'computer' ? pcGlyph(z) : sizeGlyph(z), z.label, z.range, z.note, size === z.id ? TAG : '')).join('')}</div>`;
   const floors = [...m.floors.map(f => [f.name, f.rooms]), ...(m.unassignedRooms.length ? [[m.floors.some(f => f.rooms.length) ? 'Other' : 'Rooms', m.unassignedRooms]] : [])].filter(([, rs]) => rs.length);
   const chip = (id, name) => `<button class="chip" data-act="setup-pick" data-v="${esc(id)}" aria-pressed="${s.room === id}">${esc(name)}</button>`;
-  return `<div class="pickrooms none">${chip('', 'None')}</div>
+  const custom = `<button class="chip custom" data-act="setup-pick" data-v="" aria-pressed="${s.room === ''}"><b>Custom (no single room)</b><small>Pick devices from any room</small></button>`;
+  // Custom asks for a name now; devices are added from the card on Home. Nothing is saved until Finish.
+  const named = s.room === '' ? `<label class="space-name"><span>What should this be called?</span>${spaceNameInput(s.spaceName ?? p?.spaces?.[0]?.name ?? '', 'data-setup-space')}</label>` : '';
+  return `<div class="pickrooms none">${custom}</div>${named}
     ${floors.length ? floors.map(([name, rs]) => `<div class="floor-t">${esc(name)}</div><div class="pickrooms">${rs.map(id => chip(id, m.rooms[id].name)).join('')}</div>`).join('')
-      : '<div class="empty">Home Assistant has no areas yet. Choose None for now, then pick a room in Settings once you’ve added areas.</div>'}`;
+      : '<div class="empty">Home Assistant has no areas yet. Choose Custom for now, then pick a room in Settings once you’ve added areas.</div>'}`;
 }
 
 export function renderSetup(s, {m, p = null, detected = {}}) {

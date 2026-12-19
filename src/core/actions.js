@@ -60,8 +60,8 @@ export function fanStep(e) { return e.on && e.speeds && e.percentage != null ? M
  * "All off" for a room: every light and fan that is on. Groups are skipped when their members are listed,
  * so nothing is switched twice. Returns the calls plus an undo snapshot.
  */
-export function roomOffCalls(model, roomId, only = null) {
-  const room = model.rooms[roomId];
+/** `room`: a Custom Home room (spaceRoom()) isn't in model.rooms, so it's passed in. */
+export function roomOffCalls(model, roomId, only = null, room = model.rooms[roomId]) {
   if (!room) return {calls: [], undo: []};
   // `only`: the ids this display shows for the room (hidden devices are left alone).
   const ids = [...room.lights, ...room.fans].filter(id => !only || only.includes(id)).map(id => model.entities[id]).filter(e => e?.available && e.on && !e.members);

@@ -63,7 +63,7 @@ export function playerInfoSheet({m, p}, id) {
 export function homeRoomSheet({m, p}) {
   const row = (id, name, sub) => `<button class="pick ${id === (p.room || '') ? 'sel' : ''}" data-act="home-room" data-v="${esc(id)}" data-key="hr-${esc(id)}" aria-pressed="${id === (p.room || '')}"><span class="ic">${icon(id ? roomIcon(name) : 'grid')}</span><span class="t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="st">${id === (p.room || '') ? icon('check') : ''}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('home')}</span><div><h2>Home room</h2><span>Lights, fans, scenes, speakers and TVs follow it</span></div><span class="end">${closeIt}</span></div>
-    <div class="players-pick">${floorRooms(m).map(([, name, rs]) => `<div class="sect-t">${esc(name)}</div>${rs.map(r => row(r, m.rooms[r].name)).join('')}`).join('')}<div class="sect-t">No room</div>${row('', 'None', 'Home shows the whole house')}</div>`;
+    <div class="players-pick">${floorRooms(m).map(([, name, rs]) => `<div class="sect-t">${esc(name)}</div>${rs.map(r => row(r, m.rooms[r].name)).join('')}`).join('')}<div class="sect-t">No single room</div>${row('', 'Custom (no single room)', 'Pick devices from any room')}</div>`;
 }
 
 /** Change device on a camera: every camera, the one in this spot marked, each saying what choosing it does. */

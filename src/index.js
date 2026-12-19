@@ -31,6 +31,8 @@ import {offerBoard} from './ui/firstrun.js';
 import {installedVersion, pgDashResources, healPlan, healUrls, HEAL_KEY, compareVersions} from './core/selfupdate.js';
 import {renderSetup} from './ui/setup.js';
 import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonColor, lessonText, renderLesson} from './ui/lesson.js';
+import {roomOf, homeSpace, spaceNamePatch, spaceTogglePatch} from './core/spaces.js';
+import {spaceAddSheet, spaceAddList, spaceNameSheet} from './ui/spaces.js';
 import {findList, foundSheet, pickRoomSheet, roomSensorSheet, contactSheet, moveInfo} from './ui/finder.js';
 import {displayUnits, shows24, weatherIn, convertTemp, shownClimate} from './core/units.js';
 import {isLockedAct, isLockedHold} from './core/lock.js';
@@ -1032,6 +1034,8 @@ class PgDash extends HTMLElement {
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }
     }
     else if (s.type === 'home-room') html = homeRoomSheet(ctx);
+    else if (s.type === 'space-add') html = spaceAddSheet(ctx, s);
+    else if (s.type === 'space-name') html = spaceNameSheet(ctx);
     else if (s.type === 'cam-change') {
       if (!ctx.m.entities[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = cameraPickSheet(ctx, s.id);
@@ -1759,12 +1763,31 @@ class PgDash extends HTMLElement {
       case 'pick-player': return this._pickPlayer(id);
       case 'home-auto': this._haptic(); this._toast('Home’s speakers and TVs are automatic again', 'check', this._homePlayersUndo()); return this._save(homePlayersPatch(this._profile, null));
       case 'home-room-open': this._sheet = {type: 'home-room'}; return this._render();
+      // The Custom Home room: Add devices (search and kinds), taking one off, and its name.
+      case 'space-add': this._sheet = {type: 'space-add', q: '', kind: 'all'}; return this._render();
+      case 'space-kind': this._sheet = {...this._sheet, kind: el.dataset.v}; return this._render();
+      case 'space-toggle': {
+        if (!id) return;
+        const had = (this._profile.spaces?.[0]?.items || []).includes(id), before = this._profile.spaces;
+        this._haptic();
+        if (this._sheet?.type === 'item') this._sheet = null;
+        if (this._sheet?.type !== 'space-add') this._toast(had ? `${e?.name || 'It'} removed from this card` : `${e?.name || 'It'} added`, 'check', () => this._save({spaces: before}));
+        return this._save(spaceTogglePatch(this._profile, id));
+      }
+      case 'space-rename': this._sheet = {type: 'space-name'}; return this._render();
+      case 'space-name-save': {
+        const v = this.shadowRoot.querySelector('[data-space-name]')?.value || '';
+        this._sheet = null;
+        return this._save(spaceNamePatch(this._profile, v));
+      }
       case 'home-room': {
         const before = this._profile.room, room = el.dataset.v || null;
         this._haptic();
-        this._sheet = null;
+        // Custom with nothing in it yet asks for its name next; until it has a name or a device, Home looks as before.
+        const fresh = !room && !homeSpace({m, p: {...this._profile, room: null}});
+        this._sheet = fresh ? {type: 'space-name'} : null;
         if (room === before) return this._render();
-        this._toast(room ? `Home room is now ${m.rooms[room]?.name}` : 'This display has no Home room now', 'home', () => this._save({room: before}));
+        this._toast(room ? `Home room is now ${m.rooms[room]?.name}` : 'Home’s room card is Custom now', 'home', () => this._save({room: before}));
         return this._save({room});
       }
       // Settings → Media: the full list of Home Assistant's players, and adding or removing one from it or from its popup.
@@ -1821,15 +1844,15 @@ class PgDash extends HTMLElement {
         if (!hasService(this._profile, 'climate')) return this._moreInfo(id);
         return this._go('climate');
       case 'room-off': {
-        const room = el.dataset.room || this._profile.room, shown = roomDeviceIds({m, p: this._profile}, room);
-        const r = roomOffCalls(m, room, shown);
+        const room = el.dataset.room || this._profile.room, shown = roomDeviceIds({m, p: this._profile}, room), R = roomOf({m, p: this._profile}, room);
+        const r = roomOffCalls(m, room, shown, R);
         if (!r.count) return;
         this._call(r.calls);
         for (const id2 of shown) if (m.entities[id2]?.on && ['light', 'fan'].includes(m.entities[id2].kind)) this._optimistic(id2, {on: false});
         this._haptic();
-        return this._toast(`Turned off ${r.count} in ${m.rooms[room].name}`, 'power', () => this._call(r.undo));
+        return this._toast(`Turned off ${r.count} in ${R.name}`, 'power', () => this._call(r.undo));
       }
-      case 'room-sheet': this._sheet = {type: 'room'}; return this._render();
+      case 'room-sheet': this._sheet = {type: 'room', room: el.dataset.room || null}; return this._render();
       // A room's sensor history: from a Climate row (tap or hold menu) or a room panel's temperature or humidity.
       case 'sensor-history': {
         const room = el.dataset.room, cur = this._sheet;
@@ -2108,6 +2131,7 @@ class PgDash extends HTMLElement {
           return;
         }
         const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
+        if (!s.edit && s.room === '' && s.spaceName != null) Object.assign(patch, spaceNamePatch(this._profile, s.spaceName));   // Custom (no single room), named
         if (name && this._profile.name === 'New display') patch.name = `${name} display`;
         this._toast(s.edit ? 'Device updated · your other settings are unchanged' : name ? `This is now the ${name} display` : 'This device is set up', 'check');
         this._profile = {...this._profile, ...patch};   // before the questions close, so they aren't asked again
@@ -2174,6 +2198,7 @@ class PgDash extends HTMLElement {
         return;
       }
       if (ev.key === 'Enter' && ev.target.matches('[data-alias-input]')) this.shadowRoot.querySelector('[data-act=alias-save]')?.click();
+      if (ev.key === 'Enter' && ev.target.matches('[data-space-name]')) this.shadowRoot.querySelector('[data-act=space-name-save]')?.click();
     });
     root.addEventListener('contextmenu', ev => {
       // The lesson's lamp: a right-click, or the keyboard's menu key, opens its menu too (a finger's long press is timed in _down).
@@ -2199,6 +2224,11 @@ class PgDash extends HTMLElement {
       } else if (t.matches('[data-player-search]')) {
         this._sheet = {...this._sheet, q: t.value};
         root.querySelector('[data-player-list]').innerHTML = addPlayersList(this._ctx(), t.value);
+      } else if (t.matches('[data-setup-space]')) {
+        if (this._setup) this._setup = {...this._setup, spaceName: t.value};   // kept for Finish; no redraw while typing
+      } else if (t.matches('[data-space-search]')) {
+        this._sheet = {...this._sheet, q: t.value};
+        root.querySelector('[data-space-list]').innerHTML = spaceAddList(this._ctx(), this._sheet);
       } else if (t.matches('[data-find-search]')) {
         this._findQ = t.value;
         root.querySelector('[data-find-list]').innerHTML = findList(this._ctx(), t.value);
@@ -2223,6 +2253,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
       else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
       else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display'});
+      else if (t.matches('[data-set=spaceName]')) this._save(spaceNamePatch(this._profile, t.value));
     });
   }
 

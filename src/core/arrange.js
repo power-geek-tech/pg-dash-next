@@ -3,7 +3,7 @@
 // the Media player list ("players"), Security's lists ("doors-out", "cameras"…). Hiding an item in one section
 // leaves it everywhere else (a light hidden from its room can still be a shortcut). Home Assistant is never changed.
 
-export const SECTION_ID = /^[a-z]+(-[a-z]+)*(:[\w-]+)?$/;   // "doors-out", "room:kitchen"
+export const SECTION_ID = /^[a-z]+(-[a-z]+)*(:[\w~-]+)?$/;   // "doors-out", "room:kitchen", "room:pg~s1" (a Custom Home room)
 export const ITEM_ID = /^[a-z_]+\.[\w]+$/;     // entity ids, plus "area.<id>" for rooms
 
 export const HOME_CARDS = 'home-cards';        // Home's own cards, as "card.<id>" (homelayout.js)

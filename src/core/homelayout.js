@@ -4,7 +4,8 @@
 const HOME_DEFAULTS = {
   wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'sc']],
   portrait: ['clock', 'glance', 'status', 'room', 'sc', 'agenda', 'people'],
-  phone: ['glance', 'status', 'sc', 'agenda', 'people'],
+  // The phone's room card shows only a Custom Home room (item 5); phones never show a real room's devices on Home.
+  phone: ['glance', 'status', 'room', 'sc', 'agenda', 'people'],
 };
 /** The kind of arrangement a layout uses, or null when its Home is fixed. */
 export const homeKind = name => (HOME_DEFAULTS[name] ? name : null);

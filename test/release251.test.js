@@ -37,7 +37,7 @@ test('with no Home room the room card keeps the players; fixed layouts and a hid
 
 test('a phone’s old separate card is dropped from what was saved', () => {
   const p = normalizeProfile({...defaultProfile('d'), hidden: {'home-cards': ['card.house', 'card.sc']}, homeLayout: {phone: ['house', 'sc', 'glance', 'status', 'agenda', 'people']}});
-  assert.deepEqual([p.hidden, p.homeLayout], [{'home-cards': ['card.sc']}, {phone: ['sc', 'glance', 'status', 'agenda', 'people']}]);
+  assert.deepEqual([p.hidden, p.homeLayout], [{'home-cards': ['card.sc']}, {phone: ['sc', 'glance', 'status', 'agenda', 'people', 'room']}]);
   assert.deepEqual(normalizeProfile({...defaultProfile('d'), hidden: {'home-cards': ['card.house']}}).hidden, {});
 });
 

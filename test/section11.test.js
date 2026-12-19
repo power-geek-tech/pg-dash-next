@@ -105,10 +105,10 @@ test('a phone needs no Home room: no room picker, and Settings offers None', () 
   assert.doesNotMatch(html, /Which room is this display in/);
   assert.equal(normalizeProfile({...defaultProfile('d'), room: null}).room, null);
   const set = settingsHtml(normalizeProfile({...defaultProfile('d'), layout: 'phone'}), 'phone');
-  assert.match(set, /<option value="" selected>None<\/option>/);
+  assert.match(set, /<option value="" selected>Custom \(no single room\)<\/option>/);
   assert.match(set, /Optional on a phone/);
   // Since Follow-up 5 None is an explicit choice on every display.
-  assert.match(settingsHtml(normalizeProfile({...defaultProfile('d'), room: 'den'})), /<option value="" >None<\/option>/);
+  assert.match(settingsHtml(normalizeProfile({...defaultProfile('d'), room: 'den'})), /<option value="" >Custom \(no single room\)<\/option>/);
 });
 
 test('around the house leaves out pages this phone doesn’t show', () => {

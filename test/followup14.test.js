@@ -59,6 +59,8 @@ test('every setting has its place', () => {
   // Studio is the theme with every Appearance setting (Flat has no background, so no tint or background motion).
   const patch = {skin: 'studio', hidden: {cameras: ['camera.x']}, ignored: ['offline|d1'], clock: {schedule: true, from: '22:00', to: '06:00'}};
   for (const [id, wants] of Object.entries(HOMES)) for (const w of wants) assert.ok(page(id, portrait, patch, {household: {hidden: ['light.secret']}}).includes(w), `${id}: ${w}`);
+  // Custom (no single room): its name and Add devices sit under the Home room choice (2.15.0, item 5).
+  for (const w of ['data-set="spaceName"', 'data-act="space-add"']) assert.ok(page('device', portrait, {room: null}).includes(w), `device: ${w}`);
 });
 
 test('what is hidden shows with its feature, and all of it under Hidden Items', () => {

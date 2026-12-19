@@ -52,11 +52,11 @@ test('changing an earlier answer asks again only where the later one no longer f
   assert.equal(setupPick({...pc, step: 'os'}, 'android').deviceType, null);
 });
 
-test('the room step lists Home Assistant areas and None; with no areas, None still works', () => {
+test('the room step lists Home Assistant areas and Custom; with no areas, Custom still works', () => {
   const s = answer(fresh(), 'computer', 'pc-medium'), html = renderSetup(s, {m});
-  assert.match(html, />None<[\s\S]*>Den<[\s\S]*>Kitchen</);
-  assert.doesNotMatch(html, /aria-pressed="true"/, 'None is not chosen for you');
-  assert.match(renderSetup(s, {m: buildModel({areas: [], entities: [], states: {}})}), />None<[\s\S]*no areas yet/);
+  assert.match(html, />Custom \(no single room\)<[\s\S]*>Den<[\s\S]*>Kitchen</);
+  assert.doesNotMatch(html, /aria-pressed="true"/, 'Custom is not chosen for you');
+  assert.match(renderSetup(s, {m: buildModel({areas: [], entities: [], states: {}})}), />Custom \(no single room\)<[\s\S]*no areas yet/);
 });
 
 test('a display already in use keeps everything and is offered Later; a new one is not', () => {
