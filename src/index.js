@@ -42,7 +42,7 @@ import {renderRooms} from './ui/rooms.js';
 import {renderClimate} from './ui/climate.js';
 import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet} from './ui/media.js';
 import {renderSecurity} from './ui/security.js';
-import {renderCalendar, monthGrid} from './ui/calendar.js';
+import {renderCalendar, monthGrid, calDaySheet, calEventSheet} from './ui/calendar.js';
 import {renderTasks} from './ui/tasks.js';
 import {homePlayers, homePlayersPatch, addPlayer} from './core/players.js';
 import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet, cameraPickSheet} from './ui/playerlist.js';
@@ -358,7 +358,7 @@ class PgDash extends HTMLElement {
     const q = `start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
     const name = id => this._hass.states[id]?.attributes?.friendly_name || id;
     const lists = await Promise.all(cals.map(id => this._hass.callApi('GET', `calendars/${id}?${q}`).then(evs => evs.map(e => ({
-      ...eventTimes(e), key: `${id}|${e.uid || e.summary}|${JSON.stringify(e.start)}`, title: e.summary || 'Busy', where: e.location || '',
+      ...eventTimes(e), key: `${id}|${e.uid || e.summary}|${JSON.stringify(e.start)}`, title: e.summary || 'Busy', where: e.location || '', description: e.description || '',
       calendar: name(id), calendarId: id, color: colorFor(id),
     }))).catch(() => [])));
     return lists.flat().filter(e => e.start).sort((a, b) => a.start - b.start);
@@ -1045,6 +1045,11 @@ class PgDash extends HTMLElement {
       if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = menuSheet(ctx, s);
     } else if (s.type === 'timer') html = timerSheet(ctx, s);
+    else if (s.type === 'cal-day') html = calDaySheet(ctx, s);
+    else if (s.type === 'cal-event') {
+      html = calEventSheet(ctx, s);
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone after a refresh
+    }
     else if (s.type === 'state-history') {
       html = stateHistorySheet(ctx, s, this._hist.get(`st|${s.id}|${s.range}`));
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
@@ -1688,7 +1693,8 @@ class PgDash extends HTMLElement {
         this._render();
         return same ? undefined : this._loadMonth();
       }
-      case 'cal-day': this._cal = {...this._cal, day: this._cal.day === el.dataset.v ? null : el.dataset.v}; return this._render();
+      case 'cal-day': this._sheet = {type: 'cal-day', day: el.dataset.v}; return this._render();
+      case 'cal-event': this._sheet = {type: 'cal-event', key: el.dataset.v, back: this._sheet?.type === 'cal-day' ? this._sheet : null}; return this._render();
       case 'todo-tick': {
         const item = (this._todo[id] || []).find(i => i.uid === el.dataset.uid);
         if (!item) return;

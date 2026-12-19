@@ -13,7 +13,7 @@ Everything PG Dash does, in one list. To see it, look through the [screenshots](
 - 🎵 **Media that makes sense.** Every speaker and TV once, even when it appears through Cast, AirPlay, Music Assistant and more, with artwork, a progress bar, volume and a media browser.
 - 🔒 **Security in one place.** Cameras, locks, the garage, outside and inside doors, windows, the alarm panel, and smoke, CO and leak sensors. Unlocking and opening ask first, unless you switch that off on a display. Tap a lock, garage door, door, window or safety sensor (anywhere but its button) for its history: how often it was opened or unlocked and for how long, a timeline, and each change with who or what made it when Home Assistant knows.
 - 🔔 **Alerts that matter.** Doors left open, low batteries, offline devices, updates, failed backups and Home Assistant repairs, grouped by room, with quick fixes.
-- 🗓️ **Calendar and to-dos.** An agenda on Home, a month view, and your Home Assistant to-do lists you can check off from the wall.
+- 🗓️ **Calendar and to-dos.** An agenda on Home, a month like Google Calendar's with every event in its day (a list by day on phones and Mini), and your Home Assistant to-do lists you can check off from the wall.
 - 👨‍👩‍👧‍👦 **Who's home.** Family photos with a ring for home, away or phone offline, and each phone's battery.
 - ⛅ **Weather.** Today, the next 24 hours and the week ahead, beside the inside temperature.
 - 🎨 **Looks like it belongs on your wall.** Flat, a calm dark or light theme with six accent colors and springy motion; Studio, frosted glass over a shifting background; or the Starship, Synthwave and Steampunk themes.

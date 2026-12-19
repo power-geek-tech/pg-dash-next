@@ -9,11 +9,10 @@ import {roomsBlocks} from './rooms.js';
 import {climateBlocks} from './climate.js';
 import {mediaBlocks} from './media.js';
 import {securityBlocks} from './security.js';
-import {calendarBlocks} from './calendar.js';
 import {tasksBlocks} from './tasks.js';
 import {alertsBlocks} from './alerts.js';
 
-const PAGE_BLOCKS = {rooms: roomsBlocks, climate: climateBlocks, media: mediaBlocks, security: securityBlocks, calendar: calendarBlocks, tasks: tasksBlocks, alerts: alertsBlocks};
+const PAGE_BLOCKS = {rooms: roomsBlocks, climate: climateBlocks, media: mediaBlocks, security: securityBlocks, tasks: tasksBlocks, alerts: alertsBlocks};
 /** Which of Settings' sections belongs to a page. */
 const pageInfo = page => PAGES.find(([id]) => id === page);
 

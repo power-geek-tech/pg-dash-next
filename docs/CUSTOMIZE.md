@@ -55,9 +55,10 @@ Every other page can be rearranged too. Press and hold an open part of the page,
 | **Climate** | Each thermostat, and the list of rooms |
 | **Media** | The large player, and the list of speakers and TVs |
 | **Security** | The cameras, the summary, and each list of locks, doors and sensors |
-| **Calendar** | The month, and the events |
 | **Tasks** | Each to-do list |
 | **Alerts** | Issues in rooms, Home Assistant's own, and devices with no room |
+
+The Calendar page is one month (or one list), so it has nothing to rearrange.
 
 In landscape there are columns to drag between, and an empty one gives its space to the others. On an upright display or a phone, the blocks go in order from top to bottom. Each kind of layout keeps its own arrangement on that display, and **Standard layout** puts everything back.
 

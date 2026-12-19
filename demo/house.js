@@ -179,12 +179,12 @@ export function demoHouse(now = new Date()) {
 /** The demo's calendar events for a calendar between two dates (Home Assistant's REST shape). */
 export function demoEvents(calendarId, now = new Date()) {
   const day = (d, h = 0, m = 0) => { const x = new Date(now); x.setDate(x.getDate() + d); x.setHours(h, m, 0, 0); return x; };
-  const timed = (summary, start, hours, location) => ({summary, location, start: {dateTime: start.toISOString()}, end: {dateTime: new Date(+start + hours * 3600e3).toISOString()}});
+  const timed = (summary, start, hours, location, description) => ({summary, location, description, start: {dateTime: start.toISOString()}, end: {dateTime: new Date(+start + hours * 3600e3).toISOString()}});
   const allDay = (summary, d, days = 1) => ({summary, start: {date: ymd(day(d))}, end: {date: ymd(day(d + days))}});
   if (calendarId === 'calendar.family') return [
     timed('Piano recital', day(-6, 17, 0), 1.5, 'Community Hall'), timed('Farmers market', day(-3, 9, 30), 1.5),
-    timed('Soccer practice', day(0, 16, 30), 1.5, 'Riverside Park'), timed('Dinner with the Parks', day(1, 18, 30), 2, 'Their place'),
-    timed('Dentist: Leo', day(2, 9, 0), 1, 'Smile Dental'), timed('Book club', day(3, 19, 0), 2), allDay('Grandma visiting', 5, 2),
+    timed('Soccer practice', day(0, 16, 30), 1.5, 'Riverside Park', 'Bring shin guards and a water bottle. Field 3.'), timed('Dinner with the Parks', day(1, 18, 30), 2, 'Their place'),
+    timed('Dentist: Leo', day(2, 9, 0), 1, 'Smile Dental', 'Checkup and cleaning.'), timed('Book club', day(3, 19, 0), 2), allDay('Grandma visiting', 5, 2),
     timed('Swim lessons', day(7, 10, 0), 1, 'Community Pool'), timed('Movie night', day(9, 19, 30), 2.5)];
   if (calendarId === 'calendar.school') return [allDay('Picture day', 1), allDay('Early dismissal', 4), timed('Science fair', day(11, 18, 0), 2, 'School gym'), allDay('School holiday', 16, 5)];
   return [];

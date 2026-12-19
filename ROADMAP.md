@@ -16,10 +16,6 @@ One place for the household, the same on every phone and display:
 
 Add or check off an item on your phone, and everyone sees it. A summary sits on Home, so what needs doing is clear at a glance.
 
-### Calendar redesign
-
-Today's events and what's next, visible without scrolling. A smaller month grid sits beside an agenda, arranged to suit landscape tablets, portrait displays and phones. Each display keeps its own choice of calendars. The look takes its cue from [Atomic Calendar Revive](https://github.com/totaldebug/atomic-calendar-revive): polished and easy to scan, and simple for everyone in the house. Each event shows whose calendar it's from, in Clock Mode too.
-
 ### Better family location
 
 We're looking at a richer family map built into PG Dash, using your existing Home Assistant connection and nothing extra to install. The idea is a list of people beside a large map: pick someone to see them on the map, and each person's home or away status and battery are clear at a glance. What's included depends on what we find.

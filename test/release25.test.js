@@ -9,7 +9,6 @@ import {pageGrid} from '../src/ui/pagegrid.js';
 import {pageBlocks, canAdjust, arrangePage, pageMenuSheet, pageLayoutRow} from '../src/ui/pages.js';
 import {renderClimate} from '../src/ui/climate.js';
 import {renderSecurity} from '../src/ui/security.js';
-import {renderCalendar} from '../src/ui/calendar.js';
 import {renderAlerts} from '../src/ui/alerts.js';
 import {SETTINGS_PAGES} from '../src/ui/settings.js';
 
@@ -59,8 +58,7 @@ test('Security: lists that are neighbors share a card', () => {
   assert.ok(order(html, 'Front Door', 'All secure', 'Smoke, CO', 'Back Door'));
 });
 
-test('Calendar swaps; Alerts leaves out what has no issues and keeps smoke on top', () => {
-  assert.ok(order(renderCalendar(ctx(own('calendar', [['card.events'], ['card.month'], []]))), 'data-key="cal-list"', 'data-key="cal-month"'));
+test('Alerts leaves out what has no issues and keeps smoke on top', () => {
   const issue = (key, x) => ({key, type: 'offline', name: key, ...x}), a = [issue('lamp', {room: 'Den'}), issue('hub', {})];
   const html = renderAlerts(ctx(own('alerts', [['card.other'], ['card.system'], ['card.rooms']]), 'wide', {alerts: {count: 3, active: a, safety: [{key: 'smoke', title: 'Smoke!', detail: ''}], all: a}}));
   assert.ok(order(html, 'Smoke!', 'pgrid', 'hub', 'lamp', 'hs-hint'));
@@ -69,7 +67,7 @@ test('Calendar swaps; Alerts leaves out what has no issues and keeps smoke on to
 });
 
 test('the board, the menu and Settings for every page', () => {
-  for (const page of ['climate', 'media', 'security', 'calendar', 'tasks', 'alerts']) for (const name of ['wide', 'compact', 'mini', 'portrait', 'phone']) {
+  for (const page of ['climate', 'media', 'security', 'tasks', 'alerts']) for (const name of ['wide', 'compact', 'mini', 'portrait', 'phone']) {
     const c = ctx({}, name), {std, items} = pageBlocks(c, page), html = arrangePage(c, page);
     assert.ok(canAdjust(c, page), page);
     assert.deepEqual([...html.matchAll(/data-move="([^"]+)"/g)].map(x => x[1]), std.flat(), `${page} ${name}`);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.3
+
+- **A new Calendar page.** On tablets and computers, the Calendar page is now a month like Google Calendar's, filling the screen with every event inside its day. All-day events are colored bars, and one that runs over several days is a single bar across them, carrying on into the next week. Timed events show a dot in the calendar's color, the start time and the title, such as *6:30p Dinner with the Parks*. When a day is too full, it says *+2 more*. Today's date is circled, events that already ended are faded, and the calendars you show are along the top beside the month's name. On phones and Mini, the page is a list by day instead, starting with today (even when nothing's planned), with each event's time, place and calendar, and a progress bar while it's happening. Tap a day or *+2 more* to see all of its events, and tap an event for its details: when, where, whose calendar, and the notes from Home Assistant. Each display still shows only the calendars chosen for it. The Calendar page no longer has *Adjust layout*, since it's one month now.
+
 ## 2.14.2
 
 - **Choose where each display starts a timer.** A new choice in *Settings → Home Page*: **Timer**. *Automatic* stays the default and works as before: a Kiosk Satellite display uses its own timers, which ring on the display, and anything else uses the first Home Assistant timer helper that's free. You can now pick **This display (Kiosk Satellite)** or a particular timer helper, such as *Kitchen Timer*, so the kitchen tablet always starts the kitchen's timer. If the one you picked is already running, PG Dash uses another free helper instead, so a timer always starts. Each display keeps its own choice, and it comes along when you export your settings.

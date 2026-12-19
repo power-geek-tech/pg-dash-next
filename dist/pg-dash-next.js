@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.14.2 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.14.3 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.14.2';
+const PG_DASH_VERSION = '2.14.3';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2706,20 +2706,64 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .lockrow.busy .chip{opacity:.55;pointer-events:none}
 
 /* \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Calendar & tasks \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
-.cal{display:grid;grid-template-columns:330px 1fr;gap:var(--gap);height:calc(100% - 58px)}
-.month{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
-.month .dow{font-size:11px;font-weight:650;color:var(--ink3);letter-spacing:.06em;padding:4px 0}
-.month button{aspect-ratio:1;border-radius:50%;font-size:14px;font-weight:550;position:relative;color:var(--ink2)}
-.month button.out{opacity:.3}
-.month button.has::after{content:"";position:absolute;bottom:5px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--accent)}
-.month button.today{background:var(--accent);color:var(--accent-ink);font-weight:700}
-.month button.sel:not(.today){background:var(--tile);color:var(--ink);box-shadow:inset 0 0 0 1px var(--stroke-hi)}
-.legend{display:flex;flex-direction:column;gap:8px;margin-top:18px}
-.legend div{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:550}
-.legend i{width:12px;height:12px;border-radius:4px;background:var(--c)}
-.day{margin-bottom:18px}
-.day h4{margin:0 0 8px 4px;font-size:13px;font-weight:650;color:var(--ink2);letter-spacing:.04em;text-transform:uppercase}
-.day .ev{padding:12px 14px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);margin-bottom:8px}
+.cal-page{display:flex;flex-direction:column;min-height:0}
+.cal-month{height:calc(100% - 4px)}
+.cal-h{gap:12px;flex-wrap:wrap}
+.cal-h h1{white-space:nowrap}
+.cal-leg{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+.cal-leg span{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--tile);border:1px solid var(--stroke);color:var(--ink2)}
+.cal-leg i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.cm{flex:1;min-height:0;display:flex;flex-direction:column;padding:0;overflow:hidden}
+.cm-dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--stroke)}
+.cm-dow div{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--ink3);text-align:center;padding:8px 0;text-transform:uppercase}
+.cm-weeks{flex:1;min-height:0;display:flex;flex-direction:column}
+.cm-wk{flex:1;min-height:0;position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));row-gap:2px;align-content:start;border-bottom:1px solid var(--stroke);overflow:hidden}
+.cm-wk:last-child{border-bottom:0}
+.cm-bg{position:absolute;inset:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.cm-day{border-left:1px solid var(--stroke);display:flex;justify-content:center;align-items:flex-start;padding-top:5px;border-radius:0;transition:background .2s}
+.cm-day:first-child{border-left:0}
+.cm-day:active{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.cm-day.out{background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.cm-day.out .cm-n{opacity:.4}
+.cm-n{font-size:13px;font-weight:600;color:var(--ink2);width:24px;height:24px;display:grid;place-items:center;border-radius:50%}
+.cm-day.today .cm-n{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.cm-e,.cm-more{position:relative;z-index:1;margin:0 4px;min-width:0;font-size:12px;line-height:22px;height:22px;border-radius:6px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:var(--ink);text-align:left}
+.cm-e.bar{background:var(--c);color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.25)}
+.cm-e.bar.from{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:0}
+.cm-e.bar.on{border-top-right-radius:0;border-bottom-right-radius:0;margin-right:0}
+.cm-e.timed{display:flex;align-items:center;gap:5px;padding:0 4px}
+.cm-e.timed:active{background:color-mix(in srgb,var(--c) 18%,transparent)}
+.cm-e.timed i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--c)}
+.cm-e.timed small{flex:none;color:var(--ink2);font-weight:550;font-size:11.5px}
+.cm-e.timed span{overflow:hidden;text-overflow:ellipsis}
+.cm-e.past{opacity:.5}
+.cm-more{color:var(--ink2);font-size:11.5px;font-weight:650}
+.cal-list{height:calc(100% - 4px)}
+.cl{flex:1;min-height:0;padding:6px 16px}
+.cl-day{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--stroke)}
+.cl-day:first-child{border-top:0}
+.cl-date{display:flex;flex-direction:column;align-items:center;padding-top:4px;line-height:1}
+.cl-date small{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+.cl-date b{font-size:22px;font-weight:700;margin-top:3px}
+.cl-day.today .cl-date small{color:var(--accent)}
+.cl-day.today .cl-date b{background:var(--accent);color:var(--accent-ink);width:34px;height:34px;display:grid;place-items:center;border-radius:50%;margin-top:4px;font-size:18px}
+.cl-evs{display:flex;flex-direction:column;gap:6px;min-width:0}
+.cl-e{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:10px;background:color-mix(in srgb,var(--c) 16%,transparent);border-left:4px solid var(--c);min-width:0;line-height:1.3}
+.cl-e.bar{background:var(--c);border-left-color:transparent;color:#fff}
+.cl-e b{display:block;font-size:14.5px;font-weight:650;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-e>span{display:block;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.cl-e.bar b{color:#fff}.cl-e.bar>span{color:rgba(255,255,255,.88)}
+.cl-e.past{opacity:.5}
+.cl-e .cl-prog{height:3px;border-radius:2px;background:color-mix(in srgb,var(--c) 30%,transparent);margin-top:6px;overflow:hidden}
+.cl-prog i{display:block;height:100%;background:var(--c)}
+.cl-none{font-size:13px;color:var(--ink3);padding:8px 0}
+.cal-day-list{max-height:min(60vh,520px);overflow:auto}
+.ce-h .ce-sw{flex:none;width:14px;height:14px;border-radius:4px;background:var(--c);margin:0 4px}
+.ce-body{display:flex;flex-direction:column;gap:12px;padding:2px 4px 6px}
+.ce-line{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:550}
+.ce-line>svg.i{flex:none;width:20px;height:20px;color:var(--ink2)}
+.ce-line .cal-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:8px}
+.ce-desc{margin:4px 0 0;font-size:14px;line-height:1.5;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
 .tasks{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap);height:calc(100% - 58px)}
 .task{display:flex;align-items:center;gap:12px;padding:11px 8px;border-radius:14px;text-align:left;width:100%;font-size:14.5px;font-weight:550;transition:opacity .3s}
 .task .box{width:24px;height:24px;border-radius:8px;border:2px solid var(--ink3);display:grid;place-items:center;flex:none;transition:all .3s var(--spring)}
@@ -2967,7 +3011,7 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-layout=phone] .navbtn{font-size:0;gap:0}
 [data-layout=phone] .clock{font-size:64px}
 /* other views */
-:is([data-layout=portrait],[data-layout=phone]) :is(.media,.security,.cal,.tasks,.settings){grid-template-columns:1fr}
+:is([data-layout=portrait],[data-layout=phone]) :is(.media,.security,.tasks,.settings){grid-template-columns:1fr}
 :is([data-layout=portrait],[data-layout=phone]) .settings .wide{grid-column:auto}
 :is([data-layout=portrait],[data-layout=compact],[data-layout=mini]) .climate{grid-template-columns:1fr 1fr}
 :is([data-layout=portrait],[data-layout=compact],[data-layout=mini]) .climate>.card:last-child{grid-column:1/-1}
@@ -2975,7 +3019,6 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 .pg:not([data-layout=wide]) .cams{height:auto;grid-template-rows:none;grid-auto-rows:minmax(170px,auto)}
 .pg:not([data-layout=wide]) .cam:first-child{min-height:260px}
 [data-layout=mini] .tasks{grid-template-columns:repeat(3,1fr)}
-[data-layout=mini] .cal{grid-template-columns:240px 1fr}
 :is([data-layout=portrait],[data-layout=phone]) .bigplayer .art{width:180px;height:180px}
 [data-layout=phone] .bp-top{flex-direction:column;align-items:flex-start}
 /* sheets on small screens */
@@ -7706,81 +7749,6 @@ function renderSecurity(ctx) {
     ${own || `<div class="security ${cams.length ? '' : 'nocams'}">${cameras}${listCards(Object.keys(parts), 'sec-list')}</div>`}</div>`;
 }
 
-// \u2500\u2500 src/ui/calendar.js
-// Calendar: the month with busy days marked, and the events of the chosen day (or what's coming up).
-
-
-
-
-
-
-const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-
-/** The 6-week grid (Sunday first) that shows `month` (any date in it). */
-function monthGrid(month) {
-  const first = new Date(month.getFullYear(), month.getMonth(), 1);
-  const start = new Date(first); start.setDate(1 - first.getDay());
-  return Array.from({length: 42}, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
-}
-
-/**
- * Days an event covers. Home Assistant's end is the first moment after the event, for timed and all-day events alike, so one
- * that ends at midnight isn't on the day that starts then. Without a usable end, the event is on the day it starts.
- */
-function eventDays(e) {
-  const out = [], last = new Date(Math.max(+e.start, +e.end - 1 || 0));
-  for (let d = startOfDay(e.start); d <= last && out.length < 62; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) out.push(dayKey(d));
-  return out.length ? out : [dayKey(e.start)];
-}
-
-function dayLabel(d, now) {
-  const diff = Math.round((startOfDay(d) - startOfDay(now)) / 864e5);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Tomorrow';
-  if (diff === -1) return 'Yesterday';
-  return d.toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'});
-}
-
-function evRow(e, use24) {
-  const time = e.allDay ? 'All day' : `${timeText(e.start, use24)} \u2013 ${timeText(e.end, use24)}`;
-  return `<div class="ev" style="--c:${e.color}" data-key="ce-${esc(e.key)}"><span class="bar"></span><div><b>${esc(e.title)}</b><span>${esc(time)}${e.where ? ` \u00b7 ${esc(e.where)}` : ''}</span></div><div class="when">${esc(e.calendar)}</div></div>`;
-}
-
-/** Calendar's blocks: the month, and the events. */
-function calendarBlocks({layout}) {
-  const ids = ['card.month', 'card.events'], kind = layout?.name;
-  return {items: {'card.month': {name: 'Month', icon: 'calendar', px: kind === 'mini' ? 240 : 330}, 'card.events': {name: 'Events', icon: 'tasks'}}, std: isStacked(kind) ? [ids] : padColumns(ids.map(id => [id]), kind === 'wide' ? 3 : 2)};
-}
-
-function renderCalendar(ctx) {
-  const {m, now, use24, cal} = ctx;
-  const month = cal.month, grid = monthGrid(month);
-  const byDay = new Map();
-  for (const e of cal.events) for (const k of eventDays(e)) (byDay.get(k) || byDay.set(k, []).get(k)).push(e);
-  const today = dayKey(now), sel = cal.day;
-  let groups;
-  if (sel) {
-    const d = grid.find(x => dayKey(x) === sel) || now;
-    groups = [[d, byDay.get(sel) || []]];
-  } else {
-    const thisMonth = month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
-    const from = thisMonth ? startOfDay(now) : new Date(month.getFullYear(), month.getMonth(), 1);
-    groups = grid.filter(d => d >= from && (d.getMonth() === month.getMonth() || thisMonth)).map(d => [d, byDay.get(dayKey(d)) || []]).filter(([, evs]) => evs.length);
-  }
-  const used = [...new Set(cal.events.map(e => e.calendarId))];
-  const legend = m.calendars.filter(c => used.includes(c.id));
-  const monthCard = `<section class="card" data-key="cal-month"><div class="card-h"><h3>${month.toLocaleDateString('en-US', {month: 'long', year: 'numeric'})}</h3></div><div class="month">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<div class="dow">${x}</div>`).join('')}
-      ${grid.map(d => { const k = dayKey(d); return `<button data-act="cal-day" data-v="${k}" class="${d.getMonth() !== month.getMonth() ? 'out' : ''} ${k === today ? 'today' : ''} ${byDay.has(k) ? 'has' : ''} ${k === sel ? 'picked' : ''}">${d.getDate()}</button>`; }).join('')}</div>
-      ${legend.length ? `<div class="legend">${legend.map(c => `<div style="--c:${colorFor(c.id)}"><i></i>${esc(c.name)}</div>`).join('')}</div>` : ''}</section>`;
-  const eventsCard = `<section class="card scroll" data-key="cal-list">${cal.loading && !cal.events.length ? '<div class="empty">Loading\u2026</div>'
-      : groups.length ? groups.map(([d, evs]) => `<div class="day"><h4>${esc(dayLabel(d, now))}</h4>${evs.length ? evs.map(e => evRow(e, use24)).join('') : '<div class="empty" style="padding:8px 4px">Nothing planned.</div>'}</div>`).join('')
-      : `<div class="empty">${m.calendars.length ? 'Nothing on the calendar.' : 'No calendars in Home Assistant yet.'}</div>`}</section>`;
-  return `<div class="view" data-key="calendar"><div class="page-h"><h1>Calendar</h1>
-    <div class="end"><button class="iconbtn sm" data-act="cal-month" data-d="-1" aria-label="Previous month"><span style="display:grid;transform:scaleX(-1)">${icon('chev')}</span></button><button class="chip" data-act="cal-today">Today</button><button class="iconbtn sm" data-act="cal-month" data-d="1" aria-label="Next month">${icon('chev')}</button></div></div>
-  ${pageGrid(ctx, 'calendar', calendarBlocks(ctx), 'cal', ids => ids.map(id => (id === 'card.month' ? monthCard : eventsCard)).join('')) || `<div class="cal">${monthCard}${eventsCard}</div>`}</div>`;
-}
-
 // \u2500\u2500 src/ui/tasks.js
 // Tasks: Home Assistant to-do lists (Local To-do, Shopping list, Todoist, Google Tasks\u2026). Tick, add and clear items.
 
@@ -7960,8 +7928,7 @@ function haPageSheet(s) {
 
 
 
-
-const PAGE_BLOCKS = {rooms: roomsBlocks, climate: climateBlocks, media: mediaBlocks, security: securityBlocks, calendar: calendarBlocks, tasks: tasksBlocks, alerts: alertsBlocks};
+const PAGE_BLOCKS = {rooms: roomsBlocks, climate: climateBlocks, media: mediaBlocks, security: securityBlocks, tasks: tasksBlocks, alerts: alertsBlocks};
 /** Which of Settings' sections belongs to a page. */
 const pageInfo = page => PAGES.find(([id]) => id === page);
 
@@ -9488,6 +9455,218 @@ function renderLesson(s) {
   </section></div>`;
 }
 
+// \u2500\u2500 src/core/calmonth.js
+// The Calendar page's month view and list view, as data: which weeks a month shows, where each event sits in a week (its lane),
+// what fits in a day's box, and the days of the list. Nothing here draws.
+
+const sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const dayDiff = (a, b) => Math.round((sod(a) - sod(b)) / 864e5);
+
+/** The last day an event is on: Home Assistant's end is the first moment after it, so one ending at midnight isn't on the next day. */
+const lastDayOf = e => sod(new Date(Math.max(+e.start, +e.end - 1 || 0)));
+
+/** Does it show as a bar (all day, or across days) rather than a timed line? */
+const isBarEvent = e => !!e.allDay || dayDiff(lastDayOf(e), e.start) > 0;
+
+/** The Sundays that start each week the month shows: five, or six when the month needs them. */
+function monthWeeks(month) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1), start = addDays(first, -first.getDay());
+  const out = [];
+  for (let w = 0; w < 6; w++) { const ws = addDays(start, 7 * w); if (w && ws.getMonth() !== month.getMonth()) break; out.push(ws); }
+  return out;
+}
+
+/**
+ * One week's events as segments {e, s, l, k, bar}: the first and last day (0 to 6) it covers in this week, and its lane (row).
+ * Bars come first and longest first, like Google Calendar, so a multi-day event keeps one row across the week.
+ */
+function weekSegments(events, weekStart) {
+  const weekEnd = addDays(weekStart, 6);
+  const segs = events.filter(e => sod(e.start) <= weekEnd && lastDayOf(e) >= weekStart).map(e => ({
+    e, s: Math.max(0, dayDiff(e.start, weekStart)), l: Math.min(6, dayDiff(lastDayOf(e), weekStart)), bar: isBarEvent(e),
+    fromBefore: sod(e.start) < weekStart, goesOn: lastDayOf(e) > weekEnd,
+  })).sort((a, b) => (b.bar - a.bar) || (a.s - b.s) || ((b.l - b.s) - (a.l - a.s)) || (a.e.start - b.e.start));
+  const lanes = [];
+  for (const g of segs) {
+    let k = 0;
+    while ((lanes[k] || []).some(x => !(x.l < g.s || x.s > g.l))) k++;
+    (lanes[k] ||= []).push(g);
+    g.k = k;
+  }
+  return segs;
+}
+
+/**
+ * What a week shows with `cap` rows of events per day: the segments that fit, and each day's "+N more" (0 when everything fits).
+ * A day with more than `cap` events gives its last row to "+N more", so a bar crossing such a day waits for a row above it.
+ */
+function weekFit(segs, cap) {
+  const count = Array.from({length: 7}, (_, i) => segs.filter(g => g.s <= i && g.l >= i).length);
+  const over = i => count[i] > cap;
+  const fits = g => g.k < cap - 1 || (g.k === cap - 1 && !Array.from({length: g.l - g.s + 1}, (_, j) => over(g.s + j)).some(Boolean));
+  const shown = segs.filter(fits);
+  const more = count.map((n, i) => (over(i) ? n - shown.filter(g => g.s <= i && g.l >= i).length : 0));
+  return {shown, more};
+}
+
+/** How many rows of events a day's box has room for, from the card's height in CSS pixels and the number of weeks. */
+function monthCap(height, weeks, layout) {
+  const chrome = layout === 'portrait' ? 210 : 120;   // the page heading, the weekday row, and portrait's bottom bar
+  const week = ((height || 800) - chrome) / Math.max(1, weeks);
+  return Math.max(1, Math.min(8, Math.floor((week - 32) / 24)));
+}
+
+/** One day's events: bars first, then by start. */
+const dayEvents = (events, day) => events.filter(e => sod(e.start) <= sod(day) && lastDayOf(e) >= sod(day))
+  .sort((a, b) => (isBarEvent(b) - isBarEvent(a)) || (a.start - b.start));
+
+/**
+ * The list view's days, [[date, events]]: from today (this month) or the 1st (another month) to the end of the loaded events,
+ * only days with something on, except today, which always shows.
+ */
+function listDays(events, month, now) {
+  const thisMonth = month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
+  const from = thisMonth ? sod(now) : new Date(month.getFullYear(), month.getMonth(), 1);
+  const days = new Map();
+  if (thisMonth) days.set(+from, [from, []]);
+  for (const e of events) {
+    if (lastDayOf(e) < from) continue;
+    for (let d = sod(e.start) < from ? from : sod(e.start), n = 0; d <= lastDayOf(e) && n < 62; d = addDays(d, 1), n++) {
+      (days.get(+d) || days.set(+d, [d, []]).get(+d))[1].push(e);
+    }
+  }
+  return [...days.values()].sort((a, b) => a[0] - b[0]).map(([d, evs]) => [d, evs.sort((a, b) => (isBarEvent(b) - isBarEvent(a)) || (a.start - b.start))]);
+}
+
+/** How far along an event is right now, 0 to 1, or null when it isn't on now or is all day. */
+function eventProgress(e, now) {
+  if (e.allDay || !(e.start <= now && e.end > now)) return null;
+  return Math.min(1, Math.max(0, (now - e.start) / (e.end - e.start)));
+}
+
+/** "6:30p", "10a": the month view's short time. */
+function shortTime(d, use24 = false) {
+  if (use24) return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const h = d.getHours() % 12 || 12, m = d.getMinutes();
+  return `${h}${m ? `:${String(m).padStart(2, '0')}` : ''}${d.getHours() < 12 ? 'a' : 'p'}`;
+}
+
+// \u2500\u2500 src/ui/calendar.js
+// Calendar: a month like Google Calendar's on tablets and computers (events inside each day's box), and a list by day on phones
+// and Mini. A tap on a day or "+N more" lists its events; a tap on an event shows its details.
+
+
+
+
+
+const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const calClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;   // sheets.js's closeX, without the import
+
+/** The 6-week grid (Sunday first) that shows `month` (any date in it): the range the page loads events for. */
+function monthGrid(month) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const start = new Date(first); start.setDate(1 - first.getDay());
+  return Array.from({length: 42}, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+}
+
+/**
+ * Days an event covers. Home Assistant's end is the first moment after the event, for timed and all-day events alike, so one
+ * that ends at midnight isn't on the day that starts then. Without a usable end, the event is on the day it starts.
+ */
+function eventDays(e) {
+  const out = [], last = new Date(Math.max(+e.start, +e.end - 1 || 0));
+  for (let d = startOfDay(e.start); d <= last && out.length < 62; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) out.push(dayKey(d));
+  return out.length ? out : [dayKey(e.start)];
+}
+
+/** A day key ("2026-4-13", month from 0) back to its date. */
+const keyDay = k => { const [y, mo, d] = String(k).split('-').map(Number); return new Date(y, mo, d); };
+
+/** The list view on phones and Mini; the month on every other layout. */
+const calListView = layout => layout?.name === 'phone' || layout?.name === 'mini';
+
+const longDay = d => d.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+
+/** An event's time in words: "All day", "6:30 PM \u2013 8:30 PM", or its days when it runs across several. */
+function eventWhen(e, use24) {
+  const multi = +lastDayOf(e) !== +startOfDay(e.start), short = d => d.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+  if (e.allDay) return multi ? `${short(e.start)} \u2013 ${short(lastDayOf(e))}` : 'All day';
+  if (multi) return `${short(e.start)}, ${timeText(e.start, use24)} \u2013 ${short(e.end)}, ${timeText(e.end, use24)}`;
+  return `${timeText(e.start, use24)} \u2013 ${timeText(e.end, use24)}`;
+}
+
+/** One week row of the month: the day boxes behind, the events on top, and "+N more" where a day is full. */
+function weekRow(ws, events, cap, {month, now, use24}) {
+  const segs = weekSegments(events, ws), {shown, more} = weekFit(segs, cap), today = dayKey(now);
+  const days = Array.from({length: 7}, (_, i) => new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + i));
+  const cells = days.map((d, i) => {
+    const n = segs.filter(g => g.s <= i && g.l >= i).length;
+    return `<button class="cm-day${d.getMonth() !== month.getMonth() ? ' out' : ''}${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}${n ? `, ${n} event${n === 1 ? '' : 's'}` : ''}"><span class="cm-n">${d.getDate()}</span></button>`;
+  }).join('');
+  const evs = shown.map(g => {
+    const e = g.e, pos = `grid-column:${g.s + 1}/${g.l + 2};grid-row:${g.k + 2}`, past = e.end <= now ? ' past' : '';
+    if (g.bar) return `<button class="cm-e bar${g.fromBefore ? ' from' : ''}${g.goesOn ? ' on' : ''}${past}" style="--c:${e.color};${pos}" data-act="cal-event" data-v="${esc(e.key)}" title="${esc(e.title)}">${esc(e.title)}</button>`;
+    return `<button class="cm-e timed${past}" style="--c:${e.color};${pos}" data-act="cal-event" data-v="${esc(e.key)}" title="${esc(e.title)}"><i></i><small>${esc(shortTime(e.start, use24))}</small><span>${esc(e.title)}</span></button>`;
+  }).join('');
+  const plus = more.map((n, i) => (n ? `<button class="cm-more" style="grid-column:${i + 1};grid-row:${cap + 1}" data-act="cal-day" data-v="${dayKey(days[i])}">+${n} more</button>` : '')).join('');
+  return `<div class="cm-wk" style="grid-template-rows:30px repeat(${cap},22px)" data-key="cw-${dayKey(ws)}"><div class="cm-bg">${cells}</div>${evs}${plus}</div>`;
+}
+
+/** An event as a card, for the list view and the day popup. */
+function eventCard(e, {now, use24}) {
+  const pct = eventProgress(e, now), bar = isBarEvent(e);
+  const sub = [eventWhen(e, use24), e.where, e.calendar].filter(Boolean).map(esc).join(' \u00b7 ');
+  return `<button class="cl-e${bar ? ' bar' : ''}${e.end <= now ? ' past' : ''}" style="--c:${e.color}" data-act="cal-event" data-v="${esc(e.key)}" data-key="ce-${esc(e.key)}"><b>${esc(e.title)}</b><span>${sub}</span>${pct != null ? `<span class="cl-prog"><i style="width:${Math.round(pct * 100)}%"></i></span>` : ''}</button>`;
+}
+
+function calListCard(ctx, events) {
+  const {cal, now} = ctx, today = dayKey(now);
+  const rows = listDays(events, cal.month, now).map(([d, evs]) => {
+    const isToday = dayKey(d) === today;
+    return `<div class="cl-day${isToday ? ' today' : ''}" data-key="cd-${dayKey(d)}"><div class="cl-date"><small>${isToday ? 'Today' : esc(d.toLocaleDateString('en-US', {weekday: 'short'}))}</small><b>${d.getDate()}</b></div><div class="cl-evs">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : '<div class="cl-none">Nothing planned today</div>'}</div></div>`;
+  }).join('');
+  return `<section class="card scroll cl" data-key="cal-list">${rows || '<div class="empty">Nothing else this month.</div>'}</section>`;
+}
+
+function calMonthCard(ctx, events) {
+  const {cal, layout} = ctx, weeks = monthWeeks(cal.month), cap = monthCap(layout?.height, weeks.length, layout?.name);
+  const tall = layout?.height ? Math.max(260, layout.height - (layout.name === 'portrait' ? 210 : 120) + 30) : 0;   // fills the screen where the page doesn't
+  return `<section class="card cm" data-key="cal-month"${tall ? ` style="min-height:${tall}px"` : ''}><div class="cm-dow">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<div>${x}</div>`).join('')}</div>
+    <div class="cm-weeks">${weeks.map(ws => weekRow(ws, events, cap, {...ctx, month: cal.month})).join('')}</div></section>`;
+}
+
+function renderCalendar(ctx) {
+  const {m, cal} = ctx, month = cal.month, list = calListView(ctx.layout);
+  const used = [...new Set(cal.events.map(e => e.calendarId))], legend = m.calendars.filter(c => used.includes(c.id));
+  const chips = legend.length > 1 ? `<div class="cal-leg">${legend.map(c => `<span style="--c:${colorFor(c.id)}"><i></i>${esc(c.name)}</span>`).join('')}</div>` : '';
+  const body = !m.calendars.length ? '<section class="card"><div class="empty">No calendars in Home Assistant yet.</div></section>'
+    : cal.loading && !cal.events.length && list ? '<section class="card"><div class="empty">Loading\u2026</div></section>'
+    : list ? calListCard(ctx, cal.events) : calMonthCard(ctx, cal.events);
+  return `<div class="view" data-key="calendar"><div class="cal-page${list ? ' cal-list' : ' cal-month'}"><div class="page-h cal-h"><h1>${esc(month.toLocaleDateString('en-US', {month: 'long', year: 'numeric'}))}</h1>${list ? '' : chips}
+    <div class="end"><button class="iconbtn sm" data-act="cal-month" data-d="-1" aria-label="Previous month"><span style="display:grid;transform:scaleX(-1)">${icon('chev')}</span></button><button class="chip" data-act="cal-today">Today</button><button class="iconbtn sm" data-act="cal-month" data-d="1" aria-label="Next month">${icon('chev')}</button></div></div>
+  ${body}</div></div>`;
+}
+
+/** A day's events, from a tap on its box or its "+N more". */
+function calDaySheet(ctx, s) {
+  const d = keyDay(s.day), evs = dayEvents(ctx.cal.events, d);
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('calendar')}</span><div><h2>${esc(longDay(d))}</h2><span>${evs.length ? `${evs.length} event${evs.length === 1 ? '' : 's'}` : 'Nothing planned'}</span></div><span class="end">${calClose}</span></div>
+    <div class="cl-evs cal-day-list">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : '<div class="cl-none">Nothing on the calendar this day.</div>'}</div>`;
+}
+
+/** An event's details: when, where, whose calendar, and its description. '' when it's gone (another month, or deleted). */
+function calEventSheet(ctx, s) {
+  const e = ctx.cal.events.find(x => x.key === s.key) || (ctx.events || []).find(x => x.key === s.key);
+  if (!e) return '';
+  const line = (ic, text) => `<div class="ce-line">${icon(ic)}<span>${text}</span></div>`;
+  const day = +lastDayOf(e) === +startOfDay(e.start) ? longDay(e.start) : '';
+  return `<div class="sheet-h ce-h" style="--c:${e.color}"><span class="ce-sw"></span><div><h2>${esc(e.title)}</h2><span>${esc([day, eventWhen(e, ctx.use24)].filter(Boolean).join(' \u00b7 '))}</span></div><span class="end">${calClose}</span></div>
+    <div class="ce-body">${e.where ? line('pin', esc(e.where)) : ''}${line('calendar', `<i class="cal-dot" style="--c:${e.color}"></i>${esc(e.calendar)}`)}
+    ${e.description ? `<p class="ce-desc">${esc(e.description)}</p>` : ''}</div>`;
+}
+
 // \u2500\u2500 src/ui/playerlist.js
 // Settings \u2192 Media's popups: every media player Home Assistant has (to add or remove), and which entity a speaker or TV is.
 
@@ -10556,7 +10735,7 @@ class PgDash extends HTMLElement {
     const q = `start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
     const name = id => this._hass.states[id]?.attributes?.friendly_name || id;
     const lists = await Promise.all(cals.map(id => this._hass.callApi('GET', `calendars/${id}?${q}`).then(evs => evs.map(e => ({
-      ...eventTimes(e), key: `${id}|${e.uid || e.summary}|${JSON.stringify(e.start)}`, title: e.summary || 'Busy', where: e.location || '',
+      ...eventTimes(e), key: `${id}|${e.uid || e.summary}|${JSON.stringify(e.start)}`, title: e.summary || 'Busy', where: e.location || '', description: e.description || '',
       calendar: name(id), calendarId: id, color: colorFor(id),
     }))).catch(() => [])));
     return lists.flat().filter(e => e.start).sort((a, b) => a.start - b.start);
@@ -11243,6 +11422,11 @@ class PgDash extends HTMLElement {
       if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = menuSheet(ctx, s);
     } else if (s.type === 'timer') html = timerSheet(ctx, s);
+    else if (s.type === 'cal-day') html = calDaySheet(ctx, s);
+    else if (s.type === 'cal-event') {
+      html = calEventSheet(ctx, s);
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone after a refresh
+    }
     else if (s.type === 'state-history') {
       html = stateHistorySheet(ctx, s, this._hist.get(`st|${s.id}|${s.range}`));
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
@@ -11886,7 +12070,8 @@ class PgDash extends HTMLElement {
         this._render();
         return same ? undefined : this._loadMonth();
       }
-      case 'cal-day': this._cal = {...this._cal, day: this._cal.day === el.dataset.v ? null : el.dataset.v}; return this._render();
+      case 'cal-day': this._sheet = {type: 'cal-day', day: el.dataset.v}; return this._render();
+      case 'cal-event': this._sheet = {type: 'cal-event', key: el.dataset.v, back: this._sheet?.type === 'cal-day' ? this._sheet : null}; return this._render();
       case 'todo-tick': {
         const item = (this._todo[id] || []).find(i => i.uid === el.dataset.uid);
         if (!item) return;
