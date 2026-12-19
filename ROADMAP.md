@@ -39,7 +39,7 @@ Ideas without a date:
 
   *An early mockup, not the final design.*
 
-- **Screen savers you can install.** A screen saver marketplace, like the theme marketplace, with screen savers made for PG Dash. Each has its own settings, and each can show simple widgets such as the time, date, calendar and weather, placed where you choose. First ideas:
+- **More screen savers.** Screen savers made for PG Dash, built in like the themes. Each has its own settings, and each can show simple widgets such as the time, date, calendar and weather, placed where you choose. First ideas:
   - **Bitten Fruit:** a calm, minimal home screen, with the time and your home's essentials over a soft background.
   - **Data Broker:** bold colors, rounded shapes and big type, in the style of a modern Android phone.
   - **Pixel Saver:** a blocky 8-bit world.

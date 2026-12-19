@@ -70,7 +70,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 41. An update notice on the dashboard, with *Update now* (2.15.1, released on GitHub 2026-12-18; approved: non-admins see nothing, the switch starts on. Checked read-only on the real Home Assistant: `update.pg_dash_next` has `supported_features` 23 (install, specific version, progress, release notes). `updateOffer()`, `pgDashUpdate()` and `notesHtml()` (escaped Markdown: headings, bullets, bold, code, link text) in src/core/selfupdate.js; src/ui/update.js: `updateNotice()` is a chip beside the alerts chip in the hero (icon only on Mini), under the greeting on phones, opening `updateNotesSheet()` (`update/release_notes`, Later, Update now) then `updateAskSheet()`; without the install feature the button opens the entity's Home Assistant dialog. index.js `_installUpdate()` (`update.install`, toast on refusal), `_loadUpdateNotes()`. Profile `updateNotice` (default on, exported, Settings → About) and `updateLater` (this display only). Demo `update=1`; mock-ha installs with progress and answers the notes. A first try as a full row in the clock card overflowed on wide and Mini, so it's a chip. Checked wide, light, compact, Mini, tiny, portrait, phone and Steampunk, notes, confirm, installing and installed. Not yet tried against the real entity: installing there needs a newer release in the Marketplace) · *Opus*
 - [x] 39. Performance, storage and logging audit (2.15.2, released on GitHub 2026-12-19; plan approved 2026-12-19 with the 5 s wait for sensor readings. Measured read-only on the real Home Assistant: 3,758 entities, 48 changes in 30 s (22 hidden or diagnostic), registries about 1 MB per read, `pg_dash_displays` 18.8 KB for 9 displays, nothing from PG Dash in its system log. Changed: `src/core/churn.js` (`changeUrgency()`: now / sensor within `SENSOR_WAIT_MS` 5 s / unlisted sensors the model doesn't keep at the 15 s redraw, `_shows()` in src/index.js), registries reload on `REGISTRY_EVENTS` 10 s after the last (6 h fallback, 30 min if they can't be subscribed to, and on the connection's `ready`), `_watch()`/`_unwatch()` on connect and disconnect, `setData()` in src/ui/html.js for the root's attributes. Left alone: the console (one version line, warnings only for actionable failures), storage size, the history cache (12 entries). `scripts/soak.mjs`, 30 min each, 3,718 entities, 92 changes a minute: rebuilds 60 → 16 a minute, DOM changes 1,005 → 87, heap levels off (5.1 MB before, 4.8 MB after), subscriptions left by a removed card 4 → 0; 250 removals add no objects (a heap snapshot diff shows only compiled code)) · *Opus*
 
-**Open, easiest first** (sorted 2026-12-19, replacing the three rounds; an item that needs another one's work still comes after it, so 8a sits after 7B even though it's smaller. Items 42 to 45 came from a second punch list, *PG-Dash-new-punch-list.md*, on 2026-12-19; its items 1 to 4 are 42 to 45 here)
+**Open, easiest first** (sorted 2026-12-19, replacing the three rounds; an item that needs another one's work still comes after it, Items 42 to 45 came from a second punch list, *PG-Dash-new-punch-list.md*, on 2026-12-19; its items 1 to 4 are 42 to 45 here)
 
 - [x] 43. The full player's artwork is cropped (2.15.4; cause: the popup's `.art` had no `background-size`, since `.media .art` sets `cover` only on the Media page, so the picture showed at full size, cropped. `.bigplayer .art:not(.ph){background:var(--track) center/contain no-repeat}` in src/ui/styles.js, for the popup and the Media page's large player alike. Checked with 16:9 and 2:3 test pictures and the demo's art on wide) · *Sonnet*
 - [x] 42. Room popups: device tiles follow Room tiles (short) (2.15.4; `roomSheet()` sets `data-tiles` on `.room-panel` (`short` only for Short; Large and Photos get `large`, so Photos keeps full popups), rules under `.room-panel[data-tiles=short]` in src/ui/styles.js copy Home's one-row room-card tile on every layout, and players get the compact `multi` row. Checked wide, phone and Mini, Short and Large. On phones the compact row truncates a long title, as it already did with two players) · *Sonnet*
@@ -83,12 +83,13 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
   - **Need from you:** which door was in the wrong place, the rename, and whether to read labels.
 - [x] 8d. Theme naming and asset rules (approved as written 2026-12-19: the rules and names under item 8d stand for 8b, 8c and 8e; nothing to build, no release) · *Sonnet*
 - [x] 6. Landscape phones (2.15.5; you said 2026-12-19 the landscape layout works but the bottom navigation is in the way, and asked for a navigation setting per orientation instead of the live session. Profile `dockPhoneWide` (null = same as `dockPhone`, so nothing changes on update; exported, in `CHOICES`); `dockOf()` and `dockPair()` in src/core/profiles.js; Settings shows both rows for the pair this display uses (Auto phones sideways get Mini, which uses `dockWide`). Checked in the demo at 844×390 and 390×844 with Phone layout. Not checked on your phone) · *Sonnet*
-- [~] 7A. Theme marketplace research (stop for my decision) (research written 2026-12-19 in docs/THEME-MARKETPLACE.md; waiting for your five decisions at its end) · *Opus*
-- [ ] 7B. Theme marketplace build, and migrating the three themes · *Opus*
-- [ ] 8a. Theme scheduling (after 7B) · *Sonnet*
-- [ ] 8c. Birthday overlay (after 7B) · *Sonnet*
-- [ ] 8b. Seasonal themes (after 7B) · *Sonnet*
-- [ ] 8e. Inspired themes, one per round (after 7B and 8d) · *Sonnet*
+- [x] 7A. Theme marketplace research (decided 2026-12-19, no release: research in docs/THEME-FILES.md; the marketplace is dropped, since themes ship with the release anyway. Studio and the three themes stay built in. Revised item 7 below) · *Opus*
+- [-] 7B. Theme marketplace build (dropped 2026-12-19 with the marketplace; replaced by 7C)
+- [ ] 8a. Theme scheduling · *Sonnet*
+- [ ] 7C. Load large themes from their own file (with the first theme that has pictures, so before 8c, 8b or 8e if one of them comes first) · *Sonnet*
+- [ ] 8c. Birthday overlay · *Sonnet*
+- [ ] 8b. Seasonal themes · *Sonnet*
+- [ ] 8e. Inspired themes, one per round · *Sonnet*
 
 **The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items keep their numbers when the list is re-sorted. On 2026-12-18 it was sorted with what I marked top priority first, then quick items, then the heavier and research-first ones, with bugs before new features in each group. Then it was split by model, keeping that order. Item 14 is top priority but needs Opus, so it waits for round 2 unless I start it sooner. Items 14 to 39 came from a handoff brief on 2026-12-18 (see *Where items 14 to 39 came from* at the end). Why some items sit where they do:
 
@@ -282,110 +283,44 @@ Propose fixes from what we actually see, check them on my phone again, then fini
 
 ---
 
-### 7. Theme marketplace: research, then move the extra themes out
+### 7. Themes: built in, with large ones in their own file (revised 2026-12-19)
 
-**Goal**
+**What changed:** the original item 7 was a Theme Marketplace (browse, install and remove themes per display, stored in IndexedDB, refreshed after updates). Research in 7A (`docs/THEME-FILES.md`) found that the themes would ship in the release beside the main file anyway, so installing and removing them gains nothing. **The marketplace is dropped.** Every theme is in the theme picker for every display, as today. Studio stays built in, since every other theme draws over it.
 
-- **Flat** is the one theme built in, with Auto, Dark and Light, and accents. It can never be uninstalled.
-- **Studio is undecided.** It's the shared styles with no repaint, so the other themes are drawn over it, and it alone has tints. In Part A, recommend whether it stays built in beside Flat or becomes a pack, with what each costs, and stop for my decision.
-- **Starship, Synthwave and Steampunk** move to a Theme Marketplace hosted on my GitHub. So do every new theme and the Birthday overlay from item 8.
-- In **Settings → Appearance**, users browse, preview, install and remove themes. There's no separate theme updater: **themes are versioned and released with PG Dash** (see 7.6).
-- **Installed themes live on the display that downloaded them.** Putting every theme on an iPad Pro must not affect the Echo Show 5 in a bedroom. Each display downloads and stores only what it installed: IndexedDB or Cache Storage, not Home Assistant's shared record.
+What's still worth doing is keeping the main file small as themes get pictures. The three current themes are about 9 KB gzipped of 306 KB, too little to move. A theme with WebP or detailed SVG art is 50 to 300 KB, and 15 of them built in would add 1 to 3 MB that every display parses on every load.
 
-**Part A: research and recommendation. Stop for a decision.**
+**The rule** (in DEVELOPMENT.md → Themes): a theme that's only styles, under about 10 KB gzipped, stays in the main file. A theme with pictures, or anything bigger, goes in its own file.
 
-Write `docs/THEME-MARKETPLACE.md` covering the topics below. Recommend a design, then stop and wait for my choice.
+**7C. Load large themes from their own file.** Build this with the first theme that needs it, then stop.
 
-**1. Where themes are hosted and how they're fetched.** My preference: the themes live **in this repo** (for example `themes/<id>/`) and ship with PG Dash's releases. Each PG Dash version downloads theme packs from **its own release tag** (for example `v2.14.1`), so a display always gets the theme version made for the PG Dash it's running.
-
-- The catalog (the names, descriptions, small preview drawings and a version or hash for each pack) can be built into the main file, since it's tiny. Then browsing the list needs no internet. Only downloading does.
-- Work out the best place to fetch from: GitHub release assets, raw files at the tag, or a CDN such as jsDelivr. Consider reliability, CORS, and what the Home Assistant Marketplace installs.
-- Compare this briefly with a separate theme repo, each theme as its own Home Assistant Marketplace repo, and theme files beside the main file loaded only when chosen. Explain why this approach wins or doesn't.
-
-**2. Storage on the display.** IndexedDB vs Cache Storage, and how much space themes take. Check whether `navigator.storage.persist()` works in Android WebView, iOS and Kiosk Satellite. What happens if the browser clears storage, or the display is offline? It should fall back to Flat, with a one-tap Reinstall.
-
-**3. Security: what a theme can contain.** I'd rather themes be *declarative*: a manifest, CSS scoped to `.pg[data-skin=<id>]` (CSS animations are fine, so twinkling lights and drifting shapes need no code), and image assets (SVG or WebP). Anything that needs script, like Synthwave's canvas grid or particles for snow, leaves, rain, data rain or confetti, would come from a small set of **motion effects built into the core**, which a theme turns on and configures. Measure how much those effects add to the core. If you think themes should carry their own code instead, argue it, including the security cost.
-
-**4. Animation controls apply to every theme.** Every downloaded theme that moves must obey *Animations off*, *Background motion*, reduced motion, open panels, Clock Mode and the slow-display check. Make that automatic through the format, not something each theme has to remember. Add a test that checks every theme pack against these rules.
-
-**5. Theme settings.** A theme can bring its own settings, such as snow on or off, or the colors of the lights. Once installed, they appear in **Settings → Appearance**, in a section for that theme. When the theme is removed, that section goes away with it.
-
-**6. Updates: themes update with PG Dash, and PG Dash updates from Alerts.** There's no theme update manager and no separate update check.
-
-- **Theme changes ship in PG Dash releases.** A fix to the Hyperspace theme goes out as, say, 2.14.1, along with anything else in that release.
-- **After a display reloads into a new PG Dash version,** it compares each installed pack with the catalog in the new version. It re-downloads only the ones that changed, from the new release tag, without asking, since the user already chose to install them. If a download fails, it keeps the pack it has if that pack is still compatible. Otherwise it uses Flat, says why, and offers a Retry.
-- **PG Dash's own update shows in Alerts.** Alerts already lists Home Assistant `update.*` entities that have a newer version (`src/core/health.js`).
-  - Recognize PG Dash's own update entity, from the Home Assistant Marketplace, and show it at the top with the versions and a link to the changelog.
-  - Admins get an **Update** button that calls `update.install`. Non-admins see that an update is waiting, with the same "ask your administrator" wording as item 2.
-  - Check that the Home Assistant Marketplace really creates an update entity for PG Dash, and what it's called.
-- **Then every display reloads by itself.**
-  - Each display watches PG Dash's update entity. When the installed version becomes newer than the one it's running (`PG_DASH_VERSION`), it waits for a quiet moment: no touch for about a minute, no open panel, and no thermostat change waiting to be sent (send that first).
-  - Then it reloads with the existing `freshenScript()` in `src/core/refresh.js`, so it doesn't load a cached copy.
-  - Displays in Clock Mode can reload straight away and return to Clock Mode.
-  - Show a short "Updated to 2.14.1" note after the reload.
-- With this design, the only internet traffic is browsing or installing a theme, and refreshing installed packs after a PG Dash update. Nothing checks GitHub on a schedule.
-
-**7. Uninstalling.**
-
-- Flat has no Remove button.
-- Removing the theme in use switches that display to Flat automatically.
-- Removing a theme deletes every trace of it from that display, so it's as if it was never installed: its files, cached assets, its settings section, its saved settings in this display's profile, and any schedule rules (item 8a) on this display that use it. The confirmation says so: "It's used in 2 schedules, which will be removed too."
-- Add a test that installs and removes a theme and checks nothing is left.
-
-**8. Privacy, and the README.** Add an asterisk to the README's privacy line: "🔐 **Private by design.** It runs entirely inside Home Assistant, with no cloud, accounts or tracking.\*", with a short, friendly note at the bottom of that section. Something like:
-
-> \* *The one exception is the Theme Marketplace: downloading a theme, or refreshing it after PG Dash updates, fetches it from GitHub, so that display connects to the internet for it. Nothing about your home is sent.*
-
-Before you write it, check whether anything else in PG Dash already connects outside Home Assistant (for example, map tiles in the family map, which uses Home Assistant's own map card), so the note is accurate. Use the same idea in Settings above the theme browser. The demo's content security policy has to allow the theme host, or the demo should load the packs from the repo itself.
-
-**9. Marketplace policy.** Research the Home Assistant Marketplace rules for dashboard plugins that download content at runtime, and whether that affects PG Dash's listing. Link your sources.
-
-**10. Theme format and versioning,** so older packs keep working after PG Dash updates, and a pack that needs a newer PG Dash says so instead of breaking.
-
-**11. The real size win: be honest and transparent.** Measure it. Today the three extra themes are about 37 KB of the roughly 875 KB bundle (about 250 KB gzipped), so moving them out saves little now, and the motion effects added to the core take back part of that. The real gains are that 15-plus future themes won't make every install bigger, and a small display never stores themes it doesn't use. Say exactly that in the doc, with your measured numbers.
-
-**12. Migrating the three themes: all at once, in the marketplace release.** Only a friend and I use PG Dash right now, so there's no need for a transition period.
-
-- The release that adds the marketplace also **removes** Starship, Synthwave and Steampunk from the built-in file.
-- A display that was using one of them **installs that pack automatically** on its first load of the new version, then carries on looking the same.
-- If that fails (offline, for example), it uses Flat and shows a clear message with an **Install** button. Never silently.
-- Displays that weren't using them just see them in the marketplace.
-- **Backups:** importing a backup that names a theme this display doesn't have offers to install it, and uses Flat until then.
-- **Demo:** the demo's `skin=` option must keep working, loading packs from the repo.
-
-**Part B: build what I choose.**
-
-- The theme format and the core motion effects.
-- The marketplace in Settings → Appearance: browse, preview, install, remove.
-- Per-display storage.
-- Refreshing installed packs after a PG Dash update.
-- PG Dash's update in Alerts, and the automatic reload on every display.
-- The migration.
-- The three themes as packs in `themes/`.
-- The README and docs changes: the theme section in DEVELOPMENT.md, and a short user guide.
-- Update `MOVING_SKINS`, the skin picker, `SKIN_INFO` and the demo.
-
-Do Part B in steps, stopping after each, and list the steps in your plan.
+- The theme lives in `themes/<id>/` (styles plus pictures). The build turns it into `dist/pg-dash-theme-<id>.json`, released with the main file, so a theme always matches the PG Dash it runs with.
+- The theme picker's name, note and small drawing stay built in, so the picker never needs to download anything.
+- Choosing the theme fetches the file from beside the main file (`new URL(…, SCRIPT_URL)`) and lets the browser's own cache keep it. There's no install step, no IndexedDB and nothing to remove.
+- While it loads, or if it can't load, the display shows Flat with a short note and **Retry**. Never silently.
+- **First confirm** with a test release that the Home Assistant Marketplace copies the JSON files from `dist/`. Its docs say non-JS files in `dist/` are installed, but not whether the release's own asset wins. That test needs Anthony to install it. If it doesn't copy them, fall back to jsDelivr at the release tag (`cdn.jsdelivr.net/gh/power-geek-tech/pg-dash-next@v<version>/dist/…`, which allows CORS; GitHub release assets don't), and add the README privacy asterisk from `docs/THEME-FILES.md`.
+- Theme files hold styles and pictures only, no script. Motion that needs code (Synthwave's grid, particles for snow, leaves or confetti) stays in the core and is turned on by the theme.
+- Motion rules are applied by the core to the theme's `.ambient` layer and `.fx` elements, so a theme can't forget them. Add a test that checks every theme in `themes/` (scoping, no `@import` or outside `url()`, looping animations only on `.ambient` or `.fx`).
+- The demo's `skin=` option keeps working, since the demo serves `dist/`.
 
 ---
 
 ### 8. Theme generation: new themes, scheduling and the birthday overlay
 
-Build all of this on the format from item 7, **one sub-item at a time, stopping after each** like the main list: 8a → 8b → 8c → 8d, then one theme per round in 8e.
+Build all of this **one sub-item at a time, stopping after each** like the main list: 8a → 8b → 8c → 8d, then one theme per round in 8e.
 
-Every theme and overlay here is a **marketplace pack**, not built in. Its own settings live in **Settings → Appearance** while it's installed, and disappear when it's removed. Every one must look finished as a still picture, keep sizes and layouts unchanged, obey the motion rules, and come with a screenshot of Home from the demo (`scripts/screenshots.mjs`).
+Every theme and overlay here is built in, following item 7's rule: styles-only themes in the main file, themes with pictures in their own file (7C). Its own settings live in **Settings → Appearance**, in a section that shows while the theme is chosen. Every one must look finished as a still picture, keep sizes and layouts unchanged, obey the motion rules, and come with a screenshot of Home from the demo (`scripts/screenshots.mjs`).
 
 **8a. Theme scheduling** (this one is core, in Settings → Appearance). Users set up seasonal behavior once.
 
 - Rules are a recurring date range plus a theme, for example *Christmas, Dec 1–Dec 31*. Ranges can wrap the year (Dec 15–Jan 5). Also support "nth weekday of a month" for holidays like Thanksgiving.
 - Rules are in priority order, top wins. Outside every rule, the display uses its normal theme.
-- Only installed themes can be scheduled. If a scheduled theme is removed, its rules go with it (see 7.7).
+- Any theme can be scheduled.
 - The example to support: Christmas Dec 1–31, then Winter until a date I choose.
 - Changes happen at local midnight (Home Assistant's time zone) without a reload. Use the existing clock and time helpers.
-- Since themes are installed per display, schedules are probably per display too. If you think a household-wide schedule is worth it (for example "use it on displays that have the theme"), propose it.
+- Schedules are probably per display, like the theme itself. If you think a household-wide schedule is worth it, propose it.
 - Optional, if it's cheap: *Follow a Home Assistant helper*, where an `input_select` chooses the theme, so automations can drive it.
 
-**8b. Seasonal themes:** Christmas, Halloween, Spring, Summer, Fall and Winter. Each is a **variant of Flat** that keeps Flat's light and dark modes, with a seasonal palette, a wallpaper layer, and **simple festive animation**. Flat has no wallpaper of its own since 2.12.0 (it hides the shared `.blob` layer), so each pack brings its own:
+**8b. Seasonal themes:** Christmas, Halloween, Spring, Summer, Fall and Winter. Each is a **variant of Flat** that keeps Flat's light and dark modes, with a seasonal palette, a wallpaper layer, and **simple festive animation**. Flat has no wallpaper of its own since 2.12.0 (it hides the shared `.blob` layer), so each theme brings its own:
 
 - **Christmas:** a string of lights around the screen's border that twinkle gently. Snow is optional.
 - **Halloween:** something like drifting fog, the odd bat crossing, or a flickering jack-o'-lantern glow.
@@ -396,14 +331,14 @@ Every theme and overlay here is a **marketplace pack**, not built in. Its own se
 
 Keep it gentle: decoration at the edges and behind the cards, never over controls or text. Use your judgment on the details. Each theme can offer settings such as animation on or off, or light colors.
 
-**8c. Birthday overlay.** This is an **overlay that sits on top of whatever theme is showing**, not a full theme, so it works with any theme and with schedules. It's a marketplace pack too.
+**8c. Birthday overlay.** This is an **overlay that sits on top of whatever theme is showing**, not a full theme, so it works with any theme and with schedules.
 
 - **The look:** a birthday party. Ribbons and streamers along the top, balloons in fun colors at the edges (drifting gently if animations are on), and a **"Happy Birthday" pennant banner with the person's name**, plus their photo. Add a brief confetti burst when the display wakes or Home opens, if it fits. Be creative, but keep the controls usable and readable.
 - **Who:** recipients are a list. Each one is either a Home Assistant **person**, using their name and `entity_picture`, or a **typed name**, with an optional photo. That covers pets and anyone not in Home Assistant. For the photo, check Home Assistant's image upload, which it uses for person and area pictures, rather than storing images in the profile.
 - **When:** each recipient has a date, an optional birth year (to show "turns 8"), and how long to celebrate: *the day*, *the weekend*, or *the week*. Optionally, import dates from a Home Assistant calendar named something like "Birthdays".
-- **Settings:** a Birthday section in Settings → Appearance while it's installed. It's per display, unless you propose sharing the recipient list with other displays that also have the overlay. If so, say how removing it from one display would work with "remove every trace".
+- **Settings:** a Birthday section in Settings → Appearance. It's per display, unless you propose sharing the recipient list with the household's other displays.
 
-**8d. Theme naming and assets: rules for every themed pack.** Agree these with me before 8e.
+**8d. Theme naming and assets: rules for every theme.** Agree these with me before 8e.
 
 - No franchise names, logos, characters, ships, helmets, fonts, sounds or quotes. The names should be original, but clearly evoke what they're inspired by. Use one consistent scheme. These are suggestions, so improve them:
   - Matrix-inspired: **Data Rain**
@@ -415,7 +350,7 @@ Keep it gentle: decoration at the edges and behind the cards, never over control
   - Power Rangers-inspired: **Command Center**. Avoid "Morphin'", which is the franchise's own distinctive word.
   - Godzilla-inspired: **Kaiju Alert**
 - Pack descriptions say things like "90s team-hero TV" or "space-opera dogfights", not the franchise name.
-- **All art is original** (SVG or CSS made for PG Dash) or properly licensed with the license recorded in the pack. I don't have rights to any franchise imagery, so none goes in. Starship already works this way (an original take on a familiar look), so follow its lead.
+- **All art is original** (SVG or CSS made for PG Dash) or properly licensed with the license recorded with the theme. I don't have rights to any franchise imagery, so none goes in. Starship already works this way (an original take on a familiar look), so follow its lead.
 
 **8e. Inspired themes, one per round:** Data Rain, Sakura City, Beach House, Mountain Lodge, Ski Chalet, Hyperspace, Command Center, then Kaiju Alert last.
 

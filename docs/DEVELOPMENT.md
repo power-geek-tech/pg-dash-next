@@ -61,6 +61,8 @@ To add one: add its id to `SKINS`, its name and small drawing to `SKIN_INFO` in 
 
 If something moves behind the cards, add the theme to `MOVING_SKINS` too, which shows Background motion and runs the slow-display check. Movement must stop for every `data-motion` except `on`, under an open panel and in Clock Mode, and the theme must look finished as a still picture. Steampunk does it in CSS with the wallpaper's own elements; Synthwave draws on a canvas (`src/ui/synthwave-scene.js`) that requests no frames while still.
 
+Keep the main file small as themes grow: a theme that's only styles, under about 10 KB gzipped, goes in the main file as above. A theme with pictures, or anything bigger, goes in its own file, loaded only when a display picks it (see `docs/THEME-FILES.md`). Theme files never carry script: motion that needs code lives in the core.
+
 ## Device profile
 
 Each display's profile has `os`, `deviceType` and `deviceSize` (`src/core/device.js`; the size ranges are explained in [DEVICE-SIZES.md](DEVICE-SIZES.md)). To target one combination, use `isDevice(profile, {os: 'ios', deviceType: 'tablet', deviceSize: 'ipad-mini'})` in code or `.pg[data-os=ios][data-size=ipad-mini]` in styles (`data-device` is the type). The default spacing is `data-density` (`tight`, `standard`, `roomy`), worked out from the profile and the real screen and never saved.
