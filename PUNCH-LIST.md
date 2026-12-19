@@ -65,6 +65,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 14. Phones sometimes load an old version of PG Dash (top priority) (2.13.4, released on GitHub 2026-12-18, confirmed fixed: duplicate resources show in Alerts; a display older than the update entity's installed version refreshes and reloads once at a quiet moment. Cause confirmed 2026-12-18: a leftover /local/pg-dash-next-2.11.0.js resource beside the Marketplace copy, now removed.) · *Opus*
 - [ ] 4. Climate on phones and mini displays: More button, draggable dial, whole or half degrees (also covers item 16) · *Opus*
 - [ ] 5. Custom Home room: a canvas the user names and fills (after 2) · *Opus*
+- [ ] 41. An update notice on the dashboard, with *Update now* (added 2026-12-18) · *Opus*
 - [ ] 39. Performance, storage and logging audit · *Opus*
 - [ ] 7A. Theme marketplace research (stop for my decision) · *Opus*
 - [ ] 7B. Theme marketplace build, and migrating the three themes · *Opus*
@@ -799,6 +800,20 @@ Audit PG Dash and how it uses Home Assistant, for:
 - data saved in Home Assistant that isn't needed and could make its storage grow
 
 Cut or gate the noise, but keep the errors that someone can act on. Report what you found, what you changed, and numbers or tests that show normal behavior (memory over a long run, redraws per minute, the size of what's saved). Long-running tests in the demo count.
+
+---
+
+### 41. An update notice on the dashboard, with *Update now*
+
+Added 2026-12-18. When the Marketplace's update entity for PG Dash says a newer version is ready (the same entity `installedVersion()` in `src/core/selfupdate.js` reads), show a small notice on Home, such as *PG Dash 2.15.0 is ready*.
+
+- **Update now:** confirm once, then call `update.install` on that entity. Show *Installing…* while `in_progress`; item 14's reload then brings every display onto the new version. If Home Assistant refuses, say so.
+- **What's new:** the release notes, from Home Assistant's `update/release_notes`.
+- **Later:** hide the notice for that version on this display; the next version shows it again.
+- **Admins only** (`hass.user.is_admin`), since installing needs an administrator. Other users see nothing, or at most one quiet line to ask their administrator. Decide which in the plan.
+- A Settings switch to turn the notice off. Whether it starts on or off is a decision for the plan, given *updates never undo anyone's setup*.
+- First confirm, read-only on the real Home Assistant, that PG Dash's Marketplace update entity supports `update.install`. If it doesn't, the button opens the Marketplace page instead.
+- Add an `update.install` handler to `demo/mock-ha.js`, and a demo option that shows the notice.
 
 ---
 
