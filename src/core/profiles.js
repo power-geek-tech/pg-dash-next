@@ -234,7 +234,7 @@ export function normalizeProfile(p, id = p?.id) {
 
 /** Themes: 'flat' is the default, with its modes and accents; 'studio' (Flat before 2.12) adds a background that can move. The others bring their own colors and are always dark. */
 export const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'datarain', 'sakura', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju'];
-/** Themes that follow the display's Mode (auto, dark or light) and accent. Only Studio has a background (tint); the seasonal themes are Flat underneath. Sakura City and Beach House follow the Mode but keep their own accent. */
+/** Themes that follow the display's Mode (auto, dark or light) and accent. Only Studio has a background (tint); the seasonal themes are Flat underneath. Beach House follows the Mode but keeps its own accent. */
 export const MODE_SKINS = ['flat', 'studio', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'beach'];
 /** Themes with something moving behind the cards, so Background motion applies to them. */
 export const MOVING_SKINS = ['studio', 'synthwave', 'steampunk', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'datarain', 'sakura', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju'];

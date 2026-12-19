@@ -1,4 +1,4 @@
-/* Sakura City (item 8e; a picture since 2.25.5): Flat underneath, always dark. The background is the owner's picture of a city street on a
+/* Dead End ’77 (id sakura; Sakura City until 2.25.7) (item 8e; a picture since 2.25.5): Flat underneath, always dark. The background is the owner's picture of a city street on a
    wet night: brick walk-ups with fire escapes, a red neon BAR sign, an elevated train, a skyline under dark cloud, a man smoking in the
    corner and people round a burning barrel (photo.webp). What moves is drawn over it in its own places, the glows taken from the picture
    itself (its lit pixels, with a halo): the neon buzzes and its R stutters, rain falls, the barrel fire flickers with smoke and embers
@@ -75,11 +75,11 @@
    two cars cut from the picture and straightened) is turned in 3D to lie exactly over the picture's own train: in picture pixels, the
    strip is 1176 long and 95 tall with its near end at (1882, 233), turned 57.5° away about that end, seen from 1200 away toward (941, 476),
    the point the train's lines run to. --u is one picture pixel on this screen, so it all scales with the stage. The far end fades into
-   the haze; the cars move one tile (512 of the 1176) every 6 s */
+   the haze; the cars move one tile (512 of the 1176) every 3 s */
 .pg[data-season=sakura] .th-m{--u:calc(max(100vw,225.1vh)/1882);--u:calc(max(100cqw,225.1cqh)/1882)}
 .pg[data-season=sakura] .th-m::before{content:"";position:absolute;left:calc(var(--u)*706);top:calc(var(--u)*233);width:calc(var(--u)*1176);height:calc(var(--u)*95);
   transform-origin:calc(var(--u)*235) calc(var(--u)*243);transform:perspective(calc(var(--u)*1200)) translateX(calc(var(--u)*941)) rotateY(-57.5deg) translateX(calc(var(--u)*-941));
-  background:linear-gradient(90deg,rgba(9,9,15,.9),rgba(9,9,15,.45) 15%,transparent 55%),url(train.webp) 0 0/43.57% 100% repeat-x;animation:sakura-train 6s linear infinite}
+  background:linear-gradient(90deg,rgba(9,9,15,.9),rgba(9,9,15,.45) 15%,transparent 55%),url(train.webp) 0 0/43.57% 100% repeat-x;animation:sakura-train 3s linear infinite}
 @keyframes sakura-train{from{background-position:0 0,0 0}to{background-position:0 0,77.21% 0}}
 
 /* a shade behind the navigation (over the picture, under the navigation and the cards), so its labels stay clear of the busy picture */

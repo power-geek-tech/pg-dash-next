@@ -74,7 +74,7 @@
 </tr>
 <tr>
 <td><img src="screenshots/theme-datarain.webp" alt="Home in the Data Rain theme"><br><b>Data Rain</b></td>
-<td><img src="screenshots/theme-sakura.webp" alt="Home in the Sakura City theme"><br><b>Sakura City</b></td>
+<td><img src="screenshots/theme-sakura.webp" alt="Home in the Dead End ’77 theme"><br><b>Dead End ’77</b></td>
 </tr>
 <tr>
 <td><img src="screenshots/theme-beach.webp" alt="Home in the Beach House theme"><br><b>Beach House</b></td>

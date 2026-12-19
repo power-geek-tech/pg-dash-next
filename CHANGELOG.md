@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.25.7
+
+- **Sakura City is now called Dead End ’77**, after its run-down street at night. A display already using it keeps it, under the new name.
+- Its elevated train runs twice as fast.
+
 ## 2.25.6
 
 - **Sakura City's elevated train now rolls by**, car after car without end, along the track in the picture and at its own angle, coming out of the haze at the far end. With Animation off, it stands still.
