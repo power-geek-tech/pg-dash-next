@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.16
+
+- **Mini: popups sized for the small screen.** On the Mini layout, popups used to fill nearly the whole screen. Menus, lists and questions such as *Needs attention*, a press-and-hold menu or *Which room?* are now narrower, and panels full of controls, such as a light, fan, shade, room or history, are a little narrower, so the page still shows around them. Their headings are a touch smaller. On the smallest Mini screens, popups use a little less padding and the light and fan sliders are shorter, so more of each popup fits. The weather, browsing media and a person's page still fill the screen.
+
 ## 2.13.15
 
 - **Move to another room, from the press-and-hold menu.** Hold a light, switch, fan, shade, scene or sensor and choose *Move to another room*. It opens the same room picker as *Find a Device → Change its room*, and moves it on this display only. If you're a Home Assistant administrator, the picker also has *Also move it in Home Assistant*. With it on, PG Dash asks *Move it in Home Assistant?* before changing the room in Home Assistant itself, where every dashboard, automation and voice assistant will see it. When the device has other entities, it names them and asks whether to move the whole device or just this one. If Home Assistant says no, nothing changes. Everyone else sees a short note that an administrator can do it.

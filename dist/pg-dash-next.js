@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.13.15 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.13.16 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.13.15';
+const PG_DASH_VERSION = '2.13.16';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2942,6 +2942,21 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 /* sheets on small screens */
 .pg:is([data-layout=mini],[data-layout=phone],[data-layout=compact]) .sheet{width:calc(100% - 24px);max-height:calc(100% - 24px);padding:18px;border-radius:26px}
 :is([data-layout=mini],[data-layout=phone]) .light-detail{grid-template-columns:110px 1fr;gap:16px}
+/* Mini (Echo Show 8 and similar) and tiny: popups sized for the screen, with the page still showing around them. Panels full of controls
+   (a light, fan, shade, room, the weather, a history) stay wide; menus, lists and questions are narrower. Full-screen ones keep their own size. */
+.pg[data-layout=mini] #sheet-root .sheet{width:min(560px,calc(100% - 96px));max-height:calc(100% - 40px);padding:16px 18px;border-radius:24px}
+.pg[data-layout=mini] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick){width:min(720px,calc(100% - 64px))}
+.pg[data-layout=mini] .sheet-h{gap:12px;margin-bottom:14px}
+.pg[data-layout=mini] .sheet-h h2{font-size:20px}
+.pg[data-layout=mini] .sheet-h span{font-size:13px}
+.pg[data-layout=mini] .sheet-h .iconbtn{width:40px;height:40px}
+.pg[data-tiny] #sheet-root .sheet{width:min(520px,calc(100% - 56px));max-height:calc(100% - 20px);padding:12px 14px;border-radius:20px}
+.pg[data-tiny] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick){width:calc(100% - 28px)}
+.pg[data-tiny] .sheet-h{margin-bottom:10px}
+.pg[data-tiny] .sheet-h h2{font-size:18px}
+.pg[data-tiny] .sheet-h .iconbtn{width:36px;height:36px}
+.pg[data-tiny] .light-detail{grid-template-columns:96px 1fr;gap:12px}
+.pg[data-tiny] .vslider{height:170px}
 :is([data-layout=mini],[data-layout=phone]) .vslider{height:220px}
 :is([data-layout=mini]) .doorbell .cam{height:200px!important}
 [data-layout=phone] .picker{grid-template-columns:1fr}
@@ -10520,7 +10535,7 @@ class PgDash extends HTMLElement {
     }
     if (!root.querySelector('.sheet')) root.innerHTML = '<div class="scrim" data-act="close-sheet"></div><div class="sheet" role="dialog"></div>';
     const sheet = root.querySelector('.sheet');
-    sheet.className = `sheet ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? 'wx-sheet' : s.type === 'person' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' ? 'hist-sheet' : ''}`;
+    sheet.className = `sheet s-${s.type} ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? 'wx-sheet' : s.type === 'person' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' ? 'hist-sheet' : ''}`;
     if (html !== this._sheetHtml) { morph(sheet, html); this._sheetHtml = html; }
     this._mountMap(sheet);
   }

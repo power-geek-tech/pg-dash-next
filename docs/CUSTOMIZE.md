@@ -33,6 +33,8 @@ The layout is chosen from the screen's size, so rotation just works. Each displa
 | Portrait | Upright, 560 wide or more | Upright 8–10″ tablets (800 × 1280) |
 | Phone | Upright, under 560 wide, or chosen in Settings | Phones, in the Companion app or a browser |
 
+On Mini, popups are sized for the small screen with the page still showing around them: menus, lists and questions are narrow, and panels full of controls (a light, fan, shade, room or history) are wider. The weather, browsing media and a person's page still fill the screen. Under 400 tall (the *tiny* Mini, such as a 5″ display), popups are a little tighter still.
+
 ## Arranging Home
 
 Press and hold an empty part of a card on Home and choose **Move**, or open **Settings → Home Page → Page layout → Adjust**. Drag the cards into any column in landscape, or into order in portrait and on a phone; a column left empty gives its space to the others. Each of those layouts keeps its own arrangement on that display, and **Reset** brings back the standard one. The Compact and Mini layouts are fixed.
