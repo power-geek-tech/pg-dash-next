@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.14.5 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.15.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.14.5';
+const PG_DASH_VERSION = '2.15.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -4374,6 +4374,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .setup .space-name{display:grid;gap:6px;margin:12px 0 4px;max-width:420px;font-size:13.5px;color:var(--ink2)}
 .tile.lk.bad .ic,.tile.op.bad .ic{color:var(--bad)}.tile.lk.ok .ic,.tile.op.ok .ic{color:var(--good)}
 .space-kinds{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.pg .space-kinds .chip[aria-pressed=true]{background:rgba(var(--glow),.2);border-color:rgba(var(--glow),.6);color:var(--accent)}
 .setup .chip[aria-pressed=true]{background:rgba(var(--glow),.2);border-color:rgba(var(--glow),.6);color:var(--accent)}
 .pg[data-setup] .rail{display:none}
 .pg[data-setup] .app{grid-template-columns:minmax(0,1fr)!important}
@@ -6070,7 +6071,7 @@ function lockTile(e, b = NO_BITS) {
   const status = !e.available ? 'Offline' : e.jammed ? 'Jammed' : busy ? (e.state === 'locking' ? 'Locking\u2026' : 'Unlocking\u2026') : e.locked === true ? 'Locked' : e.locked === false ? 'Unlocked' : 'Unknown';
   const act = b.on ? '' : sure && !busy ? `data-act="${e.locked ? 'ask-unlock' : 'lock'}" data-id="${esc(e.id)}"` : `data-act="state-history" data-id="${esc(e.id)}"`;
   return `<button class="tile lk onoff ${sure && e.locked ? 'ok' : 'bad'}${b.cls}" ${act} ${b.attrs} data-key="${esc(e.id)}${b.on ? '-mv' : ''}" aria-label="${esc(e.name)}: ${status}${sure && !busy ? `. Tap to ${e.locked ? 'unlock' : 'lock'}` : ''}">${b.badge}
-    <span class="top"><span class="ic">${icon(!sure ? 'shieldalert' : e.locked ? 'lock' : 'unlock')}</span><span class="pct">${sure && !busy ? (e.locked ? 'Unlock' : 'Lock') : ''}</span></span><span><b>${esc(e.name)}</b><small>${status}</small></span></button>`;
+    <span class="top"><span class="ic">${icon(!sure ? 'shieldalert' : e.locked ? 'lock' : 'unlock')}</span></span><span><b>${esc(e.name)}</b><small>${status}</small></span></button>`;
 }
 
 /** A door or window contact, in a Custom Home room: status only. A tap opens its history; offline never reads as closed. */
@@ -7693,7 +7694,7 @@ function spaceAddList(ctx, {q = '', kind = 'all'} = {}) {
   if (!groups.length) return `<div class="empty">${q.trim() ? `Nothing to add matches \u201c${esc(q)}\u201d.` : 'Nothing of this kind in Home Assistant.'}</div>`;
   const row = e => {
     const on = items.has(e.id);
-    return `<button class="pick ${on ? 'sel' : ''}" data-act="space-toggle" data-id="${esc(e.id)}" data-key="sp-${esc(e.id)}" aria-pressed="${on}"><span class="ic">${entityIcon(e)}</span><span class="t"><b>${esc(e.fullName || e.name)}</b><small>${esc(kindWord(e))}${e.available ? '' : ' \u00b7 Offline'}</small></span><span class="st">${on ? icon('check') : icon('plus')}</span></button>`;
+    return `<button class="pick ${on ? 'sel' : ''}" data-act="space-toggle" data-id="${esc(e.id)}" data-key="sp-${esc(e.id)}" aria-pressed="${on}"><span class="ic">${e.kind === 'opening' ? icon(e.where === 'window' ? 'window' : 'door') : entityIcon(e)}</span><span class="t"><b>${esc(e.fullName || e.name)}</b><small>${esc(kindWord(e))}${e.available ? '' : ' \u00b7 Offline'}</small></span><span class="st">${on ? icon('check') : icon('plus')}</span></button>`;
   };
   return groups.map(g => `<div class="sect-t">${esc(g.room)}</div>${g.items.map(row).join('')}`).join('');
 }

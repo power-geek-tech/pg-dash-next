@@ -94,7 +94,7 @@ export function lockTile(e, b = NO_BITS) {
   const status = !e.available ? 'Offline' : e.jammed ? 'Jammed' : busy ? (e.state === 'locking' ? 'Locking…' : 'Unlocking…') : e.locked === true ? 'Locked' : e.locked === false ? 'Unlocked' : 'Unknown';
   const act = b.on ? '' : sure && !busy ? `data-act="${e.locked ? 'ask-unlock' : 'lock'}" data-id="${esc(e.id)}"` : `data-act="state-history" data-id="${esc(e.id)}"`;
   return `<button class="tile lk onoff ${sure && e.locked ? 'ok' : 'bad'}${b.cls}" ${act} ${b.attrs} data-key="${esc(e.id)}${b.on ? '-mv' : ''}" aria-label="${esc(e.name)}: ${status}${sure && !busy ? `. Tap to ${e.locked ? 'unlock' : 'lock'}` : ''}">${b.badge}
-    <span class="top"><span class="ic">${icon(!sure ? 'shieldalert' : e.locked ? 'lock' : 'unlock')}</span><span class="pct">${sure && !busy ? (e.locked ? 'Unlock' : 'Lock') : ''}</span></span><span><b>${esc(e.name)}</b><small>${status}</small></span></button>`;
+    <span class="top"><span class="ic">${icon(!sure ? 'shieldalert' : e.locked ? 'lock' : 'unlock')}</span></span><span><b>${esc(e.name)}</b><small>${status}</small></span></button>`;
 }
 
 /** A door or window contact, in a Custom Home room: status only. A tap opens its history; offline never reads as closed. */

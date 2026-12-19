@@ -70,6 +70,16 @@ Each card on the Rooms page says what's going on in that room, in this order: an
 
 Switches count when they're on and shown in the room. To stop an always-on plug (a fridge, the network gear) being counted, press and hold it in the room and choose **Hide**. Scripts, scenes and helpers never count.
 
+## A Custom Home room
+
+A display that isn't in one room, such as a hallway tablet or a phone, can have a room card of its own instead. Choose **Custom (no single room)** as the Home room, in setup, in *Settings → This Device* or from the room card's **Change Home room**, and answer *What should this be called?* (*Garden*, *Doors* or *At a glance*, say).
+
+- **The card looks like a room's:** *This room* on top, with your name under it. Tap **Add devices** to fill it with lights, fans, switches, shades, locks, door and window sensors and garage doors from any room. It has a search, the same one as Find a Device, and buttons to show only one kind. Tap a device again to take it off, or press and hold it on the card and choose *Remove from this card*.
+- **Everything a room card does works here too:** *All off* for its lights and fans, moving, hiding and renaming its tiles, its panel, and *Add a speaker or TV*.
+- **The safety rules still apply.** A tap locks a lock, but unlocking asks first. A garage door only opens or closes from its panel, which asks. Door and window sensors only show whether they're open, and a tap shows their history.
+- **Rename it** from the card's press-and-hold menu or in Settings. Phones show it too, below *Around the house*.
+- Until it has a name or a device, Home looks the way it always did. Every other Home card is unchanged. Choosing a real room later keeps the custom card's name and devices for when you come back to it.
+
 ## Speakers and TVs
 
 **Settings → Media** has the one list of speakers and TVs this display uses. The Media page, Home and the room panels show only those that are on.

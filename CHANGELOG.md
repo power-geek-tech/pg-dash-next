@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.15.0
+
+- **A Custom Home room.** The Home room's *None* is now **Custom (no single room)**, with "Pick devices from any room" under it. Choose it in setup, in *Settings → This Device* or from the room card's press-and-hold menu, and give it a name, such as *Garden*, *Doors* or *At a glance*. Home's room card then says *This room* with that name, and **Add devices** fills it with lights, fans, switches, shades, locks, door and window sensors and garage doors from anywhere in the house, with a search and buttons for each kind. *All off*, moving, hiding, renaming and the room's panel work just as in a real room, and *Add a speaker or TV* stays. Locks still ask before unlocking, garage doors only move from their panel, and door sensors only show their state. Phones show it too. Rename it from the card's menu or in Settings. A display with no Home room looks exactly as before until you name it or add a device.
+
 ## 2.14.5
 
 - **Drag a thermostat's knob to change the temperature.** On the Climate page, put a finger (or the mouse) on a knob and slide it around the dial, like a Nest. The dial holds its scale while you drag, the new setting shows in the middle and in the setpoint below as you go, and heat and cool can never cross. When you let go, the change waits 0.9 seconds, underlined, in case you want to adjust it, then goes to the thermostat once, just like + and −. If you leave the page, Clock Mode opens or the screen turns off first, it's sent straight away, so a change is never lost. The knobs only grab a finger right on them, so the page still scrolls everywhere else, and + and − are still there. With a keyboard, the arrow keys step a focused knob. An Off or offline thermostat has nothing to drag.

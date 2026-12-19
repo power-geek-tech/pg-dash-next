@@ -46,6 +46,7 @@ Settings is `src/ui/settings.js`: `SETTINGS_PAGES` lists every section with its 
 ## Adding, correcting and locking
 
 - **Corrections live in the profile:** `placed` (entity → area, or `''` for no room), `roomSensors` (`"<area>|temperature"` → sensor) and `contactKinds` (door sensor → `outside`, `window`, `inside` or `none`). `buildModel()` takes them as options, so the model is rebuilt when one is saved (`MODEL_SETTINGS` in `src/index.js`).
+- **Custom Home room** is `src/core/spaces.js`: `profile.spaces` (a list; Home uses the first), drawn as a virtual room `pg~<id>` that stays out of `m.rooms`. Look a room up with `roomOf()` wherever a space can turn up (the room card, its panel, All off).
 - **Find a Device** is `src/core/finder.js`. `whereIs()` gives each entity's status and what fixes it. If PG Dash starts or stops showing a kind of entity, update it there too.
 - **Units:** the model holds temperatures already converted for this display, except thermostats, which keep Home Assistant's values so commands stay exact. Draw those with `shownClimate()` (`src/core/units.js`).
 - **Interface lock:** an action that changes the dashboard goes in `LOCKED_ACTS` (`src/core/lock.js`). `_act()` in `src/index.js` refuses those while locked, whatever offered them.
@@ -81,7 +82,7 @@ Resets and imports both go through the store's `replace()`, which dates the new 
 
 The hosted demo is at <https://power-geek-tech.github.io/pg-dash-next/demo/>. `.github/workflows/pages.yml` publishes `demo/` and `dist/` to GitHub Pages from `main`, so it always runs the committed build. A new service call in `src/core/actions.js` needs a handler in `demo/mock-ha.js`. Use made-up names and drawings only; the page's content security policy blocks outside connections.
 
-To run it locally, serve the repository with any static server and open `/demo/`. With no options it opens on first-run setup; any option starts from a finished display. Query options: `setup=0`, `layout=auto|wide|compact|mini|portrait|phone`, `skin=flat|studio|starship|synthwave|steampunk`, `theme=dark|light`, `accent=blue|sky|mint|iris|coral|amber`, `tint=auto|red|green|blue|purple|neutral`, `room=<area id>|none`, `view=<page>`, `tiles=large|short|photos`, `color=neutral|kind`, `bar=0` (hides the demo's own bar).
+To run it locally, serve the repository with any static server and open `/demo/`. With no options it opens on first-run setup; any option starts from a finished display. Query options: `setup=0`, `layout=auto|wide|compact|mini|portrait|phone`, `skin=flat|studio|starship|synthwave|steampunk`, `theme=dark|light`, `accent=blue|sky|mint|iris|coral|amber`, `tint=auto|red|green|blue|purple|neutral`, `room=<area id>|none`, `view=<page>`, `tiles=large|short|photos`, `color=neutral|kind`, `space=1` (a Custom Home room named Doors; use with `room=none`), `bar=0` (hides the demo's own bar).
 
 The README stays short: what PG Dash is, installing it, and links. Details go in the guide for their subject in `docs/`, listed under *Guides* in the README.
 

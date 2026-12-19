@@ -15,7 +15,7 @@ export function spaceAddList(ctx, {q = '', kind = 'all'} = {}) {
   if (!groups.length) return `<div class="empty">${q.trim() ? `Nothing to add matches “${esc(q)}”.` : 'Nothing of this kind in Home Assistant.'}</div>`;
   const row = e => {
     const on = items.has(e.id);
-    return `<button class="pick ${on ? 'sel' : ''}" data-act="space-toggle" data-id="${esc(e.id)}" data-key="sp-${esc(e.id)}" aria-pressed="${on}"><span class="ic">${entityIcon(e)}</span><span class="t"><b>${esc(e.fullName || e.name)}</b><small>${esc(kindWord(e))}${e.available ? '' : ' · Offline'}</small></span><span class="st">${on ? icon('check') : icon('plus')}</span></button>`;
+    return `<button class="pick ${on ? 'sel' : ''}" data-act="space-toggle" data-id="${esc(e.id)}" data-key="sp-${esc(e.id)}" aria-pressed="${on}"><span class="ic">${e.kind === 'opening' ? icon(e.where === 'window' ? 'window' : 'door') : entityIcon(e)}</span><span class="t"><b>${esc(e.fullName || e.name)}</b><small>${esc(kindWord(e))}${e.available ? '' : ' · Offline'}</small></span><span class="st">${on ? icon('check') : icon('plus')}</span></button>`;
   };
   return groups.map(g => `<div class="sect-t">${esc(g.room)}</div>${g.items.map(row).join('')}`).join('');
 }

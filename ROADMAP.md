@@ -31,7 +31,8 @@ Ideas without a date:
 
 - **Whose task is it?** Tasks and chores with the person they belong to, and a kid's own chores on their Home page.
 - **Event details.** Tap an event on the Calendar for its time, address, description and more.
-- **Almost anything as a shortcut,** such as a door's status or a camera's picture, and Home sections you name and fill yourself.
+- **Almost anything as a shortcut,** such as a door's status or a camera's picture, and more than one Home section you name and fill yourself (2.15.0 has the first: a Custom Home room).
+- **Add a room from PG Dash.** Settings → *Add a room*, with a checkbox for admins to create it in Home Assistant too.
 - **The display's own alarm.** Show the next alarm set on the tablet or phone itself, and look at other alarm integrations.
 - **More languages.** PG Dash is in American English today. Units and the clock format can already be set for each display.
 - **A Vehicles page.** A card for each car, laid out like a thermostat card on Climate. Where Climate has its dial, the car's photo sits instead. Directly under it are the car's most important information and controls, such as fuel or battery, range, locks and climate. A **More** button shows the rest of what its integration provides, like mileage, tire pressure and other controls. Since 2.11, cars are kept out of the house's thermostats, locks and alerts.
