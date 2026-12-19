@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.24.0
+
+- **Auto follows the sun.** In Settings → Appearance, a Mode of *Auto* now turns light at sunrise and dark at sunset, by Home Assistant's sun. It works in every theme with a light and a dark mode: Flat, Studio, the seasonal themes, Sakura City and Beach House. Before, Auto followed Home Assistant's own dark mode, and it still does on a Home Assistant without the sun.
+- A display already on Auto starts following the sun after this update. Choose Dark or Light to keep one look all day.
+
 ## 2.23.0
 
 - **Eight new themes, each inspired by a familiar look and with colors of its own.** Choose one in Settings → Appearance, or put one in your theme schedule.

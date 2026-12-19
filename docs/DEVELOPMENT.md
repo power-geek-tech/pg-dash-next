@@ -55,7 +55,7 @@ Settings is `src/ui/settings.js`: `SETTINGS_PAGES` lists every section with its 
 
 ## Themes
 
-A display's theme is `profile.skin` (`SKINS` in `src/core/profiles.js`), set on the card as `.pg[data-skin=…]`. `flat` is the default; since 2.12 it is a repaint (`src/ui/flat-styles.js`, from the d3motion-pro design system). The shared styles on their own are `studio`, the frosted-glass look that was Flat until 2.11. `profile.theme` is the mode (auto, dark or light) and `profile.accent` the accent of Flat and Studio (`MODE_SKINS`); `tint`, the background, is Studio's alone. Another theme never changes them, and always gets `data-theme=dark`.
+A display's theme is `profile.skin` (`SKINS` in `src/core/profiles.js`), set on the card as `.pg[data-skin=…]`. `flat` is the default; since 2.12 it is a repaint (`src/ui/flat-styles.js`, from the d3motion-pro design system). The shared styles on their own are `studio`, the frosted-glass look that was Flat until 2.11. `profile.theme` is the mode (auto, dark or light; Auto is by `sun.sun`, `modeNow()` in `src/core/schedule.js`) and `profile.accent` the accent of Flat and Studio (`MODE_SKINS`); `tint`, the background, is Studio's alone. Another theme never changes them, and always gets `data-theme=dark`.
 
 The theme *showing* can differ: `profile.themeSchedule` (`src/core/schedule.js`) holds rules of a date range and a theme, top wins, and an optional `input_select` helper that names one. `_skinNow()` in `src/index.js` works it out with Home Assistant's time zone at every render (the 15-second redraw catches midnight), and everything that styles or moves by theme reads that, never `profile.skin` directly; Settings still edits `skin` as the display's own theme.
 

@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.23.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.24.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.23.0';
+const PG_DASH_VERSION = '2.24.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2241,6 +2241,18 @@ function shiftRule(s, i, by) {
   if (by === 0) rules.splice(i, 1);
   else if (rules[i + by]) [rules[i], rules[i + by]] = [rules[i + by], rules[i]];
   return {...normalizeSchedule(s), rules};
+}
+
+/**
+ * The mode showing (since 2.24): Dark and Light as chosen; Auto is day from sunrise to sunset by Home Assistant's sun.sun, light while
+ * the sun is up and dark once it sets. Without sun.sun (or while it's unknown), Auto follows Home Assistant's own dark mode, as before.
+ */
+function modeNow(theme, states, haDark) {
+  if (theme === 'dark' || theme === 'light') return theme;
+  const sun = states?.['sun.sun']?.state;
+  if (sun === 'above_horizon') return 'light';
+  if (sun === 'below_horizon') return 'dark';
+  return haDark === false ? 'light' : 'dark';
 }
 
 // \u2500\u2500 src/core/birthday.js
@@ -10563,7 +10575,7 @@ function lookPage(ctx) {
   const {p, motion, states, skinNow} = ctx;
   const mine = MODE_SKINS.includes(p.skin);   // Flat and Studio: mode and accent; Studio also its background
   return setCard('Theme', `${skinPicker(p.skin)}
-        ${mine ? `<div class="set-row"><div><b>Mode</b><span>Auto follows Home Assistant</span></div>${seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])}</div>
+        ${mine ? `<div class="set-row"><div><b>Mode</b><span>${p.theme === 'auto' ? (states?.['sun.sun'] ? 'Auto is light from sunrise and dark from sunset, by Home Assistant\u2019s sun' : 'Auto follows Home Assistant\u2019s dark mode \u00b7 it follows the sun once Home Assistant has sun.sun') : 'Auto is light from sunrise and dark from sunset'}</span></div>${seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])}</div>
         ${p.skin === 'flat' || SEASON_SKINS.includes(p.skin) ? `<div class="set-row"><div><b>Color</b><span>${p.flatColor === 'kind' ? 'Each page and kind of device has a color of its own, on its icons and edges' : 'Neutral surfaces with one accent'}</span></div>${seg('flatColor', p.flatColor, [['neutral', 'Neutral'], ['kind', 'By kind']])}</div>` : ''}
         ${INSPIRED_SKINS.includes(p.skin) ? '' : `<div class="set-row"><div><b>Accent</b></div><div class="swatches">${Object.entries(ACCENTS[p.skin]).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${k}" aria-pressed="${p.accent === k}" aria-label="${k}"></button>`).join('')}</div></div>`}` : '<div class="set-row"><div><b>Mode, accent and background</b><span>Part of the Flat, Studio and seasonal themes \u00b7 kept as you left them for when you switch back</span></div></div>'}
         ${p.skin === 'studio' ? `<div class="set-row"><div><b>Background</b><span>${TINT_NAMES[p.tint]}${p.tint === 'auto' ? ' \u00b7 shifts from night to dawn, day and dusk' : ''}</span></div><div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${k}" aria-pressed="${p.tint === k}" aria-label="Background: ${TINT_NAMES[k]}"></button>`).join('')}</div></div>` : ''}`)
@@ -13283,7 +13295,7 @@ class PgDash extends HTMLElement {
     this._skinWas = skin;
     setData(pg, 'skin', OVER_FLAT_SKINS.includes(skin) ? 'flat' : skin);   // a seasonal or inspired theme is Flat underneath
     this._syncThemeFile(pg, skin);
-    setData(pg, 'theme', !MODE_SKINS.includes(skin) ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme);
+    setData(pg, 'theme', !MODE_SKINS.includes(skin) ? 'dark' : modeNow(p.theme, this._hass.states, this._hass.themes?.darkMode));   // Auto: by the sun
     setData(pg, 'accent', p.accent);
     setData(pg, 'sliders', p.accentSliders ? 'accent' : 'bulb');
     setData(pg, 'palette', p.flatColor);   // Flat only: 'kind' colors each page and kind of device (flat-styles.js)

@@ -138,3 +138,15 @@ export function shiftRule(s, i, by) {
   else if (rules[i + by]) [rules[i], rules[i + by]] = [rules[i + by], rules[i]];
   return {...normalizeSchedule(s), rules};
 }
+
+/**
+ * The mode showing (since 2.24): Dark and Light as chosen; Auto is day from sunrise to sunset by Home Assistant's sun.sun, light while
+ * the sun is up and dark once it sets. Without sun.sun (or while it's unknown), Auto follows Home Assistant's own dark mode, as before.
+ */
+export function modeNow(theme, states, haDark) {
+  if (theme === 'dark' || theme === 'light') return theme;
+  const sun = states?.['sun.sun']?.state;
+  if (sun === 'above_horizon') return 'light';
+  if (sun === 'below_horizon') return 'dark';
+  return haDark === false ? 'light' : 'dark';
+}
