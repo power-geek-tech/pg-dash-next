@@ -40,6 +40,11 @@ ${F}[data-theme=light]{
   --amb-base:#efefec;
   --lit:217,119,6;
 }
+/* ── a seasonal theme: the cards and tiles let the season show through (snow, leaves, petals); popups stay solid ── */
+${F}[data-season]{--glass:rgba(20,20,23,.72);--tile:rgba(40,40,46,.55);--tile-press:rgba(52,52,60,.7)}
+${F}[data-season][data-theme=light]{--glass:rgba(255,255,255,.72);--tile:rgba(247,247,245,.6);--tile-press:rgba(238,238,234,.82)}
+${F}[data-season][data-theme] #sheet-root .sheet{background:#141417}
+${F}[data-season][data-theme=light] #sheet-root .sheet{background:#fff}
 /* ── accents: the same six names as Studio, tuned for neutral surfaces. Dark mode gets the bright version, light mode the deep one ── */
 ${F}[data-accent=blue]{--accent:#3b82f6;--accent-ink:#fff;--glow:59,130,246}
 ${F}[data-accent=sky]{--accent:#38bdf8;--accent-ink:#04263a;--glow:56,189,248}

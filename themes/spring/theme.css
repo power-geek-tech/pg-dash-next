@@ -1,13 +1,13 @@
 /* Spring (item 8b): Flat underneath, on a soft spring evening (a fresh, blush-pink morning in light mode): blossoming branches reaching
    in from the top corners, a green meadow along the bottom, and petals drifting down behind the cards.
    Every picture here is original SVG drawn for PG Dash. Layers (supplied by the core, which stops their motion by its rules): .th-wall
-   holds the sky, its ::before the far meadow and ::after the near one with its grass; .th-a (still) the two branches; .th-b two depths
+   holds the sky, its ::before the far meadow and ::after the near one with its grass; .th-d (still, in front of the cards) the two branches; .th-b two depths
    of petals, .th-c a third for Many. The setting rides on the card: data-t-petals (gentle, many, off). */
 
 .pg[data-season=spring]{--amb-base:#0a0f12;
   --sp-sky:linear-gradient(180deg,#0a0e14 0%,#0f171d 55%,#13211f 100%);
   --sp-glow:radial-gradient(70% 40% at 50% -8%,rgba(240,150,180,.10),transparent 70%);
-  --sp-hills:rgba(74,128,94,.20);--sp-meadow:rgba(44,88,62,.42);--sp-branch:.5;--sp-petal:rgba(248,192,208,.82)}
+  --sp-hills:rgba(74,128,94,.20);--sp-meadow:rgba(44,88,62,.42);--sp-branch:.8;--sp-petal:rgba(248,192,208,.82)}
 .pg[data-season=spring][data-theme=light]{--amb-base:#f6f3f2;
   --sp-sky:linear-gradient(180deg,#fbecef 0%,#f7f3f2 55%,#eef5ee 100%);
   --sp-glow:radial-gradient(70% 40% at 50% -8%,rgba(255,200,215,.5),transparent 70%);
@@ -20,11 +20,11 @@
 .pg[data-season=spring] .th-wall::before{height:min(36%,340px);background:var(--sp-hills);-webkit-mask:url(hills.svg) left 520px bottom/1600px 100% repeat-x;mask:url(hills.svg) left 520px bottom/1600px 100% repeat-x}
 .pg[data-season=spring] .th-wall::after{height:min(26%,240px);background:var(--sp-meadow);-webkit-mask:url(meadow.svg) left bottom/1600px 100% repeat-x;mask:url(meadow.svg) left bottom/1600px 100% repeat-x}
 
-/* the branches, in the top corners; never on the edge the navigation sits on */
-.pg[data-season=spring] .th-a::before,.pg[data-season=spring] .th-a::after{content:"";position:absolute;top:0;width:min(560px,60%);height:300px;opacity:var(--sp-branch)}
-.pg[data-season=spring] .th-a::before{left:0;background:url(branch-left.svg) left top/560px 300px no-repeat}
-.pg[data-season=spring] .th-a::after{right:0;background:url(branch-right.svg) right top/560px 300px no-repeat}
-.pg[data-season=spring]:is([data-dock=left],[data-dock=top]) .th-a::before,.pg[data-season=spring]:is([data-dock=right],[data-dock=top]) .th-a::after{display:none}
+/* the branches, in the top corners and in front of the cards, small enough to only trim the corner; never on the edge the navigation sits on */
+.pg[data-season=spring] .th-d::before,.pg[data-season=spring] .th-d::after{content:"";position:absolute;top:0;width:min(336px,40%);height:180px;opacity:var(--sp-branch)}
+.pg[data-season=spring] .th-d::before{left:0;background:url(branch-left.svg) left top/336px 180px no-repeat}
+.pg[data-season=spring] .th-d::after{right:0;background:url(branch-right.svg) right top/336px 180px no-repeat}
+.pg[data-season=spring]:is([data-dock=left],[data-dock=top]) .th-d::before,.pg[data-season=spring]:is([data-dock=right],[data-dock=top]) .th-d::after{display:none}
 
 /* petals: two depths tumbling down and a little sideways; Many adds a third */
 .pg[data-season=spring] :is(.th-b,.th-c)::before,.pg[data-season=spring] :is(.th-b,.th-c)::after{content:"";position:absolute;inset:-30px;background:var(--sp-petal)}

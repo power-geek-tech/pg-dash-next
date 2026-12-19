@@ -8,7 +8,7 @@ export const CLOCK_CSS = `
 [data-bar] .rail .logo{display:grid;width:44px;height:44px;margin:0 4px 0 2px;align-self:center;border-radius:14px;background:none;border-color:transparent;box-shadow:none}
 [data-bar] .rail .logo:active{background:var(--tile-press)}
 /* The dashboard stays as it was underneath, but isn't drawn (or reachable) while the clock covers it. */
-.pg[data-clock] :is(.ambient,.app,#sheet-root,#arrange-root){visibility:hidden}
+.pg[data-clock] :is(.ambient,.th-front,.app,#sheet-root,#arrange-root){visibility:hidden}
 .pg[data-clock] .blob{animation-play-state:paused}
 .clockm{position:absolute;inset:0;z-index:58;display:flex;flex-direction:column;overflow:hidden;background:#000;color:#ff9f5a;--ck-hi:.9;--ck-lo:.74;cursor:pointer;animation:fade .6s both;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .clockm.dim{--ck-hi:.58;--ck-lo:.5}   /* at night and during the schedule, where the backlight itself can't be lowered */

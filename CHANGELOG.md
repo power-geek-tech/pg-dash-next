@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.22.1
+
+- **Seasonal decorations in front.** In the Christmas, Spring, Fall and Halloween themes, what trims the edge of the screen (the string of lights, the blossoming branches, the fallen leaves and the pumpkins) now sits in front of the cards instead of hiding behind them. They never take a tap, so everything under them still works, and they stay under popups. Spring's branches are smaller, so they only trim the corner.
+- **See the season through the cards.** While a seasonal theme shows, the cards and tiles are a little see-through, so the falling snow, leaves and petals show behind them. Popups stay solid.
+- On a birthday, the bunting, streamers and balloons stay on top of a seasonal theme's decorations.
+
 ## 2.22.0
 
 - **New weather skies.** The moving sky behind *Outside* on Home, and at the top of the forecast, is redrawn to look like a TV forecast: full, sunlit clouds that drift at different depths, a bright sun with soft shafts of light, rain with near and far drops that splash at the bottom, branching lightning that lights up the clouds, soft falling snow, hailstones that bounce, fog rolling through a tree line, gusts of wind, and a detailed moon with twinkling stars. Every kind of weather has its own night version.

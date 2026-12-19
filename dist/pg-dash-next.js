@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.22.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.22.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.22.0';
+const PG_DASH_VERSION = '2.22.1';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -3860,7 +3860,7 @@ const CLOCK_CSS = `
 [data-bar] .rail .logo{display:grid;width:44px;height:44px;margin:0 4px 0 2px;align-self:center;border-radius:14px;background:none;border-color:transparent;box-shadow:none}
 [data-bar] .rail .logo:active{background:var(--tile-press)}
 /* The dashboard stays as it was underneath, but isn't drawn (or reachable) while the clock covers it. */
-.pg[data-clock] :is(.ambient,.app,#sheet-root,#arrange-root){visibility:hidden}
+.pg[data-clock] :is(.ambient,.th-front,.app,#sheet-root,#arrange-root){visibility:hidden}
 .pg[data-clock] .blob{animation-play-state:paused}
 .clockm{position:absolute;inset:0;z-index:58;display:flex;flex-direction:column;overflow:hidden;background:#000;color:#ff9f5a;--ck-hi:.9;--ck-lo:.74;cursor:pointer;animation:fade .6s both;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .clockm.dim{--ck-hi:.58;--ck-lo:.5}   /* at night and during the schedule, where the backlight itself can't be lowered */
@@ -4454,6 +4454,11 @@ ${F}[data-theme=light]{
   --amb-base:#efefec;
   --lit:217,119,6;
 }
+/* \u2500\u2500 a seasonal theme: the cards and tiles let the season show through (snow, leaves, petals); popups stay solid \u2500\u2500 */
+${F}[data-season]{--glass:rgba(20,20,23,.72);--tile:rgba(40,40,46,.55);--tile-press:rgba(52,52,60,.7)}
+${F}[data-season][data-theme=light]{--glass:rgba(255,255,255,.72);--tile:rgba(247,247,245,.6);--tile-press:rgba(238,238,234,.82)}
+${F}[data-season][data-theme] #sheet-root .sheet{background:#141417}
+${F}[data-season][data-theme=light] #sheet-root .sheet{background:#fff}
 /* \u2500\u2500 accents: the same six names as Studio, tuned for neutral surfaces. Dark mode gets the bright version, light mode the deep one \u2500\u2500 */
 ${F}[data-accent=blue]{--accent:#3b82f6;--accent-ink:#fff;--glow:59,130,246}
 ${F}[data-accent=sky]{--accent:#38bdf8;--accent-ink:#04263a;--glow:56,189,248}
@@ -5449,7 +5454,7 @@ const bdWhen = (list, now) => (list?.length ? `<b class="bd-when">${esc(birthday
 
 const ON = '.pg[data-motion=on]:not([data-sheet]):not([data-clock])';
 const BDAY_CSS = `
-#bday-root{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:hidden}
+#bday-root{position:absolute;inset:0;z-index:32;pointer-events:none;overflow:hidden}
 #bday-root:empty{display:none}
 #bday-root svg{position:absolute;overflow:visible}
 .bd-garland{top:0;left:0;filter:drop-shadow(0 4px 5px rgba(0,0,0,.35))}
@@ -6673,12 +6678,16 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pg[data-layout=phone] .hc-plot,.pg[data-layout=phone] .hc-y{height:180px}
 .set-switch{flex:none;display:flex;padding:4px;margin:-4px}.set-switch .switch{display:block;flex:none}
 @media (prefers-reduced-motion:reduce){.blob{animation:none}*,*::before,*::after{animation-iteration-count:1!important}}
-/* \u2500\u2500 layers a theme file draws in (core/themefile.js): the wallpaper and three .th-fx layers in .ambient, behind the cards, never taking a tap.
+/* \u2500\u2500 layers a theme file draws in (core/themefile.js): the wallpaper and three .th-fx layers in .ambient, behind the cards, and two more
+   (.th-d, .th-e) in .th-front, in front of the cards and under popups, for what trims the screen's edge. None of them takes a tap.
    The core applies the motion rules, so a theme can't forget them: moving only with data-motion=on, still under a panel and in Clock Mode,
    and not at all with Animations off or reduced motion \u2500\u2500 */
-:where(.ambient) :where(.th-wall,.th-fx){position:absolute;inset:0;display:none;pointer-events:none}
+:where(.ambient,.th-front) :where(.th-wall,.th-fx){position:absolute;inset:0;display:none;pointer-events:none}
+.th-front{position:absolute;inset:0;z-index:30;overflow:hidden;pointer-events:none;display:none}
 .pg[data-season] .ambient{inset:0}
-:where(.pg[data-season] .ambient) :where(.th-wall,.th-fx){display:block}   /* no weight, so a theme's own rules always win */
+.pg[data-season] .th-front{display:block}
+.pg[data-season][data-bar] .rail{z-index:31}   /* a bar of buttons stays above the trim */
+:where(.pg[data-season]) :where(.ambient,.th-front) :where(.th-wall,.th-fx){display:block}   /* no weight, so a theme's own rules always win */
 :is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) :is(.th-fx,.th-fx *,.th-fx::before,.th-fx::after){animation-play-state:paused!important}
 :is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) :is(.th-fx,.th-fx *,.th-fx::before,.th-fx::after){animation:none!important}
 @media (prefers-reduced-motion:reduce){:is(.th-fx,.th-fx *,.th-fx::before,.th-fx::after){animation:none!important}}
@@ -12337,7 +12346,7 @@ class PgDash extends HTMLElement {
     if (!this.shadowRoot) {
       this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
         <div class="pg" data-theme="dark" data-accent="amber" data-phase="day">
-          <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div><div class="th-wall"></div><div class="th-fx th-a"></div><div class="th-fx th-b"></div><div class="th-fx th-c"></div></div><style id="theme-file"></style>
+          <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div><div class="th-wall"></div><div class="th-fx th-a"></div><div class="th-fx th-b"></div><div class="th-fx th-c"></div></div><div class="th-front"><div class="th-fx th-d"></div><div class="th-fx th-e"></div></div><style id="theme-file"></style>
           <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home\u2026</div></div><div id="bday-root"></div></main></div>
           <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts"></div></div>
         </div>`;

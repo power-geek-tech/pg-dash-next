@@ -1,8 +1,8 @@
 /* Halloween (item 8b): Flat underneath, on a moonlit autumn night (a dusky lavender evening in light mode): far hills with a crooked old
    house, bare trees and leaning gravestones along the bottom, carved pumpkins with a flickering glow, drifting fog and the odd bat.
    Every picture here is original SVG drawn for PG Dash. Layers (supplied by the core, which stops their motion by its rules): .th-wall
-   holds the sky and moon, its ::before the far hills (the house's lit windows painted in) and ::after the ground and trees; .th-a the
-   pumpkins' glow (::before, flickering) and the pumpkins (::after); .th-b two banks of fog; .th-c the bats.
+   holds the sky and moon, its ::before the far hills (the house's lit windows painted in) and ::after the ground and trees; .th-d (in front
+   of the cards) the pumpkins' glow (::before, flickering) and the pumpkins (::after); .th-b two banks of fog; .th-c the bats.
    Settings ride on the card: data-t-fog and data-t-bats (on, off). */
 
 .pg[data-season=halloween]{--amb-base:#0b0811;
@@ -19,15 +19,15 @@
 .pg[data-season=halloween] .th-wall{background:var(--hw-moon),var(--hw-sky)}
 
 /* the landscape: far hills (with the house's lit windows) and the ground with its trees and stones; each tile repeats across */
-.pg[data-season=halloween] :is(.th-wall,.th-a)::before,.pg[data-season=halloween] :is(.th-wall,.th-a)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:min(34%,320px)}
+.pg[data-season=halloween] :is(.th-wall,.th-d)::before,.pg[data-season=halloween] :is(.th-wall,.th-d)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:min(34%,320px)}
 .pg[data-season=halloween] .th-wall::before{height:min(40%,380px);background:url(windows.svg) left bottom/1600px 100% repeat-x,var(--hw-hills);
   -webkit-mask:url(hills.svg) left bottom/1600px 100% repeat-x;mask:url(hills.svg) left bottom/1600px 100% repeat-x}
 .pg[data-season=halloween] .th-wall::after{background:var(--hw-ground);-webkit-mask:url(ground.svg) left bottom/1600px 100% repeat-x;mask:url(ground.svg) left bottom/1600px 100% repeat-x}
-.pg[data-season=halloween][data-dock=right] :is(.th-wall,.th-a)::after,.pg[data-season=halloween][data-dock=right] .th-a::before{-webkit-mask-position:right bottom;mask-position:right bottom}
+.pg[data-season=halloween][data-dock=right] :is(.th-wall,.th-d)::after,.pg[data-season=halloween][data-dock=right] .th-d::before{-webkit-mask-position:right bottom;mask-position:right bottom}
 
-/* pumpkins: the glow sits behind them and shows through their carved faces, flickering like candles */
-.pg[data-season=halloween] .th-a::before{background:var(--hw-glow);height:300px;-webkit-mask:url(glow.svg) left bottom/1600px 300px repeat-x;mask:url(glow.svg) left bottom/1600px 300px repeat-x;animation:halloween-flicker 5.2s steps(1,end) infinite}
-.pg[data-season=halloween] .th-a::after{background:var(--hw-pumpkin);height:300px;-webkit-mask:url(pumpkins.svg) left bottom/1600px 300px repeat-x;mask:url(pumpkins.svg) left bottom/1600px 300px repeat-x}
+/* pumpkins, in front of the cards: the glow sits behind them and shows through their carved faces, flickering like candles */
+.pg[data-season=halloween] .th-d::before{background:var(--hw-glow);height:300px;-webkit-mask:url(glow.svg) left bottom/1600px 300px repeat-x;mask:url(glow.svg) left bottom/1600px 300px repeat-x;animation:halloween-flicker 5.2s steps(1,end) infinite}
+.pg[data-season=halloween] .th-d::after{background:var(--hw-pumpkin);height:300px;-webkit-mask:url(pumpkins.svg) left bottom/1600px 300px repeat-x;mask:url(pumpkins.svg) left bottom/1600px 300px repeat-x}
 @keyframes halloween-flicker{0%{opacity:1}12%{opacity:.82}18%{opacity:.95}34%{opacity:.76}41%{opacity:1}63%{opacity:.88}70%{opacity:.7}76%{opacity:.96}90%{opacity:.84}}
 
 /* fog: two banks drifting slowly sideways, low over the ground */

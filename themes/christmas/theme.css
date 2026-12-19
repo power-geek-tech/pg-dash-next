@@ -1,6 +1,6 @@
 /* Christmas (item 8b): Flat underneath, with pine and berry colors, a string of lights around the screen's edge and optional snow.
    Every picture here is original SVG drawn for PG Dash; the build inlines them as data: addresses.
-   The core supplies the layers (.th-wall, .th-fx.th-a/.th-b/.th-c in .ambient) and stops their motion by its rules;
+   The core supplies the layers (.th-wall, .th-fx.th-a/.th-b/.th-c in .ambient behind the cards, .th-d/.th-e in .th-front before them) and stops their motion by its rules;
    the settings ride on the card: data-t-lights (twinkle, steady, off) and data-t-snow (off, on). */
 
 .pg[data-season=christmas]{--amb-base:#0a100d;--xm-wire:#1f3a2a;--xm-snow:rgba(255,255,255,.8);--xm-trees:rgba(38,92,62,.30)}
@@ -18,7 +18,7 @@
 .pg[data-season=christmas] .th-wall::after{content:"";position:absolute;left:0;right:0;bottom:0;height:120px;background:var(--xm-trees);
   -webkit-mask:url(trees.svg) left bottom/640px 120px repeat-x;mask:url(trees.svg) left bottom/640px 120px repeat-x}
 
-/* the lights: the bulbs and wire on .th-a, and two sets of glows on .th-b that take turns. One string per edge, except the edge
+/* the lights, in front of the cards: the bulbs and wire on .th-d, and two sets of glows on .th-e that take turns. One string per edge, except the edge
    the navigation sits on (data-dock), so no bulb shows between its icons and labels */
 .pg[data-season=christmas]{
   --xm-t:url(lights-top.svg) left 12px top 0/192px 26px repeat-x;--xm-b:url(lights-bottom.svg) left 108px bottom 0/192px 26px repeat-x;
@@ -31,13 +31,13 @@
 .pg[data-season=christmas][data-dock=bottom]{--xm-b:none;--xm-1b:none;--xm-2b:none}
 .pg[data-season=christmas][data-dock=left]{--xm-l:none;--xm-1l:none;--xm-2l:none}
 .pg[data-season=christmas][data-dock=right]{--xm-r:none;--xm-1r:none;--xm-2r:none}
-.pg[data-season=christmas] .th-a{background:var(--xm-t),var(--xm-b),var(--xm-l),var(--xm-r)}
-.pg[data-season=christmas] .th-b::before,.pg[data-season=christmas] .th-b::after{content:"";position:absolute;inset:0}
-.pg[data-season=christmas] .th-b::before{background:var(--xm-1t),var(--xm-1b),var(--xm-1l),var(--xm-1r);animation:christmas-twinkle 3.6s ease-in-out infinite alternate}
-.pg[data-season=christmas] .th-b::after{background:var(--xm-2t),var(--xm-2b),var(--xm-2l),var(--xm-2r);animation:christmas-twinkle 3.6s ease-in-out -1.8s infinite alternate}
+.pg[data-season=christmas] .th-d{background:var(--xm-t),var(--xm-b),var(--xm-l),var(--xm-r)}
+.pg[data-season=christmas] .th-e::before,.pg[data-season=christmas] .th-e::after{content:"";position:absolute;inset:0}
+.pg[data-season=christmas] .th-e::before{background:var(--xm-1t),var(--xm-1b),var(--xm-1l),var(--xm-1r);animation:christmas-twinkle 3.6s ease-in-out infinite alternate}
+.pg[data-season=christmas] .th-e::after{background:var(--xm-2t),var(--xm-2b),var(--xm-2l),var(--xm-2r);animation:christmas-twinkle 3.6s ease-in-out -1.8s infinite alternate}
 @keyframes christmas-twinkle{from{opacity:1}to{opacity:.3}}
-.pg[data-season=christmas][data-t-lights=off] :is(.th-a,.th-b){display:none}
-.pg[data-season=christmas][data-t-lights=steady] .th-b::before,.pg[data-season=christmas][data-t-lights=steady] .th-b::after{animation:none}
+.pg[data-season=christmas][data-t-lights=off] :is(.th-d,.th-e){display:none}
+.pg[data-season=christmas][data-t-lights=steady] .th-e::before,.pg[data-season=christmas][data-t-lights=steady] .th-e::after{animation:none}
 
 /* snow: two depths of flakes drifting down behind the cards, only when it's switched on */
 .pg[data-season=christmas] .th-c{display:none}

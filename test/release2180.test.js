@@ -88,7 +88,7 @@ test('7C: every theme in themes/ builds into a scoped, styles-only file whose mo
     const scope = `.pg[data-season=${t.id}]`, body = t.css.replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
     for (const [, sel, decl] of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       for (const one of sel.split(/,(?![^(]*\))/)) assert.ok(one.trim().startsWith(scope), `${t.id}: "${one.trim()}" is scoped`);
-      if (/animation:(?!\s*none)/.test(decl)) assert.match(sel, /\.th-(a|b|c|fx)\b/, `${t.id}: only .th-fx layers loop (${sel.trim()})`);
+      if (/animation:(?!\s*none)/.test(decl)) assert.match(sel, /\.th-(a|b|c|d|e|fx)\b/, `${t.id}: only .th-fx layers loop (${sel.trim()})`);
     }
     for (const [, name] of t.css.matchAll(/@keyframes\s+([\w-]+)/g)) assert.ok(name.startsWith(t.id + '-'), `${t.id}: keyframes ${name} are its own`);
     assert.ok(Buffer.byteLength(t.css) < 300 * 1024, `${t.id}: under 300 KB`);

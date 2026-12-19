@@ -120,7 +120,7 @@ export const bdWhen = (list, now) => (list?.length ? `<b class="bd-when">${esc(b
 
 const ON = '.pg[data-motion=on]:not([data-sheet]):not([data-clock])';
 export const BDAY_CSS = `
-#bday-root{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:hidden}
+#bday-root{position:absolute;inset:0;z-index:32;pointer-events:none;overflow:hidden}
 #bday-root:empty{display:none}
 #bday-root svg{position:absolute;overflow:visible}
 .bd-garland{top:0;left:0;filter:drop-shadow(0 4px 5px rgba(0,0,0,.35))}

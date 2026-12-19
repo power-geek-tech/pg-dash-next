@@ -1,7 +1,7 @@
 /* Fall (item 8b): Flat underneath, on an autumn evening (a warm, hazy afternoon in light mode): wooded ridges in rust and amber, a
    scatter of fallen leaves along the bottom, and leaves in three colors drifting down behind the cards with a gentle sway.
    Every picture here is original SVG drawn for PG Dash. Layers (supplied by the core, which stops their motion by its rules): .th-wall
-   holds the sky, its ::before the far wooded ridge and ::after the nearer trees; .th-a (still) the fallen leaves; .th-b two colors of
+   holds the sky, its ::before the far wooded ridge and ::after the nearer trees; .th-d (still, in front of the cards) the fallen leaves; .th-b two colors of
    falling leaves, .th-c the third for Many. The setting rides on the card: data-t-leaves (gentle, many, off). */
 
 .pg[data-season=fall]{--amb-base:#110b08;
@@ -17,12 +17,12 @@
 
 .pg[data-season=fall] .th-wall{background:var(--fl-glow),var(--fl-sky)}
 
-/* the landscape: a far wooded ridge, then nearer trees, then the fallen leaves; each tile repeats across */
-.pg[data-season=fall] .th-wall::before,.pg[data-season=fall] .th-wall::after,.pg[data-season=fall] .th-a::before{content:"";position:absolute;left:0;right:0;bottom:0}
+/* the landscape: a far wooded ridge, then nearer trees, then the fallen leaves, in front of the cards; each tile repeats across */
+.pg[data-season=fall] .th-wall::before,.pg[data-season=fall] .th-wall::after,.pg[data-season=fall] .th-d::before{content:"";position:absolute;left:0;right:0;bottom:0}
 .pg[data-season=fall] .th-wall::before{height:min(40%,380px);background:var(--fl-hills);-webkit-mask:url(hills.svg) left -300px bottom/1600px 100% repeat-x;mask:url(hills.svg) left -300px bottom/1600px 100% repeat-x}
 .pg[data-season=fall] .th-wall::after{height:min(34%,320px);background:var(--fl-ground);-webkit-mask:url(ground.svg) left bottom/1600px 100% repeat-x;mask:url(ground.svg) left bottom/1600px 100% repeat-x}
 .pg[data-season=fall][data-dock=right] .th-wall::after{-webkit-mask-position:right bottom;mask-position:right bottom}
-.pg[data-season=fall] .th-a::before{height:300px;background:var(--fl-litter);-webkit-mask:url(litter.svg) left bottom/1600px 300px repeat-x;mask:url(litter.svg) left bottom/1600px 300px repeat-x}
+.pg[data-season=fall] .th-d::before{height:300px;background:var(--fl-litter);-webkit-mask:url(litter.svg) left bottom/1600px 300px repeat-x;mask:url(litter.svg) left bottom/1600px 300px repeat-x}
 
 /* falling leaves: each color its own depth and speed, the layers swaying a little from side to side as they fall */
 .pg[data-season=fall] :is(.th-b,.th-c)::before,.pg[data-season=fall] :is(.th-b,.th-c)::after{content:"";position:absolute;inset:-40px}
