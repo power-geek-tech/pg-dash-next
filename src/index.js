@@ -938,7 +938,7 @@ class PgDash extends HTMLElement {
     });
     return {
       m, p, now, use24, arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
-      timers: timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
+      timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
       selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
@@ -2150,7 +2150,8 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on · turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'navScroll', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});   // the Alarm clock switch: 'off', or back to Automatic
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();

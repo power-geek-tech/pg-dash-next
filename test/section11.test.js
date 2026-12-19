@@ -153,7 +153,8 @@ test('Alarm clock → Off is saved per display and takes the next-alarm row off 
   assert.equal(nextAlarmRow(ctx), '');
   assert.doesNotMatch(renderPhoneHome(ctx), /class="alarm"/);
   const set = allSettings({m: buildModel({...house, states}), p: ctx.p, layout: {name: 'wide', width: 1280, height: 800}, household: {hidden: []}, states, synced: true, version: 't', browser: null, motion: motionState('auto')});
-  assert.match(set, /<option value="off" selected>Off · no alarm on Home<\/option>/);
+  assert.match(set, /data-k="alarm" data-v="" role="switch" aria-checked="false"/, 'since 2.15.11 a switch, which turns it back to Automatic');
+  assert.doesNotMatch(set, /data-set="alarm"/, 'switched off: no choice of whose alarm');
 });
 
 test('Up next scrolls on its own only on a wide Home, where the page doesn’t move, and the family photos spread evenly', () => {

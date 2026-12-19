@@ -446,6 +446,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .set-title{margin:4px 6px 14px;font-size:22px;font-weight:650;letter-spacing:-.02em;line-height:1.1}
 .set-note{margin:10px 4px 2px;font-size:13px;line-height:1.4;color:var(--ink2)}
 .card-h+.set-note{margin:-4px 0 12px}
+.set-row.sub-row{margin-left:6px;padding-left:14px;border-left:2px solid var(--stroke)}   /* a switch's own options, shown while it's on */
 .set-val{margin-left:auto;font-size:14.5px;font-weight:600}
 .settings-v .page-row{width:100%}
 .settings-v .card-h{flex-wrap:wrap;gap:2px 10px}.settings-v .card-h h3{white-space:nowrap}

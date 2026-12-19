@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.15.10 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.15.11 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.15.10';
+const PG_DASH_VERSION = '2.15.11';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2143,7 +2143,7 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
     navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
@@ -2235,6 +2235,8 @@ function normalizeProfile(p, id = p?.id) {
     // Whose next alarm Home shows: a sensor, null (automatic) or 'off' (Home shows no alarm row).
     alarm: p.alarm === 'off' || (typeof p.alarm === 'string' && /^sensor\.[\w]+$/.test(p.alarm)) ? p.alarm : null,
     // Where this display starts a timer: null (automatic), 'kiosk' (Kiosk Satellite's own) or a timer.* helper.
+    // Timers on this display (2.15.11): off hides the Timer buttons and the countdowns on Home and in Clock Mode.
+    timersOn: p.timersOn !== false,
     timer: p.timer === 'kiosk' || (typeof p.timer === 'string' && /^timer\.[\w]+$/.test(p.timer)) ? p.timer : null,
     // Home's two tiles: the weather service, and the thermostat or temperature sensor for inside. null: automatic.
     weather: typeof p.weather === 'string' && /^weather\.[\w]+$/.test(p.weather) ? p.weather : null,
@@ -5120,6 +5122,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .set-title{margin:4px 6px 14px;font-size:22px;font-weight:650;letter-spacing:-.02em;line-height:1.1}
 .set-note{margin:10px 4px 2px;font-size:13px;line-height:1.4;color:var(--ink2)}
 .card-h+.set-note{margin:-4px 0 12px}
+.set-row.sub-row{margin-left:6px;padding-left:14px;border-left:2px solid var(--stroke)}   /* a switch's own options, shown while it's on */
 .set-val{margin-left:auto;font-size:14.5px;font-weight:600}
 .settings-v .page-row{width:100%}
 .settings-v .card-h{flex-wrap:wrap;gap:2px 10px}.settings-v .card-h h3{white-space:nowrap}
@@ -5812,7 +5815,7 @@ function helperStart(id, sec) { return [{domain: 'timer', service: 'start', data
 
 
 /** Whether this display can start a timer: on the kiosk, or on an idle timer.* helper. */
-function canStartTimer(ctx) { return !!timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart); }
+function canStartTimer(ctx) { return ctx.p?.timersOn !== false && !!timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart); }
 
 const tmClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;   // sheets.js's closeX; importing it would make a cycle through home.js
 const countdown = (t, now, cls) => `<b class="${cls} num"${t.state === 'running' ? ` data-end="${t.endsAt}"` : ''}>${t.state === 'ringing' ? 'Done' : leftText(timerLeft(t, now))}</b>`;
@@ -8719,7 +8722,7 @@ function clockEvent(e, now, use24, several) {
 /** A quick action's name and icon, or null when it isn't available here (no Home room, or the entity is gone). */
 function actionItem({m, p}, id) {
   if (id === LIGHTS_OFF) return m.rooms[p.room]?.lights.length ? {id, name: 'Lights off', icon: icon('power')} : null;
-  if (id === TIMER_ACTION) return {id, name: 'Timer', icon: icon('clock')};
+  if (id === TIMER_ACTION) return p.timersOn === false ? null : {id, name: 'Timer', icon: icon('clock')};
   const e = m.entities[id];
   return e ? {id, e, name: itemName(m, id), icon: entityIcon(e)} : null;
 }
@@ -9257,28 +9260,35 @@ function personRow(m, p) {
 
 const seg = (k, cur, choices) => `<div class="seg">${choices.map(([v, n]) => `<button data-act="set" data-k="${k}" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${n}</button>`).join('')}</div>`;
 
+/** A switch for one Home feature; `v` is what a tap saves. The feature's own options show under it only while it's on. */
+const homeSwitch = (k, on, v, name, note) => `<div class="set-row inline"><div><b>${name}</b><span>${note}</span></div>
+          <button class="set-switch" data-act="set" data-k="${k}" data-v="${v}" role="switch" aria-checked="${on}" aria-label="${name}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
 function alarmRow(m, p, states) {
   const all = Object.keys(states).filter(id => /^sensor\.[\w]*next_alarm$/.test(id) && states[id].attributes?.device_class === 'timestamp');
   if (!all.length) return '';
   const inRoom = new Set(m.rooms[p.room]?.alarms || []);
   const sorted = [...all].sort((a, b) => (inRoom.has(b) - inRoom.has(a)) || a.localeCompare(b));
   const label = id => `${states[id].attributes.friendly_name || id}${states[id].state === 'unavailable' ? ' (offline)' : ''}`;
-  return `<div class="set-row"><div><b>Alarm clock</b><span>${p.alarm === 'off' ? 'Off \u00b7 Home shows no next alarm' : 'Whose next alarm the Home page shows'}</span></div>
-    <select class="field" data-set="alarm"><option value="">Automatic</option><option value="off" ${p.alarm === 'off' ? 'selected' : ''}>Off \u00b7 no alarm on Home</option>${sorted.map(id => `<option value="${esc(id)}" ${id === p.alarm ? 'selected' : ''}>${esc(label(id))}</option>`).join('')}</select></div>`;
+  const on = p.alarm !== 'off';
+  return `${homeSwitch('alarm', on, on ? 'off' : '', 'Alarm clock', on ? 'Home shows the next alarm' : 'Off \u00b7 Home shows no next alarm')}
+    ${on ? `<div class="set-row sub-row"><div><b>Whose alarm</b><span>${p.alarm ? 'The next alarm from this phone or tablet' : 'Automatic \u00b7 picked for this display'}</span></div>
+    <select class="field" data-set="alarm" aria-label="Whose alarm"><option value="">Automatic</option>${sorted.map(id => `<option value="${esc(id)}" ${id === p.alarm ? 'selected' : ''}>${esc(label(id))}</option>`).join('')}</select></div>` : ''}`;
 }
 
 // Where this display's Timer button starts a timer: automatic, the kiosk (only while it can start timers), or a timer helper.
 function timerSourceRow(ctx) {
   const {p, states} = ctx, ks = !!ctx.ksTimers?.canStart;
   const helpers = Object.keys(states).filter(id => /^timer\.\w+$/.test(id)).sort((a, b) => (states[a].attributes?.friendly_name || a).localeCompare(states[b].attributes?.friendly_name || b));
-  if (!helpers.length && !ks && !p.timer) return '';
+  if (!helpers.length && !ks && !p.timer && p.timersOn !== false) return '';
   const opt = (v, n) => `<option value="${esc(v)}" ${v === p.timer ? 'selected' : ''}>${esc(n)}</option>`;
   const gone = p.timer && p.timer !== 'kiosk' && !states[p.timer] ? opt(p.timer, `${p.timer} (missing)`) : '';
   const note = !p.timer ? (ks ? 'Automatic \u00b7 this display\u2019s own timers' : 'Automatic \u00b7 the first free timer helper')
     : p.timer === 'kiosk' ? (ks ? 'This display\u2019s own timers, which ring here' : 'This display\u2019s own timers \u00b7 not available now, so a timer helper is used')
     : 'Starts this timer helper, or another free one while it\u2019s running';
-  return `<div class="set-row"><div><b>Timer</b><span>${note}</span></div>
-    <select class="field" data-set="timer"><option value="">Automatic</option>${ks || p.timer === 'kiosk' ? opt('kiosk', 'This display (Kiosk Satellite)') : ''}${helpers.map(id => opt(id, states[id].attributes?.friendly_name || id)).join('')}${gone}</select></div>`;
+  const on = p.timersOn !== false;
+  return `${homeSwitch('timersOn', on, !on, 'Timer', on ? 'A Timer button on Home and in Clock Mode, and the countdowns of running timers' : 'Off \u00b7 no Timer button, and timers don\u2019t show on this display')}
+    ${on ? `<div class="set-row sub-row"><div><b>Starts on</b><span>${note}</span></div>
+    <select class="field" data-set="timer" aria-label="Where timers start"><option value="">Automatic</option>${ks || p.timer === 'kiosk' ? opt('kiosk', 'This display (Kiosk Satellite)') : ''}${helpers.map(id => opt(id, states[id].attributes?.friendly_name || id)).join('')}${gone}</select></div>` : ''}`;
 }
 
 const sizeWords = z => `${z.label} (${z.range.replace(/^[ABU]/, c => c.toLowerCase())})`;
@@ -9686,7 +9696,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
+  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   skin: aText, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
@@ -11985,7 +11995,7 @@ class PgDash extends HTMLElement {
     });
     return {
       m, p, now, use24, arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
-      timers: timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
+      timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
       selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
@@ -13197,7 +13207,8 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on \u00b7 turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'navScroll', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});   // the Alarm clock switch: 'off', or back to Automatic
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();

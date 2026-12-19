@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.15.11
+
+- **Switches for the alarm clock and the timer.** In **Settings → Home Page**, *Alarm clock* and *Timer* each have a switch. While one is on, its options show under it: **Whose alarm** for the alarm clock, and **Starts on** (where the Timer button starts a timer) for the timer. Turn one off and its options go away.
+- **Timer off** takes away the Timer button on Home and in Clock Mode, and running timers don't show on that display. It's on for every display, so nothing changes until you turn it off.
+- **Alarm clock off** works as *Off* did before: Home shows no next alarm. Turning it back on goes to *Automatic*.
+
 ## 2.15.10
 
 - **The All secure choice moved to Settings → Home Page** and is now a switch, **Detailed secure status**. Off (the default) is the chip beside *Around the house*'s title; on gives *All secure* a row of its own that says what was checked. A display that picked *Own row* in 2.15.9 keeps it.

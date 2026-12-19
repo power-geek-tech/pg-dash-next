@@ -40,7 +40,7 @@ After changing Areas or names, reload the dashboard. Otherwise it picks them up 
 | **Media** | `media_player` entities. Progress, artwork, volume, shuffle, repeat, inputs, sound modes, grouping and browsing appear when the player supports them. Speakers group with others from the same integration. |
 | **Who's home** | A `person` for each family member, linked to their phone's `device_tracker` from the Companion app. iPhones also need [these settings](IPHONE-AND-IPAD.md). |
 | **Phone turned off or out of battery** | **Required on Android: the Companion app's *Last update trigger* sensor.** Keep *Battery level* on too. Without them, a phone that's off can still look at home. iPhones have no shutdown signal; see [iPhone and iPad settings](IPHONE-AND-IPAD.md). |
-| **Next alarm** | The Companion app's *Next alarm* sensor, which only Android has (its entity id ends in `next_alarm`). Assign it to the Home room's Area, or choose it in *Settings → Home Page → Alarm clock*. |
+| **Next alarm** | The Companion app's *Next alarm* sensor, which only Android has (its entity id ends in `next_alarm`). Assign it to the Home room's Area, or choose it in *Settings → Home Page → Alarm clock → Whose alarm*. |
 | **Weather** | A `weather` entity with forecasts; hourly ones fill the next 24 hours. |
 | **Calendar and Tasks** | `calendar` and `todo` entities. |
 | **Low battery and offline alerts** | Entities that belong to a device, with a `battery` sensor in %. Repairs and backup links need an administrator's account. |

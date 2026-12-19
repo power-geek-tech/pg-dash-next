@@ -46,7 +46,7 @@ function clockEvent(e, now, use24, several) {
 /** A quick action's name and icon, or null when it isn't available here (no Home room, or the entity is gone). */
 function actionItem({m, p}, id) {
   if (id === LIGHTS_OFF) return m.rooms[p.room]?.lights.length ? {id, name: 'Lights off', icon: icon('power')} : null;
-  if (id === TIMER_ACTION) return {id, name: 'Timer', icon: icon('clock')};
+  if (id === TIMER_ACTION) return p.timersOn === false ? null : {id, name: 'Timer', icon: icon('clock')};
   const e = m.entities[id];
   return e ? {id, e, name: itemName(m, id), icon: entityIcon(e)} : null;
 }

@@ -5,7 +5,7 @@ import {esc} from './html.js';
 import {TIMER_PRESETS, timerLeft, leftText, timerDone, idleHelpers, timerTarget} from '../core/timers.js';
 
 /** Whether this display can start a timer: on the kiosk, or on an idle timer.* helper. */
-export function canStartTimer(ctx) { return !!timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart); }
+export function canStartTimer(ctx) { return ctx.p?.timersOn !== false && !!timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart); }
 
 const tmClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;   // sheets.js's closeX; importing it would make a cycle through home.js
 const countdown = (t, now, cls) => `<b class="${cls} num"${t.state === 'running' ? ` data-end="${t.endsAt}"` : ''}>${t.state === 'ringing' ? 'Done' : leftText(timerLeft(t, now))}</b>`;
