@@ -32,6 +32,7 @@ const choice = (value, picked, art, label, range, note, tag = '') => `<button cl
 
 const QUESTIONS = {
   start: () => ['Set up this display', 'Start a new display, or share the settings of one you’ve already set up.'],
+  name: s => ['What should this device be called?', s.start === 'sync' ? 'So you can tell your synced devices apart, such as Sam’s phone or Office Mac.' : 'Such as Kitchen tablet or Sam’s phone. It tells your displays apart, and you can change it in Settings.'],
   syncWith: s => ['Which display should this sync with?', `Pages, rooms, theme and shortcuts will be the same on both, and a change on either one shows on the other. Next, choose what kind of device this is.${s.edit ? ' This device’s own settings are replaced by that display’s, so export them first if you’d like to keep a copy.' : ''}`],
   os: () => ['What does this device run?', 'For a converted device, choose what it runs now.'],
   deviceType: () => ['What kind of device is it?', ''],
@@ -48,6 +49,7 @@ function body(s, m, seen, p) {
   if (s.step === 'preset') return presetChoices(s, m, s.quick ? p?.room : s.room, s.quick ? p?.preset : null);
   if (s.step === 'review') return s.draft ? quickReview(s, m) : '';
   if (s.step === 'start') return `<div class="dchoices">${choice('new', s.start === 'new', icon('plus'), 'New display', '', 'Set up this screen on its own, with its own pages, rooms and look.')}${choice('sync', s.start === 'sync', icon('refresh'), 'Sync with another', '', 'Share the settings of a display you’ve already set up. A change on one shows on the other. You’ll still choose what kind of device this is.')}</div>`;
+  if (s.step === 'name') return `<label class="space-name"><input class="field" data-setup-name value="${esc(s.deviceName || '')}" maxlength="60" placeholder="Kitchen tablet" autocomplete="off" aria-label="Device name"></label>`;
   if (s.step === 'syncWith') return `<div class="dchoices">${s.others.map(o => choice(o.id, s.syncWith === o.id, icon('monitor'), o.name, '', o.words || 'Set up display', o.twin ? 'Looks like this one' : '')).join('')}</div>`;
   const type = seen.os === s.os ? seen.deviceType : null, size = type === s.deviceType ? seen.deviceSize : null;
   if (s.step === 'os') return `<div class="dchoices">${OS_CHOICES.map(([id, ic, note]) => choice(id, s.os === id, icon(ic), OS_NAMES[id], '', note, seen.os === id ? TAG : '')).join('')}</div>`;

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createProfileStore, normalizeProfile, defaultProfile, mergeProfiles} from '../src/core/profiles.js';
-import {startSetup, setupSteps, setupPick, syncChoices} from '../src/core/device.js';
+import {startSetup, setupSteps, setupPick, setupMove, setupPatch, syncChoices} from '../src/core/device.js';
 import {renderSetup} from '../src/ui/setup.js';
 import {buildModel} from '../src/core/model.js';
 
@@ -35,20 +35,24 @@ test('setup starts with New display or Sync with another, once there is a displa
   const phone = normalizeProfile({id: 'd2', name: 'Phone', os: 'ios', deviceType: 'phone', seen: 'mine', updatedAt: 9});
   const others = syncChoices({d1: tablet, d2: phone, 'd-new': fresh}, 'd-new', 'mine');
   assert.deepEqual(others, [{id: 'd2', name: 'Phone', words: 'iPhone', twin: true}, {id: 'd1', name: 'Kitchen display', words: 'Android tablet', twin: false}], 'a look-alike first');
-  assert.equal(startSetup(fresh).step, 'os', 'nothing to sync with: the questions as before');
+  assert.equal(startSetup(fresh).step, 'name', 'nothing to sync with: named first');
   let s = startSetup(fresh, {others});
   assert.equal(s.step, 'start');
   const html = renderSetup(s, {m});
   assert.match(html, /New display/);
   assert.match(html, /Sync with another/);
-  assert.deepEqual(setupSteps(setupPick(s, 'new')), ['start', 'os', 'deviceType', 'room', 'preset', 'review'], 'new: setup and Quick Setup as before');
+  assert.deepEqual(setupSteps(setupPick(s, 'new')), ['start', 'name', 'os', 'deviceType', 'room', 'preset', 'review'], 'new: named, then setup and Quick Setup as before');
   s = setupPick(s, 'sync');
+  assert.equal(s.step, 'name');
+  assert.match(renderSetup(s, {m}), /data-setup-name/);
+  assert.equal(setupMove(s, 1).step, 'name', 'not without a name');
+  s = setupMove({...s, deviceName: 'Office Mac'}, 1);
   assert.equal(s.step, 'syncWith');
   assert.match(renderSetup(s, {m}), /Looks like this one/);
   s = setupPick(s, 'd1');
   assert.equal(s.syncWith, 'd1');
   s = setupPick(setupPick(setupPick(s, 'ios'), 'tablet'), 'ipad');
-  assert.deepEqual(setupSteps(s), ['start', 'syncWith', 'os', 'deviceType', 'deviceSize'], 'synced: only the device questions');
+  assert.deepEqual(setupSteps(s), ['start', 'name', 'syncWith', 'os', 'deviceType', 'deviceSize'], 'synced: a name and the device questions');
   assert.deepEqual(startSetup(tablet, {edit: true, others}).others, [], 'not when changing the device from Settings');
 });
 
@@ -117,7 +121,7 @@ test('Settings offers Sync with another to a display that isn’t synced, straig
   const others = [{id: 'd1', name: 'Kitchen display', words: 'Android tablet', twin: false}];
   const p = normalizeProfile({id: 'd2', name: 'Phone', os: 'ios', deviceType: 'phone', learned: true});
   let s = {...startSetup(p, {edit: true}), others, start: 'sync', step: 'syncWith'};
-  assert.deepEqual(setupSteps(s), ['syncWith', 'os', 'deviceType']);
+  assert.deepEqual(setupSteps(s), ['name', 'syncWith', 'os', 'deviceType']);
   const m = buildModel({states: {}, areas: [], floors: []});
   assert.match(renderSetup(s, {m, p}), /replaced by that display’s/);
   s = setupPick(s, 'd1');
@@ -126,5 +130,8 @@ test('Settings offers Sync with another to a display that isn’t synced, straig
   const h = house(), a = await kitchen(h), b = await device(h);
   await b.link(a.current().id, {os: 'ios', deviceType: 'phone', seen: 'p', learned: true});
   assert.equal(b.current().learned, true, 'no tutorial again for a device that had it');
+  await b.save({...b.current(), deviceName: 'Sam’s phone'});
+  assert.equal(a.current().deviceName === 'Sam’s phone', false, 'a device’s name is its own');
+  assert.deepEqual(setupPatch({os: 'ios', deviceType: 'phone', room: 'kitchen', deviceName: ' Kitchen iPad '}), {os: 'ios', deviceType: 'phone', deviceSize: undefined, room: 'kitchen', deviceName: 'Kitchen iPad', name: 'Kitchen iPad'});
   assert.equal(typeof renderSettings, 'function');
 });

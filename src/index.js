@@ -591,8 +591,8 @@ class PgDash extends HTMLElement {
   /** For Settings: is this a synced device, and what are the display's other devices? */
   _syncInfo() {
     const bid = this._store.browserId(), raw = this._store.all()[this._profile.id], linked = this._store.linked();
-    const others = syncedDevices(raw, bid).map(e => deviceLabel(e.os ? e : raw) || 'Device');
-    return {linked, others: linked ? [deviceLabel(raw) || 'Device', ...others] : others, can: !linked && !others.length && syncChoices(this._store.all(), this._profile.id, deviceMark()).length > 0};
+    const others = syncedDevices(raw, bid).map(e => e.deviceName || deviceLabel(e.os ? e : raw) || 'Device');
+    return {linked, others: linked ? [raw.deviceName || deviceLabel(raw) || 'Device', ...others] : others, can: !linked && !others.length && syncChoices(this._store.all(), this._profile.id, deviceMark()).length > 0};
   }
 
   /** Another device synced with this display saved a change: show it here too. */
@@ -2613,7 +2613,7 @@ class PgDash extends HTMLElement {
       case 'sync-start': {   // Settings: the same list as a new display's Sync with another
         const others = syncChoices(this._store.all(), this._profile.id, deviceMark());
         this._detectHw();
-        return others.length && this._setSetup({...startSetup(this._profile, {rooms: m.rooms, edit: true}), others, start: 'sync', step: 'syncWith'});
+        return others.length && this._setSetup({...startSetup(this._profile, {rooms: m.rooms, edit: true}), others, start: 'sync', step: 'name', deviceName: this._profile.deviceName || this._profile.name});
       }
       case 'setup-later': this._setupLater = true; return this._setSetup(null);   // until the next reload; Settings has it too
       case 'setup-cancel': return this._setSetup(null);
@@ -2629,10 +2629,10 @@ class PgDash extends HTMLElement {
           if (cals) { this._loadEvents(); if (this._cal.events.length) this._loadMonth(); }
           return;
         }
-        if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize}, s.edit);
+        if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, deviceName: s.deviceName?.trim() || null}, s.edit);
         const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
         if (!s.edit && s.room === '' && s.spaceName != null) Object.assign(patch, spaceNamePatch(this._profile, s.spaceName));   // Custom (no single room), named
-        if (name && this._profile.name === 'New display') patch.name = `${name} display`;
+        if (name && !patch.name && this._profile.name === 'New display') patch.name = `${name} display`;
         if (!s.edit) patch.seen = deviceMark();
         this._toast(s.edit ? 'Device updated · your other settings are unchanged' : name ? `This is now the ${name} display` : 'This device is set up', 'check');
         this._profile = {...this._profile, ...patch};   // before the questions close, so they aren't asked again
@@ -2726,6 +2726,10 @@ class PgDash extends HTMLElement {
       } else if (t.matches('[data-player-search]')) {
         this._sheet = {...this._sheet, q: t.value};
         root.querySelector('[data-player-list]').innerHTML = addPlayersList(this._ctx(), t.value);
+      } else if (t.matches('[data-setup-name]')) {
+        if (this._setup) this._setup = {...this._setup, deviceName: t.value};   // no redraw while typing: only Next follows it
+        const go = root.querySelector('.setup .go');
+        if (go) go.disabled = !t.value.trim();
       } else if (t.matches('[data-setup-space]')) {
         if (this._setup) this._setup = {...this._setup, spaceName: t.value};   // kept for Finish; no redraw while typing
       } else if (t.matches('[data-space-search]')) {
@@ -2755,6 +2759,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
       else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
       else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display'});
+      else if (t.matches('[data-set=deviceName]')) this._save({deviceName: t.value.trim() || null});
       else if (t.matches('[data-sched]')) this._save({themeSchedule: editRule(this._profile.themeSchedule, +t.dataset.sched, t.dataset.f, t.value)});
       else if (t.matches('[data-set=themeHelper]')) this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), helper: t.value || null}});
       else if (t.matches('[data-set=spaceName]')) this._save(spaceNamePatch(this._profile, t.value));

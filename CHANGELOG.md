@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.34.0
+
+- **Name the device first.** Setting up a new display now asks *What should this device be called?* right after **New display** or **Sync with another** (or first, when there's no other display yet), such as *Kitchen tablet* or *Sam’s phone*. A new display takes that name. A synced device keeps it as its own, so Settings can tell the devices apart: **Settings → Device → Device profile** lists them by name, and a synced device has a **Device name** of its own under the display's **Name**. Sync with another from Settings asks for it too.
+
 ## 2.33.0
 
 - **Sync a display that's already set up, from Settings.** **Settings → Device → Device profile** now says *Not synced* on a display that shares its settings with no other device, with a **Sync with another** button. It opens the same list a new display gets (a display that looks like this device at the top), then the device questions, and **Sync**. This device's own settings are replaced by those of the display it syncs with, so export them first to keep a copy. It keeps the Dashboard Tutorial as done. Once synced, the row lists the other devices and offers **Stop syncing**, so a display syncs and stops syncing from the same place.

@@ -228,6 +228,7 @@ function devicePage(ctx) {
   return setCard('', `<div class="set-row"><div><b>Name</b><span>Tells your displays apart, such as when you export settings</span></div><input class="field" data-set="name" aria-label="Name" value="${esc(p.name)}" maxlength="60"></div>
         <div class="set-row"><div><b>Home room</b><span>${layout.name === 'phone' || p.layout === 'phone' ? (m.rooms[p.room] ? 'Optional on a phone · Home shows no room’s devices; it picks the alarm clock and inside temperature' : 'Optional on a phone · Custom shows a card on Home with devices from any room, once it has a name or a device') : m.rooms[p.room] ? 'The Home page shows this room\'s devices' : 'Custom · pick devices from any room'}</span></div>
           <select class="field" data-set="room" aria-label="Home room"><option value="" ${m.rooms[p.room] ? '' : 'selected'}>Custom (no single room)</option>${floors.map(([n, rs]) => `<optgroup label="${esc(n)}">${rs.map(id => `<option value="${esc(id)}" ${id === p.room ? 'selected' : ''}>${esc(m.rooms[id].name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+        ${ctx.sync?.others?.length ? `<div class="set-row"><div><b>Device name</b><span>This device’s own name, so your synced devices can be told apart · the name above is the display’s, on all of them</span></div><input class="field" data-set="deviceName" aria-label="Device name" value="${esc(p.deviceName || '')}" maxlength="60" placeholder="Kitchen tablet"></div>` : ''}
         ${m.rooms[p.room] ? '' : spaceRows(p)}
         ${personRow(m, p)}`)
     + formatsCard(ctx)

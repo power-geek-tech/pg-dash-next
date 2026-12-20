@@ -12,7 +12,7 @@ import {renderSetup} from '../src/ui/setup.js';
 
 const m = buildModel({areas: [{area_id: 'den', name: 'Den'}, {area_id: 'kitchen', name: 'Kitchen'}], entities: [], states: {}});
 const answer = (s, ...values) => values.reduce(setupPick, s);
-const fresh = () => startSetup(defaultProfile('d'), {rooms: m.rooms});
+const fresh = () => ({...startSetup(defaultProfile('d'), {rooms: m.rooms}), deviceName: 'Den tablet', step: 'os'});   // named (item 50), the questions follow
 
 test('every question needs an answer, and None is one for the room', () => {
   let s = fresh();
@@ -20,7 +20,7 @@ test('every question needs an answer, and None is one for the room', () => {
   assert.equal(setupMove(s, 1), s, 'no skipping an unanswered question');
   s = answer(s, 'android', 'tablet');
   assert.equal(s.step, 'deviceSize');
-  assert.deepEqual(setupSteps(s), ['os', 'deviceType', 'deviceSize', 'room', 'preset', 'review']);   // Quick Setup, since Follow-up 13
+  assert.deepEqual(setupSteps(s), ['name', 'os', 'deviceType', 'deviceSize', 'room', 'preset', 'review']);   // Quick Setup, since Follow-up 13
   assert.equal(setupMove(s, 1).step, 'deviceSize', 'the tablet size is required');
   s = setupPick(s, 'mini');
   assert.equal(setupDone(s), false);
@@ -28,13 +28,13 @@ test('every question needs an answer, and None is one for the room', () => {
   assert.equal(setupDone(s), false, 'the preset is asked next');
   s = withDraft(setupPick(s, 'house'), defaultProfile('d'), m);
   assert.equal(setupDone(s), true);
-  assert.deepEqual(setupPatch(s), {os: 'android', deviceType: 'tablet', deviceSize: 'mini', room: null});
+  assert.deepEqual(setupPatch(s), {os: 'android', deviceType: 'tablet', deviceSize: 'mini', room: null, deviceName: 'Den tablet', name: 'Den tablet'});
 });
 
 test('tablet sizes are tailored to the system; phones skip them', () => {
   assert.deepEqual(sizesFor('ios').map(z => z.label), ['iPad mini', 'iPad', 'iPad Pro 11″', 'iPad Pro 13″']);
   assert.deepEqual(sizesFor('android').map(z => z.label), ['Mini', 'Small', 'Medium', 'Large']);
-  assert.deepEqual(setupSteps(answer(fresh(), 'ios', 'phone')), ['os', 'deviceType', 'room', 'preset', 'review']);
+  assert.deepEqual(setupSteps(answer(fresh(), 'ios', 'phone')), ['name', 'os', 'deviceType', 'room', 'preset', 'review']);
   const html = renderSetup(answer(fresh(), 'ios', 'tablet'), {m});
   assert.match(html, /iPad mini[\s\S]*iPad Pro 11″[\s\S]*iPad Pro 13″/);
   assert.doesNotMatch(html, /Echo Show|>Medium</);
@@ -171,14 +171,14 @@ test('setup tags what it detects: type, and size only from a recognized model', 
 
 test('a computer is asked for its resolution, and it is detected through display scaling and zoom', () => {
   let s = answer(fresh(), 'computer');
-  assert.deepEqual(setupSteps(s), ['os', 'deviceSize', 'room', 'preset', 'review']);
+  assert.deepEqual(setupSteps(s), ['name', 'os', 'deviceSize', 'room', 'preset', 'review']);
   const win = (width, height, ratio = 1) => detectDevice({ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', touchPoints: 10, width, height, ratio}).deviceSize;
   const html = renderSetup(s, {m, detected: {os: 'computer', deviceType: 'desktop', deviceSize: 'pc-large'}});
   assert.match(html, /Small[\s\S]*Below 1080p[\s\S]*Medium[\s\S]*Large[\s\S]*1440p[\s\S]*Detected[\s\S]*Extra large[\s\S]*4K/);
   assert.equal(html.match(/Detected/g).length, 1);
   assert.doesNotMatch(html, /Echo|Desktop|Tablet/);
   s = answer(s, 'pc-4k', '');
-  assert.deepEqual(setupPatch(s), {os: 'computer', deviceType: 'desktop', deviceSize: 'pc-4k', room: null});
+  assert.deepEqual(setupPatch(s), {os: 'computer', deviceType: 'desktop', deviceSize: 'pc-4k', room: null, deviceName: 'Den tablet', name: 'Den tablet'});
   for (const [w, h, want] of [[1366, 768, 'pc-small'], [1440, 900, 'pc-small'], [1600, 900, 'pc-small'], [1680, 1050, 'pc-small'], [1920, 1080, 'pc-medium'], [1920, 1200, 'pc-medium'], [1080, 1920, 'pc-medium'],
     [2560, 1080, 'pc-medium'], [2560, 1440, 'pc-large'], [2560, 1600, 'pc-large'], [3440, 1440, 'pc-large'], [3840, 2160, 'pc-4k'], [3840, 2400, 'pc-4k'], [5120, 2160, 'pc-4k'], [5120, 2880, 'pc-4k']]) {
     assert.equal(win(w, h), want, `${w}×${h}`);

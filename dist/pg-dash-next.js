@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.33.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.34.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.33.0';
+const PG_DASH_VERSION = '2.34.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2933,7 +2933,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, devices: {}, updatedAt: 0};
+    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -3133,6 +3133,8 @@ function normalizeProfile(p, id = p?.id) {
     clock: normalizeClock(p.clock),
     // Other devices synced with this display (Setup's Sync with another, item 50): each one's own device answers (cleanDevices).
     devices: cleanDevices(p.devices),
+    // What this device is called (Setup's name step), e.g. Sam\u2019s phone: each synced device has its own, so Settings can list them.
+    deviceName: typeof p.deviceName === 'string' && p.deviceName.trim() ? p.deviceName.trim().slice(0, 60) : null,
     updatedAt: Number.isFinite(+p.updatedAt) ? +p.updatedAt : 0,
   };
 }
@@ -3143,8 +3145,8 @@ function normalizeProfile(p, id = p?.id) {
 // id (BROWSER_KEY), with what belongs to that device alone. The first device keeps its answers at the top of the profile.
 /** A device of another kind (system, type or size) keeps these of its own; one of the same kind shares them with the display. */
 const KIND_FIELDS = ['os', 'deviceType', 'deviceSize', 'zoom', 'layout', 'dock', 'dockWide', 'dockPhone', 'dockPhoneWide'];
-/** Always each device's own: where it was last opened (deviceMark) and whether it has had the Dashboard Tutorial. */
-const OWN_FIELDS = ['seen', 'learned'];
+/** Always each device's own: where it was last opened (deviceMark), whether it has had the Dashboard Tutorial, and its name. */
+const OWN_FIELDS = ['seen', 'learned', 'deviceName'];
 const kindOf = p => `${p?.os}|${p?.deviceType}|${p?.deviceSize}`;
 const pick = (p, keys) => Object.fromEntries(keys.filter(k => p && Object.hasOwn(p, k)).map(k => [k, p[k]]));
 const BROWSER_ID = /^[\w-]{4,40}$/;
@@ -3385,7 +3387,7 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
       const p = displays[id], bid = browserId();
       if (!p || !bid) return false;
       const same = kindOf(device) === kindOf(p), d = defaultProfile('x');
-      const entry = {at: now(), seen: device.seen ?? null, learned: !!device.learned, ...(same ? {} : {...pick(d, KIND_FIELDS), ...pick(device, ['os', 'deviceType', 'deviceSize'])})};
+      const entry = {at: now(), seen: device.seen ?? null, learned: !!device.learned, deviceName: device.deviceName || null, ...(same ? {} : {...pick(d, KIND_FIELDS), ...pick(device, ['os', 'deviceType', 'deviceSize'])})};
       displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: entry}, updatedAt: Math.max(now(), +p.updatedAt + 1)}, id)};
       this.bindDevice(id);
       writeLocal();
@@ -7619,7 +7621,7 @@ function startSetup(profile, {rooms = {}, edit = false, phone = false, others = 
   const room = profile.room && rooms[profile.room] ? profile.room : upgrade && phone && !profile.room ? '' : undefined;
   // `others` (syncChoices): with any, a new display is asked first whether it's new or synced with one of them (`start`, `syncWith`).
   const ask = !edit && !upgrade && others.length > 0;
-  return {edit, upgrade, step: ask ? 'start' : 'os', others: ask ? others : [], start: ask ? null : 'new', syncWith: null, os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
+  return {edit, upgrade, step: ask ? 'start' : !edit && !upgrade ? 'name' : 'os', others: ask ? others : [], start: ask ? null : 'new', syncWith: null, deviceName: profile.deviceName || '', os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
 }
 /** Quick Setup from Settings. Adjusting starts from the display's own settings; nothing is suggested over them. */
 function startQuick(profile, quick = 'preset') {
@@ -7628,11 +7630,12 @@ function startQuick(profile, quick = 'preset') {
 
 function setupSteps(s) {
   if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
-  const first = !s.others?.length ? [] : s.edit ? ['syncWith'] : ['start', ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];   // from Settings (edit): straight to the list
+  const named = s.upgrade || (s.edit && s.start !== 'sync') ? [] : ['name'];   // a new display, or syncing from Settings, is named first
+  const first = !s.others?.length ? named : s.edit ? [...named, 'syncWith'] : ['start', ...named, ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];   // from Settings (edit): straight to the list
   if (s.start === 'sync') return [...first, ...device];   // the rest is the display it syncs with
   return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
 }
-const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : !!s[step]);
+const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : step === 'name' ? !!s.deviceName?.trim() : !!s[step]);
 const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
 const setupIsLast = s => setupSteps(s).indexOf(s.step) === setupSteps(s).length - 1;
 
@@ -7657,7 +7660,8 @@ function setupPick(s, value) {
 
 /** What finishing saves: only the answers. Everything else in the display's profile is left alone. */
 function setupPatch(s) {
-  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null})};
+  const deviceName = s.deviceName?.trim() || null;
+  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null, ...(deviceName ? {deviceName, name: deviceName} : {})})};
 }
 
 // \u2500\u2500 src/core/quick.js
@@ -11745,6 +11749,7 @@ function devicePage(ctx) {
   return setCard('', `<div class="set-row"><div><b>Name</b><span>Tells your displays apart, such as when you export settings</span></div><input class="field" data-set="name" aria-label="Name" value="${esc(p.name)}" maxlength="60"></div>
         <div class="set-row"><div><b>Home room</b><span>${layout.name === 'phone' || p.layout === 'phone' ? (m.rooms[p.room] ? 'Optional on a phone \u00b7 Home shows no room\u2019s devices; it picks the alarm clock and inside temperature' : 'Optional on a phone \u00b7 Custom shows a card on Home with devices from any room, once it has a name or a device') : m.rooms[p.room] ? 'The Home page shows this room\'s devices' : 'Custom \u00b7 pick devices from any room'}</span></div>
           <select class="field" data-set="room" aria-label="Home room"><option value="" ${m.rooms[p.room] ? '' : 'selected'}>Custom (no single room)</option>${floors.map(([n, rs]) => `<optgroup label="${esc(n)}">${rs.map(id => `<option value="${esc(id)}" ${id === p.room ? 'selected' : ''}>${esc(m.rooms[id].name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+        ${ctx.sync?.others?.length ? `<div class="set-row"><div><b>Device name</b><span>This device\u2019s own name, so your synced devices can be told apart \u00b7 the name above is the display\u2019s, on all of them</span></div><input class="field" data-set="deviceName" aria-label="Device name" value="${esc(p.deviceName || '')}" maxlength="60" placeholder="Kitchen tablet"></div>` : ''}
         ${m.rooms[p.room] ? '' : spaceRows(p)}
         ${personRow(m, p)}`)
     + formatsCard(ctx)
@@ -12470,6 +12475,7 @@ const choice = (value, picked, art, label, range, note, tag = '') => `<button cl
 
 const QUESTIONS = {
   start: () => ['Set up this display', 'Start a new display, or share the settings of one you\u2019ve already set up.'],
+  name: s => ['What should this device be called?', s.start === 'sync' ? 'So you can tell your synced devices apart, such as Sam\u2019s phone or Office Mac.' : 'Such as Kitchen tablet or Sam\u2019s phone. It tells your displays apart, and you can change it in Settings.'],
   syncWith: s => ['Which display should this sync with?', `Pages, rooms, theme and shortcuts will be the same on both, and a change on either one shows on the other. Next, choose what kind of device this is.${s.edit ? ' This device\u2019s own settings are replaced by that display\u2019s, so export them first if you\u2019d like to keep a copy.' : ''}`],
   os: () => ['What does this device run?', 'For a converted device, choose what it runs now.'],
   deviceType: () => ['What kind of device is it?', ''],
@@ -12486,6 +12492,7 @@ function body(s, m, seen, p) {
   if (s.step === 'preset') return presetChoices(s, m, s.quick ? p?.room : s.room, s.quick ? p?.preset : null);
   if (s.step === 'review') return s.draft ? quickReview(s, m) : '';
   if (s.step === 'start') return `<div class="dchoices">${choice('new', s.start === 'new', icon('plus'), 'New display', '', 'Set up this screen on its own, with its own pages, rooms and look.')}${choice('sync', s.start === 'sync', icon('refresh'), 'Sync with another', '', 'Share the settings of a display you\u2019ve already set up. A change on one shows on the other. You\u2019ll still choose what kind of device this is.')}</div>`;
+  if (s.step === 'name') return `<label class="space-name"><input class="field" data-setup-name value="${esc(s.deviceName || '')}" maxlength="60" placeholder="Kitchen tablet" autocomplete="off" aria-label="Device name"></label>`;
   if (s.step === 'syncWith') return `<div class="dchoices">${s.others.map(o => choice(o.id, s.syncWith === o.id, icon('monitor'), o.name, '', o.words || 'Set up display', o.twin ? 'Looks like this one' : '')).join('')}</div>`;
   const type = seen.os === s.os ? seen.deviceType : null, size = type === s.deviceType ? seen.deviceSize : null;
   if (s.step === 'os') return `<div class="dchoices">${OS_CHOICES.map(([id, ic, note]) => choice(id, s.os === id, icon(ic), OS_NAMES[id], '', note, seen.os === id ? TAG : '')).join('')}</div>`;
@@ -14127,8 +14134,8 @@ class PgDash extends HTMLElement {
   /** For Settings: is this a synced device, and what are the display's other devices? */
   _syncInfo() {
     const bid = this._store.browserId(), raw = this._store.all()[this._profile.id], linked = this._store.linked();
-    const others = syncedDevices(raw, bid).map(e => deviceLabel(e.os ? e : raw) || 'Device');
-    return {linked, others: linked ? [deviceLabel(raw) || 'Device', ...others] : others, can: !linked && !others.length && syncChoices(this._store.all(), this._profile.id, deviceMark()).length > 0};
+    const others = syncedDevices(raw, bid).map(e => e.deviceName || deviceLabel(e.os ? e : raw) || 'Device');
+    return {linked, others: linked ? [raw.deviceName || deviceLabel(raw) || 'Device', ...others] : others, can: !linked && !others.length && syncChoices(this._store.all(), this._profile.id, deviceMark()).length > 0};
   }
 
   /** Another device synced with this display saved a change: show it here too. */
@@ -16149,7 +16156,7 @@ class PgDash extends HTMLElement {
       case 'sync-start': {   // Settings: the same list as a new display's Sync with another
         const others = syncChoices(this._store.all(), this._profile.id, deviceMark());
         this._detectHw();
-        return others.length && this._setSetup({...startSetup(this._profile, {rooms: m.rooms, edit: true}), others, start: 'sync', step: 'syncWith'});
+        return others.length && this._setSetup({...startSetup(this._profile, {rooms: m.rooms, edit: true}), others, start: 'sync', step: 'name', deviceName: this._profile.deviceName || this._profile.name});
       }
       case 'setup-later': this._setupLater = true; return this._setSetup(null);   // until the next reload; Settings has it too
       case 'setup-cancel': return this._setSetup(null);
@@ -16165,10 +16172,10 @@ class PgDash extends HTMLElement {
           if (cals) { this._loadEvents(); if (this._cal.events.length) this._loadMonth(); }
           return;
         }
-        if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize}, s.edit);
+        if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, deviceName: s.deviceName?.trim() || null}, s.edit);
         const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
         if (!s.edit && s.room === '' && s.spaceName != null) Object.assign(patch, spaceNamePatch(this._profile, s.spaceName));   // Custom (no single room), named
-        if (name && this._profile.name === 'New display') patch.name = `${name} display`;
+        if (name && !patch.name && this._profile.name === 'New display') patch.name = `${name} display`;
         if (!s.edit) patch.seen = deviceMark();
         this._toast(s.edit ? 'Device updated \u00b7 your other settings are unchanged' : name ? `This is now the ${name} display` : 'This device is set up', 'check');
         this._profile = {...this._profile, ...patch};   // before the questions close, so they aren't asked again
@@ -16262,6 +16269,10 @@ class PgDash extends HTMLElement {
       } else if (t.matches('[data-player-search]')) {
         this._sheet = {...this._sheet, q: t.value};
         root.querySelector('[data-player-list]').innerHTML = addPlayersList(this._ctx(), t.value);
+      } else if (t.matches('[data-setup-name]')) {
+        if (this._setup) this._setup = {...this._setup, deviceName: t.value};   // no redraw while typing: only Next follows it
+        const go = root.querySelector('.setup .go');
+        if (go) go.disabled = !t.value.trim();
       } else if (t.matches('[data-setup-space]')) {
         if (this._setup) this._setup = {...this._setup, spaceName: t.value};   // kept for Finish; no redraw while typing
       } else if (t.matches('[data-space-search]')) {
@@ -16291,6 +16302,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
       else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
       else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display'});
+      else if (t.matches('[data-set=deviceName]')) this._save({deviceName: t.value.trim() || null});
       else if (t.matches('[data-sched]')) this._save({themeSchedule: editRule(this._profile.themeSchedule, +t.dataset.sched, t.dataset.f, t.value)});
       else if (t.matches('[data-set=themeHelper]')) this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), helper: t.value || null}});
       else if (t.matches('[data-set=spaceName]')) this._save(spaceNamePatch(this._profile, t.value));

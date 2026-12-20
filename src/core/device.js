@@ -202,7 +202,7 @@ export function startSetup(profile, {rooms = {}, edit = false, phone = false, ot
   const room = profile.room && rooms[profile.room] ? profile.room : upgrade && phone && !profile.room ? '' : undefined;
   // `others` (syncChoices): with any, a new display is asked first whether it's new or synced with one of them (`start`, `syncWith`).
   const ask = !edit && !upgrade && others.length > 0;
-  return {edit, upgrade, step: ask ? 'start' : 'os', others: ask ? others : [], start: ask ? null : 'new', syncWith: null, os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
+  return {edit, upgrade, step: ask ? 'start' : !edit && !upgrade ? 'name' : 'os', others: ask ? others : [], start: ask ? null : 'new', syncWith: null, deviceName: profile.deviceName || '', os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
 }
 /** Quick Setup from Settings. Adjusting starts from the display's own settings; nothing is suggested over them. */
 export function startQuick(profile, quick = 'preset') {
@@ -211,11 +211,12 @@ export function startQuick(profile, quick = 'preset') {
 
 export function setupSteps(s) {
   if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
-  const first = !s.others?.length ? [] : s.edit ? ['syncWith'] : ['start', ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];   // from Settings (edit): straight to the list
+  const named = s.upgrade || (s.edit && s.start !== 'sync') ? [] : ['name'];   // a new display, or syncing from Settings, is named first
+  const first = !s.others?.length ? named : s.edit ? [...named, 'syncWith'] : ['start', ...named, ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];   // from Settings (edit): straight to the list
   if (s.start === 'sync') return [...first, ...device];   // the rest is the display it syncs with
   return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
 }
-export const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : !!s[step]);
+export const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : step === 'name' ? !!s.deviceName?.trim() : !!s[step]);
 export const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
 export const setupIsLast = s => setupSteps(s).indexOf(s.step) === setupSteps(s).length - 1;
 
@@ -240,5 +241,6 @@ export function setupPick(s, value) {
 
 /** What finishing saves: only the answers. Everything else in the display's profile is left alone. */
 export function setupPatch(s) {
-  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null})};
+  const deviceName = s.deviceName?.trim() || null;
+  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null, ...(deviceName ? {deviceName, name: deviceName} : {})})};
 }

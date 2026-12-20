@@ -140,7 +140,7 @@ test('hiding the Default Page falls back to Home, the review says so, and the ch
 
 test('a new display ends with Quick Setup; one already in use does not, and finds it in Settings', () => {
   const fresh = defaultProfile('d');
-  let x = ['android', 'tablet', 'medium', 'sams_room'].reduce(setupPick, startSetup(fresh, {rooms: m.rooms}));
+  let x = ['android', 'tablet', 'medium', 'sams_room'].reduce(setupPick, {...startSetup(fresh, {rooms: m.rooms}), deviceName: 'Sam’s tablet', step: 'os'});
   assert.equal(x.step, 'preset');
   assert.equal(setupMove(x, 1), x, 'a preset is needed');
   assert.match(renderSetup(x, {m, p: fresh}), /Whole Home[\s\S]*Bedroom[\s\S]*Kids’ Room[\s\S]*Climate, Calendar and Tasks, for Sam.{1,6}s Room only[\s\S]*Guest/);
