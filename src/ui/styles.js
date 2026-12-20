@@ -229,6 +229,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .dchoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .dchoice{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;min-height:150px;padding:18px 12px 14px;border-radius:var(--r-lg);background:var(--tile);border:1.5px solid var(--stroke-hi);color:var(--ink);font:inherit;text-align:center}
 .dchoice:active{background:var(--tile-press)}
+.dchoice-wrap{display:flex;flex-direction:column;gap:8px}.dchoice-wrap>.dchoice{flex:1}
+.sync-del{align-self:center}.sync-del.ask{color:var(--bad);border-color:currentColor}
 .dchoice svg.i{width:40px;height:40px;margin-bottom:8px;color:var(--ink2)}
 .dchoice svg.dev{width:100%;max-width:120px;height:72px;margin-bottom:6px;fill:var(--track);stroke:var(--ink2);stroke-width:1.2;stroke-linecap:round}
 .dchoices.sizes .dchoice{padding-top:30px}   /* the widest drawings stay clear of the Detected tag */

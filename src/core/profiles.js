@@ -58,7 +58,7 @@ export const PRESETS = {
 
 export function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, deviceName: null, devices: {}, updatedAt: 0};
+    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -261,6 +261,7 @@ export function normalizeProfile(p, id = p?.id) {
     // Other devices synced with this display (Setup's Sync with another, item 50): each one's own device answers (cleanDevices).
     devices: cleanDevices(p.devices),
     // What this device is called (Setup's name step), e.g. Sam’s phone: each synced device has its own, so Settings can list them.
+    usedAt: Number.isFinite(+p.usedAt) && +p.usedAt > 0 ? +p.usedAt : null,   // when this device last had it open (store.touch)
     deviceName: typeof p.deviceName === 'string' && p.deviceName.trim() ? p.deviceName.trim().slice(0, 60) : null,
     updatedAt: Number.isFinite(+p.updatedAt) ? +p.updatedAt : 0,
   };
@@ -272,8 +273,8 @@ export function normalizeProfile(p, id = p?.id) {
 // id (BROWSER_KEY), with what belongs to that device alone. The first device keeps its answers at the top of the profile.
 /** A device of another kind (system, type or size) keeps these of its own; one of the same kind shares them with the display. */
 export const KIND_FIELDS = ['os', 'deviceType', 'deviceSize', 'zoom', 'layout', 'dock', 'dockWide', 'dockPhone', 'dockPhoneWide'];
-/** Always each device's own: where it was last opened (deviceMark), whether it has had the Dashboard Tutorial, and its name (so each one is told apart). */
-export const OWN_FIELDS = ['seen', 'learned', 'deviceName', 'name'];
+/** Always each device's own: where it was last opened (deviceMark), when (usedAt), whether it has had the Dashboard Tutorial, and its name (so each one is told apart). */
+export const OWN_FIELDS = ['seen', 'usedAt', 'learned', 'deviceName', 'name'];
 const kindOf = p => `${p?.os}|${p?.deviceType}|${p?.deviceSize}`;
 const pick = (p, keys) => Object.fromEntries(keys.filter(k => p && Object.hasOwn(p, k)).map(k => [k, p[k]]));
 const BROWSER_ID = /^[\w-]{4,40}$/;
@@ -412,7 +413,7 @@ export function mergeProfiles(a = {}, b = {}) {
   for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
     const x = a[id] ? normalizeProfile(a[id], id) : null, y = b[id] ? normalizeProfile(b[id], id) : null;
     out[id] = !x ? y : !y ? x : y.updatedAt > x.updatedAt || (y.updatedAt === x.updatedAt && fieldsIn(b[id]) > fieldsIn(a[id])) ? y : x;
-    if (x && y) out[id] = {...out[id], devices: mergeDevices(x.devices, y.devices)};   // each synced device writes its own entry
+    if (x && y) out[id] = {...out[id], devices: mergeDevices(x.devices, y.devices), usedAt: Math.max(+x.usedAt || 0, +y.usedAt || 0) || null};   // each synced device writes its own entry; touch() doesn't date the display   // each synced device writes its own entry
   }
   return out;
 }
@@ -572,6 +573,31 @@ export function createProfileStore({connection, local = globalThis.localStorage,
         writeLocal();
         if (id && displays[id] && JSON.stringify(displays[id]) !== JSON.stringify(before)) onChange(syncView(displays[id], browserId()));
       }, {type: 'frontend/subscribe_user_data', key: PROFILE_KEY}).catch(() => null);   // an older Home Assistant: changes show on the next load
+    },
+    /**
+     * Notes that this device has the display open, at most every 12 hours (`usedAt`, in its own entry when synced), so a display
+     * nobody opens any more can be told apart. The display's date stays as it is, so this never wins over a real change.
+     */
+    async touch(at = now()) {
+      const id = ownId(), p = displays[id], bid = browserId(), e = syncEntry(p, bid);
+      if (!p || +(e ? e.usedAt : p.usedAt) > at - 12 * 3600e3) return false;
+      displays = {...displays, [id]: normalizeProfile(e ? {...p, devices: {...p.devices, [bid]: {...e, at, usedAt: at}}} : {...p, usedAt: at}, id)};
+      writeLocal();
+      return writeRemote();
+    },
+    /**
+     * Deletes another display (Setup's list of displays to sync with). It stays behind as a blank profile dated now, with its
+     * devices gone, so a copy kept on some other device can't bring it back; a device still on it starts setup again.
+     */
+    async forget(id) {
+      const remote = await readRemote();
+      if (remote) displays = mergeProfiles(displays, remote.displays);
+      const p = displays[id];
+      if (!p || id === ownId()) return false;
+      const at = Math.max(now(), +p.updatedAt + 1), devices = Object.fromEntries(Object.keys(p.devices || {}).map(k => [k, {at, gone: true}]));
+      displays = {...displays, [id]: normalizeProfile({...defaultProfile(id), name: 'Deleted display', devices, updatedAt: at}, id)};
+      writeLocal();
+      return writeRemote();
     },
     /** The settings this device had before it synced from Settings (link's `before`), for Stop syncing to bring back; or null. */
     beforeSync() { const v = readJSON(BEFORE_SYNC_KEY); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; },

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.35.1
+
+- **See which displays are still in use.** In the list of displays to sync with, each one now says when it was last used (*Last used today*, *Last used 5 months ago*), from any of its devices, so a display set up long ago and forgotten stands out. A display that hasn't been opened since this update shows when it last changed instead. A screen that stays open all day keeps its date up to date by itself.
+- **Delete a display you don't use any more.** Each display in that list has a **Delete** button; tap it, then *Tap again to delete*. It's removed for good, and an old copy saved on another device can't bring it back. A device that was still using it starts setup again.
+
 ## 2.35.0
 
 - **Open a page from an automation.** A display can now follow a helper: choose an `input_select` or `input_text` in **Settings → Layout & Default Page → Follow a helper**, and when an automation sets it to a page's name, such as *security* or *Climate*, the display opens that page by itself, closing Clock Mode if it's showing. Only a change counts, so people can still leave the page, and **Return to Default Page** brings the display back as usual. You can also add `?page=security` to the dashboard's address, so a kiosk browser can load a display straight onto a page. Details and an example automation are in the Clock and kiosk guide.

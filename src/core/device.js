@@ -194,13 +194,14 @@ export function agoWords(at, now = Date.now()) {
 /**
  * The displays a new one can sync with (Setup's first step): the set-up ones other than `id`, newest first, those that look like
  * this device (twinsOf) on top. A display this browser is already a synced device of (`bid`) isn't offered.
- * → [{id, name, words, room, at, twin}]: `room` is its Home room's id and `at` when it last changed, so an old copy can be told apart.
+ * → [{id, name, words, room, at, used, twin}]: `room` is its Home room's id, `at` when it last changed and `used` when any of its
+ * devices last had it open (null before 2.35.1), so an old copy can be told apart.
  */
 export function syncChoices(displays, id, mark, bid = null) {
   const twins = new Set(twinsOf(displays, id, mark).map(p => p.id)), mine = p => !!bid && !!p.devices?.[bid] && !p.devices[bid].gone;
   return Object.values(displays || {}).filter(p => p && p.id !== id && hasDevice(p) && !mine(p))
     .sort((a, b) => twins.has(b.id) - twins.has(a.id) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 12)
-    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), room: p.room || null, at: +p.updatedAt || 0, twin: twins.has(p.id)}));
+    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), room: p.room || null, at: +p.updatedAt || 0, used: Math.max(+p.usedAt || 0, ...Object.values(p.devices || {}).map(e => (!e.gone && +e.usedAt) || 0)) || null, twin: twins.has(p.id)}));
 }
 
 /** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */

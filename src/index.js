@@ -319,7 +319,7 @@ class PgDash extends HTMLElement {
       setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),   // clock, media progress, and readings nobody sees
       setInterval(() => this._tickTimers(), 1000),                  // timer countdowns
       setInterval(() => { if (this._view === 'security') { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
-      setInterval(() => { this._idleCheck(); this._clockCheck(); this._versionCheck(); }, IDLE_CHECK_MS),
+      setInterval(() => { this._idleCheck(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) this._store.touch(); }, IDLE_CHECK_MS),   // touch: at most every 12 hours
       setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
       setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),   // no registry events: new rooms and devices the old way
       setInterval(() => this._loadRepairs(), 10 * 60000),          // Home Assistant's repairs (admins)
@@ -2639,6 +2639,16 @@ class PgDash extends HTMLElement {
       case 'setup-next': return this._setSetup(setupMove(this._setup, 1));
       case 'setup-back': return this._setSetup(setupMove(this._setup, -1));
       case 'sync-stop': return this._unlink();
+      case 'sync-del': {   // the list of displays to sync with: Delete, then Tap again to delete
+        const s = this._setup, id = el.dataset.v;
+        if (!s) return;
+        if (s.delAsk !== id) return this._setSetup({...s, delAsk: id});
+        if (!(await this._store.forget(id))) return this._toast('That display couldn’t be deleted', 'alert');
+        this._toast('Display deleted', 'check');
+        const others = syncChoices(this._store.all(), this._profile.id, deviceMark(), this._store.browserId()), next = {...s, others, delAsk: null, syncWith: s.syncWith === id ? null : s.syncWith};
+        if (others.length) return this._setSetup(next);
+        return s.edit ? this._setSetup(null) : this._setSetup({...next, start: 'new', step: 'name'});   // nothing left to sync with
+      }
       case 'sync-start': {   // Settings: the same list as a new display's Sync with another
         await this._store.load();   // the displays as they are in Home Assistant now
         const others = syncChoices(this._store.all(), this._profile.id, deviceMark(), this._store.browserId());
