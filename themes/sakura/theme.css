@@ -20,7 +20,7 @@
 .pg[data-season=sakura] .ambient{container-type:size;background:#0b0a12}
 .pg[data-season=sakura] :is(.th-wall,.th-a,.th-b,.th-c,.th-i,.th-j,.th-l,.th-m){inset:auto;left:50%;top:50%;aspect-ratio:1882/836;transform:translate(-50%,-50%);
   width:max(100vw,225.1vh);width:max(100cqw,225.1cqh)}
-.pg[data-season=sakura] .th-wall{background:url(photo.webp) 0 0/100% 100% no-repeat}
+.pg[data-season=sakura] .th-wall{background:radial-gradient(.35% .8% at 94.05% 2.6%,rgba(255,106,106,.8),rgba(255,32,32,.4) 50%,transparent),radial-gradient(1% 2.2% at 94.05% 2.6%,rgba(255,40,40,.3),transparent),url(photo.webp) 0 0/100% 100% no-repeat}   /* the beacon on the tower, still since 2.25.11 */
 .pg[data-season=sakura] :is(.th-a,.th-b,.th-c,.th-i,.th-j,.th-l)::before,.pg[data-season=sakura] :is(.th-a,.th-b,.th-c,.th-i,.th-j,.th-l)::after{content:"";position:absolute;inset:0;
   background:0 0/100% 100% no-repeat}
 
@@ -40,8 +40,6 @@
 /* the cigarette: its tip glowing brighter as he draws on it, and a thin wisp curling up; the tower's red beacon blinking */
 .pg[data-season=sakura] .th-c::before{inset:auto;left:11%;top:83.8%;width:3%;height:5.4%;background:radial-gradient(16.7% 20.4%,#fff0c0,#ff4a1a 45%,transparent),
   radial-gradient(46.7% 48.1%,rgba(255,80,30,.5),transparent);animation:sakura-glow 4.6s ease-in-out infinite}
-.pg[data-season=sakura] .th-m::after{content:"";position:absolute;left:92.95%;top:0;width:2.2%;height:5.2%;background:radial-gradient(15.9% 15.4%,#ff6a6a,#ff2020 50%,transparent),
-  radial-gradient(45.5% 42.3%,rgba(255,40,40,.45),transparent);animation:sakura-glow 4.6s ease-in-out infinite}
 @keyframes sakura-glow{0%,100%{opacity:.35}45%{opacity:1}60%{opacity:.9}}
 .pg[data-season=sakura] .th-c::after{inset:auto;left:11%;top:67%;width:3%;height:18%;background:url(wisp.svg) 0 0/100% 50% repeat-y;
   -webkit-mask:linear-gradient(transparent,#000 40%,#000 85%,transparent);mask:linear-gradient(transparent,#000 40%,#000 85%,transparent);animation:sakura-rise 5s linear infinite}
@@ -79,7 +77,9 @@
    the point the train's lines run to. --u is one picture pixel on this screen, so it all scales with the stage. The far end fades into
    the haze; the cars move one tile (512 of the 1176) every 3 s */
 .pg[data-season=sakura] .th-m{--u:calc(max(100vw,225.1vh)/1882);--u:calc(max(100cqw,225.1cqh)/1882)}
-.pg[data-season=sakura] .th-m{-webkit-mask:linear-gradient(90deg,transparent 59%,rgba(0,0,0,.35) 63%,#000 76%);mask:linear-gradient(90deg,transparent 59%,rgba(0,0,0,.35) 63%,#000 76%)}
+.pg[data-season=sakura] .th-m{clip-path:inset(0 0 0 58.98%)}   /* the moving strip is cut off at the train's far end, */
+.pg[data-season=sakura] .th-m::after{content:"";position:absolute;left:calc(var(--u)*706);top:calc(var(--u)*233);width:calc(var(--u)*1176);height:calc(var(--u)*95);
+  transform-origin:calc(var(--u)*235) calc(var(--u)*243);transform:perspective(calc(var(--u)*1200)) translateX(calc(var(--u)*941)) rotateY(-57.5deg) translateX(calc(var(--u)*-941));background:linear-gradient(90deg,rgba(9,9,15,.9),rgba(9,9,15,.45) 15%,transparent 55%)}   /* and darkened there by a still shade */
 .pg[data-season=sakura] .th-m::before{content:"";position:absolute;left:calc(var(--u)*193.6);top:calc(var(--u)*233);width:calc(var(--u)*1688.4);height:calc(var(--u)*95);
   transform-origin:calc(var(--u)*747.4) calc(var(--u)*243);transform:perspective(calc(var(--u)*1200)) translateX(calc(var(--u)*941)) rotateY(-57.5deg) translateX(calc(var(--u)*-941)) translateX(0);background:url(train.webp) 0 0/calc(var(--u)*512.4) 100% repeat-x;
   backface-visibility:hidden;animation:sakura-train 3s linear infinite}

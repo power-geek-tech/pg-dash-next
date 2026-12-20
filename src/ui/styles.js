@@ -504,7 +504,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .th-row .pv{flex:none;width:92px;height:48px;border-radius:8px;box-shadow:0 0 0 1px var(--stroke)}
 .th-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .th-txt b{display:flex;align-items:baseline;gap:8px;font-size:14.5px;font-weight:600}
-.th-txt em{font-style:normal;font-size:11px;font-weight:600;color:var(--ink3)}
+
 .th-txt small{font-size:12.5px;line-height:1.35;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .th-item.on .th-txt small{display:block}
 .th-row>svg.i{flex:none;width:18px;height:18px;stroke-width:2.6;color:var(--accent)}

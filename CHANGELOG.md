@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.25.11
+
+- **Dead End ’77's train no longer shows double.** 2.25.10 faded the far end of the moving train to see-through, so the still train in the picture showed through it. That end fades to dark again, as before, and the moving train is cut off cleanly where it starts. The red light on top of the tower now glows steadily.
+- **Settings → Appearance no longer tags each theme** with *Dark* or *Light & dark* after its name.
+
 ## 2.25.10
 
 - **Dead End ’77 no longer flickers on tablets.** Each of its glows (the neon, windows, lamps, fire and door) was a full-size copy of the picture, wider than the screen, blended over everything beneath it, and the train redrew itself in 3D every frame. Together they could use up a tablet's graphics memory, so parts of the screen, the settings among them, disappeared and came back. Each glow now covers only its own patch, nothing is blended, and the train slides along without redrawing. It looks the same.

@@ -73,10 +73,10 @@ function skinPicker(ctx) {
   const cur = ctx.p.skin, previewing = ctx.skinNow?.by === 'preview' ? ctx.skinNow.skin : null;
   const item = k => {
     const [name, note, art] = SKIN_INFO[k], on = cur === k, cut = note.lastIndexOf(' · ');
-    const about = cut < 0 ? note : note.slice(0, cut), mode = cut < 0 ? '' : MODE_SKINS.includes(k) ? 'Light & dark' : 'Dark';
+    const about = cut < 0 ? note : note.slice(0, cut);   // the light-or-dark tag after the name was removed in 2.25.11
     const more = on ? skinOptions(ctx) : '';
     return `<div class="th-item${on ? ' on' : ''}"><div class="th-head"><button class="th-row" data-act="set" data-k="skin" data-v="${k}" aria-pressed="${on}"><svg class="pv" viewBox="0 0 160 84" aria-hidden="true">${art}</svg>
-        <span class="th-txt"><b>${name}${mode ? `<em>${mode}</em>` : ''}</b><small>${about}</small></span>${on ? icon('check') : ''}</button>
+        <span class="th-txt"><b>${name}</b><small>${about}</small></span>${on ? icon('check') : ''}</button>
         ${on ? '' : `<button class="chip th-try" data-act="th-preview" data-v="${k}" aria-label="Preview ${name} for 10 seconds"${previewing === k ? ' aria-pressed="true"' : ''}>${previewing === k ? 'Showing' : 'Preview'}</button>`}</div>${more ? `<div class="th-more">${more}</div>` : ''}</div>`;
   };
   return SKIN_GROUPS.map(([id, title, ks]) => {

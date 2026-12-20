@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.25.10 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.25.11 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.25.10';
+const PG_DASH_VERSION = '2.25.11';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -6174,7 +6174,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .th-row .pv{flex:none;width:92px;height:48px;border-radius:8px;box-shadow:0 0 0 1px var(--stroke)}
 .th-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .th-txt b{display:flex;align-items:baseline;gap:8px;font-size:14.5px;font-weight:600}
-.th-txt em{font-style:normal;font-size:11px;font-weight:600;color:var(--ink3)}
+
 .th-txt small{font-size:12.5px;line-height:1.35;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .th-item.on .th-txt small{display:block}
 .th-row>svg.i{flex:none;width:18px;height:18px;stroke-width:2.6;color:var(--accent)}
@@ -10318,10 +10318,10 @@ function skinPicker(ctx) {
   const cur = ctx.p.skin, previewing = ctx.skinNow?.by === 'preview' ? ctx.skinNow.skin : null;
   const item = k => {
     const [name, note, art] = SKIN_INFO[k], on = cur === k, cut = note.lastIndexOf(' \u00b7 ');
-    const about = cut < 0 ? note : note.slice(0, cut), mode = cut < 0 ? '' : MODE_SKINS.includes(k) ? 'Light & dark' : 'Dark';
+    const about = cut < 0 ? note : note.slice(0, cut);   // the light-or-dark tag after the name was removed in 2.25.11
     const more = on ? skinOptions(ctx) : '';
     return `<div class="th-item${on ? ' on' : ''}"><div class="th-head"><button class="th-row" data-act="set" data-k="skin" data-v="${k}" aria-pressed="${on}"><svg class="pv" viewBox="0 0 160 84" aria-hidden="true">${art}</svg>
-        <span class="th-txt"><b>${name}${mode ? `<em>${mode}</em>` : ''}</b><small>${about}</small></span>${on ? icon('check') : ''}</button>
+        <span class="th-txt"><b>${name}</b><small>${about}</small></span>${on ? icon('check') : ''}</button>
         ${on ? '' : `<button class="chip th-try" data-act="th-preview" data-v="${k}" aria-label="Preview ${name} for 10 seconds"${previewing === k ? ' aria-pressed="true"' : ''}>${previewing === k ? 'Showing' : 'Preview'}</button>`}</div>${more ? `<div class="th-more">${more}</div>` : ''}</div>`;
   };
   return SKIN_GROUPS.map(([id, title, ks]) => {
