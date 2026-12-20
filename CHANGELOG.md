@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.26.2
+
+- **The navigation scrolls when the pages don't fit.** With Vehicles added, a tablet's navigation could run off the screen, so the buttons at the end couldn't be reached. Now the buttons keep their size and the navigation scrolls instead. A column at the side scrolls up and down, and a bar slides sideways (it stays centered when everything fits). The current page's button scrolls into view, and when you rearrange the icons, dragging one to the end scrolls the rest into view. Phones work as before.
+
 ## 2.26.1
 
 - **Smaller Vehicles cards that scroll.** Each card is about a third shorter, with a smaller photo, name, icons and buttons, and keeps its own height instead of filling the screen. When the cars don't fit, the page scrolls, so nothing at the bottom of a card is out of reach.

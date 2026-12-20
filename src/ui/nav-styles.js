@@ -70,6 +70,18 @@ export const NAV_CSS = `
 .pg[data-layout=phone][data-dock=top] #toasts{bottom:calc(24px + var(--sab))}
 .pg[data-layout=phone][data-dock=top][data-arranging] #toasts{bottom:calc(90px + var(--sab))}
 
+/* ── more pages than fit (2.26.2): the dock slides instead of running off the screen, in every layout but the phone's (which has its own).
+   A column keeps the page's height and scrolls up and down; a bar keeps its width and slides sideways, centered while everything fits. ── */
+.pg:not([data-bar]) .app{grid-template-rows:minmax(0,1fr)}
+.pg:not([data-bar]) .rail{min-height:0}
+.pg:is([data-layout=wide],[data-layout=compact]):not([data-bar]) .rail{overflow-x:hidden;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+.pg:is([data-layout=wide],[data-layout=compact]):not([data-bar]) .rail>:not(.spacer){flex-shrink:0}
+.pg:is([data-layout=wide],[data-layout=compact],[data-layout=portrait])[data-bar] .rail{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior:contain;justify-content:flex-start}
+.pg:is([data-layout=wide],[data-layout=compact],[data-layout=portrait])[data-bar] .rail>.navbtn{flex:1 0 auto;min-width:64px}
+.pg:is([data-layout=wide],[data-layout=compact],[data-layout=portrait])[data-bar] .rail>.logo+.navbtn{margin-left:auto}
+.pg:is([data-layout=wide],[data-layout=compact],[data-layout=portrait])[data-bar] .rail>.navbtn:last-of-type{margin-right:auto}
+.pg .rail::-webkit-scrollbar{display:none}
+
 /* ── setup and the tutorial have no navigation, wherever it goes afterwards ── */
 .pg[data-setup] .app.app{grid-template-rows:minmax(0,1fr)}
 .pg[data-setup] .app>main{grid-row:1}

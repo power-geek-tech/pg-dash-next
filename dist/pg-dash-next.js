@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.26.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.26.2 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.26.1';
+const PG_DASH_VERSION = '2.26.2';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -4160,6 +4160,18 @@ const NAV_CSS = `
 .pg[data-layout=phone][data-dock=top] .arrange-bar{bottom:calc(18px + var(--sab))}
 .pg[data-layout=phone][data-dock=top] #toasts{bottom:calc(24px + var(--sab))}
 .pg[data-layout=phone][data-dock=top][data-arranging] #toasts{bottom:calc(90px + var(--sab))}
+
+/* \u2500\u2500 more pages than fit (2.26.2): the dock slides instead of running off the screen, in every layout but the phone's (which has its own).
+   A column keeps the page's height and scrolls up and down; a bar keeps its width and slides sideways, centered while everything fits. \u2500\u2500 */
+.pg:not([data-bar]) .app{grid-template-rows:minmax(0,1fr)}
+.pg:not([data-bar]) .rail{min-height:0}
+.pg:is([data-layout=wide],[data-layout=compact]):not([data-bar]) .rail{overflow-x:hidden;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+.pg:is([data-layout=wide],[data-layout=compact]):not([data-bar]) .rail>:not(.spacer){flex-shrink:0}
+.pg:is([data-layout=wide],[data-layout=compact],[data-layout=portrait])[data-bar] .rail{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior:contain;justify-content:flex-start}
+.pg:is([data-layout=wide],[data-layout=compact],[data-layout=portrait])[data-bar] .rail>.navbtn{flex:1 0 auto;min-width:64px}
+.pg:is([data-layout=wide],[data-layout=compact],[data-layout=portrait])[data-bar] .rail>.logo+.navbtn{margin-left:auto}
+.pg:is([data-layout=wide],[data-layout=compact],[data-layout=portrait])[data-bar] .rail>.navbtn:last-of-type{margin-right:auto}
+.pg .rail::-webkit-scrollbar{display:none}
 
 /* \u2500\u2500 setup and the tutorial have no navigation, wherever it goes afterwards \u2500\u2500 */
 .pg[data-setup] .app.app{grid-template-rows:minmax(0,1fr)}
@@ -13624,17 +13636,16 @@ class PgDash extends HTMLElement {
    * position. A page out of view that needs attention marks the indicator's end on its side (data-flag).
    */
   _navScroll(rail) {
-    const row = rail.querySelector('.navscroll'), ind = rail.querySelector('.navind');
-    if (!row || !ind) return;
-    if (!row._pgScroll) { row._pgScroll = true; row.addEventListener('scroll', () => this._navInd(row, ind), {passive: true}); }
+    const row = rail.querySelector('.navscroll') || rail, ind = rail.querySelector('.navind'), own = row === rail;   // elsewhere the dock itself scrolls (2.26.2)
+    if (ind && !row._pgScroll) { row._pgScroll = true; row.addEventListener('scroll', () => this._navInd(row, ind), {passive: true}); }
     const cur = row.querySelector('[aria-current=page]');
     if (cur && this._navAt !== this._view) {
       this._navAt = this._view;
-      const across = row.scrollWidth > row.clientWidth + 1, a = across ? cur.offsetLeft - row.offsetLeft : cur.offsetTop - row.offsetTop, len = across ? cur.offsetWidth : cur.offsetHeight;
+      const across = row.scrollWidth > row.clientWidth + 1, a = across ? cur.offsetLeft - (own ? 0 : row.offsetLeft) : cur.offsetTop - (own ? 0 : row.offsetTop), len = across ? cur.offsetWidth : cur.offsetHeight;
       const pos = across ? row.scrollLeft : row.scrollTop, size = across ? row.clientWidth : row.clientHeight;
       if (a < pos || a + len > pos + size) row.scrollTo({[across ? 'left' : 'top']: Math.max(0, a + len / 2 - size / 2)});
     }
-    this._navInd(row, ind);
+    if (ind) this._navInd(row, ind);
   }
 
   _navInd(row, ind) {
@@ -15610,7 +15621,7 @@ class PgDash extends HTMLElement {
       el.classList.add('lifting');
       const r = el.getBoundingClientRect();
       g.ox = g.sx - r.left; g.oy = g.sy - r.top;
-      const row = el.closest('.navscroll');   // the phone's scrolling dock: drag to its end to see more of it
+      const row = el.closest('.navscroll') || el.closest('.rail');   // a scrolling dock: drag to its end to see more of it
       g.across = !!row && row.scrollWidth > row.clientWidth + 1;
       g.scroller = row || scrollerOf(el);
       if (row) row.style.scrollSnapType = 'none';   // snapping would undo the scroll at its ends while the icon is dragged

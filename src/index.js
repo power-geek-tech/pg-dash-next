@@ -972,17 +972,16 @@ class PgDash extends HTMLElement {
    * position. A page out of view that needs attention marks the indicator's end on its side (data-flag).
    */
   _navScroll(rail) {
-    const row = rail.querySelector('.navscroll'), ind = rail.querySelector('.navind');
-    if (!row || !ind) return;
-    if (!row._pgScroll) { row._pgScroll = true; row.addEventListener('scroll', () => this._navInd(row, ind), {passive: true}); }
+    const row = rail.querySelector('.navscroll') || rail, ind = rail.querySelector('.navind'), own = row === rail;   // elsewhere the dock itself scrolls (2.26.2)
+    if (ind && !row._pgScroll) { row._pgScroll = true; row.addEventListener('scroll', () => this._navInd(row, ind), {passive: true}); }
     const cur = row.querySelector('[aria-current=page]');
     if (cur && this._navAt !== this._view) {
       this._navAt = this._view;
-      const across = row.scrollWidth > row.clientWidth + 1, a = across ? cur.offsetLeft - row.offsetLeft : cur.offsetTop - row.offsetTop, len = across ? cur.offsetWidth : cur.offsetHeight;
+      const across = row.scrollWidth > row.clientWidth + 1, a = across ? cur.offsetLeft - (own ? 0 : row.offsetLeft) : cur.offsetTop - (own ? 0 : row.offsetTop), len = across ? cur.offsetWidth : cur.offsetHeight;
       const pos = across ? row.scrollLeft : row.scrollTop, size = across ? row.clientWidth : row.clientHeight;
       if (a < pos || a + len > pos + size) row.scrollTo({[across ? 'left' : 'top']: Math.max(0, a + len / 2 - size / 2)});
     }
-    this._navInd(row, ind);
+    if (ind) this._navInd(row, ind);
   }
 
   _navInd(row, ind) {
@@ -2958,7 +2957,7 @@ class PgDash extends HTMLElement {
       el.classList.add('lifting');
       const r = el.getBoundingClientRect();
       g.ox = g.sx - r.left; g.oy = g.sy - r.top;
-      const row = el.closest('.navscroll');   // the phone's scrolling dock: drag to its end to see more of it
+      const row = el.closest('.navscroll') || el.closest('.rail');   // a scrolling dock: drag to its end to see more of it
       g.across = !!row && row.scrollWidth > row.clientWidth + 1;
       g.scroller = row || scrollerOf(el);
       if (row) row.style.scrollSnapType = 'none';   // snapping would undo the scroll at its ends while the icon is dragged
