@@ -48,7 +48,7 @@ import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet} from './ui/medi
 import {renderSecurity, liveCameraCard} from './ui/security.js';
 import {renderCalendar, monthGrid, calDaySheet, calEventSheet} from './ui/calendar.js';
 import {renderTasks} from './ui/tasks.js';
-import {renderVehicles, carDetailsSheet, carMenuSheet, carMapSheet, carClimateSheet, carTiresSheet, carHistorySheet} from './ui/vehicles.js';
+import {renderVehicles, carDetailsSheet, carMenuSheet, carRowMenuSheet, carMapSheet, carClimateSheet, carTiresSheet, carHistorySheet} from './ui/vehicles.js';
 import {renderCovers, shadeRooms} from './ui/covers.js';
 import {homePlayers, homePlayersPatch, addPlayer} from './core/players.js';
 import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet, cameraPickSheet} from './ui/playerlist.js';
@@ -66,6 +66,7 @@ import {createBacklight} from './core/backlight.js';
 import {clockFace, clockControls, clockPicker, clockActionItems} from './ui/clock.js';
 import {phoneNav, navIndicator, backStep, backDepth, backLevel} from './core/phone.js';
 import {vehicleDevices} from './core/vehicles.js';
+import {carDetailRows, carSections} from './core/cars.js';
 import {defaultSensor, roomSensors, hiddenRoomSensors, historyMessage, parseHistory, downsample, rangeHours, pointAt} from './core/history.js';
 import {historySheet, readoutText} from './ui/history.js';
 import {stateKind, stateHistoryMessage, logbookMessage, parseStateRows, whoDid} from './core/statehistory.js';
@@ -806,6 +807,7 @@ class PgDash extends HTMLElement {
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }   // an open part of a page
     if (id === 'addbox.media') { this._sheet = {type: 'addbox'}; return this._render(); }   // Home's Add a speaker or TV box
+    if (/^car-(read|ctl):/.test(section || '')) { this._sheet = {type: 'car-row', id, car: section.slice(section.indexOf(':') + 1), sec: section, back: this._sheet?.type === 'car' ? this._sheet : null}; return this._render(); }   // a row in a car's Details
     if (section === 'cars') { const dev = id.slice(4); this._sheet = {type: 'car-menu', id: dev, haName: (this._registries.devices || []).find(d => d.id === dev)?.name || ''}; return this._render(); }   // a car's card on Vehicles
     const e = this._model.entities[id];
     if (e?.kind === 'cover' && e.available && section?.startsWith('room:')) { this._sheet = {type: 'cover', id, section, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render(); }
@@ -1269,11 +1271,11 @@ class PgDash extends HTMLElement {
       html = s.type === 'found' ? foundSheet(ctx, s.id) : s.type === 'room-pick' ? pickRoomSheet({...ctx, admin: !!this._hass.user?.is_admin, move: s.ask ? this._moveInfo(s.id) : null}, s) : s.type === 'room-sensor' ? roomSensorSheet(ctx, s) : contactSheet(ctx, s.id);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
     } else if (s.type === 'room') html = roomSheet(ctx, s.room || ctx.p.room, s);
-    else if (s.type === 'hidden') html = hiddenSheet(ctx, s.section);
+    else if (s.type === 'hidden') html = hiddenSheet(ctx, s.sections || s.section);
     else if (s.type === 'confirm') html = confirmSheet(s);
     else if (s.type === 'car' || s.type.startsWith('car-')) {
       // A car's popups: Details, its press-and-hold menu, the map, Climate, Tires and a reading's history. Gone from Home Assistant: back out.
-      const draw = {car: carDetailsSheet, 'car-menu': carMenuSheet, 'car-map': carMapSheet, 'car-climate': carClimateSheet, 'car-tires': carTiresSheet}[s.type];
+      const draw = {car: carDetailsSheet, 'car-menu': carMenuSheet, 'car-row': carRowMenuSheet, 'car-map': carMapSheet, 'car-climate': carClimateSheet, 'car-tires': carTiresSheet}[s.type];
       html = s.type === 'car-hist' ? carHistorySheet(ctx, s, this._hist.get(`car|${s.id}|${s.range}`)) : draw ? draw(ctx, s) : '';
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
     }
@@ -2028,6 +2030,15 @@ class PgDash extends HTMLElement {
       case 'car-mode': this._haptic(); return this._call([{domain: 'climate', service: 'set_hvac_mode', data: {entity_id: id, hvac_mode: el.dataset.v}}]);
       case 'car-toggle': this._haptic(); return this._call([{domain: id.split('.')[0], service: this._hass.states[id]?.state === 'on' ? 'turn_off' : 'turn_on', data: {entity_id: id}}]);
       case 'car-press': this._haptic(); this._call([{domain: 'button', service: 'press', data: {entity_id: id}}]); return this._toast(`${this._haName(id)}: sent`, 'check');
+      case 'car-row-rename': if (this._sheet?.type === 'car-row') this._sheet = {...this._sheet, renaming: true}; return this._render();
+      case 'car-fold': {   // a Details row behind Show more or More controls, or out from behind it; the default needs no entry
+        const car = (m.cars || []).find(c => c.id === this._sheet?.car);
+        if (!car) return;
+        const st = this._hass.states, behind = el.getAttribute('aria-checked') === 'true', {[id]: _was, ...rest} = this._profile.carFold;
+        const plain = carDetailRows(car, st, {...this._profile, carFold: rest}), back = (/^car-ctl:/.test(el.dataset.sec) ? plain.extra : plain.rest).includes(id);
+        return this._save({carFold: back === !behind ? rest : {...rest, [id]: behind ? 'main' : 'more'}});
+      }
+      case 'car-hidden': { const car = (m.cars || []).find(c => c.id === el.dataset.v); if (!car) return; const sec = carSections(car); this._sheet = {type: 'hidden', sections: [sec.read, sec.ctl], back: this._sheet}; return this._render(); }
       case 'car-rename': if (this._sheet?.type === 'car-menu') this._sheet = {...this._sheet, renaming: true}; return this._render();
       case 'car-alias-save': case 'car-alias-reset': {
         const dev = el.dataset.v, key = `device:${dev}`, haName = (this._registries.devices || []).find(d => d.id === dev)?.name || '';
@@ -2344,7 +2355,7 @@ class PgDash extends HTMLElement {
       case 'arrange-done': this._arrange = null; this._html = null; return this._render();
       case 'alarms': return this._openAlarms(id);
       case 'hide-item': {
-        const sec = el.dataset.sec, name = itemName(m, id);
+        const sec = el.dataset.sec, name = itemName(m, id, this._hass.states);
         this._sheet = this._sheet?.type === 'hidden' ? this._sheet : this._sheet?.back || null;
         if (sec === 'home-cards') {
           this._toast(`${homeCardName(this._ctx(), id.slice(5))} hidden from Home`, 'eyeoff', () => this._save(hidePatch(this._profile, sec, id, false)));
@@ -2584,7 +2595,7 @@ class PgDash extends HTMLElement {
       if (!el || (el.closest('.tile') && !el.classList.contains('rm') && !el.classList.contains('cbtn'))) return;   // tiles handle their own taps
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
       // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
-      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
       this._act(el);
     });
     root.addEventListener('keydown', ev => {
@@ -2867,7 +2878,7 @@ class PgDash extends HTMLElement {
       }, HOLD_MS);
       this._g = g;
       const inner = ev.target.closest('button');
-      if (!inner || inner === h || !h.contains(inner) || h.matches('.card')) this._sink(g, h);   // a row's own button shows its own press
+      if ((!inner || inner === h || !h.contains(inner) || h.matches('.card')) && !h.matches('.car-row')) this._sink(g, h);   // Details rows stay still   // a row's own button shows its own press
     }
   }
 
@@ -3156,6 +3167,7 @@ class PgDash extends HTMLElement {
       const merged = ids.length < all.length ? all.map(id => (ids.includes(id) ? ids[k++] : id)) : ids;
       return this._save(orderPatch(this._profile, section, merged));
     }
+    if (/^car-(read|ctl):/.test(section || '')) return this._save(orderPatch(this._profile, section, [...ids, ...(this._profile.order[section] || []).filter(x => !ids.includes(x))]));   // Details shows a list in two parts: the other keeps its order
     if (section) return this._save(orderPatch(this._profile, section, ids));
     this._render();
   }

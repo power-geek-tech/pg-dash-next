@@ -33,18 +33,19 @@ export function sectionLabel(m, section) {
   if (kind === 'scenes') return `${m.rooms[arg]?.name || 'Room'} scenes`;
   if (kind === 'rooms') return `Rooms · ${m.floors.find(f => f.id === arg)?.name || 'Other'}`;
   if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;
+  if (kind === 'car-read' || kind === 'car-ctl') return `${m.cars?.find(c => c.id === arg)?.name || 'Car'} ${kind === 'car-read' ? 'readings' : 'controls'}`;
   if (kind === 'climate') return `Climate · ${m.floors.find(f => f.id === arg)?.name || 'Other rooms'}`;
   return {players: 'Speakers & TVs', locks: 'Locks & garage', 'doors-out': 'Outside doors', 'doors-in': 'Inside doors',
     cameras: 'Cameras', cars: 'Vehicles', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'home-cards': 'Home', 'home-media': 'Home speakers & TVs'}[kind] || section;
 }
 
-/** Name of anything a section can hold: an entity or a room ("area.<id>"). */
-export function itemName(m, id) {
+/** Name of anything a section can hold: an entity or a room ("area.<id>"). `states` names what the model doesn't keep (a car's readings). */
+export function itemName(m, id, states) {
   if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
   if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
   const e = m.entities[id] || m.sensors?.[id] || m.readings?.[id];
   if (id.startsWith('car.')) return m.cars?.find(c => c.id === id.slice(4))?.name || 'Car';   // a car, by its device
-  return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : id;
+  return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : states?.[id]?.attributes?.friendly_name || id;
 }
 
 /** The floating bar shown while a section is being arranged. */
@@ -61,15 +62,15 @@ export function arrangeBar(ctx) {
 
 /** Sheet listing what's hidden in one section (or every section), each with Show. */
 export function hiddenSheet(ctx, section) {
-  const sections = section ? [section] : Object.keys(ctx.p.hidden || {});
+  const many = Array.isArray(section), sections = many ? section : section ? [section] : Object.keys(ctx.p.hidden || {});
   const groups = sections.map(s => [s, hiddenIn(ctx.p, s)]).filter(([, ids]) => ids.length);
-  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section && !many ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
       <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section, ctx.p.showIds)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
+    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section || many, ctx.p.showIds, ctx.states)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
 }
 
-export function hiddenGroup(m, s, ids, title = true, showIds = false) {
-  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(itemName(m, id))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
+export function hiddenGroup(m, s, ids, title = true, showIds = false, states) {
+  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(itemName(m, id, states))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
 }
 
 /** A button that opens one of Settings' sections (SETTINGS_PAGES in settings.js), for a page that has nothing to show. */

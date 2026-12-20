@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.29.0
+
+- **Fixed:** on a phone, a car's Details was wider than the screen, so you had to scroll left and right to see the values. Long names now wrap onto a second line and the value stays in view on the right. The entity ID is gone from these rows; it's still in each row's own popup and menu.
+- **Fixed:** a row in Details no longer sinks in when you tap it or hold it.
+- **Press and hold a reading or control in Details** for the same kind of menu as everywhere else: open it, Rename, Move, Hide, and a switch for whether it waits behind *Show more* or *More controls* or shows straight away. All on this display only; anything hidden comes back from *Hidden* at the bottom of Details.
+
 ## 2.28.1
 
 - **Fixed:** opening the dashboard, especially in the Home Assistant app, briefly showed a greenish screen before your theme appeared. It now opens in your display's own theme and mode from the first moment; a new display opens in Flat, in your device's light or dark mode.

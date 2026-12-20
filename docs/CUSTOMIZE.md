@@ -90,6 +90,10 @@ A display that isn't in one room, such as a hallway tablet or a phone, can have 
 - **Volume from:** for a TV that plays through a sound bar or speaker, press and hold the TV and choose **Volume from**. Its card then shows and changes that one's volume, with its name beside the slider where there's room. While that one is off, the card goes back to the TV's own volume.
 - **Home's players follow the Home room,** and each room keeps the ones you chose for it. To change the Home room, press and hold the room's card on Home and choose **Change Home room**. The Mini layout has no room for players on Home; they're in the room's panel.
 
+## A car's Details
+
+Tap **Details** on a car's card for everything it reports. Long names wrap onto a second line, so the value on the right always shows, even on a phone. Press and hold any reading or control for its menu: open it (history, the map, the tires or Climate), **Rename** it on this display, **Move** it (drag the rows by their grip, then **Done**), **Hide** it, or switch **Behind Show more** (for readings) or **Behind More controls** on or off, to choose whether it waits behind that button or shows straight away. Hidden rows come back from **Hidden** at the bottom of Details. All of it is for this display only.
+
 ## Around the house
 
 **Around the house** on Home shows anything that needs attention, such as an unlocked door, then how many lights are on and what's playing. Tap a line to open its page. Tap the chevron to collapse or expand the card; collapsed, it shows how many things need attention, and it opens by itself when something new has needed attention for a minute (**Settings → Home Page → Open Around the house for something new**). You can also hide it in **Settings → Home Page → Show Around the house**. Each display remembers its own choice. Lines for pages that are off on the display are left out, and the Compact and Mini layouts don't have room for the card.

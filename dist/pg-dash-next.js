@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.28.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.29.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.28.1';
+const PG_DASH_VERSION = '2.29.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -619,6 +619,76 @@ function findVehicles(states, entities) {
   return out;
 }
 
+// \u2500\u2500 src/core/arrange.js
+// Per-display arrangement of each section on the dashboard: the order items appear in and which are hidden.
+// A section is one list or grid: a room's devices ("room:kitchen"), the Rooms page floors ("rooms:upstairs"),
+// the Media player list ("players"), Security's lists ("doors-out", "cameras"\u2026). Hiding an item in one section
+// leaves it everywhere else (a light hidden from its room can still be a shortcut). Home Assistant is never changed.
+
+const SECTION_ID = /^[a-z]+(-[a-z]+)*(:[\w~-]+)?$/;   // "doors-out", "room:kitchen", "room:pg~s1" (a Custom Home room)
+const ITEM_ID = /^[a-z_]+\.[\w]+$/;     // entity ids, plus "area.<id>" for rooms
+
+const HOME_CARDS = 'home-cards';        // Home's own cards, as "card.<id>" (homelayout.js)
+
+/** `ids` in this display's order for the section, without the hidden ones. New items go after ordered ones. */
+function arranged(p, section, ids) {
+  const hidden = new Set((p.hidden || {})[section] || []);
+  const order = (p.order || {})[section] || [];
+  const at = new Map(order.map((id, i) => [id, i]));
+  return ids.filter(id => !hidden.has(id))
+    .map((id, i) => [id, at.has(id) ? at.get(id) : order.length + i])
+    .sort((a, b) => a[1] - b[1]).map(x => x[0]);
+}
+
+function hiddenIn(p, section) {
+  const list = ((p.hidden || {})[section] || []).slice();
+  if (section === HOME_CARDS && p.statusCard === false) list.push('card.status');   // has a setting of its own
+  return list;
+}
+function isHidden(p, section, id) { return hiddenIn(p, section).includes(id); }
+
+/** Profile patch that hides or shows `id` in `section`. */
+function hidePatch(p, section, id, hide) {
+  if (section === HOME_CARDS && id === 'card.status') return {statusCard: !hide};
+  const list = ((p.hidden || {})[section] || []).filter(x => x !== id);
+  if (hide) list.push(id);
+  const hidden = {...(p.hidden || {})};
+  if (list.length) hidden[section] = list; else delete hidden[section];
+  return {hidden};
+}
+
+/** Profile patch that saves a new order for the section. */
+function orderPatch(p, section, ids) {
+  return {order: {...(p.order || {}), [section]: ids.slice(0, 300)}};
+}
+
+/** Cleans the hidden/order maps read from storage. */
+function cleanSections(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const out = {};
+  for (const [k, ids] of Object.entries(v).slice(0, 80)) {
+    if (!SECTION_ID.test(k) || !Array.isArray(ids)) continue;
+    const list = [...new Set(ids.filter(x => typeof x === 'string' && ITEM_ID.test(x)))].slice(0, 300);
+    if (list.length) out[k] = list;
+  }
+  return out;
+}
+
+/**
+ * Change device on a camera (Security): `to` takes the spot `from` has, in this display's order. If `to` is already in
+ * another spot, the two swap places and nothing is hidden. Otherwise `from` is hidden (it comes back from Hidden Items)
+ * and `to` takes its live view or snapshot setting. `cameras` is every camera. Every other spot stays as it was.
+ */
+function cameraSwapPatch(p, cameras, from, to) {
+  if (from === to || !cameras.includes(from) || !cameras.includes(to)) return {};
+  const shown = arranged(p, 'cameras', cameras), at = shown.indexOf(from), there = shown.indexOf(to);
+  if (at < 0) return {};
+  if (there >= 0) { shown[at] = to; shown[there] = from; return orderPatch(p, 'cameras', shown); }
+  shown[at] = to;
+  const live = (p.liveCameras || []).filter(id => id !== to), hide = hidePatch({hidden: hidePatch(p, 'cameras', to, false).hidden}, 'cameras', from, true);
+  return {...orderPatch(p, 'cameras', shown), ...hide, liveCameras: (p.liveCameras || []).includes(from) ? [...live, to] : live};
+}
+
 // \u2500\u2500 src/core/cars.js
 // The Vehicles page: what each car reports, read from the entities of the devices vehicles.js decides are cars.
 // Nothing here is per integration: entities are recognized by their domain, device class and name, so a Ford, a Kia or an EV all read the same.
@@ -823,6 +893,40 @@ function carDetailLists(car, states) {
   controls.sort((a, b) => cOrder(a) - cOrder(b) || name(a).localeCompare(name(b)));
   extra.sort((a, b) => name(a).localeCompare(name(b)));
   return {key, more, controls, extra};
+}
+
+const CAR_KEY_SHOWN = 6;   // key readings shown before Show more, unless this display chose otherwise
+
+/** The sections a car's Details rows are arranged and hidden in, per display. */
+const carSections = car => ({read: `car-read:${car.id}`, ctl: `car-ctl:${car.id}`});
+
+/**
+ * Details as this display shows them: `main` and `rest` (behind Show more) for readings, `controls` and `extra` (behind More
+ * controls), each in this display's order without hidden rows. Several tires are one row, held by `tireLead` (its first tire).
+ * `p.carFold` moves a row: 'more' puts it behind its button, 'main' keeps it out from behind it.
+ */
+function carDetailRows(car, states, p = {}) {
+  const lists = carDetailLists(car, states), fold = p.carFold || {}, sec = carSections(car);
+  let {key, more} = lists, tireLead = null;
+  if (car.tires.length > 1) {
+    const tires = new Set(car.tires);
+    tireLead = car.tires.find(x => key.includes(x)) || car.tires.find(x => more.includes(x)) || null;
+    key = key.filter(id => !tires.has(id) || id === tireLead); more = more.filter(id => !tires.has(id) || id === tireLead);
+  }
+  const split = (sect, firsts, others, cap) => {
+    const shown = new Set(arranged(p, sect, [...firsts, ...others]));   // without hidden rows
+    const lead = firsts.filter(id => shown.has(id) && fold[id] !== 'more').slice(0, cap);
+    const top = new Set([...lead, ...[...firsts, ...others].filter(id => shown.has(id) && fold[id] === 'main')]);
+    return [arranged(p, sect, [...firsts, ...others].filter(id => top.has(id))), arranged(p, sect, [...firsts, ...others].filter(id => shown.has(id) && !top.has(id)))];
+  };
+  const [main, rest] = split(sec.read, key, more, CAR_KEY_SHOWN), [controls, extra] = split(sec.ctl, lists.controls, lists.extra, Infinity);
+  return {main, rest, controls, extra, tireLead};
+}
+
+/** Cleans `carFold` read from storage: entity id \u2192 'more' or 'main'. */
+function cleanCarFold(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  return Object.fromEntries(Object.entries(v).filter(([k, x]) => /^[a-z_]+\.[\w]+$/.test(k) && (x === 'more' || x === 'main')).slice(0, 300));
 }
 
 /** The car's comfort switches and heaters, for its Climate popup: defrost, seats, steering wheel. */
@@ -1946,76 +2050,6 @@ function clampZoom(zoom) {
   return Number.isFinite(n) ? Math.min(140, Math.max(70, Math.round(n))) : 100;
 }
 
-// \u2500\u2500 src/core/arrange.js
-// Per-display arrangement of each section on the dashboard: the order items appear in and which are hidden.
-// A section is one list or grid: a room's devices ("room:kitchen"), the Rooms page floors ("rooms:upstairs"),
-// the Media player list ("players"), Security's lists ("doors-out", "cameras"\u2026). Hiding an item in one section
-// leaves it everywhere else (a light hidden from its room can still be a shortcut). Home Assistant is never changed.
-
-const SECTION_ID = /^[a-z]+(-[a-z]+)*(:[\w~-]+)?$/;   // "doors-out", "room:kitchen", "room:pg~s1" (a Custom Home room)
-const ITEM_ID = /^[a-z_]+\.[\w]+$/;     // entity ids, plus "area.<id>" for rooms
-
-const HOME_CARDS = 'home-cards';        // Home's own cards, as "card.<id>" (homelayout.js)
-
-/** `ids` in this display's order for the section, without the hidden ones. New items go after ordered ones. */
-function arranged(p, section, ids) {
-  const hidden = new Set((p.hidden || {})[section] || []);
-  const order = (p.order || {})[section] || [];
-  const at = new Map(order.map((id, i) => [id, i]));
-  return ids.filter(id => !hidden.has(id))
-    .map((id, i) => [id, at.has(id) ? at.get(id) : order.length + i])
-    .sort((a, b) => a[1] - b[1]).map(x => x[0]);
-}
-
-function hiddenIn(p, section) {
-  const list = ((p.hidden || {})[section] || []).slice();
-  if (section === HOME_CARDS && p.statusCard === false) list.push('card.status');   // has a setting of its own
-  return list;
-}
-function isHidden(p, section, id) { return hiddenIn(p, section).includes(id); }
-
-/** Profile patch that hides or shows `id` in `section`. */
-function hidePatch(p, section, id, hide) {
-  if (section === HOME_CARDS && id === 'card.status') return {statusCard: !hide};
-  const list = ((p.hidden || {})[section] || []).filter(x => x !== id);
-  if (hide) list.push(id);
-  const hidden = {...(p.hidden || {})};
-  if (list.length) hidden[section] = list; else delete hidden[section];
-  return {hidden};
-}
-
-/** Profile patch that saves a new order for the section. */
-function orderPatch(p, section, ids) {
-  return {order: {...(p.order || {}), [section]: ids.slice(0, 300)}};
-}
-
-/** Cleans the hidden/order maps read from storage. */
-function cleanSections(v) {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
-  const out = {};
-  for (const [k, ids] of Object.entries(v).slice(0, 80)) {
-    if (!SECTION_ID.test(k) || !Array.isArray(ids)) continue;
-    const list = [...new Set(ids.filter(x => typeof x === 'string' && ITEM_ID.test(x)))].slice(0, 300);
-    if (list.length) out[k] = list;
-  }
-  return out;
-}
-
-/**
- * Change device on a camera (Security): `to` takes the spot `from` has, in this display's order. If `to` is already in
- * another spot, the two swap places and nothing is hidden. Otherwise `from` is hidden (it comes back from Hidden Items)
- * and `to` takes its live view or snapshot setting. `cameras` is every camera. Every other spot stays as it was.
- */
-function cameraSwapPatch(p, cameras, from, to) {
-  if (from === to || !cameras.includes(from) || !cameras.includes(to)) return {};
-  const shown = arranged(p, 'cameras', cameras), at = shown.indexOf(from), there = shown.indexOf(to);
-  if (at < 0) return {};
-  if (there >= 0) { shown[at] = to; shown[there] = from; return orderPatch(p, 'cameras', shown); }
-  shown[at] = to;
-  const live = (p.liveCameras || []).filter(id => id !== to), hide = hidePatch({hidden: hidePatch(p, 'cameras', to, false).hidden}, 'cameras', from, true);
-  return {...orderPatch(p, 'cameras', shown), ...hide, liveCameras: (p.liveCameras || []).includes(from) ? [...live, to] : live};
-}
-
 // \u2500\u2500 src/core/homelayout.js
 // Where Home's cards sit on a display. Each kind of layout keeps its own arrangement, so a display that turns doesn't lose one:
 // three columns on a wide screen, one list from top to bottom in portrait and on a phone. Short landscape screens (compact, mini)
@@ -2792,6 +2826,7 @@ function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}}) {
 
 
 
+
 const SERVICES = ['rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts'];
 /** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
 function withoutOldCards({'home-cards': cards = [], ...rest}) {
@@ -2828,7 +2863,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -3015,6 +3050,7 @@ function normalizeProfile(p, id = p?.id) {
     coverSwipe: p.coverSwipe === 'updown' ? 'updown' : 'across',   // how a finger moves a shade's tile: left to right, or up and down
     carLow: [10, 15, 20, 25].includes(+p.carLow) ? +p.carLow : 15,   // Vehicles: fuel or battery under this percent shows red
     carHide: Array.isArray(p.carHide) ? [...new Set(p.carHide.filter(k => ['odometer', 'lock', 'climate', 'tires', 'updated'].includes(k)))] : [],   // Vehicles: stat tiles left off each card
+    carFold: cleanCarFold(p.carFold),   // Vehicles Details: rows moved behind, or out from behind, Show more and More controls
     mediaAdd: p.mediaAdd !== false,   // Home's "Add a speaker or TV" box, for a room with none; held, it can be hidden
     // All secure on Home's Around the house: a chip in the title line (2.15.8) or its own row, as before 2.15.8.
     allSecure: p.allSecure === 'row' ? 'row' : 'chip',
@@ -6162,18 +6198,19 @@ function sectionLabel(m, section) {
   if (kind === 'scenes') return `${m.rooms[arg]?.name || 'Room'} scenes`;
   if (kind === 'rooms') return `Rooms \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other'}`;
   if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;
+  if (kind === 'car-read' || kind === 'car-ctl') return `${m.cars?.find(c => c.id === arg)?.name || 'Car'} ${kind === 'car-read' ? 'readings' : 'controls'}`;
   if (kind === 'climate') return `Climate \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other rooms'}`;
   return {players: 'Speakers & TVs', locks: 'Locks & garage', 'doors-out': 'Outside doors', 'doors-in': 'Inside doors',
     cameras: 'Cameras', cars: 'Vehicles', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'home-cards': 'Home', 'home-media': 'Home speakers & TVs'}[kind] || section;
 }
 
-/** Name of anything a section can hold: an entity or a room ("area.<id>"). */
-function itemName(m, id) {
+/** Name of anything a section can hold: an entity or a room ("area.<id>"). `states` names what the model doesn't keep (a car's readings). */
+function itemName(m, id, states) {
   if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
   if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
   const e = m.entities[id] || m.sensors?.[id] || m.readings?.[id];
   if (id.startsWith('car.')) return m.cars?.find(c => c.id === id.slice(4))?.name || 'Car';   // a car, by its device
-  return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : id;
+  return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : states?.[id]?.attributes?.friendly_name || id;
 }
 
 /** The floating bar shown while a section is being arranged. */
@@ -6190,15 +6227,15 @@ function arrangeBar(ctx) {
 
 /** Sheet listing what's hidden in one section (or every section), each with Show. */
 function hiddenSheet(ctx, section) {
-  const sections = section ? [section] : Object.keys(ctx.p.hidden || {});
+  const many = Array.isArray(section), sections = many ? section : section ? [section] : Object.keys(ctx.p.hidden || {});
   const groups = sections.map(s => [s, hiddenIn(ctx.p, s)]).filter(([, ids]) => ids.length);
-  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section && !many ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
       <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section, ctx.p.showIds)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
+    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section || many, ctx.p.showIds, ctx.states)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
 }
 
-function hiddenGroup(m, s, ids, title = true, showIds = false) {
-  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(itemName(m, id))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
+function hiddenGroup(m, s, ids, title = true, showIds = false, states) {
+  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(itemName(m, id, states))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
 }
 
 /** A button that opens one of Settings' sections (SETTINGS_PAGES in settings.js), for a page that has nothing to show. */
@@ -8513,65 +8550,116 @@ const carById = (ctx, id) => (ctx.m.cars || []).find(c => c.id === id) || null;
 const carHead = (car, title, sub, ic = 'car', pic = false) => `<div class="sheet-h">${pic && car.picture ? `<img class="car-thumb" src="${esc(car.picture)}" alt="">` : `<span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(ic)}</span>`}
   <div><h2>${esc(title)}</h2><span>${esc(sub)}</span></div><span class="end">${closeX}</span></div>`;
 
+/** A row's name in Details: this display's own name for it, or the car's name for it without the car's name in front. */
+const rowName = (ctx, id, car) => ctx.p?.aliases?.[id] || entityName(ctx.states || {}, id, car);
+
+/** What a Details row carries to be held (its menu) or, while its list is being arranged, dragged by its grip and hidden. */
+const rowBits = (ctx, car, id) => {
+  const sec = carSections(car)[CONTROL_ROW.test(id.split('.')[0]) ? 'ctl' : 'read'];
+  return itemBits(ctx, sec, id, {grip: true});
+};
+const CONTROL_ROW = /^(lock|switch|button|climate|select|number|cover|update|input_boolean)$/;
+const rowTag = (b, cls, act, key, body) => (b.on
+  ? `<div class="car-row${cls}${b.cls}" ${b.attrs} data-key="${key}">${b.badge}${body}${b.grip}</div>`
+  : `<${act ? 'button' : 'div'} class="car-row${cls}" ${act} ${b.attrs} data-key="${key}">${body}</${act ? 'button' : 'div'}>`);
+
 /** A reading in Details: its icon, name and value; a tap opens its history (or, for where it is, the map). */
 function readingRow(ctx, car, id) {
-  const st = ctx.states || {}, tracker = id.startsWith('device_tracker.');
+  const st = ctx.states || {}, tracker = id.startsWith('device_tracker.'), b = rowBits(ctx, car, id);
   const act = tracker ? `data-act="car-map" data-v="${esc(car.id)}"` : `data-act="car-hist" data-id="${esc(id)}"`;
-  const bad = st[id]?.state === 'unavailable', label = tracker && entityName(st, id, car) === car.name ? 'Location' : entityName(st, id, car);
-  return `<button class="car-row" ${act} data-key="cr-${esc(id)}"><span class="car-ic">${icon(readingIcon(id, st))}</span><span class="nm">${esc(label)}${ctx.p?.showIds ? `<small class="eid">${esc(id)}</small>` : ''}</span><b class="num${bad ? ' dim' : ''}">${esc(stateText(st, id))}</b>${icon('chev')}</button>`;
+  const bad = st[id]?.state === 'unavailable', label = tracker && !ctx.p?.aliases?.[id] && entityName(st, id, car) === car.name ? 'Location' : rowName(ctx, id, car);
+  return rowTag(b, '', act, `cr-${esc(id)}`, `<span class="car-ic">${icon(readingIcon(id, st))}</span><span class="nm">${esc(label)}</span><b class="num${bad ? ' dim' : ''}">${esc(stateText(st, id))}</b>${b.on ? '' : icon('chev')}`);
+}
+
+/** Several tires, as one row opening the view from above. Held, it's its first tire's row. */
+function tiresRow(ctx, car, lead, t) {
+  const b = rowBits(ctx, car, lead);
+  return rowTag(b, '', `data-act="car-tires" data-v="${esc(car.id)}"`, 'cr-tires', `<span class="car-ic">${icon('tire')}</span><span class="nm">Tire pressure</span><b class="num">${esc(t ? t.sub : '')}</b>${b.on ? '' : icon('chev')}`);
 }
 
 /** A control in Details, working in place: a switch, a Press button, Lock or Unlock. Selects and numbers open Home Assistant's panel. */
 function controlRow(ctx, car, id) {
-  const st = ctx.states || {}, s = st[id], d = id.split('.')[0], name = esc(entityName(st, id, car)), off = !s || s.state === 'unavailable';
-  const eid = ctx.p?.showIds ? `<small class="eid">${esc(id)}</small>` : '';
+  const st = ctx.states || {}, s = st[id], d = id.split('.')[0], name = esc(rowName(ctx, id, car)), off = !s || s.state === 'unavailable', b = rowBits(ctx, car, id);
   const ic = d === 'lock' ? 'lock' : d === 'climate' ? 'thermo' : id === car.start ? 'power' : d === 'update' ? 'download' : d === 'button' ? 'sparkle' : 'power';
-  const lead = `<span class="car-ic">${icon(ic)}</span><span class="nm">${name}${eid}</span>`;
-  if (off) return `<div class="car-row ctl" data-key="cc-${esc(id)}">${lead}<b class="num dim">Not responding</b></div>`;
+  const lead = `<span class="car-ic">${icon(ic)}</span><span class="nm">${name}</span>`, key = `cc-${esc(id)}`;
+  if (off) return rowTag(b, ' ctl', '', key, `${lead}<b class="num dim">Not responding</b>`);
+  if (b.on) return rowTag(b, ' ctl', '', key, `${lead}<b class="num">${esc(d === 'button' ? '' : stateText(st, id))}</b>`);   // while arranging, nothing in it acts
   if (d === 'lock') {
     const ls = carLockState(st, id);
-    return `<div class="car-row ctl" data-key="cc-${esc(id)}">${lead}<b class="num">${esc(stateText(st, id))}</b>${ls === 'locked' ? `<button class="chip" data-act="car-unlock" data-id="${esc(id)}">Unlock</button>` : `<button class="chip" data-act="car-lock" data-id="${esc(id)}">Lock</button>`}</div>`;
+    return rowTag(b, ' ctl', '', key, `${lead}<b class="num">${esc(stateText(st, id))}</b>${ls === 'locked' ? `<button class="chip" data-act="car-unlock" data-id="${esc(id)}">Unlock</button>` : `<button class="chip" data-act="car-lock" data-id="${esc(id)}">Lock</button>`}`);
   }
-  if (d === 'climate') return `<button class="car-row" data-act="car-climate-open" data-v="${esc(car.id)}" data-key="cc-${esc(id)}">${lead}<b class="num">${s.state === 'off' ? 'Off' : 'On'}</b>${icon('chev')}</button>`;
+  if (d === 'climate') return rowTag(b, '', `data-act="car-climate-open" data-v="${esc(car.id)}"`, key, `${lead}<b class="num">${s.state === 'off' ? 'Off' : 'On'}</b>${icon('chev')}`);
   if (id === car.start) {
     const on = d === 'switch' && s.state === 'on';
-    return `<div class="car-row ctl" data-key="cc-${esc(id)}">${lead}<button class="chip${on ? ' accent' : ''}" data-act="car-start" data-id="${esc(id)}">${on ? 'Stop' : 'Start'}</button></div>`;
+    return rowTag(b, ' ctl', '', key, `${lead}<button class="chip${on ? ' accent' : ''}" data-act="car-start" data-id="${esc(id)}">${on ? 'Stop' : 'Start'}</button>`);
   }
   if (d === 'switch' || d === 'input_boolean') {
     const on = s.state === 'on';
-    return `<button class="car-row ctl" data-act="car-toggle" data-id="${esc(id)}" role="switch" aria-checked="${on}" data-key="cc-${esc(id)}">${lead}<span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
+    return rowTag(b, ' ctl', `data-act="car-toggle" data-id="${esc(id)}" role="switch" aria-checked="${on}"`, key, `${lead}<span class="switch ${on ? 'on' : ''}"><i></i></span>`);
   }
-  if (d === 'button') return `<div class="car-row ctl" data-key="cc-${esc(id)}">${lead}<button class="chip" data-act="car-press" data-id="${esc(id)}">Press</button></div>`;
-  return `<button class="car-row" data-act="car-info" data-id="${esc(id)}" data-key="cc-${esc(id)}">${lead}<b class="num">${esc(d === 'update' ? (s.state === 'on' ? 'Update ready' : 'Up to date') : stateText(st, id))}</b>${icon('chev')}</button>`;
+  if (d === 'button') return rowTag(b, ' ctl', '', key, `${lead}<button class="chip" data-act="car-press" data-id="${esc(id)}">Press</button>`);
+  return rowTag(b, '', `data-act="car-info" data-id="${esc(id)}"`, key, `${lead}<b class="num">${esc(d === 'update' ? (s.state === 'on' ? 'Update ready' : 'Up to date') : stateText(st, id))}</b>${icon('chev')}`);
 }
-
-const KEY_SHOWN = 6;   // readings shown before Show more
 
 /**
  * Details: the readings owners look at, each opening its history; everything else under Show more. The controls that work in
- * place, and the ones nobody touches day to day (refresh, update, settings) under More controls. `s`: {id, all, extra}.
+ * place, and the ones nobody touches day to day (refresh, update, settings) under More controls. Each row holds for its own
+ * menu (carRowMenuSheet). `s`: {id, all, extra}.
  */
 function carDetailsSheet(ctx, sOrId) {
   const s = typeof sOrId === 'string' ? {id: sOrId} : sOrId, car = carById(ctx, s.id), st = ctx.states || {};
   if (!car) return '';
-  const lists = carDetailLists(car, st), {more, controls, extra} = lists;
-  // Several tires are one row, opening the view from above.
-  const tires = car.tires.length > 1 ? new Set(car.tires) : null, t = tires && tireStat(car, st);
-  const key = tires ? lists.key.flatMap(id => (!tires.has(id) ? [id] : id === car.tires.find(x => lists.key.includes(x)) ? ['tires'] : [])) : lists.key;
-  const rowOf = id => (id === 'tires' ? `<button class="car-row" data-act="car-tires" data-v="${esc(car.id)}" data-key="cr-tires"><span class="car-ic">${icon('tire')}</span><span class="nm">Tire pressure</span><b class="num">${esc(t ? t.sub : '')}</b>${icon('chev')}</button>` : readingRow(ctx, car, id));
-  // Everything past the first six key readings, and every other one, waits behind Show more.
-  const first = key.slice(0, KEY_SHOWN), rest = [...key.slice(KEY_SHOWN), ...more];
+  const {main, rest, controls, extra, tireLead} = carDetailRows(car, st, ctx.p || {}), sec = carSections(car);
+  const t = tireLead && tireStat(car, st);
+  const rowOf = id => (id === tireLead ? tiresRow(ctx, car, id, t) : readingRow(ctx, car, id));
+  // While a list is being arranged, all of it shows, each part in its own list.
+  const all = s.all || ctx.arrange === sec.read, ext = s.extra || ctx.arrange === sec.ctl;
   const model = carModelLine(car), where = carWhere(st, car.where);
   const toggle = (act, open, n, what) => `<button class="car-more" data-act="${act}" aria-expanded="${!!open}">${open ? `Show fewer ${what}` : `Show ${n} more ${what}`}${icon('chev')}</button>`;
-  const readings = `<div class="car-group"><h4>Readings</h4><div class="car-list">${first.map(rowOf).join('')}${s.all ? rest.map(rowOf).join('') : ''}</div>
-    ${rest.length ? toggle('car-all', s.all, rest.length, rest.length === 1 ? 'reading' : 'readings') : ''}</div>`;
-  const ctl = controls.length || extra.length ? `<div class="car-group"><h4>Controls</h4><div class="car-list">${controls.map(id => controlRow(ctx, car, id)).join('')}${s.extra ? extra.map(id => controlRow(ctx, car, id)).join('') : ''}</div>
-    ${extra.length ? toggle('car-extra', s.extra, extra.length, extra.length === 1 ? 'control' : 'controls') : ''}</div>` : '';
+  const list = (sect, ids, draw) => (ids.length ? `<div class="car-list" ${sectionAttr(sect)}>${ids.map(draw).join('')}</div>` : '');
+  const readings = main.length || rest.length ? `<div class="car-group"><h4>Readings</h4>${list(sec.read, main, rowOf)}${all ? list(sec.read, rest, rowOf) : ''}
+    ${rest.length && ctx.arrange !== sec.read ? toggle('car-all', all, rest.length, rest.length === 1 ? 'reading' : 'readings') : ''}</div>` : '';
+  const ctl = controls.length || extra.length ? `<div class="car-group"><h4>Controls</h4>${list(sec.ctl, controls, id => controlRow(ctx, car, id))}${ext ? list(sec.ctl, extra, id => controlRow(ctx, car, id)) : ''}
+    ${extra.length && ctx.arrange !== sec.ctl ? toggle('car-extra', ext, extra.length, extra.length === 1 ? 'control' : 'controls') : ''}</div>` : '';
+  const hidden = hiddenIn(ctx.p || {}, sec.read).length + hiddenIn(ctx.p || {}, sec.ctl).length;
   const photo = ctx.p?.locked ? '' : `<div class="car-group"><h4>Photo</h4><div class="car-photorow">${car.picture ? `<img src="${esc(car.picture)}" alt="">` : `<span class="car-ic">${icon('car')}</span>`}<div><b>${car.ownPhoto ? 'Uploaded in PG Dash' : car.picture ? 'From Home Assistant' : 'No photo yet'}</b><span>${car.ownPhoto ? 'Shown on every display' : car.picture ? 'The car\u2019s own picture' : 'A drawing stands in for now'}</span></div>
       <span class="row-end"><label class="chip">${icon('upload')}${car.picture ? 'Change' : 'Upload'}<input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden></label>${car.ownPhoto ? `<button class="chip ghost" data-act="car-photo-reset" data-v="${esc(car.id)}">Use the car\u2019s own</button>` : ''}</span></div></div>`;
-  const foot = ctx.p?.locked ? '' : `<div class="sheet-actions car-foot"><button class="btn" data-act="ha-page" data-path="/config/devices/device/${esc(car.id)}">${icon('settings')}Open in Home Assistant</button></div>`;
+  const foot = ctx.p?.locked ? '' : `<div class="sheet-actions car-foot"><button class="btn" data-act="ha-page" data-path="/config/devices/device/${esc(car.id)}">${icon('settings')}Open in Home Assistant</button>${hidden ? `<button class="btn" data-act="car-hidden" data-v="${esc(car.id)}">${icon('eyeoff')}Hidden (${hidden})</button>` : ''}</div>`;
   return `${carHead(car, car.name, [model || 'Vehicle', where].filter(Boolean).join(' \u00b7 '), 'car', true)}
     <div class="car-details">${readings}${ctl}${photo}</div>${foot}`;
+}
+
+/**
+ * The press-and-hold menu for a row in Details: open it, then Rename, Move, Hide, and whether it waits behind Show more
+ * (readings) or More controls. `s`: {id, car, sec, back, renaming}. Tire pressure (several tires) can't be renamed.
+ */
+function carRowMenuSheet(ctx, s) {
+  const car = carById(ctx, s.car), st = ctx.states || {}, p = ctx.p || {};
+  if (!car || !car.entities.includes(s.id)) return '';
+  const {rest, extra, tireLead} = carDetailRows(car, st, p), ctl = s.sec === carSections(car).ctl, tires = s.id === tireLead;
+  const name = tires ? 'Tire pressure' : rowName(ctx, s.id, car), alias = p.aliases?.[s.id], ha = st[s.id]?.attributes?.friendly_name || s.id;
+  const head = carHead(car, name, alias ? `Home Assistant name: ${ha}` : `${car.name}${stateText(st, s.id) && !ctl ? ` \u00b7 ${stateText(st, s.id)}` : ''}`, tires ? 'tire' : ctl ? 'power' : readingIcon(s.id, st));
+  if (s.renaming) {
+    return `${head}<div class="sect-t">Name on this display</div>
+      <div class="rename"><input class="field" data-alias-input value="${esc(name)}" maxlength="60" placeholder="${esc(ha)}" autocomplete="off">
+        <button class="btn primary" data-act="alias-save" data-id="${esc(s.id)}">Save</button></div>
+      <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(s.id)}">Use \u201c${esc(ha)}\u201d again</button>` : ''}</p>`;
+  }
+  const row = (act, ic, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`;
+  const d = s.id.split('.')[0], id = `data-id="${esc(s.id)}"`, v = `data-v="${esc(car.id)}"`;
+  const open = tires ? row('car-tires', 'tire', 'Show the tires', 'All four, from above', v)
+    : d === 'device_tracker' ? row('car-map', 'pin', 'Show on the map', carWhere(st, s.id) || 'Where it is', v)
+    : ctl ? (d === 'climate' ? row('car-climate-open', 'thermo', 'Climate', 'Temperature, defrost and seats', v) : '')
+    : row('car-hist', 'clock', 'Show history', 'What it reported over time', id);
+  const own = [open, !tires && row('car-info', 'info', 'More in Home Assistant', 'Its own panel', id)].filter(Boolean);
+  if (p.locked) return `${head}<div class="actions-list">${own.join('')}</div><p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>`;
+  const behind = (ctl ? extra : rest).includes(s.id), what = ctl ? 'More controls' : 'Show more';
+  return `${head}<div class="actions-list">${own.join('')}<div class="menu-gap"></div>
+    ${tires ? '' : row('car-row-rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', id)}
+    ${menuSwitch('car-fold', 'down', `Behind ${what}`, behind ? `Shows after a tap on ${what}` : `Shows without a tap on ${what}`, behind, `${id} data-sec="${esc(s.sec)}"`)}
+    ${row('move', 'grip', 'Move', ctl ? 'Rearrange the controls' : 'Rearrange the readings', `data-sec="${esc(s.sec)}"`)}
+    ${row('hide-item', 'eyeoff', 'Hide', 'From Details on this display', `data-sec="${esc(s.sec)}" ${id}`)}
+  </div>${p.showIds ? menuIdLine(s.id) : ''}`;
 }
 
 /** The press-and-hold menu for a car's card, like a thermostat's: what the car can do, then Rename, Move, Hide and its settings. */
@@ -8745,7 +8833,7 @@ const VEHICLES_CSS = `
 .car-where{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;background:var(--tile);border:1px solid var(--stroke);font-size:12.5px;font-weight:600;color:var(--ink2);cursor:pointer}
 .car-where svg{width:14px;height:14px}
 .car-where.home{color:var(--good)}
-.car-where:active,.car-stat:active,.car-energy:active,.car-row:active,.car-photo:active{transform:scale(.98)}
+.car-where:active,.car-stat:active,.car-energy:active,.car-photo:active{transform:scale(.98)}
 .car-photo{position:relative;height:clamp(96px,22vh,170px);cursor:pointer}
 .car-photo::after{content:"";position:absolute;left:12%;right:12%;bottom:2px;height:14px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.28),transparent);pointer-events:none}
 .car-pic,.car-draw{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;z-index:1}
@@ -8789,22 +8877,23 @@ const VEHICLES_CSS = `
 .car-photorow b{display:block;font-size:14px}
 .car-photorow span{font-size:12.5px;color:var(--ink2)}
 .car-photorow .row-end{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.car-details{display:grid;gap:18px;max-height:62vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.car-details{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;max-height:62vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 .car-group h4{margin:0 0 8px;font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
 .car-list{border-radius:16px;background:var(--tile);border:1px solid var(--stroke);overflow:hidden}
-.car-row{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 14px;background:none;border:0;border-bottom:1px solid var(--stroke);font:inherit;font-size:14px;color:inherit;text-align:left;cursor:pointer}
+.car-row{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 14px;background:none;border:0;border-bottom:1px solid var(--stroke);font:inherit;font-size:14px;color:inherit;text-align:left;cursor:pointer}
 .car-row:last-child{border-bottom:0}
 .car-row .car-ic{width:32px;height:32px;border-radius:10px}
 .car-row .car-ic svg{width:16px;height:16px}
-.car-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550}
-.car-row b{color:var(--ink2);font-weight:550;white-space:nowrap}
+.car-row .nm{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.25;font-weight:550}
+.car-row b{flex:none;max-width:50%;color:var(--ink2);font-weight:550;text-align:right;overflow-wrap:anywhere;line-height:1.25}
+.car-list+.car-list{margin-top:8px}
 .car-row b.dim{color:var(--ink3)}
 .car-row b.on{color:var(--accent)}
 .car-row>svg{width:16px;height:16px;flex:none;color:var(--ink3)}
 .car-row .chip{height:32px;padding:0 14px;font-size:13px}
 .car-row.ctl{cursor:default}
+.car-row[data-move] .rm{position:static;flex:none;margin-right:-4px}   /* inside the row: the list clips what hangs over its edge */
 button.car-row.ctl{cursor:pointer}
-.car-row .eid{display:block;color:var(--ink3);font-size:11.5px;font-weight:400}
 .car-more{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:6px;padding:8px;background:none;border:0;font:inherit;font-size:13px;font-weight:600;color:var(--accent);cursor:pointer}
 .car-more svg{width:14px;height:14px;rotate:90deg}
 .car-more[aria-expanded=true] svg{rotate:-90deg}
@@ -11519,7 +11608,7 @@ function lookPage(ctx) {
 
 function hiddenPage({m, p, household, states}) {
   const lists = hiddenLists(p);
-  return setCard('Hidden on this display', lists.length ? lists.map(([sec, ids]) => hiddenGroup(m, sec, ids, true, p.showIds)).join('')
+  return setCard('Hidden on this display', lists.length ? lists.map(([sec, ids]) => hiddenGroup(m, sec, ids, true, p.showIds, states)).join('')
     : '<div class="empty">Nothing. Press and hold anything on the dashboard and choose Hide to tidy a section. It only hides it there, on this display.</div>', {sub: lists.length ? itemCount(hiddenTotal(lists)) : ''})
     + (household.hidden.length ? setCard('Hidden on every display', `<div class="hidden-list">${household.hidden.map(id => `<div class="gn"><span>${esc(states[id]?.attributes?.friendly_name || id)}</span><button class="chip" data-act="unhide" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`, {sub: 'An older setting'}) : '');
 }
@@ -11794,7 +11883,7 @@ const PORTABLE = {
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
-  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, carLow: aNumber, carHide: aList, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
+  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, carLow: aNumber, carHide: aList, carFold: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: aFlag, actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.
@@ -13233,6 +13322,7 @@ function createScene(host, moves) {
 
 
 
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep'];
@@ -13960,6 +14050,7 @@ class PgDash extends HTMLElement {
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }   // an open part of a page
     if (id === 'addbox.media') { this._sheet = {type: 'addbox'}; return this._render(); }   // Home's Add a speaker or TV box
+    if (/^car-(read|ctl):/.test(section || '')) { this._sheet = {type: 'car-row', id, car: section.slice(section.indexOf(':') + 1), sec: section, back: this._sheet?.type === 'car' ? this._sheet : null}; return this._render(); }   // a row in a car's Details
     if (section === 'cars') { const dev = id.slice(4); this._sheet = {type: 'car-menu', id: dev, haName: (this._registries.devices || []).find(d => d.id === dev)?.name || ''}; return this._render(); }   // a car's card on Vehicles
     const e = this._model.entities[id];
     if (e?.kind === 'cover' && e.available && section?.startsWith('room:')) { this._sheet = {type: 'cover', id, section, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render(); }
@@ -14423,11 +14514,11 @@ class PgDash extends HTMLElement {
       html = s.type === 'found' ? foundSheet(ctx, s.id) : s.type === 'room-pick' ? pickRoomSheet({...ctx, admin: !!this._hass.user?.is_admin, move: s.ask ? this._moveInfo(s.id) : null}, s) : s.type === 'room-sensor' ? roomSensorSheet(ctx, s) : contactSheet(ctx, s.id);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
     } else if (s.type === 'room') html = roomSheet(ctx, s.room || ctx.p.room, s);
-    else if (s.type === 'hidden') html = hiddenSheet(ctx, s.section);
+    else if (s.type === 'hidden') html = hiddenSheet(ctx, s.sections || s.section);
     else if (s.type === 'confirm') html = confirmSheet(s);
     else if (s.type === 'car' || s.type.startsWith('car-')) {
       // A car's popups: Details, its press-and-hold menu, the map, Climate, Tires and a reading's history. Gone from Home Assistant: back out.
-      const draw = {car: carDetailsSheet, 'car-menu': carMenuSheet, 'car-map': carMapSheet, 'car-climate': carClimateSheet, 'car-tires': carTiresSheet}[s.type];
+      const draw = {car: carDetailsSheet, 'car-menu': carMenuSheet, 'car-row': carRowMenuSheet, 'car-map': carMapSheet, 'car-climate': carClimateSheet, 'car-tires': carTiresSheet}[s.type];
       html = s.type === 'car-hist' ? carHistorySheet(ctx, s, this._hist.get(`car|${s.id}|${s.range}`)) : draw ? draw(ctx, s) : '';
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
     }
@@ -15182,6 +15273,15 @@ class PgDash extends HTMLElement {
       case 'car-mode': this._haptic(); return this._call([{domain: 'climate', service: 'set_hvac_mode', data: {entity_id: id, hvac_mode: el.dataset.v}}]);
       case 'car-toggle': this._haptic(); return this._call([{domain: id.split('.')[0], service: this._hass.states[id]?.state === 'on' ? 'turn_off' : 'turn_on', data: {entity_id: id}}]);
       case 'car-press': this._haptic(); this._call([{domain: 'button', service: 'press', data: {entity_id: id}}]); return this._toast(`${this._haName(id)}: sent`, 'check');
+      case 'car-row-rename': if (this._sheet?.type === 'car-row') this._sheet = {...this._sheet, renaming: true}; return this._render();
+      case 'car-fold': {   // a Details row behind Show more or More controls, or out from behind it; the default needs no entry
+        const car = (m.cars || []).find(c => c.id === this._sheet?.car);
+        if (!car) return;
+        const st = this._hass.states, behind = el.getAttribute('aria-checked') === 'true', {[id]: _was, ...rest} = this._profile.carFold;
+        const plain = carDetailRows(car, st, {...this._profile, carFold: rest}), back = (/^car-ctl:/.test(el.dataset.sec) ? plain.extra : plain.rest).includes(id);
+        return this._save({carFold: back === !behind ? rest : {...rest, [id]: behind ? 'main' : 'more'}});
+      }
+      case 'car-hidden': { const car = (m.cars || []).find(c => c.id === el.dataset.v); if (!car) return; const sec = carSections(car); this._sheet = {type: 'hidden', sections: [sec.read, sec.ctl], back: this._sheet}; return this._render(); }
       case 'car-rename': if (this._sheet?.type === 'car-menu') this._sheet = {...this._sheet, renaming: true}; return this._render();
       case 'car-alias-save': case 'car-alias-reset': {
         const dev = el.dataset.v, key = `device:${dev}`, haName = (this._registries.devices || []).find(d => d.id === dev)?.name || '';
@@ -15498,7 +15598,7 @@ class PgDash extends HTMLElement {
       case 'arrange-done': this._arrange = null; this._html = null; return this._render();
       case 'alarms': return this._openAlarms(id);
       case 'hide-item': {
-        const sec = el.dataset.sec, name = itemName(m, id);
+        const sec = el.dataset.sec, name = itemName(m, id, this._hass.states);
         this._sheet = this._sheet?.type === 'hidden' ? this._sheet : this._sheet?.back || null;
         if (sec === 'home-cards') {
           this._toast(`${homeCardName(this._ctx(), id.slice(5))} hidden from Home`, 'eyeoff', () => this._save(hidePatch(this._profile, sec, id, false)));
@@ -15738,7 +15838,7 @@ class PgDash extends HTMLElement {
       if (!el || (el.closest('.tile') && !el.classList.contains('rm') && !el.classList.contains('cbtn'))) return;   // tiles handle their own taps
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
       // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
-      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
       this._act(el);
     });
     root.addEventListener('keydown', ev => {
@@ -16021,7 +16121,7 @@ class PgDash extends HTMLElement {
       }, HOLD_MS);
       this._g = g;
       const inner = ev.target.closest('button');
-      if (!inner || inner === h || !h.contains(inner) || h.matches('.card')) this._sink(g, h);   // a row's own button shows its own press
+      if ((!inner || inner === h || !h.contains(inner) || h.matches('.card')) && !h.matches('.car-row')) this._sink(g, h);   // Details rows stay still   // a row's own button shows its own press
     }
   }
 
@@ -16310,6 +16410,7 @@ class PgDash extends HTMLElement {
       const merged = ids.length < all.length ? all.map(id => (ids.includes(id) ? ids[k++] : id)) : ids;
       return this._save(orderPatch(this._profile, section, merged));
     }
+    if (/^car-(read|ctl):/.test(section || '')) return this._save(orderPatch(this._profile, section, [...ids, ...(this._profile.order[section] || []).filter(x => !ids.includes(x))]));   // Details shows a list in two parts: the other keeps its order
     if (section) return this._save(orderPatch(this._profile, section, ids));
     this._render();
   }

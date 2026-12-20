@@ -1,6 +1,7 @@
 // The Vehicles page: what each car reports, read from the entities of the devices vehicles.js decides are cars.
 // Nothing here is per integration: entities are recognized by their domain, device class and name, so a Ford, a Kia or an EV all read the same.
 // Only what the car provides is filled in; the page leaves out the rest.
+import {arranged} from './arrange.js';
 
 const CAR_OFF = new Set(['unavailable', 'unknown']);
 const words = (id, s) => `${id.split('.')[1]} ${s?.attributes?.friendly_name || ''}`.toLowerCase().replace(/[_.]/g, ' ');
@@ -201,6 +202,40 @@ export function carDetailLists(car, states) {
   controls.sort((a, b) => cOrder(a) - cOrder(b) || name(a).localeCompare(name(b)));
   extra.sort((a, b) => name(a).localeCompare(name(b)));
   return {key, more, controls, extra};
+}
+
+export const CAR_KEY_SHOWN = 6;   // key readings shown before Show more, unless this display chose otherwise
+
+/** The sections a car's Details rows are arranged and hidden in, per display. */
+export const carSections = car => ({read: `car-read:${car.id}`, ctl: `car-ctl:${car.id}`});
+
+/**
+ * Details as this display shows them: `main` and `rest` (behind Show more) for readings, `controls` and `extra` (behind More
+ * controls), each in this display's order without hidden rows. Several tires are one row, held by `tireLead` (its first tire).
+ * `p.carFold` moves a row: 'more' puts it behind its button, 'main' keeps it out from behind it.
+ */
+export function carDetailRows(car, states, p = {}) {
+  const lists = carDetailLists(car, states), fold = p.carFold || {}, sec = carSections(car);
+  let {key, more} = lists, tireLead = null;
+  if (car.tires.length > 1) {
+    const tires = new Set(car.tires);
+    tireLead = car.tires.find(x => key.includes(x)) || car.tires.find(x => more.includes(x)) || null;
+    key = key.filter(id => !tires.has(id) || id === tireLead); more = more.filter(id => !tires.has(id) || id === tireLead);
+  }
+  const split = (sect, firsts, others, cap) => {
+    const shown = new Set(arranged(p, sect, [...firsts, ...others]));   // without hidden rows
+    const lead = firsts.filter(id => shown.has(id) && fold[id] !== 'more').slice(0, cap);
+    const top = new Set([...lead, ...[...firsts, ...others].filter(id => shown.has(id) && fold[id] === 'main')]);
+    return [arranged(p, sect, [...firsts, ...others].filter(id => top.has(id))), arranged(p, sect, [...firsts, ...others].filter(id => shown.has(id) && !top.has(id)))];
+  };
+  const [main, rest] = split(sec.read, key, more, CAR_KEY_SHOWN), [controls, extra] = split(sec.ctl, lists.controls, lists.extra, Infinity);
+  return {main, rest, controls, extra, tireLead};
+}
+
+/** Cleans `carFold` read from storage: entity id → 'more' or 'main'. */
+export function cleanCarFold(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  return Object.fromEntries(Object.entries(v).filter(([k, x]) => /^[a-z_]+\.[\w]+$/.test(k) && (x === 'more' || x === 'main')).slice(0, 300));
 }
 
 /** The car's comfort switches and heaters, for its Climate popup: defrost, seats, steering wheel. */

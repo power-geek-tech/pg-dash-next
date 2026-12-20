@@ -1,10 +1,10 @@
 // Vehicles: a card for each car, laid out like Climate's thermostat cards. The car's photo sits where the dial would,
 // then its fuel or battery and range, the odometer and locks, and its controls. Details lists everything else it reports.
 import {icon} from './icons.js';
-import {esc, menuIdLine} from './html.js';
+import {esc, menuIdLine, menuSwitch} from './html.js';
 import {agoText, timeText} from '../core/time.js';
-import {carReading, carWhere, carLockState, tireAttrs, carDetailLists, carComfort, carTemps, carTires, tireFloor, readingIcon} from '../core/cars.js';
-import {arranged} from '../core/arrange.js';
+import {carReading, carWhere, carLockState, tireAttrs, carDetailRows, carSections, carComfort, carTemps, carTires, tireFloor, readingIcon} from '../core/cars.js';
+import {arranged, hiddenIn} from '../core/arrange.js';
 import {HISTORY_RANGES, rangeHours, summarize} from '../core/history.js';
 import {itemBits, sectionAttr} from './arrange.js';
 import {chartPaths, timeLabels} from './history.js';
@@ -181,65 +181,116 @@ const carById = (ctx, id) => (ctx.m.cars || []).find(c => c.id === id) || null;
 const carHead = (car, title, sub, ic = 'car', pic = false) => `<div class="sheet-h">${pic && car.picture ? `<img class="car-thumb" src="${esc(car.picture)}" alt="">` : `<span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(ic)}</span>`}
   <div><h2>${esc(title)}</h2><span>${esc(sub)}</span></div><span class="end">${closeX}</span></div>`;
 
+/** A row's name in Details: this display's own name for it, or the car's name for it without the car's name in front. */
+const rowName = (ctx, id, car) => ctx.p?.aliases?.[id] || entityName(ctx.states || {}, id, car);
+
+/** What a Details row carries to be held (its menu) or, while its list is being arranged, dragged by its grip and hidden. */
+const rowBits = (ctx, car, id) => {
+  const sec = carSections(car)[CONTROL_ROW.test(id.split('.')[0]) ? 'ctl' : 'read'];
+  return itemBits(ctx, sec, id, {grip: true});
+};
+const CONTROL_ROW = /^(lock|switch|button|climate|select|number|cover|update|input_boolean)$/;
+const rowTag = (b, cls, act, key, body) => (b.on
+  ? `<div class="car-row${cls}${b.cls}" ${b.attrs} data-key="${key}">${b.badge}${body}${b.grip}</div>`
+  : `<${act ? 'button' : 'div'} class="car-row${cls}" ${act} ${b.attrs} data-key="${key}">${body}</${act ? 'button' : 'div'}>`);
+
 /** A reading in Details: its icon, name and value; a tap opens its history (or, for where it is, the map). */
 function readingRow(ctx, car, id) {
-  const st = ctx.states || {}, tracker = id.startsWith('device_tracker.');
+  const st = ctx.states || {}, tracker = id.startsWith('device_tracker.'), b = rowBits(ctx, car, id);
   const act = tracker ? `data-act="car-map" data-v="${esc(car.id)}"` : `data-act="car-hist" data-id="${esc(id)}"`;
-  const bad = st[id]?.state === 'unavailable', label = tracker && entityName(st, id, car) === car.name ? 'Location' : entityName(st, id, car);
-  return `<button class="car-row" ${act} data-key="cr-${esc(id)}"><span class="car-ic">${icon(readingIcon(id, st))}</span><span class="nm">${esc(label)}${ctx.p?.showIds ? `<small class="eid">${esc(id)}</small>` : ''}</span><b class="num${bad ? ' dim' : ''}">${esc(stateText(st, id))}</b>${icon('chev')}</button>`;
+  const bad = st[id]?.state === 'unavailable', label = tracker && !ctx.p?.aliases?.[id] && entityName(st, id, car) === car.name ? 'Location' : rowName(ctx, id, car);
+  return rowTag(b, '', act, `cr-${esc(id)}`, `<span class="car-ic">${icon(readingIcon(id, st))}</span><span class="nm">${esc(label)}</span><b class="num${bad ? ' dim' : ''}">${esc(stateText(st, id))}</b>${b.on ? '' : icon('chev')}`);
+}
+
+/** Several tires, as one row opening the view from above. Held, it's its first tire's row. */
+function tiresRow(ctx, car, lead, t) {
+  const b = rowBits(ctx, car, lead);
+  return rowTag(b, '', `data-act="car-tires" data-v="${esc(car.id)}"`, 'cr-tires', `<span class="car-ic">${icon('tire')}</span><span class="nm">Tire pressure</span><b class="num">${esc(t ? t.sub : '')}</b>${b.on ? '' : icon('chev')}`);
 }
 
 /** A control in Details, working in place: a switch, a Press button, Lock or Unlock. Selects and numbers open Home Assistant's panel. */
 function controlRow(ctx, car, id) {
-  const st = ctx.states || {}, s = st[id], d = id.split('.')[0], name = esc(entityName(st, id, car)), off = !s || s.state === 'unavailable';
-  const eid = ctx.p?.showIds ? `<small class="eid">${esc(id)}</small>` : '';
+  const st = ctx.states || {}, s = st[id], d = id.split('.')[0], name = esc(rowName(ctx, id, car)), off = !s || s.state === 'unavailable', b = rowBits(ctx, car, id);
   const ic = d === 'lock' ? 'lock' : d === 'climate' ? 'thermo' : id === car.start ? 'power' : d === 'update' ? 'download' : d === 'button' ? 'sparkle' : 'power';
-  const lead = `<span class="car-ic">${icon(ic)}</span><span class="nm">${name}${eid}</span>`;
-  if (off) return `<div class="car-row ctl" data-key="cc-${esc(id)}">${lead}<b class="num dim">Not responding</b></div>`;
+  const lead = `<span class="car-ic">${icon(ic)}</span><span class="nm">${name}</span>`, key = `cc-${esc(id)}`;
+  if (off) return rowTag(b, ' ctl', '', key, `${lead}<b class="num dim">Not responding</b>`);
+  if (b.on) return rowTag(b, ' ctl', '', key, `${lead}<b class="num">${esc(d === 'button' ? '' : stateText(st, id))}</b>`);   // while arranging, nothing in it acts
   if (d === 'lock') {
     const ls = carLockState(st, id);
-    return `<div class="car-row ctl" data-key="cc-${esc(id)}">${lead}<b class="num">${esc(stateText(st, id))}</b>${ls === 'locked' ? `<button class="chip" data-act="car-unlock" data-id="${esc(id)}">Unlock</button>` : `<button class="chip" data-act="car-lock" data-id="${esc(id)}">Lock</button>`}</div>`;
+    return rowTag(b, ' ctl', '', key, `${lead}<b class="num">${esc(stateText(st, id))}</b>${ls === 'locked' ? `<button class="chip" data-act="car-unlock" data-id="${esc(id)}">Unlock</button>` : `<button class="chip" data-act="car-lock" data-id="${esc(id)}">Lock</button>`}`);
   }
-  if (d === 'climate') return `<button class="car-row" data-act="car-climate-open" data-v="${esc(car.id)}" data-key="cc-${esc(id)}">${lead}<b class="num">${s.state === 'off' ? 'Off' : 'On'}</b>${icon('chev')}</button>`;
+  if (d === 'climate') return rowTag(b, '', `data-act="car-climate-open" data-v="${esc(car.id)}"`, key, `${lead}<b class="num">${s.state === 'off' ? 'Off' : 'On'}</b>${icon('chev')}`);
   if (id === car.start) {
     const on = d === 'switch' && s.state === 'on';
-    return `<div class="car-row ctl" data-key="cc-${esc(id)}">${lead}<button class="chip${on ? ' accent' : ''}" data-act="car-start" data-id="${esc(id)}">${on ? 'Stop' : 'Start'}</button></div>`;
+    return rowTag(b, ' ctl', '', key, `${lead}<button class="chip${on ? ' accent' : ''}" data-act="car-start" data-id="${esc(id)}">${on ? 'Stop' : 'Start'}</button>`);
   }
   if (d === 'switch' || d === 'input_boolean') {
     const on = s.state === 'on';
-    return `<button class="car-row ctl" data-act="car-toggle" data-id="${esc(id)}" role="switch" aria-checked="${on}" data-key="cc-${esc(id)}">${lead}<span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
+    return rowTag(b, ' ctl', `data-act="car-toggle" data-id="${esc(id)}" role="switch" aria-checked="${on}"`, key, `${lead}<span class="switch ${on ? 'on' : ''}"><i></i></span>`);
   }
-  if (d === 'button') return `<div class="car-row ctl" data-key="cc-${esc(id)}">${lead}<button class="chip" data-act="car-press" data-id="${esc(id)}">Press</button></div>`;
-  return `<button class="car-row" data-act="car-info" data-id="${esc(id)}" data-key="cc-${esc(id)}">${lead}<b class="num">${esc(d === 'update' ? (s.state === 'on' ? 'Update ready' : 'Up to date') : stateText(st, id))}</b>${icon('chev')}</button>`;
+  if (d === 'button') return rowTag(b, ' ctl', '', key, `${lead}<button class="chip" data-act="car-press" data-id="${esc(id)}">Press</button>`);
+  return rowTag(b, '', `data-act="car-info" data-id="${esc(id)}"`, key, `${lead}<b class="num">${esc(d === 'update' ? (s.state === 'on' ? 'Update ready' : 'Up to date') : stateText(st, id))}</b>${icon('chev')}`);
 }
-
-const KEY_SHOWN = 6;   // readings shown before Show more
 
 /**
  * Details: the readings owners look at, each opening its history; everything else under Show more. The controls that work in
- * place, and the ones nobody touches day to day (refresh, update, settings) under More controls. `s`: {id, all, extra}.
+ * place, and the ones nobody touches day to day (refresh, update, settings) under More controls. Each row holds for its own
+ * menu (carRowMenuSheet). `s`: {id, all, extra}.
  */
 export function carDetailsSheet(ctx, sOrId) {
   const s = typeof sOrId === 'string' ? {id: sOrId} : sOrId, car = carById(ctx, s.id), st = ctx.states || {};
   if (!car) return '';
-  const lists = carDetailLists(car, st), {more, controls, extra} = lists;
-  // Several tires are one row, opening the view from above.
-  const tires = car.tires.length > 1 ? new Set(car.tires) : null, t = tires && tireStat(car, st);
-  const key = tires ? lists.key.flatMap(id => (!tires.has(id) ? [id] : id === car.tires.find(x => lists.key.includes(x)) ? ['tires'] : [])) : lists.key;
-  const rowOf = id => (id === 'tires' ? `<button class="car-row" data-act="car-tires" data-v="${esc(car.id)}" data-key="cr-tires"><span class="car-ic">${icon('tire')}</span><span class="nm">Tire pressure</span><b class="num">${esc(t ? t.sub : '')}</b>${icon('chev')}</button>` : readingRow(ctx, car, id));
-  // Everything past the first six key readings, and every other one, waits behind Show more.
-  const first = key.slice(0, KEY_SHOWN), rest = [...key.slice(KEY_SHOWN), ...more];
+  const {main, rest, controls, extra, tireLead} = carDetailRows(car, st, ctx.p || {}), sec = carSections(car);
+  const t = tireLead && tireStat(car, st);
+  const rowOf = id => (id === tireLead ? tiresRow(ctx, car, id, t) : readingRow(ctx, car, id));
+  // While a list is being arranged, all of it shows, each part in its own list.
+  const all = s.all || ctx.arrange === sec.read, ext = s.extra || ctx.arrange === sec.ctl;
   const model = carModelLine(car), where = carWhere(st, car.where);
   const toggle = (act, open, n, what) => `<button class="car-more" data-act="${act}" aria-expanded="${!!open}">${open ? `Show fewer ${what}` : `Show ${n} more ${what}`}${icon('chev')}</button>`;
-  const readings = `<div class="car-group"><h4>Readings</h4><div class="car-list">${first.map(rowOf).join('')}${s.all ? rest.map(rowOf).join('') : ''}</div>
-    ${rest.length ? toggle('car-all', s.all, rest.length, rest.length === 1 ? 'reading' : 'readings') : ''}</div>`;
-  const ctl = controls.length || extra.length ? `<div class="car-group"><h4>Controls</h4><div class="car-list">${controls.map(id => controlRow(ctx, car, id)).join('')}${s.extra ? extra.map(id => controlRow(ctx, car, id)).join('') : ''}</div>
-    ${extra.length ? toggle('car-extra', s.extra, extra.length, extra.length === 1 ? 'control' : 'controls') : ''}</div>` : '';
+  const list = (sect, ids, draw) => (ids.length ? `<div class="car-list" ${sectionAttr(sect)}>${ids.map(draw).join('')}</div>` : '');
+  const readings = main.length || rest.length ? `<div class="car-group"><h4>Readings</h4>${list(sec.read, main, rowOf)}${all ? list(sec.read, rest, rowOf) : ''}
+    ${rest.length && ctx.arrange !== sec.read ? toggle('car-all', all, rest.length, rest.length === 1 ? 'reading' : 'readings') : ''}</div>` : '';
+  const ctl = controls.length || extra.length ? `<div class="car-group"><h4>Controls</h4>${list(sec.ctl, controls, id => controlRow(ctx, car, id))}${ext ? list(sec.ctl, extra, id => controlRow(ctx, car, id)) : ''}
+    ${extra.length && ctx.arrange !== sec.ctl ? toggle('car-extra', ext, extra.length, extra.length === 1 ? 'control' : 'controls') : ''}</div>` : '';
+  const hidden = hiddenIn(ctx.p || {}, sec.read).length + hiddenIn(ctx.p || {}, sec.ctl).length;
   const photo = ctx.p?.locked ? '' : `<div class="car-group"><h4>Photo</h4><div class="car-photorow">${car.picture ? `<img src="${esc(car.picture)}" alt="">` : `<span class="car-ic">${icon('car')}</span>`}<div><b>${car.ownPhoto ? 'Uploaded in PG Dash' : car.picture ? 'From Home Assistant' : 'No photo yet'}</b><span>${car.ownPhoto ? 'Shown on every display' : car.picture ? 'The car’s own picture' : 'A drawing stands in for now'}</span></div>
       <span class="row-end"><label class="chip">${icon('upload')}${car.picture ? 'Change' : 'Upload'}<input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden></label>${car.ownPhoto ? `<button class="chip ghost" data-act="car-photo-reset" data-v="${esc(car.id)}">Use the car’s own</button>` : ''}</span></div></div>`;
-  const foot = ctx.p?.locked ? '' : `<div class="sheet-actions car-foot"><button class="btn" data-act="ha-page" data-path="/config/devices/device/${esc(car.id)}">${icon('settings')}Open in Home Assistant</button></div>`;
+  const foot = ctx.p?.locked ? '' : `<div class="sheet-actions car-foot"><button class="btn" data-act="ha-page" data-path="/config/devices/device/${esc(car.id)}">${icon('settings')}Open in Home Assistant</button>${hidden ? `<button class="btn" data-act="car-hidden" data-v="${esc(car.id)}">${icon('eyeoff')}Hidden (${hidden})</button>` : ''}</div>`;
   return `${carHead(car, car.name, [model || 'Vehicle', where].filter(Boolean).join(' · '), 'car', true)}
     <div class="car-details">${readings}${ctl}${photo}</div>${foot}`;
+}
+
+/**
+ * The press-and-hold menu for a row in Details: open it, then Rename, Move, Hide, and whether it waits behind Show more
+ * (readings) or More controls. `s`: {id, car, sec, back, renaming}. Tire pressure (several tires) can't be renamed.
+ */
+export function carRowMenuSheet(ctx, s) {
+  const car = carById(ctx, s.car), st = ctx.states || {}, p = ctx.p || {};
+  if (!car || !car.entities.includes(s.id)) return '';
+  const {rest, extra, tireLead} = carDetailRows(car, st, p), ctl = s.sec === carSections(car).ctl, tires = s.id === tireLead;
+  const name = tires ? 'Tire pressure' : rowName(ctx, s.id, car), alias = p.aliases?.[s.id], ha = st[s.id]?.attributes?.friendly_name || s.id;
+  const head = carHead(car, name, alias ? `Home Assistant name: ${ha}` : `${car.name}${stateText(st, s.id) && !ctl ? ` · ${stateText(st, s.id)}` : ''}`, tires ? 'tire' : ctl ? 'power' : readingIcon(s.id, st));
+  if (s.renaming) {
+    return `${head}<div class="sect-t">Name on this display</div>
+      <div class="rename"><input class="field" data-alias-input value="${esc(name)}" maxlength="60" placeholder="${esc(ha)}" autocomplete="off">
+        <button class="btn primary" data-act="alias-save" data-id="${esc(s.id)}">Save</button></div>
+      <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(s.id)}">Use “${esc(ha)}” again</button>` : ''}</p>`;
+  }
+  const row = (act, ic, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`;
+  const d = s.id.split('.')[0], id = `data-id="${esc(s.id)}"`, v = `data-v="${esc(car.id)}"`;
+  const open = tires ? row('car-tires', 'tire', 'Show the tires', 'All four, from above', v)
+    : d === 'device_tracker' ? row('car-map', 'pin', 'Show on the map', carWhere(st, s.id) || 'Where it is', v)
+    : ctl ? (d === 'climate' ? row('car-climate-open', 'thermo', 'Climate', 'Temperature, defrost and seats', v) : '')
+    : row('car-hist', 'clock', 'Show history', 'What it reported over time', id);
+  const own = [open, !tires && row('car-info', 'info', 'More in Home Assistant', 'Its own panel', id)].filter(Boolean);
+  if (p.locked) return `${head}<div class="actions-list">${own.join('')}</div><p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or hidden. Turn it off in Settings.</p>`;
+  const behind = (ctl ? extra : rest).includes(s.id), what = ctl ? 'More controls' : 'Show more';
+  return `${head}<div class="actions-list">${own.join('')}<div class="menu-gap"></div>
+    ${tires ? '' : row('car-row-rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', id)}
+    ${menuSwitch('car-fold', 'down', `Behind ${what}`, behind ? `Shows after a tap on ${what}` : `Shows without a tap on ${what}`, behind, `${id} data-sec="${esc(s.sec)}"`)}
+    ${row('move', 'grip', 'Move', ctl ? 'Rearrange the controls' : 'Rearrange the readings', `data-sec="${esc(s.sec)}"`)}
+    ${row('hide-item', 'eyeoff', 'Hide', 'From Details on this display', `data-sec="${esc(s.sec)}" ${id}`)}
+  </div>${p.showIds ? menuIdLine(s.id) : ''}`;
 }
 
 /** The press-and-hold menu for a car's card, like a thermostat's: what the car can do, then Rename, Move, Hide and its settings. */
@@ -413,7 +464,7 @@ export const VEHICLES_CSS = `
 .car-where{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;background:var(--tile);border:1px solid var(--stroke);font-size:12.5px;font-weight:600;color:var(--ink2);cursor:pointer}
 .car-where svg{width:14px;height:14px}
 .car-where.home{color:var(--good)}
-.car-where:active,.car-stat:active,.car-energy:active,.car-row:active,.car-photo:active{transform:scale(.98)}
+.car-where:active,.car-stat:active,.car-energy:active,.car-photo:active{transform:scale(.98)}
 .car-photo{position:relative;height:clamp(96px,22vh,170px);cursor:pointer}
 .car-photo::after{content:"";position:absolute;left:12%;right:12%;bottom:2px;height:14px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.28),transparent);pointer-events:none}
 .car-pic,.car-draw{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;z-index:1}
@@ -457,22 +508,23 @@ export const VEHICLES_CSS = `
 .car-photorow b{display:block;font-size:14px}
 .car-photorow span{font-size:12.5px;color:var(--ink2)}
 .car-photorow .row-end{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.car-details{display:grid;gap:18px;max-height:62vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.car-details{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;max-height:62vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 .car-group h4{margin:0 0 8px;font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
 .car-list{border-radius:16px;background:var(--tile);border:1px solid var(--stroke);overflow:hidden}
-.car-row{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 14px;background:none;border:0;border-bottom:1px solid var(--stroke);font:inherit;font-size:14px;color:inherit;text-align:left;cursor:pointer}
+.car-row{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 14px;background:none;border:0;border-bottom:1px solid var(--stroke);font:inherit;font-size:14px;color:inherit;text-align:left;cursor:pointer}
 .car-row:last-child{border-bottom:0}
 .car-row .car-ic{width:32px;height:32px;border-radius:10px}
 .car-row .car-ic svg{width:16px;height:16px}
-.car-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550}
-.car-row b{color:var(--ink2);font-weight:550;white-space:nowrap}
+.car-row .nm{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.25;font-weight:550}
+.car-row b{flex:none;max-width:50%;color:var(--ink2);font-weight:550;text-align:right;overflow-wrap:anywhere;line-height:1.25}
+.car-list+.car-list{margin-top:8px}
 .car-row b.dim{color:var(--ink3)}
 .car-row b.on{color:var(--accent)}
 .car-row>svg{width:16px;height:16px;flex:none;color:var(--ink3)}
 .car-row .chip{height:32px;padding:0 14px;font-size:13px}
 .car-row.ctl{cursor:default}
+.car-row[data-move] .rm{position:static;flex:none;margin-right:-4px}   /* inside the row: the list clips what hangs over its edge */
 button.car-row.ctl{cursor:pointer}
-.car-row .eid{display:block;color:var(--ink3);font-size:11.5px;font-weight:400}
 .car-more{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:6px;padding:8px;background:none;border:0;font:inherit;font-size:13px;font-weight:600;color:var(--accent);cursor:pointer}
 .car-more svg{width:14px;height:14px;rotate:90deg}
 .car-more[aria-expanded=true] svg{rotate:-90deg}

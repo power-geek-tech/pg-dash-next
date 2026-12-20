@@ -118,6 +118,10 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] Studio flash on load (2.28.1; asked for directly 2026-12-20). The first markup in `connectedCallback()` carries `startLook(cachedProfile())` (src/core/profiles.js: skin, mode, accent, tint, palette, phase from the kept profile; Flat and the browser's mode on a new device) and `data-motion=still` until `_render()`. Checked first paint in headless Chromium, dark, light and new device; not on a real display · *Opus*
 - [x] Vehicles cleanup (2.28.0; asked for directly 2026-12-19: "clean, sexy, professional and luxury looking"). Every part of a card taps to something (`car-hist`, `car-map`, `car-climate`, `car-tires`, photo → Details), holding a card opens `carMenuSheet` (section `cars`, items `car.<device>` since stored sections need `domain.id`). Details sorted by `carDetailLists()` in src/core/cars.js: key readings (KEY_READINGS order) first, six shown, the rest and MINOR_WORDS/diagnostic under Show more; everyday controls in place, refresh/update/select/number under More controls. Car history is `_loadCarHistory()` (graph for numbers, changes otherwise); the map reuses `_mountMap` via `_mapOpen()`. Settings → Vehicles: show per car, Arrange, `carHide` tiles, `carLow`. Also fixed `_tickTimers` blanking history graphs (`[data-end]` matched `.hchart`). Checked in the demo, wide, light and phone; not on the real Ford or Kia · *Opus*
 - [x] Shades page, swipe direction, shades on Home, hideable media box (2.27.0, released on GitHub 2026-12-19; asked for directly. `covers` in SERVICES (navV 4 switches it on once; only in the navigation while `m.shades`); `pageEntry(k, p)` and `COVER_NAMES` in src/core/profiles.js give its name and icon from profile `coversName` (shades, blinds, covers, drapes; `pageName(k, p)` now takes the profile). Page in src/ui/covers.js (`renderCovers`, `shadeRooms`, `shades-room` action). `coverSwipe` 'across' or 'updown' sets `data-swipe` on `.pg`; the tile drag in `_move()` follows it, and an onoff shade takes a swipe (`g.flick`). `roomDeviceIds()` now lists non-access covers by themselves. `mediaAdd` (Settings → Home Page) hides the box; its hold is `addbox.media` → `addBoxSheet()`; `.roomcard.no-media` lifts the tiles' max height) · *Opus*
+- [x] Vehicles Details on phones (2.29.0; asked for directly 2026-12-20). Cause of the side-scrolling: `.car-details` is a grid whose track grew to the rows' min-content (nowrap names plus the entity id); now `minmax(0,1fr)`, names wrap, the value keeps max 50%. Entity ids left the rows (still in the history popup and the menu). Rows don't move: `.car-row:active` scale gone and `_sink` skips `.car-row`. Each row holds for `carRowMenuSheet` (type `car-row`): open, Rename (`aliases`), `car-fold` switch (profile `carFold` {entity: 'more'|'main'}, `cleanCarFold`), Move and Hide in sections `car-read:<device>`/`car-ctl:<device>` (`carSections`, `carDetailRows` in src/core/cars.js; `_dropItem` keeps the other half's order). Tire pressure holds as its first tire, without Rename. Checked in the demo on a 375×740 phone: no side-scroll, wrap, menu, switch, hide and drag · *Opus*
+- [ ] 47. Home: shades as their own movable card (from a user, 2026-12-20; see the section) · *Sonnet*
+- [ ] 48. Climate page: shortcuts to a light, switch, fan or shade (from a user, 2026-12-20; reshaped by you the same day instead of moving shades into Climate) · *Sonnet*
+- [ ] 49. Home: a live energy meter or graph (from a user, 2026-12-20; see the section) · **waiting**: we chat about it first · *Opus*
 
 **The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items keep their numbers when the list is re-sorted. On 2026-12-18 it was sorted with what I marked top priority first, then quick items, then the heavier and research-first ones, with bugs before new features in each group. Then it was split by model, keeping that order. Item 14 is top priority but needs Opus, so it waits for round 2 unless I start it sooner. Items 14 to 39 came from a handoff brief on 2026-12-18 (see *Where items 14 to 39 came from* at the end). Why some items sit where they do:
 
@@ -834,6 +838,24 @@ First find out whether Home Assistant itself can say which section each of these
 - **If it can't:** propose a PG Dash fix: press and hold a Security card, move it to another fitting section, and keep that choice through refreshes and reloads.
 
 Report before building anything: whether Home Assistant can do it, the source of truth you'd recommend, the PG Dash design if it can't, and any concerns about compatibility, moving existing setups over, or settings already saved.
+
+### 47. Home: shades as their own movable card
+
+**From a user (2026-12-20):** "Covers & Blinds: can you make it a movable section like all the others? I have 5 of them and would like to place it separately from lights on the Home page's right column, above Shortcuts for example."
+
+Today (2.27.0) shades on Home sit with the room's lights. Make them a Home section of their own that arrange mode can move and hide like the others, named from `coversName` (shades, blinds, covers, drapes). Decided 2026-12-20: it's a **new card**. Check wide, compact, Mini, portrait and phone.
+
+### 48. Climate page: shortcuts
+
+**From a user (2026-12-20):** "The new shades section is a nice touch, bravo! Any chance a user could remove it and add them inside the Climate panel?"
+
+**Decided 2026-12-20:** not shades moved into Climate. Instead, Settings → Climate gets an **Add Shortcut** option; a shortcut can be a light, switch, fan or cover, and shows on the Climate page as a small card, kept light so it doesn't stress the screen. The Shades page stays as it is.
+
+### 49. Home: a live energy meter or graph
+
+**From a user (2026-12-20):** "A dynamic energy meter/graph would blend nice in the home screen, I would add it above the user presence tab."
+
+A Home card showing power use now and a small graph, placed above the people (presence) card by default and movable like the others. Research first: what Home Assistant offers (the Energy dashboard's settings via `energy/get_prefs`, power sensors, solar and grid), how to pick the sensor when there's no energy setup, and the cost on weak tablets (see the low-power rules: small, no blending). **Waiting (2026-12-20):** we chat about it before any research or building. Then bring a plan and a mock-up.
 
 ---
 
