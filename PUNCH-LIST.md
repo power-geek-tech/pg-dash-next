@@ -124,6 +124,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [ ] 47. Home: shades as their own movable card (from a user, 2026-12-20; see the section) · *Sonnet*
 - [ ] 48. Climate page: shortcuts to a light, switch, fan or shade (from a user, 2026-12-20; reshaped by you the same day instead of moving shades into Climate) · *Sonnet*
 - [ ] 49. Home: a live energy meter or graph (from a user, 2026-12-20; see the section) · **waiting**: we chat about it first · *Opus*
+- [ ] 50. Setup: "This is one of my displays" (GitHub issue 12, 2026-12-20; see the section) · *Opus*
 
 **The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items keep their numbers when the list is re-sorted. On 2026-12-18 it was sorted with what I marked top priority first, then quick items, then the heavier and research-first ones, with bugs before new features in each group. Then it was split by model, keeping that order. Item 14 is top priority but needs Opus, so it waits for round 2 unless I start it sooner. Items 14 to 39 came from a handoff brief on 2026-12-18 (see *Where items 14 to 39 came from* at the end). Why some items sit where they do:
 
@@ -864,6 +865,14 @@ A Home card showing power use now and a small graph, placed above the people (pr
 **For items 42 to 45**, the report at the end of each also says what was looked at, the cause (or what the research found), what changed, what was checked and how it went, and what's still unchecked or needs my decision.
 
 ---
+
+### 50. Setup: "This is one of my displays"
+
+**From GitHub issue 12 (2026-12-20):** the same phone at its local and Tailscale addresses, Chrome and Edge on one PC, and a tablet each started setup from step 1. The phone case is covered by 2.31.0's twin prompt (`twinsOf`), but only when `deviceMark()` matches, so a second browser or another device is never offered one.
+
+**Decided with you 2026-12-20:** a display should follow the device's settings however it's reached, and copying settings is no answer, because a copy drifts as soon as one side changes. So setup always offers **This is one of my displays**, with a list of the set-up displays (newest first, twins on top), even when nothing matches. Picking one **links** this browser to it (`bindDevice`, as `_useTwin` does), so it's one profile kept in Home Assistant, and a change made anywhere shows everywhere. This also lets someone set up a display on a Mac and then link a tablet to it.
+
+To settle while building: the device fields (`os`, `deviceType`, `deviceSize`, and maybe `zoom`, `layout` and the dock) don't fit a Mac and a tablet sharing one profile. When the picked display is a different kind of device, ask whether to share everything or keep the device's own size and layout. Also offer **Start from a copy** for a new screen that should begin like another and then go its own way. `profile.seen` must not flip between two devices sharing a profile and keep offering the twin prompt. Reply on issue 12 when it ships.
 
 ## Roadmap research notes
 
