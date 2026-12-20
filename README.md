@@ -25,7 +25,7 @@ Set up a display, then use it on a made-up house, in your browser on a computer,
 </div>
 
 > [!TIP]
-> **Every screen is its own display, so each one can be set up for where it is.** The kitchen tablet can show the kitchen, the kids' tablet only what they need, and your phone the whole house. PG Dash knows a display by the browser it opens in, so a new browser, or the same phone at another address (at home, then through Tailscale or Nabu Casa), starts out as a new screen. When you want screens to match, choose **Sync with another** the first time PG Dash opens there and pick a display you've already set up. From then on they share one set of settings, and a change on one shows on all of them. Each screen still keeps its own device type, size and zoom. *(Since 2.32.0.)*
+> **Every screen is its own display, so each one can be set up for where it is.** The kitchen tablet can show the kitchen, the kids' tablet only what they need, and your phone the whole house. PG Dash knows a display by the browser it opens in, so a new browser, or the same phone at another address (at home, then through Tailscale or Nabu Casa), starts out as a new screen. When you want screens to match, choose **Sync with another** the first time PG Dash opens there and pick a display you've already set up. From then on they share one set of settings, and a change on one shows on all of them. Each screen still keeps its own device type and size. *(Since 2.32.0.)*
 
 ## Before you install
 
