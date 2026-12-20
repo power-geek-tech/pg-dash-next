@@ -15,11 +15,11 @@
 .pg[data-season=datarain][data-skin][data-theme] #sheet-root .sheet{background:#03110a}
 
 .pg[data-season=datarain] .th-wall{background:radial-gradient(120% 90% at 50% 40%,transparent 40%,rgba(0,0,0,.75)),url(glyphs.svg) 0 0/480px 480px repeat,#010604}
-.pg[data-season=datarain] :is(.th-a,.th-b)::before{content:"";position:absolute;inset:0}
-.pg[data-season=datarain] .th-a::before{opacity:.7;background:url(far.svg) 6px 0/480px 960px repeat;animation:datarain-far 5s steps(60) infinite}
-.pg[data-season=datarain] .th-b::before{opacity:1;background:url(near.svg) 20px 0/600px 1200px repeat;animation:datarain-near 3s steps(60) infinite}
-@keyframes datarain-far{to{background-position:6px 960px}}
-@keyframes datarain-near{to{background-position:20px 1200px}}
+.pg[data-season=datarain] :is(.th-a,.th-b)::before{content:"";position:absolute;left:0;right:0;bottom:0}   /* a strip one tile taller, slid down a glyph at a time by transform (2.25.13: was a background-position loop, which redrew the screen every step) */
+.pg[data-season=datarain] .th-a::before{opacity:.7;top:-960px;background:url(far.svg) 6px 0/480px 960px repeat;animation:datarain-far 5s steps(60) infinite}
+.pg[data-season=datarain] .th-b::before{opacity:1;top:-1200px;background:url(near.svg) 20px 0/600px 1200px repeat;animation:datarain-near 3s steps(60) infinite}
+@keyframes datarain-far{to{transform:translateY(960px)}}
+@keyframes datarain-near{to{transform:translateY(1200px)}}
 .pg[data-season=datarain][data-t-rain=fast] .th-a::before{animation-duration:3s}
 .pg[data-season=datarain][data-t-rain=fast] .th-b::before{animation-duration:1.8s}
 .pg[data-season=datarain][data-t-rain=off] :is(.th-a,.th-b){display:none}

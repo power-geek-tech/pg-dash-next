@@ -55,11 +55,11 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;str
 /* ───────────────────────── Ambient wallpaper ───────────────────────── */
 .ambient{position:absolute;inset:-10%;z-index:-1;overflow:hidden;transition:filter 1.2s}
 .ambient .base{position:absolute;inset:0;background:var(--amb-base);transition:background 1.5s}
-.blob{position:absolute;border-radius:50%;filter:blur(90px);opacity:.75;mix-blend-mode:screen;animation:drift 38s var(--ease) infinite alternate;transition:background 1.5s}
-.pg[data-theme=light] .blob{mix-blend-mode:normal;opacity:.55}
-.b1{width:60vmax;height:60vmax;left:-12vmax;top:-18vmax;background:var(--amb1)}
-.b2{width:52vmax;height:52vmax;right:-14vmax;top:8vmax;background:var(--amb2);animation-duration:46s;animation-delay:-12s}
-.b3{width:44vmax;height:44vmax;left:28vmax;bottom:-24vmax;background:var(--amb3);animation-duration:52s;animation-delay:-20s}
+.blob{position:absolute;border-radius:50%;opacity:.75;animation:drift 38s var(--ease) infinite alternate;transition:background 1.5s}
+.pg[data-theme=light] .blob{opacity:.55}
+.b1{width:calc(60vmax + 360px);height:calc(60vmax + 360px);left:calc(-12vmax - 180px);top:calc(-18vmax - 180px);background:radial-gradient(closest-side,var(--amb1) 36%,color-mix(in srgb,var(--amb1) 84%,transparent) 52%,color-mix(in srgb,var(--amb1) 50%,transparent) 68%,color-mix(in srgb,var(--amb1) 16%,transparent) 84%,transparent)}
+.b2{width:calc(52vmax + 360px);height:calc(52vmax + 360px);right:calc(-14vmax - 180px);top:calc(8vmax - 180px);background:radial-gradient(closest-side,var(--amb2) 30%,color-mix(in srgb,var(--amb2) 84%,transparent) 48%,color-mix(in srgb,var(--amb2) 50%,transparent) 65%,color-mix(in srgb,var(--amb2) 16%,transparent) 82%,transparent);animation-duration:46s;animation-delay:-12s}
+.b3{width:calc(44vmax + 360px);height:calc(44vmax + 360px);left:calc(28vmax - 180px);bottom:calc(-24vmax - 180px);background:radial-gradient(closest-side,var(--amb3) 22%,color-mix(in srgb,var(--amb3) 84%,transparent) 42%,color-mix(in srgb,var(--amb3) 50%,transparent) 61%,color-mix(in srgb,var(--amb3) 16%,transparent) 80%,transparent);animation-duration:52s;animation-delay:-20s}
 .grain{position:absolute;inset:0;opacity:.06;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
 @keyframes drift{0%{transform:translate(0,0) scale(1)}50%{transform:translate(4vmax,3vmax) scale(1.08)}100%{transform:translate(-3vmax,5vmax) scale(.95)}}
 .pg[data-phase=night]{--amb-base:#07080f;--amb1:#1b1f4d;--amb2:#3a1d4a;--amb3:#0d2c3d}
@@ -341,9 +341,9 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .player b{font-size:14.5px;font-weight:600;display:block}
 .player>div span{font-size:12.5px;color:var(--ink2);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .eq{display:inline-flex;gap:2px;align-items:flex-end;height:14px;margin-right:4px}
-.eq i{width:3px;background:var(--accent);border-radius:1px;animation:eq 1s ease-in-out infinite}
+.eq i{width:3px;height:14px;background:var(--accent);border-radius:1px;transform-origin:50% 100%;animation:eq 1s ease-in-out infinite}
 .eq i:nth-child(2){animation-delay:-.3s}.eq i:nth-child(3){animation-delay:-.6s}
-@keyframes eq{0%,100%{height:4px}50%{height:14px}}
+@keyframes eq{0%,100%{transform:scaleY(.29)}50%{transform:scaleY(1)}}
 
 /* ───────────────────────── Security ───────────────────────── */
 .security{display:grid;grid-template-columns:1.55fr 1fr;gap:var(--gap);height:calc(100% - 58px)}

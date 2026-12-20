@@ -937,10 +937,12 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 /* Animations off (low-power mode): fully static and no blur anywhere. The wallpaper blobs become plain radial
    gradients (no 90px blur filter to rasterise), and panels, toasts and badges get solid backgrounds instead. */
 .pg[data-motion=static] :is(*,*::before,*::after){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+/* Studio's cards, tiles, logo and rail sit over a soft moving background, where frosting shows hardly at all but costs a re-blur of every card on every frame (2.25.13). The panels that open over content keep it: the background pauses while they're open */
+.pg[data-skin=studio] :is(.card,.rc,.logo,.rail){backdrop-filter:none;-webkit-backdrop-filter:none}
 .pg[data-motion=static] .blob{filter:none;mix-blend-mode:normal}
-.pg[data-motion=static] .b1{background:radial-gradient(closest-side,var(--amb1),transparent)}
-.pg[data-motion=static] .b2{background:radial-gradient(closest-side,var(--amb2),transparent)}
-.pg[data-motion=static] .b3{background:radial-gradient(closest-side,var(--amb3),transparent)}
+
+
+
 .pg[data-motion=static] .scrim{background:rgba(5,7,12,.7)}
 .pg[data-motion=static][data-theme=light] .scrim{background:rgba(30,34,50,.4)}
 .pg[data-motion=static][data-theme=dark] .sheet{background:#1e212b}

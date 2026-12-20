@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.25.13
+
+- **Data Rain no longer redraws the whole screen 32 times a second.** Its code now slides down a symbol at a time instead, exactly as before but far lighter on a tablet.
+- **Studio is much lighter on the graphics chip.** Its drifting colors were large blurred, blended blobs, and every card's frosted glass had to be blurred again on every frame as they moved. The blobs are now soft gradients, and the cards, tiles, logo and side rail, which sit over that soft background where frosting hardly shows, are no longer frosted. Settings and the other panels that open over the cards keep their frosted glass. It looks the same.
+- **The playing-music bars** move by scaling instead of changing height, so they no longer make the page lay itself out again many times a second.
+
 ## 2.25.12
 
 - **Kaiju Alert, Command Center and Hyperspace are much lighter on the graphics chip**, as Dead End ’77 became in 2.25.10, so they run smoothly on low-powered tablets instead of risking flicker. Each glow covers only its own patch of the picture and nothing is blended. The searchlights, Kaiju Alert's alert label, Command Center's rings and the liquid in its tube no longer redraw themselves on every frame. They look the same.
