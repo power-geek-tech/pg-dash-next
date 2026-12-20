@@ -25,10 +25,10 @@
   background:0 0/100% 100% no-repeat}
 
 /* stars: two sets twinkling on their own uneven beats */
-.pg[data-season=hyperspace] .th-a::before{background-image:url(stars1.webp);animation:hyperspace-tw1 3.4s ease-in-out infinite}
-.pg[data-season=hyperspace] .th-a::after{background-image:url(stars2.webp);animation:hyperspace-tw2 4.7s ease-in-out -1.3s infinite}
-@keyframes hyperspace-tw1{0%,100%{opacity:.25}30%{opacity:1}45%{opacity:.5}70%{opacity:.9}}
-@keyframes hyperspace-tw2{0%,100%{opacity:.9}25%{opacity:.3}55%{opacity:1}80%{opacity:.2}}
+.pg[data-season=hyperspace] .th-a::before{background-image:url(stars1.webp);animation:hyperspace-tw1 2.9s ease-in-out infinite}
+.pg[data-season=hyperspace] .th-a::after{background-image:url(stars2.webp);animation:hyperspace-tw2 3.7s ease-in-out -1.3s infinite}
+@keyframes hyperspace-tw1{0%,100%{opacity:.2}18%{opacity:1}30%{opacity:.35}47%{opacity:1}62%{opacity:.15}80%{opacity:.95}}
+@keyframes hyperspace-tw2{0%,100%{opacity:1}15%{opacity:.25}35%{opacity:1}52%{opacity:.4}70%{opacity:1}86%{opacity:.15}}
 .pg[data-season=hyperspace][data-t-stars=jump] .th-a::before{animation-duration:1.7s}
 .pg[data-season=hyperspace][data-t-stars=jump] .th-a::after{animation-duration:2.3s}
 

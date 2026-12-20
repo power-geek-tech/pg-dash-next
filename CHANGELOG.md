@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.25.14
+
+- **Hyperspace is full of stars.** About 1,400 more fill the open sky, never on a ship, a fire or the planet, and they twinkle brighter and livelier, dipping low and flaring to full. They go into the same two layers as before, so a tablet does no more work.
+- **Nothing on Command Center's heroes blinks any more.** The glow from the console lights behind them spilled onto Blue's shoulder, Yellow's shoulder and arm, and Pink's shoulder, and the picture was darkened there so the lights could look off, which showed as a dark patch on Pink's arm. Each hero is now left out of every glow, and shown exactly as in the original picture.
+
 ## 2.25.13
 
 - **Data Rain no longer redraws the whole screen 32 times a second.** Its code now slides down a symbol at a time instead, exactly as before but far lighter on a tablet.
