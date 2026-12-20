@@ -591,8 +591,8 @@ class PgDash extends HTMLElement {
   /** For Settings: is this a synced device, and what are the display's other devices? */
   _syncInfo() {
     const bid = this._store.browserId(), raw = this._store.all()[this._profile.id], linked = this._store.linked();
-    const others = syncedDevices(raw, bid).map(e => e.deviceName || deviceLabel(e.os ? e : raw) || 'Device');
-    return {linked, others: linked ? [raw.deviceName || deviceLabel(raw) || 'Device', ...others] : others, can: !linked && !others.length && syncChoices(this._store.all(), this._profile.id, deviceMark()).length > 0};
+    const others = syncedDevices(raw, bid).map(e => e.name || e.deviceName || deviceLabel(e.os ? e : raw) || 'Device');
+    return {linked, others: linked ? [raw.name || deviceLabel(raw) || 'Device', ...others] : others, can: !linked && !others.length && syncChoices(this._store.all(), this._profile.id, deviceMark()).length > 0};
   }
 
   /** Another device synced with this display saved a change: show it here too. */
@@ -2758,8 +2758,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=defaultPage]')) this._save({defaultPage: t.value});
       else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
       else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
-      else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display'});
-      else if (t.matches('[data-set=deviceName]')) this._save({deviceName: t.value.trim() || null});
+      else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display', deviceName: t.value.trim() || null});   // on a synced device, its own
       else if (t.matches('[data-sched]')) this._save({themeSchedule: editRule(this._profile.themeSchedule, +t.dataset.sched, t.dataset.f, t.value)});
       else if (t.matches('[data-set=themeHelper]')) this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), helper: t.value || null}});
       else if (t.matches('[data-set=spaceName]')) this._save(spaceNamePatch(this._profile, t.value));

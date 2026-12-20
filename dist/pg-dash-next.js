@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.34.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.34.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.34.0';
+const PG_DASH_VERSION = '2.34.1';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -3145,8 +3145,8 @@ function normalizeProfile(p, id = p?.id) {
 // id (BROWSER_KEY), with what belongs to that device alone. The first device keeps its answers at the top of the profile.
 /** A device of another kind (system, type or size) keeps these of its own; one of the same kind shares them with the display. */
 const KIND_FIELDS = ['os', 'deviceType', 'deviceSize', 'zoom', 'layout', 'dock', 'dockWide', 'dockPhone', 'dockPhoneWide'];
-/** Always each device's own: where it was last opened (deviceMark), whether it has had the Dashboard Tutorial, and its name. */
-const OWN_FIELDS = ['seen', 'learned', 'deviceName'];
+/** Always each device's own: where it was last opened (deviceMark), whether it has had the Dashboard Tutorial, and its name (so each one is told apart). */
+const OWN_FIELDS = ['seen', 'learned', 'deviceName', 'name'];
 const kindOf = p => `${p?.os}|${p?.deviceType}|${p?.deviceSize}`;
 const pick = (p, keys) => Object.fromEntries(keys.filter(k => p && Object.hasOwn(p, k)).map(k => [k, p[k]]));
 const BROWSER_ID = /^[\w-]{4,40}$/;
@@ -3161,6 +3161,7 @@ function cleanDevices(v) {
     if (e.gone) { out[bid] = {at, gone: true}; continue; }
     const keys = [...KIND_FIELDS, ...OWN_FIELDS].filter(k => Object.hasOwn(e, k)), clean = normalizeProfile(pick(e, keys), 'x');
     out[bid] = {at, ...pick(clean, keys)};
+    if (!Object.hasOwn(e, 'name') && clean.deviceName) out[bid].name = clean.deviceName;   // synced in 2.34.0, when only deviceName was its own
   }
   return out;
 }
@@ -3387,7 +3388,7 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
       const p = displays[id], bid = browserId();
       if (!p || !bid) return false;
       const same = kindOf(device) === kindOf(p), d = defaultProfile('x');
-      const entry = {at: now(), seen: device.seen ?? null, learned: !!device.learned, deviceName: device.deviceName || null, ...(same ? {} : {...pick(d, KIND_FIELDS), ...pick(device, ['os', 'deviceType', 'deviceSize'])})};
+      const entry = {at: now(), seen: device.seen ?? null, learned: !!device.learned, deviceName: device.deviceName || null, ...(device.deviceName ? {name: device.deviceName} : {}), ...(same ? {} : {...pick(d, KIND_FIELDS), ...pick(device, ['os', 'deviceType', 'deviceSize'])})};
       displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: entry}, updatedAt: Math.max(now(), +p.updatedAt + 1)}, id)};
       this.bindDevice(id);
       writeLocal();
@@ -11746,10 +11747,9 @@ function spaceRows(p) {
 function devicePage(ctx) {
   const {m, p, layout, detected} = ctx;
   const floors = [...m.floors.map(f => [f.name, f.rooms]), ...(m.unassignedRooms.length ? [['Other', m.unassignedRooms]] : [])].filter(([, rs]) => rs.length);
-  return setCard('', `<div class="set-row"><div><b>Name</b><span>Tells your displays apart, such as when you export settings</span></div><input class="field" data-set="name" aria-label="Name" value="${esc(p.name)}" maxlength="60"></div>
+  return setCard('', `<div class="set-row"><div><b>Name</b><span>${ctx.sync?.others?.length ? 'This device\u2019s own name, so your synced devices can be told apart' : 'Tells your displays apart, such as when you export settings'}</span></div><input class="field" data-set="name" aria-label="Name" value="${esc(p.name)}" maxlength="60"></div>
         <div class="set-row"><div><b>Home room</b><span>${layout.name === 'phone' || p.layout === 'phone' ? (m.rooms[p.room] ? 'Optional on a phone \u00b7 Home shows no room\u2019s devices; it picks the alarm clock and inside temperature' : 'Optional on a phone \u00b7 Custom shows a card on Home with devices from any room, once it has a name or a device') : m.rooms[p.room] ? 'The Home page shows this room\'s devices' : 'Custom \u00b7 pick devices from any room'}</span></div>
           <select class="field" data-set="room" aria-label="Home room"><option value="" ${m.rooms[p.room] ? '' : 'selected'}>Custom (no single room)</option>${floors.map(([n, rs]) => `<optgroup label="${esc(n)}">${rs.map(id => `<option value="${esc(id)}" ${id === p.room ? 'selected' : ''}>${esc(m.rooms[id].name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
-        ${ctx.sync?.others?.length ? `<div class="set-row"><div><b>Device name</b><span>This device\u2019s own name, so your synced devices can be told apart \u00b7 the name above is the display\u2019s, on all of them</span></div><input class="field" data-set="deviceName" aria-label="Device name" value="${esc(p.deviceName || '')}" maxlength="60" placeholder="Kitchen tablet"></div>` : ''}
         ${m.rooms[p.room] ? '' : spaceRows(p)}
         ${personRow(m, p)}`)
     + formatsCard(ctx)
@@ -14134,8 +14134,8 @@ class PgDash extends HTMLElement {
   /** For Settings: is this a synced device, and what are the display's other devices? */
   _syncInfo() {
     const bid = this._store.browserId(), raw = this._store.all()[this._profile.id], linked = this._store.linked();
-    const others = syncedDevices(raw, bid).map(e => e.deviceName || deviceLabel(e.os ? e : raw) || 'Device');
-    return {linked, others: linked ? [raw.deviceName || deviceLabel(raw) || 'Device', ...others] : others, can: !linked && !others.length && syncChoices(this._store.all(), this._profile.id, deviceMark()).length > 0};
+    const others = syncedDevices(raw, bid).map(e => e.name || e.deviceName || deviceLabel(e.os ? e : raw) || 'Device');
+    return {linked, others: linked ? [raw.name || deviceLabel(raw) || 'Device', ...others] : others, can: !linked && !others.length && syncChoices(this._store.all(), this._profile.id, deviceMark()).length > 0};
   }
 
   /** Another device synced with this display saved a change: show it here too. */
@@ -16301,8 +16301,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=defaultPage]')) this._save({defaultPage: t.value});
       else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
       else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
-      else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display'});
-      else if (t.matches('[data-set=deviceName]')) this._save({deviceName: t.value.trim() || null});
+      else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display', deviceName: t.value.trim() || null});   // on a synced device, its own
       else if (t.matches('[data-sched]')) this._save({themeSchedule: editRule(this._profile.themeSchedule, +t.dataset.sched, t.dataset.f, t.value)});
       else if (t.matches('[data-set=themeHelper]')) this._save({themeSchedule: {...normalizeSchedule(this._profile.themeSchedule), helper: t.value || null}});
       else if (t.matches('[data-set=spaceName]')) this._save(spaceNamePatch(this._profile, t.value));

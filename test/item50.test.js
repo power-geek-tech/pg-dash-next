@@ -132,6 +132,13 @@ test('Settings offers Sync with another to a display that isn’t synced, straig
   assert.equal(b.current().learned, true, 'no tutorial again for a device that had it');
   await b.save({...b.current(), deviceName: 'Sam’s phone'});
   assert.equal(a.current().deviceName === 'Sam’s phone', false, 'a device’s name is its own');
+  const c = await device(h);
+  await c.link(a.current().id, {os: 'computer', deviceType: 'desktop', deviceSize: 'pc-large', seen: 'm', deviceName: 'Office Mac'});
+  assert.equal(c.current().name, 'Office Mac', 'Settings shows this device’s name, not the display’s');
+  assert.equal(a.current().name, 'Kitchen display');
+  await c.save({...c.current(), name: 'Studio Mac'});
+  assert.deepEqual([c.current().name, (await device(h)).all()[a.current().id].name], ['Studio Mac', 'Kitchen display']);
+  assert.equal(normalizeProfile({id: 'x', devices: {'b-old2340': {at: 1, deviceName: 'Den iPad'}}}).devices['b-old2340'].name, 'Den iPad', 'a device synced in 2.34.0 gets its name back');
   assert.deepEqual(setupPatch({os: 'ios', deviceType: 'phone', room: 'kitchen', deviceName: ' Kitchen iPad '}), {os: 'ios', deviceType: 'phone', deviceSize: undefined, room: 'kitchen', deviceName: 'Kitchen iPad', name: 'Kitchen iPad'});
   assert.equal(typeof renderSettings, 'function');
 });

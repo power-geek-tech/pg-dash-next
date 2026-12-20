@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.34.1
+
+- **Fixed:** a synced device showed the name of the device it synced with. The name you give it in setup is now its own: **Settings → Device → Name** shows it, and changing it there renames only this device. A device synced in 2.34.0 gets the name it was given back. The separate *Device name* row is gone, since Name is now that.
+
 ## 2.34.0
 
 - **Name the device first.** Setting up a new display now asks *What should this device be called?* right after **New display** or **Sync with another** (or first, when there's no other display yet), such as *Kitchen tablet* or *Sam’s phone*. A new display takes that name. A synced device keeps it as its own, so Settings can tell the devices apart: **Settings → Device → Device profile** lists them by name, and a synced device has a **Device name** of its own under the display's **Name**. Sync with another from Settings asks for it too.

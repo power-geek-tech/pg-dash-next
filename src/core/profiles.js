@@ -268,8 +268,8 @@ export function normalizeProfile(p, id = p?.id) {
 // id (BROWSER_KEY), with what belongs to that device alone. The first device keeps its answers at the top of the profile.
 /** A device of another kind (system, type or size) keeps these of its own; one of the same kind shares them with the display. */
 export const KIND_FIELDS = ['os', 'deviceType', 'deviceSize', 'zoom', 'layout', 'dock', 'dockWide', 'dockPhone', 'dockPhoneWide'];
-/** Always each device's own: where it was last opened (deviceMark), whether it has had the Dashboard Tutorial, and its name. */
-export const OWN_FIELDS = ['seen', 'learned', 'deviceName'];
+/** Always each device's own: where it was last opened (deviceMark), whether it has had the Dashboard Tutorial, and its name (so each one is told apart). */
+export const OWN_FIELDS = ['seen', 'learned', 'deviceName', 'name'];
 const kindOf = p => `${p?.os}|${p?.deviceType}|${p?.deviceSize}`;
 const pick = (p, keys) => Object.fromEntries(keys.filter(k => p && Object.hasOwn(p, k)).map(k => [k, p[k]]));
 const BROWSER_ID = /^[\w-]{4,40}$/;
@@ -284,6 +284,7 @@ function cleanDevices(v) {
     if (e.gone) { out[bid] = {at, gone: true}; continue; }
     const keys = [...KIND_FIELDS, ...OWN_FIELDS].filter(k => Object.hasOwn(e, k)), clean = normalizeProfile(pick(e, keys), 'x');
     out[bid] = {at, ...pick(clean, keys)};
+    if (!Object.hasOwn(e, 'name') && clean.deviceName) out[bid].name = clean.deviceName;   // synced in 2.34.0, when only deviceName was its own
   }
   return out;
 }
@@ -510,7 +511,7 @@ export function createProfileStore({connection, local = globalThis.localStorage,
       const p = displays[id], bid = browserId();
       if (!p || !bid) return false;
       const same = kindOf(device) === kindOf(p), d = defaultProfile('x');
-      const entry = {at: now(), seen: device.seen ?? null, learned: !!device.learned, deviceName: device.deviceName || null, ...(same ? {} : {...pick(d, KIND_FIELDS), ...pick(device, ['os', 'deviceType', 'deviceSize'])})};
+      const entry = {at: now(), seen: device.seen ?? null, learned: !!device.learned, deviceName: device.deviceName || null, ...(device.deviceName ? {name: device.deviceName} : {}), ...(same ? {} : {...pick(d, KIND_FIELDS), ...pick(device, ['os', 'deviceType', 'deviceSize'])})};
       displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: entry}, updatedAt: Math.max(now(), +p.updatedAt + 1)}, id)};
       this.bindDevice(id);
       writeLocal();
