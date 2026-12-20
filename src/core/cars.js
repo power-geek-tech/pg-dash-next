@@ -232,6 +232,56 @@ export function carDetailRows(car, states, p = {}) {
   return {main, rest, controls, extra, tireLead};
 }
 
+// The standard parts of a car's card. Settings → Vehicles can leave any of them off every card (profile `carHide`); a car's own
+// choices (profile `carCard`: {<device>: {off: [part], on: [part or entity id]}}) win over that, for that car only.
+export const CAR_PARTS = ['energy', 'odometer', 'lock', 'climate', 'tires'];
+
+/** Whether a standard part shows on this car's card: `key => boolean`. */
+export function carPartShown(car, p = {}) {
+  const own = p.carCard?.[car.id] || {}, all = new Set(p.carHide || []);
+  return key => !(own.off || []).includes(key) && (!all.has(key) || (own.on || []).includes(key));
+}
+
+/** Readings added to this car's card from Details, in the order they were added. */
+export const carCardAdded = (car, p = {}) => (p.carCard?.[car.id]?.on || []).filter(id => !CAR_PARTS.includes(id) && car.entities.includes(id));
+
+/** The standard part of the card an entity already is (fuel, battery and range are 'energy'), or null. */
+export function carPartOf(car, id) {
+  if ([car.fuel, car.battery, car.range, car.fuelLow].includes(id)) return 'energy';
+  if (id === car.odometer) return 'odometer';
+  if (id === car.lock) return 'lock';
+  if (id === car.climate) return 'climate';
+  if (car.tires.includes(id) || id === car.tireStatus || id === car.tireWarn) return 'tires';
+  return null;
+}
+
+/** Whether `what` (a part or an entity id) is on this car's card. */
+export const onCarCard = (car, p, what) => (CAR_PARTS.includes(what) ? carPartShown(car, p)(what) : carCardAdded(car, p).includes(what));
+
+/** Profile patch that puts `what` (a part or an entity id) on this car's card, or moves it to Details only. */
+export function carCardPatch(car, p, what, show) {
+  const own = p.carCard?.[car.id] || {}, part = CAR_PARTS.includes(what);
+  let off = (own.off || []).filter(x => x !== what), on = (own.on || []).filter(x => x !== what);
+  if (part && !show) off.push(what);
+  if (show && (!part || (p.carHide || []).includes(what))) on.push(what);
+  const next = {...(p.carCard || {})};
+  if (off.length || on.length) next[car.id] = {...(off.length ? {off} : {}), ...(on.length ? {on} : {})}; else delete next[car.id];
+  return {carCard: next};
+}
+
+/** Cleans `carCard` read from storage. */
+export function cleanCarCard(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const out = {}, ent = /^[a-z_]+\.[\w]+$/;
+  for (const [dev, x] of Object.entries(v).slice(0, 40)) {
+    if (!/^[\w-]+$/.test(dev) || !x || typeof x !== 'object') continue;
+    const off = Array.isArray(x.off) ? [...new Set(x.off.filter(k => CAR_PARTS.includes(k)))] : [];
+    const on = Array.isArray(x.on) ? [...new Set(x.on.filter(k => typeof k === 'string' && (CAR_PARTS.includes(k) || ent.test(k))))].slice(0, 12) : [];
+    if (off.length || on.length) out[dev] = {...(off.length ? {off} : {}), ...(on.length ? {on} : {})};
+  }
+  return out;
+}
+
 /** Cleans `carFold` read from storage: entity id → 'more' or 'main'. */
 export function cleanCarFold(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return {};

@@ -29,7 +29,7 @@ test('rows wrap instead of running off a phone, and a tap moves nothing', () => 
   assert.match(css, /\.car-details\{display:grid;grid-template-columns:minmax\(0,1fr\)/, 'the list can’t grow wider than the popup');
   assert.match(css, /\.car-row \.nm\{flex:1;min-width:0;overflow-wrap:anywhere/);
   assert.doesNotMatch(css, /\.car-row:active/);
-  assert.match(readFileSync(new URL('../src/index.js', import.meta.url), 'utf8'), /!h\.matches\('\.car-row'\)\) this\._sink/, 'and holding doesn’t sink it either');
+  assert.match(readFileSync(new URL('../src/index.js', import.meta.url), 'utf8'), /!h\.matches\('\.car-row,\.car-stat,\.car-energy'\)\) this\._sink/, 'and holding doesn’t sink it either');
 });
 
 test('a row can go behind Show more or come out from behind it, be hidden, and keep its place', () => {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.30.0
+
+- **The Vehicles cards look the way they first did,** open and simple, without a box around each part. Everything you can tap still works: fuel or battery and range, the odometer, the lock, climate, tires, the place and the photo.
+- **Choose what each car's card shows.** Press and hold a part of the card, such as the odometer, and choose **Move to Details** to take it off that car's card. To add something, open **Details**, press and hold any reading or control (say, the tailgate) and switch on **On the car’s card**. Each car keeps its own choices, on this display only. **Settings → Vehicles → On each card** still decides for every car at once.
+- A tap or hold on a part of the card no longer makes it sink in.
+
 ## 2.29.0
 
 - **Fixed:** on a phone, a car's Details was wider than the screen, so you had to scroll left and right to see the values. Long names now wrap onto a second line and the value stays in view on the right. The entity ID is gone from these rows; it's still in each row's own popup and menu.

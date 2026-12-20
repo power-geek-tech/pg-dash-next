@@ -92,6 +92,8 @@ A display that isn't in one room, such as a hallway tablet or a phone, can have 
 
 ## A car's Details
 
+**What each car's card shows** is up to you. Press and hold a part of the card, such as the odometer or the tires, and choose **Move to Details**. To put something on the card, press and hold it in Details and switch on **On the car’s card**. A trunk or tailgate, a door, the oil life, anything the car reports can go on its card. Each car keeps its own choices; **Settings → Vehicles → On each card** decides for every car at once.
+
 Tap **Details** on a car's card for everything it reports. Long names wrap onto a second line, so the value on the right always shows, even on a phone. Press and hold any reading or control for its menu: open it (history, the map, the tires or Climate), **Rename** it on this display, **Move** it (drag the rows by their grip, then **Done**), **Hide** it, or switch **Behind Show more** (for readings) or **Behind More controls** on or off, to choose whether it waits behind that button or shows straight away. Hidden rows come back from **Hidden** at the bottom of Details. All of it is for this display only.
 
 ## Around the house

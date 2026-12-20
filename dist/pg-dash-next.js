@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.29.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.30.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.29.0';
+const PG_DASH_VERSION = '2.30.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -921,6 +921,56 @@ function carDetailRows(car, states, p = {}) {
   };
   const [main, rest] = split(sec.read, key, more, CAR_KEY_SHOWN), [controls, extra] = split(sec.ctl, lists.controls, lists.extra, Infinity);
   return {main, rest, controls, extra, tireLead};
+}
+
+// The standard parts of a car's card. Settings \u2192 Vehicles can leave any of them off every card (profile `carHide`); a car's own
+// choices (profile `carCard`: {<device>: {off: [part], on: [part or entity id]}}) win over that, for that car only.
+const CAR_PARTS = ['energy', 'odometer', 'lock', 'climate', 'tires'];
+
+/** Whether a standard part shows on this car's card: `key => boolean`. */
+function carPartShown(car, p = {}) {
+  const own = p.carCard?.[car.id] || {}, all = new Set(p.carHide || []);
+  return key => !(own.off || []).includes(key) && (!all.has(key) || (own.on || []).includes(key));
+}
+
+/** Readings added to this car's card from Details, in the order they were added. */
+const carCardAdded = (car, p = {}) => (p.carCard?.[car.id]?.on || []).filter(id => !CAR_PARTS.includes(id) && car.entities.includes(id));
+
+/** The standard part of the card an entity already is (fuel, battery and range are 'energy'), or null. */
+function carPartOf(car, id) {
+  if ([car.fuel, car.battery, car.range, car.fuelLow].includes(id)) return 'energy';
+  if (id === car.odometer) return 'odometer';
+  if (id === car.lock) return 'lock';
+  if (id === car.climate) return 'climate';
+  if (car.tires.includes(id) || id === car.tireStatus || id === car.tireWarn) return 'tires';
+  return null;
+}
+
+/** Whether `what` (a part or an entity id) is on this car's card. */
+const onCarCard = (car, p, what) => (CAR_PARTS.includes(what) ? carPartShown(car, p)(what) : carCardAdded(car, p).includes(what));
+
+/** Profile patch that puts `what` (a part or an entity id) on this car's card, or moves it to Details only. */
+function carCardPatch(car, p, what, show) {
+  const own = p.carCard?.[car.id] || {}, part = CAR_PARTS.includes(what);
+  let off = (own.off || []).filter(x => x !== what), on = (own.on || []).filter(x => x !== what);
+  if (part && !show) off.push(what);
+  if (show && (!part || (p.carHide || []).includes(what))) on.push(what);
+  const next = {...(p.carCard || {})};
+  if (off.length || on.length) next[car.id] = {...(off.length ? {off} : {}), ...(on.length ? {on} : {})}; else delete next[car.id];
+  return {carCard: next};
+}
+
+/** Cleans `carCard` read from storage. */
+function cleanCarCard(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const out = {}, ent = /^[a-z_]+\.[\w]+$/;
+  for (const [dev, x] of Object.entries(v).slice(0, 40)) {
+    if (!/^[\w-]+$/.test(dev) || !x || typeof x !== 'object') continue;
+    const off = Array.isArray(x.off) ? [...new Set(x.off.filter(k => CAR_PARTS.includes(k)))] : [];
+    const on = Array.isArray(x.on) ? [...new Set(x.on.filter(k => typeof k === 'string' && (CAR_PARTS.includes(k) || ent.test(k))))].slice(0, 12) : [];
+    if (off.length || on.length) out[dev] = {...(off.length ? {off} : {}), ...(on.length ? {on} : {})};
+  }
+  return out;
 }
 
 /** Cleans `carFold` read from storage: entity id \u2192 'more' or 'main'. */
@@ -2863,7 +2913,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -3050,7 +3100,8 @@ function normalizeProfile(p, id = p?.id) {
     coverSwipe: p.coverSwipe === 'updown' ? 'updown' : 'across',   // how a finger moves a shade's tile: left to right, or up and down
     carLow: [10, 15, 20, 25].includes(+p.carLow) ? +p.carLow : 15,   // Vehicles: fuel or battery under this percent shows red
     carHide: Array.isArray(p.carHide) ? [...new Set(p.carHide.filter(k => ['odometer', 'lock', 'climate', 'tires', 'updated'].includes(k)))] : [],   // Vehicles: stat tiles left off each card
-    carFold: cleanCarFold(p.carFold),   // Vehicles Details: rows moved behind, or out from behind, Show more and More controls
+    carFold: cleanCarFold(p.carFold),
+    carCard: cleanCarCard(p.carCard),   // Vehicles: per car, standard parts moved to Details and readings added to the card   // Vehicles Details: rows moved behind, or out from behind, Show more and More controls
     mediaAdd: p.mediaAdd !== false,   // Home's "Add a speaker or TV" box, for a room with none; held, it can be hidden
     // All secure on Home's Around the house: a chip in the title line (2.15.8) or its own row, as before 2.15.8.
     allSecure: p.allSecure === 'row' ? 'row' : 'chip',
@@ -8400,19 +8451,19 @@ function carDrawing(i) {
 const CAR_STATS = [['odometer', 'Odometer'], ['lock', 'Locks & doors'], ['climate', 'Climate'], ['tires', 'Tires'], ['updated', 'Last updated']];
 
 /** Fuel or battery: an icon, the level, a bar and the range. A hybrid shows both, with the range on the first. A tap opens its history. */
-function energyRows(car, states, lowAt) {
+function energyRows(car, states, lowAt, hold = '') {
   const rows = [];
   const range = carReading(states, car.range);
   const charging = car.charging && states[car.charging]?.state === 'on', plugged = car.plugged && states[car.plugged]?.state === 'on';
-  const rangeHtml = `<div class="car-range">${range ? `<b class="num">${esc(range.text || String(range.value))}<small>${esc(range.unit)}</small></b><span>Range</span>` : ''}</div>`;
+  const rangeHtml = `<div class="car-range">${range ? `<b class="num">${esc(range.text || String(range.value))} ${esc(range.unit)}</b><span>Range</span>` : ''}</div>`;
   const row = (id, kind, withRange) => {
     const r = carReading(states, id);
     if (!r || typeof r.value !== 'number') return '';
     const pct = Math.max(0, Math.min(100, r.value)), low = pct < lowAt, ev = kind === 'battery';
     const label = ev ? (charging ? 'Charging' : plugged ? 'Plugged in' : 'Battery') : 'Fuel';
     const col = ev && charging ? 'var(--good)' : low ? 'var(--bad)' : 'var(--accent)';
-    return `<button class="car-energy${low ? ' low' : ''}" data-act="car-hist" data-id="${esc(id)}" data-key="ce-${kind}"><span class="car-ic"${ev && charging ? ' style="color:var(--good)"' : ''}>${icon(ev ? (charging ? 'bolt' : 'battery') : 'fuel')}</span>
-      <div class="car-lvl"><span>${label}</span><b class="num">${Math.round(pct)}<small>%</small></b></div>
+    return `<button class="car-energy${low ? ' low' : ''}" data-act="car-hist" data-id="${esc(id)}" ${hold} data-key="ce-${kind}"><span class="car-ic"${ev && charging ? ' style="color:var(--good)"' : ''}>${icon(ev ? (charging ? 'bolt' : 'battery') : 'fuel')}</span>
+      <div class="car-lvl"><b>${label}</b><span class="num">${Math.round(pct)}%</span></div>
       <div class="car-bar" role="img" aria-label="${label} ${Math.round(pct)}%"><i style="--x:${pct.toFixed(0)}%;--c:${col}"></i></div>
       ${withRange ? rangeHtml : '<div class="car-range"></div>'}</button>`;
   };
@@ -8421,8 +8472,8 @@ function energyRows(car, states, lowAt) {
   const shown = rows.filter(Boolean);
   // No level, only a range (and perhaps a low-fuel warning): still worth its row.
   const low = car.fuelLow && states[car.fuelLow]?.state === 'on';
-  if (!shown.length && (range || low)) shown.push(`<button class="car-energy no-bar${low ? ' low' : ''}" data-act="car-hist" data-id="${esc(car.range || car.fuelLow)}" data-key="ce-range"><span class="car-ic"${low ? ' style="color:var(--bad)"' : ''}>${icon('fuel')}</span>
-    <div class="car-lvl"><span>Fuel</span><b>${low ? 'Low \u00b7 fill up soon' : 'OK'}</b></div><div></div>${rangeHtml}</button>`);
+  if (!shown.length && (range || low)) shown.push(`<button class="car-energy no-bar${low ? ' low' : ''}" data-act="car-hist" data-id="${esc(car.range || car.fuelLow)}" ${hold} data-key="ce-range"><span class="car-ic"${low ? ' style="color:var(--bad)"' : ''}>${icon('fuel')}</span>
+    <div class="car-lvl"><b>Fuel</b><span>${low ? 'Low \u00b7 fill up soon' : 'OK'}</span></div><div></div>${rangeHtml}</button>`);
   return shown.join('');
 }
 
@@ -8464,17 +8515,28 @@ function tireStat(car, states) {
 
 const carModelLine = car => (car.model && car.make && !car.model.toLowerCase().startsWith(car.make.toLowerCase()) ? `${car.make} ${car.model}` : car.model || car.make);
 
+/** A reading added to a car's card from Details: its icon, name and value, opening its history (or the map). */
+function readingStat(ctx, car, id) {
+  const st = ctx.states || {}, tracker = id.startsWith('device_tracker.'), d = id.split('.')[0];
+  const tone = st[id]?.state === 'unavailable' ? 'dim' : d === 'binary_sensor' && st[id]?.state === 'on' && /door|window|opening|garage_door|problem|safety|lock/.test(st[id]?.attributes?.device_class || '') ? 'warn' : '';
+  return {key: id, ic: readingIcon(id, st), title: tracker ? 'Location' : rowName(ctx, id, car), sub: stateText(st, id), tone,
+    act: tracker ? `data-act="car-map" data-v="${esc(car.id)}"` : CONTROL_ROW.test(d) ? `data-act="car-info" data-id="${esc(id)}"` : `data-act="car-hist" data-id="${esc(id)}"`};
+}
+
 /** One car's card. `i` picks its drawing's color. Every part opens something; holding anywhere opens the car's menu. */
 function carCard(ctx, car, i) {
-  const st = ctx.states || {}, p = ctx.p || {}, names = id => entityName(st, id, car), hide = new Set(p.carHide || []);
+  const st = ctx.states || {}, p = ctx.p || {}, names = id => entityName(st, id, car), on = carPartShown(car, p);
   const where = carWhere(st, car.where);
   const model = carModelLine(car);
   const odo = carReading(st, car.odometer);
+  // Each part holds for its own menu (Move to Details); added readings follow the standard ones, in the order they were added.
+  const hold = key => (ctx.arrange === 'cars' ? '' : `data-hold="${esc(key)}" data-sec="car-card:${esc(car.id)}"`);
   const tiles = [
-    !hide.has('odometer') && odo && {ic: 'gauge', title: 'Odometer', sub: `${odo.text || odo.value} ${odo.unit}`, tone: '', act: `data-act="car-hist" data-id="${esc(car.odometer)}"`},
-    !hide.has('lock') && lockStat(car, st, names), !hide.has('climate') && climateStat(car, st), !hide.has('tires') && tireStat(car, st),
-  ].filter(Boolean).slice(0, 4);
-  const tile = t => `<button class="car-stat ${t.tone ? `t-${t.tone}` : ''}" ${t.act || ''}><span class="car-ic">${icon(t.ic)}</span><div><span>${esc(t.title)}</span><b class="num">${esc(t.sub)}</b></div></button>`;
+    on('odometer') && odo && {key: 'odometer', ic: 'gauge', title: 'Odometer', sub: `${odo.text || odo.value} ${odo.unit}`, tone: '', act: `data-act="car-hist" data-id="${esc(car.odometer)}"`},
+    on('lock') && lockStat(car, st, names), on('climate') && climateStat(car, st), on('tires') && tireStat(car, st),
+    ...carCardAdded(car, p).filter(id => st[id]).map(id => readingStat(ctx, car, id)),
+  ].filter(Boolean);
+  const tile = t => `<button class="car-stat ${t.tone ? `t-${t.tone}` : ''}" ${t.act || ''} ${hold(t.key)}><span class="car-ic">${icon(t.ic)}</span><div><b>${esc(t.title)}</b><span class="num">${esc(t.sub)}</span></div></button>`;
   const lock = car.lock && carLockState(st, car.lock);
   const startOn = car.start && car.start.startsWith('switch.') && st[car.start]?.state === 'on';
   const climOn = car.climate && !['off', 'unavailable', 'unknown'].includes(st[car.climate]?.state);
@@ -8488,14 +8550,14 @@ function carCard(ctx, car, i) {
   ].filter(Boolean);
   const photo = car.picture ? `<img class="car-pic" src="${esc(car.picture)}" alt="" loading="lazy" decoding="async">`
     : carDrawing(i) + (p.locked ? '' : `<label class="chip car-addpic">${icon('upload')}Add a photo<input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden></label>`);
-  const updated = !hide.has('updated') && car.updated ? `Updated ${agoText(car.updated, ctx.now || new Date())}` : '';
+  const updated = !(p.carHide || []).includes('updated') && car.updated ? `Updated ${agoText(car.updated, ctx.now || new Date())}` : '';
   const b = itemBits(ctx, 'cars', `car.${car.id}`);   // saved as car.<device>, the shape stored sections keep
   return `<section class="card car${car.available ? '' : ' off'}${b.cls}" ${b.attrs} data-key="car-${esc(car.id)}${b.on ? '-mv' : ''}">${b.badge}
     <div class="car-h"><div><h3>${esc(car.name)}</h3>${model && model !== car.name ? `<span class="sub">${esc(model)}</span>` : ''}</div>
       ${where ? `<button class="car-where${where === 'Home' ? ' home' : ''}" data-act="car-map" data-v="${esc(car.id)}">${icon(where === 'Home' ? 'home' : 'pin')}${esc(where)}</button>` : ''}</div>
     <div class="car-photo" data-act="car-details" data-v="${esc(car.id)}">${photo}</div>
     ${car.available ? '' : '<div class="car-note">Not responding \u00b7 showing what it last reported</div>'}
-    ${energyRows(car, st, p.carLow || 15)}
+    ${on('energy') ? energyRows(car, st, p.carLow || 15, hold('energy')) : ''}
     ${tiles.length ? `<div class="car-stats" data-n="${tiles.length}">${tiles.map(tile).join('')}</div>` : ''}
     ${updated ? `<div class="car-upd">${esc(updated)}</div>` : ''}
     <div class="car-btns" data-n="${btns.length}">${btns.join('')}</div>
@@ -8654,7 +8716,9 @@ function carRowMenuSheet(ctx, s) {
   const own = [open, !tires && row('car-info', 'info', 'More in Home Assistant', 'Its own panel', id)].filter(Boolean);
   if (p.locked) return `${head}<div class="actions-list">${own.join('')}</div><p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>`;
   const behind = (ctl ? extra : rest).includes(s.id), what = ctl ? 'More controls' : 'Show more';
+  const part = tires ? 'tires' : carPartOf(car, s.id) || s.id, carded = onCarCard(car, p, part);
   return `${head}<div class="actions-list">${own.join('')}<div class="menu-gap"></div>
+    ${menuSwitch('car-card', 'car', 'On the car\u2019s card', carded ? 'Shows on the Vehicles page' : 'Only here in Details', carded, `data-id="${esc(part)}" data-v="${esc(car.id)}"`)}
     ${tires ? '' : row('car-row-rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', id)}
     ${menuSwitch('car-fold', 'down', `Behind ${what}`, behind ? `Shows after a tap on ${what}` : `Shows without a tap on ${what}`, behind, `${id} data-sec="${esc(s.sec)}"`)}
     ${row('move', 'grip', 'Move', ctl ? 'Rearrange the controls' : 'Rearrange the readings', `data-sec="${esc(s.sec)}"`)}
@@ -8693,6 +8757,24 @@ function carMenuSheet(ctx, s) {
     ${row('car-hide', 'eyeoff', 'Hide', 'From Vehicles on this display', v)}
     ${row('set-open', 'settings', 'Vehicle settings', 'What each card shows', 'data-v="vehicles"')}
   </div>${p.showIds ? menuIdLine(`device:${car.id}`) : ''}`;
+}
+
+const PART_NAMES = {energy: 'Fuel, battery and range', odometer: 'Odometer', lock: 'Locks & doors', climate: 'Climate', tires: 'Tires'};
+
+/** The press-and-hold menu for one part of a car's card: open it, Move to Details, or the car's own menu. `s`: {id (a part or an entity id), car}. */
+function carPartMenuSheet(ctx, s) {
+  const car = carById(ctx, s.car), st = ctx.states || {}, p = ctx.p || {}, part = CAR_PARTS.includes(s.id);
+  if (!car || (!part && !car.entities.includes(s.id))) return '';
+  const name = part ? PART_NAMES[s.id] : rowName(ctx, s.id, car), v = `data-v="${esc(car.id)}"`;
+  const row = (act, ic, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`;
+  const first = part ? {energy: car.fuel || car.battery || car.range || car.fuelLow, odometer: car.odometer, lock: car.lock || car.open[0]}[s.id] : s.id;
+  const open = s.id === 'climate' ? row('car-climate-open', 'thermo', 'Climate', 'Temperature, defrost and seats', v)
+    : s.id === 'tires' ? row('car-tires', 'tire', 'Show the tires', 'Each tire\u2019s pressure', v)
+    : s.id.startsWith('device_tracker.') ? row('car-map', 'pin', 'Show on the map', '', v)
+    : first ? row('car-hist', 'clock', 'Show history', 'What it reported over time', `data-id="${esc(first)}"`) : '';
+  const head = carHead(car, name, car.name, part ? {energy: 'fuel', odometer: 'gauge', lock: 'lock', climate: 'thermo', tires: 'tire'}[s.id] : readingIcon(s.id, st));
+  const rest = p.locked ? '' : `<div class="menu-gap"></div>${row('car-card', 'info', 'Move to Details', 'Off the card', `data-id="${esc(s.id)}" ${v} data-show="0"`)}`;
+  return `${head}<div class="actions-list">${open}${rest}${row('car-menu', 'car', 'The car\u2019s menu', '', v)}</div>${p.locked ? `<p class="hint">${icon('lock')} Interface lock is on, so the card can\u2019t be changed. Turn it off in Settings.</p>` : ''}${p.showIds && !part ? menuIdLine(s.id) : ''}`;
 }
 
 /** Where the car is: Home Assistant's own map card, as a person's panel has. */
@@ -8824,49 +8906,46 @@ const VEHICLES_CSS = `
 .cars[data-n="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cars[data-n="1"]{grid-template-columns:minmax(0,520px)}
 .cars>*{min-width:0}
-.car{display:flex;flex-direction:column;gap:12px;padding:20px;position:relative}
-.car button{font:inherit;color:inherit;text-align:left}
+.car{display:flex;flex-direction:column;gap:10px;padding:18px;position:relative}
+.car :where(button:not(.chip)){font:inherit;color:inherit;text-align:left;background:none;border:0;padding:0;cursor:pointer}
 .car-h{display:flex;align-items:flex-start;gap:10px}
 .car-h>div{min-width:0}
-.car-h h3{margin:0;font-size:21px;font-weight:650;letter-spacing:-.02em;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.car-h .sub{display:block;margin-top:3px;color:var(--ink3);font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
-.car-where{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;background:var(--tile);border:1px solid var(--stroke);font-size:12.5px;font-weight:600;color:var(--ink2);cursor:pointer}
+.car-h h3{margin:0;font-size:20px;font-weight:650;letter-spacing:-.015em;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.car-h .sub{display:block;margin-top:2px;color:var(--ink2);font-size:13.5px;font-weight:500}
+.car .car-where{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px;border-radius:14px;background:var(--tile);border:1px solid var(--stroke);font-size:12.5px;font-weight:550;color:var(--ink2)}
 .car-where svg{width:14px;height:14px}
-.car-where.home{color:var(--good)}
-.car-where:active,.car-stat:active,.car-energy:active,.car-photo:active{transform:scale(.98)}
+.car .car-where.home{color:var(--good)}
 .car-photo{position:relative;height:clamp(96px,22vh,170px);cursor:pointer}
-.car-photo::after{content:"";position:absolute;left:12%;right:12%;bottom:2px;height:14px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.28),transparent);pointer-events:none}
-.car-pic,.car-draw{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;z-index:1}
+.car-pic,.car-draw{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
 .car-draw{left:50%;max-width:360px;translate:-50% 0}
 .car-addpic{position:absolute;right:0;bottom:0;height:30px;padding:0 11px;font-size:12px;gap:5px;z-index:2}
 .car-addpic svg{width:14px;height:14px}
 .car.off .car-photo{opacity:.45}
 .car-note{font-size:12.5px;color:var(--warn)}
-.car-energy{display:grid;grid-template-columns:auto 70px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--tile);border:1px solid var(--stroke);cursor:pointer;width:100%}
+.car .car-energy{display:grid;grid-template-columns:auto 62px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;padding-bottom:10px;border-bottom:1px solid var(--stroke)}
 .car-energy.no-bar{grid-template-columns:auto minmax(0,1fr) 0 auto}
-.car-ic{width:36px;height:36px;flex:none;border-radius:11px;display:grid;place-items:center;background:var(--track);color:var(--ink2)}
+.car-ic{width:36px;height:36px;flex:none;border-radius:11px;display:grid;place-items:center;background:var(--tile);border:1px solid var(--stroke);color:var(--ink2)}
 .car-ic svg{width:18px;height:18px}
-.car-lvl>span,.car-stat span:not(.car-ic),.car-range span{display:block;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3)}
-.car-lvl b{display:block;font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.1}
-.car-lvl b small,.car-range b small{font-size:.6em;font-weight:550;color:var(--ink2);margin-left:2px}
-.car-energy.no-bar .car-lvl b{font-size:15px}
-.car-energy.low .car-lvl b{color:var(--bad)}
-.car-bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden}
+.car-lvl b,.car-stat b{display:block;font-size:13.5px;font-weight:600}
+.car-lvl span{font-size:13px;color:var(--ink2)}
+.car-energy.low .car-lvl span{color:var(--bad)}
+.car-bar{height:8px;border-radius:4px;background:var(--track);overflow:hidden}
 .car-bar i{display:block;height:100%;width:var(--x);background:var(--c);border-radius:inherit}
 .car-range{text-align:right;white-space:nowrap}
-.car-range b{display:block;font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.1}
-.car-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.car-stat{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;border-radius:14px;background:var(--tile);border:1px solid var(--stroke);cursor:pointer}
+.car-range b{display:block;font-size:15px;font-weight:600}
+.car-range span{font-size:12px;color:var(--ink3)}
+.car-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.car .car-stat{display:flex;align-items:center;gap:10px;min-width:0}
 .car-stat>div{min-width:0}
-.car-stats[data-n="3"] .car-stat:last-child{grid-column:span 2}
-.car-stat b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.car-stat.t-accent .car-ic{color:var(--accent);background:rgba(var(--glow),.14)}
+.car-stat b,.car-stat .num{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.car-stat .num{display:block;font-size:12.5px;color:var(--ink2)}
+.car-stat.t-accent .car-ic{color:var(--accent)}
 .car-stat.t-warn .car-ic{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
 .car-stat.t-bad .car-ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
 .car-stat.t-dim{opacity:.6}
-.car-upd{font-size:12px;color:var(--ink3);text-align:center}
+.car-upd{font-size:12px;color:var(--ink3)}
 .car-btns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
-.car-btn{height:42px;justify-content:center;padding:0 6px;font-size:13px;font-weight:600;gap:6px;min-width:0;overflow:hidden;border-radius:21px}
+.car-btn{height:40px;justify-content:center;padding:0 6px;font-size:13px;gap:5px;min-width:0;overflow:hidden}
 .car-btn svg{width:16px;height:16px;flex:none}
 .car-btn.on{background:rgba(var(--glow),.18);border-color:transparent;color:var(--accent)}
 .car-btn:disabled{opacity:.5}
@@ -8938,9 +9017,7 @@ button.car-row.ctl{cursor:pointer}
 .pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-h h3{font-size:18px}
 .pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-photo{height:clamp(80px,18vh,130px)}
 .pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-ic{width:32px;height:32px;border-radius:10px}
-.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-energy{padding:9px 12px;grid-template-columns:auto 58px minmax(0,1fr) auto}
-.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) :is(.car-lvl,.car-range) b{font-size:18px}
-.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-stat{padding:8px 10px}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car .car-energy{grid-template-columns:auto 58px minmax(0,1fr) auto}
 .pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-btn{height:36px;font-size:12.5px}
 .pg:is([data-layout=mini],[data-layout=tiny]) .car-btn svg{display:none}
 .pg[data-layout=phone] .cars{grid-template-columns:minmax(0,1fr);max-height:none;overflow:visible}
@@ -11883,7 +11960,7 @@ const PORTABLE = {
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
-  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, carLow: aNumber, carHide: aList, carFold: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
+  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: aFlag, actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.
@@ -14050,6 +14127,7 @@ class PgDash extends HTMLElement {
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }   // an open part of a page
     if (id === 'addbox.media') { this._sheet = {type: 'addbox'}; return this._render(); }   // Home's Add a speaker or TV box
+    if (/^car-card:/.test(section || '')) { this._sheet = {type: 'car-part', id, car: section.slice(9)}; return this._render(); }   // a part of a car's card
     if (/^car-(read|ctl):/.test(section || '')) { this._sheet = {type: 'car-row', id, car: section.slice(section.indexOf(':') + 1), sec: section, back: this._sheet?.type === 'car' ? this._sheet : null}; return this._render(); }   // a row in a car's Details
     if (section === 'cars') { const dev = id.slice(4); this._sheet = {type: 'car-menu', id: dev, haName: (this._registries.devices || []).find(d => d.id === dev)?.name || ''}; return this._render(); }   // a car's card on Vehicles
     const e = this._model.entities[id];
@@ -14518,7 +14596,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'confirm') html = confirmSheet(s);
     else if (s.type === 'car' || s.type.startsWith('car-')) {
       // A car's popups: Details, its press-and-hold menu, the map, Climate, Tires and a reading's history. Gone from Home Assistant: back out.
-      const draw = {car: carDetailsSheet, 'car-menu': carMenuSheet, 'car-row': carRowMenuSheet, 'car-map': carMapSheet, 'car-climate': carClimateSheet, 'car-tires': carTiresSheet}[s.type];
+      const draw = {car: carDetailsSheet, 'car-menu': carMenuSheet, 'car-row': carRowMenuSheet, 'car-part': carPartMenuSheet, 'car-map': carMapSheet, 'car-climate': carClimateSheet, 'car-tires': carTiresSheet}[s.type];
       html = s.type === 'car-hist' ? carHistorySheet(ctx, s, this._hist.get(`car|${s.id}|${s.range}`)) : draw ? draw(ctx, s) : '';
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
     }
@@ -15281,6 +15359,14 @@ class PgDash extends HTMLElement {
         const plain = carDetailRows(car, st, {...this._profile, carFold: rest}), back = (/^car-ctl:/.test(el.dataset.sec) ? plain.extra : plain.rest).includes(id);
         return this._save({carFold: back === !behind ? rest : {...rest, [id]: behind ? 'main' : 'more'}});
       }
+      case 'car-card': {   // on a car's card, or in Details only
+        const car = (m.cars || []).find(c => c.id === el.dataset.v);
+        if (!car) return;
+        const show = el.dataset.show ? el.dataset.show === '1' : el.getAttribute('aria-checked') !== 'true';
+        if (!show && this._sheet?.type === 'car-part') { this._sheet = null; this._toast('Moved to Details', 'info', () => this._save(carCardPatch(car, this._profile, id, true))); }
+        return this._save(carCardPatch(car, this._profile, id, show));
+      }
+      case 'car-menu': { const dev = el.dataset.v; this._sheet = {type: 'car-menu', id: dev, haName: (this._registries.devices || []).find(d => d.id === dev)?.name || ''}; return this._render(); }
       case 'car-hidden': { const car = (m.cars || []).find(c => c.id === el.dataset.v); if (!car) return; const sec = carSections(car); this._sheet = {type: 'hidden', sections: [sec.read, sec.ctl], back: this._sheet}; return this._render(); }
       case 'car-rename': if (this._sheet?.type === 'car-menu') this._sheet = {...this._sheet, renaming: true}; return this._render();
       case 'car-alias-save': case 'car-alias-reset': {
@@ -15838,7 +15924,7 @@ class PgDash extends HTMLElement {
       if (!el || (el.closest('.tile') && !el.classList.contains('rm') && !el.classList.contains('cbtn'))) return;   // tiles handle their own taps
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
       // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
-      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
       this._act(el);
     });
     root.addEventListener('keydown', ev => {
@@ -16121,7 +16207,7 @@ class PgDash extends HTMLElement {
       }, HOLD_MS);
       this._g = g;
       const inner = ev.target.closest('button');
-      if ((!inner || inner === h || !h.contains(inner) || h.matches('.card')) && !h.matches('.car-row')) this._sink(g, h);   // Details rows stay still   // a row's own button shows its own press
+      if ((!inner || inner === h || !h.contains(inner) || h.matches('.card')) && !h.matches('.car-row,.car-stat,.car-energy')) this._sink(g, h);   // Details rows and a car card's parts stay still   // a row's own button shows its own press
     }
   }
 

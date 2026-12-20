@@ -39,7 +39,7 @@ test('an unanswering lock is never shown as locked, and Lock is offered', () => 
 test('an open door or trunk shows before the lock', () => {
   const ha = house();
   ha.states['binary_sensor.family_suv_tailgate'] = {...ha.states['binary_sensor.family_suv_tailgate'], state: 'on'};
-  assert.match(renderVehicles(ctxOf(ha, buildModel(ha))), /<span>Open<\/span><b class="num">Tailgate<\/b>/);
+  assert.match(renderVehicles(ctxOf(ha, buildModel(ha))), /<b>Open<\/b><span class="num">Tailgate<\/span>/);
 });
 
 test('only what the car provides is shown, and Details lists the rest', () => {
