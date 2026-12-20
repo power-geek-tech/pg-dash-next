@@ -26,7 +26,7 @@ import {arrangeBar, hiddenSheet, itemName, sectionLabel} from './ui/arrange.js';
 import {arranged, hidePatch, orderPatch, cameraSwapPatch} from './core/arrange.js';
 import {renderSettings, settingsSplit, SETTINGS_PAGES, SKIN_INFO, LAYOUT_NAMES} from './ui/settings.js';
 import {resetSheet, exportSheet, importSheet} from './ui/backup.js';
-import {exportSettings, exportFileName, readSettings, planImport, EXPORT_MAX_BYTES} from './core/transfer.js';
+import {exportSettings, exportFileName, readSettings, planImport, EXPORT_MAX_BYTES, IMPORT_ACCEPT} from './core/transfer.js';
 import {scriptUrlOf, freshenScript} from './core/refresh.js';
 import {offerBoard} from './ui/firstrun.js';
 import {installedVersion, pgDashResources, healPlan, healUrls, HEAL_KEY, compareVersions, updateOffer} from './core/selfupdate.js';
@@ -1889,11 +1889,12 @@ class PgDash extends HTMLElement {
     this._toast(`Saving ${name}`, 'download', null, 4000);
   }
 
-  /** Opens the device's file picker. No file type filter: some Android pickers gray out .json files otherwise. */
+  /** Opens the device's file picker, for text files (IMPORT_ACCEPT says why these types). */
   _chooseFile() {
     this._filePick?.remove();
     const input = this._filePick = document.createElement('input');
     input.type = 'file';
+    input.accept = IMPORT_ACCEPT;
     input.style.display = 'none';
     input.onchange = () => {
       const file = input.files?.[0];

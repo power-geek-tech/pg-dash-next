@@ -7,6 +7,11 @@ export const EXPORT_FORMAT = 'pg-dash-settings';
 /** The file format's version. A change an older PG Dash would misread needs a new number; new settings alone don't. */
 export const EXPORT_VERSION = 1;
 export const EXPORT_MAX_BYTES = 1e6;
+/**
+ * The import picker's file types. With none, some Android browsers and kiosk apps offer only the camera (punch list 53); with
+ * only application/json, some pickers gray out a .json file they know as plain text or as no type at all, so those are in too.
+ */
+export const IMPORT_ACCEPT = '.json,.txt,application/json,text/plain,application/octet-stream';
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const aText = v => typeof v === 'string', aFlag = v => typeof v === 'boolean', aNumber = v => Number.isFinite(v);

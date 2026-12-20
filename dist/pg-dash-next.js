@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.34.2 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.34.3 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.34.2';
+const PG_DASH_VERSION = '2.34.3';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -10424,6 +10424,7 @@ const SETTING_WORDS = {dock: 'navigation position (upright)', dockWide: 'navigat
 function importSheet(s, {m, p, plan, skins, layouts}) {
   if (!s.file) return `${backupHead('upload', 'Import Dashboard Settings', 'From a file exported on this or another device')}
     <p class="fix">Importing <b>replaces this display\u2019s own customization</b>. You\u2019ll see what\u2019s in the file before anything changes.</p>
+    <p class="fix">If this device can\u2019t open the file, open it on another device, copy its text, and choose <b>Paste text</b>.</p>
     ${s.error ? `<div class="alert bad import-error" role="alert"><span class="ic">${icon('alert')}</span><div><b>${esc(s.error)}</b><span>Your current settings haven\u2019t changed.</span></div></div>` : ''}
     ${s.paste ? `<textarea class="field import-text" data-import-text placeholder="Paste the copied settings here" aria-label="Settings as text" spellcheck="false" autocomplete="off"></textarea>` : ''}
     <div class="sheet-actions"><button class="btn ${s.paste ? 'primary' : ''}" data-act="${s.paste ? 'import-text' : 'import-paste'}">${s.paste ? 'Use this text' : 'Paste text'}</button><button class="btn ${s.paste ? '' : 'primary'}" data-act="import-file">${icon('upload')}Choose file</button></div>`;
@@ -12184,6 +12185,11 @@ const EXPORT_FORMAT = 'pg-dash-settings';
 /** The file format's version. A change an older PG Dash would misread needs a new number; new settings alone don't. */
 const EXPORT_VERSION = 1;
 const EXPORT_MAX_BYTES = 1e6;
+/**
+ * The import picker's file types. With none, some Android browsers and kiosk apps offer only the camera (punch list 53); with
+ * only application/json, some pickers gray out a .json file they know as plain text or as no type at all, so those are in too.
+ */
+const IMPORT_ACCEPT = '.json,.txt,application/json,text/plain,application/octet-stream';
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const aText = v => typeof v === 'string', aFlag = v => typeof v === 'boolean', aNumber = v => Number.isFinite(v);
@@ -15454,11 +15460,12 @@ class PgDash extends HTMLElement {
     this._toast(`Saving ${name}`, 'download', null, 4000);
   }
 
-  /** Opens the device's file picker. No file type filter: some Android pickers gray out .json files otherwise. */
+  /** Opens the device's file picker, for text files (IMPORT_ACCEPT says why these types). */
   _chooseFile() {
     this._filePick?.remove();
     const input = this._filePick = document.createElement('input');
     input.type = 'file';
+    input.accept = IMPORT_ACCEPT;
     input.style.display = 'none';
     input.onchange = () => {
       const file = input.files?.[0];

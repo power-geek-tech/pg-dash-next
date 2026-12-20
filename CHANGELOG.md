@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.34.3
+
+- **Fixed:** on some Android tablets, **Import Dashboard Settings → Choose file** offered only the camera apps, so a saved settings file couldn't be picked. The picker now asks for text and settings files, which brings up Files instead. If a device still can't open the file, the sheet now says to copy the file's text on another device and use **Paste text**.
+
 ## 2.34.2
 
 - **Fixed: syncing could put both displays back to older settings.** When the device you were syncing had an old copy of the other display saved, syncing sent that old copy back to Home Assistant as if it were new, so both screens went back to it. Syncing now reads the display from Home Assistant first and never changes its settings, only adds this device to it.

@@ -47,6 +47,7 @@ const SETTING_WORDS = {dock: 'navigation position (upright)', dockWide: 'navigat
 export function importSheet(s, {m, p, plan, skins, layouts}) {
   if (!s.file) return `${backupHead('upload', 'Import Dashboard Settings', 'From a file exported on this or another device')}
     <p class="fix">Importing <b>replaces this display’s own customization</b>. You’ll see what’s in the file before anything changes.</p>
+    <p class="fix">If this device can’t open the file, open it on another device, copy its text, and choose <b>Paste text</b>.</p>
     ${s.error ? `<div class="alert bad import-error" role="alert"><span class="ic">${icon('alert')}</span><div><b>${esc(s.error)}</b><span>Your current settings haven’t changed.</span></div></div>` : ''}
     ${s.paste ? `<textarea class="field import-text" data-import-text placeholder="Paste the copied settings here" aria-label="Settings as text" spellcheck="false" autocomplete="off"></textarea>` : ''}
     <div class="sheet-actions"><button class="btn ${s.paste ? 'primary' : ''}" data-act="${s.paste ? 'import-text' : 'import-paste'}">${s.paste ? 'Use this text' : 'Paste text'}</button><button class="btn ${s.paste ? '' : 'primary'}" data-act="import-file">${icon('upload')}Choose file</button></div>`;
