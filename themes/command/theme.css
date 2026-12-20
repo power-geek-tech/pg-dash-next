@@ -17,34 +17,37 @@
 
 /* the stage: the picture's shape (1672×941), as large as it takes to cover the screen, centered on the tube and the heroes */
 .pg[data-season=command] .ambient{container-type:size;background:#05071a}
-.pg[data-season=command] :is(.th-wall,.th-a,.th-b,.th-c,.th-i){inset:auto;left:50%;top:50%;aspect-ratio:1672/941;transform:translate(-50%,-50%);
+.pg[data-season=command] :is(.th-wall,.th-a,.th-b,.th-c,.th-i,.th-j){inset:auto;left:50%;top:50%;aspect-ratio:1672/941;transform:translate(-50%,-50%);
   width:max(100vw,177.7vh);width:max(100cqw,177.7cqh)}
 .pg[data-season=command] .th-wall{background:url(photo.webp) 0 0/100% 100% no-repeat}
 .pg[data-season=command] :is(.th-a,.th-b,.th-c,.th-i)::before,.pg[data-season=command] :is(.th-a,.th-b,.th-c,.th-i)::after{content:"";position:absolute;inset:0;
-  background-position:0 0;background-size:100% 100%;background-repeat:no-repeat;mix-blend-mode:screen}
+  background-position:0 0;background-size:100% 100%;background-repeat:no-repeat}
 
 /* the tube: liquid rising inside it, streaks of light and bubbles, faded toward the glass's edges; and the whole tube breathing light */
-.pg[data-season=command] .th-a::before{inset:auto;left:36.6%;top:4.4%;width:27.2%;height:58.2%;opacity:.55;
-  background:url(streaks.svg) 0 0/200px 300px repeat,url(bubbles.svg) 40px 0/150px 150px repeat;
-  -webkit-mask:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(transparent,#000 10%,#000 85%,transparent);-webkit-mask-composite:source-in;
-  mask:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(transparent,#000 10%,#000 85%,transparent);mask-composite:intersect;
-  animation:command-rise 14s linear infinite}
-@keyframes command-rise{to{background-position:0 -300px,40px -600px}}
-.pg[data-season=command] .th-a::after{background-image:url(tube.webp);animation:command-tube 5.5s ease-in-out infinite}
+.pg[data-season=command] .th-j{opacity:.55;
+  -webkit-mask:linear-gradient(90deg,transparent 36.6%,#000 40.4%,#000 60%,transparent 63.8%),linear-gradient(transparent 4.4%,#000 10.2%,#000 53.9%,transparent 62.6%);-webkit-mask-composite:source-in;
+  mask:linear-gradient(90deg,transparent 36.6%,#000 40.4%,#000 60%,transparent 63.8%),linear-gradient(transparent 4.4%,#000 10.2%,#000 53.9%,transparent 62.6%);mask-composite:intersect}
+.pg[data-season=command] .th-j::before,.pg[data-season=command] .th-j::after{content:"";position:absolute;left:36.6%;top:4.4%;width:27.2%}
+.pg[data-season=command] .th-j::before{height:calc(58.2% + 300px);background:url(streaks.svg) 0 0/200px 300px repeat;animation:command-rise1 14s linear infinite}
+.pg[data-season=command] .th-j::after{height:calc(58.2% + 150px);background:url(bubbles.svg) 40px 0/150px 150px repeat;animation:command-rise2 3.5s linear infinite}
+@keyframes command-rise1{to{transform:translateY(-300px)}}
+@keyframes command-rise2{to{transform:translateY(-150px)}}
+.pg[data-season=command] .th-a::after{inset:auto;left:34.569%;top:0;width:31.340%;height:65.817%;background-image:url(tube.webp);animation:command-tube 5.5s ease-in-out infinite}
 @keyframes command-tube{0%,100%{opacity:.2}50%{opacity:.85}}
 
 /* the orange rings glow, their light spilling onto the pillars, and flare brighter in a double beat; the blue strips shimmer slowly */
-.pg[data-season=command] .th-b::before{background-image:url(rings.webp),url(rings.webp);animation:command-rings 3.6s ease-in-out infinite}
-.pg[data-season=command] .th-b::after{background-image:url(strips.webp);animation:command-strips 4.4s ease-in-out -1s infinite}
-@keyframes command-rings{0%,100%{opacity:.7}12%{opacity:1;filter:brightness(1.35)}22%{opacity:.75}32%{opacity:1;filter:brightness(1.35)}55%{opacity:.65}}
+.pg[data-season=command] .th-b::before{inset:auto;left:0;top:0;width:100%;height:34.183%;background-image:url(rings.webp),url(rings.webp);animation:command-rings 3.6s ease-in-out infinite}
+.pg[data-season=command] .th-b::after{inset:auto;left:4.665%;top:33.970%;width:92.344%;height:16.985%;background-image:url(strips.webp);animation:command-strips 4.4s ease-in-out -1s infinite}
+@keyframes command-rings{0%,100%{opacity:.7}12%{opacity:1}22%{opacity:.75}32%{opacity:1}55%{opacity:.65}}
 @keyframes command-strips{0%,100%{opacity:.25}50%{opacity:.8}}
 
 /* the lamp columns: every other lamp lights in turn, so the light runs up and down */
-.pg[data-season=command] .th-c::before{background-image:url(cols1.webp);animation:command-blink 1.2s steps(1,end) infinite}
-.pg[data-season=command] .th-c::after{background-image:url(cols2.webp);animation:command-blink 1.2s steps(1,end) -.6s infinite}
+.pg[data-season=command] .th-c::before{inset:auto;left:13.397%;top:34.395%;width:74.402%;height:25.902%;background-image:url(cols1.webp);animation:command-blink 1.2s steps(1,end) infinite}
+.pg[data-season=command] .th-c::after{inset:auto;left:13.397%;top:34.395%;width:74.402%;height:25.902%;background-image:url(cols2.webp);animation:command-blink 1.2s steps(1,end) -.6s infinite}
 /* the console buttons: dimmed in the picture, each one is in one of five sets chosen at random, and the sets light and go out on
    patterns of their own (13 and 9 steps, over 3.9 s and 2.3 s), so the buttons blink with no pattern to see */
 .pg[data-season=command] .th-i{--c1:url(cons1.webp);--c2:url(cons2.webp);--c3:url(cons3.webp);--c4:url(cons4.webp);--c5:url(cons5.webp)}
+.pg[data-season=command] :is(.th-i)::before,.pg[data-season=command] .th-i::after{inset:auto;left:0;top:62.208%;width:100%;height:19.958%}
 .pg[data-season=command] .th-i::before{background-image:var(--c1),var(--c2),var(--c3);animation:command-cons1 3.9s steps(1,end) infinite}
 .pg[data-season=command] .th-i::after{background-image:var(--c4),var(--c5);animation:command-cons2 2.3s steps(1,end) infinite}
 @keyframes command-cons1{0%{background-image:var(--c1),var(--c3)}7.69%{background-image:var(--c1)}15.38%{background-image:var(--c3)}23.08%{background-image:var(--c1),var(--c2)}30.77%{background-image:var(--c1),var(--c2),var(--c3)}38.46%{background-image:var(--c2),var(--c3)}46.15%{background-image:var(--c2)}53.85%{background-image:none}61.54%{background-image:var(--c1)}69.23%{background-image:var(--c1),var(--c2),var(--c3)}76.92%{background-image:var(--c1),var(--c2)}84.62%{background-image:var(--c1),var(--c2),var(--c3)}92.31%{background-image:var(--c1),var(--c2)}}
@@ -72,6 +75,6 @@
 /* on a phone or any tall screen (2.25.9): the picture is far wider than the screen, so it rests on the tube and the red hero and drifts slowly across to
    one end, back to the other and home again, every layer on the stage with it. With motion stopped it stays home */
 @container (max-aspect-ratio:11/10){
-.pg[data-season=command] :is(.th-wall,.th-a,.th-b,.th-c,.th-i){left:0;top:50%;transform:translate(calc((100cqw - 177.7cqh) * 0.5),-50%);animation:command-pan 80s ease-in-out infinite}
+.pg[data-season=command] :is(.th-wall,.th-a,.th-b,.th-c,.th-i,.th-j){left:0;top:50%;transform:translate(calc((100cqw - 177.7cqh) * 0.5),-50%);animation:command-pan 80s ease-in-out infinite}
 }
 @keyframes command-pan{0%,100%{transform:translate(calc((100cqw - 177.7cqh) * 0.5),-50%)}30%{transform:translate(calc((100cqw - 177.7cqh) * 1),-50%)}70%{transform:translate(calc((100cqw - 177.7cqh) * 0),-50%)}}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.25.12
+
+- **Kaiju Alert, Command Center and Hyperspace are much lighter on the graphics chip**, as Dead End ’77 became in 2.25.10, so they run smoothly on low-powered tablets instead of risking flicker. Each glow covers only its own patch of the picture and nothing is blended. The searchlights, Kaiju Alert's alert label, Command Center's rings and the liquid in its tube no longer redraw themselves on every frame. They look the same.
+
 ## 2.25.11
 
 - **Dead End ’77's train no longer shows double.** 2.25.10 faded the far end of the moving train to see-through, so the still train in the picture showed through it. That end fades to dark again, as before, and the moving train is cut off cleanly where it starts. The red light on top of the tower now glows steadily.

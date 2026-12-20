@@ -22,7 +22,7 @@
   width:max(100vw,177.7vh);width:max(100cqw,177.7cqh)}
 .pg[data-season=hyperspace] .th-wall{background:url(photo.webp) 0 0/100% 100% no-repeat}
 .pg[data-season=hyperspace] :is(.th-a,.th-b,.th-c)::before,.pg[data-season=hyperspace] :is(.th-a,.th-b,.th-c)::after{content:"";position:absolute;inset:0;
-  background:0 0/100% 100% no-repeat;mix-blend-mode:screen}
+  background:0 0/100% 100% no-repeat}
 
 /* stars: two sets twinkling on their own uneven beats */
 .pg[data-season=hyperspace] .th-a::before{background-image:url(stars1.webp);animation:hyperspace-tw1 3.4s ease-in-out infinite}
@@ -33,16 +33,16 @@
 .pg[data-season=hyperspace][data-t-stars=jump] .th-a::after{animation-duration:2.3s}
 
 /* engines and thrusters, then the fires: flickering like a big candle flame */
-.pg[data-season=hyperspace] .th-b::before{background-image:url(thrust.webp);animation:hyperspace-flame1 2.6s linear infinite}
-.pg[data-season=hyperspace] .th-b::after{background-image:url(fire.webp);animation:hyperspace-flame2 1.9s linear infinite}
+.pg[data-season=hyperspace] .th-b::before{inset:auto;left:0;top:26.327%;width:100%;height:58.811%;background-image:url(thrust.webp);animation:hyperspace-flame1 2.6s linear infinite}
+.pg[data-season=hyperspace] .th-b::after{inset:auto;left:1.316%;top:14.650%;width:79.067%;height:75.796%;background-image:url(fire.webp);animation:hyperspace-flame2 1.9s linear infinite}
 @keyframes hyperspace-flame1{0%{opacity:0.85}4.55%{opacity:0.64}9.09%{opacity:0.84}13.64%{opacity:0.86}18.18%{opacity:0.72}22.73%{opacity:0.79}27.27%{opacity:0.87}31.82%{opacity:0.98}36.36%{opacity:0.75}40.91%{opacity:0.75}45.45%{opacity:0.46}50%{opacity:0.47}54.55%{opacity:0.69}59.09%{opacity:0.99}63.64%{opacity:0.93}68.18%{opacity:0.81}72.73%{opacity:0.91}77.27%{opacity:0.69}81.82%{opacity:0.96}86.36%{opacity:0.62}90.91%{opacity:0.82}95.45%{opacity:0.59}100%{opacity:0.85}}
 @keyframes hyperspace-flame2{0%{opacity:0.85}5.56%{opacity:0.64}11.11%{opacity:0.54}16.67%{opacity:0.61}22.22%{opacity:0.46}27.78%{opacity:0.88}33.33%{opacity:0.78}38.89%{opacity:0.76}44.44%{opacity:0.82}50%{opacity:0.82}55.56%{opacity:0.89}61.11%{opacity:0.72}66.67%{opacity:0.41}72.22%{opacity:0.85}77.78%{opacity:0.91}83.33%{opacity:0.95}88.89%{opacity:0.94}94.44%{opacity:0.74}100%{opacity:0.85}}
 
 /* smoke rising off the fires and thinning away; two sets, half a cycle apart */
-.pg[data-season=hyperspace] .th-c::before,.pg[data-season=hyperspace] .th-c::after{mix-blend-mode:normal;opacity:0;animation:hyperspace-smoke 6s ease-out infinite}
+.pg[data-season=hyperspace] .th-c::before,.pg[data-season=hyperspace] .th-c::after{inset:auto;left:1.196%;top:14.028%;width:77.751%;height:69.501%;opacity:0;animation:hyperspace-smoke 6s ease-out infinite}
 .pg[data-season=hyperspace] .th-c::before{background-image:url(smokeA.svg)}
 .pg[data-season=hyperspace] .th-c::after{background-image:url(smokeB.svg);animation-delay:-3s}
-@keyframes hyperspace-smoke{0%{opacity:0;transform:translate(.3%,1.2%)}20%{opacity:.8}100%{opacity:0;transform:translate(-.6%,-3%)}}
+@keyframes hyperspace-smoke{0%{opacity:0;transform:translate(.386%,1.727%)}20%{opacity:.8}100%{opacity:0;transform:translate(-.772%,-4.317%)}}
 
 /* a shade behind the navigation (over the picture, under the navigation and the cards), so its labels stay clear of the busy picture */
 .pg[data-season=hyperspace] .ambient::after{content:"";position:absolute;top:0;bottom:0;left:0;width:120px;background:linear-gradient(90deg,rgba(2,3,10,.8) 60%,transparent)}
