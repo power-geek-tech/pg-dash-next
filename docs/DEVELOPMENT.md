@@ -13,7 +13,7 @@ Commit `dist/pg-dash-next.js` with the sources: the demo uses it, the Marketplac
 
 | Folder | What's there |
 |---|---|
-| `src/core/` | Logic with no DOM: the house model built from Home Assistant's registries (`model.js`), display profiles (`profiles.js`), layouts (`layout.js`), alerts (`health.js`, `issues.js`), people (`people.js`), names, actions and the phone's navigation (`phone.js`). |
+| `src/core/` | Logic with no DOM: the house model built from Home Assistant's registries (`model.js`), display profiles (`profiles.js`), layouts (`layout.js`), alerts (`health.js`, `issues.js`), people (`people.js`), cars (`vehicles.js` decides which devices, `cars.js` reads what each reports), names, actions and the phone's navigation (`phone.js`). |
 | `src/ui/` | One module per page or panel, each returning HTML strings, plus the styles. |
 | `src/index.js` | The card element: connects to Home Assistant, keeps state, renders and handles taps, drags and back navigation. |
 | `test/` | `node --test` suites. `fixture.js` is a small fictional house. |

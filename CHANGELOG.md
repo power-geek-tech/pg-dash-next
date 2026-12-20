@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.26.0
+
+- **A Vehicles page.** A card for each car, laid out like a thermostat card on Climate, with the car's photo where the dial would be (from Home Assistant when its integration has one, otherwise a drawn car). Under it: fuel or battery with the range (a hybrid shows both, an EV says when it's charging or plugged in), the odometer, the locks, any door or trunk left open, the cabin's climate and the tires, with where the car is and when it last reported. Lock, Unlock, Start, Climate and Details sit at the bottom, and only the ones the car provides show. Unlocking and remote start ask first, as the house's locks do. Details lists everything else the car reports, and a tap opens Home Assistant's own panel for it. The page is in the navigation only while Home Assistant has a car, and it's switched on once for displays that show Security. Settings has a Vehicles section that lists each car and what PG Dash reads from it.
+
 ## 2.25.15
 
 - **Hyperspace's stars twinkle at random.** They used to twinkle in two big sets, so half of them flared together on a steady beat. Now most stars shine steadily at their own brightness, and the rest twinkle in twelve small groups spread across the sky. Each group has its own random timing: how long it rests, how fast it flares, how bright it gets and how long it holds, with now and then a quick second flicker, and no two keep time. It's no more work for a tablet than before.
