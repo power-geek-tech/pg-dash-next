@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.30.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.31.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.30.0';
+const PG_DASH_VERSION = '2.31.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -1048,7 +1048,18 @@ function hvacActivity(mode, a = {}) {
   const heat = /heatpump|auxheat|emergency|heat_?\d|furnace/i.test(eq), cool = /compcool|cool_?\d|compressor_?cool/i.test(eq);
   return heat === cool ? null : heat ? 'heat' : 'cool';
 }
-const NOT_ROOM_SENSOR = /fridge|freezer|refrigerator|cooler|oven|cpu|battery|processor|chip|probe|water|pool|outdoor|outside|weather|soil|aquarium|tank|nozzle|extruder|hotend|_bed_temp|target_temp|box_temp|body_temp/i;
+const NOT_ROOM_SENSOR = /fridge|freezer|refrigerator|cooler|oven|cpu|battery|processor|chip|probe|water|pool|soil|aquarium|tank|nozzle|extruder|hotend|_bed_temp|target_temp|box_temp|body_temp/i;
+/** Outdoor-sounding names stay out too, unless the sensor was put in the room by itself (a helper, not a device's own reading). */
+const OUTDOOR_SENSOR = /outdoor|outside|weather/i;
+/**
+ * A sensor's kind of climate reading: its device class, or for one without (a template helper made without one) its unit:
+ * \u00b0C, \u00b0F or K is a temperature, and % with "humid" in its id or name is humidity.
+ */
+function climateClass(id, a) {
+  if (a.device_class) return a.device_class === 'temperature' || a.device_class === 'humidity' ? a.device_class : null;
+  const u = a.unit_of_measurement;
+  return u === '\u00b0C' || u === '\u00b0F' || u === 'K' ? 'temperature' : u === '%' && /humid/i.test(`${id} ${a.friendly_name || ''}`) ? 'humidity' : null;
+}
 // Integrations that re-publish other integrations' players under new devices.
 const MEDIA_AGGREGATORS = new Set(['music_assistant', 'mass', 'androidtv_ha_bridge']);
 // Lights that are really a kiosk's own screen (Kiosk Satellite, Fully Kiosk, Browser Mod\u2026) must never be
@@ -1291,12 +1302,12 @@ function buildModel(ha, opts = {}) {
       shortcuts.push(id);
       entities[id] = item;
       continue;
-    } else if (domain === 'sensor' && (a.device_class === 'temperature' || a.device_class === 'humidity')) {
+    } else if (domain === 'sensor' && climateClass(id, a)) {
       // Room climate: appliance and device-internal sensors (fridge, CPU, battery\u2026), implausible values and ones in no room stay out of
       // the rooms' readings, with the reason in `left`. They can still be chosen for a room, or for the Inside tile.
-      const v = num(s.state), kind = a.device_class, unit = kind === 'temperature' ? tempUnit(a.unit_of_measurement) || units.ha : null;
+      const v = num(s.state), kind = climateClass(id, a), unit = kind === 'temperature' ? tempUnit(a.unit_of_measurement) || units.ha : null;
       const plausible = kind === 'humidity' ? v >= 5 && v <= 95 : a.unit_of_measurement === '\u00b0F' || (unit === 'F' && a.unit_of_measurement !== '\u00b0C') ? v >= 45 && v <= 95 : v >= 7 && v <= 35;
-      const left = car ? 'car' : unlisted ? 'hidden' : NOT_ROOM_SENSOR.test(`${id} ${a.friendly_name || ''}`) ? 'name' : v != null && !plausible ? 'range' : !room ? 'room' : null;
+      const left = car ? 'car' : unlisted ? 'hidden' : NOT_ROOM_SENSOR.test(`${id} ${a.friendly_name || ''}`) || (OUTDOOR_SENSOR.test(`${id} ${a.friendly_name || ''}`) && !(byHand || (reg.area_id && !reg.device_id))) ? 'name' : v != null && !plausible ? 'range' : !room ? 'room' : null;
       const off = v == null && UNAVAILABLE.has(s.state), value = kind === 'temperature' ? convertTemp(v, unit, units.temp) : v;
       const aside = unseen.has(`${roomId}|${id}`);   // hidden here: it stays in the room's list, but not in its reading
       if (!left && aside) rooms[roomId].aside[kind].push(id);
@@ -1448,7 +1459,7 @@ function readingText(s, units = {}) {
   const a = s.attributes || {};
   if (UNAVAILABLE.has(s.state)) return {text: s.state === 'unknown' ? 'No reading yet' : 'Offline', lit: false};
   if (String(s.entity_id || '').startsWith('binary_sensor.') || s.state === 'on' || s.state === 'off') { const on = s.state === 'on'; return {text: (ON_OFF_WORDS[a.device_class] || ['On', 'Off'])[on ? 0 : 1], lit: on}; }
-  const v = num(s.state), from = a.device_class === 'temperature' ? tempUnit(a.unit_of_measurement) : null;
+  const v = num(s.state), from = climateClass(s.entity_id || '', a) === 'temperature' ? tempUnit(a.unit_of_measurement) : null;
   if (from) { const to = units.temp || from; return {text: `${Math.round(convertTemp(v, from, to) * 10) / 10}\u00b0${to}`, lit: false}; }
   if (v != null) return {text: `${Math.round(v * 100) / 100}${a.unit_of_measurement === '%' ? '%' : a.unit_of_measurement ? ` ${a.unit_of_measurement}` : ''}`, lit: false};
   return {text: cleanState(s.state, a.device_class), lit: false};
@@ -2232,9 +2243,12 @@ const SCHEDULE_QUIET_MS = 60e3;
 /** Closed by hand during the schedule, Clock Mode stays away until the display has been left alone this long. */
 const SCHEDULE_RESUME_MS = 5 * 60e3;
 
-/** Screensaver and schedule are off until chosen, so a display with its own screensaver keeps it. `actions` null: automatic (Lights off). */
+/**
+ * Screensaver and schedule are off until chosen, so a display with its own screensaver keeps it. `actions` null: automatic
+ * (Lights off). `tapClose` null: automatic (on for a phone, which isn't left on a wall in the dark; see tapCloses).
+ */
 function defaultClock() {
-  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: false, actions: null};
+  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: null, actions: null};
 }
 
 const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -2247,7 +2261,7 @@ function normalizeClock(c) {
   return {
     idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
     schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
-    date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: flag('tapClose'),
+    date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: typeof c.tapClose === 'boolean' ? c.tapClose : null,
     actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || x === TIMER_ACTION || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
   };
 }
@@ -2258,6 +2272,9 @@ function normalizeClock(c) {
  * closes. `ready`: the row has been up long enough to take a tap. With Tap anywhere to close, a tap outside the row closes once
  * the row is up, or straight away when the row would only hold Exit (no quick actions).
  */
+/** Does a tap anywhere close Clock Mode on this display: as chosen, or by itself on a phone. */
+const tapCloses = (clock, phone) => clock.tapClose ?? !!phone;
+
 function clockTap({tapClose, inRow, hasActions, ready}) {
   if (tapClose && !inRow && (ready || !hasActions)) return 'close';
   return ready ? 'press' : 'reveal';
@@ -2897,6 +2914,8 @@ function pageEntry(k, profile) {
 const IDLE_CHOICES = [0, 30, 60, 120, 300, 600];
 const DEFAULT_IDLE_HOME = 120;   // matches the tablet's Kiosk Satellite screensaver timeout
 const PROFILE_KEY = 'pg_dash_displays';
+/** Security's lists that fold (security.js). */
+const SEC_FOLDS = ['locks', 'doors-out', 'doors-in', 'safety'];
 const MAX_HOME_PLAYERS = 4, MAX_ADDED_PLAYERS = 100;
 const DEVICE_KEY = 'pg-dash:display-id';
 const LOCAL_KEY = 'pg-dash:displays';
@@ -2913,7 +2932,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -3037,6 +3056,8 @@ function normalizeProfile(p, id = p?.id) {
     pageLayouts: normalizePageLayouts(p.pageLayouts),
     // The Home Assistant person this display belongs to (personalizes the greeting).
     person: typeof p.person === 'string' && /^person\.[\w]+$/.test(p.person) ? p.person : null,
+    // The device it was last opened on (deviceMark in device.js), so the same phone at another address can find it again.
+    seen: typeof p.seen === 'string' && p.seen.length <= 600 ? p.seen : null,
     // Calendars this display leaves out (Calendar page and Home's Up next). New calendars show until switched off.
     calendarsOff: (list(p.calendarsOff) || []).filter(s => /^calendar\.[\w]+$/.test(s)).slice(0, 100),
     // Alerts this display ignores: `${type}|${deviceId}` (see health.js). Kept until restored, even while the issue is clear.
@@ -3101,6 +3122,8 @@ function normalizeProfile(p, id = p?.id) {
     carLow: [10, 15, 20, 25].includes(+p.carLow) ? +p.carLow : 15,   // Vehicles: fuel or battery under this percent shows red
     carHide: Array.isArray(p.carHide) ? [...new Set(p.carHide.filter(k => ['odometer', 'lock', 'climate', 'tires', 'updated'].includes(k)))] : [],   // Vehicles: stat tiles left off each card
     carFold: cleanCarFold(p.carFold),
+    // Security's lists folded to their title on this display (issue 11).
+    secFold: Array.isArray(p.secFold) ? [...new Set(p.secFold.filter(k => SEC_FOLDS.includes(k)))] : [],
     carCard: cleanCarCard(p.carCard),   // Vehicles: per car, standard parts moved to Details and readings added to the card   // Vehicles Details: rows moved behind, or out from behind, Show more and More controls
     mediaAdd: p.mediaAdd !== false,   // Home's "Add a speaker or TV" box, for a room with none; held, it can be hidden
     // All secure on Home's Around the house: a chip in the title line (2.15.8) or its own row, as before 2.15.8.
@@ -4153,7 +4176,7 @@ const PHONE_CSS = `
 .phone-home .sc{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:56px;padding:8px 10px 8px 8px;font-size:13.5px;line-height:1.2}
 .phone-home .sc .ic{flex:none;width:36px;height:36px}
 .phone-home .sc>span:last-child{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.phone-home .sc .cbtn{order:3;margin-left:auto}
+.phone-home .sc .cbtn{position:static;order:3;margin:0 0 0 auto;width:34px;height:34px}   /* in the row, after the name: placed over it, it covered the words (issue 11) */
 .phone-home .sc.add.first{grid-column:1/-1;min-height:64px}
 /* this room: shorter tiles, two across */
 .phone-home .roomcard .room-h{flex-wrap:wrap;margin-bottom:12px}
@@ -5578,6 +5601,7 @@ const ICON_PATHS = {
   sofa:'<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3v-5Z"/><path d="M5 18v2M19 18v2"/>',
   utensils:'<path d="M7 3v8M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 11v10M17 21V3c-2.5 1.5-3.5 4-3.5 7.5h3.5"/>',
   monitor:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
+  clockmode:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/><circle cx="12" cy="10" r="3.5"/><path d="M12 8.2V10l1.2.8"/>',
   stairs:'<path d="M3 20h5v-5h5v-5h5V5h3"/>',
   closet:'<path d="M8 3 4 6l2 4 2-1v12h8V9l2 1 2-4-4-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3Z"/>',
   chandelier:'<path d="M12 3v5M5 11a7 3 0 0 0 14 0"/><path d="M5 11v3M12 11v4M19 11v3"/><circle cx="5" cy="16" r="1.2"/><circle cx="12" cy="17" r="1.2"/><circle cx="19" cy="16" r="1.2"/>',
@@ -7432,12 +7456,29 @@ function isConfigured(profile) {
   return bare(profile) !== bare(defaultProfile('x'));
 }
 
+/**
+ * What tells this device apart at any address: its browser with the version numbers left out, and its screen. A browser keeps
+ * what a site stores apart for each address, so a phone that opens Home Assistant at home and then away (a Nabu Casa or other
+ * outside address) is a stranger to itself; Home Assistant keeps the profiles for its user, so this finds it again.
+ */
+function deviceMark({ua = globalThis.navigator?.userAgent, scr = globalThis.screen, dpr = globalThis.devicePixelRatio} = {}) {
+  if (!ua || !(scr?.width > 0)) return null;
+  return `${String(ua).replace(/[\d._]+/g, '#').slice(0, 500)}|${scr.width}x${scr.height}@${+(dpr || 1).toFixed(2)}`;
+}
+
+/** The set-up displays opened before on what looks like this device, other than this one. Newest first. */
+function twinsOf(displays, id, mark) {
+  if (!mark) return [];
+  return Object.values(displays || {}).filter(p => p && p.id !== id && p.seen === mark && hasDevice(p)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
 /** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
-function startSetup(profile, {rooms = {}, edit = false, phone = false} = {}) {
+function startSetup(profile, {rooms = {}, edit = false, phone = false, twins = []} = {}) {
   const upgrade = !edit && isConfigured(profile);
   // A phone without a Home room already chose None; on any other display it's an open question.
   const room = profile.room && rooms[profile.room] ? profile.room : upgrade && phone && !profile.room ? '' : undefined;
-  return {edit, upgrade, step: 'os', os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
+  // `twins`: displays set up on this device at another address (twinsOf); a new display is asked first whether it's one of them.
+  return {edit, upgrade, step: 'os', twins: !edit && !upgrade ? twins.slice(0, 3).map(t => ({id: t.id, name: t.name})) : [], os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
 }
 /** Quick Setup from Settings. Adjusting starts from the display's own settings; nothing is suggested over them. */
 function startQuick(profile, quick = 'preset') {
@@ -7855,7 +7896,7 @@ function whereIs(ctx, id) {
     }
     if (e?.kind === 'safety') return listed('safety', 'security', 'Security');
     if (t && !t.left) return canReachRoom(p, t.room) ? on(`Part of ${roomName(t.room)}\u2019s ${t.kind}`) : off(`${roomName(t.room)} is off`, 'Its room isn\u2019t one of this display\u2019s rooms.', 'room');
-    if (t || ['temperature', 'humidity'].includes(s.attributes?.device_class)) {
+    if (t || climateClass(id, s.attributes || {})) {
       const left = t?.left || 'hidden', unit = t?.from || 'F';
       return add('Not used for a room', `It\u2019s left out because ${leftWords(left, t, unit)}. You can still choose it for a room, or add it to a room\u2019s panel.`, 'reading');
     }
@@ -9173,6 +9214,8 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .security.nocams{grid-template-columns:minmax(0,640px)}
 .alarmseg{margin:0 0 14px;width:100%;display:flex}.alarmseg button{flex:1}
 .sect-count{display:flex;justify-content:space-between;align-items:baseline}.sect-count span{text-transform:none;letter-spacing:0;font-weight:700;color:var(--warn);font-size:12.5px}
+.sec-fold{width:100%;align-items:center;min-height:36px;padding:0;background:none;border:0;font:inherit;font-size:12px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);text-align:left;cursor:pointer}
+.sec-fold b{font:inherit}.sec-fold i{display:flex;align-items:center;gap:8px;font-style:normal}.sec-fold svg.i{width:16px;height:16px}.sec-fold .n{color:var(--ink3)}.sec-fold i .n{font-weight:600}
 .sect-btn{display:flex;width:100%;justify-content:space-between;align-items:baseline;text-align:left;background:none;border:0;cursor:pointer;font:inherit}
 .sect-btn span{text-transform:none;letter-spacing:0;font-weight:600;color:var(--accent);font-size:12.5px}
 .lockrow.opening.ok .ic{color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}
@@ -9277,6 +9320,10 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* first run */
 .setup{height:100%;display:grid;place-items:center;overflow:auto;scrollbar-width:none}
 .setup .card{width:min(860px,100%);padding:28px}
+.setup:has(.twin){align-content:center;gap:14px}
+.setup .twin{border:1px solid rgba(var(--glow),.45)}
+.setup .twin h2{margin:0;font-size:21px;font-weight:650}
+.setup .twin .setup-nav{position:static;margin-top:14px;flex-wrap:wrap}
 .setup h1{margin:0;font-size:30px;font-weight:650;letter-spacing:-.03em}
 .setup p{margin:6px 0 18px;color:var(--ink2);font-size:15px}
 .setup .floor-t{font-size:12px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin:16px 0 8px}
@@ -10620,7 +10667,18 @@ function openingRow(e, now, b) {
 /** A Security list as this display arranges it: `section`'s ids in order, each rendered by `row(e, bits)`. */
 function secList(ctx, section, ids, row) {
   const shown = arranged(ctx.p, section, ids);
+  if ((ctx.p.secFold || []).includes(section)) return shown.length ? ' ' : '';   // folded: only its title shows
   return shown.length ? `<div class="locks" ${sectionAttr(section)}>${shown.map(id => row(ctx.m.entities[id], itemBits(ctx, section, id, {grip: true}))).join('')}</div>` : '';
+}
+
+/**
+ * A list's title, which folds it (issue 11: the alarm, locks and garage at hand, the rest out of the way). Folded, it says how many
+ * there are and how many need a look: unlocked, open, offline or detected.
+ */
+function foldTitle(ctx, sec, label, ids, needs) {
+  const open = !(ctx.p.secFold || []).includes(sec), E = id => ctx.m.entities[id], shown = arranged(ctx.p, sec, ids).map(E), bad = shown.filter(needs).length;
+  const tag = bad ? ` <span>${bad} ${sec === 'safety' ? 'alert' : sec === 'locks' ? 'not secure' : 'open'}</span>` : open ? '' : '<span class="n">All clear</span>';
+  return `<button class="sect-t sect-count sec-fold" data-act="sec-fold" data-v="${sec}" aria-expanded="${open}"><b>${label}${open ? '' : `<span class="n">${shown.length}</span>`}</b><i>${tag}${icon(open ? 'up' : 'down')}</i></button>`;
 }
 
 const CAMS = 'card.cameras';
@@ -10647,7 +10705,6 @@ function renderSecurity(ctx) {
   const outRows = secList(ctx, 'doors-out', outside, (e, b) => openingRow(e, now, b));
   const safeRows = secList(ctx, 'safety', safety, (e, b) => `${rowOpen(e.alarm || !e.available ? 'bad' : 'ok', e, b, 'sf')}<span class="ic">${icon(e.alarm ? 'alert' : 'check')}</span><div><b>${esc(e.fullName)}</b><span>${!e.available ? 'Offline' : e.alarm ? 'Detected!' : 'Clear'}</span></div>${rowEnd(b, '')}`);
   const real = issues.filter(i => !i.key.startsWith('common'));
-  const insideOpenCount = insideShown.filter(o => o.open).length;
   const modes = panel ? alarmModes(panel) : [];
   const hero = `<div class="sec-hero"><span class="shield ${real.length ? 'warn' : 'ok'}">${icon(real.length ? 'shieldalert' : 'shield')}</span>
     <div><h2>${real.length ? `${real.length} need${real.length === 1 ? 's' : ''} attention` : 'All secure'}</h2><span>${panel ? `${esc(panel.fullName)} \u00b7 ${esc(ALARM_TEXT[panel.state] || panel.state)}` : `${locks.length} lock${locks.length === 1 ? '' : 's'} \u00b7 ${outside.length} outside door${outside.length === 1 ? '' : 's'}`}</span></div></div>`;
@@ -10657,10 +10714,10 @@ function renderSecurity(ctx) {
   const parts = {
     'card.summary': `${hero}${panelCtl}
     ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
-    'card.locks': lockRows ? `<div class="sect-t">Locks &amp; garage</div>${lockRows}` : '',
-    'card.doors-out': outRows ? `<div class="sect-t">Outside doors &amp; windows</div>${outRows}` : '',
-    'card.doors-in': insideShown.length ? `<div class="sect-t sect-count">Inside doors${insideOpenCount ? ` <span>${insideOpenCount} open</span>` : ''}</div>${secList(ctx, 'doors-in', inside, (e, b) => openingRow(e, now, b))}` : '',
-    'card.safety': safeRows ? `<div class="sect-t">Smoke, CO &amp; leaks</div>${safeRows}` : '',
+    'card.locks': lockRows ? `${foldTitle(ctx, 'locks', 'Locks &amp; garage', lockIds, e => !e.available || e.jammed || (e.kind === 'lock' ? !e.locked : e.state !== 'closed'))}${lockRows.trim()}` : '',
+    'card.doors-out': outRows ? `${foldTitle(ctx, 'doors-out', 'Outside doors &amp; windows', outside, e => !e.available || e.open)}${outRows.trim()}` : '',
+    'card.doors-in': insideShown.length ? `${foldTitle(ctx, 'doors-in', 'Inside doors', inside, e => e.available && e.open)}${secList(ctx, 'doors-in', inside, (e, b) => openingRow(e, now, b)).trim()}` : '',
+    'card.safety': safeRows ? `${foldTitle(ctx, 'safety', 'Smoke, CO &amp; leaks', safety, e => e.alarm || !e.available)}${safeRows.trim()}` : '',
   };
   // Lists that are neighbors share one card, as they all do in the standard layout.
   const listCards = (ids, key) => `<section class="card scroll" data-key="${key}">${ids.map(id => parts[id]).join('\n    ')}</section>`;
@@ -10984,13 +11041,13 @@ function timeSelect(k, value, label, use24) {
 function clockTimeText(t, use24) { return timeText(new Date(2000, 0, 1, +t.slice(0, 2), +t.slice(3)), use24); }
 
 function clockCard(ctx) {
-  const {m, p, kiosk, use24, motion} = ctx, c = p.clock, acts = clockActionItems(ctx);
+  const {m, p, kiosk, use24, motion} = ctx, c = p.clock, acts = clockActionItems(ctx), tc = tapCloses(c, ctx.layout.name === 'phone');
   const saver = c.idle ? `Opens after ${idleWords(c.idle)} without a tap${kiosk ? ' \u00b7 Kiosk Satellite\u2019s screensaver waits while PG Dash is open' : ''}`
     : kiosk ? 'Off \u00b7 Kiosk Satellite\u2019s own screensaver runs as set there' : 'Off \u00b7 for displays without a screensaver of their own';
   const when = c.from === c.to ? 'All day' : `${clockTimeText(c.from, use24)} to ${clockTimeText(c.to, use24)}${c.from > c.to ? ' the next day' : ''}`;
   const calOff = !hasService(p, 'calendar') || !m.calendars.length;
   return `<section class="card" data-key="clock-card">
-        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? (ctx.p.navScroll ? 'the moon at the top of Home' : 'More, then Clock Mode') : 'the PG logo'} on any page</span></div><button class="chip" data-act="clock">${icon('moon')}Open now</button></div>
+        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? (ctx.p.navScroll ? 'the clock at the top of Home' : 'More, then Clock Mode') : 'the PG logo'} on any page</span></div><button class="chip" data-act="clock">${icon('clockmode')}Open now</button></div>
         <div class="set-row"><div><b>Use as screensaver</b><span>${saver}</span></div>
           <div class="seg">${CLOCK_IDLE.map(v => `<button data-act="clock-set" data-k="idle" data-v="${v}" aria-pressed="${c.idle === v}">${idleWords(v)}</button>`).join('')}</div></div>
         ${clockSwitch('schedule', c.schedule, 'Schedule', c.schedule ? `${when} \u00b7 if you close it early, it returns after 5 min without a tap` : 'Off \u00b7 opens and closes Clock Mode at set times')}
@@ -11002,7 +11059,7 @@ function clockCard(ctx) {
         ${clockSwitch('weather', c.weather, 'Weather', 'The temperature and conditions outside')}
         ${clockSwitch('events', c.events, 'Upcoming events', calOff ? 'None to show \u00b7 the Calendar page is off, or there are no calendars' : 'From the calendars on for this display')}
         <div class="set-row inline"><div><b>Quick actions</b><span>${acts.length ? esc(acts.map(a => a.name).join(' \u00b7 ')) : 'None'} \u00b7 tap the clock to show them</span></div><button class="chip" data-act="clock-actions">${icon('plus')}Choose</button></div>
-        ${clockSwitch('tapClose', c.tapClose, 'Tap anywhere to close', !c.tapClose ? 'Off \u00b7 close it with Exit Clock Mode' : acts.length ? 'The first tap shows the buttons, the next one outside them closes \u00b7 the buttons never close it' : 'One tap closes it \u00b7 there are no quick actions to show')}
+        ${clockSwitch('tapClose', tc, 'Tap anywhere to close', !tc ? 'Off \u00b7 close it with Exit Clock Mode' : acts.length ? 'The first tap shows the buttons, the next one outside them closes \u00b7 the buttons never close it' : 'One tap closes it \u00b7 there are no quick actions to show')}
       </section>
       <section class="card">
         <div class="card-h"><h3>Screen</h3></div>
@@ -11960,9 +12017,9 @@ const PORTABLE = {
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
-  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
+  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, roomTiles: aText, carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
-const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: aFlag, actions: orNull(aList)};
+const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: orNull(aFlag), actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.
 const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: orNull(aText), layout: aText, motion: aText, animations: aFlag};
 /** The device settings an import can bring along when asked. */
@@ -12285,11 +12342,21 @@ function body(s, m, seen, p) {
       : '<div class="empty">Home Assistant has no areas yet. Choose Custom for now, then pick a room in Settings once you\u2019ve added areas.</div>'}`;
 }
 
+/** A new display that looks like one already set up here, opened at another address: use that one? (deviceMark in device.js) */
+function twinCard(s) {
+  if (!s.twins?.length || s.step !== 'os') return '';
+  const one = s.twins.length === 1;
+  return `<section class="card twin" data-key="setup-twin"><div class="eyebrow">Already set up?</div><h2>${one ? `Is this the ${esc(s.twins[0].name)}?` : 'Is this one of these displays?'}</h2>
+    <p>It looks like a device already set up here, opened at another address (away from home, or through Nabu Casa). Each address keeps its own copy in the browser, so it didn\u2019t recognize itself. Its settings are saved in Home Assistant, so it can pick them up again.</p>
+    <div class="setup-nav">${s.twins.map(t => `<button class="chip accent" data-act="setup-same" data-v="${esc(t.id)}">${icon('check')}${one ? 'Yes, use its settings' : esc(t.name)}</button>`).join('')}
+      <button class="chip" data-act="setup-same-no">No, set up a new display</button></div></section>`;
+}
+
 function renderSetup(s, {m, p = null, detected = {}}) {
   const steps = setupSteps(s), i = steps.indexOf(s.step), last = setupIsLast(s), [title, hint] = QUESTIONS[s.step](s);
   const ready = last ? setupDone(s) : setupAnswered(s, s.step);
   const leave = s.edit ? ['setup-cancel', 'Cancel'] : s.upgrade ? ['setup-later', 'Later'] : null;
-  return `<div class="setup view" data-key="setup-${s.step}"><section class="card">
+  return `<div class="setup view" data-key="setup-${s.step}">${twinCard(s)}<section class="card">
     <div class="eyebrow">${s.quick ? 'Quick Setup' : s.edit ? 'This device' : 'Device setup'}${steps.length > 1 ? ` \u00b7 Step ${i + 1}` : ''}</div><h1>${title}</h1>
     <p>${s.upgrade && s.step === 'os' ? 'New in this version: a few questions about this device. Your current settings stay as they are. ' : ''}${hint}</p>
     ${body(s, m, detected, p)}
@@ -12885,7 +12952,7 @@ function renderPhoneHome(ctx) {
     ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
       ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="ph-hi"><h1>${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</h1>
         <span>${bdWhen(bd, now)}${esc(now.toLocaleDateString('en-US', bd.length ? {weekday: 'short', month: 'short', day: 'numeric'} : {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
-      <div class="ph-tools">${ctx.p.navScroll ? `<button class="iconbtn" data-act="clock" data-key="ph-clock" aria-label="Open Clock Mode" title="Clock Mode">${icon('moon')}</button>` : ''}${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
+      <div class="ph-tools">${ctx.p.navScroll ? `<button class="iconbtn" data-act="clock" data-key="ph-clock" aria-label="Open Clock Mode" title="Clock Mode">${icon('clockmode')}</button>` : ''}${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
     </header>
     ${homeTimers(ctx, {button: false})}
     ${updateNotice(ctx)}
@@ -12904,7 +12971,7 @@ function moreSheet(ctx, items, view) {
   const is = ([id]) => id === 'settings';
   return `<div class="sheet-h"><div><h2>More</h2></div><span class="end"><button class="iconbtn sm" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="page-list more-list">${items.filter(i => !is(i)).map(row).join('')}
-    <button class="page-row" data-act="clock"><span class="ic">${icon('moon')}</span><span class="pr-t"><b>Clock Mode</b><small>A full-screen clock</small></span><span class="go">${icon('chev')}</span></button>
+    <button class="page-row" data-act="clock"><span class="ic">${icon('clockmode')}</span><span class="pr-t"><b>Clock Mode</b><small>A full-screen clock</small></span><span class="go">${icon('chev')}</span></button>
     ${items.filter(is).map(row).join('')}</div>`;
 }
 
@@ -13605,6 +13672,7 @@ class PgDash extends HTMLElement {
       this._regAt = Date.now();
       this._unlisted = unlistedIds(registries.entities);
       this._profile = this._store.current();
+      this._markSeen();
       // Under Kiosk Satellite, learn this tablet's name so the Home page can find its own alarm sensor.
       // Its name also finds this display's voice mute switch (the Home microphone button).
       const info = window.kioskSatellite?.getDeviceInfo?.();
@@ -13867,6 +13935,32 @@ class PgDash extends HTMLElement {
     if (this._view === base) this._sheet = null;
     this._arrange = null; this._html = null;
     this._render();
+  }
+
+  /** Notes the device this display is open on, once it's set up, so the same device at another address can find it (deviceMark). */
+  _markSeen() {
+    const mark = deviceMark(), p = this._profile;
+    if (!mark || !hasDevice(p) || p.seen === mark) return;
+    this._profile = {...p, seen: mark};
+    this._store.save(this._profile);   // nothing to draw: it only matters on the next first run elsewhere
+  }
+
+  /**
+   * Setup's "Is this the \u2026?": this browser becomes that display, which it already is at another address. The profile made for
+   * it a moment ago goes, unless something was set on it since.
+   */
+  async _useTwin(id) {
+    const twin = this._store.all()[id], fresh = this._profile;
+    if (!twin || !this._setup) return;
+    this._store.bindDevice(id);
+    this._profile = this._store.current();
+    this._setSetup(null);
+    if (fresh?.id !== id && !isConfigured(fresh)) await this._store.remove(fresh.id);
+    this._view = startPage(this._profile);
+    this._html = null;
+    this._toast(`Welcome back \u00b7 this is the ${this._profile.name}`, 'check');
+    this._markSeen();
+    this._refresh();
   }
 
   // \u2500\u2500 Clock Mode (core/clock.js, ui/clock.js) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
@@ -14504,7 +14598,7 @@ class PgDash extends HTMLElement {
     // The device profile, for styles that need to target one combination of system, type and size.
     for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) setData(pg, k, v || null);
     this._layout();
-    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone'}); }
+    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', twins: twinsOf(this._store.all(), p.id, deviceMark())}); }
     // A new display practices holding before its first use. One set up before the lesson existed has already learned (profiles.js).
     if (!this._setup && !this._lesson && !p.learned && hasDevice(p)) this._lesson = startLesson();
     pg.toggleAttribute('data-locked', p.locked);
@@ -15306,6 +15400,7 @@ class PgDash extends HTMLElement {
         return this._render();
       }
       case 'climate-more': return this._save({climateOpen: !this._profile.climateOpen});
+      case 'sec-fold': { const k = el.dataset.v, f = this._profile.secFold || []; this._haptic(); return this._save({secFold: f.includes(k) ? f.filter(x => x !== k) : [...f, k]}); }
       case 'hvac': this._call(hvacModeCalls(e, el.dataset.v)); return this._optimistic(id, {mode: el.dataset.v});
       case 'fanmode': this._call(fanModeCalls(e, el.dataset.v)); return this._optimistic(id, {fanMode: el.dataset.v});
       case 'sel-player': this._selPlayer = id; return this._render();
@@ -15864,6 +15959,8 @@ class PgDash extends HTMLElement {
         return this._setSetup(setupPick(this._setup, el.dataset.v));
       case 'setup-next': return this._setSetup(setupMove(this._setup, 1));
       case 'setup-back': return this._setSetup(setupMove(this._setup, -1));
+      case 'setup-same': return this._useTwin(el.dataset.v);
+      case 'setup-same-no': return this._setSetup({...this._setup, twins: []});
       case 'setup-later': this._setupLater = true; return this._setSetup(null);   // until the next reload; Settings has it too
       case 'setup-cancel': return this._setSetup(null);
       case 'setup-finish': {
@@ -15881,6 +15978,7 @@ class PgDash extends HTMLElement {
         const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
         if (!s.edit && s.room === '' && s.spaceName != null) Object.assign(patch, spaceNamePatch(this._profile, s.spaceName));   // Custom (no single room), named
         if (name && this._profile.name === 'New display') patch.name = `${name} display`;
+        if (!s.edit) patch.seen = deviceMark();
         this._toast(s.edit ? 'Device updated \u00b7 your other settings are unchanged' : name ? `This is now the ${name} display` : 'This device is set up', 'check');
         this._profile = {...this._profile, ...patch};   // before the questions close, so they aren't asked again
         this._setSetup(null);
@@ -15912,7 +16010,7 @@ class PgDash extends HTMLElement {
       if (Date.now() - (this._heldAt || 0) < 350) return;   // the click fired by lifting the finger after a hold
       if (this._clock) {   // the first tap only brings up the buttons, so a tap in the dark never presses one
         const ready = !!this._clock.revealAt && Date.now() - this._clock.revealAt > 300;
-        const tap = clockTap({tapClose: this._profile.clock.tapClose, inRow: !!ev.target.closest('.ck-ctl'), hasActions: !!this.shadowRoot.querySelector('.ck-ctl button:not(.ck-exit)'), ready});
+        const tap = clockTap({tapClose: tapCloses(this._profile.clock, this._layoutInfo?.name === 'phone'), inRow: !!ev.target.closest('.ck-ctl'), hasActions: !!this.shadowRoot.querySelector('.ck-ctl button:not(.ck-exit)'), ready});
         if (tap === 'close') return this._closeClock();
         this._revealClock();
         if (tap === 'reveal') return;

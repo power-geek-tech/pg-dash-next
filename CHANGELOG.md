@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.31.0
+
+From a phone user's list (issue 11):
+
+- **Clock Mode has its own icon on a phone,** a screen with a clock in it, instead of the moon, which looked like a dark mode switch.
+- **On a phone, a tap anywhere closes Clock Mode,** as it can on a computer. **Settings → Clock Mode → Tap anywhere to close** still turns it on or off for any display.
+- **The same phone away from home finds its settings again.** When the Home Assistant app switched to its outside address (Nabu Casa, or your own), PG Dash took the phone for a new display, because a browser keeps each address's saved data apart. Setup now asks **Is this the … display?** when the phone looks like one already set up, and **Yes, use its settings** picks them up. (A browser can't see a device's MAC address; it goes by the browser and screen.)
+- **Fold Security's lists.** Tap *Locks & garage*, *Outside doors & windows*, *Inside doors* or *Smoke, CO & leaks* to fold it to its title, which still says how many there are and what's open. To put the alarm and locks above the cameras, hold an open part of the page and choose **Adjust layout**.
+- **Fixed:** on a phone, a light shortcut's color button covered the light's name. It now sits beside it.
+- **Template sensors count as a room's temperature and humidity,** also without a device class (by unit: °F, °C or K, or % with *humid* in the name), and a sensor named *weather*, *outdoor* or *outside* counts when you put it in the room yourself, as with a helper.
+
 ## 2.30.0
 
 - **The Vehicles cards look the way they first did,** open and simple, without a box around each part. Everything you can tap still works: fuel or battery and range, the odometer, the lock, climate, tires, the place and the photo.

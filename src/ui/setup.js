@@ -59,11 +59,21 @@ function body(s, m, seen, p) {
       : '<div class="empty">Home Assistant has no areas yet. Choose Custom for now, then pick a room in Settings once you’ve added areas.</div>'}`;
 }
 
+/** A new display that looks like one already set up here, opened at another address: use that one? (deviceMark in device.js) */
+function twinCard(s) {
+  if (!s.twins?.length || s.step !== 'os') return '';
+  const one = s.twins.length === 1;
+  return `<section class="card twin" data-key="setup-twin"><div class="eyebrow">Already set up?</div><h2>${one ? `Is this the ${esc(s.twins[0].name)}?` : 'Is this one of these displays?'}</h2>
+    <p>It looks like a device already set up here, opened at another address (away from home, or through Nabu Casa). Each address keeps its own copy in the browser, so it didn’t recognize itself. Its settings are saved in Home Assistant, so it can pick them up again.</p>
+    <div class="setup-nav">${s.twins.map(t => `<button class="chip accent" data-act="setup-same" data-v="${esc(t.id)}">${icon('check')}${one ? 'Yes, use its settings' : esc(t.name)}</button>`).join('')}
+      <button class="chip" data-act="setup-same-no">No, set up a new display</button></div></section>`;
+}
+
 export function renderSetup(s, {m, p = null, detected = {}}) {
   const steps = setupSteps(s), i = steps.indexOf(s.step), last = setupIsLast(s), [title, hint] = QUESTIONS[s.step](s);
   const ready = last ? setupDone(s) : setupAnswered(s, s.step);
   const leave = s.edit ? ['setup-cancel', 'Cancel'] : s.upgrade ? ['setup-later', 'Later'] : null;
-  return `<div class="setup view" data-key="setup-${s.step}"><section class="card">
+  return `<div class="setup view" data-key="setup-${s.step}">${twinCard(s)}<section class="card">
     <div class="eyebrow">${s.quick ? 'Quick Setup' : s.edit ? 'This device' : 'Device setup'}${steps.length > 1 ? ` · Step ${i + 1}` : ''}</div><h1>${title}</h1>
     <p>${s.upgrade && s.step === 'os' ? 'New in this version: a few questions about this device. Your current settings stay as they are. ' : ''}${hint}</p>
     ${body(s, m, detected, p)}

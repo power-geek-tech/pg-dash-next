@@ -72,7 +72,18 @@ export function openingRow(e, now, b) {
 /** A Security list as this display arranges it: `section`'s ids in order, each rendered by `row(e, bits)`. */
 function secList(ctx, section, ids, row) {
   const shown = arranged(ctx.p, section, ids);
+  if ((ctx.p.secFold || []).includes(section)) return shown.length ? ' ' : '';   // folded: only its title shows
   return shown.length ? `<div class="locks" ${sectionAttr(section)}>${shown.map(id => row(ctx.m.entities[id], itemBits(ctx, section, id, {grip: true}))).join('')}</div>` : '';
+}
+
+/**
+ * A list's title, which folds it (issue 11: the alarm, locks and garage at hand, the rest out of the way). Folded, it says how many
+ * there are and how many need a look: unlocked, open, offline or detected.
+ */
+function foldTitle(ctx, sec, label, ids, needs) {
+  const open = !(ctx.p.secFold || []).includes(sec), E = id => ctx.m.entities[id], shown = arranged(ctx.p, sec, ids).map(E), bad = shown.filter(needs).length;
+  const tag = bad ? ` <span>${bad} ${sec === 'safety' ? 'alert' : sec === 'locks' ? 'not secure' : 'open'}</span>` : open ? '' : '<span class="n">All clear</span>';
+  return `<button class="sect-t sect-count sec-fold" data-act="sec-fold" data-v="${sec}" aria-expanded="${open}"><b>${label}${open ? '' : `<span class="n">${shown.length}</span>`}</b><i>${tag}${icon(open ? 'up' : 'down')}</i></button>`;
 }
 
 const CAMS = 'card.cameras';
@@ -99,7 +110,6 @@ export function renderSecurity(ctx) {
   const outRows = secList(ctx, 'doors-out', outside, (e, b) => openingRow(e, now, b));
   const safeRows = secList(ctx, 'safety', safety, (e, b) => `${rowOpen(e.alarm || !e.available ? 'bad' : 'ok', e, b, 'sf')}<span class="ic">${icon(e.alarm ? 'alert' : 'check')}</span><div><b>${esc(e.fullName)}</b><span>${!e.available ? 'Offline' : e.alarm ? 'Detected!' : 'Clear'}</span></div>${rowEnd(b, '')}`);
   const real = issues.filter(i => !i.key.startsWith('common'));
-  const insideOpenCount = insideShown.filter(o => o.open).length;
   const modes = panel ? alarmModes(panel) : [];
   const hero = `<div class="sec-hero"><span class="shield ${real.length ? 'warn' : 'ok'}">${icon(real.length ? 'shieldalert' : 'shield')}</span>
     <div><h2>${real.length ? `${real.length} need${real.length === 1 ? 's' : ''} attention` : 'All secure'}</h2><span>${panel ? `${esc(panel.fullName)} · ${esc(ALARM_TEXT[panel.state] || panel.state)}` : `${locks.length} lock${locks.length === 1 ? '' : 's'} · ${outside.length} outside door${outside.length === 1 ? '' : 's'}`}</span></div></div>`;
@@ -109,10 +119,10 @@ export function renderSecurity(ctx) {
   const parts = {
     'card.summary': `${hero}${panelCtl}
     ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
-    'card.locks': lockRows ? `<div class="sect-t">Locks &amp; garage</div>${lockRows}` : '',
-    'card.doors-out': outRows ? `<div class="sect-t">Outside doors &amp; windows</div>${outRows}` : '',
-    'card.doors-in': insideShown.length ? `<div class="sect-t sect-count">Inside doors${insideOpenCount ? ` <span>${insideOpenCount} open</span>` : ''}</div>${secList(ctx, 'doors-in', inside, (e, b) => openingRow(e, now, b))}` : '',
-    'card.safety': safeRows ? `<div class="sect-t">Smoke, CO &amp; leaks</div>${safeRows}` : '',
+    'card.locks': lockRows ? `${foldTitle(ctx, 'locks', 'Locks &amp; garage', lockIds, e => !e.available || e.jammed || (e.kind === 'lock' ? !e.locked : e.state !== 'closed'))}${lockRows.trim()}` : '',
+    'card.doors-out': outRows ? `${foldTitle(ctx, 'doors-out', 'Outside doors &amp; windows', outside, e => !e.available || e.open)}${outRows.trim()}` : '',
+    'card.doors-in': insideShown.length ? `${foldTitle(ctx, 'doors-in', 'Inside doors', inside, e => e.available && e.open)}${secList(ctx, 'doors-in', inside, (e, b) => openingRow(e, now, b)).trim()}` : '',
+    'card.safety': safeRows ? `${foldTitle(ctx, 'safety', 'Smoke, CO &amp; leaks', safety, e => e.alarm || !e.available)}${safeRows.trim()}` : '',
   };
   // Lists that are neighbors share one card, as they all do in the standard layout.
   const listCards = (ids, key) => `<section class="card scroll" data-key="${key}">${ids.map(id => parts[id]).join('\n    ')}</section>`;

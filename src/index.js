@@ -40,7 +40,7 @@ import {displayUnits, shows24, weatherIn, convertTemp, shownClimate} from './cor
 import {isLockedAct, isLockedHold} from './core/lock.js';
 import {CONTACT_WORDS} from './core/finder.js';
 import {canSuggest, usageMessages, countUses} from './core/usage.js';
-import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, startQuick, setupPick, setupMove, setupSteps, setupDone, setupPatch} from './core/device.js';
+import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, startQuick, deviceMark, twinsOf, isConfigured, setupPick, setupMove, setupSteps, setupDone, setupPatch} from './core/device.js';
 import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
 import {renderClimate, dial, dialFrame, dialValue} from './ui/climate.js';
@@ -61,7 +61,7 @@ import {renderPhoneHome, moreSheet} from './ui/phone.js';
 import {pageBlocks, canAdjust, arrangePage, pageMenuSheet} from './ui/pages.js';
 import {pageName} from './ui/quick.js';
 import {pageLayoutPatch} from './core/pagelayout.js';
-import {clockDue, holdsNative, windowStart, shiftRange, shiftAt, clockActions, clockTap, CLOCK_MAX_ACTIONS} from './core/clock.js';
+import {clockDue, holdsNative, windowStart, shiftRange, shiftAt, clockActions, clockTap, tapCloses, CLOCK_MAX_ACTIONS} from './core/clock.js';
 import {createBacklight} from './core/backlight.js';
 import {clockFace, clockControls, clockPicker, clockActionItems} from './ui/clock.js';
 import {phoneNav, navIndicator, backStep, backDepth, backLevel} from './core/phone.js';
@@ -285,6 +285,7 @@ class PgDash extends HTMLElement {
       this._regAt = Date.now();
       this._unlisted = unlistedIds(registries.entities);
       this._profile = this._store.current();
+      this._markSeen();
       // Under Kiosk Satellite, learn this tablet's name so the Home page can find its own alarm sensor.
       // Its name also finds this display's voice mute switch (the Home microphone button).
       const info = window.kioskSatellite?.getDeviceInfo?.();
@@ -547,6 +548,32 @@ class PgDash extends HTMLElement {
     if (this._view === base) this._sheet = null;
     this._arrange = null; this._html = null;
     this._render();
+  }
+
+  /** Notes the device this display is open on, once it's set up, so the same device at another address can find it (deviceMark). */
+  _markSeen() {
+    const mark = deviceMark(), p = this._profile;
+    if (!mark || !hasDevice(p) || p.seen === mark) return;
+    this._profile = {...p, seen: mark};
+    this._store.save(this._profile);   // nothing to draw: it only matters on the next first run elsewhere
+  }
+
+  /**
+   * Setup's "Is this the …?": this browser becomes that display, which it already is at another address. The profile made for
+   * it a moment ago goes, unless something was set on it since.
+   */
+  async _useTwin(id) {
+    const twin = this._store.all()[id], fresh = this._profile;
+    if (!twin || !this._setup) return;
+    this._store.bindDevice(id);
+    this._profile = this._store.current();
+    this._setSetup(null);
+    if (fresh?.id !== id && !isConfigured(fresh)) await this._store.remove(fresh.id);
+    this._view = startPage(this._profile);
+    this._html = null;
+    this._toast(`Welcome back · this is the ${this._profile.name}`, 'check');
+    this._markSeen();
+    this._refresh();
   }
 
   // ── Clock Mode (core/clock.js, ui/clock.js) ───────────────────────────
@@ -1184,7 +1211,7 @@ class PgDash extends HTMLElement {
     // The device profile, for styles that need to target one combination of system, type and size.
     for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) setData(pg, k, v || null);
     this._layout();
-    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone'}); }
+    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', twins: twinsOf(this._store.all(), p.id, deviceMark())}); }
     // A new display practices holding before its first use. One set up before the lesson existed has already learned (profiles.js).
     if (!this._setup && !this._lesson && !p.learned && hasDevice(p)) this._lesson = startLesson();
     pg.toggleAttribute('data-locked', p.locked);
@@ -1986,6 +2013,7 @@ class PgDash extends HTMLElement {
         return this._render();
       }
       case 'climate-more': return this._save({climateOpen: !this._profile.climateOpen});
+      case 'sec-fold': { const k = el.dataset.v, f = this._profile.secFold || []; this._haptic(); return this._save({secFold: f.includes(k) ? f.filter(x => x !== k) : [...f, k]}); }
       case 'hvac': this._call(hvacModeCalls(e, el.dataset.v)); return this._optimistic(id, {mode: el.dataset.v});
       case 'fanmode': this._call(fanModeCalls(e, el.dataset.v)); return this._optimistic(id, {fanMode: el.dataset.v});
       case 'sel-player': this._selPlayer = id; return this._render();
@@ -2544,6 +2572,8 @@ class PgDash extends HTMLElement {
         return this._setSetup(setupPick(this._setup, el.dataset.v));
       case 'setup-next': return this._setSetup(setupMove(this._setup, 1));
       case 'setup-back': return this._setSetup(setupMove(this._setup, -1));
+      case 'setup-same': return this._useTwin(el.dataset.v);
+      case 'setup-same-no': return this._setSetup({...this._setup, twins: []});
       case 'setup-later': this._setupLater = true; return this._setSetup(null);   // until the next reload; Settings has it too
       case 'setup-cancel': return this._setSetup(null);
       case 'setup-finish': {
@@ -2561,6 +2591,7 @@ class PgDash extends HTMLElement {
         const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
         if (!s.edit && s.room === '' && s.spaceName != null) Object.assign(patch, spaceNamePatch(this._profile, s.spaceName));   // Custom (no single room), named
         if (name && this._profile.name === 'New display') patch.name = `${name} display`;
+        if (!s.edit) patch.seen = deviceMark();
         this._toast(s.edit ? 'Device updated · your other settings are unchanged' : name ? `This is now the ${name} display` : 'This device is set up', 'check');
         this._profile = {...this._profile, ...patch};   // before the questions close, so they aren't asked again
         this._setSetup(null);
@@ -2592,7 +2623,7 @@ class PgDash extends HTMLElement {
       if (Date.now() - (this._heldAt || 0) < 350) return;   // the click fired by lifting the finger after a hold
       if (this._clock) {   // the first tap only brings up the buttons, so a tap in the dark never presses one
         const ready = !!this._clock.revealAt && Date.now() - this._clock.revealAt > 300;
-        const tap = clockTap({tapClose: this._profile.clock.tapClose, inRow: !!ev.target.closest('.ck-ctl'), hasActions: !!this.shadowRoot.querySelector('.ck-ctl button:not(.ck-exit)'), ready});
+        const tap = clockTap({tapClose: tapCloses(this._profile.clock, this._layoutInfo?.name === 'phone'), inRow: !!ev.target.closest('.ck-ctl'), hasActions: !!this.shadowRoot.querySelector('.ck-ctl button:not(.ck-exit)'), ready});
         if (tap === 'close') return this._closeClock();
         this._revealClock();
         if (tap === 'reveal') return;

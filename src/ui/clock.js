@@ -2,7 +2,7 @@
 import {icon} from './icons.js';
 import {esc, entityIcon} from './html.js';
 import {clockParts, timeText, whenText} from '../core/time.js';
-import {CLOCK_IDLE, CLOCK_MAX_ACTIONS, LIGHTS_OFF, TIMER_ACTION, clockActions} from '../core/clock.js';
+import {CLOCK_IDLE, CLOCK_MAX_ACTIONS, LIGHTS_OFF, TIMER_ACTION, clockActions, tapCloses} from '../core/clock.js';
 import {clockTimers} from './timers.js';
 import {hasService} from '../core/profiles.js';
 import {itemName} from './arrange.js';
@@ -74,13 +74,13 @@ function timeSelect(k, value, label, use24) {
 function clockTimeText(t, use24) { return timeText(new Date(2000, 0, 1, +t.slice(0, 2), +t.slice(3)), use24); }
 
 export function clockCard(ctx) {
-  const {m, p, kiosk, use24, motion} = ctx, c = p.clock, acts = clockActionItems(ctx);
+  const {m, p, kiosk, use24, motion} = ctx, c = p.clock, acts = clockActionItems(ctx), tc = tapCloses(c, ctx.layout.name === 'phone');
   const saver = c.idle ? `Opens after ${idleWords(c.idle)} without a tap${kiosk ? ' · Kiosk Satellite’s screensaver waits while PG Dash is open' : ''}`
     : kiosk ? 'Off · Kiosk Satellite’s own screensaver runs as set there' : 'Off · for displays without a screensaver of their own';
   const when = c.from === c.to ? 'All day' : `${clockTimeText(c.from, use24)} to ${clockTimeText(c.to, use24)}${c.from > c.to ? ' the next day' : ''}`;
   const calOff = !hasService(p, 'calendar') || !m.calendars.length;
   return `<section class="card" data-key="clock-card">
-        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? (ctx.p.navScroll ? 'the moon at the top of Home' : 'More, then Clock Mode') : 'the PG logo'} on any page</span></div><button class="chip" data-act="clock">${icon('moon')}Open now</button></div>
+        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? (ctx.p.navScroll ? 'the clock at the top of Home' : 'More, then Clock Mode') : 'the PG logo'} on any page</span></div><button class="chip" data-act="clock">${icon('clockmode')}Open now</button></div>
         <div class="set-row"><div><b>Use as screensaver</b><span>${saver}</span></div>
           <div class="seg">${CLOCK_IDLE.map(v => `<button data-act="clock-set" data-k="idle" data-v="${v}" aria-pressed="${c.idle === v}">${idleWords(v)}</button>`).join('')}</div></div>
         ${clockSwitch('schedule', c.schedule, 'Schedule', c.schedule ? `${when} · if you close it early, it returns after 5 min without a tap` : 'Off · opens and closes Clock Mode at set times')}
@@ -92,7 +92,7 @@ export function clockCard(ctx) {
         ${clockSwitch('weather', c.weather, 'Weather', 'The temperature and conditions outside')}
         ${clockSwitch('events', c.events, 'Upcoming events', calOff ? 'None to show · the Calendar page is off, or there are no calendars' : 'From the calendars on for this display')}
         <div class="set-row inline"><div><b>Quick actions</b><span>${acts.length ? esc(acts.map(a => a.name).join(' · ')) : 'None'} · tap the clock to show them</span></div><button class="chip" data-act="clock-actions">${icon('plus')}Choose</button></div>
-        ${clockSwitch('tapClose', c.tapClose, 'Tap anywhere to close', !c.tapClose ? 'Off · close it with Exit Clock Mode' : acts.length ? 'The first tap shows the buttons, the next one outside them closes · the buttons never close it' : 'One tap closes it · there are no quick actions to show')}
+        ${clockSwitch('tapClose', tc, 'Tap anywhere to close', !tc ? 'Off · close it with Exit Clock Mode' : acts.length ? 'The first tap shows the buttons, the next one outside them closes · the buttons never close it' : 'One tap closes it · there are no quick actions to show')}
       </section>
       <section class="card">
         <div class="card-h"><h3>Screen</h3></div>

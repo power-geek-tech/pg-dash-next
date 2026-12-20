@@ -4,7 +4,7 @@
 
 ## Clock Mode
 
-Tap the **PG** logo for a dim, full-screen clock. (On a phone it's the moon at the top of Home, or under **More** with Scrolling navigation off; everywhere, **Settings → Clock Mode → Open now** opens it.) Tap the clock to show its buttons, then **Exit Clock Mode**. Escape, or Back on a phone, closes it too. The first tap never presses anything, so a tap in the dark is safe.
+Tap the **PG** logo for a dim, full-screen clock. (On a phone it's the clock button (a screen with a clock) at the top of Home, or under **More** with Scrolling navigation off; everywhere, **Settings → Clock Mode → Open now** opens it.) Tap the clock to show its buttons, then **Exit Clock Mode**. Escape, or Back on a phone, closes it too. The first tap never presses anything, so a tap in the dark is safe.
 
 Each display has its own choices in **Settings → Clock Mode**:
 

@@ -99,6 +99,8 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .security.nocams{grid-template-columns:minmax(0,640px)}
 .alarmseg{margin:0 0 14px;width:100%;display:flex}.alarmseg button{flex:1}
 .sect-count{display:flex;justify-content:space-between;align-items:baseline}.sect-count span{text-transform:none;letter-spacing:0;font-weight:700;color:var(--warn);font-size:12.5px}
+.sec-fold{width:100%;align-items:center;min-height:36px;padding:0;background:none;border:0;font:inherit;font-size:12px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);text-align:left;cursor:pointer}
+.sec-fold b{font:inherit}.sec-fold i{display:flex;align-items:center;gap:8px;font-style:normal}.sec-fold svg.i{width:16px;height:16px}.sec-fold .n{color:var(--ink3)}.sec-fold i .n{font-weight:600}
 .sect-btn{display:flex;width:100%;justify-content:space-between;align-items:baseline;text-align:left;background:none;border:0;cursor:pointer;font:inherit}
 .sect-btn span{text-transform:none;letter-spacing:0;font-weight:600;color:var(--accent);font-size:12.5px}
 .lockrow.opening.ok .ic{color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}
@@ -203,6 +205,10 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* first run */
 .setup{height:100%;display:grid;place-items:center;overflow:auto;scrollbar-width:none}
 .setup .card{width:min(860px,100%);padding:28px}
+.setup:has(.twin){align-content:center;gap:14px}
+.setup .twin{border:1px solid rgba(var(--glow),.45)}
+.setup .twin h2{margin:0;font-size:21px;font-weight:650}
+.setup .twin .setup-nav{position:static;margin-top:14px;flex-wrap:wrap}
 .setup h1{margin:0;font-size:30px;font-weight:650;letter-spacing:-.03em}
 .setup p{margin:6px 0 18px;color:var(--ink2);font-size:15px}
 .setup .floor-t{font-size:12px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin:16px 0 8px}

@@ -59,7 +59,7 @@ test('item 46: the bar keeps its size, and off keeps More', () => {
   assert.equal(phoneNav(nine).more.length, 5);
 });
 
-test('item 46: without More, a phone opens Clock Mode from the moon on Home', async () => {
+test('item 46: without More, a phone opens Clock Mode from the clock button on Home', async () => {
   const {renderPhoneHome} = await import('../src/ui/phone.js');
   assert.equal(typeof renderPhoneHome, 'function');
   const src = (await import('node:fs')).readFileSync(new URL('../src/ui/phone.js', import.meta.url), 'utf8');

@@ -8,9 +8,10 @@ import {CSS} from '../src/ui/styles.js';
 const tap = (x = {}) => clockTap({tapClose: true, inRow: false, hasActions: true, ready: false, ...x});
 
 test('off by default, and older profiles read as off', () => {
-  assert.equal(defaultClock().tapClose, false);
-  assert.equal(normalizeClock({idle: 5, schedule: true}).tapClose, false);
-  assert.equal(normalizeClock({tapClose: 'yes'}).tapClose, false);
+  assert.equal(defaultClock().tapClose, null);   // automatic since 2.31.0 (issue 11): on for a phone
+  assert.equal(normalizeClock({idle: 5, schedule: true}).tapClose, null);
+  assert.equal(normalizeClock({tapClose: 'yes'}).tapClose, null);
+  assert.equal(normalizeClock({tapClose: false}).tapClose, false);
   assert.equal(normalizeClock({tapClose: true}).tapClose, true);
 });
 

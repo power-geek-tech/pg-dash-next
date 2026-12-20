@@ -2,7 +2,7 @@
 // Pure functions. Anything changed from here belongs to this display's profile; Home Assistant is never touched.
 import {canReachRoom, hasService} from './profiles.js';
 import {isHidden} from './arrange.js';
-import {isOwnScreen} from './model.js';
+import {isOwnScreen, climateClass} from './model.js';
 import {playerOn} from './players.js';
 import {securityLists} from './quick.js';
 
@@ -75,7 +75,7 @@ export function whereIs(ctx, id) {
     }
     if (e?.kind === 'safety') return listed('safety', 'security', 'Security');
     if (t && !t.left) return canReachRoom(p, t.room) ? on(`Part of ${roomName(t.room)}’s ${t.kind}`) : off(`${roomName(t.room)} is off`, 'Its room isn’t one of this display’s rooms.', 'room');
-    if (t || ['temperature', 'humidity'].includes(s.attributes?.device_class)) {
+    if (t || climateClass(id, s.attributes || {})) {
       const left = t?.left || 'hidden', unit = t?.from || 'F';
       return add('Not used for a room', `It’s left out because ${leftWords(left, t, unit)}. You can still choose it for a room, or add it to a room’s panel.`, 'reading');
     }

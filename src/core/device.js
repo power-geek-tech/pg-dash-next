@@ -160,12 +160,29 @@ export function isConfigured(profile) {
   return bare(profile) !== bare(defaultProfile('x'));
 }
 
+/**
+ * What tells this device apart at any address: its browser with the version numbers left out, and its screen. A browser keeps
+ * what a site stores apart for each address, so a phone that opens Home Assistant at home and then away (a Nabu Casa or other
+ * outside address) is a stranger to itself; Home Assistant keeps the profiles for its user, so this finds it again.
+ */
+export function deviceMark({ua = globalThis.navigator?.userAgent, scr = globalThis.screen, dpr = globalThis.devicePixelRatio} = {}) {
+  if (!ua || !(scr?.width > 0)) return null;
+  return `${String(ua).replace(/[\d._]+/g, '#').slice(0, 500)}|${scr.width}x${scr.height}@${+(dpr || 1).toFixed(2)}`;
+}
+
+/** The set-up displays opened before on what looks like this device, other than this one. Newest first. */
+export function twinsOf(displays, id, mark) {
+  if (!mark) return [];
+  return Object.values(displays || {}).filter(p => p && p.id !== id && p.seen === mark && hasDevice(p)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
 /** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
-export function startSetup(profile, {rooms = {}, edit = false, phone = false} = {}) {
+export function startSetup(profile, {rooms = {}, edit = false, phone = false, twins = []} = {}) {
   const upgrade = !edit && isConfigured(profile);
   // A phone without a Home room already chose None; on any other display it's an open question.
   const room = profile.room && rooms[profile.room] ? profile.room : upgrade && phone && !profile.room ? '' : undefined;
-  return {edit, upgrade, step: 'os', os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
+  // `twins`: displays set up on this device at another address (twinsOf); a new display is asked first whether it's one of them.
+  return {edit, upgrade, step: 'os', twins: !edit && !upgrade ? twins.slice(0, 3).map(t => ({id: t.id, name: t.name})) : [], os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
 }
 /** Quick Setup from Settings. Adjusting starts from the display's own settings; nothing is suggested over them. */
 export function startQuick(profile, quick = 'preset') {

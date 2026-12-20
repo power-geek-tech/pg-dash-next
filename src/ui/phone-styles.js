@@ -108,7 +108,7 @@ export const PHONE_CSS = `
 .phone-home .sc{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:56px;padding:8px 10px 8px 8px;font-size:13.5px;line-height:1.2}
 .phone-home .sc .ic{flex:none;width:36px;height:36px}
 .phone-home .sc>span:last-child{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.phone-home .sc .cbtn{order:3;margin-left:auto}
+.phone-home .sc .cbtn{position:static;order:3;margin:0 0 0 auto;width:34px;height:34px}   /* in the row, after the name: placed over it, it covered the words (issue 11) */
 .phone-home .sc.add.first{grid-column:1/-1;min-height:64px}
 /* this room: shorter tiles, two across */
 .phone-home .roomcard .room-h{flex-wrap:wrap;margin-bottom:12px}

@@ -32,6 +32,9 @@ PG Dash merges copies it can recognize as the same hardware. If one still slips 
 ### My displays don't share their profiles.
 Profiles are stored per Home Assistant user. Displays signed in as different users keep separate lists, which is fine: each display still has its own profile.
 
+### My phone asked to be set up again away from home.
+A browser keeps what a site saves apart for each address, so when the Home Assistant app switches from your home address to the outside one (Nabu Casa, or your own), PG Dash doesn't recognize the phone at first. Its settings are still in Home Assistant. Setup asks **Is this the … display?** when the phone looks like one already set up (the same browser and screen); answer **Yes, use its settings**. It can only ask once that display has been opened on 2.31.0 or later.
+
 ### Can I lock Settings so kids can't change things?
 [Interface lock](SETTINGS.md#interface-lock) prevents accidental changes, but anyone can turn it off. To limit what someone can do, use a separate Home Assistant user on that display, and hide pages you don't want reached from **Settings → Pages & Rooms**.
 

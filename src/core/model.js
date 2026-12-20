@@ -35,7 +35,18 @@ export function hvacActivity(mode, a = {}) {
   const heat = /heatpump|auxheat|emergency|heat_?\d|furnace/i.test(eq), cool = /compcool|cool_?\d|compressor_?cool/i.test(eq);
   return heat === cool ? null : heat ? 'heat' : 'cool';
 }
-const NOT_ROOM_SENSOR = /fridge|freezer|refrigerator|cooler|oven|cpu|battery|processor|chip|probe|water|pool|outdoor|outside|weather|soil|aquarium|tank|nozzle|extruder|hotend|_bed_temp|target_temp|box_temp|body_temp/i;
+const NOT_ROOM_SENSOR = /fridge|freezer|refrigerator|cooler|oven|cpu|battery|processor|chip|probe|water|pool|soil|aquarium|tank|nozzle|extruder|hotend|_bed_temp|target_temp|box_temp|body_temp/i;
+/** Outdoor-sounding names stay out too, unless the sensor was put in the room by itself (a helper, not a device's own reading). */
+const OUTDOOR_SENSOR = /outdoor|outside|weather/i;
+/**
+ * A sensor's kind of climate reading: its device class, or for one without (a template helper made without one) its unit:
+ * °C, °F or K is a temperature, and % with "humid" in its id or name is humidity.
+ */
+export function climateClass(id, a) {
+  if (a.device_class) return a.device_class === 'temperature' || a.device_class === 'humidity' ? a.device_class : null;
+  const u = a.unit_of_measurement;
+  return u === '°C' || u === '°F' || u === 'K' ? 'temperature' : u === '%' && /humid/i.test(`${id} ${a.friendly_name || ''}`) ? 'humidity' : null;
+}
 // Integrations that re-publish other integrations' players under new devices.
 const MEDIA_AGGREGATORS = new Set(['music_assistant', 'mass', 'androidtv_ha_bridge']);
 // Lights that are really a kiosk's own screen (Kiosk Satellite, Fully Kiosk, Browser Mod…) must never be
@@ -278,12 +289,12 @@ export function buildModel(ha, opts = {}) {
       shortcuts.push(id);
       entities[id] = item;
       continue;
-    } else if (domain === 'sensor' && (a.device_class === 'temperature' || a.device_class === 'humidity')) {
+    } else if (domain === 'sensor' && climateClass(id, a)) {
       // Room climate: appliance and device-internal sensors (fridge, CPU, battery…), implausible values and ones in no room stay out of
       // the rooms' readings, with the reason in `left`. They can still be chosen for a room, or for the Inside tile.
-      const v = num(s.state), kind = a.device_class, unit = kind === 'temperature' ? tempUnit(a.unit_of_measurement) || units.ha : null;
+      const v = num(s.state), kind = climateClass(id, a), unit = kind === 'temperature' ? tempUnit(a.unit_of_measurement) || units.ha : null;
       const plausible = kind === 'humidity' ? v >= 5 && v <= 95 : a.unit_of_measurement === '°F' || (unit === 'F' && a.unit_of_measurement !== '°C') ? v >= 45 && v <= 95 : v >= 7 && v <= 35;
-      const left = car ? 'car' : unlisted ? 'hidden' : NOT_ROOM_SENSOR.test(`${id} ${a.friendly_name || ''}`) ? 'name' : v != null && !plausible ? 'range' : !room ? 'room' : null;
+      const left = car ? 'car' : unlisted ? 'hidden' : NOT_ROOM_SENSOR.test(`${id} ${a.friendly_name || ''}`) || (OUTDOOR_SENSOR.test(`${id} ${a.friendly_name || ''}`) && !(byHand || (reg.area_id && !reg.device_id))) ? 'name' : v != null && !plausible ? 'range' : !room ? 'room' : null;
       const off = v == null && UNAVAILABLE.has(s.state), value = kind === 'temperature' ? convertTemp(v, unit, units.temp) : v;
       const aside = unseen.has(`${roomId}|${id}`);   // hidden here: it stays in the room's list, but not in its reading
       if (!left && aside) rooms[roomId].aside[kind].push(id);
@@ -435,7 +446,7 @@ export function readingText(s, units = {}) {
   const a = s.attributes || {};
   if (UNAVAILABLE.has(s.state)) return {text: s.state === 'unknown' ? 'No reading yet' : 'Offline', lit: false};
   if (String(s.entity_id || '').startsWith('binary_sensor.') || s.state === 'on' || s.state === 'off') { const on = s.state === 'on'; return {text: (ON_OFF_WORDS[a.device_class] || ['On', 'Off'])[on ? 0 : 1], lit: on}; }
-  const v = num(s.state), from = a.device_class === 'temperature' ? tempUnit(a.unit_of_measurement) : null;
+  const v = num(s.state), from = climateClass(s.entity_id || '', a) === 'temperature' ? tempUnit(a.unit_of_measurement) : null;
   if (from) { const to = units.temp || from; return {text: `${Math.round(convertTemp(v, from, to) * 10) / 10}°${to}`, lit: false}; }
   if (v != null) return {text: `${Math.round(v * 100) / 100}${a.unit_of_measurement === '%' ? '%' : a.unit_of_measurement ? ` ${a.unit_of_measurement}` : ''}`, lit: false};
   return {text: cleanState(s.state, a.device_class), lit: false};
