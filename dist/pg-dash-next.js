@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.34.3 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.35.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.34.3';
+const PG_DASH_VERSION = '2.35.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2935,7 +2935,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, deviceName: null, devices: {}, updatedAt: 0};
+    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -3076,6 +3076,8 @@ function normalizeProfile(p, id = p?.id) {
     pageOrder: cleanPageOrder(p.pageOrder),
     // The page this display opens on and returns to. Kept while that page is switched off; startPage() says what applies.
     defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
+    // An input_select or input_text an automation sets to a page's name, so this display opens it (punch list 54).
+    pageHelper: typeof p.pageHelper === 'string' && /^input_(select|text)\.\w+$/.test(p.pageHelper) ? p.pageHelper : null,
     idleHome: IDLE_CHOICES.includes(+p.idleHome) ? +p.idleHome : DEFAULT_IDLE_HOME,
     zoom: Number.isFinite(+p.zoom) ? Math.min(140, Math.max(70, Math.round(+p.zoom))) : 100,
     // Regional formats (units.js). 'auto' follows Home Assistant.
@@ -3239,6 +3241,16 @@ function dockOrder(all, moved) {
 /** The pages this display shows, in its order. Settings isn't one of them: it's always reachable, and always last. */
 function enabledPages(profile) { return orderedPages(profile).filter(([k]) => k === 'home' || hasService(profile, k)); }
 /** The page to open at startup and return to: the chosen one while it's switched on, otherwise Home. */
+/**
+ * The page a value names on this display: a page's key (security) or its name here (Security, or Shades by its own name), any
+ * case, and only a page this display has on. Anything else names none. For Follow a helper and `?page=` (punch list 54).
+ */
+function namedPage(value, profile) {
+  const v = String(value ?? '').trim().toLowerCase();
+  if (!v) return null;
+  return enabledPages(profile).find(([k, n]) => k === v || String(n).toLowerCase() === v || String(pageEntry(k, profile)?.[1] || '').toLowerCase() === v)?.[0] || null;
+}
+
 function startPage(profile) {
   return enabledPages(profile).some(([k]) => k === profile.defaultPage) ? profile.defaultPage : 'home';
 }
@@ -11816,7 +11828,7 @@ function showPage({m, p, layout}) {
     + quickCard(m, p);
 }
 
-function navigationPage({p, layout}) {
+function navigationPage({p, layout, states = {}}) {
   const [up, side] = dockPair(p, layout.name), start = startPage(p), now = layout.width > layout.height ? side : up;
   const sides = DOCKS.map(d => [d, d[0].toUpperCase() + d.slice(1)]);
   const dockRow = (k, title, when) => `<div class="set-row"><div><b>${title}</b><span>Where the page buttons sit while this ${layout.name === 'phone' ? 'phone' : 'display'} is ${when}${k === now ? ' \u00b7 now' : ''}${k === 'dockPhoneWide' && !p.dockPhoneWide ? ' \u00b7 the same as upright until you pick one' : ''}</span></div>
@@ -11829,7 +11841,19 @@ function navigationPage({p, layout}) {
     + setCard('Default Page', `<div class="set-row"><div><b>Default Page</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage, p)} is off on this display, so ${pageName(start, p)} opens until it\u2019s back on`}</span></div>
           <select class="field" data-set="defaultPage" aria-label="Default Page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="set-row"><div><b>Return to Default Page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start, p)}` : 'Stays on the last page'} \u00b7 the screensaver is set separately</span></div>
-          ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>`);
+          ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>
+        ${pageHelperRow(p, states)}`);
+}
+
+/** Follow a helper, for Default Page (punch list 54): an input_select or input_text an automation sets to a page's name. */
+function pageHelperRow(p, states) {
+  const name = id => states[id]?.attributes?.friendly_name || id;
+  const helpers = Object.keys(states).filter(id => /^input_(select|text)\./.test(id)).sort((a, b) => name(a).localeCompare(name(b)));
+  if (!helpers.length && !p.pageHelper) return '';
+  const h = p.pageHelper, gone = h && !states[h] ? `<option value="${esc(h)}" selected>${esc(h)} (missing)</option>` : '';
+  const note = h ? `When ${esc(name(h))} changes to a page\u2019s name, such as security or Climate, this display opens it \u00b7 set it to anything else in between, so the same page can be asked for again` : 'An input_select or input_text that automations set to a page\u2019s name, such as security, to open that page here \u00b7 or add ?page=security to the dashboard\u2019s address';
+  return `<div class="set-row"><div><b>Follow a helper</b><span>${note}</span></div>
+          <select class="field" data-set="pageHelper" aria-label="Follow a helper"><option value="">None</option>${gone}${helpers.map(id => `<option value="${esc(id)}" ${id === h ? 'selected' : ''}>${esc(name(id))}</option>`).join('')}</select></div>`;
 }
 
 /** The options of a select, `cur` selected. */
@@ -12203,7 +12227,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
+  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, roomTiles: aText, carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
@@ -12289,7 +12313,7 @@ function planImport(file, current, has, {fit = false, keepName = false} = {}) {
   if (s.vehicleKinds) s.vehicleKinds = Object.fromEntries(Object.entries(s.vehicleKinds).filter(([d]) => has.device(d)));
   if (s.volumeFrom) s.volumeFrom = Object.fromEntries(Object.entries(s.volumeFrom).filter(([id, from]) => there(id) && there(from)));
   for (const k of ['hidden', 'order']) if (s[k]) s[k] = sections(s[k]);
-  for (const k of ['alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person']) if (s[k] && s[k] !== 'off' && s[k] !== 'kiosk' && !there(s[k])) s[k] = null;
+  for (const k of ['alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'pageHelper']) if (s[k] && s[k] !== 'off' && s[k] !== 'kiosk' && !there(s[k])) s[k] = null;
   if (s.ignored) s.ignored = s.ignored.filter(k => !/^(battery|offline)\|/.test(k) || has.device(k.slice(k.indexOf('|') + 1)));
   if (s.clock) s.clock = {...current.clock, ...s.clock, ...(s.clock.actions ? {actions: keep(s.clock.actions, null)} : {})};
 
@@ -13742,7 +13766,8 @@ class PgDash extends HTMLElement {
     this._hass = hass;
     if (this._mapCard) this._mapCard.hass = hass;   // the open person panel's map follows them
     if (first) this._init();
-    else if (this._model) this._schedule(this._pendingLevel === CHANGE_NOW ? CHANGE_NOW
+    else if (this._model) this._followPageHelper(before);
+    if (!first && this._model) this._schedule(this._pendingLevel === CHANGE_NOW ? CHANGE_NOW
       : changeUrgency(before, hass.states, {unlisted: this._unlisted || new Set(), shown: id => this._shows(id)}));
   }
   get hass() { return this._hass; }
@@ -13870,7 +13895,7 @@ class PgDash extends HTMLElement {
       window.kioskSatellite?.getKioskState?.().then(s => { this._nativeSaver = !!s?.screensaver?.active; }, () => {});
       this._loadKsTimers();
       this._light.set(null);   // a reload while Clock Mode had the screen dimmed: its own brightness back
-      this._view = startPage(this._profile);   // this display's default page
+      this._view = this._askedPage() || startPage(this._profile);   // this display's default page, unless an automation or the address asks for another
       this._refresh();
       this._startTimers();
       if (this._view === 'calendar') this._loadMonth();
@@ -14123,6 +14148,32 @@ class PgDash extends HTMLElement {
     if (this._view === base) this._sheet = null;
     this._arrange = null; this._html = null;
     this._render();
+  }
+
+  /**
+   * The page asked for as the dashboard opens (punch list 54): the page helper's, when it changed in the last minute (an
+   * automation just set it, and the display was reloading or waking), else the address's `?page=`. Null for the default page.
+   */
+  _askedPage() {
+    const h = this._profile?.pageHelper && this._hass?.states?.[this._profile.pageHelper];
+    if (h && Date.now() - Date.parse(h.last_changed) < 60e3 && namedPage(h.state, this._profile)) return namedPage(h.state, this._profile);
+    let q = null; try { q = new URLSearchParams(window.location?.search || '').get('page'); } catch { /* no address */ }
+    return namedPage(q, this._profile);
+  }
+
+  /**
+   * Follow a helper (Settings \u2192 Layout & Default Page): when this display's page helper changes to a page's key or name, that
+   * page opens, as if someone had tapped it. Clock Mode closes. Only a change counts, so people can still leave the page, and
+   * Return to Default Page brings the display back as usual. Not while setting up or in the tutorial.
+   */
+  _followPageHelper(before) {
+    const id = this._profile?.pageHelper, now = id && this._hass.states[id];
+    if (!now || now.state === before?.[id]?.state || this._setup || this._lesson) return;
+    const page = namedPage(now.state, this._profile);
+    if (!page) return;
+    this._closeClock();
+    this._lastTouch = Date.now();   // Return to Default Page counts from now
+    if (page !== this._view || this._sheet || this._arrange) this._go(page);
   }
 
   /** Notes the device this display is open on, once it's set up, so the same device at another address can find it (deviceMark). */
@@ -16330,6 +16381,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});
       else if (t.matches('[data-set=deviceSize]')) this._save({deviceSize: t.value});
       else if (t.matches('[data-set=defaultPage]')) this._save({defaultPage: t.value});
+      else if (t.matches('[data-set=pageHelper]')) this._save({pageHelper: t.value || null});
       else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
       else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
       else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display', deviceName: t.value.trim() || null});   // on a synced device, its own

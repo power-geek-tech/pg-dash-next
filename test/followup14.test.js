@@ -9,7 +9,7 @@ import {backDepth, backStep} from '../src/core/phone.js';
 import {renderSettings, settingsSplit, SETTINGS_PAGES} from '../src/ui/settings.js';
 
 const states = {...house.states, 'calendar.family': {state: 'off', attributes: {friendly_name: 'Family'}}, 'todo.chores': {state: '1', attributes: {friendly_name: 'Chores'}},
-  'person.sam': {state: 'home', attributes: {friendly_name: 'Sam'}}, 'sensor.den_next_alarm': {state: 'unavailable', attributes: {device_class: 'timestamp'}}, 'timer.egg': {state: 'idle', attributes: {friendly_name: 'Egg'}},
+  'person.sam': {state: 'home', attributes: {friendly_name: 'Sam'}}, 'sensor.den_next_alarm': {state: 'unavailable', attributes: {device_class: 'timestamp'}}, 'timer.egg': {state: 'idle', attributes: {friendly_name: 'Egg'}}, 'input_text.tablet_page': {state: '', attributes: {friendly_name: 'Tablet page'}},
   'binary_sensor.kitchen_back_door': {state: 'off', attributes: {friendly_name: 'Back Door', device_class: 'door'}},
   'alarm_control_panel.home': {state: 'disarmed', attributes: {friendly_name: 'Alarm', supported_features: 3}}};
 const m = buildModel({...house, states});
@@ -40,7 +40,7 @@ test('every setting has its place', () => {
     device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-set="deviceSize"', 'data-act="device-edit"', 'data-k="unitTemp"', 'data-k="timeFormat"', 'data-k="unitMeasure"', 'data-k="locked"', 'data-k="showIds"', 'data-k="navScroll"', 'data-k="animations"', 'lesson-open-again'],
     find: ['data-find-search', 'data-find-list'],
     show: ['quick-adjust', 'quick-preset', 'data-act="toggle-page" data-v="rooms"', 'data-act="toggle-page" data-v="alerts"', 'data-k="room"', 'data-k="rooms"'],
-    navigation: ['data-k="layout"', 'data-k="dock"', 'data-k="dockWide"', 'data-set="defaultPage"', 'data-k="idleHome"'],
+    navigation: ['data-k="layout"', 'data-k="dock"', 'data-k="dockWide"', 'data-set="defaultPage"', 'data-k="idleHome"', 'data-set="pageHelper"'],
     look: ['data-k="skin"', 'data-k="theme"', 'data-k="accent"', 'data-k="tint"', 'data-k="accentSliders"', 'data-act="th-preview"', 'data-act="th-group"', 'data-act="sched-on"', 'data-act="sched-add"', 'data-act="bday-add"', 'data-act="bday-preview"', 'data-act="bday-set"'],
     clock: ['data-act="clock"', ...['idle', 'schedule', 'date', 'weather', 'events', 'tapClose', 'dim', 'shift'].map(k => `data-act="clock-set" data-k="${k}"`), 'clock-actions', 'data-clock="from"', 'data-clock="to"'],
     hidden: ['data-act="unhide-item"', 'data-act="unhide"'],

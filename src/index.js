@@ -8,7 +8,7 @@ import {findHealth, splitIgnored} from './core/health.js';
 import {micState, muteMicCalls} from './core/voice.js';
 import {motionState} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
-import {createProfileStore, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
+import {createProfileStore, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, namedPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoToggleCalls, todoAddCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
@@ -171,7 +171,8 @@ class PgDash extends HTMLElement {
     this._hass = hass;
     if (this._mapCard) this._mapCard.hass = hass;   // the open person panel's map follows them
     if (first) this._init();
-    else if (this._model) this._schedule(this._pendingLevel === CHANGE_NOW ? CHANGE_NOW
+    else if (this._model) this._followPageHelper(before);
+    if (!first && this._model) this._schedule(this._pendingLevel === CHANGE_NOW ? CHANGE_NOW
       : changeUrgency(before, hass.states, {unlisted: this._unlisted || new Set(), shown: id => this._shows(id)}));
   }
   get hass() { return this._hass; }
@@ -299,7 +300,7 @@ class PgDash extends HTMLElement {
       window.kioskSatellite?.getKioskState?.().then(s => { this._nativeSaver = !!s?.screensaver?.active; }, () => {});
       this._loadKsTimers();
       this._light.set(null);   // a reload while Clock Mode had the screen dimmed: its own brightness back
-      this._view = startPage(this._profile);   // this display's default page
+      this._view = this._askedPage() || startPage(this._profile);   // this display's default page, unless an automation or the address asks for another
       this._refresh();
       this._startTimers();
       if (this._view === 'calendar') this._loadMonth();
@@ -552,6 +553,32 @@ class PgDash extends HTMLElement {
     if (this._view === base) this._sheet = null;
     this._arrange = null; this._html = null;
     this._render();
+  }
+
+  /**
+   * The page asked for as the dashboard opens (punch list 54): the page helper's, when it changed in the last minute (an
+   * automation just set it, and the display was reloading or waking), else the address's `?page=`. Null for the default page.
+   */
+  _askedPage() {
+    const h = this._profile?.pageHelper && this._hass?.states?.[this._profile.pageHelper];
+    if (h && Date.now() - Date.parse(h.last_changed) < 60e3 && namedPage(h.state, this._profile)) return namedPage(h.state, this._profile);
+    let q = null; try { q = new URLSearchParams(window.location?.search || '').get('page'); } catch { /* no address */ }
+    return namedPage(q, this._profile);
+  }
+
+  /**
+   * Follow a helper (Settings → Layout & Default Page): when this display's page helper changes to a page's key or name, that
+   * page opens, as if someone had tapped it. Clock Mode closes. Only a change counts, so people can still leave the page, and
+   * Return to Default Page brings the display back as usual. Not while setting up or in the tutorial.
+   */
+  _followPageHelper(before) {
+    const id = this._profile?.pageHelper, now = id && this._hass.states[id];
+    if (!now || now.state === before?.[id]?.state || this._setup || this._lesson) return;
+    const page = namedPage(now.state, this._profile);
+    if (!page) return;
+    this._closeClock();
+    this._lastTouch = Date.now();   // Return to Default Page counts from now
+    if (page !== this._view || this._sheet || this._arrange) this._go(page);
   }
 
   /** Notes the device this display is open on, once it's set up, so the same device at another address can find it (deviceMark). */
@@ -2759,6 +2786,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});
       else if (t.matches('[data-set=deviceSize]')) this._save({deviceSize: t.value});
       else if (t.matches('[data-set=defaultPage]')) this._save({defaultPage: t.value});
+      else if (t.matches('[data-set=pageHelper]')) this._save({pageHelper: t.value || null});
       else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
       else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
       else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display', deviceName: t.value.trim() || null});   // on a synced device, its own

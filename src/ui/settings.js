@@ -271,7 +271,7 @@ function showPage({m, p, layout}) {
     + quickCard(m, p);
 }
 
-function navigationPage({p, layout}) {
+function navigationPage({p, layout, states = {}}) {
   const [up, side] = dockPair(p, layout.name), start = startPage(p), now = layout.width > layout.height ? side : up;
   const sides = DOCKS.map(d => [d, d[0].toUpperCase() + d.slice(1)]);
   const dockRow = (k, title, when) => `<div class="set-row"><div><b>${title}</b><span>Where the page buttons sit while this ${layout.name === 'phone' ? 'phone' : 'display'} is ${when}${k === now ? ' · now' : ''}${k === 'dockPhoneWide' && !p.dockPhoneWide ? ' · the same as upright until you pick one' : ''}</span></div>
@@ -284,7 +284,19 @@ function navigationPage({p, layout}) {
     + setCard('Default Page', `<div class="set-row"><div><b>Default Page</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage, p)} is off on this display, so ${pageName(start, p)} opens until it’s back on`}</span></div>
           <select class="field" data-set="defaultPage" aria-label="Default Page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="set-row"><div><b>Return to Default Page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start, p)}` : 'Stays on the last page'} · the screensaver is set separately</span></div>
-          ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>`);
+          ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>
+        ${pageHelperRow(p, states)}`);
+}
+
+/** Follow a helper, for Default Page (punch list 54): an input_select or input_text an automation sets to a page's name. */
+function pageHelperRow(p, states) {
+  const name = id => states[id]?.attributes?.friendly_name || id;
+  const helpers = Object.keys(states).filter(id => /^input_(select|text)\./.test(id)).sort((a, b) => name(a).localeCompare(name(b)));
+  if (!helpers.length && !p.pageHelper) return '';
+  const h = p.pageHelper, gone = h && !states[h] ? `<option value="${esc(h)}" selected>${esc(h)} (missing)</option>` : '';
+  const note = h ? `When ${esc(name(h))} changes to a page’s name, such as security or Climate, this display opens it · set it to anything else in between, so the same page can be asked for again` : 'An input_select or input_text that automations set to a page’s name, such as security, to open that page here · or add ?page=security to the dashboard’s address';
+  return `<div class="set-row"><div><b>Follow a helper</b><span>${note}</span></div>
+          <select class="field" data-set="pageHelper" aria-label="Follow a helper"><option value="">None</option>${gone}${helpers.map(id => `<option value="${esc(id)}" ${id === h ? 'selected' : ''}>${esc(name(id))}</option>`).join('')}</select></div>`;
 }
 
 /** The options of a select, `cur` selected. */

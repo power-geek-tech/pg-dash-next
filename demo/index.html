@@ -122,7 +122,7 @@ await import('../dist/pg-dash-next.js');
 const card = document.createElement('pg-dash-next');
 card.setConfig({type: 'custom:pg-dash-next', common_rooms: ['living_room', 'kitchen', 'dining_room', 'entry']});
 $('stage').append(card);
-card.hass = home.hass;
+card.hass = {...home.hass};   // a copy, as Home Assistant hands over a new object each time, so the card can compare with the last one
 setInterval(() => home.tick(), 1000);
 setInterval(() => home.tick({warm: true}), 45000);
 

@@ -90,6 +90,7 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
     ['wake_up', 'Wake Up', 'mdi:weather-sunset-up'], ['kids_bedtime', 'Kids Bedtime', 'mdi:sleep'], ['dinner_is_ready', 'Dinner Is Ready', 'mdi:silverware-fork-knife']];
   for (const [id, name, icon] of scripts) add(`script.${id}`, 'off', {friendly_name: name, icon});
   add('input_boolean.guest_mode', 'off', {friendly_name: 'Guest Mode', icon: 'mdi:account-group'});
+  add('input_text.wall_tablet_page', '', {friendly_name: 'Wall Tablet Page'});   // Settings → Layout & Default Page → Follow a helper
   add('input_select.house_theme', 'Automatic', {friendly_name: 'House Theme', options: ['Automatic', 'Flat', 'Studio', 'Starship', 'Synthwave', 'Steampunk']});   // Settings → Appearance → Theme schedule
 
   // Switches and shades; Patio Heater has no room yet, for Settings → Find a Device

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.35.0
+
+- **Open a page from an automation.** A display can now follow a helper: choose an `input_select` or `input_text` in **Settings → Layout & Default Page → Follow a helper**, and when an automation sets it to a page's name, such as *security* or *Climate*, the display opens that page by itself, closing Clock Mode if it's showing. Only a change counts, so people can still leave the page, and **Return to Default Page** brings the display back as usual. You can also add `?page=security` to the dashboard's address, so a kiosk browser can load a display straight onto a page. Details and an example automation are in the Clock and kiosk guide.
+
 ## 2.34.3
 
 - **Fixed:** on some Android tablets, **Import Dashboard Settings → Choose file** offered only the camera apps, so a saved settings file couldn't be picked. The picker now asks for text and settings files, which brings up Files instead. If a device still can't open the file, the sheet now says to copy the file's text on another device and use **Paste text**.

@@ -188,6 +188,8 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       oscillate: (id, d) => set(id, null, {oscillating: d.oscillating}), set_direction: (id, d) => set(id, null, {direction: d.direction})},
     input_boolean: onOff, switch: onOff,
     // Timer helpers: start (or resume), pause, cancel, and change (one more minute). One that runs out goes back to idle.
+    input_select: {select_option: (id, d) => set(id, String(d.option))},   // what an automation does to a helper (punch list 54)
+    input_text: {set_value: (id, d) => set(id, String(d.value ?? ''))},
     timer: {
       start: (id, d) => { const a = get(id).attributes, left = d.duration ? durationOf(d.duration) : get(id).state === 'paused' ? durationOf(a.remaining) : durationOf(a.duration), ends = clock() + left * 1000;
         set(id, 'active', {finishes_at: new Date(ends).toISOString(), remaining: a.remaining, ...(d.duration ? {duration: d.duration} : {})}); timerEnd(id, ends); },
