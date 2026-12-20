@@ -121,6 +121,10 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] Vehicles Details on phones (2.29.0; asked for directly 2026-12-20). Cause of the side-scrolling: `.car-details` is a grid whose track grew to the rows' min-content (nowrap names plus the entity id); now `minmax(0,1fr)`, names wrap, the value keeps max 50%. Entity ids left the rows (still in the history popup and the menu). Rows don't move: `.car-row:active` scale gone and `_sink` skips `.car-row`. Each row holds for `carRowMenuSheet` (type `car-row`): open, Rename (`aliases`), `car-fold` switch (profile `carFold` {entity: 'more'|'main'}, `cleanCarFold`), Move and Hide in sections `car-read:<device>`/`car-ctl:<device>` (`carSections`, `carDetailRows` in src/core/cars.js; `_dropItem` keeps the other half's order). Tire pressure holds as its first tire, without Rename. Checked in the demo on a 375×740 phone: no side-scroll, wrap, menu, switch, hide and drag · *Opus*
 - [x] Vehicles cards: the original look, and choose what each card shows (2.30.0; asked for directly 2026-12-20). Card CSS and labels back to 2.26.1's (title over value, a line under fuel, no boxes); parts are still buttons (`.car :where(button:not(.chip))` resets them) and don't sink. Each part holds as `data-hold="<part or entity>" data-sec="car-card:<device>"` → `carPartMenuSheet` (open, Move to Details, the car's menu); Details rows' menu has an *On the car’s card* switch (`car-card` act). Profile `carCard` {<device>: {off: [part], on: [part or entity]}} (`CAR_PARTS`, `carPartShown`, `carCardAdded`, `carPartOf`, `carCardPatch`, `cleanCarCard` in src/core/cars.js); `on` with a part overrides the global `carHide` for that car. Checked in the demo, wide and phone · *Opus*
 - [x] GitHub issue 11: a phone user's list (2.31.0; asked for directly 2026-12-20). Clock Mode icon `clockmode` and `clock.tapClose` null = automatic, on for the phone layout (`tapCloses`). Setup on another address: `profile.seen` = `deviceMark()` (UA without versions + screen), `twinsOf()` offers matching displays; `_useTwin()` binds this browser to one and removes the fresh profile. Security lists fold (`profile.secFold`). Phone shortcut `.cbtn` inline. Room readings: `climateClass()` takes a unit when there's no device class; outdoor words don't exclude a device-less sensor with its own area. Not yet answered on the issue. · *Opus*
+- [ ] 51. Sync with another: syncing reset both displays to an older layout (from a user, 2026-12-20; top priority, settings were lost; see the section) · *Opus*
+- [ ] 52. Sync with another: the list of displays is wrong on each side (from a user, 2026-12-20; see the section) · *Opus*
+- [ ] 53. Import dashboard settings: *Choose file* offers only camera apps on an Android tablet (from a user, 2026-12-20; see the section) · *Sonnet*
+- [ ] 54. An automation can open a page on a display: a helper it follows, or `?page=` (from a user, 2026-12-20; see the section) · *Sonnet*
 - [ ] 47. Home: shades as their own movable card (from a user, 2026-12-20; see the section) · *Sonnet*
 - [ ] 48. Climate page: shortcuts to a light, switch, fan or shade (from a user, 2026-12-20; reshaped by you the same day instead of moving shades into Climate) · *Sonnet*
 - [ ] 49. Home: a live energy meter or graph (from a user, 2026-12-20; see the section) · **waiting**: we chat about it first · *Opus*
@@ -841,6 +845,32 @@ First find out whether Home Assistant itself can say which section each of these
 - **If it can't:** propose a PG Dash fix: press and hold a Security card, move it to another fitting section, and keep that choice through refreshes and reloads.
 
 Report before building anything: whether Home Assistant can do it, the source of truth you'd recommend, the PG Dash design if it can't, and any concerns about compatibility, moving existing setups over, or settings already saved.
+
+### 51. Sync with another: syncing reset both displays to an older layout
+
+**From a user (2026-12-20, Facebook):** two displays, both with Home Room *Living room*: a Mac running Home Assistant in Safari (named *MacOS*, Computer, medium, about 1080 px) and a Samsung A11+ tablet (named *Tablet*, Android, Tablet, medium 10–11"). On the tablet they pressed Sync and picked the only choice, *Living room display (Android Tablet)*. **Both dashboards then went back to a previous layout**; they got it back only by importing a saved export (file or pasted text).
+
+Find why syncing overwrote the display being synced *to* as well as this one, and with older settings: e.g. the chosen entry being a stale display rather than *MacOS*, the merge taking the older `updatedAt`, or the link writing the fresh profile over the shared one. Syncing must never change the chosen display's settings. Consider keeping a copy of both profiles before linking so a bad sync can be undone. Do this with item 52; they're likely the same cause.
+
+### 52. Sync with another: the list of displays is wrong on each side
+
+Same user and setup as item 51. **On the Mac**, Sync offered *MacOS (Computer)*, which is itself, and *New display (iPhone)*; the tablet wasn't there. **On the tablet**, it offered only *Living room display (Android Tablet)*: not *MacOS*, and not named *Tablet*.
+
+So `syncChoices()` (src/core/device.js) seems to list the display itself, leftover displays (an unnamed iPhone, an old Android tablet entry) and default names instead of the names given in setup, and to miss displays that exist. Expected: every other set-up display, by its own name, with device and room, and never this one. Check how names reach the list since 2.34.0/2.34.1 (*a synced device's name is its own*), and whether old or half-set-up displays should be left out or labelled.
+
+### 53. Import dashboard settings: *Choose file* offers only camera apps on an Android tablet
+
+**From a user (2026-12-20, Facebook):** on their tablet (likely the Samsung A11+ from item 51), Settings → *Import dashboard settings* → *Choose file* offers only the camera apps, so a saved file can't be picked. Pasting the text works.
+
+Likely cause: `_chooseFile()` in src/index.js makes an `<input type="file">` with no `accept`, and some Android browsers and the Home Assistant app then treat it as a photo pick. Try `accept=".json,application/json,text/plain"` (whatever the export's file type is) and check that the Files app shows on Android. If the Home Assistant companion app's WebView is the cause, say so; Paste text stays the fallback.
+
+### 54. An automation can open a page on a display
+
+**From a user (2026-12-20, Facebook):** "let an automation open a specific page on a specific display." When a camera detects a line crossing or the alarm triggers, the wall tablet should jump to Security on its own. Their old dashboard did this by loading a URL with the view name; PG Dash is one Lovelace view, so there's no URL or service to aim at.
+
+**What they suggest:** the same pattern as Appearance → Theme schedule → *Follow a helper*: an `input_select` (or `input_text`) per display holding a page key (`security`, `home`, `media`, `climate`…). While it names a page, the display shows that page; empty, it's ignored. It works with **Return to Default Page**: the automation sets the helper, Security shows, and after the idle timeout it goes back. **Or** a URL parameter read on load (`?page=security`), which a kiosk browser (Fully Kiosk) can load on demand, at the cost of a reload. They'll test on a Fire-style Android tablet running Fully Kiosk.
+
+To settle in the plan: the setting's place (Settings → Default Page?), whether the helper's *change* opens the page (so a person can still leave it) or the display stays while it's set, what Return to Default Page does when the helper still names the page (clear it? stay?), which values are accepted (page keys and names, any case), and doing `?page=` as well since it's small. Not the same as item 8a's helper, but reuse its code where it fits.
 
 ### 47. Home: shades as their own movable card
 
