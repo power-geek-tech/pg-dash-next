@@ -111,3 +111,20 @@ test('a reset or an import on the first device keeps its synced devices', async 
   const kept = h.remote().displays[id];
   assert.equal(Object.values(kept.devices).filter(e => !e.gone).length, 1);
 });
+
+test('Settings offers Sync with another to a display that isn’t synced, straight to the list', async () => {
+  const {renderSettings} = await import('../src/ui/settings.js');
+  const others = [{id: 'd1', name: 'Kitchen display', words: 'Android tablet', twin: false}];
+  const p = normalizeProfile({id: 'd2', name: 'Phone', os: 'ios', deviceType: 'phone', learned: true});
+  let s = {...startSetup(p, {edit: true}), others, start: 'sync', step: 'syncWith'};
+  assert.deepEqual(setupSteps(s), ['syncWith', 'os', 'deviceType']);
+  const m = buildModel({states: {}, areas: [], floors: []});
+  assert.match(renderSetup(s, {m, p}), /replaced by that display’s/);
+  s = setupPick(s, 'd1');
+  assert.equal(s.step, 'os');
+  assert.match(renderSetup({...s, step: 'deviceType'}, {m, p}), />Sync</);
+  const h = house(), a = await kitchen(h), b = await device(h);
+  await b.link(a.current().id, {os: 'ios', deviceType: 'phone', seen: 'p', learned: true});
+  assert.equal(b.current().learned, true, 'no tutorial again for a device that had it');
+  assert.equal(typeof renderSettings, 'function');
+});

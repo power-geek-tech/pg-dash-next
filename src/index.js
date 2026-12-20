@@ -566,13 +566,14 @@ class PgDash extends HTMLElement {
    * Setup's Sync with another: this browser becomes one of display `id`'s devices, with its own device answers (`device`), and
    * shares the rest. The profile made for it a moment ago goes, unless something was set on it since. The tutorial follows.
    */
-  async _linkTo(id, device) {
+  async _linkTo(id, device, fromSettings = false) {
     const fresh = this._profile, name = this._store.all()[id]?.name;
-    if (!(await this._store.link(id, {...device, seen: deviceMark()}))) return this._toast('That display is gone · choose another', 'alert');
+    if (!(await this._store.link(id, {...device, seen: deviceMark(), learned: fromSettings && !!fresh?.learned}))) return this._toast('That display is gone · choose another', 'alert');
     this._profile = this._store.current();
     this._setSetup(null);
-    if (fresh?.id !== id && !isConfigured(fresh)) await this._store.remove(fresh.id);
-    this._view = startPage(this._profile);
+    // The display it was goes: nothing else shows it (Settings offers this only to a display no other device syncs with).
+    if (fresh?.id !== id && (!isConfigured(fresh) || fromSettings)) await this._store.remove(fresh.id);
+    this._view = fromSettings ? 'home' : startPage(this._profile);
     this._html = null;
     this._toast(`Synced with the ${name || this._profile.name}`, 'check');
     this._refresh();
@@ -591,7 +592,7 @@ class PgDash extends HTMLElement {
   _syncInfo() {
     const bid = this._store.browserId(), raw = this._store.all()[this._profile.id], linked = this._store.linked();
     const others = syncedDevices(raw, bid).map(e => deviceLabel(e.os ? e : raw) || 'Device');
-    return {linked, others: linked ? [deviceLabel(raw) || 'Device', ...others] : others};
+    return {linked, others: linked ? [deviceLabel(raw) || 'Device', ...others] : others, can: !linked && !others.length && syncChoices(this._store.all(), this._profile.id, deviceMark()).length > 0};
   }
 
   /** Another device synced with this display saved a change: show it here too. */
@@ -2609,6 +2610,11 @@ class PgDash extends HTMLElement {
       case 'setup-next': return this._setSetup(setupMove(this._setup, 1));
       case 'setup-back': return this._setSetup(setupMove(this._setup, -1));
       case 'sync-stop': return this._unlink();
+      case 'sync-start': {   // Settings: the same list as a new display's Sync with another
+        const others = syncChoices(this._store.all(), this._profile.id, deviceMark());
+        this._detectHw();
+        return others.length && this._setSetup({...startSetup(this._profile, {rooms: m.rooms, edit: true}), others, start: 'sync', step: 'syncWith'});
+      }
       case 'setup-later': this._setupLater = true; return this._setSetup(null);   // until the next reload; Settings has it too
       case 'setup-cancel': return this._setSetup(null);
       case 'setup-finish': {
@@ -2623,7 +2629,7 @@ class PgDash extends HTMLElement {
           if (cals) { this._loadEvents(); if (this._cal.events.length) this._loadMonth(); }
           return;
         }
-        if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize});
+        if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize}, s.edit);
         const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
         if (!s.edit && s.room === '' && s.spaceName != null) Object.assign(patch, spaceNamePatch(this._profile, s.spaceName));   // Custom (no single room), named
         if (name && this._profile.name === 'New display') patch.name = `${name} display`;

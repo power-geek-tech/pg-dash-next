@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.33.0
+
+- **Sync a display that's already set up, from Settings.** **Settings → Device → Device profile** now says *Not synced* on a display that shares its settings with no other device, with a **Sync with another** button. It opens the same list a new display gets (a display that looks like this device at the top), then the device questions, and **Sync**. This device's own settings are replaced by those of the display it syncs with, so export them first to keep a copy. It keeps the Dashboard Tutorial as done. Once synced, the row lists the other devices and offers **Stop syncing**, so a display syncs and stops syncing from the same place.
+
 ## 2.32.0
 
 From a user's report (issue 12):

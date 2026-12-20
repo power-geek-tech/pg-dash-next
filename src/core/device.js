@@ -211,7 +211,7 @@ export function startQuick(profile, quick = 'preset') {
 
 export function setupSteps(s) {
   if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
-  const first = s.others?.length ? ['start', ...(s.start === 'sync' ? ['syncWith'] : [])] : [], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];
+  const first = !s.others?.length ? [] : s.edit ? ['syncWith'] : ['start', ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];   // from Settings (edit): straight to the list
   if (s.start === 'sync') return [...first, ...device];   // the rest is the display it syncs with
   return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
 }

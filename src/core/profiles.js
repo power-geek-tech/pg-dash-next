@@ -502,13 +502,13 @@ export function createProfileStore({connection, local = globalThis.localStorage,
     linked() { return !!syncEntry(displays[ownId()], browserId()); },
     /**
      * Setup's Sync with another: this browser becomes one of the devices of display `id`, with its own device answers
-     * (`device`: os, deviceType, deviceSize, seen). It has the Dashboard Tutorial again. → false when there's no such display.
+     * (`device`: os, deviceType, deviceSize, seen). It has the Dashboard Tutorial again, unless `device.learned` (synced from Settings by a device that has had it). → false when there's no such display.
      */
     async link(id, device) {
       const p = displays[id], bid = browserId();
       if (!p || !bid) return false;
       const same = kindOf(device) === kindOf(p), d = defaultProfile('x');
-      const entry = {at: now(), seen: device.seen ?? null, learned: false, ...(same ? {} : {...pick(d, KIND_FIELDS), ...pick(device, ['os', 'deviceType', 'deviceSize'])})};
+      const entry = {at: now(), seen: device.seen ?? null, learned: !!device.learned, ...(same ? {} : {...pick(d, KIND_FIELDS), ...pick(device, ['os', 'deviceType', 'deviceSize'])})};
       displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: entry}, updatedAt: Math.max(now(), +p.updatedAt + 1)}, id)};
       this.bindDevice(id);
       writeLocal();

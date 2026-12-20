@@ -238,7 +238,11 @@ function devicePage(ctx) {
 
 /** Setup's Sync with another (punch list 50): the other devices this display is on, and on a synced one, Stop syncing. */
 function syncRow(sync) {
-  if (!sync?.others?.length) return '';
+  if (!sync) return '';
+  if (!sync.others.length) {
+    return `<div class="set-row inline"><div><b>Synced</b><span>${sync.can ? 'Not synced · share the settings of another display you’ve set up, so a change on one shows on both' : 'Not synced · once another display is set up, this one can share its settings'}</span></div>
+          ${sync.can ? '<button class="chip" data-act="sync-start">Sync with another</button>' : ''}</div>`;
+  }
   const n = sync.others.length, list = sync.others.join(', ');
   return `<div class="set-row inline"><div><b>Synced</b><span>Also on ${n === 1 ? 'one other device' : `${n} other devices`} (${esc(list)}) · a change on one shows on all of them${sync.linked ? ' · Stop syncing keeps a copy here, as a display of its own' : ''}</span></div>
           ${sync.linked ? '<button class="chip" data-act="sync-stop">Stop syncing</button>' : ''}</div>`;

@@ -32,7 +32,7 @@ const choice = (value, picked, art, label, range, note, tag = '') => `<button cl
 
 const QUESTIONS = {
   start: () => ['Set up this display', 'Start a new display, or share the settings of one you’ve already set up.'],
-  syncWith: () => ['Which display should this sync with?', 'Pages, rooms, theme and shortcuts will be the same on both, and a change on either one shows on the other. Next, choose what kind of device this is.'],
+  syncWith: s => ['Which display should this sync with?', `Pages, rooms, theme and shortcuts will be the same on both, and a change on either one shows on the other. Next, choose what kind of device this is.${s.edit ? ' This device’s own settings are replaced by that display’s, so export them first if you’d like to keep a copy.' : ''}`],
   os: () => ['What does this device run?', 'For a converted device, choose what it runs now.'],
   deviceType: () => ['What kind of device is it?', ''],
   deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What’s the screen’s resolution?', 'The screen’s own resolution, not the window’s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
@@ -68,10 +68,10 @@ export function renderSetup(s, {m, p = null, detected = {}}) {
   const ready = last ? setupDone(s) : setupAnswered(s, s.step);
   const leave = s.edit ? ['setup-cancel', 'Cancel'] : s.upgrade ? ['setup-later', 'Later'] : null;
   return `<div class="setup view" data-key="setup-${s.step}"><section class="card">
-    <div class="eyebrow">${s.quick ? 'Quick Setup' : s.edit ? 'This device' : 'Device setup'}${steps.length > 1 ? ` · Step ${i + 1}` : ''}</div><h1>${title}</h1>
+    <div class="eyebrow">${s.quick ? 'Quick Setup' : s.edit && s.start === 'sync' ? 'Sync with another' : s.edit ? 'This device' : 'Device setup'}${steps.length > 1 ? ` · Step ${i + 1}` : ''}</div><h1>${title}</h1>
     <p>${s.upgrade && s.step === 'os' ? 'New in this version: a few questions about this device. Your current settings stay as they are. ' : ''}${hint}</p>
     ${body(s, m, detected, p)}
     <div class="setup-nav">${i ? `<button class="chip" data-act="setup-back">${icon('back')}Back</button>` : ''}${leave ? `<button class="chip" data-act="${leave[0]}">${leave[1]}</button>` : ''}
-      <button class="chip accent go" data-act="${last ? 'setup-finish' : 'setup-next'}" ${ready ? '' : 'disabled'}>${last ? (s.edit ? 'Save' : 'Finish') : 'Next'}</button></div>
+      <button class="chip accent go" data-act="${last ? 'setup-finish' : 'setup-next'}" ${ready ? '' : 'disabled'}>${last ? (s.start === 'sync' ? 'Sync' : s.edit ? 'Save' : 'Finish') : 'Next'}</button></div>
   </section></div>`;
 }

@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.32.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.33.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.32.0';
+const PG_DASH_VERSION = '2.33.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -3379,13 +3379,13 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
     linked() { return !!syncEntry(displays[ownId()], browserId()); },
     /**
      * Setup's Sync with another: this browser becomes one of the devices of display `id`, with its own device answers
-     * (`device`: os, deviceType, deviceSize, seen). It has the Dashboard Tutorial again. \u2192 false when there's no such display.
+     * (`device`: os, deviceType, deviceSize, seen). It has the Dashboard Tutorial again, unless `device.learned` (synced from Settings by a device that has had it). \u2192 false when there's no such display.
      */
     async link(id, device) {
       const p = displays[id], bid = browserId();
       if (!p || !bid) return false;
       const same = kindOf(device) === kindOf(p), d = defaultProfile('x');
-      const entry = {at: now(), seen: device.seen ?? null, learned: false, ...(same ? {} : {...pick(d, KIND_FIELDS), ...pick(device, ['os', 'deviceType', 'deviceSize'])})};
+      const entry = {at: now(), seen: device.seen ?? null, learned: !!device.learned, ...(same ? {} : {...pick(d, KIND_FIELDS), ...pick(device, ['os', 'deviceType', 'deviceSize'])})};
       displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: entry}, updatedAt: Math.max(now(), +p.updatedAt + 1)}, id)};
       this.bindDevice(id);
       writeLocal();
@@ -7628,7 +7628,7 @@ function startQuick(profile, quick = 'preset') {
 
 function setupSteps(s) {
   if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
-  const first = s.others?.length ? ['start', ...(s.start === 'sync' ? ['syncWith'] : [])] : [], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];
+  const first = !s.others?.length ? [] : s.edit ? ['syncWith'] : ['start', ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];   // from Settings (edit): straight to the list
   if (s.start === 'sync') return [...first, ...device];   // the rest is the display it syncs with
   return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
 }
@@ -11755,7 +11755,11 @@ function devicePage(ctx) {
 
 /** Setup's Sync with another (punch list 50): the other devices this display is on, and on a synced one, Stop syncing. */
 function syncRow(sync) {
-  if (!sync?.others?.length) return '';
+  if (!sync) return '';
+  if (!sync.others.length) {
+    return `<div class="set-row inline"><div><b>Synced</b><span>${sync.can ? 'Not synced \u00b7 share the settings of another display you\u2019ve set up, so a change on one shows on both' : 'Not synced \u00b7 once another display is set up, this one can share its settings'}</span></div>
+          ${sync.can ? '<button class="chip" data-act="sync-start">Sync with another</button>' : ''}</div>`;
+  }
   const n = sync.others.length, list = sync.others.join(', ');
   return `<div class="set-row inline"><div><b>Synced</b><span>Also on ${n === 1 ? 'one other device' : `${n} other devices`} (${esc(list)}) \u00b7 a change on one shows on all of them${sync.linked ? ' \u00b7 Stop syncing keeps a copy here, as a display of its own' : ''}</span></div>
           ${sync.linked ? '<button class="chip" data-act="sync-stop">Stop syncing</button>' : ''}</div>`;
@@ -12466,7 +12470,7 @@ const choice = (value, picked, art, label, range, note, tag = '') => `<button cl
 
 const QUESTIONS = {
   start: () => ['Set up this display', 'Start a new display, or share the settings of one you\u2019ve already set up.'],
-  syncWith: () => ['Which display should this sync with?', 'Pages, rooms, theme and shortcuts will be the same on both, and a change on either one shows on the other. Next, choose what kind of device this is.'],
+  syncWith: s => ['Which display should this sync with?', `Pages, rooms, theme and shortcuts will be the same on both, and a change on either one shows on the other. Next, choose what kind of device this is.${s.edit ? ' This device\u2019s own settings are replaced by that display\u2019s, so export them first if you\u2019d like to keep a copy.' : ''}`],
   os: () => ['What does this device run?', 'For a converted device, choose what it runs now.'],
   deviceType: () => ['What kind of device is it?', ''],
   deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What\u2019s the screen\u2019s resolution?', 'The screen\u2019s own resolution, not the window\u2019s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
@@ -12502,11 +12506,11 @@ function renderSetup(s, {m, p = null, detected = {}}) {
   const ready = last ? setupDone(s) : setupAnswered(s, s.step);
   const leave = s.edit ? ['setup-cancel', 'Cancel'] : s.upgrade ? ['setup-later', 'Later'] : null;
   return `<div class="setup view" data-key="setup-${s.step}"><section class="card">
-    <div class="eyebrow">${s.quick ? 'Quick Setup' : s.edit ? 'This device' : 'Device setup'}${steps.length > 1 ? ` \u00b7 Step ${i + 1}` : ''}</div><h1>${title}</h1>
+    <div class="eyebrow">${s.quick ? 'Quick Setup' : s.edit && s.start === 'sync' ? 'Sync with another' : s.edit ? 'This device' : 'Device setup'}${steps.length > 1 ? ` \u00b7 Step ${i + 1}` : ''}</div><h1>${title}</h1>
     <p>${s.upgrade && s.step === 'os' ? 'New in this version: a few questions about this device. Your current settings stay as they are. ' : ''}${hint}</p>
     ${body(s, m, detected, p)}
     <div class="setup-nav">${i ? `<button class="chip" data-act="setup-back">${icon('back')}Back</button>` : ''}${leave ? `<button class="chip" data-act="${leave[0]}">${leave[1]}</button>` : ''}
-      <button class="chip accent go" data-act="${last ? 'setup-finish' : 'setup-next'}" ${ready ? '' : 'disabled'}>${last ? (s.edit ? 'Save' : 'Finish') : 'Next'}</button></div>
+      <button class="chip accent go" data-act="${last ? 'setup-finish' : 'setup-next'}" ${ready ? '' : 'disabled'}>${last ? (s.start === 'sync' ? 'Sync' : s.edit ? 'Save' : 'Finish') : 'Next'}</button></div>
   </section></div>`;
 }
 
@@ -14098,13 +14102,14 @@ class PgDash extends HTMLElement {
    * Setup's Sync with another: this browser becomes one of display `id`'s devices, with its own device answers (`device`), and
    * shares the rest. The profile made for it a moment ago goes, unless something was set on it since. The tutorial follows.
    */
-  async _linkTo(id, device) {
+  async _linkTo(id, device, fromSettings = false) {
     const fresh = this._profile, name = this._store.all()[id]?.name;
-    if (!(await this._store.link(id, {...device, seen: deviceMark()}))) return this._toast('That display is gone \u00b7 choose another', 'alert');
+    if (!(await this._store.link(id, {...device, seen: deviceMark(), learned: fromSettings && !!fresh?.learned}))) return this._toast('That display is gone \u00b7 choose another', 'alert');
     this._profile = this._store.current();
     this._setSetup(null);
-    if (fresh?.id !== id && !isConfigured(fresh)) await this._store.remove(fresh.id);
-    this._view = startPage(this._profile);
+    // The display it was goes: nothing else shows it (Settings offers this only to a display no other device syncs with).
+    if (fresh?.id !== id && (!isConfigured(fresh) || fromSettings)) await this._store.remove(fresh.id);
+    this._view = fromSettings ? 'home' : startPage(this._profile);
     this._html = null;
     this._toast(`Synced with the ${name || this._profile.name}`, 'check');
     this._refresh();
@@ -14123,7 +14128,7 @@ class PgDash extends HTMLElement {
   _syncInfo() {
     const bid = this._store.browserId(), raw = this._store.all()[this._profile.id], linked = this._store.linked();
     const others = syncedDevices(raw, bid).map(e => deviceLabel(e.os ? e : raw) || 'Device');
-    return {linked, others: linked ? [deviceLabel(raw) || 'Device', ...others] : others};
+    return {linked, others: linked ? [deviceLabel(raw) || 'Device', ...others] : others, can: !linked && !others.length && syncChoices(this._store.all(), this._profile.id, deviceMark()).length > 0};
   }
 
   /** Another device synced with this display saved a change: show it here too. */
@@ -16141,6 +16146,11 @@ class PgDash extends HTMLElement {
       case 'setup-next': return this._setSetup(setupMove(this._setup, 1));
       case 'setup-back': return this._setSetup(setupMove(this._setup, -1));
       case 'sync-stop': return this._unlink();
+      case 'sync-start': {   // Settings: the same list as a new display's Sync with another
+        const others = syncChoices(this._store.all(), this._profile.id, deviceMark());
+        this._detectHw();
+        return others.length && this._setSetup({...startSetup(this._profile, {rooms: m.rooms, edit: true}), others, start: 'sync', step: 'syncWith'});
+      }
       case 'setup-later': this._setupLater = true; return this._setSetup(null);   // until the next reload; Settings has it too
       case 'setup-cancel': return this._setSetup(null);
       case 'setup-finish': {
@@ -16155,7 +16165,7 @@ class PgDash extends HTMLElement {
           if (cals) { this._loadEvents(); if (this._cal.events.length) this._loadMonth(); }
           return;
         }
-        if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize});
+        if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize}, s.edit);
         const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
         if (!s.edit && s.room === '' && s.spaceName != null) Object.assign(patch, spaceNamePatch(this._profile, s.spaceName));   // Custom (no single room), named
         if (name && this._profile.name === 'New display') patch.name = `${name} display`;
