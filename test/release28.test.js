@@ -137,7 +137,8 @@ test('a tap does only what a cover can do, and never moves a way into the house'
 });
 test('Home keeps the devices it had; what was added by hand joins them, and the room’s panel has the rest', () => {
   const p = prof(), q = prof({placed: {'switch.heater': 'den', 'sensor.co2': 'den'}});
-  assert.ok(!roomDeviceIds({m: build(p), p}, 'den').some(id => /^(switch|cover)\./.test(id)));
+  assert.ok(!roomDeviceIds({m: build(p), p}, 'den').some(id => /^switch\./.test(id)));
+  assert.ok(roomDeviceIds({m: build(p), p}, 'den').includes('cover.shade'), 'shades come in by themselves, as lights do (2.27)');
   assert.ok(roomDeviceIds({m: build(p), p}, 'den', true).includes('cover.shade'));
   assert.ok(roomDeviceIds({m: build(q), p: q}, 'den').includes('switch.heater'));
   assert.deepEqual(build(q).rooms.den.readings, ['sensor.co2']);

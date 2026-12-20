@@ -11,6 +11,7 @@ import {WXSKY_CSS} from './wxsky.js';
 import {BDAY_CSS} from './birthday.js';
 import {UPDATE_CSS} from './update.js';
 import {VEHICLES_CSS} from './vehicles.js';
+import {COVERS_CSS} from './covers.js';
 
 const EXTRA_CSS = `
 .pg{background:var(--amb-base,#0b0d12)}
@@ -694,6 +695,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 [data-layout=mini] :is(.home-media,.hm-h){display:none}
 /* Home's room card with devices and several players: both share the height and scroll on their own, so the players never cover the devices (issue 8) */
 .pg:not([data-layout=phone]):not([data-layout=mini]) .roomcard>.tiles{flex:1 1 auto;min-height:min(96px,100%)}
+.pg[data-layout] .roomcard.no-media>.tiles{max-height:none}   /* the Add a speaker or TV box was hidden: the tiles take its space */
 .pg:not([data-layout=phone]):not([data-layout=mini]) .roomcard:has(>.tiles) .home-media{flex:0 4 auto;min-height:120px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 /* Choosing Home players */
 .players-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:min(460px,calc(var(--pg-h,800px) / var(--z,1) - 220px));overflow:auto}
@@ -1055,4 +1057,4 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
+export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them

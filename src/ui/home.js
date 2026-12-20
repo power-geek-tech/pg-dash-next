@@ -116,8 +116,8 @@ export function coverTile(e, b = NO_BITS) {
 
 /**
  * The room's devices this display shows, in its order. Natural order: groups, then lights by name, then fans.
- * Hidden ones are left out (and so are skipped by the room's counts and "All off"). Switches and covers come after: those added by hand,
- * and with `all` (the room's panel) every one the room has. A garage, gate or door is on Security, so it's here only when added.
+ * Hidden ones are left out (and so are skipped by the room's counts and "All off"). Shades, blinds and other covers come next, every one
+ * (a garage, gate or door is on Security, so it's here only when added), then switches: those added by hand, and with `all` (the room's panel) every one.
  */
 export function roomDeviceIds({m, p}, roomId, all = false) {
   const R = roomOf({m, p}, roomId);
@@ -128,8 +128,10 @@ export function roomDeviceIds({m, p}, roomId, all = false) {
     .sort((a, b) => (!!b.members - !!a.members) || (b.available - a.available) || a.name.localeCompare(b.name));
   const fans = R.fans.map(id => m.entities[id]).filter(Boolean);
   const byHand = id => Object.hasOwn(p.placed || {}, id), byName = (a, b) => m.entities[a].name.localeCompare(m.entities[b].name);
-  const rest = [...(R.switches || []).filter(id => all || byHand(id)).sort(byName), ...(R.covers || []).filter(id => byHand(id) || (all && !m.entities[id].access)).sort(byName)];
-  return arranged(p, `room:${roomId}`, [...lights, ...fans].map(e => e.id).concat(rest));
+  // Shades and blinds come in by themselves, as lights do; switches only when added by hand (or in the room's panel).
+  const covers = (R.covers || []).filter(id => byHand(id) || !m.entities[id].access).sort(byName);
+  const switches = (R.switches || []).filter(id => all || byHand(id)).sort(byName);
+  return arranged(p, `room:${roomId}`, [...lights, ...fans].map(e => e.id).concat(covers, switches));
 }
 
 export function roomTiles(ctx, roomId, only = null) {
@@ -436,6 +438,16 @@ export function arrangeHome(ctx, kind) {
     <div class="hcols" data-cards data-n="${cols.length}">${cols.map((c, i) => `<div class="hcol" data-section="home-cards" data-key="hcol-${i}">${c.filter(id => hasCard(ctx, id) && showsCard(p, id)).map(block).join('')}</div>`).join('')}</div></div>`;
 }
 
+/** The menu for Home's "Add a speaker or TV" box, held: add one, or hide the box so the room's devices get its space. */
+export function addBoxSheet() {
+  const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('music')}</span><div><h2>Add a speaker or TV</h2><span>Box on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="actions-list">
+      ${row('data-act="home-add"', 'plus', 'Add a speaker or TV', 'Show its controls on Home')}
+      ${row('data-act="media-add-hide"', 'eyeoff', 'Hide this box', 'More room for the lights and shades · show it again in Settings → Home Page')}
+    </div>`;
+}
+
 /** The menu for a Home card that was held. */
 export function homeCardSheet(ctx, id) {
   const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
@@ -475,7 +487,8 @@ export function roomSection(ctx) {
   const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && !m.entities[id].members).length;
   const fansOn = shown.filter(id => m.entities[id]?.kind === 'fan' && m.entities[id].on).length;
   const switchesOn = shown.filter(id => m.entities[id]?.kind === 'switch' && m.entities[id].on).length;   // counted, but All off leaves switches alone
-  return `<section class="card roomcard a-room" data-key="room"${cardHold(ctx, 'room')}>
+  const media = homeMedia(ctx);
+  return `<section class="card roomcard a-room${media ? '' : ' no-media'}" data-key="room"${cardHold(ctx, 'room')}>
         <div class="room-h">
           <div><div class="eyebrow">This room</div><h2>${esc(R.name)}</h2>
             <div class="meta">${R.temperature != null ? `<span>${icon('thermo')}<span class="num">${Math.round(R.temperature)}°</span></span>` : ''}${R.humidity != null ? `<span>${icon('droplet')}<span class="num">${Math.round(R.humidity)}%</span></span>` : ''}${shown.some(id => m.entities[id].kind === 'light') ? `<span>${icon('bulb')}${lightsOn} on</span>` : ''}${shown.some(id => m.entities[id].kind === 'fan') ? `<span>${icon('fan')}${fansOn} on</span>` : ''}${shown.some(id => m.entities[id].kind === 'switch') ? `<span>${icon('power')}${switchesOn} on</span>` : ''}</div></div>
@@ -485,7 +498,7 @@ export function roomSection(ctx) {
           : R.space ? (R.items.length ? `<div class="empty">Everything here is hidden on this display. ${settingsLink('hidden', 'Hidden Items')}</div>` : '') + `<button class="np-add first space-add" data-act="space-add" data-key="space-add">${icon('plus')}<span><b>Add devices</b><small>Lights, fans, switches, shades, locks, doors and windows, from any room</small></span></button>`
           : `<div class="empty">${R.lights.length + R.fans.length ? `Everything in this room is hidden on this display. ${settingsLink('hidden', 'Hidden Items')}` : 'No lights or fans in this room yet. Assign devices to this area in Home Assistant.'}</div>`}
         ${R.space ? '<div class="rscenes"></div>' : sceneChips(ctx, rid)}
-        ${homeMedia(ctx)}
+        ${media}
       </section>`;
 }
 
@@ -500,5 +513,6 @@ function homeMedia(ctx, heading = true) {
     const b = itemBits(ctx, sec, id);
     return playerRow(m.entities[id], ctx, {hold: b.attrs, cls: b.cls, badge: b.badge, multi, roomId: ctx.p.room});
   }).join('');
+  if (!ids.length && !arranging && ctx.p.mediaAdd === false) return '';   // the Add box was held and hidden: the room's tiles get its space
   return `${arranging || !heading ? '' : homeMediaHeading(ids.length)}<div class="home-media ${arranging ? 'arranging' : ''} ${ids.length ? '' : 'none'}" ${sectionAttr(sec)}>${rows}${arranging ? '' : addPlayerButton(ids.length)}</div>`;
 }

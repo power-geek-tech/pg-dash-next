@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.26.2 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.27.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.26.2';
+const PG_DASH_VERSION = '2.27.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -1119,6 +1119,7 @@ function buildModel(ha, opts = {}) {
     rooms, entities, players, offlinePlayers: offline, mediaAll: mediaAll.sort((a, b) => a.name.localeCompare(b.name)),
     sensors,    // temperature and humidity sensors by id; `left` says why one isn't in its room's reading
     readings: extra,   // sensors added to a room by hand, by id
+    shades: Object.values(entities).filter(e => e.kind === 'cover' && !e.access).length,   // the shades page is in the navigation only while there are some
     cars: carList(ha, cars, {exclude, names: aliases, photos: opts.carPhotos}),   // the Vehicles page: each car and what it reports (cars.js)
     vehicles,   // what belongs to a car and is left out of the house's lists, by id
     contacts,   // every door and window sensor, with what it counts as and what its name suggested
@@ -2645,15 +2646,22 @@ function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}}) {
 
 
 
-const SERVICES = ['rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts'];
+const SERVICES = ['rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts'];
 /** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
 function withoutOldCards({'home-cards': cards = [], ...rest}) {
   const left = cards.filter(id => id !== 'card.house');
   return left.length ? {...rest, 'home-cards': left} : rest;
 }
 /** Navigation pages: [id, label, icon]. Home and Settings are always shown; the rest are SERVICES a display can turn off. */
-const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['climate', 'Climate', 'thermo'], ['media', 'Media', 'music'],
+const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['climate', 'Climate', 'thermo'], ['covers', 'Shades', 'shade'], ['media', 'Media', 'music'],
   ['security', 'Security', 'shield'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['vehicles', 'Vehicles', 'car'], ['alerts', 'Alerts', 'bell']];
+/** What a display calls its page of window coverings (`coversName`): its label and icon, in the navigation and everywhere else. */
+const COVER_NAMES = {shades: ['Shades', 'shade'], blinds: ['Blinds', 'blinds'], covers: ['Covers', 'covers'], drapes: ['Drapes', 'drapes']};
+/** A page's [id, label, icon] on this display: only the coverings page goes by the display's own name for it. */
+function pageEntry(k, profile) {
+  if (k === 'covers') return ['covers', ...(COVER_NAMES[profile?.coversName] || COVER_NAMES.shades)];
+  return PAGES.find(([id]) => id === k);
+}
 /** Return-to-Default-Page choices in seconds after the last tap; 0 turns it off. */
 const IDLE_CHOICES = [0, 30, 60, 120, 300, 600];
 const DEFAULT_IDLE_HOME = 120;   // matches the tablet's Kiosk Satellite screensaver timeout
@@ -2674,7 +2682,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 3, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -2741,9 +2749,11 @@ function normalizeProfile(p, id = p?.id) {
     roomsOff: (list(p.roomsOff) || []).slice(0, 300),
     // Alerts joined the pages in Section 8 (navV 2). Displays saved before then get it switched on once; after that, their choice stands.
     // Vehicles joined in 2.26 (navV 3): on for displays saved before then that show Security (a car unlocks), once. It's only in the navigation while the house has a car.
-    services: (list(p.services) || d.services).filter(s => SERVICES.includes(s)).concat(Array.isArray(p.services) && !(p.navV >= 2) ? ['alerts'] : [], Array.isArray(p.services) && !(p.navV >= 3) && p.services.includes('security') ? ['vehicles'] : [])
+    services: (list(p.services) || d.services).filter(s => SERVICES.includes(s)).concat(Array.isArray(p.services) && !(p.navV >= 2) ? ['alerts'] : [], Array.isArray(p.services) && !(p.navV >= 3) && p.services.includes('security') ? ['vehicles'] : [],
+      // The shades page joined in 2.27 (navV 4): on once for displays saved before then. It's only in the navigation while the house has shades.
+      Array.isArray(p.services) && !(p.navV >= 4) ? ['covers'] : [])
       .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
-    navV: 3,
+    navV: 4,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
     // Speakers and TVs on Home, in order, for each Home room this display has had (players.js). A room not in here is automatic.
     roomPlayers: cleanRoomPlayers(p.roomPlayers, p.homePlayers, str(p.room, null)),
@@ -2855,6 +2865,9 @@ function normalizeProfile(p, id = p?.id) {
     flatColor: p.flatColor === 'kind' ? 'kind' : 'neutral',
     // Rooms page tiles: large (as before 2.14.1), short (about half as tall), or photos (rooms with a Home Assistant photo stay large and show it).
     roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
+    coversName: Object.hasOwn(COVER_NAMES, p.coversName) ? p.coversName : 'shades',
+    coverSwipe: p.coverSwipe === 'updown' ? 'updown' : 'across',   // how a finger moves a shade's tile: left to right, or up and down
+    mediaAdd: p.mediaAdd !== false,   // Home's "Add a speaker or TV" box, for a room with none; held, it can be hidden
     // All secure on Home's Around the house: a chip in the title line (2.15.8) or its own row, as before 2.15.8.
     allSecure: p.allSecure === 'row' ? 'row' : 'chip',
     // Clock Mode: screensaver, schedule, what it shows, its quick actions and burn-in reduction (see clock.js).
@@ -2892,7 +2905,7 @@ function cleanPageOrder(v) {
 /** Every page, on or off, in this display's order. */
 function orderedPages(profile) {
   const order = profile.pageOrder || [];
-  return order.length ? order.map(k => PAGES.find(([id]) => id === k)) : PAGES;
+  return (order.length ? order : PAGES.map(([k]) => k)).map(k => pageEntry(k, profile));
 }
 /** The full page order after the dock's icons were dragged: the dock's pages take the dock's new order, in the places dock pages held; the rest stay where they were. */
 function dockOrder(all, moved) {
@@ -5394,6 +5407,7 @@ const ICON_PATHS = {
   stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
   input:'<path d="M3 12h11M10.5 8l4 4-4 4"/><path d="M13 4.5h5A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5h-5"/>',
   library:'<path d="M5 4v16M9 4v16"/><path d="m13 4.8 3.9-1 4 15.5-3.9 1Z"/>',
+  updown:'<path d="M8 20V4L4.5 7.5M8 4l3.5 3.5M16 4v16l-3.5-3.5M16 20l3.5-3.5"/>',
   swap:'<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>',
   back:'<path d="m15 6-6 6 6 6"/>',
   folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
@@ -5406,6 +5420,9 @@ const ICON_PATHS = {
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.9a3.5 3.5 0 0 1 0 6.2M18 14.6c2.1.8 3.5 2.7 3.5 5.4"/>',
   phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   plug:'<path d="M9 3v5M15 3v5"/><path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 17v4"/>',
+  shade:'<path d="M3.5 4h17"/><path d="M5.5 4v10.5h13V4"/><path d="M5.5 14.5h13" stroke-width="2.6"/><path d="M12 14.5v4"/><circle cx="12" cy="19.5" r="1"/>',
+  drapes:'<path d="M3 4h18"/><path d="M5 4c0 6 1 11.5 3.5 16H5Z"/><path d="M19 4c0 6-1 11.5-3.5 16H19Z"/><path d="M8.6 10.5 11 9M15.4 10.5 13 9"/>',
+  covers:'<rect x="4" y="3.5" width="16" height="17" rx="1.5"/><path d="M4 8h16M4 12.5h16"/><path d="m9.5 16 2.5 2.2 2.5-2.2"/>',
   blinds:'<path d="M3.5 4h17"/><path d="M5.5 4v11h13V4"/><path d="M5.5 7.7h13M5.5 11.3h13"/><path d="M12 15v4"/><circle cx="12" cy="20" r="1"/>',
   hand:'<path d="M9 11.5V5a1.6 1.6 0 0 1 3.2 0v5"/><path d="M12.2 10.5a1.6 1.6 0 0 1 3.2 0v1"/><path d="M15.4 11.8a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.8a6 6 0 0 1-4.6-2.2L4.2 15a1.6 1.6 0 0 1 2.4-2.1L9 15"/>',
   apps:'<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
@@ -6101,8 +6118,1499 @@ const VEHICLES_CSS = `
 .pg[data-layout=phone] .car-btn svg{display:none}
 `;
 
+// \u2500\u2500 src/core/players.js
+// Which speakers and TVs this display uses. Settings \u2192 Media is the one list: the Media page, Home, the room panels and Around the
+// house all read it from here. A player is on when it belongs to this display (its room is shown, or it was added by hand) and isn't switched off.
+
+const hiddenPlayers = p => (p.hidden || {}).players || [];
+const homeKey = p => p.room || '';   // a display with no Home room has a list of its own
+
+/**
+ * Does Settings \u2192 Media list this speaker or TV? One in a room this display doesn't show is left out, and so is one in no room on a
+ * display limited to some rooms. Those added by hand, or chosen for Home, always count.
+ */
+function canShowPlayer(p, m, e) {
+  if ((p.mediaAdded || []).includes(e.id)) return true;
+  if (Object.values(p.roomPlayers || {}).some(ids => ids.some(id => (m.playerOf?.[id] || id) === e.id))) return true;
+  return e.room ? canReachRoom(p, e.room) : !Array.isArray(p.rooms);
+}
+
+/** Switched off, under its own id or that of another copy of it: the copy shown can change when one goes offline. */
+function switchedOff(p, m, id) {
+  const off = hiddenPlayers(p);
+  return off.includes(id) || (!(p.mediaAdded || []).includes(id) && off.some(x => m.playerOf?.[x] === id));
+}
+
+const playerOn = (p, m, e) => !!e && canShowPlayer(p, m, e) && !switchedOff(p, m, e.id);
+
+/** The players Settings \u2192 Media lists, on or off. One added by hand stays listed while it's offline. */
+function listedPlayers(p, m) {
+  return [...m.players, ...m.offlinePlayers.filter(id => (p.mediaAdded || []).includes(id))].filter(id => canShowPlayer(p, m, m.entities[id]));
+}
+
+/** The players this display uses, for every page. */
+const playersOn = (p, m) => listedPlayers(p, m).filter(id => playerOn(p, m, m.entities[id]));
+
+const withOff = (p, ids) => { const hidden = {...(p.hidden || {})}; if (ids.length) hidden.players = ids; else delete hidden.players; return hidden; };
+
+/** The switch beside a listed player: the patch that turns it on or off everywhere on this display. */
+function switchPlayer(p, m, id, on) {
+  const rest = hiddenPlayers(p).filter(x => x !== id && !(on && m.playerOf?.[x] === id));
+  return {hidden: withOff(p, on ? rest : [...rest, id])};
+}
+
+/**
+ * Any of Home Assistant's players, from the full list: the patch that adds or removes it. One PG Dash would show by itself only needs its
+ * switch. The rest are added: another copy of a player already shown, one in a room that's off, one that's offline or hidden in Home Assistant.
+ */
+function addPlayer(p, m, id, on) {
+  const added = (p.mediaAdded || []).filter(x => x !== id), e = m.entities[id], own = e?.kind === 'media' && !e.copyOf;
+  if (on) {
+    const next = {...p, mediaAdded: added, ...switchPlayer(p, m, id, true)};
+    const byItself = own && m.players.includes(id) && !m.mediaAll.find(x => x.id === id)?.hidden && canShowPlayer(next, m, e);
+    return {hidden: next.hidden, mediaAdded: byItself ? added : [...added, id].slice(-MAX_ADDED_PLAYERS)};
+  }
+  // Once removed, another copy folds back into its player by itself; anything else has to be switched off too.
+  return {mediaAdded: added, hidden: own ? switchPlayer(p, m, id, false).hidden : withOff(p, hiddenPlayers(p).filter(x => x !== id))};
+}
+
+/** This display's players in a room, the busiest first: playing, paused, on, then off. */
+function roomPlayersOn(p, m, roomId) {
+  const score = e => (e.state === 'playing' ? 5 : e.state === 'paused' ? 4 : e.title ? 3 : e.state === 'on' ? 2 : ['off', 'standby'].includes(e.state) ? 0 : 1);
+  return (m.rooms[roomId]?.media || []).map(id => m.entities[id]).filter(e => e?.available && playerOn(p, m, e)).sort((a, b) => score(b) - score(a));
+}
+
+/** A saved player id (any copy of it) \u2192 the player shown for it now, or null when it's gone from Home Assistant. */
+function resolvePlayer(m, id) {
+  const shown = m.playerOf?.[id] || id;
+  return m.entities[shown]?.kind === 'media' ? shown : null;
+}
+
+/**
+ * The players on Home for the Home room set now, in order. Each Home room keeps its own list; until one is chosen it's automatic,
+ * the room's busiest player. `auto` says which case this is. Players switched off in Settings \u2192 Media are left out.
+ */
+function homePlayers({m, p}) {
+  const own = (p.roomPlayers || {})[homeKey(p)];
+  if (!own) return {ids: roomPlayersOn(p, m, p.room).slice(0, 1).map(e => e.id), auto: true};
+  return {ids: [...new Set(own.map(id => resolvePlayer(m, id)).filter(id => id && playerOn(p, m, m.entities[id])))], auto: false};
+}
+
+/** The patch that saves Home's players for the Home room set now; null goes back to automatic. */
+function homePlayersPatch(p, ids) {
+  const roomPlayers = {...(p.roomPlayers || {})};
+  if (ids) roomPlayers[homeKey(p)] = [...new Set(ids)].slice(0, MAX_HOME_PLAYERS); else delete roomPlayers[homeKey(p)];
+  return {roomPlayers};
+}
+
+// \u2500\u2500 src/core/device.js
+// The device profile: which operating system a display runs, what kind of device it is and, for tablets, its model or
+// size class (for computers, the class of its screen's resolution). Chosen in first-run setup, editable in Settings, and saved as three separate fields of the display's
+// profile (`os`, `deviceType`, `deviceSize`). Pure functions: no DOM.
+//
+// Targeting a device later: use isDevice(profile, {os: 'ios', deviceType: 'tablet', deviceSize: 'ipad-mini'}) in code,
+// or the card root's data-os / data-device / data-size attributes in styles.
+//
+// Where the size ranges come from: docs/DEVICE-SIZES.md.
+
+const OS_NAMES = {ios: 'iOS / iPadOS', android: 'Android', computer: 'Computer'};
+const TYPE_NAMES = {phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop or laptop'};
+
+/** Tablet sizes: `inches` is the representative diagonal and `ratio` the screen's shape (both only draw the icon). */
+const APPLE_SIZES = [
+  {id: 'ipad-mini', label: 'iPad mini', range: 'About 8\u2033', note: 'Every iPad mini', inches: 8.3, ratio: 1.5},
+  {id: 'ipad', label: 'iPad', range: 'About 10\u201311\u2033', note: 'iPad, 11\u2033 iPad Air', inches: 10.9, ratio: 1.44},
+  {id: 'ipad-pro-11', label: 'iPad Pro 11\u2033', range: 'About 11\u2033', note: 'Also the 10.5\u2033 iPad Pro', inches: 11, ratio: 1.45},
+  {id: 'ipad-pro-13', label: 'iPad Pro 13\u2033', range: 'About 13\u2033', note: '12.9\u2033 and 13\u2033 iPad Pro, 13\u2033 iPad Air', inches: 13, ratio: 1.33},
+];
+const CLASS_SIZES = [
+  {id: 'mini', label: 'Mini', range: 'Under 7\u2033', note: 'Echo Show 5', inches: 5.5, ratio: 2},
+  {id: 'small', label: 'Small', range: '7\u20139\u2033', note: 'Fire 7, Fire HD 8, Galaxy Tab A9, Echo Show 8', inches: 8, ratio: 1.6},
+  {id: 'medium', label: 'Medium', range: '10\u201311\u2033', note: 'Fire HD 10, Fire Max 11, Galaxy Tab A9+, Pixel Tablet', inches: 10.1, ratio: 1.6},
+  {id: 'large', label: 'Large', range: '12\u2033 and up', note: 'Galaxy Tab S10+ and Ultra, Echo Show 15', inches: 13.5, ratio: 1.6},
+];
+/** Computer screens by native resolution: `px` is the fewest pixels in the class, so ultrawide and upright monitors land sensibly too. */
+const PC_SIZES = [
+  {id: 'pc-small', label: 'Small', range: 'Below 1080p', note: '1366\u00a0\u00d7\u00a0768, 1440\u00a0\u00d7\u00a0900, 1600\u00a0\u00d7\u00a0900', tag: 'HD', inches: 9, px: 0, laptop: true},
+  {id: 'pc-medium', label: 'Medium', range: 'About 1080p', note: '1920\u00a0\u00d7\u00a01080, 1920\u00a0\u00d7\u00a01200', tag: '1080p', inches: 9.6, px: 1.9e6},
+  {id: 'pc-large', label: 'Large', range: 'About 1440p (2K)', note: '2560\u00a0\u00d7\u00a01440, 2560\u00a0\u00d7\u00a01600, 3440\u00a0\u00d7\u00a01440, most MacBooks', tag: '1440p', inches: 11.8, px: 3e6},
+  {id: 'pc-4k', label: 'Extra large', range: '4K and up', note: '3840\u00a0\u00d7\u00a02160, 5K, iMac', tag: '4K', inches: 14, px: 8e6},
+];
+
+const typesFor = os => DEVICE_TYPES[os] || [];
+const sizesFor = os => ({ios: APPLE_SIZES, android: CLASS_SIZES, computer: PC_SIZES}[os] || []);
+const sizeInfo = (os, id) => sizesFor(os).find(s => s.id === id) || null;
+
+/** Is the size asked for this type? Phones don't need one. */
+const isSized = type => type === 'tablet' || type === 'desktop';
+
+/** Every question answered? Displays set up before 1.5 have no answers yet. */
+function hasDevice({os, deviceType, deviceSize}) {
+  return !!os && !!deviceType && (!isSized(deviceType) || !!deviceSize);
+}
+
+/** Does this display match every field given? isDevice(p, {os: 'android', deviceSize: 'mini'}) */
+function isDevice(profile, want) {
+  return Object.entries(want).every(([k, v]) => profile[k] === v);
+}
+
+/** The system this browser reports, only used as a hint in setup and in About. iPads report a Mac with a touchscreen. */
+function detectOs(ua = '', touchPoints = 0) {
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)) return 'ios';
+  if (/Android/.test(ua)) return 'android';
+  return /Windows|Macintosh|Linux|CrOS/.test(ua) ? 'computer' : null;
+}
+
+// Model names and codes (Android's Build.MODEL, or the codename a converted display reports) \u2192 size class. Amazon's own table
+// for Fire and Alexa tablets; docs/DEVICE-SIZES.md has the sources. An unlisted model gets no suggestion.
+const MODEL_SIZES = [
+  [/\bEcho Show 5\b|\b(checkers|cronos)\b/i, 'mini'], [/\bEcho Show 8\b|\b(crown|athena)\b/i, 'small'],
+  [/\bEcho Show 1[01]\b/i, 'medium'], [/\bEcho Show (15|21)\b/i, 'large'],
+  [/\bKFARWI\b/, 'mini'],
+  [/\b(KF(RAP|RAS|RA|ON|KA|DO|GI|ME|AS|SO|JW|QU|MU|AU|FO|SA|AP|TH)W[AI]|KFJW[AI]|KFTT|KFOT|ATROU?WI)\b/, 'small'],
+  [/\b(KF(TU|SN|TR|TRP|MA|SU|TB)WI|ATTQUWI)\b/, 'medium'], [/\bATSPU?WI\b/, 'large'],
+  [/\bSM-X11[05]/, 'small'], [/\bSM-X21[06]/, 'medium'], [/\bPixel Tablet\b/, 'medium'],
+];
+// iPads don't name their model, but each size has its own screen in points (short \u00d7 long side). 768 \u00d7 1024 is left out: it's
+// both the older iPad minis and the 9.7\u2033 iPads.
+const IPAD_SCREENS = {'744x1133': 'ipad-mini', '756x1158': 'ipad-mini', '810x1080': 'ipad', '820x1180': 'ipad', '834x1112': 'ipad-pro-11', '834x1194': 'ipad-pro-11',
+  '834x1210': 'ipad-pro-11', '1024x1366': 'ipad-pro-13', '1032x1376': 'ipad-pro-13'};
+
+// Resolutions screens are commonly sold with (docs/DEVICE-SIZES.md), to tell a zoomed page from a sharper screen.
+const PC_SCREENS = [[1280, 720], [1280, 800], [1280, 1024], [1366, 768], [1440, 900], [1600, 900], [1680, 1050], [1920, 1080], [1920, 1200], [2560, 1080], [2256, 1504],
+  [2560, 1440], [2560, 1600], [2880, 1800], [3000, 2000], [3440, 1440], [3200, 1800], [3200, 2000], [3840, 1080], [3840, 1600], [3840, 2160], [3840, 2400],
+  [4480, 2520], [5120, 1440], [5120, 2160], [5120, 2880]];
+const ZOOMS = [1, 1.1, 0.9, 1.25, 0.8, 0.75, 1.5, 0.67, 1.75, 2, 0.5];
+
+/**
+ * A computer screen's own resolution [long, short]: CSS pixels \u00d7 pixel ratio, which undoes the system's display scaling. Chromium
+ * also counts the page's zoom in the ratio, so a result that isn't a real resolution is tried again without each zoom step.
+ */
+function screenPixels(width, height, ratio = 1) {
+  const long = Math.round(Math.max(width, height) * ratio), short = Math.round(Math.min(width, height) * ratio);
+  const near = (a, b) => Math.abs(a - b) <= b * 0.006;
+  for (const z of ZOOMS) { const hit = PC_SCREENS.find(([a, b]) => near(long / z, a) && near(short / z, b)); if (hit) return [...hit]; }
+  return [long, short];
+}
+
+/**
+ * What this device looks like, for the "Detected" tags in setup: {os, deviceType, deviceSize}, each null when it can't be told.
+ * Only ever a suggestion. A tablet's size comes from a recognized model, never from the pixel count: a browser's pixels don't give
+ * inches (a 10.1\u2033 display can report the same viewport as an 8\u2033 one), and a wrong tag would be worse than none.
+ * A computer is sized by resolution, which the browser does report.
+ * @param {object} d  ua, touchPoints, width/height (screen, CSS px), ratio,
+ *   landscape (the screen is wider than tall when unrotated), kiosk (running in Kiosk Satellite), model (any names the device gives)
+ */
+function detectDevice({ua = '', touchPoints = 0, width = 0, height = 0, ratio = 1, landscape = false, kiosk = false, model = ''} = {}) {
+  const os = detectOs(ua, touchPoints), short = Math.min(width, height), long = Math.max(width, height);
+  if (os === 'ios') {
+    if (/iPhone|iPod/.test(ua)) return {os, deviceType: 'phone', deviceSize: null};
+    return {os, deviceType: 'tablet', deviceSize: IPAD_SCREENS[`${Math.round(short)}x${Math.round(long)}`] || null};
+  }
+  if (os === 'android') {
+    const names = `${ua} ${model}`;
+    let size = MODEL_SIZES.find(([re]) => re.test(names))?.[1] || null;
+    // Google's smart display board: the 10.1\u2033 Lenovo has 1920 \u00d7 1200 pixels, the 8\u2033 one 1280 \u00d7 800.
+    if (!size && /msm8x53_som/.test(names)) size = long * ratio > 1600 ? 'medium' : 'small';
+    // Android browsers say "Mobile" on small screens, which includes small smart displays: those are landscape by nature or run a kiosk app.
+    const phone = !size && !kiosk && !landscape && /\bMobile\b/.test(ua);
+    return {os, deviceType: phone ? 'phone' : 'tablet', deviceSize: size};
+  }
+  if (os !== 'computer') return {os, deviceType: null, deviceSize: null};
+  const [a, b] = screenPixels(width, height, ratio);
+  return {os, deviceType: 'desktop', deviceSize: a * b ? PC_SIZES.filter(z => a * b >= z.px).pop().id : null};
+}
+
+// The most each computer size enlarges text and controls.
+const MAX_SCALE = {'pc-large': 1.25, 'pc-4k': 1.75};
+
+/**
+ * How much to enlarge everything on a high-resolution computer screen (1 = not at all), in steps of 5%. The chosen size sets the
+ * limit. The screen's own size in CSS pixels decides how much of it applies, so a display the system already enlarges (4K at
+ * 150%, a MacBook) gets less or nothing, and resizing the window doesn't change the text. A small window is never enlarged
+ * into a tighter layout than it would have had.
+ * @param {object} profile  @param {{width: number, height: number}} area the card's  @param {{width: number, height: number}} scr the screen's
+ */
+function uiScale({deviceType, deviceSize} = {}, area, scr) {
+  const max = deviceType === 'desktop' && MAX_SCALE[deviceSize];
+  if (!max || !area || !(scr?.width > 0 && scr?.height > 0)) return 1;
+  const long = o => Math.max(o.width, o.height), short = o => Math.min(o.width, o.height);
+  const s = Math.min(max, long(scr) / 2048, short(scr) / 1152, long(area) / 1100, short(area) / 700);
+  return Math.max(1, Math.floor(s * 20 + 1e-6) / 20);
+}
+
+/**
+ * The default spacing for a device: 'tight' on physically small tablets and low-resolution computers (thinner margins, so the
+ * controls get the room), 'roomy' on the largest ones, otherwise 'standard'. The real screen has the last word: roomy needs the space, and only the
+ * layouts with room to spare vary at all. Worked out on every render and never saved, so changing the profile changes
+ * nothing else the display has saved.
+ */
+function densityFor({deviceType, deviceSize}, {name, width, height}) {
+  if (!isSized(deviceType) || !['wide', 'compact', 'portrait'].includes(name)) return 'standard';
+  if (['mini', 'small', 'ipad-mini', 'pc-small'].includes(deviceSize)) return 'tight';
+  if (['large', 'ipad-pro-13', 'pc-large', 'pc-4k'].includes(deviceSize) && name !== 'compact' && Math.min(width, height) >= 860 && Math.max(width, height) >= 1200) return 'roomy';
+  return 'standard';
+}
+
+// \u2500\u2500 the setup questions \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+// State: {edit, upgrade, quick, step, os, deviceType, deviceSize, room, preset, draft}. `room` is undefined until answered and '' for None.
+// A new display ends with Quick Setup: a preset, then a review of `draft`, the profile it suggests (quick.js). `quick` is Quick Setup
+// alone, from Settings: 'preset' (choose one, then review) or 'adjust' (review the display's devices as they are).
+// `edit` changes the device from Settings (the Home room has its own setting there); `upgrade` is a display that already
+// has settings of its own.
+
+/** Has anything on this display been set up or customized? Only its own id, name and dates don't count. */
+function isConfigured(profile) {
+  const bare = p => JSON.stringify({...normalizeProfile(p), id: '', name: '', updatedAt: 0});
+  return bare(profile) !== bare(defaultProfile('x'));
+}
+
+/** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
+function startSetup(profile, {rooms = {}, edit = false, phone = false} = {}) {
+  const upgrade = !edit && isConfigured(profile);
+  // A phone without a Home room already chose None; on any other display it's an open question.
+  const room = profile.room && rooms[profile.room] ? profile.room : upgrade && phone && !profile.room ? '' : undefined;
+  return {edit, upgrade, step: 'os', os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
+}
+/** Quick Setup from Settings. Adjusting starts from the display's own settings; nothing is suggested over them. */
+function startQuick(profile, quick = 'preset') {
+  return {edit: true, upgrade: false, quick, step: quick === 'adjust' ? 'review' : 'preset', preset: profile.preset, draft: null};
+}
+
+function setupSteps(s) {
+  if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
+  return ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : []), ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
+}
+const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : !!s[step]);
+const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
+const setupIsLast = s => setupSteps(s).indexOf(s.step) === setupSteps(s).length - 1;
+
+/** Moves one question forward or back; forward only once the current one is answered. */
+function setupMove(s, by) {
+  const steps = setupSteps(s), i = steps.indexOf(s.step);
+  if (by > 0 && !setupAnswered(s, s.step)) return s;
+  return {...s, step: steps[Math.min(steps.length - 1, Math.max(0, i + by))]};
+}
+
+/** Answers the current question and moves on. Later answers that no longer fit are cleared, so they're asked again. */
+function setupPick(s, value) {
+  if (s.step === 'review') return s;
+  const next = {...s, [s.step]: value};
+  if (['room', 'preset', 'deviceType', 'os'].includes(s.step) && value !== s[s.step]) next.draft = null;   // the suggestions depend on these
+  if (s.quick) return setupMove(next, 1);
+  const types = typesFor(next.os);
+  if (!types.includes(next.deviceType)) next.deviceType = types.length === 1 ? types[0] : null;   // only one kind: not asked
+  if (!isSized(next.deviceType) || !sizeInfo(next.os, next.deviceSize)) next.deviceSize = null;
+  return setupMove(next, 1);
+}
+
+/** What finishing saves: only the answers. Everything else in the display's profile is left alone. */
+function setupPatch(s) {
+  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null})};
+}
+
+// \u2500\u2500 src/core/quick.js
+// Quick Setup: presets, and the review where each page, room and device can be switched on or off before anything is saved.
+// The draft under review is a whole profile, changed only through the visibility settings the dashboard already has (pages,
+// rooms, hidden items, calendars, shortcuts). These choose what a display shows; they aren't permissions.
+
+
+
+
+const MAX_SHORTCUTS = 24, MAX_SUGGESTED = 8;
+/** What Quick Setup saves. Everything else in the display's profile is left alone. */
+const QUICK_FIELDS = ['preset', 'services', 'rooms', 'roomsOff', 'hidden', 'calendarsOff', 'shortcuts'];
+const quickPatch = draft => Object.fromEntries(QUICK_FIELDS.map(k => [k, draft[k]]));
+
+/** Security's lists, each in its natural order: garage doors then locks, outside doors and windows, inside doors, smoke/CO/leak sensors. */
+function securityLists(m) {
+  const all = Object.values(m.entities), ops = m.openings.map(id => m.entities[id]).filter(Boolean);
+  const locks = all.filter(e => e.kind === 'lock').sort((a, b) => a.fullName.localeCompare(b.fullName));
+  const garages = all.filter(e => e.kind === 'cover' && e.access);
+  return {locks: [...garages, ...locks].map(e => e.id), outside: ops.filter(o => o.where !== 'inside').map(o => o.id),
+    inside: ops.filter(o => o.where === 'inside').map(o => o.id), safety: m.safety.filter(id => m.entities[id])};
+}
+
+/** [floor id, floor name, room ids] for every floor with rooms, then the rooms on no floor ("other"). */
+function floorRooms(m) {
+  return [...m.floors.map(f => [f.id, f.name, f.rooms]), ['other', 'Other', m.unassignedRooms]].filter(([, , rs]) => rs.length);
+}
+const floorOf = (m, roomId) => (floorRooms(m).find(([, , rs]) => rs.includes(roomId)) || ['other'])[0];
+
+/** Is this room on here: one of the display's rooms, and not hidden from its Rooms page by hand? */
+function roomOn(p, m, roomId) { return canReachRoom(p, roomId) && !isHidden(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`); }
+
+/**
+ * Scripts, scenes and toggles that belong to a room: placed in its area, or named after it. A personal room ("Sam's Room")
+ * also matches the person's name ("Sam Sleep Mode").
+ */
+function roomShortcuts(m, roomId) {
+  const R = m.rooms[roomId];
+  if (!R) return [];
+  const plain = t => ` ${String(t).toLowerCase().replace(/['\u2019]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  const owner = /^(.+)['\u2019]s\s/i.exec(R.name)?.[1], keys = [plain(R.name), ...(owner ? [plain(owner), plain(`${owner}s`)] : [])];
+  return m.shortcuts.filter(id => { const e = m.entities[id]; return e?.available && (e.room === roomId || keys.some(k => plain(e.fullName).includes(k))); });
+}
+
+/** Does this room have a speaker or TV? One that's offline right now counts: it may only be unplugged. */
+function roomHasPlayers(m, roomId) { return !!roomId && [...m.players, ...m.offlinePlayers].some(id => m.entities[id]?.room === roomId); }
+
+/**
+ * What a preset suggests for this display. It sets the pages and rooms. Names, order, items hidden by hand, calendars and
+ * shortcuts stay as they are, except that a display with no shortcuts is offered its room's (Bedroom and Kids' Room).
+ */
+function proposePreset(p, key, m) {
+  let next = applyPreset(p, key);
+  if (PRESETS[key]?.mediaIfAny && !roomHasPlayers(m, p.room)) next = setPage(next, 'media', false);
+  if (!PRESETS[key]?.roomShortcuts || next.shortcuts.length) return next;
+  // Scenes are left for the person to add: the Home room's card already shows them.
+  return {...next, shortcuts: roomShortcuts(m, p.room).filter(id => m.entities[id].domain !== 'scene').slice(0, MAX_SUGGESTED)};
+}
+
+/**
+ * Setup's state with a draft to review: the chosen preset's suggestions, or the display as it is (Adjust). One already being
+ * reviewed is kept. `open` is the groups showing their items; `offered` the shortcuts it began with, so one switched off stays listed.
+ */
+function withDraft(s, profile, m) {
+  if (!s || s.step !== 'review' || s.draft) return s;
+  const draft = s.quick === 'adjust' ? profile : proposePreset(s.quick ? profile : {...profile, ...setupPatch(s)}, s.preset, m);
+  return {...s, draft, open: quickGroups(draft, m).slice(0, 1).map(g => g.key), offered: [...draft.shortcuts]};
+}
+
+/**
+ * The devices to review, in groups: [{key, title, items: [{sec, id, on}]}]. Only those the draft's pages and rooms can show.
+ * `sec` is the section an item is hidden in (arrange.js), or 'calendars' / 'shortcuts', which have their own lists.
+ */
+function quickGroups(p, m) {
+  const out = [], E = id => m.entities[id];
+  const add = (key, title, lists) => {
+    const items = lists.flatMap(([sec, ids]) => ids.filter(Boolean).map(id => ({sec, id, on: itemOn(p, sec, id, m)})));
+    if (items.length) out.push({key, title, items});
+  };
+  const wall = p.deviceType !== 'phone' && p.layout !== 'phone';   // a phone's Home shows no room's devices
+  const rooms = floorRooms(m).flatMap(([, , rs]) => rs).filter(id => hasService(p, 'rooms') && roomOn(p, m, id) && id !== p.room);
+  if (m.rooms[p.room] && (wall || hasService(p, 'rooms'))) rooms.unshift(p.room);
+  for (const id of rooms) add(`room:${id}`, m.rooms[id].name, [[`room:${id}`, [...m.rooms[id].lights, ...m.rooms[id].fans, ...(m.rooms[id].switches || []), ...(m.rooms[id].covers || []).filter(x => !E(x).access || Object.hasOwn(p.placed || {}, x))]], [`scenes:${id}`, m.rooms[id].scenes]]);
+  if (hasService(p, 'climate')) add('thermostats', 'Thermostats', [['thermostats', m.climates]]);
+  if (hasService(p, 'media')) add('players', 'Speakers & TVs', [['players', listedPlayers(p, m)]]);
+  if (hasService(p, 'security')) {
+    const s = securityLists(m);
+    add('cameras', 'Cameras', [['cameras', m.cameras]]);
+    add('locks', 'Locks & garage', [['locks', s.locks]]);
+    add('doors-out', 'Outside doors & windows', [['doors-out', s.outside]]);
+    add('doors-in', 'Inside doors', [['doors-in', s.inside]]);
+    add('safety', 'Smoke, CO & leaks', [['safety', s.safety]]);
+  }
+  if (hasService(p, 'calendar')) add('calendars', 'Calendars', [['calendars', m.calendars.map(c => c.id)]]);
+  if (hasService(p, 'tasks')) add('todos', 'To-do lists', [['todos', m.todos]]);
+  return out;
+}
+
+/** The shortcuts to review: the ones chosen, then the rest of the Home room's. `offered`: see withDraft. */
+function quickShortcuts(p, m, offered = []) {
+  return [...new Set([...offered, ...p.shortcuts, ...roomShortcuts(m, p.room)])].filter(id => m.entities[id]).map(id => ({sec: 'shortcuts', id, on: p.shortcuts.includes(id)}));
+}
+
+function itemOn(p, sec, id, m) {
+  return sec === 'players' ? playerOn(p, m, m.entities[id]) : sec === 'calendars' ? !p.calendarsOff.includes(id) : sec === 'shortcuts' ? p.shortcuts.includes(id) : !isHidden(p, sec, id);
+}
+
+/** The draft with one item switched on or off. */
+function setItem(p, sec, id, on, m) {
+  if (itemOn(p, sec, id, m) === on) return p;
+  if (sec === 'players') return {...p, ...switchPlayer(p, m, id, on)};
+  if (sec === 'calendars') return {...p, calendarsOff: on ? p.calendarsOff.filter(x => x !== id) : [...p.calendarsOff, id]};
+  if (sec === 'shortcuts') return on && p.shortcuts.length >= MAX_SHORTCUTS ? p : {...p, shortcuts: on ? [...p.shortcuts, id] : p.shortcuts.filter(x => x !== id)};
+  return {...p, ...hidePatch(p, sec, id, !on)};
+}
+
+function setPage(p, page, on) { return {...p, services: togglePage(p, page, on)}; }
+
+/**
+ * The draft with one room switched on or off. A display that shows every room remembers the ones switched off, so a room added to
+ * Home Assistant later shows up by itself; one limited to some rooms remembers those. The Home room always stays one of them.
+ */
+function setRoom(p, m, roomId, on) {
+  const without = list => list.filter(x => x !== roomId);
+  let next = p;
+  if (on && isHidden(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`)) next = {...p, ...hidePatch(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`, false)};
+  if (roomId === p.room) return next;
+  if (p.rooms === 'all') return {...next, roomsOff: on ? without(p.roomsOff) : [...without(p.roomsOff), roomId]};
+  return {...next, rooms: on ? [...without(p.rooms), roomId] : without(p.rooms)};
+}
+
+/** One tap in the review: `kind` is 'page', 'room', 'item', or 'rooms' / 'group' for everything in a list at once. */
+function quickTap(p, m, kind, {id, sec} = {}) {
+  if (kind === 'page') return SERVICES.includes(id) ? setPage(p, id, !hasService(p, id)) : p;
+  if (kind === 'room') return m.rooms[id] ? setRoom(p, m, id, !roomOn(p, m, id)) : p;
+  if (kind === 'item') return setItem(p, sec, id, !itemOn(p, sec, id, m), m);
+  if (kind === 'rooms') {
+    const ids = Object.keys(m.rooms), on = !ids.every(r => roomOn(p, m, r));
+    return ids.reduce((d, r) => setRoom(d, m, r, on), p);
+  }
+  const items = quickGroups(p, m).find(g => g.key === id)?.items || [], on = !items.every(i => i.on);
+  return items.reduce((d, i) => setItem(d, i.sec, i.id, on, m), p);
+}
+
+/** The rooms the Rooms page shows, by floor, in this display's order: [floor id, name, room ids]. */
+function shownRooms(p, m) {
+  return floorRooms(m).map(([id, name, rs]) => [id, name, arranged(p, `rooms:${id}`, rs.filter(r => canReachRoom(p, r)).map(r => `area.${r}`)).map(a => a.slice(5))])
+    .filter(([, , rs]) => rs.length);
+}
+
+// \u2500\u2500 src/core/timers.js
+// Timers: Home Assistant's timer.* helpers, and on a Kiosk Satellite display, the kiosk's own timers (window.kioskSatellite:
+// getTimers(), startTimer(), controlTimer(); they ring on the kiosk and include voice timers). One shape for both, so Home and
+// Clock Mode show them the same way. Pure functions, so they can be tested without a browser.
+
+/** The presets the Timer popup offers, in minutes. */
+const TIMER_PRESETS = [1, 5, 10, 15, 30, 60];
+
+/** "0:05:00" (Home Assistant's form) \u2192 300 seconds; a number of seconds passes through. */
+function durationSeconds(v) {
+  if (typeof v === 'number') return Math.max(0, v);
+  const parts = String(v ?? '').split(':').map(Number);
+  if (!parts.length || parts.some(n => !Number.isFinite(n))) return 0;
+  return parts.reduce((n, x) => n * 60 + x, 0);
+}
+/** 300 \u2192 "00:05:00", for timer.start's duration. */
+function hms(sec) {
+  const s = Math.max(0, Math.round(sec)), pad = n => String(n).padStart(2, '0');
+  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+}
+
+/**
+ * Every timer to show: {id, src: 'ha' | 'ks', name, state: 'running' | 'paused' | 'ringing', endsAt (ms, running only),
+ * left (seconds, when not running), duration (seconds), canEdit}. Kiosk timers first (the ringing ones lead), then the
+ * helpers that are active or paused. `ks` is getTimers()'s result ({timers: [...]}) or null.
+ */
+function timerList(states = {}, ks = null, now = Date.now()) {
+  const out = [];
+  for (const t of ks?.timers || []) {
+    if (!t || t.id == null) continue;
+    const state = t.finished ? 'ringing' : t.endsAt ? 'running' : 'paused';
+    out.push({id: String(t.id), src: 'ks', name: t.name || 'Timer', state, endsAt: state === 'running' ? +t.endsAt : null,
+      left: state === 'running' ? null : Math.max(0, +t.remaining || 0), duration: +t.duration || 0, canEdit: !!t.canEdit, origin: t.origin || ''});
+  }
+  for (const [id, s] of Object.entries(states)) {
+    if (!id.startsWith('timer.') || (s.state !== 'active' && s.state !== 'paused')) continue;
+    const a = s.attributes || {}, ends = Date.parse(a.finishes_at);
+    const running = s.state === 'active' && Number.isFinite(ends);
+    out.push({id, src: 'ha', name: a.friendly_name || id.slice(6), state: running ? 'running' : 'paused', endsAt: running ? ends : null,
+      left: running ? null : durationSeconds(a.remaining), duration: durationSeconds(a.duration), canEdit: true, origin: ''});
+  }
+  return out;
+}
+
+/** Seconds left on a timer at `now`. */
+function timerLeft(t, now = Date.now()) {
+  return t.state === 'running' ? Math.max(0, Math.ceil((t.endsAt - now) / 1000)) : t.left || 0;
+}
+
+/** 252 \u2192 "4:12", 3723 \u2192 "1:02:03". */
+function leftText(sec) {
+  const s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, pad = n => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+/** How far through a timer is, 0\u20131 (1 while ringing). */
+function timerDone(t, now = Date.now()) {
+  if (t.state === 'ringing') return 1;
+  return t.duration ? Math.min(1, Math.max(0, 1 - timerLeft(t, now) / t.duration)) : 0;
+}
+
+/** The timer.* helpers a timer can be started on from PG Dash: the ones sitting idle. */
+function idleHelpers(states = {}) {
+  return Object.entries(states).filter(([id, s]) => id.startsWith('timer.') && s.state === 'idle')
+    .map(([id, s]) => ({id, name: s.attributes?.friendly_name || id.slice(6)})).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Where a new timer starts: {src: 'ks'} (the kiosk), {src: 'ha', id} (an idle timer.* helper), or null. `choice` is the display's
+ * Timer setting (profile `timer`): null (automatic: the kiosk, else the first idle helper), 'kiosk', or a timer.* helper. A chosen
+ * helper that's busy gives way to another idle helper, then the kiosk; a kiosk that can't start timers gives way to a helper.
+ */
+function timerTarget(choice, states = {}, ksCanStart = false) {
+  const idle = idleHelpers(states);
+  const ha = idle.find(h => h.id === choice) || (choice?.startsWith?.('timer.') ? idle[0] : null);
+  if (ha) return {src: 'ha', id: ha.id};
+  if (ksCanStart) return {src: 'ks'};
+  return idle[0] ? {src: 'ha', id: idle[0].id} : null;
+}
+
+/** Home Assistant calls for a helper: pause, resume, cancel, or one more minute ({domain, service, data}); null for anything else. */
+function helperCalls(id, action, t) {
+  const target = {entity_id: id}, c = (service, data = target) => [{domain: 'timer', service, data}];
+  if (action === 'pause') return c('pause');
+  if (action === 'resume') return c('start');
+  if (action === 'cancel') return c('cancel');
+  if (action === 'add') return t?.state === 'running' ? c('change', {...target, duration: '00:01:00'}) : c('start', {...target, duration: hms(timerLeft(t) + 60)});
+  return null;
+}
+
+/** Starting a helper for `sec` seconds. */
+function helperStart(id, sec) { return [{domain: 'timer', service: 'start', data: {entity_id: id, duration: hms(sec)}}]; }
+
+// \u2500\u2500 src/ui/timers.js
+// Timers on the dashboard (core/timers.js): the running ones on Home's clock card and in Clock Mode, and the Timer popup that
+// starts one. A countdown carries data-end, so a one-second tick in index.js changes its digits without drawing the page again.
+
+
+
+/** Whether this display can start a timer: on the kiosk, or on an idle timer.* helper. */
+function canStartTimer(ctx) { return ctx.p?.timersOn !== false && !!timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart); }
+
+const tmClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;   // sheets.js's closeX; importing it would make a cycle through home.js
+const countdown = (t, now, cls) => `<b class="${cls} num"${t.state === 'running' ? ` data-end="${t.endsAt}"` : ''}>${t.state === 'ringing' ? 'Done' : leftText(timerLeft(t, now))}</b>`;
+const tmBtn = (t, action, ic, label) => `<button class="iconbtn sm" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="${action}" aria-label="${esc(`${label} ${t.name}`)}" title="${label}">${ic}</button>`;
+
+/** One running, paused or ringing timer: its name, the time left, a bar, and Pause or Resume, +1 min and Cancel (Dismiss while ringing). */
+function timerRow(t, now) {
+  const ctl = t.state === 'ringing' ? `<button class="chip accent" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="dismiss">Dismiss</button>`
+    : `${t.state === 'running' ? tmBtn(t, 'pause', icon('pause'), 'Pause') : tmBtn(t, 'resume', icon('play'), 'Resume')}${t.canEdit ? tmBtn(t, 'add', '<span class="tm-plus">+1</span>', 'One more minute for') : ''}${tmBtn(t, 'cancel', icon('x'), 'Cancel')}`;
+  return `<div class="tm-row ${t.state}" data-key="tm-${esc(t.src)}-${esc(t.id)}"><span class="ic">${icon('clock')}</span>
+    <div class="tm-t"><span class="tm-n">${esc(t.name)}${t.origin ? ` \u00b7 ${esc(t.origin)}` : ''}${t.state === 'paused' ? ' \u00b7 Paused' : ''}</span>${countdown(t, now, 'tm-left')}<i class="tm-bar" style="--p:${(timerDone(t, now) * 100).toFixed(1)}%"></i></div>
+    <div class="tm-ctl">${ctl}</div></div>`;
+}
+
+/** Home's clock card: the timers, if any, then a Timer button when one can be started here. `button: false` (phones): the timers only. */
+function homeTimers(ctx, {button = true} = {}) {
+  const list = ctx.timers || [], can = button && canStartTimer(ctx);
+  if (!list.length && !can) return '';
+  return `<div class="tm-home">${list.map(t => timerRow(t, ctx.now)).join('')}
+    ${can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}${list.length ? 'Another timer' : 'Timer'}</button>` : ''}</div>`;
+}
+
+/** Clock Mode: each timer as a pill under the time. */
+function clockTimers(ctx) {
+  const list = ctx.timers || [];
+  return list.length ? `<div class="ck-timers">${list.map(t => `<span class="ck-tm ${t.state}" data-key="ckt-${esc(t.id)}">${icon('clock')}<span>${esc(t.name)}</span>${countdown(t, ctx.now, 'ck-tm-left')}</span>`).join('')}</div>` : '';
+}
+
+/**
+ * The Timer popup. `s`: {min (the custom length, minutes), helper (the timer.* helper chosen, without a kiosk)}.
+ * Where it runs follows the display's Timer setting (timerTarget()): the kiosk's own timer, which rings there, or a Home Assistant
+ * timer helper.
+ */
+function timerSheet(ctx, s) {
+  const target = timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart), ks = target?.src === 'ks', helpers = idleHelpers(ctx.states);
+  const helper = helpers.find(h => h.id === s.helper) || helpers.find(h => h.id === target?.id) || helpers[0];
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>`;
+  if (!ks && !helper) {
+    return `${head}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings \u2192 Devices &amp; services \u2192 Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk's own.</span></div>`;
+  }
+  const min = Math.min(23 * 60 + 59, Math.max(1, s.min || 10));
+  const preset = m => `<button class="chip tm-preset" data-act="timer-start" data-v="${m * 60}">${m < 60 ? `${m} min` : `${m / 60} h`}</button>`;
+  const step = (d, label) => `<button class="chip" data-act="timer-min" data-v="${d}" aria-label="${label}">${d > 0 ? '+' : '\u2212'}${Math.abs(d)}</button>`;
+  return `${head}
+    ${!ks && helpers.length > 1 ? `<div class="set-row"><div><b>Timer helper</b></div><select class="field" data-timer-helper aria-label="Timer helper">${helpers.map(h => `<option value="${esc(h.id)}" ${h.id === helper.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>` : ''}
+    ${ks ? `<input class="field tm-name" data-timer-name maxlength="40" placeholder="Name (optional), such as Pasta" aria-label="Timer name" value="${esc(s.name || '')}">` : ''}
+    <div class="tm-presets">${TIMER_PRESETS.map(preset).join('')}</div>
+    <div class="tm-custom">${step(-5, '5 minutes less')}${step(-1, 'One minute less')}<b class="num">${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60 ? `${min % 60} min` : ''}`}</b>${step(1, 'One minute more')}${step(5, '5 minutes more')}
+      <button class="btn primary" data-act="timer-start" data-v="${min * 60}">Start</button></div>`;
+}
+
+// \u2500\u2500 src/ui/cards.js
+// What Home's cards share: holding one to move it, and collapsing one to its title.
+
+
+
+/** Each Home card's name and icon. The room card goes by its room where that's known (homeCardName in home.js). */
+const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], sc: ['Shortcuts', 'grid']};
+
+/**
+ * Home's own cards can be held by any part that isn't a control, for a menu with Move. Not where the layout is fixed
+ * (short landscape screens), except Shortcuts, whose menu is also how more are added, and the room, whose menu changes the Home room; nor while something on Home is being arranged.
+ */
+const cardHold = (ctx, id) => ((homeKind(ctx.layout?.name) || id === 'sc' || id === 'room') && !ctx.arrange ? ` data-hold="card.${id}"` : '');
+
+/** What a collapsed card's number counts, in words. */
+const needAttention = n => `${n} need${n === 1 ? 's' : ''} attention`;
+/** The number beside a collapsed card's title. Open, or with nothing to count, it's there but hidden. */
+function foldCount(p, k, count, counted = needAttention) {
+  const n = p[k] !== false ? 0 : count;
+  return `<span class="fold-n num"${n ? ` aria-label="${counted(n)}"` : ' hidden'}>${n || ''}</span>`;
+}
+
+/** The chevron that collapses or expands a card on Home. `k` is the setting that remembers it. */
+function foldButton(p, k, title) {
+  const open = p[k] !== false, label = `${open ? 'Collapse' : 'Expand'} ${title}`;
+  return `<button class="fold" data-act="set" data-k="${k}" data-v="${!open}" data-key="fold-${k}" aria-expanded="${open}" aria-label="${label}" title="${label}">${icon(open ? 'up' : 'down')}</button>`;
+}
+/**
+ * The title row of a card that collapses. Open or not, the markup up to the chevron has the same shape, so it stays the same
+ * button and keeps the keyboard's focus. `count` is what a collapsed card still says, in the accent color (`counted` puts it in words); `keep` leaves `sub` there too.
+ */
+function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, keep = false, extra = ''} = {}) {
+  const open = p[k] !== false;   // extra: HTML after the sub, shown open or folded (Around the house's All secure)
+  return `<div class="card-h st-h"><h3>${title}</h3>${foldCount(p, k, count, counted)}<span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${extra}${foldButton(p, k, title)}</div>`;
+}
+
+// \u2500\u2500 src/ui/arrange.js
+// The shared press-and-hold pattern, as markup. Every list or grid that can be arranged is a "section":
+// its container carries data-section, each item carries data-hold (press and hold for the menu), and while the
+// section is being arranged its items wiggle, carry data-move (drag to reorder) and a red badge (hide).
+// Long lists drag by a grip on the right so the rest of the row still scrolls.
+
+
+
+
+
+/**
+ * Attributes and extras for one item. `cls` goes on the item's class list, `attrs` in its tag, `badge` and
+ * `grip` inside it. `on` is true while its section is being arranged (render no tap action then).
+ */
+function itemBits(ctx, section, id, {grip = false} = {}) {
+  const on = ctx.arrange === section;
+  return {
+    on,
+    cls: on ? ` wiggle${grip ? ' by-grip' : ''}` : '',
+    attrs: on ? `data-move="${esc(id)}"` : `data-hold="${esc(id)}" data-sec="${esc(section)}"`,
+    badge: on ? `<span class="rm" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}" role="button" aria-label="Hide">${icon('minus')}</span>` : '',
+    grip: on && grip ? `<span class="grip" aria-label="Drag to move">${icon('grip')}</span>` : '',
+  };
+}
+
+function sectionAttr(section) { return `data-section="${esc(section)}"`; }
+
+/** What a section is called in menus and in Settings. */
+function sectionLabel(m, section) {
+  const [kind, arg] = section.split(':');
+  if (kind === 'page') return PAGES.find(([id]) => id === arg)?.[1] || 'Page';
+  if (kind === 'room') return m.rooms[arg]?.name || (arg?.startsWith('pg~') ? 'This room card' : 'Room');
+  if (kind === 'scenes') return `${m.rooms[arg]?.name || 'Room'} scenes`;
+  if (kind === 'rooms') return `Rooms \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other'}`;
+  if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;
+  if (kind === 'climate') return `Climate \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other rooms'}`;
+  return {players: 'Speakers & TVs', locks: 'Locks & garage', 'doors-out': 'Outside doors', 'doors-in': 'Inside doors',
+    cameras: 'Cameras', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'home-cards': 'Home', 'home-media': 'Home speakers & TVs'}[kind] || section;
+}
+
+/** Name of anything a section can hold: an entity or a room ("area.<id>"). */
+function itemName(m, id) {
+  if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
+  if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
+  const e = m.entities[id] || m.sensors?.[id] || m.readings?.[id];
+  return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : id;
+}
+
+/** The floating bar shown while a section is being arranged. */
+function arrangeBar(ctx) {
+  const s = ctx.arrange;
+  if (!s || s === 'dock') return '';   // the dock's icons: no bar, a tap outside the dock ends it
+  const from = {'page:climate': 'thermostats', 'page:tasks': 'todos'}[s] || s;   // what a page's blocks are hidden from
+  const n = s === 'shortcuts' || s === 'home-media' ? 0 : hiddenIn(ctx.p, from).length, hides = !s.startsWith('page:') || from !== s;
+  return `<div class="arrange-bar" role="toolbar" aria-label="Arranging ${esc(sectionLabel(ctx.m, s))}">
+    <span>${icon('grip')}<b>${esc(sectionLabel(ctx.m, s))}</b><small>Drag to move${hides ? ` \u00b7 tap \u2212 to ${s === 'shortcuts' || s === 'home-media' ? 'remove' : 'hide'}` : ''}</small></span>
+    ${n ? `<button class="chip" data-act="show-hidden" data-sec="${esc(from)}">${icon('eyeoff')}Hidden (${n})</button>` : ''}
+    <button class="chip accent" data-act="arrange-done">Done</button></div>`;
+}
+
+/** Sheet listing what's hidden in one section (or every section), each with Show. */
+function hiddenSheet(ctx, section) {
+  const sections = section ? [section] : Object.keys(ctx.p.hidden || {});
+  const groups = sections.map(s => [s, hiddenIn(ctx.p, s)]).filter(([, ids]) => ids.length);
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
+      <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section, ctx.p.showIds)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
+}
+
+function hiddenGroup(m, s, ids, title = true, showIds = false) {
+  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(itemName(m, id))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
+}
+
+/** A button that opens one of Settings' sections (SETTINGS_PAGES in settings.js), for a page that has nothing to show. */
+const settingsLink = (section, label) => `<button class="chip" data-act="set-open" data-v="${section}">${icon('settings')}${label}</button>`;
+
+// \u2500\u2500 src/ui/house.js
+// Around the house: the lines of the whole-house summary on Home. The card itself is statusCard in home.js.
+
+
+
+
+/**
+ * Around the house: one line each for the lights and what's playing, each opening its page (Rooms, Media).
+ * Lines for pages this display doesn't show are left out.
+ */
+function houseRows(ctx) {
+  const {m, p} = ctx, rows = [];
+  if (hasService(p, 'rooms')) {
+    const on = Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members && e.room && e.available && canReachRoom(p, e.room));
+    const rooms = [...new Set(on.map(e => e.room))].map(r => m.rooms[r]?.name).filter(Boolean);
+    const where = rooms.length > 2 ? `${rooms.slice(0, 2).join(', ')} +${rooms.length - 2}` : rooms.join(' and ');
+    rows.push(houseRow('rooms', 'bulb', on.length ? `${on.length} light${on.length === 1 ? '' : 's'} on` : 'All lights off', on.length ? where : 'Every room', on.length ? 'lit' : ''));
+  }
+  if (hasService(p, 'media')) {
+    const playing = playersOn(p, m).map(id => m.entities[id]).filter(e => e.available && e.state === 'playing');
+    const first = playing[0], room = first && m.rooms[first.room]?.name;
+    rows.push(houseRow('media', 'music', first ? (first.title || first.app || 'Playing') : 'Nothing playing',
+      first ? [room ? `${room} \u00b7 ${first.name}` : first.name, playing.length > 1 ? `+${playing.length - 1} more` : ''].filter(Boolean).join(' \u00b7 ') : 'Speakers and TVs', first ? 'lit' : ''));
+  }
+  return rows.length ? `<div class="ph-rows">${rows.join('')}</div>` : '';
+}
+
+const houseRow = (page, ic, title, sub, cls) => `<button class="ph-row ${cls}" data-act="nav" data-v="${page}" data-key="ph-row-${page}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${icon('chev')}</span></button>`;
+
+// \u2500\u2500 src/ui/player.js
+// Speakers and TVs wherever they appear: the compact player row (Home, room panels), its volume controls,
+// the picker for this display's Home players, and the media browser.
+
+
+
+
+
+const closePlayerSheet = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
+const isOff = e => e.state === 'off' || e.state === 'standby';
+const devIcon = e => (e.deviceClass === 'tv' || /tv|shield|roku|canvas/i.test(`${e.id} ${e.name}`) ? 'tv' : 'speaker');
+
+/**
+ * Volume for one player, from what the entity supports: a slider for players that report a level, \u2212/+ for
+ * those that can only step (an Android TV remote passes the keys on to the TV or sound bar), and mute.
+ * `tapSet`: a plain tap on the slider sets the level (the Media page's big player); elsewhere it takes a sideways drag,
+ * so scrolling a list past it never changes the volume. `labels`: \u2212/+ as "Vol \u2212" and "Vol +".
+ * `m`: the model, so a player set to another's volume (a TV that plays through a sound bar) shows and changes that one, by name.
+ */
+function volumeRow(shown, {tapSet = false, big = false, labels = false, m = null} = {}) {
+  if (!shown.available || isOff(shown)) return '';
+  const e = m ? volumePlayer(m, shown) : shown, {kind, mute} = volumeControl(e);
+  const from = e === shown ? '' : `<small class="vfrom">${esc(e.name)}</small>`;
+  if (!kind && !mute) return '';
+  const id = esc(e.id), muted = e.muted, what = from ? `${esc(e.name)} volume` : 'Volume';
+  const muteBtn = mute ? `<button class="iconbtn sm vmute ${muted ? 'on' : ''}" data-act="mute" data-id="${id}" aria-pressed="${muted}" aria-label="${muted ? 'Unmute' : 'Mute'} ${esc(e.name)}">${icon(muted ? 'volOff' : kind === 'level' && e.volume < .34 ? 'volLow' : 'vol')}</button>` : '';
+  if (kind === 'level') {
+    const v = muted ? 0 : e.volume;
+    return `<div class="vrow ${big ? 'big' : ''}">${muteBtn || icon('volLow')}${from}<div class="hslider ${muted ? 'muted' : ''}" data-vol="${id}" ${tapSet ? 'data-tap="1"' : ''} style="--v:${v}" role="slider" aria-label="${what}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(e.volume * 100)}"><i></i></div><span class="num volpct">${muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}</span></div>`;
+  }
+  if (kind === 'step' && labels) {
+    const b = (v, text) => `<button class="chip" data-act="vol-step" data-id="${id}" data-v="${v}" aria-label="${what} ${v}">${text}</button>`;
+    return `<div class="vrow step">${muteBtn}${from}${b('down', 'Vol \u2212')}${b('up', 'Vol +')}</div>`;
+  }
+  if (kind === 'step') {
+    return `<div class="vrow step ${big ? 'big' : ''}">${muteBtn}<button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="down" aria-label="${what} down">${icon('minus')}</button>
+      ${from && !muted ? from : `<span class="vlabel">${muted ? 'Muted' : 'Volume'}</span>`}<button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="up" aria-label="${what} up">${icon('plus')}</button></div>`;
+  }
+  return `<div class="vrow">${muteBtn}${from}<span class="vlabel">${muted ? 'Muted' : ''}</span></div>`;
+}
+
+/**
+ * The compact player: art, what's on, transport, then volume and Browse. Used on Home and in room panels.
+ * `hold`: attributes for press-and-hold (the shared menu); `cls`/`badge`: arranging.
+ */
+function playerRow(e, ctx, {hold = '', cls = '', badge = '', multi = false, roomId = null} = {}) {
+  const {hassUrl, now} = ctx, id = esc(e.id);
+  const can = bit => !!(e.features & bit);
+  const off = isOff(e), out = !e.available;
+  // A player from another room says where it is ("Kitchen \u00b7 Sonos" on the Family Room's Home).
+  const away = roomId && e.room && e.room !== roomId ? ctx.m.rooms[e.room]?.name : null;
+  // The art and the words open this player's full controls; the buttons around them never do (see playerSheet() in media.js).
+  const open = badge ? '' : ` data-act="player-open" data-id="${id}" role="button" tabindex="0" aria-label="${esc(e.name)}: all controls"`;
+  const art = e.picture && !off && !out ? `<div class="art"${open} style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : `<div class="art ph"${open}>${icon(devIcon(e))}</div>`;
+  const prog = !off && !out ? mediaProgress(e, now) : null;
+  const line = out ? "Isn't responding" : off ? 'Off' : e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing');
+  const sub = out || off ? (away ? '' : ctx.m.rooms[e.room]?.name || '') : e.title ? e.artist || '' : e.state === 'paused' ? 'Paused' : '';
+  const browse = !out && browseSources(e).length;
+  const ctl = out ? '' : off
+    ? (can(MP.on) ? `<button class="chip" data-act="mpower" data-id="${id}" data-v="on">${icon('power')}Turn on</button>` : '')
+    : `${multi ? '' : `<button class="iconbtn sm" data-act="media" data-cmd="prev" data-id="${id}" ${can(MP.prev) ? '' : 'disabled'} aria-label="Previous">${icon('prev')}</button>`}<button class="playbtn" data-act="media" data-cmd="toggle" data-id="${id}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'} aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}">${icon(e.state === 'playing' ? 'pause' : 'play')}</button><button class="iconbtn sm" data-act="media" data-cmd="next" data-id="${id}" ${can(MP.next) ? '' : 'disabled'} aria-label="Next">${icon('next')}</button>`;
+  // Off only while it's on and Home Assistant can turn it off (a Sonos speaker can't, so it has none).
+  const power = !out && !off && can(MP.off) ? `<button class="iconbtn sm np-power" data-act="mpower" data-id="${id}" data-v="off" aria-label="Turn off ${esc(e.name)}" title="Turn off">${icon('power')}</button>` : '';
+  const vol = badge ? '' : volumeRow(e, {m: ctx.m});
+  // Browse sits with the transport, so a player without volume control stays one row tall.
+  const tools = !badge && browse ? `<button class="iconbtn sm browse-btn" data-act="browse" data-id="${id}" aria-label="Browse media for ${esc(e.name)}" title="Browse media">${icon('library')}</button>` : '';
+  return `<div class="np ${multi ? 'multi' : ''} ${off || out ? 'idle' : ''}${cls}" ${hold} data-key="np-${id}${badge ? '-mv' : ''}">${badge}${art}
+    <div class="np-info" style="min-width:0"${open}><div class="src">${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc(away ? `${away} \u00b7 ${e.name}` : e.name)}</div><b>${esc(line)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${prog != null ? `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>` : ''}</div>
+    <div class="ctl">${badge ? '' : power + tools + ctl}</div>
+    ${vol ? `<div class="np-foot">${vol}</div>` : ''}</div>`;
+}
+
+/** What can give another player its volume: every one with a slider, \u2212/+ or mute, this room's first. The one chosen stays listed while it's offline. */
+function volumeChoices(m, e) {
+  const can = x => { const c = volumeControl(x); return c.kind || c.mute; }, there = x => (x.room === e.room ? 0 : 1);
+  return [...m.players, ...m.offlinePlayers].map(id => m.entities[id]).filter(x => x && x.id !== e.id && (x.id === e.volumeFrom || (x.available && can(x))))
+    .sort((a, b) => there(a) - there(b) || roomed(m, a).localeCompare(roomed(m, b)));
+}
+/** Whose volume a player's card shows on this display: its own, or another's, such as the sound bar a TV plays through. */
+function volumeFromSheet(m, e, ids = false) {
+  const {kind} = volumeControl(e), list = volumeChoices(m, e), here = list.filter(x => x.room === e.room), rest = list.filter(x => x.room !== e.room);
+  const row = (id, ic, name, sub, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="volume-from" data-id="${esc(e.id)}" data-v="${esc(id)}" data-key="vf-${esc(id || 'own')}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${rowId(id || e.id, ids)}<span class="st">${on ? icon('check') : ''}</span></button>`;
+  const how = x => (!x.available ? 'Offline' : volumeControl(x).kind === 'level' ? `Slider \u00b7 ${Math.round(x.volume * 100)}% now` : volumeControl(x).kind === 'step' ? 'Up and down only' : 'Mute only');
+  const rows = xs => xs.map(x => row(x.id, devIcon(x), roomed(m, x), how(x), x.id === e.volumeFrom)).join('');
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('vol')}</span><div><h2>Volume from</h2><span>${esc(e.name)} \u00b7 on this display only</span></div><span class="end">${closePlayerSheet}</span></div>
+    <p class="set-note">For a TV that plays through a sound bar or speaker: its card shows and changes that one\u2019s volume. While that one is off, the card goes back to its own.</p>
+    <div class="players-pick">${row('', devIcon(e), 'Its own', kind === 'level' ? 'Slider' : kind === 'step' ? 'Up and down only' : 'It has no volume of its own', !e.volumeFrom)}
+      ${here.length ? `<div class="sect-t">In ${esc(m.rooms[e.room]?.name || 'no room')}</div>${rows(here)}` : ''}${rest.length ? `<div class="sect-t">Elsewhere</div>${rows(rest)}` : ''}</div>`;
+}
+
+/** Choosing a player's input or app, or its sound mode: every one it offers, with the current one marked. */
+function mediaPickSheet(e, kind) {
+  const c = e.ctl?.[kind];
+  if (!c) return '';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(kind === 'sound' ? 'speaker' : 'input')}</span><div><h2>${kind === 'sound' ? 'Sound mode' : 'Source'}</h2><span>${esc(e.name)}</span></div><span class="end">${closePlayerSheet}</span></div>
+    <div class="mpick">${c.list.map(n => `<button class="pick ${n === c.now ? 'sel' : ''}" data-act="media-pick" data-id="${esc(e.id)}" data-k="${kind}" data-v="${esc(n)}" aria-pressed="${n === c.now}"><span style="min-width:0;flex:1"><b>${esc(n)}</b></span><span class="st">${n === c.now ? icon('check') : ''}</span></button>`).join('')}</div>`;
+}
+
+const roomed = (m, e) => { const r = m.rooms[e.room]?.name; return r && !e.name.toLowerCase().includes(r.toLowerCase()) ? `${r} \u00b7 ${e.name}` : e.name; };
+/** "With Kitchen +1": who a player is playing together with. */
+function groupNote(m, e) {
+  const rest = (e.group || []).filter(id => id !== e.id).map(id => m.entities[id]);
+  return rest.length ? `With ${m.rooms[rest[0].room]?.name || rest[0].name}${rest.length > 1 ? ` +${rest.length - 1}` : ''}` : '';
+}
+/** Choosing which speakers play together with `e`: those in the group are marked and have their own volume. `list` is what can join. */
+function groupSheet(m, e, list, ids = false) {
+  const inIt = x => e.group.includes(x.id), all = [...list].sort((a, b) => inIt(b) - inIt(a) || roomed(m, a).localeCompare(roomed(m, b)));
+  const note = x => (inIt(x) ? 'Playing together' : x.state === 'playing' ? `Playing ${x.title || x.app || 'something else'}` : x.state === 'paused' ? 'Paused' : isOff(x) ? 'Off' : 'Ready');
+  const row = (x, self) => { const on = self || inIt(x); return `<div ${self ? '' : `role="button" tabindex="0" data-act="group-toggle" data-id="${esc(e.id)}" data-v="${esc(x.id)}" aria-pressed="${on}"`} class="pick gpick${on ? ' sel' : ''}${self ? ' self' : ''}" data-key="gp-${esc(x.id)}"><span class="ic">${icon(devIcon(x))}</span><span class="gt"><b>${esc(roomed(m, x))}</b><small>${esc(self ? 'This player' : note(x))}</small></span><span class="st">${on ? icon('check') : ''}</span>${rowId(x.id, ids)}${on ? volumeRow(x, {labels: true}) : ''}</div>`; };
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('group')}</span><div><h2>Play together</h2><span>${e.group.length ? `${e.group.length} speakers` : 'Tap speakers to add them'}</span></div><span class="end">${e.group.length ? `<button class="chip" data-act="group-clear" data-id="${esc(e.id)}">Ungroup</button>` : ''}${closePlayerSheet}</span></div>
+    <div class="mpick">${row(e, true)}${all.map(x => row(x)).join('')}</div>`;
+}
+
+/** "+ Add a speaker or TV" for Home: a full row when there are none yet (otherwise the Media heading's "+ Add"). */
+function addPlayerButton(count) {
+  if (!count) return `<button class="np-add first" data-act="home-add" data-hold="addbox.media" data-key="np-add">${icon('plus')}<span><b>Add a speaker or TV</b><small>Show its controls on this display's Home</small></span></button>`;
+  return '';
+}
+/** The slim heading over Home's players, with "+ Add" while there's room for another. */
+function homeMediaHeading(count) {
+  if (!count) return '';
+  return `<div class="hm-h"><span>Speakers &amp; TVs</span>${count < MAX_HOME_PLAYERS ? `<button class="chip ghost" data-act="home-add" aria-label="Add a speaker or TV">${icon('plus')}Add</button>` : ''}</div>`;
+}
+
+/**
+ * Choosing Home players. mode 'add': tap to add or remove (stays open); mode 'change': tap to swap `replace`
+ * for the one tapped. This room's players first, then the rest by room.
+ */
+function playerPickerSheet(ctx, s) {
+  const {m, p} = ctx, {ids: chosen, auto} = homePlayers(ctx), change = s.mode === 'change', home = m.rooms[p.room]?.name;
+  const all = playersOn(p, m).map(id => m.entities[id]);
+  const roomOrder = [p.room, ...m.floors.flatMap(f => f.rooms), ...m.unassignedRooms];
+  const groups = [];
+  for (const r of [...new Set(roomOrder)]) {
+    const list = all.filter(e => e.room === r);
+    if (list.length) groups.push([r === p.room ? `In ${m.rooms[r]?.name || 'this room'}` : m.rooms[r]?.name || 'Other', list]);
+  }
+  const loose = all.filter(e => !e.room || !m.rooms[e.room]);
+  if (loose.length) groups.push(['No room', loose]);
+  const full = !change && chosen.length >= MAX_HOME_PLAYERS;
+  const replacing = change && m.entities[s.replace];
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(change ? 'swap' : 'plus')}</span>
+      <div><h2>${change ? 'Change media player' : 'Speakers & TVs on Home'}</h2><span>${replacing ? `Instead of ${esc(replacing.name)}` : home ? `For ${esc(home)} \u00b7 ${auto ? 'automatic' : `<b>${chosen.length}</b> of ${MAX_HOME_PLAYERS}`}` : `<b>${chosen.length}</b> of ${MAX_HOME_PLAYERS} on this display`}</span></div>
+      <span class="end">${change ? closePlayerSheet : `<button class="btn primary" data-act="close-sheet" style="height:44px">Done</button>`}</span></div>
+    <div class="picker players-pick">${groups.map(([title, list]) => `<div class="sect-t">${esc(title)}</div>${list.map(e => {
+      const on = change ? e.id === s.replace : chosen.includes(e.id);
+      const state = !e.available ? 'Offline' : isOff(e) ? 'Off' : e.state === 'playing' ? `Playing${e.title ? ` \u00b7 ${e.title}` : ''}` : e.state === 'paused' ? 'Paused' : 'On';
+      return `<button class="pick ${on ? 'sel' : ''}" data-act="pick-player" data-id="${esc(e.id)}" ${!on && full ? 'disabled' : ''}><span class="ic">${icon(devIcon(e))}</span><span style="min-width:0"><b>${esc(e.name)}</b><small>${esc(state)}</small></span>${rowId(e.id, p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
+    }).join('')}`).join('')}</div>
+    ${full ? `<p class="hint">Home shows up to ${MAX_HOME_PLAYERS}. Remove one to add another.</p>` : ''}
+    ${change ? '' : `<div class="pick-foot">${auto || !home ? '' : `<button class="chip" data-act="home-auto">${icon('sparkle')}Back to automatic</button>`}<button class="chip ghost" data-act="set-open" data-v="media">${icon('settings')}Missing one? Choose which show in Settings</button></div>`}`;
+}
+
+// \u2500\u2500 Media browser \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+
+const CLASS_ICON = {album: 'music', artist: 'music', track: 'music', playlist: 'music', music: 'music', podcast: 'radio', channel: 'radio',
+  app: 'apps', apps: 'apps', movie: 'film', episode: 'film', season: 'film', tv_show: 'film', video: 'film', image: 'grid', directory: 'folder', url: 'radio'};
+const BROWSE_LIMIT = 150;
+
+/**
+ * The browser: the player's libraries as tabs (when it has more than one), the folder path, then the folder's
+ * items. Tapping a folder opens it; tapping something playable plays it on the player. Items that are both
+ * (an album, a playlist) open on tap and play from their \u25b6 button.
+ */
+function browseSheet(ctx, s) {
+  const {m, hassUrl} = ctx, e = m.entities[s.id];
+  if (!e) return '';
+  const sources = browseSources(e);
+  const node = s.node, kids = node?.children || [];
+  const crumbs = s.stack.map(x => x.title).filter(Boolean);
+  const title = (s.stack.length ? s.stack[s.stack.length - 1].title : node?.title) || 'Browse';
+  const thumb = c => {
+    const t = s.thumbs?.[c.thumbnail] || (c.thumbnail && !c.thumbnail.startsWith('/') ? c.thumbnail : null);
+    return t ? `<span class="bt" style="background-image:url('${esc(hassUrl(t))}')"></span>` : `<span class="bt ph">${icon(CLASS_ICON[c.media_class] || (c.can_expand ? 'folder' : 'music'))}</span>`;
+  };
+  const items = kids.slice(0, BROWSE_LIMIT).map((c, i) => {
+    const both = c.can_expand && c.can_play;
+    const act = c.can_expand ? 'bopen' : c.can_play ? 'bplay' : '';
+    return `<div class="bitem ${act ? '' : 'dim'}" data-key="bi-${i}-${esc(c.media_content_id || c.title)}">
+      <button class="bmain" ${act ? `data-act="${act}" data-v="${i}"` : 'disabled'}>${thumb(c)}<span class="bx"><b>${esc(c.title || 'Untitled')}</b><small>${esc((c.media_class || '').replace(/_/g, ' '))}</small></span>${c.can_expand && !both ? `<span class="go">${icon('chev')}</span>` : ''}</button>
+      ${both ? `<button class="iconbtn sm bplay" data-act="bplay" data-v="${i}" aria-label="Play ${esc(c.title || '')}">${icon('play')}</button>` : ''}</div>`;
+  }).join('');
+  const body = s.loading ? '<div class="empty">Loading\u2026</div>'
+    : s.error ? `<div class="empty">${esc(s.error)}</div>`
+    : !kids.length ? `<div class="empty">${!s.stack.length && /^Apps$/.test(sources.find(x => x.id === s.via)?.label || '') ? 'No apps listed yet. In Home Assistant, open this TV\u2019s Android TV Remote integration, choose Configure, and add the apps you use; they\u2019ll appear here to launch.' : 'Nothing here.'}</div>`
+    : `<div class="blist">${items}</div>${kids.length > BROWSE_LIMIT ? `<p class="hint">Showing the first ${BROWSE_LIMIT} of ${kids.length}.</p>` : ''}`;
+  const here = node && node.can_play && s.stack.length ? `<button class="chip accent" data-act="bplay" data-v="-1">${icon('play')}Play all</button>` : '';
+  return `<div class="sheet-h">${s.stack.length ? `<button class="iconbtn" data-act="bback" aria-label="Back">${icon('back')}</button>` : `<span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('library')}</span>`}
+      <div style="min-width:0"><h2>${esc(title)}</h2><span>${esc(crumbs.length > 1 ? crumbs.slice(0, -1).join(' \u203a ') + ' \u00b7 ' : '')}Plays on ${esc(e.name)}</span></div><span class="end" style="display:flex;gap:8px">${here}${closePlayerSheet}</span></div>
+    ${sources.length > 1 ? `<div class="seg bsrc" role="tablist">${sources.map(x => `<button data-act="bsource" data-v="${esc(x.id)}" role="tab" aria-pressed="${x.id === s.via}">${esc(x.label)}</button>`).join('')}</div>` : ''}
+    <div class="bbody">${body}</div>`;
+}
+
+// \u2500\u2500 src/ui/home.js
+// The Home page: the display's own room, with the clock, weather, agenda, alerts and its shortcuts.
+// Every room uses the same layout. Returns HTML; index.js binds the events.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const WX = {
+  'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
+  lightning: ['rain', 'Storms'], 'lightning-rainy': ['rain', 'Storms'], partlycloudy: ['cloudsun', 'Partly cloudy'], pouring: ['rain', 'Pouring'],
+  rainy: ['rain', 'Rain'], snowy: ['snow', 'Snow'], 'snowy-rainy': ['snow', 'Sleet'], sunny: ['sun', 'Sunny'], windy: ['wind', 'Windy'], 'windy-variant': ['wind', 'Windy'],
+};
+function weatherIcon(cond) { return (WX[cond] || ['cloudsun'])[0]; }
+function weatherLabel(cond) { return (WX[cond] || [null, cond ? cond.replace(/-/g, ' ') : ''])[1]; }
+const r0 = n => (n == null ? '\u2013' : Math.round(n));
+
+// `b` is itemBits() for the tile's section: hold for the menu, or wiggle and drag while arranging.
+const NO_BITS = {on: false, cls: '', attrs: '', badge: ''};
+const tileAttrs = (e, b) => `${b.on ? '' : `data-tile="${esc(e.id)}"`} ${b.attrs} data-key="${esc(e.id)}${b.on ? '-mv' : ''}"`;
+
+/** One-tap way into a color light's color controls (a paintbrush on its tile or shortcut). */
+function colorButton(e) {
+  return `<span class="cbtn" role="button" tabindex="0" data-act="color" data-id="${esc(e.id)}" aria-label="Color for ${esc(e.name)}"${e.on ? ` style="--c:rgb(${glowOf(e)})"` : ''}>${icon('brush')}</span>`;
+}
+
+function lightTile(e, b = NO_BITS) {
+  if (!e.available) return `<button class="tile unavail${b.cls}" ${tileAttrs(e, b)}>${b.badge}<span class="top"><span class="ic">${entityIcon(e, false)}</span></span><span><b>${esc(e.name)}</b><small>Offline</small></span></button>`;
+  const v = e.on ? (e.dimmable ? Math.max(.06, (e.brightness || 100) / 100) : 1) : 0;
+  // `lvl`: the tile shows a brightness level (a narrow portrait tile shows it in place of the status word)
+  return `<button class="tile lt ${e.on ? 'on' : ''} ${e.dimmable ? (e.on ? 'lvl' : '') : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:${glowOf(e)};--bulb:${glowOf(e)}">
+    ${b.badge}<span class="fill"></span>
+    <span class="top"><span class="ic">${entityIcon(e, false)}</span><span class="pct num">${e.on && e.dimmable ? `${e.brightness || 100}%` : ''}</span>${e.hue && !b.on ? colorButton(e) : ''}</span>
+    <span><b>${esc(e.name)}</b><small>${e.on ? (e.members ? `Group \u00b7 ${e.members.length} lights` : e.effect && !/^(none|solid)$/i.test(e.effect) ? esc(e.effect) : 'On') : 'Off'}</small></span></button>`;
+}
+
+const SPEED_WORDS = {2: ['Low', 'High'], 3: ['Low', 'Medium', 'High'], 4: ['Low', 'Medium', 'High', 'Max']};
+function speedLabel(e, step) { return step ? (SPEED_WORDS[e.speeds]?.[step - 1] || `${Math.round(step * 100 / (e.speeds || 1))}%`) : ''; }
+const cap = t => String(t).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
+/** "Medium", "Speed 2 of 5", "60%", or the preset ("Turtle"), for a fan that's on. */
+function fanStatus(e) {
+  if (!e.on) return 'Off';
+  if (e.preset) return cap(e.preset);
+  const step = fanStep(e);
+  if (!e.speeds) return 'On';
+  return e.speeds > 10 ? `${Math.round(e.percentage ?? 100)}%` : SPEED_WORDS[e.speeds] ? speedLabel(e, step) : `Speed ${step} of ${e.speeds}`;
+}
+function presetLabel(p) { return cap(p); }
+
+function fanTile(e, b = NO_BITS) {
+  if (!e.available) return `<button class="tile unavail${b.cls}" ${tileAttrs(e, b)}>${b.badge}<span class="top"><span class="ic">${icon('fan')}</span></span><span><b>${esc(e.name)}</b><small>Offline</small></span></button>`;
+  // Speed: a sideways drag sets it (in steps, or by percent when the fan has many), like dimming a light.
+  const step = fanStep(e), n = e.speeds, frac = e.on ? (n ? step / n : 1) : 0;
+  return `<button class="tile fan ${e.on ? 'on' : ''} ${n ? '' : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${frac};--spd:${e.on ? Math.max(1, Math.round(frac * 4)) : 1};--tglow:120,200,255">
+    ${b.badge}<span class="fill"></span>
+    <span class="top"><span class="ic">${icon('fan')}</span><span class="pct">${e.on && n ? speedLabel(e, step) : ''}</span></span>
+    <span><b>${esc(e.name)}</b><small>${fanStatus(e)}</small></span></button>`;
+}
+
+function switchTile(e, b = NO_BITS) {
+  return `<button class="tile sw onoff ${!e.available ? 'unavail' : e.on ? 'on' : ''}${b.cls}" ${tileAttrs(e, b)} style="--v:${e.on ? 1 : 0}">${b.badge}<span class="fill"></span>
+    <span class="top"><span class="ic">${entityIcon(e)}</span><span class="pct"></span></span><span><b>${esc(e.name)}</b><small>${!e.available ? 'Offline' : e.on ? 'On' : 'Off'}</small></span></button>`;
+}
+
+/** "Open", "40% open", "Closing\u2026", or "Ready" for a one-way shade that never says where it is. */
+function coverStatus(e) {
+  if (!e.available) return 'Offline';
+  if (e.state === 'opening') return 'Opening\u2026';
+  if (e.state === 'closing') return 'Closing\u2026';
+  if (e.state === 'closed') return 'Closed';
+  if (e.state !== 'open') return 'Ready';
+  return e.position != null && e.position > 0 && e.position < 100 ? `${Math.round(e.position)}% open` : 'Open';
+}
+
+/**
+ * A lock, in a Custom Home room: a tap locks it, and unlocking asks first (ask-unlock, unless this display switched that off).
+ * An offline, jammed or unknown lock is never shown as locked, and a tap only opens its history.
+ */
+function lockTile(e, b = NO_BITS) {
+  const busy = e.state === 'locking' || e.state === 'unlocking', sure = e.available && !e.jammed && e.locked != null;
+  const status = !e.available ? 'Offline' : e.jammed ? 'Jammed' : busy ? (e.state === 'locking' ? 'Locking\u2026' : 'Unlocking\u2026') : e.locked === true ? 'Locked' : e.locked === false ? 'Unlocked' : 'Unknown';
+  const act = b.on ? '' : sure && !busy ? `data-act="${e.locked ? 'ask-unlock' : 'lock'}" data-id="${esc(e.id)}"` : `data-act="state-history" data-id="${esc(e.id)}"`;
+  return `<button class="tile lk onoff ${sure && e.locked ? 'ok' : 'bad'}${b.cls}" ${act} ${b.attrs} data-key="${esc(e.id)}${b.on ? '-mv' : ''}" aria-label="${esc(e.name)}: ${status}${sure && !busy ? `. Tap to ${e.locked ? 'unlock' : 'lock'}` : ''}">${b.badge}
+    <span class="top"><span class="ic">${icon(!sure ? 'shieldalert' : e.locked ? 'lock' : 'unlock')}</span></span><span><b>${esc(e.name)}</b><small>${status}</small></span></button>`;
+}
+
+/** A door or window contact, in a Custom Home room: status only. A tap opens its history; offline never reads as closed. */
+function openingTile(e, b = NO_BITS) {
+  const open = e.available && e.open, inside = e.where === 'inside';
+  const status = !e.available ? 'Offline' : open ? 'Open' : 'Closed';
+  return `<button class="tile op onoff ${!e.available ? 'unavail bad' : open ? `on${inside ? '' : ' bad'}` : 'ok'}${b.cls}" ${b.on ? '' : `data-act="state-history" data-id="${esc(e.id)}"`} ${b.attrs} data-key="${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
+    <span class="top"><span class="ic">${icon(e.where === 'window' ? 'window' : open ? 'dooropen' : 'door')}</span></span><span><b>${esc(e.name)}</b><small>${status}</small></span></button>`;
+}
+
+/** A shade, blind or other cover: a tap opens or closes it (or stops one that's moving), a sideways drag sets how far, where it can. A garage, gate or door only opens its panel, which asks. */
+function coverTile(e, b = NO_BITS) {
+  const slides = e.available && !e.access && (e.features & COVER.position), open = e.available && e.state !== 'closed' && e.state !== 'unknown', v = !open ? 0 : e.position != null ? e.position / 100 : 1;
+  return `<button class="tile cover ${!e.available ? 'unavail' : open ? 'on' : ''} ${slides ? '' : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:150,190,235">${b.badge}<span class="fill"></span>
+    <span class="top"><span class="ic">${entityIcon(e)}</span><span class="pct num"></span></span><span><b>${esc(e.name)}</b><small>${coverStatus(e)}</small></span></button>`;
+}
+
+/**
+ * The room's devices this display shows, in its order. Natural order: groups, then lights by name, then fans.
+ * Hidden ones are left out (and so are skipped by the room's counts and "All off"). Shades, blinds and other covers come next, every one
+ * (a garage, gate or door is on Security, so it's here only when added), then switches: those added by hand, and with `all` (the room's panel) every one.
+ */
+function roomDeviceIds({m, p}, roomId, all = false) {
+  const R = roomOf({m, p}, roomId);
+  if (!R) return [];
+  // A Custom Home room holds what was added to it, in the order it was added (until arranged).
+  if (R.space) return arranged(p, `room:${roomId}`, R.items);
+  const lights = R.lights.map(id => m.entities[id]).filter(Boolean)
+    .sort((a, b) => (!!b.members - !!a.members) || (b.available - a.available) || a.name.localeCompare(b.name));
+  const fans = R.fans.map(id => m.entities[id]).filter(Boolean);
+  const byHand = id => Object.hasOwn(p.placed || {}, id), byName = (a, b) => m.entities[a].name.localeCompare(m.entities[b].name);
+  // Shades and blinds come in by themselves, as lights do; switches only when added by hand (or in the room's panel).
+  const covers = (R.covers || []).filter(id => byHand(id) || !m.entities[id].access).sort(byName);
+  const switches = (R.switches || []).filter(id => all || byHand(id)).sort(byName);
+  return arranged(p, `room:${roomId}`, [...lights, ...fans].map(e => e.id).concat(covers, switches));
+}
+
+function roomTiles(ctx, roomId, only = null) {
+  const sec = `room:${roomId}`, anyRoom = isSpaceId(roomId);
+  return (only || roomDeviceIds(ctx, roomId)).map(id => {
+    // A Custom Home room's devices come from any room, so they keep the room in their name ("Garage Door", not "Door").
+    const e0 = ctx.m.entities[id], e = anyRoom ? {...e0, name: e0.fullName || e0.name} : e0, b = itemBits(ctx, sec, id);
+    return (({fan: fanTile, switch: switchTile, cover: coverTile, lock: lockTile, opening: openingTile})[e.kind] || lightTile)(e, b);
+  });
+}
+
+/** The room's scenes as chips (their own section, so they can be renamed, hidden and ordered). */
+function sceneChips(ctx, roomId) {
+  const sec = `scenes:${roomId}`;
+  const ids = arranged(ctx.p, sec, (ctx.m.rooms[roomId]?.scenes || []).filter(id => ctx.m.entities[id]));
+  return ids.length ? `<div class="rscenes" ${sectionAttr(sec)}>${ids.map(id => {
+    const s = ctx.m.entities[id], b = itemBits(ctx, sec, id);
+    return `<button class="chip${b.cls}" ${b.on ? '' : `data-act="run" data-id="${esc(id)}"`} ${b.attrs} data-key="scn-${esc(id)}${b.on ? '-mv' : ''}">${b.badge}${entityIcon(s)}${esc(s.name)}</button>`;
+  }).join('')}</div>` : '<div class="rscenes"></div>';
+}
+
+function climateFor(m, roomId) {
+  const R = m.rooms[roomId];
+  if (R?.climate.length) return m.entities[R.climate[0]];
+  const floor = R?.floor;
+  const same = Object.values(m.rooms).find(r => r.floor && r.floor === floor && r.climate.length);
+  if (same) return m.entities[same.climate[0]];
+  return Object.values(m.entities).find(e => e.kind === 'climate') || null;
+}
+
+const MODE_ICON = {heat: 'flame', cool: 'snow', heat_cool: 'thermo', auto: 'thermo', fan_only: 'fan', dry: 'droplet', off: 'power'};
+/** A setpoint as the thermostat steps it: whole degrees, or tenths for thermostats that step in halves. */
+const deg = (c, v) => (v == null ? '\u2013' : c.step >= 1 ? Math.round(v) : Math.round(v * 10) / 10);
+
+/** The thermostat's mode as an icon; heat/cool shows a flame and a snowflake, the one running lit. */
+function modeIcon(c) {
+  if (c.mode !== 'heat_cool' && c.mode !== 'auto') return icon(MODE_ICON[c.mode] || 'thermo');
+  const on = a => (c.activity === a ? '' : ' dim');
+  return `<span class="dual"><span class="h${on('heat')}">${icon('flame')}</span><span class="c${on('cool')}">${icon('snow')}</span></span>`;
+}
+
+/** What the floor's thermostat is holding: "Keep 69\u201374\u00b0", "Heat to 70\u00b0", "Off". */
+function setpointText(e) {
+  const c = shownClimate(e);
+  if (!c.available) return 'Offline';
+  if ((c.mode === 'heat_cool' || c.mode === 'auto') && c.low != null && c.high != null) return `Keep ${deg(c, c.low)}\u2013${deg(c, c.high)}\u00b0`;
+  if (c.mode === 'heat') return `Heat to ${deg(c, c.target)}\u00b0`;
+  if (c.mode === 'cool') return `Cool to ${deg(c, c.target)}\u00b0`;
+  if (c.mode === 'off') return 'Off';
+  return cap(c.mode);
+}
+
+/** The inside temperature Home shows: the thermostat or sensor chosen for this display, else the Home room's thermostat, its floor's, or any. */
+function insideFor(m, p) {
+  const s = m.sensors?.[p.inside], own = m.entities[p.inside];
+  return (own?.kind === 'climate' && own) || (s?.kind === 'temperature' && s) || climateFor(m, p.room);
+}
+/** "Upstairs Thermostat" \u2192 "Upstairs". */
+const thermostatName = c => c.name.replace(/\s*thermostat$/i, '') || c.name;
+
+/**
+ * Outside and inside as two matching tiles: what it is and its icon, the temperature, then two lines. Outside opens the forecast and
+ * inside opens Climate; holding either chooses where it gets its reading.
+ */
+function weatherTiles(ctx) {
+  const {weather, m, p, arrange} = ctx, w = weather?.entity, c = shownClimate(insideFor(m, p));
+  const tile = (cls, act, id, label, {name, ic, value, lines, sky = ''}) => `<button class="gt ${cls}" data-act="${act}" data-id="${esc(id)}"${arrange ? '' : ` data-hold="tile.${cls}"`} data-key="gt-${cls}" aria-label="${esc(label)}">
+      ${sky}<span class="gl">${name}</span><span class="gi">${ic}</span><span class="gv num">${value}\u00b0</span><span class="gd"><b class="num">${lines[0]}</b><span class="num">${lines[1] || '&nbsp;'}</span></span></button>`;
+  const out = w ? tile('out', 'weather', w.id, `Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}\u00b0`, {name: 'Outside', ic: icon(weatherIcon(w.state)), value: r0(w.temperature),
+    lines: [esc(weatherLabel(w.state)), weather.hi != null ? `H ${r0(weather.hi)}\u00b0 \u00b7 L ${r0(weather.lo)}\u00b0` : ''],
+    sky: skyScene(w.state, skyNight(ctx.states, ctx.now))}) : '';
+  let inside = '';
+  if (c && c.kind === 'temperature') {
+    const room = c.left && !Object.values(p.roomSensors || {}).includes(c.id) ? null : m.rooms[c.room];
+    inside = tile('in', 'open-climate', c.id, `${room?.name || c.name}: ${r0(c.value)}\u00b0`, {name: 'Inside', ic: icon('thermo'), value: r0(c.value),
+      lines: [esc(room?.name || c.name), !c.available ? 'Offline' : room?.humidity != null ? `${r0(room.humidity)}% humidity` : esc(c.name)]});
+  } else if (c) {
+    const tint = c.activity === 'heat' ? 'var(--heat)' : c.activity === 'cool' ? 'var(--cool)' : c.mode === 'heat' ? 'color-mix(in srgb,var(--heat) 60%,var(--ink2))' : c.mode === 'cool' ? 'color-mix(in srgb,var(--cool) 60%,var(--ink2))' : 'var(--ink2)';
+    const doing = c.activity === 'heat' ? ' \u00b7 heating' : c.activity === 'cool' ? ' \u00b7 cooling' : '';
+    inside = tile('in', 'open-climate', c.id, `${c.name}: ${r0(c.current)}\u00b0, ${setpointText(c)}${doing}`, {name: 'Inside', ic: `<span style="color:${tint}">${modeIcon(c)}</span>`, value: r0(c.current),
+      lines: [esc(setpointText(c)), `${esc(thermostatName(c))}<span class="gdo">${doing}</span>`]});
+  }
+  return out || inside ? `<div class="gtiles">${out}${inside}</div>` : '';
+}
+
+/** Weather & climate on Home. A phone has no clock card, so its next alarm is here. */
+function glanceCard(ctx, alarm = '') {
+  const tiles = weatherTiles(ctx);
+  return tiles || alarm ? `<section class="card a-glance" data-key="glance"${cardHold(ctx, 'glance')}>${tiles}${alarm}</section>` : '';
+}
+
+/** What a held tile opens: where it gets its reading (Automatic, or one of Home Assistant's). Moving and hiding the card come first, above a list that can be long. */
+function sourceSheet(ctx, which) {
+  const {m, p} = ctx, out = which === 'out', fixed = !homeKind(ctx.layout?.name), chosen = out ? p.weather : p.inside;
+  const row = (v, ic, name, sub, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="source" data-k="${out ? 'weather' : 'inside'}" data-v="${esc(v)}" data-key="src-${esc(v)}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span style="min-width:0"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${rowId(v.includes('.') ? v : '', p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
+  const {auto, groups} = sourceChoices(ctx, which), known = groups.some(g => g.items.some(x => x.id === chosen));
+  const act = (attrs, ic, label) => `<button class="chip" ${attrs}>${icon(ic)}${label}</button>`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(out ? 'cloudsun' : 'thermo')}</span><div><h2>${out ? 'Outside' : 'Inside'}</h2><span>${out ? 'The weather service this display uses' : 'The thermostat or sensor this display shows'}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${fixed ? '' : `<div class="src-acts">${act('data-act="home-arrange"', 'grip', 'Move card')}${act(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.glance"`, 'eyeoff', 'Hide card')}</div>`}
+    <div class="src-list">${row('', 'sparkle', 'Automatic', auto, !known)}${groups.map(g => `${groups.length > 1 ? `<div class="sect-t">${g.title}</div>` : ''}${g.items.map(x => row(x.id, x.ic, x.name, x.sub, x.id === chosen)).join('')}`).join('')}</div>`;
+}
+
+/** The choices for a tile, for its menu and for Settings. \u2192 {auto: what Automatic uses now, groups: [{title, items: [{id, name, sub, ic}]}]} */
+function sourceChoices({m, p}, which) {
+  if (which === 'out') {
+    const items = m.weather.map(w => ({id: w.id, name: w.name, ic: weatherIcon(w.state), sub: ['unavailable', 'unknown'].includes(w.state) ? 'Offline' : `${r0(w.temperature)}\u00b0 \u00b7 ${weatherLabel(w.state)}`}));
+    return {auto: items.length ? 'Picks the one with the fullest forecast' : 'Home Assistant has no weather service yet', groups: items.length ? [{title: 'Weather services', items}] : []};
+  }
+  const auto = climateFor(m, p.room), all = Object.values(m.sensors || {}).filter(s => s.kind === 'temperature');
+  // One PG Dash leaves out of the rooms' readings can still be chosen here; it's listed apart, by its own name, so nobody takes a freezer for the kitchen.
+  const used = s => !s.left || Object.values(p.roomSensors || {}).includes(s.id), where = s => (used(s) && m.rooms[s.room]?.name) || s.fullName || s.name;
+  const groups = [{title: 'Thermostats', items: m.climates.map(id => m.entities[id]).map(c => ({id: c.id, name: thermostatName(c), ic: 'thermo', sub: c.available ? `${r0(shownClimate(c).current)}\u00b0 \u00b7 ${setpointText(c)}` : 'Offline'}))},
+    ...[['Temperature sensors', all.filter(used)], ['Other temperature sensors', all.filter(s => !used(s))]].map(([title, list]) => ({title, items: list.sort((a, b) => where(a).localeCompare(where(b)) || a.name.localeCompare(b.name)).map(s => ({id: s.id, name: where(s), ic: 'thermo', sub: `${s.available ? `${r0(s.value)}\u00b0` : 'Offline'} \u00b7 ${used(s) ? s.name : m.rooms[s.room]?.name || 'No room'}`}))}))].filter(g => g.items.length);
+  return {auto: auto ? `${thermostatName(auto)} now \u00b7 follows the Home room` : 'No thermostat found', groups};
+}
+
+function alertRow(i) {
+  const ic = i.key.startsWith('garage') ? 'garage' : i.key.startsWith('common') ? 'bulb' : i.key.startsWith('open') ? 'door' : i.severity === 'bad' ? 'shieldalert' : 'unlock';
+  const label = {lock: 'Lock', close: 'Close', turn_off: 'Turn off'}[i.action] || 'View';
+  return `<div class="alert ${i.severity === 'info' ? 'ok' : i.severity}" data-key="${esc(i.key)}"><span class="ic">${icon(ic)}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div><button class="chip" data-act="fix" data-issue="${esc(i.key)}">${label}</button></div>`;
+}
+
+function shortcutButton(item, ctx) {
+  if (!item) return '';
+  const e = {...item, name: item.fullName || item.name}, b = itemBits(ctx, 'shortcuts', e.id);
+  // Arranging: drag anywhere to move; the red badge removes it from this display's shortcuts.
+  if (b.on) return `<div class="sc${b.cls}" ${b.attrs} data-key="sc-${esc(e.id)}-mv">${b.badge}<span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></div>`;
+  if (!e.available) return `<button class="sc unavail" ${b.attrs} data-key="sc-${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}<small>Offline</small></span></button>`;
+  return `<button class="sc ${e.on ? (e.kind === 'light' ? 'on lit' : 'on') : ''}" data-act="run" ${b.attrs} data-id="${esc(e.id)}" data-key="sc-${esc(e.id)}">${e.kind === 'light' && e.hue ? colorButton(e) : ''}<span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></button>`;
+}
+
+/**
+ * This display's alarm sensor: the one picked in Settings; else, under Kiosk Satellite, this tablet's own
+ * ("<device name> Next alarm"); else the first working next-alarm sensor in the room.
+ */
+function alarmFor({m, p, states, kioskName}) {
+  if (p.alarm === 'off') return null;   // Settings \u2192 Home Page \u2192 Alarm clock \u2192 Off
+  if (p.alarm && states[p.alarm]) return p.alarm;
+  if (kioskName) {
+    const want = `${kioskName} next alarm`.toLowerCase();
+    const own = Object.keys(states).find(id => /^sensor\.\w*next_alarm$/.test(id) && (states[id].attributes?.friendly_name || '').toLowerCase() === want);
+    if (own) return own;
+  }
+  const ids = m.rooms[p.room]?.alarms || [];
+  return ids.find(id => states[id] && states[id].state !== 'unavailable') || ids[0] || null;
+}
+
+/** The hero's next-alarm (or snoozed-until) row; empty with no alarm coming. */
+function nextAlarmRow(ctx) {
+  const {now, use24} = ctx;
+  const alarmId = alarmFor(ctx), alarm = alarmId && ctx.states[alarmId];
+  const alarmAt = alarm && Date.parse(alarm.state);
+  let alarmRow = '';
+  const snoozeId = alarmId && alarmId.replace(/next_alarm$/, 'alarm_snoozed_until');
+  const snoozedTo = snoozeId && Date.parse(ctx.states[snoozeId]?.state);
+  if (snoozedTo && snoozedTo > now) {
+    alarmRow = `<button class="alarm" data-act="alarms" data-id="${esc(alarmId)}"><span class="ic">${icon('bell')}</span><div><b class="num">Snoozed until ${timeText(new Date(snoozedTo), use24)}</b><span>${untilText(new Date(snoozedTo), now)}</span></div><span class="go">${icon('chev')}</span></button>`;
+  } else if (alarmId && alarmAt && alarmAt > now) {   // with no alarm coming, the hero shows nothing here
+    alarmRow = `<button class="alarm" data-act="alarms" data-id="${esc(alarmId)}"><span class="ic">${icon('bell')}</span><div><b class="num">${alarmWhen(new Date(alarmAt), use24)}</b><span>Next alarm \u00b7 ${untilText(new Date(alarmAt), now)}</span></div><span class="go">${icon('chev')}</span></button>`;
+  }
+  return alarmRow;
+}
+
+function hero(ctx, issues) {
+  const {now, use24} = ctx;
+  const c = clockParts(now, use24);
+  const alarmRow = nextAlarmRow(ctx);
+  const bd = ctx.bday || [];   // a birthday on (core/birthday.js): the greeting, the date line's lead and the photos say so
+  return `<section class="card hero a-clock" data-key="clock"${cardHold(ctx, 'clock')}>
+    ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
+    <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</div>
+    <div class="date">${bdWhen(bd, now)}${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
+    ${updateNotice(ctx)}${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
+    ${alarmRow}
+    ${homeTimers(ctx)}
+  </section>`;
+}
+
+/**
+ * The voice assistant's microphone on this display: green while listening for the wake word, red and slashed
+ * while muted, gray and slashed when PG Dash can't reach it (a tap then explains what's needed).
+ */
+function micButton(mic) {
+  if (!mic || mic.status === 'none') return '';
+  const label = micLabel(mic), cls = micClass(mic);
+  return `<button class="iconbtn vmic ${cls}" data-act="mic" data-key="vmic" aria-label="${esc(label)}" title="${esc(label)}">${icon(mic.status === 'live' ? 'mic' : 'micoff')}</button>`;
+}
+
+/** The button's color class: green listening, red muted, gray unavailable (own names: `.live` is the camera badge). */
+const micClass = mic => mic.status === 'live' ? 'mic-on' : mic.status === 'muted' ? 'mic-off' : 'mic-na';
+
+/** This display's primary user, by first name (a display alias wins), or null for a plain greeting. */
+function primaryName({m, p, states, user, layout}) {
+  // A phone is someone's own: with no person chosen, the person linked to the Home Assistant user signed in on it (issue 7).
+  const id = p.person || (layout?.name === 'phone' && user?.id ? Object.keys(states || {}).find(k => k.startsWith('person.') && states[k].attributes?.user_id === user.id) : null);
+  if (!id) return null;
+  return p.aliases?.[id] || m.people.find(x => x.id === id)?.name || null;
+}
+
+/** What's coming up on the calendars. Collapsed, no event shows at all, only how many there are. */
+function agenda(ctx, limit = 12) {
+  const {p, events, now, use24} = ctx, open = p.agendaOpen !== false;
+  const evs = (events || []).filter(e => e.end > now).slice(0, limit);
+  const line = e => `<div class="ev" style="--c:${e.color}" data-key="ev-${esc(e.key)}"><span class="bar"></span><div><b>${esc(e.title)}</b><span>${esc(e.where || e.calendar)}</span></div><div class="when ${whenText(e, now, use24) === 'Now' ? 'now' : ''}">${esc(whenText(e, now, use24))}</div></div>`;
+  return `<section class="card a-agenda${open ? '' : ' folded'}" style="flex:${open ? '1' : 'none'};display:flex;flex-direction:column" data-key="agenda"${cardHold(ctx, 'agenda')}>
+    ${foldHead(p, 'agendaOpen', 'Up next', {count: evs.length, counted: n => `${n} event${n === 1 ? '' : 's'}`})}
+    ${open ? `<div class="agenda">${evs.length ? evs.map(line).join('') : '<div class="empty">Nothing on the calendar this week.</div>'}</div>` : ''}
+  </section>`;
+}
+
+/** The family, each with their photo and whether they're home. Collapsed, the title row still says how many are. */
+function peopleCard(ctx) {
+  const {p, m} = ctx, open = p.peopleOpen !== false, n = m.people.length;
+  return `<section class="card a-people${open ? '' : ' folded'}" data-key="people"${cardHold(ctx, 'people')}>${foldHead(p, 'peopleOpen', 'Family', {sub: `${m.people.filter(x => x.home).length} of ${n} home`, keep: true})}${open ? `<div class="people" style="--n:${n}">${m.people.map(x => avatar(x, ctx.hassUrl, 'person')).join('')}</div>` : ''}</section>`;
+}
+
+/**
+ * A person's photo (or initial) in a ring: green at Home, blue Away, red with a grayed photo when their phone is
+ * confirmed offline, gray when its status is unknown (the corner dot then still shows Home or Away).
+ * `act` makes it a button that opens their panel.
+ */
+function avatar(x, hassUrl, act = null, cls = '') {
+  const place = x.state === 'home' ? 'home' : x.where ? 'away' : 'none';
+  const photo = `<span class="ph"${x.picture ? ` style="background-image:url('${esc(hassUrl(x.picture))}'),linear-gradient(140deg,var(--c),#333)"` : ''}>${x.picture ? '' : esc(x.name[0] || '?')}</span><i class="dot-${place}"></i>`;
+  const attrs = `class="av ring-${x.ring}${cls ? ` ${cls}` : ''}" style="--c:${colorFor(x.id)}"`;
+  const label = `${x.name}: ${x.label}`;
+  return act ? `<button ${attrs} data-act="${act}" data-id="${esc(x.id)}" data-key="av-${esc(x.id)}" aria-label="${esc(label)}" title="${esc(label)}">${photo}</button>`
+    : `<span ${attrs} role="img" aria-label="${esc(label)}">${photo}</span>`;
+}
+
+const PALETTE = ['#3fae7a', '#b07ad6', '#4a9eff', '#f2994a', '#e0679b', '#8a93a6', '#2bb6c4', '#d4b13f'];
+function colorFor(id) { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
+
+/** Is Around the house on this display's Home? Its lines come from Security, Rooms and Media; with all three off there's nothing to show. (Its settings keep the name it had before the two cards became one: Status.) */
+const showsStatus = p => p.statusCard !== false && ['security', 'rooms', 'media'].some(k => hasService(p, k));
+/** Is this card on Home here? Any of them can be hidden, except where the layout is fixed. */
+const showsCard = (p, id) => (id === 'status' ? showsStatus(p) : !isHidden(p, HOME_CARDS, `card.${id}`));
+/** With no Home room, the room card has only this display's players left to show when Around the house is a card of its own. */
+const houseOnHome = ({m, p, layout}) => !m.rooms[p.room] && !homeSpace({m, p}) && !!homeKind(layout?.name) && showsStatus(p);
+/** The room Home's room card shows: the Home room, or this display's Custom Home room once it has a name or a device. */
+const homeRoomId = ({m, p}) => (m.rooms[p.room] ? p.room : (s => (s ? spaceKey(s) : null))(homeSpace({m, p})));
+/** Does this card have anything to show? Weather & climate needs either one, or a phone's next alarm. Up next needs the Calendar page and a calendar, People needs people. */
+const hasCard = ({m, p, layout}, id) => (id === 'agenda' ? hasService(p, 'calendar') && m.calendars.length > 0 : id === 'people' ? m.people.length > 0 : id === 'glance' ? m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone' : id === 'room' && layout?.name === 'phone' ? !!homeSpace({m, p}) : id === 'room' && houseOnHome({m, p, layout}) ? m.players.length > 0 : true);
+/** Home with every card hidden. */
+const emptyHome = () => `<div class="view" data-key="home-empty"><div class="empty">Every card is hidden from Home. ${settingsLink('home', 'Home Page')}</div></div>`;
+
+/**
+ * Around the house: what needs attention (or that all is secure), the lights that are on and what's playing. Each line opens its page.
+ * Collapsed, only its title, how many things need attention and the chevron show. `max` limits the list where there's little room.
+ */
+function statusCard(ctx, max = Infinity) {
+  const {m, p} = ctx, open = p.statusOpen !== false, secure = hasService(p, 'security'), issues = secure ? ctx.issues : [];
+  const E = Object.values(m.entities), home = m.people.filter(x => x.home).length;
+  const locks = E.filter(e => e.kind === 'lock').length, garages = E.filter(e => e.kind === 'cover' && e.deviceClass === 'garage').length;
+  const summary = [locks ? 'Doors locked' : '', garages ? `garage${garages > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' \u00b7 ') || 'Nothing needs attention';
+  const body = () => (issues.length ? `<div class="status">${issues.slice(0, max).map(alertRow).join('')}</div>${issues.length > max ? `<button class="chip ph-all" data-act="nav" data-v="security">${issues.length - max} more on Security${icon('chev')}</button>` : ''}`
+    : secure && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', 'All secure', summary, 'ph-ok')}</div>` : '') + houseRows(ctx);
+  // Nothing needs attention: All secure is a chip in the title line (2.15.8) unless Settings \u2192 Security asks for its own row. It opens Security.
+  const ok = secure && !issues.length && p.allSecure !== 'row' ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="All secure: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>All secure</span></button>` : '';
+  return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: issues.length, extra: ok})}${open ? body() : ''}</section>`;
+}
+
+/** Shortcuts. With none, one wide Add button; after that, more are added from the menu that holding the card (or a shortcut) opens, or from Add in the title row while they're being arranged (there, because the end of a long list is out of sight). */
+function shortcutsCard(ctx) {
+  const {m, p} = ctx, edit = ctx.arrange === 'shortcuts';
+  const items = p.shortcuts.map(id => m.entities[id]).filter(Boolean);
+  const folds = items.length && !edit && homeKind(ctx.layout?.name), open = !folds || p.shortcutsOpen !== false;   // a fixed layout has nothing to give the space to
+  const add = `<button class="sc add first" data-act="add-sc" data-key="sc-add" aria-label="Add shortcuts"><span>Add</span>${icon('plus')}</button>`;
+  return `<section class="card sc-card a-sc${edit ? ' editing' : ''}${open ? '' : ' folded'}${items.length ? '' : ' none'}" style="flex:${open && items.length ? '1' : 'none'}" data-key="sc"${cardHold(ctx, 'sc')}>
+    ${folds ? foldHead(p, 'shortcutsOpen', 'Shortcuts', {count: items.length, counted: n => `${n} shortcut${n === 1 ? '' : 's'}`}) : `<div class="card-h"><h3>Shortcuts</h3>${edit && items.length ? `<span class="end"><button class="chip sc-more" data-act="add-sc" aria-label="Add more shortcuts">Add${icon('plus')}</button></span>` : ''}</div>`}
+    ${open ? `<div class="shortcuts" ${sectionAttr('shortcuts')}>${items.length ? items.map(e => shortcutButton(e, ctx)).join('') : add}</div>` : ''}
+  </section>`;
+}
+
+function renderHome(ctx) {
+  const {m, p} = ctx;
+  const issues = hasService(p, 'security') ? ctx.issues : [];
+  // The Home room's players stay on Home even with the Media page off: that page is what reaches other rooms' players.
+  const kind = homeKind(ctx.layout?.name);
+  if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
+  const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
+  if (kind && !homeCards(kind).some(shows)) return emptyHome();
+  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), sc: () => shortcutsCard(ctx)};
+  const draw = ids => ids.filter(shows).map(id => cards[id]()).join('');
+  if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind))}</div></div>`;
+  // Short landscape screens place the same cards by grid area, so the order here doesn't matter to them.
+  const cols = homeArrangement(p, 'wide').map(c => c.filter(shows)), own = kind === 'wide' && (homeMoved(p, 'wide') || cols.some(c => !c.length));
+  return `<div class="home view${own ? ' own' : ''}" data-key="home"${own ? ` style="grid-template-columns:${homeColumns(cols)}"` : ''}>
+    ${cols.filter(c => !own || c.length).map(c => `<div class="col">${draw(c)}</div>`).join('\n    ')}
+  </div>`;
+}
+
+/** What a Home card is called in its menu and while arranging; the room card goes by its room. */
+function homeCardName({m, p, layout}, id) { return id === 'room' ? m.rooms[p.room]?.name || (homeSpace({m, p}) ? roomOf({m, p}, homeRoomId({m, p})).name : '') || (houseOnHome({m, p, layout}) ? 'Speakers & TVs' : 'Around the house') : HOME_CARD_INFO[id][0]; }
+
+/**
+ * Arranging Home: every card as a small block of the same size, in the display's columns (or one list), so they swap cleanly
+ * whatever they hold. index.js reads the order back from here when one is dropped.
+ */
+function arrangeHome(ctx, kind) {
+  const {p} = ctx, saved = homeArrangement(p, kind), cols = kind === 'wide' ? saved : [saved];
+  const block = id => `<div class="hcard wiggle" data-move="card.${id}" data-key="hc-${id}"><span class="rm" data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}" role="button" aria-label="Hide ${esc(homeCardName(ctx, id))}">${icon('minus')}</span><span class="ic">${icon(HOME_CARD_INFO[id][1])}</span><b>${esc(homeCardName(ctx, id))}</b><span class="gp">${icon('grip')}</span></div>`;
+  return `<div class="view homearr" data-key="home-arr"><div class="page-h"><h1>Arrange Home</h1><span class="sub">${kind === 'wide' ? 'Drag a card to any column' : 'Drag the cards into order'}</span>${homeMoved(p, kind) ? `<span class="end"><button class="chip" data-act="home-reset">${icon('refresh')}Standard layout</button></span>` : ''}</div>
+    <div class="hcols" data-cards data-n="${cols.length}">${cols.map((c, i) => `<div class="hcol" data-section="home-cards" data-key="hcol-${i}">${c.filter(id => hasCard(ctx, id) && showsCard(p, id)).map(block).join('')}</div>`).join('')}</div></div>`;
+}
+
+/** The menu for Home's "Add a speaker or TV" box, held: add one, or hide the box so the room's devices get its space. */
+function addBoxSheet() {
+  const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('music')}</span><div><h2>Add a speaker or TV</h2><span>Box on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="actions-list">
+      ${row('data-act="home-add"', 'plus', 'Add a speaker or TV', 'Show its controls on Home')}
+      ${row('data-act="media-add-hide"', 'eyeoff', 'Hide this box', 'More room for the lights and shades \u00b7 show it again in Settings \u2192 Home Page')}
+    </div>`;
+}
+
+/** The menu for a Home card that was held. */
+function homeCardSheet(ctx, id) {
+  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
+  const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(HOME_CARD_INFO[id][1])}</span><div><h2>${esc(homeCardName(ctx, id))}</h2><span>Card on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="actions-list">
+      ${id === 'sc' ? row('data-act="add-sc"', 'plus', n ? 'Add more shortcuts' : 'Add shortcuts', 'Scripts, scenes, lights & more') : ''}
+      ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Rearrange shortcuts', 'Or remove them') : ''}
+      ${space ? row('data-act="space-add"', 'plus', 'Add devices', 'Lights, locks, doors & more, from any room') : ''}
+      ${space ? row('data-act="space-rename"', 'pencil', p.spaces?.[0]?.name.trim() ? 'Rename' : 'Name this card', esc(p.spaces?.[0]?.name.trim() || 'What should this be called?')) : ''}
+      ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
+      ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'Arrange Home\u2019s cards')}
+      ${foldable && !fixed ? row(`data-act="set" data-k="${foldable}" data-v="${p[foldable] === false}"`, p[foldable] === false ? 'down' : 'up', p[foldable] === false ? 'Expand' : 'Collapse', 'On this display') : ''}
+      ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : 'Hide', 'Show it again in Settings \u2192 Home Page')}
+      ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
+    </div>`;
+}
+
+/** In the room card's place on a display with no Home room: this display's players, under the house in a few lines where that isn't a card of its own. */
+function houseSection(ctx) {
+  if (houseOnHome(ctx)) return `<section class="card roomcard a-room" data-key="house"${cardHold(ctx, 'room')}><div class="room-h"><div><div class="eyebrow">This display</div><h2>Speakers &amp; TVs</h2></div></div>${homeMedia(ctx, false)}</section>`;
+  // Collapsed, the lines for lights and music go; the players below are this display's own and stay.
+  const open = ctx.p.houseOpen !== false;
+  return `<section class="card roomcard a-room${open ? '' : ' folded'}" data-key="house"${cardHold(ctx, 'room')}>
+        <div class="room-h st-h"><div><div class="eyebrow">Whole house</div><h2>Around the house</h2></div>${foldCount(ctx.p, 'houseOpen', hasService(ctx.p, 'security') ? ctx.issues.length : 0)}${foldButton(ctx.p, 'houseOpen', 'Around the house')}</div>
+        ${!open ? '' : houseRows(ctx) || `<div class="empty">Rooms and Media are off on this display. ${settingsLink('show', 'Pages &amp; Rooms')}</div>`}
+        <div class="rscenes"></div>
+        ${homeMedia(ctx)}
+      </section>`;
+}
+
+/** The Home room's card: its devices (every one shows; past six the tiles go compact and scroll), scenes and players. */
+function roomSection(ctx) {
+  const {m, p} = ctx, rid = homeRoomId(ctx), R = roomOf(ctx, rid);
+  const shown = roomDeviceIds(ctx, rid), arranging = ctx.arrange === `room:${rid}`;
+  const tiles = roomTiles(ctx, rid, shown), many = tiles.length > 6;
+  const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && !m.entities[id].members).length;
+  const fansOn = shown.filter(id => m.entities[id]?.kind === 'fan' && m.entities[id].on).length;
+  const switchesOn = shown.filter(id => m.entities[id]?.kind === 'switch' && m.entities[id].on).length;   // counted, but All off leaves switches alone
+  const media = homeMedia(ctx);
+  return `<section class="card roomcard a-room${media ? '' : ' no-media'}" data-key="room"${cardHold(ctx, 'room')}>
+        <div class="room-h">
+          <div><div class="eyebrow">This room</div><h2>${esc(R.name)}</h2>
+            <div class="meta">${R.temperature != null ? `<span>${icon('thermo')}<span class="num">${Math.round(R.temperature)}\u00b0</span></span>` : ''}${R.humidity != null ? `<span>${icon('droplet')}<span class="num">${Math.round(R.humidity)}%</span></span>` : ''}${shown.some(id => m.entities[id].kind === 'light') ? `<span>${icon('bulb')}${lightsOn} on</span>` : ''}${shown.some(id => m.entities[id].kind === 'fan') ? `<span>${icon('fan')}${fansOn} on</span>` : ''}${shown.some(id => m.entities[id].kind === 'switch') ? `<span>${icon('power')}${switchesOn} on</span>` : ''}</div></div>
+          <div class="end">${lightsOn + fansOn ? `<button class="chip" data-act="room-off" data-room="${esc(rid)}">${icon('power')}All off</button>` : ''}${R.space && tiles.length && !arranging ? `<button class="iconbtn sm" data-act="space-add" title="Add devices" aria-label="Add devices">${icon('plus')}</button>` : ''}${shown.length > 6 ? `<button class="iconbtn sm" data-act="room-sheet" data-room="${esc(rid)}" title="All devices" aria-label="All devices">${icon('grid')}</button>` : ''}</div>
+        </div>
+        ${tiles.length ? `<div class="tiles ${many ? 'many' : ''} ${arranging ? 'arranging' : ''}" ${sectionAttr(`room:${rid}`)} style="grid-template-columns:repeat(${tiles.length > 4 ? 3 : 2},1fr)">${tiles.join('')}</div>`
+          : R.space ? (R.items.length ? `<div class="empty">Everything here is hidden on this display. ${settingsLink('hidden', 'Hidden Items')}</div>` : '') + `<button class="np-add first space-add" data-act="space-add" data-key="space-add">${icon('plus')}<span><b>Add devices</b><small>Lights, fans, switches, shades, locks, doors and windows, from any room</small></span></button>`
+          : `<div class="empty">${R.lights.length + R.fans.length ? `Everything in this room is hidden on this display. ${settingsLink('hidden', 'Hidden Items')}` : 'No lights or fans in this room yet. Assign devices to this area in Home Assistant.'}</div>`}
+        ${R.space ? '<div class="rscenes"></div>' : sceneChips(ctx, rid)}
+        ${media}
+      </section>`;
+}
+
+/**
+ * This display's speakers and TVs (section "home-media": hold for Change media player, Move, Remove). Each has
+ * transport, volume and Browse. "+ Add" adds another; a display with none gets a full-width Add row.
+ */
+function homeMedia(ctx, heading = true) {
+  const {m} = ctx, {ids} = homePlayers(ctx), sec = 'home-media', arranging = ctx.arrange === sec;
+  const multi = ids.length > 1;
+  const rows = ids.map(id => {
+    const b = itemBits(ctx, sec, id);
+    return playerRow(m.entities[id], ctx, {hold: b.attrs, cls: b.cls, badge: b.badge, multi, roomId: ctx.p.room});
+  }).join('');
+  if (!ids.length && !arranging && ctx.p.mediaAdd === false) return '';   // the Add box was held and hidden: the room's tiles get its space
+  return `${arranging || !heading ? '' : homeMediaHeading(ids.length)}<div class="home-media ${arranging ? 'arranging' : ''} ${ids.length ? '' : 'none'}" ${sectionAttr(sec)}>${rows}${arranging ? '' : addPlayerButton(ids.length)}</div>`;
+}
+
+// \u2500\u2500 src/ui/covers.js
+// The shades page: every room's shades, blinds, drapes and other window coverings, as the same tiles Home shows. Each display picks
+// what the page is called (Shades, Blinds, Covers or Drapes) and whether a tile is dragged left to right or up and down.
+// Garage doors, gates and doors aren't here: they're on Security, and never move without asking.
+
+
+
+
+
+
+const isShade = e => e?.kind === 'cover' && !e.access;
+const isOpen = e => e.available && (e.state === 'open' || e.state === 'opening' || (e.position ?? 0) > 0);
+
+/** The rooms this display shows that have shades, by floor, each with its shades in the room's order (hidden ones left out). */
+function shadeRooms(ctx) {
+  return shownRooms(ctx.p, ctx.m).flatMap(([, floor, rs]) => rs.map(rid => ({rid, floor, ids: roomDeviceIds(ctx, rid).filter(id => isShade(ctx.m.entities[id]))})))
+    .filter(r => r.ids.length);
+}
+
+function renderCovers(ctx) {
+  const {m, p} = ctx, [, name, ic] = pageEntry('covers', p), rooms = shadeRooms(ctx);
+  const all = rooms.flatMap(r => r.ids.map(id => m.entities[id])), open = all.filter(isOpen).length, floors = new Set(rooms.map(r => r.floor)).size;
+  if (!all.length) return `<div class="view" data-key="covers"><div class="page-h"><h1>${esc(name)}</h1></div><div class="empty">${m.shades ? `Every one is hidden, or in a room that\u2019s off on this display. ${settingsLink('show', 'Pages &amp; Rooms')}` : 'Home Assistant has no shades, blinds or curtains yet.'}</div></div>`;
+  const card = r => {
+    const R = m.rooms[r.rid], es = r.ids.map(id => m.entities[id]), n = es.filter(isOpen).length, sec = `room:${r.rid}`, live = es.some(e => e.available);
+    return `<section class="card shade-room" data-key="shr-${esc(r.rid)}"><div class="room-h"><div>${floors > 1 ? `<div class="eyebrow">${esc(r.floor)}</div>` : ''}<h2>${esc(R.name)}</h2>
+        <div class="meta"><span>${icon(ic)}${n ? `${n} of ${es.length} open` : es.length > 1 ? 'All closed' : 'Closed'}</span></div></div>
+        ${live && !ctx.arrange ? `<div class="end"><button class="chip" data-act="shades-room" data-room="${esc(r.rid)}" data-v="open" aria-label="Open every one in ${esc(R.name)}">${icon('up')}Open</button><button class="chip" data-act="shades-room" data-room="${esc(r.rid)}" data-v="close" aria-label="Close every one in ${esc(R.name)}">${icon('down')}Close</button></div>` : ''}</div>
+      <div class="tiles${ctx.arrange === sec ? ' arranging' : ''}" ${sectionAttr(sec)}>${es.map(e => coverTile(e, itemBits(ctx, sec, e.id))).join('')}</div></section>`;
+  };
+  return `<div class="view scroll" data-key="covers"><div class="page-h"><h1>${esc(name)}</h1><span class="sub">${open ? `${open} open` : 'All closed'} \u00b7 ${p.coverSwipe === 'updown' ? 'drag up to open, down to close' : 'drag right to open, left to close'}</span></div>
+    <div class="shades">${rooms.map(card).join('')}</div></div>`;
+}
+
+const COVERS_CSS = `
+.shades{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:var(--gap);align-items:start;padding-bottom:16px}
+.shade-room .room-h{margin-bottom:12px}
+.shade-room .end{display:flex;gap:6px}
+.shade-room .tiles{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));grid-auto-rows:118px}
+.pg[data-layout=phone] .shades,.pg[data-layout=mini] .shades{grid-template-columns:1fr}
+.pg[data-layout=mini] .shade-room .tiles{grid-auto-rows:96px}
+.pg[data-swipe=updown] .tile.cover .fill{transform-origin:bottom;transform:scaleY(var(--v))}
+.pg[data-layout][data-swipe=updown] .tile.cover:not(.unavail){touch-action:pan-x}
+`;
+
 // \u2500\u2500 src/ui/styles.js
 // PG Dash additions on top of the demo styles: first run, settings controls, picker search, HA icons.
+
 
 
 
@@ -6797,6 +8305,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 [data-layout=mini] :is(.home-media,.hm-h){display:none}
 /* Home's room card with devices and several players: both share the height and scroll on their own, so the players never cover the devices (issue 8) */
 .pg:not([data-layout=phone]):not([data-layout=mini]) .roomcard>.tiles{flex:1 1 auto;min-height:min(96px,100%)}
+.pg[data-layout] .roomcard.no-media>.tiles{max-height:none}   /* the Add a speaker or TV box was hidden: the tiles take its space */
 .pg:not([data-layout=phone]):not([data-layout=mini]) .roomcard:has(>.tiles) .home-media{flex:0 4 auto;min-height:120px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 /* Choosing Home players */
 .players-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:min(460px,calc(var(--pg-h,800px) / var(--z,1) - 220px));overflow:auto}
@@ -7158,7 +8667,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
+const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
 
 // \u2500\u2500 src/core/attention.js
 // When a collapsed Status card opens by itself: something needs attention that wasn't there when it was collapsed.
@@ -7183,1437 +8692,6 @@ function newAttention(st, issues, now) {
   for (const k of keys) if (!st.since.has(k)) st.since.set(k, now);
   for (const k of Object.keys(st.seen)) if (keys.includes(k)) st.seen[k] = now; else if (now - st.seen[k] > FORGET) delete st.seen[k];
   return keys.filter(k => !(k in st.seen) && (k.startsWith('safety:') || now - st.since.get(k) >= SETTLE));
-}
-
-// \u2500\u2500 src/core/timers.js
-// Timers: Home Assistant's timer.* helpers, and on a Kiosk Satellite display, the kiosk's own timers (window.kioskSatellite:
-// getTimers(), startTimer(), controlTimer(); they ring on the kiosk and include voice timers). One shape for both, so Home and
-// Clock Mode show them the same way. Pure functions, so they can be tested without a browser.
-
-/** The presets the Timer popup offers, in minutes. */
-const TIMER_PRESETS = [1, 5, 10, 15, 30, 60];
-
-/** "0:05:00" (Home Assistant's form) \u2192 300 seconds; a number of seconds passes through. */
-function durationSeconds(v) {
-  if (typeof v === 'number') return Math.max(0, v);
-  const parts = String(v ?? '').split(':').map(Number);
-  if (!parts.length || parts.some(n => !Number.isFinite(n))) return 0;
-  return parts.reduce((n, x) => n * 60 + x, 0);
-}
-/** 300 \u2192 "00:05:00", for timer.start's duration. */
-function hms(sec) {
-  const s = Math.max(0, Math.round(sec)), pad = n => String(n).padStart(2, '0');
-  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
-}
-
-/**
- * Every timer to show: {id, src: 'ha' | 'ks', name, state: 'running' | 'paused' | 'ringing', endsAt (ms, running only),
- * left (seconds, when not running), duration (seconds), canEdit}. Kiosk timers first (the ringing ones lead), then the
- * helpers that are active or paused. `ks` is getTimers()'s result ({timers: [...]}) or null.
- */
-function timerList(states = {}, ks = null, now = Date.now()) {
-  const out = [];
-  for (const t of ks?.timers || []) {
-    if (!t || t.id == null) continue;
-    const state = t.finished ? 'ringing' : t.endsAt ? 'running' : 'paused';
-    out.push({id: String(t.id), src: 'ks', name: t.name || 'Timer', state, endsAt: state === 'running' ? +t.endsAt : null,
-      left: state === 'running' ? null : Math.max(0, +t.remaining || 0), duration: +t.duration || 0, canEdit: !!t.canEdit, origin: t.origin || ''});
-  }
-  for (const [id, s] of Object.entries(states)) {
-    if (!id.startsWith('timer.') || (s.state !== 'active' && s.state !== 'paused')) continue;
-    const a = s.attributes || {}, ends = Date.parse(a.finishes_at);
-    const running = s.state === 'active' && Number.isFinite(ends);
-    out.push({id, src: 'ha', name: a.friendly_name || id.slice(6), state: running ? 'running' : 'paused', endsAt: running ? ends : null,
-      left: running ? null : durationSeconds(a.remaining), duration: durationSeconds(a.duration), canEdit: true, origin: ''});
-  }
-  return out;
-}
-
-/** Seconds left on a timer at `now`. */
-function timerLeft(t, now = Date.now()) {
-  return t.state === 'running' ? Math.max(0, Math.ceil((t.endsAt - now) / 1000)) : t.left || 0;
-}
-
-/** 252 \u2192 "4:12", 3723 \u2192 "1:02:03". */
-function leftText(sec) {
-  const s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, pad = n => String(n).padStart(2, '0');
-  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
-}
-
-/** How far through a timer is, 0\u20131 (1 while ringing). */
-function timerDone(t, now = Date.now()) {
-  if (t.state === 'ringing') return 1;
-  return t.duration ? Math.min(1, Math.max(0, 1 - timerLeft(t, now) / t.duration)) : 0;
-}
-
-/** The timer.* helpers a timer can be started on from PG Dash: the ones sitting idle. */
-function idleHelpers(states = {}) {
-  return Object.entries(states).filter(([id, s]) => id.startsWith('timer.') && s.state === 'idle')
-    .map(([id, s]) => ({id, name: s.attributes?.friendly_name || id.slice(6)})).sort((a, b) => a.name.localeCompare(b.name));
-}
-
-/**
- * Where a new timer starts: {src: 'ks'} (the kiosk), {src: 'ha', id} (an idle timer.* helper), or null. `choice` is the display's
- * Timer setting (profile `timer`): null (automatic: the kiosk, else the first idle helper), 'kiosk', or a timer.* helper. A chosen
- * helper that's busy gives way to another idle helper, then the kiosk; a kiosk that can't start timers gives way to a helper.
- */
-function timerTarget(choice, states = {}, ksCanStart = false) {
-  const idle = idleHelpers(states);
-  const ha = idle.find(h => h.id === choice) || (choice?.startsWith?.('timer.') ? idle[0] : null);
-  if (ha) return {src: 'ha', id: ha.id};
-  if (ksCanStart) return {src: 'ks'};
-  return idle[0] ? {src: 'ha', id: idle[0].id} : null;
-}
-
-/** Home Assistant calls for a helper: pause, resume, cancel, or one more minute ({domain, service, data}); null for anything else. */
-function helperCalls(id, action, t) {
-  const target = {entity_id: id}, c = (service, data = target) => [{domain: 'timer', service, data}];
-  if (action === 'pause') return c('pause');
-  if (action === 'resume') return c('start');
-  if (action === 'cancel') return c('cancel');
-  if (action === 'add') return t?.state === 'running' ? c('change', {...target, duration: '00:01:00'}) : c('start', {...target, duration: hms(timerLeft(t) + 60)});
-  return null;
-}
-
-/** Starting a helper for `sec` seconds. */
-function helperStart(id, sec) { return [{domain: 'timer', service: 'start', data: {entity_id: id, duration: hms(sec)}}]; }
-
-// \u2500\u2500 src/ui/timers.js
-// Timers on the dashboard (core/timers.js): the running ones on Home's clock card and in Clock Mode, and the Timer popup that
-// starts one. A countdown carries data-end, so a one-second tick in index.js changes its digits without drawing the page again.
-
-
-
-/** Whether this display can start a timer: on the kiosk, or on an idle timer.* helper. */
-function canStartTimer(ctx) { return ctx.p?.timersOn !== false && !!timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart); }
-
-const tmClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;   // sheets.js's closeX; importing it would make a cycle through home.js
-const countdown = (t, now, cls) => `<b class="${cls} num"${t.state === 'running' ? ` data-end="${t.endsAt}"` : ''}>${t.state === 'ringing' ? 'Done' : leftText(timerLeft(t, now))}</b>`;
-const tmBtn = (t, action, ic, label) => `<button class="iconbtn sm" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="${action}" aria-label="${esc(`${label} ${t.name}`)}" title="${label}">${ic}</button>`;
-
-/** One running, paused or ringing timer: its name, the time left, a bar, and Pause or Resume, +1 min and Cancel (Dismiss while ringing). */
-function timerRow(t, now) {
-  const ctl = t.state === 'ringing' ? `<button class="chip accent" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="dismiss">Dismiss</button>`
-    : `${t.state === 'running' ? tmBtn(t, 'pause', icon('pause'), 'Pause') : tmBtn(t, 'resume', icon('play'), 'Resume')}${t.canEdit ? tmBtn(t, 'add', '<span class="tm-plus">+1</span>', 'One more minute for') : ''}${tmBtn(t, 'cancel', icon('x'), 'Cancel')}`;
-  return `<div class="tm-row ${t.state}" data-key="tm-${esc(t.src)}-${esc(t.id)}"><span class="ic">${icon('clock')}</span>
-    <div class="tm-t"><span class="tm-n">${esc(t.name)}${t.origin ? ` \u00b7 ${esc(t.origin)}` : ''}${t.state === 'paused' ? ' \u00b7 Paused' : ''}</span>${countdown(t, now, 'tm-left')}<i class="tm-bar" style="--p:${(timerDone(t, now) * 100).toFixed(1)}%"></i></div>
-    <div class="tm-ctl">${ctl}</div></div>`;
-}
-
-/** Home's clock card: the timers, if any, then a Timer button when one can be started here. `button: false` (phones): the timers only. */
-function homeTimers(ctx, {button = true} = {}) {
-  const list = ctx.timers || [], can = button && canStartTimer(ctx);
-  if (!list.length && !can) return '';
-  return `<div class="tm-home">${list.map(t => timerRow(t, ctx.now)).join('')}
-    ${can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}${list.length ? 'Another timer' : 'Timer'}</button>` : ''}</div>`;
-}
-
-/** Clock Mode: each timer as a pill under the time. */
-function clockTimers(ctx) {
-  const list = ctx.timers || [];
-  return list.length ? `<div class="ck-timers">${list.map(t => `<span class="ck-tm ${t.state}" data-key="ckt-${esc(t.id)}">${icon('clock')}<span>${esc(t.name)}</span>${countdown(t, ctx.now, 'ck-tm-left')}</span>`).join('')}</div>` : '';
-}
-
-/**
- * The Timer popup. `s`: {min (the custom length, minutes), helper (the timer.* helper chosen, without a kiosk)}.
- * Where it runs follows the display's Timer setting (timerTarget()): the kiosk's own timer, which rings there, or a Home Assistant
- * timer helper.
- */
-function timerSheet(ctx, s) {
-  const target = timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart), ks = target?.src === 'ks', helpers = idleHelpers(ctx.states);
-  const helper = helpers.find(h => h.id === s.helper) || helpers.find(h => h.id === target?.id) || helpers[0];
-  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>`;
-  if (!ks && !helper) {
-    return `${head}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings \u2192 Devices &amp; services \u2192 Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk's own.</span></div>`;
-  }
-  const min = Math.min(23 * 60 + 59, Math.max(1, s.min || 10));
-  const preset = m => `<button class="chip tm-preset" data-act="timer-start" data-v="${m * 60}">${m < 60 ? `${m} min` : `${m / 60} h`}</button>`;
-  const step = (d, label) => `<button class="chip" data-act="timer-min" data-v="${d}" aria-label="${label}">${d > 0 ? '+' : '\u2212'}${Math.abs(d)}</button>`;
-  return `${head}
-    ${!ks && helpers.length > 1 ? `<div class="set-row"><div><b>Timer helper</b></div><select class="field" data-timer-helper aria-label="Timer helper">${helpers.map(h => `<option value="${esc(h.id)}" ${h.id === helper.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>` : ''}
-    ${ks ? `<input class="field tm-name" data-timer-name maxlength="40" placeholder="Name (optional), such as Pasta" aria-label="Timer name" value="${esc(s.name || '')}">` : ''}
-    <div class="tm-presets">${TIMER_PRESETS.map(preset).join('')}</div>
-    <div class="tm-custom">${step(-5, '5 minutes less')}${step(-1, 'One minute less')}<b class="num">${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60 ? `${min % 60} min` : ''}`}</b>${step(1, 'One minute more')}${step(5, '5 minutes more')}
-      <button class="btn primary" data-act="timer-start" data-v="${min * 60}">Start</button></div>`;
-}
-
-// \u2500\u2500 src/ui/cards.js
-// What Home's cards share: holding one to move it, and collapsing one to its title.
-
-
-
-/** Each Home card's name and icon. The room card goes by its room where that's known (homeCardName in home.js). */
-const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], sc: ['Shortcuts', 'grid']};
-
-/**
- * Home's own cards can be held by any part that isn't a control, for a menu with Move. Not where the layout is fixed
- * (short landscape screens), except Shortcuts, whose menu is also how more are added, and the room, whose menu changes the Home room; nor while something on Home is being arranged.
- */
-const cardHold = (ctx, id) => ((homeKind(ctx.layout?.name) || id === 'sc' || id === 'room') && !ctx.arrange ? ` data-hold="card.${id}"` : '');
-
-/** What a collapsed card's number counts, in words. */
-const needAttention = n => `${n} need${n === 1 ? 's' : ''} attention`;
-/** The number beside a collapsed card's title. Open, or with nothing to count, it's there but hidden. */
-function foldCount(p, k, count, counted = needAttention) {
-  const n = p[k] !== false ? 0 : count;
-  return `<span class="fold-n num"${n ? ` aria-label="${counted(n)}"` : ' hidden'}>${n || ''}</span>`;
-}
-
-/** The chevron that collapses or expands a card on Home. `k` is the setting that remembers it. */
-function foldButton(p, k, title) {
-  const open = p[k] !== false, label = `${open ? 'Collapse' : 'Expand'} ${title}`;
-  return `<button class="fold" data-act="set" data-k="${k}" data-v="${!open}" data-key="fold-${k}" aria-expanded="${open}" aria-label="${label}" title="${label}">${icon(open ? 'up' : 'down')}</button>`;
-}
-/**
- * The title row of a card that collapses. Open or not, the markup up to the chevron has the same shape, so it stays the same
- * button and keeps the keyboard's focus. `count` is what a collapsed card still says, in the accent color (`counted` puts it in words); `keep` leaves `sub` there too.
- */
-function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, keep = false, extra = ''} = {}) {
-  const open = p[k] !== false;   // extra: HTML after the sub, shown open or folded (Around the house's All secure)
-  return `<div class="card-h st-h"><h3>${title}</h3>${foldCount(p, k, count, counted)}<span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${extra}${foldButton(p, k, title)}</div>`;
-}
-
-// \u2500\u2500 src/ui/arrange.js
-// The shared press-and-hold pattern, as markup. Every list or grid that can be arranged is a "section":
-// its container carries data-section, each item carries data-hold (press and hold for the menu), and while the
-// section is being arranged its items wiggle, carry data-move (drag to reorder) and a red badge (hide).
-// Long lists drag by a grip on the right so the rest of the row still scrolls.
-
-
-
-
-
-/**
- * Attributes and extras for one item. `cls` goes on the item's class list, `attrs` in its tag, `badge` and
- * `grip` inside it. `on` is true while its section is being arranged (render no tap action then).
- */
-function itemBits(ctx, section, id, {grip = false} = {}) {
-  const on = ctx.arrange === section;
-  return {
-    on,
-    cls: on ? ` wiggle${grip ? ' by-grip' : ''}` : '',
-    attrs: on ? `data-move="${esc(id)}"` : `data-hold="${esc(id)}" data-sec="${esc(section)}"`,
-    badge: on ? `<span class="rm" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}" role="button" aria-label="Hide">${icon('minus')}</span>` : '',
-    grip: on && grip ? `<span class="grip" aria-label="Drag to move">${icon('grip')}</span>` : '',
-  };
-}
-
-function sectionAttr(section) { return `data-section="${esc(section)}"`; }
-
-/** What a section is called in menus and in Settings. */
-function sectionLabel(m, section) {
-  const [kind, arg] = section.split(':');
-  if (kind === 'page') return PAGES.find(([id]) => id === arg)?.[1] || 'Page';
-  if (kind === 'room') return m.rooms[arg]?.name || (arg?.startsWith('pg~') ? 'This room card' : 'Room');
-  if (kind === 'scenes') return `${m.rooms[arg]?.name || 'Room'} scenes`;
-  if (kind === 'rooms') return `Rooms \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other'}`;
-  if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;
-  if (kind === 'climate') return `Climate \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other rooms'}`;
-  return {players: 'Speakers & TVs', locks: 'Locks & garage', 'doors-out': 'Outside doors', 'doors-in': 'Inside doors',
-    cameras: 'Cameras', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'home-cards': 'Home', 'home-media': 'Home speakers & TVs'}[kind] || section;
-}
-
-/** Name of anything a section can hold: an entity or a room ("area.<id>"). */
-function itemName(m, id) {
-  if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
-  if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
-  const e = m.entities[id] || m.sensors?.[id] || m.readings?.[id];
-  return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : id;
-}
-
-/** The floating bar shown while a section is being arranged. */
-function arrangeBar(ctx) {
-  const s = ctx.arrange;
-  if (!s || s === 'dock') return '';   // the dock's icons: no bar, a tap outside the dock ends it
-  const from = {'page:climate': 'thermostats', 'page:tasks': 'todos'}[s] || s;   // what a page's blocks are hidden from
-  const n = s === 'shortcuts' || s === 'home-media' ? 0 : hiddenIn(ctx.p, from).length, hides = !s.startsWith('page:') || from !== s;
-  return `<div class="arrange-bar" role="toolbar" aria-label="Arranging ${esc(sectionLabel(ctx.m, s))}">
-    <span>${icon('grip')}<b>${esc(sectionLabel(ctx.m, s))}</b><small>Drag to move${hides ? ` \u00b7 tap \u2212 to ${s === 'shortcuts' || s === 'home-media' ? 'remove' : 'hide'}` : ''}</small></span>
-    ${n ? `<button class="chip" data-act="show-hidden" data-sec="${esc(from)}">${icon('eyeoff')}Hidden (${n})</button>` : ''}
-    <button class="chip accent" data-act="arrange-done">Done</button></div>`;
-}
-
-/** Sheet listing what's hidden in one section (or every section), each with Show. */
-function hiddenSheet(ctx, section) {
-  const sections = section ? [section] : Object.keys(ctx.p.hidden || {});
-  const groups = sections.map(s => [s, hiddenIn(ctx.p, s)]).filter(([, ids]) => ids.length);
-  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
-      <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section, ctx.p.showIds)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
-}
-
-function hiddenGroup(m, s, ids, title = true, showIds = false) {
-  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(itemName(m, id))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
-}
-
-/** A button that opens one of Settings' sections (SETTINGS_PAGES in settings.js), for a page that has nothing to show. */
-const settingsLink = (section, label) => `<button class="chip" data-act="set-open" data-v="${section}">${icon('settings')}${label}</button>`;
-
-// \u2500\u2500 src/core/players.js
-// Which speakers and TVs this display uses. Settings \u2192 Media is the one list: the Media page, Home, the room panels and Around the
-// house all read it from here. A player is on when it belongs to this display (its room is shown, or it was added by hand) and isn't switched off.
-
-const hiddenPlayers = p => (p.hidden || {}).players || [];
-const homeKey = p => p.room || '';   // a display with no Home room has a list of its own
-
-/**
- * Does Settings \u2192 Media list this speaker or TV? One in a room this display doesn't show is left out, and so is one in no room on a
- * display limited to some rooms. Those added by hand, or chosen for Home, always count.
- */
-function canShowPlayer(p, m, e) {
-  if ((p.mediaAdded || []).includes(e.id)) return true;
-  if (Object.values(p.roomPlayers || {}).some(ids => ids.some(id => (m.playerOf?.[id] || id) === e.id))) return true;
-  return e.room ? canReachRoom(p, e.room) : !Array.isArray(p.rooms);
-}
-
-/** Switched off, under its own id or that of another copy of it: the copy shown can change when one goes offline. */
-function switchedOff(p, m, id) {
-  const off = hiddenPlayers(p);
-  return off.includes(id) || (!(p.mediaAdded || []).includes(id) && off.some(x => m.playerOf?.[x] === id));
-}
-
-const playerOn = (p, m, e) => !!e && canShowPlayer(p, m, e) && !switchedOff(p, m, e.id);
-
-/** The players Settings \u2192 Media lists, on or off. One added by hand stays listed while it's offline. */
-function listedPlayers(p, m) {
-  return [...m.players, ...m.offlinePlayers.filter(id => (p.mediaAdded || []).includes(id))].filter(id => canShowPlayer(p, m, m.entities[id]));
-}
-
-/** The players this display uses, for every page. */
-const playersOn = (p, m) => listedPlayers(p, m).filter(id => playerOn(p, m, m.entities[id]));
-
-const withOff = (p, ids) => { const hidden = {...(p.hidden || {})}; if (ids.length) hidden.players = ids; else delete hidden.players; return hidden; };
-
-/** The switch beside a listed player: the patch that turns it on or off everywhere on this display. */
-function switchPlayer(p, m, id, on) {
-  const rest = hiddenPlayers(p).filter(x => x !== id && !(on && m.playerOf?.[x] === id));
-  return {hidden: withOff(p, on ? rest : [...rest, id])};
-}
-
-/**
- * Any of Home Assistant's players, from the full list: the patch that adds or removes it. One PG Dash would show by itself only needs its
- * switch. The rest are added: another copy of a player already shown, one in a room that's off, one that's offline or hidden in Home Assistant.
- */
-function addPlayer(p, m, id, on) {
-  const added = (p.mediaAdded || []).filter(x => x !== id), e = m.entities[id], own = e?.kind === 'media' && !e.copyOf;
-  if (on) {
-    const next = {...p, mediaAdded: added, ...switchPlayer(p, m, id, true)};
-    const byItself = own && m.players.includes(id) && !m.mediaAll.find(x => x.id === id)?.hidden && canShowPlayer(next, m, e);
-    return {hidden: next.hidden, mediaAdded: byItself ? added : [...added, id].slice(-MAX_ADDED_PLAYERS)};
-  }
-  // Once removed, another copy folds back into its player by itself; anything else has to be switched off too.
-  return {mediaAdded: added, hidden: own ? switchPlayer(p, m, id, false).hidden : withOff(p, hiddenPlayers(p).filter(x => x !== id))};
-}
-
-/** This display's players in a room, the busiest first: playing, paused, on, then off. */
-function roomPlayersOn(p, m, roomId) {
-  const score = e => (e.state === 'playing' ? 5 : e.state === 'paused' ? 4 : e.title ? 3 : e.state === 'on' ? 2 : ['off', 'standby'].includes(e.state) ? 0 : 1);
-  return (m.rooms[roomId]?.media || []).map(id => m.entities[id]).filter(e => e?.available && playerOn(p, m, e)).sort((a, b) => score(b) - score(a));
-}
-
-/** A saved player id (any copy of it) \u2192 the player shown for it now, or null when it's gone from Home Assistant. */
-function resolvePlayer(m, id) {
-  const shown = m.playerOf?.[id] || id;
-  return m.entities[shown]?.kind === 'media' ? shown : null;
-}
-
-/**
- * The players on Home for the Home room set now, in order. Each Home room keeps its own list; until one is chosen it's automatic,
- * the room's busiest player. `auto` says which case this is. Players switched off in Settings \u2192 Media are left out.
- */
-function homePlayers({m, p}) {
-  const own = (p.roomPlayers || {})[homeKey(p)];
-  if (!own) return {ids: roomPlayersOn(p, m, p.room).slice(0, 1).map(e => e.id), auto: true};
-  return {ids: [...new Set(own.map(id => resolvePlayer(m, id)).filter(id => id && playerOn(p, m, m.entities[id])))], auto: false};
-}
-
-/** The patch that saves Home's players for the Home room set now; null goes back to automatic. */
-function homePlayersPatch(p, ids) {
-  const roomPlayers = {...(p.roomPlayers || {})};
-  if (ids) roomPlayers[homeKey(p)] = [...new Set(ids)].slice(0, MAX_HOME_PLAYERS); else delete roomPlayers[homeKey(p)];
-  return {roomPlayers};
-}
-
-// \u2500\u2500 src/ui/house.js
-// Around the house: the lines of the whole-house summary on Home. The card itself is statusCard in home.js.
-
-
-
-
-/**
- * Around the house: one line each for the lights and what's playing, each opening its page (Rooms, Media).
- * Lines for pages this display doesn't show are left out.
- */
-function houseRows(ctx) {
-  const {m, p} = ctx, rows = [];
-  if (hasService(p, 'rooms')) {
-    const on = Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members && e.room && e.available && canReachRoom(p, e.room));
-    const rooms = [...new Set(on.map(e => e.room))].map(r => m.rooms[r]?.name).filter(Boolean);
-    const where = rooms.length > 2 ? `${rooms.slice(0, 2).join(', ')} +${rooms.length - 2}` : rooms.join(' and ');
-    rows.push(houseRow('rooms', 'bulb', on.length ? `${on.length} light${on.length === 1 ? '' : 's'} on` : 'All lights off', on.length ? where : 'Every room', on.length ? 'lit' : ''));
-  }
-  if (hasService(p, 'media')) {
-    const playing = playersOn(p, m).map(id => m.entities[id]).filter(e => e.available && e.state === 'playing');
-    const first = playing[0], room = first && m.rooms[first.room]?.name;
-    rows.push(houseRow('media', 'music', first ? (first.title || first.app || 'Playing') : 'Nothing playing',
-      first ? [room ? `${room} \u00b7 ${first.name}` : first.name, playing.length > 1 ? `+${playing.length - 1} more` : ''].filter(Boolean).join(' \u00b7 ') : 'Speakers and TVs', first ? 'lit' : ''));
-  }
-  return rows.length ? `<div class="ph-rows">${rows.join('')}</div>` : '';
-}
-
-const houseRow = (page, ic, title, sub, cls) => `<button class="ph-row ${cls}" data-act="nav" data-v="${page}" data-key="ph-row-${page}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${icon('chev')}</span></button>`;
-
-// \u2500\u2500 src/ui/player.js
-// Speakers and TVs wherever they appear: the compact player row (Home, room panels), its volume controls,
-// the picker for this display's Home players, and the media browser.
-
-
-
-
-
-const closePlayerSheet = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
-const isOff = e => e.state === 'off' || e.state === 'standby';
-const devIcon = e => (e.deviceClass === 'tv' || /tv|shield|roku|canvas/i.test(`${e.id} ${e.name}`) ? 'tv' : 'speaker');
-
-/**
- * Volume for one player, from what the entity supports: a slider for players that report a level, \u2212/+ for
- * those that can only step (an Android TV remote passes the keys on to the TV or sound bar), and mute.
- * `tapSet`: a plain tap on the slider sets the level (the Media page's big player); elsewhere it takes a sideways drag,
- * so scrolling a list past it never changes the volume. `labels`: \u2212/+ as "Vol \u2212" and "Vol +".
- * `m`: the model, so a player set to another's volume (a TV that plays through a sound bar) shows and changes that one, by name.
- */
-function volumeRow(shown, {tapSet = false, big = false, labels = false, m = null} = {}) {
-  if (!shown.available || isOff(shown)) return '';
-  const e = m ? volumePlayer(m, shown) : shown, {kind, mute} = volumeControl(e);
-  const from = e === shown ? '' : `<small class="vfrom">${esc(e.name)}</small>`;
-  if (!kind && !mute) return '';
-  const id = esc(e.id), muted = e.muted, what = from ? `${esc(e.name)} volume` : 'Volume';
-  const muteBtn = mute ? `<button class="iconbtn sm vmute ${muted ? 'on' : ''}" data-act="mute" data-id="${id}" aria-pressed="${muted}" aria-label="${muted ? 'Unmute' : 'Mute'} ${esc(e.name)}">${icon(muted ? 'volOff' : kind === 'level' && e.volume < .34 ? 'volLow' : 'vol')}</button>` : '';
-  if (kind === 'level') {
-    const v = muted ? 0 : e.volume;
-    return `<div class="vrow ${big ? 'big' : ''}">${muteBtn || icon('volLow')}${from}<div class="hslider ${muted ? 'muted' : ''}" data-vol="${id}" ${tapSet ? 'data-tap="1"' : ''} style="--v:${v}" role="slider" aria-label="${what}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(e.volume * 100)}"><i></i></div><span class="num volpct">${muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}</span></div>`;
-  }
-  if (kind === 'step' && labels) {
-    const b = (v, text) => `<button class="chip" data-act="vol-step" data-id="${id}" data-v="${v}" aria-label="${what} ${v}">${text}</button>`;
-    return `<div class="vrow step">${muteBtn}${from}${b('down', 'Vol \u2212')}${b('up', 'Vol +')}</div>`;
-  }
-  if (kind === 'step') {
-    return `<div class="vrow step ${big ? 'big' : ''}">${muteBtn}<button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="down" aria-label="${what} down">${icon('minus')}</button>
-      ${from && !muted ? from : `<span class="vlabel">${muted ? 'Muted' : 'Volume'}</span>`}<button class="iconbtn sm" data-act="vol-step" data-id="${id}" data-v="up" aria-label="${what} up">${icon('plus')}</button></div>`;
-  }
-  return `<div class="vrow">${muteBtn}${from}<span class="vlabel">${muted ? 'Muted' : ''}</span></div>`;
-}
-
-/**
- * The compact player: art, what's on, transport, then volume and Browse. Used on Home and in room panels.
- * `hold`: attributes for press-and-hold (the shared menu); `cls`/`badge`: arranging.
- */
-function playerRow(e, ctx, {hold = '', cls = '', badge = '', multi = false, roomId = null} = {}) {
-  const {hassUrl, now} = ctx, id = esc(e.id);
-  const can = bit => !!(e.features & bit);
-  const off = isOff(e), out = !e.available;
-  // A player from another room says where it is ("Kitchen \u00b7 Sonos" on the Family Room's Home).
-  const away = roomId && e.room && e.room !== roomId ? ctx.m.rooms[e.room]?.name : null;
-  // The art and the words open this player's full controls; the buttons around them never do (see playerSheet() in media.js).
-  const open = badge ? '' : ` data-act="player-open" data-id="${id}" role="button" tabindex="0" aria-label="${esc(e.name)}: all controls"`;
-  const art = e.picture && !off && !out ? `<div class="art"${open} style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : `<div class="art ph"${open}>${icon(devIcon(e))}</div>`;
-  const prog = !off && !out ? mediaProgress(e, now) : null;
-  const line = out ? "Isn't responding" : off ? 'Off' : e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing');
-  const sub = out || off ? (away ? '' : ctx.m.rooms[e.room]?.name || '') : e.title ? e.artist || '' : e.state === 'paused' ? 'Paused' : '';
-  const browse = !out && browseSources(e).length;
-  const ctl = out ? '' : off
-    ? (can(MP.on) ? `<button class="chip" data-act="mpower" data-id="${id}" data-v="on">${icon('power')}Turn on</button>` : '')
-    : `${multi ? '' : `<button class="iconbtn sm" data-act="media" data-cmd="prev" data-id="${id}" ${can(MP.prev) ? '' : 'disabled'} aria-label="Previous">${icon('prev')}</button>`}<button class="playbtn" data-act="media" data-cmd="toggle" data-id="${id}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'} aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}">${icon(e.state === 'playing' ? 'pause' : 'play')}</button><button class="iconbtn sm" data-act="media" data-cmd="next" data-id="${id}" ${can(MP.next) ? '' : 'disabled'} aria-label="Next">${icon('next')}</button>`;
-  // Off only while it's on and Home Assistant can turn it off (a Sonos speaker can't, so it has none).
-  const power = !out && !off && can(MP.off) ? `<button class="iconbtn sm np-power" data-act="mpower" data-id="${id}" data-v="off" aria-label="Turn off ${esc(e.name)}" title="Turn off">${icon('power')}</button>` : '';
-  const vol = badge ? '' : volumeRow(e, {m: ctx.m});
-  // Browse sits with the transport, so a player without volume control stays one row tall.
-  const tools = !badge && browse ? `<button class="iconbtn sm browse-btn" data-act="browse" data-id="${id}" aria-label="Browse media for ${esc(e.name)}" title="Browse media">${icon('library')}</button>` : '';
-  return `<div class="np ${multi ? 'multi' : ''} ${off || out ? 'idle' : ''}${cls}" ${hold} data-key="np-${id}${badge ? '-mv' : ''}">${badge}${art}
-    <div class="np-info" style="min-width:0"${open}><div class="src">${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc(away ? `${away} \u00b7 ${e.name}` : e.name)}</div><b>${esc(line)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${prog != null ? `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>` : ''}</div>
-    <div class="ctl">${badge ? '' : power + tools + ctl}</div>
-    ${vol ? `<div class="np-foot">${vol}</div>` : ''}</div>`;
-}
-
-/** What can give another player its volume: every one with a slider, \u2212/+ or mute, this room's first. The one chosen stays listed while it's offline. */
-function volumeChoices(m, e) {
-  const can = x => { const c = volumeControl(x); return c.kind || c.mute; }, there = x => (x.room === e.room ? 0 : 1);
-  return [...m.players, ...m.offlinePlayers].map(id => m.entities[id]).filter(x => x && x.id !== e.id && (x.id === e.volumeFrom || (x.available && can(x))))
-    .sort((a, b) => there(a) - there(b) || roomed(m, a).localeCompare(roomed(m, b)));
-}
-/** Whose volume a player's card shows on this display: its own, or another's, such as the sound bar a TV plays through. */
-function volumeFromSheet(m, e, ids = false) {
-  const {kind} = volumeControl(e), list = volumeChoices(m, e), here = list.filter(x => x.room === e.room), rest = list.filter(x => x.room !== e.room);
-  const row = (id, ic, name, sub, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="volume-from" data-id="${esc(e.id)}" data-v="${esc(id)}" data-key="vf-${esc(id || 'own')}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${rowId(id || e.id, ids)}<span class="st">${on ? icon('check') : ''}</span></button>`;
-  const how = x => (!x.available ? 'Offline' : volumeControl(x).kind === 'level' ? `Slider \u00b7 ${Math.round(x.volume * 100)}% now` : volumeControl(x).kind === 'step' ? 'Up and down only' : 'Mute only');
-  const rows = xs => xs.map(x => row(x.id, devIcon(x), roomed(m, x), how(x), x.id === e.volumeFrom)).join('');
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('vol')}</span><div><h2>Volume from</h2><span>${esc(e.name)} \u00b7 on this display only</span></div><span class="end">${closePlayerSheet}</span></div>
-    <p class="set-note">For a TV that plays through a sound bar or speaker: its card shows and changes that one\u2019s volume. While that one is off, the card goes back to its own.</p>
-    <div class="players-pick">${row('', devIcon(e), 'Its own', kind === 'level' ? 'Slider' : kind === 'step' ? 'Up and down only' : 'It has no volume of its own', !e.volumeFrom)}
-      ${here.length ? `<div class="sect-t">In ${esc(m.rooms[e.room]?.name || 'no room')}</div>${rows(here)}` : ''}${rest.length ? `<div class="sect-t">Elsewhere</div>${rows(rest)}` : ''}</div>`;
-}
-
-/** Choosing a player's input or app, or its sound mode: every one it offers, with the current one marked. */
-function mediaPickSheet(e, kind) {
-  const c = e.ctl?.[kind];
-  if (!c) return '';
-  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(kind === 'sound' ? 'speaker' : 'input')}</span><div><h2>${kind === 'sound' ? 'Sound mode' : 'Source'}</h2><span>${esc(e.name)}</span></div><span class="end">${closePlayerSheet}</span></div>
-    <div class="mpick">${c.list.map(n => `<button class="pick ${n === c.now ? 'sel' : ''}" data-act="media-pick" data-id="${esc(e.id)}" data-k="${kind}" data-v="${esc(n)}" aria-pressed="${n === c.now}"><span style="min-width:0;flex:1"><b>${esc(n)}</b></span><span class="st">${n === c.now ? icon('check') : ''}</span></button>`).join('')}</div>`;
-}
-
-const roomed = (m, e) => { const r = m.rooms[e.room]?.name; return r && !e.name.toLowerCase().includes(r.toLowerCase()) ? `${r} \u00b7 ${e.name}` : e.name; };
-/** "With Kitchen +1": who a player is playing together with. */
-function groupNote(m, e) {
-  const rest = (e.group || []).filter(id => id !== e.id).map(id => m.entities[id]);
-  return rest.length ? `With ${m.rooms[rest[0].room]?.name || rest[0].name}${rest.length > 1 ? ` +${rest.length - 1}` : ''}` : '';
-}
-/** Choosing which speakers play together with `e`: those in the group are marked and have their own volume. `list` is what can join. */
-function groupSheet(m, e, list, ids = false) {
-  const inIt = x => e.group.includes(x.id), all = [...list].sort((a, b) => inIt(b) - inIt(a) || roomed(m, a).localeCompare(roomed(m, b)));
-  const note = x => (inIt(x) ? 'Playing together' : x.state === 'playing' ? `Playing ${x.title || x.app || 'something else'}` : x.state === 'paused' ? 'Paused' : isOff(x) ? 'Off' : 'Ready');
-  const row = (x, self) => { const on = self || inIt(x); return `<div ${self ? '' : `role="button" tabindex="0" data-act="group-toggle" data-id="${esc(e.id)}" data-v="${esc(x.id)}" aria-pressed="${on}"`} class="pick gpick${on ? ' sel' : ''}${self ? ' self' : ''}" data-key="gp-${esc(x.id)}"><span class="ic">${icon(devIcon(x))}</span><span class="gt"><b>${esc(roomed(m, x))}</b><small>${esc(self ? 'This player' : note(x))}</small></span><span class="st">${on ? icon('check') : ''}</span>${rowId(x.id, ids)}${on ? volumeRow(x, {labels: true}) : ''}</div>`; };
-  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('group')}</span><div><h2>Play together</h2><span>${e.group.length ? `${e.group.length} speakers` : 'Tap speakers to add them'}</span></div><span class="end">${e.group.length ? `<button class="chip" data-act="group-clear" data-id="${esc(e.id)}">Ungroup</button>` : ''}${closePlayerSheet}</span></div>
-    <div class="mpick">${row(e, true)}${all.map(x => row(x)).join('')}</div>`;
-}
-
-/** "+ Add a speaker or TV" for Home: a full row when there are none yet (otherwise the Media heading's "+ Add"). */
-function addPlayerButton(count) {
-  if (!count) return `<button class="np-add first" data-act="home-add" data-key="np-add">${icon('plus')}<span><b>Add a speaker or TV</b><small>Show its controls on this display's Home</small></span></button>`;
-  return '';
-}
-/** The slim heading over Home's players, with "+ Add" while there's room for another. */
-function homeMediaHeading(count) {
-  if (!count) return '';
-  return `<div class="hm-h"><span>Speakers &amp; TVs</span>${count < MAX_HOME_PLAYERS ? `<button class="chip ghost" data-act="home-add" aria-label="Add a speaker or TV">${icon('plus')}Add</button>` : ''}</div>`;
-}
-
-/**
- * Choosing Home players. mode 'add': tap to add or remove (stays open); mode 'change': tap to swap `replace`
- * for the one tapped. This room's players first, then the rest by room.
- */
-function playerPickerSheet(ctx, s) {
-  const {m, p} = ctx, {ids: chosen, auto} = homePlayers(ctx), change = s.mode === 'change', home = m.rooms[p.room]?.name;
-  const all = playersOn(p, m).map(id => m.entities[id]);
-  const roomOrder = [p.room, ...m.floors.flatMap(f => f.rooms), ...m.unassignedRooms];
-  const groups = [];
-  for (const r of [...new Set(roomOrder)]) {
-    const list = all.filter(e => e.room === r);
-    if (list.length) groups.push([r === p.room ? `In ${m.rooms[r]?.name || 'this room'}` : m.rooms[r]?.name || 'Other', list]);
-  }
-  const loose = all.filter(e => !e.room || !m.rooms[e.room]);
-  if (loose.length) groups.push(['No room', loose]);
-  const full = !change && chosen.length >= MAX_HOME_PLAYERS;
-  const replacing = change && m.entities[s.replace];
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(change ? 'swap' : 'plus')}</span>
-      <div><h2>${change ? 'Change media player' : 'Speakers & TVs on Home'}</h2><span>${replacing ? `Instead of ${esc(replacing.name)}` : home ? `For ${esc(home)} \u00b7 ${auto ? 'automatic' : `<b>${chosen.length}</b> of ${MAX_HOME_PLAYERS}`}` : `<b>${chosen.length}</b> of ${MAX_HOME_PLAYERS} on this display`}</span></div>
-      <span class="end">${change ? closePlayerSheet : `<button class="btn primary" data-act="close-sheet" style="height:44px">Done</button>`}</span></div>
-    <div class="picker players-pick">${groups.map(([title, list]) => `<div class="sect-t">${esc(title)}</div>${list.map(e => {
-      const on = change ? e.id === s.replace : chosen.includes(e.id);
-      const state = !e.available ? 'Offline' : isOff(e) ? 'Off' : e.state === 'playing' ? `Playing${e.title ? ` \u00b7 ${e.title}` : ''}` : e.state === 'paused' ? 'Paused' : 'On';
-      return `<button class="pick ${on ? 'sel' : ''}" data-act="pick-player" data-id="${esc(e.id)}" ${!on && full ? 'disabled' : ''}><span class="ic">${icon(devIcon(e))}</span><span style="min-width:0"><b>${esc(e.name)}</b><small>${esc(state)}</small></span>${rowId(e.id, p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
-    }).join('')}`).join('')}</div>
-    ${full ? `<p class="hint">Home shows up to ${MAX_HOME_PLAYERS}. Remove one to add another.</p>` : ''}
-    ${change ? '' : `<div class="pick-foot">${auto || !home ? '' : `<button class="chip" data-act="home-auto">${icon('sparkle')}Back to automatic</button>`}<button class="chip ghost" data-act="set-open" data-v="media">${icon('settings')}Missing one? Choose which show in Settings</button></div>`}`;
-}
-
-// \u2500\u2500 Media browser \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-
-const CLASS_ICON = {album: 'music', artist: 'music', track: 'music', playlist: 'music', music: 'music', podcast: 'radio', channel: 'radio',
-  app: 'apps', apps: 'apps', movie: 'film', episode: 'film', season: 'film', tv_show: 'film', video: 'film', image: 'grid', directory: 'folder', url: 'radio'};
-const BROWSE_LIMIT = 150;
-
-/**
- * The browser: the player's libraries as tabs (when it has more than one), the folder path, then the folder's
- * items. Tapping a folder opens it; tapping something playable plays it on the player. Items that are both
- * (an album, a playlist) open on tap and play from their \u25b6 button.
- */
-function browseSheet(ctx, s) {
-  const {m, hassUrl} = ctx, e = m.entities[s.id];
-  if (!e) return '';
-  const sources = browseSources(e);
-  const node = s.node, kids = node?.children || [];
-  const crumbs = s.stack.map(x => x.title).filter(Boolean);
-  const title = (s.stack.length ? s.stack[s.stack.length - 1].title : node?.title) || 'Browse';
-  const thumb = c => {
-    const t = s.thumbs?.[c.thumbnail] || (c.thumbnail && !c.thumbnail.startsWith('/') ? c.thumbnail : null);
-    return t ? `<span class="bt" style="background-image:url('${esc(hassUrl(t))}')"></span>` : `<span class="bt ph">${icon(CLASS_ICON[c.media_class] || (c.can_expand ? 'folder' : 'music'))}</span>`;
-  };
-  const items = kids.slice(0, BROWSE_LIMIT).map((c, i) => {
-    const both = c.can_expand && c.can_play;
-    const act = c.can_expand ? 'bopen' : c.can_play ? 'bplay' : '';
-    return `<div class="bitem ${act ? '' : 'dim'}" data-key="bi-${i}-${esc(c.media_content_id || c.title)}">
-      <button class="bmain" ${act ? `data-act="${act}" data-v="${i}"` : 'disabled'}>${thumb(c)}<span class="bx"><b>${esc(c.title || 'Untitled')}</b><small>${esc((c.media_class || '').replace(/_/g, ' '))}</small></span>${c.can_expand && !both ? `<span class="go">${icon('chev')}</span>` : ''}</button>
-      ${both ? `<button class="iconbtn sm bplay" data-act="bplay" data-v="${i}" aria-label="Play ${esc(c.title || '')}">${icon('play')}</button>` : ''}</div>`;
-  }).join('');
-  const body = s.loading ? '<div class="empty">Loading\u2026</div>'
-    : s.error ? `<div class="empty">${esc(s.error)}</div>`
-    : !kids.length ? `<div class="empty">${!s.stack.length && /^Apps$/.test(sources.find(x => x.id === s.via)?.label || '') ? 'No apps listed yet. In Home Assistant, open this TV\u2019s Android TV Remote integration, choose Configure, and add the apps you use; they\u2019ll appear here to launch.' : 'Nothing here.'}</div>`
-    : `<div class="blist">${items}</div>${kids.length > BROWSE_LIMIT ? `<p class="hint">Showing the first ${BROWSE_LIMIT} of ${kids.length}.</p>` : ''}`;
-  const here = node && node.can_play && s.stack.length ? `<button class="chip accent" data-act="bplay" data-v="-1">${icon('play')}Play all</button>` : '';
-  return `<div class="sheet-h">${s.stack.length ? `<button class="iconbtn" data-act="bback" aria-label="Back">${icon('back')}</button>` : `<span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('library')}</span>`}
-      <div style="min-width:0"><h2>${esc(title)}</h2><span>${esc(crumbs.length > 1 ? crumbs.slice(0, -1).join(' \u203a ') + ' \u00b7 ' : '')}Plays on ${esc(e.name)}</span></div><span class="end" style="display:flex;gap:8px">${here}${closePlayerSheet}</span></div>
-    ${sources.length > 1 ? `<div class="seg bsrc" role="tablist">${sources.map(x => `<button data-act="bsource" data-v="${esc(x.id)}" role="tab" aria-pressed="${x.id === s.via}">${esc(x.label)}</button>`).join('')}</div>` : ''}
-    <div class="bbody">${body}</div>`;
-}
-
-// \u2500\u2500 src/ui/home.js
-// The Home page: the display's own room, with the clock, weather, agenda, alerts and its shortcuts.
-// Every room uses the same layout. Returns HTML; index.js binds the events.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-const WX = {
-  'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
-  lightning: ['rain', 'Storms'], 'lightning-rainy': ['rain', 'Storms'], partlycloudy: ['cloudsun', 'Partly cloudy'], pouring: ['rain', 'Pouring'],
-  rainy: ['rain', 'Rain'], snowy: ['snow', 'Snow'], 'snowy-rainy': ['snow', 'Sleet'], sunny: ['sun', 'Sunny'], windy: ['wind', 'Windy'], 'windy-variant': ['wind', 'Windy'],
-};
-function weatherIcon(cond) { return (WX[cond] || ['cloudsun'])[0]; }
-function weatherLabel(cond) { return (WX[cond] || [null, cond ? cond.replace(/-/g, ' ') : ''])[1]; }
-const r0 = n => (n == null ? '\u2013' : Math.round(n));
-
-// `b` is itemBits() for the tile's section: hold for the menu, or wiggle and drag while arranging.
-const NO_BITS = {on: false, cls: '', attrs: '', badge: ''};
-const tileAttrs = (e, b) => `${b.on ? '' : `data-tile="${esc(e.id)}"`} ${b.attrs} data-key="${esc(e.id)}${b.on ? '-mv' : ''}"`;
-
-/** One-tap way into a color light's color controls (a paintbrush on its tile or shortcut). */
-function colorButton(e) {
-  return `<span class="cbtn" role="button" tabindex="0" data-act="color" data-id="${esc(e.id)}" aria-label="Color for ${esc(e.name)}"${e.on ? ` style="--c:rgb(${glowOf(e)})"` : ''}>${icon('brush')}</span>`;
-}
-
-function lightTile(e, b = NO_BITS) {
-  if (!e.available) return `<button class="tile unavail${b.cls}" ${tileAttrs(e, b)}>${b.badge}<span class="top"><span class="ic">${entityIcon(e, false)}</span></span><span><b>${esc(e.name)}</b><small>Offline</small></span></button>`;
-  const v = e.on ? (e.dimmable ? Math.max(.06, (e.brightness || 100) / 100) : 1) : 0;
-  // `lvl`: the tile shows a brightness level (a narrow portrait tile shows it in place of the status word)
-  return `<button class="tile lt ${e.on ? 'on' : ''} ${e.dimmable ? (e.on ? 'lvl' : '') : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:${glowOf(e)};--bulb:${glowOf(e)}">
-    ${b.badge}<span class="fill"></span>
-    <span class="top"><span class="ic">${entityIcon(e, false)}</span><span class="pct num">${e.on && e.dimmable ? `${e.brightness || 100}%` : ''}</span>${e.hue && !b.on ? colorButton(e) : ''}</span>
-    <span><b>${esc(e.name)}</b><small>${e.on ? (e.members ? `Group \u00b7 ${e.members.length} lights` : e.effect && !/^(none|solid)$/i.test(e.effect) ? esc(e.effect) : 'On') : 'Off'}</small></span></button>`;
-}
-
-const SPEED_WORDS = {2: ['Low', 'High'], 3: ['Low', 'Medium', 'High'], 4: ['Low', 'Medium', 'High', 'Max']};
-function speedLabel(e, step) { return step ? (SPEED_WORDS[e.speeds]?.[step - 1] || `${Math.round(step * 100 / (e.speeds || 1))}%`) : ''; }
-const cap = t => String(t).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
-/** "Medium", "Speed 2 of 5", "60%", or the preset ("Turtle"), for a fan that's on. */
-function fanStatus(e) {
-  if (!e.on) return 'Off';
-  if (e.preset) return cap(e.preset);
-  const step = fanStep(e);
-  if (!e.speeds) return 'On';
-  return e.speeds > 10 ? `${Math.round(e.percentage ?? 100)}%` : SPEED_WORDS[e.speeds] ? speedLabel(e, step) : `Speed ${step} of ${e.speeds}`;
-}
-function presetLabel(p) { return cap(p); }
-
-function fanTile(e, b = NO_BITS) {
-  if (!e.available) return `<button class="tile unavail${b.cls}" ${tileAttrs(e, b)}>${b.badge}<span class="top"><span class="ic">${icon('fan')}</span></span><span><b>${esc(e.name)}</b><small>Offline</small></span></button>`;
-  // Speed: a sideways drag sets it (in steps, or by percent when the fan has many), like dimming a light.
-  const step = fanStep(e), n = e.speeds, frac = e.on ? (n ? step / n : 1) : 0;
-  return `<button class="tile fan ${e.on ? 'on' : ''} ${n ? '' : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${frac};--spd:${e.on ? Math.max(1, Math.round(frac * 4)) : 1};--tglow:120,200,255">
-    ${b.badge}<span class="fill"></span>
-    <span class="top"><span class="ic">${icon('fan')}</span><span class="pct">${e.on && n ? speedLabel(e, step) : ''}</span></span>
-    <span><b>${esc(e.name)}</b><small>${fanStatus(e)}</small></span></button>`;
-}
-
-function switchTile(e, b = NO_BITS) {
-  return `<button class="tile sw onoff ${!e.available ? 'unavail' : e.on ? 'on' : ''}${b.cls}" ${tileAttrs(e, b)} style="--v:${e.on ? 1 : 0}">${b.badge}<span class="fill"></span>
-    <span class="top"><span class="ic">${entityIcon(e)}</span><span class="pct"></span></span><span><b>${esc(e.name)}</b><small>${!e.available ? 'Offline' : e.on ? 'On' : 'Off'}</small></span></button>`;
-}
-
-/** "Open", "40% open", "Closing\u2026", or "Ready" for a one-way shade that never says where it is. */
-function coverStatus(e) {
-  if (!e.available) return 'Offline';
-  if (e.state === 'opening') return 'Opening\u2026';
-  if (e.state === 'closing') return 'Closing\u2026';
-  if (e.state === 'closed') return 'Closed';
-  if (e.state !== 'open') return 'Ready';
-  return e.position != null && e.position > 0 && e.position < 100 ? `${Math.round(e.position)}% open` : 'Open';
-}
-
-/**
- * A lock, in a Custom Home room: a tap locks it, and unlocking asks first (ask-unlock, unless this display switched that off).
- * An offline, jammed or unknown lock is never shown as locked, and a tap only opens its history.
- */
-function lockTile(e, b = NO_BITS) {
-  const busy = e.state === 'locking' || e.state === 'unlocking', sure = e.available && !e.jammed && e.locked != null;
-  const status = !e.available ? 'Offline' : e.jammed ? 'Jammed' : busy ? (e.state === 'locking' ? 'Locking\u2026' : 'Unlocking\u2026') : e.locked === true ? 'Locked' : e.locked === false ? 'Unlocked' : 'Unknown';
-  const act = b.on ? '' : sure && !busy ? `data-act="${e.locked ? 'ask-unlock' : 'lock'}" data-id="${esc(e.id)}"` : `data-act="state-history" data-id="${esc(e.id)}"`;
-  return `<button class="tile lk onoff ${sure && e.locked ? 'ok' : 'bad'}${b.cls}" ${act} ${b.attrs} data-key="${esc(e.id)}${b.on ? '-mv' : ''}" aria-label="${esc(e.name)}: ${status}${sure && !busy ? `. Tap to ${e.locked ? 'unlock' : 'lock'}` : ''}">${b.badge}
-    <span class="top"><span class="ic">${icon(!sure ? 'shieldalert' : e.locked ? 'lock' : 'unlock')}</span></span><span><b>${esc(e.name)}</b><small>${status}</small></span></button>`;
-}
-
-/** A door or window contact, in a Custom Home room: status only. A tap opens its history; offline never reads as closed. */
-function openingTile(e, b = NO_BITS) {
-  const open = e.available && e.open, inside = e.where === 'inside';
-  const status = !e.available ? 'Offline' : open ? 'Open' : 'Closed';
-  return `<button class="tile op onoff ${!e.available ? 'unavail bad' : open ? `on${inside ? '' : ' bad'}` : 'ok'}${b.cls}" ${b.on ? '' : `data-act="state-history" data-id="${esc(e.id)}"`} ${b.attrs} data-key="${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
-    <span class="top"><span class="ic">${icon(e.where === 'window' ? 'window' : open ? 'dooropen' : 'door')}</span></span><span><b>${esc(e.name)}</b><small>${status}</small></span></button>`;
-}
-
-/** A shade, blind or other cover: a tap opens or closes it (or stops one that's moving), a sideways drag sets how far, where it can. A garage, gate or door only opens its panel, which asks. */
-function coverTile(e, b = NO_BITS) {
-  const slides = e.available && !e.access && (e.features & COVER.position), open = e.available && e.state !== 'closed' && e.state !== 'unknown', v = !open ? 0 : e.position != null ? e.position / 100 : 1;
-  return `<button class="tile cover ${!e.available ? 'unavail' : open ? 'on' : ''} ${slides ? '' : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:150,190,235">${b.badge}<span class="fill"></span>
-    <span class="top"><span class="ic">${entityIcon(e)}</span><span class="pct num"></span></span><span><b>${esc(e.name)}</b><small>${coverStatus(e)}</small></span></button>`;
-}
-
-/**
- * The room's devices this display shows, in its order. Natural order: groups, then lights by name, then fans.
- * Hidden ones are left out (and so are skipped by the room's counts and "All off"). Switches and covers come after: those added by hand,
- * and with `all` (the room's panel) every one the room has. A garage, gate or door is on Security, so it's here only when added.
- */
-function roomDeviceIds({m, p}, roomId, all = false) {
-  const R = roomOf({m, p}, roomId);
-  if (!R) return [];
-  // A Custom Home room holds what was added to it, in the order it was added (until arranged).
-  if (R.space) return arranged(p, `room:${roomId}`, R.items);
-  const lights = R.lights.map(id => m.entities[id]).filter(Boolean)
-    .sort((a, b) => (!!b.members - !!a.members) || (b.available - a.available) || a.name.localeCompare(b.name));
-  const fans = R.fans.map(id => m.entities[id]).filter(Boolean);
-  const byHand = id => Object.hasOwn(p.placed || {}, id), byName = (a, b) => m.entities[a].name.localeCompare(m.entities[b].name);
-  const rest = [...(R.switches || []).filter(id => all || byHand(id)).sort(byName), ...(R.covers || []).filter(id => byHand(id) || (all && !m.entities[id].access)).sort(byName)];
-  return arranged(p, `room:${roomId}`, [...lights, ...fans].map(e => e.id).concat(rest));
-}
-
-function roomTiles(ctx, roomId, only = null) {
-  const sec = `room:${roomId}`, anyRoom = isSpaceId(roomId);
-  return (only || roomDeviceIds(ctx, roomId)).map(id => {
-    // A Custom Home room's devices come from any room, so they keep the room in their name ("Garage Door", not "Door").
-    const e0 = ctx.m.entities[id], e = anyRoom ? {...e0, name: e0.fullName || e0.name} : e0, b = itemBits(ctx, sec, id);
-    return (({fan: fanTile, switch: switchTile, cover: coverTile, lock: lockTile, opening: openingTile})[e.kind] || lightTile)(e, b);
-  });
-}
-
-/** The room's scenes as chips (their own section, so they can be renamed, hidden and ordered). */
-function sceneChips(ctx, roomId) {
-  const sec = `scenes:${roomId}`;
-  const ids = arranged(ctx.p, sec, (ctx.m.rooms[roomId]?.scenes || []).filter(id => ctx.m.entities[id]));
-  return ids.length ? `<div class="rscenes" ${sectionAttr(sec)}>${ids.map(id => {
-    const s = ctx.m.entities[id], b = itemBits(ctx, sec, id);
-    return `<button class="chip${b.cls}" ${b.on ? '' : `data-act="run" data-id="${esc(id)}"`} ${b.attrs} data-key="scn-${esc(id)}${b.on ? '-mv' : ''}">${b.badge}${entityIcon(s)}${esc(s.name)}</button>`;
-  }).join('')}</div>` : '<div class="rscenes"></div>';
-}
-
-function climateFor(m, roomId) {
-  const R = m.rooms[roomId];
-  if (R?.climate.length) return m.entities[R.climate[0]];
-  const floor = R?.floor;
-  const same = Object.values(m.rooms).find(r => r.floor && r.floor === floor && r.climate.length);
-  if (same) return m.entities[same.climate[0]];
-  return Object.values(m.entities).find(e => e.kind === 'climate') || null;
-}
-
-const MODE_ICON = {heat: 'flame', cool: 'snow', heat_cool: 'thermo', auto: 'thermo', fan_only: 'fan', dry: 'droplet', off: 'power'};
-/** A setpoint as the thermostat steps it: whole degrees, or tenths for thermostats that step in halves. */
-const deg = (c, v) => (v == null ? '\u2013' : c.step >= 1 ? Math.round(v) : Math.round(v * 10) / 10);
-
-/** The thermostat's mode as an icon; heat/cool shows a flame and a snowflake, the one running lit. */
-function modeIcon(c) {
-  if (c.mode !== 'heat_cool' && c.mode !== 'auto') return icon(MODE_ICON[c.mode] || 'thermo');
-  const on = a => (c.activity === a ? '' : ' dim');
-  return `<span class="dual"><span class="h${on('heat')}">${icon('flame')}</span><span class="c${on('cool')}">${icon('snow')}</span></span>`;
-}
-
-/** What the floor's thermostat is holding: "Keep 69\u201374\u00b0", "Heat to 70\u00b0", "Off". */
-function setpointText(e) {
-  const c = shownClimate(e);
-  if (!c.available) return 'Offline';
-  if ((c.mode === 'heat_cool' || c.mode === 'auto') && c.low != null && c.high != null) return `Keep ${deg(c, c.low)}\u2013${deg(c, c.high)}\u00b0`;
-  if (c.mode === 'heat') return `Heat to ${deg(c, c.target)}\u00b0`;
-  if (c.mode === 'cool') return `Cool to ${deg(c, c.target)}\u00b0`;
-  if (c.mode === 'off') return 'Off';
-  return cap(c.mode);
-}
-
-/** The inside temperature Home shows: the thermostat or sensor chosen for this display, else the Home room's thermostat, its floor's, or any. */
-function insideFor(m, p) {
-  const s = m.sensors?.[p.inside], own = m.entities[p.inside];
-  return (own?.kind === 'climate' && own) || (s?.kind === 'temperature' && s) || climateFor(m, p.room);
-}
-/** "Upstairs Thermostat" \u2192 "Upstairs". */
-const thermostatName = c => c.name.replace(/\s*thermostat$/i, '') || c.name;
-
-/**
- * Outside and inside as two matching tiles: what it is and its icon, the temperature, then two lines. Outside opens the forecast and
- * inside opens Climate; holding either chooses where it gets its reading.
- */
-function weatherTiles(ctx) {
-  const {weather, m, p, arrange} = ctx, w = weather?.entity, c = shownClimate(insideFor(m, p));
-  const tile = (cls, act, id, label, {name, ic, value, lines, sky = ''}) => `<button class="gt ${cls}" data-act="${act}" data-id="${esc(id)}"${arrange ? '' : ` data-hold="tile.${cls}"`} data-key="gt-${cls}" aria-label="${esc(label)}">
-      ${sky}<span class="gl">${name}</span><span class="gi">${ic}</span><span class="gv num">${value}\u00b0</span><span class="gd"><b class="num">${lines[0]}</b><span class="num">${lines[1] || '&nbsp;'}</span></span></button>`;
-  const out = w ? tile('out', 'weather', w.id, `Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}\u00b0`, {name: 'Outside', ic: icon(weatherIcon(w.state)), value: r0(w.temperature),
-    lines: [esc(weatherLabel(w.state)), weather.hi != null ? `H ${r0(weather.hi)}\u00b0 \u00b7 L ${r0(weather.lo)}\u00b0` : ''],
-    sky: skyScene(w.state, skyNight(ctx.states, ctx.now))}) : '';
-  let inside = '';
-  if (c && c.kind === 'temperature') {
-    const room = c.left && !Object.values(p.roomSensors || {}).includes(c.id) ? null : m.rooms[c.room];
-    inside = tile('in', 'open-climate', c.id, `${room?.name || c.name}: ${r0(c.value)}\u00b0`, {name: 'Inside', ic: icon('thermo'), value: r0(c.value),
-      lines: [esc(room?.name || c.name), !c.available ? 'Offline' : room?.humidity != null ? `${r0(room.humidity)}% humidity` : esc(c.name)]});
-  } else if (c) {
-    const tint = c.activity === 'heat' ? 'var(--heat)' : c.activity === 'cool' ? 'var(--cool)' : c.mode === 'heat' ? 'color-mix(in srgb,var(--heat) 60%,var(--ink2))' : c.mode === 'cool' ? 'color-mix(in srgb,var(--cool) 60%,var(--ink2))' : 'var(--ink2)';
-    const doing = c.activity === 'heat' ? ' \u00b7 heating' : c.activity === 'cool' ? ' \u00b7 cooling' : '';
-    inside = tile('in', 'open-climate', c.id, `${c.name}: ${r0(c.current)}\u00b0, ${setpointText(c)}${doing}`, {name: 'Inside', ic: `<span style="color:${tint}">${modeIcon(c)}</span>`, value: r0(c.current),
-      lines: [esc(setpointText(c)), `${esc(thermostatName(c))}<span class="gdo">${doing}</span>`]});
-  }
-  return out || inside ? `<div class="gtiles">${out}${inside}</div>` : '';
-}
-
-/** Weather & climate on Home. A phone has no clock card, so its next alarm is here. */
-function glanceCard(ctx, alarm = '') {
-  const tiles = weatherTiles(ctx);
-  return tiles || alarm ? `<section class="card a-glance" data-key="glance"${cardHold(ctx, 'glance')}>${tiles}${alarm}</section>` : '';
-}
-
-/** What a held tile opens: where it gets its reading (Automatic, or one of Home Assistant's). Moving and hiding the card come first, above a list that can be long. */
-function sourceSheet(ctx, which) {
-  const {m, p} = ctx, out = which === 'out', fixed = !homeKind(ctx.layout?.name), chosen = out ? p.weather : p.inside;
-  const row = (v, ic, name, sub, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="source" data-k="${out ? 'weather' : 'inside'}" data-v="${esc(v)}" data-key="src-${esc(v)}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span style="min-width:0"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${rowId(v.includes('.') ? v : '', p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
-  const {auto, groups} = sourceChoices(ctx, which), known = groups.some(g => g.items.some(x => x.id === chosen));
-  const act = (attrs, ic, label) => `<button class="chip" ${attrs}>${icon(ic)}${label}</button>`;
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(out ? 'cloudsun' : 'thermo')}</span><div><h2>${out ? 'Outside' : 'Inside'}</h2><span>${out ? 'The weather service this display uses' : 'The thermostat or sensor this display shows'}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${fixed ? '' : `<div class="src-acts">${act('data-act="home-arrange"', 'grip', 'Move card')}${act(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.glance"`, 'eyeoff', 'Hide card')}</div>`}
-    <div class="src-list">${row('', 'sparkle', 'Automatic', auto, !known)}${groups.map(g => `${groups.length > 1 ? `<div class="sect-t">${g.title}</div>` : ''}${g.items.map(x => row(x.id, x.ic, x.name, x.sub, x.id === chosen)).join('')}`).join('')}</div>`;
-}
-
-/** The choices for a tile, for its menu and for Settings. \u2192 {auto: what Automatic uses now, groups: [{title, items: [{id, name, sub, ic}]}]} */
-function sourceChoices({m, p}, which) {
-  if (which === 'out') {
-    const items = m.weather.map(w => ({id: w.id, name: w.name, ic: weatherIcon(w.state), sub: ['unavailable', 'unknown'].includes(w.state) ? 'Offline' : `${r0(w.temperature)}\u00b0 \u00b7 ${weatherLabel(w.state)}`}));
-    return {auto: items.length ? 'Picks the one with the fullest forecast' : 'Home Assistant has no weather service yet', groups: items.length ? [{title: 'Weather services', items}] : []};
-  }
-  const auto = climateFor(m, p.room), all = Object.values(m.sensors || {}).filter(s => s.kind === 'temperature');
-  // One PG Dash leaves out of the rooms' readings can still be chosen here; it's listed apart, by its own name, so nobody takes a freezer for the kitchen.
-  const used = s => !s.left || Object.values(p.roomSensors || {}).includes(s.id), where = s => (used(s) && m.rooms[s.room]?.name) || s.fullName || s.name;
-  const groups = [{title: 'Thermostats', items: m.climates.map(id => m.entities[id]).map(c => ({id: c.id, name: thermostatName(c), ic: 'thermo', sub: c.available ? `${r0(shownClimate(c).current)}\u00b0 \u00b7 ${setpointText(c)}` : 'Offline'}))},
-    ...[['Temperature sensors', all.filter(used)], ['Other temperature sensors', all.filter(s => !used(s))]].map(([title, list]) => ({title, items: list.sort((a, b) => where(a).localeCompare(where(b)) || a.name.localeCompare(b.name)).map(s => ({id: s.id, name: where(s), ic: 'thermo', sub: `${s.available ? `${r0(s.value)}\u00b0` : 'Offline'} \u00b7 ${used(s) ? s.name : m.rooms[s.room]?.name || 'No room'}`}))}))].filter(g => g.items.length);
-  return {auto: auto ? `${thermostatName(auto)} now \u00b7 follows the Home room` : 'No thermostat found', groups};
-}
-
-function alertRow(i) {
-  const ic = i.key.startsWith('garage') ? 'garage' : i.key.startsWith('common') ? 'bulb' : i.key.startsWith('open') ? 'door' : i.severity === 'bad' ? 'shieldalert' : 'unlock';
-  const label = {lock: 'Lock', close: 'Close', turn_off: 'Turn off'}[i.action] || 'View';
-  return `<div class="alert ${i.severity === 'info' ? 'ok' : i.severity}" data-key="${esc(i.key)}"><span class="ic">${icon(ic)}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div><button class="chip" data-act="fix" data-issue="${esc(i.key)}">${label}</button></div>`;
-}
-
-function shortcutButton(item, ctx) {
-  if (!item) return '';
-  const e = {...item, name: item.fullName || item.name}, b = itemBits(ctx, 'shortcuts', e.id);
-  // Arranging: drag anywhere to move; the red badge removes it from this display's shortcuts.
-  if (b.on) return `<div class="sc${b.cls}" ${b.attrs} data-key="sc-${esc(e.id)}-mv">${b.badge}<span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></div>`;
-  if (!e.available) return `<button class="sc unavail" ${b.attrs} data-key="sc-${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}<small>Offline</small></span></button>`;
-  return `<button class="sc ${e.on ? (e.kind === 'light' ? 'on lit' : 'on') : ''}" data-act="run" ${b.attrs} data-id="${esc(e.id)}" data-key="sc-${esc(e.id)}">${e.kind === 'light' && e.hue ? colorButton(e) : ''}<span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></button>`;
-}
-
-/**
- * This display's alarm sensor: the one picked in Settings; else, under Kiosk Satellite, this tablet's own
- * ("<device name> Next alarm"); else the first working next-alarm sensor in the room.
- */
-function alarmFor({m, p, states, kioskName}) {
-  if (p.alarm === 'off') return null;   // Settings \u2192 Home Page \u2192 Alarm clock \u2192 Off
-  if (p.alarm && states[p.alarm]) return p.alarm;
-  if (kioskName) {
-    const want = `${kioskName} next alarm`.toLowerCase();
-    const own = Object.keys(states).find(id => /^sensor\.\w*next_alarm$/.test(id) && (states[id].attributes?.friendly_name || '').toLowerCase() === want);
-    if (own) return own;
-  }
-  const ids = m.rooms[p.room]?.alarms || [];
-  return ids.find(id => states[id] && states[id].state !== 'unavailable') || ids[0] || null;
-}
-
-/** The hero's next-alarm (or snoozed-until) row; empty with no alarm coming. */
-function nextAlarmRow(ctx) {
-  const {now, use24} = ctx;
-  const alarmId = alarmFor(ctx), alarm = alarmId && ctx.states[alarmId];
-  const alarmAt = alarm && Date.parse(alarm.state);
-  let alarmRow = '';
-  const snoozeId = alarmId && alarmId.replace(/next_alarm$/, 'alarm_snoozed_until');
-  const snoozedTo = snoozeId && Date.parse(ctx.states[snoozeId]?.state);
-  if (snoozedTo && snoozedTo > now) {
-    alarmRow = `<button class="alarm" data-act="alarms" data-id="${esc(alarmId)}"><span class="ic">${icon('bell')}</span><div><b class="num">Snoozed until ${timeText(new Date(snoozedTo), use24)}</b><span>${untilText(new Date(snoozedTo), now)}</span></div><span class="go">${icon('chev')}</span></button>`;
-  } else if (alarmId && alarmAt && alarmAt > now) {   // with no alarm coming, the hero shows nothing here
-    alarmRow = `<button class="alarm" data-act="alarms" data-id="${esc(alarmId)}"><span class="ic">${icon('bell')}</span><div><b class="num">${alarmWhen(new Date(alarmAt), use24)}</b><span>Next alarm \u00b7 ${untilText(new Date(alarmAt), now)}</span></div><span class="go">${icon('chev')}</span></button>`;
-  }
-  return alarmRow;
-}
-
-function hero(ctx, issues) {
-  const {now, use24} = ctx;
-  const c = clockParts(now, use24);
-  const alarmRow = nextAlarmRow(ctx);
-  const bd = ctx.bday || [];   // a birthday on (core/birthday.js): the greeting, the date line's lead and the photos say so
-  return `<section class="card hero a-clock" data-key="clock"${cardHold(ctx, 'clock')}>
-    ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
-    <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</div>
-    <div class="date">${bdWhen(bd, now)}${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
-    ${updateNotice(ctx)}${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
-    ${alarmRow}
-    ${homeTimers(ctx)}
-  </section>`;
-}
-
-/**
- * The voice assistant's microphone on this display: green while listening for the wake word, red and slashed
- * while muted, gray and slashed when PG Dash can't reach it (a tap then explains what's needed).
- */
-function micButton(mic) {
-  if (!mic || mic.status === 'none') return '';
-  const label = micLabel(mic), cls = micClass(mic);
-  return `<button class="iconbtn vmic ${cls}" data-act="mic" data-key="vmic" aria-label="${esc(label)}" title="${esc(label)}">${icon(mic.status === 'live' ? 'mic' : 'micoff')}</button>`;
-}
-
-/** The button's color class: green listening, red muted, gray unavailable (own names: `.live` is the camera badge). */
-const micClass = mic => mic.status === 'live' ? 'mic-on' : mic.status === 'muted' ? 'mic-off' : 'mic-na';
-
-/** This display's primary user, by first name (a display alias wins), or null for a plain greeting. */
-function primaryName({m, p, states, user, layout}) {
-  // A phone is someone's own: with no person chosen, the person linked to the Home Assistant user signed in on it (issue 7).
-  const id = p.person || (layout?.name === 'phone' && user?.id ? Object.keys(states || {}).find(k => k.startsWith('person.') && states[k].attributes?.user_id === user.id) : null);
-  if (!id) return null;
-  return p.aliases?.[id] || m.people.find(x => x.id === id)?.name || null;
-}
-
-/** What's coming up on the calendars. Collapsed, no event shows at all, only how many there are. */
-function agenda(ctx, limit = 12) {
-  const {p, events, now, use24} = ctx, open = p.agendaOpen !== false;
-  const evs = (events || []).filter(e => e.end > now).slice(0, limit);
-  const line = e => `<div class="ev" style="--c:${e.color}" data-key="ev-${esc(e.key)}"><span class="bar"></span><div><b>${esc(e.title)}</b><span>${esc(e.where || e.calendar)}</span></div><div class="when ${whenText(e, now, use24) === 'Now' ? 'now' : ''}">${esc(whenText(e, now, use24))}</div></div>`;
-  return `<section class="card a-agenda${open ? '' : ' folded'}" style="flex:${open ? '1' : 'none'};display:flex;flex-direction:column" data-key="agenda"${cardHold(ctx, 'agenda')}>
-    ${foldHead(p, 'agendaOpen', 'Up next', {count: evs.length, counted: n => `${n} event${n === 1 ? '' : 's'}`})}
-    ${open ? `<div class="agenda">${evs.length ? evs.map(line).join('') : '<div class="empty">Nothing on the calendar this week.</div>'}</div>` : ''}
-  </section>`;
-}
-
-/** The family, each with their photo and whether they're home. Collapsed, the title row still says how many are. */
-function peopleCard(ctx) {
-  const {p, m} = ctx, open = p.peopleOpen !== false, n = m.people.length;
-  return `<section class="card a-people${open ? '' : ' folded'}" data-key="people"${cardHold(ctx, 'people')}>${foldHead(p, 'peopleOpen', 'Family', {sub: `${m.people.filter(x => x.home).length} of ${n} home`, keep: true})}${open ? `<div class="people" style="--n:${n}">${m.people.map(x => avatar(x, ctx.hassUrl, 'person')).join('')}</div>` : ''}</section>`;
-}
-
-/**
- * A person's photo (or initial) in a ring: green at Home, blue Away, red with a grayed photo when their phone is
- * confirmed offline, gray when its status is unknown (the corner dot then still shows Home or Away).
- * `act` makes it a button that opens their panel.
- */
-function avatar(x, hassUrl, act = null, cls = '') {
-  const place = x.state === 'home' ? 'home' : x.where ? 'away' : 'none';
-  const photo = `<span class="ph"${x.picture ? ` style="background-image:url('${esc(hassUrl(x.picture))}'),linear-gradient(140deg,var(--c),#333)"` : ''}>${x.picture ? '' : esc(x.name[0] || '?')}</span><i class="dot-${place}"></i>`;
-  const attrs = `class="av ring-${x.ring}${cls ? ` ${cls}` : ''}" style="--c:${colorFor(x.id)}"`;
-  const label = `${x.name}: ${x.label}`;
-  return act ? `<button ${attrs} data-act="${act}" data-id="${esc(x.id)}" data-key="av-${esc(x.id)}" aria-label="${esc(label)}" title="${esc(label)}">${photo}</button>`
-    : `<span ${attrs} role="img" aria-label="${esc(label)}">${photo}</span>`;
-}
-
-const PALETTE = ['#3fae7a', '#b07ad6', '#4a9eff', '#f2994a', '#e0679b', '#8a93a6', '#2bb6c4', '#d4b13f'];
-function colorFor(id) { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
-
-/** Is Around the house on this display's Home? Its lines come from Security, Rooms and Media; with all three off there's nothing to show. (Its settings keep the name it had before the two cards became one: Status.) */
-const showsStatus = p => p.statusCard !== false && ['security', 'rooms', 'media'].some(k => hasService(p, k));
-/** Is this card on Home here? Any of them can be hidden, except where the layout is fixed. */
-const showsCard = (p, id) => (id === 'status' ? showsStatus(p) : !isHidden(p, HOME_CARDS, `card.${id}`));
-/** With no Home room, the room card has only this display's players left to show when Around the house is a card of its own. */
-const houseOnHome = ({m, p, layout}) => !m.rooms[p.room] && !homeSpace({m, p}) && !!homeKind(layout?.name) && showsStatus(p);
-/** The room Home's room card shows: the Home room, or this display's Custom Home room once it has a name or a device. */
-const homeRoomId = ({m, p}) => (m.rooms[p.room] ? p.room : (s => (s ? spaceKey(s) : null))(homeSpace({m, p})));
-/** Does this card have anything to show? Weather & climate needs either one, or a phone's next alarm. Up next needs the Calendar page and a calendar, People needs people. */
-const hasCard = ({m, p, layout}, id) => (id === 'agenda' ? hasService(p, 'calendar') && m.calendars.length > 0 : id === 'people' ? m.people.length > 0 : id === 'glance' ? m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone' : id === 'room' && layout?.name === 'phone' ? !!homeSpace({m, p}) : id === 'room' && houseOnHome({m, p, layout}) ? m.players.length > 0 : true);
-/** Home with every card hidden. */
-const emptyHome = () => `<div class="view" data-key="home-empty"><div class="empty">Every card is hidden from Home. ${settingsLink('home', 'Home Page')}</div></div>`;
-
-/**
- * Around the house: what needs attention (or that all is secure), the lights that are on and what's playing. Each line opens its page.
- * Collapsed, only its title, how many things need attention and the chevron show. `max` limits the list where there's little room.
- */
-function statusCard(ctx, max = Infinity) {
-  const {m, p} = ctx, open = p.statusOpen !== false, secure = hasService(p, 'security'), issues = secure ? ctx.issues : [];
-  const E = Object.values(m.entities), home = m.people.filter(x => x.home).length;
-  const locks = E.filter(e => e.kind === 'lock').length, garages = E.filter(e => e.kind === 'cover' && e.deviceClass === 'garage').length;
-  const summary = [locks ? 'Doors locked' : '', garages ? `garage${garages > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' \u00b7 ') || 'Nothing needs attention';
-  const body = () => (issues.length ? `<div class="status">${issues.slice(0, max).map(alertRow).join('')}</div>${issues.length > max ? `<button class="chip ph-all" data-act="nav" data-v="security">${issues.length - max} more on Security${icon('chev')}</button>` : ''}`
-    : secure && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', 'All secure', summary, 'ph-ok')}</div>` : '') + houseRows(ctx);
-  // Nothing needs attention: All secure is a chip in the title line (2.15.8) unless Settings \u2192 Security asks for its own row. It opens Security.
-  const ok = secure && !issues.length && p.allSecure !== 'row' ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="All secure: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>All secure</span></button>` : '';
-  return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: issues.length, extra: ok})}${open ? body() : ''}</section>`;
-}
-
-/** Shortcuts. With none, one wide Add button; after that, more are added from the menu that holding the card (or a shortcut) opens, or from Add in the title row while they're being arranged (there, because the end of a long list is out of sight). */
-function shortcutsCard(ctx) {
-  const {m, p} = ctx, edit = ctx.arrange === 'shortcuts';
-  const items = p.shortcuts.map(id => m.entities[id]).filter(Boolean);
-  const folds = items.length && !edit && homeKind(ctx.layout?.name), open = !folds || p.shortcutsOpen !== false;   // a fixed layout has nothing to give the space to
-  const add = `<button class="sc add first" data-act="add-sc" data-key="sc-add" aria-label="Add shortcuts"><span>Add</span>${icon('plus')}</button>`;
-  return `<section class="card sc-card a-sc${edit ? ' editing' : ''}${open ? '' : ' folded'}${items.length ? '' : ' none'}" style="flex:${open && items.length ? '1' : 'none'}" data-key="sc"${cardHold(ctx, 'sc')}>
-    ${folds ? foldHead(p, 'shortcutsOpen', 'Shortcuts', {count: items.length, counted: n => `${n} shortcut${n === 1 ? '' : 's'}`}) : `<div class="card-h"><h3>Shortcuts</h3>${edit && items.length ? `<span class="end"><button class="chip sc-more" data-act="add-sc" aria-label="Add more shortcuts">Add${icon('plus')}</button></span>` : ''}</div>`}
-    ${open ? `<div class="shortcuts" ${sectionAttr('shortcuts')}>${items.length ? items.map(e => shortcutButton(e, ctx)).join('') : add}</div>` : ''}
-  </section>`;
-}
-
-function renderHome(ctx) {
-  const {m, p} = ctx;
-  const issues = hasService(p, 'security') ? ctx.issues : [];
-  // The Home room's players stay on Home even with the Media page off: that page is what reaches other rooms' players.
-  const kind = homeKind(ctx.layout?.name);
-  if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
-  const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
-  if (kind && !homeCards(kind).some(shows)) return emptyHome();
-  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), sc: () => shortcutsCard(ctx)};
-  const draw = ids => ids.filter(shows).map(id => cards[id]()).join('');
-  if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind))}</div></div>`;
-  // Short landscape screens place the same cards by grid area, so the order here doesn't matter to them.
-  const cols = homeArrangement(p, 'wide').map(c => c.filter(shows)), own = kind === 'wide' && (homeMoved(p, 'wide') || cols.some(c => !c.length));
-  return `<div class="home view${own ? ' own' : ''}" data-key="home"${own ? ` style="grid-template-columns:${homeColumns(cols)}"` : ''}>
-    ${cols.filter(c => !own || c.length).map(c => `<div class="col">${draw(c)}</div>`).join('\n    ')}
-  </div>`;
-}
-
-/** What a Home card is called in its menu and while arranging; the room card goes by its room. */
-function homeCardName({m, p, layout}, id) { return id === 'room' ? m.rooms[p.room]?.name || (homeSpace({m, p}) ? roomOf({m, p}, homeRoomId({m, p})).name : '') || (houseOnHome({m, p, layout}) ? 'Speakers & TVs' : 'Around the house') : HOME_CARD_INFO[id][0]; }
-
-/**
- * Arranging Home: every card as a small block of the same size, in the display's columns (or one list), so they swap cleanly
- * whatever they hold. index.js reads the order back from here when one is dropped.
- */
-function arrangeHome(ctx, kind) {
-  const {p} = ctx, saved = homeArrangement(p, kind), cols = kind === 'wide' ? saved : [saved];
-  const block = id => `<div class="hcard wiggle" data-move="card.${id}" data-key="hc-${id}"><span class="rm" data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}" role="button" aria-label="Hide ${esc(homeCardName(ctx, id))}">${icon('minus')}</span><span class="ic">${icon(HOME_CARD_INFO[id][1])}</span><b>${esc(homeCardName(ctx, id))}</b><span class="gp">${icon('grip')}</span></div>`;
-  return `<div class="view homearr" data-key="home-arr"><div class="page-h"><h1>Arrange Home</h1><span class="sub">${kind === 'wide' ? 'Drag a card to any column' : 'Drag the cards into order'}</span>${homeMoved(p, kind) ? `<span class="end"><button class="chip" data-act="home-reset">${icon('refresh')}Standard layout</button></span>` : ''}</div>
-    <div class="hcols" data-cards data-n="${cols.length}">${cols.map((c, i) => `<div class="hcol" data-section="home-cards" data-key="hcol-${i}">${c.filter(id => hasCard(ctx, id) && showsCard(p, id)).map(block).join('')}</div>`).join('')}</div></div>`;
-}
-
-/** The menu for a Home card that was held. */
-function homeCardSheet(ctx, id) {
-  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
-  const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(HOME_CARD_INFO[id][1])}</span><div><h2>${esc(homeCardName(ctx, id))}</h2><span>Card on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    <div class="actions-list">
-      ${id === 'sc' ? row('data-act="add-sc"', 'plus', n ? 'Add more shortcuts' : 'Add shortcuts', 'Scripts, scenes, lights & more') : ''}
-      ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Rearrange shortcuts', 'Or remove them') : ''}
-      ${space ? row('data-act="space-add"', 'plus', 'Add devices', 'Lights, locks, doors & more, from any room') : ''}
-      ${space ? row('data-act="space-rename"', 'pencil', p.spaces?.[0]?.name.trim() ? 'Rename' : 'Name this card', esc(p.spaces?.[0]?.name.trim() || 'What should this be called?')) : ''}
-      ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
-      ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'Arrange Home\u2019s cards')}
-      ${foldable && !fixed ? row(`data-act="set" data-k="${foldable}" data-v="${p[foldable] === false}"`, p[foldable] === false ? 'down' : 'up', p[foldable] === false ? 'Expand' : 'Collapse', 'On this display') : ''}
-      ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : 'Hide', 'Show it again in Settings \u2192 Home Page')}
-      ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
-    </div>`;
-}
-
-/** In the room card's place on a display with no Home room: this display's players, under the house in a few lines where that isn't a card of its own. */
-function houseSection(ctx) {
-  if (houseOnHome(ctx)) return `<section class="card roomcard a-room" data-key="house"${cardHold(ctx, 'room')}><div class="room-h"><div><div class="eyebrow">This display</div><h2>Speakers &amp; TVs</h2></div></div>${homeMedia(ctx, false)}</section>`;
-  // Collapsed, the lines for lights and music go; the players below are this display's own and stay.
-  const open = ctx.p.houseOpen !== false;
-  return `<section class="card roomcard a-room${open ? '' : ' folded'}" data-key="house"${cardHold(ctx, 'room')}>
-        <div class="room-h st-h"><div><div class="eyebrow">Whole house</div><h2>Around the house</h2></div>${foldCount(ctx.p, 'houseOpen', hasService(ctx.p, 'security') ? ctx.issues.length : 0)}${foldButton(ctx.p, 'houseOpen', 'Around the house')}</div>
-        ${!open ? '' : houseRows(ctx) || `<div class="empty">Rooms and Media are off on this display. ${settingsLink('show', 'Pages &amp; Rooms')}</div>`}
-        <div class="rscenes"></div>
-        ${homeMedia(ctx)}
-      </section>`;
-}
-
-/** The Home room's card: its devices (every one shows; past six the tiles go compact and scroll), scenes and players. */
-function roomSection(ctx) {
-  const {m, p} = ctx, rid = homeRoomId(ctx), R = roomOf(ctx, rid);
-  const shown = roomDeviceIds(ctx, rid), arranging = ctx.arrange === `room:${rid}`;
-  const tiles = roomTiles(ctx, rid, shown), many = tiles.length > 6;
-  const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && !m.entities[id].members).length;
-  const fansOn = shown.filter(id => m.entities[id]?.kind === 'fan' && m.entities[id].on).length;
-  const switchesOn = shown.filter(id => m.entities[id]?.kind === 'switch' && m.entities[id].on).length;   // counted, but All off leaves switches alone
-  return `<section class="card roomcard a-room" data-key="room"${cardHold(ctx, 'room')}>
-        <div class="room-h">
-          <div><div class="eyebrow">This room</div><h2>${esc(R.name)}</h2>
-            <div class="meta">${R.temperature != null ? `<span>${icon('thermo')}<span class="num">${Math.round(R.temperature)}\u00b0</span></span>` : ''}${R.humidity != null ? `<span>${icon('droplet')}<span class="num">${Math.round(R.humidity)}%</span></span>` : ''}${shown.some(id => m.entities[id].kind === 'light') ? `<span>${icon('bulb')}${lightsOn} on</span>` : ''}${shown.some(id => m.entities[id].kind === 'fan') ? `<span>${icon('fan')}${fansOn} on</span>` : ''}${shown.some(id => m.entities[id].kind === 'switch') ? `<span>${icon('power')}${switchesOn} on</span>` : ''}</div></div>
-          <div class="end">${lightsOn + fansOn ? `<button class="chip" data-act="room-off" data-room="${esc(rid)}">${icon('power')}All off</button>` : ''}${R.space && tiles.length && !arranging ? `<button class="iconbtn sm" data-act="space-add" title="Add devices" aria-label="Add devices">${icon('plus')}</button>` : ''}${shown.length > 6 ? `<button class="iconbtn sm" data-act="room-sheet" data-room="${esc(rid)}" title="All devices" aria-label="All devices">${icon('grid')}</button>` : ''}</div>
-        </div>
-        ${tiles.length ? `<div class="tiles ${many ? 'many' : ''} ${arranging ? 'arranging' : ''}" ${sectionAttr(`room:${rid}`)} style="grid-template-columns:repeat(${tiles.length > 4 ? 3 : 2},1fr)">${tiles.join('')}</div>`
-          : R.space ? (R.items.length ? `<div class="empty">Everything here is hidden on this display. ${settingsLink('hidden', 'Hidden Items')}</div>` : '') + `<button class="np-add first space-add" data-act="space-add" data-key="space-add">${icon('plus')}<span><b>Add devices</b><small>Lights, fans, switches, shades, locks, doors and windows, from any room</small></span></button>`
-          : `<div class="empty">${R.lights.length + R.fans.length ? `Everything in this room is hidden on this display. ${settingsLink('hidden', 'Hidden Items')}` : 'No lights or fans in this room yet. Assign devices to this area in Home Assistant.'}</div>`}
-        ${R.space ? '<div class="rscenes"></div>' : sceneChips(ctx, rid)}
-        ${homeMedia(ctx)}
-      </section>`;
-}
-
-/**
- * This display's speakers and TVs (section "home-media": hold for Change media player, Move, Remove). Each has
- * transport, volume and Browse. "+ Add" adds another; a display with none gets a full-width Add row.
- */
-function homeMedia(ctx, heading = true) {
-  const {m} = ctx, {ids} = homePlayers(ctx), sec = 'home-media', arranging = ctx.arrange === sec;
-  const multi = ids.length > 1;
-  const rows = ids.map(id => {
-    const b = itemBits(ctx, sec, id);
-    return playerRow(m.entities[id], ctx, {hold: b.attrs, cls: b.cls, badge: b.badge, multi, roomId: ctx.p.room});
-  }).join('');
-  return `${arranging || !heading ? '' : homeMediaHeading(ids.length)}<div class="home-media ${arranging ? 'arranging' : ''} ${ids.length ? '' : 'none'}" ${sectionAttr(sec)}>${rows}${arranging ? '' : addPlayerButton(ids.length)}</div>`;
-}
-
-// \u2500\u2500 src/core/device.js
-// The device profile: which operating system a display runs, what kind of device it is and, for tablets, its model or
-// size class (for computers, the class of its screen's resolution). Chosen in first-run setup, editable in Settings, and saved as three separate fields of the display's
-// profile (`os`, `deviceType`, `deviceSize`). Pure functions: no DOM.
-//
-// Targeting a device later: use isDevice(profile, {os: 'ios', deviceType: 'tablet', deviceSize: 'ipad-mini'}) in code,
-// or the card root's data-os / data-device / data-size attributes in styles.
-//
-// Where the size ranges come from: docs/DEVICE-SIZES.md.
-
-const OS_NAMES = {ios: 'iOS / iPadOS', android: 'Android', computer: 'Computer'};
-const TYPE_NAMES = {phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop or laptop'};
-
-/** Tablet sizes: `inches` is the representative diagonal and `ratio` the screen's shape (both only draw the icon). */
-const APPLE_SIZES = [
-  {id: 'ipad-mini', label: 'iPad mini', range: 'About 8\u2033', note: 'Every iPad mini', inches: 8.3, ratio: 1.5},
-  {id: 'ipad', label: 'iPad', range: 'About 10\u201311\u2033', note: 'iPad, 11\u2033 iPad Air', inches: 10.9, ratio: 1.44},
-  {id: 'ipad-pro-11', label: 'iPad Pro 11\u2033', range: 'About 11\u2033', note: 'Also the 10.5\u2033 iPad Pro', inches: 11, ratio: 1.45},
-  {id: 'ipad-pro-13', label: 'iPad Pro 13\u2033', range: 'About 13\u2033', note: '12.9\u2033 and 13\u2033 iPad Pro, 13\u2033 iPad Air', inches: 13, ratio: 1.33},
-];
-const CLASS_SIZES = [
-  {id: 'mini', label: 'Mini', range: 'Under 7\u2033', note: 'Echo Show 5', inches: 5.5, ratio: 2},
-  {id: 'small', label: 'Small', range: '7\u20139\u2033', note: 'Fire 7, Fire HD 8, Galaxy Tab A9, Echo Show 8', inches: 8, ratio: 1.6},
-  {id: 'medium', label: 'Medium', range: '10\u201311\u2033', note: 'Fire HD 10, Fire Max 11, Galaxy Tab A9+, Pixel Tablet', inches: 10.1, ratio: 1.6},
-  {id: 'large', label: 'Large', range: '12\u2033 and up', note: 'Galaxy Tab S10+ and Ultra, Echo Show 15', inches: 13.5, ratio: 1.6},
-];
-/** Computer screens by native resolution: `px` is the fewest pixels in the class, so ultrawide and upright monitors land sensibly too. */
-const PC_SIZES = [
-  {id: 'pc-small', label: 'Small', range: 'Below 1080p', note: '1366\u00a0\u00d7\u00a0768, 1440\u00a0\u00d7\u00a0900, 1600\u00a0\u00d7\u00a0900', tag: 'HD', inches: 9, px: 0, laptop: true},
-  {id: 'pc-medium', label: 'Medium', range: 'About 1080p', note: '1920\u00a0\u00d7\u00a01080, 1920\u00a0\u00d7\u00a01200', tag: '1080p', inches: 9.6, px: 1.9e6},
-  {id: 'pc-large', label: 'Large', range: 'About 1440p (2K)', note: '2560\u00a0\u00d7\u00a01440, 2560\u00a0\u00d7\u00a01600, 3440\u00a0\u00d7\u00a01440, most MacBooks', tag: '1440p', inches: 11.8, px: 3e6},
-  {id: 'pc-4k', label: 'Extra large', range: '4K and up', note: '3840\u00a0\u00d7\u00a02160, 5K, iMac', tag: '4K', inches: 14, px: 8e6},
-];
-
-const typesFor = os => DEVICE_TYPES[os] || [];
-const sizesFor = os => ({ios: APPLE_SIZES, android: CLASS_SIZES, computer: PC_SIZES}[os] || []);
-const sizeInfo = (os, id) => sizesFor(os).find(s => s.id === id) || null;
-
-/** Is the size asked for this type? Phones don't need one. */
-const isSized = type => type === 'tablet' || type === 'desktop';
-
-/** Every question answered? Displays set up before 1.5 have no answers yet. */
-function hasDevice({os, deviceType, deviceSize}) {
-  return !!os && !!deviceType && (!isSized(deviceType) || !!deviceSize);
-}
-
-/** Does this display match every field given? isDevice(p, {os: 'android', deviceSize: 'mini'}) */
-function isDevice(profile, want) {
-  return Object.entries(want).every(([k, v]) => profile[k] === v);
-}
-
-/** The system this browser reports, only used as a hint in setup and in About. iPads report a Mac with a touchscreen. */
-function detectOs(ua = '', touchPoints = 0) {
-  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)) return 'ios';
-  if (/Android/.test(ua)) return 'android';
-  return /Windows|Macintosh|Linux|CrOS/.test(ua) ? 'computer' : null;
-}
-
-// Model names and codes (Android's Build.MODEL, or the codename a converted display reports) \u2192 size class. Amazon's own table
-// for Fire and Alexa tablets; docs/DEVICE-SIZES.md has the sources. An unlisted model gets no suggestion.
-const MODEL_SIZES = [
-  [/\bEcho Show 5\b|\b(checkers|cronos)\b/i, 'mini'], [/\bEcho Show 8\b|\b(crown|athena)\b/i, 'small'],
-  [/\bEcho Show 1[01]\b/i, 'medium'], [/\bEcho Show (15|21)\b/i, 'large'],
-  [/\bKFARWI\b/, 'mini'],
-  [/\b(KF(RAP|RAS|RA|ON|KA|DO|GI|ME|AS|SO|JW|QU|MU|AU|FO|SA|AP|TH)W[AI]|KFJW[AI]|KFTT|KFOT|ATROU?WI)\b/, 'small'],
-  [/\b(KF(TU|SN|TR|TRP|MA|SU|TB)WI|ATTQUWI)\b/, 'medium'], [/\bATSPU?WI\b/, 'large'],
-  [/\bSM-X11[05]/, 'small'], [/\bSM-X21[06]/, 'medium'], [/\bPixel Tablet\b/, 'medium'],
-];
-// iPads don't name their model, but each size has its own screen in points (short \u00d7 long side). 768 \u00d7 1024 is left out: it's
-// both the older iPad minis and the 9.7\u2033 iPads.
-const IPAD_SCREENS = {'744x1133': 'ipad-mini', '756x1158': 'ipad-mini', '810x1080': 'ipad', '820x1180': 'ipad', '834x1112': 'ipad-pro-11', '834x1194': 'ipad-pro-11',
-  '834x1210': 'ipad-pro-11', '1024x1366': 'ipad-pro-13', '1032x1376': 'ipad-pro-13'};
-
-// Resolutions screens are commonly sold with (docs/DEVICE-SIZES.md), to tell a zoomed page from a sharper screen.
-const PC_SCREENS = [[1280, 720], [1280, 800], [1280, 1024], [1366, 768], [1440, 900], [1600, 900], [1680, 1050], [1920, 1080], [1920, 1200], [2560, 1080], [2256, 1504],
-  [2560, 1440], [2560, 1600], [2880, 1800], [3000, 2000], [3440, 1440], [3200, 1800], [3200, 2000], [3840, 1080], [3840, 1600], [3840, 2160], [3840, 2400],
-  [4480, 2520], [5120, 1440], [5120, 2160], [5120, 2880]];
-const ZOOMS = [1, 1.1, 0.9, 1.25, 0.8, 0.75, 1.5, 0.67, 1.75, 2, 0.5];
-
-/**
- * A computer screen's own resolution [long, short]: CSS pixels \u00d7 pixel ratio, which undoes the system's display scaling. Chromium
- * also counts the page's zoom in the ratio, so a result that isn't a real resolution is tried again without each zoom step.
- */
-function screenPixels(width, height, ratio = 1) {
-  const long = Math.round(Math.max(width, height) * ratio), short = Math.round(Math.min(width, height) * ratio);
-  const near = (a, b) => Math.abs(a - b) <= b * 0.006;
-  for (const z of ZOOMS) { const hit = PC_SCREENS.find(([a, b]) => near(long / z, a) && near(short / z, b)); if (hit) return [...hit]; }
-  return [long, short];
-}
-
-/**
- * What this device looks like, for the "Detected" tags in setup: {os, deviceType, deviceSize}, each null when it can't be told.
- * Only ever a suggestion. A tablet's size comes from a recognized model, never from the pixel count: a browser's pixels don't give
- * inches (a 10.1\u2033 display can report the same viewport as an 8\u2033 one), and a wrong tag would be worse than none.
- * A computer is sized by resolution, which the browser does report.
- * @param {object} d  ua, touchPoints, width/height (screen, CSS px), ratio,
- *   landscape (the screen is wider than tall when unrotated), kiosk (running in Kiosk Satellite), model (any names the device gives)
- */
-function detectDevice({ua = '', touchPoints = 0, width = 0, height = 0, ratio = 1, landscape = false, kiosk = false, model = ''} = {}) {
-  const os = detectOs(ua, touchPoints), short = Math.min(width, height), long = Math.max(width, height);
-  if (os === 'ios') {
-    if (/iPhone|iPod/.test(ua)) return {os, deviceType: 'phone', deviceSize: null};
-    return {os, deviceType: 'tablet', deviceSize: IPAD_SCREENS[`${Math.round(short)}x${Math.round(long)}`] || null};
-  }
-  if (os === 'android') {
-    const names = `${ua} ${model}`;
-    let size = MODEL_SIZES.find(([re]) => re.test(names))?.[1] || null;
-    // Google's smart display board: the 10.1\u2033 Lenovo has 1920 \u00d7 1200 pixels, the 8\u2033 one 1280 \u00d7 800.
-    if (!size && /msm8x53_som/.test(names)) size = long * ratio > 1600 ? 'medium' : 'small';
-    // Android browsers say "Mobile" on small screens, which includes small smart displays: those are landscape by nature or run a kiosk app.
-    const phone = !size && !kiosk && !landscape && /\bMobile\b/.test(ua);
-    return {os, deviceType: phone ? 'phone' : 'tablet', deviceSize: size};
-  }
-  if (os !== 'computer') return {os, deviceType: null, deviceSize: null};
-  const [a, b] = screenPixels(width, height, ratio);
-  return {os, deviceType: 'desktop', deviceSize: a * b ? PC_SIZES.filter(z => a * b >= z.px).pop().id : null};
-}
-
-// The most each computer size enlarges text and controls.
-const MAX_SCALE = {'pc-large': 1.25, 'pc-4k': 1.75};
-
-/**
- * How much to enlarge everything on a high-resolution computer screen (1 = not at all), in steps of 5%. The chosen size sets the
- * limit. The screen's own size in CSS pixels decides how much of it applies, so a display the system already enlarges (4K at
- * 150%, a MacBook) gets less or nothing, and resizing the window doesn't change the text. A small window is never enlarged
- * into a tighter layout than it would have had.
- * @param {object} profile  @param {{width: number, height: number}} area the card's  @param {{width: number, height: number}} scr the screen's
- */
-function uiScale({deviceType, deviceSize} = {}, area, scr) {
-  const max = deviceType === 'desktop' && MAX_SCALE[deviceSize];
-  if (!max || !area || !(scr?.width > 0 && scr?.height > 0)) return 1;
-  const long = o => Math.max(o.width, o.height), short = o => Math.min(o.width, o.height);
-  const s = Math.min(max, long(scr) / 2048, short(scr) / 1152, long(area) / 1100, short(area) / 700);
-  return Math.max(1, Math.floor(s * 20 + 1e-6) / 20);
-}
-
-/**
- * The default spacing for a device: 'tight' on physically small tablets and low-resolution computers (thinner margins, so the
- * controls get the room), 'roomy' on the largest ones, otherwise 'standard'. The real screen has the last word: roomy needs the space, and only the
- * layouts with room to spare vary at all. Worked out on every render and never saved, so changing the profile changes
- * nothing else the display has saved.
- */
-function densityFor({deviceType, deviceSize}, {name, width, height}) {
-  if (!isSized(deviceType) || !['wide', 'compact', 'portrait'].includes(name)) return 'standard';
-  if (['mini', 'small', 'ipad-mini', 'pc-small'].includes(deviceSize)) return 'tight';
-  if (['large', 'ipad-pro-13', 'pc-large', 'pc-4k'].includes(deviceSize) && name !== 'compact' && Math.min(width, height) >= 860 && Math.max(width, height) >= 1200) return 'roomy';
-  return 'standard';
-}
-
-// \u2500\u2500 the setup questions \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-// State: {edit, upgrade, quick, step, os, deviceType, deviceSize, room, preset, draft}. `room` is undefined until answered and '' for None.
-// A new display ends with Quick Setup: a preset, then a review of `draft`, the profile it suggests (quick.js). `quick` is Quick Setup
-// alone, from Settings: 'preset' (choose one, then review) or 'adjust' (review the display's devices as they are).
-// `edit` changes the device from Settings (the Home room has its own setting there); `upgrade` is a display that already
-// has settings of its own.
-
-/** Has anything on this display been set up or customized? Only its own id, name and dates don't count. */
-function isConfigured(profile) {
-  const bare = p => JSON.stringify({...normalizeProfile(p), id: '', name: '', updatedAt: 0});
-  return bare(profile) !== bare(defaultProfile('x'));
-}
-
-/** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
-function startSetup(profile, {rooms = {}, edit = false, phone = false} = {}) {
-  const upgrade = !edit && isConfigured(profile);
-  // A phone without a Home room already chose None; on any other display it's an open question.
-  const room = profile.room && rooms[profile.room] ? profile.room : upgrade && phone && !profile.room ? '' : undefined;
-  return {edit, upgrade, step: 'os', os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
-}
-/** Quick Setup from Settings. Adjusting starts from the display's own settings; nothing is suggested over them. */
-function startQuick(profile, quick = 'preset') {
-  return {edit: true, upgrade: false, quick, step: quick === 'adjust' ? 'review' : 'preset', preset: profile.preset, draft: null};
-}
-
-function setupSteps(s) {
-  if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
-  return ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : []), ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
-}
-const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : !!s[step]);
-const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
-const setupIsLast = s => setupSteps(s).indexOf(s.step) === setupSteps(s).length - 1;
-
-/** Moves one question forward or back; forward only once the current one is answered. */
-function setupMove(s, by) {
-  const steps = setupSteps(s), i = steps.indexOf(s.step);
-  if (by > 0 && !setupAnswered(s, s.step)) return s;
-  return {...s, step: steps[Math.min(steps.length - 1, Math.max(0, i + by))]};
-}
-
-/** Answers the current question and moves on. Later answers that no longer fit are cleared, so they're asked again. */
-function setupPick(s, value) {
-  if (s.step === 'review') return s;
-  const next = {...s, [s.step]: value};
-  if (['room', 'preset', 'deviceType', 'os'].includes(s.step) && value !== s[s.step]) next.draft = null;   // the suggestions depend on these
-  if (s.quick) return setupMove(next, 1);
-  const types = typesFor(next.os);
-  if (!types.includes(next.deviceType)) next.deviceType = types.length === 1 ? types[0] : null;   // only one kind: not asked
-  if (!isSized(next.deviceType) || !sizeInfo(next.os, next.deviceSize)) next.deviceSize = null;
-  return setupMove(next, 1);
-}
-
-/** What finishing saves: only the answers. Everything else in the display's profile is left alone. */
-function setupPatch(s) {
-  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null})};
-}
-
-// \u2500\u2500 src/core/quick.js
-// Quick Setup: presets, and the review where each page, room and device can be switched on or off before anything is saved.
-// The draft under review is a whole profile, changed only through the visibility settings the dashboard already has (pages,
-// rooms, hidden items, calendars, shortcuts). These choose what a display shows; they aren't permissions.
-
-
-
-
-const MAX_SHORTCUTS = 24, MAX_SUGGESTED = 8;
-/** What Quick Setup saves. Everything else in the display's profile is left alone. */
-const QUICK_FIELDS = ['preset', 'services', 'rooms', 'roomsOff', 'hidden', 'calendarsOff', 'shortcuts'];
-const quickPatch = draft => Object.fromEntries(QUICK_FIELDS.map(k => [k, draft[k]]));
-
-/** Security's lists, each in its natural order: garage doors then locks, outside doors and windows, inside doors, smoke/CO/leak sensors. */
-function securityLists(m) {
-  const all = Object.values(m.entities), ops = m.openings.map(id => m.entities[id]).filter(Boolean);
-  const locks = all.filter(e => e.kind === 'lock').sort((a, b) => a.fullName.localeCompare(b.fullName));
-  const garages = all.filter(e => e.kind === 'cover' && e.access);
-  return {locks: [...garages, ...locks].map(e => e.id), outside: ops.filter(o => o.where !== 'inside').map(o => o.id),
-    inside: ops.filter(o => o.where === 'inside').map(o => o.id), safety: m.safety.filter(id => m.entities[id])};
-}
-
-/** [floor id, floor name, room ids] for every floor with rooms, then the rooms on no floor ("other"). */
-function floorRooms(m) {
-  return [...m.floors.map(f => [f.id, f.name, f.rooms]), ['other', 'Other', m.unassignedRooms]].filter(([, , rs]) => rs.length);
-}
-const floorOf = (m, roomId) => (floorRooms(m).find(([, , rs]) => rs.includes(roomId)) || ['other'])[0];
-
-/** Is this room on here: one of the display's rooms, and not hidden from its Rooms page by hand? */
-function roomOn(p, m, roomId) { return canReachRoom(p, roomId) && !isHidden(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`); }
-
-/**
- * Scripts, scenes and toggles that belong to a room: placed in its area, or named after it. A personal room ("Sam's Room")
- * also matches the person's name ("Sam Sleep Mode").
- */
-function roomShortcuts(m, roomId) {
-  const R = m.rooms[roomId];
-  if (!R) return [];
-  const plain = t => ` ${String(t).toLowerCase().replace(/['\u2019]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
-  const owner = /^(.+)['\u2019]s\s/i.exec(R.name)?.[1], keys = [plain(R.name), ...(owner ? [plain(owner), plain(`${owner}s`)] : [])];
-  return m.shortcuts.filter(id => { const e = m.entities[id]; return e?.available && (e.room === roomId || keys.some(k => plain(e.fullName).includes(k))); });
-}
-
-/** Does this room have a speaker or TV? One that's offline right now counts: it may only be unplugged. */
-function roomHasPlayers(m, roomId) { return !!roomId && [...m.players, ...m.offlinePlayers].some(id => m.entities[id]?.room === roomId); }
-
-/**
- * What a preset suggests for this display. It sets the pages and rooms. Names, order, items hidden by hand, calendars and
- * shortcuts stay as they are, except that a display with no shortcuts is offered its room's (Bedroom and Kids' Room).
- */
-function proposePreset(p, key, m) {
-  let next = applyPreset(p, key);
-  if (PRESETS[key]?.mediaIfAny && !roomHasPlayers(m, p.room)) next = setPage(next, 'media', false);
-  if (!PRESETS[key]?.roomShortcuts || next.shortcuts.length) return next;
-  // Scenes are left for the person to add: the Home room's card already shows them.
-  return {...next, shortcuts: roomShortcuts(m, p.room).filter(id => m.entities[id].domain !== 'scene').slice(0, MAX_SUGGESTED)};
-}
-
-/**
- * Setup's state with a draft to review: the chosen preset's suggestions, or the display as it is (Adjust). One already being
- * reviewed is kept. `open` is the groups showing their items; `offered` the shortcuts it began with, so one switched off stays listed.
- */
-function withDraft(s, profile, m) {
-  if (!s || s.step !== 'review' || s.draft) return s;
-  const draft = s.quick === 'adjust' ? profile : proposePreset(s.quick ? profile : {...profile, ...setupPatch(s)}, s.preset, m);
-  return {...s, draft, open: quickGroups(draft, m).slice(0, 1).map(g => g.key), offered: [...draft.shortcuts]};
-}
-
-/**
- * The devices to review, in groups: [{key, title, items: [{sec, id, on}]}]. Only those the draft's pages and rooms can show.
- * `sec` is the section an item is hidden in (arrange.js), or 'calendars' / 'shortcuts', which have their own lists.
- */
-function quickGroups(p, m) {
-  const out = [], E = id => m.entities[id];
-  const add = (key, title, lists) => {
-    const items = lists.flatMap(([sec, ids]) => ids.filter(Boolean).map(id => ({sec, id, on: itemOn(p, sec, id, m)})));
-    if (items.length) out.push({key, title, items});
-  };
-  const wall = p.deviceType !== 'phone' && p.layout !== 'phone';   // a phone's Home shows no room's devices
-  const rooms = floorRooms(m).flatMap(([, , rs]) => rs).filter(id => hasService(p, 'rooms') && roomOn(p, m, id) && id !== p.room);
-  if (m.rooms[p.room] && (wall || hasService(p, 'rooms'))) rooms.unshift(p.room);
-  for (const id of rooms) add(`room:${id}`, m.rooms[id].name, [[`room:${id}`, [...m.rooms[id].lights, ...m.rooms[id].fans, ...(m.rooms[id].switches || []), ...(m.rooms[id].covers || []).filter(x => !E(x).access || Object.hasOwn(p.placed || {}, x))]], [`scenes:${id}`, m.rooms[id].scenes]]);
-  if (hasService(p, 'climate')) add('thermostats', 'Thermostats', [['thermostats', m.climates]]);
-  if (hasService(p, 'media')) add('players', 'Speakers & TVs', [['players', listedPlayers(p, m)]]);
-  if (hasService(p, 'security')) {
-    const s = securityLists(m);
-    add('cameras', 'Cameras', [['cameras', m.cameras]]);
-    add('locks', 'Locks & garage', [['locks', s.locks]]);
-    add('doors-out', 'Outside doors & windows', [['doors-out', s.outside]]);
-    add('doors-in', 'Inside doors', [['doors-in', s.inside]]);
-    add('safety', 'Smoke, CO & leaks', [['safety', s.safety]]);
-  }
-  if (hasService(p, 'calendar')) add('calendars', 'Calendars', [['calendars', m.calendars.map(c => c.id)]]);
-  if (hasService(p, 'tasks')) add('todos', 'To-do lists', [['todos', m.todos]]);
-  return out;
-}
-
-/** The shortcuts to review: the ones chosen, then the rest of the Home room's. `offered`: see withDraft. */
-function quickShortcuts(p, m, offered = []) {
-  return [...new Set([...offered, ...p.shortcuts, ...roomShortcuts(m, p.room)])].filter(id => m.entities[id]).map(id => ({sec: 'shortcuts', id, on: p.shortcuts.includes(id)}));
-}
-
-function itemOn(p, sec, id, m) {
-  return sec === 'players' ? playerOn(p, m, m.entities[id]) : sec === 'calendars' ? !p.calendarsOff.includes(id) : sec === 'shortcuts' ? p.shortcuts.includes(id) : !isHidden(p, sec, id);
-}
-
-/** The draft with one item switched on or off. */
-function setItem(p, sec, id, on, m) {
-  if (itemOn(p, sec, id, m) === on) return p;
-  if (sec === 'players') return {...p, ...switchPlayer(p, m, id, on)};
-  if (sec === 'calendars') return {...p, calendarsOff: on ? p.calendarsOff.filter(x => x !== id) : [...p.calendarsOff, id]};
-  if (sec === 'shortcuts') return on && p.shortcuts.length >= MAX_SHORTCUTS ? p : {...p, shortcuts: on ? [...p.shortcuts, id] : p.shortcuts.filter(x => x !== id)};
-  return {...p, ...hidePatch(p, sec, id, !on)};
-}
-
-function setPage(p, page, on) { return {...p, services: togglePage(p, page, on)}; }
-
-/**
- * The draft with one room switched on or off. A display that shows every room remembers the ones switched off, so a room added to
- * Home Assistant later shows up by itself; one limited to some rooms remembers those. The Home room always stays one of them.
- */
-function setRoom(p, m, roomId, on) {
-  const without = list => list.filter(x => x !== roomId);
-  let next = p;
-  if (on && isHidden(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`)) next = {...p, ...hidePatch(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`, false)};
-  if (roomId === p.room) return next;
-  if (p.rooms === 'all') return {...next, roomsOff: on ? without(p.roomsOff) : [...without(p.roomsOff), roomId]};
-  return {...next, rooms: on ? [...without(p.rooms), roomId] : without(p.rooms)};
-}
-
-/** One tap in the review: `kind` is 'page', 'room', 'item', or 'rooms' / 'group' for everything in a list at once. */
-function quickTap(p, m, kind, {id, sec} = {}) {
-  if (kind === 'page') return SERVICES.includes(id) ? setPage(p, id, !hasService(p, id)) : p;
-  if (kind === 'room') return m.rooms[id] ? setRoom(p, m, id, !roomOn(p, m, id)) : p;
-  if (kind === 'item') return setItem(p, sec, id, !itemOn(p, sec, id, m), m);
-  if (kind === 'rooms') {
-    const ids = Object.keys(m.rooms), on = !ids.every(r => roomOn(p, m, r));
-    return ids.reduce((d, r) => setRoom(d, m, r, on), p);
-  }
-  const items = quickGroups(p, m).find(g => g.key === id)?.items || [], on = !items.every(i => i.on);
-  return items.reduce((d, i) => setItem(d, i.sec, i.id, on, m), p);
-}
-
-/** The rooms the Rooms page shows, by floor, in this display's order: [floor id, name, room ids]. */
-function shownRooms(p, m) {
-  return floorRooms(m).map(([id, name, rs]) => [id, name, arranged(p, `rooms:${id}`, rs.filter(r => canReachRoom(p, r)).map(r => `area.${r}`)).map(a => a.slice(5))])
-    .filter(([, , rs]) => rs.length);
 }
 
 // \u2500\u2500 src/ui/pagegrid.js
@@ -8767,7 +8845,7 @@ const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsO
 /** Does Interface lock hold back this action? `k` is the setting a 'set' action changes. */
 const isLockedAct = (act, k) => LOCKED_ACTS.has(act) || (act === 'set' && !FREE_SETTINGS.has(k));
 /** Things held that have only a menu for changing the dashboard: pages, Home's cards and tiles, and an alert's ignore menu. */
-const isLockedHold = id => /^(page|card|tile|player|issue)[.:]/.test(id);
+const isLockedHold = id => /^(page|card|tile|player|issue|addbox)[.:]/.test(id);
 
 // \u2500\u2500 src/core/finder.js
 // Settings \u2192 Find a Device: every entity Home Assistant has, grouped by device, with where this display shows it or why it doesn't.
@@ -10090,7 +10168,7 @@ function haPageSheet(s) {
 
 const PAGE_BLOCKS = {rooms: roomsBlocks, climate: climateBlocks, media: mediaBlocks, security: securityBlocks, tasks: tasksBlocks, alerts: alertsBlocks};
 /** Which of Settings' sections belongs to a page. */
-const pageInfo = page => PAGES.find(([id]) => id === page);
+const pageInfo = (page, p) => pageEntry(page, p);
 
 const pageBlocks = (ctx, page) => PAGE_BLOCKS[page](ctx);
 /** Can this page be adjusted on this display now? It takes two blocks, and Home's is fixed on short landscape screens. */
@@ -10101,7 +10179,7 @@ const resetAct = page => (page === 'home' ? 'data-act="home-reset"' : `data-act=
 
 /** A page while it's being arranged: every block the same size, in the page's columns (or one list). index.js reads the order back from here. */
 function arrangePage(ctx, page) {
-  const {std, items} = pageBlocks(ctx, page), cols = arrangeBlocks(ctx.p.pageLayouts?.[page]?.[ctx.layout.name], std), name = pageInfo(page)[1];
+  const {std, items} = pageBlocks(ctx, page), cols = arrangeBlocks(ctx.p.pageLayouts?.[page]?.[ctx.layout.name], std), name = pageInfo(page, ctx.p)[1];
   const block = id => { const b = items[id]; return `<div class="hcard wiggle" data-move="${esc(id)}" data-key="pb-${esc(id)}">${b.sec ? `<span class="rm" data-act="hide-item" data-sec="${b.sec}" data-id="${esc(id)}" role="button" aria-label="Hide ${esc(b.name)}">${icon('minus')}</span>` : ''}<span class="ic">${icon(b.icon)}</span><b>${esc(b.name)}</b><span class="gp">${icon('grip')}</span></div>`; };
   return `<div class="view homearr" data-key="arr-${page}"><div class="page-h"><h1>Adjust ${esc(name)}</h1><span class="sub">${cols.length > 1 ? 'Drag to any column \u00b7 an empty one gives its space to the others' : 'Drag into order'}</span>${isAdjusted(ctx, page) ? `<span class="end"><button class="chip" ${resetAct(page)}>${icon('refresh')}Standard layout</button></span>` : ''}</div>
     <div class="hcols" data-cards data-n="${cols.length}">${cols.map((c, i) => `<div class="hcol" data-section="page:${page}" data-key="pcol-${i}">${c.map(block).join('')}</div>`).join('')}</div></div>`;
@@ -10109,7 +10187,7 @@ function arrangePage(ctx, page) {
 
 /** The menu for holding an open part of a page. */
 function pageMenuSheet(ctx, page) {
-  const [, name, ic] = pageInfo(page), can = canAdjust(ctx, page);
+  const [, name, ic] = pageInfo(page, ctx.p), can = canAdjust(ctx, page);
   const row = (attrs, i, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${label}<span>${sub}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(ic)}</span><div><h2>${esc(name)}</h2><span>Page on this display</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">
@@ -10283,7 +10361,7 @@ const PRESET_INFO = {
   kid: ['bear', (room, media) => `Climate, ${media ? 'Media, ' : ''}Calendar and Tasks, for ${room || 'the Home room'} only`],
   guest: ['sofa', room => `Media, for ${room || 'the Home room'} only`],
 };
-const pageName = k => PAGES.find(([id]) => id === k)[1];
+const pageName = (k, p) => pageEntry(k, p)[1];
 
 /** The four presets as cards. `current` is the one this display started from, when Settings asks. */
 function presetChoices(s, m, roomId, current = null) {
@@ -10299,8 +10377,8 @@ const heading = (title, sub, end = '') => `<div class="q-h"><h2>${title}</h2><sp
 /** The review: pages, rooms, then devices by room and kind. Groups open one tap at a time, so a big house stays a short list. */
 function quickReview(s, m) {
   const p = s.draft, start = startPage(p), pages = PAGES.filter(([k]) => k !== 'home');
-  const off = start !== p.defaultPage ? `<div class="q-note">${icon('alert')}<span>${pageName(p.defaultPage)} is this display\u2019s Default Page. While it\u2019s off, ${pageName(start)} opens instead.</span></div>` : '';
-  const rooms = Object.keys(m.rooms), roomStates = rooms.map(id => roomOn(p, m, id)), using = ['rooms', 'climate', 'media'].filter(k => hasService(p, k)).map(pageName);
+  const off = start !== p.defaultPage ? `<div class="q-note">${icon('alert')}<span>${pageName(p.defaultPage, p)} is this display\u2019s Default Page. While it\u2019s off, ${pageName(start, p)} opens instead.</span></div>` : '';
+  const rooms = Object.keys(m.rooms), roomStates = rooms.map(id => roomOn(p, m, id)), using = ['rooms', 'climate', 'media'].filter(k => hasService(p, k)).map(k => pageName(k, p));
   const roomNote = !using.length ? 'Rooms, Climate and Media are off, so these don\u2019t show anywhere yet.'
     : `Shown on ${using.length > 1 ? `${using.slice(0, -1).join(', ')} and ${using[using.length - 1]}` : using[0]}. ${p.rooms === 'all' ? 'Rooms you add to Home Assistant later show up too.' : 'Rooms you add to Home Assistant later stay off.'}`;
   const groups = quickGroups(p, m), shortcuts = quickShortcuts(p, m, s.offered);
@@ -10860,12 +10938,12 @@ const setToggle = (k, on, name, note) => `<div class="set-row inline"><div><b>${
           <button class="set-switch" data-act="set" data-k="${k}" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="${name}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
 /** A row that is itself a switch: a page, a room, a thermostat, a list. `attrs` says what a tap does. */
 const showRow = (attrs, on, name, {ic = '', label = name} = {}) => `<button class="page-row" ${attrs} role="switch" aria-checked="${on}" aria-label="${esc(label)}">${ic ? `<span class="ic">${icon(ic)}</span>` : ''}<b>${esc(name)}</b><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
-const pageRow = (p, k, name) => showRow(`data-act="toggle-page" data-v="${k}"`, hasService(p, k), name, {ic: PAGES.find(([id]) => id === k)[2], label: `${pageName(k)} page`});
+const pageRow = (p, k, name) => showRow(`data-act="toggle-page" data-v="${k}"`, hasService(p, k), name, {ic: pageEntry(k, p)[2], label: `${pageName(k, p)} page`});
 const itemRow = (i, name, attrs = '') => showRow(`${attrs} data-act="show-tap" data-k="item" data-sec="${esc(i.sec)}" data-id="${esc(i.id)}" data-key="show-${esc(i.id)}"`, i.on, name);
 const onOf = items => `${items.filter(i => i.on).length} of ${items.length}`;
 
 /** The first card of a feature with a page of its own: whether this display shows that page, and its layout. */
-const pageCard = (ctx, k) => { const {p} = ctx; return setCard('', `<div class="page-list">${pageRow(p, k, `Show ${pageName(k)} page`)}</div>
+const pageCard = (ctx, k) => { const {p} = ctx; return setCard('', `<div class="page-list">${pageRow(p, k, `Show ${pageName(k, p)} page`)}</div>
         ${hasService(p, k) ? pageLayoutRow(ctx, k) : `<p class="set-note">Off on this display. Its settings are kept for when it\u2019s back on.</p>`}`, {key: `page-${k}`}); };
 
 /** The devices of one kind with their switches, as Quick Setup lists them, whether or not their page is on now. */
@@ -10918,7 +10996,7 @@ function devicePage(ctx) {
 
 // Every page in this display's order, each dragged by its grip. Settings stays last, so it's always in the same place.
 function pagesCard(p, layout) {
-  const name = k => pageName(k), phone = layout?.name === 'phone', dock = dockOf(p, layout?.name, layout?.width > layout?.height), flat = dock === 'top' || dock === 'bottom';
+  const name = k => pageName(k, p), phone = layout?.name === 'phone', dock = dockOf(p, layout?.name, layout?.width > layout?.height), flat = dock === 'top' || dock === 'bottom';
   const row = ([k, n, ic]) => `<div class="pg-row by-grip${k === 'home' || hasService(p, k) ? '' : ' off'}" data-move="page.${k}" data-key="pg-${k}"><button class="grip" data-page="${k}" aria-label="Move ${name(k)}: drag, or press the up and down arrow keys">${icon('grip')}</button>${k === 'home'
     ? `<div class="page-row"><span class="ic">${icon(ic)}</span><b>${n}</b><small>Always shown</small></div>` : pageRow(p, k, n)}</div>`;
   const where = `the ${phone ? 'bar' : 'dock'} ${flat ? 'at the' : 'on the'} ${dock}${phone ? (p.navScroll ? '. When they don\u2019t all fit, slide the bar to see the rest' : '. When there are more than five, the first four stay in the bar and the rest are under More') : `, from ${flat ? 'left to right' : 'top to bottom'}`}`;
@@ -10949,9 +11027,9 @@ function navigationPage({p, layout}) {
         ${dockRow(side, 'Navigation position, landscape', 'turned sideways')}
         ${SCALING ? `<div class="set-row"><div><b>Size</b><span>Scale everything on this screen \u00b7 ${p.zoom}%</span></div><input type="range" min="70" max="140" step="5" value="${p.zoom}" data-set="zoom"></div>` : ''}`,
   {sub: `now ${layout.width}\u00d7${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` \u00b7 enlarged to ${Math.round(layout.zoom * 100)}%`}`})
-    + setCard('Default Page', `<div class="set-row"><div><b>Default Page</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage)} is off on this display, so ${pageName(start)} opens until it\u2019s back on`}</span></div>
+    + setCard('Default Page', `<div class="set-row"><div><b>Default Page</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage, p)} is off on this display, so ${pageName(start, p)} opens until it\u2019s back on`}</span></div>
           <select class="field" data-set="defaultPage" aria-label="Default Page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-        <div class="set-row"><div><b>Return to Default Page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start)}` : 'Stays on the last page'} \u00b7 the screensaver is set separately</span></div>
+        <div class="set-row"><div><b>Return to Default Page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start, p)}` : 'Stays on the last page'} \u00b7 the screensaver is set separately</span></div>
           ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>`);
 }
 
@@ -11071,6 +11149,7 @@ function homePage(ctx) {
   return setCard('', `${pageLayoutRow(ctx, 'home', `Fixed in the ${LAYOUT_NAMES[layout.name]} layout \u00b7 larger screens can rearrange it`)}${setToggle('statusCard', p.statusCard, 'Show Around the house', statusNote(p, layout))}${p.statusCard && hasService(p, 'security') ? secureRow(p) : ''}${p.statusCard && hasService(p, 'security') && homeKind(layout.name) ? setToggle('statusAuto', p.statusAuto, 'Open Around the house for something new', p.statusAuto ? 'A collapsed card opens when anything new needs attention, then collapses again once it\u2019s dealt with' : 'Off \u00b7 a collapsed card only updates its number') : ''}
         <div class="set-row inline"><div><b>Shortcuts</b><span>${p.shortcuts.length} on this display</span></div><span class="row-end">${p.shortcuts.length > 1 ? `<button class="chip" data-act="sc-arrange">${icon('grip')}Arrange</button>` : ''}<button class="chip" data-act="add-sc">${icon('plus')}Choose</button></span></div>
         ${layout.name === 'phone' || !m.mediaAll.length ? '' : `<div class="set-row inline"><div><b>Speakers and TVs${m.rooms[p.room] ? ` in ${esc(m.rooms[p.room].name)}` : ''}</b><span>${auto ? (m.rooms[p.room] ? 'Automatic \u00b7 what\u2019s on in the room' : 'None') : esc(names) || 'None'}${m.rooms[p.room] ? layout.name === 'mini' ? ' \u00b7 the Mini layout has no room for them on Home; other layouts show them' : ' \u00b7 each Home room keeps its own' : ''}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`}
+        ${layout.name === 'phone' || layout.name === 'mini' ? '' : setToggle('mediaAdd', p.mediaAdd !== false, 'Add a speaker or TV box', p.mediaAdd !== false ? 'Shown in the room card while it has no speaker or TV \u00b7 hold the box to hide it' : 'Hidden \u00b7 the room\u2019s lights and shades get its space')}
         ${alarmRow(m, p, states)}${timerSourceRow(ctx)}`)
     + homeCardsCard(ctx)
     + hiddenCard(m, p, [`room:${homeRoomId(ctx) || p.room}`, `scenes:${p.room}`]);
@@ -11187,6 +11266,17 @@ function tasksPage(ctx) {
     + setCard('To-do lists', items.length ? `<div class="page-list cols">${items.map(i => itemRow(i, itemName(m, i.id))).join('')}</div>` : '<div class="empty">Home Assistant has no to-do lists yet.</div>', {sub: items.length ? `${onOf(items)} on this display` : ''});
 }
 
+// The shades page: what it's called (the navigation's name and icon follow), and which way a shade's tile is dragged.
+function coversPage(ctx) {
+  const {m, p} = ctx, [, name] = pageEntry('covers', p), shades = Object.values(m.entities).filter(e => e.kind === 'cover' && !e.access);
+  const names = Object.entries(COVER_NAMES).map(([k, [n, ic]]) => `<button data-act="set" data-k="coversName" data-v="${k}" aria-pressed="${p.coversName === k}">${icon(ic)}${n}</button>`).join('');
+  return pageCard(ctx, 'covers')
+    + setCard('', `<div class="set-row"><div><b>Page name</b><span>What your household calls them \u00b7 the navigation\u2019s name and icon change to match</span></div><div class="seg names">${names}</div></div>
+      <div class="set-row"><div><b>Swipe direction</b><span>${p.coverSwipe === 'updown' ? 'Drag a tile up to open, down to close' : 'Drag a tile to the right to open, to the left to close'} \u00b7 on this page and on Home \u00b7 a tap still opens or closes it</span></div>${seg('coverSwipe', p.coverSwipe, [['across', `${icon('swap')}Left and right`], ['updown', `${icon('updown')}Up and down`]])}</div>`)
+    + setCard(name, shades.length ? `<div class="set-row inline"><div><b>${shades.length} found</b><span>Each one is on Home in its room, like a light \u00b7 hide or rename one by holding it, or find a missing one in <b>Find a Device</b></span></div></div>`
+      : '<div class="empty">Home Assistant has no shades, blinds or curtains yet. The page shows up in the navigation once it has some.</div>');
+}
+
 function vehiclesPage(ctx) {
   const cars = ctx.m.cars || [];
   const reads = c => [c.fuel && 'Fuel', c.battery && 'Battery', c.range && 'Range', c.odometer && 'Odometer', c.lock && 'Lock', c.start && 'Remote start', c.climate && 'Climate', c.tires.length && 'Tires', c.where && 'Location'].filter(Boolean).join(' \u00b7 ') || 'Nothing the page can show yet';
@@ -11223,7 +11313,7 @@ const SETTINGS_PAGES = {
   device: ['This Device', 'tablet', devicePage, ({p}) => p.name],
   find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
   show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `${some(enabledPages(p).length, 'page')} \u00b7 ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
-  navigation: ['Layout & Default Page', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} \u00b7 opens on ${pageName(startPage(p))}`],
+  navigation: ['Layout & Default Page', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} \u00b7 opens on ${pageName(startPage(p), p)}`],
   look: ['Appearance', 'brush', lookPage, ({p, skinNow, bday}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', (n => n?.by && n.by !== 'pick' ? `${SKIN_INFO[n.skin][0]} today` : '')(skinNow?.by === 'preview' ? skinNow.under : skinNow), bday?.length ? 'Birthday' : ''].filter(Boolean).join(' \u00b7 ')],
   clock: ['Clock Mode', 'moon', clockCard, clockWords],
   hidden: ['Hidden Items', 'eyeoff', hiddenPage, ({p, household}) => { const n = hiddenTotal(hiddenLists(p)) + household.hidden.length; return n ? itemCount(n) : 'None'; }],
@@ -11231,6 +11321,7 @@ const SETTINGS_PAGES = {
   home: ['Home Page', 'home', homePage, ({p}) => `${some(p.shortcuts.length, 'shortcut')} \u00b7 Around the house ${p.statusCard ? 'on' : 'off'}`],
   rooms: ['Rooms', 'grid', roomsPage, ifOn('rooms', ({m, p}) => some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room'))],
   climate: ['Climate & Weather', 'thermo', climatePage, ifOn('climate', ({m, p}) => { const n = featureItems(m, p, 'thermostats').filter(i => i.on).length; return n ? some(n, 'thermostat') : 'Room temperatures'; })],
+  covers: ['Shades', 'shade', coversPage, ifOn('covers', ({p}) => (p.coverSwipe === 'updown' ? 'Up and down' : 'Left and right'))],
   media: ['Media', 'music', mediaPage, ifOn('media', ({m, p}) => `${featureItems(m, p, 'players').filter(i => i.on).length} speakers & TVs`)],
   security: ['Security', 'shield', securityPage, ifOn('security', ({p}) => (p.confirmSecurity ? 'Asks before unlocking' : 'Doesn\u2019t ask before unlocking'))],
   calendar: ['Calendar', 'calendar', calendarPage, ifOn('calendar', ({m, p}) => some(m.calendars.filter(c => !(p.calendarsOff || []).includes(c.id)).length, 'calendar'))],
@@ -11239,14 +11330,14 @@ const SETTINGS_PAGES = {
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
   about: ['About', 'info', aboutCard, ({version}) => `Version ${version}`],
 };
-const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts']], ['Support', ['about']]];
+const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts']], ['Support', ['about']]];
 
 /** Is there room for the list and the open section side by side? Otherwise each is a screen of its own. */
 const settingsSplit = layout => (layout.name === 'wide' || layout.name === 'compact') && layout.width >= 960;
 
 function settingsList(ctx, open) {
   return SETTINGS_GROUPS.map(([title, ids]) => `<section class="card set-group" data-key="sg-${ids[0]}"><h2 class="sect-t">${title}</h2>${ids.map(id => {
-    const [name, ic, , words] = SETTINGS_PAGES[id], shown = id === 'device' && ctx.p.deviceType ? {phone: 'phone', desktop: 'monitor'}[ctx.p.deviceType] || ic : ic;
+    const [name, ic, , words] = id === 'covers' ? pageEntry('covers', ctx.p).slice(1).concat(SETTINGS_PAGES[id].slice(2)) : SETTINGS_PAGES[id], shown = id === 'device' && ctx.p.deviceType ? {phone: 'phone', desktop: 'monitor'}[ctx.p.deviceType] || ic : ic;
     return `<button class="set-link" data-act="set-open" data-v="${id}" data-key="sl-${id}" ${open === id ? 'aria-current="page"' : ''}><span class="ic">${icon(shown)}</span><span class="t"><b>${name}</b><small>${esc(words(ctx))}</small></span><span class="go">${icon('chev')}</span></button>`;
   }).join('')}</section>`).join('');
 }
@@ -11266,7 +11357,7 @@ function renderSettings(ctx) {
   if (ctx.p.locked) return lockedSettings(ctx);
   const {p, layout, synced} = ctx, split = settingsSplit(layout), open = SETTINGS_PAGES[ctx.section] ? ctx.section : split ? 'device' : null;
   const note = synced ? 'Saved to Home Assistant' : 'Saved on this display \u00b7 will sync when Home Assistant is reachable';
-  const page = open && `<div class="set-col">${SETTINGS_PAGES[open][2](ctx)}</div>`, title = open && SETTINGS_PAGES[open][0];
+  const page = open && `<div class="set-col">${SETTINGS_PAGES[open][2](ctx)}</div>`, title = open && (open === 'covers' ? pageName('covers', p) : SETTINGS_PAGES[open][0]);
   if (open && !split) return `<div class="settings-v view" data-key="settings-${open}">
     <div class="page-h set-h"><button class="iconbtn" data-act="set-open" data-v="" aria-label="Back to Settings">${icon('back')}</button><h1 tabindex="-1">${title}</h1>${synced ? '' : `<span class="syncnote">${note}</span>`}</div>
     ${page}
@@ -11304,7 +11395,7 @@ const PORTABLE = {
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
-  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
+  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: aFlag, actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.
@@ -11393,7 +11484,7 @@ function planImport(file, current, has, {fit = false, keepName = false} = {}) {
   if (s.clock) s.clock = {...current.clock, ...s.clock, ...(s.clock.actions ? {actions: keep(s.clock.actions, null)} : {})};
 
   if (fit) for (const k of FIT_SETTINGS) if (file.device[k] !== undefined) s[k] = file.device[k];
-  const merged = {...current, ...s, navV: 3};
+  const merged = {...current, ...s, navV: 4};
   const next = normalizeProfile(merged, current.id);
   for (const k of [...CHOICES, ...(fit ? ['layout', 'motion'] : [])]) {
     if (s[k] === undefined || (k === 'accent' ? ACCENT_NAMES.includes(s[k]) : next[k] === s[k])) continue;
@@ -12209,7 +12300,7 @@ function personSheet({m, now, use24, hassUrl}, id, mapState) {
 
 
 const PAGE_NOTES = {rooms: 'Every room\u2019s lights and fans', climate: 'Thermostats and room temperatures', media: 'Speakers and TVs',
-  security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', vehicles: 'Fuel, range and locks', settings: 'Layout and look on this phone'};
+  security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', vehicles: 'Fuel, range and locks', covers: 'Open and close them, room by room', settings: 'Layout and look on this phone'};
 const MAX_ATTENTION = 3;
 
 /**
@@ -12742,6 +12833,7 @@ function createScene(host, moves) {
 
 
 
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep'];
@@ -12750,7 +12842,7 @@ const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
 const CLOCK_CONTROLS_MS = 6000;      // Clock Mode's buttons stay this long after a tap
 const HOLD_AGAIN_MS = 20000;         // how often a hold on Kiosk Satellite's screensaver is renewed
-const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles};
+const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles, covers: renderCovers};
 const REFRESH_MS = 1000;
 const HEALTH_MS = 30000;             // device health is re-read at least this often (so a grace period can run out)\u2026
 const HEALTH_MIN_MS = 5000;          // \u2026and at most this often while Home Assistant's states keep changing
@@ -13435,6 +13527,7 @@ class PgDash extends HTMLElement {
     if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }   // a speaker or TV in Settings
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }   // an open part of a page
+    if (id === 'addbox.media') { this._sheet = {type: 'addbox'}; return this._render(); }   // Home's Add a speaker or TV box
     const e = this._model.entities[id];
     if (e?.kind === 'cover' && e.available && section?.startsWith('room:')) { this._sheet = {type: 'cover', id, section, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render(); }
     const back = this._sheet && (this._sheet.type === 'room' || this._sheet.type === 'history') ? this._sheet : null;   // held inside a room or history panel: return there
@@ -13619,7 +13712,7 @@ class PgDash extends HTMLElement {
 
   // Alerts is a page this display can turn off (Settings \u2192 Pages & Rooms), but it sits apart: directly above Settings.
   // Vehicles is in the navigation only while Home Assistant has a car.
-  _tabs() { return enabledPages(this._profile).filter(([k]) => k !== 'vehicles' || this._model?.cars?.length); }
+  _tabs() { return enabledPages(this._profile).filter(([k]) => (k !== 'vehicles' || this._model?.cars?.length) && (k !== 'covers' || this._model?.shades)); }
 
   // \u2500\u2500 rendering \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 
@@ -13801,7 +13894,8 @@ class PgDash extends HTMLElement {
     setData(pg, 'theme', !MODE_SKINS.includes(skin) ? 'dark' : modeNow(p.theme, this._hass.states, this._hass.themes?.darkMode));   // Auto: by the sun
     setData(pg, 'accent', p.accent);
     setData(pg, 'sliders', p.accentSliders ? 'accent' : 'bulb');
-    setData(pg, 'palette', p.flatColor);   // Flat only: 'kind' colors each page and kind of device (flat-styles.js)
+    setData(pg, 'palette', p.flatColor);
+    setData(pg, 'swipe', p.coverSwipe);   // how a shade's tile is dragged: 'across' or 'updown'   // Flat only: 'kind' colors each page and kind of device (flat-styles.js)
     setData(pg, 'tint', p.tint);            // the flat theme's background color ('auto' follows the time of day)
     setData(pg, 'motion', ctx.motion.mode);
     setData(pg, 'phase', phaseOf(ctx.now.getHours()));
@@ -13918,6 +14012,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'hapage') html = haPageSheet(s);
     else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p), ctx.p.showIds) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q, null, ctx.p.showIds);
     else if (s.type === 'homecard') html = homeCardSheet(ctx, s.id);
+    else if (s.type === 'addbox') html = addBoxSheet();
     else if (s.type === 'source') html = sourceSheet(ctx, s.which);
     else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
     else if (s.type === 'group') {
@@ -14716,6 +14811,7 @@ class PgDash extends HTMLElement {
       case 'vol-step': if (e) { this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;
       case 'mute': if (e) { this._call(muteCalls(e, !e.muted)); this._haptic(); this._optimistic(id, {muted: !e.muted}); } return;
       case 'home-add': this._sheet = {type: 'players', mode: 'add'}; return this._render();
+      case 'media-add-hide': this._sheet = null; this._toast('Hidden \u00b7 show it again in Settings \u2192 Home Page', 'eyeoff', () => this._save({mediaAdd: true})); return this._save({mediaAdd: false});
       case 'home-change': this._sheet = {type: 'players', mode: 'change', replace: id}; return this._render();
       case 'pick-player': return this._pickPlayer(id);
       case 'home-auto': this._haptic(); this._toast('Home\u2019s speakers and TVs are automatic again', 'check', this._homePlayersUndo()); return this._save(homePlayersPatch(this._profile, null));
@@ -14805,6 +14901,14 @@ class PgDash extends HTMLElement {
       case 'open-climate':
         if (!hasService(this._profile, 'climate')) return this._moreInfo(id);
         return this._go('climate');
+      case 'shades-room': {   // the shades page: open or close every shade in a room this display shows
+        const r = shadeRooms(this._ctx()).find(x => x.rid === el.dataset.room), open = el.dataset.v === 'open';
+        const es = (r?.ids || []).map(x => m.entities[x]).filter(x => x?.available);
+        if (!es.length) return;
+        this._call([{domain: 'cover', service: open ? 'open_cover' : 'close_cover', data: {entity_id: es.map(x => x.id)}}]);
+        for (const x of es) this._optimistic(x.id, {state: open ? 'opening' : 'closing'});
+        return this._haptic();
+      }
       case 'room-off': {
         const room = el.dataset.room || this._profile.room, shown = roomDeviceIds({m, p: this._profile}, room), R = roomOf({m, p: this._profile}, room);
         const r = roomOffCalls(m, room, shown, R);
@@ -14901,7 +15005,7 @@ class PgDash extends HTMLElement {
       case 'page-reset': {
         const page = el.dataset.v, before = this._profile.pageLayouts;
         if (this._sheet?.type === 'page') this._sheet = null;
-        this._toast(`${pageName(page)} is back to the standard layout`, 'check', () => this._save({pageLayouts: before}));
+        this._toast(`${pageName(page, this._profile)} is back to the standard layout`, 'check', () => this._save({pageLayouts: before}));
         return this._save(pageLayoutPatch(this._profile, page, this._layoutInfo.name, null));
       }
       case 'arrange-done': this._arrange = null; this._html = null; return this._render();
@@ -15011,7 +15115,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on \u00b7 turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});   // the Alarm clock switch: 'off', or back to Automatic
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
@@ -15494,7 +15598,17 @@ class PgDash extends HTMLElement {
       return;
     }
     const dx = ev.clientX - g.sx, dy = ev.clientY - g.sy;
-    if (!g.drag && !g.tile.classList.contains('onoff') && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+    // A shade's tile follows the display's swipe direction: left to right (as lights and fans) or up and down. One that can't be set
+    // part way still takes a swipe: towards open (right, or up) opens it, the other way closes it.
+    const ud = g.e.kind === 'cover' && this._profile.coverSwipe === 'updown', along = ud ? dy : dx, across = ud ? dx : dy;
+    const flick = g.e.kind === 'cover' && !g.e.access && g.tile.classList.contains('onoff');
+    if (!g.drag && flick && Math.abs(along) > 24 && Math.abs(along) > Math.abs(across)) {
+      g.flick = ud ? (along < 0 ? 1 : -1) : (along > 0 ? 1 : -1);
+      g.moved = true; clearTimeout(g.hold); this._rise(g);
+      return;
+    }
+    if (g.flick) return;
+    if (!g.drag && !g.tile.classList.contains('onoff') && Math.abs(along) > 8 && Math.abs(along) > Math.abs(across)) {
       g.drag = g.moved = true;
       clearTimeout(g.hold);
       this._rise(g);
@@ -15503,7 +15617,7 @@ class PgDash extends HTMLElement {
       this._drag = true;
     } else if (!g.drag && (Math.abs(dy) > 10 || Math.abs(dx) > 10)) { g.moved = true; clearTimeout(g.hold); this._rise(g); }
     if (!g.drag) return;
-    const v = clamp01((ev.clientX - g.rect.left) / g.rect.width);
+    const v = ud ? clamp01(1 - (ev.clientY - g.rect.top) / g.rect.height) : clamp01((ev.clientX - g.rect.left) / g.rect.width);
     g.tile.style.setProperty('--v', v);
     const pct = g.tile.querySelector('.pct');
     if (g.e.kind === 'cover') { g.val = Math.round(v * 100); pct.textContent = g.val ? `${g.val}%` : 'Close'; }
@@ -15593,6 +15707,11 @@ class PgDash extends HTMLElement {
       return;
     }
     clearTimeout(g.hold);
+    if (g.flick) {
+      const open = g.flick > 0;
+      this._call(coverCalls(g.e, open)); this._optimistic(g.e.id, {state: open ? 'opening' : 'closing'});
+      return this._haptic();
+    }
     if (g.drag) {
       this._drag = false;
       g.tile.classList.remove('dragging');

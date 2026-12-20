@@ -12,4 +12,4 @@ const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsO
 /** Does Interface lock hold back this action? `k` is the setting a 'set' action changes. */
 export const isLockedAct = (act, k) => LOCKED_ACTS.has(act) || (act === 'set' && !FREE_SETTINGS.has(k));
 /** Things held that have only a menu for changing the dashboard: pages, Home's cards and tiles, and an alert's ignore menu. */
-export const isLockedHold = id => /^(page|card|tile|player|issue)[.:]/.test(id);
+export const isLockedHold = id => /^(page|card|tile|player|issue|addbox)[.:]/.test(id);

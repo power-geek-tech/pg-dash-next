@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.27.0
+
+- **A page for shades, blinds and drapes.** Every room's window coverings in one place, with *Open* and *Close* for each room. Garage doors, gates and doors stay on Security. Households call them different things, so in **Settings → Shades** you pick the page's name: *Shades*, *Blinds*, *Covers* or *Drapes*. The navigation's name and icon change to match. The page shows in the navigation only when Home Assistant has some.
+- **Choose which way a shade's tile is dragged.** In the same settings, *Swipe direction*: *Left and right* (right opens, left closes, as before) or *Up and down* (up opens, down closes). It applies on the new page and on Home. A shade that can't stop part way opens or closes with a swipe in that direction, and a tap still works.
+- **Shades are on Home by themselves.** A room's shades and blinds now come onto Home in that room's card, the way lights do, and Find a Device lists them in their room. Hide, rename, move or rearrange one by holding it, as with a light.
+- **Hide the *Add a speaker or TV* box.** In a room with no speaker or TV, hold the box and choose *Hide this box*. The room's lights and shades get its space. Turn it back on in **Settings → Home Page**.
+
 ## 2.26.2
 
 - **The navigation scrolls when the pages don't fit.** With Vehicles added, a tablet's navigation could run off the screen, so the buttons at the end couldn't be reached. Now the buttons keep their size and the navigation scrolls instead. A column at the side scrolls up and down, and a bar slides sideways (it stays centered when everything fits). The current page's button scrolls into view, and when you rearrange the icons, dragging one to the end scrolls the rest into view. Phones work as before.

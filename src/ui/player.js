@@ -113,7 +113,7 @@ export function groupSheet(m, e, list, ids = false) {
 
 /** "+ Add a speaker or TV" for Home: a full row when there are none yet (otherwise the Media heading's "+ Add"). */
 export function addPlayerButton(count) {
-  if (!count) return `<button class="np-add first" data-act="home-add" data-key="np-add">${icon('plus')}<span><b>Add a speaker or TV</b><small>Show its controls on this display's Home</small></span></button>`;
+  if (!count) return `<button class="np-add first" data-act="home-add" data-hold="addbox.media" data-key="np-add">${icon('plus')}<span><b>Add a speaker or TV</b><small>Show its controls on this display's Home</small></span></button>`;
   return '';
 }
 /** The slim heading over Home's players, with "+ Add" while there's room for another. */

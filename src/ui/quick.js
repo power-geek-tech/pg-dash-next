@@ -3,7 +3,7 @@
 import {icon} from './icons.js';
 import {esc} from './html.js';
 import {itemName} from './arrange.js';
-import {PAGES, PRESETS, hasService, startPage} from '../core/profiles.js';
+import {PAGES, PRESETS, hasService, startPage, pageEntry} from '../core/profiles.js';
 import {floorRooms, roomHasPlayers, roomOn, quickGroups, quickShortcuts} from '../core/quick.js';
 
 const PRESET_INFO = {
@@ -12,7 +12,7 @@ const PRESET_INFO = {
   kid: ['bear', (room, media) => `Climate, ${media ? 'Media, ' : ''}Calendar and Tasks, for ${room || 'the Home room'} only`],
   guest: ['sofa', room => `Media, for ${room || 'the Home room'} only`],
 };
-export const pageName = k => PAGES.find(([id]) => id === k)[1];
+export const pageName = (k, p) => pageEntry(k, p)[1];
 
 /** The four presets as cards. `current` is the one this display started from, when Settings asks. */
 export function presetChoices(s, m, roomId, current = null) {
@@ -28,8 +28,8 @@ const heading = (title, sub, end = '') => `<div class="q-h"><h2>${title}</h2><sp
 /** The review: pages, rooms, then devices by room and kind. Groups open one tap at a time, so a big house stays a short list. */
 export function quickReview(s, m) {
   const p = s.draft, start = startPage(p), pages = PAGES.filter(([k]) => k !== 'home');
-  const off = start !== p.defaultPage ? `<div class="q-note">${icon('alert')}<span>${pageName(p.defaultPage)} is this display’s Default Page. While it’s off, ${pageName(start)} opens instead.</span></div>` : '';
-  const rooms = Object.keys(m.rooms), roomStates = rooms.map(id => roomOn(p, m, id)), using = ['rooms', 'climate', 'media'].filter(k => hasService(p, k)).map(pageName);
+  const off = start !== p.defaultPage ? `<div class="q-note">${icon('alert')}<span>${pageName(p.defaultPage, p)} is this display’s Default Page. While it’s off, ${pageName(start, p)} opens instead.</span></div>` : '';
+  const rooms = Object.keys(m.rooms), roomStates = rooms.map(id => roomOn(p, m, id)), using = ['rooms', 'climate', 'media'].filter(k => hasService(p, k)).map(k => pageName(k, p));
   const roomNote = !using.length ? 'Rooms, Climate and Media are off, so these don’t show anywhere yet.'
     : `Shown on ${using.length > 1 ? `${using.slice(0, -1).join(', ')} and ${using[using.length - 1]}` : using[0]}. ${p.rooms === 'all' ? 'Rooms you add to Home Assistant later show up too.' : 'Rooms you add to Home Assistant later stay off.'}`;
   const groups = quickGroups(p, m), shortcuts = quickShortcuts(p, m, s.offered);

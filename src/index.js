@@ -20,7 +20,7 @@ import {esc, morph, hsToRgb, setData} from './ui/html.js';
 import {homeKind, homeArrangement, keepHidden} from './core/homelayout.js';
 import {createAttention, newAttention, seenAll} from './core/attention.js';
 import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
-import {renderHome, homeCardSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds} from './ui/home.js';
+import {renderHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds} from './ui/home.js';
 import {lightSheet, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet} from './ui/sheets.js';
 import {arrangeBar, hiddenSheet, itemName, sectionLabel} from './ui/arrange.js';
 import {arranged, hidePatch, orderPatch, cameraSwapPatch} from './core/arrange.js';
@@ -49,6 +49,7 @@ import {renderSecurity, liveCameraCard} from './ui/security.js';
 import {renderCalendar, monthGrid, calDaySheet, calEventSheet} from './ui/calendar.js';
 import {renderTasks} from './ui/tasks.js';
 import {renderVehicles, carDetailsSheet} from './ui/vehicles.js';
+import {renderCovers, shadeRooms} from './ui/covers.js';
 import {homePlayers, homePlayersPatch, addPlayer} from './core/players.js';
 import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet, cameraPickSheet} from './ui/playerlist.js';
 import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSheet, BROWSE_LIMIT} from './ui/player.js';
@@ -86,7 +87,7 @@ const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
 const CLOCK_CONTROLS_MS = 6000;      // Clock Mode's buttons stay this long after a tap
 const HOLD_AGAIN_MS = 20000;         // how often a hold on Kiosk Satellite's screensaver is renewed
-const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles};
+const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles, covers: renderCovers};
 const REFRESH_MS = 1000;
 const HEALTH_MS = 30000;             // device health is re-read at least this often (so a grace period can run out)…
 const HEALTH_MIN_MS = 5000;          // …and at most this often while Home Assistant's states keep changing
@@ -771,6 +772,7 @@ class PgDash extends HTMLElement {
     if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }   // a speaker or TV in Settings
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }   // an open part of a page
+    if (id === 'addbox.media') { this._sheet = {type: 'addbox'}; return this._render(); }   // Home's Add a speaker or TV box
     const e = this._model.entities[id];
     if (e?.kind === 'cover' && e.available && section?.startsWith('room:')) { this._sheet = {type: 'cover', id, section, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render(); }
     const back = this._sheet && (this._sheet.type === 'room' || this._sheet.type === 'history') ? this._sheet : null;   // held inside a room or history panel: return there
@@ -955,7 +957,7 @@ class PgDash extends HTMLElement {
 
   // Alerts is a page this display can turn off (Settings → Pages & Rooms), but it sits apart: directly above Settings.
   // Vehicles is in the navigation only while Home Assistant has a car.
-  _tabs() { return enabledPages(this._profile).filter(([k]) => k !== 'vehicles' || this._model?.cars?.length); }
+  _tabs() { return enabledPages(this._profile).filter(([k]) => (k !== 'vehicles' || this._model?.cars?.length) && (k !== 'covers' || this._model?.shades)); }
 
   // ── rendering ─────────────────────────────────────────────────────────
 
@@ -1137,7 +1139,8 @@ class PgDash extends HTMLElement {
     setData(pg, 'theme', !MODE_SKINS.includes(skin) ? 'dark' : modeNow(p.theme, this._hass.states, this._hass.themes?.darkMode));   // Auto: by the sun
     setData(pg, 'accent', p.accent);
     setData(pg, 'sliders', p.accentSliders ? 'accent' : 'bulb');
-    setData(pg, 'palette', p.flatColor);   // Flat only: 'kind' colors each page and kind of device (flat-styles.js)
+    setData(pg, 'palette', p.flatColor);
+    setData(pg, 'swipe', p.coverSwipe);   // how a shade's tile is dragged: 'across' or 'updown'   // Flat only: 'kind' colors each page and kind of device (flat-styles.js)
     setData(pg, 'tint', p.tint);            // the flat theme's background color ('auto' follows the time of day)
     setData(pg, 'motion', ctx.motion.mode);
     setData(pg, 'phase', phaseOf(ctx.now.getHours()));
@@ -1254,6 +1257,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'hapage') html = haPageSheet(s);
     else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p), ctx.p.showIds) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q, null, ctx.p.showIds);
     else if (s.type === 'homecard') html = homeCardSheet(ctx, s.id);
+    else if (s.type === 'addbox') html = addBoxSheet();
     else if (s.type === 'source') html = sourceSheet(ctx, s.which);
     else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
     else if (s.type === 'group') {
@@ -2052,6 +2056,7 @@ class PgDash extends HTMLElement {
       case 'vol-step': if (e) { this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;
       case 'mute': if (e) { this._call(muteCalls(e, !e.muted)); this._haptic(); this._optimistic(id, {muted: !e.muted}); } return;
       case 'home-add': this._sheet = {type: 'players', mode: 'add'}; return this._render();
+      case 'media-add-hide': this._sheet = null; this._toast('Hidden · show it again in Settings → Home Page', 'eyeoff', () => this._save({mediaAdd: true})); return this._save({mediaAdd: false});
       case 'home-change': this._sheet = {type: 'players', mode: 'change', replace: id}; return this._render();
       case 'pick-player': return this._pickPlayer(id);
       case 'home-auto': this._haptic(); this._toast('Home’s speakers and TVs are automatic again', 'check', this._homePlayersUndo()); return this._save(homePlayersPatch(this._profile, null));
@@ -2141,6 +2146,14 @@ class PgDash extends HTMLElement {
       case 'open-climate':
         if (!hasService(this._profile, 'climate')) return this._moreInfo(id);
         return this._go('climate');
+      case 'shades-room': {   // the shades page: open or close every shade in a room this display shows
+        const r = shadeRooms(this._ctx()).find(x => x.rid === el.dataset.room), open = el.dataset.v === 'open';
+        const es = (r?.ids || []).map(x => m.entities[x]).filter(x => x?.available);
+        if (!es.length) return;
+        this._call([{domain: 'cover', service: open ? 'open_cover' : 'close_cover', data: {entity_id: es.map(x => x.id)}}]);
+        for (const x of es) this._optimistic(x.id, {state: open ? 'opening' : 'closing'});
+        return this._haptic();
+      }
       case 'room-off': {
         const room = el.dataset.room || this._profile.room, shown = roomDeviceIds({m, p: this._profile}, room), R = roomOf({m, p: this._profile}, room);
         const r = roomOffCalls(m, room, shown, R);
@@ -2237,7 +2250,7 @@ class PgDash extends HTMLElement {
       case 'page-reset': {
         const page = el.dataset.v, before = this._profile.pageLayouts;
         if (this._sheet?.type === 'page') this._sheet = null;
-        this._toast(`${pageName(page)} is back to the standard layout`, 'check', () => this._save({pageLayouts: before}));
+        this._toast(`${pageName(page, this._profile)} is back to the standard layout`, 'check', () => this._save({pageLayouts: before}));
         return this._save(pageLayoutPatch(this._profile, page, this._layoutInfo.name, null));
       }
       case 'arrange-done': this._arrange = null; this._html = null; return this._render();
@@ -2347,7 +2360,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on · turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});   // the Alarm clock switch: 'off', or back to Automatic
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
@@ -2830,7 +2843,17 @@ class PgDash extends HTMLElement {
       return;
     }
     const dx = ev.clientX - g.sx, dy = ev.clientY - g.sy;
-    if (!g.drag && !g.tile.classList.contains('onoff') && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+    // A shade's tile follows the display's swipe direction: left to right (as lights and fans) or up and down. One that can't be set
+    // part way still takes a swipe: towards open (right, or up) opens it, the other way closes it.
+    const ud = g.e.kind === 'cover' && this._profile.coverSwipe === 'updown', along = ud ? dy : dx, across = ud ? dx : dy;
+    const flick = g.e.kind === 'cover' && !g.e.access && g.tile.classList.contains('onoff');
+    if (!g.drag && flick && Math.abs(along) > 24 && Math.abs(along) > Math.abs(across)) {
+      g.flick = ud ? (along < 0 ? 1 : -1) : (along > 0 ? 1 : -1);
+      g.moved = true; clearTimeout(g.hold); this._rise(g);
+      return;
+    }
+    if (g.flick) return;
+    if (!g.drag && !g.tile.classList.contains('onoff') && Math.abs(along) > 8 && Math.abs(along) > Math.abs(across)) {
       g.drag = g.moved = true;
       clearTimeout(g.hold);
       this._rise(g);
@@ -2839,7 +2862,7 @@ class PgDash extends HTMLElement {
       this._drag = true;
     } else if (!g.drag && (Math.abs(dy) > 10 || Math.abs(dx) > 10)) { g.moved = true; clearTimeout(g.hold); this._rise(g); }
     if (!g.drag) return;
-    const v = clamp01((ev.clientX - g.rect.left) / g.rect.width);
+    const v = ud ? clamp01(1 - (ev.clientY - g.rect.top) / g.rect.height) : clamp01((ev.clientX - g.rect.left) / g.rect.width);
     g.tile.style.setProperty('--v', v);
     const pct = g.tile.querySelector('.pct');
     if (g.e.kind === 'cover') { g.val = Math.round(v * 100); pct.textContent = g.val ? `${g.val}%` : 'Close'; }
@@ -2929,6 +2952,11 @@ class PgDash extends HTMLElement {
       return;
     }
     clearTimeout(g.hold);
+    if (g.flick) {
+      const open = g.flick > 0;
+      this._call(coverCalls(g.e, open)); this._optimistic(g.e.id, {state: open ? 'opening' : 'closing'});
+      return this._haptic();
+    }
     if (g.drag) {
       this._drag = false;
       g.tile.classList.remove('dragging');

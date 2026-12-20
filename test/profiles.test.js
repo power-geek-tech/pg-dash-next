@@ -18,8 +18,8 @@ const fakeHA = (initial = null, {fail = false} = {}) => {
 
 test('normalize drops junk and clamps values', () => {
   const p = normalizeProfile({id: 'x', services: ['rooms', 'hack'], shortcuts: ['script.ok', 'nope', 'script.ok'], zoom: 999, pin: '12', layout: 'sideways', extra: 1});
-  assert.deepEqual(p.services, ['rooms', 'alerts']);   // saved before Alerts existed: switched on once
-  assert.deepEqual(normalizeProfile({id: 'x', services: ['rooms'], navV: 2}).services, ['rooms']);   // after that, the display's choice stands
+  assert.deepEqual(p.services, ['rooms', 'covers', 'alerts']);   // saved before Alerts and the shades page existed: switched on once
+  assert.deepEqual(normalizeProfile({id: 'x', services: ['rooms'], navV: 4}).services, ['rooms']);   // after that, the display's choice stands
   assert.deepEqual(p.shortcuts, ['script.ok']);
   assert.equal(p.zoom, 140);
   assert.equal('pin' in p, false);   // the PIN planned before the interface lock was never used
@@ -43,7 +43,7 @@ test('navigation settings: return to Home, dock and primary user', () => {
 
 test('pages can be turned off and back on in the standard order', () => {
   const p = normalizeProfile({id: 'k'});
-  const kid = ['rooms', 'media', 'security', 'climate', 'tasks', 'vehicles', 'alerts'].reduce((q, s) => ({...q, services: togglePage(q, s, false)}), p);
+  const kid = ['rooms', 'media', 'security', 'climate', 'covers', 'tasks', 'vehicles', 'alerts'].reduce((q, s) => ({...q, services: togglePage(q, s, false)}), p);
   assert.deepEqual(kid.services, ['calendar']);
   assert.deepEqual(togglePage(kid, 'media', true), ['media', 'calendar']);
   assert.deepEqual(togglePage(kid, 'alerts', true), ['calendar', 'alerts']);
