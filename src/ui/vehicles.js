@@ -3,7 +3,7 @@
 import {icon} from './icons.js';
 import {esc} from './html.js';
 import {agoText} from '../core/time.js';
-import {carReading, carWhere, carLockState} from '../core/cars.js';
+import {carReading, carWhere, carLockState, tireAttrs} from '../core/cars.js';
 
 // Each car's drawing gets its own color when there's no photo.
 const CAR_TINTS = ['var(--accent)', 'var(--cool)', 'var(--good)', 'var(--heat)'];
@@ -42,8 +42,11 @@ function energyRows(car, states) {
   if (car.fuel) rows.push(row(car.fuel, 'fuel', true));
   if (car.battery) rows.push(row(car.battery, 'battery', !car.fuel));
   const shown = rows.filter(Boolean);
-  // No level, only a range: still worth its row.
-  if (!shown.length && range) shown.push(`<div class="car-energy" data-key="ce-range"><span class="car-ic">${icon('gauge')}</span><div class="car-lvl"><b>Range</b><span class="num">${esc(range.text || String(range.value))} ${esc(range.unit)}</span></div></div>`);
+  // No level, only a range (and perhaps a low-fuel warning): still worth its row.
+  const low = car.fuelLow && states[car.fuelLow]?.state === 'on';
+  if (!shown.length && (range || low)) shown.push(`<div class="car-energy no-bar${low ? ' low' : ''}" data-key="ce-range"><span class="car-ic"${low ? ' style="color:var(--bad)"' : ''}>${icon('fuel')}</span>
+    <div class="car-lvl"><b>Fuel</b><span>${low ? 'Low · fill up soon' : 'OK'}</span></div><div></div>
+    ${range ? `<div class="car-range"><b class="num">${esc(range.text || String(range.value))} ${esc(range.unit)}</b><span>Range</span></div>` : '<div></div>'}</div>`);
   return shown.join('');
 }
 
@@ -66,16 +69,19 @@ function climateStat(car, states) {
   const s = car.climate && states[car.climate];
   if (!s) return null;
   const a = s.attributes || {}, cur = a.current_temperature, on = !['off', 'unavailable', 'unknown'].includes(s.state);
-  return {ic: on ? (s.state === 'cool' ? 'snow' : 'thermo') : 'thermo', title: on ? 'Climate on' : 'Climate off', sub: cur != null ? `Cabin ${Math.round(cur)}°` : on ? (a.temperature != null ? `Set to ${Math.round(a.temperature)}°` : 'Running') : 'Cabin', tone: on ? 'accent' : ''};
+  return {ic: on ? (s.state === 'cool' ? 'snow' : 'thermo') : 'thermo', title: on ? 'Climate on' : 'Climate off', sub: cur != null ? `Cabin ${Math.round(cur)}°` : a.temperature != null ? `Set to ${Math.round(a.temperature)}°` : on ? 'Running' : 'Off', tone: on ? 'accent' : ''};
 }
 
 function tireStat(car, states) {
-  const vals = car.tires.map(id => carReading(states, id)).filter(r => r && typeof r.value === 'number');
-  if (!vals.length) return null;
+  let vals = car.tires.map(id => carReading(states, id)).filter(r => r && typeof r.value === 'number');
+  if (!vals.length) vals = tireAttrs(states, car.tireStatus);
+  const warn = (car.tireWarn && states[car.tireWarn]?.state === 'on') || (car.tireStatus && !/normal|ok|unknown|unavailable/i.test(states[car.tireStatus]?.state || 'ok'));
+  if (!vals.length) return car.tireWarn || car.tireStatus ? {ic: 'tire', title: warn ? 'Tire low' : 'Tires', sub: warn ? 'Check the pressure' : 'Pressure OK', tone: warn ? 'warn' : ''} : null;
   const unit = vals[0].unit, lo = Math.min(...vals.map(r => r.value)), hi = Math.max(...vals.map(r => r.value));
   const floor = /kpa/i.test(unit) ? 190 : /bar/i.test(unit) ? 1.9 : 28;
   const fmt = v => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
-  return {ic: 'tire', title: lo < floor ? 'Tire low' : 'Tires', sub: `${lo === hi ? fmt(lo) : `${fmt(lo)}–${fmt(hi)}`} ${unit}`, tone: lo < floor ? 'warn' : ''};
+  const bad = warn || lo < floor;
+  return {ic: 'tire', title: bad ? 'Tire low' : 'Tires', sub: `${lo === hi ? fmt(lo) : `${fmt(lo)}–${fmt(hi)}`} ${unit}`, tone: bad ? 'warn' : ''};
 }
 
 /** One car's card. `i` picks its drawing's color. */
@@ -100,7 +106,8 @@ function carCard(ctx, car, i) {
     car.climate && `<button class="chip car-btn${climOn ? ' on' : ''}" data-act="car-climate" data-id="${esc(car.climate)}" aria-pressed="${climOn}">${icon('thermo')}Climate</button>`,
     `<button class="chip car-btn" data-act="car-details" data-v="${esc(car.id)}">${icon('info')}Details</button>`,
   ].filter(Boolean);
-  const photo = car.picture ? `<img class="car-pic" src="${esc(car.picture)}" alt="" loading="lazy" decoding="async">` : carDrawing(i);
+  const photo = car.picture ? `<img class="car-pic" src="${esc(car.picture)}" alt="" loading="lazy" decoding="async">`
+    : carDrawing(i) + (ctx.p?.locked ? '' : `<label class="chip car-addpic">${icon('upload')}Add a photo<input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden></label>`);
   const updated = car.updated ? `Updated ${agoText(car.updated, ctx.now || new Date())}` : '';
   return `<section class="card car${car.available ? '' : ' off'}" data-key="car-${esc(car.id)}">
     <div class="car-h"><div><h3>${esc(car.name)}</h3>${model && model !== car.name ? `<span class="sub">${esc(model)}</span>` : ''}</div>
@@ -162,71 +169,79 @@ export function carDetailsSheet(ctx, carId) {
   const group = (title, list) => (list.length ? `<div class="car-group"><h4>${title}</h4>${list.map(row).join('')}</div>` : '');
   const model = [car.make, car.model].filter(Boolean).join(' ');
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('car')}</span><div><h2>${esc(car.name)}</h2><span>${esc(model || 'Vehicle')} · ${car.entities.length} from Home Assistant</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${ctx.p?.locked ? '' : `<div class="car-photorow">${car.picture ? `<img src="${esc(car.picture)}" alt="">` : `<span class="car-ic">${icon('car')}</span>`}<div><b>Photo</b><span>${car.ownPhoto ? 'Uploaded in PG Dash · on every display' : car.picture ? 'From Home Assistant' : 'None from Home Assistant'}</span></div>
+      <span class="row-end"><label class="chip">${icon('upload')}${car.picture ? 'Change' : 'Upload'}<input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden></label>${car.ownPhoto ? `<button class="chip ghost" data-act="car-photo-reset" data-v="${esc(car.id)}">Use the car’s own</button>` : ''}</span></div>`}
     <div class="car-details">${group('Readings', reads)}${group('Controls', ctrls)}</div>`;
 }
 
 // Sizes only: every theme's colors come through the shared variables. Nothing here moves.
 export const VEHICLES_CSS = `
-.cars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);height:calc(100% - 58px);overflow-y:auto;scrollbar-width:none}
+.cars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:var(--gap);max-height:calc(100% - 58px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;padding-bottom:12px}
 .cars[data-n="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
-.cars[data-n="1"]{grid-template-columns:minmax(0,640px)}
+.cars[data-n="1"]{grid-template-columns:minmax(0,520px)}
 .cars>*{min-width:0}
-.car{display:flex;flex-direction:column;gap:14px;padding:24px;min-height:0}
+.car{display:flex;flex-direction:column;gap:10px;padding:18px}
 .car-h{display:flex;align-items:flex-start;gap:10px}
 .car-h>div{min-width:0}
-.car-h h3{margin:0;font-size:26px;font-weight:650;letter-spacing:-.02em;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.car-h .sub{display:block;margin-top:4px;color:var(--ink2);font-size:15px;font-weight:500}
-.car-where{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;background:var(--tile);border:1px solid var(--stroke);font-size:13px;font-weight:550;color:var(--ink2)}
-.car-where svg{width:15px;height:15px}
+.car-h h3{margin:0;font-size:20px;font-weight:650;letter-spacing:-.015em;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.car-h .sub{display:block;margin-top:2px;color:var(--ink2);font-size:13.5px;font-weight:500}
+.car-where{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px;border-radius:14px;background:var(--tile);border:1px solid var(--stroke);font-size:12.5px;font-weight:550;color:var(--ink2)}
+.car-where svg{width:14px;height:14px}
 .car-where.home{color:var(--good)}
-.car-photo{position:relative;flex:1 1 0;min-height:90px;max-height:320px}
+.car-photo{position:relative;height:clamp(96px,22vh,170px)}
 .car-pic,.car-draw{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
-.car-draw{left:50%;max-width:440px;translate:-50% 0}
+.car-draw{left:50%;max-width:360px;translate:-50% 0}
+.car-addpic{position:absolute;right:0;bottom:0;height:30px;padding:0 11px;font-size:12px;gap:5px}
+.car-addpic svg{width:14px;height:14px}
 .car.off .car-photo{opacity:.45}
-.car-note{font-size:13px;color:var(--warn)}
-.car-energy{display:grid;grid-template-columns:auto 72px minmax(0,1fr) auto;align-items:center;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--stroke)}
-.car-energy+.car-energy{margin-top:-4px}
-.car-ic{width:46px;height:46px;flex:none;border-radius:14px;display:grid;place-items:center;background:var(--tile);border:1px solid var(--stroke);color:var(--ink2)}
-.car-ic svg{width:22px;height:22px}
-.car-lvl b,.car-stat b{display:block;font-size:15px;font-weight:600}
-.car-lvl span{font-size:15px;color:var(--ink2)}
+.car-note{font-size:12.5px;color:var(--warn)}
+.car-energy{display:grid;grid-template-columns:auto 62px minmax(0,1fr) auto;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--stroke)}
+.car-energy.no-bar{grid-template-columns:auto minmax(0,1fr) 0 auto}
+.car-ic{width:36px;height:36px;flex:none;border-radius:11px;display:grid;place-items:center;background:var(--tile);border:1px solid var(--stroke);color:var(--ink2)}
+.car-ic svg{width:18px;height:18px}
+.car-lvl b,.car-stat b{display:block;font-size:13.5px;font-weight:600}
+.car-lvl span{font-size:13px;color:var(--ink2)}
 .car-energy.low .car-lvl span{color:var(--bad)}
-.car-bar{height:10px;border-radius:5px;background:var(--track);overflow:hidden}
+.car-bar{height:8px;border-radius:4px;background:var(--track);overflow:hidden}
 .car-bar i{display:block;height:100%;width:var(--x);background:var(--c);border-radius:inherit}
 .car-range{text-align:right;white-space:nowrap}
-.car-range b{display:block;font-size:17px;font-weight:600}
-.car-range span{font-size:13px;color:var(--ink3)}
-.car-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
-.car-stat{display:flex;align-items:center;gap:12px;min-width:0}
+.car-range b{display:block;font-size:15px;font-weight:600}
+.car-range span{font-size:12px;color:var(--ink3)}
+.car-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.car-stat{display:flex;align-items:center;gap:10px;min-width:0}
 .car-stat>div{min-width:0}
-.car-stat .num{display:block;font-size:13.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.car-stat .num{display:block;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .car-stat.t-accent .car-ic{color:var(--accent)}
 .car-stat.t-warn .car-ic{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
 .car-stat.t-bad .car-ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
 .car-stat.t-dim{opacity:.6}
-.car-upd{font-size:13px;color:var(--ink3)}
-.car-btns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:auto}
-.car-btn{height:46px;justify-content:center;padding:0 8px;font-size:14px;min-width:0;overflow:hidden}
-.car-btn svg{width:18px;height:18px;flex:none}
+.car-upd{font-size:12px;color:var(--ink3)}
+.car-btns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.car-btn{height:40px;justify-content:center;padding:0 6px;font-size:13px;gap:5px;min-width:0;overflow:hidden}
+.car-btn svg{width:16px;height:16px;flex:none}
 .car-btn.on{background:rgba(var(--glow),.18);border-color:transparent;color:var(--accent)}
 .car-btn:disabled{opacity:.5}
-.car-details{display:grid;gap:16px;max-height:62vh;overflow-y:auto}
+.car-photorow{display:flex;align-items:center;gap:12px;margin-bottom:14px;padding:10px 12px;border-radius:14px;background:var(--tile);border:1px solid var(--stroke)}
+.car-photorow>img{width:76px;height:46px;object-fit:contain;flex:none}
+.car-photorow>div{min-width:0;flex:1}
+.car-photorow b{display:block;font-size:14px}
+.car-photorow span{font-size:12.5px;color:var(--ink2)}
+.car-photorow .row-end{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.car-details{display:grid;gap:16px;max-height:56vh;overflow-y:auto;overscroll-behavior:contain}
 .car-group h4{margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
-.car-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin-bottom:6px;padding:11px 14px;border-radius:12px;background:var(--tile);border:1px solid var(--stroke);font-size:14px;text-align:left}
+.car-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin-bottom:6px;padding:10px 14px;border-radius:12px;background:var(--tile);border:1px solid var(--stroke);font-size:14px;text-align:left}
 .car-row>span{min-width:0}
 .car-row b{color:var(--ink2);font-weight:550;white-space:nowrap}
 .car-row .eid{display:block;color:var(--ink3);font-size:11.5px}
-.pg:is([data-layout=portrait]) .cars[data-n="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}
-.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car{padding:16px;gap:10px}
-.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-h h3{font-size:20px}
-.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-ic{width:38px;height:38px;border-radius:12px}
-.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-energy{grid-template-columns:auto 60px minmax(0,1fr) auto;gap:10px;padding-bottom:10px}
-.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-btn{height:40px;font-size:13px}
+.pg[data-layout=portrait] .cars[data-n="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car{padding:14px;gap:8px}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-h h3{font-size:18px}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-photo{height:clamp(80px,18vh,130px)}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-ic{width:32px;height:32px;border-radius:10px}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-btn{height:36px;font-size:12.5px}
 .pg:is([data-layout=mini],[data-layout=tiny]) .car-btn svg{display:none}
-.pg[data-layout=phone] .cars{grid-template-columns:minmax(0,1fr);height:auto;overflow:visible}
-.pg[data-layout=phone] .car{padding:18px;gap:12px}
-.pg[data-layout=phone] .car-h h3{font-size:22px}
-.pg[data-layout=phone] .car-photo{flex:none;height:150px}
-.pg[data-layout=phone] .car-energy{grid-template-columns:auto 62px minmax(0,1fr) auto;gap:10px}
+.pg[data-layout=phone] .cars{grid-template-columns:minmax(0,1fr);max-height:none;overflow:visible}
+.pg[data-layout=phone] .car{padding:16px}
+.pg[data-layout=phone] .car-photo{height:130px}
 .pg[data-layout=phone] .car-btn svg{display:none}
 `;

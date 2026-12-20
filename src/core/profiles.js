@@ -284,7 +284,9 @@ export function togglePage(profile, service, on) {
 /** House-wide settings shared by every display: devices hidden from PG Dash. */
 export function normalizeHousehold(h) {
   const hidden = Array.isArray(h?.hidden) ? [...new Set(h.hidden.filter(x => typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x)))] : [];
-  return {hidden, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
+  // Car photos uploaded in PG Dash (device → Home Assistant's image address), for when the car's integration has none.
+  const carPhotos = cleanMap(h?.carPhotos, (d, url) => /^[\w-]+$/.test(d) && typeof url === 'string' && /^(\/api\/image\/serve\/[\w-]+\/\d+x\d+|https:\/\/\S+)$/.test(url));
+  return {hidden, carPhotos, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
 }
 
 /** How many of today's settings a saved copy has. An older PG Dash writes a copy back without the ones it doesn't know. */
@@ -363,7 +365,14 @@ export function createProfileStore({connection, local = globalThis.localStorage,
     async setHidden(entityId, hide) {
       const set = new Set(household.hidden);
       hide ? set.add(entityId) : set.delete(entityId);
-      household = normalizeHousehold({hidden: [...set], updatedAt: now()});
+      household = normalizeHousehold({...household, hidden: [...set], updatedAt: now()});
+      writeLocal();
+      return writeRemote();
+    },
+    /** A car's photo for every display, or null to go back to the integration's own. */
+    async setCarPhoto(device, url) {
+      const {[device]: _was, ...rest} = household.carPhotos || {};
+      household = normalizeHousehold({...household, carPhotos: url ? {...rest, [device]: url} : rest, updatedAt: now()});
       writeLocal();
       return writeRemote();
     },

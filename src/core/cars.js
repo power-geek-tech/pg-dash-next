@@ -22,15 +22,22 @@ const CAR_READINGS = [
   ['updated', /\blast (update|updated|seen|contact|refresh)\b|\bupdated at\b/],
 ];
 const START_WORDS = /\b(remote )?(engine )?start\b|\bignition\b|\bstart engine\b/;
+// "Start hazard lights", "Start charging": not the engine.
+const NOT_START = /\b(hazard|horn|lights?|flash|charg(e|ing)|update|refresh)\b/;
+// A window or mirror heater isn't an open window.
+const NOT_OPEN = /\b(heater|heated|heating|defrost|defog|lock(ed)?)\b/;
+// What says a battery drives the car, not the 12-volt one an engine starts from.
+const EV_WORDS = /\b(ev|hv|high voltage|traction|state of charge|soc)\b/;
 const OPEN_CLASSES = new Set(['door', 'window', 'opening', 'garage_door']);
 
 /**
  * The cars, each with what the page shows. Sorted by name.
  * @param {{states: object, entities: Array, devices: Array}} ha
  * @param {Set<string>} carIds  device ids that are cars (vehicleDevices)
- * @param {{exclude?: Set<string>, names?: Record<string,string>}} [opts]  ids left out of PG Dash, and names given on this display (a car's own is keyed by its device: `device:<id>`)
+ * @param {{exclude?: Set<string>, names?: Record<string,string>, photos?: Record<string,string>}} [opts]  ids left out of PG Dash, names given on this display (a car's own is keyed by its device: `device:<id>`),
+ *   and photos uploaded in PG Dash, by device: they win over the integration's own
  */
-export function carList(ha, carIds, {exclude = new Set(), names = {}} = {}) {
+export function carList(ha, carIds, {exclude = new Set(), names = {}, photos = {}} = {}) {
   if (!carIds.size) return [];
   const states = ha.states || {}, devices = new Map((ha.devices || []).map(d => [d.id, d]));
   const byCar = new Map([...carIds].map(d => [d, []]));
@@ -39,16 +46,19 @@ export function carList(ha, carIds, {exclude = new Set(), names = {}} = {}) {
   for (const [dev, regs] of byCar) {
     if (!regs.length) continue;
     const d = devices.get(dev) || {};
-    out.push(readCar(dev, d, regs, states, names[`device:${dev}`]));
+    const car = readCar(dev, d, regs, states, names[`device:${dev}`]);
+    if (photos[dev]) { car.picture = photos[dev]; car.ownPhoto = true; }
+    out.push(car);
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function readCar(dev, d, regs, states, alias) {
-  const car = {id: dev, name: alias || d.name || 'Car', make: d.manufacturer || '', model: d.model || '', picture: null,
+  const car = {id: dev, name: alias || d.name || 'Car', make: makeName(d.manufacturer), model: modelName(d.model), picture: null, ownPhoto: false,
+    fuelLow: null, tireStatus: null, tireWarn: null,
     fuel: null, battery: null, range: null, odometer: null, charging: null, plugged: null, lock: null, climate: null, start: null,
     where: null, open: [], tires: [], entities: [], updated: 0, available: false};
-  let pictureRank = 9;
+  let pictureRank = 9, batteryWords = '';
   for (const r of regs) {
     const id = r.entity_id, s = states[id], a = s.attributes || {}, domain = id.split('.')[0], w = words(id, s), off = CAR_OFF.has(s.state);
     car.entities.push(id);
@@ -61,19 +71,28 @@ function readCar(dev, d, regs, states, alias) {
     if (domain === 'lock' && !car.lock) car.lock = id;
     else if (domain === 'climate' && !car.climate) car.climate = id;
     else if (domain === 'device_tracker' && !car.where) car.where = id;
-    else if ((domain === 'button' || domain === 'switch') && START_WORDS.test(w) && !car.start) car.start = id;
+    else if ((domain === 'button' || domain === 'switch') && START_WORDS.test(w) && !NOT_START.test(w) && !car.start) car.start = id;
     else if (domain === 'binary_sensor') {
       if (a.device_class === 'battery_charging' || (/\bcharging\b/.test(w) && !a.device_class)) car.charging ??= id;
       else if (a.device_class === 'plug' || /\bplug(ged)?\b|\bcharg(e|ing) cable\b/.test(w)) car.plugged ??= id;
+      else if (/\bfuel\b.*\blow\b|\blow fuel\b/.test(w)) car.fuelLow ??= id;
+      else if (/\b(tire|tyre)s?\b/.test(w)) car.tireWarn ??= id;
+      else if (NOT_OPEN.test(w) || (a.device_class && !OPEN_CLASSES.has(a.device_class))) continue;
       else if (OPEN_CLASSES.has(a.device_class) || /\b(door|window|trunk|tailgate|hood|bonnet|frunk|sunroof)s?\b/.test(w)) { if (s.state === 'on') car.open.push(id); }
     } else if (domain === 'sensor') {
+      // Some integrations sum the doors or windows up in words ("Closed") and the tires in a status ("NORMAL_OPERATION").
+      if (numOf(s) == null && !off && !a.device_class) {
+        if (/\b(door|window)s?\b|\bdoor ?status\b|\bwindow ?position\b/.test(w) && !NOT_OPEN.test(w)) { if (!/closed|ok|normal/i.test(s.state)) car.open.push(id); continue; }
+        if (/\b(tire|tyre)s?\b/.test(w)) { car.tireStatus ??= id; continue; }
+      }
       const kind = CAR_READINGS.find(([k, re]) => re.test(w) && fits(k, s))?.[0];
       if (kind === 'tire') car.tires.push(id);
       else if (kind === 'evRange' || kind === 'fuelRange') car[kind] ??= id;
-      else if (kind && kind !== 'updated') car[kind] ??= id;
+      else if (kind && kind !== 'updated') { if (kind === 'battery' && !car.battery) batteryWords = w; car[kind] ??= id; }
       else if (kind === 'updated' && a.device_class === 'timestamp') { const u = Date.parse(s.state); if (Number.isFinite(u)) car.lastReport = u; }
     }
   }
+  if (car.battery && !(car.charging || car.plugged || car.evRange || EV_WORDS.test(batteryWords))) car.battery = null;
   // An EV's range is its battery's; a hybrid has both and a total. The total wins, then the one that matches what's shown.
   car.range ??= car.battery && !car.fuel ? car.evRange : car.fuelRange || car.evRange;
   if (car.lastReport) car.updated = car.lastReport;
@@ -118,4 +137,20 @@ export function carLockState(states, id) {
   if (s === 'locked' || s === 'unlocked' || s === 'jammed') return s;
   if (s === 'locking' || s === 'unlocking' || s === 'opening') return 'moving';
   return 'unknown';
+}
+
+/** "Ford Motor Company" → "Ford", "Kia USA" → "Kia". */
+export function makeName(v) {
+  return String(v || '').replace(/\s+(motor company|motor co\.?|motors?|usa|us|north america|america|corporation|corp\.?|inc\.?|llc|ag|gmbh|group)\b\.?/gi, '').trim();
+}
+/** "TELLURIDE" → "Telluride"; "F-150" and "EV9" stay as they are. */
+export function modelName(v) {
+  return String(v || '').split(' ').map(x => (/^[A-Z]{4,}$/.test(x) ? x[0] + x.slice(1).toLowerCase() : x)).join(' ').trim();
+}
+
+/** Tire pressures from a status sensor's attributes ("2.38 bar"), leaving out the placard values. */
+export function tireAttrs(states, id) {
+  const a = (id && states[id]?.attributes) || {};
+  return Object.entries(a).filter(([k, v]) => !/placard|recommended|target/i.test(k) && typeof v === 'string' && /^\d+(\.\d+)? ?(psi|bar|kpa)$/i.test(v.trim()))
+    .map(([, v]) => { const [, n, u] = v.trim().match(/^(\d+(?:\.\d+)?) ?(\w+)$/); return {value: +n, unit: u.toLowerCase() === 'kpa' ? 'kPa' : u.toLowerCase()}; });
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.26.1
+
+- **Smaller Vehicles cards that scroll.** Each card is about a third shorter, with a smaller photo, name, icons and buttons, and keeps its own height instead of filling the screen. When the cars don't fit, the page scrolls, so nothing at the bottom of a card is out of reach.
+- **Upload a photo of a car.** A car whose integration has no picture (Kia's has none) shows *Add a photo* on its drawing, and Details has a Photo row to upload or change one. It's saved in Home Assistant and shows on every display; *Use the car's own* goes back to the integration's picture. Uploading needs an administrator, as other photos in PG Dash do.
+- **Reads real cars better.** A car's 12-volt battery is no longer shown as if it drove the car, a window or mirror heater isn't an open window, and *Start hazard lights* isn't taken for remote start. A low-fuel warning shows when the car gives no fuel level, the tires show from a status sensor's own pressures or a tire warning, doors summed up in one sensor count, and makers' names are shortened ("Kia USA TELLURIDE" is "Kia Telluride", "Ford Motor Company" is "Ford").
+
 ## 2.26.0
 
 - **A Vehicles page.** A card for each car, laid out like a thermostat card on Climate, with the car's photo where the dial would be (from Home Assistant when its integration has one, otherwise a drawn car). Under it: fuel or battery with the range (a hybrid shows both, an EV says when it's charging or plugged in), the odometer, the locks, any door or trunk left open, the cabin's climate and the tires, with where the car is and when it last reported. Lock, Unlock, Start, Climate and Details sit at the bottom, and only the ones the car provides show. Unlocking and remote start ask first, as the house's locks do. Details lists everything else the car reports, and a tap opens Home Assistant's own panel for it. The page is in the navigation only while Home Assistant has a car, and it's switched on once for displays that show Security. Settings has a Vehicles section that lists each car and what PG Dash reads from it.
