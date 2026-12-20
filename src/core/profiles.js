@@ -51,7 +51,7 @@ export const PRESETS = {
 
 export function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -236,6 +236,8 @@ export function normalizeProfile(p, id = p?.id) {
     roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
     coversName: Object.hasOwn(COVER_NAMES, p.coversName) ? p.coversName : 'shades',
     coverSwipe: p.coverSwipe === 'updown' ? 'updown' : 'across',   // how a finger moves a shade's tile: left to right, or up and down
+    carLow: [10, 15, 20, 25].includes(+p.carLow) ? +p.carLow : 15,   // Vehicles: fuel or battery under this percent shows red
+    carHide: Array.isArray(p.carHide) ? [...new Set(p.carHide.filter(k => ['odometer', 'lock', 'climate', 'tires', 'updated'].includes(k)))] : [],   // Vehicles: stat tiles left off each card
     mediaAdd: p.mediaAdd !== false,   // Home's "Add a speaker or TV" box, for a room with none; held, it can be hidden
     // All secure on Home's Around the house: a chip in the title line (2.15.8) or its own row, as before 2.15.8.
     allSecure: p.allSecure === 'row' ? 'row' : 'chip',

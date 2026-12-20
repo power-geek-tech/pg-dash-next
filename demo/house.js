@@ -177,7 +177,14 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
     add(`sensor.family_suv_tire_${k}`, String(v), {friendly_name: `Family SUV Tire ${k.replace('_', ' ')}`, device_class: 'pressure', unit_of_measurement: 'psi'}, suv);
   add('binary_sensor.family_suv_tailgate', 'off', {friendly_name: 'Family SUV Tailgate', device_class: 'door'}, suv);
   add('button.family_suv_remote_start', 'unknown', {friendly_name: 'Family SUV Remote start'}, suv);
-  add('device_tracker.family_suv', 'home', {friendly_name: 'Family SUV', source_type: 'gps'}, suv);
+  add('device_tracker.family_suv', 'home', {friendly_name: 'Family SUV', source_type: 'gps', latitude: 40.7128, longitude: -74.006, gps_accuracy: 12}, suv);
+  // What a real integration adds besides: readings people like, and things nobody looks at day to day.
+  add('sensor.family_suv_outside_temperature', '54', {friendly_name: 'Family SUV Outside temperature', device_class: 'temperature', unit_of_measurement: '°F'}, suv);
+  add('sensor.family_suv_12v_battery', '12.6', {friendly_name: 'Family SUV 12V battery', device_class: 'voltage', unit_of_measurement: 'V'}, suv);
+  add('sensor.family_suv_firmware_version', '24.3.1', {friendly_name: 'Family SUV Firmware version'}, suv);
+  add('update.family_suv_software', 'off', {friendly_name: 'Family SUV Software update'}, suv);
+  add('button.family_suv_refresh', 'unknown', {friendly_name: 'Family SUV Force refresh'}, suv);
+  add('button.family_suv_horn', 'unknown', {friendly_name: 'Family SUV Horn and lights'}, suv);
   add('lock.commuter_doors', 'locked', {friendly_name: 'Commuter Doors'}, ev);
   add('sensor.commuter_battery', '81', {friendly_name: 'Commuter Battery', device_class: 'battery', unit_of_measurement: '%'}, ev);
   add('sensor.commuter_ev_range', '212', {friendly_name: 'Commuter EV range', device_class: 'distance', unit_of_measurement: 'mi'}, ev);
@@ -187,7 +194,14 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('binary_sensor.commuter_plugged_in', 'on', {friendly_name: 'Commuter Plugged in', device_class: 'plug'}, ev);
   add('binary_sensor.commuter_frunk', 'off', {friendly_name: 'Commuter Frunk', device_class: 'door'}, ev);
   add('climate.commuter_climate', 'off', {friendly_name: 'Commuter Climate', hvac_modes: ['off', 'heat_cool'], current_temperature: 58, temperature: 70, min_temp: 60, max_temp: 85, supported_features: 1}, ev);
-  add('device_tracker.commuter', 'work', {friendly_name: 'Commuter', source_type: 'gps'}, ev);
+  add('device_tracker.commuter', 'work', {friendly_name: 'Commuter', source_type: 'gps', latitude: 40.7484, longitude: -73.9857, gps_accuracy: 8}, ev);
+  add('switch.commuter_front_defrost', 'off', {friendly_name: 'Commuter Front defrost'}, ev);
+  add('switch.commuter_seat_heater_driver', 'off', {friendly_name: 'Commuter Seat heater driver'}, ev);
+  add('switch.commuter_steering_wheel_heater', 'off', {friendly_name: 'Commuter Steering wheel heater'}, ev);
+  add('sensor.commuter_outside_temperature', '52', {friendly_name: 'Commuter Outside temperature', device_class: 'temperature', unit_of_measurement: '°F'}, ev);
+  add('sensor.commuter_last_update', iso(-6 * 60e3), {friendly_name: 'Commuter Last update', device_class: 'timestamp'}, ev);
+  add('number.commuter_charge_limit', '80', {friendly_name: 'Commuter Charge limit', unit_of_measurement: '%'}, ev);
+  add('button.commuter_wake_up', 'unknown', {friendly_name: 'Commuter Wake up'}, ev);
 
   // Weather, sun, calendars, to-do lists
   add('weather.home', 'partlycloudy', {friendly_name: 'Home', temperature: 61, temperature_unit: '°F', humidity: 52, pressure: 30.1, pressure_unit: 'inHg', wind_speed: 8, wind_speed_unit: 'mph',

@@ -39,7 +39,7 @@ test('an unanswering lock is never shown as locked, and Lock is offered', () => 
 test('an open door or trunk shows before the lock', () => {
   const ha = house();
   ha.states['binary_sensor.family_suv_tailgate'] = {...ha.states['binary_sensor.family_suv_tailgate'], state: 'on'};
-  assert.match(renderVehicles(ctxOf(ha, buildModel(ha))), /<b>Open<\/b><span class="num">Tailgate<\/span>/);
+  assert.match(renderVehicles(ctxOf(ha, buildModel(ha))), /<span>Open<\/span><b class="num">Tailgate<\/b>/);
 });
 
 test('only what the car provides is shown, and Details lists the rest', () => {
@@ -49,7 +49,7 @@ test('only what the car provides is shown, and Details lists the rest', () => {
   assert.equal((html.match(/data-act="car-climate"/g) || []).length, 1, 'only the EV has climate');
   const d = carDetailsSheet(ctx, 'dev_car_suv');
   assert.match(d, /Oil life/);
-  assert.match(d, /data-act="car-info" data-id="sensor.family_suv_oil_life"/);
+  assert.match(d, /data-act="car-hist" data-id="sensor.family_suv_oil_life"/);
 });
 
 test('no cars: the page says so, and the navigation leaves it out', () => {
@@ -111,4 +111,47 @@ test('a car with no picture offers an upload, and an uploaded photo wins on ever
   assert.ok(kia.ownPhoto);
   assert.match(carDetailsSheet(ctxOf(ha, m), 'kia'), /data-act="car-photo-reset"/);
   assert.deepEqual(normalizeHousehold({carPhotos: {kia: '/api/image/serve/abc/512x512', x: 'javascript:alert(1)', 'bad id': '/api/image/serve/a/512x512'}}).carPhotos, {kia: '/api/image/serve/abc/512x512'});
+});
+
+test('Details puts what owners look at first, folds the rest behind Show more, and keeps refresh and updates out of the way', async () => {
+  const {carDetailLists, tireCorner} = await import('../src/core/cars.js');
+  const ha = house(), m = buildModel(ha), suv = m.cars.find(c => c.id === 'dev_car_suv'), ev = m.cars.find(c => c.id === 'dev_car_ev');
+  const l = carDetailLists(suv, ha.states);
+  assert.deepEqual(l.key.slice(0, 3), ['sensor.family_suv_fuel_level', 'sensor.family_suv_range', 'sensor.family_suv_odometer']);
+  assert.ok(l.more.includes('sensor.family_suv_firmware_version'), 'firmware isn’t spotlighted');
+  assert.ok(l.extra.includes('button.family_suv_refresh') && l.extra.includes('update.family_suv_software'), 'refresh and updates wait under More controls');
+  assert.ok(l.controls.includes('button.family_suv_horn') && l.controls.includes('lock.family_suv_doors'));
+  assert.ok(carDetailLists(ev, ha.states).extra.includes('number.commuter_charge_limit'));
+  const ctx = ctxOf(ha, m), d = carDetailsSheet(ctx, {id: 'dev_car_suv'});
+  assert.match(d, /data-act="car-tires"[^>]*>.*Tire pressure/, 'four tires are one row');
+  assert.doesNotMatch(d, /Firmware version/);
+  assert.match(carDetailsSheet(ctx, {id: 'dev_car_suv', all: true}), /Firmware version/);
+  assert.doesNotMatch(d, /Force refresh/);
+  assert.match(carDetailsSheet(ctx, {id: 'dev_car_suv', extra: true}), /data-act="car-press" data-id="button.family_suv_refresh"/);
+  assert.deepEqual(['Tire front left', 'tire_rr', 'rearRight', 'Spare tire'].map(tireCorner), ['fl', 'rr', 'rr', null]);
+});
+
+test('every part of a car card opens something, and the card holds for its menu', async () => {
+  const {carMenuSheet, carClimateSheet, carTiresSheet, carMapSheet} = await import('../src/ui/vehicles.js');
+  const ha = house(), m = buildModel(ha), ctx = ctxOf(ha, m), html = renderVehicles(ctx);
+  for (const re of [/data-act="car-map" data-v="dev_car_suv"/, /data-act="car-hist" data-id="sensor.family_suv_fuel_level"/, /data-act="car-hist" data-id="sensor.family_suv_odometer"/,
+    /data-act="car-tires" data-v="dev_car_suv"/, /data-act="car-climate-open" data-v="dev_car_ev"/, /data-hold="car.dev_car_suv" data-sec="cars"/]) assert.match(html, re);
+  assert.match(carMenuSheet(ctx, {id: 'dev_car_ev'}), /Unlock[\s\S]*Climate[\s\S]*Show on the map[\s\S]*Rename[\s\S]*Move[\s\S]*Hide/);
+  const clim = carClimateSheet(ctx, {id: 'dev_car_ev'});
+  assert.match(clim, /Steering wheel heater/);
+  assert.match(clim, /data-act="car-temp" data-id="climate.commuter_climate" data-v="1"/);
+  assert.match(carTiresSheet(ctx, {id: 'dev_car_suv'}), /t-rr[^>]*data-act="car-hist" data-id="sensor.family_suv_tire_rear_right"/);
+  assert.match(carMapSheet(ctx, {id: 'dev_car_suv'}), /data-map="device_tracker.family_suv"/);
+});
+
+test('a display can hide a car, reorder them, and leave tiles off', () => {
+  const ha = house(), m = buildModel(ha);
+  const p = normalizeProfile({id: 'v', hidden: {cars: ['car.dev_car_ev']}, carHide: ['odometer', 'bogus'], carLow: 25});
+  assert.deepEqual(p.carHide, ['odometer']);
+  const html = renderVehicles({m, p, states: ha.states, now: new Date()});
+  assert.doesNotMatch(html, /Commuter/);
+  assert.doesNotMatch(html, /Odometer/);
+  assert.match(html, /1 vehicle/);
+  const both = renderVehicles({m, p: normalizeProfile({id: 'v', order: {cars: ['car.dev_car_suv', 'car.dev_car_ev']}}), states: ha.states, now: new Date()});
+  assert.ok(both.indexOf('Family SUV') < both.indexOf('Commuter'));
 });

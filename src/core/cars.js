@@ -57,11 +57,12 @@ function readCar(dev, d, regs, states, alias) {
   const car = {id: dev, name: alias || d.name || 'Car', make: makeName(d.manufacturer), model: modelName(d.model), picture: null, ownPhoto: false,
     fuelLow: null, tireStatus: null, tireWarn: null,
     fuel: null, battery: null, range: null, odometer: null, charging: null, plugged: null, lock: null, climate: null, start: null,
-    where: null, open: [], tires: [], entities: [], updated: 0, available: false};
+    where: null, open: [], tires: [], entities: [], minor: [], updated: 0, available: false};
   let pictureRank = 9, batteryWords = '';
   for (const r of regs) {
     const id = r.entity_id, s = states[id], a = s.attributes || {}, domain = id.split('.')[0], w = words(id, s), off = CAR_OFF.has(s.state);
     car.entities.push(id);
+    if (r.entity_category || r.hidden) car.minor.push(id);   // diagnostic and config entities: kept out of the way in Details
     if (!off) car.available = true;
     const t = Date.parse(s.last_updated || s.last_changed);
     if (Number.isFinite(t) && t > car.updated && !off) car.updated = t;
@@ -154,3 +155,82 @@ export function tireAttrs(states, id) {
   return Object.entries(a).filter(([k, v]) => !/placard|recommended|target/i.test(k) && typeof v === 'string' && /^\d+(\.\d+)? ?(psi|bar|kpa)$/i.test(v.trim()))
     .map(([, v]) => { const [, n, u] = v.trim().match(/^(\d+(?:\.\d+)?) ?(\w+)$/); return {value: +n, unit: u.toLowerCase() === 'kpa' ? 'kPa' : u.toLowerCase()}; });
 }
+
+// Details: what owners look at, in this order. Each entry: [icon, words]. An entity takes the first it matches.
+const KEY_READINGS = [
+  ['fuel', /\bfuel\b.*\b(level|percent)\b|\bfuel\b$/], ['battery', /^(?!.*\b(12 ?v|aux|auxiliary|starter|fob|key)\b).*(\bbattery\b|\bstate of charge\b|\bsoc\b)/],
+  ['gauge', /\brange\b|\bdistance to empty\b/], ['gauge', /\bodometer\b|\bmileage\b/], ['droplet', /\boil\b/],
+  ['tire', /\b(tire|tyre)s?\b/], ['bolt', /\bcharg(e|ing)\b.*\b(power|rate|time|remaining|limit|target|current)\b|\b(time|minutes) to (full|charge)\b/],
+  ['battery', /\b12 ?v\b|\baux(iliary)? battery\b|\bstarter battery\b/], ['thermo', /\b(outside|exterior|ambient|outdoor)\b.*\btemp/], ['thermo', /\b(cabin|interior|inside)\b.*\btemp/],
+  ['thermo', /\bcoolant\b|\bengine temp/], ['door', /\b(door|window|trunk|tailgate|hood|bonnet|frunk|sunroof|liftgate)s?\b/], ['wrench', /\bservice\b|\bmaintenance\b|\bwasher fluid\b|\bbrake fluid\b/],
+  ['gauge', /\bspeed\b/], ['pin', /\blocation\b|\baddress\b/],
+];
+// What nobody looks at day to day: kept under Show more, whatever its category says.
+const MINOR_WORDS = /\b(firmware|software|update|version|ota|refresh|sync|request|api|debug|rssi|signal|wifi|vin|token|error|last (seen|update|updated|contact|refresh)|updated at|deep sleep|wake|data|status code|polling|interval|alarm count|identifier|serial)\b/;
+// Controls an owner reaches for. The rest (refresh, update, force anything, selects and numbers) go under More controls.
+const KEY_CONTROLS = /\b(lock|start|stop|ignition|engine|climate|defrost|defog|seat|steering|heat(ed|er|ing)?|horn|lights?|flash|hazard|charg(e|ing)|trunk|tailgate|frunk|window|vent|precondition)\b/;
+const CONTROL_DOMAINS = new Set(['lock', 'switch', 'button', 'climate', 'select', 'number', 'cover', 'update', 'input_boolean']);
+
+const readingRank = (id, states) => { const w = words(id, states[id]); const k = KEY_READINGS.findIndex(([, re]) => re.test(w)); return k; };
+
+/** The icon a reading in Details gets. */
+export function readingIcon(id, states) {
+  const k = readingRank(id, states);
+  if (k >= 0) return KEY_READINGS[k][0];
+  return id.startsWith('device_tracker.') ? 'pin' : id.startsWith('binary_sensor.') ? 'check' : 'info';
+}
+
+/**
+ * Details, sorted for people: `key` readings first (what owners look at, in KEY_READINGS' order), then `more` (everything else it
+ * reports), and the controls split the same way: `controls` (everyday) and `extra` (refresh, update, settings).
+ */
+export function carDetailLists(car, states) {
+  const minor = new Set(car.minor || []), key = [], more = [], controls = [], extra = [];
+  for (const id of car.entities) {
+    const d = id.split('.')[0], w = words(id, states[id]);
+    const quiet = minor.has(id) || MINOR_WORDS.test(w) || d === 'update';
+    if (CONTROL_DOMAINS.has(d)) ((!quiet && KEY_CONTROLS.test(w) && d !== 'select' && d !== 'number') || d === 'lock' || d === 'climate' ? controls : extra).push(id);
+    else if (d === 'image') continue;
+    else (!quiet && (readingRank(id, states) >= 0 || d === 'device_tracker') ? key : more).push(id);
+  }
+  const rank = id => { const k = readingRank(id, states); return k < 0 ? 99 : k; };
+  const name = id => states[id]?.attributes?.friendly_name || id;
+  key.sort((a, b) => rank(a) - rank(b) || name(a).localeCompare(name(b)));
+  more.sort((a, b) => name(a).localeCompare(name(b)));
+  const cOrder = id => ['lock', 'climate', 'switch', 'button', 'cover'].indexOf(id.split('.')[0]);
+  controls.sort((a, b) => cOrder(a) - cOrder(b) || name(a).localeCompare(name(b)));
+  extra.sort((a, b) => name(a).localeCompare(name(b)));
+  return {key, more, controls, extra};
+}
+
+/** The car's comfort switches and heaters, for its Climate popup: defrost, seats, steering wheel. */
+export function carComfort(car, states) {
+  return car.entities.filter(id => /^(switch|binary_sensor|select|input_boolean)\./.test(id) && /\b(defrost|defog|seat|steering|heat(ed|er|ing)?|vent(ilat|ed)?|cool(ed|ing)? seat|mirror)\b/.test(words(id, states[id])));
+}
+
+/** Outside and cabin temperatures, when the car reports them as sensors. */
+export function carTemps(car, states) {
+  const find = re => car.entities.find(id => id.startsWith('sensor.') && re.test(words(id, states[id])) && numOf(states[id]) != null) || null;
+  return {outside: find(/\b(outside|exterior|ambient|outdoor)\b.*\btemp|\bair temp/), cabin: find(/\b(cabin|interior|inside)\b.*\btemp/)};
+}
+
+/** A tire's corner from its name, for the tire popup: 'fl', 'fr', 'rl', 'rr' or null (a spare, or one it can't tell). */
+export function tireCorner(text) {
+  const w = String(text).toLowerCase().replace(/[_.]/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+  const front = /\b(front|fl|fr)\b|front ?(left|right)/.test(w) || /^(fl|fr)$/.test(w), rear = /\b(rear|back|rl|rr)\b|rear ?(left|right)/.test(w);
+  const left = /\bleft\b|\b(fl|rl)\b|(front|rear)left/.test(w), right = /\bright\b|\b(fr|rr)\b|(front|rear)right/.test(w);
+  if ((front || rear) && (left || right)) return `${front ? 'f' : 'r'}${left ? 'l' : 'r'}`;
+  return null;
+}
+
+/** Each tire with its corner, value and unit: from tire sensors, or from a status sensor's attributes. */
+export function carTires(car, states) {
+  const out = car.tires.map(id => ({id, corner: tireCorner(words(id, states[id])), ...(carReading(states, id) || {})})).filter(t => typeof t.value === 'number');
+  if (out.length) return out;
+  const a = (car.tireStatus && states[car.tireStatus]?.attributes) || {};
+  return Object.entries(a).filter(([k, v]) => !/placard|recommended|target/i.test(k) && typeof v === 'string' && /^\d+(\.\d+)? ?(psi|bar|kpa)$/i.test(v.trim()))
+    .map(([k, v]) => { const [, n, u] = v.trim().match(/^(\d+(?:\.\d+)?) ?(\w+)$/); return {id: null, corner: tireCorner(k.replace(/([a-z])([A-Z])/g, '$1 $2')), value: +n, unit: u.toLowerCase() === 'kpa' ? 'kPa' : u.toLowerCase()}; });
+}
+
+/** The pressure under which a tire counts as low, in its unit. */
+export const tireFloor = unit => (/kpa/i.test(unit) ? 190 : /bar/i.test(unit) ? 1.9 : 28);

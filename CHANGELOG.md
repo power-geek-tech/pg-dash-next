@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.28.0
+
+- **A cleaner, more polished Vehicles page.** The cards have a calmer look: larger numbers for fuel or battery and range, the stats as tiles, and the model's name in small capitals under the car's.
+- **Every part of a car's card does something when you tap it.** Fuel, battery, the odometer and the lock open their history, with a graph for numbers and a list of changes for the lock and doors. Climate opens the car's climate controls. Tires open a view from above with each tire's pressure. Tap the photo for Details.
+- **Where the car is, on a map.** Tap the place in the card's top right corner to see the car on a map, the same way you see a person.
+- **Hold a car's card for its menu,** as with a thermostat: Lock or Unlock, Remote start, Climate, Show on the map and Details, then Rename, Change photo, Move, Hide and Vehicle settings.
+- **The car's climate shows more.** You see the cabin and outside temperatures, the temperature it's set to with − and +, its modes, and switches for the defrosters and seat and steering wheel heaters the car reports.
+- **Details shows real information.** Readings people care about come first: fuel, range, odometer, oil life, tire pressure, the 12-volt battery and the outside temperature. Each one opens its history. Firmware, versions and other things you rarely need are under *Show more*. Controls work right in the popup (switches, *Press*, Lock and Unlock). Ones you rarely touch, like force refresh and software updates, are under *More controls*.
+- **New in Settings → Vehicles:** show or hide each car on this display, arrange the cars' order, choose which tiles each card shows (Odometer, Locks & doors, Climate, Tires, Last updated), and set when fuel or battery turns red (10, 15, 20 or 25%).
+- **Fixed:** a room sensor's history graph went blank while a timer was running.
+
 ## 2.27.0
 
 - **A page for shades, blinds and drapes.** Every room's window coverings in one place, with *Open* and *Close* for each room. Garage doors, gates and doors stay on Security. Households call them different things, so in **Settings → Shades** you pick the page's name: *Shades*, *Blinds*, *Covers* or *Drapes*. The navigation's name and icon change to match. The page shows in the navigation only when Home Assistant has some.

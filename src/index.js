@@ -48,7 +48,7 @@ import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet} from './ui/medi
 import {renderSecurity, liveCameraCard} from './ui/security.js';
 import {renderCalendar, monthGrid, calDaySheet, calEventSheet} from './ui/calendar.js';
 import {renderTasks} from './ui/tasks.js';
-import {renderVehicles, carDetailsSheet} from './ui/vehicles.js';
+import {renderVehicles, carDetailsSheet, carMenuSheet, carMapSheet, carClimateSheet, carTiresSheet, carHistorySheet} from './ui/vehicles.js';
 import {renderCovers, shadeRooms} from './ui/covers.js';
 import {homePlayers, homePlayersPatch, addPlayer} from './core/players.js';
 import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet, cameraPickSheet} from './ui/playerlist.js';
@@ -321,7 +321,7 @@ class PgDash extends HTMLElement {
   /** Each running timer's digits, once a second, without drawing the page again. */
   _tickTimers() {
     const now = Date.now();
-    for (const el of this.shadowRoot?.querySelectorAll('[data-end]') || []) { const t = leftText(Math.max(0, Math.ceil((+el.dataset.end - now) / 1000))); if (el.textContent !== t) el.textContent = t; }
+    for (const el of this.shadowRoot?.querySelectorAll('[data-end]:not(.hchart)') || []) { const t = leftText(Math.max(0, Math.ceil((+el.dataset.end - now) / 1000))); if (el.textContent !== t) el.textContent = t; }   // a history graph's span has a data-end too: not a timer
   }
   _stopTimers() { (this._timers || []).forEach(clearInterval); this._timers = []; }
 
@@ -729,6 +729,35 @@ class PgDash extends HTMLElement {
     if (this._sheet?.type === 'state-history') this._render();
   }
 
+  /**
+   * Loads a car reading's history for its popup: a number as points for the graph, anything else as its changes. Kept for a minute,
+   * like a room sensor's.
+   */
+  async _loadCarHistory(force = false) {
+    const s = this._sheet;
+    if (s?.type !== 'car-hist' || !s.id) return;
+    const key = `car|${s.id}|${s.range}`, have = this._hist.get(key), now = Date.now();
+    if (!force && have && now - have.at < 60e3) return;
+    const hours = rangeHours(s.range), start = now - hours * 36e5, cur = this._hass.states[s.id];
+    const numeric = s.id.startsWith('sensor.') && Number.isFinite(parseFloat(cur?.state)) && String(parseFloat(cur.state)) === String(cur.state).trim();
+    this._hist.set(key, {status: 'loading', at: now});
+    let entry;
+    try {
+      if (numeric) {
+        const res = await this._hass.connection.sendMessagePromise(historyMessage(s.id, hours, now));
+        entry = {status: 'ok', at: Date.now(), start, end: now, points: downsample(parseHistory(res, s.id).map(p => [Math.max(start, p[0]), p[1]]), 240)};
+      } else {
+        const res = await this._hass.connection.sendMessagePromise(stateHistoryMessage(s.id, hours, now, s.id.startsWith('lock.')));
+        entry = {status: 'ok', at: Date.now(), start, end: now, rows: parseStateRows(res, s.id, start)};
+      }
+    } catch (err) {
+      entry = {status: 'error', at: Date.now()};
+    }
+    this._hist.set(key, entry);
+    if (this._hist.size > 12) this._hist.delete(this._hist.keys().next().value);
+    if (this._sheet?.type === 'car-hist') this._render();
+  }
+
   async _startTimer(sec) {
     const s = this._sheet, target = timerTarget(this._profile.timer, this._hass.states, !!(this._ksTimers?.canStart && window.kioskSatellite?.startTimer));
     if (!(sec > 0) || s?.type !== 'timer') return;
@@ -773,6 +802,7 @@ class PgDash extends HTMLElement {
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }   // an open part of a page
     if (id === 'addbox.media') { this._sheet = {type: 'addbox'}; return this._render(); }   // Home's Add a speaker or TV box
+    if (section === 'cars') { const dev = id.slice(4); this._sheet = {type: 'car-menu', id: dev, haName: (this._registries.devices || []).find(d => d.id === dev)?.name || ''}; return this._render(); }   // a car's card on Vehicles
     const e = this._model.entities[id];
     if (e?.kind === 'cover' && e.available && section?.startsWith('room:')) { this._sheet = {type: 'cover', id, section, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render(); }
     const back = this._sheet && (this._sheet.type === 'room' || this._sheet.type === 'history') ? this._sheet : null;   // held inside a room or history panel: return there
@@ -1237,7 +1267,12 @@ class PgDash extends HTMLElement {
     } else if (s.type === 'room') html = roomSheet(ctx, s.room || ctx.p.room, s);
     else if (s.type === 'hidden') html = hiddenSheet(ctx, s.section);
     else if (s.type === 'confirm') html = confirmSheet(s);
-    else if (s.type === 'car') { html = carDetailsSheet(ctx, s.id); if (!html) { this._sheet = null; return this._renderSheet(ctx); } }
+    else if (s.type === 'car' || s.type.startsWith('car-')) {
+      // A car's popups: Details, its press-and-hold menu, the map, Climate, Tires and a reading's history. Gone from Home Assistant: back out.
+      const draw = {car: carDetailsSheet, 'car-menu': carMenuSheet, 'car-map': carMapSheet, 'car-climate': carClimateSheet, 'car-tires': carTiresSheet}[s.type];
+      html = s.type === 'car-hist' ? carHistorySheet(ctx, s, this._hist.get(`car|${s.id}|${s.range}`)) : draw ? draw(ctx, s) : '';
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+    }
     else if (s.type === 'update-ask') { html = updateAskSheet(ctx); if (!html) { this._sheet = null; return this._renderSheet(ctx); } }
     else if (s.type === 'update-notes') html = updateNotesSheet(ctx, s);
     else if (s.type === 'reset') html = resetSheet(s);
@@ -1321,7 +1356,7 @@ class PgDash extends HTMLElement {
     }
     if (!root.querySelector('.sheet')) root.innerHTML = '<div class="scrim" data-act="close-sheet"></div><div class="sheet" role="dialog"></div>';
     const sheet = root.querySelector('.sheet');
-    sheet.className = `sheet s-${s.type} ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? 'wx-sheet' : s.type === 'person' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' ? 'hist-sheet' : ''}`;
+    sheet.className = `sheet s-${s.type} ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? 'wx-sheet' : s.type === 'person' || s.type === 'car-map' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' || s.type === 'car-hist' ? 'hist-sheet' : ''}`;
     if (html !== this._sheetHtml) { morph(sheet, html); this._sheetHtml = html; }
     this._mountMap(sheet);
   }
@@ -1343,14 +1378,20 @@ class PgDash extends HTMLElement {
       const box = host.getBoundingClientRect();
       const ratio = box.width > 0 && box.height > 0 ? `${Math.round(box.height / box.width * 100)}%` : '60%';
       const card = await helpers.createCardElement({type: 'map', entities: [{entity: id}], default_zoom: 15, hours_to_show: 0, theme_mode: dark ? 'dark' : 'light', aspect_ratio: ratio});
-      if (!host.isConnected || this._sheet?.type !== 'person' || this._sheet.id !== id) return;
+      if (!host.isConnected || !this._mapOpen(id)) return;
       card.hass = this._hass;
       host.appendChild(card);
       this._mapCard = card;
     } catch (err) {
       console.warn('PG Dash (Next): map unavailable', err);
-      if (this._sheet?.type === 'person' && this._sheet.id === id) { this._sheet = {...this._sheet, map: 'failed'}; this._render(); }
+      if (this._mapOpen(id)) { this._sheet = {...this._sheet, map: 'failed'}; this._render(); }
     }
+  }
+
+  /** Is the panel showing this entity's map still open: a person's, or a car's (by its tracker)? */
+  _mapOpen(id) {
+    const s = this._sheet;
+    return (s?.type === 'person' && s.id === id) || (s?.type === 'car-map' && this._model.cars?.find(c => c.id === s.id)?.where === id);
   }
 
   /** The screen area the dashboard gets: the card's width × the viewport below its top edge. */
@@ -1962,6 +2003,49 @@ class PgDash extends HTMLElement {
         return this._toast(on ? 'Turning the car’s climate off…' : 'Turning the car’s climate on…', 'thermo');
       }
       case 'car-details': this._sheet = {type: 'car', id: el.dataset.v}; return this._render();
+      case 'car-all': case 'car-extra': { const k = el.dataset.act === 'car-all' ? 'all' : 'extra'; if (this._sheet?.type === 'car') this._sheet = {...this._sheet, [k]: !this._sheet[k]}; return this._render(); }
+      // A car's popups open over the one they came from (Details, its menu, Climate), and close back to it.
+      case 'car-hist': case 'car-map': case 'car-climate-open': case 'car-tires': {
+        const type = {'car-hist': 'car-hist', 'car-map': 'car-map', 'car-climate-open': 'car-climate', 'car-tires': 'car-tires'}[el.dataset.act];
+        const back = this._sheet?.type === 'car' || this._sheet?.type === 'car-climate' || this._sheet?.type === 'car-tires' ? this._sheet : null;
+        this._sheet = type === 'car-hist' ? {type, id, range: '24h', back} : {type, id: el.dataset.v, back};
+        if (type === 'car-hist') this._loadCarHistory();
+        return this._render();
+      }
+      case 'ch-range': if (this._sheet?.type === 'car-hist') { this._sheet = {...this._sheet, range: el.dataset.v}; this._loadCarHistory(); } return this._render();
+      case 'ch-retry': if (this._sheet?.type === 'car-hist') this._loadCarHistory(true); return this._render();
+      case 'car-temp': {
+        const c = this._hass.states[id], a = c?.attributes || {};
+        if (a.temperature == null) return;
+        const v = Math.max(a.min_temp ?? -Infinity, Math.min(a.max_temp ?? Infinity, Math.round((+a.temperature + +el.dataset.v) * 10) / 10));
+        this._haptic();
+        return this._call([{domain: 'climate', service: 'set_temperature', data: {entity_id: id, temperature: v}}]);
+      }
+      case 'car-mode': this._haptic(); return this._call([{domain: 'climate', service: 'set_hvac_mode', data: {entity_id: id, hvac_mode: el.dataset.v}}]);
+      case 'car-toggle': this._haptic(); return this._call([{domain: id.split('.')[0], service: this._hass.states[id]?.state === 'on' ? 'turn_off' : 'turn_on', data: {entity_id: id}}]);
+      case 'car-press': this._haptic(); this._call([{domain: 'button', service: 'press', data: {entity_id: id}}]); return this._toast(`${this._haName(id)}: sent`, 'check');
+      case 'car-rename': if (this._sheet?.type === 'car-menu') this._sheet = {...this._sheet, renaming: true}; return this._render();
+      case 'car-alias-save': case 'car-alias-reset': {
+        const dev = el.dataset.v, key = `device:${dev}`, haName = (this._registries.devices || []).find(d => d.id === dev)?.name || '';
+        const name = el.dataset.act === 'car-alias-save' ? this.shadowRoot.querySelector('[data-alias-input]')?.value.trim() : '';
+        const aliases = {...this._profile.aliases};
+        if (!name || name === haName) delete aliases[key]; else aliases[key] = name;
+        this._sheet = null;
+        this._toast(aliases[key] ? `Renamed to “${aliases[key]}” on this display` : 'Using the Home Assistant name', 'check');
+        return this._save({aliases});
+      }
+      case 'car-hide': case 'car-show': {
+        const dev = el.dataset.v, key = `car.${dev}`, hide = el.dataset.act === 'car-hide' || (el.dataset.act === 'car-show' && el.getAttribute('aria-checked') === 'true');
+        const name = this._model.cars?.find(c => c.id === dev)?.name || 'Car';
+        if (this._sheet?.type === 'car-menu') this._sheet = null;
+        if (el.dataset.act === 'car-hide') this._toast(`${name} hidden from Vehicles`, 'eyeoff', () => this._save(hidePatch(this._profile, 'cars', key, false)));
+        return this._save(hidePatch(this._profile, 'cars', key, hide));
+      }
+      case 'car-arrange': this._section = null; this._go('vehicles'); this._arrange = 'cars'; this._html = null; this._haptic(); return this._render();
+      case 'car-stat': {
+        const k = el.dataset.v, list = this._profile.carHide.includes(k) ? this._profile.carHide.filter(x => x !== k) : [...this._profile.carHide, k];
+        return this._save({carHide: list});
+      }
       case 'car-info': return this._moreInfo(id);
       case 'car-photo-reset': { const dev = el.dataset.v, was = this._store.household().carPhotos?.[dev];
         await this._store.setCarPhoto(dev, null); this._refresh();
@@ -2363,7 +2447,7 @@ class PgDash extends HTMLElement {
         if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});   // the Alarm clock switch: 'off', or back to Automatic
-        return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
+        return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' || el.dataset.k === 'carLow' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();
       case 'copy-id': {   // the ID at the bottom of the press-and-hold menu
@@ -2769,7 +2853,7 @@ class PgDash extends HTMLElement {
       this._sink(g, ev.target.closest('.card,.cam'));
       return;
     }
-    if (h && !(h.matches('.card:not(.a-people)') && ev.target.closest('button,input,select')) && !ev.target.closest('.vrow')) {   // a card's own buttons, and volume, get tapped quickly or leaned on: never a hold. Family is nearly all photos, so holding one counts
+    if (h && !(h.matches('.card:not(.a-people):not(.car)') && ev.target.closest('button,input,select')) && !ev.target.closest('.vrow')) {   // a car's card holds from any of its parts   // a card's own buttons, and volume, get tapped quickly or leaned on: never a hold. Family is nearly all photos, so holding one counts
       const g = {h, sx: ev.clientX, sy: ev.clientY, moved: false, held: false};
       g.hold = setTimeout(() => {
         if (g.moved) return;

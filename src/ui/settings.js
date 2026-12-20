@@ -5,6 +5,7 @@ import {halfFallsBack} from '../core/units.js';
 import {MAX_BIRTHDAYS, SPAN_NAMES, birthdayDate, namesText} from '../core/birthday.js';
 import {backupCard} from './backup.js';
 import {icon} from './icons.js';
+import {CAR_STATS} from './vehicles.js';
 import {esc} from './html.js';
 import {hiddenGroup, itemName} from './arrange.js';
 import {homeKind, homeCards} from '../core/homelayout.js';
@@ -519,13 +520,19 @@ function coversPage(ctx) {
 }
 
 function vehiclesPage(ctx) {
-  const cars = ctx.m.cars || [];
+  const {p} = ctx, cars = ctx.m.cars || [], hidden = new Set((p.hidden?.cars || []).map(x => x.slice(4))), shown = cars.filter(c => !hidden.has(c.id)).length;
   const reads = c => [c.fuel && 'Fuel', c.battery && 'Battery', c.range && 'Range', c.odometer && 'Odometer', c.lock && 'Lock', c.start && 'Remote start', c.climate && 'Climate', c.tires.length && 'Tires', c.where && 'Location'].filter(Boolean).join(' · ') || 'Nothing the page can show yet';
+  const carRow = c => { const on = !hidden.has(c.id); return `<div class="set-row inline" data-key="car-${esc(c.id)}"><div><b>${esc(c.name)}</b><span>${esc(reads(c))}</span></div>
+    <button class="set-switch" data-act="car-show" data-v="${esc(c.id)}" role="switch" aria-checked="${on}" aria-label="Show ${esc(c.name)}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`; };
+  const statRow = ([k, name]) => { const on = !p.carHide.includes(k); return showRow(`data-act="car-stat" data-v="${k}"`, on, name); };
   return pageCard(ctx, 'vehicles')
-    + setCard('Cars', cars.length ? cars.map(c => `<div class="set-row inline" data-key="car-${esc(c.id)}"><div><b>${esc(c.name)}</b><span>${esc(reads(c))}</span></div></div>`).join('')
-      + '<p class="set-note">Something missing, or a device that isn’t a car? Find it in <b>Find a Device</b> and say what it is.</p>'
-      : '<div class="empty">No cars found in Home Assistant. A car shows up once its integration is set up, or when you mark a device as part of a car in Find a Device.</div>', {sub: cars.length ? `${cars.length} found` : ''})
-    + setCard('', `<div class="set-row inline"><div><b>Unlocking and remote start</b><span>${ctx.p.confirmSecurity ? 'Asks first, as Security does' : 'Doesn’t ask first · change it in Security'}</span></div></div>`);
+    + setCard('Cars', cars.length ? cars.map(carRow).join('')
+      + (shown > 1 ? `<div class="set-row inline"><div><b>Order</b><span>Drag the cards into the order you like · or hold a car and choose Move</span></div><button class="chip" data-act="car-arrange">${icon('grip')}Arrange</button></div>` : '')
+      + '<p class="set-note">Hold a car’s card to rename it or change its photo. Something missing, or a device that isn’t a car? Find it in <b>Find a Device</b> and say what it is.</p>'
+      : '<div class="empty">No cars found in Home Assistant. A car shows up once its integration is set up, or when you mark a device as part of a car in Find a Device.</div>', {sub: cars.length ? `${shown} of ${cars.length} shown` : ''})
+    + (cars.length ? setCard('On each card', `<div class="page-list">${CAR_STATS.map(statRow).join('')}</div>
+      <div class="set-row"><div><b>Low fuel or battery</b><span>Below ${p.carLow}% the level turns red</span></div>${seg('carLow', p.carLow, [10, 15, 20, 25].map(v => [v, `${v}%`]))}</div>`) : '')
+    + setCard('', `<div class="set-row inline"><div><b>Unlocking and remote start</b><span>${p.confirmSecurity ? 'Asks first, as Security does' : 'Doesn’t ask first · change it in Security'}</span></div></div>`);
 }
 
 function alertsPage(ctx) {

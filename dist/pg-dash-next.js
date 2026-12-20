@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.27.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.28.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.27.0';
+const PG_DASH_VERSION = '2.28.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -679,11 +679,12 @@ function readCar(dev, d, regs, states, alias) {
   const car = {id: dev, name: alias || d.name || 'Car', make: makeName(d.manufacturer), model: modelName(d.model), picture: null, ownPhoto: false,
     fuelLow: null, tireStatus: null, tireWarn: null,
     fuel: null, battery: null, range: null, odometer: null, charging: null, plugged: null, lock: null, climate: null, start: null,
-    where: null, open: [], tires: [], entities: [], updated: 0, available: false};
+    where: null, open: [], tires: [], entities: [], minor: [], updated: 0, available: false};
   let pictureRank = 9, batteryWords = '';
   for (const r of regs) {
     const id = r.entity_id, s = states[id], a = s.attributes || {}, domain = id.split('.')[0], w = words(id, s), off = CAR_OFF.has(s.state);
     car.entities.push(id);
+    if (r.entity_category || r.hidden) car.minor.push(id);   // diagnostic and config entities: kept out of the way in Details
     if (!off) car.available = true;
     const t = Date.parse(s.last_updated || s.last_changed);
     if (Number.isFinite(t) && t > car.updated && !off) car.updated = t;
@@ -776,6 +777,85 @@ function tireAttrs(states, id) {
   return Object.entries(a).filter(([k, v]) => !/placard|recommended|target/i.test(k) && typeof v === 'string' && /^\d+(\.\d+)? ?(psi|bar|kpa)$/i.test(v.trim()))
     .map(([, v]) => { const [, n, u] = v.trim().match(/^(\d+(?:\.\d+)?) ?(\w+)$/); return {value: +n, unit: u.toLowerCase() === 'kpa' ? 'kPa' : u.toLowerCase()}; });
 }
+
+// Details: what owners look at, in this order. Each entry: [icon, words]. An entity takes the first it matches.
+const KEY_READINGS = [
+  ['fuel', /\bfuel\b.*\b(level|percent)\b|\bfuel\b$/], ['battery', /^(?!.*\b(12 ?v|aux|auxiliary|starter|fob|key)\b).*(\bbattery\b|\bstate of charge\b|\bsoc\b)/],
+  ['gauge', /\brange\b|\bdistance to empty\b/], ['gauge', /\bodometer\b|\bmileage\b/], ['droplet', /\boil\b/],
+  ['tire', /\b(tire|tyre)s?\b/], ['bolt', /\bcharg(e|ing)\b.*\b(power|rate|time|remaining|limit|target|current)\b|\b(time|minutes) to (full|charge)\b/],
+  ['battery', /\b12 ?v\b|\baux(iliary)? battery\b|\bstarter battery\b/], ['thermo', /\b(outside|exterior|ambient|outdoor)\b.*\btemp/], ['thermo', /\b(cabin|interior|inside)\b.*\btemp/],
+  ['thermo', /\bcoolant\b|\bengine temp/], ['door', /\b(door|window|trunk|tailgate|hood|bonnet|frunk|sunroof|liftgate)s?\b/], ['wrench', /\bservice\b|\bmaintenance\b|\bwasher fluid\b|\bbrake fluid\b/],
+  ['gauge', /\bspeed\b/], ['pin', /\blocation\b|\baddress\b/],
+];
+// What nobody looks at day to day: kept under Show more, whatever its category says.
+const MINOR_WORDS = /\b(firmware|software|update|version|ota|refresh|sync|request|api|debug|rssi|signal|wifi|vin|token|error|last (seen|update|updated|contact|refresh)|updated at|deep sleep|wake|data|status code|polling|interval|alarm count|identifier|serial)\b/;
+// Controls an owner reaches for. The rest (refresh, update, force anything, selects and numbers) go under More controls.
+const KEY_CONTROLS = /\b(lock|start|stop|ignition|engine|climate|defrost|defog|seat|steering|heat(ed|er|ing)?|horn|lights?|flash|hazard|charg(e|ing)|trunk|tailgate|frunk|window|vent|precondition)\b/;
+const CONTROL_DOMAINS = new Set(['lock', 'switch', 'button', 'climate', 'select', 'number', 'cover', 'update', 'input_boolean']);
+
+const readingRank = (id, states) => { const w = words(id, states[id]); const k = KEY_READINGS.findIndex(([, re]) => re.test(w)); return k; };
+
+/** The icon a reading in Details gets. */
+function readingIcon(id, states) {
+  const k = readingRank(id, states);
+  if (k >= 0) return KEY_READINGS[k][0];
+  return id.startsWith('device_tracker.') ? 'pin' : id.startsWith('binary_sensor.') ? 'check' : 'info';
+}
+
+/**
+ * Details, sorted for people: `key` readings first (what owners look at, in KEY_READINGS' order), then `more` (everything else it
+ * reports), and the controls split the same way: `controls` (everyday) and `extra` (refresh, update, settings).
+ */
+function carDetailLists(car, states) {
+  const minor = new Set(car.minor || []), key = [], more = [], controls = [], extra = [];
+  for (const id of car.entities) {
+    const d = id.split('.')[0], w = words(id, states[id]);
+    const quiet = minor.has(id) || MINOR_WORDS.test(w) || d === 'update';
+    if (CONTROL_DOMAINS.has(d)) ((!quiet && KEY_CONTROLS.test(w) && d !== 'select' && d !== 'number') || d === 'lock' || d === 'climate' ? controls : extra).push(id);
+    else if (d === 'image') continue;
+    else (!quiet && (readingRank(id, states) >= 0 || d === 'device_tracker') ? key : more).push(id);
+  }
+  const rank = id => { const k = readingRank(id, states); return k < 0 ? 99 : k; };
+  const name = id => states[id]?.attributes?.friendly_name || id;
+  key.sort((a, b) => rank(a) - rank(b) || name(a).localeCompare(name(b)));
+  more.sort((a, b) => name(a).localeCompare(name(b)));
+  const cOrder = id => ['lock', 'climate', 'switch', 'button', 'cover'].indexOf(id.split('.')[0]);
+  controls.sort((a, b) => cOrder(a) - cOrder(b) || name(a).localeCompare(name(b)));
+  extra.sort((a, b) => name(a).localeCompare(name(b)));
+  return {key, more, controls, extra};
+}
+
+/** The car's comfort switches and heaters, for its Climate popup: defrost, seats, steering wheel. */
+function carComfort(car, states) {
+  return car.entities.filter(id => /^(switch|binary_sensor|select|input_boolean)\./.test(id) && /\b(defrost|defog|seat|steering|heat(ed|er|ing)?|vent(ilat|ed)?|cool(ed|ing)? seat|mirror)\b/.test(words(id, states[id])));
+}
+
+/** Outside and cabin temperatures, when the car reports them as sensors. */
+function carTemps(car, states) {
+  const find = re => car.entities.find(id => id.startsWith('sensor.') && re.test(words(id, states[id])) && numOf(states[id]) != null) || null;
+  return {outside: find(/\b(outside|exterior|ambient|outdoor)\b.*\btemp|\bair temp/), cabin: find(/\b(cabin|interior|inside)\b.*\btemp/)};
+}
+
+/** A tire's corner from its name, for the tire popup: 'fl', 'fr', 'rl', 'rr' or null (a spare, or one it can't tell). */
+function tireCorner(text) {
+  const w = String(text).toLowerCase().replace(/[_.]/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+  const front = /\b(front|fl|fr)\b|front ?(left|right)/.test(w) || /^(fl|fr)$/.test(w), rear = /\b(rear|back|rl|rr)\b|rear ?(left|right)/.test(w);
+  const left = /\bleft\b|\b(fl|rl)\b|(front|rear)left/.test(w), right = /\bright\b|\b(fr|rr)\b|(front|rear)right/.test(w);
+  if ((front || rear) && (left || right)) return `${front ? 'f' : 'r'}${left ? 'l' : 'r'}`;
+  return null;
+}
+
+/** Each tire with its corner, value and unit: from tire sensors, or from a status sensor's attributes. */
+function carTires(car, states) {
+  const out = car.tires.map(id => ({id, corner: tireCorner(words(id, states[id])), ...(carReading(states, id) || {})})).filter(t => typeof t.value === 'number');
+  if (out.length) return out;
+  const a = (car.tireStatus && states[car.tireStatus]?.attributes) || {};
+  return Object.entries(a).filter(([k, v]) => !/placard|recommended|target/i.test(k) && typeof v === 'string' && /^\d+(\.\d+)? ?(psi|bar|kpa)$/i.test(v.trim()))
+    .map(([k, v]) => { const [, n, u] = v.trim().match(/^(\d+(?:\.\d+)?) ?(\w+)$/); return {id: null, corner: tireCorner(k.replace(/([a-z])([A-Z])/g, '$1 $2')), value: +n, unit: u.toLowerCase() === 'kpa' ? 'kPa' : u.toLowerCase()}; });
+}
+
+/** The pressure under which a tire counts as low, in its unit. */
+const tireFloor = unit => (/kpa/i.test(unit) ? 190 : /bar/i.test(unit) ? 1.9 : 28);
 
 // \u2500\u2500 src/core/model.js
 // Builds PG Dash's view of the house from Home Assistant: floors \u2192 rooms (areas) \u2192 devices.
@@ -2682,7 +2762,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -2867,6 +2947,8 @@ function normalizeProfile(p, id = p?.id) {
     roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
     coversName: Object.hasOwn(COVER_NAMES, p.coversName) ? p.coversName : 'shades',
     coverSwipe: p.coverSwipe === 'updown' ? 'updown' : 'across',   // how a finger moves a shade's tile: left to right, or up and down
+    carLow: [10, 15, 20, 25].includes(+p.carLow) ? +p.carLow : 15,   // Vehicles: fuel or battery under this percent shows red
+    carHide: Array.isArray(p.carHide) ? [...new Set(p.carHide.filter(k => ['odometer', 'lock', 'climate', 'tires', 'updated'].includes(k)))] : [],   // Vehicles: stat tiles left off each card
     mediaAdd: p.mediaAdd !== false,   // Home's "Add a speaker or TV" box, for a room with none; held, it can be hidden
     // All secure on Home's Around the house: a chip in the title line (2.15.8) or its own row, as before 2.15.8.
     allSecure: p.allSecure === 'row' ? 'row' : 'chip',
@@ -5870,693 +5952,232 @@ const UPDATE_CSS = `
 .upd-notes{max-height:min(60vh,520px);overflow:auto;font-size:14px;line-height:1.5}.upd-notes h3{font-size:15px;margin:12px 0 4px}.upd-notes ul{margin:4px 0;padding-left:20px}.upd-notes li{margin:4px 0}.upd-notes p{margin:6px 0}
 `;
 
-// \u2500\u2500 src/ui/vehicles.js
-// Vehicles: a card for each car, laid out like Climate's thermostat cards. The car's photo sits where the dial would,
-// then its fuel or battery and range, the odometer and locks, and its controls. Details lists everything else it reports.
+// \u2500\u2500 src/core/history.js
+// Room sensor history: which sensors a room has, the request Home Assistant answers, and the readings as
+// chart points. Pure functions, so they can be tested without a browser.
 
+/** The section a room's sensors are arranged in, in the history panel: "sensors:<room>". */
+const sensorSection = roomId => `sensors:${roomId}`;
 
+/** Every room's sensors this display hides: {room: [ids]}. They don't count toward the room's reading either. */
+const hiddenRoomSensors = p => Object.fromEntries(Object.entries(p.hidden || {}).filter(([k]) => k.startsWith('sensors:')).map(([k, ids]) => [k.slice(8), ids]));
 
-
-// Each car's drawing gets its own color when there's no photo.
-const CAR_TINTS = ['var(--accent)', 'var(--cool)', 'var(--good)', 'var(--heat)'];
-const LOW_LEVEL = 15;
-
-/** A drawn car, side on, for one with no photo in Home Assistant. Gradients only: nothing blurred or blended, for slow tablets. */
-function carDrawing(i) {
-  const g = `cg${i}`, tint = CAR_TINTS[i % CAR_TINTS.length];
-  const wheel = x => `<circle cx="${x}" cy="128" r="27" fill="#0b0d12"/><circle cx="${x}" cy="128" r="17" fill="none" stroke="#b9c0cc" stroke-opacity=".7" stroke-width="5"/><circle cx="${x}" cy="128" r="5" fill="#b9c0cc" fill-opacity=".8"/>`;
-  return `<svg class="car-draw" viewBox="0 0 420 175" aria-hidden="true">
-    <defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${tint}"/><stop offset="1" style="stop-color:${tint};stop-opacity:.55"/></linearGradient>
-      <radialGradient id="${g}s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
-    <ellipse cx="210" cy="156" rx="190" ry="14" fill="url(#${g}s)"/>
-    <path d="M28 120c0-17 9-25 28-29l64-9 40-30c8-6 18-9 30-9h92c14 0 24 5 32 15l26 30 22 5c13 3 20 11 20 23v10c0 6-4 9-10 9H38c-6 0-10-3-10-9Z" fill="url(#${g})"/>
-    <path d="M150 84l30-23c6-4 12-6 20-6h40v29Zm100 0V55h42c9 0 16 3 21 9l17 20Z" fill="#0b0d12" fill-opacity=".55"/>
-    <path d="M28 112h356" stroke="#fff" stroke-opacity=".12" stroke-width="2"/><path d="M372 100h12M30 104h14" stroke="#fff" stroke-opacity=".5" stroke-width="5" stroke-linecap="round"/>
-    ${wheel(98)}${wheel(318)}</svg>`;
-}
-
-/** Fuel or battery: an icon, the level, a bar and the range. A hybrid shows both, with the range on the first. */
-function energyRows(car, states) {
-  const rows = [];
-  const range = carReading(states, car.range);
-  const charging = car.charging && states[car.charging]?.state === 'on', plugged = car.plugged && states[car.plugged]?.state === 'on';
-  const row = (id, kind, withRange) => {
-    const r = carReading(states, id);
-    if (!r || typeof r.value !== 'number') return '';
-    const pct = Math.max(0, Math.min(100, r.value)), low = pct < LOW_LEVEL, ev = kind === 'battery';
-    const label = ev ? (charging ? 'Charging' : plugged ? 'Plugged in' : 'Battery') : 'Fuel';
-    const col = ev && charging ? 'var(--good)' : low ? 'var(--bad)' : 'var(--accent)';
-    return `<div class="car-energy${low ? ' low' : ''}" data-key="ce-${kind}"><span class="car-ic"${ev && charging ? ' style="color:var(--good)"' : ''}>${icon(ev ? (charging ? 'bolt' : 'battery') : 'fuel')}</span>
-      <div class="car-lvl"><b>${label}</b><span class="num">${Math.round(pct)}%</span></div>
-      <div class="car-bar" role="img" aria-label="${label} ${Math.round(pct)}%"><i style="--x:${pct.toFixed(0)}%;--c:${col}"></i></div>
-      ${withRange && range ? `<div class="car-range"><b class="num">${esc(range.text || String(range.value))} ${esc(range.unit)}</b><span>Range</span></div>` : '<div class="car-range"></div>'}</div>`;
-  };
-  if (car.fuel) rows.push(row(car.fuel, 'fuel', true));
-  if (car.battery) rows.push(row(car.battery, 'battery', !car.fuel));
-  const shown = rows.filter(Boolean);
-  // No level, only a range (and perhaps a low-fuel warning): still worth its row.
-  const low = car.fuelLow && states[car.fuelLow]?.state === 'on';
-  if (!shown.length && (range || low)) shown.push(`<div class="car-energy no-bar${low ? ' low' : ''}" data-key="ce-range"><span class="car-ic"${low ? ' style="color:var(--bad)"' : ''}>${icon('fuel')}</span>
-    <div class="car-lvl"><b>Fuel</b><span>${low ? 'Low \u00b7 fill up soon' : 'OK'}</span></div><div></div>
-    ${range ? `<div class="car-range"><b class="num">${esc(range.text || String(range.value))} ${esc(range.unit)}</b><span>Range</span></div>` : '<div></div>'}</div>`);
-  return shown.join('');
-}
-
-/** What the locks and doors say. An unanswering lock is never shown as locked. */
-function lockStat(car, states, names) {
-  if (car.open.length) {
-    const what = car.open.map(id => names(id)).slice(0, 2).join(', ');
-    return {ic: 'dooropen', title: 'Open', sub: `${what}${car.open.length > 2 ? ` +${car.open.length - 2}` : ''}`, tone: 'warn'};
-  }
-  if (!car.lock) return null;
-  const st = carLockState(states, car.lock);
-  if (st === 'locked') return {ic: 'lock', title: 'Locked', sub: 'Doors are locked', tone: 'accent'};
-  if (st === 'unlocked') return {ic: 'unlock', title: 'Unlocked', sub: 'Doors are unlocked', tone: 'warn'};
-  if (st === 'moving') return {ic: 'lock', title: states[car.lock].state === 'unlocking' ? 'Unlocking\u2026' : 'Locking\u2026', sub: 'Waiting for the car', tone: ''};
-  if (st === 'jammed') return {ic: 'alert', title: 'Jammed', sub: 'The lock didn\u2019t finish', tone: 'bad'};
-  return {ic: 'lock', title: 'Lock unknown', sub: 'The car isn\u2019t answering', tone: 'dim'};
-}
-
-function climateStat(car, states) {
-  const s = car.climate && states[car.climate];
-  if (!s) return null;
-  const a = s.attributes || {}, cur = a.current_temperature, on = !['off', 'unavailable', 'unknown'].includes(s.state);
-  return {ic: on ? (s.state === 'cool' ? 'snow' : 'thermo') : 'thermo', title: on ? 'Climate on' : 'Climate off', sub: cur != null ? `Cabin ${Math.round(cur)}\u00b0` : a.temperature != null ? `Set to ${Math.round(a.temperature)}\u00b0` : on ? 'Running' : 'Off', tone: on ? 'accent' : ''};
-}
-
-function tireStat(car, states) {
-  let vals = car.tires.map(id => carReading(states, id)).filter(r => r && typeof r.value === 'number');
-  if (!vals.length) vals = tireAttrs(states, car.tireStatus);
-  const warn = (car.tireWarn && states[car.tireWarn]?.state === 'on') || (car.tireStatus && !/normal|ok|unknown|unavailable/i.test(states[car.tireStatus]?.state || 'ok'));
-  if (!vals.length) return car.tireWarn || car.tireStatus ? {ic: 'tire', title: warn ? 'Tire low' : 'Tires', sub: warn ? 'Check the pressure' : 'Pressure OK', tone: warn ? 'warn' : ''} : null;
-  const unit = vals[0].unit, lo = Math.min(...vals.map(r => r.value)), hi = Math.max(...vals.map(r => r.value));
-  const floor = /kpa/i.test(unit) ? 190 : /bar/i.test(unit) ? 1.9 : 28;
-  const fmt = v => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
-  const bad = warn || lo < floor;
-  return {ic: 'tire', title: bad ? 'Tire low' : 'Tires', sub: `${lo === hi ? fmt(lo) : `${fmt(lo)}\u2013${fmt(hi)}`} ${unit}`, tone: bad ? 'warn' : ''};
-}
-
-/** One car's card. `i` picks its drawing's color. */
-function carCard(ctx, car, i) {
-  const st = ctx.states || {}, names = id => entityName(st, id, car);
-  const where = carWhere(st, car.where);
-  const model = car.model && car.make && !car.model.toLowerCase().startsWith(car.make.toLowerCase()) ? `${car.make} ${car.model}` : car.model || car.make;
-  const odo = carReading(st, car.odometer);
-  const tiles = [
-    odo && {ic: 'gauge', title: 'Odometer', sub: `${odo.text || odo.value} ${odo.unit}`, tone: ''},
-    lockStat(car, st, names), climateStat(car, st), tireStat(car, st),
-  ].filter(Boolean).slice(0, 4);
-  const tile = t => `<div class="car-stat ${t.tone ? `t-${t.tone}` : ''}"><span class="car-ic">${icon(t.ic)}</span><div><b>${esc(t.title)}</b><span class="num">${esc(t.sub)}</span></div></div>`;
-  const lock = car.lock && carLockState(st, car.lock);
-  const startOn = car.start && car.start.startsWith('switch.') && st[car.start]?.state === 'on';
-  const climOn = car.climate && !['off', 'unavailable', 'unknown'].includes(st[car.climate]?.state);
-  const btns = [
-    car.lock && (lock === 'unlocked' || lock === 'jammed' || lock === 'unknown'
-      ? `<button class="chip car-btn" data-act="car-lock" data-id="${esc(car.lock)}">${icon('lock')}Lock</button>`
-      : `<button class="chip car-btn" data-act="car-unlock" data-id="${esc(car.lock)}" ${lock === 'moving' ? 'disabled' : ''}>${icon('unlock')}Unlock</button>`),
-    car.start && `<button class="chip car-btn${startOn ? ' on' : ''}" data-act="car-start" data-id="${esc(car.start)}" aria-pressed="${startOn}">${icon('power')}${startOn ? 'Stop' : 'Start'}</button>`,
-    car.climate && `<button class="chip car-btn${climOn ? ' on' : ''}" data-act="car-climate" data-id="${esc(car.climate)}" aria-pressed="${climOn}">${icon('thermo')}Climate</button>`,
-    `<button class="chip car-btn" data-act="car-details" data-v="${esc(car.id)}">${icon('info')}Details</button>`,
-  ].filter(Boolean);
-  const photo = car.picture ? `<img class="car-pic" src="${esc(car.picture)}" alt="" loading="lazy" decoding="async">`
-    : carDrawing(i) + (ctx.p?.locked ? '' : `<label class="chip car-addpic">${icon('upload')}Add a photo<input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden></label>`);
-  const updated = car.updated ? `Updated ${agoText(car.updated, ctx.now || new Date())}` : '';
-  return `<section class="card car${car.available ? '' : ' off'}" data-key="car-${esc(car.id)}">
-    <div class="car-h"><div><h3>${esc(car.name)}</h3>${model && model !== car.name ? `<span class="sub">${esc(model)}</span>` : ''}</div>
-      ${where ? `<span class="car-where${where === 'Home' ? ' home' : ''}">${icon(where === 'Home' ? 'home' : 'pin')}${esc(where)}</span>` : ''}</div>
-    <div class="car-photo">${photo}</div>
-    ${car.available ? '' : '<div class="car-note">Not responding \u00b7 showing what it last reported</div>'}
-    ${energyRows(car, st)}
-    ${tiles.length ? `<div class="car-stats" data-n="${tiles.length}">${tiles.map(tile).join('')}</div>` : ''}
-    ${updated ? `<div class="car-upd">${esc(updated)}</div>` : ''}
-    <div class="car-btns" data-n="${btns.length}">${btns.join('')}</div>
-  </section>`;
-}
-
-/** An entity's name without its car's in front: "Family SUV Rear Left Tire" \u2192 "Rear Left Tire". */
-function entityName(states, id, car) {
-  const full = states[id]?.attributes?.friendly_name || id.split('.')[1].replace(/_/g, ' ');
-  const cut = full.toLowerCase().startsWith(`${car.name.toLowerCase()} `) ? full.slice(car.name.length + 1) : full;
-  return cut.charAt(0).toUpperCase() + cut.slice(1);
-}
-
-function renderVehicles(ctx) {
-  const cars = ctx.m.cars || [], st = ctx.states || {};
-  if (!cars.length) return `<div class="view" data-key="vehicles"><div class="page-h"><h1>Vehicles</h1></div><div class="empty">No cars found in Home Assistant. A car shows here once its integration is set up, or once you mark a device as a car in Find a Device.</div></div>`;
-  const unlocked = cars.filter(c => c.lock && carLockState(st, c.lock) === 'unlocked').length;
-  const sub = [`${cars.length} ${cars.length === 1 ? 'vehicle' : 'vehicles'}`, unlocked ? `${unlocked} unlocked` : cars.some(c => c.lock) ? 'All locked' : ''].filter(Boolean).join(' \u00b7 ');
-  return `<div class="view" data-key="vehicles"><div class="page-h"><h1>Vehicles</h1><span class="sub">${esc(sub)}</span></div>
-    <div class="cars" data-n="${Math.min(cars.length, 3)}">${cars.map((c, i) => carCard(ctx, c, i)).join('')}</div></div>`;
-}
-
-const READ_FIRST = ['sensor', 'binary_sensor', 'device_tracker'];
-const OPEN_WORDS = {door: ['Open', 'Closed'], window: ['Open', 'Closed'], opening: ['Open', 'Closed'], lock: ['Unlocked', 'Locked'], plug: ['Plugged in', 'Unplugged'],
-  battery_charging: ['Charging', 'Not charging'], problem: ['Problem', 'OK'], safety: ['Unsafe', 'Safe'], tamper: ['Tampered', 'OK']};
-
-function stateText(states, id) {
-  const s = states[id];
-  if (!s) return '';
-  if (s.state === 'unavailable') return 'Not responding';
-  if (s.state === 'unknown') return '\u2013';
-  const d = id.split('.')[0], a = s.attributes || {};
-  if (d === 'binary_sensor') return (OPEN_WORDS[a.device_class] || ['On', 'Off'])[s.state === 'on' ? 0 : 1];
-  if (d === 'button') return 'Press';
-  if (d === 'device_tracker') return carWhere(states, id) || s.state;
-  if (a.device_class === 'timestamp') { const t = Date.parse(s.state); return Number.isFinite(t) ? agoText(t) : s.state; }
-  const v = parseFloat(s.state), u = a.unit_of_measurement || '';
-  if (Number.isFinite(v) && String(v) === s.state.trim()) return `${Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : +v.toFixed(1)}${u ? `${u === '%' ? '' : ' '}${u}` : ''}`;
-  return s.state.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
-}
-
-/** Details: everything the car reports, readings first, then its controls. A row opens Home Assistant's own panel for it. */
-function carDetailsSheet(ctx, carId) {
-  const car = (ctx.m.cars || []).find(c => c.id === carId), st = ctx.states || {};
-  if (!car) return '';
-  const ids = [...car.entities].sort((a, b) => {
-    const da = READ_FIRST.indexOf(a.split('.')[0]), db = READ_FIRST.indexOf(b.split('.')[0]);
-    return (da < 0 ? 9 : da) - (db < 0 ? 9 : db) || entityName(st, a, car).localeCompare(entityName(st, b, car));
-  });
-  const reads = ids.filter(id => READ_FIRST.includes(id.split('.')[0])), ctrls = ids.filter(id => !READ_FIRST.includes(id.split('.')[0]));
-  const row = id => `<button class="car-row" data-act="car-info" data-id="${esc(id)}"><span>${esc(entityName(st, id, car))}${ctx.p?.showIds ? `<small class="eid">${esc(id)}</small>` : ''}</span><b class="num">${esc(stateText(st, id))}</b></button>`;
-  const group = (title, list) => (list.length ? `<div class="car-group"><h4>${title}</h4>${list.map(row).join('')}</div>` : '');
-  const model = [car.make, car.model].filter(Boolean).join(' ');
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('car')}</span><div><h2>${esc(car.name)}</h2><span>${esc(model || 'Vehicle')} \u00b7 ${car.entities.length} from Home Assistant</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${ctx.p?.locked ? '' : `<div class="car-photorow">${car.picture ? `<img src="${esc(car.picture)}" alt="">` : `<span class="car-ic">${icon('car')}</span>`}<div><b>Photo</b><span>${car.ownPhoto ? 'Uploaded in PG Dash \u00b7 on every display' : car.picture ? 'From Home Assistant' : 'None from Home Assistant'}</span></div>
-      <span class="row-end"><label class="chip">${icon('upload')}${car.picture ? 'Change' : 'Upload'}<input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden></label>${car.ownPhoto ? `<button class="chip ghost" data-act="car-photo-reset" data-v="${esc(car.id)}">Use the car\u2019s own</button>` : ''}</span></div>`}
-    <div class="car-details">${group('Readings', reads)}${group('Controls', ctrls)}</div>`;
-}
-
-// Sizes only: every theme's colors come through the shared variables. Nothing here moves.
-const VEHICLES_CSS = `
-.cars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:var(--gap);max-height:calc(100% - 58px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;padding-bottom:12px}
-.cars[data-n="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
-.cars[data-n="1"]{grid-template-columns:minmax(0,520px)}
-.cars>*{min-width:0}
-.car{display:flex;flex-direction:column;gap:10px;padding:18px}
-.car-h{display:flex;align-items:flex-start;gap:10px}
-.car-h>div{min-width:0}
-.car-h h3{margin:0;font-size:20px;font-weight:650;letter-spacing:-.015em;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.car-h .sub{display:block;margin-top:2px;color:var(--ink2);font-size:13.5px;font-weight:500}
-.car-where{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px;border-radius:14px;background:var(--tile);border:1px solid var(--stroke);font-size:12.5px;font-weight:550;color:var(--ink2)}
-.car-where svg{width:14px;height:14px}
-.car-where.home{color:var(--good)}
-.car-photo{position:relative;height:clamp(96px,22vh,170px)}
-.car-pic,.car-draw{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
-.car-draw{left:50%;max-width:360px;translate:-50% 0}
-.car-addpic{position:absolute;right:0;bottom:0;height:30px;padding:0 11px;font-size:12px;gap:5px}
-.car-addpic svg{width:14px;height:14px}
-.car.off .car-photo{opacity:.45}
-.car-note{font-size:12.5px;color:var(--warn)}
-.car-energy{display:grid;grid-template-columns:auto 62px minmax(0,1fr) auto;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--stroke)}
-.car-energy.no-bar{grid-template-columns:auto minmax(0,1fr) 0 auto}
-.car-ic{width:36px;height:36px;flex:none;border-radius:11px;display:grid;place-items:center;background:var(--tile);border:1px solid var(--stroke);color:var(--ink2)}
-.car-ic svg{width:18px;height:18px}
-.car-lvl b,.car-stat b{display:block;font-size:13.5px;font-weight:600}
-.car-lvl span{font-size:13px;color:var(--ink2)}
-.car-energy.low .car-lvl span{color:var(--bad)}
-.car-bar{height:8px;border-radius:4px;background:var(--track);overflow:hidden}
-.car-bar i{display:block;height:100%;width:var(--x);background:var(--c);border-radius:inherit}
-.car-range{text-align:right;white-space:nowrap}
-.car-range b{display:block;font-size:15px;font-weight:600}
-.car-range span{font-size:12px;color:var(--ink3)}
-.car-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
-.car-stat{display:flex;align-items:center;gap:10px;min-width:0}
-.car-stat>div{min-width:0}
-.car-stat .num{display:block;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.car-stat.t-accent .car-ic{color:var(--accent)}
-.car-stat.t-warn .car-ic{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
-.car-stat.t-bad .car-ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
-.car-stat.t-dim{opacity:.6}
-.car-upd{font-size:12px;color:var(--ink3)}
-.car-btns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
-.car-btn{height:40px;justify-content:center;padding:0 6px;font-size:13px;gap:5px;min-width:0;overflow:hidden}
-.car-btn svg{width:16px;height:16px;flex:none}
-.car-btn.on{background:rgba(var(--glow),.18);border-color:transparent;color:var(--accent)}
-.car-btn:disabled{opacity:.5}
-.car-photorow{display:flex;align-items:center;gap:12px;margin-bottom:14px;padding:10px 12px;border-radius:14px;background:var(--tile);border:1px solid var(--stroke)}
-.car-photorow>img{width:76px;height:46px;object-fit:contain;flex:none}
-.car-photorow>div{min-width:0;flex:1}
-.car-photorow b{display:block;font-size:14px}
-.car-photorow span{font-size:12.5px;color:var(--ink2)}
-.car-photorow .row-end{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.car-details{display:grid;gap:16px;max-height:56vh;overflow-y:auto;overscroll-behavior:contain}
-.car-group h4{margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
-.car-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin-bottom:6px;padding:10px 14px;border-radius:12px;background:var(--tile);border:1px solid var(--stroke);font-size:14px;text-align:left}
-.car-row>span{min-width:0}
-.car-row b{color:var(--ink2);font-weight:550;white-space:nowrap}
-.car-row .eid{display:block;color:var(--ink3);font-size:11.5px}
-.pg[data-layout=portrait] .cars[data-n="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}
-.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car{padding:14px;gap:8px}
-.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-h h3{font-size:18px}
-.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-photo{height:clamp(80px,18vh,130px)}
-.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-ic{width:32px;height:32px;border-radius:10px}
-.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-btn{height:36px;font-size:12.5px}
-.pg:is([data-layout=mini],[data-layout=tiny]) .car-btn svg{display:none}
-.pg[data-layout=phone] .cars{grid-template-columns:minmax(0,1fr);max-height:none;overflow:visible}
-.pg[data-layout=phone] .car{padding:16px}
-.pg[data-layout=phone] .car-photo{height:130px}
-.pg[data-layout=phone] .car-btn svg{display:none}
-`;
-
-// \u2500\u2500 src/core/players.js
-// Which speakers and TVs this display uses. Settings \u2192 Media is the one list: the Media page, Home, the room panels and Around the
-// house all read it from here. A player is on when it belongs to this display (its room is shown, or it was added by hand) and isn't switched off.
-
-const hiddenPlayers = p => (p.hidden || {}).players || [];
-const homeKey = p => p.room || '';   // a display with no Home room has a list of its own
+/** The time spans the history panel offers: [id, label, hours]. */
+const HISTORY_RANGES = [['24h', '24 hours', 24], ['3d', '3 days', 72], ['7d', '7 days', 168]];
+const rangeHours = id => (HISTORY_RANGES.find(r => r[0] === id) || HISTORY_RANGES[0])[2];
 
 /**
- * Does Settings \u2192 Media list this speaker or TV? One in a room this display doesn't show is left out, and so is one in no room on a
- * display limited to some rooms. Those added by hand, or chosen for Home, always count.
+ * A room's temperature and humidity sensors, temperature first. Within each kind: the ones reporting
+ * (in the order the room's reading uses them), then the ones that aren't. With a display profile `p`, in that
+ * display's order and without the ones it hides from the panel.
  */
-function canShowPlayer(p, m, e) {
-  if ((p.mediaAdded || []).includes(e.id)) return true;
-  if (Object.values(p.roomPlayers || {}).some(ids => ids.some(id => (m.playerOf?.[id] || id) === e.id))) return true;
-  return e.room ? canReachRoom(p, e.room) : !Array.isArray(p.rooms);
-}
-
-/** Switched off, under its own id or that of another copy of it: the copy shown can change when one goes offline. */
-function switchedOff(p, m, id) {
-  const off = hiddenPlayers(p);
-  return off.includes(id) || (!(p.mediaAdded || []).includes(id) && off.some(x => m.playerOf?.[x] === id));
-}
-
-const playerOn = (p, m, e) => !!e && canShowPlayer(p, m, e) && !switchedOff(p, m, e.id);
-
-/** The players Settings \u2192 Media lists, on or off. One added by hand stays listed while it's offline. */
-function listedPlayers(p, m) {
-  return [...m.players, ...m.offlinePlayers.filter(id => (p.mediaAdded || []).includes(id))].filter(id => canShowPlayer(p, m, m.entities[id]));
-}
-
-/** The players this display uses, for every page. */
-const playersOn = (p, m) => listedPlayers(p, m).filter(id => playerOn(p, m, m.entities[id]));
-
-const withOff = (p, ids) => { const hidden = {...(p.hidden || {})}; if (ids.length) hidden.players = ids; else delete hidden.players; return hidden; };
-
-/** The switch beside a listed player: the patch that turns it on or off everywhere on this display. */
-function switchPlayer(p, m, id, on) {
-  const rest = hiddenPlayers(p).filter(x => x !== id && !(on && m.playerOf?.[x] === id));
-  return {hidden: withOff(p, on ? rest : [...rest, id])};
-}
-
-/**
- * Any of Home Assistant's players, from the full list: the patch that adds or removes it. One PG Dash would show by itself only needs its
- * switch. The rest are added: another copy of a player already shown, one in a room that's off, one that's offline or hidden in Home Assistant.
- */
-function addPlayer(p, m, id, on) {
-  const added = (p.mediaAdded || []).filter(x => x !== id), e = m.entities[id], own = e?.kind === 'media' && !e.copyOf;
-  if (on) {
-    const next = {...p, mediaAdded: added, ...switchPlayer(p, m, id, true)};
-    const byItself = own && m.players.includes(id) && !m.mediaAll.find(x => x.id === id)?.hidden && canShowPlayer(next, m, e);
-    return {hidden: next.hidden, mediaAdded: byItself ? added : [...added, id].slice(-MAX_ADDED_PLAYERS)};
-  }
-  // Once removed, another copy folds back into its player by itself; anything else has to be switched off too.
-  return {mediaAdded: added, hidden: own ? switchPlayer(p, m, id, false).hidden : withOff(p, hiddenPlayers(p).filter(x => x !== id))};
-}
-
-/** This display's players in a room, the busiest first: playing, paused, on, then off. */
-function roomPlayersOn(p, m, roomId) {
-  const score = e => (e.state === 'playing' ? 5 : e.state === 'paused' ? 4 : e.title ? 3 : e.state === 'on' ? 2 : ['off', 'standby'].includes(e.state) ? 0 : 1);
-  return (m.rooms[roomId]?.media || []).map(id => m.entities[id]).filter(e => e?.available && playerOn(p, m, e)).sort((a, b) => score(b) - score(a));
-}
-
-/** A saved player id (any copy of it) \u2192 the player shown for it now, or null when it's gone from Home Assistant. */
-function resolvePlayer(m, id) {
-  const shown = m.playerOf?.[id] || id;
-  return m.entities[shown]?.kind === 'media' ? shown : null;
-}
-
-/**
- * The players on Home for the Home room set now, in order. Each Home room keeps its own list; until one is chosen it's automatic,
- * the room's busiest player. `auto` says which case this is. Players switched off in Settings \u2192 Media are left out.
- */
-function homePlayers({m, p}) {
-  const own = (p.roomPlayers || {})[homeKey(p)];
-  if (!own) return {ids: roomPlayersOn(p, m, p.room).slice(0, 1).map(e => e.id), auto: true};
-  return {ids: [...new Set(own.map(id => resolvePlayer(m, id)).filter(id => id && playerOn(p, m, m.entities[id])))], auto: false};
-}
-
-/** The patch that saves Home's players for the Home room set now; null goes back to automatic. */
-function homePlayersPatch(p, ids) {
-  const roomPlayers = {...(p.roomPlayers || {})};
-  if (ids) roomPlayers[homeKey(p)] = [...new Set(ids)].slice(0, MAX_HOME_PLAYERS); else delete roomPlayers[homeKey(p)];
-  return {roomPlayers};
-}
-
-// \u2500\u2500 src/core/device.js
-// The device profile: which operating system a display runs, what kind of device it is and, for tablets, its model or
-// size class (for computers, the class of its screen's resolution). Chosen in first-run setup, editable in Settings, and saved as three separate fields of the display's
-// profile (`os`, `deviceType`, `deviceSize`). Pure functions: no DOM.
-//
-// Targeting a device later: use isDevice(profile, {os: 'ios', deviceType: 'tablet', deviceSize: 'ipad-mini'}) in code,
-// or the card root's data-os / data-device / data-size attributes in styles.
-//
-// Where the size ranges come from: docs/DEVICE-SIZES.md.
-
-const OS_NAMES = {ios: 'iOS / iPadOS', android: 'Android', computer: 'Computer'};
-const TYPE_NAMES = {phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop or laptop'};
-
-/** Tablet sizes: `inches` is the representative diagonal and `ratio` the screen's shape (both only draw the icon). */
-const APPLE_SIZES = [
-  {id: 'ipad-mini', label: 'iPad mini', range: 'About 8\u2033', note: 'Every iPad mini', inches: 8.3, ratio: 1.5},
-  {id: 'ipad', label: 'iPad', range: 'About 10\u201311\u2033', note: 'iPad, 11\u2033 iPad Air', inches: 10.9, ratio: 1.44},
-  {id: 'ipad-pro-11', label: 'iPad Pro 11\u2033', range: 'About 11\u2033', note: 'Also the 10.5\u2033 iPad Pro', inches: 11, ratio: 1.45},
-  {id: 'ipad-pro-13', label: 'iPad Pro 13\u2033', range: 'About 13\u2033', note: '12.9\u2033 and 13\u2033 iPad Pro, 13\u2033 iPad Air', inches: 13, ratio: 1.33},
-];
-const CLASS_SIZES = [
-  {id: 'mini', label: 'Mini', range: 'Under 7\u2033', note: 'Echo Show 5', inches: 5.5, ratio: 2},
-  {id: 'small', label: 'Small', range: '7\u20139\u2033', note: 'Fire 7, Fire HD 8, Galaxy Tab A9, Echo Show 8', inches: 8, ratio: 1.6},
-  {id: 'medium', label: 'Medium', range: '10\u201311\u2033', note: 'Fire HD 10, Fire Max 11, Galaxy Tab A9+, Pixel Tablet', inches: 10.1, ratio: 1.6},
-  {id: 'large', label: 'Large', range: '12\u2033 and up', note: 'Galaxy Tab S10+ and Ultra, Echo Show 15', inches: 13.5, ratio: 1.6},
-];
-/** Computer screens by native resolution: `px` is the fewest pixels in the class, so ultrawide and upright monitors land sensibly too. */
-const PC_SIZES = [
-  {id: 'pc-small', label: 'Small', range: 'Below 1080p', note: '1366\u00a0\u00d7\u00a0768, 1440\u00a0\u00d7\u00a0900, 1600\u00a0\u00d7\u00a0900', tag: 'HD', inches: 9, px: 0, laptop: true},
-  {id: 'pc-medium', label: 'Medium', range: 'About 1080p', note: '1920\u00a0\u00d7\u00a01080, 1920\u00a0\u00d7\u00a01200', tag: '1080p', inches: 9.6, px: 1.9e6},
-  {id: 'pc-large', label: 'Large', range: 'About 1440p (2K)', note: '2560\u00a0\u00d7\u00a01440, 2560\u00a0\u00d7\u00a01600, 3440\u00a0\u00d7\u00a01440, most MacBooks', tag: '1440p', inches: 11.8, px: 3e6},
-  {id: 'pc-4k', label: 'Extra large', range: '4K and up', note: '3840\u00a0\u00d7\u00a02160, 5K, iMac', tag: '4K', inches: 14, px: 8e6},
-];
-
-const typesFor = os => DEVICE_TYPES[os] || [];
-const sizesFor = os => ({ios: APPLE_SIZES, android: CLASS_SIZES, computer: PC_SIZES}[os] || []);
-const sizeInfo = (os, id) => sizesFor(os).find(s => s.id === id) || null;
-
-/** Is the size asked for this type? Phones don't need one. */
-const isSized = type => type === 'tablet' || type === 'desktop';
-
-/** Every question answered? Displays set up before 1.5 have no answers yet. */
-function hasDevice({os, deviceType, deviceSize}) {
-  return !!os && !!deviceType && (!isSized(deviceType) || !!deviceSize);
-}
-
-/** Does this display match every field given? isDevice(p, {os: 'android', deviceSize: 'mini'}) */
-function isDevice(profile, want) {
-  return Object.entries(want).every(([k, v]) => profile[k] === v);
-}
-
-/** The system this browser reports, only used as a hint in setup and in About. iPads report a Mac with a touchscreen. */
-function detectOs(ua = '', touchPoints = 0) {
-  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)) return 'ios';
-  if (/Android/.test(ua)) return 'android';
-  return /Windows|Macintosh|Linux|CrOS/.test(ua) ? 'computer' : null;
-}
-
-// Model names and codes (Android's Build.MODEL, or the codename a converted display reports) \u2192 size class. Amazon's own table
-// for Fire and Alexa tablets; docs/DEVICE-SIZES.md has the sources. An unlisted model gets no suggestion.
-const MODEL_SIZES = [
-  [/\bEcho Show 5\b|\b(checkers|cronos)\b/i, 'mini'], [/\bEcho Show 8\b|\b(crown|athena)\b/i, 'small'],
-  [/\bEcho Show 1[01]\b/i, 'medium'], [/\bEcho Show (15|21)\b/i, 'large'],
-  [/\bKFARWI\b/, 'mini'],
-  [/\b(KF(RAP|RAS|RA|ON|KA|DO|GI|ME|AS|SO|JW|QU|MU|AU|FO|SA|AP|TH)W[AI]|KFJW[AI]|KFTT|KFOT|ATROU?WI)\b/, 'small'],
-  [/\b(KF(TU|SN|TR|TRP|MA|SU|TB)WI|ATTQUWI)\b/, 'medium'], [/\bATSPU?WI\b/, 'large'],
-  [/\bSM-X11[05]/, 'small'], [/\bSM-X21[06]/, 'medium'], [/\bPixel Tablet\b/, 'medium'],
-];
-// iPads don't name their model, but each size has its own screen in points (short \u00d7 long side). 768 \u00d7 1024 is left out: it's
-// both the older iPad minis and the 9.7\u2033 iPads.
-const IPAD_SCREENS = {'744x1133': 'ipad-mini', '756x1158': 'ipad-mini', '810x1080': 'ipad', '820x1180': 'ipad', '834x1112': 'ipad-pro-11', '834x1194': 'ipad-pro-11',
-  '834x1210': 'ipad-pro-11', '1024x1366': 'ipad-pro-13', '1032x1376': 'ipad-pro-13'};
-
-// Resolutions screens are commonly sold with (docs/DEVICE-SIZES.md), to tell a zoomed page from a sharper screen.
-const PC_SCREENS = [[1280, 720], [1280, 800], [1280, 1024], [1366, 768], [1440, 900], [1600, 900], [1680, 1050], [1920, 1080], [1920, 1200], [2560, 1080], [2256, 1504],
-  [2560, 1440], [2560, 1600], [2880, 1800], [3000, 2000], [3440, 1440], [3200, 1800], [3200, 2000], [3840, 1080], [3840, 1600], [3840, 2160], [3840, 2400],
-  [4480, 2520], [5120, 1440], [5120, 2160], [5120, 2880]];
-const ZOOMS = [1, 1.1, 0.9, 1.25, 0.8, 0.75, 1.5, 0.67, 1.75, 2, 0.5];
-
-/**
- * A computer screen's own resolution [long, short]: CSS pixels \u00d7 pixel ratio, which undoes the system's display scaling. Chromium
- * also counts the page's zoom in the ratio, so a result that isn't a real resolution is tried again without each zoom step.
- */
-function screenPixels(width, height, ratio = 1) {
-  const long = Math.round(Math.max(width, height) * ratio), short = Math.round(Math.min(width, height) * ratio);
-  const near = (a, b) => Math.abs(a - b) <= b * 0.006;
-  for (const z of ZOOMS) { const hit = PC_SCREENS.find(([a, b]) => near(long / z, a) && near(short / z, b)); if (hit) return [...hit]; }
-  return [long, short];
-}
-
-/**
- * What this device looks like, for the "Detected" tags in setup: {os, deviceType, deviceSize}, each null when it can't be told.
- * Only ever a suggestion. A tablet's size comes from a recognized model, never from the pixel count: a browser's pixels don't give
- * inches (a 10.1\u2033 display can report the same viewport as an 8\u2033 one), and a wrong tag would be worse than none.
- * A computer is sized by resolution, which the browser does report.
- * @param {object} d  ua, touchPoints, width/height (screen, CSS px), ratio,
- *   landscape (the screen is wider than tall when unrotated), kiosk (running in Kiosk Satellite), model (any names the device gives)
- */
-function detectDevice({ua = '', touchPoints = 0, width = 0, height = 0, ratio = 1, landscape = false, kiosk = false, model = ''} = {}) {
-  const os = detectOs(ua, touchPoints), short = Math.min(width, height), long = Math.max(width, height);
-  if (os === 'ios') {
-    if (/iPhone|iPod/.test(ua)) return {os, deviceType: 'phone', deviceSize: null};
-    return {os, deviceType: 'tablet', deviceSize: IPAD_SCREENS[`${Math.round(short)}x${Math.round(long)}`] || null};
-  }
-  if (os === 'android') {
-    const names = `${ua} ${model}`;
-    let size = MODEL_SIZES.find(([re]) => re.test(names))?.[1] || null;
-    // Google's smart display board: the 10.1\u2033 Lenovo has 1920 \u00d7 1200 pixels, the 8\u2033 one 1280 \u00d7 800.
-    if (!size && /msm8x53_som/.test(names)) size = long * ratio > 1600 ? 'medium' : 'small';
-    // Android browsers say "Mobile" on small screens, which includes small smart displays: those are landscape by nature or run a kiosk app.
-    const phone = !size && !kiosk && !landscape && /\bMobile\b/.test(ua);
-    return {os, deviceType: phone ? 'phone' : 'tablet', deviceSize: size};
-  }
-  if (os !== 'computer') return {os, deviceType: null, deviceSize: null};
-  const [a, b] = screenPixels(width, height, ratio);
-  return {os, deviceType: 'desktop', deviceSize: a * b ? PC_SIZES.filter(z => a * b >= z.px).pop().id : null};
-}
-
-// The most each computer size enlarges text and controls.
-const MAX_SCALE = {'pc-large': 1.25, 'pc-4k': 1.75};
-
-/**
- * How much to enlarge everything on a high-resolution computer screen (1 = not at all), in steps of 5%. The chosen size sets the
- * limit. The screen's own size in CSS pixels decides how much of it applies, so a display the system already enlarges (4K at
- * 150%, a MacBook) gets less or nothing, and resizing the window doesn't change the text. A small window is never enlarged
- * into a tighter layout than it would have had.
- * @param {object} profile  @param {{width: number, height: number}} area the card's  @param {{width: number, height: number}} scr the screen's
- */
-function uiScale({deviceType, deviceSize} = {}, area, scr) {
-  const max = deviceType === 'desktop' && MAX_SCALE[deviceSize];
-  if (!max || !area || !(scr?.width > 0 && scr?.height > 0)) return 1;
-  const long = o => Math.max(o.width, o.height), short = o => Math.min(o.width, o.height);
-  const s = Math.min(max, long(scr) / 2048, short(scr) / 1152, long(area) / 1100, short(area) / 700);
-  return Math.max(1, Math.floor(s * 20 + 1e-6) / 20);
-}
-
-/**
- * The default spacing for a device: 'tight' on physically small tablets and low-resolution computers (thinner margins, so the
- * controls get the room), 'roomy' on the largest ones, otherwise 'standard'. The real screen has the last word: roomy needs the space, and only the
- * layouts with room to spare vary at all. Worked out on every render and never saved, so changing the profile changes
- * nothing else the display has saved.
- */
-function densityFor({deviceType, deviceSize}, {name, width, height}) {
-  if (!isSized(deviceType) || !['wide', 'compact', 'portrait'].includes(name)) return 'standard';
-  if (['mini', 'small', 'ipad-mini', 'pc-small'].includes(deviceSize)) return 'tight';
-  if (['large', 'ipad-pro-13', 'pc-large', 'pc-4k'].includes(deviceSize) && name !== 'compact' && Math.min(width, height) >= 860 && Math.max(width, height) >= 1200) return 'roomy';
-  return 'standard';
-}
-
-// \u2500\u2500 the setup questions \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-// State: {edit, upgrade, quick, step, os, deviceType, deviceSize, room, preset, draft}. `room` is undefined until answered and '' for None.
-// A new display ends with Quick Setup: a preset, then a review of `draft`, the profile it suggests (quick.js). `quick` is Quick Setup
-// alone, from Settings: 'preset' (choose one, then review) or 'adjust' (review the display's devices as they are).
-// `edit` changes the device from Settings (the Home room has its own setting there); `upgrade` is a display that already
-// has settings of its own.
-
-/** Has anything on this display been set up or customized? Only its own id, name and dates don't count. */
-function isConfigured(profile) {
-  const bare = p => JSON.stringify({...normalizeProfile(p), id: '', name: '', updatedAt: 0});
-  return bare(profile) !== bare(defaultProfile('x'));
-}
-
-/** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
-function startSetup(profile, {rooms = {}, edit = false, phone = false} = {}) {
-  const upgrade = !edit && isConfigured(profile);
-  // A phone without a Home room already chose None; on any other display it's an open question.
-  const room = profile.room && rooms[profile.room] ? profile.room : upgrade && phone && !profile.room ? '' : undefined;
-  return {edit, upgrade, step: 'os', os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
-}
-/** Quick Setup from Settings. Adjusting starts from the display's own settings; nothing is suggested over them. */
-function startQuick(profile, quick = 'preset') {
-  return {edit: true, upgrade: false, quick, step: quick === 'adjust' ? 'review' : 'preset', preset: profile.preset, draft: null};
-}
-
-function setupSteps(s) {
-  if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
-  return ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : []), ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
-}
-const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : !!s[step]);
-const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
-const setupIsLast = s => setupSteps(s).indexOf(s.step) === setupSteps(s).length - 1;
-
-/** Moves one question forward or back; forward only once the current one is answered. */
-function setupMove(s, by) {
-  const steps = setupSteps(s), i = steps.indexOf(s.step);
-  if (by > 0 && !setupAnswered(s, s.step)) return s;
-  return {...s, step: steps[Math.min(steps.length - 1, Math.max(0, i + by))]};
-}
-
-/** Answers the current question and moves on. Later answers that no longer fit are cleared, so they're asked again. */
-function setupPick(s, value) {
-  if (s.step === 'review') return s;
-  const next = {...s, [s.step]: value};
-  if (['room', 'preset', 'deviceType', 'os'].includes(s.step) && value !== s[s.step]) next.draft = null;   // the suggestions depend on these
-  if (s.quick) return setupMove(next, 1);
-  const types = typesFor(next.os);
-  if (!types.includes(next.deviceType)) next.deviceType = types.length === 1 ? types[0] : null;   // only one kind: not asked
-  if (!isSized(next.deviceType) || !sizeInfo(next.os, next.deviceSize)) next.deviceSize = null;
-  return setupMove(next, 1);
-}
-
-/** What finishing saves: only the answers. Everything else in the display's profile is left alone. */
-function setupPatch(s) {
-  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null})};
-}
-
-// \u2500\u2500 src/core/quick.js
-// Quick Setup: presets, and the review where each page, room and device can be switched on or off before anything is saved.
-// The draft under review is a whole profile, changed only through the visibility settings the dashboard already has (pages,
-// rooms, hidden items, calendars, shortcuts). These choose what a display shows; they aren't permissions.
-
-
-
-
-const MAX_SHORTCUTS = 24, MAX_SUGGESTED = 8;
-/** What Quick Setup saves. Everything else in the display's profile is left alone. */
-const QUICK_FIELDS = ['preset', 'services', 'rooms', 'roomsOff', 'hidden', 'calendarsOff', 'shortcuts'];
-const quickPatch = draft => Object.fromEntries(QUICK_FIELDS.map(k => [k, draft[k]]));
-
-/** Security's lists, each in its natural order: garage doors then locks, outside doors and windows, inside doors, smoke/CO/leak sensors. */
-function securityLists(m) {
-  const all = Object.values(m.entities), ops = m.openings.map(id => m.entities[id]).filter(Boolean);
-  const locks = all.filter(e => e.kind === 'lock').sort((a, b) => a.fullName.localeCompare(b.fullName));
-  const garages = all.filter(e => e.kind === 'cover' && e.access);
-  return {locks: [...garages, ...locks].map(e => e.id), outside: ops.filter(o => o.where !== 'inside').map(o => o.id),
-    inside: ops.filter(o => o.where === 'inside').map(o => o.id), safety: m.safety.filter(id => m.entities[id])};
-}
-
-/** [floor id, floor name, room ids] for every floor with rooms, then the rooms on no floor ("other"). */
-function floorRooms(m) {
-  return [...m.floors.map(f => [f.id, f.name, f.rooms]), ['other', 'Other', m.unassignedRooms]].filter(([, , rs]) => rs.length);
-}
-const floorOf = (m, roomId) => (floorRooms(m).find(([, , rs]) => rs.includes(roomId)) || ['other'])[0];
-
-/** Is this room on here: one of the display's rooms, and not hidden from its Rooms page by hand? */
-function roomOn(p, m, roomId) { return canReachRoom(p, roomId) && !isHidden(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`); }
-
-/**
- * Scripts, scenes and toggles that belong to a room: placed in its area, or named after it. A personal room ("Sam's Room")
- * also matches the person's name ("Sam Sleep Mode").
- */
-function roomShortcuts(m, roomId) {
-  const R = m.rooms[roomId];
+function roomSensors(m, roomId, p = null) {
+  const R = m.rooms?.[roomId];
   if (!R) return [];
-  const plain = t => ` ${String(t).toLowerCase().replace(/['\u2019]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
-  const owner = /^(.+)['\u2019]s\s/i.exec(R.name)?.[1], keys = [plain(R.name), ...(owner ? [plain(owner), plain(`${owner}s`)] : [])];
-  return m.shortcuts.filter(id => { const e = m.entities[id]; return e?.available && (e.room === roomId || keys.some(k => plain(e.fullName).includes(k))); });
-}
-
-/** Does this room have a speaker or TV? One that's offline right now counts: it may only be unplugged. */
-function roomHasPlayers(m, roomId) { return !!roomId && [...m.players, ...m.offlinePlayers].some(id => m.entities[id]?.room === roomId); }
-
-/**
- * What a preset suggests for this display. It sets the pages and rooms. Names, order, items hidden by hand, calendars and
- * shortcuts stay as they are, except that a display with no shortcuts is offered its room's (Bedroom and Kids' Room).
- */
-function proposePreset(p, key, m) {
-  let next = applyPreset(p, key);
-  if (PRESETS[key]?.mediaIfAny && !roomHasPlayers(m, p.room)) next = setPage(next, 'media', false);
-  if (!PRESETS[key]?.roomShortcuts || next.shortcuts.length) return next;
-  // Scenes are left for the person to add: the Home room's card already shows them.
-  return {...next, shortcuts: roomShortcuts(m, p.room).filter(id => m.entities[id].domain !== 'scene').slice(0, MAX_SUGGESTED)};
-}
-
-/**
- * Setup's state with a draft to review: the chosen preset's suggestions, or the display as it is (Adjust). One already being
- * reviewed is kept. `open` is the groups showing their items; `offered` the shortcuts it began with, so one switched off stays listed.
- */
-function withDraft(s, profile, m) {
-  if (!s || s.step !== 'review' || s.draft) return s;
-  const draft = s.quick === 'adjust' ? profile : proposePreset(s.quick ? profile : {...profile, ...setupPatch(s)}, s.preset, m);
-  return {...s, draft, open: quickGroups(draft, m).slice(0, 1).map(g => g.key), offered: [...draft.shortcuts]};
-}
-
-/**
- * The devices to review, in groups: [{key, title, items: [{sec, id, on}]}]. Only those the draft's pages and rooms can show.
- * `sec` is the section an item is hidden in (arrange.js), or 'calendars' / 'shortcuts', which have their own lists.
- */
-function quickGroups(p, m) {
-  const out = [], E = id => m.entities[id];
-  const add = (key, title, lists) => {
-    const items = lists.flatMap(([sec, ids]) => ids.filter(Boolean).map(id => ({sec, id, on: itemOn(p, sec, id, m)})));
-    if (items.length) out.push({key, title, items});
-  };
-  const wall = p.deviceType !== 'phone' && p.layout !== 'phone';   // a phone's Home shows no room's devices
-  const rooms = floorRooms(m).flatMap(([, , rs]) => rs).filter(id => hasService(p, 'rooms') && roomOn(p, m, id) && id !== p.room);
-  if (m.rooms[p.room] && (wall || hasService(p, 'rooms'))) rooms.unshift(p.room);
-  for (const id of rooms) add(`room:${id}`, m.rooms[id].name, [[`room:${id}`, [...m.rooms[id].lights, ...m.rooms[id].fans, ...(m.rooms[id].switches || []), ...(m.rooms[id].covers || []).filter(x => !E(x).access || Object.hasOwn(p.placed || {}, x))]], [`scenes:${id}`, m.rooms[id].scenes]]);
-  if (hasService(p, 'climate')) add('thermostats', 'Thermostats', [['thermostats', m.climates]]);
-  if (hasService(p, 'media')) add('players', 'Speakers & TVs', [['players', listedPlayers(p, m)]]);
-  if (hasService(p, 'security')) {
-    const s = securityLists(m);
-    add('cameras', 'Cameras', [['cameras', m.cameras]]);
-    add('locks', 'Locks & garage', [['locks', s.locks]]);
-    add('doors-out', 'Outside doors & windows', [['doors-out', s.outside]]);
-    add('doors-in', 'Inside doors', [['doors-in', s.inside]]);
-    add('safety', 'Smoke, CO & leaks', [['safety', s.safety]]);
+  const ids = [];
+  for (const kind of ['temperature', 'humidity']) {
+    for (const id of [...(R.sources?.[kind] || []), ...(R.offline?.[kind] || []), ...(R.aside?.[kind] || [])]) if (m.sensors?.[id]) ids.push(id);
   }
-  if (hasService(p, 'calendar')) add('calendars', 'Calendars', [['calendars', m.calendars.map(c => c.id)]]);
-  if (hasService(p, 'tasks')) add('todos', 'To-do lists', [['todos', m.todos]]);
+  return (p ? arranged(p, sensorSection(roomId), ids) : ids).map(id => m.sensors[id]);
+}
+
+/**
+ * The sensor the panel opens on for a room: the one the room's `kind` reading comes from (the median), else
+ * any of that kind, else the room's first sensor. null when the room has none.
+ */
+function defaultSensor(m, roomId, kind = 'temperature', p = null) {
+  const R = m.rooms?.[roomId], list = roomSensors(m, roomId, p), shown = new Set(list.map(s => s.id));
+  const src = R?.sources?.[kind] || [], mid = R?.picked?.[kind] || src[Math.floor((src.length - 1) / 2)];
+  return shown.has(mid) ? mid : (list.find(s => s.kind === kind) || list[0])?.id || null;
+}
+
+/** The websocket message for one sensor's history over the last `hours` (states only, no attributes). */
+function historyMessage(id, hours, now = Date.now()) {
+  return {type: 'history/history_during_period', entity_ids: [id], start_time: new Date(now - hours * 36e5).toISOString(),
+    end_time: new Date(now).toISOString(), minimal_response: true, no_attributes: true, significant_changes_only: false};
+}
+
+/**
+ * Home Assistant's compressed history ({[id]: [{s, lu}, \u2026]}, lu in seconds) \u2192 [[ms, value]], oldest first.
+ * A state that isn't a number (unavailable, unknown) becomes a null value, so the line breaks there.
+ */
+function parseHistory(res, id) {
+  const rows = res?.[id];
+  if (!Array.isArray(rows)) return [];
+  const out = [];
+  for (const r of rows) {
+    const t = (r.lu ?? r.lc ?? 0) * 1000;
+    const raw = r.s ?? r.state, v = raw === '' || raw == null ? NaN : Number(raw);
+    out.push([t, Number.isFinite(v) ? v : null]);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+
+/**
+ * At most about `max` points for drawing, so a week of a chatty sensor stays cheap on older tablets. Each time
+ * bucket keeps its lowest and highest reading (in time order), so peaks and dips survive; gaps stay gaps.
+ */
+function downsample(points, max = 240) {
+  if (points.length <= max) return points;
+  const t0 = points[0][0], span = Math.max(1, points[points.length - 1][0] - t0), n = Math.max(1, Math.floor(max / 2));
+  const out = [];
+  let b = -1, lo = null, hi = null;
+  const flush = () => { if (lo) out.push(...(lo === hi ? [lo] : lo[0] < hi[0] ? [lo, hi] : [hi, lo])); lo = hi = null; };
+  for (const p of points) {
+    if (p[1] == null) { flush(); if (out.length && out[out.length - 1][1] != null) out.push(p); continue; }   // a gap: one break
+    const i = Math.min(n - 1, Math.floor((p[0] - t0) / span * n));
+    if (i !== b) { flush(); b = i; }
+    if (!lo || p[1] < lo[1]) lo = p;
+    if (!hi || p[1] > hi[1]) hi = p;
+  }
+  flush();
   return out;
 }
 
-/** The shortcuts to review: the ones chosen, then the rest of the Home room's. `offered`: see withDraft. */
-function quickShortcuts(p, m, offered = []) {
-  return [...new Set([...offered, ...p.shortcuts, ...roomShortcuts(m, p.room)])].filter(id => m.entities[id]).map(id => ({sec: 'shortcuts', id, on: p.shortcuts.includes(id)}));
+/** Low, high, average (time-weighted) and latest reading of the numeric points; null when there are none. */
+function summarize(points, end = Date.now()) {
+  const nums = points.filter(p => p[1] != null);
+  if (!nums.length) return null;
+  let lo = Infinity, hi = -Infinity, area = 0, dur = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [t, v] = points[i];
+    if (v == null) continue;
+    lo = Math.min(lo, v); hi = Math.max(hi, v);
+    const dt = Math.max(0, (i + 1 < points.length ? points[i + 1][0] : end) - t);
+    area += v * dt; dur += dt;
+  }
+  return {low: lo, high: hi, avg: dur ? area / dur : nums.reduce((n, p) => n + p[1], 0) / nums.length, last: nums[nums.length - 1][1]};
 }
 
-function itemOn(p, sec, id, m) {
-  return sec === 'players' ? playerOn(p, m, m.entities[id]) : sec === 'calendars' ? !p.calendarsOff.includes(id) : sec === 'shortcuts' ? p.shortcuts.includes(id) : !isHidden(p, sec, id);
+/** Two to five round gridline values covering lo\u2013hi (steps of 1, 2, 5, 10\u2026). */
+function niceTicks(lo, hi) {
+  if (!(hi > lo)) { lo -= 1; hi += 1; }
+  const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(k => k * mag).find(s => s >= raw) || 10 * mag;
+  const out = [];
+  for (let v = Math.floor(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Math.round(v * 1e6) / 1e6);
+  if (out[out.length - 1] < hi) out.push(out[out.length - 1] + step);
+  return out;
 }
 
-/** The draft with one item switched on or off. */
-function setItem(p, sec, id, on, m) {
-  if (itemOn(p, sec, id, m) === on) return p;
-  if (sec === 'players') return {...p, ...switchPlayer(p, m, id, on)};
-  if (sec === 'calendars') return {...p, calendarsOff: on ? p.calendarsOff.filter(x => x !== id) : [...p.calendarsOff, id]};
-  if (sec === 'shortcuts') return on && p.shortcuts.length >= MAX_SHORTCUTS ? p : {...p, shortcuts: on ? [...p.shortcuts, id] : p.shortcuts.filter(x => x !== id)};
-  return {...p, ...hidePatch(p, sec, id, !on)};
+/** The point nearest time `t` (by time), or null. */
+function pointAt(points, t) {
+  let best = null;
+  for (const p of points) if (p[1] != null && (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t))) best = p;
+  return best;
 }
 
-function setPage(p, page, on) { return {...p, services: togglePage(p, page, on)}; }
+// \u2500\u2500 src/ui/cards.js
+// What Home's cards share: holding one to move it, and collapsing one to its title.
+
+
+
+/** Each Home card's name and icon. The room card goes by its room where that's known (homeCardName in home.js). */
+const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], sc: ['Shortcuts', 'grid']};
 
 /**
- * The draft with one room switched on or off. A display that shows every room remembers the ones switched off, so a room added to
- * Home Assistant later shows up by itself; one limited to some rooms remembers those. The Home room always stays one of them.
+ * Home's own cards can be held by any part that isn't a control, for a menu with Move. Not where the layout is fixed
+ * (short landscape screens), except Shortcuts, whose menu is also how more are added, and the room, whose menu changes the Home room; nor while something on Home is being arranged.
  */
-function setRoom(p, m, roomId, on) {
-  const without = list => list.filter(x => x !== roomId);
-  let next = p;
-  if (on && isHidden(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`)) next = {...p, ...hidePatch(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`, false)};
-  if (roomId === p.room) return next;
-  if (p.rooms === 'all') return {...next, roomsOff: on ? without(p.roomsOff) : [...without(p.roomsOff), roomId]};
-  return {...next, rooms: on ? [...without(p.rooms), roomId] : without(p.rooms)};
+const cardHold = (ctx, id) => ((homeKind(ctx.layout?.name) || id === 'sc' || id === 'room') && !ctx.arrange ? ` data-hold="card.${id}"` : '');
+
+/** What a collapsed card's number counts, in words. */
+const needAttention = n => `${n} need${n === 1 ? 's' : ''} attention`;
+/** The number beside a collapsed card's title. Open, or with nothing to count, it's there but hidden. */
+function foldCount(p, k, count, counted = needAttention) {
+  const n = p[k] !== false ? 0 : count;
+  return `<span class="fold-n num"${n ? ` aria-label="${counted(n)}"` : ' hidden'}>${n || ''}</span>`;
 }
 
-/** One tap in the review: `kind` is 'page', 'room', 'item', or 'rooms' / 'group' for everything in a list at once. */
-function quickTap(p, m, kind, {id, sec} = {}) {
-  if (kind === 'page') return SERVICES.includes(id) ? setPage(p, id, !hasService(p, id)) : p;
-  if (kind === 'room') return m.rooms[id] ? setRoom(p, m, id, !roomOn(p, m, id)) : p;
-  if (kind === 'item') return setItem(p, sec, id, !itemOn(p, sec, id, m), m);
-  if (kind === 'rooms') {
-    const ids = Object.keys(m.rooms), on = !ids.every(r => roomOn(p, m, r));
-    return ids.reduce((d, r) => setRoom(d, m, r, on), p);
-  }
-  const items = quickGroups(p, m).find(g => g.key === id)?.items || [], on = !items.every(i => i.on);
-  return items.reduce((d, i) => setItem(d, i.sec, i.id, on, m), p);
+/** The chevron that collapses or expands a card on Home. `k` is the setting that remembers it. */
+function foldButton(p, k, title) {
+  const open = p[k] !== false, label = `${open ? 'Collapse' : 'Expand'} ${title}`;
+  return `<button class="fold" data-act="set" data-k="${k}" data-v="${!open}" data-key="fold-${k}" aria-expanded="${open}" aria-label="${label}" title="${label}">${icon(open ? 'up' : 'down')}</button>`;
+}
+/**
+ * The title row of a card that collapses. Open or not, the markup up to the chevron has the same shape, so it stays the same
+ * button and keeps the keyboard's focus. `count` is what a collapsed card still says, in the accent color (`counted` puts it in words); `keep` leaves `sub` there too.
+ */
+function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, keep = false, extra = ''} = {}) {
+  const open = p[k] !== false;   // extra: HTML after the sub, shown open or folded (Around the house's All secure)
+  return `<div class="card-h st-h"><h3>${title}</h3>${foldCount(p, k, count, counted)}<span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${extra}${foldButton(p, k, title)}</div>`;
 }
 
-/** The rooms the Rooms page shows, by floor, in this display's order: [floor id, name, room ids]. */
-function shownRooms(p, m) {
-  return floorRooms(m).map(([id, name, rs]) => [id, name, arranged(p, `rooms:${id}`, rs.filter(r => canReachRoom(p, r)).map(r => `area.${r}`)).map(a => a.slice(5))])
-    .filter(([, , rs]) => rs.length);
+// \u2500\u2500 src/ui/arrange.js
+// The shared press-and-hold pattern, as markup. Every list or grid that can be arranged is a "section":
+// its container carries data-section, each item carries data-hold (press and hold for the menu), and while the
+// section is being arranged its items wiggle, carry data-move (drag to reorder) and a red badge (hide).
+// Long lists drag by a grip on the right so the rest of the row still scrolls.
+
+
+
+
+
+/**
+ * Attributes and extras for one item. `cls` goes on the item's class list, `attrs` in its tag, `badge` and
+ * `grip` inside it. `on` is true while its section is being arranged (render no tap action then).
+ */
+function itemBits(ctx, section, id, {grip = false} = {}) {
+  const on = ctx.arrange === section;
+  return {
+    on,
+    cls: on ? ` wiggle${grip ? ' by-grip' : ''}` : '',
+    attrs: on ? `data-move="${esc(id)}"` : `data-hold="${esc(id)}" data-sec="${esc(section)}"`,
+    badge: on ? `<span class="rm" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}" role="button" aria-label="Hide">${icon('minus')}</span>` : '',
+    grip: on && grip ? `<span class="grip" aria-label="Drag to move">${icon('grip')}</span>` : '',
+  };
 }
+
+function sectionAttr(section) { return `data-section="${esc(section)}"`; }
+
+/** What a section is called in menus and in Settings. */
+function sectionLabel(m, section) {
+  const [kind, arg] = section.split(':');
+  if (kind === 'page') return PAGES.find(([id]) => id === arg)?.[1] || 'Page';
+  if (kind === 'room') return m.rooms[arg]?.name || (arg?.startsWith('pg~') ? 'This room card' : 'Room');
+  if (kind === 'scenes') return `${m.rooms[arg]?.name || 'Room'} scenes`;
+  if (kind === 'rooms') return `Rooms \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other'}`;
+  if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;
+  if (kind === 'climate') return `Climate \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other rooms'}`;
+  return {players: 'Speakers & TVs', locks: 'Locks & garage', 'doors-out': 'Outside doors', 'doors-in': 'Inside doors',
+    cameras: 'Cameras', cars: 'Vehicles', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'home-cards': 'Home', 'home-media': 'Home speakers & TVs'}[kind] || section;
+}
+
+/** Name of anything a section can hold: an entity or a room ("area.<id>"). */
+function itemName(m, id) {
+  if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
+  if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
+  const e = m.entities[id] || m.sensors?.[id] || m.readings?.[id];
+  if (id.startsWith('car.')) return m.cars?.find(c => c.id === id.slice(4))?.name || 'Car';   // a car, by its device
+  return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : id;
+}
+
+/** The floating bar shown while a section is being arranged. */
+function arrangeBar(ctx) {
+  const s = ctx.arrange;
+  if (!s || s === 'dock') return '';   // the dock's icons: no bar, a tap outside the dock ends it
+  const from = {'page:climate': 'thermostats', 'page:tasks': 'todos'}[s] || s;   // what a page's blocks are hidden from
+  const n = s === 'shortcuts' || s === 'home-media' ? 0 : hiddenIn(ctx.p, from).length, hides = !s.startsWith('page:') || from !== s;
+  return `<div class="arrange-bar" role="toolbar" aria-label="Arranging ${esc(sectionLabel(ctx.m, s))}">
+    <span>${icon('grip')}<b>${esc(sectionLabel(ctx.m, s))}</b><small>Drag to move${hides ? ` \u00b7 tap \u2212 to ${s === 'shortcuts' || s === 'home-media' ? 'remove' : 'hide'}` : ''}</small></span>
+    ${n ? `<button class="chip" data-act="show-hidden" data-sec="${esc(from)}">${icon('eyeoff')}Hidden (${n})</button>` : ''}
+    <button class="chip accent" data-act="arrange-done">Done</button></div>`;
+}
+
+/** Sheet listing what's hidden in one section (or every section), each with Show. */
+function hiddenSheet(ctx, section) {
+  const sections = section ? [section] : Object.keys(ctx.p.hidden || {});
+  const groups = sections.map(s => [s, hiddenIn(ctx.p, s)]).filter(([, ids]) => ids.length);
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
+      <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section, ctx.p.showIds)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
+}
+
+function hiddenGroup(m, s, ids, title = true, showIds = false) {
+  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(itemName(m, id))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
+}
+
+/** A button that opens one of Settings' sections (SETTINGS_PAGES in settings.js), for a page that has nothing to show. */
+const settingsLink = (section, label) => `<button class="chip" data-act="set-open" data-v="${section}">${icon('settings')}${label}</button>`;
 
 // \u2500\u2500 src/core/timers.js
 // Timers: Home Assistant's timer.* helpers, and on a Kiosk Satellite display, the kiosk's own timers (window.kioskSatellite:
@@ -6710,117 +6331,90 @@ function timerSheet(ctx, s) {
       <button class="btn primary" data-act="timer-start" data-v="${min * 60}">Start</button></div>`;
 }
 
-// \u2500\u2500 src/ui/cards.js
-// What Home's cards share: holding one to move it, and collapsing one to its title.
+// \u2500\u2500 src/core/players.js
+// Which speakers and TVs this display uses. Settings \u2192 Media is the one list: the Media page, Home, the room panels and Around the
+// house all read it from here. A player is on when it belongs to this display (its room is shown, or it was added by hand) and isn't switched off.
 
-
-
-/** Each Home card's name and icon. The room card goes by its room where that's known (homeCardName in home.js). */
-const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], sc: ['Shortcuts', 'grid']};
-
-/**
- * Home's own cards can be held by any part that isn't a control, for a menu with Move. Not where the layout is fixed
- * (short landscape screens), except Shortcuts, whose menu is also how more are added, and the room, whose menu changes the Home room; nor while something on Home is being arranged.
- */
-const cardHold = (ctx, id) => ((homeKind(ctx.layout?.name) || id === 'sc' || id === 'room') && !ctx.arrange ? ` data-hold="card.${id}"` : '');
-
-/** What a collapsed card's number counts, in words. */
-const needAttention = n => `${n} need${n === 1 ? 's' : ''} attention`;
-/** The number beside a collapsed card's title. Open, or with nothing to count, it's there but hidden. */
-function foldCount(p, k, count, counted = needAttention) {
-  const n = p[k] !== false ? 0 : count;
-  return `<span class="fold-n num"${n ? ` aria-label="${counted(n)}"` : ' hidden'}>${n || ''}</span>`;
-}
-
-/** The chevron that collapses or expands a card on Home. `k` is the setting that remembers it. */
-function foldButton(p, k, title) {
-  const open = p[k] !== false, label = `${open ? 'Collapse' : 'Expand'} ${title}`;
-  return `<button class="fold" data-act="set" data-k="${k}" data-v="${!open}" data-key="fold-${k}" aria-expanded="${open}" aria-label="${label}" title="${label}">${icon(open ? 'up' : 'down')}</button>`;
-}
-/**
- * The title row of a card that collapses. Open or not, the markup up to the chevron has the same shape, so it stays the same
- * button and keeps the keyboard's focus. `count` is what a collapsed card still says, in the accent color (`counted` puts it in words); `keep` leaves `sub` there too.
- */
-function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, keep = false, extra = ''} = {}) {
-  const open = p[k] !== false;   // extra: HTML after the sub, shown open or folded (Around the house's All secure)
-  return `<div class="card-h st-h"><h3>${title}</h3>${foldCount(p, k, count, counted)}<span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${extra}${foldButton(p, k, title)}</div>`;
-}
-
-// \u2500\u2500 src/ui/arrange.js
-// The shared press-and-hold pattern, as markup. Every list or grid that can be arranged is a "section":
-// its container carries data-section, each item carries data-hold (press and hold for the menu), and while the
-// section is being arranged its items wiggle, carry data-move (drag to reorder) and a red badge (hide).
-// Long lists drag by a grip on the right so the rest of the row still scrolls.
-
-
-
-
+const hiddenPlayers = p => (p.hidden || {}).players || [];
+const homeKey = p => p.room || '';   // a display with no Home room has a list of its own
 
 /**
- * Attributes and extras for one item. `cls` goes on the item's class list, `attrs` in its tag, `badge` and
- * `grip` inside it. `on` is true while its section is being arranged (render no tap action then).
+ * Does Settings \u2192 Media list this speaker or TV? One in a room this display doesn't show is left out, and so is one in no room on a
+ * display limited to some rooms. Those added by hand, or chosen for Home, always count.
  */
-function itemBits(ctx, section, id, {grip = false} = {}) {
-  const on = ctx.arrange === section;
-  return {
-    on,
-    cls: on ? ` wiggle${grip ? ' by-grip' : ''}` : '',
-    attrs: on ? `data-move="${esc(id)}"` : `data-hold="${esc(id)}" data-sec="${esc(section)}"`,
-    badge: on ? `<span class="rm" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}" role="button" aria-label="Hide">${icon('minus')}</span>` : '',
-    grip: on && grip ? `<span class="grip" aria-label="Drag to move">${icon('grip')}</span>` : '',
-  };
+function canShowPlayer(p, m, e) {
+  if ((p.mediaAdded || []).includes(e.id)) return true;
+  if (Object.values(p.roomPlayers || {}).some(ids => ids.some(id => (m.playerOf?.[id] || id) === e.id))) return true;
+  return e.room ? canReachRoom(p, e.room) : !Array.isArray(p.rooms);
 }
 
-function sectionAttr(section) { return `data-section="${esc(section)}"`; }
-
-/** What a section is called in menus and in Settings. */
-function sectionLabel(m, section) {
-  const [kind, arg] = section.split(':');
-  if (kind === 'page') return PAGES.find(([id]) => id === arg)?.[1] || 'Page';
-  if (kind === 'room') return m.rooms[arg]?.name || (arg?.startsWith('pg~') ? 'This room card' : 'Room');
-  if (kind === 'scenes') return `${m.rooms[arg]?.name || 'Room'} scenes`;
-  if (kind === 'rooms') return `Rooms \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other'}`;
-  if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;
-  if (kind === 'climate') return `Climate \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other rooms'}`;
-  return {players: 'Speakers & TVs', locks: 'Locks & garage', 'doors-out': 'Outside doors', 'doors-in': 'Inside doors',
-    cameras: 'Cameras', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'home-cards': 'Home', 'home-media': 'Home speakers & TVs'}[kind] || section;
+/** Switched off, under its own id or that of another copy of it: the copy shown can change when one goes offline. */
+function switchedOff(p, m, id) {
+  const off = hiddenPlayers(p);
+  return off.includes(id) || (!(p.mediaAdded || []).includes(id) && off.some(x => m.playerOf?.[x] === id));
 }
 
-/** Name of anything a section can hold: an entity or a room ("area.<id>"). */
-function itemName(m, id) {
-  if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
-  if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
-  const e = m.entities[id] || m.sensors?.[id] || m.readings?.[id];
-  return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : id;
+const playerOn = (p, m, e) => !!e && canShowPlayer(p, m, e) && !switchedOff(p, m, e.id);
+
+/** The players Settings \u2192 Media lists, on or off. One added by hand stays listed while it's offline. */
+function listedPlayers(p, m) {
+  return [...m.players, ...m.offlinePlayers.filter(id => (p.mediaAdded || []).includes(id))].filter(id => canShowPlayer(p, m, m.entities[id]));
 }
 
-/** The floating bar shown while a section is being arranged. */
-function arrangeBar(ctx) {
-  const s = ctx.arrange;
-  if (!s || s === 'dock') return '';   // the dock's icons: no bar, a tap outside the dock ends it
-  const from = {'page:climate': 'thermostats', 'page:tasks': 'todos'}[s] || s;   // what a page's blocks are hidden from
-  const n = s === 'shortcuts' || s === 'home-media' ? 0 : hiddenIn(ctx.p, from).length, hides = !s.startsWith('page:') || from !== s;
-  return `<div class="arrange-bar" role="toolbar" aria-label="Arranging ${esc(sectionLabel(ctx.m, s))}">
-    <span>${icon('grip')}<b>${esc(sectionLabel(ctx.m, s))}</b><small>Drag to move${hides ? ` \u00b7 tap \u2212 to ${s === 'shortcuts' || s === 'home-media' ? 'remove' : 'hide'}` : ''}</small></span>
-    ${n ? `<button class="chip" data-act="show-hidden" data-sec="${esc(from)}">${icon('eyeoff')}Hidden (${n})</button>` : ''}
-    <button class="chip accent" data-act="arrange-done">Done</button></div>`;
+/** The players this display uses, for every page. */
+const playersOn = (p, m) => listedPlayers(p, m).filter(id => playerOn(p, m, m.entities[id]));
+
+const withOff = (p, ids) => { const hidden = {...(p.hidden || {})}; if (ids.length) hidden.players = ids; else delete hidden.players; return hidden; };
+
+/** The switch beside a listed player: the patch that turns it on or off everywhere on this display. */
+function switchPlayer(p, m, id, on) {
+  const rest = hiddenPlayers(p).filter(x => x !== id && !(on && m.playerOf?.[x] === id));
+  return {hidden: withOff(p, on ? rest : [...rest, id])};
 }
 
-/** Sheet listing what's hidden in one section (or every section), each with Show. */
-function hiddenSheet(ctx, section) {
-  const sections = section ? [section] : Object.keys(ctx.p.hidden || {});
-  const groups = sections.map(s => [s, hiddenIn(ctx.p, s)]).filter(([, ids]) => ids.length);
-  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
-      <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section, ctx.p.showIds)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
+/**
+ * Any of Home Assistant's players, from the full list: the patch that adds or removes it. One PG Dash would show by itself only needs its
+ * switch. The rest are added: another copy of a player already shown, one in a room that's off, one that's offline or hidden in Home Assistant.
+ */
+function addPlayer(p, m, id, on) {
+  const added = (p.mediaAdded || []).filter(x => x !== id), e = m.entities[id], own = e?.kind === 'media' && !e.copyOf;
+  if (on) {
+    const next = {...p, mediaAdded: added, ...switchPlayer(p, m, id, true)};
+    const byItself = own && m.players.includes(id) && !m.mediaAll.find(x => x.id === id)?.hidden && canShowPlayer(next, m, e);
+    return {hidden: next.hidden, mediaAdded: byItself ? added : [...added, id].slice(-MAX_ADDED_PLAYERS)};
+  }
+  // Once removed, another copy folds back into its player by itself; anything else has to be switched off too.
+  return {mediaAdded: added, hidden: own ? switchPlayer(p, m, id, false).hidden : withOff(p, hiddenPlayers(p).filter(x => x !== id))};
 }
 
-function hiddenGroup(m, s, ids, title = true, showIds = false) {
-  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(itemName(m, id))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
+/** This display's players in a room, the busiest first: playing, paused, on, then off. */
+function roomPlayersOn(p, m, roomId) {
+  const score = e => (e.state === 'playing' ? 5 : e.state === 'paused' ? 4 : e.title ? 3 : e.state === 'on' ? 2 : ['off', 'standby'].includes(e.state) ? 0 : 1);
+  return (m.rooms[roomId]?.media || []).map(id => m.entities[id]).filter(e => e?.available && playerOn(p, m, e)).sort((a, b) => score(b) - score(a));
 }
 
-/** A button that opens one of Settings' sections (SETTINGS_PAGES in settings.js), for a page that has nothing to show. */
-const settingsLink = (section, label) => `<button class="chip" data-act="set-open" data-v="${section}">${icon('settings')}${label}</button>`;
+/** A saved player id (any copy of it) \u2192 the player shown for it now, or null when it's gone from Home Assistant. */
+function resolvePlayer(m, id) {
+  const shown = m.playerOf?.[id] || id;
+  return m.entities[shown]?.kind === 'media' ? shown : null;
+}
+
+/**
+ * The players on Home for the Home room set now, in order. Each Home room keeps its own list; until one is chosen it's automatic,
+ * the room's busiest player. `auto` says which case this is. Players switched off in Settings \u2192 Media are left out.
+ */
+function homePlayers({m, p}) {
+  const own = (p.roomPlayers || {})[homeKey(p)];
+  if (!own) return {ids: roomPlayersOn(p, m, p.room).slice(0, 1).map(e => e.id), auto: true};
+  return {ids: [...new Set(own.map(id => resolvePlayer(m, id)).filter(id => id && playerOn(p, m, m.entities[id])))], auto: false};
+}
+
+/** The patch that saves Home's players for the Home room set now; null goes back to automatic. */
+function homePlayersPatch(p, ids) {
+  const roomPlayers = {...(p.roomPlayers || {})};
+  if (ids) roomPlayers[homeKey(p)] = [...new Set(ids)].slice(0, MAX_HOME_PLAYERS); else delete roomPlayers[homeKey(p)];
+  return {roomPlayers};
+}
 
 // \u2500\u2500 src/ui/house.js
 // Around the house: the lines of the whole-house summary on Home. The card itself is statusCard in home.js.
@@ -7562,6 +7156,1685 @@ function homeMedia(ctx, heading = true) {
   if (!ids.length && !arranging && ctx.p.mediaAdd === false) return '';   // the Add box was held and hidden: the room's tiles get its space
   return `${arranging || !heading ? '' : homeMediaHeading(ids.length)}<div class="home-media ${arranging ? 'arranging' : ''} ${ids.length ? '' : 'none'}" ${sectionAttr(sec)}>${rows}${arranging ? '' : addPlayerButton(ids.length)}</div>`;
 }
+
+// \u2500\u2500 src/core/device.js
+// The device profile: which operating system a display runs, what kind of device it is and, for tablets, its model or
+// size class (for computers, the class of its screen's resolution). Chosen in first-run setup, editable in Settings, and saved as three separate fields of the display's
+// profile (`os`, `deviceType`, `deviceSize`). Pure functions: no DOM.
+//
+// Targeting a device later: use isDevice(profile, {os: 'ios', deviceType: 'tablet', deviceSize: 'ipad-mini'}) in code,
+// or the card root's data-os / data-device / data-size attributes in styles.
+//
+// Where the size ranges come from: docs/DEVICE-SIZES.md.
+
+const OS_NAMES = {ios: 'iOS / iPadOS', android: 'Android', computer: 'Computer'};
+const TYPE_NAMES = {phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop or laptop'};
+
+/** Tablet sizes: `inches` is the representative diagonal and `ratio` the screen's shape (both only draw the icon). */
+const APPLE_SIZES = [
+  {id: 'ipad-mini', label: 'iPad mini', range: 'About 8\u2033', note: 'Every iPad mini', inches: 8.3, ratio: 1.5},
+  {id: 'ipad', label: 'iPad', range: 'About 10\u201311\u2033', note: 'iPad, 11\u2033 iPad Air', inches: 10.9, ratio: 1.44},
+  {id: 'ipad-pro-11', label: 'iPad Pro 11\u2033', range: 'About 11\u2033', note: 'Also the 10.5\u2033 iPad Pro', inches: 11, ratio: 1.45},
+  {id: 'ipad-pro-13', label: 'iPad Pro 13\u2033', range: 'About 13\u2033', note: '12.9\u2033 and 13\u2033 iPad Pro, 13\u2033 iPad Air', inches: 13, ratio: 1.33},
+];
+const CLASS_SIZES = [
+  {id: 'mini', label: 'Mini', range: 'Under 7\u2033', note: 'Echo Show 5', inches: 5.5, ratio: 2},
+  {id: 'small', label: 'Small', range: '7\u20139\u2033', note: 'Fire 7, Fire HD 8, Galaxy Tab A9, Echo Show 8', inches: 8, ratio: 1.6},
+  {id: 'medium', label: 'Medium', range: '10\u201311\u2033', note: 'Fire HD 10, Fire Max 11, Galaxy Tab A9+, Pixel Tablet', inches: 10.1, ratio: 1.6},
+  {id: 'large', label: 'Large', range: '12\u2033 and up', note: 'Galaxy Tab S10+ and Ultra, Echo Show 15', inches: 13.5, ratio: 1.6},
+];
+/** Computer screens by native resolution: `px` is the fewest pixels in the class, so ultrawide and upright monitors land sensibly too. */
+const PC_SIZES = [
+  {id: 'pc-small', label: 'Small', range: 'Below 1080p', note: '1366\u00a0\u00d7\u00a0768, 1440\u00a0\u00d7\u00a0900, 1600\u00a0\u00d7\u00a0900', tag: 'HD', inches: 9, px: 0, laptop: true},
+  {id: 'pc-medium', label: 'Medium', range: 'About 1080p', note: '1920\u00a0\u00d7\u00a01080, 1920\u00a0\u00d7\u00a01200', tag: '1080p', inches: 9.6, px: 1.9e6},
+  {id: 'pc-large', label: 'Large', range: 'About 1440p (2K)', note: '2560\u00a0\u00d7\u00a01440, 2560\u00a0\u00d7\u00a01600, 3440\u00a0\u00d7\u00a01440, most MacBooks', tag: '1440p', inches: 11.8, px: 3e6},
+  {id: 'pc-4k', label: 'Extra large', range: '4K and up', note: '3840\u00a0\u00d7\u00a02160, 5K, iMac', tag: '4K', inches: 14, px: 8e6},
+];
+
+const typesFor = os => DEVICE_TYPES[os] || [];
+const sizesFor = os => ({ios: APPLE_SIZES, android: CLASS_SIZES, computer: PC_SIZES}[os] || []);
+const sizeInfo = (os, id) => sizesFor(os).find(s => s.id === id) || null;
+
+/** Is the size asked for this type? Phones don't need one. */
+const isSized = type => type === 'tablet' || type === 'desktop';
+
+/** Every question answered? Displays set up before 1.5 have no answers yet. */
+function hasDevice({os, deviceType, deviceSize}) {
+  return !!os && !!deviceType && (!isSized(deviceType) || !!deviceSize);
+}
+
+/** Does this display match every field given? isDevice(p, {os: 'android', deviceSize: 'mini'}) */
+function isDevice(profile, want) {
+  return Object.entries(want).every(([k, v]) => profile[k] === v);
+}
+
+/** The system this browser reports, only used as a hint in setup and in About. iPads report a Mac with a touchscreen. */
+function detectOs(ua = '', touchPoints = 0) {
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)) return 'ios';
+  if (/Android/.test(ua)) return 'android';
+  return /Windows|Macintosh|Linux|CrOS/.test(ua) ? 'computer' : null;
+}
+
+// Model names and codes (Android's Build.MODEL, or the codename a converted display reports) \u2192 size class. Amazon's own table
+// for Fire and Alexa tablets; docs/DEVICE-SIZES.md has the sources. An unlisted model gets no suggestion.
+const MODEL_SIZES = [
+  [/\bEcho Show 5\b|\b(checkers|cronos)\b/i, 'mini'], [/\bEcho Show 8\b|\b(crown|athena)\b/i, 'small'],
+  [/\bEcho Show 1[01]\b/i, 'medium'], [/\bEcho Show (15|21)\b/i, 'large'],
+  [/\bKFARWI\b/, 'mini'],
+  [/\b(KF(RAP|RAS|RA|ON|KA|DO|GI|ME|AS|SO|JW|QU|MU|AU|FO|SA|AP|TH)W[AI]|KFJW[AI]|KFTT|KFOT|ATROU?WI)\b/, 'small'],
+  [/\b(KF(TU|SN|TR|TRP|MA|SU|TB)WI|ATTQUWI)\b/, 'medium'], [/\bATSPU?WI\b/, 'large'],
+  [/\bSM-X11[05]/, 'small'], [/\bSM-X21[06]/, 'medium'], [/\bPixel Tablet\b/, 'medium'],
+];
+// iPads don't name their model, but each size has its own screen in points (short \u00d7 long side). 768 \u00d7 1024 is left out: it's
+// both the older iPad minis and the 9.7\u2033 iPads.
+const IPAD_SCREENS = {'744x1133': 'ipad-mini', '756x1158': 'ipad-mini', '810x1080': 'ipad', '820x1180': 'ipad', '834x1112': 'ipad-pro-11', '834x1194': 'ipad-pro-11',
+  '834x1210': 'ipad-pro-11', '1024x1366': 'ipad-pro-13', '1032x1376': 'ipad-pro-13'};
+
+// Resolutions screens are commonly sold with (docs/DEVICE-SIZES.md), to tell a zoomed page from a sharper screen.
+const PC_SCREENS = [[1280, 720], [1280, 800], [1280, 1024], [1366, 768], [1440, 900], [1600, 900], [1680, 1050], [1920, 1080], [1920, 1200], [2560, 1080], [2256, 1504],
+  [2560, 1440], [2560, 1600], [2880, 1800], [3000, 2000], [3440, 1440], [3200, 1800], [3200, 2000], [3840, 1080], [3840, 1600], [3840, 2160], [3840, 2400],
+  [4480, 2520], [5120, 1440], [5120, 2160], [5120, 2880]];
+const ZOOMS = [1, 1.1, 0.9, 1.25, 0.8, 0.75, 1.5, 0.67, 1.75, 2, 0.5];
+
+/**
+ * A computer screen's own resolution [long, short]: CSS pixels \u00d7 pixel ratio, which undoes the system's display scaling. Chromium
+ * also counts the page's zoom in the ratio, so a result that isn't a real resolution is tried again without each zoom step.
+ */
+function screenPixels(width, height, ratio = 1) {
+  const long = Math.round(Math.max(width, height) * ratio), short = Math.round(Math.min(width, height) * ratio);
+  const near = (a, b) => Math.abs(a - b) <= b * 0.006;
+  for (const z of ZOOMS) { const hit = PC_SCREENS.find(([a, b]) => near(long / z, a) && near(short / z, b)); if (hit) return [...hit]; }
+  return [long, short];
+}
+
+/**
+ * What this device looks like, for the "Detected" tags in setup: {os, deviceType, deviceSize}, each null when it can't be told.
+ * Only ever a suggestion. A tablet's size comes from a recognized model, never from the pixel count: a browser's pixels don't give
+ * inches (a 10.1\u2033 display can report the same viewport as an 8\u2033 one), and a wrong tag would be worse than none.
+ * A computer is sized by resolution, which the browser does report.
+ * @param {object} d  ua, touchPoints, width/height (screen, CSS px), ratio,
+ *   landscape (the screen is wider than tall when unrotated), kiosk (running in Kiosk Satellite), model (any names the device gives)
+ */
+function detectDevice({ua = '', touchPoints = 0, width = 0, height = 0, ratio = 1, landscape = false, kiosk = false, model = ''} = {}) {
+  const os = detectOs(ua, touchPoints), short = Math.min(width, height), long = Math.max(width, height);
+  if (os === 'ios') {
+    if (/iPhone|iPod/.test(ua)) return {os, deviceType: 'phone', deviceSize: null};
+    return {os, deviceType: 'tablet', deviceSize: IPAD_SCREENS[`${Math.round(short)}x${Math.round(long)}`] || null};
+  }
+  if (os === 'android') {
+    const names = `${ua} ${model}`;
+    let size = MODEL_SIZES.find(([re]) => re.test(names))?.[1] || null;
+    // Google's smart display board: the 10.1\u2033 Lenovo has 1920 \u00d7 1200 pixels, the 8\u2033 one 1280 \u00d7 800.
+    if (!size && /msm8x53_som/.test(names)) size = long * ratio > 1600 ? 'medium' : 'small';
+    // Android browsers say "Mobile" on small screens, which includes small smart displays: those are landscape by nature or run a kiosk app.
+    const phone = !size && !kiosk && !landscape && /\bMobile\b/.test(ua);
+    return {os, deviceType: phone ? 'phone' : 'tablet', deviceSize: size};
+  }
+  if (os !== 'computer') return {os, deviceType: null, deviceSize: null};
+  const [a, b] = screenPixels(width, height, ratio);
+  return {os, deviceType: 'desktop', deviceSize: a * b ? PC_SIZES.filter(z => a * b >= z.px).pop().id : null};
+}
+
+// The most each computer size enlarges text and controls.
+const MAX_SCALE = {'pc-large': 1.25, 'pc-4k': 1.75};
+
+/**
+ * How much to enlarge everything on a high-resolution computer screen (1 = not at all), in steps of 5%. The chosen size sets the
+ * limit. The screen's own size in CSS pixels decides how much of it applies, so a display the system already enlarges (4K at
+ * 150%, a MacBook) gets less or nothing, and resizing the window doesn't change the text. A small window is never enlarged
+ * into a tighter layout than it would have had.
+ * @param {object} profile  @param {{width: number, height: number}} area the card's  @param {{width: number, height: number}} scr the screen's
+ */
+function uiScale({deviceType, deviceSize} = {}, area, scr) {
+  const max = deviceType === 'desktop' && MAX_SCALE[deviceSize];
+  if (!max || !area || !(scr?.width > 0 && scr?.height > 0)) return 1;
+  const long = o => Math.max(o.width, o.height), short = o => Math.min(o.width, o.height);
+  const s = Math.min(max, long(scr) / 2048, short(scr) / 1152, long(area) / 1100, short(area) / 700);
+  return Math.max(1, Math.floor(s * 20 + 1e-6) / 20);
+}
+
+/**
+ * The default spacing for a device: 'tight' on physically small tablets and low-resolution computers (thinner margins, so the
+ * controls get the room), 'roomy' on the largest ones, otherwise 'standard'. The real screen has the last word: roomy needs the space, and only the
+ * layouts with room to spare vary at all. Worked out on every render and never saved, so changing the profile changes
+ * nothing else the display has saved.
+ */
+function densityFor({deviceType, deviceSize}, {name, width, height}) {
+  if (!isSized(deviceType) || !['wide', 'compact', 'portrait'].includes(name)) return 'standard';
+  if (['mini', 'small', 'ipad-mini', 'pc-small'].includes(deviceSize)) return 'tight';
+  if (['large', 'ipad-pro-13', 'pc-large', 'pc-4k'].includes(deviceSize) && name !== 'compact' && Math.min(width, height) >= 860 && Math.max(width, height) >= 1200) return 'roomy';
+  return 'standard';
+}
+
+// \u2500\u2500 the setup questions \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+// State: {edit, upgrade, quick, step, os, deviceType, deviceSize, room, preset, draft}. `room` is undefined until answered and '' for None.
+// A new display ends with Quick Setup: a preset, then a review of `draft`, the profile it suggests (quick.js). `quick` is Quick Setup
+// alone, from Settings: 'preset' (choose one, then review) or 'adjust' (review the display's devices as they are).
+// `edit` changes the device from Settings (the Home room has its own setting there); `upgrade` is a display that already
+// has settings of its own.
+
+/** Has anything on this display been set up or customized? Only its own id, name and dates don't count. */
+function isConfigured(profile) {
+  const bare = p => JSON.stringify({...normalizeProfile(p), id: '', name: '', updatedAt: 0});
+  return bare(profile) !== bare(defaultProfile('x'));
+}
+
+/** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
+function startSetup(profile, {rooms = {}, edit = false, phone = false} = {}) {
+  const upgrade = !edit && isConfigured(profile);
+  // A phone without a Home room already chose None; on any other display it's an open question.
+  const room = profile.room && rooms[profile.room] ? profile.room : upgrade && phone && !profile.room ? '' : undefined;
+  return {edit, upgrade, step: 'os', os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
+}
+/** Quick Setup from Settings. Adjusting starts from the display's own settings; nothing is suggested over them. */
+function startQuick(profile, quick = 'preset') {
+  return {edit: true, upgrade: false, quick, step: quick === 'adjust' ? 'review' : 'preset', preset: profile.preset, draft: null};
+}
+
+function setupSteps(s) {
+  if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
+  return ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : []), ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
+}
+const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : !!s[step]);
+const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
+const setupIsLast = s => setupSteps(s).indexOf(s.step) === setupSteps(s).length - 1;
+
+/** Moves one question forward or back; forward only once the current one is answered. */
+function setupMove(s, by) {
+  const steps = setupSteps(s), i = steps.indexOf(s.step);
+  if (by > 0 && !setupAnswered(s, s.step)) return s;
+  return {...s, step: steps[Math.min(steps.length - 1, Math.max(0, i + by))]};
+}
+
+/** Answers the current question and moves on. Later answers that no longer fit are cleared, so they're asked again. */
+function setupPick(s, value) {
+  if (s.step === 'review') return s;
+  const next = {...s, [s.step]: value};
+  if (['room', 'preset', 'deviceType', 'os'].includes(s.step) && value !== s[s.step]) next.draft = null;   // the suggestions depend on these
+  if (s.quick) return setupMove(next, 1);
+  const types = typesFor(next.os);
+  if (!types.includes(next.deviceType)) next.deviceType = types.length === 1 ? types[0] : null;   // only one kind: not asked
+  if (!isSized(next.deviceType) || !sizeInfo(next.os, next.deviceSize)) next.deviceSize = null;
+  return setupMove(next, 1);
+}
+
+/** What finishing saves: only the answers. Everything else in the display's profile is left alone. */
+function setupPatch(s) {
+  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null})};
+}
+
+// \u2500\u2500 src/core/quick.js
+// Quick Setup: presets, and the review where each page, room and device can be switched on or off before anything is saved.
+// The draft under review is a whole profile, changed only through the visibility settings the dashboard already has (pages,
+// rooms, hidden items, calendars, shortcuts). These choose what a display shows; they aren't permissions.
+
+
+
+
+const MAX_SHORTCUTS = 24, MAX_SUGGESTED = 8;
+/** What Quick Setup saves. Everything else in the display's profile is left alone. */
+const QUICK_FIELDS = ['preset', 'services', 'rooms', 'roomsOff', 'hidden', 'calendarsOff', 'shortcuts'];
+const quickPatch = draft => Object.fromEntries(QUICK_FIELDS.map(k => [k, draft[k]]));
+
+/** Security's lists, each in its natural order: garage doors then locks, outside doors and windows, inside doors, smoke/CO/leak sensors. */
+function securityLists(m) {
+  const all = Object.values(m.entities), ops = m.openings.map(id => m.entities[id]).filter(Boolean);
+  const locks = all.filter(e => e.kind === 'lock').sort((a, b) => a.fullName.localeCompare(b.fullName));
+  const garages = all.filter(e => e.kind === 'cover' && e.access);
+  return {locks: [...garages, ...locks].map(e => e.id), outside: ops.filter(o => o.where !== 'inside').map(o => o.id),
+    inside: ops.filter(o => o.where === 'inside').map(o => o.id), safety: m.safety.filter(id => m.entities[id])};
+}
+
+/** [floor id, floor name, room ids] for every floor with rooms, then the rooms on no floor ("other"). */
+function floorRooms(m) {
+  return [...m.floors.map(f => [f.id, f.name, f.rooms]), ['other', 'Other', m.unassignedRooms]].filter(([, , rs]) => rs.length);
+}
+const floorOf = (m, roomId) => (floorRooms(m).find(([, , rs]) => rs.includes(roomId)) || ['other'])[0];
+
+/** Is this room on here: one of the display's rooms, and not hidden from its Rooms page by hand? */
+function roomOn(p, m, roomId) { return canReachRoom(p, roomId) && !isHidden(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`); }
+
+/**
+ * Scripts, scenes and toggles that belong to a room: placed in its area, or named after it. A personal room ("Sam's Room")
+ * also matches the person's name ("Sam Sleep Mode").
+ */
+function roomShortcuts(m, roomId) {
+  const R = m.rooms[roomId];
+  if (!R) return [];
+  const plain = t => ` ${String(t).toLowerCase().replace(/['\u2019]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  const owner = /^(.+)['\u2019]s\s/i.exec(R.name)?.[1], keys = [plain(R.name), ...(owner ? [plain(owner), plain(`${owner}s`)] : [])];
+  return m.shortcuts.filter(id => { const e = m.entities[id]; return e?.available && (e.room === roomId || keys.some(k => plain(e.fullName).includes(k))); });
+}
+
+/** Does this room have a speaker or TV? One that's offline right now counts: it may only be unplugged. */
+function roomHasPlayers(m, roomId) { return !!roomId && [...m.players, ...m.offlinePlayers].some(id => m.entities[id]?.room === roomId); }
+
+/**
+ * What a preset suggests for this display. It sets the pages and rooms. Names, order, items hidden by hand, calendars and
+ * shortcuts stay as they are, except that a display with no shortcuts is offered its room's (Bedroom and Kids' Room).
+ */
+function proposePreset(p, key, m) {
+  let next = applyPreset(p, key);
+  if (PRESETS[key]?.mediaIfAny && !roomHasPlayers(m, p.room)) next = setPage(next, 'media', false);
+  if (!PRESETS[key]?.roomShortcuts || next.shortcuts.length) return next;
+  // Scenes are left for the person to add: the Home room's card already shows them.
+  return {...next, shortcuts: roomShortcuts(m, p.room).filter(id => m.entities[id].domain !== 'scene').slice(0, MAX_SUGGESTED)};
+}
+
+/**
+ * Setup's state with a draft to review: the chosen preset's suggestions, or the display as it is (Adjust). One already being
+ * reviewed is kept. `open` is the groups showing their items; `offered` the shortcuts it began with, so one switched off stays listed.
+ */
+function withDraft(s, profile, m) {
+  if (!s || s.step !== 'review' || s.draft) return s;
+  const draft = s.quick === 'adjust' ? profile : proposePreset(s.quick ? profile : {...profile, ...setupPatch(s)}, s.preset, m);
+  return {...s, draft, open: quickGroups(draft, m).slice(0, 1).map(g => g.key), offered: [...draft.shortcuts]};
+}
+
+/**
+ * The devices to review, in groups: [{key, title, items: [{sec, id, on}]}]. Only those the draft's pages and rooms can show.
+ * `sec` is the section an item is hidden in (arrange.js), or 'calendars' / 'shortcuts', which have their own lists.
+ */
+function quickGroups(p, m) {
+  const out = [], E = id => m.entities[id];
+  const add = (key, title, lists) => {
+    const items = lists.flatMap(([sec, ids]) => ids.filter(Boolean).map(id => ({sec, id, on: itemOn(p, sec, id, m)})));
+    if (items.length) out.push({key, title, items});
+  };
+  const wall = p.deviceType !== 'phone' && p.layout !== 'phone';   // a phone's Home shows no room's devices
+  const rooms = floorRooms(m).flatMap(([, , rs]) => rs).filter(id => hasService(p, 'rooms') && roomOn(p, m, id) && id !== p.room);
+  if (m.rooms[p.room] && (wall || hasService(p, 'rooms'))) rooms.unshift(p.room);
+  for (const id of rooms) add(`room:${id}`, m.rooms[id].name, [[`room:${id}`, [...m.rooms[id].lights, ...m.rooms[id].fans, ...(m.rooms[id].switches || []), ...(m.rooms[id].covers || []).filter(x => !E(x).access || Object.hasOwn(p.placed || {}, x))]], [`scenes:${id}`, m.rooms[id].scenes]]);
+  if (hasService(p, 'climate')) add('thermostats', 'Thermostats', [['thermostats', m.climates]]);
+  if (hasService(p, 'media')) add('players', 'Speakers & TVs', [['players', listedPlayers(p, m)]]);
+  if (hasService(p, 'security')) {
+    const s = securityLists(m);
+    add('cameras', 'Cameras', [['cameras', m.cameras]]);
+    add('locks', 'Locks & garage', [['locks', s.locks]]);
+    add('doors-out', 'Outside doors & windows', [['doors-out', s.outside]]);
+    add('doors-in', 'Inside doors', [['doors-in', s.inside]]);
+    add('safety', 'Smoke, CO & leaks', [['safety', s.safety]]);
+  }
+  if (hasService(p, 'calendar')) add('calendars', 'Calendars', [['calendars', m.calendars.map(c => c.id)]]);
+  if (hasService(p, 'tasks')) add('todos', 'To-do lists', [['todos', m.todos]]);
+  return out;
+}
+
+/** The shortcuts to review: the ones chosen, then the rest of the Home room's. `offered`: see withDraft. */
+function quickShortcuts(p, m, offered = []) {
+  return [...new Set([...offered, ...p.shortcuts, ...roomShortcuts(m, p.room)])].filter(id => m.entities[id]).map(id => ({sec: 'shortcuts', id, on: p.shortcuts.includes(id)}));
+}
+
+function itemOn(p, sec, id, m) {
+  return sec === 'players' ? playerOn(p, m, m.entities[id]) : sec === 'calendars' ? !p.calendarsOff.includes(id) : sec === 'shortcuts' ? p.shortcuts.includes(id) : !isHidden(p, sec, id);
+}
+
+/** The draft with one item switched on or off. */
+function setItem(p, sec, id, on, m) {
+  if (itemOn(p, sec, id, m) === on) return p;
+  if (sec === 'players') return {...p, ...switchPlayer(p, m, id, on)};
+  if (sec === 'calendars') return {...p, calendarsOff: on ? p.calendarsOff.filter(x => x !== id) : [...p.calendarsOff, id]};
+  if (sec === 'shortcuts') return on && p.shortcuts.length >= MAX_SHORTCUTS ? p : {...p, shortcuts: on ? [...p.shortcuts, id] : p.shortcuts.filter(x => x !== id)};
+  return {...p, ...hidePatch(p, sec, id, !on)};
+}
+
+function setPage(p, page, on) { return {...p, services: togglePage(p, page, on)}; }
+
+/**
+ * The draft with one room switched on or off. A display that shows every room remembers the ones switched off, so a room added to
+ * Home Assistant later shows up by itself; one limited to some rooms remembers those. The Home room always stays one of them.
+ */
+function setRoom(p, m, roomId, on) {
+  const without = list => list.filter(x => x !== roomId);
+  let next = p;
+  if (on && isHidden(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`)) next = {...p, ...hidePatch(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`, false)};
+  if (roomId === p.room) return next;
+  if (p.rooms === 'all') return {...next, roomsOff: on ? without(p.roomsOff) : [...without(p.roomsOff), roomId]};
+  return {...next, rooms: on ? [...without(p.rooms), roomId] : without(p.rooms)};
+}
+
+/** One tap in the review: `kind` is 'page', 'room', 'item', or 'rooms' / 'group' for everything in a list at once. */
+function quickTap(p, m, kind, {id, sec} = {}) {
+  if (kind === 'page') return SERVICES.includes(id) ? setPage(p, id, !hasService(p, id)) : p;
+  if (kind === 'room') return m.rooms[id] ? setRoom(p, m, id, !roomOn(p, m, id)) : p;
+  if (kind === 'item') return setItem(p, sec, id, !itemOn(p, sec, id, m), m);
+  if (kind === 'rooms') {
+    const ids = Object.keys(m.rooms), on = !ids.every(r => roomOn(p, m, r));
+    return ids.reduce((d, r) => setRoom(d, m, r, on), p);
+  }
+  const items = quickGroups(p, m).find(g => g.key === id)?.items || [], on = !items.every(i => i.on);
+  return items.reduce((d, i) => setItem(d, i.sec, i.id, on, m), p);
+}
+
+/** The rooms the Rooms page shows, by floor, in this display's order: [floor id, name, room ids]. */
+function shownRooms(p, m) {
+  return floorRooms(m).map(([id, name, rs]) => [id, name, arranged(p, `rooms:${id}`, rs.filter(r => canReachRoom(p, r)).map(r => `area.${r}`)).map(a => a.slice(5))])
+    .filter(([, , rs]) => rs.length);
+}
+
+// \u2500\u2500 src/ui/pagegrid.js
+// A page drawn in this display's own arrangement (core/pagelayout.js). Each page describes its blocks:
+//   {std: the standard columns, items: {id: {name, icon, sec, weight, px, half, empty}}}
+// `sec` is the section it can be hidden from, `weight` its share of the width, `px` the width it keeps beside wider blocks, `half` may
+// share a row in a list, and `empty` has nothing to show right now.
+
+/**
+ * The page in its own arrangement, or '' while that's the standard one, which the page draws itself. `draw(ids, last)` returns the
+ * markup for blocks that sit together, top to bottom; `cls` is the page's usual grid class.
+ */
+function pageGrid(ctx, page, blocks, cls, draw) {
+  const own = ownColumns(ctx.p, page, ctx.layout?.name, blocks.std);
+  if (!own) return '';
+  const item = id => blocks.items[id], cols = own.map(c => c.filter(id => !item(id).empty));
+  if (cols.length === 1) {
+    const groups = [];
+    for (let i = 0, ids = cols[0]; i < ids.length; i++) {
+      const last = groups[groups.length - 1];
+      if (item(ids[i]).half && ids[i + 1] && item(ids[i + 1]).half) { groups.push({half: true, ids: [ids[i]]}, {half: true, ids: [ids[i + 1]]}); i++; }
+      else if (last && !last.half) last.ids.push(ids[i]); else groups.push({ids: [ids[i]]});
+    }
+    return `<div class="pgrid ${cls}" style="grid-template-columns:repeat(2,minmax(0,1fr))">${groups.map((g, i) => `<div class="pcol${g.half ? '' : ' full'}">${draw(g.ids, i === groups.length - 1)}</div>`).join('')}</div>`;
+  }
+  const used = cols.filter(c => c.length), narrow = c => c.every(id => item(id).px), some = used.some(c => !narrow(c));
+  const width = c => (some && narrow(c) ? `${Math.max(...c.map(id => item(id).px))}px` : `minmax(0,${Math.max(...c.map(id => item(id).weight || 1))}fr)`);
+  return `<div class="pgrid ${cls}" style="grid-template-columns:${used.map(width).join(' ')}">${used.map((c, i) => `<div class="pcol">${draw(c, i === used.length - 1)}</div>`).join('')}</div>`;
+}
+
+/** Splits blocks into runs of neighbors that share a card; `alone(id)` says which never do. */
+const cardRuns = (ids, alone) => ids.reduce((runs, id) => { const last = runs[runs.length - 1]; if (last && !alone(id) && !alone(last[0])) last.push(id); else runs.push([id]); return runs; }, []);
+
+// \u2500\u2500 src/ui/rooms.js
+// Rooms: every floor and room this display may reach, with what's on. Tap a room to control it.
+
+
+
+
+
+
+
+
+
+const ROOM_ICONS = [
+  [/bed|nursery|guest/i, 'bed'], [/bath|powder|wc|shower/i, 'bath'], [/kitchen|pantry|dining/i, 'utensils'],
+  [/living|family|den|lounge|great/i, 'sofa'], [/office|study/i, 'monitor'], [/garage|carport/i, 'garage'],
+  [/play|game|theater|theatre|media/i, 'game'], [/closet|wardrobe|laundry|utility/i, 'closet'], [/stair|hall|landing/i, 'stairs'],
+  [/yard|garden|patio|porch|deck|outside|outdoor|exterior|front|back/i, 'tree'], [/entry|foyer|mud/i, 'door'],
+];
+function roomIcon(name) { return (ROOM_ICONS.find(([re]) => re.test(name)) || [null, 'home'])[1]; }
+
+/**
+ * Lights on / total and offline counts for a room as this display shows it (hidden devices don't count;
+ * groups are counted through their members).
+ */
+function roomCounts(ctx, R) {
+  const {m, p} = ctx, shown = roomDeviceIds(ctx, R.id, true).map(id => m.entities[id]).filter(Boolean);   // every switch the room panel shows; hidden ones don't count
+  const lights = shown.filter(e => e.kind === 'light' && !e.members), switches = shown.filter(e => e.kind === 'switch');
+  // Door and window contacts and garage doors in the room that are open now (offline ones are Security's to report).
+  const opened = (m.openings || []).map(id => m.entities[id]).filter(e => e?.room === R.id && e.available && e.open && !isHidden(p, 'doors-out', e.id) && !isHidden(p, 'doors-in', e.id));
+  const doors = opened.filter(e => e.where === 'outside' || e.where === 'inside');
+  const garages = (R.covers || []).map(id => m.entities[id]).filter(e => e?.access && e.available && e.state !== 'closed');
+  return {on: lights.filter(e => e.on).length, total: lights.filter(e => e.available).length, offline: lights.filter(e => !e.available).length,
+    fansOn: shown.filter(e => e.kind === 'fan' && e.on).length, switchesOn: switches.filter(e => e.on).length,
+    things: lights.length + shown.filter(e => e.kind === 'fan').length + switches.length,
+    doorsOpen: doors.length, doorOut: doors.some(e => e.where === 'outside'), windowsOpen: opened.filter(e => e.where === 'window').length, garageOpen: garages.length,
+    playing: roomPlayersOn(ctx.p, m, R.id).some(e => e.state === 'playing')};
+}
+
+const several = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/**
+ * What a room card says, in order: what's open (in Security's colors), lights, fans and switches on, Playing, offline. With
+ * nothing on or open, "All off" for a room that has lights, fans or switches, and nothing for one that has none. At most
+ * three parts: past that, what's open and the lights stay, and the rest becomes "+2 more".
+ */
+function roomLine(c) {
+  const open = [
+    c.doorsOpen ? [c.doorOut ? 'bad' : 'warn', 'dooropen', c.doorsOpen === 1 ? 'Door open' : `${c.doorsOpen} doors open`] : null,
+    c.windowsOpen ? ['bad', 'window', c.windowsOpen === 1 ? 'Window open' : `${c.windowsOpen} windows open`] : null,
+    c.garageOpen ? ['bad', 'garage', c.garageOpen === 1 ? 'Garage open' : `${c.garageOpen} garage doors open`] : null,
+  ].filter(Boolean);
+  const lights = c.on ? `${several(c.on, 'light')} on` : '';
+  const rest = [c.fansOn ? `${several(c.fansOn, 'fan')} on` : '', c.switchesOn ? `${several(c.switchesOn, 'switch', 'switches')} on` : '', c.playing ? 'Playing' : '', c.offline ? `${c.offline} offline` : ''].filter(Boolean);
+  let parts = [...open.map(([tone, ic, text]) => ({tone, ic, text})), ...[lights, ...rest].filter(Boolean).map(text => ({text}))];
+  if (parts.length > 3) {
+    const keep = [...open.map(([tone, ic, text]) => ({tone, ic, text})), ...(lights ? [{text: lights}] : [])].slice(0, 2);
+    parts = [...keep, {text: `+${parts.length - keep.length} more`}];
+  }
+  if (!parts.length && c.things) parts = [{text: 'All off'}];
+  return parts;
+}
+
+const floorId = fid => `floor.${String(fid).replace(/[^\w-]/g, '_')}`;
+
+/** Rooms' blocks: each floor. They start in one column across the page; floors dragged to another sit side by side. */
+function roomsBlocks({m, p, layout}) {
+  const floors = shownRooms(p, m), ids = floors.map(([fid]) => floorId(fid)), kind = layout?.name;
+  return {items: Object.fromEntries(floors.map(([fid, name]) => [floorId(fid), {name: name || 'Rooms', icon: 'stairs'}])), std: isStacked(kind) ? [ids] : padColumns([ids], kind === 'wide' ? 3 : 2)};
+}
+
+function renderRooms(ctx) {
+  const {m, p} = ctx;
+  const floors = shownRooms(p, m);
+  const all = floors.flatMap(([, , rs]) => rs.map(id => roomCounts(ctx, m.rooms[id])));
+  const lit = all.filter(c => c.on).length, on = all.reduce((n, c) => n + c.on, 0);
+  const floor = ([fid, fname, rs]) => {
+    const counts = rs.map(id => roomCounts(ctx, m.rooms[id])), sec = `rooms:${fid}`;
+    const temps = rs.map(id => m.rooms[id].temperature).filter(t => t != null);
+    const fOn = counts.reduce((n, c) => n + c.on, 0);
+    return `<div class="floor" data-key="floor-${esc(fid)}"><div class="floor-h"><h2>${esc(fname)}</h2><span>${fOn} on${temps.length > 1 ? ` \u00b7 ${Math.round(Math.min(...temps))}\u2013${Math.round(Math.max(...temps))}\u00b0` : ''}</span></div>
+      <div class="rooms" data-tiles="${p.roomTiles}" ${sectionAttr(sec)}>${rs.map((id, i) => roomCard(m.rooms[id], counts[i], itemBits(ctx, sec, `area.${id}`), roomTile(p, m.rooms[id]), ctx.hassUrl)).join('')}</div></div>`;
+  };
+  const own = pageGrid(ctx, 'rooms', roomsBlocks(ctx), 'floors', ids => ids.map(id => floor(floors.find(([fid]) => floorId(fid) === id))).join(''));
+  return `<div class="view scroll" data-key="rooms">
+    <div class="page-h"><h1>Rooms</h1><span class="sub">${!all.length ? '' : on ? `${on} light${on === 1 ? '' : 's'} on in ${lit} room${lit === 1 ? '' : 's'}` : 'All lights are off'}</span>
+      ${on ? `<div class="end"><button class="chip" data-act="house-off">${icon('power')}All lights off</button></div>` : ''}</div>
+    ${floors.length || !Object.keys(m.rooms).length ? '' : `<div class="empty">No rooms are on for this display. ${settingsLink('show', 'Pages &amp; Rooms')}</div>`}${own || floors.map(floor).join('')}
+  </div>`;
+}
+
+/**
+ * Which tile a room gets on the Rooms page: 'large' (as before), 'short' (one row, about half as tall) or 'photo' (large, with
+ * the room's Home Assistant photo). With photos on, a room without one gets the short tile.
+ */
+function roomTile(p, R) {
+  if (p.roomTiles === 'photos') return R.picture ? 'photo' : 'short';
+  return p.roomTiles === 'short' ? 'short' : 'large';
+}
+
+function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
+  const bg = tile === 'photo' ? `<span class="rc-ph" style="background-image:url('${esc(hassUrl(R.picture))}')"></span>` : '';
+  const line = roomLine(c).map(x => (x.tone ? `<span class="rc-open ${x.tone}">${icon(x.ic)}${esc(x.text)}</span>` : `<span>${esc(x.text)}</span>`)).join('<i> \u00b7 </i>');
+  return `<button class="rc ${c.on ? 'lit' : ''}${tile === 'large' ? '' : ` ${tile}`}${b.cls}" ${b.on ? '' : `data-act="open-room" data-room="${esc(R.id)}"`} ${b.attrs} data-key="rc-${esc(R.id)}${b.on ? '-mv' : ''}">
+    ${bg}${b.badge}<span class="row"><span class="ric">${icon(roomIcon(R.name))}</span>${R.temperature != null ? `<span class="temp num">${Math.round(R.temperature)}\u00b0</span>` : ''}</span>
+    <b>${esc(R.name)}</b>${line ? `<small class="rc-line">${line}</small>` : ''}</button>`;
+}
+
+// \u2500\u2500 src/core/lock.js
+// Interface lock: on a locked display the controls work as usual, and nothing that changes the dashboard is offered. It guards against
+// slips, not people: it has no PIN, and Settings always has the switch that turns it off.
+
+// Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
+const LOCKED_ACTS = new Set(['space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+  'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
+  'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
+  'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
+// Folding a card is part of using Home, and the lock itself has to turn off.
+const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen']);
+
+/** Does Interface lock hold back this action? `k` is the setting a 'set' action changes. */
+const isLockedAct = (act, k) => LOCKED_ACTS.has(act) || (act === 'set' && !FREE_SETTINGS.has(k));
+/** Things held that have only a menu for changing the dashboard: pages, Home's cards and tiles, and an alert's ignore menu. */
+const isLockedHold = id => /^(page|card|tile|player|issue|addbox)[.:]/.test(id);
+
+// \u2500\u2500 src/core/finder.js
+// Settings \u2192 Find a Device: every entity Home Assistant has, grouped by device, with where this display shows it or why it doesn't.
+// Pure functions. Anything changed from here belongs to this display's profile; Home Assistant is never touched.
+
+
+
+
+
+/** What each kind of entity is called, and how soon it's listed within its device (controls first). */
+const KIND_INFO = {light: ['Light', 0], switch: ['Switch', 1], fan: ['Fan', 1], cover: ['Cover', 1], lock: ['Lock', 1], climate: ['Thermostat', 1], media_player: ['Speaker or TV', 1], camera: ['Camera', 2], alarm_control_panel: ['Alarm panel', 2],
+  scene: ['Scene', 3], script: ['Script', 3], input_boolean: ['Toggle', 3], button: ['Button', 4], input_button: ['Button', 4], sensor: ['Sensor', 5], binary_sensor: ['Sensor', 5], weather: ['Weather', 5], person: ['Person', 5], calendar: ['Calendar', 5], todo: ['To-do list', 5],
+  vacuum: ['Vacuum', 2], lawn_mower: ['Lawn mower', 2], humidifier: ['Humidifier', 2], water_heater: ['Water heater', 2], valve: ['Valve', 2], siren: ['Siren', 2], remote: ['Remote', 4], select: ['Choice list', 6], input_select: ['Choice list', 6], number: ['Number', 6], input_number: ['Number', 6],
+  text: ['Text', 6], input_text: ['Text', 6], input_datetime: ['Date or time', 6], automation: ['Automation', 6], update: ['Update', 7], device_tracker: ['Tracker', 7], event: ['Event', 7], timer: ['Timer', 6], counter: ['Counter', 6]};
+const kindName = domain => KIND_INFO[domain]?.[0] || String(domain).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
+/** Kinds that can be put in a room by hand, as a tile or (sensors) a line in the room's panel. */
+const PLACEABLE = new Set(['light', 'switch', 'fan', 'cover', 'scene', 'sensor', 'binary_sensor']);
+/** Kinds that can be one of Home's shortcuts. */
+const SHORTCUTTABLE = new Set(['light', 'fan', 'switch', 'scene', 'script', 'input_boolean', 'button', 'input_button']);
+
+const SUPPORTED = new Set([...PLACEABLE, ...SHORTCUTTABLE, 'lock', 'climate', 'media_player', 'camera', 'alarm_control_panel', 'weather', 'person', 'calendar', 'todo']);
+
+/** What to do about a kind PG Dash has no controls for. Never promises a working one. */
+function fallbackFor(domain) {
+  if (domain === 'automation') return 'PG Dash has no controls for automations. To start its actions from here, put them in a Home Assistant script: scripts can be shortcuts on Home.';
+  if (domain === 'update') return 'Updates show on the Alerts page when one is ready. There\u2019s nothing to add.';
+  if (domain === 'device_tracker') return 'Trackers show through the person they belong to. Link it to a person in Home Assistant.';
+  if (domain === 'remote') return 'PG Dash has no remote control buttons. A Home Assistant script can send its commands, and scripts can be shortcuts on Home.';
+  return `PG Dash has no controls for this kind (${kindName(domain).toLowerCase()}). Home Assistant\u2019s own page for it opens below. For one-tap actions, make a Home Assistant script that does them: scripts can be shortcuts on Home.`;
+}
+
+/** Why a temperature or humidity sensor isn't part of its room's reading, in words. `unit` is the one its limits are given in. */
+function leftWords(left, s = null, unit = 'F') {
+  const range = s?.kind === 'humidity' ? '5\u201395%' : unit === 'C' ? '7\u201335\u00b0' : '45\u201395\u00b0';
+  return {name: 'its name suggests an appliance, a device\u2019s own temperature or the outdoors', range: `its reading is outside what a room can be (${range})`,
+    room: 'it isn\u2019t in a room in Home Assistant', car: 'it belongs to a car', hidden: 'Home Assistant hides it, or lists it as a setting or diagnostic'}[left] || '';
+}
+
+/**
+ * Where an entity is on this display: {state, text, why, fix}. `state` is 'on' (shown), 'off' (could show, but something is switched off
+ * or hidden), 'add' (can be added) or 'no' (PG Dash can't show it). `text` is the short status, `why` a sentence, and `fix` what puts
+ * it right: 'place', 'shortcut', 'unhide', 'room', 'page', 'media', 'reading', or null.
+ * @param {object} ctx  m (the model), p (the profile), states, registry (Map of entity id \u2192 registry entry), exclude (the card's own list)
+ */
+function whereIs(ctx, id) {
+  const {m, p, states, registry, exclude = []} = ctx, domain = id.split('.')[0], reg = registry.get(id) || {}, s = states[id];
+  const roomName = r => m.rooms[r]?.name || 'a room', byHand = Object.hasOwn(p.placed || {}, id);
+  const offline = s?.state === 'unavailable', on = (text, why = '') => ({state: 'on', text: offline ? `${text} \u00b7 offline now` : text, why, fix: null});
+  const off = (text, why, fix, extra) => ({state: 'off', text, why, fix, ...extra}), add = (text, why, fix) => ({state: 'add', text, why, fix});
+  if (!s) return {state: 'no', text: 'Not in Home Assistant now', why: 'Home Assistant lists it but isn\u2019t providing it. It may be disabled, or its integration may not have started.', fix: null};
+  if (exclude.includes(id)) return {state: 'no', text: 'Left out by the card', why: 'It\u2019s on the \u201cexclude\u201d list in this card\u2019s own configuration, which whoever set up the dashboard can change.', fix: null};
+  if (isOwnScreen(id, states, registry)) return {state: 'no', text: 'A display\u2019s own screen', why: 'PG Dash never controls a wall display\u2019s screen, so nobody can black out the dashboard they\u2019re using.', fix: null};
+  if (!SUPPORTED.has(domain)) return {state: 'no', text: 'No controls for this kind', why: fallbackFor(domain), fix: null};
+
+  if (domain === 'media_player') {
+    const shown = m.playerOf[id] || id, e = m.entities[shown];
+    if (shown !== id && e) return add(`Part of ${e.name}`, 'Home Assistant has this speaker or TV more than once, so PG Dash shows it as one.', 'media');
+    return e && playerOn(p, m, e) ? on(e.room ? `Media and ${roomName(e.room)}` : 'Media') : add('Not on this display', 'Speakers and TVs are chosen in Settings \u2192 Media.', 'media');
+  }
+  if (m.vehicles?.[id]) return add('Part of a car', 'PG Dash leaves a car\u2019s controls and doors out of the house\u2019s pages and alerts. If this isn\u2019t a car, say so below.', 'house');
+  const hiddenHa = reg.hidden ? 'It\u2019s hidden in Home Assistant.' : reg.entity_category ? 'Home Assistant lists it as one of the device\u2019s settings or diagnostics.' : '';
+  const page = (k, label) => (hasService(p, k) ? null : off(`${label} is off`, `It\u2019s on the ${label} page, which this display doesn\u2019t show.`, 'page'));
+  const listed = (sec, k, label) => page(k, label) || (isHidden(p, sec, id) ? off(`Hidden from ${label}`, 'It was hidden on this display.', 'unhide', {sec}) : on(label));
+  const e = m.entities[id];
+
+  if (domain === 'sensor' || domain === 'binary_sensor') {
+    const line = m.readings?.[id], t = m.sensors?.[id];
+    if (line) return isHidden(p, `room:${line.room}`, id) ? off(`Hidden from ${roomName(line.room)}`, 'It was hidden on this display.', 'unhide', {sec: `room:${line.room}`}) : on(`${roomName(line.room)} panel`);
+    const picked = Object.entries(p.roomSensors || {}).find(([k, v]) => v === id && m.rooms[k.split('|')[0]]);
+    if (picked) return on(`${roomName(picked[0].split('|')[0])}\u2019s ${picked[0].split('|')[1]}`, 'Chosen by hand for that room.');
+    if (p.inside === id) return on('Inside tile on Home');
+    const c = m.contacts?.find(x => x.id === id);
+    if (c) {
+      if (e) return listed(e.where === 'inside' ? 'doors-in' : 'doors-out', 'security', 'Security');
+      return c.kind ? add('Shown through its device', 'The device has another sensor for the same door or window, and Security shows that one. Say what this one is on to show it too.', 'contact') : add(c.set ? 'Set as not part of the house' : 'Left out of Security', c.set ? 'Someone chose that on this display.' : 'Its name suggests it isn\u2019t a door or window of the house.', 'contact');
+    }
+    if (e?.kind === 'safety') return listed('safety', 'security', 'Security');
+    if (t && !t.left) return canReachRoom(p, t.room) ? on(`Part of ${roomName(t.room)}\u2019s ${t.kind}`) : off(`${roomName(t.room)} is off`, 'Its room isn\u2019t one of this display\u2019s rooms.', 'room');
+    if (t || ['temperature', 'humidity'].includes(s.attributes?.device_class)) {
+      const left = t?.left || 'hidden', unit = t?.from || 'F';
+      return add('Not used for a room', `It\u2019s left out because ${leftWords(left, t, unit)}. You can still choose it for a room, or add it to a room\u2019s panel.`, 'reading');
+    }
+    return add('Not shown', `${hiddenHa || 'PG Dash doesn\u2019t show this kind of sensor by itself.'} You can add it to a room\u2019s panel, where it\u2019s a reading, not a control.`, 'place');
+  }
+  if (!e) {
+    const dup = Object.values(m.entities).find(x => x.duplicates?.includes(id));
+    if (dup) return on(`Part of ${dup.name}`, 'It\u2019s a second copy of the same device.');
+    if (domain === 'person') return m.people.some(x => x.id === id) ? on('Family') : {state: 'no', text: 'No location', why: 'This person has no phone or tracker, so there\u2019s nothing to show.', fix: null};
+    if (domain === 'calendar') return page('calendar', 'Calendar') || ((p.calendarsOff || []).includes(id) ? off('Off on this display', 'Calendars are switched on in Settings \u2192 Calendar.', 'calendar') : on('Calendar'));
+    if (domain === 'weather') return on('Weather choices', 'One weather service shows at a time. Choose it in Settings \u2192 Climate & Weather.');
+    if (domain === 'camera') return {state: 'no', text: 'Left out of Security', why: 'It\u2019s a display\u2019s own camera or screen, a map, or a lower-quality copy of a camera that\u2019s already there.', fix: null};
+    if (PLACEABLE.has(domain)) return add('Not shown', `${hiddenHa || 'PG Dash left it out.'} You can add it to a room on this display.`, 'place');
+    if (SHORTCUTTABLE.has(domain)) return add('Not shown', `${hiddenHa || 'PG Dash left it out.'} You can make it a shortcut on Home.`, 'shortcut');
+    return add('Not shown', hiddenHa || 'PG Dash left it out.', null);
+  }
+  const short = (p.shortcuts || []).includes(id);
+  if (domain === 'lock' || (domain === 'cover' && securityLists(m).locks.includes(id) && !byHand)) return listed('locks', 'security', 'Security');
+  if (domain === 'climate') return listed('thermostats', 'climate', 'Climate');
+  if (domain === 'camera') return e.available ? listed('cameras', 'security', 'Security') : off('Offline', 'Security shows a camera only while it\u2019s working.', null);
+  if (domain === 'alarm_control_panel') return p.alarmPanel === id ? page('security', 'Security') || on('Security') : off('Not chosen', 'Choose the alarm panel in Settings \u2192 Security.', 'security');
+  if (domain === 'todo') return listed('todos', 'tasks', 'Tasks');
+  if (PLACEABLE.has(domain)) {
+    const sec = domain === 'scene' ? `scenes:${e.room}` : `room:${e.room}`, R = m.rooms[e.room];
+    const inRoom = R && (R.lights.includes(id) || R.fans.includes(id) || R.switches.includes(id) || R.scenes.includes(id) || (R.covers.includes(id) && (byHand || !e.access)));
+    if (short && !inRoom) return on('Shortcut on Home');
+    if (!R) return add('No room', 'It isn\u2019t in a room in Home Assistant, so no page shows it. Choose a room for it on this display.', 'place');
+    if (!inRoom) return add('Left out', `${e.device && !e.own ? 'It looks like an option of another device rather than something to switch on and off.' : 'PG Dash left it out.'} You can add it to a room.`, 'place');
+    if (isHidden(p, sec, id)) return off(`Hidden from ${R.name}`, 'It was hidden on this display.', 'unhide', {sec});
+    if (!canReachRoom(p, e.room)) return short ? on('Shortcut on Home') : off(`${R.name} is off`, 'Its room isn\u2019t one of this display\u2019s rooms.', 'room');
+    if (e.room !== p.room && !hasService(p, 'rooms')) return short ? on('Shortcut on Home') : off('Rooms is off', `It\u2019s in ${R.name}, and this display doesn\u2019t show the Rooms page.`, 'page');
+    return on(`${R.name}${short ? ' and Home\u2019s shortcuts' : ''}`);
+  }
+  return short ? on('Shortcut on Home') : add('Not on this display', 'You can make it a shortcut on Home.', 'shortcut');
+}
+
+const tidyWords = t => String(t).toLowerCase().replace(/[_.]/g, ' ');
+
+/**
+ * Devices matching a search, each with its entities: [{key, name, room, items: [{id, name, domain, kind, minor}]}]. A match on the device's own
+ * name (or its room, maker or model) brings all of its entities, controls first; otherwise only the entities that match.
+ * With no query, the controls this display could show and doesn't, so what's missing is there without typing.
+ */
+function findDevices(ctx, query, {limit = 60} = {}) {
+  const {m, states, registry, devices} = ctx, words = tidyWords(query || '').split(/\s+/).filter(Boolean);
+  const byId = new Map((devices || []).map(d => [d.id, d])), groups = new Map();
+  for (const [id, s] of Object.entries(states)) {
+    const reg = registry.get(id) || {}, dev = byId.get(reg.device_id), domain = id.split('.')[0], name = String(s.attributes?.friendly_name || id);
+    const area = (ctx.areas || []).find(a => a.area_id === (reg.area_id || dev?.area_id))?.name || '', alias = ctx.p.aliases?.[id] || '';
+    const own = tidyWords(`${name} ${alias} ${id} ${kindName(domain)} ${s.attributes?.device_class || ''}`), around = tidyWords(`${dev?.name || ''} ${dev?.manufacturer || ''} ${dev?.model || ''} ${area}`);
+    const minor = !!(reg.entity_category || reg.hidden);
+    if (words.length) { if (!words.every(w => own.includes(w) || around.includes(w))) continue; }
+    else if (minor || m.vehicles?.[id] || !['light', 'switch', 'fan', 'cover', 'lock', 'climate'].includes(domain) || !['add', 'off'].includes(whereIs(ctx, id).state)) continue;
+    const key = dev ? dev.id : id;
+    if (!groups.has(key)) groups.set(key, {key, name: dev?.name || alias || name, room: area, items: []});
+    groups.get(key).items.push({id, name: alias || name, domain, kind: kindName(domain), minor});
+  }
+  const rank = i => (i.minor ? 20 : 0) + (KIND_INFO[i.domain]?.[1] ?? 8);
+  const list = [...groups.values()];
+  for (const g of list) g.items.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  const q = words.join(' '), starts = g => (tidyWords(g.name).startsWith(q) ? 0 : 1);
+  list.sort((a, b) => starts(a) - starts(b) || rank(a.items[0]) - rank(b.items[0]) || a.name.localeCompare(b.name));
+  // Long lists stop at `limit` rows, and the rest are counted, so typing stays quick on a slow tablet.
+  const out = [];
+  let rows = 0, total = 0;
+  for (const g of list) { total += g.items.length; if (rows < limit) { out.push({...g, items: g.items.slice(0, limit - rows)}); rows += Math.min(g.items.length, limit - rows); } }
+  return {groups: out, rows, total};
+}
+
+/** What a door or window sensor can be on, as people read it: [name, what it means here, icon]. */
+/** The Security section each kind of contact is listed in, as its heading says. */
+const CONTACT_SECTIONS = {outside: 'Outside doors & windows', window: 'Outside doors & windows', inside: 'Inside doors', none: 'nothing (left out of Security)'};
+const CONTACT_WORDS = {outside: ['Outside door', 'A way into the house. It shows in red while it\u2019s open, and raises an alert after 10 minutes.', 'door'], window: ['Window', 'Listed with the outside doors, with the same alert after 10 minutes open.', 'window'],
+  inside: ['Inside door', 'Shows whether it\u2019s open. Never an alert.', 'dooropen'], none: ['Not part of the house', 'A cabinet, a mailbox or a fridge. Left out of Security and alerts.', 'eyeoff']};
+
+/** The door and window sensors to list in Settings \u2192 Security: one per door, and every one that was set by hand. */
+function contactList(m) {
+  const shown = new Set(m.openings), seen = new Set(), out = [];
+  const lead = c => (c.set ? 0 : shown.has(c.id) ? 1 : 2);
+  for (const c of [...(m.contacts || [])].sort((a, b) => lead(a) - lead(b))) {
+    const k = c.device ? `${c.device}` : c.id;
+    if (!c.set && seen.has(k) && !shown.has(c.id)) continue;
+    seen.add(k); out.push(c);
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// \u2500\u2500 src/ui/sheets.js
+// Pop-up sheets: light detail, the whole room, alerts, and the shortcut picker.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const closeX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
+const WHITES = [2200, 2700, 3500, 4500, 6000];
+
+// Color swatches for one-tap color: [name, hue, saturation].
+const SWATCHES = [['Red', 0, 100], ['Orange', 28, 100], ['Yellow', 50, 100], ['Green', 120, 90], ['Teal', 172, 90], ['Blue', 222, 100], ['Purple', 272, 85], ['Pink', 322, 65]];
+const HUE_MODE_RE = /^(hs|xy|rgb|rgbw|rgbww)$/;
+const plainEffect = fx => !fx || /^(none|solid|off)$/i.test(fx);
+
+/** The shared Rename \u00b7 Move \u00b7 Hide controls, plus Add to shortcuts, as a row of chips (where a richer panel opens on hold). */
+function sharedChips(m, id, section, inShortcuts = null, locked = false) {
+  if (locked) return '';
+  return `<div class="tools">${inShortcuts == null ? '' : `<button class="chip ghost" data-act="shortcut-toggle" data-id="${esc(id)}">${icon(inShortcuts ? 'check' : 'plus')}${inShortcuts ? 'In shortcuts' : 'Add to shortcuts'}</button>`}<button class="chip ghost" data-act="rename" data-id="${esc(id)}">${icon('pencil')}Rename</button>
+    ${section ? `<button class="chip ghost" data-act="move" data-sec="${esc(section)}">${icon('grip')}Move</button><button class="chip ghost" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}">${icon('eyeoff')}Hide from ${esc(sectionLabel(m, section))}</button>` : ''}</div>`;
+}
+
+/** The panes a light's panel offers: White (shades of white), Color, and Effects (its effects and saved presets). */
+function lightTabs(e) {
+  return [e.kelvinRange ? 'white' : null, e.hue ? 'color' : null, e.effects?.length || e.presetSelect ? 'effects' : null].filter(Boolean);
+}
+
+/** Current hue and saturation of a color light (from hs_color, else its RGB), or a warm default. */
+function currentHs(e) {
+  if (e.hs) return [Math.round(e.hs[0]), Math.round(e.hs[1])];
+  if (e.rgb) return rgbToHs(e.rgb);
+  return [30, 0];
+}
+
+function lightSheet(e, m, section, {tab, inShortcuts = null, locked = false, ids = false} = {}) {
+  const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0;
+  const room = m.rooms[e.room]?.name || '';
+  const tabs = lightTabs(e);
+  const usingColor = e.on && HUE_MODE_RE.test(e.colorMode || '');
+  const cur = tabs.includes(tab) ? tab : (!plainEffect(e.effect) && tabs.includes('effects')) ? 'effects' : usingColor && tabs.includes('color') ? 'color' : tabs[0];
+  const label = {white: 'White', color: 'Color', effects: 'Effects'};
+  const tabBar = tabs.length > 1 ? `<div class="seg ltabs" role="tablist">${tabs.map(t => `<button data-act="ltab" data-v="${t}" role="tab" aria-pressed="${t === cur}">${icon(t === 'white' ? 'sun' : t === 'color' ? 'brush' : 'sparkles')}${label[t]}</button>`).join('')}</div>`
+    : tabs.length ? `<div class="sect-t">${label[tabs[0]]}</div>` : '';
+  const status = e.on ? [e.dimmable ? `${pct}%` : 'On', !plainEffect(e.effect) ? e.effect : ''].filter(Boolean).join(' \u00b7 ') : 'Off';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(${glowOf(e)},.25);color:rgb(${glowOf(e)})">${entityIcon(e, false)}</span>
+      <div><h2>${esc(e.name)}</h2><span>${esc(room)}${room ? ' \u00b7 ' : ''}${esc(status)}${e.members ? ` \u00b7 group of ${e.members.length}` : ''}</span></div><span class="end">${closeX}</span></div>
+    <div class="light-detail">
+      ${e.dimmable ? `<div class="vslider lt" data-vs="${esc(e.id)}" style="--v:${pct / 100};--tglow:${glowOf(e)};--bulb:${glowOf(e)}"><i></i>${icon('sun')}<span class="val num">${pct ? `${pct}%` : 'Off'}</span></div>` : '<div></div>'}
+      <div class="lpane">
+        ${tabBar}
+        ${cur === 'white' ? whitePane(e) : cur === 'color' ? colorPane(e) : cur === 'effects' ? effectsPane(e) : ''}
+        ${e.dimmable ? `<div class="sect-t">Quick levels</div><div class="levels">${[10, 25, 50, 75, 100].map(v => `<button class="chip" data-act="level" data-id="${esc(e.id)}" data-v="${v}">${v}%</button>`).join('')}</div>` : ''}
+        <div class="sheet-actions" style="justify-content:flex-start;flex-wrap:wrap">
+          <button class="btn ${e.on ? '' : 'primary'}" data-act="toggle" data-id="${esc(e.id)}">${icon('power')}${e.on ? 'Turn off' : 'Turn on'}</button>
+          <button class="btn" data-act="more" data-id="${esc(e.id)}">More settings</button>
+        </div>
+        ${sharedChips(m, e.id, section, inShortcuts, locked)}
+      </div>
+    </div>${ids ? menuIdLine(e.id) : ''}`;
+}
+
+function whitePane(e) {
+  const whites = WHITES.filter(k => k >= e.kelvinRange[0] - 150 && k <= e.kelvinRange[1] + 150);
+  const white = !HUE_MODE_RE.test(e.colorMode || '') && e.kelvin;
+  return `<div class="ct-sw">${whites.map(k => `<button style="--c:rgb(${glowOf({kelvin: k})})" data-act="kelvin" data-id="${esc(e.id)}" data-k="${k}" aria-pressed="${white && Math.abs(e.kelvin - k) < 300 ? 'true' : 'false'}" aria-label="${k} K" title="${k}K"></button>`).join('')}</div>`;
+}
+
+/** Swatches for one tap, then hue and saturation bars to drag for anything in between. */
+function colorPane(e) {
+  const [h, sat] = currentHs(e), using = e.on && HUE_MODE_RE.test(e.colorMode || '');
+  const id = esc(e.id);
+  return `<div class="ct-sw swatches">${SWATCHES.map(([name, sh, ss]) => `<button style="--c:hsl(${sh},100%,${100 - ss / 2}%)" data-act="hs" data-id="${id}" data-h="${sh}" data-s="${ss}" aria-label="${name}" title="${name}" aria-pressed="${using && Math.abs(((h - sh + 540) % 360) - 180) < 10 && Math.abs(sat - ss) < 12 ? 'true' : 'false'}"></button>`).join('')}</div>
+    <div class="cpick hue" data-cpick="hue" data-id="${id}" data-h="${h}" data-s="${sat}" style="--v:${(h / 360).toFixed(3)};--h:${h}" role="slider" aria-label="Hue" aria-valuemin="0" aria-valuemax="360" aria-valuenow="${h}"><i></i></div>
+    <div class="cpick sat" data-cpick="sat" data-id="${id}" data-h="${h}" data-s="${sat}" style="--v:${(sat / 100).toFixed(3)};--h:${h}" role="slider" aria-label="Saturation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${sat}"><i></i></div>`;
+}
+
+/** The light's saved presets (WLED and similar) and its effects; the one running is marked. */
+function effectsPane(e) {
+  const id = esc(e.id), ps = e.presetSelect;
+  const presets = ps ? `<div class="sect-t">Presets</div><div class="fx">${ps.options.map(o => `<button class="chip tog ${o === ps.current ? 'on' : ''}" data-act="lpreset" data-id="${id}" data-sel="${esc(ps.id)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : '';
+  const fx = e.effects?.length ? `${ps ? `<div class="sect-t">Effects <span class="n">${e.effects.length}</span></div>` : ''}<div class="fx scroll ${e.effects.length > 18 ? 'long' : ''}">${e.effects.map(f => `<button class="chip tog ${f === e.effect ? 'on' : ''}" data-act="effect" data-id="${id}" data-v="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : '';
+  return presets + fx;
+}
+
+/** A fan's panel: speed (a slider, steps or percent), presets, oscillation and direction \u2014 whichever it supports. */
+function fanSheet(e, m, section, {inShortcuts = null, locked = false, ids = false} = {}) {
+  const room = m.rooms[e.room]?.name || '', n = e.speeds, id = esc(e.id), step = fanStep(e);
+  const frac = e.on ? (n ? step / n : 1) : 0;
+  const steps = !n ? [] : n <= 6 ? [...Array(n)].map((_, i) => [i + 1, speedLabel(e, i + 1)]) : [25, 50, 75, 100].map(p => [Math.max(1, Math.round(p * n / 100)), `${p}%`]);
+  const speedOn = v => e.on && !e.preset && step === v;
+  return `<div class="sheet-h"><span class="iconbtn fanic ${e.on ? 'on' : ''}" style="background:rgba(120,200,255,.2);color:rgb(120,200,255);--spd:${Math.max(1, Math.round(frac * 4))}">${icon('fan')}</span>
+      <div><h2>${esc(e.name)}</h2><span>${esc(room)}${room ? ' \u00b7 ' : ''}${esc(fanStatus(e))}</span></div><span class="end">${closeX}</span></div>
+    <div class="light-detail">
+      ${n ? `<div class="vslider" data-vs="${id}" style="--v:${frac};--tglow:120,200,255"><i></i>${icon('fan')}<span class="val num">${e.on ? esc(speedLabel(e, step)) : 'Off'}</span></div>` : '<div></div>'}
+      <div class="lpane">
+        ${steps.length ? `<div class="sect-t">Speed</div><div class="levels"><button class="chip tog ${e.on ? '' : 'on'}" data-act="fan-speed" data-id="${id}" data-v="0">Off</button>${steps.map(([v, l]) => `<button class="chip tog ${speedOn(v) ? 'on' : ''}" data-act="fan-speed" data-id="${id}" data-v="${v}">${esc(l)}</button>`).join('')}</div>` : ''}
+        ${e.presets?.length ? `<div class="sect-t">Modes</div><div class="levels">${e.presets.map(p => `<button class="chip tog ${e.on && p === e.preset ? 'on' : ''}" data-act="fan-preset" data-id="${id}" data-v="${esc(p)}">${esc(presetLabel(p))}</button>`).join('')}</div>` : ''}
+        ${e.oscillating != null || e.direction ? `<div class="sect-t">Air</div><div class="levels">
+          ${e.oscillating != null ? `<button class="chip tog ${e.oscillating ? 'on' : ''}" data-act="fan-osc" data-id="${id}" aria-pressed="${e.oscillating}">${icon('swing')}Oscillate</button>` : ''}
+          ${e.direction ? `<div class="seg" style="margin:0"><button data-act="fan-dir" data-id="${id}" data-v="forward" aria-pressed="${e.direction !== 'reverse'}">${icon('rotate')}Forward</button><button data-act="fan-dir" data-id="${id}" data-v="reverse" aria-pressed="${e.direction === 'reverse'}">Reverse</button></div>` : ''}</div>` : ''}
+        <div class="sheet-actions" style="justify-content:flex-start;flex-wrap:wrap">
+          <button class="btn ${e.on ? '' : 'primary'}" data-act="toggle" data-id="${id}">${icon('power')}${e.on ? 'Turn off' : 'Turn on'}</button>
+          <button class="btn" data-act="more" data-id="${id}">More settings</button>
+        </div>
+        ${sharedChips(m, e.id, section, inShortcuts, locked)}
+      </div>
+    </div>${ids ? menuIdLine(e.id) : ''}`;
+}
+
+/** A shade, blind, awning or other cover: only the buttons it supports, and a slider where it can stop part way. Opening a garage, gate or door asks first. */
+function coverSheet(e, m, section, {locked = false, ids = false} = {}) {
+  const f = e.features || 0, id = esc(e.id), room = m.rooms[e.room]?.name || '', at = e.state === 'closed' ? 0 : e.position ?? (e.state === 'open' ? 100 : 0), slides = (f & COVER.position) && !e.access;
+  const btn = (bit, attrs, ic, label, off = false) => (f & bit ? `<button class="btn" ${attrs} ${off ? 'disabled' : ''}>${icon(ic)}${label}</button>` : '');
+  const main = [btn(COVER.open, e.access ? `data-act="ask-garage-open" data-id="${id}"` : `data-act="cover" data-id="${id}" data-v="open"`, 'upload', 'Open', e.state === 'open' && (e.position == null || e.position >= 100)),
+    btn(COVER.stop, `data-act="cover" data-id="${id}" data-v="stop"`, 'stop', 'Stop'), btn(COVER.close, `data-act="cover" data-id="${id}" data-v="close"`, 'download', 'Close', e.state === 'closed')].join('');
+  const tilt = [btn(COVER.tiltOpen, `data-act="cover-tilt" data-id="${id}" data-v="open"`, 'sun', 'Open slats'), btn(COVER.tiltStop, `data-act="cover-tilt" data-id="${id}" data-v="stop"`, 'stop', 'Stop'), btn(COVER.tiltClose, `data-act="cover-tilt" data-id="${id}" data-v="close"`, 'moon', 'Close slats')].join('');
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${entityIcon(e)}</span><div><h2>${esc(e.name)}</h2><span>${esc(room)}${room ? ' \u00b7 ' : ''}${esc(coverStatus(e))}</span></div><span class="end">${closeX}</span></div>
+    <div class="light-detail">
+      ${slides ? `<div class="vslider" data-vs="${id}" style="--v:${at / 100};--tglow:150,190,235"><i></i>${icon('blinds')}<span class="val num">${at ? `${Math.round(at)}%` : 'Closed'}</span></div>` : '<div></div>'}
+      <div class="lpane">
+        <div class="cover-btns">${main || '<p class="hint">Home Assistant offers no open or close for this one.</p>'}</div>
+        ${tilt ? `<div class="sect-t">Slats</div><div class="cover-btns">${tilt}</div>` : ''}
+        <div class="sheet-actions" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn" data-act="more" data-id="${id}">More settings</button></div>
+        ${sharedChips(m, e.id, section, null, locked)}
+      </div>
+    </div>${ids ? menuIdLine(e.id) : ''}`;
+}
+
+/** Things you can do with this particular item, shown first in its hold menu: [act, icon, label, detail, attrs]. */
+function itemActions(ctx, id, section) {
+  const {m} = ctx, out = [], q = v => esc(v);
+  if (id.startsWith('area.')) {
+    const roomId = id.slice(5), on = roomDeviceIds(ctx, roomId).some(x => m.entities[x]?.on && ['light', 'fan'].includes(m.entities[x].kind));
+    if (section?.startsWith('climate:') && roomSensors(m, roomId).length) out.push(['sensor-history', 'thermo', 'View sensor history', 'Temperature and humidity graphs', `data-room="${q(roomId)}"`]);
+    out.push(['open-room', 'grid', 'Open room', 'Lights, fans and media', `data-room="${q(roomId)}"`]);
+    if (on) out.push(['room-off', 'power', 'Turn off lights and fans', 'In this room', `data-room="${q(roomId)}"`]);
+    return out;
+  }
+  const e = m.entities[id];
+  if (!e) return out;
+  const idA = `data-id="${q(id)}"`;
+  // A Custom Home room's device can be taken off it from here too (space-toggle), not only from Add devices.
+  const rm = section?.startsWith('room:pg~') ? ['space-toggle', 'minus', 'Remove from this card', 'Add it again with Add devices', idA] : null;
+  // Scenes, scripts, toggles, lights and fans can go on this display's Home shortcuts from wherever they're held.
+  const inSc = (ctx.p.shortcuts || []).includes(id);
+  const sc = section !== 'shortcuts' && (e.kind === 'action' || e.kind === 'light' || e.kind === 'fan' || e.kind === 'switch')
+    ? ['shortcut-toggle', 'sparkle', 'On Home\u2019s shortcuts', 'On this display\u2019s Home', idA, inSc] : null;
+  if (!e.available) return [sc, rm].filter(Boolean);
+  const asks = ctx.p.confirmSecurity === false ? '' : 'Asks first';
+  if (e.kind === 'action') out.push(e.domain === 'input_boolean' ? ['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA] : ['run', 'sparkle', 'Run now', '', idA]);
+  else if (e.kind === 'switch') out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
+  else if (e.kind === 'opening') out.push(['contact-open', 'door', 'Move to\u2026', `In ${CONTACT_SECTIONS[e.where]} now`, idA]);
+  else if (e.kind === 'light') {
+    if (e.hue) out.push(['color', 'brush', 'Color & effects', '', idA]);
+    if (e.dimmable || e.color) out.push(['light-sheet', 'sun', e.hue ? 'Brightness' : 'Brightness & white', '', idA]);
+    out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
+  }
+  else if (e.kind === 'fan') {
+    if (e.speeds || e.presets?.length || e.oscillating != null || e.direction) out.push(['fan-sheet', 'fan', 'Speed & settings', '', idA]);
+    out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
+  }
+  else if (e.kind === 'media') {
+    const off = e.state === 'off' || e.state === 'standby';
+    if (section === 'home-media') out.push(['home-change', 'swap', 'Change media player', 'Show another speaker or TV here', idA]);
+    if (!off && e.features & (MP.pause | MP.play)) out.push(['media', e.state === 'playing' ? 'pause' : 'play', e.state === 'playing' ? 'Pause' : 'Play', '', `${idA} data-cmd="toggle"`]);
+    if (browseSources(e).length) out.push(['browse', 'library', 'Browse media', `Play something on ${e.name}`, idA]);
+    if (off && e.features & MP.on) out.push(['mpower', 'power', 'Turn on', '', `${idA} data-v="on"`]);
+    if (!off && e.features & MP.off) out.push(['mpower', 'power', 'Turn off', '', `${idA} data-v="off"`]);
+    if (volumeChoices(m, e).length) out.push(['volume-from-open', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom].name : 'Its own', idA]);
+    if (section !== 'home-media') {
+      const onHome = homePlayers(ctx).ids.includes(id);
+      out.push(['home-player-toggle', 'home', 'Show on Home', 'On this display\u2019s Home', idA, onHome]);
+    }
+  } else if (e.kind === 'lock' && !e.jammed && e.locked != null) out.push(e.locked ? ['ask-unlock', 'unlock', 'Unlock', asks, idA] : ['lock', 'lock', 'Lock', '', idA]);
+  else if (e.kind === 'cover') out.push(e.state === 'closed' ? ['ask-garage-open', 'garage', 'Open', asks, idA] : ['garage-close', 'garage', 'Close', '', idA]);
+  else if (e.kind === 'camera') {
+    out.push(['more', 'camera', 'Watch live video', 'Full screen', idA]);
+    if (section === 'cameras') {
+      const live = (ctx.p.liveCameras || []).includes(id);
+      out.push(['cam-live', 'camera', 'Live view', 'Moving picture on this display \u00b7 off shows a snapshot', idA, live]);
+    }
+    const first = arranged(ctx.p, 'cameras', m.cameras.filter(c => m.entities[c]?.available))[0];
+    if (section === 'cameras' && first !== id) out.push(['cam-primary', 'grid', 'Make main view', 'Show it large at the top', idA]);
+    if (section === 'cameras' && m.cameras.some(c => c !== id && m.entities[c]?.available)) out.push(['cam-change', 'swap', 'Change camera', 'Show another one in this spot', idA]);
+  }
+  if (sc) out.push(sc);
+  if (rm) out.push(rm);
+  return out;
+}
+
+/**
+ * The shared press-and-hold menu: what this item can do, then Rename (this display only), Move and Hide
+ * (within the section it was held in) and Home Assistant's own settings. `s.haName` is HA's own name, shown
+ * whenever an alias is set so a renamed item never hides what it really is.
+ */
+function menuSheet(ctx, s) {
+  const {m, p} = ctx, id = s.id, isArea = id.startsWith('area.');
+  const sensor = !isArea && !m.entities[id] ? m.sensors?.[id] || m.readings?.[id] : null;   // a room sensor, held in the history panel
+  const e = isArea ? null : m.entities[id] || sensor;
+  const alias = p.aliases[id], name = itemName(m, id);
+  const roomName = isArea ? '' : m.rooms[e?.room]?.name || '';
+  const ic = isArea ? icon(roomIcon(name)) : sensor ? (sensor.kind === 'reading' ? entityIcon(sensor) : icon(sensor.kind === 'humidity' ? 'droplet' : 'thermo')) : e?.kind === 'climate' ? icon('thermo') : entityIcon(e || {id});
+  // The real ID at the bottom, for troubleshooting (Settings \u2192 This Device). With it on, an item with no room says so instead of showing its ID twice.
+  const foot = p.showIds ? menuIdLine(id) : '';
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${ic}</span>
+      <div><h2>${esc(alias || name)}</h2><span>${alias ? `Home Assistant name: ${esc(s.haName)}` : esc(isArea ? 'Room' : [roomName, e?.available === false ? 'Offline' : ''].filter(Boolean).join(' \u00b7 ') || (foot ? 'No room' : id))}</span></div><span class="end">${closeX}</span></div>`;
+  if (s.renaming) {
+    return `${head}<div class="sect-t">Name on this display</div>
+      <div class="rename"><input class="field" data-alias-input value="${esc(alias || name)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off">
+        <button class="btn primary" data-act="alias-save" data-id="${esc(id)}">Save</button></div>
+      <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(id)}">Use \u201c${esc(s.haName)}\u201d again</button>` : ''}</p>`;
+  }
+  // An item's own row: an action, or with a sixth part (on or off) a setting with a switch.
+  const row = (act, i, label, sub, attrs = '', on) => (on == null ? `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>` : menuSwitch(act, i, label, sub, on, attrs));
+  const sec = s.section, shortcut = sec === 'shortcuts', homeMedia = sec === 'home-media';
+  const own = itemActions(ctx, id, sec).filter(a => !p.locked || !isLockedAct(a[0]));
+  const details = e && !own.some(a => a[0] === 'more') ? row('more', 'settings', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'More settings', 'Home Assistant', `data-id="${esc(id)}"`) : '';
+  // Interface lock: what the thing can do, and nothing that changes the dashboard.
+  if (p.locked) return `${head}<div class="actions-list">${own.map(a => row(...a)).join('')}${details}</div><p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
+  return `${head}<div class="actions-list">
+    ${own.map(a => row(...a)).join('')}${own.length ? '<div class="menu-gap"></div>' : ''}
+    ${row('rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', `data-id="${esc(id)}"`)}
+    ${!isArea && PLACEABLE.has(id.split('.')[0]) ? row('place-open', 'home', 'Move to another room', roomName ? `Now in ${roomName}` : 'Choose its room', `data-id="${esc(id)}"`) : ''}
+    ${sec === 'thermostats' ? row('page-arrange', 'grip', 'Move', 'Adjust the Climate page', 'data-v="climate"') : sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Move', `Rearrange ${shortcut ? 'shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
+    ${shortcut ? row('add-sc', 'plus', 'Add more shortcuts', 'Scripts, scenes, lights & more') : ''}
+    ${sec ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia ? shortcut ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room\u2019s reading' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
+    ${details}
+  </div>${foot}`;
+}
+
+const ROOM_PLAYERS = 3;   // a room panel folds the rest away
+
+/**
+ * A room's full panel: Lights, then Fans, then Scenes and Media (the speakers and TVs on in Settings \u2192 Media), each under its own heading. Lights and fans
+ * keep this display's order and hiding (the same section as the room's tiles on Home).
+ */
+function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false} = {}) {
+  const {m} = ctx, R = roomOf(ctx, roomId);
+  if (!R) return '';
+  const sec = `room:${roomId}`, ids = roomDeviceIds(ctx, roomId, true);
+  const lights = ids.filter(id => m.entities[id].kind === 'light'), fans = ids.filter(id => m.entities[id].kind === 'fan');
+  const switches = ids.filter(id => m.entities[id].kind === 'switch'), covers = ids.filter(id => m.entities[id].kind === 'cover');
+  const locks = ids.filter(id => m.entities[id].kind === 'lock'), doors = ids.filter(id => m.entities[id].kind === 'opening');
+  const switchesOn = switches.filter(id => m.entities[id].on).length, coversOpen = covers.filter(id => ['open', 'opening'].includes(m.entities[id].state)).length;
+  const lines = arranged(ctx.p, sec, (R.readings || []).filter(id => m.readings[id]));
+  const real = lights.map(id => m.entities[id]).filter(e => !e.members);
+  const lightsOn = real.filter(e => e.on).length, fansOn = fans.filter(id => m.entities[id].on).length;
+  const players = R.space ? [] : roomPlayersOn(ctx.p, m, roomId), few = players.length > ROOM_PLAYERS + 1 && !showPlayers ? players.slice(0, ROOM_PLAYERS) : players;
+  const scenes = arranged(ctx.p, `scenes:${roomId}`, (R.scenes || []).filter(id => m.entities[id])).length || ctx.arrange === `scenes:${roomId}` ? sceneChips(ctx, roomId) : '';
+  const anyOn = lightsOn + fansOn > 0;
+  const cols = n => (n > 2 ? 3 : 2);
+  // Settings \u2192 Rooms \u2192 Room tiles: Short makes the panel's tiles and players short too
+  const short = ctx.p.roomTiles === 'short';
+  // Offline devices fold away behind "N offline" (all show while arranging), so working ones stay on top.
+  const arranging = ctx.arrange === sec;
+  const group = (title, sub, list) => {
+    const off = list.filter(id => !m.entities[id].available), fold = !arranging && off.length > 1;
+    const shown = fold && !showOffline ? list.filter(id => m.entities[id].available) : list;
+    return `<div class="rs-group" data-key="rs-${title}"><div class="sect-t">${title}<span class="n">${esc(sub)}</span></div>
+    ${shown.length ? `<div class="tiles" ${sectionAttr(sec)} style="grid-template-columns:repeat(${cols(list.length)},1fr)">${roomTiles(ctx, roomId, shown).join('')}</div>` : ''}
+    ${fold ? `<button class="chip ghost more-off" data-act="room-offline" aria-expanded="${showOffline}">${icon(showOffline ? 'minus' : 'plus')}${showOffline ? 'Hide' : 'Show'} ${off.length} offline</button>` : ''}</div>`;
+  };
+  const own = R.space ? R.items.length : R.lights.length + R.fans.length + (R.switches || []).length + (R.covers || []).filter(id => !m.entities[id].access).length;
+  const nothing = !ids.length && !lines.length ? `<div class="empty">${own ? 'Everything here is hidden on this display.' : R.space ? 'Nothing added yet. Hold the card on Home and choose Add devices.' : 'No lights, fans, switches or shades in this room.'}</div>` : '';
+  const status = [lightsOn ? `${lightsOn} light${lightsOn === 1 ? '' : 's'} on` : '', fansOn ? `${fansOn} fan${fansOn === 1 ? '' : 's'} on` : '', switchesOn ? `${switchesOn} switch${switchesOn === 1 ? '' : 'es'} on` : '', coversOpen ? `${coversOpen} open` : ''].filter(Boolean).join(' \u00b7 ') || 'Everything is off';
+  // The room's readings sit at the right of the title line: temperature at the title's size, humidity under it.
+  // Each opens that reading's history graph.
+  const rd = (kind, v, text, cls) => `<button class="${cls}" data-act="sensor-history" data-room="${esc(roomId)}" data-kind="${kind}" aria-label="${kind === 'humidity' ? 'Humidity' : 'Temperature'} ${esc(v)}: show history">${esc(text)}</button>`;
+  const tv = `${Math.round(R.temperature)}\u00b0`, hv = `${Math.round(R.humidity)}%`;
+  const reads = R.temperature != null || R.humidity != null ? `<div class="rs-read">${R.temperature != null ? rd('temperature', tv, tv, 'rs-t num') : ''}${R.humidity != null ? rd('humidity', hv, `${hv} humidity`, 'rs-h') : ''}</div>` : '';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span><div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span></div>${reads}<span class="end" style="display:flex;gap:8px">${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
+    <div class="room-panel" data-tiles="${short ? 'short' : 'large'}">
+      ${lights.length ? group('Lights', real.length ? `${lightsOn} of ${real.length} on` : '', lights) : ''}
+      ${fans.length ? group('Fans', fansOn ? `${fansOn} on` : 'Off', fans) : ''}
+      ${switches.length ? group('Switches', switchesOn ? `${switchesOn} on` : 'Off', switches) : ''}
+      ${covers.length ? group('Shades & covers', coversOpen ? `${coversOpen} open` : 'Closed', covers) : ''}
+      ${locks.length ? group('Locks', (n => (n ? `${n} unlocked` : 'Locked'))(locks.filter(id => m.entities[id].locked !== true).length), locks) : ''}
+      ${doors.length ? group('Doors & windows', (n => (n ? `${n} open` : 'Closed'))(doors.filter(id => m.entities[id].open || !m.entities[id].available).length), doors) : ''}
+      ${nothing}
+      ${lines.length ? `<div class="rs-group" data-key="rs-lines"><div class="sect-t">Sensors</div><div class="rs-lines" ${sectionAttr(sec)}>${lines.map(id => { const x = m.readings[id], b = itemBits(ctx, sec, id); return `<button class="page-row${x.lit ? ' lit' : ''}${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(id)}"`} ${b.attrs} data-key="rl-${esc(id)}${b.on ? '-mv' : ''}">${b.badge}<span class="ic">${entityIcon(x)}</span><b>${esc(x.name)}</b><small class="num">${esc(x.text)}</small>${rowId(id, ctx.p.showIds)}</button>`; }).join('')}</div></div>` : ''}
+      ${scenes ? `<div class="rs-group" data-key="rs-scenes"><div class="sect-t">Scenes</div>${scenes}</div>` : ''}
+      ${players.length ? `<div class="rs-group rs-media" data-key="rs-media"><div class="sect-t">Media</div>${few.map(e => playerRow(e, ctx, {hold: `data-hold="${esc(e.id)}" data-sec="players"`, multi: short || players.length > 1})).join('')}
+        ${players.length > ROOM_PLAYERS + 1 ? `<button class="chip ghost more-off" data-act="room-players" aria-expanded="${showPlayers}">${icon(showPlayers ? 'minus' : 'plus')}${showPlayers ? 'Show fewer' : `Show ${players.length - few.length} more`}</button>` : ''}</div>` : ''}
+    </div>`;
+}
+
+/** "Are you sure?" for things that open the house up: unlocking, opening the garage, disarming or arming (see sensitiveAction). */
+function confirmSheet({title, detail, ok, ic = 'alert'}) {
+  return `<div class="sheet-h"><span class="iconbtn" style="background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)">${icon(ic)}</span><div><h2>${esc(title)}</h2><span>${esc(detail || '')}</span></div><span class="end">${closeX}</span></div>
+    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn primary" data-act="confirm">${esc(ok)}</button></div>`;
+}
+
+/**
+ * Why the Home microphone button is unavailable on this display, and what's needed. If the switch turns up while
+ * the panel is open, it says so and offers the toggle there.
+ */
+function micSheet(mic) {
+  const na = mic.status === 'unavailable';
+  const head = `<div class="sheet-h"><span class="iconbtn vmic ${micClass(mic)}">${icon(mic.status === 'live' ? 'mic' : 'micoff')}</span><div><h2>${na ? 'Microphone unavailable' : mic.status === 'live' ? 'Microphone on' : 'Microphone muted'}</h2><span>${esc(na ? mic.why : 'This display can control its voice assistant now.')}</span></div><span class="end">${closeX}</span></div>`;
+  return na ? `${head}${mic.fix ? `<p class="fix">${esc(mic.fix)}</p>` : ''}<div class="sheet-actions"><button class="btn" data-act="close-sheet">OK</button></div>`
+    : `${head}<div class="sheet-actions"><button class="btn" data-act="close-sheet">Close</button><button class="btn primary" data-act="mic">${mic.status === 'live' ? 'Mute microphone' : 'Unmute microphone'}</button></div>`;
+}
+
+function alertsSheet(issues) {
+  return `<div class="sheet-h"><span class="iconbtn" style="background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)">${icon('alert')}</span><div><h2>Needs attention</h2><span>${issues.length} item${issues.length === 1 ? '' : 's'}</span></div><span class="end">${closeX}</span></div>
+    <div class="status">${issues.map(alertRow).join('') || '<div class="empty">All clear.</div>'}</div>`;
+}
+
+const PICKER_GROUPS = ['Scripts', 'Scenes', 'Toggles', 'Lights', 'Switches', 'Buttons', 'Device buttons'];
+
+/**
+ * The shortcut picker. The list part is re-rendered on its own while typing in the search box. `pick` adapts it for another
+ * list (Clock Mode's quick actions): its title, its count and an entry of its own to put first.
+ */
+function pickerSheet(m, chosen, group, query, pick = null, ids = false) {
+  const counts = Object.fromEntries(PICKER_GROUPS.map(g => [g, pickerItems(m, g, '').length]));
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('plus')}</span><div><h2>${pick ? esc(pick.title) : 'Add shortcuts'}</h2><span>${pick ? pick.note : `<b>${chosen.length}</b> on this display`}</span></div><span class="end"><button class="btn primary" data-act="close-sheet" style="height:44px">Done</button></span></div>
+    <div class="picker-top"><div class="seg picker-tabs" style="margin:0">${PICKER_GROUPS.filter(g => counts[g]).map(g => `<button data-act="pgroup" data-g="${esc(g)}" aria-pressed="${g === group}">${esc(g === 'Device buttons' ? 'More' : g)} <span style="opacity:.5">${counts[g]}</span></button>`).join('')}</div>
+      <label class="search">${icon('search')}<input data-picker-search type="search" placeholder="Search all" value="${esc(query)}"></label></div>
+    <div class="picker" data-picker-list>${query ? '' : pick?.lead || ''}${pickerList(m, chosen, group, query, ids)}</div>`;
+}
+
+function pickerList(m, chosen, group, query, ids = false) {
+  const items = pickerItems(m, query ? null : group, query);
+  if (!items.length) return `<div class="empty">${query ? 'Nothing matches.' : 'Nothing here.'}</div>`;
+  return items.map(e => {
+    const on = chosen.includes(e.id);
+    return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span style="min-width:0"><b>${esc(e.name)}</b><small>${esc(e.kind === 'light' ? (m.rooms[e.room]?.name || 'Light') : query ? `${e.group} \u00b7 ${e.id}` : e.id)}</small></span>${e.kind === 'light' && !query ? rowId(e.id, ids) : ''}<span class="st">${on ? icon('check') : ''}</span></button>`;
+  }).join('');
+}
+
+function pickerItems(m, group, query) {
+  const q = (query || '').trim().toLowerCase();
+  const lights = Object.values(m.entities).filter(e => e.kind === 'light').sort((a, b) => a.name.localeCompare(b.name));
+  const roomOf = e => (e.kind === 'light' && m.rooms[e.room] ? `${m.rooms[e.room].name} ` : '');
+  const named = e => e && {...e, name: e.kind === 'light' ? e.name : e.fullName || e.name};
+  return [...m.shortcuts.map(id => named(m.entities[id])), ...lights, ...(m.switches || []).map(id => named(m.entities[id])), ...m.deviceButtons.map(id => named(m.entities[id]))].filter(e => e
+    && (!group || (e.kind === 'light' ? group === 'Lights' : e.group === group))
+    && (!q || `${roomOf(e)}${e.name}`.toLowerCase().includes(q) || e.id.includes(q)));
+}
+
+// \u2500\u2500 src/ui/history.js
+// The sensor history panel: one room's temperature and humidity sensors, a time span, and a line graph of the
+// chosen sensor's Home Assistant history. Opened from Climate (tap or hold a room) and from a room panel's
+// temperature or humidity. The graph is plain SVG with HTML labels: no chart library, cheap on older tablets.
+
+
+
+
+
+
+/** "71.2\u00b0" or "45%": temperature to a tenth, humidity whole. */
+function reading(v, kind) {
+  if (v == null) return '\u2013';
+  if (kind?.startsWith('u:')) { const u = kind.slice(2); return `${Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : +(+v).toFixed(1)}${u ? `${u === '%' ? '' : ' '}${u}` : ''}`; }   // a car's reading, in its own unit
+  return kind === 'humidity' ? `${Math.round(v)}%` : `${(Math.round(v * 10) / 10).toFixed(1)}\u00b0`;
+}
+
+/** Labels along the bottom: every 6 hours over a day, each midnight over several days. [fraction, text]. */
+function timeLabels(start, end, hours, use24 = false) {
+  const out = [], span = end - start;
+  const d = new Date(start);
+  d.setMinutes(0, 0, 0);
+  if (hours <= 24) {
+    d.setHours(Math.ceil(d.getHours() / 6) * 6);
+    for (; d.getTime() <= end; d.setHours(d.getHours() + 6)) {
+      const f = (d.getTime() - start) / span;
+      if (f > 0.04 && f < 0.96) out.push([f, use24 ? `${String(d.getHours()).padStart(2, '0')}:00` : `${d.getHours() % 12 || 12} ${d.getHours() < 12 ? 'AM' : 'PM'}`]);
+    }
+  } else {
+    d.setHours(24);
+    for (; d.getTime() <= end; d.setDate(d.getDate() + 1)) {
+      const f = (d.getTime() - start) / span;
+      if (f > 0.03 && f < 0.97) out.push([f, d.toLocaleDateString('en-US', {weekday: 'short'})]);
+    }
+  }
+  return out;
+}
+
+/**
+ * The graph's geometry: y range from round gridlines, and the line (broken at gaps, held flat to now) and the
+ * area under it as SVG paths in a 1000\u00d7300 box.
+ */
+function chartPaths(points, start, end) {
+  const nums = points.filter(p => p[1] != null);
+  if (!nums.length) return null;
+  const ticks = niceTicks(Math.min(...nums.map(p => p[1])), Math.max(...nums.map(p => p[1])));
+  const lo = ticks[0], hi = ticks[ticks.length - 1];
+  const X = t => ((Math.min(end, Math.max(start, t)) - start) / (end - start) * 1000).toFixed(1);
+  const Y = v => ((hi - v) / (hi - lo) * 300).toFixed(1);
+  const segs = [];
+  let cur = null;
+  points.forEach((p, i) => {
+    if (p[1] == null) { cur = null; return; }
+    if (!cur) segs.push(cur = []);
+    cur.push([X(p[0]), Y(p[1])]);
+    // A reading holds until the next one: flat to now after the latest, and up to the moment a sensor dropped out.
+    const next = points[i + 1];
+    if (!next) cur.push([X(end), Y(p[1])]);
+    else if (next[1] == null) cur.push([X(next[0]), Y(p[1])]);
+  });
+  const line = segs.map(s => `M${s.map(q => q.join(' ')).join('L')}`).join('');
+  const area = segs.map(s => `M${s[0][0]} 300L${s.map(q => q.join(' ')).join('L')}L${s[s.length - 1][0]} 300Z`).join('');
+  return {ticks, lo, hi, line, area};
+}
+
+/**
+ * The panel. `s` is the sheet ({room, id, range}); `data` is what's loaded for that sensor and span:
+ * {status: 'loading' | 'ok' | 'error', points, start, end}.
+ */
+function historySheet(ctx, s, data) {
+  const {m} = ctx, R = m.rooms[s.room], sec = sensorSection(s.room);
+  // The sensor buttons are an arrangeable section: hold one to rename, move or hide it on this display.
+  const all = roomSensors(m, s.room), list = roomSensors(m, s.room, ctx.p), hiddenN = all.length - list.length;
+  const sel = list.find(x => x.id === s.id) || null;
+  const kind = sel?.kind || 'temperature';
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(kind === 'humidity' ? 'droplet' : 'thermo')}</span>
+    <div><h2>${esc(R?.name || 'Room')}</h2><span>Sensor history</span></div><span class="end">${closeX}</span></div>`;
+  const showHidden = hiddenN ? `<button class="chip ghost hs-hidden" data-act="show-hidden" data-sec="${esc(sec)}">${icon('eyeoff')}Hidden (${hiddenN})</button>` : '';
+  if (!all.length) {
+    return `${head}<div class="hist-empty">${icon('thermo')}<b>No sensors to show</b><span>${esc(R?.name || 'This room')} has no temperature or humidity sensors in Home Assistant. Assign one to this area to see its history here.</span></div>`;
+  }
+  if (!sel) {
+    return `${head}<div class="hist-empty">${icon('eyeoff')}<b>Every sensor here is hidden</b><span>${esc(R?.name || 'This room')}'s sensors are hidden from this panel on this display.</span>${showHidden}</div>`;
+  }
+  const chip = x => {
+    const b = itemBits(ctx, sec, x.id);
+    return `<button class="chip hs-pick ${x.kind === 'humidity' ? 'hum' : ''}${x.available ? '' : ' off'}${b.cls}" ${b.on ? '' : `data-act="hist-sensor" data-id="${esc(x.id)}"`} ${b.attrs} aria-pressed="${x.id === sel.id}" data-key="hs-${esc(x.id)}${b.on ? '-mv' : ''}">${b.badge}${icon(x.kind === 'humidity' ? 'droplet' : 'thermo')}<span class="nm">${esc(x.name)}</span><b class="num">${x.available ? reading(x.value, x.kind) : 'Offline'}</b></button>`;
+  };
+  const picker = `<div class="hist-sensors" role="group" aria-label="Sensor" ${sectionAttr(sec)}>${list.map(chip).join('')}${showHidden}</div>`;
+  const hours = rangeHours(s.range);
+  const ranges = `<div class="seg hist-range" role="group" aria-label="Time span">${HISTORY_RANGES.map(([id, label]) => `<button data-act="hist-range" data-v="${id}" aria-pressed="${id === (s.range || '24h')}">${label}</button>`).join('')}</div>`;
+  const note = sel.available ? '' : `<p class="hint hist-note">${icon('alert')}This sensor isn't reporting right now. Its earlier readings are shown.</p>`;
+  let body;
+  if (!data || data.status === 'loading') body = `<div class="hist-msg"><span class="spin"></span>Loading history\u2026</div>`;
+  else if (data.status === 'error') body = `<div class="hist-msg"><b>History isn't available</b><span>Home Assistant didn't return this sensor's history. The recorder may be off or set to skip it.</span><button class="btn" data-act="hist-retry">Try again</button></div>`;
+  else {
+    const g = chartPaths(data.points, data.start, data.end), st = summarize(data.points, data.end);
+    if (!g || !st) body = `<div class="hist-msg"><b>No readings in the last ${esc(HISTORY_RANGES.find(r => r[2] === hours)[1])}</b><span>Home Assistant has nothing recorded for ${esc(sel.name)} in this time.</span></div>`;
+    else {
+      const stats = [['Now', sel.available ? reading(sel.value, kind) : 'Offline'], ['Low', reading(st.low, kind)], ['High', reading(st.high, kind)], ['Average', reading(st.avg, kind)]]
+        .map(([k, v]) => `<div class="hstat"><span>${k}</span><b class="num">${v}</b></div>`).join('');
+      const grid = g.ticks.map(v => `M0 ${((g.hi - v) / (g.hi - g.lo) * 300).toFixed(1)}H1000`).join('');
+      const ylab = g.ticks.map(v => `<span style="top:${((g.hi - v) / (g.hi - g.lo) * 100).toFixed(2)}%">${kind === 'humidity' ? `${v}%` : `${v}\u00b0`}</span>`).join('');
+      const xlab = timeLabels(data.start, data.end, hours, ctx.use24).map(([f, t]) => `<span style="left:${(f * 100).toFixed(2)}%">${esc(t)}</span>`).join('');
+      body = `<div class="hstats">${stats}</div>
+        <div class="hchart ${kind}" data-hc="${esc(`${sel.id}|${s.range || '24h'}`)}" data-kind="${kind}" data-start="${data.start}" data-end="${data.end}" data-lo="${g.lo}" data-hi="${g.hi}">
+          <div class="hc-y" aria-hidden="true">${ylab}</div>
+          <div class="hc-plot"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
+            <path d="${grid}" class="hc-grid" vector-effect="non-scaling-stroke"/><path d="${g.area}" class="hc-area"/><path d="${g.line}" class="hc-line" vector-effect="non-scaling-stroke"/></svg>
+            <div class="hc-cur" hidden><i></i></div></div>
+          <div class="hc-x" aria-hidden="true">${xlab}</div>
+        </div>
+        <p class="hc-read" aria-live="polite">Touch the graph to read a value.</p>`;
+    }
+  }
+  return `${head}${picker}<div class="hist-bar">${ranges}</div>${note}<div class="hist-body">${body}</div>${sel && ctx.p.showIds ? menuIdLine(sel.id) : ''}`;
+}
+
+/** The readout while a finger is on the graph: "71.4\u00b0 \u00b7 Tue 3:20 PM". */
+function readoutText(p, kind, now = new Date(), use24 = false) {
+  const d = new Date(p[0]);
+  const day = d.toDateString() === now.toDateString() ? 'Today' : d.toLocaleDateString('en-US', {weekday: 'short'});
+  return `${reading(p[1], kind)} \u00b7 ${day} ${timeText(d, use24)}`;
+}
+
+// \u2500\u2500 src/ui/vehicles.js
+// Vehicles: a card for each car, laid out like Climate's thermostat cards. The car's photo sits where the dial would,
+// then its fuel or battery and range, the odometer and locks, and its controls. Details lists everything else it reports.
+
+
+
+
+
+
+
+
+
+// Each car's drawing gets its own color when there's no photo.
+const CAR_TINTS = ['var(--accent)', 'var(--cool)', 'var(--good)', 'var(--heat)'];
+
+/** A drawn car, side on, for one with no photo in Home Assistant. Gradients only: nothing blurred or blended, for slow tablets. */
+function carDrawing(i) {
+  const g = `cg${i}`, tint = CAR_TINTS[i % CAR_TINTS.length];
+  const wheel = x => `<circle cx="${x}" cy="128" r="27" fill="#0b0d12"/><circle cx="${x}" cy="128" r="17" fill="none" stroke="#b9c0cc" stroke-opacity=".7" stroke-width="5"/><circle cx="${x}" cy="128" r="5" fill="#b9c0cc" fill-opacity=".8"/>`;
+  return `<svg class="car-draw" viewBox="0 0 420 175" aria-hidden="true">
+    <defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${tint}"/><stop offset="1" style="stop-color:${tint};stop-opacity:.55"/></linearGradient>
+      <radialGradient id="${g}s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+    <ellipse cx="210" cy="156" rx="190" ry="14" fill="url(#${g}s)"/>
+    <path d="M28 120c0-17 9-25 28-29l64-9 40-30c8-6 18-9 30-9h92c14 0 24 5 32 15l26 30 22 5c13 3 20 11 20 23v10c0 6-4 9-10 9H38c-6 0-10-3-10-9Z" fill="url(#${g})"/>
+    <path d="M150 84l30-23c6-4 12-6 20-6h40v29Zm100 0V55h42c9 0 16 3 21 9l17 20Z" fill="#0b0d12" fill-opacity=".55"/>
+    <path d="M28 112h356" stroke="#fff" stroke-opacity=".12" stroke-width="2"/><path d="M372 100h12M30 104h14" stroke="#fff" stroke-opacity=".5" stroke-width="5" stroke-linecap="round"/>
+    ${wheel(98)}${wheel(318)}</svg>`;
+}
+
+// What a card's stat tiles can be; Settings \u2192 Vehicles can leave any of them off (profile `carHide`).
+const CAR_STATS = [['odometer', 'Odometer'], ['lock', 'Locks & doors'], ['climate', 'Climate'], ['tires', 'Tires'], ['updated', 'Last updated']];
+
+/** Fuel or battery: an icon, the level, a bar and the range. A hybrid shows both, with the range on the first. A tap opens its history. */
+function energyRows(car, states, lowAt) {
+  const rows = [];
+  const range = carReading(states, car.range);
+  const charging = car.charging && states[car.charging]?.state === 'on', plugged = car.plugged && states[car.plugged]?.state === 'on';
+  const rangeHtml = `<div class="car-range">${range ? `<b class="num">${esc(range.text || String(range.value))}<small>${esc(range.unit)}</small></b><span>Range</span>` : ''}</div>`;
+  const row = (id, kind, withRange) => {
+    const r = carReading(states, id);
+    if (!r || typeof r.value !== 'number') return '';
+    const pct = Math.max(0, Math.min(100, r.value)), low = pct < lowAt, ev = kind === 'battery';
+    const label = ev ? (charging ? 'Charging' : plugged ? 'Plugged in' : 'Battery') : 'Fuel';
+    const col = ev && charging ? 'var(--good)' : low ? 'var(--bad)' : 'var(--accent)';
+    return `<button class="car-energy${low ? ' low' : ''}" data-act="car-hist" data-id="${esc(id)}" data-key="ce-${kind}"><span class="car-ic"${ev && charging ? ' style="color:var(--good)"' : ''}>${icon(ev ? (charging ? 'bolt' : 'battery') : 'fuel')}</span>
+      <div class="car-lvl"><span>${label}</span><b class="num">${Math.round(pct)}<small>%</small></b></div>
+      <div class="car-bar" role="img" aria-label="${label} ${Math.round(pct)}%"><i style="--x:${pct.toFixed(0)}%;--c:${col}"></i></div>
+      ${withRange ? rangeHtml : '<div class="car-range"></div>'}</button>`;
+  };
+  if (car.fuel) rows.push(row(car.fuel, 'fuel', true));
+  if (car.battery) rows.push(row(car.battery, 'battery', !car.fuel));
+  const shown = rows.filter(Boolean);
+  // No level, only a range (and perhaps a low-fuel warning): still worth its row.
+  const low = car.fuelLow && states[car.fuelLow]?.state === 'on';
+  if (!shown.length && (range || low)) shown.push(`<button class="car-energy no-bar${low ? ' low' : ''}" data-act="car-hist" data-id="${esc(car.range || car.fuelLow)}" data-key="ce-range"><span class="car-ic"${low ? ' style="color:var(--bad)"' : ''}>${icon('fuel')}</span>
+    <div class="car-lvl"><span>Fuel</span><b>${low ? 'Low \u00b7 fill up soon' : 'OK'}</b></div><div></div>${rangeHtml}</button>`);
+  return shown.join('');
+}
+
+/** What the locks and doors say. An unanswering lock is never shown as locked. */
+function lockStat(car, states, names) {
+  const act = car.lock ? `data-act="car-hist" data-id="${esc(car.lock)}"` : car.open.length ? `data-act="car-hist" data-id="${esc(car.open[0])}"` : '';
+  if (car.open.length) {
+    const what = car.open.map(id => names(id)).slice(0, 2).join(', ');
+    return {ic: 'dooropen', title: 'Open', sub: `${what}${car.open.length > 2 ? ` +${car.open.length - 2}` : ''}`, tone: 'warn', act};
+  }
+  if (!car.lock) return null;
+  const st = carLockState(states, car.lock);
+  if (st === 'locked') return {ic: 'lock', title: 'Locked', sub: 'Doors are locked', tone: 'accent', act};
+  if (st === 'unlocked') return {ic: 'unlock', title: 'Unlocked', sub: 'Doors are unlocked', tone: 'warn', act};
+  if (st === 'moving') return {ic: 'lock', title: states[car.lock].state === 'unlocking' ? 'Unlocking\u2026' : 'Locking\u2026', sub: 'Waiting for the car', tone: '', act};
+  if (st === 'jammed') return {ic: 'alert', title: 'Jammed', sub: 'The lock didn\u2019t finish', tone: 'bad', act};
+  return {ic: 'lock', title: 'Lock unknown', sub: 'The car isn\u2019t answering', tone: 'dim', act};
+}
+
+function climateStat(car, states) {
+  const s = car.climate && states[car.climate];
+  if (!s) return null;
+  const a = s.attributes || {}, cur = a.current_temperature, on = !['off', 'unavailable', 'unknown'].includes(s.state);
+  return {ic: on ? (s.state === 'cool' ? 'snow' : 'thermo') : 'thermo', title: on ? 'Climate on' : 'Climate off', sub: cur != null ? `Cabin ${Math.round(cur)}\u00b0` : a.temperature != null ? `Set to ${Math.round(a.temperature)}\u00b0` : on ? 'Running' : 'Off', tone: on ? 'accent' : '',
+    act: `data-act="car-climate-open" data-v="${esc(car.id)}"`};
+}
+
+function tireStat(car, states) {
+  let vals = car.tires.map(id => carReading(states, id)).filter(r => r && typeof r.value === 'number');
+  if (!vals.length) vals = tireAttrs(states, car.tireStatus);
+  const warn = (car.tireWarn && states[car.tireWarn]?.state === 'on') || (car.tireStatus && !/normal|ok|unknown|unavailable/i.test(states[car.tireStatus]?.state || 'ok'));
+  const act = `data-act="car-tires" data-v="${esc(car.id)}"`;
+  if (!vals.length) return car.tireWarn || car.tireStatus ? {ic: 'tire', title: warn ? 'Tire low' : 'Tires', sub: warn ? 'Check the pressure' : 'Pressure OK', tone: warn ? 'warn' : '', act} : null;
+  const unit = vals[0].unit, lo = Math.min(...vals.map(r => r.value)), hi = Math.max(...vals.map(r => r.value));
+  const fmt = v => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
+  const bad = warn || lo < tireFloor(unit);
+  return {ic: 'tire', title: bad ? 'Tire low' : 'Tires', sub: `${lo === hi ? fmt(lo) : `${fmt(lo)}\u2013${fmt(hi)}`} ${unit}`, tone: bad ? 'warn' : '', act};
+}
+
+const carModelLine = car => (car.model && car.make && !car.model.toLowerCase().startsWith(car.make.toLowerCase()) ? `${car.make} ${car.model}` : car.model || car.make);
+
+/** One car's card. `i` picks its drawing's color. Every part opens something; holding anywhere opens the car's menu. */
+function carCard(ctx, car, i) {
+  const st = ctx.states || {}, p = ctx.p || {}, names = id => entityName(st, id, car), hide = new Set(p.carHide || []);
+  const where = carWhere(st, car.where);
+  const model = carModelLine(car);
+  const odo = carReading(st, car.odometer);
+  const tiles = [
+    !hide.has('odometer') && odo && {ic: 'gauge', title: 'Odometer', sub: `${odo.text || odo.value} ${odo.unit}`, tone: '', act: `data-act="car-hist" data-id="${esc(car.odometer)}"`},
+    !hide.has('lock') && lockStat(car, st, names), !hide.has('climate') && climateStat(car, st), !hide.has('tires') && tireStat(car, st),
+  ].filter(Boolean).slice(0, 4);
+  const tile = t => `<button class="car-stat ${t.tone ? `t-${t.tone}` : ''}" ${t.act || ''}><span class="car-ic">${icon(t.ic)}</span><div><span>${esc(t.title)}</span><b class="num">${esc(t.sub)}</b></div></button>`;
+  const lock = car.lock && carLockState(st, car.lock);
+  const startOn = car.start && car.start.startsWith('switch.') && st[car.start]?.state === 'on';
+  const climOn = car.climate && !['off', 'unavailable', 'unknown'].includes(st[car.climate]?.state);
+  const btns = [
+    car.lock && (lock === 'unlocked' || lock === 'jammed' || lock === 'unknown'
+      ? `<button class="chip car-btn" data-act="car-lock" data-id="${esc(car.lock)}">${icon('lock')}Lock</button>`
+      : `<button class="chip car-btn" data-act="car-unlock" data-id="${esc(car.lock)}" ${lock === 'moving' ? 'disabled' : ''}>${icon('unlock')}Unlock</button>`),
+    car.start && `<button class="chip car-btn${startOn ? ' on' : ''}" data-act="car-start" data-id="${esc(car.start)}" aria-pressed="${startOn}">${icon('power')}${startOn ? 'Stop' : 'Start'}</button>`,
+    car.climate && `<button class="chip car-btn${climOn ? ' on' : ''}" data-act="car-climate" data-id="${esc(car.climate)}" aria-pressed="${climOn}">${icon('thermo')}Climate</button>`,
+    `<button class="chip car-btn" data-act="car-details" data-v="${esc(car.id)}">${icon('info')}Details</button>`,
+  ].filter(Boolean);
+  const photo = car.picture ? `<img class="car-pic" src="${esc(car.picture)}" alt="" loading="lazy" decoding="async">`
+    : carDrawing(i) + (p.locked ? '' : `<label class="chip car-addpic">${icon('upload')}Add a photo<input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden></label>`);
+  const updated = !hide.has('updated') && car.updated ? `Updated ${agoText(car.updated, ctx.now || new Date())}` : '';
+  const b = itemBits(ctx, 'cars', `car.${car.id}`);   // saved as car.<device>, the shape stored sections keep
+  return `<section class="card car${car.available ? '' : ' off'}${b.cls}" ${b.attrs} data-key="car-${esc(car.id)}${b.on ? '-mv' : ''}">${b.badge}
+    <div class="car-h"><div><h3>${esc(car.name)}</h3>${model && model !== car.name ? `<span class="sub">${esc(model)}</span>` : ''}</div>
+      ${where ? `<button class="car-where${where === 'Home' ? ' home' : ''}" data-act="car-map" data-v="${esc(car.id)}">${icon(where === 'Home' ? 'home' : 'pin')}${esc(where)}</button>` : ''}</div>
+    <div class="car-photo" data-act="car-details" data-v="${esc(car.id)}">${photo}</div>
+    ${car.available ? '' : '<div class="car-note">Not responding \u00b7 showing what it last reported</div>'}
+    ${energyRows(car, st, p.carLow || 15)}
+    ${tiles.length ? `<div class="car-stats" data-n="${tiles.length}">${tiles.map(tile).join('')}</div>` : ''}
+    ${updated ? `<div class="car-upd">${esc(updated)}</div>` : ''}
+    <div class="car-btns" data-n="${btns.length}">${btns.join('')}</div>
+  </section>`;
+}
+
+/** An entity's name without its car's in front: "Family SUV Rear Left Tire" \u2192 "Rear Left Tire". */
+function entityName(states, id, car) {
+  const full = states[id]?.attributes?.friendly_name || id.split('.')[1].replace(/_/g, ' ');
+  const cut = full.toLowerCase().startsWith(`${car.name.toLowerCase()} `) ? full.slice(car.name.length + 1) : full;
+  return cut.charAt(0).toUpperCase() + cut.slice(1);
+}
+
+/** The cars this display shows, in its order (Settings \u2192 Vehicles, or Move from a car's menu). */
+function shownCars(m, p) {
+  const cars = m.cars || [], by = new Map(cars.map(c => [c.id, c]));
+  return arranged(p || {}, 'cars', cars.map(c => `car.${c.id}`)).map(id => by.get(id.slice(4)));
+}
+
+function renderVehicles(ctx) {
+  const all = ctx.m.cars || [], st = ctx.states || {}, cars = shownCars(ctx.m, ctx.p);
+  if (!all.length) return `<div class="view" data-key="vehicles"><div class="page-h"><h1>Vehicles</h1></div><div class="empty">No cars found in Home Assistant. A car shows here once its integration is set up, or once you mark a device as a car in Find a Device.</div></div>`;
+  if (!cars.length) return `<div class="view" data-key="vehicles"><div class="page-h"><h1>Vehicles</h1></div><div class="empty">Every car is hidden on this display. <button class="chip" data-act="set-open" data-v="vehicles">${icon('settings')}Vehicle settings</button></div></div>`;
+  const unlocked = cars.filter(c => c.lock && carLockState(st, c.lock) === 'unlocked').length;
+  const sub = [`${cars.length} ${cars.length === 1 ? 'vehicle' : 'vehicles'}`, unlocked ? `${unlocked} unlocked` : cars.some(c => c.lock) ? 'All locked' : ''].filter(Boolean).join(' \u00b7 ');
+  return `<div class="view" data-key="vehicles"><div class="page-h"><h1>Vehicles</h1><span class="sub">${esc(sub)}</span></div>
+    <div class="cars" data-n="${Math.min(cars.length, 3)}" ${sectionAttr('cars')}>${cars.map(c => carCard(ctx, c, all.indexOf(c))).join('')}</div></div>`;
+}
+
+const OPEN_WORDS = {door: ['Open', 'Closed'], window: ['Open', 'Closed'], opening: ['Open', 'Closed'], garage_door: ['Open', 'Closed'], lock: ['Unlocked', 'Locked'], plug: ['Plugged in', 'Unplugged'],
+  battery_charging: ['Charging', 'Not charging'], problem: ['Problem', 'OK'], safety: ['Unsafe', 'Safe'], tamper: ['Tampered', 'OK'], running: ['Running', 'Off'], connectivity: ['Connected', 'Offline']};
+
+/** A state in words: "Locked", "Open", "72%", "348 mi". `raw` is a state string from history, for the same entity. */
+function stateText(states, id, raw) {
+  const s = states[id];
+  if (!s) return '';
+  const state = raw ?? s.state;
+  if (state === 'unavailable') return 'Not responding';
+  if (state === 'unknown' || state === '') return '\u2013';
+  const d = id.split('.')[0], a = s.attributes || {};
+  if (d === 'binary_sensor') return (OPEN_WORDS[a.device_class] || ['On', 'Off'])[state === 'on' ? 0 : 1];
+  if (d === 'button') return raw == null ? '' : 'Pressed';
+  if (d === 'switch' || d === 'input_boolean') return state === 'on' ? 'On' : 'Off';
+  if (d === 'device_tracker') return raw == null ? carWhere(states, id) || state : state === 'home' ? 'Home' : state === 'not_home' ? 'Away' : state.replace(/_/g, ' ');
+  if (a.device_class === 'timestamp') { const t = Date.parse(state); return Number.isFinite(t) ? agoText(t) : state; }
+  const v = parseFloat(state), u = a.unit_of_measurement || '';
+  if (Number.isFinite(v) && String(v) === String(state).trim()) return `${Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : +v.toFixed(1)}${u ? `${u === '%' ? '' : ' '}${u}` : ''}`;
+  return String(state).replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase());
+}
+
+const carById = (ctx, id) => (ctx.m.cars || []).find(c => c.id === id) || null;
+const carHead = (car, title, sub, ic = 'car', pic = false) => `<div class="sheet-h">${pic && car.picture ? `<img class="car-thumb" src="${esc(car.picture)}" alt="">` : `<span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(ic)}</span>`}
+  <div><h2>${esc(title)}</h2><span>${esc(sub)}</span></div><span class="end">${closeX}</span></div>`;
+
+/** A reading in Details: its icon, name and value; a tap opens its history (or, for where it is, the map). */
+function readingRow(ctx, car, id) {
+  const st = ctx.states || {}, tracker = id.startsWith('device_tracker.');
+  const act = tracker ? `data-act="car-map" data-v="${esc(car.id)}"` : `data-act="car-hist" data-id="${esc(id)}"`;
+  const bad = st[id]?.state === 'unavailable', label = tracker && entityName(st, id, car) === car.name ? 'Location' : entityName(st, id, car);
+  return `<button class="car-row" ${act} data-key="cr-${esc(id)}"><span class="car-ic">${icon(readingIcon(id, st))}</span><span class="nm">${esc(label)}${ctx.p?.showIds ? `<small class="eid">${esc(id)}</small>` : ''}</span><b class="num${bad ? ' dim' : ''}">${esc(stateText(st, id))}</b>${icon('chev')}</button>`;
+}
+
+/** A control in Details, working in place: a switch, a Press button, Lock or Unlock. Selects and numbers open Home Assistant's panel. */
+function controlRow(ctx, car, id) {
+  const st = ctx.states || {}, s = st[id], d = id.split('.')[0], name = esc(entityName(st, id, car)), off = !s || s.state === 'unavailable';
+  const eid = ctx.p?.showIds ? `<small class="eid">${esc(id)}</small>` : '';
+  const ic = d === 'lock' ? 'lock' : d === 'climate' ? 'thermo' : id === car.start ? 'power' : d === 'update' ? 'download' : d === 'button' ? 'sparkle' : 'power';
+  const lead = `<span class="car-ic">${icon(ic)}</span><span class="nm">${name}${eid}</span>`;
+  if (off) return `<div class="car-row ctl" data-key="cc-${esc(id)}">${lead}<b class="num dim">Not responding</b></div>`;
+  if (d === 'lock') {
+    const ls = carLockState(st, id);
+    return `<div class="car-row ctl" data-key="cc-${esc(id)}">${lead}<b class="num">${esc(stateText(st, id))}</b>${ls === 'locked' ? `<button class="chip" data-act="car-unlock" data-id="${esc(id)}">Unlock</button>` : `<button class="chip" data-act="car-lock" data-id="${esc(id)}">Lock</button>`}</div>`;
+  }
+  if (d === 'climate') return `<button class="car-row" data-act="car-climate-open" data-v="${esc(car.id)}" data-key="cc-${esc(id)}">${lead}<b class="num">${s.state === 'off' ? 'Off' : 'On'}</b>${icon('chev')}</button>`;
+  if (id === car.start) {
+    const on = d === 'switch' && s.state === 'on';
+    return `<div class="car-row ctl" data-key="cc-${esc(id)}">${lead}<button class="chip${on ? ' accent' : ''}" data-act="car-start" data-id="${esc(id)}">${on ? 'Stop' : 'Start'}</button></div>`;
+  }
+  if (d === 'switch' || d === 'input_boolean') {
+    const on = s.state === 'on';
+    return `<button class="car-row ctl" data-act="car-toggle" data-id="${esc(id)}" role="switch" aria-checked="${on}" data-key="cc-${esc(id)}">${lead}<span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
+  }
+  if (d === 'button') return `<div class="car-row ctl" data-key="cc-${esc(id)}">${lead}<button class="chip" data-act="car-press" data-id="${esc(id)}">Press</button></div>`;
+  return `<button class="car-row" data-act="car-info" data-id="${esc(id)}" data-key="cc-${esc(id)}">${lead}<b class="num">${esc(d === 'update' ? (s.state === 'on' ? 'Update ready' : 'Up to date') : stateText(st, id))}</b>${icon('chev')}</button>`;
+}
+
+const KEY_SHOWN = 6;   // readings shown before Show more
+
+/**
+ * Details: the readings owners look at, each opening its history; everything else under Show more. The controls that work in
+ * place, and the ones nobody touches day to day (refresh, update, settings) under More controls. `s`: {id, all, extra}.
+ */
+function carDetailsSheet(ctx, sOrId) {
+  const s = typeof sOrId === 'string' ? {id: sOrId} : sOrId, car = carById(ctx, s.id), st = ctx.states || {};
+  if (!car) return '';
+  const lists = carDetailLists(car, st), {more, controls, extra} = lists;
+  // Several tires are one row, opening the view from above.
+  const tires = car.tires.length > 1 ? new Set(car.tires) : null, t = tires && tireStat(car, st);
+  const key = tires ? lists.key.flatMap(id => (!tires.has(id) ? [id] : id === car.tires.find(x => lists.key.includes(x)) ? ['tires'] : [])) : lists.key;
+  const rowOf = id => (id === 'tires' ? `<button class="car-row" data-act="car-tires" data-v="${esc(car.id)}" data-key="cr-tires"><span class="car-ic">${icon('tire')}</span><span class="nm">Tire pressure</span><b class="num">${esc(t ? t.sub : '')}</b>${icon('chev')}</button>` : readingRow(ctx, car, id));
+  // Everything past the first six key readings, and every other one, waits behind Show more.
+  const first = key.slice(0, KEY_SHOWN), rest = [...key.slice(KEY_SHOWN), ...more];
+  const model = carModelLine(car), where = carWhere(st, car.where);
+  const toggle = (act, open, n, what) => `<button class="car-more" data-act="${act}" aria-expanded="${!!open}">${open ? `Show fewer ${what}` : `Show ${n} more ${what}`}${icon('chev')}</button>`;
+  const readings = `<div class="car-group"><h4>Readings</h4><div class="car-list">${first.map(rowOf).join('')}${s.all ? rest.map(rowOf).join('') : ''}</div>
+    ${rest.length ? toggle('car-all', s.all, rest.length, rest.length === 1 ? 'reading' : 'readings') : ''}</div>`;
+  const ctl = controls.length || extra.length ? `<div class="car-group"><h4>Controls</h4><div class="car-list">${controls.map(id => controlRow(ctx, car, id)).join('')}${s.extra ? extra.map(id => controlRow(ctx, car, id)).join('') : ''}</div>
+    ${extra.length ? toggle('car-extra', s.extra, extra.length, extra.length === 1 ? 'control' : 'controls') : ''}</div>` : '';
+  const photo = ctx.p?.locked ? '' : `<div class="car-group"><h4>Photo</h4><div class="car-photorow">${car.picture ? `<img src="${esc(car.picture)}" alt="">` : `<span class="car-ic">${icon('car')}</span>`}<div><b>${car.ownPhoto ? 'Uploaded in PG Dash' : car.picture ? 'From Home Assistant' : 'No photo yet'}</b><span>${car.ownPhoto ? 'Shown on every display' : car.picture ? 'The car\u2019s own picture' : 'A drawing stands in for now'}</span></div>
+      <span class="row-end"><label class="chip">${icon('upload')}${car.picture ? 'Change' : 'Upload'}<input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden></label>${car.ownPhoto ? `<button class="chip ghost" data-act="car-photo-reset" data-v="${esc(car.id)}">Use the car\u2019s own</button>` : ''}</span></div></div>`;
+  const foot = ctx.p?.locked ? '' : `<div class="sheet-actions car-foot"><button class="btn" data-act="ha-page" data-path="/config/devices/device/${esc(car.id)}">${icon('settings')}Open in Home Assistant</button></div>`;
+  return `${carHead(car, car.name, [model || 'Vehicle', where].filter(Boolean).join(' \u00b7 '), 'car', true)}
+    <div class="car-details">${readings}${ctl}${photo}</div>${foot}`;
+}
+
+/** The press-and-hold menu for a car's card, like a thermostat's: what the car can do, then Rename, Move, Hide and its settings. */
+function carMenuSheet(ctx, s) {
+  const car = carById(ctx, s.id), st = ctx.states || {}, p = ctx.p || {};
+  if (!car) return '';
+  const alias = p.aliases?.[`device:${car.id}`];
+  const head = carHead(car, car.name, alias ? `Home Assistant name: ${s.haName || car.id}` : carModelLine(car) || 'Vehicle', 'car', true);
+  if (s.renaming) {
+    return `${head}<div class="sect-t">Name on this display</div>
+      <div class="rename"><input class="field" data-alias-input value="${esc(car.name)}" maxlength="60" placeholder="${esc(s.haName || '')}" autocomplete="off">
+        <button class="btn primary" data-act="car-alias-save" data-v="${esc(car.id)}">Save</button></div>
+      <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="car-alias-reset" data-v="${esc(car.id)}">Use \u201c${esc(s.haName || '')}\u201d again</button>` : ''}</p>`;
+  }
+  const row = (act, ic, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`;
+  const v = `data-v="${esc(car.id)}"`, asks = p.confirmSecurity === false ? '' : 'Asks first';
+  const lock = car.lock && carLockState(st, car.lock), where = carWhere(st, car.where);
+  const own = [
+    car.lock && (lock === 'locked' || lock === 'moving' ? row('car-unlock', 'unlock', 'Unlock', asks, `data-id="${esc(car.lock)}"`) : row('car-lock', 'lock', 'Lock', '', `data-id="${esc(car.lock)}"`)),
+    car.start && row('car-start', 'power', car.start.startsWith('switch.') && st[car.start]?.state === 'on' ? 'Stop the engine' : 'Remote start', asks, `data-id="${esc(car.start)}"`),
+    car.climate && row('car-climate-open', 'thermo', 'Climate', 'Temperature, defrost and seats', v),
+    car.where && row('car-map', 'pin', 'Show on the map', where || 'Where it is', v),
+    row('car-details', 'info', 'Details', 'Readings, history and controls', v),
+  ].filter(Boolean);
+  if (p.locked) return `${head}<div class="actions-list">${own.join('')}</div><p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>`;
+  const many = shownCars(ctx.m, p).length > 1;
+  return `${head}<div class="actions-list">${own.join('')}<div class="menu-gap"></div>
+    ${row('car-rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', v)}
+    <label class="gn"><input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden><span class="st" style="background:var(--track)">${icon('upload')}</span>${car.picture ? 'Change photo' : 'Add a photo'}<span>On every display</span></label>
+    ${many ? row('move', 'grip', 'Move', 'Rearrange the cars', 'data-sec="cars"') : ''}
+    ${row('car-hide', 'eyeoff', 'Hide', 'From Vehicles on this display', v)}
+    ${row('set-open', 'settings', 'Vehicle settings', 'What each card shows', 'data-v="vehicles"')}
+  </div>${p.showIds ? menuIdLine(`device:${car.id}`) : ''}`;
+}
+
+/** Where the car is: Home Assistant's own map card, as a person's panel has. */
+function carMapSheet(ctx, s) {
+  const car = carById(ctx, s.id), st = ctx.states || {};
+  if (!car || !car.where) return '';
+  const t = st[car.where], a = t?.attributes || {}, where = carWhere(st, car.where) || 'Unknown';
+  const since = t?.last_changed ? new Date(t.last_changed) : null, now = ctx.now || new Date();
+  const sinceTxt = since && Number.isFinite(+since) ? (since.toDateString() === now.toDateString() ? `since ${timeText(since, ctx.use24)}` : `since ${since.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'})}`) : '';
+  let map;
+  if (a.latitude == null || a.longitude == null) map = `<div class="pmap-empty">${icon('pin')}<b>No location to show</b><span>${esc(car.name)} is ${where === 'Home' ? 'home' : where === 'Away' ? 'away' : `at ${esc(where)}`}, but Home Assistant has no GPS position for it.</span></div>`;
+  else if (s.map === 'failed') map = `<div class="pmap-empty">${icon('pin')}<b>The map couldn\u2019t load here</b><span>Open the car in Home Assistant to see the map.</span></div>`;
+  else map = `<div class="pmap" data-key="cmap-${esc(car.id)}" data-keep data-map="${esc(car.where)}"></div>`;
+  const facts = [a.gps_accuracy != null && ['Accuracy', `\u00b1 ${Math.round(a.gps_accuracy)} m`], car.updated && ['Last report', agoText(car.updated, now)]].filter(Boolean);
+  return `${carHead(car, car.name, `${where} ${sinceTxt}`.trim(), 'pin', true)}
+    ${map}
+    ${facts.length ? `<div class="car-facts">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b class="num">${esc(v)}</b></div>`).join('')}</div>` : ''}
+    <div class="sheet-actions" style="justify-content:flex-start"><button class="btn" data-act="car-info" data-id="${esc(car.where)}">More in Home Assistant</button></div>`;
+}
+
+const HVAC_WORDS = {off: 'Off', heat: 'Heat', cool: 'Cool', heat_cool: 'Auto', auto: 'Auto', fan_only: 'Fan', dry: 'Dry'};
+
+/** The car's climate: cabin and outside temperatures, the setpoint, its modes, and the defrosters, seat and wheel heaters it has. */
+function carClimateSheet(ctx, s) {
+  const car = carById(ctx, s.id), st = ctx.states || {};
+  if (!car || !car.climate || !st[car.climate]) return '';
+  const c = st[car.climate], a = c.attributes || {}, on = !['off', 'unavailable', 'unknown'].includes(c.state), off = c.state === 'unavailable';
+  const temps = carTemps(car, st), unit = a.temperature_unit || (st[temps.cabin]?.attributes?.unit_of_measurement) || '\u00b0';
+  const deg = v => (v == null ? '\u2013' : `${Math.round(v)}\u00b0`);
+  const cabin = a.current_temperature ?? (temps.cabin ? parseFloat(st[temps.cabin].state) : null), outside = temps.outside ? parseFloat(st[temps.outside].state) : null;
+  const target = a.temperature, step = a.target_temp_step || (/C/.test(unit) ? 0.5 : 1);
+  const fig = (k, v, id) => `<${id ? `button data-act="car-hist" data-id="${esc(id)}"` : 'div'} class="car-fig"><span>${k}</span><b class="num">${v}</b></${id ? 'button' : 'div'}>`;
+  const modes = (a.hvac_modes || []).filter(m => m !== 'off');
+  const comfort = carComfort(car, st);
+  const comfortRow = id => {
+    const x = st[id], d = id.split('.')[0], nm = esc(entityName(st, id, car)), isOn = x?.state === 'on';
+    if (d === 'switch' || d === 'input_boolean') return `<button class="car-row ctl" data-act="car-toggle" data-id="${esc(id)}" role="switch" aria-checked="${isOn}"><span class="car-ic">${icon('flame')}</span><span class="nm">${nm}</span><span class="switch ${isOn ? 'on' : ''}"><i></i></span></button>`;
+    if (d === 'select') return `<button class="car-row" data-act="car-info" data-id="${esc(id)}"><span class="car-ic">${icon('flame')}</span><span class="nm">${nm}</span><b class="num">${esc(stateText(st, id))}</b>${icon('chev')}</button>`;
+    return `<div class="car-row ctl"><span class="car-ic">${icon('flame')}</span><span class="nm">${nm}</span><b class="num${isOn ? ' on' : ''}">${isOn ? 'On' : 'Off'}</b></div>`;
+  };
+  return `${carHead(car, 'Climate', car.name, 'thermo')}
+    ${off ? '<p class="hint">The car isn\u2019t answering. These are the last values it reported.</p>' : ''}
+    <div class="car-figs">${fig('Cabin', deg(cabin), temps.cabin)}${outside != null ? fig('Outside', deg(outside), temps.outside) : ''}</div>
+    <div class="car-set${on ? ' on' : ''}">
+      <button class="iconbtn" data-act="car-temp" data-id="${esc(car.climate)}" data-v="${-step}" aria-label="Lower" ${target == null || off ? 'disabled' : ''}>${icon('minus')}</button>
+      <div><span>${on ? 'Set to' : 'Will run at'}</span><b class="num">${target == null ? '\u2013' : `${+(+target).toFixed(1)}\u00b0`}</b></div>
+      <button class="iconbtn" data-act="car-temp" data-id="${esc(car.climate)}" data-v="${step}" aria-label="Raise" ${target == null || off ? 'disabled' : ''}>${icon('plus')}</button>
+    </div>
+    ${modes.length > 1 ? `<div class="seg car-modes">${modes.map(m => `<button data-act="car-mode" data-id="${esc(car.climate)}" data-v="${m}" aria-pressed="${c.state === m}">${HVAC_WORDS[m] || m}</button>`).join('')}</div>` : ''}
+    <button class="btn ${on ? '' : 'primary'} car-power" data-act="car-climate" data-id="${esc(car.climate)}" ${off ? 'disabled' : ''}>${icon('power')}${on ? 'Turn climate off' : 'Turn climate on'}</button>
+    ${comfort.length ? `<div class="car-group"><h4>Comfort</h4><div class="car-list">${comfort.map(comfortRow).join('')}</div></div>` : ''}`;
+}
+
+/** The tires, seen from above: each corner's pressure, low ones in amber. A tap opens a tire's history. */
+function carTiresSheet(ctx, s) {
+  const car = carById(ctx, s.id), st = ctx.states || {};
+  if (!car) return '';
+  const tires = carTires(car, st), unit = tires[0]?.unit || '', floor = tireFloor(unit);
+  const fmt = v => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
+  const at = k => tires.find(t => t.corner === k);
+  const cell = (k, label) => {
+    const t = at(k);
+    if (!t) return `<div class="tire-c t-${k} none"><span>${label}</span><b>\u2013</b></div>`;
+    const low = t.value < floor, tag = t.id ? 'button' : 'div';
+    return `<${tag} class="tire-c t-${k}${low ? ' low' : ''}"${t.id ? ` data-act="car-hist" data-id="${esc(t.id)}"` : ''}><span>${label}</span><b class="num">${fmt(t.value)}<small>${esc(t.unit)}</small></b><em>${low ? 'Low' : 'OK'}</em></${tag}>`;
+  };
+  const others = tires.filter(t => !t.corner);
+  const warn = car.tireWarn && st[car.tireWarn]?.state === 'on';
+  const body = tires.length ? `<div class="tire-map">${cell('fl', 'Front left')}${cell('fr', 'Front right')}
+      <svg class="tire-car" viewBox="0 0 120 220" aria-hidden="true"><rect x="18" y="8" width="84" height="204" rx="38" fill="var(--tile)" stroke="var(--stroke)" stroke-width="2"/><path d="M30 70q30-16 60 0v36H30zM32 150h56v26q-28 12-56 0z" fill="var(--track)"/>
+        ${[[10, 40], [100, 40], [10, 150], [100, 150]].map(([x, y]) => `<rect x="${x}" y="${y}" width="10" height="32" rx="4" fill="var(--ink3)"/>`).join('')}</svg>
+      ${cell('rl', 'Rear left')}${cell('rr', 'Rear right')}</div>
+      ${others.length ? `<div class="car-list">${others.map(t => (t.id ? readingRow(ctx, car, t.id) : '')).join('')}</div>` : ''}
+      <p class="hint">Low below ${fmt(floor)} ${esc(unit)}.${warn ? ' The car reports a tire warning.' : ''}</p>`
+    : `<div class="hist-msg"><b>${warn ? 'The car reports a tire warning' : 'Pressure OK'}</b><span>${esc(car.name)} doesn\u2019t report each tire\u2019s pressure, only whether one is low.</span></div>`;
+  return `${carHead(car, 'Tires', car.name, 'tire')}${body}`;
+}
+
+/** "7:42 PM" today, "Tue 7:42 PM" earlier. */
+function carWhen(t, now, use24) {
+  const d = new Date(t);
+  return `${d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`;
+}
+
+/**
+ * A car reading's history. A number gets a line graph with low, high and average; anything else (a lock, a door, where it is) a list of its
+ * changes, newest first. `s`: {id, range}; `data`: {status, points | rows, start, end}.
+ */
+function carHistorySheet(ctx, s, data) {
+  const st = ctx.states || {}, car = (ctx.m.cars || []).find(c => c.entities.includes(s.id));
+  if (!car || !st[s.id]) return '';
+  const unit = st[s.id].attributes?.unit_of_measurement || '', name = entityName(st, s.id, car), hours = rangeHours(s.range);
+  const head = carHead(car, name, `${car.name} \u00b7 History`, readingIcon(s.id, st));
+  const ranges = `<div class="seg hist-range" role="group" aria-label="Time span">${HISTORY_RANGES.map(([id, label]) => `<button data-act="ch-range" data-v="${id}" aria-pressed="${id === (s.range || '24h')}">${label}</button>`).join('')}</div>`;
+  const now = `<div class="car-now"><span>Now</span><b class="num">${esc(stateText(st, s.id))}</b></div>`;
+  let body;
+  if (!data || data.status === 'loading') body = '<div class="hist-msg"><span class="spin"></span>Loading history\u2026</div>';
+  else if (data.status === 'error') body = `<div class="hist-msg"><b>History isn't available</b><span>Home Assistant didn't return this reading's history. The recorder may be off or set to skip it.</span><button class="btn" data-act="ch-retry">Try again</button></div>`;
+  else if (data.points) {
+    const g = chartPaths(data.points, data.start, data.end), sum = summarize(data.points, data.end);
+    const fmt = v => `${Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : +v.toFixed(1)}${unit ? `${unit === '%' ? '' : ' '}${unit}` : ''}`;
+    if (!g || !sum) body = `<div class="hist-msg"><b>Nothing recorded in the last ${esc(HISTORY_RANGES.find(r => r[2] === hours)[1])}</b><span>Home Assistant has no readings for ${esc(name)} in this time.</span></div>`;
+    else {
+      const grid = g.ticks.map(v => `M0 ${((g.hi - v) / (g.hi - g.lo) * 300).toFixed(1)}H1000`).join('');
+      const ylab = g.ticks.map(v => `<span style="top:${((g.hi - v) / (g.hi - g.lo) * 100).toFixed(2)}%">${esc(Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(v))}</span>`).join('');
+      const xlab = timeLabels(data.start, data.end, hours, ctx.use24).map(([f, t]) => `<span style="left:${(f * 100).toFixed(2)}%">${esc(t)}</span>`).join('');
+      body = `<div class="hstats">${[['Now', stateText(st, s.id)], ['Low', fmt(sum.low)], ['High', fmt(sum.high)], ['Average', fmt(sum.avg)]].map(([k, v]) => `<div class="hstat"><span>${k}</span><b class="num">${esc(v)}</b></div>`).join('')}</div>
+        <div class="hchart" data-hc="${esc(`${s.id}|${s.range || '24h'}`)}" data-kind="u:${esc(unit)}" data-start="${data.start}" data-end="${data.end}" data-lo="${g.lo}" data-hi="${g.hi}">
+          <div class="hc-y" aria-hidden="true">${ylab}</div>
+          <div class="hc-plot"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
+            <path d="${grid}" class="hc-grid" vector-effect="non-scaling-stroke"/><path d="${g.area}" class="hc-area"/><path d="${g.line}" class="hc-line" vector-effect="non-scaling-stroke"/></svg>
+            <div class="hc-cur" hidden><i></i></div></div>
+          <div class="hc-x" aria-hidden="true">${xlab}</div>
+        </div>
+        <p class="hc-read" aria-live="polite">Touch the graph to read a value.</p>`;
+    }
+  } else if (!data.rows.length) body = `${now}<div class="hist-msg"><b>No changes in the last ${esc(HISTORY_RANGES.find(r => r[2] === hours)[1])}</b><span>${esc(name)} stayed the same.</span></div>`;
+  else {
+    const n = new Date();
+    const rows = data.rows.slice().reverse().slice(0, 60).map(r => `<div class="car-ev"><b>${esc(stateText(st, s.id, r.s))}</b><span>${esc(carWhen(r.t, n, ctx.use24))}${r.by ? ` \u00b7 ${esc(r.by)}` : ''}</span></div>`).join('');
+    body = `${now}<div class="car-evs">${rows}</div>`;
+  }
+  return `${head}<div class="hist-bar">${ranges}</div><div class="hist-body">${body}</div>${ctx.p?.showIds ? menuIdLine(s.id) : ''}`;
+}
+
+// Sizes only: every theme's colors come through the shared variables. Nothing here moves, blurs or blends.
+const VEHICLES_CSS = `
+.cars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:var(--gap);max-height:calc(100% - 58px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;padding-bottom:12px}
+.cars[data-n="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cars[data-n="1"]{grid-template-columns:minmax(0,520px)}
+.cars>*{min-width:0}
+.car{display:flex;flex-direction:column;gap:12px;padding:20px;position:relative}
+.car button{font:inherit;color:inherit;text-align:left}
+.car-h{display:flex;align-items:flex-start;gap:10px}
+.car-h>div{min-width:0}
+.car-h h3{margin:0;font-size:21px;font-weight:650;letter-spacing:-.02em;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.car-h .sub{display:block;margin-top:3px;color:var(--ink3);font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+.car-where{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;background:var(--tile);border:1px solid var(--stroke);font-size:12.5px;font-weight:600;color:var(--ink2);cursor:pointer}
+.car-where svg{width:14px;height:14px}
+.car-where.home{color:var(--good)}
+.car-where:active,.car-stat:active,.car-energy:active,.car-row:active,.car-photo:active{transform:scale(.98)}
+.car-photo{position:relative;height:clamp(96px,22vh,170px);cursor:pointer}
+.car-photo::after{content:"";position:absolute;left:12%;right:12%;bottom:2px;height:14px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.28),transparent);pointer-events:none}
+.car-pic,.car-draw{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;z-index:1}
+.car-draw{left:50%;max-width:360px;translate:-50% 0}
+.car-addpic{position:absolute;right:0;bottom:0;height:30px;padding:0 11px;font-size:12px;gap:5px;z-index:2}
+.car-addpic svg{width:14px;height:14px}
+.car.off .car-photo{opacity:.45}
+.car-note{font-size:12.5px;color:var(--warn)}
+.car-energy{display:grid;grid-template-columns:auto 70px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--tile);border:1px solid var(--stroke);cursor:pointer;width:100%}
+.car-energy.no-bar{grid-template-columns:auto minmax(0,1fr) 0 auto}
+.car-ic{width:36px;height:36px;flex:none;border-radius:11px;display:grid;place-items:center;background:var(--track);color:var(--ink2)}
+.car-ic svg{width:18px;height:18px}
+.car-lvl>span,.car-stat span:not(.car-ic),.car-range span{display:block;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3)}
+.car-lvl b{display:block;font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.1}
+.car-lvl b small,.car-range b small{font-size:.6em;font-weight:550;color:var(--ink2);margin-left:2px}
+.car-energy.no-bar .car-lvl b{font-size:15px}
+.car-energy.low .car-lvl b{color:var(--bad)}
+.car-bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden}
+.car-bar i{display:block;height:100%;width:var(--x);background:var(--c);border-radius:inherit}
+.car-range{text-align:right;white-space:nowrap}
+.car-range b{display:block;font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.1}
+.car-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.car-stat{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;border-radius:14px;background:var(--tile);border:1px solid var(--stroke);cursor:pointer}
+.car-stat>div{min-width:0}
+.car-stats[data-n="3"] .car-stat:last-child{grid-column:span 2}
+.car-stat b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.car-stat.t-accent .car-ic{color:var(--accent);background:rgba(var(--glow),.14)}
+.car-stat.t-warn .car-ic{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.car-stat.t-bad .car-ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.car-stat.t-dim{opacity:.6}
+.car-upd{font-size:12px;color:var(--ink3);text-align:center}
+.car-btns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.car-btn{height:42px;justify-content:center;padding:0 6px;font-size:13px;font-weight:600;gap:6px;min-width:0;overflow:hidden;border-radius:21px}
+.car-btn svg{width:16px;height:16px;flex:none}
+.car-btn.on{background:rgba(var(--glow),.18);border-color:transparent;color:var(--accent)}
+.car-btn:disabled{opacity:.5}
+.car-thumb{width:56px;height:40px;object-fit:contain;flex:none}
+.car-photorow{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:var(--tile);border:1px solid var(--stroke)}
+.car-photorow>img{width:76px;height:46px;object-fit:contain;flex:none}
+.car-photorow>div{min-width:0;flex:1}
+.car-photorow b{display:block;font-size:14px}
+.car-photorow span{font-size:12.5px;color:var(--ink2)}
+.car-photorow .row-end{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.car-details{display:grid;gap:18px;max-height:62vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.car-group h4{margin:0 0 8px;font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+.car-list{border-radius:16px;background:var(--tile);border:1px solid var(--stroke);overflow:hidden}
+.car-row{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 14px;background:none;border:0;border-bottom:1px solid var(--stroke);font:inherit;font-size:14px;color:inherit;text-align:left;cursor:pointer}
+.car-row:last-child{border-bottom:0}
+.car-row .car-ic{width:32px;height:32px;border-radius:10px}
+.car-row .car-ic svg{width:16px;height:16px}
+.car-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550}
+.car-row b{color:var(--ink2);font-weight:550;white-space:nowrap}
+.car-row b.dim{color:var(--ink3)}
+.car-row b.on{color:var(--accent)}
+.car-row>svg{width:16px;height:16px;flex:none;color:var(--ink3)}
+.car-row .chip{height:32px;padding:0 14px;font-size:13px}
+.car-row.ctl{cursor:default}
+button.car-row.ctl{cursor:pointer}
+.car-row .eid{display:block;color:var(--ink3);font-size:11.5px;font-weight:400}
+.car-more{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:6px;padding:8px;background:none;border:0;font:inherit;font-size:13px;font-weight:600;color:var(--accent);cursor:pointer}
+.car-more svg{width:14px;height:14px;rotate:90deg}
+.car-more[aria-expanded=true] svg{rotate:-90deg}
+.car-foot{margin-top:14px;justify-content:flex-start}
+.car-foot .btn svg{width:16px;height:16px;margin-right:6px}
+.s-car-map .pmap{min-height:260px}
+.car-facts{display:flex;gap:20px;margin-top:12px}
+.car-facts span,.car-fig span,.car-set span,.car-now span{display:block;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3)}
+.car-facts b{font-size:15px;font-weight:600}
+.car-figs{display:flex;gap:10px;margin-bottom:12px}
+.car-fig{flex:1;padding:12px 14px;border-radius:16px;background:var(--tile);border:1px solid var(--stroke);font:inherit;color:inherit;text-align:left}
+.car-fig b{display:block;font-size:28px;font-weight:600;letter-spacing:-.02em}
+.car-set{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;border-radius:20px;background:var(--tile);border:1px solid var(--stroke);margin-bottom:12px}
+.car-set>div{text-align:center}
+.car-set b{display:block;font-size:44px;font-weight:600;letter-spacing:-.03em;line-height:1.05}
+.car-set.on b{color:var(--accent)}
+.car-set .iconbtn{width:52px;height:52px;background:var(--track)}
+.car-set .iconbtn:disabled{opacity:.4}
+.car-modes{margin-bottom:12px}
+.car-power{width:100%;justify-content:center;gap:8px;margin-bottom:16px}
+.car-power svg{width:16px;height:16px}
+.tire-map{max-width:560px;margin-inline:auto;display:grid;grid-template-columns:1fr 110px 1fr;grid-template-rows:1fr 1fr;gap:12px 16px;align-items:center;margin:6px 0 12px}
+.tire-car{grid-column:2;grid-row:1/3;width:100%;height:auto}
+.tire-c{padding:12px 14px;border-radius:16px;background:var(--tile);border:1px solid var(--stroke);font:inherit;color:inherit;text-align:left}
+.tire-c.t-fl,.tire-c.t-rl{text-align:right}
+.tire-c.t-fl{grid-area:1/1}.tire-c.t-fr{grid-area:1/3}.tire-c.t-rl{grid-area:2/1}.tire-c.t-rr{grid-area:2/3}
+.tire-c span{display:block;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3)}
+.tire-c b{display:block;font-size:26px;font-weight:600;letter-spacing:-.02em}
+.tire-c b small{font-size:.5em;color:var(--ink2);margin-left:3px}
+.tire-c em{font-style:normal;font-size:12.5px;color:var(--good)}
+.tire-c.low{border-color:color-mix(in srgb,var(--warn) 50%,transparent)}
+.tire-c.low em,.tire-c.low b{color:var(--warn)}
+.tire-c.none{opacity:.5}
+.car-now{padding:12px 14px;border-radius:16px;background:var(--tile);border:1px solid var(--stroke);margin-bottom:10px}
+.car-now b{font-size:22px;font-weight:600}
+.car-evs{max-height:46vh;overflow-y:auto;border-radius:16px;background:var(--tile);border:1px solid var(--stroke)}
+.car-ev{display:flex;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid var(--stroke);font-size:14px}
+.car-ev:last-child{border-bottom:0}
+.car-ev span{color:var(--ink2);font-size:13px;text-align:right}
+.pg[data-layout=portrait] .cars[data-n="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car{padding:14px;gap:9px}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-h h3{font-size:18px}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-photo{height:clamp(80px,18vh,130px)}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-ic{width:32px;height:32px;border-radius:10px}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-energy{padding:9px 12px;grid-template-columns:auto 58px minmax(0,1fr) auto}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) :is(.car-lvl,.car-range) b{font-size:18px}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-stat{padding:8px 10px}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-btn{height:36px;font-size:12.5px}
+.pg:is([data-layout=mini],[data-layout=tiny]) .car-btn svg{display:none}
+.pg[data-layout=phone] .cars{grid-template-columns:minmax(0,1fr);max-height:none;overflow:visible}
+.pg[data-layout=phone] .car{padding:16px}
+.pg[data-layout=phone] .car-photo{height:130px}
+.pg[data-layout=phone] .car-btn svg{display:none}
+.pg[data-layout=phone] .tire-map{grid-template-columns:1fr 70px 1fr;gap:10px}
+`;
 
 // \u2500\u2500 src/ui/covers.js
 // The shades page: every room's shades, blinds, drapes and other window coverings, as the same tiles Home shows. Each display picks
@@ -8694,788 +9967,6 @@ function newAttention(st, issues, now) {
   return keys.filter(k => !(k in st.seen) && (k.startsWith('safety:') || now - st.since.get(k) >= SETTLE));
 }
 
-// \u2500\u2500 src/ui/pagegrid.js
-// A page drawn in this display's own arrangement (core/pagelayout.js). Each page describes its blocks:
-//   {std: the standard columns, items: {id: {name, icon, sec, weight, px, half, empty}}}
-// `sec` is the section it can be hidden from, `weight` its share of the width, `px` the width it keeps beside wider blocks, `half` may
-// share a row in a list, and `empty` has nothing to show right now.
-
-/**
- * The page in its own arrangement, or '' while that's the standard one, which the page draws itself. `draw(ids, last)` returns the
- * markup for blocks that sit together, top to bottom; `cls` is the page's usual grid class.
- */
-function pageGrid(ctx, page, blocks, cls, draw) {
-  const own = ownColumns(ctx.p, page, ctx.layout?.name, blocks.std);
-  if (!own) return '';
-  const item = id => blocks.items[id], cols = own.map(c => c.filter(id => !item(id).empty));
-  if (cols.length === 1) {
-    const groups = [];
-    for (let i = 0, ids = cols[0]; i < ids.length; i++) {
-      const last = groups[groups.length - 1];
-      if (item(ids[i]).half && ids[i + 1] && item(ids[i + 1]).half) { groups.push({half: true, ids: [ids[i]]}, {half: true, ids: [ids[i + 1]]}); i++; }
-      else if (last && !last.half) last.ids.push(ids[i]); else groups.push({ids: [ids[i]]});
-    }
-    return `<div class="pgrid ${cls}" style="grid-template-columns:repeat(2,minmax(0,1fr))">${groups.map((g, i) => `<div class="pcol${g.half ? '' : ' full'}">${draw(g.ids, i === groups.length - 1)}</div>`).join('')}</div>`;
-  }
-  const used = cols.filter(c => c.length), narrow = c => c.every(id => item(id).px), some = used.some(c => !narrow(c));
-  const width = c => (some && narrow(c) ? `${Math.max(...c.map(id => item(id).px))}px` : `minmax(0,${Math.max(...c.map(id => item(id).weight || 1))}fr)`);
-  return `<div class="pgrid ${cls}" style="grid-template-columns:${used.map(width).join(' ')}">${used.map((c, i) => `<div class="pcol">${draw(c, i === used.length - 1)}</div>`).join('')}</div>`;
-}
-
-/** Splits blocks into runs of neighbors that share a card; `alone(id)` says which never do. */
-const cardRuns = (ids, alone) => ids.reduce((runs, id) => { const last = runs[runs.length - 1]; if (last && !alone(id) && !alone(last[0])) last.push(id); else runs.push([id]); return runs; }, []);
-
-// \u2500\u2500 src/ui/rooms.js
-// Rooms: every floor and room this display may reach, with what's on. Tap a room to control it.
-
-
-
-
-
-
-
-
-
-const ROOM_ICONS = [
-  [/bed|nursery|guest/i, 'bed'], [/bath|powder|wc|shower/i, 'bath'], [/kitchen|pantry|dining/i, 'utensils'],
-  [/living|family|den|lounge|great/i, 'sofa'], [/office|study/i, 'monitor'], [/garage|carport/i, 'garage'],
-  [/play|game|theater|theatre|media/i, 'game'], [/closet|wardrobe|laundry|utility/i, 'closet'], [/stair|hall|landing/i, 'stairs'],
-  [/yard|garden|patio|porch|deck|outside|outdoor|exterior|front|back/i, 'tree'], [/entry|foyer|mud/i, 'door'],
-];
-function roomIcon(name) { return (ROOM_ICONS.find(([re]) => re.test(name)) || [null, 'home'])[1]; }
-
-/**
- * Lights on / total and offline counts for a room as this display shows it (hidden devices don't count;
- * groups are counted through their members).
- */
-function roomCounts(ctx, R) {
-  const {m, p} = ctx, shown = roomDeviceIds(ctx, R.id, true).map(id => m.entities[id]).filter(Boolean);   // every switch the room panel shows; hidden ones don't count
-  const lights = shown.filter(e => e.kind === 'light' && !e.members), switches = shown.filter(e => e.kind === 'switch');
-  // Door and window contacts and garage doors in the room that are open now (offline ones are Security's to report).
-  const opened = (m.openings || []).map(id => m.entities[id]).filter(e => e?.room === R.id && e.available && e.open && !isHidden(p, 'doors-out', e.id) && !isHidden(p, 'doors-in', e.id));
-  const doors = opened.filter(e => e.where === 'outside' || e.where === 'inside');
-  const garages = (R.covers || []).map(id => m.entities[id]).filter(e => e?.access && e.available && e.state !== 'closed');
-  return {on: lights.filter(e => e.on).length, total: lights.filter(e => e.available).length, offline: lights.filter(e => !e.available).length,
-    fansOn: shown.filter(e => e.kind === 'fan' && e.on).length, switchesOn: switches.filter(e => e.on).length,
-    things: lights.length + shown.filter(e => e.kind === 'fan').length + switches.length,
-    doorsOpen: doors.length, doorOut: doors.some(e => e.where === 'outside'), windowsOpen: opened.filter(e => e.where === 'window').length, garageOpen: garages.length,
-    playing: roomPlayersOn(ctx.p, m, R.id).some(e => e.state === 'playing')};
-}
-
-const several = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/**
- * What a room card says, in order: what's open (in Security's colors), lights, fans and switches on, Playing, offline. With
- * nothing on or open, "All off" for a room that has lights, fans or switches, and nothing for one that has none. At most
- * three parts: past that, what's open and the lights stay, and the rest becomes "+2 more".
- */
-function roomLine(c) {
-  const open = [
-    c.doorsOpen ? [c.doorOut ? 'bad' : 'warn', 'dooropen', c.doorsOpen === 1 ? 'Door open' : `${c.doorsOpen} doors open`] : null,
-    c.windowsOpen ? ['bad', 'window', c.windowsOpen === 1 ? 'Window open' : `${c.windowsOpen} windows open`] : null,
-    c.garageOpen ? ['bad', 'garage', c.garageOpen === 1 ? 'Garage open' : `${c.garageOpen} garage doors open`] : null,
-  ].filter(Boolean);
-  const lights = c.on ? `${several(c.on, 'light')} on` : '';
-  const rest = [c.fansOn ? `${several(c.fansOn, 'fan')} on` : '', c.switchesOn ? `${several(c.switchesOn, 'switch', 'switches')} on` : '', c.playing ? 'Playing' : '', c.offline ? `${c.offline} offline` : ''].filter(Boolean);
-  let parts = [...open.map(([tone, ic, text]) => ({tone, ic, text})), ...[lights, ...rest].filter(Boolean).map(text => ({text}))];
-  if (parts.length > 3) {
-    const keep = [...open.map(([tone, ic, text]) => ({tone, ic, text})), ...(lights ? [{text: lights}] : [])].slice(0, 2);
-    parts = [...keep, {text: `+${parts.length - keep.length} more`}];
-  }
-  if (!parts.length && c.things) parts = [{text: 'All off'}];
-  return parts;
-}
-
-const floorId = fid => `floor.${String(fid).replace(/[^\w-]/g, '_')}`;
-
-/** Rooms' blocks: each floor. They start in one column across the page; floors dragged to another sit side by side. */
-function roomsBlocks({m, p, layout}) {
-  const floors = shownRooms(p, m), ids = floors.map(([fid]) => floorId(fid)), kind = layout?.name;
-  return {items: Object.fromEntries(floors.map(([fid, name]) => [floorId(fid), {name: name || 'Rooms', icon: 'stairs'}])), std: isStacked(kind) ? [ids] : padColumns([ids], kind === 'wide' ? 3 : 2)};
-}
-
-function renderRooms(ctx) {
-  const {m, p} = ctx;
-  const floors = shownRooms(p, m);
-  const all = floors.flatMap(([, , rs]) => rs.map(id => roomCounts(ctx, m.rooms[id])));
-  const lit = all.filter(c => c.on).length, on = all.reduce((n, c) => n + c.on, 0);
-  const floor = ([fid, fname, rs]) => {
-    const counts = rs.map(id => roomCounts(ctx, m.rooms[id])), sec = `rooms:${fid}`;
-    const temps = rs.map(id => m.rooms[id].temperature).filter(t => t != null);
-    const fOn = counts.reduce((n, c) => n + c.on, 0);
-    return `<div class="floor" data-key="floor-${esc(fid)}"><div class="floor-h"><h2>${esc(fname)}</h2><span>${fOn} on${temps.length > 1 ? ` \u00b7 ${Math.round(Math.min(...temps))}\u2013${Math.round(Math.max(...temps))}\u00b0` : ''}</span></div>
-      <div class="rooms" data-tiles="${p.roomTiles}" ${sectionAttr(sec)}>${rs.map((id, i) => roomCard(m.rooms[id], counts[i], itemBits(ctx, sec, `area.${id}`), roomTile(p, m.rooms[id]), ctx.hassUrl)).join('')}</div></div>`;
-  };
-  const own = pageGrid(ctx, 'rooms', roomsBlocks(ctx), 'floors', ids => ids.map(id => floor(floors.find(([fid]) => floorId(fid) === id))).join(''));
-  return `<div class="view scroll" data-key="rooms">
-    <div class="page-h"><h1>Rooms</h1><span class="sub">${!all.length ? '' : on ? `${on} light${on === 1 ? '' : 's'} on in ${lit} room${lit === 1 ? '' : 's'}` : 'All lights are off'}</span>
-      ${on ? `<div class="end"><button class="chip" data-act="house-off">${icon('power')}All lights off</button></div>` : ''}</div>
-    ${floors.length || !Object.keys(m.rooms).length ? '' : `<div class="empty">No rooms are on for this display. ${settingsLink('show', 'Pages &amp; Rooms')}</div>`}${own || floors.map(floor).join('')}
-  </div>`;
-}
-
-/**
- * Which tile a room gets on the Rooms page: 'large' (as before), 'short' (one row, about half as tall) or 'photo' (large, with
- * the room's Home Assistant photo). With photos on, a room without one gets the short tile.
- */
-function roomTile(p, R) {
-  if (p.roomTiles === 'photos') return R.picture ? 'photo' : 'short';
-  return p.roomTiles === 'short' ? 'short' : 'large';
-}
-
-function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
-  const bg = tile === 'photo' ? `<span class="rc-ph" style="background-image:url('${esc(hassUrl(R.picture))}')"></span>` : '';
-  const line = roomLine(c).map(x => (x.tone ? `<span class="rc-open ${x.tone}">${icon(x.ic)}${esc(x.text)}</span>` : `<span>${esc(x.text)}</span>`)).join('<i> \u00b7 </i>');
-  return `<button class="rc ${c.on ? 'lit' : ''}${tile === 'large' ? '' : ` ${tile}`}${b.cls}" ${b.on ? '' : `data-act="open-room" data-room="${esc(R.id)}"`} ${b.attrs} data-key="rc-${esc(R.id)}${b.on ? '-mv' : ''}">
-    ${bg}${b.badge}<span class="row"><span class="ric">${icon(roomIcon(R.name))}</span>${R.temperature != null ? `<span class="temp num">${Math.round(R.temperature)}\u00b0</span>` : ''}</span>
-    <b>${esc(R.name)}</b>${line ? `<small class="rc-line">${line}</small>` : ''}</button>`;
-}
-
-// \u2500\u2500 src/core/lock.js
-// Interface lock: on a locked display the controls work as usual, and nothing that changes the dashboard is offered. It guards against
-// slips, not people: it has no PIN, and Settings always has the switch that turns it off.
-
-// Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
-const LOCKED_ACTS = new Set(['space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
-  'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
-  'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
-  'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
-// Folding a card is part of using Home, and the lock itself has to turn off.
-const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen']);
-
-/** Does Interface lock hold back this action? `k` is the setting a 'set' action changes. */
-const isLockedAct = (act, k) => LOCKED_ACTS.has(act) || (act === 'set' && !FREE_SETTINGS.has(k));
-/** Things held that have only a menu for changing the dashboard: pages, Home's cards and tiles, and an alert's ignore menu. */
-const isLockedHold = id => /^(page|card|tile|player|issue|addbox)[.:]/.test(id);
-
-// \u2500\u2500 src/core/finder.js
-// Settings \u2192 Find a Device: every entity Home Assistant has, grouped by device, with where this display shows it or why it doesn't.
-// Pure functions. Anything changed from here belongs to this display's profile; Home Assistant is never touched.
-
-
-
-
-
-/** What each kind of entity is called, and how soon it's listed within its device (controls first). */
-const KIND_INFO = {light: ['Light', 0], switch: ['Switch', 1], fan: ['Fan', 1], cover: ['Cover', 1], lock: ['Lock', 1], climate: ['Thermostat', 1], media_player: ['Speaker or TV', 1], camera: ['Camera', 2], alarm_control_panel: ['Alarm panel', 2],
-  scene: ['Scene', 3], script: ['Script', 3], input_boolean: ['Toggle', 3], button: ['Button', 4], input_button: ['Button', 4], sensor: ['Sensor', 5], binary_sensor: ['Sensor', 5], weather: ['Weather', 5], person: ['Person', 5], calendar: ['Calendar', 5], todo: ['To-do list', 5],
-  vacuum: ['Vacuum', 2], lawn_mower: ['Lawn mower', 2], humidifier: ['Humidifier', 2], water_heater: ['Water heater', 2], valve: ['Valve', 2], siren: ['Siren', 2], remote: ['Remote', 4], select: ['Choice list', 6], input_select: ['Choice list', 6], number: ['Number', 6], input_number: ['Number', 6],
-  text: ['Text', 6], input_text: ['Text', 6], input_datetime: ['Date or time', 6], automation: ['Automation', 6], update: ['Update', 7], device_tracker: ['Tracker', 7], event: ['Event', 7], timer: ['Timer', 6], counter: ['Counter', 6]};
-const kindName = domain => KIND_INFO[domain]?.[0] || String(domain).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
-/** Kinds that can be put in a room by hand, as a tile or (sensors) a line in the room's panel. */
-const PLACEABLE = new Set(['light', 'switch', 'fan', 'cover', 'scene', 'sensor', 'binary_sensor']);
-/** Kinds that can be one of Home's shortcuts. */
-const SHORTCUTTABLE = new Set(['light', 'fan', 'switch', 'scene', 'script', 'input_boolean', 'button', 'input_button']);
-
-const SUPPORTED = new Set([...PLACEABLE, ...SHORTCUTTABLE, 'lock', 'climate', 'media_player', 'camera', 'alarm_control_panel', 'weather', 'person', 'calendar', 'todo']);
-
-/** What to do about a kind PG Dash has no controls for. Never promises a working one. */
-function fallbackFor(domain) {
-  if (domain === 'automation') return 'PG Dash has no controls for automations. To start its actions from here, put them in a Home Assistant script: scripts can be shortcuts on Home.';
-  if (domain === 'update') return 'Updates show on the Alerts page when one is ready. There\u2019s nothing to add.';
-  if (domain === 'device_tracker') return 'Trackers show through the person they belong to. Link it to a person in Home Assistant.';
-  if (domain === 'remote') return 'PG Dash has no remote control buttons. A Home Assistant script can send its commands, and scripts can be shortcuts on Home.';
-  return `PG Dash has no controls for this kind (${kindName(domain).toLowerCase()}). Home Assistant\u2019s own page for it opens below. For one-tap actions, make a Home Assistant script that does them: scripts can be shortcuts on Home.`;
-}
-
-/** Why a temperature or humidity sensor isn't part of its room's reading, in words. `unit` is the one its limits are given in. */
-function leftWords(left, s = null, unit = 'F') {
-  const range = s?.kind === 'humidity' ? '5\u201395%' : unit === 'C' ? '7\u201335\u00b0' : '45\u201395\u00b0';
-  return {name: 'its name suggests an appliance, a device\u2019s own temperature or the outdoors', range: `its reading is outside what a room can be (${range})`,
-    room: 'it isn\u2019t in a room in Home Assistant', car: 'it belongs to a car', hidden: 'Home Assistant hides it, or lists it as a setting or diagnostic'}[left] || '';
-}
-
-/**
- * Where an entity is on this display: {state, text, why, fix}. `state` is 'on' (shown), 'off' (could show, but something is switched off
- * or hidden), 'add' (can be added) or 'no' (PG Dash can't show it). `text` is the short status, `why` a sentence, and `fix` what puts
- * it right: 'place', 'shortcut', 'unhide', 'room', 'page', 'media', 'reading', or null.
- * @param {object} ctx  m (the model), p (the profile), states, registry (Map of entity id \u2192 registry entry), exclude (the card's own list)
- */
-function whereIs(ctx, id) {
-  const {m, p, states, registry, exclude = []} = ctx, domain = id.split('.')[0], reg = registry.get(id) || {}, s = states[id];
-  const roomName = r => m.rooms[r]?.name || 'a room', byHand = Object.hasOwn(p.placed || {}, id);
-  const offline = s?.state === 'unavailable', on = (text, why = '') => ({state: 'on', text: offline ? `${text} \u00b7 offline now` : text, why, fix: null});
-  const off = (text, why, fix, extra) => ({state: 'off', text, why, fix, ...extra}), add = (text, why, fix) => ({state: 'add', text, why, fix});
-  if (!s) return {state: 'no', text: 'Not in Home Assistant now', why: 'Home Assistant lists it but isn\u2019t providing it. It may be disabled, or its integration may not have started.', fix: null};
-  if (exclude.includes(id)) return {state: 'no', text: 'Left out by the card', why: 'It\u2019s on the \u201cexclude\u201d list in this card\u2019s own configuration, which whoever set up the dashboard can change.', fix: null};
-  if (isOwnScreen(id, states, registry)) return {state: 'no', text: 'A display\u2019s own screen', why: 'PG Dash never controls a wall display\u2019s screen, so nobody can black out the dashboard they\u2019re using.', fix: null};
-  if (!SUPPORTED.has(domain)) return {state: 'no', text: 'No controls for this kind', why: fallbackFor(domain), fix: null};
-
-  if (domain === 'media_player') {
-    const shown = m.playerOf[id] || id, e = m.entities[shown];
-    if (shown !== id && e) return add(`Part of ${e.name}`, 'Home Assistant has this speaker or TV more than once, so PG Dash shows it as one.', 'media');
-    return e && playerOn(p, m, e) ? on(e.room ? `Media and ${roomName(e.room)}` : 'Media') : add('Not on this display', 'Speakers and TVs are chosen in Settings \u2192 Media.', 'media');
-  }
-  if (m.vehicles?.[id]) return add('Part of a car', 'PG Dash leaves a car\u2019s controls and doors out of the house\u2019s pages and alerts. If this isn\u2019t a car, say so below.', 'house');
-  const hiddenHa = reg.hidden ? 'It\u2019s hidden in Home Assistant.' : reg.entity_category ? 'Home Assistant lists it as one of the device\u2019s settings or diagnostics.' : '';
-  const page = (k, label) => (hasService(p, k) ? null : off(`${label} is off`, `It\u2019s on the ${label} page, which this display doesn\u2019t show.`, 'page'));
-  const listed = (sec, k, label) => page(k, label) || (isHidden(p, sec, id) ? off(`Hidden from ${label}`, 'It was hidden on this display.', 'unhide', {sec}) : on(label));
-  const e = m.entities[id];
-
-  if (domain === 'sensor' || domain === 'binary_sensor') {
-    const line = m.readings?.[id], t = m.sensors?.[id];
-    if (line) return isHidden(p, `room:${line.room}`, id) ? off(`Hidden from ${roomName(line.room)}`, 'It was hidden on this display.', 'unhide', {sec: `room:${line.room}`}) : on(`${roomName(line.room)} panel`);
-    const picked = Object.entries(p.roomSensors || {}).find(([k, v]) => v === id && m.rooms[k.split('|')[0]]);
-    if (picked) return on(`${roomName(picked[0].split('|')[0])}\u2019s ${picked[0].split('|')[1]}`, 'Chosen by hand for that room.');
-    if (p.inside === id) return on('Inside tile on Home');
-    const c = m.contacts?.find(x => x.id === id);
-    if (c) {
-      if (e) return listed(e.where === 'inside' ? 'doors-in' : 'doors-out', 'security', 'Security');
-      return c.kind ? add('Shown through its device', 'The device has another sensor for the same door or window, and Security shows that one. Say what this one is on to show it too.', 'contact') : add(c.set ? 'Set as not part of the house' : 'Left out of Security', c.set ? 'Someone chose that on this display.' : 'Its name suggests it isn\u2019t a door or window of the house.', 'contact');
-    }
-    if (e?.kind === 'safety') return listed('safety', 'security', 'Security');
-    if (t && !t.left) return canReachRoom(p, t.room) ? on(`Part of ${roomName(t.room)}\u2019s ${t.kind}`) : off(`${roomName(t.room)} is off`, 'Its room isn\u2019t one of this display\u2019s rooms.', 'room');
-    if (t || ['temperature', 'humidity'].includes(s.attributes?.device_class)) {
-      const left = t?.left || 'hidden', unit = t?.from || 'F';
-      return add('Not used for a room', `It\u2019s left out because ${leftWords(left, t, unit)}. You can still choose it for a room, or add it to a room\u2019s panel.`, 'reading');
-    }
-    return add('Not shown', `${hiddenHa || 'PG Dash doesn\u2019t show this kind of sensor by itself.'} You can add it to a room\u2019s panel, where it\u2019s a reading, not a control.`, 'place');
-  }
-  if (!e) {
-    const dup = Object.values(m.entities).find(x => x.duplicates?.includes(id));
-    if (dup) return on(`Part of ${dup.name}`, 'It\u2019s a second copy of the same device.');
-    if (domain === 'person') return m.people.some(x => x.id === id) ? on('Family') : {state: 'no', text: 'No location', why: 'This person has no phone or tracker, so there\u2019s nothing to show.', fix: null};
-    if (domain === 'calendar') return page('calendar', 'Calendar') || ((p.calendarsOff || []).includes(id) ? off('Off on this display', 'Calendars are switched on in Settings \u2192 Calendar.', 'calendar') : on('Calendar'));
-    if (domain === 'weather') return on('Weather choices', 'One weather service shows at a time. Choose it in Settings \u2192 Climate & Weather.');
-    if (domain === 'camera') return {state: 'no', text: 'Left out of Security', why: 'It\u2019s a display\u2019s own camera or screen, a map, or a lower-quality copy of a camera that\u2019s already there.', fix: null};
-    if (PLACEABLE.has(domain)) return add('Not shown', `${hiddenHa || 'PG Dash left it out.'} You can add it to a room on this display.`, 'place');
-    if (SHORTCUTTABLE.has(domain)) return add('Not shown', `${hiddenHa || 'PG Dash left it out.'} You can make it a shortcut on Home.`, 'shortcut');
-    return add('Not shown', hiddenHa || 'PG Dash left it out.', null);
-  }
-  const short = (p.shortcuts || []).includes(id);
-  if (domain === 'lock' || (domain === 'cover' && securityLists(m).locks.includes(id) && !byHand)) return listed('locks', 'security', 'Security');
-  if (domain === 'climate') return listed('thermostats', 'climate', 'Climate');
-  if (domain === 'camera') return e.available ? listed('cameras', 'security', 'Security') : off('Offline', 'Security shows a camera only while it\u2019s working.', null);
-  if (domain === 'alarm_control_panel') return p.alarmPanel === id ? page('security', 'Security') || on('Security') : off('Not chosen', 'Choose the alarm panel in Settings \u2192 Security.', 'security');
-  if (domain === 'todo') return listed('todos', 'tasks', 'Tasks');
-  if (PLACEABLE.has(domain)) {
-    const sec = domain === 'scene' ? `scenes:${e.room}` : `room:${e.room}`, R = m.rooms[e.room];
-    const inRoom = R && (R.lights.includes(id) || R.fans.includes(id) || R.switches.includes(id) || R.scenes.includes(id) || (R.covers.includes(id) && (byHand || !e.access)));
-    if (short && !inRoom) return on('Shortcut on Home');
-    if (!R) return add('No room', 'It isn\u2019t in a room in Home Assistant, so no page shows it. Choose a room for it on this display.', 'place');
-    if (!inRoom) return add('Left out', `${e.device && !e.own ? 'It looks like an option of another device rather than something to switch on and off.' : 'PG Dash left it out.'} You can add it to a room.`, 'place');
-    if (isHidden(p, sec, id)) return off(`Hidden from ${R.name}`, 'It was hidden on this display.', 'unhide', {sec});
-    if (!canReachRoom(p, e.room)) return short ? on('Shortcut on Home') : off(`${R.name} is off`, 'Its room isn\u2019t one of this display\u2019s rooms.', 'room');
-    if (e.room !== p.room && !hasService(p, 'rooms')) return short ? on('Shortcut on Home') : off('Rooms is off', `It\u2019s in ${R.name}, and this display doesn\u2019t show the Rooms page.`, 'page');
-    return on(`${R.name}${short ? ' and Home\u2019s shortcuts' : ''}`);
-  }
-  return short ? on('Shortcut on Home') : add('Not on this display', 'You can make it a shortcut on Home.', 'shortcut');
-}
-
-const tidyWords = t => String(t).toLowerCase().replace(/[_.]/g, ' ');
-
-/**
- * Devices matching a search, each with its entities: [{key, name, room, items: [{id, name, domain, kind, minor}]}]. A match on the device's own
- * name (or its room, maker or model) brings all of its entities, controls first; otherwise only the entities that match.
- * With no query, the controls this display could show and doesn't, so what's missing is there without typing.
- */
-function findDevices(ctx, query, {limit = 60} = {}) {
-  const {m, states, registry, devices} = ctx, words = tidyWords(query || '').split(/\s+/).filter(Boolean);
-  const byId = new Map((devices || []).map(d => [d.id, d])), groups = new Map();
-  for (const [id, s] of Object.entries(states)) {
-    const reg = registry.get(id) || {}, dev = byId.get(reg.device_id), domain = id.split('.')[0], name = String(s.attributes?.friendly_name || id);
-    const area = (ctx.areas || []).find(a => a.area_id === (reg.area_id || dev?.area_id))?.name || '', alias = ctx.p.aliases?.[id] || '';
-    const own = tidyWords(`${name} ${alias} ${id} ${kindName(domain)} ${s.attributes?.device_class || ''}`), around = tidyWords(`${dev?.name || ''} ${dev?.manufacturer || ''} ${dev?.model || ''} ${area}`);
-    const minor = !!(reg.entity_category || reg.hidden);
-    if (words.length) { if (!words.every(w => own.includes(w) || around.includes(w))) continue; }
-    else if (minor || m.vehicles?.[id] || !['light', 'switch', 'fan', 'cover', 'lock', 'climate'].includes(domain) || !['add', 'off'].includes(whereIs(ctx, id).state)) continue;
-    const key = dev ? dev.id : id;
-    if (!groups.has(key)) groups.set(key, {key, name: dev?.name || alias || name, room: area, items: []});
-    groups.get(key).items.push({id, name: alias || name, domain, kind: kindName(domain), minor});
-  }
-  const rank = i => (i.minor ? 20 : 0) + (KIND_INFO[i.domain]?.[1] ?? 8);
-  const list = [...groups.values()];
-  for (const g of list) g.items.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
-  const q = words.join(' '), starts = g => (tidyWords(g.name).startsWith(q) ? 0 : 1);
-  list.sort((a, b) => starts(a) - starts(b) || rank(a.items[0]) - rank(b.items[0]) || a.name.localeCompare(b.name));
-  // Long lists stop at `limit` rows, and the rest are counted, so typing stays quick on a slow tablet.
-  const out = [];
-  let rows = 0, total = 0;
-  for (const g of list) { total += g.items.length; if (rows < limit) { out.push({...g, items: g.items.slice(0, limit - rows)}); rows += Math.min(g.items.length, limit - rows); } }
-  return {groups: out, rows, total};
-}
-
-/** What a door or window sensor can be on, as people read it: [name, what it means here, icon]. */
-/** The Security section each kind of contact is listed in, as its heading says. */
-const CONTACT_SECTIONS = {outside: 'Outside doors & windows', window: 'Outside doors & windows', inside: 'Inside doors', none: 'nothing (left out of Security)'};
-const CONTACT_WORDS = {outside: ['Outside door', 'A way into the house. It shows in red while it\u2019s open, and raises an alert after 10 minutes.', 'door'], window: ['Window', 'Listed with the outside doors, with the same alert after 10 minutes open.', 'window'],
-  inside: ['Inside door', 'Shows whether it\u2019s open. Never an alert.', 'dooropen'], none: ['Not part of the house', 'A cabinet, a mailbox or a fridge. Left out of Security and alerts.', 'eyeoff']};
-
-/** The door and window sensors to list in Settings \u2192 Security: one per door, and every one that was set by hand. */
-function contactList(m) {
-  const shown = new Set(m.openings), seen = new Set(), out = [];
-  const lead = c => (c.set ? 0 : shown.has(c.id) ? 1 : 2);
-  for (const c of [...(m.contacts || [])].sort((a, b) => lead(a) - lead(b))) {
-    const k = c.device ? `${c.device}` : c.id;
-    if (!c.set && seen.has(k) && !shown.has(c.id)) continue;
-    seen.add(k); out.push(c);
-  }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
-}
-
-// \u2500\u2500 src/core/history.js
-// Room sensor history: which sensors a room has, the request Home Assistant answers, and the readings as
-// chart points. Pure functions, so they can be tested without a browser.
-
-/** The section a room's sensors are arranged in, in the history panel: "sensors:<room>". */
-const sensorSection = roomId => `sensors:${roomId}`;
-
-/** Every room's sensors this display hides: {room: [ids]}. They don't count toward the room's reading either. */
-const hiddenRoomSensors = p => Object.fromEntries(Object.entries(p.hidden || {}).filter(([k]) => k.startsWith('sensors:')).map(([k, ids]) => [k.slice(8), ids]));
-
-/** The time spans the history panel offers: [id, label, hours]. */
-const HISTORY_RANGES = [['24h', '24 hours', 24], ['3d', '3 days', 72], ['7d', '7 days', 168]];
-const rangeHours = id => (HISTORY_RANGES.find(r => r[0] === id) || HISTORY_RANGES[0])[2];
-
-/**
- * A room's temperature and humidity sensors, temperature first. Within each kind: the ones reporting
- * (in the order the room's reading uses them), then the ones that aren't. With a display profile `p`, in that
- * display's order and without the ones it hides from the panel.
- */
-function roomSensors(m, roomId, p = null) {
-  const R = m.rooms?.[roomId];
-  if (!R) return [];
-  const ids = [];
-  for (const kind of ['temperature', 'humidity']) {
-    for (const id of [...(R.sources?.[kind] || []), ...(R.offline?.[kind] || []), ...(R.aside?.[kind] || [])]) if (m.sensors?.[id]) ids.push(id);
-  }
-  return (p ? arranged(p, sensorSection(roomId), ids) : ids).map(id => m.sensors[id]);
-}
-
-/**
- * The sensor the panel opens on for a room: the one the room's `kind` reading comes from (the median), else
- * any of that kind, else the room's first sensor. null when the room has none.
- */
-function defaultSensor(m, roomId, kind = 'temperature', p = null) {
-  const R = m.rooms?.[roomId], list = roomSensors(m, roomId, p), shown = new Set(list.map(s => s.id));
-  const src = R?.sources?.[kind] || [], mid = R?.picked?.[kind] || src[Math.floor((src.length - 1) / 2)];
-  return shown.has(mid) ? mid : (list.find(s => s.kind === kind) || list[0])?.id || null;
-}
-
-/** The websocket message for one sensor's history over the last `hours` (states only, no attributes). */
-function historyMessage(id, hours, now = Date.now()) {
-  return {type: 'history/history_during_period', entity_ids: [id], start_time: new Date(now - hours * 36e5).toISOString(),
-    end_time: new Date(now).toISOString(), minimal_response: true, no_attributes: true, significant_changes_only: false};
-}
-
-/**
- * Home Assistant's compressed history ({[id]: [{s, lu}, \u2026]}, lu in seconds) \u2192 [[ms, value]], oldest first.
- * A state that isn't a number (unavailable, unknown) becomes a null value, so the line breaks there.
- */
-function parseHistory(res, id) {
-  const rows = res?.[id];
-  if (!Array.isArray(rows)) return [];
-  const out = [];
-  for (const r of rows) {
-    const t = (r.lu ?? r.lc ?? 0) * 1000;
-    const raw = r.s ?? r.state, v = raw === '' || raw == null ? NaN : Number(raw);
-    out.push([t, Number.isFinite(v) ? v : null]);
-  }
-  return out.sort((a, b) => a[0] - b[0]);
-}
-
-/**
- * At most about `max` points for drawing, so a week of a chatty sensor stays cheap on older tablets. Each time
- * bucket keeps its lowest and highest reading (in time order), so peaks and dips survive; gaps stay gaps.
- */
-function downsample(points, max = 240) {
-  if (points.length <= max) return points;
-  const t0 = points[0][0], span = Math.max(1, points[points.length - 1][0] - t0), n = Math.max(1, Math.floor(max / 2));
-  const out = [];
-  let b = -1, lo = null, hi = null;
-  const flush = () => { if (lo) out.push(...(lo === hi ? [lo] : lo[0] < hi[0] ? [lo, hi] : [hi, lo])); lo = hi = null; };
-  for (const p of points) {
-    if (p[1] == null) { flush(); if (out.length && out[out.length - 1][1] != null) out.push(p); continue; }   // a gap: one break
-    const i = Math.min(n - 1, Math.floor((p[0] - t0) / span * n));
-    if (i !== b) { flush(); b = i; }
-    if (!lo || p[1] < lo[1]) lo = p;
-    if (!hi || p[1] > hi[1]) hi = p;
-  }
-  flush();
-  return out;
-}
-
-/** Low, high, average (time-weighted) and latest reading of the numeric points; null when there are none. */
-function summarize(points, end = Date.now()) {
-  const nums = points.filter(p => p[1] != null);
-  if (!nums.length) return null;
-  let lo = Infinity, hi = -Infinity, area = 0, dur = 0;
-  for (let i = 0; i < points.length; i++) {
-    const [t, v] = points[i];
-    if (v == null) continue;
-    lo = Math.min(lo, v); hi = Math.max(hi, v);
-    const dt = Math.max(0, (i + 1 < points.length ? points[i + 1][0] : end) - t);
-    area += v * dt; dur += dt;
-  }
-  return {low: lo, high: hi, avg: dur ? area / dur : nums.reduce((n, p) => n + p[1], 0) / nums.length, last: nums[nums.length - 1][1]};
-}
-
-/** Two to five round gridline values covering lo\u2013hi (steps of 1, 2, 5, 10\u2026). */
-function niceTicks(lo, hi) {
-  if (!(hi > lo)) { lo -= 1; hi += 1; }
-  const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(k => k * mag).find(s => s >= raw) || 10 * mag;
-  const out = [];
-  for (let v = Math.floor(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Math.round(v * 1e6) / 1e6);
-  if (out[out.length - 1] < hi) out.push(out[out.length - 1] + step);
-  return out;
-}
-
-/** The point nearest time `t` (by time), or null. */
-function pointAt(points, t) {
-  let best = null;
-  for (const p of points) if (p[1] != null && (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t))) best = p;
-  return best;
-}
-
-// \u2500\u2500 src/ui/sheets.js
-// Pop-up sheets: light detail, the whole room, alerts, and the shortcut picker.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-const closeX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
-const WHITES = [2200, 2700, 3500, 4500, 6000];
-
-// Color swatches for one-tap color: [name, hue, saturation].
-const SWATCHES = [['Red', 0, 100], ['Orange', 28, 100], ['Yellow', 50, 100], ['Green', 120, 90], ['Teal', 172, 90], ['Blue', 222, 100], ['Purple', 272, 85], ['Pink', 322, 65]];
-const HUE_MODE_RE = /^(hs|xy|rgb|rgbw|rgbww)$/;
-const plainEffect = fx => !fx || /^(none|solid|off)$/i.test(fx);
-
-/** The shared Rename \u00b7 Move \u00b7 Hide controls, plus Add to shortcuts, as a row of chips (where a richer panel opens on hold). */
-function sharedChips(m, id, section, inShortcuts = null, locked = false) {
-  if (locked) return '';
-  return `<div class="tools">${inShortcuts == null ? '' : `<button class="chip ghost" data-act="shortcut-toggle" data-id="${esc(id)}">${icon(inShortcuts ? 'check' : 'plus')}${inShortcuts ? 'In shortcuts' : 'Add to shortcuts'}</button>`}<button class="chip ghost" data-act="rename" data-id="${esc(id)}">${icon('pencil')}Rename</button>
-    ${section ? `<button class="chip ghost" data-act="move" data-sec="${esc(section)}">${icon('grip')}Move</button><button class="chip ghost" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}">${icon('eyeoff')}Hide from ${esc(sectionLabel(m, section))}</button>` : ''}</div>`;
-}
-
-/** The panes a light's panel offers: White (shades of white), Color, and Effects (its effects and saved presets). */
-function lightTabs(e) {
-  return [e.kelvinRange ? 'white' : null, e.hue ? 'color' : null, e.effects?.length || e.presetSelect ? 'effects' : null].filter(Boolean);
-}
-
-/** Current hue and saturation of a color light (from hs_color, else its RGB), or a warm default. */
-function currentHs(e) {
-  if (e.hs) return [Math.round(e.hs[0]), Math.round(e.hs[1])];
-  if (e.rgb) return rgbToHs(e.rgb);
-  return [30, 0];
-}
-
-function lightSheet(e, m, section, {tab, inShortcuts = null, locked = false, ids = false} = {}) {
-  const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0;
-  const room = m.rooms[e.room]?.name || '';
-  const tabs = lightTabs(e);
-  const usingColor = e.on && HUE_MODE_RE.test(e.colorMode || '');
-  const cur = tabs.includes(tab) ? tab : (!plainEffect(e.effect) && tabs.includes('effects')) ? 'effects' : usingColor && tabs.includes('color') ? 'color' : tabs[0];
-  const label = {white: 'White', color: 'Color', effects: 'Effects'};
-  const tabBar = tabs.length > 1 ? `<div class="seg ltabs" role="tablist">${tabs.map(t => `<button data-act="ltab" data-v="${t}" role="tab" aria-pressed="${t === cur}">${icon(t === 'white' ? 'sun' : t === 'color' ? 'brush' : 'sparkles')}${label[t]}</button>`).join('')}</div>`
-    : tabs.length ? `<div class="sect-t">${label[tabs[0]]}</div>` : '';
-  const status = e.on ? [e.dimmable ? `${pct}%` : 'On', !plainEffect(e.effect) ? e.effect : ''].filter(Boolean).join(' \u00b7 ') : 'Off';
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(${glowOf(e)},.25);color:rgb(${glowOf(e)})">${entityIcon(e, false)}</span>
-      <div><h2>${esc(e.name)}</h2><span>${esc(room)}${room ? ' \u00b7 ' : ''}${esc(status)}${e.members ? ` \u00b7 group of ${e.members.length}` : ''}</span></div><span class="end">${closeX}</span></div>
-    <div class="light-detail">
-      ${e.dimmable ? `<div class="vslider lt" data-vs="${esc(e.id)}" style="--v:${pct / 100};--tglow:${glowOf(e)};--bulb:${glowOf(e)}"><i></i>${icon('sun')}<span class="val num">${pct ? `${pct}%` : 'Off'}</span></div>` : '<div></div>'}
-      <div class="lpane">
-        ${tabBar}
-        ${cur === 'white' ? whitePane(e) : cur === 'color' ? colorPane(e) : cur === 'effects' ? effectsPane(e) : ''}
-        ${e.dimmable ? `<div class="sect-t">Quick levels</div><div class="levels">${[10, 25, 50, 75, 100].map(v => `<button class="chip" data-act="level" data-id="${esc(e.id)}" data-v="${v}">${v}%</button>`).join('')}</div>` : ''}
-        <div class="sheet-actions" style="justify-content:flex-start;flex-wrap:wrap">
-          <button class="btn ${e.on ? '' : 'primary'}" data-act="toggle" data-id="${esc(e.id)}">${icon('power')}${e.on ? 'Turn off' : 'Turn on'}</button>
-          <button class="btn" data-act="more" data-id="${esc(e.id)}">More settings</button>
-        </div>
-        ${sharedChips(m, e.id, section, inShortcuts, locked)}
-      </div>
-    </div>${ids ? menuIdLine(e.id) : ''}`;
-}
-
-function whitePane(e) {
-  const whites = WHITES.filter(k => k >= e.kelvinRange[0] - 150 && k <= e.kelvinRange[1] + 150);
-  const white = !HUE_MODE_RE.test(e.colorMode || '') && e.kelvin;
-  return `<div class="ct-sw">${whites.map(k => `<button style="--c:rgb(${glowOf({kelvin: k})})" data-act="kelvin" data-id="${esc(e.id)}" data-k="${k}" aria-pressed="${white && Math.abs(e.kelvin - k) < 300 ? 'true' : 'false'}" aria-label="${k} K" title="${k}K"></button>`).join('')}</div>`;
-}
-
-/** Swatches for one tap, then hue and saturation bars to drag for anything in between. */
-function colorPane(e) {
-  const [h, sat] = currentHs(e), using = e.on && HUE_MODE_RE.test(e.colorMode || '');
-  const id = esc(e.id);
-  return `<div class="ct-sw swatches">${SWATCHES.map(([name, sh, ss]) => `<button style="--c:hsl(${sh},100%,${100 - ss / 2}%)" data-act="hs" data-id="${id}" data-h="${sh}" data-s="${ss}" aria-label="${name}" title="${name}" aria-pressed="${using && Math.abs(((h - sh + 540) % 360) - 180) < 10 && Math.abs(sat - ss) < 12 ? 'true' : 'false'}"></button>`).join('')}</div>
-    <div class="cpick hue" data-cpick="hue" data-id="${id}" data-h="${h}" data-s="${sat}" style="--v:${(h / 360).toFixed(3)};--h:${h}" role="slider" aria-label="Hue" aria-valuemin="0" aria-valuemax="360" aria-valuenow="${h}"><i></i></div>
-    <div class="cpick sat" data-cpick="sat" data-id="${id}" data-h="${h}" data-s="${sat}" style="--v:${(sat / 100).toFixed(3)};--h:${h}" role="slider" aria-label="Saturation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${sat}"><i></i></div>`;
-}
-
-/** The light's saved presets (WLED and similar) and its effects; the one running is marked. */
-function effectsPane(e) {
-  const id = esc(e.id), ps = e.presetSelect;
-  const presets = ps ? `<div class="sect-t">Presets</div><div class="fx">${ps.options.map(o => `<button class="chip tog ${o === ps.current ? 'on' : ''}" data-act="lpreset" data-id="${id}" data-sel="${esc(ps.id)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : '';
-  const fx = e.effects?.length ? `${ps ? `<div class="sect-t">Effects <span class="n">${e.effects.length}</span></div>` : ''}<div class="fx scroll ${e.effects.length > 18 ? 'long' : ''}">${e.effects.map(f => `<button class="chip tog ${f === e.effect ? 'on' : ''}" data-act="effect" data-id="${id}" data-v="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : '';
-  return presets + fx;
-}
-
-/** A fan's panel: speed (a slider, steps or percent), presets, oscillation and direction \u2014 whichever it supports. */
-function fanSheet(e, m, section, {inShortcuts = null, locked = false, ids = false} = {}) {
-  const room = m.rooms[e.room]?.name || '', n = e.speeds, id = esc(e.id), step = fanStep(e);
-  const frac = e.on ? (n ? step / n : 1) : 0;
-  const steps = !n ? [] : n <= 6 ? [...Array(n)].map((_, i) => [i + 1, speedLabel(e, i + 1)]) : [25, 50, 75, 100].map(p => [Math.max(1, Math.round(p * n / 100)), `${p}%`]);
-  const speedOn = v => e.on && !e.preset && step === v;
-  return `<div class="sheet-h"><span class="iconbtn fanic ${e.on ? 'on' : ''}" style="background:rgba(120,200,255,.2);color:rgb(120,200,255);--spd:${Math.max(1, Math.round(frac * 4))}">${icon('fan')}</span>
-      <div><h2>${esc(e.name)}</h2><span>${esc(room)}${room ? ' \u00b7 ' : ''}${esc(fanStatus(e))}</span></div><span class="end">${closeX}</span></div>
-    <div class="light-detail">
-      ${n ? `<div class="vslider" data-vs="${id}" style="--v:${frac};--tglow:120,200,255"><i></i>${icon('fan')}<span class="val num">${e.on ? esc(speedLabel(e, step)) : 'Off'}</span></div>` : '<div></div>'}
-      <div class="lpane">
-        ${steps.length ? `<div class="sect-t">Speed</div><div class="levels"><button class="chip tog ${e.on ? '' : 'on'}" data-act="fan-speed" data-id="${id}" data-v="0">Off</button>${steps.map(([v, l]) => `<button class="chip tog ${speedOn(v) ? 'on' : ''}" data-act="fan-speed" data-id="${id}" data-v="${v}">${esc(l)}</button>`).join('')}</div>` : ''}
-        ${e.presets?.length ? `<div class="sect-t">Modes</div><div class="levels">${e.presets.map(p => `<button class="chip tog ${e.on && p === e.preset ? 'on' : ''}" data-act="fan-preset" data-id="${id}" data-v="${esc(p)}">${esc(presetLabel(p))}</button>`).join('')}</div>` : ''}
-        ${e.oscillating != null || e.direction ? `<div class="sect-t">Air</div><div class="levels">
-          ${e.oscillating != null ? `<button class="chip tog ${e.oscillating ? 'on' : ''}" data-act="fan-osc" data-id="${id}" aria-pressed="${e.oscillating}">${icon('swing')}Oscillate</button>` : ''}
-          ${e.direction ? `<div class="seg" style="margin:0"><button data-act="fan-dir" data-id="${id}" data-v="forward" aria-pressed="${e.direction !== 'reverse'}">${icon('rotate')}Forward</button><button data-act="fan-dir" data-id="${id}" data-v="reverse" aria-pressed="${e.direction === 'reverse'}">Reverse</button></div>` : ''}</div>` : ''}
-        <div class="sheet-actions" style="justify-content:flex-start;flex-wrap:wrap">
-          <button class="btn ${e.on ? '' : 'primary'}" data-act="toggle" data-id="${id}">${icon('power')}${e.on ? 'Turn off' : 'Turn on'}</button>
-          <button class="btn" data-act="more" data-id="${id}">More settings</button>
-        </div>
-        ${sharedChips(m, e.id, section, inShortcuts, locked)}
-      </div>
-    </div>${ids ? menuIdLine(e.id) : ''}`;
-}
-
-/** A shade, blind, awning or other cover: only the buttons it supports, and a slider where it can stop part way. Opening a garage, gate or door asks first. */
-function coverSheet(e, m, section, {locked = false, ids = false} = {}) {
-  const f = e.features || 0, id = esc(e.id), room = m.rooms[e.room]?.name || '', at = e.state === 'closed' ? 0 : e.position ?? (e.state === 'open' ? 100 : 0), slides = (f & COVER.position) && !e.access;
-  const btn = (bit, attrs, ic, label, off = false) => (f & bit ? `<button class="btn" ${attrs} ${off ? 'disabled' : ''}>${icon(ic)}${label}</button>` : '');
-  const main = [btn(COVER.open, e.access ? `data-act="ask-garage-open" data-id="${id}"` : `data-act="cover" data-id="${id}" data-v="open"`, 'upload', 'Open', e.state === 'open' && (e.position == null || e.position >= 100)),
-    btn(COVER.stop, `data-act="cover" data-id="${id}" data-v="stop"`, 'stop', 'Stop'), btn(COVER.close, `data-act="cover" data-id="${id}" data-v="close"`, 'download', 'Close', e.state === 'closed')].join('');
-  const tilt = [btn(COVER.tiltOpen, `data-act="cover-tilt" data-id="${id}" data-v="open"`, 'sun', 'Open slats'), btn(COVER.tiltStop, `data-act="cover-tilt" data-id="${id}" data-v="stop"`, 'stop', 'Stop'), btn(COVER.tiltClose, `data-act="cover-tilt" data-id="${id}" data-v="close"`, 'moon', 'Close slats')].join('');
-  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${entityIcon(e)}</span><div><h2>${esc(e.name)}</h2><span>${esc(room)}${room ? ' \u00b7 ' : ''}${esc(coverStatus(e))}</span></div><span class="end">${closeX}</span></div>
-    <div class="light-detail">
-      ${slides ? `<div class="vslider" data-vs="${id}" style="--v:${at / 100};--tglow:150,190,235"><i></i>${icon('blinds')}<span class="val num">${at ? `${Math.round(at)}%` : 'Closed'}</span></div>` : '<div></div>'}
-      <div class="lpane">
-        <div class="cover-btns">${main || '<p class="hint">Home Assistant offers no open or close for this one.</p>'}</div>
-        ${tilt ? `<div class="sect-t">Slats</div><div class="cover-btns">${tilt}</div>` : ''}
-        <div class="sheet-actions" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn" data-act="more" data-id="${id}">More settings</button></div>
-        ${sharedChips(m, e.id, section, null, locked)}
-      </div>
-    </div>${ids ? menuIdLine(e.id) : ''}`;
-}
-
-/** Things you can do with this particular item, shown first in its hold menu: [act, icon, label, detail, attrs]. */
-function itemActions(ctx, id, section) {
-  const {m} = ctx, out = [], q = v => esc(v);
-  if (id.startsWith('area.')) {
-    const roomId = id.slice(5), on = roomDeviceIds(ctx, roomId).some(x => m.entities[x]?.on && ['light', 'fan'].includes(m.entities[x].kind));
-    if (section?.startsWith('climate:') && roomSensors(m, roomId).length) out.push(['sensor-history', 'thermo', 'View sensor history', 'Temperature and humidity graphs', `data-room="${q(roomId)}"`]);
-    out.push(['open-room', 'grid', 'Open room', 'Lights, fans and media', `data-room="${q(roomId)}"`]);
-    if (on) out.push(['room-off', 'power', 'Turn off lights and fans', 'In this room', `data-room="${q(roomId)}"`]);
-    return out;
-  }
-  const e = m.entities[id];
-  if (!e) return out;
-  const idA = `data-id="${q(id)}"`;
-  // A Custom Home room's device can be taken off it from here too (space-toggle), not only from Add devices.
-  const rm = section?.startsWith('room:pg~') ? ['space-toggle', 'minus', 'Remove from this card', 'Add it again with Add devices', idA] : null;
-  // Scenes, scripts, toggles, lights and fans can go on this display's Home shortcuts from wherever they're held.
-  const inSc = (ctx.p.shortcuts || []).includes(id);
-  const sc = section !== 'shortcuts' && (e.kind === 'action' || e.kind === 'light' || e.kind === 'fan' || e.kind === 'switch')
-    ? ['shortcut-toggle', 'sparkle', 'On Home\u2019s shortcuts', 'On this display\u2019s Home', idA, inSc] : null;
-  if (!e.available) return [sc, rm].filter(Boolean);
-  const asks = ctx.p.confirmSecurity === false ? '' : 'Asks first';
-  if (e.kind === 'action') out.push(e.domain === 'input_boolean' ? ['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA] : ['run', 'sparkle', 'Run now', '', idA]);
-  else if (e.kind === 'switch') out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
-  else if (e.kind === 'opening') out.push(['contact-open', 'door', 'Move to\u2026', `In ${CONTACT_SECTIONS[e.where]} now`, idA]);
-  else if (e.kind === 'light') {
-    if (e.hue) out.push(['color', 'brush', 'Color & effects', '', idA]);
-    if (e.dimmable || e.color) out.push(['light-sheet', 'sun', e.hue ? 'Brightness' : 'Brightness & white', '', idA]);
-    out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
-  }
-  else if (e.kind === 'fan') {
-    if (e.speeds || e.presets?.length || e.oscillating != null || e.direction) out.push(['fan-sheet', 'fan', 'Speed & settings', '', idA]);
-    out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
-  }
-  else if (e.kind === 'media') {
-    const off = e.state === 'off' || e.state === 'standby';
-    if (section === 'home-media') out.push(['home-change', 'swap', 'Change media player', 'Show another speaker or TV here', idA]);
-    if (!off && e.features & (MP.pause | MP.play)) out.push(['media', e.state === 'playing' ? 'pause' : 'play', e.state === 'playing' ? 'Pause' : 'Play', '', `${idA} data-cmd="toggle"`]);
-    if (browseSources(e).length) out.push(['browse', 'library', 'Browse media', `Play something on ${e.name}`, idA]);
-    if (off && e.features & MP.on) out.push(['mpower', 'power', 'Turn on', '', `${idA} data-v="on"`]);
-    if (!off && e.features & MP.off) out.push(['mpower', 'power', 'Turn off', '', `${idA} data-v="off"`]);
-    if (volumeChoices(m, e).length) out.push(['volume-from-open', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom].name : 'Its own', idA]);
-    if (section !== 'home-media') {
-      const onHome = homePlayers(ctx).ids.includes(id);
-      out.push(['home-player-toggle', 'home', 'Show on Home', 'On this display\u2019s Home', idA, onHome]);
-    }
-  } else if (e.kind === 'lock' && !e.jammed && e.locked != null) out.push(e.locked ? ['ask-unlock', 'unlock', 'Unlock', asks, idA] : ['lock', 'lock', 'Lock', '', idA]);
-  else if (e.kind === 'cover') out.push(e.state === 'closed' ? ['ask-garage-open', 'garage', 'Open', asks, idA] : ['garage-close', 'garage', 'Close', '', idA]);
-  else if (e.kind === 'camera') {
-    out.push(['more', 'camera', 'Watch live video', 'Full screen', idA]);
-    if (section === 'cameras') {
-      const live = (ctx.p.liveCameras || []).includes(id);
-      out.push(['cam-live', 'camera', 'Live view', 'Moving picture on this display \u00b7 off shows a snapshot', idA, live]);
-    }
-    const first = arranged(ctx.p, 'cameras', m.cameras.filter(c => m.entities[c]?.available))[0];
-    if (section === 'cameras' && first !== id) out.push(['cam-primary', 'grid', 'Make main view', 'Show it large at the top', idA]);
-    if (section === 'cameras' && m.cameras.some(c => c !== id && m.entities[c]?.available)) out.push(['cam-change', 'swap', 'Change camera', 'Show another one in this spot', idA]);
-  }
-  if (sc) out.push(sc);
-  if (rm) out.push(rm);
-  return out;
-}
-
-/**
- * The shared press-and-hold menu: what this item can do, then Rename (this display only), Move and Hide
- * (within the section it was held in) and Home Assistant's own settings. `s.haName` is HA's own name, shown
- * whenever an alias is set so a renamed item never hides what it really is.
- */
-function menuSheet(ctx, s) {
-  const {m, p} = ctx, id = s.id, isArea = id.startsWith('area.');
-  const sensor = !isArea && !m.entities[id] ? m.sensors?.[id] || m.readings?.[id] : null;   // a room sensor, held in the history panel
-  const e = isArea ? null : m.entities[id] || sensor;
-  const alias = p.aliases[id], name = itemName(m, id);
-  const roomName = isArea ? '' : m.rooms[e?.room]?.name || '';
-  const ic = isArea ? icon(roomIcon(name)) : sensor ? (sensor.kind === 'reading' ? entityIcon(sensor) : icon(sensor.kind === 'humidity' ? 'droplet' : 'thermo')) : e?.kind === 'climate' ? icon('thermo') : entityIcon(e || {id});
-  // The real ID at the bottom, for troubleshooting (Settings \u2192 This Device). With it on, an item with no room says so instead of showing its ID twice.
-  const foot = p.showIds ? menuIdLine(id) : '';
-  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${ic}</span>
-      <div><h2>${esc(alias || name)}</h2><span>${alias ? `Home Assistant name: ${esc(s.haName)}` : esc(isArea ? 'Room' : [roomName, e?.available === false ? 'Offline' : ''].filter(Boolean).join(' \u00b7 ') || (foot ? 'No room' : id))}</span></div><span class="end">${closeX}</span></div>`;
-  if (s.renaming) {
-    return `${head}<div class="sect-t">Name on this display</div>
-      <div class="rename"><input class="field" data-alias-input value="${esc(alias || name)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off">
-        <button class="btn primary" data-act="alias-save" data-id="${esc(id)}">Save</button></div>
-      <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(id)}">Use \u201c${esc(s.haName)}\u201d again</button>` : ''}</p>`;
-  }
-  // An item's own row: an action, or with a sixth part (on or off) a setting with a switch.
-  const row = (act, i, label, sub, attrs = '', on) => (on == null ? `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>` : menuSwitch(act, i, label, sub, on, attrs));
-  const sec = s.section, shortcut = sec === 'shortcuts', homeMedia = sec === 'home-media';
-  const own = itemActions(ctx, id, sec).filter(a => !p.locked || !isLockedAct(a[0]));
-  const details = e && !own.some(a => a[0] === 'more') ? row('more', 'settings', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'More settings', 'Home Assistant', `data-id="${esc(id)}"`) : '';
-  // Interface lock: what the thing can do, and nothing that changes the dashboard.
-  if (p.locked) return `${head}<div class="actions-list">${own.map(a => row(...a)).join('')}${details}</div><p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
-  return `${head}<div class="actions-list">
-    ${own.map(a => row(...a)).join('')}${own.length ? '<div class="menu-gap"></div>' : ''}
-    ${row('rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', `data-id="${esc(id)}"`)}
-    ${!isArea && PLACEABLE.has(id.split('.')[0]) ? row('place-open', 'home', 'Move to another room', roomName ? `Now in ${roomName}` : 'Choose its room', `data-id="${esc(id)}"`) : ''}
-    ${sec === 'thermostats' ? row('page-arrange', 'grip', 'Move', 'Adjust the Climate page', 'data-v="climate"') : sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Move', `Rearrange ${shortcut ? 'shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
-    ${shortcut ? row('add-sc', 'plus', 'Add more shortcuts', 'Scripts, scenes, lights & more') : ''}
-    ${sec ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia ? shortcut ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room\u2019s reading' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
-    ${details}
-  </div>${foot}`;
-}
-
-const ROOM_PLAYERS = 3;   // a room panel folds the rest away
-
-/**
- * A room's full panel: Lights, then Fans, then Scenes and Media (the speakers and TVs on in Settings \u2192 Media), each under its own heading. Lights and fans
- * keep this display's order and hiding (the same section as the room's tiles on Home).
- */
-function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false} = {}) {
-  const {m} = ctx, R = roomOf(ctx, roomId);
-  if (!R) return '';
-  const sec = `room:${roomId}`, ids = roomDeviceIds(ctx, roomId, true);
-  const lights = ids.filter(id => m.entities[id].kind === 'light'), fans = ids.filter(id => m.entities[id].kind === 'fan');
-  const switches = ids.filter(id => m.entities[id].kind === 'switch'), covers = ids.filter(id => m.entities[id].kind === 'cover');
-  const locks = ids.filter(id => m.entities[id].kind === 'lock'), doors = ids.filter(id => m.entities[id].kind === 'opening');
-  const switchesOn = switches.filter(id => m.entities[id].on).length, coversOpen = covers.filter(id => ['open', 'opening'].includes(m.entities[id].state)).length;
-  const lines = arranged(ctx.p, sec, (R.readings || []).filter(id => m.readings[id]));
-  const real = lights.map(id => m.entities[id]).filter(e => !e.members);
-  const lightsOn = real.filter(e => e.on).length, fansOn = fans.filter(id => m.entities[id].on).length;
-  const players = R.space ? [] : roomPlayersOn(ctx.p, m, roomId), few = players.length > ROOM_PLAYERS + 1 && !showPlayers ? players.slice(0, ROOM_PLAYERS) : players;
-  const scenes = arranged(ctx.p, `scenes:${roomId}`, (R.scenes || []).filter(id => m.entities[id])).length || ctx.arrange === `scenes:${roomId}` ? sceneChips(ctx, roomId) : '';
-  const anyOn = lightsOn + fansOn > 0;
-  const cols = n => (n > 2 ? 3 : 2);
-  // Settings \u2192 Rooms \u2192 Room tiles: Short makes the panel's tiles and players short too
-  const short = ctx.p.roomTiles === 'short';
-  // Offline devices fold away behind "N offline" (all show while arranging), so working ones stay on top.
-  const arranging = ctx.arrange === sec;
-  const group = (title, sub, list) => {
-    const off = list.filter(id => !m.entities[id].available), fold = !arranging && off.length > 1;
-    const shown = fold && !showOffline ? list.filter(id => m.entities[id].available) : list;
-    return `<div class="rs-group" data-key="rs-${title}"><div class="sect-t">${title}<span class="n">${esc(sub)}</span></div>
-    ${shown.length ? `<div class="tiles" ${sectionAttr(sec)} style="grid-template-columns:repeat(${cols(list.length)},1fr)">${roomTiles(ctx, roomId, shown).join('')}</div>` : ''}
-    ${fold ? `<button class="chip ghost more-off" data-act="room-offline" aria-expanded="${showOffline}">${icon(showOffline ? 'minus' : 'plus')}${showOffline ? 'Hide' : 'Show'} ${off.length} offline</button>` : ''}</div>`;
-  };
-  const own = R.space ? R.items.length : R.lights.length + R.fans.length + (R.switches || []).length + (R.covers || []).filter(id => !m.entities[id].access).length;
-  const nothing = !ids.length && !lines.length ? `<div class="empty">${own ? 'Everything here is hidden on this display.' : R.space ? 'Nothing added yet. Hold the card on Home and choose Add devices.' : 'No lights, fans, switches or shades in this room.'}</div>` : '';
-  const status = [lightsOn ? `${lightsOn} light${lightsOn === 1 ? '' : 's'} on` : '', fansOn ? `${fansOn} fan${fansOn === 1 ? '' : 's'} on` : '', switchesOn ? `${switchesOn} switch${switchesOn === 1 ? '' : 'es'} on` : '', coversOpen ? `${coversOpen} open` : ''].filter(Boolean).join(' \u00b7 ') || 'Everything is off';
-  // The room's readings sit at the right of the title line: temperature at the title's size, humidity under it.
-  // Each opens that reading's history graph.
-  const rd = (kind, v, text, cls) => `<button class="${cls}" data-act="sensor-history" data-room="${esc(roomId)}" data-kind="${kind}" aria-label="${kind === 'humidity' ? 'Humidity' : 'Temperature'} ${esc(v)}: show history">${esc(text)}</button>`;
-  const tv = `${Math.round(R.temperature)}\u00b0`, hv = `${Math.round(R.humidity)}%`;
-  const reads = R.temperature != null || R.humidity != null ? `<div class="rs-read">${R.temperature != null ? rd('temperature', tv, tv, 'rs-t num') : ''}${R.humidity != null ? rd('humidity', hv, `${hv} humidity`, 'rs-h') : ''}</div>` : '';
-  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span><div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span></div>${reads}<span class="end" style="display:flex;gap:8px">${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
-    <div class="room-panel" data-tiles="${short ? 'short' : 'large'}">
-      ${lights.length ? group('Lights', real.length ? `${lightsOn} of ${real.length} on` : '', lights) : ''}
-      ${fans.length ? group('Fans', fansOn ? `${fansOn} on` : 'Off', fans) : ''}
-      ${switches.length ? group('Switches', switchesOn ? `${switchesOn} on` : 'Off', switches) : ''}
-      ${covers.length ? group('Shades & covers', coversOpen ? `${coversOpen} open` : 'Closed', covers) : ''}
-      ${locks.length ? group('Locks', (n => (n ? `${n} unlocked` : 'Locked'))(locks.filter(id => m.entities[id].locked !== true).length), locks) : ''}
-      ${doors.length ? group('Doors & windows', (n => (n ? `${n} open` : 'Closed'))(doors.filter(id => m.entities[id].open || !m.entities[id].available).length), doors) : ''}
-      ${nothing}
-      ${lines.length ? `<div class="rs-group" data-key="rs-lines"><div class="sect-t">Sensors</div><div class="rs-lines" ${sectionAttr(sec)}>${lines.map(id => { const x = m.readings[id], b = itemBits(ctx, sec, id); return `<button class="page-row${x.lit ? ' lit' : ''}${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(id)}"`} ${b.attrs} data-key="rl-${esc(id)}${b.on ? '-mv' : ''}">${b.badge}<span class="ic">${entityIcon(x)}</span><b>${esc(x.name)}</b><small class="num">${esc(x.text)}</small>${rowId(id, ctx.p.showIds)}</button>`; }).join('')}</div></div>` : ''}
-      ${scenes ? `<div class="rs-group" data-key="rs-scenes"><div class="sect-t">Scenes</div>${scenes}</div>` : ''}
-      ${players.length ? `<div class="rs-group rs-media" data-key="rs-media"><div class="sect-t">Media</div>${few.map(e => playerRow(e, ctx, {hold: `data-hold="${esc(e.id)}" data-sec="players"`, multi: short || players.length > 1})).join('')}
-        ${players.length > ROOM_PLAYERS + 1 ? `<button class="chip ghost more-off" data-act="room-players" aria-expanded="${showPlayers}">${icon(showPlayers ? 'minus' : 'plus')}${showPlayers ? 'Show fewer' : `Show ${players.length - few.length} more`}</button>` : ''}</div>` : ''}
-    </div>`;
-}
-
-/** "Are you sure?" for things that open the house up: unlocking, opening the garage, disarming or arming (see sensitiveAction). */
-function confirmSheet({title, detail, ok, ic = 'alert'}) {
-  return `<div class="sheet-h"><span class="iconbtn" style="background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)">${icon(ic)}</span><div><h2>${esc(title)}</h2><span>${esc(detail || '')}</span></div><span class="end">${closeX}</span></div>
-    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn primary" data-act="confirm">${esc(ok)}</button></div>`;
-}
-
-/**
- * Why the Home microphone button is unavailable on this display, and what's needed. If the switch turns up while
- * the panel is open, it says so and offers the toggle there.
- */
-function micSheet(mic) {
-  const na = mic.status === 'unavailable';
-  const head = `<div class="sheet-h"><span class="iconbtn vmic ${micClass(mic)}">${icon(mic.status === 'live' ? 'mic' : 'micoff')}</span><div><h2>${na ? 'Microphone unavailable' : mic.status === 'live' ? 'Microphone on' : 'Microphone muted'}</h2><span>${esc(na ? mic.why : 'This display can control its voice assistant now.')}</span></div><span class="end">${closeX}</span></div>`;
-  return na ? `${head}${mic.fix ? `<p class="fix">${esc(mic.fix)}</p>` : ''}<div class="sheet-actions"><button class="btn" data-act="close-sheet">OK</button></div>`
-    : `${head}<div class="sheet-actions"><button class="btn" data-act="close-sheet">Close</button><button class="btn primary" data-act="mic">${mic.status === 'live' ? 'Mute microphone' : 'Unmute microphone'}</button></div>`;
-}
-
-function alertsSheet(issues) {
-  return `<div class="sheet-h"><span class="iconbtn" style="background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)">${icon('alert')}</span><div><h2>Needs attention</h2><span>${issues.length} item${issues.length === 1 ? '' : 's'}</span></div><span class="end">${closeX}</span></div>
-    <div class="status">${issues.map(alertRow).join('') || '<div class="empty">All clear.</div>'}</div>`;
-}
-
-const PICKER_GROUPS = ['Scripts', 'Scenes', 'Toggles', 'Lights', 'Switches', 'Buttons', 'Device buttons'];
-
-/**
- * The shortcut picker. The list part is re-rendered on its own while typing in the search box. `pick` adapts it for another
- * list (Clock Mode's quick actions): its title, its count and an entry of its own to put first.
- */
-function pickerSheet(m, chosen, group, query, pick = null, ids = false) {
-  const counts = Object.fromEntries(PICKER_GROUPS.map(g => [g, pickerItems(m, g, '').length]));
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('plus')}</span><div><h2>${pick ? esc(pick.title) : 'Add shortcuts'}</h2><span>${pick ? pick.note : `<b>${chosen.length}</b> on this display`}</span></div><span class="end"><button class="btn primary" data-act="close-sheet" style="height:44px">Done</button></span></div>
-    <div class="picker-top"><div class="seg picker-tabs" style="margin:0">${PICKER_GROUPS.filter(g => counts[g]).map(g => `<button data-act="pgroup" data-g="${esc(g)}" aria-pressed="${g === group}">${esc(g === 'Device buttons' ? 'More' : g)} <span style="opacity:.5">${counts[g]}</span></button>`).join('')}</div>
-      <label class="search">${icon('search')}<input data-picker-search type="search" placeholder="Search all" value="${esc(query)}"></label></div>
-    <div class="picker" data-picker-list>${query ? '' : pick?.lead || ''}${pickerList(m, chosen, group, query, ids)}</div>`;
-}
-
-function pickerList(m, chosen, group, query, ids = false) {
-  const items = pickerItems(m, query ? null : group, query);
-  if (!items.length) return `<div class="empty">${query ? 'Nothing matches.' : 'Nothing here.'}</div>`;
-  return items.map(e => {
-    const on = chosen.includes(e.id);
-    return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span style="min-width:0"><b>${esc(e.name)}</b><small>${esc(e.kind === 'light' ? (m.rooms[e.room]?.name || 'Light') : query ? `${e.group} \u00b7 ${e.id}` : e.id)}</small></span>${e.kind === 'light' && !query ? rowId(e.id, ids) : ''}<span class="st">${on ? icon('check') : ''}</span></button>`;
-  }).join('');
-}
-
-function pickerItems(m, group, query) {
-  const q = (query || '').trim().toLowerCase();
-  const lights = Object.values(m.entities).filter(e => e.kind === 'light').sort((a, b) => a.name.localeCompare(b.name));
-  const roomOf = e => (e.kind === 'light' && m.rooms[e.room] ? `${m.rooms[e.room].name} ` : '');
-  const named = e => e && {...e, name: e.kind === 'light' ? e.name : e.fullName || e.name};
-  return [...m.shortcuts.map(id => named(m.entities[id])), ...lights, ...(m.switches || []).map(id => named(m.entities[id])), ...m.deviceButtons.map(id => named(m.entities[id]))].filter(e => e
-    && (!group || (e.kind === 'light' ? group === 'Lights' : e.group === group))
-    && (!q || `${roomOf(e)}${e.name}`.toLowerCase().includes(q) || e.id.includes(q)));
-}
-
 // \u2500\u2500 src/ui/backup.js
 // Settings \u2192 Backup & Reset: its cards, the two reset prompts, and the export and import panels.
 
@@ -10418,130 +10909,6 @@ function quickCard(m, p) {
       </section>`;
 }
 
-// \u2500\u2500 src/ui/history.js
-// The sensor history panel: one room's temperature and humidity sensors, a time span, and a line graph of the
-// chosen sensor's Home Assistant history. Opened from Climate (tap or hold a room) and from a room panel's
-// temperature or humidity. The graph is plain SVG with HTML labels: no chart library, cheap on older tablets.
-
-
-
-
-
-
-/** "71.2\u00b0" or "45%": temperature to a tenth, humidity whole. */
-function reading(v, kind) {
-  if (v == null) return '\u2013';
-  return kind === 'humidity' ? `${Math.round(v)}%` : `${(Math.round(v * 10) / 10).toFixed(1)}\u00b0`;
-}
-
-/** Labels along the bottom: every 6 hours over a day, each midnight over several days. [fraction, text]. */
-function timeLabels(start, end, hours, use24 = false) {
-  const out = [], span = end - start;
-  const d = new Date(start);
-  d.setMinutes(0, 0, 0);
-  if (hours <= 24) {
-    d.setHours(Math.ceil(d.getHours() / 6) * 6);
-    for (; d.getTime() <= end; d.setHours(d.getHours() + 6)) {
-      const f = (d.getTime() - start) / span;
-      if (f > 0.04 && f < 0.96) out.push([f, use24 ? `${String(d.getHours()).padStart(2, '0')}:00` : `${d.getHours() % 12 || 12} ${d.getHours() < 12 ? 'AM' : 'PM'}`]);
-    }
-  } else {
-    d.setHours(24);
-    for (; d.getTime() <= end; d.setDate(d.getDate() + 1)) {
-      const f = (d.getTime() - start) / span;
-      if (f > 0.03 && f < 0.97) out.push([f, d.toLocaleDateString('en-US', {weekday: 'short'})]);
-    }
-  }
-  return out;
-}
-
-/**
- * The graph's geometry: y range from round gridlines, and the line (broken at gaps, held flat to now) and the
- * area under it as SVG paths in a 1000\u00d7300 box.
- */
-function chartPaths(points, start, end) {
-  const nums = points.filter(p => p[1] != null);
-  if (!nums.length) return null;
-  const ticks = niceTicks(Math.min(...nums.map(p => p[1])), Math.max(...nums.map(p => p[1])));
-  const lo = ticks[0], hi = ticks[ticks.length - 1];
-  const X = t => ((Math.min(end, Math.max(start, t)) - start) / (end - start) * 1000).toFixed(1);
-  const Y = v => ((hi - v) / (hi - lo) * 300).toFixed(1);
-  const segs = [];
-  let cur = null;
-  points.forEach((p, i) => {
-    if (p[1] == null) { cur = null; return; }
-    if (!cur) segs.push(cur = []);
-    cur.push([X(p[0]), Y(p[1])]);
-    // A reading holds until the next one: flat to now after the latest, and up to the moment a sensor dropped out.
-    const next = points[i + 1];
-    if (!next) cur.push([X(end), Y(p[1])]);
-    else if (next[1] == null) cur.push([X(next[0]), Y(p[1])]);
-  });
-  const line = segs.map(s => `M${s.map(q => q.join(' ')).join('L')}`).join('');
-  const area = segs.map(s => `M${s[0][0]} 300L${s.map(q => q.join(' ')).join('L')}L${s[s.length - 1][0]} 300Z`).join('');
-  return {ticks, lo, hi, line, area};
-}
-
-/**
- * The panel. `s` is the sheet ({room, id, range}); `data` is what's loaded for that sensor and span:
- * {status: 'loading' | 'ok' | 'error', points, start, end}.
- */
-function historySheet(ctx, s, data) {
-  const {m} = ctx, R = m.rooms[s.room], sec = sensorSection(s.room);
-  // The sensor buttons are an arrangeable section: hold one to rename, move or hide it on this display.
-  const all = roomSensors(m, s.room), list = roomSensors(m, s.room, ctx.p), hiddenN = all.length - list.length;
-  const sel = list.find(x => x.id === s.id) || null;
-  const kind = sel?.kind || 'temperature';
-  const head = `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(kind === 'humidity' ? 'droplet' : 'thermo')}</span>
-    <div><h2>${esc(R?.name || 'Room')}</h2><span>Sensor history</span></div><span class="end">${closeX}</span></div>`;
-  const showHidden = hiddenN ? `<button class="chip ghost hs-hidden" data-act="show-hidden" data-sec="${esc(sec)}">${icon('eyeoff')}Hidden (${hiddenN})</button>` : '';
-  if (!all.length) {
-    return `${head}<div class="hist-empty">${icon('thermo')}<b>No sensors to show</b><span>${esc(R?.name || 'This room')} has no temperature or humidity sensors in Home Assistant. Assign one to this area to see its history here.</span></div>`;
-  }
-  if (!sel) {
-    return `${head}<div class="hist-empty">${icon('eyeoff')}<b>Every sensor here is hidden</b><span>${esc(R?.name || 'This room')}'s sensors are hidden from this panel on this display.</span>${showHidden}</div>`;
-  }
-  const chip = x => {
-    const b = itemBits(ctx, sec, x.id);
-    return `<button class="chip hs-pick ${x.kind === 'humidity' ? 'hum' : ''}${x.available ? '' : ' off'}${b.cls}" ${b.on ? '' : `data-act="hist-sensor" data-id="${esc(x.id)}"`} ${b.attrs} aria-pressed="${x.id === sel.id}" data-key="hs-${esc(x.id)}${b.on ? '-mv' : ''}">${b.badge}${icon(x.kind === 'humidity' ? 'droplet' : 'thermo')}<span class="nm">${esc(x.name)}</span><b class="num">${x.available ? reading(x.value, x.kind) : 'Offline'}</b></button>`;
-  };
-  const picker = `<div class="hist-sensors" role="group" aria-label="Sensor" ${sectionAttr(sec)}>${list.map(chip).join('')}${showHidden}</div>`;
-  const hours = rangeHours(s.range);
-  const ranges = `<div class="seg hist-range" role="group" aria-label="Time span">${HISTORY_RANGES.map(([id, label]) => `<button data-act="hist-range" data-v="${id}" aria-pressed="${id === (s.range || '24h')}">${label}</button>`).join('')}</div>`;
-  const note = sel.available ? '' : `<p class="hint hist-note">${icon('alert')}This sensor isn't reporting right now. Its earlier readings are shown.</p>`;
-  let body;
-  if (!data || data.status === 'loading') body = `<div class="hist-msg"><span class="spin"></span>Loading history\u2026</div>`;
-  else if (data.status === 'error') body = `<div class="hist-msg"><b>History isn't available</b><span>Home Assistant didn't return this sensor's history. The recorder may be off or set to skip it.</span><button class="btn" data-act="hist-retry">Try again</button></div>`;
-  else {
-    const g = chartPaths(data.points, data.start, data.end), st = summarize(data.points, data.end);
-    if (!g || !st) body = `<div class="hist-msg"><b>No readings in the last ${esc(HISTORY_RANGES.find(r => r[2] === hours)[1])}</b><span>Home Assistant has nothing recorded for ${esc(sel.name)} in this time.</span></div>`;
-    else {
-      const stats = [['Now', sel.available ? reading(sel.value, kind) : 'Offline'], ['Low', reading(st.low, kind)], ['High', reading(st.high, kind)], ['Average', reading(st.avg, kind)]]
-        .map(([k, v]) => `<div class="hstat"><span>${k}</span><b class="num">${v}</b></div>`).join('');
-      const grid = g.ticks.map(v => `M0 ${((g.hi - v) / (g.hi - g.lo) * 300).toFixed(1)}H1000`).join('');
-      const ylab = g.ticks.map(v => `<span style="top:${((g.hi - v) / (g.hi - g.lo) * 100).toFixed(2)}%">${kind === 'humidity' ? `${v}%` : `${v}\u00b0`}</span>`).join('');
-      const xlab = timeLabels(data.start, data.end, hours, ctx.use24).map(([f, t]) => `<span style="left:${(f * 100).toFixed(2)}%">${esc(t)}</span>`).join('');
-      body = `<div class="hstats">${stats}</div>
-        <div class="hchart ${kind}" data-hc="${esc(`${sel.id}|${s.range || '24h'}`)}" data-kind="${kind}" data-start="${data.start}" data-end="${data.end}" data-lo="${g.lo}" data-hi="${g.hi}">
-          <div class="hc-y" aria-hidden="true">${ylab}</div>
-          <div class="hc-plot"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
-            <path d="${grid}" class="hc-grid" vector-effect="non-scaling-stroke"/><path d="${g.area}" class="hc-area"/><path d="${g.line}" class="hc-line" vector-effect="non-scaling-stroke"/></svg>
-            <div class="hc-cur" hidden><i></i></div></div>
-          <div class="hc-x" aria-hidden="true">${xlab}</div>
-        </div>
-        <p class="hc-read" aria-live="polite">Touch the graph to read a value.</p>`;
-    }
-  }
-  return `${head}${picker}<div class="hist-bar">${ranges}</div>${note}<div class="hist-body">${body}</div>${sel && ctx.p.showIds ? menuIdLine(sel.id) : ''}`;
-}
-
-/** The readout while a finger is on the graph: "71.4\u00b0 \u00b7 Tue 3:20 PM". */
-function readoutText(p, kind, now = new Date(), use24 = false) {
-  const d = new Date(p[0]);
-  const day = d.toDateString() === now.toDateString() ? 'Today' : d.toLocaleDateString('en-US', {weekday: 'short'});
-  return `${reading(p[1], kind)} \u00b7 ${day} ${timeText(d, use24)}`;
-}
-
 // \u2500\u2500 src/core/usage.js
 // What the house uses most that this display doesn't show, for Settings \u2192 Find a Device. Home Assistant's history says how often something
 // was used, whoever or whatever did it: a person, a remote, another app or an automation. Pure functions, except that nothing is asked here.
@@ -10761,6 +11128,7 @@ function contactSheet({m, p}, id) {
 // Settings for this display: an overview that lists every section with its current state, and one page per section (SETTINGS_PAGES).
 // Device holds what applies to the whole display; Pages & features has one section for each part of the dashboard with settings
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
+
 
 
 
@@ -11278,13 +11646,19 @@ function coversPage(ctx) {
 }
 
 function vehiclesPage(ctx) {
-  const cars = ctx.m.cars || [];
+  const {p} = ctx, cars = ctx.m.cars || [], hidden = new Set((p.hidden?.cars || []).map(x => x.slice(4))), shown = cars.filter(c => !hidden.has(c.id)).length;
   const reads = c => [c.fuel && 'Fuel', c.battery && 'Battery', c.range && 'Range', c.odometer && 'Odometer', c.lock && 'Lock', c.start && 'Remote start', c.climate && 'Climate', c.tires.length && 'Tires', c.where && 'Location'].filter(Boolean).join(' \u00b7 ') || 'Nothing the page can show yet';
+  const carRow = c => { const on = !hidden.has(c.id); return `<div class="set-row inline" data-key="car-${esc(c.id)}"><div><b>${esc(c.name)}</b><span>${esc(reads(c))}</span></div>
+    <button class="set-switch" data-act="car-show" data-v="${esc(c.id)}" role="switch" aria-checked="${on}" aria-label="Show ${esc(c.name)}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`; };
+  const statRow = ([k, name]) => { const on = !p.carHide.includes(k); return showRow(`data-act="car-stat" data-v="${k}"`, on, name); };
   return pageCard(ctx, 'vehicles')
-    + setCard('Cars', cars.length ? cars.map(c => `<div class="set-row inline" data-key="car-${esc(c.id)}"><div><b>${esc(c.name)}</b><span>${esc(reads(c))}</span></div></div>`).join('')
-      + '<p class="set-note">Something missing, or a device that isn\u2019t a car? Find it in <b>Find a Device</b> and say what it is.</p>'
-      : '<div class="empty">No cars found in Home Assistant. A car shows up once its integration is set up, or when you mark a device as part of a car in Find a Device.</div>', {sub: cars.length ? `${cars.length} found` : ''})
-    + setCard('', `<div class="set-row inline"><div><b>Unlocking and remote start</b><span>${ctx.p.confirmSecurity ? 'Asks first, as Security does' : 'Doesn\u2019t ask first \u00b7 change it in Security'}</span></div></div>`);
+    + setCard('Cars', cars.length ? cars.map(carRow).join('')
+      + (shown > 1 ? `<div class="set-row inline"><div><b>Order</b><span>Drag the cards into the order you like \u00b7 or hold a car and choose Move</span></div><button class="chip" data-act="car-arrange">${icon('grip')}Arrange</button></div>` : '')
+      + '<p class="set-note">Hold a car\u2019s card to rename it or change its photo. Something missing, or a device that isn\u2019t a car? Find it in <b>Find a Device</b> and say what it is.</p>'
+      : '<div class="empty">No cars found in Home Assistant. A car shows up once its integration is set up, or when you mark a device as part of a car in Find a Device.</div>', {sub: cars.length ? `${shown} of ${cars.length} shown` : ''})
+    + (cars.length ? setCard('On each card', `<div class="page-list">${CAR_STATS.map(statRow).join('')}</div>
+      <div class="set-row"><div><b>Low fuel or battery</b><span>Below ${p.carLow}% the level turns red</span></div>${seg('carLow', p.carLow, [10, 15, 20, 25].map(v => [v, `${v}%`]))}</div>`) : '')
+    + setCard('', `<div class="set-row inline"><div><b>Unlocking and remote start</b><span>${p.confirmSecurity ? 'Asks first, as Security does' : 'Doesn\u2019t ask first \u00b7 change it in Security'}</span></div></div>`);
 }
 
 function alertsPage(ctx) {
@@ -11395,7 +11769,7 @@ const PORTABLE = {
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
-  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
+  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, carLow: aNumber, carHide: aList, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: aFlag, actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.
@@ -13076,7 +13450,7 @@ class PgDash extends HTMLElement {
   /** Each running timer's digits, once a second, without drawing the page again. */
   _tickTimers() {
     const now = Date.now();
-    for (const el of this.shadowRoot?.querySelectorAll('[data-end]') || []) { const t = leftText(Math.max(0, Math.ceil((+el.dataset.end - now) / 1000))); if (el.textContent !== t) el.textContent = t; }
+    for (const el of this.shadowRoot?.querySelectorAll('[data-end]:not(.hchart)') || []) { const t = leftText(Math.max(0, Math.ceil((+el.dataset.end - now) / 1000))); if (el.textContent !== t) el.textContent = t; }   // a history graph's span has a data-end too: not a timer
   }
   _stopTimers() { (this._timers || []).forEach(clearInterval); this._timers = []; }
 
@@ -13484,6 +13858,35 @@ class PgDash extends HTMLElement {
     if (this._sheet?.type === 'state-history') this._render();
   }
 
+  /**
+   * Loads a car reading's history for its popup: a number as points for the graph, anything else as its changes. Kept for a minute,
+   * like a room sensor's.
+   */
+  async _loadCarHistory(force = false) {
+    const s = this._sheet;
+    if (s?.type !== 'car-hist' || !s.id) return;
+    const key = `car|${s.id}|${s.range}`, have = this._hist.get(key), now = Date.now();
+    if (!force && have && now - have.at < 60e3) return;
+    const hours = rangeHours(s.range), start = now - hours * 36e5, cur = this._hass.states[s.id];
+    const numeric = s.id.startsWith('sensor.') && Number.isFinite(parseFloat(cur?.state)) && String(parseFloat(cur.state)) === String(cur.state).trim();
+    this._hist.set(key, {status: 'loading', at: now});
+    let entry;
+    try {
+      if (numeric) {
+        const res = await this._hass.connection.sendMessagePromise(historyMessage(s.id, hours, now));
+        entry = {status: 'ok', at: Date.now(), start, end: now, points: downsample(parseHistory(res, s.id).map(p => [Math.max(start, p[0]), p[1]]), 240)};
+      } else {
+        const res = await this._hass.connection.sendMessagePromise(stateHistoryMessage(s.id, hours, now, s.id.startsWith('lock.')));
+        entry = {status: 'ok', at: Date.now(), start, end: now, rows: parseStateRows(res, s.id, start)};
+      }
+    } catch (err) {
+      entry = {status: 'error', at: Date.now()};
+    }
+    this._hist.set(key, entry);
+    if (this._hist.size > 12) this._hist.delete(this._hist.keys().next().value);
+    if (this._sheet?.type === 'car-hist') this._render();
+  }
+
   async _startTimer(sec) {
     const s = this._sheet, target = timerTarget(this._profile.timer, this._hass.states, !!(this._ksTimers?.canStart && window.kioskSatellite?.startTimer));
     if (!(sec > 0) || s?.type !== 'timer') return;
@@ -13528,6 +13931,7 @@ class PgDash extends HTMLElement {
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }   // an open part of a page
     if (id === 'addbox.media') { this._sheet = {type: 'addbox'}; return this._render(); }   // Home's Add a speaker or TV box
+    if (section === 'cars') { const dev = id.slice(4); this._sheet = {type: 'car-menu', id: dev, haName: (this._registries.devices || []).find(d => d.id === dev)?.name || ''}; return this._render(); }   // a car's card on Vehicles
     const e = this._model.entities[id];
     if (e?.kind === 'cover' && e.available && section?.startsWith('room:')) { this._sheet = {type: 'cover', id, section, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render(); }
     const back = this._sheet && (this._sheet.type === 'room' || this._sheet.type === 'history') ? this._sheet : null;   // held inside a room or history panel: return there
@@ -13992,7 +14396,12 @@ class PgDash extends HTMLElement {
     } else if (s.type === 'room') html = roomSheet(ctx, s.room || ctx.p.room, s);
     else if (s.type === 'hidden') html = hiddenSheet(ctx, s.section);
     else if (s.type === 'confirm') html = confirmSheet(s);
-    else if (s.type === 'car') { html = carDetailsSheet(ctx, s.id); if (!html) { this._sheet = null; return this._renderSheet(ctx); } }
+    else if (s.type === 'car' || s.type.startsWith('car-')) {
+      // A car's popups: Details, its press-and-hold menu, the map, Climate, Tires and a reading's history. Gone from Home Assistant: back out.
+      const draw = {car: carDetailsSheet, 'car-menu': carMenuSheet, 'car-map': carMapSheet, 'car-climate': carClimateSheet, 'car-tires': carTiresSheet}[s.type];
+      html = s.type === 'car-hist' ? carHistorySheet(ctx, s, this._hist.get(`car|${s.id}|${s.range}`)) : draw ? draw(ctx, s) : '';
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+    }
     else if (s.type === 'update-ask') { html = updateAskSheet(ctx); if (!html) { this._sheet = null; return this._renderSheet(ctx); } }
     else if (s.type === 'update-notes') html = updateNotesSheet(ctx, s);
     else if (s.type === 'reset') html = resetSheet(s);
@@ -14076,7 +14485,7 @@ class PgDash extends HTMLElement {
     }
     if (!root.querySelector('.sheet')) root.innerHTML = '<div class="scrim" data-act="close-sheet"></div><div class="sheet" role="dialog"></div>';
     const sheet = root.querySelector('.sheet');
-    sheet.className = `sheet s-${s.type} ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? 'wx-sheet' : s.type === 'person' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' ? 'hist-sheet' : ''}`;
+    sheet.className = `sheet s-${s.type} ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? 'wx-sheet' : s.type === 'person' || s.type === 'car-map' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' || s.type === 'car-hist' ? 'hist-sheet' : ''}`;
     if (html !== this._sheetHtml) { morph(sheet, html); this._sheetHtml = html; }
     this._mountMap(sheet);
   }
@@ -14098,14 +14507,20 @@ class PgDash extends HTMLElement {
       const box = host.getBoundingClientRect();
       const ratio = box.width > 0 && box.height > 0 ? `${Math.round(box.height / box.width * 100)}%` : '60%';
       const card = await helpers.createCardElement({type: 'map', entities: [{entity: id}], default_zoom: 15, hours_to_show: 0, theme_mode: dark ? 'dark' : 'light', aspect_ratio: ratio});
-      if (!host.isConnected || this._sheet?.type !== 'person' || this._sheet.id !== id) return;
+      if (!host.isConnected || !this._mapOpen(id)) return;
       card.hass = this._hass;
       host.appendChild(card);
       this._mapCard = card;
     } catch (err) {
       console.warn('PG Dash (Next): map unavailable', err);
-      if (this._sheet?.type === 'person' && this._sheet.id === id) { this._sheet = {...this._sheet, map: 'failed'}; this._render(); }
+      if (this._mapOpen(id)) { this._sheet = {...this._sheet, map: 'failed'}; this._render(); }
     }
+  }
+
+  /** Is the panel showing this entity's map still open: a person's, or a car's (by its tracker)? */
+  _mapOpen(id) {
+    const s = this._sheet;
+    return (s?.type === 'person' && s.id === id) || (s?.type === 'car-map' && this._model.cars?.find(c => c.id === s.id)?.where === id);
   }
 
   /** The screen area the dashboard gets: the card's width \u00d7 the viewport below its top edge. */
@@ -14717,6 +15132,49 @@ class PgDash extends HTMLElement {
         return this._toast(on ? 'Turning the car\u2019s climate off\u2026' : 'Turning the car\u2019s climate on\u2026', 'thermo');
       }
       case 'car-details': this._sheet = {type: 'car', id: el.dataset.v}; return this._render();
+      case 'car-all': case 'car-extra': { const k = el.dataset.act === 'car-all' ? 'all' : 'extra'; if (this._sheet?.type === 'car') this._sheet = {...this._sheet, [k]: !this._sheet[k]}; return this._render(); }
+      // A car's popups open over the one they came from (Details, its menu, Climate), and close back to it.
+      case 'car-hist': case 'car-map': case 'car-climate-open': case 'car-tires': {
+        const type = {'car-hist': 'car-hist', 'car-map': 'car-map', 'car-climate-open': 'car-climate', 'car-tires': 'car-tires'}[el.dataset.act];
+        const back = this._sheet?.type === 'car' || this._sheet?.type === 'car-climate' || this._sheet?.type === 'car-tires' ? this._sheet : null;
+        this._sheet = type === 'car-hist' ? {type, id, range: '24h', back} : {type, id: el.dataset.v, back};
+        if (type === 'car-hist') this._loadCarHistory();
+        return this._render();
+      }
+      case 'ch-range': if (this._sheet?.type === 'car-hist') { this._sheet = {...this._sheet, range: el.dataset.v}; this._loadCarHistory(); } return this._render();
+      case 'ch-retry': if (this._sheet?.type === 'car-hist') this._loadCarHistory(true); return this._render();
+      case 'car-temp': {
+        const c = this._hass.states[id], a = c?.attributes || {};
+        if (a.temperature == null) return;
+        const v = Math.max(a.min_temp ?? -Infinity, Math.min(a.max_temp ?? Infinity, Math.round((+a.temperature + +el.dataset.v) * 10) / 10));
+        this._haptic();
+        return this._call([{domain: 'climate', service: 'set_temperature', data: {entity_id: id, temperature: v}}]);
+      }
+      case 'car-mode': this._haptic(); return this._call([{domain: 'climate', service: 'set_hvac_mode', data: {entity_id: id, hvac_mode: el.dataset.v}}]);
+      case 'car-toggle': this._haptic(); return this._call([{domain: id.split('.')[0], service: this._hass.states[id]?.state === 'on' ? 'turn_off' : 'turn_on', data: {entity_id: id}}]);
+      case 'car-press': this._haptic(); this._call([{domain: 'button', service: 'press', data: {entity_id: id}}]); return this._toast(`${this._haName(id)}: sent`, 'check');
+      case 'car-rename': if (this._sheet?.type === 'car-menu') this._sheet = {...this._sheet, renaming: true}; return this._render();
+      case 'car-alias-save': case 'car-alias-reset': {
+        const dev = el.dataset.v, key = `device:${dev}`, haName = (this._registries.devices || []).find(d => d.id === dev)?.name || '';
+        const name = el.dataset.act === 'car-alias-save' ? this.shadowRoot.querySelector('[data-alias-input]')?.value.trim() : '';
+        const aliases = {...this._profile.aliases};
+        if (!name || name === haName) delete aliases[key]; else aliases[key] = name;
+        this._sheet = null;
+        this._toast(aliases[key] ? `Renamed to \u201c${aliases[key]}\u201d on this display` : 'Using the Home Assistant name', 'check');
+        return this._save({aliases});
+      }
+      case 'car-hide': case 'car-show': {
+        const dev = el.dataset.v, key = `car.${dev}`, hide = el.dataset.act === 'car-hide' || (el.dataset.act === 'car-show' && el.getAttribute('aria-checked') === 'true');
+        const name = this._model.cars?.find(c => c.id === dev)?.name || 'Car';
+        if (this._sheet?.type === 'car-menu') this._sheet = null;
+        if (el.dataset.act === 'car-hide') this._toast(`${name} hidden from Vehicles`, 'eyeoff', () => this._save(hidePatch(this._profile, 'cars', key, false)));
+        return this._save(hidePatch(this._profile, 'cars', key, hide));
+      }
+      case 'car-arrange': this._section = null; this._go('vehicles'); this._arrange = 'cars'; this._html = null; this._haptic(); return this._render();
+      case 'car-stat': {
+        const k = el.dataset.v, list = this._profile.carHide.includes(k) ? this._profile.carHide.filter(x => x !== k) : [...this._profile.carHide, k];
+        return this._save({carHide: list});
+      }
       case 'car-info': return this._moreInfo(id);
       case 'car-photo-reset': { const dev = el.dataset.v, was = this._store.household().carPhotos?.[dev];
         await this._store.setCarPhoto(dev, null); this._refresh();
@@ -15118,7 +15576,7 @@ class PgDash extends HTMLElement {
         if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});   // the Alarm clock switch: 'off', or back to Automatic
-        return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
+        return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' || el.dataset.k === 'carLow' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();
       case 'copy-id': {   // the ID at the bottom of the press-and-hold menu
@@ -15524,7 +15982,7 @@ class PgDash extends HTMLElement {
       this._sink(g, ev.target.closest('.card,.cam'));
       return;
     }
-    if (h && !(h.matches('.card:not(.a-people)') && ev.target.closest('button,input,select')) && !ev.target.closest('.vrow')) {   // a card's own buttons, and volume, get tapped quickly or leaned on: never a hold. Family is nearly all photos, so holding one counts
+    if (h && !(h.matches('.card:not(.a-people):not(.car)') && ev.target.closest('button,input,select')) && !ev.target.closest('.vrow')) {   // a car's card holds from any of its parts   // a card's own buttons, and volume, get tapped quickly or leaned on: never a hold. Family is nearly all photos, so holding one counts
       const g = {h, sx: ev.clientX, sy: ev.clientY, moved: false, held: false};
       g.hold = setTimeout(() => {
         if (g.moved) return;

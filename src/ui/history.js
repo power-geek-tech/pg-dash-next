@@ -11,6 +11,7 @@ import {closeX} from './sheets.js';
 /** "71.2°" or "45%": temperature to a tenth, humidity whole. */
 export function reading(v, kind) {
   if (v == null) return '–';
+  if (kind?.startsWith('u:')) { const u = kind.slice(2); return `${Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : +(+v).toFixed(1)}${u ? `${u === '%' ? '' : ' '}${u}` : ''}`; }   // a car's reading, in its own unit
   return kind === 'humidity' ? `${Math.round(v)}%` : `${(Math.round(v * 10) / 10).toFixed(1)}°`;
 }
 
