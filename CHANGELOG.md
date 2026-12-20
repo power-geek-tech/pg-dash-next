@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.25.9
+
+- **The picture themes work on phones.** Kaiju Alert, Command Center, Hyperspace and Dead End ’77 are far wider than a phone's screen, which showed only a narrow slice. Now, on a phone or any tall screen, each rests on its best part (the creature, the tube, the cruiser, the BAR sign) and drifts slowly across the whole picture and back, about every minute and a half, with its fires, lights, lasers, train and the rest moving along with it. With Animation off, it stays on its best part.
+
 ## 2.25.8
 
 - **Data Rain pours down much faster** now, many times its old speed, and each stream of code fades away to nothing behind its bright head.

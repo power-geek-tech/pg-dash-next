@@ -1039,7 +1039,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 /* ── layers a theme file draws in (core/themefile.js): the wallpaper and eight .th-fx layers in .ambient (.th-a to .th-c, .th-i to .th-m), behind the cards, and five more
    (.th-d to .th-h) in .th-front, in front of the cards and under popups, for what trims the screen's edge or passes by in front. None of them takes a tap.
    The core applies the motion rules, so a theme can't forget them: moving only with data-motion=on, still under a panel and in Clock Mode,
-   and not at all with Animations off or reduced motion ── */
+   and not at all with Animations off or reduced motion. .th-wall follows them too (2.25.9), for a picture theme that pans on a phone ── */
 :where(.ambient,.th-front) :where(.th-wall,.th-fx){position:absolute;inset:0;display:none;pointer-events:none}
 .th-front{position:absolute;inset:0;z-index:30;overflow:hidden;pointer-events:none;display:none}
 .pg[data-season] .ambient{inset:0}
@@ -1047,9 +1047,9 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pg[data-season][data-bar] .rail{z-index:31}   /* a bar of buttons stays above the trim */
 :where(.pg[data-season]) :where(.ambient,.th-front) :where(.th-wall,.th-fx){display:block}   /* no weight, so a theme's own rules always win */
 /* pseudo-elements can't go inside :is(), so each gets a selector of its own */
-:is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) :is(.th-fx,.th-fx *),:is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) .th-fx::before,:is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) .th-fx::after{animation-play-state:paused!important}
-:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) :is(.th-fx,.th-fx *),:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::before,:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::after{animation:none!important}
-@media (prefers-reduced-motion:reduce){:is(.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
+:is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) :is(.th-wall,.th-fx,.th-fx *),:is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) .th-fx::before,:is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) .th-fx::after{animation-play-state:paused!important}
+:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) :is(.th-wall,.th-fx,.th-fx *),:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::before,:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::after{animation:none!important}
+@media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
 export const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them

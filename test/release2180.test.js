@@ -85,10 +85,10 @@ test('7C: every theme in themes/ builds into a scoped, styles-only file whose mo
   assert.deepEqual(themes.map(t => t.id), FILE_SKINS.slice().sort());
   for (const t of themes) {
     assert.equal(themeFileCss(t, t.id, V), t.css, `${t.id}: passes the loader's check`);
-    const scope = `.pg[data-season=${t.id}]`, body = t.css.replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+    const scope = `.pg[data-season=${t.id}]`, body = t.css.replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '').replace(/@(container|media)[^{]*\{/g, '');   // a rule inside @container or @media is checked as itself
     for (const [, sel, decl] of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       for (const one of sel.split(/,(?![^(]*\))/)) assert.ok(one.trim().startsWith(scope), `${t.id}: "${one.trim()}" is scoped`);
-      if (/animation:(?!\s*none)/.test(decl)) assert.match(sel, /\.th-(a|b|c|d|e|f|g|h|i|j|k|l|m|fx)\b/, `${t.id}: only .th-fx layers loop (${sel.trim()})`);
+      if (/animation:(?!\s*none)/.test(decl)) assert.match(sel, /\.th-(wall|a|b|c|d|e|f|g|h|i|j|k|l|m|fx)\b/, `${t.id}: only .th-fx layers loop (${sel.trim()})`);
     }
     for (const [, name] of t.css.matchAll(/@keyframes\s+([\w-]+)/g)) assert.ok(name.startsWith(t.id + '-'), `${t.id}: keyframes ${name} are its own`);
     assert.ok(Buffer.byteLength(t.css) < 400 * 1024, `${t.id}: under 400 KB`);   // 300 until 2.25.4: the picture themes (Kaiju, Command, Hyperspace) carry a photo
@@ -100,10 +100,11 @@ test('7C: every theme in themes/ builds into a scoped, styles-only file whose mo
 
 test('7C: the core stops a theme’s motion by its rules', () => {
   const P = ':is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock])', N = ':is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still])';
-  assert.ok(CSS.includes(`${P} :is(.th-fx,.th-fx *),${P} .th-fx::before,${P} .th-fx::after{animation-play-state:paused!important}`), 'paused, pseudo-elements included');
-  assert.ok(CSS.includes(`${N} :is(.th-fx,.th-fx *),${N} .th-fx::before,${N} .th-fx::after{animation:none!important}`), 'stopped, pseudo-elements included');
+  assert.ok(CSS.includes(`${P} :is(.th-wall,.th-fx,.th-fx *),${P} .th-fx::before,${P} .th-fx::after{animation-play-state:paused!important}`), 'paused, pseudo-elements included');
+  assert.ok(CSS.includes(`${N} :is(.th-wall,.th-fx,.th-fx *),${N} .th-fx::before,${N} .th-fx::after{animation:none!important}`), 'stopped, pseudo-elements included');
+  // .th-wall too since 2.25.9: a picture theme pans its picture on a phone, and the picture must stop with the layers drawn over it
   assert.doesNotMatch(CSS, /:is\([^()]*\.th-fx::/, 'a pseudo-element inside :is() matches nothing');
-  assert.match(CSS, /prefers-reduced-motion:reduce\)\{:is\(\.th-fx/);
+  assert.match(CSS, /prefers-reduced-motion:reduce\)\{:is\(\.th-wall,\.th-fx/);
   assert.match(CSS, /\.th-wall,\.th-fx\)\{position:absolute;inset:0;display:none;pointer-events:none\}/);
 });
 

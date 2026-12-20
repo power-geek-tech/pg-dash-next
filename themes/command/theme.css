@@ -68,3 +68,10 @@
 .pg[data-season=command] .navbtn[data-v]:not(.alerting)[aria-current=page] .pill{background:rgba(var(--hc,200,203,224),.18);box-shadow:inset 0 0 0 1px rgba(var(--hc,200,203,224),.5),0 0 14px rgba(var(--hc,200,203,224),.35)}
 .pg[data-season=command] .navbtn{color:#a3abcf}
 .pg[data-season=command][data-bar] .rail{border-color:rgba(61,139,255,.45);box-shadow:0 0 18px rgba(61,139,255,.25)}
+
+/* on a phone or any tall screen (2.25.9): the picture is far wider than the screen, so it rests on the tube and the red hero and drifts slowly across to
+   one end, back to the other and home again, every layer on the stage with it. With motion stopped it stays home */
+@container (max-aspect-ratio:11/10){
+.pg[data-season=command] :is(.th-wall,.th-a,.th-b,.th-c,.th-i){left:0;top:50%;transform:translate(calc((100cqw - 177.7cqh) * 0.5),-50%);animation:command-pan 80s ease-in-out infinite}
+}
+@keyframes command-pan{0%,100%{transform:translate(calc((100cqw - 177.7cqh) * 0.5),-50%)}30%{transform:translate(calc((100cqw - 177.7cqh) * 1),-50%)}70%{transform:translate(calc((100cqw - 177.7cqh) * 0),-50%)}}

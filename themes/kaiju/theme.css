@@ -96,3 +96,10 @@
 .pg[data-season=kaiju] .ambient::after{content:"";position:absolute;top:0;bottom:0;left:0;width:120px;background:linear-gradient(90deg,rgba(16,8,6,.82) 60%,transparent)}
 .pg[data-season=kaiju][data-dock=right] .ambient::after{left:auto;right:0;background:linear-gradient(270deg,rgba(16,8,6,.82) 60%,transparent)}
 .pg[data-season=kaiju]:is([data-dock=bottom],[data-dock=top]) .ambient::after{display:none}
+
+/* on a phone or any tall screen (2.25.9): the picture is far wider than the screen, so it rests on the creature and drifts slowly across to
+   one end, back to the other and home again, every layer on the stage with it. With motion stopped it stays home */
+@container (max-aspect-ratio:11/10){
+.pg[data-season=kaiju] :is(.th-wall,.th-a,.th-c,.th-i,.th-j){left:0;top:50%;transform:translate(calc((100cqw - 194.2cqh) * 0.65),-50%);animation:kaiju-pan 80s ease-in-out infinite}
+}
+@keyframes kaiju-pan{0%,100%{transform:translate(calc((100cqw - 194.2cqh) * 0.65),-50%)}30%{transform:translate(calc((100cqw - 194.2cqh) * 1),-50%)}70%{transform:translate(calc((100cqw - 194.2cqh) * 0),-50%)}}

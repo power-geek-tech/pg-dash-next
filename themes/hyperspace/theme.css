@@ -80,3 +80,10 @@
 .pg[data-season=hyperspace] .navbtn[aria-current=page] .pill{background:rgba(76,195,255,.16);box-shadow:inset 0 0 0 1px rgba(76,195,255,.55),0 0 14px rgba(76,195,255,.4);color:#4cc3ff}
 .pg[data-season=hyperspace] .navbtn.alerting .pill{color:var(--bad)}
 .pg[data-season=hyperspace][data-bar] .rail{background:rgba(4,8,20,.94);border-color:rgba(76,195,255,.35);box-shadow:0 0 18px rgba(76,195,255,.18)}
+
+/* on a phone or any tall screen (2.25.9): the picture is far wider than the screen, so it rests on the cruiser and the thick of the battle and drifts slowly across to
+   one end, back to the other and home again, every layer on the stage with it. With motion stopped it stays home */
+@container (max-aspect-ratio:11/10){
+.pg[data-season=hyperspace] :is(.th-wall,.th-a,.th-b,.th-c,.th-i,.th-j,.th-k,.th-l){left:0;top:50%;transform:translate(calc((100cqw - 177.7cqh) * 0.35),-50%);animation:hyperspace-pan 80s ease-in-out infinite}
+}
+@keyframes hyperspace-pan{0%,100%{transform:translate(calc((100cqw - 177.7cqh) * 0.35),-50%)}30%{transform:translate(calc((100cqw - 177.7cqh) * 1),-50%)}70%{transform:translate(calc((100cqw - 177.7cqh) * 0),-50%)}}

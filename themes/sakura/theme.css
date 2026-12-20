@@ -92,3 +92,10 @@
 .pg[data-season=sakura] .navbtn[aria-current=page]{color:#fff;text-shadow:0 0 8px rgba(255,60,70,.7)}
 .pg[data-season=sakura] .navbtn[aria-current=page] .pill{background:rgba(255,74,82,.15);box-shadow:inset 0 0 0 1px rgba(255,90,96,.6),0 0 16px rgba(255,40,60,.5);color:#ff5a62}
 .pg[data-season=sakura][data-bar] .rail{background:rgba(14,12,20,.95);border-color:rgba(255,74,82,.4);box-shadow:0 0 18px rgba(255,40,60,.22)}
+
+/* on a phone or any tall screen (2.25.9): the picture is far wider than the screen, so it rests on the BAR sign and the street and drifts slowly across to
+   one end, back to the other and home again, every layer on the stage with it. With motion stopped it stays home */
+@container (max-aspect-ratio:11/10){
+.pg[data-season=sakura] :is(.th-wall,.th-a,.th-b,.th-c,.th-i,.th-j,.th-l,.th-m){left:0;top:50%;transform:translate(calc((100cqw - 225.1cqh) * 0.4),-50%);animation:sakura-pan 80s ease-in-out infinite}
+}
+@keyframes sakura-pan{0%,100%{transform:translate(calc((100cqw - 225.1cqh) * 0.4),-50%)}30%{transform:translate(calc((100cqw - 225.1cqh) * 1),-50%)}70%{transform:translate(calc((100cqw - 225.1cqh) * 0),-50%)}}
