@@ -8,7 +8,7 @@ import {findHealth, splitIgnored} from './core/health.js';
 import {micState, muteMicCalls} from './core/voice.js';
 import {motionState} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
-import {createProfileStore, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder} from './core/profiles.js';
+import {createProfileStore, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoToggleCalls, todoAddCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
@@ -40,7 +40,7 @@ import {displayUnits, shows24, weatherIn, convertTemp, shownClimate} from './cor
 import {isLockedAct, isLockedHold} from './core/lock.js';
 import {CONTACT_WORDS} from './core/finder.js';
 import {canSuggest, usageMessages, countUses} from './core/usage.js';
-import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, startQuick, deviceMark, twinsOf, isConfigured, setupPick, setupMove, setupSteps, setupDone, setupPatch} from './core/device.js';
+import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, startQuick, deviceMark, syncChoices, deviceLabel, isConfigured, setupPick, setupMove, setupSteps, setupDone, setupPatch} from './core/device.js';
 import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
 import {renderClimate, dial, dialFrame, dialValue} from './ui/climate.js';
@@ -252,6 +252,7 @@ class PgDash extends HTMLElement {
     this._subscribeWeather();
     this._syncTodoSubs();
     this._watchRegistries();
+    this._followProfile();
   }
   /** Stops everything that would keep a removed card working (and kept in memory): a removed card draws nothing. */
   _unwatch() {
@@ -263,6 +264,8 @@ class PgDash extends HTMLElement {
     this._todoSubs.clear();
     for (const p of this._regSubs || []) p.then(u => u?.());
     this._regSubs = null;
+    this._unsubProfile?.then(u => u?.());
+    this._unsubProfile = null;
     this._hass?.connection?.removeEventListener?.('ready', this._onReady);
   }
   /** Reads the registries again when Home Assistant says they changed, once the burst is over; and after a reconnect, which may have missed some. */
@@ -286,6 +289,7 @@ class PgDash extends HTMLElement {
       this._unlisted = unlistedIds(registries.entities);
       this._profile = this._store.current();
       this._markSeen();
+      this._followProfile();   // changes saved on other devices synced with this display
       // Under Kiosk Satellite, learn this tablet's name so the Home page can find its own alarm sensor.
       // Its name also finds this display's voice mute switch (the Home microphone button).
       const info = window.kioskSatellite?.getDeviceInfo?.();
@@ -559,21 +563,49 @@ class PgDash extends HTMLElement {
   }
 
   /**
-   * Setup's "Is this the …?": this browser becomes that display, which it already is at another address. The profile made for
-   * it a moment ago goes, unless something was set on it since.
+   * Setup's Sync with another: this browser becomes one of display `id`'s devices, with its own device answers (`device`), and
+   * shares the rest. The profile made for it a moment ago goes, unless something was set on it since. The tutorial follows.
    */
-  async _useTwin(id) {
-    const twin = this._store.all()[id], fresh = this._profile;
-    if (!twin || !this._setup) return;
-    this._store.bindDevice(id);
+  async _linkTo(id, device) {
+    const fresh = this._profile, name = this._store.all()[id]?.name;
+    if (!(await this._store.link(id, {...device, seen: deviceMark()}))) return this._toast('That display is gone · choose another', 'alert');
     this._profile = this._store.current();
     this._setSetup(null);
     if (fresh?.id !== id && !isConfigured(fresh)) await this._store.remove(fresh.id);
     this._view = startPage(this._profile);
     this._html = null;
-    this._toast(`Welcome back · this is the ${this._profile.name}`, 'check');
-    this._markSeen();
+    this._toast(`Synced with the ${name || this._profile.name}`, 'check');
     this._refresh();
+  }
+
+  /** Stops syncing this device: it keeps a copy of the settings it shows, as a display of its own. */
+  async _unlink() {
+    const p = await this._store.unlink();
+    if (!p) return;
+    this._profile = p;
+    this._toast('This device has its own settings now', 'check');
+    this._refresh();
+  }
+
+  /** For Settings: is this a synced device, and what are the display's other devices? */
+  _syncInfo() {
+    const bid = this._store.browserId(), raw = this._store.all()[this._profile.id], linked = this._store.linked();
+    const others = syncedDevices(raw, bid).map(e => deviceLabel(e.os ? e : raw) || 'Device');
+    return {linked, others: linked ? [deviceLabel(raw) || 'Device', ...others] : others};
+  }
+
+  /** Another device synced with this display saved a change: show it here too. */
+  _fromElsewhere(p) {
+    const was = this._profile;
+    if (!p || !was || p.id !== was.id || +p.updatedAt <= +was.updatedAt) return;
+    this._profile = p;
+    if (p.unitTemp !== was.unitTemp) this._hist.clear();
+    this._healthCache = null;
+    if (MODEL_SETTINGS.some(k => JSON.stringify(p[k]) !== JSON.stringify(was[k]))) this._refresh(); else this._render();
+  }
+  _followProfile() {
+    if (!this._store || this._unsubProfile) return;
+    this._unsubProfile = this._store.subscribe(p => this._fromElsewhere(p)) || null;
   }
 
   // ── Clock Mode (core/clock.js, ui/clock.js) ───────────────────────────
@@ -1211,7 +1243,7 @@ class PgDash extends HTMLElement {
     // The device profile, for styles that need to target one combination of system, type and size.
     for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) setData(pg, k, v || null);
     this._layout();
-    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', twins: twinsOf(this._store.all(), p.id, deviceMark())}); }
+    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', others: syncChoices(this._store.all(), p.id, deviceMark())}); }
     // A new display practices holding before its first use. One set up before the lesson existed has already learned (profiles.js).
     if (!this._setup && !this._lesson && !p.learned && hasDevice(p)) this._lesson = startLesson();
     pg.toggleAttribute('data-locked', p.locked);
@@ -1248,7 +1280,7 @@ class PgDash extends HTMLElement {
     setData(pg, 'navscroll', phone && p.navScroll ? '' : null);
     this._navScroll(railEl);
     const html = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._lesson ? renderLesson(this._lesson) : this._view === 'settings'
-      ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
+      ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, sync: this._syncInfo(), version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
       : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : renderHome(ctx);
     if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
     this._mountCameraStreams();
@@ -1816,6 +1848,10 @@ class PgDash extends HTMLElement {
     this._setup = null;
     const view = this._view;
     this._view = 'home';   // what setup opens onto, and no trace of Settings behind it
+    if (this._store.linked()) {   // a synced device: the display it shared goes on as it was, and this one starts again
+      const p = await this._store.unlink({fresh: true});
+      if (p) { this._replaced = (this._replaced || 0) + 1; Object.assign(this, {_profile: p, _sheet: null, _arrange: null, _lesson: null, _html: null}); this._section = null; this._refresh(); return this._toast('Dashboard reset · set this device up again', 'check'); }
+    }
     if (await this._replaceProfile(defaultProfile(this._profile.id))) { this._section = null; return this._toast('Dashboard reset · set this device up again', 'check'); }
     this._view = view;
     this._sheet = null;
@@ -2572,8 +2608,7 @@ class PgDash extends HTMLElement {
         return this._setSetup(setupPick(this._setup, el.dataset.v));
       case 'setup-next': return this._setSetup(setupMove(this._setup, 1));
       case 'setup-back': return this._setSetup(setupMove(this._setup, -1));
-      case 'setup-same': return this._useTwin(el.dataset.v);
-      case 'setup-same-no': return this._setSetup({...this._setup, twins: []});
+      case 'sync-stop': return this._unlink();
       case 'setup-later': this._setupLater = true; return this._setSetup(null);   // until the next reload; Settings has it too
       case 'setup-cancel': return this._setSetup(null);
       case 'setup-finish': {
@@ -2588,6 +2623,7 @@ class PgDash extends HTMLElement {
           if (cals) { this._loadEvents(); if (this._cal.events.length) this._loadMonth(); }
           return;
         }
+        if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize});
         const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
         if (!s.edit && s.room === '' && s.spaceName != null) Object.assign(patch, spaceNamePatch(this._profile, s.spaceName));   // Custom (no single room), named
         if (name && this._profile.name === 'New display') patch.name = `${name} display`;

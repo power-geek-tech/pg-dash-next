@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.32.0
+
+From a user's report (issue 12):
+
+- **Sync a display across devices.** Setting up a new display now starts with a choice: **New display** sets this screen up on its own, as before; **Sync with another** shares the settings of a display you've already set up. Choose which one (a display that looks like this device is at the top, marked *Looks like this one*), then what kind of device this is, and the Dashboard Tutorial follows. From then on the devices share one display: its pages, rooms, theme, shortcuts and everything else, and a change on one shows on the others within moments, without a reload. It works from any browser, any address (at home, Tailscale, Nabu Casa) and any device, such as a Mac and a wall tablet.
+- **Each device keeps what's its own.** Its system, type and size, and, for a device of another kind (a computer synced with a tablet), its zoom, layout and where the navigation sits. Devices of the same kind share those too. Each one also has the tutorial for itself.
+- **Settings → Device → Device profile** lists the other devices a display is on. On a synced device, **Stop syncing** keeps a copy of the settings as a display of its own; the others go on as they were. A factory reset on a synced device does the same, then starts that device again, and leaves the display it shared alone.
+- This replaces 2.31.0's *Is this the … display?* card: the same phone at another address now finds its display at the top of the Sync with another list.
+
 ## 2.31.0
 
 From a phone user's list (issue 11):

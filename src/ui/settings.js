@@ -233,7 +233,15 @@ function devicePage(ctx) {
     + formatsCard(ctx)
     + setCard('', setToggle('animations', p.animations, 'Animation', esc(ctx.motion?.why || (p.animations ? 'On' : 'Off'))))
     + lockCard(p)
-    + setCard('Device profile', deviceRow(p, detected));
+    + setCard('Device profile', deviceRow(p, detected) + syncRow(ctx.sync));
+}
+
+/** Setup's Sync with another (punch list 50): the other devices this display is on, and on a synced one, Stop syncing. */
+function syncRow(sync) {
+  if (!sync?.others?.length) return '';
+  const n = sync.others.length, list = sync.others.join(', ');
+  return `<div class="set-row inline"><div><b>Synced</b><span>Also on ${n === 1 ? 'one other device' : `${n} other devices`} (${esc(list)}) · a change on one shows on all of them${sync.linked ? ' · Stop syncing keeps a copy here, as a display of its own' : ''}</span></div>
+          ${sync.linked ? '<button class="chip" data-act="sync-stop">Stop syncing</button>' : ''}</div>`;
 }
 
 // Every page in this display's order, each dragged by its grip. Settings stays last, so it's always in the same place.

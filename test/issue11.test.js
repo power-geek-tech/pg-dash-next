@@ -5,9 +5,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildModel, climateClass} from '../src/core/model.js';
 import {tapCloses, normalizeClock} from '../src/core/clock.js';
-import {deviceMark, twinsOf, startSetup} from '../src/core/device.js';
+import {deviceMark, twinsOf} from '../src/core/device.js';
 import {normalizeProfile} from '../src/core/profiles.js';
-import {renderSetup} from '../src/ui/setup.js';
 
 const src = f => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 
@@ -35,13 +34,7 @@ test('the same phone at another address finds its display again, and asks first'
   assert.deepEqual(twinsOf(displays, 'display-b', mark).map(p => p.id), ['display-a']);
   assert.deepEqual(twinsOf(displays, 'display-a', mark), [], 'never itself');
   assert.deepEqual(twinsOf(displays, 'display-b', null), []);
-  const s = startSetup(fresh, {twins: twinsOf(displays, 'display-b', mark)});
-  assert.deepEqual(s.twins, [{id: 'display-a', name: 'Phone'}]);
-  const html = renderSetup(s, {m: buildModel({states: {}, areas: [], floors: []})});
-  assert.match(html, /Is this the Phone\?/);
-  assert.match(html, /data-act="setup-same" data-v="display-a"/);
-  assert.match(html, /data-act="setup-same-no"/);
-  assert.deepEqual(startSetup(phone, {edit: true, twins: [phone]}).twins, [], 'not when changing the device from Settings');
+  // Since item 50, a match is the top choice of Setup's Sync with another (test/item50.test.js).
   assert.equal(normalizeProfile({id: 'x', seen: 5}).seen, null);
 });
 

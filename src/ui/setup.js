@@ -1,4 +1,4 @@
-// Device setup: one question per screen (system, device type, tablet size or screen resolution, Home room), then Quick Setup on a new display. Shown on
+// Device setup: one question per screen (new or synced with another display, system, device type, tablet size or screen resolution, Home room), then Quick Setup on a new display. Shown on
 // its first run, once (without Quick Setup) on displays set up before device profiles existed, and from Settings. Nothing is saved until the end.
 import {icon} from './icons.js';
 import {esc} from './html.js';
@@ -31,6 +31,8 @@ const choice = (value, picked, art, label, range, note, tag = '') => `<button cl
     ${art}<b>${esc(label)}</b>${range ? `<span class="rng">${esc(range)}</span>` : ''}<small>${esc(note)}</small>${tag ? `<i class="tag">${esc(tag)}</i>` : ''}</button>`;
 
 const QUESTIONS = {
+  start: () => ['Set up this display', 'Start a new display, or share the settings of one you’ve already set up.'],
+  syncWith: () => ['Which display should this sync with?', 'Pages, rooms, theme and shortcuts will be the same on both, and a change on either one shows on the other. Next, choose what kind of device this is.'],
   os: () => ['What does this device run?', 'For a converted device, choose what it runs now.'],
   deviceType: () => ['What kind of device is it?', ''],
   deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What’s the screen’s resolution?', 'The screen’s own resolution, not the window’s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
@@ -45,6 +47,8 @@ const TAG = 'Detected';
 function body(s, m, seen, p) {
   if (s.step === 'preset') return presetChoices(s, m, s.quick ? p?.room : s.room, s.quick ? p?.preset : null);
   if (s.step === 'review') return s.draft ? quickReview(s, m) : '';
+  if (s.step === 'start') return `<div class="dchoices">${choice('new', s.start === 'new', icon('plus'), 'New display', '', 'Set up this screen on its own, with its own pages, rooms and look.')}${choice('sync', s.start === 'sync', icon('refresh'), 'Sync with another', '', 'Share the settings of a display you’ve already set up. A change on one shows on the other. You’ll still choose what kind of device this is.')}</div>`;
+  if (s.step === 'syncWith') return `<div class="dchoices">${s.others.map(o => choice(o.id, s.syncWith === o.id, icon('monitor'), o.name, '', o.words || 'Set up display', o.twin ? 'Looks like this one' : '')).join('')}</div>`;
   const type = seen.os === s.os ? seen.deviceType : null, size = type === s.deviceType ? seen.deviceSize : null;
   if (s.step === 'os') return `<div class="dchoices">${OS_CHOICES.map(([id, ic, note]) => choice(id, s.os === id, icon(ic), OS_NAMES[id], '', note, seen.os === id ? TAG : '')).join('')}</div>`;
   if (s.step === 'deviceType') return `<div class="dchoices">${typesFor(s.os).map(id => choice(id, s.deviceType === id, icon(TYPE_ICONS[id]), TYPE_NAMES[id], '', TYPE_NOTES[s.os][id], type === id ? TAG : '')).join('')}</div>`;
@@ -59,21 +63,11 @@ function body(s, m, seen, p) {
       : '<div class="empty">Home Assistant has no areas yet. Choose Custom for now, then pick a room in Settings once you’ve added areas.</div>'}`;
 }
 
-/** A new display that looks like one already set up here, opened at another address: use that one? (deviceMark in device.js) */
-function twinCard(s) {
-  if (!s.twins?.length || s.step !== 'os') return '';
-  const one = s.twins.length === 1;
-  return `<section class="card twin" data-key="setup-twin"><div class="eyebrow">Already set up?</div><h2>${one ? `Is this the ${esc(s.twins[0].name)}?` : 'Is this one of these displays?'}</h2>
-    <p>It looks like a device already set up here, opened at another address (away from home, or through Nabu Casa). Each address keeps its own copy in the browser, so it didn’t recognize itself. Its settings are saved in Home Assistant, so it can pick them up again.</p>
-    <div class="setup-nav">${s.twins.map(t => `<button class="chip accent" data-act="setup-same" data-v="${esc(t.id)}">${icon('check')}${one ? 'Yes, use its settings' : esc(t.name)}</button>`).join('')}
-      <button class="chip" data-act="setup-same-no">No, set up a new display</button></div></section>`;
-}
-
 export function renderSetup(s, {m, p = null, detected = {}}) {
   const steps = setupSteps(s), i = steps.indexOf(s.step), last = setupIsLast(s), [title, hint] = QUESTIONS[s.step](s);
   const ready = last ? setupDone(s) : setupAnswered(s, s.step);
   const leave = s.edit ? ['setup-cancel', 'Cancel'] : s.upgrade ? ['setup-later', 'Later'] : null;
-  return `<div class="setup view" data-key="setup-${s.step}">${twinCard(s)}<section class="card">
+  return `<div class="setup view" data-key="setup-${s.step}"><section class="card">
     <div class="eyebrow">${s.quick ? 'Quick Setup' : s.edit ? 'This device' : 'Device setup'}${steps.length > 1 ? ` · Step ${i + 1}` : ''}</div><h1>${title}</h1>
     <p>${s.upgrade && s.step === 'os' ? 'New in this version: a few questions about this device. Your current settings stay as they are. ' : ''}${hint}</p>
     ${body(s, m, detected, p)}

@@ -173,16 +173,36 @@ export function deviceMark({ua = globalThis.navigator?.userAgent, scr = globalTh
 /** The set-up displays opened before on what looks like this device, other than this one. Newest first. */
 export function twinsOf(displays, id, mark) {
   if (!mark) return [];
-  return Object.values(displays || {}).filter(p => p && p.id !== id && p.seen === mark && hasDevice(p)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const seenOn = p => p.seen === mark || Object.values(p.devices || {}).some(e => !e.gone && e.seen === mark);   // or one of its synced devices
+  return Object.values(displays || {}).filter(p => p && p.id !== id && seenOn(p) && hasDevice(p)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+/** What a display is on, in a few words: "Android tablet", "iPhone", "Computer". */
+export function deviceLabel(p) {
+  if (p?.os === 'computer') return 'Computer';
+  const type = p?.deviceType ? TYPE_NAMES[p.deviceType].toLowerCase() : '';
+  return p?.os === 'ios' ? (p.deviceType === 'tablet' ? 'iPad' : p.deviceType === 'phone' ? 'iPhone' : 'iPhone or iPad') : p?.os ? `Android ${type}`.trim() : '';
+}
+
+/**
+ * The displays a new one can sync with (Setup's first step): the set-up ones other than `id`, newest first, those that look like
+ * this device (twinsOf) on top. → [{id, name, words, twin}].
+ */
+export function syncChoices(displays, id, mark) {
+  const twins = new Set(twinsOf(displays, id, mark).map(p => p.id));
+  return Object.values(displays || {}).filter(p => p && p.id !== id && hasDevice(p))
+    .sort((a, b) => twins.has(b.id) - twins.has(a.id) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 12)
+    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), twin: twins.has(p.id)}));
 }
 
 /** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
-export function startSetup(profile, {rooms = {}, edit = false, phone = false, twins = []} = {}) {
+export function startSetup(profile, {rooms = {}, edit = false, phone = false, others = []} = {}) {
   const upgrade = !edit && isConfigured(profile);
   // A phone without a Home room already chose None; on any other display it's an open question.
   const room = profile.room && rooms[profile.room] ? profile.room : upgrade && phone && !profile.room ? '' : undefined;
-  // `twins`: displays set up on this device at another address (twinsOf); a new display is asked first whether it's one of them.
-  return {edit, upgrade, step: 'os', twins: !edit && !upgrade ? twins.slice(0, 3).map(t => ({id: t.id, name: t.name})) : [], os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
+  // `others` (syncChoices): with any, a new display is asked first whether it's new or synced with one of them (`start`, `syncWith`).
+  const ask = !edit && !upgrade && others.length > 0;
+  return {edit, upgrade, step: ask ? 'start' : 'os', others: ask ? others : [], start: ask ? null : 'new', syncWith: null, os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
 }
 /** Quick Setup from Settings. Adjusting starts from the display's own settings; nothing is suggested over them. */
 export function startQuick(profile, quick = 'preset') {
@@ -191,7 +211,9 @@ export function startQuick(profile, quick = 'preset') {
 
 export function setupSteps(s) {
   if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
-  return ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : []), ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
+  const first = s.others?.length ? ['start', ...(s.start === 'sync' ? ['syncWith'] : [])] : [], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];
+  if (s.start === 'sync') return [...first, ...device];   // the rest is the display it syncs with
+  return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
 }
 export const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : !!s[step]);
 export const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));

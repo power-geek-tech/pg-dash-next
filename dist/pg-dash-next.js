@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.31.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.32.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.31.0';
+const PG_DASH_VERSION = '2.32.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2920,7 +2920,8 @@ const MAX_HOME_PLAYERS = 4, MAX_ADDED_PLAYERS = 100;
 const DEVICE_KEY = 'pg-dash:display-id';
 const LOCAL_KEY = 'pg-dash:displays';
 const HOUSE_KEY = 'pg-dash:household';
-const OWN_KEY = 'pg-dash:own';   // this display's profile again, where only it writes (see `recover`)
+const OWN_KEY = 'pg-dash:own';
+const BROWSER_KEY = 'pg-dash:browser';   // this browser, among the devices synced with one display (syncView)   // this display's profile again, where only it writes (see `recover`)
 
 /** Quick Setup's presets: the pages and rooms each suggests (see quick.js). `rooms: 'home'` is the Home room only; `mediaIfAny` leaves Media out when that room has no speaker or TV. */
 const PRESETS = {
@@ -2932,7 +2933,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, updatedAt: 0};
+    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, devices: {}, updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -3130,9 +3131,69 @@ function normalizeProfile(p, id = p?.id) {
     allSecure: p.allSecure === 'row' ? 'row' : 'chip',
     // Clock Mode: screensaver, schedule, what it shows, its quick actions and burn-in reduction (see clock.js).
     clock: normalizeClock(p.clock),
+    // Other devices synced with this display (Setup's Sync with another, item 50): each one's own device answers (cleanDevices).
+    devices: cleanDevices(p.devices),
     updatedAt: Number.isFinite(+p.updatedAt) ? +p.updatedAt : 0,
   };
 }
+
+// \u2500\u2500 Synced displays (punch list 50) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+// A display can be open on several devices: Setup's "Sync with another" links a browser to a display already set up, and from
+// then on they share one profile in Home Assistant. Each linked browser has an entry in `profile.devices`, under its own random
+// id (BROWSER_KEY), with what belongs to that device alone. The first device keeps its answers at the top of the profile.
+/** A device of another kind (system, type or size) keeps these of its own; one of the same kind shares them with the display. */
+const KIND_FIELDS = ['os', 'deviceType', 'deviceSize', 'zoom', 'layout', 'dock', 'dockWide', 'dockPhone', 'dockPhoneWide'];
+/** Always each device's own: where it was last opened (deviceMark) and whether it has had the Dashboard Tutorial. */
+const OWN_FIELDS = ['seen', 'learned'];
+const kindOf = p => `${p?.os}|${p?.deviceType}|${p?.deviceSize}`;
+const pick = (p, keys) => Object.fromEntries(keys.filter(k => p && Object.hasOwn(p, k)).map(k => [k, p[k]]));
+const BROWSER_ID = /^[\w-]{4,40}$/;
+
+/** `devices` from storage: {browser: {at, gone?, \u2026its own fields}}. `gone` is a device that stopped syncing, kept so a merge can't bring it back. */
+function cleanDevices(v) {
+  const out = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const [bid, e] of Object.entries(v).slice(0, 30)) {
+    if (!BROWSER_ID.test(bid) || !e || typeof e !== 'object') continue;
+    const at = Number.isFinite(+e.at) ? +e.at : 0;
+    if (e.gone) { out[bid] = {at, gone: true}; continue; }
+    const keys = [...KIND_FIELDS, ...OWN_FIELDS].filter(k => Object.hasOwn(e, k)), clean = normalizeProfile(pick(e, keys), 'x');
+    out[bid] = {at, ...pick(clean, keys)};
+  }
+  return out;
+}
+/** Both copies' devices, the newer entry of each. */
+function mergeDevices(a = {}, b = {}) {
+  const out = {...a};
+  for (const [k, e] of Object.entries(b || {})) if (!out[k] || +e.at > +out[k].at) out[k] = e;
+  return out;
+}
+/** Is this browser one of the display's synced devices? */
+const syncEntry = (p, bid) => { const e = bid && p?.devices?.[bid]; return e && !e.gone ? e : null; };
+/** The display as this browser sees it: the shared settings with its own device's on top. */
+function syncView(p, bid) {
+  const e = syncEntry(p, bid);
+  return e ? {...p, ...pick(e, [...KIND_FIELDS, ...OWN_FIELDS])} : p;
+}
+/**
+ * What to keep for `view`, this browser's edit of a display, when `stored` is the display as last known. A synced device keeps
+ * its own answers in its entry and leaves the first device's alone; a device of the same kind shares zoom, layout and the
+ * navigation's place. When the first device changes its kind, the devices that shared it keep what they had.
+ */
+function syncSplit(stored, view, bid, at) {
+  const devices = mergeDevices(stored?.devices, view.devices), e = syncEntry({devices}, bid);
+  if (!stored || !e) {
+    if (stored && kindOf(stored) !== kindOf(view)) {
+      for (const [k, d] of Object.entries(devices)) if (!d.gone && !Object.hasOwn(d, 'os')) devices[k] = {...d, ...pick(stored, KIND_FIELDS)};
+    }
+    return {...view, devices};
+  }
+  const own = kindOf(view) !== kindOf(stored);
+  devices[bid] = {at, ...pick(view, OWN_FIELDS), ...(own ? pick(view, KIND_FIELDS) : {})};
+  return {...view, ...pick(stored, OWN_FIELDS), ...(own ? pick(stored, KIND_FIELDS) : {}), devices};
+}
+/** The other devices synced with a display, for Settings. */
+const syncedDevices = (p, bid) => Object.entries(p?.devices || {}).filter(([k, e]) => !e.gone && k !== bid).map(([k, e]) => ({id: k, ...e}));
 
 /** Themes: 'flat' is the default, with its modes and accents; 'studio' (Flat before 2.12) adds a background that can move. The others bring their own colors and are always dark. */
 const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'datarain', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju', 'sakura'];
@@ -3211,6 +3272,7 @@ function mergeProfiles(a = {}, b = {}) {
   for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
     const x = a[id] ? normalizeProfile(a[id], id) : null, y = b[id] ? normalizeProfile(b[id], id) : null;
     out[id] = !x ? y : !y ? x : y.updatedAt > x.updatedAt || (y.updatedAt === x.updatedAt && fieldsIn(b[id]) > fieldsIn(a[id])) ? y : x;
+    if (x && y) out[id] = {...out[id], devices: mergeDevices(x.devices, y.devices)};   // each synced device writes its own entry
   }
   return out;
 }
@@ -3228,7 +3290,7 @@ function cachedProfile(local = globalThis.localStorage) {
     if (!id) return null;
     const own = JSON.parse(local.getItem(OWN_KEY) || 'null'), mine = JSON.parse(local.getItem(LOCAL_KEY) || 'null')?.[id];
     const p = own?.id === id ? own : mine;
-    return p && typeof p === 'object' ? normalizeProfile(p, id) : null;
+    return p && typeof p === 'object' ? syncView(normalizeProfile(p, id), local.getItem(BROWSER_KEY)) : null;
   } catch { return null; }
 }
 
@@ -3250,6 +3312,16 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
   const readJSON = key => { try { return JSON.parse(local?.getItem(key) || 'null'); } catch { return null; } };
   const readLocal = () => readJSON(LOCAL_KEY) || {};
   const ownId = () => { try { return local?.getItem(DEVICE_KEY) || null; } catch { return null; } };
+  /** This browser's id among a display's synced devices, made the first time it's needed. */
+  const browserId = () => {
+    try {
+      let b = local?.getItem(BROWSER_KEY);
+      if (!b) { b = `b-${Math.random().toString(36).slice(2, 10)}${now().toString(36)}`; local?.setItem(BROWSER_KEY, b); }
+      return b;
+    } catch { return null; }
+  };
+  /** Keeps `view` (this browser's edit of a display) as its stored form. */
+  const keep = view => { const p = normalizeProfile(syncSplit(displays[view.id], view, browserId(), now()), view.id); displays = {...displays, [p.id]: p}; return p; };
   /** Keeps this display's profile a second time. Called after every change to it, never before `load` has looked at the old copy. */
   const keepOwn = () => { const p = displays[ownId()]; try { if (p) local.setItem(OWN_KEY, JSON.stringify(p)); } catch { /* storage full or blocked */ } };
   const writeLocal = () => {
@@ -3302,18 +3374,66 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
       return writeRemote();
     },
     deviceId() { return local?.getItem(DEVICE_KEY) || null; },
+    browserId,
+    /** Is this browser synced with a display another device set up first? */
+    linked() { return !!syncEntry(displays[ownId()], browserId()); },
+    /**
+     * Setup's Sync with another: this browser becomes one of the devices of display `id`, with its own device answers
+     * (`device`: os, deviceType, deviceSize, seen). It has the Dashboard Tutorial again. \u2192 false when there's no such display.
+     */
+    async link(id, device) {
+      const p = displays[id], bid = browserId();
+      if (!p || !bid) return false;
+      const same = kindOf(device) === kindOf(p), d = defaultProfile('x');
+      const entry = {at: now(), seen: device.seen ?? null, learned: false, ...(same ? {} : {...pick(d, KIND_FIELDS), ...pick(device, ['os', 'deviceType', 'deviceSize'])})};
+      displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: entry}, updatedAt: Math.max(now(), +p.updatedAt + 1)}, id)};
+      this.bindDevice(id);
+      writeLocal();
+      await writeRemote();
+      return true;
+    },
+    /**
+     * Stops syncing this browser: it gets a display of its own, a copy of what it showed (or a new one when `fresh`), and the
+     * shared display goes on without it. \u2192 the new profile.
+     */
+    async unlink({fresh = false, newId = `display-${now().toString(36)}`} = {}) {
+      const id = ownId(), p = displays[id], bid = browserId();
+      if (!syncEntry(p, bid)) return null;
+      const {devices: _d, ...view} = syncView(p, bid);
+      const mine = normalizeProfile(fresh ? {...defaultProfile(newId), updatedAt: now()} : {...view, id: newId, updatedAt: now()}, newId);
+      displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: {at: now(), gone: true}}, updatedAt: Math.max(now(), +p.updatedAt + 1)}, id), [newId]: mine};
+      this.bindDevice(newId);
+      writeLocal();
+      await writeRemote();
+      return mine;
+    },
+    /**
+     * Follows changes other devices save, so a display synced on two of them stays the same on both. `onChange(profile)` gets
+     * this browser's view of its display when another device changed it. \u2192 a promise of the unsubscribe function, or null.
+     */
+    subscribe(onChange) {
+      if (!connection?.subscribeMessage) return null;
+      return connection.subscribeMessage(msg => {
+        const v = msg?.value;
+        if (!v?.displays) return;
+        const id = ownId(), before = displays[id];
+        displays = mergeProfiles(displays, v.displays);
+        household = newer(household, v.household);
+        writeLocal();
+        if (id && displays[id] && JSON.stringify(displays[id]) !== JSON.stringify(before)) onChange(syncView(displays[id], browserId()));
+      }, {type: 'frontend/subscribe_user_data', key: PROFILE_KEY}).catch(() => null);   // an older Home Assistant: changes show on the next load
+    },
     bindDevice(id) { local?.setItem(DEVICE_KEY, id); },
     /** The profile for this device, creating and binding one on first run. */
     current(newId = () => `display-${now().toString(36)}`) {
       let id = this.deviceId();
       if (!id || !displays[id]) { id = id && !displays[id] ? id : newId(); displays[id] = {...defaultProfile(id), updatedAt: now()}; this.bindDevice(id); writeLocal(); }
-      return displays[id];
+      return syncView(displays[id], browserId());
     },
     async save(profile) {
-      const p = normalizeProfile({...profile, updatedAt: now()});
-      displays = {...displays, [p.id]: p};
+      const p = keep({...profile, updatedAt: now()});
       writeLocal();
-      return {profile: p, synced: await writeRemote()};
+      return {profile: syncView(p, browserId()), synced: await writeRemote()};
     },
     /**
      * Replaces this display's whole profile (an import or a factory reset). It's dated now and keeps its id, so it wins over the
@@ -3322,10 +3442,11 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
      */
     async replace(profile) {
       const before = displays, remote = await readRemote();
-      const p = normalizeProfile({...profile, updatedAt: Math.max(now(), (displays[profile.id]?.updatedAt || 0) + 1)});
-      displays = {...mergeProfiles(displays, remote?.displays || {}), [p.id]: p};
+      displays = mergeProfiles(displays, remote?.displays || {});
+      // The devices synced with it stay synced; this browser's own answers stay in its entry.
+      const p = keep({...profile, updatedAt: Math.max(now(), (displays[profile.id]?.updatedAt || 0) + 1)});
       const kept = writeLocal(), synced = await writeRemote();
-      if (kept || synced) return {ok: true, profile: p, synced};
+      if (kept || synced) return {ok: true, profile: syncView(p, browserId()), synced};
       displays = before;
       return {ok: false, profile: before[p.id], synced: false};
     },
@@ -7469,16 +7590,36 @@ function deviceMark({ua = globalThis.navigator?.userAgent, scr = globalThis.scre
 /** The set-up displays opened before on what looks like this device, other than this one. Newest first. */
 function twinsOf(displays, id, mark) {
   if (!mark) return [];
-  return Object.values(displays || {}).filter(p => p && p.id !== id && p.seen === mark && hasDevice(p)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const seenOn = p => p.seen === mark || Object.values(p.devices || {}).some(e => !e.gone && e.seen === mark);   // or one of its synced devices
+  return Object.values(displays || {}).filter(p => p && p.id !== id && seenOn(p) && hasDevice(p)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+/** What a display is on, in a few words: "Android tablet", "iPhone", "Computer". */
+function deviceLabel(p) {
+  if (p?.os === 'computer') return 'Computer';
+  const type = p?.deviceType ? TYPE_NAMES[p.deviceType].toLowerCase() : '';
+  return p?.os === 'ios' ? (p.deviceType === 'tablet' ? 'iPad' : p.deviceType === 'phone' ? 'iPhone' : 'iPhone or iPad') : p?.os ? `Android ${type}`.trim() : '';
+}
+
+/**
+ * The displays a new one can sync with (Setup's first step): the set-up ones other than `id`, newest first, those that look like
+ * this device (twinsOf) on top. \u2192 [{id, name, words, twin}].
+ */
+function syncChoices(displays, id, mark) {
+  const twins = new Set(twinsOf(displays, id, mark).map(p => p.id));
+  return Object.values(displays || {}).filter(p => p && p.id !== id && hasDevice(p))
+    .sort((a, b) => twins.has(b.id) - twins.has(a.id) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 12)
+    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), twin: twins.has(p.id)}));
 }
 
 /** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
-function startSetup(profile, {rooms = {}, edit = false, phone = false, twins = []} = {}) {
+function startSetup(profile, {rooms = {}, edit = false, phone = false, others = []} = {}) {
   const upgrade = !edit && isConfigured(profile);
   // A phone without a Home room already chose None; on any other display it's an open question.
   const room = profile.room && rooms[profile.room] ? profile.room : upgrade && phone && !profile.room ? '' : undefined;
-  // `twins`: displays set up on this device at another address (twinsOf); a new display is asked first whether it's one of them.
-  return {edit, upgrade, step: 'os', twins: !edit && !upgrade ? twins.slice(0, 3).map(t => ({id: t.id, name: t.name})) : [], os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
+  // `others` (syncChoices): with any, a new display is asked first whether it's new or synced with one of them (`start`, `syncWith`).
+  const ask = !edit && !upgrade && others.length > 0;
+  return {edit, upgrade, step: ask ? 'start' : 'os', others: ask ? others : [], start: ask ? null : 'new', syncWith: null, os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
 }
 /** Quick Setup from Settings. Adjusting starts from the display's own settings; nothing is suggested over them. */
 function startQuick(profile, quick = 'preset') {
@@ -7487,7 +7628,9 @@ function startQuick(profile, quick = 'preset') {
 
 function setupSteps(s) {
   if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
-  return ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : []), ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
+  const first = s.others?.length ? ['start', ...(s.start === 'sync' ? ['syncWith'] : [])] : [], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];
+  if (s.start === 'sync') return [...first, ...device];   // the rest is the display it syncs with
+  return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
 }
 const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : !!s[step]);
 const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
@@ -11607,7 +11750,15 @@ function devicePage(ctx) {
     + formatsCard(ctx)
     + setCard('', setToggle('animations', p.animations, 'Animation', esc(ctx.motion?.why || (p.animations ? 'On' : 'Off'))))
     + lockCard(p)
-    + setCard('Device profile', deviceRow(p, detected));
+    + setCard('Device profile', deviceRow(p, detected) + syncRow(ctx.sync));
+}
+
+/** Setup's Sync with another (punch list 50): the other devices this display is on, and on a synced one, Stop syncing. */
+function syncRow(sync) {
+  if (!sync?.others?.length) return '';
+  const n = sync.others.length, list = sync.others.join(', ');
+  return `<div class="set-row inline"><div><b>Synced</b><span>Also on ${n === 1 ? 'one other device' : `${n} other devices`} (${esc(list)}) \u00b7 a change on one shows on all of them${sync.linked ? ' \u00b7 Stop syncing keeps a copy here, as a display of its own' : ''}</span></div>
+          ${sync.linked ? '<button class="chip" data-act="sync-stop">Stop syncing</button>' : ''}</div>`;
 }
 
 // Every page in this display's order, each dragged by its grip. Settings stays last, so it's always in the same place.
@@ -12282,7 +12433,7 @@ async function boardCreate(win, send, dashboards, first) {
 }
 
 // \u2500\u2500 src/ui/setup.js
-// Device setup: one question per screen (system, device type, tablet size or screen resolution, Home room), then Quick Setup on a new display. Shown on
+// Device setup: one question per screen (new or synced with another display, system, device type, tablet size or screen resolution, Home room), then Quick Setup on a new display. Shown on
 // its first run, once (without Quick Setup) on displays set up before device profiles existed, and from Settings. Nothing is saved until the end.
 
 
@@ -12314,6 +12465,8 @@ const choice = (value, picked, art, label, range, note, tag = '') => `<button cl
     ${art}<b>${esc(label)}</b>${range ? `<span class="rng">${esc(range)}</span>` : ''}<small>${esc(note)}</small>${tag ? `<i class="tag">${esc(tag)}</i>` : ''}</button>`;
 
 const QUESTIONS = {
+  start: () => ['Set up this display', 'Start a new display, or share the settings of one you\u2019ve already set up.'],
+  syncWith: () => ['Which display should this sync with?', 'Pages, rooms, theme and shortcuts will be the same on both, and a change on either one shows on the other. Next, choose what kind of device this is.'],
   os: () => ['What does this device run?', 'For a converted device, choose what it runs now.'],
   deviceType: () => ['What kind of device is it?', ''],
   deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What\u2019s the screen\u2019s resolution?', 'The screen\u2019s own resolution, not the window\u2019s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
@@ -12328,6 +12481,8 @@ const TAG = 'Detected';
 function body(s, m, seen, p) {
   if (s.step === 'preset') return presetChoices(s, m, s.quick ? p?.room : s.room, s.quick ? p?.preset : null);
   if (s.step === 'review') return s.draft ? quickReview(s, m) : '';
+  if (s.step === 'start') return `<div class="dchoices">${choice('new', s.start === 'new', icon('plus'), 'New display', '', 'Set up this screen on its own, with its own pages, rooms and look.')}${choice('sync', s.start === 'sync', icon('refresh'), 'Sync with another', '', 'Share the settings of a display you\u2019ve already set up. A change on one shows on the other. You\u2019ll still choose what kind of device this is.')}</div>`;
+  if (s.step === 'syncWith') return `<div class="dchoices">${s.others.map(o => choice(o.id, s.syncWith === o.id, icon('monitor'), o.name, '', o.words || 'Set up display', o.twin ? 'Looks like this one' : '')).join('')}</div>`;
   const type = seen.os === s.os ? seen.deviceType : null, size = type === s.deviceType ? seen.deviceSize : null;
   if (s.step === 'os') return `<div class="dchoices">${OS_CHOICES.map(([id, ic, note]) => choice(id, s.os === id, icon(ic), OS_NAMES[id], '', note, seen.os === id ? TAG : '')).join('')}</div>`;
   if (s.step === 'deviceType') return `<div class="dchoices">${typesFor(s.os).map(id => choice(id, s.deviceType === id, icon(TYPE_ICONS[id]), TYPE_NAMES[id], '', TYPE_NOTES[s.os][id], type === id ? TAG : '')).join('')}</div>`;
@@ -12342,21 +12497,11 @@ function body(s, m, seen, p) {
       : '<div class="empty">Home Assistant has no areas yet. Choose Custom for now, then pick a room in Settings once you\u2019ve added areas.</div>'}`;
 }
 
-/** A new display that looks like one already set up here, opened at another address: use that one? (deviceMark in device.js) */
-function twinCard(s) {
-  if (!s.twins?.length || s.step !== 'os') return '';
-  const one = s.twins.length === 1;
-  return `<section class="card twin" data-key="setup-twin"><div class="eyebrow">Already set up?</div><h2>${one ? `Is this the ${esc(s.twins[0].name)}?` : 'Is this one of these displays?'}</h2>
-    <p>It looks like a device already set up here, opened at another address (away from home, or through Nabu Casa). Each address keeps its own copy in the browser, so it didn\u2019t recognize itself. Its settings are saved in Home Assistant, so it can pick them up again.</p>
-    <div class="setup-nav">${s.twins.map(t => `<button class="chip accent" data-act="setup-same" data-v="${esc(t.id)}">${icon('check')}${one ? 'Yes, use its settings' : esc(t.name)}</button>`).join('')}
-      <button class="chip" data-act="setup-same-no">No, set up a new display</button></div></section>`;
-}
-
 function renderSetup(s, {m, p = null, detected = {}}) {
   const steps = setupSteps(s), i = steps.indexOf(s.step), last = setupIsLast(s), [title, hint] = QUESTIONS[s.step](s);
   const ready = last ? setupDone(s) : setupAnswered(s, s.step);
   const leave = s.edit ? ['setup-cancel', 'Cancel'] : s.upgrade ? ['setup-later', 'Later'] : null;
-  return `<div class="setup view" data-key="setup-${s.step}">${twinCard(s)}<section class="card">
+  return `<div class="setup view" data-key="setup-${s.step}"><section class="card">
     <div class="eyebrow">${s.quick ? 'Quick Setup' : s.edit ? 'This device' : 'Device setup'}${steps.length > 1 ? ` \u00b7 Step ${i + 1}` : ''}</div><h1>${title}</h1>
     <p>${s.upgrade && s.step === 'os' ? 'New in this version: a few questions about this device. Your current settings stay as they are. ' : ''}${hint}</p>
     ${body(s, m, detected, p)}
@@ -13639,6 +13784,7 @@ class PgDash extends HTMLElement {
     this._subscribeWeather();
     this._syncTodoSubs();
     this._watchRegistries();
+    this._followProfile();
   }
   /** Stops everything that would keep a removed card working (and kept in memory): a removed card draws nothing. */
   _unwatch() {
@@ -13650,6 +13796,8 @@ class PgDash extends HTMLElement {
     this._todoSubs.clear();
     for (const p of this._regSubs || []) p.then(u => u?.());
     this._regSubs = null;
+    this._unsubProfile?.then(u => u?.());
+    this._unsubProfile = null;
     this._hass?.connection?.removeEventListener?.('ready', this._onReady);
   }
   /** Reads the registries again when Home Assistant says they changed, once the burst is over; and after a reconnect, which may have missed some. */
@@ -13673,6 +13821,7 @@ class PgDash extends HTMLElement {
       this._unlisted = unlistedIds(registries.entities);
       this._profile = this._store.current();
       this._markSeen();
+      this._followProfile();   // changes saved on other devices synced with this display
       // Under Kiosk Satellite, learn this tablet's name so the Home page can find its own alarm sensor.
       // Its name also finds this display's voice mute switch (the Home microphone button).
       const info = window.kioskSatellite?.getDeviceInfo?.();
@@ -13946,21 +14095,49 @@ class PgDash extends HTMLElement {
   }
 
   /**
-   * Setup's "Is this the \u2026?": this browser becomes that display, which it already is at another address. The profile made for
-   * it a moment ago goes, unless something was set on it since.
+   * Setup's Sync with another: this browser becomes one of display `id`'s devices, with its own device answers (`device`), and
+   * shares the rest. The profile made for it a moment ago goes, unless something was set on it since. The tutorial follows.
    */
-  async _useTwin(id) {
-    const twin = this._store.all()[id], fresh = this._profile;
-    if (!twin || !this._setup) return;
-    this._store.bindDevice(id);
+  async _linkTo(id, device) {
+    const fresh = this._profile, name = this._store.all()[id]?.name;
+    if (!(await this._store.link(id, {...device, seen: deviceMark()}))) return this._toast('That display is gone \u00b7 choose another', 'alert');
     this._profile = this._store.current();
     this._setSetup(null);
     if (fresh?.id !== id && !isConfigured(fresh)) await this._store.remove(fresh.id);
     this._view = startPage(this._profile);
     this._html = null;
-    this._toast(`Welcome back \u00b7 this is the ${this._profile.name}`, 'check');
-    this._markSeen();
+    this._toast(`Synced with the ${name || this._profile.name}`, 'check');
     this._refresh();
+  }
+
+  /** Stops syncing this device: it keeps a copy of the settings it shows, as a display of its own. */
+  async _unlink() {
+    const p = await this._store.unlink();
+    if (!p) return;
+    this._profile = p;
+    this._toast('This device has its own settings now', 'check');
+    this._refresh();
+  }
+
+  /** For Settings: is this a synced device, and what are the display's other devices? */
+  _syncInfo() {
+    const bid = this._store.browserId(), raw = this._store.all()[this._profile.id], linked = this._store.linked();
+    const others = syncedDevices(raw, bid).map(e => deviceLabel(e.os ? e : raw) || 'Device');
+    return {linked, others: linked ? [deviceLabel(raw) || 'Device', ...others] : others};
+  }
+
+  /** Another device synced with this display saved a change: show it here too. */
+  _fromElsewhere(p) {
+    const was = this._profile;
+    if (!p || !was || p.id !== was.id || +p.updatedAt <= +was.updatedAt) return;
+    this._profile = p;
+    if (p.unitTemp !== was.unitTemp) this._hist.clear();
+    this._healthCache = null;
+    if (MODEL_SETTINGS.some(k => JSON.stringify(p[k]) !== JSON.stringify(was[k]))) this._refresh(); else this._render();
+  }
+  _followProfile() {
+    if (!this._store || this._unsubProfile) return;
+    this._unsubProfile = this._store.subscribe(p => this._fromElsewhere(p)) || null;
   }
 
   // \u2500\u2500 Clock Mode (core/clock.js, ui/clock.js) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
@@ -14598,7 +14775,7 @@ class PgDash extends HTMLElement {
     // The device profile, for styles that need to target one combination of system, type and size.
     for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) setData(pg, k, v || null);
     this._layout();
-    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', twins: twinsOf(this._store.all(), p.id, deviceMark())}); }
+    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', others: syncChoices(this._store.all(), p.id, deviceMark())}); }
     // A new display practices holding before its first use. One set up before the lesson existed has already learned (profiles.js).
     if (!this._setup && !this._lesson && !p.learned && hasDevice(p)) this._lesson = startLesson();
     pg.toggleAttribute('data-locked', p.locked);
@@ -14635,7 +14812,7 @@ class PgDash extends HTMLElement {
     setData(pg, 'navscroll', phone && p.navScroll ? '' : null);
     this._navScroll(railEl);
     const html = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._lesson ? renderLesson(this._lesson) : this._view === 'settings'
-      ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
+      ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, sync: this._syncInfo(), version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
       : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : renderHome(ctx);
     if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
     this._mountCameraStreams();
@@ -15203,6 +15380,10 @@ class PgDash extends HTMLElement {
     this._setup = null;
     const view = this._view;
     this._view = 'home';   // what setup opens onto, and no trace of Settings behind it
+    if (this._store.linked()) {   // a synced device: the display it shared goes on as it was, and this one starts again
+      const p = await this._store.unlink({fresh: true});
+      if (p) { this._replaced = (this._replaced || 0) + 1; Object.assign(this, {_profile: p, _sheet: null, _arrange: null, _lesson: null, _html: null}); this._section = null; this._refresh(); return this._toast('Dashboard reset \u00b7 set this device up again', 'check'); }
+    }
     if (await this._replaceProfile(defaultProfile(this._profile.id))) { this._section = null; return this._toast('Dashboard reset \u00b7 set this device up again', 'check'); }
     this._view = view;
     this._sheet = null;
@@ -15959,8 +16140,7 @@ class PgDash extends HTMLElement {
         return this._setSetup(setupPick(this._setup, el.dataset.v));
       case 'setup-next': return this._setSetup(setupMove(this._setup, 1));
       case 'setup-back': return this._setSetup(setupMove(this._setup, -1));
-      case 'setup-same': return this._useTwin(el.dataset.v);
-      case 'setup-same-no': return this._setSetup({...this._setup, twins: []});
+      case 'sync-stop': return this._unlink();
       case 'setup-later': this._setupLater = true; return this._setSetup(null);   // until the next reload; Settings has it too
       case 'setup-cancel': return this._setSetup(null);
       case 'setup-finish': {
@@ -15975,6 +16155,7 @@ class PgDash extends HTMLElement {
           if (cals) { this._loadEvents(); if (this._cal.events.length) this._loadMonth(); }
           return;
         }
+        if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize});
         const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
         if (!s.edit && s.room === '' && s.spaceName != null) Object.assign(patch, spaceNamePatch(this._profile, s.spaceName));   // Custom (no single room), named
         if (name && this._profile.name === 'New display') patch.name = `${name} display`;

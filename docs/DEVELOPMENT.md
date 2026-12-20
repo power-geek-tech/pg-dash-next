@@ -82,6 +82,10 @@ An update must never undo what someone set up. `test/updates.test.js` lists ever
 - Never rename a field or change what it means without reading the old form too. `normalizeProfile()` keeps fields it doesn't know, for newer versions; list a field you stop using in `RETIRED`.
 - All displays share one record in Home Assistant, and before 2.8 any version rewrote all of it with only the fields it knew. So each display also keeps its own profile under `pg-dash:own`, and `recover()` puts back what's missing.
 
+## Synced displays
+
+Since 2.32.0 one display can be on several devices (Setup's *Sync with another*, `store.link()`). Each browser has a random id (`pg-dash:browser`, `browserId()`); a linked one has an entry in the shared profile's `devices` with what's its own (`KIND_FIELDS` when it's another kind of device, always `OWN_FIELDS`). The card only ever sees `syncView()`, the shared profile with this browser's entry on top, and the store's `save()` and `replace()` split an edit back with `syncSplit()`. Entries merge one by one (`mergeDevices`), newest `at` wins, and a device that stopped syncing stays as `{gone: true}` so an old copy can't bring it back. Other devices' changes arrive through `frontend/subscribe_user_data` (`store.subscribe()`, `_fromElsewhere()` in `src/index.js`). A new per-device setting goes in `KIND_FIELDS` or `OWN_FIELDS`; anything else is shared.
+
 ## Export files
 
 `src/core/transfer.js` holds the format (`EXPORT_FORMAT`, `EXPORT_VERSION`) and the settings that travel (`PORTABLE`). A new profile field isn't exported until it's added there with a check for its kind of value. Raise `EXPORT_VERSION` only when an older PG Dash would misread the file; it refuses newer versions. Never export anything secret. `locked` and `learned` (the Dashboard Tutorial was done) belong to the display they're on, so they're left out on purpose.
