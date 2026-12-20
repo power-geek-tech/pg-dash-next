@@ -8,7 +8,7 @@ import {findHealth, splitIgnored} from './core/health.js';
 import {micState, muteMicCalls} from './core/voice.js';
 import {motionState} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
-import {createProfileStore, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder} from './core/profiles.js';
+import {createProfileStore, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder} from './core/profiles.js';
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoToggleCalls, todoAddCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
@@ -184,8 +184,12 @@ class PgDash extends HTMLElement {
   connectedCallback() {
     window.__pgDashCardSeen = true;   // the first-run setup offer stays away where the card is already in use
     if (!this.shadowRoot) {
+      // the first paint is already this display's theme (from the profile this browser kept), and nothing moves until the first render
+      this._skinNames ||= Object.fromEntries(Object.entries(SKIN_INFO).map(([k, v]) => [k, v[0]]));
+      let dark = true; try { dark = !window.matchMedia?.('(prefers-color-scheme: light)')?.matches; } catch { /* no matchMedia */ }
+      const look = startLook(cachedProfile(), {states: this._hass?.states, tz: this._hass?.config?.time_zone, names: this._skinNames, prefersDark: dark});
       this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
-        <div class="pg" data-theme="dark" data-accent="amber" data-phase="day">
+        <div class="pg" data-skin="${esc(look.skin)}" data-theme="${look.theme}" data-accent="${esc(look.accent)}" data-tint="${look.tint}" data-palette="${look.palette}" data-phase="${look.phase}" data-motion="still">
           <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div><div class="th-wall"></div><div class="th-fx th-a"></div><div class="th-fx th-b"></div><div class="th-fx th-c"></div><div class="th-fx th-i"></div><div class="th-fx th-j"></div><div class="th-fx th-k"></div><div class="th-fx th-l"></div><div class="th-fx th-m"></div><div class="th-fx th-n"></div><div class="th-fx th-o"></div><div class="th-fx th-p"></div><div class="th-fx th-q"></div></div><div class="th-front"><div class="th-fx th-d"></div><div class="th-fx th-e"></div><div class="th-fx th-f"></div><div class="th-fx th-g"></div><div class="th-fx th-h"></div></div><style id="theme-file"></style>
           <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home…</div></div><div id="bday-root"></div></main></div>
           <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts"></div></div>

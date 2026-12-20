@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.28.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.28.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.28.0';
+const PG_DASH_VERSION = '2.28.1';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2476,6 +2476,71 @@ function modeNow(theme, states, haDark) {
   return haDark === false ? 'light' : 'dark';
 }
 
+// \u2500\u2500 src/core/time.js
+// Time-of-day helpers: wallpaper phase, greeting, clock and agenda formatting.
+
+function phaseOf(hour) { return hour < 6 || hour >= 21 ? 'night' : hour < 9 ? 'dawn' : hour < 17 ? 'day' : 'dusk'; }
+function greetingOf(hour) { return hour < 5 ? 'Good Night' : hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : hour < 21 ? 'Good Evening' : 'Good Night'; }
+/** "Good Afternoon, Sam!", or "Good Afternoon!" with nobody named. */
+function greetingFor(hour, name) {
+  const first = String(name || '').trim().split(/\s+/)[0];
+  return `${greetingOf(hour)}${first ? `, ${first}` : ''}!`;
+}
+function isEvening(hour) { return hour >= 18 || hour < 5; }
+
+/** {time: '10:05', ampm: 'AM'} or {time: '22:05', ampm: ''} \u2014 follows the HA user's 12/24 h setting. */
+function clockParts(d, use24 = false, locale) {
+  if (use24) return {time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, ampm: ''};
+  const h = d.getHours() % 12 || 12;
+  return {time: `${h}:${String(d.getMinutes()).padStart(2, '0')}`, ampm: d.getHours() < 12 ? 'AM' : 'PM', locale};
+}
+
+function timeText(d, use24 = false) { const c = clockParts(d, use24); return c.ampm ? `${c.time} ${c.ampm}` : c.time; }
+
+/**
+ * A Home Assistant calendar event's start, end and whether it's all day. {date} is a whole day here, {dateTime} a moment.
+ * null without a usable start; without a usable end, an all-day event lasts the day and a timed one is just its start.
+ */
+function eventTimes(e) {
+  const when = t => { const d = t?.dateTime ? new Date(t.dateTime) : t?.date ? new Date(`${t.date}T00:00:00`) : null; return d && !Number.isNaN(+d) ? d : null; };
+  const start = when(e?.start), allDay = !e?.start?.dateTime;
+  if (!start) return null;
+  const end = when(e.end);
+  return {start, allDay, end: end && end > start ? end : allDay ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) : start};
+}
+
+/** "Now", "3:30 PM", "Tue 9:00 AM", "All day", "Tue \u00b7 All day". */
+function whenText(ev, now = new Date(), use24 = false) {
+  const start = ev.start, end = ev.end;
+  if (start <= now && end > now) return ev.allDay ? 'All day' : 'Now';   // ongoing (multi-day all-day events too)
+  const sameDay = start.toDateString() === now.toDateString();
+  const day = sameDay ? '' : start.toLocaleDateString('en-US', {weekday: 'short'});
+  if (ev.allDay) return day ? `${day} \u00b7 All day` : 'All day';
+  return `${day ? day + ' ' : ''}${timeText(start, use24)}`;
+}
+
+/** "Saturday 6:30 AM" \u2014 the weekday, never a date (an alarm is always within the week). */
+function alarmWhen(at, use24 = false) {
+  return `${at.toLocaleDateString('en-US', {weekday: 'long'})} ${timeText(at, use24)}`;
+}
+
+/** "in 45 min", "in 7 h 5 min", "in 2 days". */
+function untilText(at, now = new Date()) {
+  const mins = Math.max(0, Math.round((at - now) / 6e4));
+  if (mins < 60) return `in ${mins} min`;
+  if (mins < 48 * 60) return `in ${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}`;
+  return `in ${Math.round(mins / 1440)} days`;
+}
+
+/** "just now", "12 min ago", "3 h ago", "2 days ago". */
+function agoText(at, now = new Date()) {
+  const mins = Math.max(0, Math.round((now - at) / 6e4));
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  if (mins < 48 * 60) return `${Math.floor(mins / 60)} h ago`;
+  return `${Math.round(mins / 1440)} days ago`;
+}
+
 // \u2500\u2500 src/core/birthday.js
 // Birthdays (profile `birthdays`, per display): a list of people to celebrate, and optionally a Home Assistant calendar of birthdays.
 // While someone's celebration is on, the birthday overlay (src/ui/birthday.js) decorates the dashboard on top of whatever theme shows.
@@ -2714,6 +2779,7 @@ function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}}) {
 // Stored in Home Assistant (frontend user data, so every tablet signed in as that user can see and
 // manage them) with a local copy on the device, so a cleared cache or a dropped connection never
 // leaves a kid's tablet unconfigured. Each device remembers which profile is its own.
+
 
 
 
@@ -3045,6 +3111,30 @@ function mergeProfiles(a = {}, b = {}) {
  * @param {Storage} [deps.local] localStorage
  * @param {() => number} [deps.now]
  */
+/** This display's profile as this browser last kept it, read at once (no Home Assistant round trip), or null on a new device. */
+function cachedProfile(local = globalThis.localStorage) {
+  try {
+    const id = local?.getItem(DEVICE_KEY);
+    if (!id) return null;
+    const own = JSON.parse(local.getItem(OWN_KEY) || 'null'), mine = JSON.parse(local.getItem(LOCAL_KEY) || 'null')?.[id];
+    const p = own?.id === id ? own : mine;
+    return p && typeof p === 'object' ? normalizeProfile(p, id) : null;
+  } catch { return null; }
+}
+
+/**
+ * The card's look before the first render, so the first paint is this display's theme and not the bare Studio styles underneath
+ * (the shared CSS is Studio's). Same rules as `_render()`; with no profile it's Flat, which draws no background.
+ */
+function startLook(p, {states, tz, names, prefersDark = true, now = new Date()} = {}) {
+  const shown = p ? shownSkin(p, {now, tz, states, names}).skin : 'flat';
+  return {
+    skin: OVER_FLAT_SKINS.includes(shown) ? 'flat' : shown,
+    theme: !MODE_SKINS.includes(shown) ? 'dark' : modeNow(p?.theme || 'auto', states, !!prefersDark),
+    accent: p?.accent || 'blue', tint: p?.tint || 'auto', palette: p?.flatColor || 'neutral', phase: phaseOf(now.getHours()),
+  };
+}
+
 function createProfileStore({connection, local = globalThis.localStorage, now = () => Date.now()}) {
   let displays = {}, household = normalizeHousehold(null);
   const readJSON = key => { try { return JSON.parse(local?.getItem(key) || 'null'); } catch { return null; } };
@@ -3131,71 +3221,6 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
     },
     async remove(id) { const {[id]: _gone, ...rest} = displays; displays = rest; writeLocal(); return writeRemote(); },
   };
-}
-
-// \u2500\u2500 src/core/time.js
-// Time-of-day helpers: wallpaper phase, greeting, clock and agenda formatting.
-
-function phaseOf(hour) { return hour < 6 || hour >= 21 ? 'night' : hour < 9 ? 'dawn' : hour < 17 ? 'day' : 'dusk'; }
-function greetingOf(hour) { return hour < 5 ? 'Good Night' : hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : hour < 21 ? 'Good Evening' : 'Good Night'; }
-/** "Good Afternoon, Sam!", or "Good Afternoon!" with nobody named. */
-function greetingFor(hour, name) {
-  const first = String(name || '').trim().split(/\s+/)[0];
-  return `${greetingOf(hour)}${first ? `, ${first}` : ''}!`;
-}
-function isEvening(hour) { return hour >= 18 || hour < 5; }
-
-/** {time: '10:05', ampm: 'AM'} or {time: '22:05', ampm: ''} \u2014 follows the HA user's 12/24 h setting. */
-function clockParts(d, use24 = false, locale) {
-  if (use24) return {time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, ampm: ''};
-  const h = d.getHours() % 12 || 12;
-  return {time: `${h}:${String(d.getMinutes()).padStart(2, '0')}`, ampm: d.getHours() < 12 ? 'AM' : 'PM', locale};
-}
-
-function timeText(d, use24 = false) { const c = clockParts(d, use24); return c.ampm ? `${c.time} ${c.ampm}` : c.time; }
-
-/**
- * A Home Assistant calendar event's start, end and whether it's all day. {date} is a whole day here, {dateTime} a moment.
- * null without a usable start; without a usable end, an all-day event lasts the day and a timed one is just its start.
- */
-function eventTimes(e) {
-  const when = t => { const d = t?.dateTime ? new Date(t.dateTime) : t?.date ? new Date(`${t.date}T00:00:00`) : null; return d && !Number.isNaN(+d) ? d : null; };
-  const start = when(e?.start), allDay = !e?.start?.dateTime;
-  if (!start) return null;
-  const end = when(e.end);
-  return {start, allDay, end: end && end > start ? end : allDay ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) : start};
-}
-
-/** "Now", "3:30 PM", "Tue 9:00 AM", "All day", "Tue \u00b7 All day". */
-function whenText(ev, now = new Date(), use24 = false) {
-  const start = ev.start, end = ev.end;
-  if (start <= now && end > now) return ev.allDay ? 'All day' : 'Now';   // ongoing (multi-day all-day events too)
-  const sameDay = start.toDateString() === now.toDateString();
-  const day = sameDay ? '' : start.toLocaleDateString('en-US', {weekday: 'short'});
-  if (ev.allDay) return day ? `${day} \u00b7 All day` : 'All day';
-  return `${day ? day + ' ' : ''}${timeText(start, use24)}`;
-}
-
-/** "Saturday 6:30 AM" \u2014 the weekday, never a date (an alarm is always within the week). */
-function alarmWhen(at, use24 = false) {
-  return `${at.toLocaleDateString('en-US', {weekday: 'long'})} ${timeText(at, use24)}`;
-}
-
-/** "in 45 min", "in 7 h 5 min", "in 2 days". */
-function untilText(at, now = new Date()) {
-  const mins = Math.max(0, Math.round((at - now) / 6e4));
-  if (mins < 60) return `in ${mins} min`;
-  if (mins < 48 * 60) return `in ${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}`;
-  return `in ${Math.round(mins / 1440)} days`;
-}
-
-/** "just now", "12 min ago", "3 h ago", "2 days ago". */
-function agoText(at, now = new Date()) {
-  const mins = Math.max(0, Math.round((now - at) / 6e4));
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins} min ago`;
-  if (mins < 48 * 60) return `${Math.floor(mins / 60)} h ago`;
-  return `${Math.round(mins / 1440)} days ago`;
 }
 
 // \u2500\u2500 src/ui/demo-styles.js
@@ -13313,8 +13338,12 @@ class PgDash extends HTMLElement {
   connectedCallback() {
     window.__pgDashCardSeen = true;   // the first-run setup offer stays away where the card is already in use
     if (!this.shadowRoot) {
+      // the first paint is already this display's theme (from the profile this browser kept), and nothing moves until the first render
+      this._skinNames ||= Object.fromEntries(Object.entries(SKIN_INFO).map(([k, v]) => [k, v[0]]));
+      let dark = true; try { dark = !window.matchMedia?.('(prefers-color-scheme: light)')?.matches; } catch { /* no matchMedia */ }
+      const look = startLook(cachedProfile(), {states: this._hass?.states, tz: this._hass?.config?.time_zone, names: this._skinNames, prefersDark: dark});
       this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
-        <div class="pg" data-theme="dark" data-accent="amber" data-phase="day">
+        <div class="pg" data-skin="${esc(look.skin)}" data-theme="${look.theme}" data-accent="${esc(look.accent)}" data-tint="${look.tint}" data-palette="${look.palette}" data-phase="${look.phase}" data-motion="still">
           <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div><div class="th-wall"></div><div class="th-fx th-a"></div><div class="th-fx th-b"></div><div class="th-fx th-c"></div><div class="th-fx th-i"></div><div class="th-fx th-j"></div><div class="th-fx th-k"></div><div class="th-fx th-l"></div><div class="th-fx th-m"></div><div class="th-fx th-n"></div><div class="th-fx th-o"></div><div class="th-fx th-p"></div><div class="th-fx th-q"></div></div><div class="th-front"><div class="th-fx th-d"></div><div class="th-fx th-e"></div><div class="th-fx th-f"></div><div class="th-fx th-g"></div><div class="th-fx th-h"></div></div><style id="theme-file"></style>
           <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home\u2026</div></div><div id="bday-root"></div></main></div>
           <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts"></div></div>

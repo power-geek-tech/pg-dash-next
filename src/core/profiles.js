@@ -11,9 +11,10 @@ import {CONTACT_KINDS} from './model.js';
 import {VEHICLE_KINDS} from './vehicles.js';
 import {TEMP_UNITS, TIME_FORMATS, MEASURES, TEMP_STEPS} from './units.js';
 import {normalizeSpaces} from './spaces.js';
-import {normalizeSchedule, defaultRules} from './schedule.js';
+import {normalizeSchedule, defaultRules, shownSkin, modeNow} from './schedule.js';
+import {phaseOf} from './time.js';
 import {normalizeBirthdays} from './birthday.js';
-import {normalizeThemeOpts} from './themefile.js';
+import {normalizeThemeOpts, OVER_FLAT_SKINS} from './themefile.js';
 
 export const SERVICES = ['rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts'];
 /** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
@@ -334,6 +335,30 @@ export function mergeProfiles(a = {}, b = {}) {
  * @param {Storage} [deps.local] localStorage
  * @param {() => number} [deps.now]
  */
+/** This display's profile as this browser last kept it, read at once (no Home Assistant round trip), or null on a new device. */
+export function cachedProfile(local = globalThis.localStorage) {
+  try {
+    const id = local?.getItem(DEVICE_KEY);
+    if (!id) return null;
+    const own = JSON.parse(local.getItem(OWN_KEY) || 'null'), mine = JSON.parse(local.getItem(LOCAL_KEY) || 'null')?.[id];
+    const p = own?.id === id ? own : mine;
+    return p && typeof p === 'object' ? normalizeProfile(p, id) : null;
+  } catch { return null; }
+}
+
+/**
+ * The card's look before the first render, so the first paint is this display's theme and not the bare Studio styles underneath
+ * (the shared CSS is Studio's). Same rules as `_render()`; with no profile it's Flat, which draws no background.
+ */
+export function startLook(p, {states, tz, names, prefersDark = true, now = new Date()} = {}) {
+  const shown = p ? shownSkin(p, {now, tz, states, names}).skin : 'flat';
+  return {
+    skin: OVER_FLAT_SKINS.includes(shown) ? 'flat' : shown,
+    theme: !MODE_SKINS.includes(shown) ? 'dark' : modeNow(p?.theme || 'auto', states, !!prefersDark),
+    accent: p?.accent || 'blue', tint: p?.tint || 'auto', palette: p?.flatColor || 'neutral', phase: phaseOf(now.getHours()),
+  };
+}
+
 export function createProfileStore({connection, local = globalThis.localStorage, now = () => Date.now()}) {
   let displays = {}, household = normalizeHousehold(null);
   const readJSON = key => { try { return JSON.parse(local?.getItem(key) || 'null'); } catch { return null; } };

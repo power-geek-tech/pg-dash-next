@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.28.1
+
+- **Fixed:** opening the dashboard, especially in the Home Assistant app, briefly showed a greenish screen before your theme appeared. It now opens in your display's own theme and mode from the first moment; a new display opens in Flat, in your device's light or dark mode.
+
 ## 2.28.0
 
 - **A cleaner, more polished Vehicles page.** The cards have a calmer look: larger numbers for fuel or battery and range, the stats as tiles, and the model's name in small capitals under the car's.
