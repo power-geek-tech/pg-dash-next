@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.25.10
+
+- **Dead End ’77 no longer flickers on tablets.** Each of its glows (the neon, windows, lamps, fire and door) was a full-size copy of the picture, wider than the screen, blended over everything beneath it, and the train redrew itself in 3D every frame. Together they could use up a tablet's graphics memory, so parts of the screen, the settings among them, disappeared and came back. Each glow now covers only its own patch, nothing is blended, and the train slides along without redrawing. It looks the same.
+
 ## 2.25.9
 
 - **The picture themes work on phones.** Kaiju Alert, Command Center, Hyperspace and Dead End ’77 are far wider than a phone's screen, which showed only a narrow slice. Now, on a phone or any tall screen, each rests on its best part (the creature, the tube, the cruiser, the BAR sign) and drifts slowly across the whole picture and back, about every minute and a half, with its fires, lights, lasers, train and the rest moving along with it. With Animation off, it stays on its best part.
