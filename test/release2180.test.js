@@ -88,7 +88,7 @@ test('7C: every theme in themes/ builds into a scoped, styles-only file whose mo
     const scope = `.pg[data-season=${t.id}]`, body = t.css.replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '').replace(/@(container|media)[^{]*\{/g, '');   // a rule inside @container or @media is checked as itself
     for (const [, sel, decl] of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       for (const one of sel.split(/,(?![^(]*\))/)) assert.ok(one.trim().startsWith(scope), `${t.id}: "${one.trim()}" is scoped`);
-      if (/animation:(?!\s*none)/.test(decl)) assert.match(sel, /\.th-(wall|a|b|c|d|e|f|g|h|i|j|k|l|m|fx)\b/, `${t.id}: only .th-fx layers loop (${sel.trim()})`);
+      if (/animation:(?!\s*none)/.test(decl)) assert.match(sel, /\.th-(wall|a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|fx)\b/, `${t.id}: only .th-fx layers loop (${sel.trim()})`);
     }
     for (const [, name] of t.css.matchAll(/@keyframes\s+([\w-]+)/g)) assert.ok(name.startsWith(t.id + '-'), `${t.id}: keyframes ${name} are its own`);
     assert.ok(Buffer.byteLength(t.css) < 400 * 1024, `${t.id}: under 400 KB`);   // 300 until 2.25.4: the picture themes (Kaiju, Command, Hyperspace) carry a photo

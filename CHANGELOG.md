@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.25.15
+
+- **Hyperspace's stars twinkle at random.** They used to twinkle in two big sets, so half of them flared together on a steady beat. Now most stars shine steadily at their own brightness, and the rest twinkle in twelve small groups spread across the sky. Each group has its own random timing: how long it rests, how fast it flares, how bright it gets and how long it holds, with now and then a quick second flicker, and no two keep time. It's no more work for a tablet than before.
+
 ## 2.25.14
 
 - **Hyperspace is full of stars.** About 1,400 more fill the open sky, never on a ship, a fire or the planet, and they twinkle brighter and livelier, dipping low and flaring to full. They go into the same two layers as before, so a tablet does no more work.
