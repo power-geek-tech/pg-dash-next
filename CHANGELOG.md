@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.34.2
+
+- **Fixed: syncing could put both displays back to older settings.** When the device you were syncing had an old copy of the other display saved, syncing sent that old copy back to Home Assistant as if it were new, so both screens went back to it. Syncing now reads the display from Home Assistant first and never changes its settings, only adds this device to it.
+- **Stop syncing gives back what you had.** Syncing from **Settings → Device** replaces this device's settings with the other display's. It now keeps a copy of them on the device first, and **Stop syncing** brings them back.
+- **Clearer list of displays to sync with.** Each one now shows its room and when it last changed (*Last changed 3 months ago*), so an old copy of a display stands out, and a display this device already syncs with isn't offered. The list is read fresh from Home Assistant, and it says which Home Assistant user's displays it shows: only displays set up while signed in as the same user can sync.
+
 ## 2.34.1
 
 - **Fixed:** a synced device showed the name of the device it synced with. The name you give it in setup is now its own: **Settings → Device → Name** shows it, and changing it there renames only this device. A device synced in 2.34.0 gets the name it was given back. The separate *Device name* row is gone, since Name is now that.

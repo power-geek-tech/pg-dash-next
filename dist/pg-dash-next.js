@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.34.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.34.2 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.34.1';
+const PG_DASH_VERSION = '2.34.2';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2921,6 +2921,8 @@ const DEVICE_KEY = 'pg-dash:display-id';
 const LOCAL_KEY = 'pg-dash:displays';
 const HOUSE_KEY = 'pg-dash:household';
 const OWN_KEY = 'pg-dash:own';
+/** What this device had before it synced from Settings, kept on this device only, so Stop syncing can bring it back. */
+const BEFORE_SYNC_KEY = 'pg-dash:before-sync';
 const BROWSER_KEY = 'pg-dash:browser';   // this browser, among the devices synced with one display (syncView)   // this display's profile again, where only it writes (see `recover`)
 
 /** Quick Setup's presets: the pages and rooms each suggests (see quick.js). `rooms: 'home'` is the Home room only; `mediaIfAny` leaves Media out when that room has no speaker or TV. */
@@ -3351,7 +3353,9 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
       displays = mergeProfiles(mine, theirs);
       if (id && own?.id === id) {
         const newest = !mine[id] ? theirs[id] : !theirs[id] ? mine[id] : +theirs[id].updatedAt > +mine[id].updatedAt ? theirs[id] : mine[id];
+        const merged = displays[id]?.devices;
         displays[id] = normalizeProfile(recover(newest, own), id);
+        if (merged) displays[id] = normalizeProfile({...displays[id], devices: mergeDevices(displays[id].devices, merged)}, id);   // a device that synced since this one last saved stays
       }
       household = newer(readJSON(HOUSE_KEY), remote?.household);
       writeLocal();
@@ -3384,12 +3388,17 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
      * Setup's Sync with another: this browser becomes one of the devices of display `id`, with its own device answers
      * (`device`: os, deviceType, deviceSize, seen). It has the Dashboard Tutorial again, unless `device.learned` (synced from Settings by a device that has had it). \u2192 false when there's no such display.
      */
-    async link(id, device) {
+    async link(id, device, before = null) {
+      const remote = await readRemote();   // the chosen display as it is now, not an old copy this browser kept
+      if (remote) displays = mergeProfiles(displays, remote.displays);
       const p = displays[id], bid = browserId();
       if (!p || !bid) return false;
+      try { if (before) local?.setItem(BEFORE_SYNC_KEY, JSON.stringify(before)); else local?.removeItem(BEFORE_SYNC_KEY); } catch { /* storage full or blocked */ }
       const same = kindOf(device) === kindOf(p), d = defaultProfile('x');
       const entry = {at: now(), seen: device.seen ?? null, learned: !!device.learned, deviceName: device.deviceName || null, ...(device.deviceName ? {name: device.deviceName} : {}), ...(same ? {} : {...pick(d, KIND_FIELDS), ...pick(device, ['os', 'deviceType', 'deviceSize'])})};
-      displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: entry}, updatedAt: Math.max(now(), +p.updatedAt + 1)}, id)};
+      // Its settings and date stay as they are: devices merge entry by entry (mergeDevices), so a newer date isn't needed, and
+      // one would let this copy win over changes it hasn't seen (punch list 51).
+      displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: entry}}, id)};
       this.bindDevice(id);
       writeLocal();
       await writeRemote();
@@ -3400,11 +3409,14 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
      * shared display goes on without it. \u2192 the new profile.
      */
     async unlink({fresh = false, newId = `display-${now().toString(36)}`} = {}) {
+      const remote = await readRemote();
+      if (remote) displays = mergeProfiles(displays, remote.displays);
       const id = ownId(), p = displays[id], bid = browserId();
       if (!syncEntry(p, bid)) return null;
-      const {devices: _d, ...view} = syncView(p, bid);
-      const mine = normalizeProfile(fresh ? {...defaultProfile(newId), updatedAt: now()} : {...view, id: newId, updatedAt: now()}, newId);
-      displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: {at: now(), gone: true}}, updatedAt: Math.max(now(), +p.updatedAt + 1)}, id), [newId]: mine};
+      const {devices: _d, ...view} = syncView(p, bid), before = fresh ? null : this.beforeSync();
+      const mine = normalizeProfile(fresh ? {...defaultProfile(newId), updatedAt: now()} : {...(before || view), id: newId, devices: {}, updatedAt: now()}, newId);
+      try { local?.removeItem(BEFORE_SYNC_KEY); } catch { /* blocked */ }
+      displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: {at: now(), gone: true}}}, id), [newId]: mine};
       this.bindDevice(newId);
       writeLocal();
       await writeRemote();
@@ -3426,6 +3438,8 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
         if (id && displays[id] && JSON.stringify(displays[id]) !== JSON.stringify(before)) onChange(syncView(displays[id], browserId()));
       }, {type: 'frontend/subscribe_user_data', key: PROFILE_KEY}).catch(() => null);   // an older Home Assistant: changes show on the next load
     },
+    /** The settings this device had before it synced from Settings (link's `before`), for Stop syncing to bring back; or null. */
+    beforeSync() { const v = readJSON(BEFORE_SYNC_KEY); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; },
     bindDevice(id) { local?.setItem(DEVICE_KEY, id); },
     /** The profile for this device, creating and binding one on first run. */
     current(newId = () => `display-${now().toString(36)}`) {
@@ -7604,15 +7618,23 @@ function deviceLabel(p) {
   return p?.os === 'ios' ? (p.deviceType === 'tablet' ? 'iPad' : p.deviceType === 'phone' ? 'iPhone' : 'iPhone or iPad') : p?.os ? `Android ${type}`.trim() : '';
 }
 
+/** "today", "yesterday", "3 days ago", "5 weeks ago", "8 months ago", or '' with no date. */
+function agoWords(at, now = Date.now()) {
+  if (!(+at > 0)) return '';
+  const days = Math.floor((now - at) / 864e5);
+  return days < 1 ? 'today' : days < 2 ? 'yesterday' : days < 14 ? `${days} days ago` : days < 61 ? `${Math.round(days / 7)} weeks ago` : `${Math.round(days / 30.4)} months ago`;
+}
+
 /**
  * The displays a new one can sync with (Setup's first step): the set-up ones other than `id`, newest first, those that look like
- * this device (twinsOf) on top. \u2192 [{id, name, words, twin}].
+ * this device (twinsOf) on top. A display this browser is already a synced device of (`bid`) isn't offered.
+ * \u2192 [{id, name, words, room, at, twin}]: `room` is its Home room's id and `at` when it last changed, so an old copy can be told apart.
  */
-function syncChoices(displays, id, mark) {
-  const twins = new Set(twinsOf(displays, id, mark).map(p => p.id));
-  return Object.values(displays || {}).filter(p => p && p.id !== id && hasDevice(p))
+function syncChoices(displays, id, mark, bid = null) {
+  const twins = new Set(twinsOf(displays, id, mark).map(p => p.id)), mine = p => !!bid && !!p.devices?.[bid] && !p.devices[bid].gone;
+  return Object.values(displays || {}).filter(p => p && p.id !== id && hasDevice(p) && !mine(p))
     .sort((a, b) => twins.has(b.id) - twins.has(a.id) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 12)
-    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), twin: twins.has(p.id)}));
+    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), room: p.room || null, at: +p.updatedAt || 0, twin: twins.has(p.id)}));
 }
 
 /** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
@@ -12476,7 +12498,7 @@ const choice = (value, picked, art, label, range, note, tag = '') => `<button cl
 const QUESTIONS = {
   start: () => ['Set up this display', 'Start a new display, or share the settings of one you\u2019ve already set up.'],
   name: s => ['What should this device be called?', s.start === 'sync' ? 'So you can tell your synced devices apart, such as Sam\u2019s phone or Office Mac.' : 'Such as Kitchen tablet or Sam\u2019s phone. It tells your displays apart, and you can change it in Settings.'],
-  syncWith: s => ['Which display should this sync with?', `Pages, rooms, theme and shortcuts will be the same on both, and a change on either one shows on the other. Next, choose what kind of device this is.${s.edit ? ' This device\u2019s own settings are replaced by that display\u2019s, so export them first if you\u2019d like to keep a copy.' : ''}`],
+  syncWith: s => ['Which display should this sync with?', `Pages, rooms, theme and shortcuts will be the same on both, and a change on either one shows on the other. Next, choose what kind of device this is.${s.user ? ` Only displays set up while signed in to Home Assistant as ${esc(s.user)} are listed.` : ''}${s.edit ? ' This device\u2019s own settings are replaced by that display\u2019s; Stop syncing in Settings brings them back.' : ''}`],
   os: () => ['What does this device run?', 'For a converted device, choose what it runs now.'],
   deviceType: () => ['What kind of device is it?', ''],
   deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What\u2019s the screen\u2019s resolution?', 'The screen\u2019s own resolution, not the window\u2019s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
@@ -12493,7 +12515,7 @@ function body(s, m, seen, p) {
   if (s.step === 'review') return s.draft ? quickReview(s, m) : '';
   if (s.step === 'start') return `<div class="dchoices">${choice('new', s.start === 'new', icon('plus'), 'New display', '', 'Set up this screen on its own, with its own pages, rooms and look.')}${choice('sync', s.start === 'sync', icon('refresh'), 'Sync with another', '', 'Share the settings of a display you\u2019ve already set up. A change on one shows on the other. You\u2019ll still choose what kind of device this is.')}</div>`;
   if (s.step === 'name') return `<label class="space-name"><input class="field" data-setup-name value="${esc(s.deviceName || '')}" maxlength="60" placeholder="Kitchen tablet" autocomplete="off" aria-label="Device name"></label>`;
-  if (s.step === 'syncWith') return `<div class="dchoices">${s.others.map(o => choice(o.id, s.syncWith === o.id, icon('monitor'), o.name, '', o.words || 'Set up display', o.twin ? 'Looks like this one' : '')).join('')}</div>`;
+  if (s.step === 'syncWith') return `<div class="dchoices">${s.others.map(o => choice(o.id, s.syncWith === o.id, icon('monitor'), o.name, o.at ? `Last changed ${agoWords(o.at)}` : '', [o.words || 'Set up display', o.room && m.rooms[o.room]?.name].filter(Boolean).join(' \u00b7 '), o.twin ? 'Looks like this one' : '')).join('')}</div>`;
   const type = seen.os === s.os ? seen.deviceType : null, size = type === s.deviceType ? seen.deviceSize : null;
   if (s.step === 'os') return `<div class="dchoices">${OS_CHOICES.map(([id, ic, note]) => choice(id, s.os === id, icon(ic), OS_NAMES[id], '', note, seen.os === id ? TAG : '')).join('')}</div>`;
   if (s.step === 'deviceType') return `<div class="dchoices">${typesFor(s.os).map(id => choice(id, s.deviceType === id, icon(TYPE_ICONS[id]), TYPE_NAMES[id], '', TYPE_NOTES[s.os][id], type === id ? TAG : '')).join('')}</div>`;
@@ -14111,7 +14133,8 @@ class PgDash extends HTMLElement {
    */
   async _linkTo(id, device, fromSettings = false) {
     const fresh = this._profile, name = this._store.all()[id]?.name;
-    if (!(await this._store.link(id, {...device, seen: deviceMark(), learned: fromSettings && !!fresh?.learned}))) return this._toast('That display is gone \u00b7 choose another', 'alert');
+    // From Settings, this device's own settings are kept on it first, so Stop syncing can bring them back.
+    if (!(await this._store.link(id, {...device, seen: deviceMark(), learned: fromSettings && !!fresh?.learned}, fromSettings && isConfigured(fresh) ? fresh : null))) return this._toast('That display is gone \u00b7 choose another', 'alert');
     this._profile = this._store.current();
     this._setSetup(null);
     // The display it was goes: nothing else shows it (Settings offers this only to a display no other device syncs with).
@@ -14124,10 +14147,10 @@ class PgDash extends HTMLElement {
 
   /** Stops syncing this device: it keeps a copy of the settings it shows, as a display of its own. */
   async _unlink() {
-    const p = await this._store.unlink();
+    const back = !!this._store.beforeSync(), p = await this._store.unlink();
     if (!p) return;
     this._profile = p;
-    this._toast('This device has its own settings now', 'check');
+    this._toast(back ? 'This device\u2019s own settings are back' : 'This device has its own settings now', 'check');
     this._refresh();
   }
 
@@ -14787,7 +14810,7 @@ class PgDash extends HTMLElement {
     // The device profile, for styles that need to target one combination of system, type and size.
     for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) setData(pg, k, v || null);
     this._layout();
-    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', others: syncChoices(this._store.all(), p.id, deviceMark())}); }
+    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', others: syncChoices(this._store.all(), p.id, deviceMark(), this._store.browserId())}); this._setup.user = this._hass?.user?.name || null; }
     // A new display practices holding before its first use. One set up before the lesson existed has already learned (profiles.js).
     if (!this._setup && !this._lesson && !p.learned && hasDevice(p)) this._lesson = startLesson();
     pg.toggleAttribute('data-locked', p.locked);
@@ -16154,9 +16177,10 @@ class PgDash extends HTMLElement {
       case 'setup-back': return this._setSetup(setupMove(this._setup, -1));
       case 'sync-stop': return this._unlink();
       case 'sync-start': {   // Settings: the same list as a new display's Sync with another
-        const others = syncChoices(this._store.all(), this._profile.id, deviceMark());
+        await this._store.load();   // the displays as they are in Home Assistant now
+        const others = syncChoices(this._store.all(), this._profile.id, deviceMark(), this._store.browserId());
         this._detectHw();
-        return others.length && this._setSetup({...startSetup(this._profile, {rooms: m.rooms, edit: true}), others, start: 'sync', step: 'name', deviceName: this._profile.deviceName || this._profile.name});
+        return others.length && this._setSetup({...startSetup(this._profile, {rooms: m.rooms, edit: true}), others, user: this._hass?.user?.name || null, start: 'sync', step: 'name', deviceName: this._profile.deviceName || this._profile.name});
       }
       case 'setup-later': this._setupLater = true; return this._setSetup(null);   // until the next reload; Settings has it too
       case 'setup-cancel': return this._setSetup(null);

@@ -34,7 +34,7 @@ test('setup starts with New display or Sync with another, once there is a displa
   const tablet = normalizeProfile({id: 'd1', name: 'Kitchen display', os: 'android', deviceType: 'tablet', deviceSize: 'medium', seen: 'x', updatedAt: 5});
   const phone = normalizeProfile({id: 'd2', name: 'Phone', os: 'ios', deviceType: 'phone', seen: 'mine', updatedAt: 9});
   const others = syncChoices({d1: tablet, d2: phone, 'd-new': fresh}, 'd-new', 'mine');
-  assert.deepEqual(others, [{id: 'd2', name: 'Phone', words: 'iPhone', twin: true}, {id: 'd1', name: 'Kitchen display', words: 'Android tablet', twin: false}], 'a look-alike first');
+  assert.deepEqual(others, [{id: 'd2', name: 'Phone', words: 'iPhone', room: null, at: 9, twin: true}, {id: 'd1', name: 'Kitchen display', words: 'Android tablet', room: null, at: 5, twin: false}], 'a look-alike first');
   assert.equal(startSetup(fresh).step, 'name', 'nothing to sync with: named first');
   let s = startSetup(fresh, {others});
   assert.equal(s.step, 'start');

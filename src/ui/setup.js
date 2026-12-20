@@ -4,7 +4,7 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {presetChoices, quickReview} from './quick.js';
 import {PRESETS} from '../core/profiles.js';
-import {OS_NAMES, TYPE_NAMES, typesFor, sizesFor, setupSteps, setupAnswered, setupIsLast, setupDone} from '../core/device.js';
+import {OS_NAMES, TYPE_NAMES, agoWords, typesFor, sizesFor, setupSteps, setupAnswered, setupIsLast, setupDone} from '../core/device.js';
 import {spaceNameInput} from './spaces.js';
 
 const OS_CHOICES = [['ios', 'tabletup', 'iPhone and iPad'], ['android', 'android', 'Phones, tablets, Fire tablets, converted smart displays'], ['computer', 'monitor', 'Windows, Mac, Linux, ChromeOS']];
@@ -33,7 +33,7 @@ const choice = (value, picked, art, label, range, note, tag = '') => `<button cl
 const QUESTIONS = {
   start: () => ['Set up this display', 'Start a new display, or share the settings of one you’ve already set up.'],
   name: s => ['What should this device be called?', s.start === 'sync' ? 'So you can tell your synced devices apart, such as Sam’s phone or Office Mac.' : 'Such as Kitchen tablet or Sam’s phone. It tells your displays apart, and you can change it in Settings.'],
-  syncWith: s => ['Which display should this sync with?', `Pages, rooms, theme and shortcuts will be the same on both, and a change on either one shows on the other. Next, choose what kind of device this is.${s.edit ? ' This device’s own settings are replaced by that display’s, so export them first if you’d like to keep a copy.' : ''}`],
+  syncWith: s => ['Which display should this sync with?', `Pages, rooms, theme and shortcuts will be the same on both, and a change on either one shows on the other. Next, choose what kind of device this is.${s.user ? ` Only displays set up while signed in to Home Assistant as ${esc(s.user)} are listed.` : ''}${s.edit ? ' This device’s own settings are replaced by that display’s; Stop syncing in Settings brings them back.' : ''}`],
   os: () => ['What does this device run?', 'For a converted device, choose what it runs now.'],
   deviceType: () => ['What kind of device is it?', ''],
   deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What’s the screen’s resolution?', 'The screen’s own resolution, not the window’s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
@@ -50,7 +50,7 @@ function body(s, m, seen, p) {
   if (s.step === 'review') return s.draft ? quickReview(s, m) : '';
   if (s.step === 'start') return `<div class="dchoices">${choice('new', s.start === 'new', icon('plus'), 'New display', '', 'Set up this screen on its own, with its own pages, rooms and look.')}${choice('sync', s.start === 'sync', icon('refresh'), 'Sync with another', '', 'Share the settings of a display you’ve already set up. A change on one shows on the other. You’ll still choose what kind of device this is.')}</div>`;
   if (s.step === 'name') return `<label class="space-name"><input class="field" data-setup-name value="${esc(s.deviceName || '')}" maxlength="60" placeholder="Kitchen tablet" autocomplete="off" aria-label="Device name"></label>`;
-  if (s.step === 'syncWith') return `<div class="dchoices">${s.others.map(o => choice(o.id, s.syncWith === o.id, icon('monitor'), o.name, '', o.words || 'Set up display', o.twin ? 'Looks like this one' : '')).join('')}</div>`;
+  if (s.step === 'syncWith') return `<div class="dchoices">${s.others.map(o => choice(o.id, s.syncWith === o.id, icon('monitor'), o.name, o.at ? `Last changed ${agoWords(o.at)}` : '', [o.words || 'Set up display', o.room && m.rooms[o.room]?.name].filter(Boolean).join(' · '), o.twin ? 'Looks like this one' : '')).join('')}</div>`;
   const type = seen.os === s.os ? seen.deviceType : null, size = type === s.deviceType ? seen.deviceSize : null;
   if (s.step === 'os') return `<div class="dchoices">${OS_CHOICES.map(([id, ic, note]) => choice(id, s.os === id, icon(ic), OS_NAMES[id], '', note, seen.os === id ? TAG : '')).join('')}</div>`;
   if (s.step === 'deviceType') return `<div class="dchoices">${typesFor(s.os).map(id => choice(id, s.deviceType === id, icon(TYPE_ICONS[id]), TYPE_NAMES[id], '', TYPE_NOTES[s.os][id], type === id ? TAG : '')).join('')}</div>`;

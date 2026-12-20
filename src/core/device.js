@@ -184,15 +184,23 @@ export function deviceLabel(p) {
   return p?.os === 'ios' ? (p.deviceType === 'tablet' ? 'iPad' : p.deviceType === 'phone' ? 'iPhone' : 'iPhone or iPad') : p?.os ? `Android ${type}`.trim() : '';
 }
 
+/** "today", "yesterday", "3 days ago", "5 weeks ago", "8 months ago", or '' with no date. */
+export function agoWords(at, now = Date.now()) {
+  if (!(+at > 0)) return '';
+  const days = Math.floor((now - at) / 864e5);
+  return days < 1 ? 'today' : days < 2 ? 'yesterday' : days < 14 ? `${days} days ago` : days < 61 ? `${Math.round(days / 7)} weeks ago` : `${Math.round(days / 30.4)} months ago`;
+}
+
 /**
  * The displays a new one can sync with (Setup's first step): the set-up ones other than `id`, newest first, those that look like
- * this device (twinsOf) on top. → [{id, name, words, twin}].
+ * this device (twinsOf) on top. A display this browser is already a synced device of (`bid`) isn't offered.
+ * → [{id, name, words, room, at, twin}]: `room` is its Home room's id and `at` when it last changed, so an old copy can be told apart.
  */
-export function syncChoices(displays, id, mark) {
-  const twins = new Set(twinsOf(displays, id, mark).map(p => p.id));
-  return Object.values(displays || {}).filter(p => p && p.id !== id && hasDevice(p))
+export function syncChoices(displays, id, mark, bid = null) {
+  const twins = new Set(twinsOf(displays, id, mark).map(p => p.id)), mine = p => !!bid && !!p.devices?.[bid] && !p.devices[bid].gone;
+  return Object.values(displays || {}).filter(p => p && p.id !== id && hasDevice(p) && !mine(p))
     .sort((a, b) => twins.has(b.id) - twins.has(a.id) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 12)
-    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), twin: twins.has(p.id)}));
+    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), room: p.room || null, at: +p.updatedAt || 0, twin: twins.has(p.id)}));
 }
 
 /** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */

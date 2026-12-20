@@ -568,7 +568,8 @@ class PgDash extends HTMLElement {
    */
   async _linkTo(id, device, fromSettings = false) {
     const fresh = this._profile, name = this._store.all()[id]?.name;
-    if (!(await this._store.link(id, {...device, seen: deviceMark(), learned: fromSettings && !!fresh?.learned}))) return this._toast('That display is gone · choose another', 'alert');
+    // From Settings, this device's own settings are kept on it first, so Stop syncing can bring them back.
+    if (!(await this._store.link(id, {...device, seen: deviceMark(), learned: fromSettings && !!fresh?.learned}, fromSettings && isConfigured(fresh) ? fresh : null))) return this._toast('That display is gone · choose another', 'alert');
     this._profile = this._store.current();
     this._setSetup(null);
     // The display it was goes: nothing else shows it (Settings offers this only to a display no other device syncs with).
@@ -581,10 +582,10 @@ class PgDash extends HTMLElement {
 
   /** Stops syncing this device: it keeps a copy of the settings it shows, as a display of its own. */
   async _unlink() {
-    const p = await this._store.unlink();
+    const back = !!this._store.beforeSync(), p = await this._store.unlink();
     if (!p) return;
     this._profile = p;
-    this._toast('This device has its own settings now', 'check');
+    this._toast(back ? 'This device’s own settings are back' : 'This device has its own settings now', 'check');
     this._refresh();
   }
 
@@ -1244,7 +1245,7 @@ class PgDash extends HTMLElement {
     // The device profile, for styles that need to target one combination of system, type and size.
     for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) setData(pg, k, v || null);
     this._layout();
-    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', others: syncChoices(this._store.all(), p.id, deviceMark())}); }
+    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', others: syncChoices(this._store.all(), p.id, deviceMark(), this._store.browserId())}); this._setup.user = this._hass?.user?.name || null; }
     // A new display practices holding before its first use. One set up before the lesson existed has already learned (profiles.js).
     if (!this._setup && !this._lesson && !p.learned && hasDevice(p)) this._lesson = startLesson();
     pg.toggleAttribute('data-locked', p.locked);
@@ -2611,9 +2612,10 @@ class PgDash extends HTMLElement {
       case 'setup-back': return this._setSetup(setupMove(this._setup, -1));
       case 'sync-stop': return this._unlink();
       case 'sync-start': {   // Settings: the same list as a new display's Sync with another
-        const others = syncChoices(this._store.all(), this._profile.id, deviceMark());
+        await this._store.load();   // the displays as they are in Home Assistant now
+        const others = syncChoices(this._store.all(), this._profile.id, deviceMark(), this._store.browserId());
         this._detectHw();
-        return others.length && this._setSetup({...startSetup(this._profile, {rooms: m.rooms, edit: true}), others, start: 'sync', step: 'name', deviceName: this._profile.deviceName || this._profile.name});
+        return others.length && this._setSetup({...startSetup(this._profile, {rooms: m.rooms, edit: true}), others, user: this._hass?.user?.name || null, start: 'sync', step: 'name', deviceName: this._profile.deviceName || this._profile.name});
       }
       case 'setup-later': this._setupLater = true; return this._setSetup(null);   // until the next reload; Settings has it too
       case 'setup-cancel': return this._setSetup(null);

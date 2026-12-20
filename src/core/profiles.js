@@ -44,6 +44,8 @@ const DEVICE_KEY = 'pg-dash:display-id';
 const LOCAL_KEY = 'pg-dash:displays';
 const HOUSE_KEY = 'pg-dash:household';
 const OWN_KEY = 'pg-dash:own';
+/** What this device had before it synced from Settings, kept on this device only, so Stop syncing can bring it back. */
+const BEFORE_SYNC_KEY = 'pg-dash:before-sync';
 const BROWSER_KEY = 'pg-dash:browser';   // this browser, among the devices synced with one display (syncView)   // this display's profile again, where only it writes (see `recover`)
 
 /** Quick Setup's presets: the pages and rooms each suggests (see quick.js). `rooms: 'home'` is the Home room only; `mediaIfAny` leaves Media out when that room has no speaker or TV. */
@@ -474,7 +476,9 @@ export function createProfileStore({connection, local = globalThis.localStorage,
       displays = mergeProfiles(mine, theirs);
       if (id && own?.id === id) {
         const newest = !mine[id] ? theirs[id] : !theirs[id] ? mine[id] : +theirs[id].updatedAt > +mine[id].updatedAt ? theirs[id] : mine[id];
+        const merged = displays[id]?.devices;
         displays[id] = normalizeProfile(recover(newest, own), id);
+        if (merged) displays[id] = normalizeProfile({...displays[id], devices: mergeDevices(displays[id].devices, merged)}, id);   // a device that synced since this one last saved stays
       }
       household = newer(readJSON(HOUSE_KEY), remote?.household);
       writeLocal();
@@ -507,12 +511,17 @@ export function createProfileStore({connection, local = globalThis.localStorage,
      * Setup's Sync with another: this browser becomes one of the devices of display `id`, with its own device answers
      * (`device`: os, deviceType, deviceSize, seen). It has the Dashboard Tutorial again, unless `device.learned` (synced from Settings by a device that has had it). → false when there's no such display.
      */
-    async link(id, device) {
+    async link(id, device, before = null) {
+      const remote = await readRemote();   // the chosen display as it is now, not an old copy this browser kept
+      if (remote) displays = mergeProfiles(displays, remote.displays);
       const p = displays[id], bid = browserId();
       if (!p || !bid) return false;
+      try { if (before) local?.setItem(BEFORE_SYNC_KEY, JSON.stringify(before)); else local?.removeItem(BEFORE_SYNC_KEY); } catch { /* storage full or blocked */ }
       const same = kindOf(device) === kindOf(p), d = defaultProfile('x');
       const entry = {at: now(), seen: device.seen ?? null, learned: !!device.learned, deviceName: device.deviceName || null, ...(device.deviceName ? {name: device.deviceName} : {}), ...(same ? {} : {...pick(d, KIND_FIELDS), ...pick(device, ['os', 'deviceType', 'deviceSize'])})};
-      displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: entry}, updatedAt: Math.max(now(), +p.updatedAt + 1)}, id)};
+      // Its settings and date stay as they are: devices merge entry by entry (mergeDevices), so a newer date isn't needed, and
+      // one would let this copy win over changes it hasn't seen (punch list 51).
+      displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: entry}}, id)};
       this.bindDevice(id);
       writeLocal();
       await writeRemote();
@@ -523,11 +532,14 @@ export function createProfileStore({connection, local = globalThis.localStorage,
      * shared display goes on without it. → the new profile.
      */
     async unlink({fresh = false, newId = `display-${now().toString(36)}`} = {}) {
+      const remote = await readRemote();
+      if (remote) displays = mergeProfiles(displays, remote.displays);
       const id = ownId(), p = displays[id], bid = browserId();
       if (!syncEntry(p, bid)) return null;
-      const {devices: _d, ...view} = syncView(p, bid);
-      const mine = normalizeProfile(fresh ? {...defaultProfile(newId), updatedAt: now()} : {...view, id: newId, updatedAt: now()}, newId);
-      displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: {at: now(), gone: true}}, updatedAt: Math.max(now(), +p.updatedAt + 1)}, id), [newId]: mine};
+      const {devices: _d, ...view} = syncView(p, bid), before = fresh ? null : this.beforeSync();
+      const mine = normalizeProfile(fresh ? {...defaultProfile(newId), updatedAt: now()} : {...(before || view), id: newId, devices: {}, updatedAt: now()}, newId);
+      try { local?.removeItem(BEFORE_SYNC_KEY); } catch { /* blocked */ }
+      displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: {at: now(), gone: true}}}, id), [newId]: mine};
       this.bindDevice(newId);
       writeLocal();
       await writeRemote();
@@ -549,6 +561,8 @@ export function createProfileStore({connection, local = globalThis.localStorage,
         if (id && displays[id] && JSON.stringify(displays[id]) !== JSON.stringify(before)) onChange(syncView(displays[id], browserId()));
       }, {type: 'frontend/subscribe_user_data', key: PROFILE_KEY}).catch(() => null);   // an older Home Assistant: changes show on the next load
     },
+    /** The settings this device had before it synced from Settings (link's `before`), for Stop syncing to bring back; or null. */
+    beforeSync() { const v = readJSON(BEFORE_SYNC_KEY); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; },
     bindDevice(id) { local?.setItem(DEVICE_KEY, id); },
     /** The profile for this device, creating and binding one on first run. */
     current(newId = () => `display-${now().toString(36)}`) {
