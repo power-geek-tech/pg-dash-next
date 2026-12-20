@@ -10,6 +10,7 @@ import {FLAT_CSS} from './flat-styles.js';
 import {WXSKY_CSS} from './wxsky.js';
 import {BDAY_CSS} from './birthday.js';
 import {UPDATE_CSS} from './update.js';
+import {VEHICLES_CSS} from './vehicles.js';
 
 const EXTRA_CSS = `
 .pg{background:var(--amb-base,#0b0d12)}
@@ -1054,4 +1055,4 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-export const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
+export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them

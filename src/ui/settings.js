@@ -506,6 +506,16 @@ function tasksPage(ctx) {
     + setCard('To-do lists', items.length ? `<div class="page-list cols">${items.map(i => itemRow(i, itemName(m, i.id))).join('')}</div>` : '<div class="empty">Home Assistant has no to-do lists yet.</div>', {sub: items.length ? `${onOf(items)} on this display` : ''});
 }
 
+function vehiclesPage(ctx) {
+  const cars = ctx.m.cars || [];
+  const reads = c => [c.fuel && 'Fuel', c.battery && 'Battery', c.range && 'Range', c.odometer && 'Odometer', c.lock && 'Lock', c.start && 'Remote start', c.climate && 'Climate', c.tires.length && 'Tires', c.where && 'Location'].filter(Boolean).join(' · ') || 'Nothing the page can show yet';
+  return pageCard(ctx, 'vehicles')
+    + setCard('Cars', cars.length ? cars.map(c => `<div class="set-row inline" data-key="car-${esc(c.id)}"><div><b>${esc(c.name)}</b><span>${esc(reads(c))}</span></div></div>`).join('')
+      + '<p class="set-note">Something missing, or a device that isn’t a car? Find it in <b>Find a Device</b> and say what it is.</p>'
+      : '<div class="empty">No cars found in Home Assistant. A car shows up once its integration is set up, or when you mark a device as part of a car in Find a Device.</div>', {sub: cars.length ? `${cars.length} found` : ''})
+    + setCard('', `<div class="set-row inline"><div><b>Unlocking and remote start</b><span>${ctx.p.confirmSecurity ? 'Asks first, as Security does' : 'Doesn’t ask first · change it in Security'}</span></div></div>`);
+}
+
 function alertsPage(ctx) {
   const {p} = ctx;
   const n = p.ignored.length;
@@ -544,10 +554,11 @@ export const SETTINGS_PAGES = {
   security: ['Security', 'shield', securityPage, ifOn('security', ({p}) => (p.confirmSecurity ? 'Asks before unlocking' : 'Doesn’t ask before unlocking'))],
   calendar: ['Calendar', 'calendar', calendarPage, ifOn('calendar', ({m, p}) => some(m.calendars.filter(c => !(p.calendarsOff || []).includes(c.id)).length, 'calendar'))],
   tasks: ['Tasks', 'tasks', tasksPage, ifOn('tasks', ({m, p}) => some(featureItems(m, p, 'todos').filter(i => i.on).length, 'list'))],
+  vehicles: ['Vehicles', 'car', vehiclesPage, ifOn('vehicles', ({m}) => (m.cars?.length ? some(m.cars.length, 'car') : 'No cars found'))],
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
   about: ['About', 'info', aboutCard, ({version}) => `Version ${version}`],
 };
-const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts']], ['Support', ['about']]];
+const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts']], ['Support', ['about']]];
 
 /** Is there room for the list and the open section side by side? Otherwise each is a screen of its own. */
 export const settingsSplit = layout => (layout.name === 'wide' || layout.name === 'compact') && layout.width >= 960;

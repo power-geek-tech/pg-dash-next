@@ -52,6 +52,7 @@ test('every setting has its place', () => {
     security: ['data-v="security"', 'data-k="confirmSecurity"', 'data-set="alarmPanel"', 'data-act="contact-open"'],
     calendar: ['data-v="calendar"', 'data-act="toggle-cal"', 'data-act="clock-set" data-k="events"'],
     tasks: ['data-v="tasks"', 'data-sec="todos"'],
+    vehicles: ['data-v="vehicles"'],
     alerts: ['data-v="alerts"', 'show-ignored'],
     about: ['9.9.9', 'Selected in setup', 'Display ID', 'data-k="updateNotice"'],
   };

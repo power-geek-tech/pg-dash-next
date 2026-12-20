@@ -6,6 +6,7 @@ import {MP} from './actions.js';
 import {linkGroups} from './groups.js';
 import {convertTemp, tempUnit} from './units.js';
 import {vehicleDevices} from './vehicles.js';
+import {carList} from './cars.js';
 
 const UNAVAILABLE = new Set(['unavailable', 'unknown']);
 const COLOR_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww', 'color_temp']);
@@ -339,6 +340,7 @@ export function buildModel(ha, opts = {}) {
     rooms, entities, players, offlinePlayers: offline, mediaAll: mediaAll.sort((a, b) => a.name.localeCompare(b.name)),
     sensors,    // temperature and humidity sensors by id; `left` says why one isn't in its room's reading
     readings: extra,   // sensors added to a room by hand, by id
+    cars: carList(ha, cars, {exclude, names: aliases}),   // the Vehicles page: each car and what it reports (cars.js)
     vehicles,   // what belongs to a car and is left out of the house's lists, by id
     contacts,   // every door and window sensor, with what it counts as and what its name suggested
     switches: switches.sort(byName(entities)),

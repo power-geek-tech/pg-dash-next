@@ -111,7 +111,7 @@ export function planImport(file, current, has, {fit = false, keepName = false} =
   if (s.clock) s.clock = {...current.clock, ...s.clock, ...(s.clock.actions ? {actions: keep(s.clock.actions, null)} : {})};
 
   if (fit) for (const k of FIT_SETTINGS) if (file.device[k] !== undefined) s[k] = file.device[k];
-  const merged = {...current, ...s, navV: 2};
+  const merged = {...current, ...s, navV: 3};
   const next = normalizeProfile(merged, current.id);
   for (const k of [...CHOICES, ...(fit ? ['layout', 'motion'] : [])]) {
     if (s[k] === undefined || (k === 'accent' ? ACCENT_NAMES.includes(s[k]) : next[k] === s[k])) continue;

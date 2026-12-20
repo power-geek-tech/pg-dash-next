@@ -619,9 +619,133 @@ function findVehicles(states, entities) {
   return out;
 }
 
+// \u2500\u2500 src/core/cars.js
+// The Vehicles page: what each car reports, read from the entities of the devices vehicles.js decides are cars.
+// Nothing here is per integration: entities are recognized by their domain, device class and name, so a Ford, a Kia or an EV all read the same.
+// Only what the car provides is filled in; the page leaves out the rest.
+
+const CAR_OFF = new Set(['unavailable', 'unknown']);
+const words = (id, s) => `${id.split('.')[1]} ${s?.attributes?.friendly_name || ''}`.toLowerCase().replace(/[_.]/g, ' ');
+const numOf = s => { const v = parseFloat(s?.state); return Number.isFinite(v) ? v : null; };
+const unitOf = s => s?.attributes?.unit_of_measurement || '';
+const isDistance = u => /^(mi|km|miles|kilometers)$/i.test(u);
+
+// What each reading is, by its words. The first that matches an entity takes it, so the narrower ones come first.
+const CAR_READINGS = [
+  ['odometer', /\bodometer\b|\bmileage\b|\btotal distance\b/],
+  ['tire', /\b(tire|tyre)s?\b.*\bpressure\b|\bpressure\b.*\b(tire|tyre)s?\b|\b(tire|tyre)\b/],
+  ['evRange', /\b(ev|electric|battery)\b.*\brange\b|\brange\b.*\b(ev|electric|battery)\b/],
+  ['fuelRange', /\b(fuel|gas|petrol)\b.*\brange\b|\brange\b.*\b(fuel|gas|petrol)\b/],
+  ['range', /\brange\b|\bdistance to empty\b|\bremaining distance\b/],
+  ['fuel', /\bfuel\b|\bgas tank\b|\bpetrol\b/],
+  ['battery', /\b(ev )?battery\b|\bstate of charge\b|\bsoc\b|\bcharge level\b/],
+  ['charging', /\bcharging\b|\bcharge (state|status)\b/],
+  ['plug', /\bplug(ged)?\b|\bcharg(e|ing) (cable|port)\b/],
+  ['updated', /\blast (update|updated|seen|contact|refresh)\b|\bupdated at\b/],
+];
+const START_WORDS = /\b(remote )?(engine )?start\b|\bignition\b|\bstart engine\b/;
+const OPEN_CLASSES = new Set(['door', 'window', 'opening', 'garage_door']);
+
+/**
+ * The cars, each with what the page shows. Sorted by name.
+ * @param {{states: object, entities: Array, devices: Array}} ha
+ * @param {Set<string>} carIds  device ids that are cars (vehicleDevices)
+ * @param {{exclude?: Set<string>, names?: Record<string,string>}} [opts]  ids left out of PG Dash, and names given on this display (a car's own is keyed by its device: `device:<id>`)
+ */
+function carList(ha, carIds, {exclude = new Set(), names = {}} = {}) {
+  if (!carIds.size) return [];
+  const states = ha.states || {}, devices = new Map((ha.devices || []).map(d => [d.id, d]));
+  const byCar = new Map([...carIds].map(d => [d, []]));
+  for (const r of ha.entities || []) if (byCar.has(r.device_id) && states[r.entity_id] && !exclude.has(r.entity_id)) byCar.get(r.device_id).push(r);
+  const out = [];
+  for (const [dev, regs] of byCar) {
+    if (!regs.length) continue;
+    const d = devices.get(dev) || {};
+    out.push(readCar(dev, d, regs, states, names[`device:${dev}`]));
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function readCar(dev, d, regs, states, alias) {
+  const car = {id: dev, name: alias || d.name || 'Car', make: d.manufacturer || '', model: d.model || '', picture: null,
+    fuel: null, battery: null, range: null, odometer: null, charging: null, plugged: null, lock: null, climate: null, start: null,
+    where: null, open: [], tires: [], entities: [], updated: 0, available: false};
+  let pictureRank = 9;
+  for (const r of regs) {
+    const id = r.entity_id, s = states[id], a = s.attributes || {}, domain = id.split('.')[0], w = words(id, s), off = CAR_OFF.has(s.state);
+    car.entities.push(id);
+    if (!off) car.available = true;
+    const t = Date.parse(s.last_updated || s.last_changed);
+    if (Number.isFinite(t) && t > car.updated && !off) car.updated = t;
+    // A photo: an image entity first, then the tracker's or any other entity's own picture.
+    const pic = a.entity_picture, rank = domain === 'image' ? 0 : domain === 'device_tracker' ? 1 : 2;
+    if (pic && rank < pictureRank && !off) { car.picture = pic; pictureRank = rank; }
+    if (domain === 'lock' && !car.lock) car.lock = id;
+    else if (domain === 'climate' && !car.climate) car.climate = id;
+    else if (domain === 'device_tracker' && !car.where) car.where = id;
+    else if ((domain === 'button' || domain === 'switch') && START_WORDS.test(w) && !car.start) car.start = id;
+    else if (domain === 'binary_sensor') {
+      if (a.device_class === 'battery_charging' || (/\bcharging\b/.test(w) && !a.device_class)) car.charging ??= id;
+      else if (a.device_class === 'plug' || /\bplug(ged)?\b|\bcharg(e|ing) cable\b/.test(w)) car.plugged ??= id;
+      else if (OPEN_CLASSES.has(a.device_class) || /\b(door|window|trunk|tailgate|hood|bonnet|frunk|sunroof)s?\b/.test(w)) { if (s.state === 'on') car.open.push(id); }
+    } else if (domain === 'sensor') {
+      const kind = CAR_READINGS.find(([k, re]) => re.test(w) && fits(k, s))?.[0];
+      if (kind === 'tire') car.tires.push(id);
+      else if (kind === 'evRange' || kind === 'fuelRange') car[kind] ??= id;
+      else if (kind && kind !== 'updated') car[kind] ??= id;
+      else if (kind === 'updated' && a.device_class === 'timestamp') { const u = Date.parse(s.state); if (Number.isFinite(u)) car.lastReport = u; }
+    }
+  }
+  // An EV's range is its battery's; a hybrid has both and a total. The total wins, then the one that matches what's shown.
+  car.range ??= car.battery && !car.fuel ? car.evRange : car.fuelRange || car.evRange;
+  if (car.lastReport) car.updated = car.lastReport;
+  delete car.evRange; delete car.fuelRange; delete car.lastReport;
+  return car;
+}
+
+// A reading counts only when its value can be what it says: a percent for levels, a distance for range and odometer.
+function fits(kind, s) {
+  const u = unitOf(s), a = s.attributes || {};
+  // A key fob's or the 12-volt battery isn't what drives the car.
+  if (kind === 'battery' && /\b(fob|key|12 ?v|aux|auxiliary|starter)\b/.test(words(s.entity_id || '.', s))) return false;
+  if (kind === 'fuel' || kind === 'battery') return u === '%' || (kind === 'battery' && a.device_class === 'battery');
+  if (kind === 'range' || kind === 'evRange' || kind === 'fuelRange' || kind === 'odometer') return isDistance(u) || a.device_class === 'distance';
+  if (kind === 'tire') return a.device_class === 'pressure' || /^(psi|kpa|bar)$/i.test(u);
+  if (kind === 'charging' || kind === 'plug') return !u;
+  return true;
+}
+
+/** A reading as {value, unit} for the page: rounded, with its own unit. Null when it has none. */
+function carReading(states, id) {
+  const s = id && states[id];
+  if (!s || CAR_OFF.has(s.state)) return null;
+  const v = numOf(s);
+  if (v == null) return {value: s.state, unit: ''};
+  const u = unitOf(s);
+  return {value: v, text: Math.round(v).toLocaleString('en-US'), unit: u === 'miles' ? 'mi' : u === 'kilometers' ? 'km' : u};
+}
+
+/** Where the car is: Home, a zone's name, Away, or null. */
+function carWhere(states, id) {
+  const s = id && states[id];
+  if (!s || CAR_OFF.has(s.state)) return null;
+  if (s.state === 'home') return 'Home';
+  if (s.state === 'not_home') return 'Away';
+  return states[`zone.${s.state}`]?.attributes?.friendly_name || s.state.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+}
+
+/** The lock's state for the page: 'locked', 'unlocked', 'moving' (locking or unlocking), 'jammed' or 'unknown'. An unanswering lock is never locked. */
+function carLockState(states, id) {
+  const s = id && states[id]?.state;
+  if (s === 'locked' || s === 'unlocked' || s === 'jammed') return s;
+  if (s === 'locking' || s === 'unlocking' || s === 'opening') return 'moving';
+  return 'unknown';
+}
+
 // \u2500\u2500 src/core/model.js
 // Builds PG Dash's view of the house from Home Assistant: floors \u2192 rooms (areas) \u2192 devices.
 // Pure function of HA data, so it is unit-tested without a browser or a live HA.
+
 
 
 
@@ -960,6 +1084,7 @@ function buildModel(ha, opts = {}) {
     rooms, entities, players, offlinePlayers: offline, mediaAll: mediaAll.sort((a, b) => a.name.localeCompare(b.name)),
     sensors,    // temperature and humidity sensors by id; `left` says why one isn't in its room's reading
     readings: extra,   // sensors added to a room by hand, by id
+    cars: carList(ha, cars, {exclude, names: aliases}),   // the Vehicles page: each car and what it reports (cars.js)
     vehicles,   // what belongs to a car and is left out of the house's lists, by id
     contacts,   // every door and window sensor, with what it counts as and what its name suggested
     switches: switches.sort(byName(entities)),
@@ -2485,7 +2610,7 @@ function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}}) {
 
 
 
-const SERVICES = ['rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts'];
+const SERVICES = ['rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts'];
 /** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
 function withoutOldCards({'home-cards': cards = [], ...rest}) {
   const left = cards.filter(id => id !== 'card.house');
@@ -2493,7 +2618,7 @@ function withoutOldCards({'home-cards': cards = [], ...rest}) {
 }
 /** Navigation pages: [id, label, icon]. Home and Settings are always shown; the rest are SERVICES a display can turn off. */
 const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['climate', 'Climate', 'thermo'], ['media', 'Media', 'music'],
-  ['security', 'Security', 'shield'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['alerts', 'Alerts', 'bell']];
+  ['security', 'Security', 'shield'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['vehicles', 'Vehicles', 'car'], ['alerts', 'Alerts', 'bell']];
 /** Return-to-Default-Page choices in seconds after the last tap; 0 turns it off. */
 const IDLE_CHOICES = [0, 30, 60, 120, 300, 600];
 const DEFAULT_IDLE_HOME = 120;   // matches the tablet's Kiosk Satellite screensaver timeout
@@ -2514,7 +2639,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+    navV: 3, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -2580,9 +2705,10 @@ function normalizeProfile(p, id = p?.id) {
     rooms: p.rooms === 'all' ? 'all' : (list(p.rooms) || 'all'),
     roomsOff: (list(p.roomsOff) || []).slice(0, 300),
     // Alerts joined the pages in Section 8 (navV 2). Displays saved before then get it switched on once; after that, their choice stands.
-    services: (list(p.services) || d.services).filter(s => SERVICES.includes(s)).concat(Array.isArray(p.services) && !(p.navV >= 2) ? ['alerts'] : [])
+    // Vehicles joined in 2.26 (navV 3): on for displays saved before then that show Security (a car unlocks), once. It's only in the navigation while the house has a car.
+    services: (list(p.services) || d.services).filter(s => SERVICES.includes(s)).concat(Array.isArray(p.services) && !(p.navV >= 2) ? ['alerts'] : [], Array.isArray(p.services) && !(p.navV >= 3) && p.services.includes('security') ? ['vehicles'] : [])
       .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
-    navV: 2,
+    navV: 3,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
     // Speakers and TVs on Home, in order, for each Home room this display has had (players.js). A room not in here is automatic.
     roomPlayers: cleanRoomPlayers(p.roomPlayers, p.homePlayers, str(p.room, null)),
@@ -5197,7 +5323,10 @@ const ICON_PATHS = {
   sleep:'<path d="M4 4h5L4 10h5M13 9h4l-4 5h4"/><path d="M20 15.5A7.5 7.5 0 0 1 9.5 21"/>',
   tablet:'<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M11 16h2"/>',
   wind:'<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h7"/>',
-  car:'<path d="M5 17h14v-4l-2-5H7l-2 5v4Z"/><circle cx="8" cy="17" r="2"/><circle cx="16" cy="17" r="2"/>',
+  car:'<path d="M5.5 11.5 7 7.3A2 2 0 0 1 8.9 6h6.2a2 2 0 0 1 1.9 1.3l1.5 4.2"/><rect x="3.5" y="11.5" width="17" height="5.5" rx="2"/><path d="M6.5 17v2M17.5 17v2M7 14.3h1.5M15.5 14.3H17"/>',
+  fuel:'<path d="M5 20V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v14M3.5 20h13M7.5 9h5"/><path d="M15 10h1.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 0 3 0V8.5L18.5 6"/>',
+  tire:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3.5v5M12 15.5v5M3.5 12h5M15.5 12h5"/>',
+  bolt:'<path d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12Z"/>',
   brush:'<path d="M14.5 4.5 19.5 9.5 11 18l-5-5 8.5-8.5Z"/><path d="M6 13c-2 0-3 1.5-3 3.5V20h3.5c2 0 3.5-1 3.5-3"/>',
   swing:'<path d="M4 12a8 8 0 0 1 16 0"/><path d="m17 9 3 3 3-3M7 9l-3 3-3-3"/><circle cx="12" cy="15" r="2"/>',
   rotate:'<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>',
@@ -5668,8 +5797,242 @@ const UPDATE_CSS = `
 .upd-notes{max-height:min(60vh,520px);overflow:auto;font-size:14px;line-height:1.5}.upd-notes h3{font-size:15px;margin:12px 0 4px}.upd-notes ul{margin:4px 0;padding-left:20px}.upd-notes li{margin:4px 0}.upd-notes p{margin:6px 0}
 `;
 
+// \u2500\u2500 src/ui/vehicles.js
+// Vehicles: a card for each car, laid out like Climate's thermostat cards. The car's photo sits where the dial would,
+// then its fuel or battery and range, the odometer and locks, and its controls. Details lists everything else it reports.
+
+
+
+
+// Each car's drawing gets its own color when there's no photo.
+const CAR_TINTS = ['var(--accent)', 'var(--cool)', 'var(--good)', 'var(--heat)'];
+const LOW_LEVEL = 15;
+
+/** A drawn car, side on, for one with no photo in Home Assistant. Gradients only: nothing blurred or blended, for slow tablets. */
+function carDrawing(i) {
+  const g = `cg${i}`, tint = CAR_TINTS[i % CAR_TINTS.length];
+  const wheel = x => `<circle cx="${x}" cy="128" r="27" fill="#0b0d12"/><circle cx="${x}" cy="128" r="17" fill="none" stroke="#b9c0cc" stroke-opacity=".7" stroke-width="5"/><circle cx="${x}" cy="128" r="5" fill="#b9c0cc" fill-opacity=".8"/>`;
+  return `<svg class="car-draw" viewBox="0 0 420 175" aria-hidden="true">
+    <defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${tint}"/><stop offset="1" style="stop-color:${tint};stop-opacity:.55"/></linearGradient>
+      <radialGradient id="${g}s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+    <ellipse cx="210" cy="156" rx="190" ry="14" fill="url(#${g}s)"/>
+    <path d="M28 120c0-17 9-25 28-29l64-9 40-30c8-6 18-9 30-9h92c14 0 24 5 32 15l26 30 22 5c13 3 20 11 20 23v10c0 6-4 9-10 9H38c-6 0-10-3-10-9Z" fill="url(#${g})"/>
+    <path d="M150 84l30-23c6-4 12-6 20-6h40v29Zm100 0V55h42c9 0 16 3 21 9l17 20Z" fill="#0b0d12" fill-opacity=".55"/>
+    <path d="M28 112h356" stroke="#fff" stroke-opacity=".12" stroke-width="2"/><path d="M372 100h12M30 104h14" stroke="#fff" stroke-opacity=".5" stroke-width="5" stroke-linecap="round"/>
+    ${wheel(98)}${wheel(318)}</svg>`;
+}
+
+/** Fuel or battery: an icon, the level, a bar and the range. A hybrid shows both, with the range on the first. */
+function energyRows(car, states) {
+  const rows = [];
+  const range = carReading(states, car.range);
+  const charging = car.charging && states[car.charging]?.state === 'on', plugged = car.plugged && states[car.plugged]?.state === 'on';
+  const row = (id, kind, withRange) => {
+    const r = carReading(states, id);
+    if (!r || typeof r.value !== 'number') return '';
+    const pct = Math.max(0, Math.min(100, r.value)), low = pct < LOW_LEVEL, ev = kind === 'battery';
+    const label = ev ? (charging ? 'Charging' : plugged ? 'Plugged in' : 'Battery') : 'Fuel';
+    const col = ev && charging ? 'var(--good)' : low ? 'var(--bad)' : 'var(--accent)';
+    return `<div class="car-energy${low ? ' low' : ''}" data-key="ce-${kind}"><span class="car-ic"${ev && charging ? ' style="color:var(--good)"' : ''}>${icon(ev ? (charging ? 'bolt' : 'battery') : 'fuel')}</span>
+      <div class="car-lvl"><b>${label}</b><span class="num">${Math.round(pct)}%</span></div>
+      <div class="car-bar" role="img" aria-label="${label} ${Math.round(pct)}%"><i style="--x:${pct.toFixed(0)}%;--c:${col}"></i></div>
+      ${withRange && range ? `<div class="car-range"><b class="num">${esc(range.text || String(range.value))} ${esc(range.unit)}</b><span>Range</span></div>` : '<div class="car-range"></div>'}</div>`;
+  };
+  if (car.fuel) rows.push(row(car.fuel, 'fuel', true));
+  if (car.battery) rows.push(row(car.battery, 'battery', !car.fuel));
+  const shown = rows.filter(Boolean);
+  // No level, only a range: still worth its row.
+  if (!shown.length && range) shown.push(`<div class="car-energy" data-key="ce-range"><span class="car-ic">${icon('gauge')}</span><div class="car-lvl"><b>Range</b><span class="num">${esc(range.text || String(range.value))} ${esc(range.unit)}</span></div></div>`);
+  return shown.join('');
+}
+
+/** What the locks and doors say. An unanswering lock is never shown as locked. */
+function lockStat(car, states, names) {
+  if (car.open.length) {
+    const what = car.open.map(id => names(id)).slice(0, 2).join(', ');
+    return {ic: 'dooropen', title: 'Open', sub: `${what}${car.open.length > 2 ? ` +${car.open.length - 2}` : ''}`, tone: 'warn'};
+  }
+  if (!car.lock) return null;
+  const st = carLockState(states, car.lock);
+  if (st === 'locked') return {ic: 'lock', title: 'Locked', sub: 'Doors are locked', tone: 'accent'};
+  if (st === 'unlocked') return {ic: 'unlock', title: 'Unlocked', sub: 'Doors are unlocked', tone: 'warn'};
+  if (st === 'moving') return {ic: 'lock', title: states[car.lock].state === 'unlocking' ? 'Unlocking\u2026' : 'Locking\u2026', sub: 'Waiting for the car', tone: ''};
+  if (st === 'jammed') return {ic: 'alert', title: 'Jammed', sub: 'The lock didn\u2019t finish', tone: 'bad'};
+  return {ic: 'lock', title: 'Lock unknown', sub: 'The car isn\u2019t answering', tone: 'dim'};
+}
+
+function climateStat(car, states) {
+  const s = car.climate && states[car.climate];
+  if (!s) return null;
+  const a = s.attributes || {}, cur = a.current_temperature, on = !['off', 'unavailable', 'unknown'].includes(s.state);
+  return {ic: on ? (s.state === 'cool' ? 'snow' : 'thermo') : 'thermo', title: on ? 'Climate on' : 'Climate off', sub: cur != null ? `Cabin ${Math.round(cur)}\u00b0` : on ? (a.temperature != null ? `Set to ${Math.round(a.temperature)}\u00b0` : 'Running') : 'Cabin', tone: on ? 'accent' : ''};
+}
+
+function tireStat(car, states) {
+  const vals = car.tires.map(id => carReading(states, id)).filter(r => r && typeof r.value === 'number');
+  if (!vals.length) return null;
+  const unit = vals[0].unit, lo = Math.min(...vals.map(r => r.value)), hi = Math.max(...vals.map(r => r.value));
+  const floor = /kpa/i.test(unit) ? 190 : /bar/i.test(unit) ? 1.9 : 28;
+  const fmt = v => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
+  return {ic: 'tire', title: lo < floor ? 'Tire low' : 'Tires', sub: `${lo === hi ? fmt(lo) : `${fmt(lo)}\u2013${fmt(hi)}`} ${unit}`, tone: lo < floor ? 'warn' : ''};
+}
+
+/** One car's card. `i` picks its drawing's color. */
+function carCard(ctx, car, i) {
+  const st = ctx.states || {}, names = id => entityName(st, id, car);
+  const where = carWhere(st, car.where);
+  const model = car.model && car.make && !car.model.toLowerCase().startsWith(car.make.toLowerCase()) ? `${car.make} ${car.model}` : car.model || car.make;
+  const odo = carReading(st, car.odometer);
+  const tiles = [
+    odo && {ic: 'gauge', title: 'Odometer', sub: `${odo.text || odo.value} ${odo.unit}`, tone: ''},
+    lockStat(car, st, names), climateStat(car, st), tireStat(car, st),
+  ].filter(Boolean).slice(0, 4);
+  const tile = t => `<div class="car-stat ${t.tone ? `t-${t.tone}` : ''}"><span class="car-ic">${icon(t.ic)}</span><div><b>${esc(t.title)}</b><span class="num">${esc(t.sub)}</span></div></div>`;
+  const lock = car.lock && carLockState(st, car.lock);
+  const startOn = car.start && car.start.startsWith('switch.') && st[car.start]?.state === 'on';
+  const climOn = car.climate && !['off', 'unavailable', 'unknown'].includes(st[car.climate]?.state);
+  const btns = [
+    car.lock && (lock === 'unlocked' || lock === 'jammed' || lock === 'unknown'
+      ? `<button class="chip car-btn" data-act="car-lock" data-id="${esc(car.lock)}">${icon('lock')}Lock</button>`
+      : `<button class="chip car-btn" data-act="car-unlock" data-id="${esc(car.lock)}" ${lock === 'moving' ? 'disabled' : ''}>${icon('unlock')}Unlock</button>`),
+    car.start && `<button class="chip car-btn${startOn ? ' on' : ''}" data-act="car-start" data-id="${esc(car.start)}" aria-pressed="${startOn}">${icon('power')}${startOn ? 'Stop' : 'Start'}</button>`,
+    car.climate && `<button class="chip car-btn${climOn ? ' on' : ''}" data-act="car-climate" data-id="${esc(car.climate)}" aria-pressed="${climOn}">${icon('thermo')}Climate</button>`,
+    `<button class="chip car-btn" data-act="car-details" data-v="${esc(car.id)}">${icon('info')}Details</button>`,
+  ].filter(Boolean);
+  const photo = car.picture ? `<img class="car-pic" src="${esc(car.picture)}" alt="" loading="lazy" decoding="async">` : carDrawing(i);
+  const updated = car.updated ? `Updated ${agoText(car.updated, ctx.now || new Date())}` : '';
+  return `<section class="card car${car.available ? '' : ' off'}" data-key="car-${esc(car.id)}">
+    <div class="car-h"><div><h3>${esc(car.name)}</h3>${model && model !== car.name ? `<span class="sub">${esc(model)}</span>` : ''}</div>
+      ${where ? `<span class="car-where${where === 'Home' ? ' home' : ''}">${icon(where === 'Home' ? 'home' : 'pin')}${esc(where)}</span>` : ''}</div>
+    <div class="car-photo">${photo}</div>
+    ${car.available ? '' : '<div class="car-note">Not responding \u00b7 showing what it last reported</div>'}
+    ${energyRows(car, st)}
+    ${tiles.length ? `<div class="car-stats" data-n="${tiles.length}">${tiles.map(tile).join('')}</div>` : ''}
+    ${updated ? `<div class="car-upd">${esc(updated)}</div>` : ''}
+    <div class="car-btns" data-n="${btns.length}">${btns.join('')}</div>
+  </section>`;
+}
+
+/** An entity's name without its car's in front: "Family SUV Rear Left Tire" \u2192 "Rear Left Tire". */
+function entityName(states, id, car) {
+  const full = states[id]?.attributes?.friendly_name || id.split('.')[1].replace(/_/g, ' ');
+  const cut = full.toLowerCase().startsWith(`${car.name.toLowerCase()} `) ? full.slice(car.name.length + 1) : full;
+  return cut.charAt(0).toUpperCase() + cut.slice(1);
+}
+
+function renderVehicles(ctx) {
+  const cars = ctx.m.cars || [], st = ctx.states || {};
+  if (!cars.length) return `<div class="view" data-key="vehicles"><div class="page-h"><h1>Vehicles</h1></div><div class="empty">No cars found in Home Assistant. A car shows here once its integration is set up, or once you mark a device as a car in Find a Device.</div></div>`;
+  const unlocked = cars.filter(c => c.lock && carLockState(st, c.lock) === 'unlocked').length;
+  const sub = [`${cars.length} ${cars.length === 1 ? 'vehicle' : 'vehicles'}`, unlocked ? `${unlocked} unlocked` : cars.some(c => c.lock) ? 'All locked' : ''].filter(Boolean).join(' \u00b7 ');
+  return `<div class="view" data-key="vehicles"><div class="page-h"><h1>Vehicles</h1><span class="sub">${esc(sub)}</span></div>
+    <div class="cars" data-n="${Math.min(cars.length, 3)}">${cars.map((c, i) => carCard(ctx, c, i)).join('')}</div></div>`;
+}
+
+const READ_FIRST = ['sensor', 'binary_sensor', 'device_tracker'];
+const OPEN_WORDS = {door: ['Open', 'Closed'], window: ['Open', 'Closed'], opening: ['Open', 'Closed'], lock: ['Unlocked', 'Locked'], plug: ['Plugged in', 'Unplugged'],
+  battery_charging: ['Charging', 'Not charging'], problem: ['Problem', 'OK'], safety: ['Unsafe', 'Safe'], tamper: ['Tampered', 'OK']};
+
+function stateText(states, id) {
+  const s = states[id];
+  if (!s) return '';
+  if (s.state === 'unavailable') return 'Not responding';
+  if (s.state === 'unknown') return '\u2013';
+  const d = id.split('.')[0], a = s.attributes || {};
+  if (d === 'binary_sensor') return (OPEN_WORDS[a.device_class] || ['On', 'Off'])[s.state === 'on' ? 0 : 1];
+  if (d === 'button') return 'Press';
+  if (d === 'device_tracker') return carWhere(states, id) || s.state;
+  if (a.device_class === 'timestamp') { const t = Date.parse(s.state); return Number.isFinite(t) ? agoText(t) : s.state; }
+  const v = parseFloat(s.state), u = a.unit_of_measurement || '';
+  if (Number.isFinite(v) && String(v) === s.state.trim()) return `${Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : +v.toFixed(1)}${u ? `${u === '%' ? '' : ' '}${u}` : ''}`;
+  return s.state.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+}
+
+/** Details: everything the car reports, readings first, then its controls. A row opens Home Assistant's own panel for it. */
+function carDetailsSheet(ctx, carId) {
+  const car = (ctx.m.cars || []).find(c => c.id === carId), st = ctx.states || {};
+  if (!car) return '';
+  const ids = [...car.entities].sort((a, b) => {
+    const da = READ_FIRST.indexOf(a.split('.')[0]), db = READ_FIRST.indexOf(b.split('.')[0]);
+    return (da < 0 ? 9 : da) - (db < 0 ? 9 : db) || entityName(st, a, car).localeCompare(entityName(st, b, car));
+  });
+  const reads = ids.filter(id => READ_FIRST.includes(id.split('.')[0])), ctrls = ids.filter(id => !READ_FIRST.includes(id.split('.')[0]));
+  const row = id => `<button class="car-row" data-act="car-info" data-id="${esc(id)}"><span>${esc(entityName(st, id, car))}${ctx.p?.showIds ? `<small class="eid">${esc(id)}</small>` : ''}</span><b class="num">${esc(stateText(st, id))}</b></button>`;
+  const group = (title, list) => (list.length ? `<div class="car-group"><h4>${title}</h4>${list.map(row).join('')}</div>` : '');
+  const model = [car.make, car.model].filter(Boolean).join(' ');
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('car')}</span><div><h2>${esc(car.name)}</h2><span>${esc(model || 'Vehicle')} \u00b7 ${car.entities.length} from Home Assistant</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="car-details">${group('Readings', reads)}${group('Controls', ctrls)}</div>`;
+}
+
+// Sizes only: every theme's colors come through the shared variables. Nothing here moves.
+const VEHICLES_CSS = `
+.cars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);height:calc(100% - 58px);overflow-y:auto;scrollbar-width:none}
+.cars[data-n="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cars[data-n="1"]{grid-template-columns:minmax(0,640px)}
+.cars>*{min-width:0}
+.car{display:flex;flex-direction:column;gap:14px;padding:24px;min-height:0}
+.car-h{display:flex;align-items:flex-start;gap:10px}
+.car-h>div{min-width:0}
+.car-h h3{margin:0;font-size:26px;font-weight:650;letter-spacing:-.02em;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.car-h .sub{display:block;margin-top:4px;color:var(--ink2);font-size:15px;font-weight:500}
+.car-where{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;background:var(--tile);border:1px solid var(--stroke);font-size:13px;font-weight:550;color:var(--ink2)}
+.car-where svg{width:15px;height:15px}
+.car-where.home{color:var(--good)}
+.car-photo{position:relative;flex:1 1 0;min-height:90px;max-height:320px}
+.car-pic,.car-draw{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
+.car-draw{left:50%;max-width:440px;translate:-50% 0}
+.car.off .car-photo{opacity:.45}
+.car-note{font-size:13px;color:var(--warn)}
+.car-energy{display:grid;grid-template-columns:auto 72px minmax(0,1fr) auto;align-items:center;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--stroke)}
+.car-energy+.car-energy{margin-top:-4px}
+.car-ic{width:46px;height:46px;flex:none;border-radius:14px;display:grid;place-items:center;background:var(--tile);border:1px solid var(--stroke);color:var(--ink2)}
+.car-ic svg{width:22px;height:22px}
+.car-lvl b,.car-stat b{display:block;font-size:15px;font-weight:600}
+.car-lvl span{font-size:15px;color:var(--ink2)}
+.car-energy.low .car-lvl span{color:var(--bad)}
+.car-bar{height:10px;border-radius:5px;background:var(--track);overflow:hidden}
+.car-bar i{display:block;height:100%;width:var(--x);background:var(--c);border-radius:inherit}
+.car-range{text-align:right;white-space:nowrap}
+.car-range b{display:block;font-size:17px;font-weight:600}
+.car-range span{font-size:13px;color:var(--ink3)}
+.car-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.car-stat{display:flex;align-items:center;gap:12px;min-width:0}
+.car-stat>div{min-width:0}
+.car-stat .num{display:block;font-size:13.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.car-stat.t-accent .car-ic{color:var(--accent)}
+.car-stat.t-warn .car-ic{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.car-stat.t-bad .car-ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.car-stat.t-dim{opacity:.6}
+.car-upd{font-size:13px;color:var(--ink3)}
+.car-btns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:auto}
+.car-btn{height:46px;justify-content:center;padding:0 8px;font-size:14px;min-width:0;overflow:hidden}
+.car-btn svg{width:18px;height:18px;flex:none}
+.car-btn.on{background:rgba(var(--glow),.18);border-color:transparent;color:var(--accent)}
+.car-btn:disabled{opacity:.5}
+.car-details{display:grid;gap:16px;max-height:62vh;overflow-y:auto}
+.car-group h4{margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.car-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin-bottom:6px;padding:11px 14px;border-radius:12px;background:var(--tile);border:1px solid var(--stroke);font-size:14px;text-align:left}
+.car-row>span{min-width:0}
+.car-row b{color:var(--ink2);font-weight:550;white-space:nowrap}
+.car-row .eid{display:block;color:var(--ink3);font-size:11.5px}
+.pg:is([data-layout=portrait]) .cars[data-n="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car{padding:16px;gap:10px}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-h h3{font-size:20px}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-ic{width:38px;height:38px;border-radius:12px}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-energy{grid-template-columns:auto 60px minmax(0,1fr) auto;gap:10px;padding-bottom:10px}
+.pg:is([data-layout=compact],[data-layout=mini],[data-layout=tiny]) .car-btn{height:40px;font-size:13px}
+.pg:is([data-layout=mini],[data-layout=tiny]) .car-btn svg{display:none}
+.pg[data-layout=phone] .cars{grid-template-columns:minmax(0,1fr);height:auto;overflow:visible}
+.pg[data-layout=phone] .car{padding:18px;gap:12px}
+.pg[data-layout=phone] .car-h h3{font-size:22px}
+.pg[data-layout=phone] .car-photo{flex:none;height:150px}
+.pg[data-layout=phone] .car-energy{grid-template-columns:auto 62px minmax(0,1fr) auto;gap:10px}
+.pg[data-layout=phone] .car-btn svg{display:none}
+`;
+
 // \u2500\u2500 src/ui/styles.js
 // PG Dash additions on top of the demo styles: first run, settings controls, picker search, HA icons.
+
 
 
 
@@ -6724,7 +7087,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
+const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
 
 // \u2500\u2500 src/core/attention.js
 // When a collapsed Status card opens by itself: something needs attention that wasn't there when it was collapsed.
@@ -10753,6 +11116,16 @@ function tasksPage(ctx) {
     + setCard('To-do lists', items.length ? `<div class="page-list cols">${items.map(i => itemRow(i, itemName(m, i.id))).join('')}</div>` : '<div class="empty">Home Assistant has no to-do lists yet.</div>', {sub: items.length ? `${onOf(items)} on this display` : ''});
 }
 
+function vehiclesPage(ctx) {
+  const cars = ctx.m.cars || [];
+  const reads = c => [c.fuel && 'Fuel', c.battery && 'Battery', c.range && 'Range', c.odometer && 'Odometer', c.lock && 'Lock', c.start && 'Remote start', c.climate && 'Climate', c.tires.length && 'Tires', c.where && 'Location'].filter(Boolean).join(' \u00b7 ') || 'Nothing the page can show yet';
+  return pageCard(ctx, 'vehicles')
+    + setCard('Cars', cars.length ? cars.map(c => `<div class="set-row inline" data-key="car-${esc(c.id)}"><div><b>${esc(c.name)}</b><span>${esc(reads(c))}</span></div></div>`).join('')
+      + '<p class="set-note">Something missing, or a device that isn\u2019t a car? Find it in <b>Find a Device</b> and say what it is.</p>'
+      : '<div class="empty">No cars found in Home Assistant. A car shows up once its integration is set up, or when you mark a device as part of a car in Find a Device.</div>', {sub: cars.length ? `${cars.length} found` : ''})
+    + setCard('', `<div class="set-row inline"><div><b>Unlocking and remote start</b><span>${ctx.p.confirmSecurity ? 'Asks first, as Security does' : 'Doesn\u2019t ask first \u00b7 change it in Security'}</span></div></div>`);
+}
+
 function alertsPage(ctx) {
   const {p} = ctx;
   const n = p.ignored.length;
@@ -10791,10 +11164,11 @@ const SETTINGS_PAGES = {
   security: ['Security', 'shield', securityPage, ifOn('security', ({p}) => (p.confirmSecurity ? 'Asks before unlocking' : 'Doesn\u2019t ask before unlocking'))],
   calendar: ['Calendar', 'calendar', calendarPage, ifOn('calendar', ({m, p}) => some(m.calendars.filter(c => !(p.calendarsOff || []).includes(c.id)).length, 'calendar'))],
   tasks: ['Tasks', 'tasks', tasksPage, ifOn('tasks', ({m, p}) => some(featureItems(m, p, 'todos').filter(i => i.on).length, 'list'))],
+  vehicles: ['Vehicles', 'car', vehiclesPage, ifOn('vehicles', ({m}) => (m.cars?.length ? some(m.cars.length, 'car') : 'No cars found'))],
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
   about: ['About', 'info', aboutCard, ({version}) => `Version ${version}`],
 };
-const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts']], ['Support', ['about']]];
+const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts']], ['Support', ['about']]];
 
 /** Is there room for the list and the open section side by side? Otherwise each is a screen of its own. */
 const settingsSplit = layout => (layout.name === 'wide' || layout.name === 'compact') && layout.width >= 960;
@@ -10948,7 +11322,7 @@ function planImport(file, current, has, {fit = false, keepName = false} = {}) {
   if (s.clock) s.clock = {...current.clock, ...s.clock, ...(s.clock.actions ? {actions: keep(s.clock.actions, null)} : {})};
 
   if (fit) for (const k of FIT_SETTINGS) if (file.device[k] !== undefined) s[k] = file.device[k];
-  const merged = {...current, ...s, navV: 2};
+  const merged = {...current, ...s, navV: 3};
   const next = normalizeProfile(merged, current.id);
   for (const k of [...CHOICES, ...(fit ? ['layout', 'motion'] : [])]) {
     if (s[k] === undefined || (k === 'accent' ? ACCENT_NAMES.includes(s[k]) : next[k] === s[k])) continue;
@@ -11764,7 +12138,7 @@ function personSheet({m, now, use24, hassUrl}, id, mapState) {
 
 
 const PAGE_NOTES = {rooms: 'Every room\u2019s lights and fans', climate: 'Thermostats and room temperatures', media: 'Speakers and TVs',
-  security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', settings: 'Layout and look on this phone'};
+  security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', vehicles: 'Fuel, range and locks', settings: 'Layout and look on this phone'};
 const MAX_ATTENTION = 3;
 
 /**
@@ -12296,6 +12670,7 @@ function createScene(host, moves) {
 
 
 
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep'];
@@ -12304,7 +12679,7 @@ const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
 const CLOCK_CONTROLS_MS = 6000;      // Clock Mode's buttons stay this long after a tap
 const HOLD_AGAIN_MS = 20000;         // how often a hold on Kiosk Satellite's screensaver is renewed
-const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks};
+const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles};
 const REFRESH_MS = 1000;
 const HEALTH_MS = 30000;             // device health is re-read at least this often (so a grace period can run out)\u2026
 const HEALTH_MIN_MS = 5000;          // \u2026and at most this often while Home Assistant's states keep changing
@@ -13155,7 +13530,8 @@ class PgDash extends HTMLElement {
   }
 
   // Alerts is a page this display can turn off (Settings \u2192 Pages & Rooms), but it sits apart: directly above Settings.
-  _tabs() { return enabledPages(this._profile); }
+  // Vehicles is in the navigation only while Home Assistant has a car.
+  _tabs() { return enabledPages(this._profile).filter(([k]) => k !== 'vehicles' || this._model?.cars?.length); }
 
   // \u2500\u2500 rendering \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 
@@ -13435,6 +13811,7 @@ class PgDash extends HTMLElement {
     } else if (s.type === 'room') html = roomSheet(ctx, s.room || ctx.p.room, s);
     else if (s.type === 'hidden') html = hiddenSheet(ctx, s.section);
     else if (s.type === 'confirm') html = confirmSheet(s);
+    else if (s.type === 'car') { html = carDetailsSheet(ctx, s.id); if (!html) { this._sheet = null; return this._renderSheet(ctx); } }
     else if (s.type === 'update-ask') { html = updateAskSheet(ctx); if (!html) { this._sheet = null; return this._renderSheet(ctx); } }
     else if (s.type === 'update-notes') html = updateNotesSheet(ctx, s);
     else if (s.type === 'reset') html = resetSheet(s);
@@ -14139,6 +14516,26 @@ class PgDash extends HTMLElement {
       case 'sel-player': this._selPlayer = id; return this._render();
       case 'mpower': this._keepPlayer(); this._call(powerCalls(e, el.dataset.v === 'on')); return this._optimistic(id, {state: el.dataset.v === 'on' ? 'on' : 'off'});
       case 'lock': this._call(lockCalls(e, true)); this._toast(`Locking ${e.fullName}\u2026`, 'lock'); return this._optimistic(id, {state: 'locking'});
+      // Vehicles: a car's lock, start and climate aren't the house's, so they're read from the car (cars.js), not m.entities.
+      case 'car-lock': this._call(lockCalls({id}, true)); this._toast(`Locking ${this._haName(id)}\u2026`, 'lock'); return;
+      case 'car-unlock': return this._sensitive({id, domain: 'lock', fullName: this._haName(id)}, 'unlock');
+      case 'car-start': {
+        const name = this._haName(id), on = id.startsWith('switch.') && this._hass.states[id]?.state === 'on';
+        const calls = [{domain: id.split('.')[0], service: id.startsWith('button.') ? 'press' : on ? 'turn_off' : 'turn_on', data: {entity_id: id}}];
+        if (on) { this._call(calls); return this._toast(`Stopping: ${name}`, 'power'); }
+        const s = {title: `${name}?`, detail: 'Are you sure? The car will start where it\u2019s parked.', ok: 'Start', ic: 'power', calls, done: 'Starting\u2026'};
+        if (this._profile.confirmSecurity) { this._sheet = {type: 'confirm', ...s}; return this._render(); }
+        return this._runSensitive(s);
+      }
+      case 'car-climate': {
+        const s = this._hass.states[id], modes = s?.attributes?.hvac_modes || [], on = s && !['off', 'unavailable', 'unknown'].includes(s.state);
+        const mode = on ? 'off' : ['heat_cool', 'auto', 'cool', 'heat', 'fan_only'].find(md => modes.includes(md)) || modes.find(md => md !== 'off');
+        if (!mode) return this._moreInfo(id);
+        this._call([{domain: 'climate', service: 'set_hvac_mode', data: {entity_id: id, hvac_mode: mode}}]);
+        return this._toast(on ? 'Turning the car\u2019s climate off\u2026' : 'Turning the car\u2019s climate on\u2026', 'thermo');
+      }
+      case 'car-details': this._sheet = {type: 'car', id: el.dataset.v}; return this._render();
+      case 'car-info': return this._moreInfo(id);
       case 'ask-unlock':
         return this._sensitive(e, 'unlock');
       case 'garage-close': this._call(coverCalls(e, false)); this._toast(`Closing ${e.fullName}\u2026`, 'garage'); return this._optimistic(id, {state: 'closing'});

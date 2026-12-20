@@ -164,6 +164,31 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('zone.school', '1', {friendly_name: 'School'});
   add('sensor.sams_phone_next_alarm', iso(21 * 3600e3), {friendly_name: "Sam's Phone Next alarm", device_class: 'timestamp'}, {area: 'primary_bedroom'});
 
+  // Two cars, from made-up makers: a gas SUV at home, and an EV charging at work. Neither is in a room, as a car usually isn't.
+  devices.push({id: 'dev_car_suv', name: 'Family SUV', area_id: null, manufacturer: 'Northwind', model: 'Trailmaster LX'});
+  devices.push({id: 'dev_car_ev', name: 'Commuter', area_id: null, manufacturer: 'Voltaro', model: 'Arc EV'});
+  const suv = {device: 'dev_car_suv', platform: 'demo_car'}, ev = {device: 'dev_car_ev', platform: 'demo_car'};
+  add('lock.family_suv_doors', 'locked', {friendly_name: 'Family SUV Doors'}, suv);
+  add('sensor.family_suv_fuel_level', '72', {friendly_name: 'Family SUV Fuel level', unit_of_measurement: '%'}, suv);
+  add('sensor.family_suv_range', '348', {friendly_name: 'Family SUV Range', device_class: 'distance', unit_of_measurement: 'mi'}, suv);
+  add('sensor.family_suv_odometer', '36421', {friendly_name: 'Family SUV Odometer', device_class: 'distance', unit_of_measurement: 'mi'}, suv);
+  add('sensor.family_suv_oil_life', '64', {friendly_name: 'Family SUV Oil life', unit_of_measurement: '%'}, suv);
+  for (const [k, v] of [['front_left', 35], ['front_right', 35], ['rear_left', 34], ['rear_right', 33]])
+    add(`sensor.family_suv_tire_${k}`, String(v), {friendly_name: `Family SUV Tire ${k.replace('_', ' ')}`, device_class: 'pressure', unit_of_measurement: 'psi'}, suv);
+  add('binary_sensor.family_suv_tailgate', 'off', {friendly_name: 'Family SUV Tailgate', device_class: 'door'}, suv);
+  add('button.family_suv_remote_start', 'unknown', {friendly_name: 'Family SUV Remote start'}, suv);
+  add('device_tracker.family_suv', 'home', {friendly_name: 'Family SUV', source_type: 'gps'}, suv);
+  add('lock.commuter_doors', 'locked', {friendly_name: 'Commuter Doors'}, ev);
+  add('sensor.commuter_battery', '81', {friendly_name: 'Commuter Battery', device_class: 'battery', unit_of_measurement: '%'}, ev);
+  add('sensor.commuter_ev_range', '212', {friendly_name: 'Commuter EV range', device_class: 'distance', unit_of_measurement: 'mi'}, ev);
+  add('sensor.commuter_odometer', '12903', {friendly_name: 'Commuter Odometer', device_class: 'distance', unit_of_measurement: 'mi'}, ev);
+  add('sensor.commuter_charging_power', '7.2', {friendly_name: 'Commuter Charging power', device_class: 'power', unit_of_measurement: 'kW'}, ev);
+  add('binary_sensor.commuter_charging', 'on', {friendly_name: 'Commuter Charging', device_class: 'battery_charging'}, ev);
+  add('binary_sensor.commuter_plugged_in', 'on', {friendly_name: 'Commuter Plugged in', device_class: 'plug'}, ev);
+  add('binary_sensor.commuter_frunk', 'off', {friendly_name: 'Commuter Frunk', device_class: 'door'}, ev);
+  add('climate.commuter_climate', 'off', {friendly_name: 'Commuter Climate', hvac_modes: ['off', 'heat_cool'], current_temperature: 58, temperature: 70, min_temp: 60, max_temp: 85, supported_features: 1}, ev);
+  add('device_tracker.commuter', 'work', {friendly_name: 'Commuter', source_type: 'gps'}, ev);
+
   // Weather, sun, calendars, to-do lists
   add('weather.home', 'partlycloudy', {friendly_name: 'Home', temperature: 61, temperature_unit: '°F', humidity: 52, pressure: 30.1, pressure_unit: 'inHg', wind_speed: 8, wind_speed_unit: 'mph',
     wind_bearing: 225, dew_point: 43, uv_index: 4, cloud_coverage: 40, supported_features: 3});

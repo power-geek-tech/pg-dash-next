@@ -48,6 +48,7 @@ import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet} from './ui/medi
 import {renderSecurity, liveCameraCard} from './ui/security.js';
 import {renderCalendar, monthGrid, calDaySheet, calEventSheet} from './ui/calendar.js';
 import {renderTasks} from './ui/tasks.js';
+import {renderVehicles, carDetailsSheet} from './ui/vehicles.js';
 import {homePlayers, homePlayersPatch, addPlayer} from './core/players.js';
 import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet, cameraPickSheet} from './ui/playerlist.js';
 import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSheet, BROWSE_LIMIT} from './ui/player.js';
@@ -85,7 +86,7 @@ const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
 const CLOCK_CONTROLS_MS = 6000;      // Clock Mode's buttons stay this long after a tap
 const HOLD_AGAIN_MS = 20000;         // how often a hold on Kiosk Satellite's screensaver is renewed
-const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks};
+const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles};
 const REFRESH_MS = 1000;
 const HEALTH_MS = 30000;             // device health is re-read at least this often (so a grace period can run out)…
 const HEALTH_MIN_MS = 5000;          // …and at most this often while Home Assistant's states keep changing
@@ -936,7 +937,8 @@ class PgDash extends HTMLElement {
   }
 
   // Alerts is a page this display can turn off (Settings → Pages & Rooms), but it sits apart: directly above Settings.
-  _tabs() { return enabledPages(this._profile); }
+  // Vehicles is in the navigation only while Home Assistant has a car.
+  _tabs() { return enabledPages(this._profile).filter(([k]) => k !== 'vehicles' || this._model?.cars?.length); }
 
   // ── rendering ─────────────────────────────────────────────────────────
 
@@ -1216,6 +1218,7 @@ class PgDash extends HTMLElement {
     } else if (s.type === 'room') html = roomSheet(ctx, s.room || ctx.p.room, s);
     else if (s.type === 'hidden') html = hiddenSheet(ctx, s.section);
     else if (s.type === 'confirm') html = confirmSheet(s);
+    else if (s.type === 'car') { html = carDetailsSheet(ctx, s.id); if (!html) { this._sheet = null; return this._renderSheet(ctx); } }
     else if (s.type === 'update-ask') { html = updateAskSheet(ctx); if (!html) { this._sheet = null; return this._renderSheet(ctx); } }
     else if (s.type === 'update-notes') html = updateNotesSheet(ctx, s);
     else if (s.type === 'reset') html = resetSheet(s);
@@ -1920,6 +1923,26 @@ class PgDash extends HTMLElement {
       case 'sel-player': this._selPlayer = id; return this._render();
       case 'mpower': this._keepPlayer(); this._call(powerCalls(e, el.dataset.v === 'on')); return this._optimistic(id, {state: el.dataset.v === 'on' ? 'on' : 'off'});
       case 'lock': this._call(lockCalls(e, true)); this._toast(`Locking ${e.fullName}…`, 'lock'); return this._optimistic(id, {state: 'locking'});
+      // Vehicles: a car's lock, start and climate aren't the house's, so they're read from the car (cars.js), not m.entities.
+      case 'car-lock': this._call(lockCalls({id}, true)); this._toast(`Locking ${this._haName(id)}…`, 'lock'); return;
+      case 'car-unlock': return this._sensitive({id, domain: 'lock', fullName: this._haName(id)}, 'unlock');
+      case 'car-start': {
+        const name = this._haName(id), on = id.startsWith('switch.') && this._hass.states[id]?.state === 'on';
+        const calls = [{domain: id.split('.')[0], service: id.startsWith('button.') ? 'press' : on ? 'turn_off' : 'turn_on', data: {entity_id: id}}];
+        if (on) { this._call(calls); return this._toast(`Stopping: ${name}`, 'power'); }
+        const s = {title: `${name}?`, detail: 'Are you sure? The car will start where it’s parked.', ok: 'Start', ic: 'power', calls, done: 'Starting…'};
+        if (this._profile.confirmSecurity) { this._sheet = {type: 'confirm', ...s}; return this._render(); }
+        return this._runSensitive(s);
+      }
+      case 'car-climate': {
+        const s = this._hass.states[id], modes = s?.attributes?.hvac_modes || [], on = s && !['off', 'unavailable', 'unknown'].includes(s.state);
+        const mode = on ? 'off' : ['heat_cool', 'auto', 'cool', 'heat', 'fan_only'].find(md => modes.includes(md)) || modes.find(md => md !== 'off');
+        if (!mode) return this._moreInfo(id);
+        this._call([{domain: 'climate', service: 'set_hvac_mode', data: {entity_id: id, hvac_mode: mode}}]);
+        return this._toast(on ? 'Turning the car’s climate off…' : 'Turning the car’s climate on…', 'thermo');
+      }
+      case 'car-details': this._sheet = {type: 'car', id: el.dataset.v}; return this._render();
+      case 'car-info': return this._moreInfo(id);
       case 'ask-unlock':
         return this._sensitive(e, 'unlock');
       case 'garage-close': this._call(coverCalls(e, false)); this._toast(`Closing ${e.fullName}…`, 'garage'); return this._optimistic(id, {state: 'closing'});

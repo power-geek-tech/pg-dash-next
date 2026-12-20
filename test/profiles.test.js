@@ -43,7 +43,7 @@ test('navigation settings: return to Home, dock and primary user', () => {
 
 test('pages can be turned off and back on in the standard order', () => {
   const p = normalizeProfile({id: 'k'});
-  const kid = ['rooms', 'media', 'security', 'climate', 'tasks', 'alerts'].reduce((q, s) => ({...q, services: togglePage(q, s, false)}), p);
+  const kid = ['rooms', 'media', 'security', 'climate', 'tasks', 'vehicles', 'alerts'].reduce((q, s) => ({...q, services: togglePage(q, s, false)}), p);
   assert.deepEqual(kid.services, ['calendar']);
   assert.deepEqual(togglePage(kid, 'media', true), ['media', 'calendar']);
   assert.deepEqual(togglePage(kid, 'alerts', true), ['calendar', 'alerts']);
