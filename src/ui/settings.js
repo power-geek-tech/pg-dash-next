@@ -2,6 +2,7 @@
 // Device holds what applies to the whole display; Pages & features has one section for each part of the dashboard with settings
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
 import {halfFallsBack} from '../core/units.js';
+import {isPowerSensor, hasRates, ENERGY_HOURS} from '../core/energy.js';
 import {MAX_BIRTHDAYS, SPAN_NAMES, birthdayDate, namesText} from '../core/birthday.js';
 import {backupCard} from './backup.js';
 import {icon} from './icons.js';
@@ -99,6 +100,17 @@ const seg = (k, cur, choices) => `<div class="seg">${choices.map(([v, n]) => `<b
 /** A switch for one Home feature; `v` is what a tap saves. The feature's own options show under it only while it's on. */
 const homeSwitch = (k, on, v, name, note) => `<div class="set-row inline"><div><b>${name}</b><span>${note}</span></div>
           <button class="set-switch" data-act="set" data-k="${k}" data-v="${v}" role="switch" aria-checked="${on}" aria-label="${name}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
+// Home's Energy card (2.38.0): on, it reads the Energy dashboard's power sensors (Automatic) or one power sensor picked here.
+function energyRow({p, states, energy, layout}) {
+  const sensors = Object.keys(states).filter(id => id.startsWith('sensor.') && isPowerSensor(states[id])), auto = hasRates(energy?.rates);
+  if (!sensors.length && !auto) return '';
+  const on = !!p.energy, name = id => `${states[id].attributes.friendly_name || id}${states[id].state === 'unavailable' ? ' (offline)' : ''}`;
+  const where = !homeKind(layout?.name) ? ` · the ${LAYOUT_NAMES[layout?.name] || 'current'} layout has no room for it on Home; other layouts show it` : '';
+  const note = !on ? 'Off · Home shows no Energy card' : p.energy !== 'auto' ? `Home shows this sensor’s power now and over the last ${ENERGY_HOURS} hours${where}` : auto ? `The power sensors in Home Assistant’s Energy dashboard, now and over the last ${ENERGY_HOURS} hours${where}` : 'Choose a sensor: Home Assistant’s Energy dashboard has no power sensors yet';
+  return `${homeSwitch('energy', on, on ? '' : 'auto', 'Energy', on ? 'Home shows the power the house is using' : note)}
+    ${on ? `<div class="set-row sub-row"><div><b>Power sensor</b><span>${esc(note)}</span></div>
+    <select class="field" data-set="energy" aria-label="Power sensor"><option value="auto" ${p.energy === 'auto' ? 'selected' : ''}>Automatic (Energy dashboard)</option>${sensors.sort((a, b) => name(a).localeCompare(name(b))).map(id => `<option value="${esc(id)}" ${id === p.energy ? 'selected' : ''}>${esc(name(id))}</option>`).join('')}</select></div>` : ''}`;
+}
 function alarmRow(m, p, states) {
   const all = Object.keys(states).filter(id => /^sensor\.[\w]*next_alarm$/.test(id) && states[id].attributes?.device_class === 'timestamp');
   if (!all.length) return '';
@@ -416,7 +428,7 @@ function homePage(ctx) {
         <div class="set-row inline"><div><b>Shortcuts</b><span>${p.shortcuts.length} on this display</span></div><span class="row-end">${p.shortcuts.length > 1 ? `<button class="chip" data-act="sc-arrange">${icon('grip')}Arrange</button>` : ''}<button class="chip" data-act="add-sc">${icon('plus')}Choose</button></span></div>
         ${layout.name === 'phone' || !m.mediaAll.length ? '' : `<div class="set-row inline"><div><b>Speakers and TVs${m.rooms[p.room] ? ` in ${esc(m.rooms[p.room].name)}` : ''}</b><span>${auto ? (m.rooms[p.room] ? 'Automatic · what’s on in the room' : 'None') : esc(names) || 'None'}${m.rooms[p.room] ? layout.name === 'mini' ? ' · the Mini layout has no room for them on Home; other layouts show them' : ' · each Home room keeps its own' : ''}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`}
         ${layout.name === 'phone' || layout.name === 'mini' ? '' : setToggle('mediaAdd', p.mediaAdd !== false, 'Add a speaker or TV box', p.mediaAdd !== false ? 'Shown in the room card while it has no speaker or TV · hold the box to hide it' : 'Hidden · the room’s lights and shades get its space')}
-        ${alarmRow(m, p, states)}${timerSourceRow(ctx)}`)
+        ${alarmRow(m, p, states)}${timerSourceRow(ctx)}${energyRow(ctx)}`)
     + homeCardsCard(ctx)
     + hiddenCard(m, p, [`room:${homeRoomId(ctx) || p.room}`, `scenes:${p.room}`]);
 }

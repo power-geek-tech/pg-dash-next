@@ -43,6 +43,8 @@ Press and hold an empty part of a card on Home and choose **Move**, or open **Se
 
 **Shades** (or *Blinds*, *Covers* or *Drapes*, whatever the display calls its Shades page) holds the Home room's shades, blinds and drapes, apart from its lights. It starts above Shortcuts, and moves and hides like any other card. With two or more there are buttons to open or close them all. Hide the card and they go back into the room card with the lights; on Compact and Mini they're always there.
 
+**Energy** shows the power the house is using now, and a graph of the last six hours with its peak. Where the Energy dashboard knows the grid's, the solar panels' or the batteries' power, it shows what each one gives too. Tap the number for Home Assistant's own panel. It starts above Shortcuts on a wide screen and above Family elsewhere, and moves and hides like any other card; Compact and Mini have no room for it. Turn it on or off, or pick the sensor, in **Settings → Home Page → Energy**: *Automatic* reads the power sensors set in Home Assistant's Energy dashboard (*Settings → Dashboards → Energy*), or choose any power sensor, such as a whole-house meter or a smart plug. A display set up before 2.38.0 starts with it off.
+
 **Around the house**, **Up next**, **Shortcuts** and **Family** have a chevron that collapses them. A collapsed card shows only its title and a number: the events in Up next, the shortcuts, or what needs attention in Around the house. A collapsed Family says how many are home.
 
 To hide a card, press and hold it and choose **Hide**, or switch it off in **Settings → Home Page → Cards on Home**. Its place is kept for when you show it again.

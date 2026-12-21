@@ -243,10 +243,10 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       const s = get(id);
       if (USED_AT[id]) { out[id] = usedWeek(USED_AT[id], from, to); continue; }
       if (AT_REST[id.split('.')[0]] && isNaN(Number(s?.state))) { out[id] = openedWeek(id, s, from, to); continue; }
-      const v = Number(s?.state), size = s?.attributes.device_class === 'humidity' ? 4 : 2;
+      const v = Number(s?.state), power = s?.attributes.device_class === 'power', size = s?.attributes.device_class === 'humidity' ? 4 : power ? Math.abs(v) * 0.45 : 2;
       const wave = t => Math.sin((t / 864e5) * 2 * Math.PI) + 0.35 * Math.sin((t / 864e5) * 10 * Math.PI + id.length);
       out[id] = [];
-      for (let t = from; t <= to; t += 20 * 60e3) out[id].push({s: (v + (wave(t) - wave(to)) * size).toFixed(1), lu: t / 1000});
+      for (let t = from; t <= to; t += (power ? 5 : 20) * 60e3) out[id].push({s: (power ? Math.max(0, v + (wave(t * 6) - wave(to * 6)) * size) : v + (wave(t) - wave(to)) * size).toFixed(power ? 2 : 1), lu: t / 1000});
     }
     return out;
   }
@@ -258,6 +258,8 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     'frontend/get_user_data': () => ({value: null}), 'frontend/set_user_data': () => null,
     'repairs/list_issues': () => ({issues: []}), 'auth/sign_path': msg => ({path: msg.path}),
     'history/history_during_period': history,
+    // The Energy dashboard's settings: the grid's and the solar panels' power sensors (in two of the shapes Home Assistant has used).
+    'energy/get_prefs': () => ({energy_sources: [{type: 'grid', flow_from: [{stat_energy_from: 'sensor.grid_energy'}], power: [{stat_rate: 'sensor.house_grid_power'}]}, {type: 'solar', stat_energy_from: 'sensor.solar_energy', stat_rate: 'sensor.solar_power'}], device_consumption: []}),
     // Who made each change to a lock or garage door: a person for most, the evening lock-up automation for some locks. A door sensor's logbook names no one.
     'logbook/get_events': ({entity_ids: list, start_time, end_time}) => list.filter(id => /^(lock|cover)\./.test(id)).flatMap(id => (history({entity_ids: [id], start_time, end_time})[id] || []).slice(1).map((r, i) => ({
       when: r.lu, state: r.s, entity_id: id, ...(id.startsWith('lock.') && r.s === 'locked' && i % 3 === 1 ? {context_name: 'Evening lock-up', context_domain: 'automation'} : i % 2 ? {} : {context_user_id: i % 4 ? 'user_alex' : 'user_sam'})}))),

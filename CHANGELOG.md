@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.38.0
+
+- **See how much power the house is using, on Home.** A new **Energy** card shows the power in use right now and a small graph of the last six hours, with its peak. If Home Assistant's Energy dashboard knows your grid, solar panels or batteries, the card adds them up and shows what each one gives. Tap the number for Home Assistant's own panel. It starts above Shortcuts on a wide screen and above Family on portrait screens and phones, and you can move or hide it like the other cards. In **Settings → Home Page → Energy**, choose *Automatic* (the Energy dashboard's power sensors) or any power sensor, such as a whole-house meter or a smart plug. It's light on older tablets: one plain line, redrawn every five minutes. New displays start with it on; a display you set up before this update keeps its Home as it was until you turn it on.
+
 ## 2.37.0
 
 - **Shortcuts on the Climate page.** In **Settings → Climate & Weather**, **Add Shortcut** puts a light, switch, fan or shade on the Climate page, so the ceiling fan or the shades on a sunny window are right beside the thermostat. They're small buttons in a card of their own, under the rooms: a tap turns one on or off, or opens or closes a shade, and each one shows its room. Up to eight. Press and hold one to remove it or move it. Garage doors and gates can't be added. Nothing changes on the Climate page until you add one.

@@ -19,6 +19,7 @@ import {homePlayers} from '../core/players.js';
 import {playerRow, addPlayerButton, homeMediaHeading} from './player.js';
 import {skyScene, skyNight} from './wxsky.js';
 import {homeSpace, roomOf, spaceKey, isSpaceId} from '../core/spaces.js';
+import {energyParts, energyNow, powerText, sparkPath, ENERGY_HOURS} from '../core/energy.js';
 import {updateNotice} from './update.js';
 
 const WX = {
@@ -374,7 +375,7 @@ const houseOnHome = ({m, p, layout}) => !m.rooms[p.room] && !homeSpace({m, p}) &
 /** The room Home's room card shows: the Home room, or this display's Custom Home room once it has a name or a device. */
 export const homeRoomId = ({m, p}) => (m.rooms[p.room] ? p.room : (s => (s ? spaceKey(s) : null))(homeSpace({m, p})));
 /** Does this card have anything to show? Weather & climate needs either one, or a phone's next alarm. Up next needs the Calendar page and a calendar, People needs people. */
-export const hasCard = ({m, p, layout}, id) => (id === 'agenda' ? hasService(p, 'calendar') && m.calendars.length > 0 : id === 'people' ? m.people.length > 0 : id === 'glance' ? m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone' : id === 'shades' ? homeShadeIds({m, p, layout}).length > 0 : id === 'room' && layout?.name === 'phone' ? !!homeSpace({m, p}) : id === 'room' && houseOnHome({m, p, layout}) ? m.players.length > 0 : true);
+export const hasCard = ({m, p, layout, states, energy}, id) => (id === 'energy' ? !!homeKind(layout?.name) && !!energyParts(p, energy?.rates, states) : id === 'agenda' ? hasService(p, 'calendar') && m.calendars.length > 0 : id === 'people' ? m.people.length > 0 : id === 'glance' ? m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone' : id === 'shades' ? homeShadeIds({m, p, layout}).length > 0 : id === 'room' && layout?.name === 'phone' ? !!homeSpace({m, p}) : id === 'room' && houseOnHome({m, p, layout}) ? m.players.length > 0 : true);
 /**
  * The Home room's shades, blinds and drapes when they're a card of their own (since 2.36.0): a real Home room, a layout that
  * arranges Home's cards, and the card not hidden. Otherwise they stay in the room card with the lights, as before.
@@ -415,6 +416,23 @@ export function shortcutsCard(ctx) {
   </section>`;
 }
 
+const ENERGY_LABEL = {grid: ['Grid', 'plug'], solar: ['Solar', 'sun'], battery: ['Battery', 'battery']};
+/**
+ * Energy: the power in use now, what the grid, solar panels and batteries each give where there's more than one, and a
+ * graph of the last hours (a plain line, drawn once per load, nothing moving). Tap the number for Home Assistant's own panel.
+ */
+export function energyCard(ctx) {
+  const {p, states} = ctx, parts = energyParts(p, ctx.energy?.rates, states) || [], now = energyNow(parts, states), h = ctx.energy?.hist;
+  const pts = h?.key === parts.map(r => r.id).join() ? h.points : null, g = pts && sparkPath(pts, 300, 56);
+  const kinds = Object.keys(now.by).filter(k => ENERGY_LABEL[k]), main = parts.find(r => r.kind === 'grid') || parts[0];
+  const split = kinds.length > 1 ? `<div class="en-by">${kinds.map(k => `<span>${icon(ENERGY_LABEL[k][1])}${ENERGY_LABEL[k][0]} <b class="num">${powerText(now.by[k])}</b></span>`).join('')}</div>` : '';
+  const [num, unit] = powerText(now.use).split(' ');
+  const graph = g?.line ? `<div class="en-plot"><svg class="en-graph" viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true"><path class="en-area" d="${g.area}"/><path class="en-line" d="${g.line}"/></svg>
+    <div class="en-axis"><span>${ENERGY_HOURS} h</span><span>Peak ${powerText(g.hi)}</span><span>Now</span></div></div>` : '';
+  return `<section class="card a-energy" data-key="energy"${cardHold(ctx, 'energy')}><div class="card-h"><h3>Energy</h3><span class="sub">${now.use == null ? 'Not reporting' : kinds.length > 1 || p.energy === 'auto' ? 'House using now' : 'Now'}</span></div>
+    <div class="en-body"><div class="en-left"><button class="en-now" data-act="more" data-id="${esc(main?.id || '')}" aria-label="Energy: ${esc(powerText(now.use))}. Open in Home Assistant"><b class="num">${num}</b>${unit ? `<span>${unit}</span>` : ''}</button>${split}</div>${graph}</div></section>`;
+}
+
 /** Shades on Home: the Home room's shades, with Open and Close for all of them. Same tiles and section as in the room card, so their order and hiding carry over. */
 export function shadesCard(ctx) {
   const {m, p} = ctx, rid = p.room, sec = `room:${rid}`, es = homeShadeIds(ctx).map(id => m.entities[id]), [, name] = pageEntry('covers', p);
@@ -432,7 +450,7 @@ export function renderHome(ctx) {
   if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
   const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
   if (kind && !homeCards(kind).some(shows)) return emptyHome();
-  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), shades: () => shadesCard(ctx), sc: () => shortcutsCard(ctx)};
+  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), sc: () => shortcutsCard(ctx)};
   const draw = ids => ids.filter(shows).map(id => cards[id]()).join('');
   if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind))}</div></div>`;
   // Short landscape screens place the same cards by grid area, so the order here doesn't matter to them.

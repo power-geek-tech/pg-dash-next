@@ -67,7 +67,7 @@ test('People is its own card, titled Family, and shows only where there are peop
 
 test('a layout saved before People had a card keeps them under Up next; collapsed travels in an export', () => {
   assert.deepEqual(normalizeHomeLayout({wide: [['clock'], ['room'], ['agenda', 'status', 'sc']], portrait: ['agenda', 'clock', 'status', 'room', 'sc']}),
-    {wide: [['clock', 'glance'], ['room'], ['agenda', 'people', 'status', 'shades', 'sc']], portrait: ['agenda', 'people', 'clock', 'glance', 'status', 'room', 'shades', 'sc']});
+    {wide: [['clock', 'glance'], ['room'], ['agenda', 'people', 'status', 'shades', 'energy', 'sc']], portrait: ['agenda', 'energy', 'people', 'clock', 'glance', 'status', 'room', 'shades', 'sc']});
   assert.deepEqual(normalizeHomeLayout({wide: [['clock', 'agenda'], ['room'], ['status', 'sc']]}), {});
   const next = planImport(readSettings(exportSettings(ctx({shortcutsOpen: false}).p)).file, normalizeProfile(defaultProfile('b')), {entity: () => true, area: () => true, device: () => true}).profile;
   assert.equal(next.shortcutsOpen, false);

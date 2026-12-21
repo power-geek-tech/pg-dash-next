@@ -329,6 +329,18 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .gpick>.vrow{grid-column:1/-1}
 .a-people{grid-area:people;flex:none}
 .a-shades{grid-area:shades;flex:none}
+.a-energy{grid-area:energy;flex:none}
+.a-energy .card-h{margin-bottom:8px}
+.en-now{display:flex;align-items:baseline;gap:6px;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left}
+.en-now b{font-size:30px;font-weight:650;letter-spacing:-.02em;line-height:1}
+.en-now span{font-size:15px;font-weight:600;color:var(--ink3)}
+.en-body{display:flex;align-items:flex-end;gap:16px}.en-left{flex:none;min-width:0}.en-plot{flex:1;min-width:0}
+.en-by{display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:12.5px;color:var(--ink2)}
+.en-by span{display:inline-flex;align-items:center;gap:5px}.en-by svg.i{width:15px;height:15px}
+.en-graph{display:block;width:100%;height:52px;overflow:visible}
+.en-line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.en-area{fill:var(--accent);opacity:.14}
+.en-axis{display:flex;justify-content:space-between;margin-top:4px;font-size:11px;font-weight:550;color:var(--ink3)}
 .csc-side{display:flex;flex-direction:column;gap:var(--gap);min-height:0;min-width:0}
 .csc-side>.card.scroll{flex:1;min-height:0}
 .csc{flex:none}

@@ -20,7 +20,8 @@ import {esc, morph, hsToRgb, setData} from './ui/html.js';
 import {homeKind, homeArrangement, keepHidden} from './core/homelayout.js';
 import {createAttention, newAttention, seenAll} from './core/attention.js';
 import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
-import {renderHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds} from './ui/home.js';
+import {renderHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds, hasCard, showsCard} from './ui/home.js';
+import {energyParts, energySeries, ENERGY_HOURS, ENERGY_REFRESH} from './core/energy.js';
 import {lightSheet, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet} from './ui/sheets.js';
 import {arrangeBar, hiddenSheet, itemName, sectionLabel} from './ui/arrange.js';
 import {arranged, hidePatch, orderPatch, cameraSwapPatch} from './core/arrange.js';
@@ -1231,8 +1232,26 @@ class PgDash extends HTMLElement {
       hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
       layout: this._layoutInfo || this._resolve(this._screen()),
       motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
+      energy: {rates: this._registries.energy || null, hist: this._energyHist || null},
       climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
     };
+  }
+
+  /** The Energy card's graph: the last hours of its sensors, loaded at most every five minutes, and only while it's on Home. */
+  async _syncEnergy(ctx) {
+    if (!hasCard(ctx, 'energy') || !showsCard(ctx.p, 'energy')) return;
+    const parts = energyParts(ctx.p, ctx.energy.rates, ctx.states), key = parts.map(r => r.id).join(), now = Date.now(), h = this._energyHist;
+    if ((h?.key === key && now - h.at < ENERGY_REFRESH) || this._energyBusy === key) return;
+    this._energyBusy = key;
+    try {
+      const res = await this._hass.connection.sendMessagePromise({...historyMessage(parts[0].id, ENERGY_HOURS, now), entity_ids: parts.map(r => r.id)});
+      const hist = Object.fromEntries(parts.map(r => [r.id, parseHistory(res, r.id)]));
+      this._energyHist = {key, at: Date.now(), points: energySeries(parts, hist, this._hass.states, now - ENERGY_HOURS * 36e5, now)};
+    } catch {
+      this._energyHist = {key, at: Date.now(), points: null};   // no graph; the number still shows, and it tries again in five minutes
+    }
+    this._energyBusy = null;
+    this._render();
   }
 
   /** Should a collapsed Status card be open for now, because of something new? What this display has seen survives a reload. */
@@ -1256,6 +1275,7 @@ class PgDash extends HTMLElement {
     if (this._drag) { this._dirty = true; return; }
     if (this._view === 'settings' && this._section === 'find') this._loadUsage();
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
+    if (this._view === 'home') this._syncEnergy(ctx);
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
     const skin = ctx.skinNow.skin;
     this._skinWas = skin;
@@ -2578,7 +2598,8 @@ class PgDash extends HTMLElement {
         }
         if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
-        if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});   // the Alarm clock switch: 'off', or back to Automatic
+        if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
+        if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});   // the Energy card switch: 'auto', or off   // the Alarm clock switch: 'off', or back to Automatic
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' || el.dataset.k === 'carLow' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();
@@ -2806,6 +2827,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-timer-helper]') && this._sheet?.type === 'timer') this._sheet = {...this._sheet, helper: t.value};
       else if (t.matches('[data-set=room]')) this._save({room: t.value || null});   // None: a phone with no Home room
       else if (t.matches('[data-set=alarm]')) this._save({alarm: t.value || null});
+      else if (t.matches('[data-set=energy]')) this._save({energy: t.value || 'auto'});
       else if (t.matches('[data-set=timer]')) this._save({timer: t.value || null});
       else if (t.matches('[data-set=weather],[data-set=inside]')) this._setSource(t.dataset.set, t.value);
       else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});

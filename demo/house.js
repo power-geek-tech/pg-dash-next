@@ -97,6 +97,9 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   // A smart plug: the switch takes its room from the plug, which also reports its power (a diagnostic entity, so not shown).
   devices.push({id: 'dev_coffee_plug', name: 'Coffee Maker Plug', area_id: 'kitchen', manufacturer: 'Demo', model: 'Smart Plug'});
   add('switch.coffee_maker', 'on', {friendly_name: 'Coffee Maker', device_class: 'outlet'}, {device: 'dev_coffee_plug'});
+  // The house's meter and solar panels, for Home's Energy card (named in the Energy dashboard's settings, mock-ha.js).
+  add('sensor.house_grid_power', '1420', {friendly_name: 'Grid Power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement'});
+  add('sensor.solar_power', '0.86', {friendly_name: 'Solar Power', device_class: 'power', unit_of_measurement: 'kW', state_class: 'measurement'});
   add('sensor.coffee_maker_plug_power', '4.2', {friendly_name: 'Coffee Maker Plug Power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement'}, {device: 'dev_coffee_plug', category: 1});
   add('switch.office_printer', 'off', {friendly_name: 'Office Printer', device_class: 'outlet'}, {area: 'office'});
   add('switch.patio_heater', 'off', {friendly_name: 'Patio Heater', device_class: 'outlet'});

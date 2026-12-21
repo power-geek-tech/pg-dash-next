@@ -33,6 +33,7 @@ After changing Areas or names, reload the dashboard. Otherwise it picks them up 
 | **Doors and windows** | A `binary_sensor` with device class `door`, `window`, `garage_door` or `opening`. A door counts as **outside** when its name includes a word such as *front*, *back*, *side*, *garage*, *patio*, *porch*, *basement*, *gate* or *exterior*; any other door is an inside door, and those raise no alert when left open. Names with words such as *fridge*, *cabinet*, *washer* or *mailbox* are ignored. If a guess is wrong, correct it in **Settings → Security → Doors & windows**. |
 | **Locks and garage** | `lock` entities, and `cover` entities with device class `garage`, `gate` or `door`. |
 | **Switches** | `switch` entities with an Area, in their room's panel. Switches that are an option of another device (such as a child lock) are left out, and a wall display's own screen always is. |
+| **Power** | For Home's Energy card: the power sensors set in the Energy dashboard (grid, solar, battery), or any `sensor` with *Show as* Power, in W or kW. Its graph comes from Home Assistant's history. |
 | **Shades, blinds and other covers** | `cover` entities with an Area, in their room's panel, with the controls each one supports: open, close, stop, position and slats. |
 | **Cameras** | `camera` entities that are available. Security shows up to five. |
 | **Smoke, CO, gas and leaks** | A `binary_sensor` with device class `smoke`, `carbon_monoxide`, `gas` or `moisture`. |

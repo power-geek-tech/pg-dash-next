@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.37.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.38.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.37.0';
+const PG_DASH_VERSION = '2.38.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -1631,17 +1631,127 @@ function climateFallbackName(friendly, device, room, id) {
   return raw.replace(/\b\w/g, c => c.toUpperCase());
 }
 
+// \u2500\u2500 src/core/energy.js
+// Home's Energy card (2.38.0): the power the house is using now, and a small graph of the last few hours.
+// Where it comes from, per display (`profile.energy`): null is off (every display that had PG Dash before 2.38.0),
+// 'auto' reads the power sensors in Home Assistant's Energy dashboard settings (energy/get_prefs: the grid's, the
+// solar panels' and the batteries' "stat_rate"), and an entity id is one sensor chosen by hand. No DOM here.
+
+const ENERGY_HOURS = 6;        // what the graph covers
+const ENERGY_STEP = 5 * 60e3;  // one point every five minutes: 72 points, drawn once per load
+const ENERGY_REFRESH = 5 * 60e3;
+
+const ENERGY_KINDS = ['grid', 'solar', 'battery'];
+
+/**
+ * The Energy dashboard's power sensors, by kind: {grid: [{id, sign}], solar: [...], battery: [...]}. Home Assistant has
+ * kept these in a few shapes since it added them, so any `stat_rate` under a source counts, wherever it's nested;
+ * `stat_rate_negate` flips one, and a pair of `stat_rate_from` and `stat_rate_to` (in and out) counts the second as minus.
+ * Grid power is plus while drawing from the grid, battery power plus while discharging, so their sum is what the house uses.
+ */
+function energyRates(prefs) {
+  const out = {grid: [], solar: [], battery: []};
+  const add = (kind, id, sign) => { if (typeof id === 'string' && /^sensor\.\w+$/.test(id) && !out[kind].some(r => r.id === id)) out[kind].push({id, sign}); };
+  const walk = (v, kind, depth = 0) => {
+    if (depth > 5 || !v || typeof v !== 'object') return;
+    if (Array.isArray(v)) { v.forEach(x => walk(x, kind, depth + 1)); return; }
+    add(kind, v.stat_rate, v.stat_rate_negate === true ? -1 : 1);
+    add(kind, v.stat_rate_from, 1);
+    add(kind, v.stat_rate_to, -1);
+    for (const x of Object.values(v)) if (x && typeof x === 'object') walk(x, kind, depth + 1);
+  };
+  for (const src of Array.isArray(prefs?.energy_sources) ? prefs.energy_sources : []) if (ENERGY_KINDS.includes(src?.type)) walk(src, src.type);
+  return out;
+}
+const hasRates = rates => !!rates && ENERGY_KINDS.some(k => rates[k]?.length);
+
+/** Is this a power sensor (watts or kilowatts)? */
+const isPowerSensor = s => !!s && s.attributes?.device_class === 'power' && /^(m|k|M|G)?W$/.test(s.attributes?.unit_of_measurement || '');
+
+/** A sensor's reading in watts, or null while it has none. */
+function watts(s) {
+  const v = Number(s?.state);
+  if (s?.state === '' || s?.state == null || !Number.isFinite(v)) return null;
+  return v * ({mW: 1e-3, kW: 1e3, MW: 1e6, GW: 1e9}[s.attributes?.unit_of_measurement] || 1);
+}
+
+/** What the card reads: [{id, sign, kind}], or null when the display shows no Energy card. */
+function energyParts(p, rates, states) {
+  if (!p?.energy) return null;
+  if (p.energy === 'auto') { const parts = ENERGY_KINDS.flatMap(kind => (rates?.[kind] || []).map(r => ({...r, kind}))).filter(r => states?.[r.id]); return parts.length ? parts : null; }
+  return states?.[p.energy] ? [{id: p.energy, sign: 1, kind: 'use'}] : null;
+}
+
+/** Now: {use, by: {grid, solar, battery}} in watts. `use` is null when nothing is reporting. */
+function energyNow(parts, states) {
+  const by = {}, known = [];
+  for (const r of parts || []) {
+    const w = watts(states[r.id]);
+    if (w == null) continue;
+    known.push(r.sign * w);
+    by[r.kind] = (by[r.kind] || 0) + r.sign * w;
+  }
+  return {use: known.length ? known.reduce((a, b) => a + b, 0) : null, by};
+}
+
+/**
+ * The graph's points from each sensor's history ({id: [[ms, value|null]]}, in its own unit): every five minutes, the sum of
+ * each sensor's last reading by then, in watts. A time where none had a reading yet is a gap (null).
+ */
+function energySeries(parts, hist, states, start, end) {
+  const scale = id => (watts({state: '1', attributes: states?.[id]?.attributes}) ?? 1);
+  const out = [];
+  for (let t = start; t <= end; t += ENERGY_STEP) {
+    let sum = null;
+    for (const r of parts || []) {
+      const pts = hist?.[r.id] || [];
+      let v = null;
+      for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] <= t) { v = pts[i][1]; break; }
+      if (v != null) sum = (sum || 0) + r.sign * v * scale(r.id);
+    }
+    out.push([t, sum]);
+  }
+  return out;
+}
+
+/** "640 W", "1.24 kW", "12.5 kW". */
+function powerText(w) {
+  if (w == null || !Number.isFinite(w)) return '\u2013';
+  const a = Math.abs(w), sign = w < 0 ? '\u2212' : '';
+  if (a < 1000) return `${sign}${Math.round(a)} W`;
+  return `${sign}${(a / 1000).toFixed(a < 1e4 ? 2 : 1)} kW`;
+}
+
+/** An SVG path for the graph in a `w`\u00d7`h` box, from 0 (or the lowest reading, if below 0) to the highest. Gaps break the line. */
+function sparkPath(points, w, h) {
+  const vals = points.map(p => p[1]).filter(v => v != null);
+  if (vals.length < 2) return {line: '', area: '', hi: null};
+  const lo = Math.min(0, ...vals), hi = Math.max(...vals), span = Math.max(1, hi - lo), n = points.length - 1;
+  const x = i => (i / n * w).toFixed(1), y = v => (h - 2 - (v - lo) / span * (h - 4)).toFixed(1);
+  let line = '', area = '', run = [];
+  const close = () => { if (run.length > 1) area += `M${run[0][0]},${h}L${run.map(q => q.join(',')).join('L')}L${run[run.length - 1][0]},${h}Z`; run = []; };
+  points.forEach(([, v], i) => {
+    if (v == null) { close(); return; }
+    line += `${run.length ? 'L' : 'M'}${x(i)},${y(v)}`;
+    run.push([x(i), y(v)]);
+  });
+  close();
+  return {line, area, hi};
+}
+
 // \u2500\u2500 src/core/hass.js
 // Reads Home Assistant's registries over the frontend's existing websocket connection.
 
 /** Loads areas, floors, devices and entity display info. Missing APIs (older HA) degrade to empty lists. */
 async function loadRegistries(connection) {
   const ask = type => connection.sendMessagePromise({type}).catch(() => null);
-  const [areas, floors, devices, display, labels] = await Promise.all([
+  const [areas, floors, devices, display, labels, energy] = await Promise.all([
     ask('config/area_registry/list'), ask('config/floor_registry/list'),
     ask('config/device_registry/list'), ask('config/entity_registry/list_for_display'), ask('config/label_registry/list'),
+    ask('energy/get_prefs'),   // for Home's Energy card; null where it's refused or the Energy integration is off
   ]);
   return {
+    energy: energyRates(energy),
     areas: areas || [], floors: floors || [], labels: (labels || []).map(l => ({id: l.label_id, name: l.name || ''})),
     devices: (devices || []).map(d => ({id: d.id, name: d.name_by_user || d.name, rawName: d.name || null, area_id: d.area_id, manufacturer: d.manufacturer || null, model: d.model || null, entry_type: d.entry_type || null})),
     entities: fromDisplayRegistry(display),
@@ -2116,11 +2226,12 @@ function clampZoom(zoom) {
 // three columns on a wide screen, one list from top to bottom in portrait and on a phone. Short landscape screens (compact, mini)
 // have room for one fixed arrangement only.
 const HOME_DEFAULTS = {
-  // Shades (since 2.36.0) is the Home room's shades, blinds and drapes, as a card of their own.
-  wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'shades', 'sc']],
-  portrait: ['clock', 'glance', 'status', 'room', 'shades', 'sc', 'agenda', 'people'],
+  // Shades (since 2.36.0) is the Home room's shades, blinds and drapes, as a card of their own. Energy (2.38.0) sits above Family,
+  // except on a wide screen, whose first column is full: there it's above Shortcuts, which scroll to make room.
+  wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'shades', 'energy', 'sc']],
+  portrait: ['clock', 'glance', 'status', 'room', 'shades', 'sc', 'agenda', 'energy', 'people'],
   // The phone's room card shows only a Custom Home room (item 5); phones never show a real room's devices on Home.
-  phone: ['glance', 'status', 'room', 'sc', 'agenda', 'people'],
+  phone: ['glance', 'status', 'room', 'sc', 'agenda', 'energy', 'people'],
 };
 /** The kind of arrangement a layout uses, or null when its Home is fixed. */
 const homeKind = name => (HOME_DEFAULTS[name] ? name : null);
@@ -2130,10 +2241,11 @@ function cleanArrangement(kind, v) {
   const base = HOME_DEFAULTS[kind], all = base.flat(), seen = new Set();
   // People used to be part of Up next, and the weather part of the clock: an arrangement saved before each had its own card keeps it right below.
   const after = (list, id, card) => list.flatMap(x => (Array.isArray(x) ? [after(x, id, card)] : x === id ? [id, card] : [x]));
-  // Shades, new in 2.36.0, starts above Shortcuts wherever they were moved to (with no Shortcuts, below the room).
-  const scAt = Array.isArray(v) && all.includes('shades') && !v.flat().includes('shades') && v.flat().includes('sc');
-  if (scAt) v = (function before(list) { return list.flatMap(x => (Array.isArray(x) ? [before(x)] : x === 'sc' ? ['shades', 'sc'] : [x])); })(v);
-  for (const [id, card] of [['agenda', 'people'], ['clock', 'glance'], ['room', 'shades']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card)) v = after(v, id, card);
+  for (const [id, card] of [['agenda', 'people'], ['clock', 'glance']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card)) v = after(v, id, card);
+  // A card added since goes above its neighbor wherever that was moved to: Shades (2.36.0) above Shortcuts (with no Shortcuts, below the room), Energy (2.38.0) above Family (wide: above Shortcuts).
+  const before = (list, id, card) => list.flatMap(x => (Array.isArray(x) ? [before(x, id, card)] : x === id ? [card, id] : [x]));
+  for (const [card, id] of [['shades', 'sc'], kind === 'wide' ? ['energy', 'sc'] : ['energy', 'people']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card) && v.flat().includes(id)) v = before(v, id, card);
+  if (Array.isArray(v) && all.includes('shades') && !v.flat().includes('shades')) v = after(v, 'room', 'shades');
   const take = list => (Array.isArray(list) ? list : []).filter(x => all.includes(x) && !seen.has(x) && seen.add(x));
   if (kind !== 'wide') { const out = take(v); return [...out, ...all.filter(x => !seen.has(x))]; }
   const cols = base.map((_, i) => take(Array.isArray(v) ? v[i] : null));
@@ -2940,7 +3052,7 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
     navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
@@ -3034,6 +3146,9 @@ function normalizeProfile(p, id = p?.id) {
     hidden: withoutOldCards(cleanSections(p.hidden)),
     order: cleanSections(p.order),
     // Whose next alarm Home shows: a sensor, null (automatic) or 'off' (Home shows no alarm row).
+    // Home's Energy card (2.38.0, src/core/energy.js): 'auto' (the Energy dashboard's power sensors), a power sensor, or null (no card).
+    // A new display starts on 'auto'; one saved before 2.38.0 has no such field, so its Home stays as it was.
+    energy: p.energy === 'auto' || (typeof p.energy === 'string' && /^sensor\.[\w]+$/.test(p.energy)) ? p.energy : null,
     alarm: p.alarm === 'off' || (typeof p.alarm === 'string' && /^sensor\.[\w]+$/.test(p.alarm)) ? p.alarm : null,
     // Where this display starts a timer: null (automatic), 'kiosk' (Kiosk Satellite's own) or a timer.* helper.
     // Timers on this display (2.15.11): off hides the Timer buttons and the countdowns on Home and in Clock Mode.
@@ -6391,7 +6506,7 @@ function pointAt(points, t) {
 
 
 /** Each Home card's name and icon. The room card goes by its room where that's known (homeCardName in home.js). */
-const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], shades: ['Shades', 'shade'], sc: ['Shortcuts', 'grid']};
+const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], energy: ['Energy', 'bolt'], shades: ['Shades', 'shade'], sc: ['Shortcuts', 'grid']};
 
 /**
  * Home's own cards can be held by any part that isn't a control, for a menu with Move. Not where the layout is fixed
@@ -6981,6 +7096,7 @@ function browseSheet(ctx, s) {
 
 
 
+
 const WX = {
   'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
   lightning: ['rain', 'Storms'], 'lightning-rainy': ['rain', 'Storms'], partlycloudy: ['cloudsun', 'Partly cloudy'], pouring: ['rain', 'Pouring'],
@@ -7334,7 +7450,7 @@ const houseOnHome = ({m, p, layout}) => !m.rooms[p.room] && !homeSpace({m, p}) &
 /** The room Home's room card shows: the Home room, or this display's Custom Home room once it has a name or a device. */
 const homeRoomId = ({m, p}) => (m.rooms[p.room] ? p.room : (s => (s ? spaceKey(s) : null))(homeSpace({m, p})));
 /** Does this card have anything to show? Weather & climate needs either one, or a phone's next alarm. Up next needs the Calendar page and a calendar, People needs people. */
-const hasCard = ({m, p, layout}, id) => (id === 'agenda' ? hasService(p, 'calendar') && m.calendars.length > 0 : id === 'people' ? m.people.length > 0 : id === 'glance' ? m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone' : id === 'shades' ? homeShadeIds({m, p, layout}).length > 0 : id === 'room' && layout?.name === 'phone' ? !!homeSpace({m, p}) : id === 'room' && houseOnHome({m, p, layout}) ? m.players.length > 0 : true);
+const hasCard = ({m, p, layout, states, energy}, id) => (id === 'energy' ? !!homeKind(layout?.name) && !!energyParts(p, energy?.rates, states) : id === 'agenda' ? hasService(p, 'calendar') && m.calendars.length > 0 : id === 'people' ? m.people.length > 0 : id === 'glance' ? m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone' : id === 'shades' ? homeShadeIds({m, p, layout}).length > 0 : id === 'room' && layout?.name === 'phone' ? !!homeSpace({m, p}) : id === 'room' && houseOnHome({m, p, layout}) ? m.players.length > 0 : true);
 /**
  * The Home room's shades, blinds and drapes when they're a card of their own (since 2.36.0): a real Home room, a layout that
  * arranges Home's cards, and the card not hidden. Otherwise they stay in the room card with the lights, as before.
@@ -7375,6 +7491,23 @@ function shortcutsCard(ctx) {
   </section>`;
 }
 
+const ENERGY_LABEL = {grid: ['Grid', 'plug'], solar: ['Solar', 'sun'], battery: ['Battery', 'battery']};
+/**
+ * Energy: the power in use now, what the grid, solar panels and batteries each give where there's more than one, and a
+ * graph of the last hours (a plain line, drawn once per load, nothing moving). Tap the number for Home Assistant's own panel.
+ */
+function energyCard(ctx) {
+  const {p, states} = ctx, parts = energyParts(p, ctx.energy?.rates, states) || [], now = energyNow(parts, states), h = ctx.energy?.hist;
+  const pts = h?.key === parts.map(r => r.id).join() ? h.points : null, g = pts && sparkPath(pts, 300, 56);
+  const kinds = Object.keys(now.by).filter(k => ENERGY_LABEL[k]), main = parts.find(r => r.kind === 'grid') || parts[0];
+  const split = kinds.length > 1 ? `<div class="en-by">${kinds.map(k => `<span>${icon(ENERGY_LABEL[k][1])}${ENERGY_LABEL[k][0]} <b class="num">${powerText(now.by[k])}</b></span>`).join('')}</div>` : '';
+  const [num, unit] = powerText(now.use).split(' ');
+  const graph = g?.line ? `<div class="en-plot"><svg class="en-graph" viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true"><path class="en-area" d="${g.area}"/><path class="en-line" d="${g.line}"/></svg>
+    <div class="en-axis"><span>${ENERGY_HOURS} h</span><span>Peak ${powerText(g.hi)}</span><span>Now</span></div></div>` : '';
+  return `<section class="card a-energy" data-key="energy"${cardHold(ctx, 'energy')}><div class="card-h"><h3>Energy</h3><span class="sub">${now.use == null ? 'Not reporting' : kinds.length > 1 || p.energy === 'auto' ? 'House using now' : 'Now'}</span></div>
+    <div class="en-body"><div class="en-left"><button class="en-now" data-act="more" data-id="${esc(main?.id || '')}" aria-label="Energy: ${esc(powerText(now.use))}. Open in Home Assistant"><b class="num">${num}</b>${unit ? `<span>${unit}</span>` : ''}</button>${split}</div>${graph}</div></section>`;
+}
+
 /** Shades on Home: the Home room's shades, with Open and Close for all of them. Same tiles and section as in the room card, so their order and hiding carry over. */
 function shadesCard(ctx) {
   const {m, p} = ctx, rid = p.room, sec = `room:${rid}`, es = homeShadeIds(ctx).map(id => m.entities[id]), [, name] = pageEntry('covers', p);
@@ -7392,7 +7525,7 @@ function renderHome(ctx) {
   if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
   const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
   if (kind && !homeCards(kind).some(shows)) return emptyHome();
-  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), shades: () => shadesCard(ctx), sc: () => shortcutsCard(ctx)};
+  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), sc: () => shortcutsCard(ctx)};
   const draw = ids => ids.filter(shows).map(id => cards[id]()).join('');
   if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind))}</div></div>`;
   // Short landscape screens place the same cards by grid area, so the order here doesn't matter to them.
@@ -9690,6 +9823,18 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .gpick>.vrow{grid-column:1/-1}
 .a-people{grid-area:people;flex:none}
 .a-shades{grid-area:shades;flex:none}
+.a-energy{grid-area:energy;flex:none}
+.a-energy .card-h{margin-bottom:8px}
+.en-now{display:flex;align-items:baseline;gap:6px;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left}
+.en-now b{font-size:30px;font-weight:650;letter-spacing:-.02em;line-height:1}
+.en-now span{font-size:15px;font-weight:600;color:var(--ink3)}
+.en-body{display:flex;align-items:flex-end;gap:16px}.en-left{flex:none;min-width:0}.en-plot{flex:1;min-width:0}
+.en-by{display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:12.5px;color:var(--ink2)}
+.en-by span{display:inline-flex;align-items:center;gap:5px}.en-by svg.i{width:15px;height:15px}
+.en-graph{display:block;width:100%;height:52px;overflow:visible}
+.en-line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.en-area{fill:var(--accent);opacity:.14}
+.en-axis{display:flex;justify-content:space-between;margin-top:4px;font-size:11px;font-weight:550;color:var(--ink3)}
 .csc-side{display:flex;flex-direction:column;gap:var(--gap);min-height:0;min-width:0}
 .csc-side>.card.scroll{flex:1;min-height:0}
 .csc{flex:none}
@@ -11692,6 +11837,7 @@ function contactSheet({m, p}, id) {
 
 
 
+
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
 const ACCENTS = {
@@ -11762,6 +11908,17 @@ const seg = (k, cur, choices) => `<div class="seg">${choices.map(([v, n]) => `<b
 /** A switch for one Home feature; `v` is what a tap saves. The feature's own options show under it only while it's on. */
 const homeSwitch = (k, on, v, name, note) => `<div class="set-row inline"><div><b>${name}</b><span>${note}</span></div>
           <button class="set-switch" data-act="set" data-k="${k}" data-v="${v}" role="switch" aria-checked="${on}" aria-label="${name}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
+// Home's Energy card (2.38.0): on, it reads the Energy dashboard's power sensors (Automatic) or one power sensor picked here.
+function energyRow({p, states, energy, layout}) {
+  const sensors = Object.keys(states).filter(id => id.startsWith('sensor.') && isPowerSensor(states[id])), auto = hasRates(energy?.rates);
+  if (!sensors.length && !auto) return '';
+  const on = !!p.energy, name = id => `${states[id].attributes.friendly_name || id}${states[id].state === 'unavailable' ? ' (offline)' : ''}`;
+  const where = !homeKind(layout?.name) ? ` \u00b7 the ${LAYOUT_NAMES[layout?.name] || 'current'} layout has no room for it on Home; other layouts show it` : '';
+  const note = !on ? 'Off \u00b7 Home shows no Energy card' : p.energy !== 'auto' ? `Home shows this sensor\u2019s power now and over the last ${ENERGY_HOURS} hours${where}` : auto ? `The power sensors in Home Assistant\u2019s Energy dashboard, now and over the last ${ENERGY_HOURS} hours${where}` : 'Choose a sensor: Home Assistant\u2019s Energy dashboard has no power sensors yet';
+  return `${homeSwitch('energy', on, on ? '' : 'auto', 'Energy', on ? 'Home shows the power the house is using' : note)}
+    ${on ? `<div class="set-row sub-row"><div><b>Power sensor</b><span>${esc(note)}</span></div>
+    <select class="field" data-set="energy" aria-label="Power sensor"><option value="auto" ${p.energy === 'auto' ? 'selected' : ''}>Automatic (Energy dashboard)</option>${sensors.sort((a, b) => name(a).localeCompare(name(b))).map(id => `<option value="${esc(id)}" ${id === p.energy ? 'selected' : ''}>${esc(name(id))}</option>`).join('')}</select></div>` : ''}`;
+}
 function alarmRow(m, p, states) {
   const all = Object.keys(states).filter(id => /^sensor\.[\w]*next_alarm$/.test(id) && states[id].attributes?.device_class === 'timestamp');
   if (!all.length) return '';
@@ -12079,7 +12236,7 @@ function homePage(ctx) {
         <div class="set-row inline"><div><b>Shortcuts</b><span>${p.shortcuts.length} on this display</span></div><span class="row-end">${p.shortcuts.length > 1 ? `<button class="chip" data-act="sc-arrange">${icon('grip')}Arrange</button>` : ''}<button class="chip" data-act="add-sc">${icon('plus')}Choose</button></span></div>
         ${layout.name === 'phone' || !m.mediaAll.length ? '' : `<div class="set-row inline"><div><b>Speakers and TVs${m.rooms[p.room] ? ` in ${esc(m.rooms[p.room].name)}` : ''}</b><span>${auto ? (m.rooms[p.room] ? 'Automatic \u00b7 what\u2019s on in the room' : 'None') : esc(names) || 'None'}${m.rooms[p.room] ? layout.name === 'mini' ? ' \u00b7 the Mini layout has no room for them on Home; other layouts show them' : ' \u00b7 each Home room keeps its own' : ''}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`}
         ${layout.name === 'phone' || layout.name === 'mini' ? '' : setToggle('mediaAdd', p.mediaAdd !== false, 'Add a speaker or TV box', p.mediaAdd !== false ? 'Shown in the room card while it has no speaker or TV \u00b7 hold the box to hide it' : 'Hidden \u00b7 the room\u2019s lights and shades get its space')}
-        ${alarmRow(m, p, states)}${timerSourceRow(ctx)}`)
+        ${alarmRow(m, p, states)}${timerSourceRow(ctx)}${energyRow(ctx)}`)
     + homeCardsCard(ctx)
     + hiddenCard(m, p, [`room:${homeRoomId(ctx) || p.room}`, `scenes:${p.room}`]);
 }
@@ -12338,7 +12495,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 // whether the touch lesson was done here,
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
-  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
+  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
@@ -12413,6 +12570,7 @@ function planImport(file, current, has, {fit = false, keepName = false} = {}) {
   if (s.roomsOff) s.roomsOff = s.roomsOff.filter(area);
   if (s.shortcuts) s.shortcuts = keep(s.shortcuts, []);
   if (s.climateShortcuts) s.climateShortcuts = keep(s.climateShortcuts, []);
+  if (s.energy && s.energy !== 'auto' && !there(s.energy)) s.energy = 'auto';   // a sensor this house doesn't have
   // A file from before 2.7 has one list of Home players: it belongs to the Home room it came with.
   if (s.homePlayers) s.roomPlayers = {[(s.room === undefined ? current.room : s.room) || '']: s.homePlayers, ...s.roomPlayers};
   delete s.homePlayers;
@@ -13271,7 +13429,7 @@ function renderPhoneHome(ctx) {
   if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
   const {p, now} = ctx, bd = ctx.bday || [];
   const cards = {glance: () => glanceCard(ctx, nextAlarmRow(ctx)),
-    status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), people: () => peopleCard(ctx)};
+    status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), people: () => peopleCard(ctx)};
   return `<div class="home phone-home view" data-key="home">
     ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
       ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="ph-hi"><h1>${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</h1>
@@ -13715,6 +13873,7 @@ function createScene(host, moves) {
 // \u2500\u2500 src/index.js
 // PG Dash (Next) custom card: `type: custom:pg-dash-next`, meant for a panel view on a wall display or a phone.
 // Home is this display's own room; Rooms, Climate, Media, Security, Calendar and Tasks are the same on every display.
+
 
 
 
@@ -14942,8 +15101,26 @@ class PgDash extends HTMLElement {
       hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
       layout: this._layoutInfo || this._resolve(this._screen()),
       motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
+      energy: {rates: this._registries.energy || null, hist: this._energyHist || null},
       climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
     };
+  }
+
+  /** The Energy card's graph: the last hours of its sensors, loaded at most every five minutes, and only while it's on Home. */
+  async _syncEnergy(ctx) {
+    if (!hasCard(ctx, 'energy') || !showsCard(ctx.p, 'energy')) return;
+    const parts = energyParts(ctx.p, ctx.energy.rates, ctx.states), key = parts.map(r => r.id).join(), now = Date.now(), h = this._energyHist;
+    if ((h?.key === key && now - h.at < ENERGY_REFRESH) || this._energyBusy === key) return;
+    this._energyBusy = key;
+    try {
+      const res = await this._hass.connection.sendMessagePromise({...historyMessage(parts[0].id, ENERGY_HOURS, now), entity_ids: parts.map(r => r.id)});
+      const hist = Object.fromEntries(parts.map(r => [r.id, parseHistory(res, r.id)]));
+      this._energyHist = {key, at: Date.now(), points: energySeries(parts, hist, this._hass.states, now - ENERGY_HOURS * 36e5, now)};
+    } catch {
+      this._energyHist = {key, at: Date.now(), points: null};   // no graph; the number still shows, and it tries again in five minutes
+    }
+    this._energyBusy = null;
+    this._render();
   }
 
   /** Should a collapsed Status card be open for now, because of something new? What this display has seen survives a reload. */
@@ -14967,6 +15144,7 @@ class PgDash extends HTMLElement {
     if (this._drag) { this._dirty = true; return; }
     if (this._view === 'settings' && this._section === 'find') this._loadUsage();
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
+    if (this._view === 'home') this._syncEnergy(ctx);
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
     const skin = ctx.skinNow.skin;
     this._skinWas = skin;
@@ -16289,7 +16467,8 @@ class PgDash extends HTMLElement {
         }
         if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
-        if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});   // the Alarm clock switch: 'off', or back to Automatic
+        if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
+        if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});   // the Energy card switch: 'auto', or off   // the Alarm clock switch: 'off', or back to Automatic
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' || el.dataset.k === 'carLow' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();
@@ -16517,6 +16696,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-timer-helper]') && this._sheet?.type === 'timer') this._sheet = {...this._sheet, helper: t.value};
       else if (t.matches('[data-set=room]')) this._save({room: t.value || null});   // None: a phone with no Home room
       else if (t.matches('[data-set=alarm]')) this._save({alarm: t.value || null});
+      else if (t.matches('[data-set=energy]')) this._save({energy: t.value || 'auto'});
       else if (t.matches('[data-set=timer]')) this._save({timer: t.value || null});
       else if (t.matches('[data-set=weather],[data-set=inside]')) this._setSource(t.dataset.set, t.value);
       else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});

@@ -4,7 +4,7 @@ import {esc} from './html.js';
 import {homeKind} from '../core/homelayout.js';
 
 /** Each Home card's name and icon. The room card goes by its room where that's known (homeCardName in home.js). */
-export const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], shades: ['Shades', 'shade'], sc: ['Shortcuts', 'grid']};
+export const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], energy: ['Energy', 'bolt'], shades: ['Shades', 'shade'], sc: ['Shortcuts', 'grid']};
 
 /**
  * Home's own cards can be held by any part that isn't a control, for a menu with Move. Not where the layout is fixed

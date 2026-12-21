@@ -2,11 +2,12 @@
 // three columns on a wide screen, one list from top to bottom in portrait and on a phone. Short landscape screens (compact, mini)
 // have room for one fixed arrangement only.
 const HOME_DEFAULTS = {
-  // Shades (since 2.36.0) is the Home room's shades, blinds and drapes, as a card of their own.
-  wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'shades', 'sc']],
-  portrait: ['clock', 'glance', 'status', 'room', 'shades', 'sc', 'agenda', 'people'],
+  // Shades (since 2.36.0) is the Home room's shades, blinds and drapes, as a card of their own. Energy (2.38.0) sits above Family,
+  // except on a wide screen, whose first column is full: there it's above Shortcuts, which scroll to make room.
+  wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'shades', 'energy', 'sc']],
+  portrait: ['clock', 'glance', 'status', 'room', 'shades', 'sc', 'agenda', 'energy', 'people'],
   // The phone's room card shows only a Custom Home room (item 5); phones never show a real room's devices on Home.
-  phone: ['glance', 'status', 'room', 'sc', 'agenda', 'people'],
+  phone: ['glance', 'status', 'room', 'sc', 'agenda', 'energy', 'people'],
 };
 /** The kind of arrangement a layout uses, or null when its Home is fixed. */
 export const homeKind = name => (HOME_DEFAULTS[name] ? name : null);
@@ -16,10 +17,11 @@ function cleanArrangement(kind, v) {
   const base = HOME_DEFAULTS[kind], all = base.flat(), seen = new Set();
   // People used to be part of Up next, and the weather part of the clock: an arrangement saved before each had its own card keeps it right below.
   const after = (list, id, card) => list.flatMap(x => (Array.isArray(x) ? [after(x, id, card)] : x === id ? [id, card] : [x]));
-  // Shades, new in 2.36.0, starts above Shortcuts wherever they were moved to (with no Shortcuts, below the room).
-  const scAt = Array.isArray(v) && all.includes('shades') && !v.flat().includes('shades') && v.flat().includes('sc');
-  if (scAt) v = (function before(list) { return list.flatMap(x => (Array.isArray(x) ? [before(x)] : x === 'sc' ? ['shades', 'sc'] : [x])); })(v);
-  for (const [id, card] of [['agenda', 'people'], ['clock', 'glance'], ['room', 'shades']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card)) v = after(v, id, card);
+  for (const [id, card] of [['agenda', 'people'], ['clock', 'glance']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card)) v = after(v, id, card);
+  // A card added since goes above its neighbor wherever that was moved to: Shades (2.36.0) above Shortcuts (with no Shortcuts, below the room), Energy (2.38.0) above Family (wide: above Shortcuts).
+  const before = (list, id, card) => list.flatMap(x => (Array.isArray(x) ? [before(x, id, card)] : x === id ? [card, id] : [x]));
+  for (const [card, id] of [['shades', 'sc'], kind === 'wide' ? ['energy', 'sc'] : ['energy', 'people']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card) && v.flat().includes(id)) v = before(v, id, card);
+  if (Array.isArray(v) && all.includes('shades') && !v.flat().includes('shades')) v = after(v, 'room', 'shades');
   const take = list => (Array.isArray(list) ? list : []).filter(x => all.includes(x) && !seen.has(x) && seen.add(x));
   if (kind !== 'wide') { const out = take(v); return [...out, ...all.filter(x => !seen.has(x))]; }
   const cols = base.map((_, i) => take(Array.isArray(v) ? v[i] : null));
