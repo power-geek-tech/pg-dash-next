@@ -1,0 +1,239 @@
+# Get to know PG Dash
+
+[← PG Dash home](../README.md) · [All guides](../README.md#guides) · [Questions](FAQ.md)
+
+New to PG Dash? Start here. This is the plain-English tour: what's on each screen, how to use it with your fingers, and, just as important, **why it works the way it does**. Some of PG Dash's choices are on purpose and only make sense once you know the reason, so look for the **Why?** notes along the way.
+
+You can follow along in the [interactive demo](https://power-geek-tech.github.io/pg-dash-next/demo/) on a made-up house. Nothing you tap there leaves your browser.
+
+**On this page:** [The big idea](#the-big-idea) · [The three touches](#the-three-touches) · [Setting up a display](#setting-up-a-display) · [Home](#home) · [Rooms and lights](#rooms-and-lights) · [Climate](#climate) · [Security](#security) · [Media](#media) · [Calendar, tasks, weather and alerts](#calendar-tasks-weather-and-alerts) · [Clock Mode](#clock-mode) · [Phones](#phones) · [Making it yours](#making-it-yours) · [When something's missing](#when-somethings-missing) · [Quick answers](#quick-answers)
+
+---
+
+## The big idea
+
+PG Dash is **one card** that builds a whole home control panel from what Home Assistant already knows. You don't list your lights or write YAML for each room. It reads your **floors**, **areas** (rooms) and **devices**, and puts each thing where it belongs.
+
+> **Why?** Most dashboards are hand-built: every time you add a bulb, you edit the dashboard too. PG Dash follows Home Assistant instead, so a new light shows up in its room on its own. The flip side: **if a device has no area in Home Assistant, PG Dash doesn't know where it goes.** Giving devices areas is the single best thing you can do for PG Dash. See [Getting Home Assistant ready](HOME-ASSISTANT-SETUP.md).
+
+**Every screen is its own display.** The kitchen tablet, the bedroom display and your phone each keep their own settings: which room is "home", which pages show, the layout and the theme. A change on one doesn't touch the others, unless you chose to sync them.
+
+> **Why?** A tablet in the kids' room shouldn't show the garage door, and the bedside display wants a dim clock, not cameras. Each screen is set up for where it is.
+
+---
+
+## The three touches
+
+Everything in PG Dash works with three touches. Learn these and you know the whole dashboard.
+
+| Touch | What it does | Example |
+|---|---|---|
+| **Tap** | The obvious thing | Turn a light on or off, open a room |
+| **Slide** | Set a level | Drag across a light tile to dim it |
+| **Press and hold** | Everything else | Rename, move, hide, add to shortcuts, more settings |
+
+<img src="screenshots/hold-menu.webp" alt="The press-and-hold menu for a floor lamp: color, brightness, turn off, on Home's shortcuts, rename, move to another room, move, hide and more settings" width="100%">
+
+*Press and hold anything (a light, a room, a camera, a card) for its menu. The tile sinks in a little so you know it's working.*
+
+> **Why press and hold?** On a wall tablet there's no mouse to hover with and no room for little gear icons on every tile. Hiding the extras behind a hold keeps the screen clean and the buttons big, and means a quick tap never renames or hides something by accident.
+
+> **Why does Rename say "On this display only"?** Changes you make in PG Dash are saved for **that display**. Your Home Assistant names, areas and automations are never changed, so nothing else in your home breaks. The one exception is *Move to another room → Also move it in Home Assistant*, which asks first and is only for administrators.
+
+---
+
+## Setting up a display
+
+The first time PG Dash opens on a screen, it asks a few questions: what the device is, how big it is, and which room it's in. Then it offers a **starting point**: the whole home, a bedroom, a kids' room or a guest room.
+
+<img src="screenshots/quick-setup.webp" alt="Quick Setup's starting points" width="100%">
+
+**Already set up another screen?** Choose **Sync with another** and pick it. They'll share one set of settings from then on.
+
+> **Why is my phone asking to be set up again?** PG Dash recognizes a display by the browser it's open in. A new browser, or the same phone reaching Home Assistant at a different address (at home, then through Nabu Casa or Tailscale), looks like a new screen at first. Your settings aren't lost: setup asks **Is this the … display?** when it recognizes one, and **Yes, use its settings** brings everything back.
+
+> **Why can't two of my displays sync?** Settings are kept in Home Assistant under the **user** that's signed in. Displays signed in as different Home Assistant users keep separate lists.
+
+---
+
+## Home
+
+Home is the page a display opens on. It's built around **this display's room**, plus what's happening around the house.
+
+<img src="screenshots/home-energy.webp" alt="Home on a wall tablet: the clock and a timer, weather and inside temperature, up next, family, this room's lights and TV, around the house, shades, energy and shortcuts" width="100%">
+
+- **The clock card**: the time, a greeting, your next alarm and any running timers.
+- **Outside and Inside**: tap *Outside* for the forecast, *Inside* for Climate.
+- **This room**: the room this display is in, with its lights, fans, scenes and speakers. **All off** turns off this room's lights.
+- **Around the house**: only what needs you, such as a door left open, lights on elsewhere or something playing. When nothing does, it just says *All secure*.
+- **Shades**, **Energy**, **Shortcuts**, **Up next** and **Family**: cards you can move, collapse or hide.
+
+> **Why does Home only show one room's lights?** A wall tablet in the kitchen is mostly used for the kitchen. Showing every light in the house on Home would bury the ones you want. The rest of the house is one tap away on **Rooms**, and *Around the house* tells you when something elsewhere is on. Want the whole house on Home instead (on a phone, say)? Set **Settings → This Device → Home room** to *Custom (no single room)*.
+
+> **Why won't All off turn off my tablet's screen?** Some tablets show their own screen to Home Assistant as a "light". PG Dash never counts it as room lighting, so *All off* can't black out the display you're standing at.
+
+**Rearrange Home:** press and hold an empty part of any card and choose **Move**, then drag cards between columns.
+
+---
+
+## Rooms and lights
+
+**Rooms** shows every room, grouped by floor, with what's on in each. Tap one to open it.
+
+<table>
+<tr>
+<td width="50%"><img src="screenshots/rooms.webp" alt="Rooms by floor"></td>
+<td width="50%"><img src="screenshots/light-color.webp" alt="A color light's panel"></td>
+</tr>
+<tr>
+<td><b>Rooms</b>, by floor, with what's on</td>
+<td><b>A light's panel</b>: brightness, white and color</td>
+</tr>
+</table>
+
+- **Tap** a light to turn it on or off.
+- **Slide** across it to dim.
+- The **paintbrush** on a color bulb opens its colors, whites, effects and saved presets.
+
+> **Why is a light in the wrong room, or missing?** PG Dash uses the room Home Assistant gives the device (or the entity). If it's wrong there, it's wrong here. Fix it for every display by giving it the right area in Home Assistant, or for one display with **press and hold → Move to another room**. Still can't find it? [Find a Device](#when-somethings-missing) tells you why.
+
+---
+
+## Climate
+
+Thermostats as dials, and every room's temperature and humidity. Drag the knob around the dial, or use **+** and **−**. Tap a room for a history graph.
+
+<img src="screenshots/climate.webp" alt="Climate: thermostat dials and every room's temperature and humidity" width="100%">
+
+> **Why doesn't the thermostat change the moment I tap?** PG Dash waits until you stop: it sends your change **0.9 seconds after your last tap or drag**. Tapping + five times sends one change, not five, so your thermostat (and your HVAC) isn't flooded with commands. If you leave the page or the screen turns off, it sends right away.
+
+> **Why won't heat and cool go closer together?** With a heat/cool thermostat, heat always stays below cool by at least one step (1 °F or 0.5 °C). Otherwise the system could heat and cool against itself.
+
+> **Why is my car's climate showing as a thermostat?** Some car integrations look like thermostats to Home Assistant. Search for it in **Settings → Find a Device** and choose **It's part of a car**.
+
+---
+
+## Security
+
+Cameras, locks, the garage, doors and windows, the alarm panel, and smoke, CO and leak sensors, all in one place.
+
+<img src="screenshots/security.webp" alt="Security: cameras, locks, garage and doors" width="100%">
+
+Tap a lock, door or sensor's row (not its button) to see its history: when it was opened or unlocked, for how long, and by whom when Home Assistant knows.
+
+> **Why does it ask "Are you sure?"** Unlocking a door, opening the garage and arming or disarming the alarm are things you don't want to do by brushing the screen. They always ask first. Locking and closing don't ask, because those are the safe direction. You can turn the question off per display in **Settings → Security**.
+
+> **Why didn't my garage open when I tapped its tile?** On purpose. A garage, gate or door **never moves from a tap on its tile**: the tile opens its controls, and only the Open or Close button acts. A kid leaning on the tablet can't open the garage.
+
+> **Why does a lock say "unconfirmed"?** When a lock isn't answering, PG Dash can't know it's locked, so it never says it is. *Unconfirmed* means "check this one".
+
+> **Why is a door in the wrong list?** PG Dash guesses outside door, inside door or window from the sensor's name. Press and hold it and choose **Move to…**, or give the sensor a label in Home Assistant (**Outside door**, **Inside door**, **Window** or **Not a door**) to fix it on every display.
+
+> **Why doesn't my tablet's own camera show up?** A display's own front camera is never shown on Security. Nobody needs a live view of themselves looking at the tablet.
+
+---
+
+## Media
+
+Every speaker and TV, with artwork, progress, volume and a media browser.
+
+<img src="screenshots/media.webp" alt="Media: every speaker and TV" width="100%">
+
+> **Why does my speaker only show once?** A single speaker often reaches Home Assistant several times: through Cast, AirPlay, Music Assistant, Sonos and more. PG Dash recognizes copies of the same hardware and shows it once. If a duplicate still slips through, press and hold it and choose **Hide**.
+
+---
+
+## Calendar, tasks, weather and alerts
+
+<table>
+<tr>
+<td width="50%"><img src="screenshots/calendar.webp" alt="Calendar"></td>
+<td width="50%"><img src="screenshots/alerts.webp" alt="Alerts"></td>
+</tr>
+<tr>
+<td><b>Calendar</b>: the month and the days ahead</td>
+<td><b>Alerts</b>: what needs attention, by room</td>
+</tr>
+</table>
+
+- **Calendar** shows your Home Assistant calendars as a month, with the next events on Home under *Up next*.
+- **Tasks** shows your Home Assistant to-do lists. Check things off from the wall.
+- **Weather**: tap *Outside* on Home for today, the next 24 hours and the week.
+- **Alerts** collects what needs attention: doors left open, low batteries, offline devices, updates, failed backups and Home Assistant repairs, grouped by room. A red dot on the Alerts button means there's something new.
+
+> **Why don't I see my calendar?** Each display picks which calendars it shows, in **Settings → Calendar**. A shared family tablet and a personal phone usually want different ones.
+
+---
+
+## Clock Mode
+
+A dim, full-screen clock for the night. Tap the **PG** logo to open it (on a phone, the clock button at the top of Home).
+
+<img src="screenshots/clock-mode.webp" alt="Clock Mode: a dim clock with the date, weather and next event" width="100%">
+
+Set it up per display in **Settings → Clock Mode**: as a screensaver after a few minutes, or on a schedule such as 10 PM to 6 AM, with up to four quick-action buttons.
+
+> **Why didn't my first tap do anything?** The first tap in Clock Mode only shows its buttons. In the dark you can't see what you're touching, so a sleepy tap never turns something on. Tap again to use a button, or tap **Exit Clock Mode**. If you'd rather one tap close it, turn on **Tap anywhere to close**.
+
+> **Why did Clock Mode come back after I closed it?** On a schedule, Clock Mode returns after 5 minutes without a touch, so the bedroom goes dark again on its own.
+
+> **Why does the clock move around?** That's **Reduce burn-in**: it shifts the clock a little every minute so it doesn't leave a ghost on the screen. You can turn it off.
+
+---
+
+## Phones
+
+On a phone, PG Dash switches to a one-handed layout: Home is a single column, the page buttons sit at the bottom, and panels rise from the bottom and close with a swipe down or Back.
+
+<img src="screenshots/phone-home.webp" alt="PG Dash on a phone" width="320">
+
+> **Why does someone's photo have a red ring?** The ring is green when they're home, blue when they're away, and red when their phone is offline or may be switched off. Home Assistant can't tell a switched-off phone from a quiet one, so on **Android** turn on the Companion app's **Last update trigger** sensor and PG Dash knows the moment it shuts down. See [Phones and who's home](PHONES.md).
+
+---
+
+## Making it yours
+
+<img src="screenshots/settings.webp" alt="Settings, with its list beside the Pages and Rooms page" width="100%">
+
+Everything in **Settings** is for **this display**. The most useful places to start:
+
+- **Pages & Rooms**: switch pages and rooms on or off for this display, and drag them into order.
+- **Layout & Default Page**: which page it opens on, and whether it goes back there after a minute or two without a touch.
+- **Appearance**: themes, from calm **Flat** to seasonal ones like Christmas and Halloween, and a schedule that changes the theme by date.
+- **Home Page**: which cards Home shows, your shortcuts, the alarm and the timer.
+- **Hidden Items**: everything you've hidden, with **Show** to bring it back.
+- **Backup & Reset**: export a display's settings, copy them to another, or start that display over. Home Assistant isn't touched.
+
+> **Why does the layout change when I rotate the tablet?** PG Dash picks a layout (Wide, Compact, Mini, Portrait or Phone) from the screen's real size, so it fits whatever way you hold it. You can pin one in **Layout & Default Page**.
+
+> **Why does nothing move on my old tablet?** Moving backgrounds and blur are hard work for a slow device. **Settings → This Device → Animation** off makes everything hold still, and the dashboard feels faster. A device set to reduce motion holds still on its own.
+
+> **Is the Interface lock a password?** No. It stops slips, like a kid dragging cards around, but anyone can turn it off in Settings. To really limit someone, sign that display in as a separate Home Assistant user with fewer permissions.
+
+---
+
+## When something's missing
+
+<img src="screenshots/find-device.webp" alt="Find a Device: a search box and frequently used devices that aren't on this display" width="100%">
+
+**Settings → Find a Device** searches everything in Home Assistant, not just what's on the dashboard. It tells you **where** a device is on this display, or **why it isn't** (no area, hidden, part of a car, and so on), and can add it to a room or to Home right there. It also suggests things you use often that aren't on this display yet.
+
+> **Why does PG Dash leave some things out?** Home Assistant has many entities that aren't really "devices" you control: diagnostic sensors, firmware switches, duplicate copies. Putting all of them on a wall tablet would bury what matters. Find a Device is the way to bring back anything it left out.
+
+---
+
+## Quick answers
+
+**Is my data sent anywhere?** No. PG Dash runs in your browser and talks only to your Home Assistant. No cloud, accounts or tracking. (A few pictures, such as some themes' artwork and some services' album art, load from the internet when you use them.)
+
+**How do I update?** Home Assistant shows new versions under **Settings → Updates**, and administrators see a *PG Dash … is ready* chip on Home. After updating, use **Settings → Backup & Reset → Refresh Dashboard** on each display. Your settings stay as they were.
+
+**I changed something and want it back.** Hidden things are in **Settings → Hidden Items**. A moved card goes back with **Reset** in Home's layout. To start a display over, **Settings → Backup & Reset**.
+
+**Can I open a page from an automation?** Yes, for example showing Security on the wall tablet when the alarm goes off. See [Opening a page from an automation](CLOCK-AND-KIOSK.md#opening-a-page-from-an-automation).
+
+**Still stuck?** See [Questions](FAQ.md), or open an [issue on GitHub](https://github.com/power-geek-tech/pg-dash-next/issues) with a screenshot of **Settings → About**.
+
+---
+
+**Want every detail?** [Settings and setup](SETTINGS.md) · [Arranging your dashboard](CUSTOMIZE.md) · [All features](FEATURES.md) · [Clock Mode and Kiosk Satellite](CLOCK-AND-KIOSK.md)

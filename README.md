@@ -12,7 +12,11 @@ Install one card and get a complete, touch-first home control panel. It reads yo
 
 Set up a display, then use it on a made-up house, in your browser on a computer, tablet or phone. No Home Assistant or account needed.
 
-**[Install](#install)** · **[What you get](#what-you-get)** · **[Guides](#guides)** · **[Screenshots](docs/SCREENSHOTS.md)** · **[Questions](docs/FAQ.md)**
+### [📖 How to use PG Dash: Get to know it](docs/GET-TO-KNOW.md)
+
+New here? The plain-English tour of every page, the three touches, and why PG Dash works the way it does.
+
+**[Install](#install)** · **[How to use](docs/GET-TO-KNOW.md)** · **[What you get](#what-you-get)** · **[Guides](#guides)** · **[Screenshots](docs/SCREENSHOTS.md)** · **[Questions](docs/FAQ.md)**
 
 [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=power-geek-tech&repository=pg-dash-next&category=plugin)
 
@@ -116,6 +120,7 @@ Most homes need no other configuration. If you do, see the [card options](docs/S
 
 | Guide | What's in it |
 |---|---|
+| **[📖 Get to know PG Dash](docs/GET-TO-KNOW.md)** | **Start here:** how to use it, and why it works the way it does |
 | **[Getting Home Assistant ready](docs/HOME-ASSISTANT-SETUP.md)** | The full checklist, and what each feature needs |
 | **[Settings and setup](docs/SETTINGS.md)** | Profiles, Quick Setup, Find a Device, the tutorial, formats, Interface lock, backup and card options |
 | **[Arranging your dashboard](docs/CUSTOMIZE.md)** | Moving, renaming and hiding, shortcuts, layouts, Home's cards, speakers and TVs |
