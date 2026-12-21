@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.45.3 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.46.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.45.3';
+const PG_DASH_VERSION = '2.46.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -6583,6 +6583,8 @@ const UPDATE_CSS = `
 .upd-chip.busy svg{animation:upd-pulse 1.6s ease-in-out infinite}
 @keyframes upd-pulse{50%{opacity:.45}}
 .pg:not([data-motion=on]) .upd-chip.busy svg{animation:none}
+.upd-blink{animation:upd-blink 1.1s ease-in-out infinite}
+@keyframes upd-blink{50%{opacity:.35}}
 .set-row.inline.upd-row{flex-wrap:wrap;row-gap:10px}.pg .set-row.inline.upd-row>div:first-child{flex:1 1 220px;min-width:0}.upd-btns{display:flex;flex-wrap:wrap;gap:6px}
 .upd-notes{max-height:min(60vh,520px);overflow:auto;font-size:14px;line-height:1.5}.upd-notes h3{font-size:15px;margin:12px 0 4px}.upd-notes ul{margin:4px 0;padding-left:20px}.upd-notes li{margin:4px 0}.upd-notes p{margin:6px 0}
 `;
@@ -12385,6 +12387,7 @@ function contactSheet({m, p}, id) {
 
 
 
+
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
 const ACCENTS = {
@@ -12526,6 +12529,9 @@ const LAYOUT_NAMES = Object.fromEntries(LAYOUT_CHOICES);
  * Home Assistant's own update dialog. Checking and installing are for administrators.
  */
 function updateCard({p, version, updStatus: u, updCheck: c, admin}) {
+  // Installed in Home Assistant, but this page still runs the old copy: Refresh now blinks until the page runs the new one.
+  const stale = !!u?.installed && !u.installing && compareVersions(version, u.installed) < 0;
+  const fresh = stale ? `<div class="set-row inline upd-row"><div><b role="status">PG Dash ${esc(u.installed)} is installed</b><span>This display still runs ${esc(version)} \u00b7 Refresh now to start the new version</span></div><div class="upd-btns"><button class="chip lit upd-blink" data-act="refresh-page">${icon('refresh')}Refresh now</button></div></div>` : '';
   const ago = c?.at ? Math.floor((Date.now() - c.at) / 60000) : null, checked = ago == null ? '' : ` \u00b7 checked ${ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : ago < 1440 ? `${Math.floor(ago / 60)} h ago` : 'over a day ago'}`;
   const ha = u ? `<button class="chip" data-act="more" data-id="${esc(u.id)}">${icon('settings')}Open in Home Assistant</button>` : '';
   let row;
@@ -12543,7 +12549,7 @@ function updateCard({p, version, updStatus: u, updCheck: c, admin}) {
   }
   return `<section class="card" data-key="update-card">
         <div class="card-h"><h3>Software update</h3></div>
-        ${row}
+        ${fresh}${stale && !u.ready ? '' : row}
         ${setToggle('updateNotice', p.updateNotice, 'Update notice on Home', 'For administrators: \u201cPG Dash is ready\u201d on Home when the Marketplace has a newer version, with Update now. Later hides it until the next one')}
       </section>`;
 }
@@ -13033,7 +13039,8 @@ const SETTINGS_PAGES = {
   vehicles: ['Vehicles', 'car', vehiclesPage, ifOn('vehicles', ({m}) => (m.cars?.length ? some(m.cars.length, 'car') : 'No cars found'))],
   sports: ['Sports', 'trophy', sportsSettings, ({p, states}) => { const t = allTeams(states); return !t.length ? 'Needs TeamTracker' : `${some(t.filter(g => !(p.sportsOff || []).includes(g.id)).length, 'team')}${showsCard(p, 'sports') ? '' : ' \u00b7 off on Home'}`; }],
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
-  about: ['About', 'info', aboutCard, ({version, updStatus: u, admin}) => (admin && u?.ready ? `Version ${version} \u00b7 ${u.version} is ready` : `Version ${version}`)],
+  about: ['About', 'info', aboutCard, ({version, updStatus: u, admin}) => (u?.installed && !u.installing && compareVersions(version, u.installed) < 0 ? `Version ${version} \u00b7 refresh for ${u.installed}`
+    : admin && u?.ready ? `Version ${version} \u00b7 ${u.version} is ready` : `Version ${version}`)],
 };
 const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'alerts']], ['Support', ['about']]];
 
@@ -16188,7 +16195,7 @@ class PgDash extends HTMLElement {
     this._render();
     if (!u?.canInstall) return;
     this._toast(`Installing PG Dash ${u.version}\u2026`, 'download');
-    try { await this._hass.callService('update', 'install', {entity_id: u.id}); }
+    try { await this._hass.callService('update', 'install', {entity_id: u.id}); this._installedHere = u.version; }   // this display reloads as soon as it's in
     catch (err) { this._toast(`Home Assistant didn\u2019t install it: ${err?.message || err}`, 'alert', null, 6000); }
   }
 
@@ -16503,8 +16510,11 @@ class PgDash extends HTMLElement {
     if (!plan.reload) { this._checkedFor = installed; return; }
     // A quiet moment: just loaded and untouched, Clock Mode, or a minute since the last tap with no panel open. Never with a
     // thermostat change still waiting to be sent.
+    // The display that pressed Install doesn't wait: someone is looking at it, waiting for the new version.
     const now = Date.now(), untouched = !this._touchedAt || now - this._touchedAt > 60000;
-    if (this._sendLater.size || !(this._clock || (untouched && !this._sheet))) return;
+    const mine = !!this._installedHere && compareVersions(installed, this._installedHere) >= 0;
+    if (this._sendLater.size || !(mine || this._clock || (untouched && !this._sheet))) return;
+    if (mine) this._toast(`PG Dash ${installed} is installed. Reloading\u2026`, 'refresh', null, 8000);
     this._healing = true;
     try { localStorage.setItem(HEAL_KEY, JSON.stringify({to: installed, at: now})); } catch { /* the gap check then can't hold: still reload once now */ }
     console.info(`PG Dash (Next): running ${PG_DASH_VERSION}, Home Assistant has ${installed}. Refreshing.`);
@@ -16522,7 +16532,14 @@ class PgDash extends HTMLElement {
     if (this._refreshing) return;
     this._refreshing = true;
     this._toast('Refreshing\u2026', 'refresh', null, 8000);
-    const up = await freshenScript({url: SCRIPT_URL, origin: location.origin, fetch: (...a) => fetch(...a), caches: window.caches});
+    // Every copy PG Dash loads from, so a newer version Home Assistant has installed is the one that starts ("Updated to" says so).
+    const installed = installedVersion(this._hass?.states);
+    if (installed && compareVersions(PG_DASH_VERSION, installed) < 0) try { localStorage.setItem(HEAL_KEY, JSON.stringify({to: installed, at: Date.now()})); } catch { /* no toast then */ }
+    let up = true;
+    for (const url of healUrls(this._resources, SCRIPT_URL, location.origin)) {
+      up = await freshenScript({url, origin: location.origin, fetch: (...a) => fetch(...a), caches: window.caches});
+      if (!up) break;
+    }
     this._refreshing = false;
     if (up) return location.reload();
     this._toast('Home Assistant isn\u2019t answering, so the page was left as it is. Try again in a moment.', 'alert', null, 6000);

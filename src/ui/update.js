@@ -43,6 +43,8 @@ export const UPDATE_CSS = `
 .upd-chip.busy svg{animation:upd-pulse 1.6s ease-in-out infinite}
 @keyframes upd-pulse{50%{opacity:.45}}
 .pg:not([data-motion=on]) .upd-chip.busy svg{animation:none}
+.upd-blink{animation:upd-blink 1.1s ease-in-out infinite}
+@keyframes upd-blink{50%{opacity:.35}}
 .set-row.inline.upd-row{flex-wrap:wrap;row-gap:10px}.pg .set-row.inline.upd-row>div:first-child{flex:1 1 220px;min-width:0}.upd-btns{display:flex;flex-wrap:wrap;gap:6px}
 .upd-notes{max-height:min(60vh,520px);overflow:auto;font-size:14px;line-height:1.5}.upd-notes h3{font-size:15px;margin:12px 0 4px}.upd-notes ul{margin:4px 0;padding-left:20px}.upd-notes li{margin:4px 0}.upd-notes p{margin:6px 0}
 `;

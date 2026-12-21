@@ -1,6 +1,7 @@
 // Settings for this display: an overview that lists every section with its current state, and one page per section (SETTINGS_PAGES).
 // Device holds what applies to the whole display; Pages & features has one section for each part of the dashboard with settings
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
+import {compareVersions} from '../core/selfupdate.js';
 import {halfFallsBack} from '../core/units.js';
 import {isPowerSensor, hasRates, ENERGY_HOURS} from '../core/energy.js';
 import {MAX_BIRTHDAYS, SPAN_NAMES, birthdayDate, namesText} from '../core/birthday.js';
@@ -172,6 +173,9 @@ export const LAYOUT_NAMES = Object.fromEntries(LAYOUT_CHOICES);
  * Home Assistant's own update dialog. Checking and installing are for administrators.
  */
 export function updateCard({p, version, updStatus: u, updCheck: c, admin}) {
+  // Installed in Home Assistant, but this page still runs the old copy: Refresh now blinks until the page runs the new one.
+  const stale = !!u?.installed && !u.installing && compareVersions(version, u.installed) < 0;
+  const fresh = stale ? `<div class="set-row inline upd-row"><div><b role="status">PG Dash ${esc(u.installed)} is installed</b><span>This display still runs ${esc(version)} · Refresh now to start the new version</span></div><div class="upd-btns"><button class="chip lit upd-blink" data-act="refresh-page">${icon('refresh')}Refresh now</button></div></div>` : '';
   const ago = c?.at ? Math.floor((Date.now() - c.at) / 60000) : null, checked = ago == null ? '' : ` · checked ${ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : ago < 1440 ? `${Math.floor(ago / 60)} h ago` : 'over a day ago'}`;
   const ha = u ? `<button class="chip" data-act="more" data-id="${esc(u.id)}">${icon('settings')}Open in Home Assistant</button>` : '';
   let row;
@@ -189,7 +193,7 @@ export function updateCard({p, version, updStatus: u, updCheck: c, admin}) {
   }
   return `<section class="card" data-key="update-card">
         <div class="card-h"><h3>Software update</h3></div>
-        ${row}
+        ${fresh}${stale && !u.ready ? '' : row}
         ${setToggle('updateNotice', p.updateNotice, 'Update notice on Home', 'For administrators: “PG Dash is ready” on Home when the Marketplace has a newer version, with Update now. Later hides it until the next one')}
       </section>`;
 }
@@ -679,7 +683,8 @@ export const SETTINGS_PAGES = {
   vehicles: ['Vehicles', 'car', vehiclesPage, ifOn('vehicles', ({m}) => (m.cars?.length ? some(m.cars.length, 'car') : 'No cars found'))],
   sports: ['Sports', 'trophy', sportsSettings, ({p, states}) => { const t = allTeams(states); return !t.length ? 'Needs TeamTracker' : `${some(t.filter(g => !(p.sportsOff || []).includes(g.id)).length, 'team')}${showsCard(p, 'sports') ? '' : ' · off on Home'}`; }],
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
-  about: ['About', 'info', aboutCard, ({version, updStatus: u, admin}) => (admin && u?.ready ? `Version ${version} · ${u.version} is ready` : `Version ${version}`)],
+  about: ['About', 'info', aboutCard, ({version, updStatus: u, admin}) => (u?.installed && !u.installing && compareVersions(version, u.installed) < 0 ? `Version ${version} · refresh for ${u.installed}`
+    : admin && u?.ready ? `Version ${version} · ${u.version} is ready` : `Version ${version}`)],
 };
 const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'alerts']], ['Support', ['about']]];
 

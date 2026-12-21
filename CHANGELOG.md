@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.46.0
+
+- **The display you install from reloads right away.** After *Update now* → *Install*, that display reloads onto the new version as soon as Home Assistant has it, instead of waiting for a quiet moment. Other displays still reload at their next quiet moment.
+- **Refresh now in Software update.** When Home Assistant has a newer version installed than the one this display is running, Settings → About shows *PG Dash X is installed*, with a **Refresh now** button that blinks until the page is on the new version. The About entry says *refresh for X* too. Refresh now (and Refresh Dashboard) now refreshes every copy PG Dash loads from, not just the one that's running.
+
 ## 2.45.3
 
 - **Sports has its own place in Settings**, under Pages & features, beside Vehicles. Its settings used to sit at the bottom of Home Page, easy to miss. The entry says how many teams you follow, or *Needs TeamTracker*. It now has a **Sports card on Home** switch too, with the teams, *Show games* and *Team logos* as before.

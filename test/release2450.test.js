@@ -36,3 +36,14 @@ test('Check now finds PG Dash in the Marketplace’s list', () => {
   assert.equal(pgDashRepo([{id: '3', full_name: 'fork/thing', file_name: 'pg-dash-next.js', installed: true}]).id, '3');
   assert.equal(pgDashRepo(null), null);
 });
+
+test('2.46.0: Refresh now blinks while this display runs an older copy than Home Assistant has installed', () => {
+  const done = ent({installed_version: 'v2.45.0', latest_version: 'v2.45.0'}, 'off');
+  const stale = card(done);
+  assert.match(stale, /PG Dash 2.45.0 is installed/); assert.match(stale, /still runs 2.44.0/);
+  assert.match(stale, /class="chip lit upd-blink" data-act="refresh-page"/);
+  assert.doesNotMatch(stale, /is up to date/);
+  assert.match(card(done, {admin: false}), /upd-blink/, 'anyone can refresh');
+  assert.doesNotMatch(card(done, {version: '2.45.0'}), /upd-blink/, 'gone once the new version runs');
+  assert.doesNotMatch(card(ent({in_progress: true})), /upd-blink/, 'not while installing');
+});
