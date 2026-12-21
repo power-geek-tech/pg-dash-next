@@ -106,7 +106,7 @@ A display that isn't in one room, such as a hallway tablet or a phone, can have 
 For homes with [TeamTracker](https://github.com/vasqued2/ha-teamtracker), the **Sports** page has a card for each team it follows, in the order the games come: on now, then the next to start, then the latest results. A game that's on is marked *LIVE* and goes to the top, with the clock, the last play, who has the ball and each side's chance of winning, as far as TeamTracker reports them. **Schedule**, beside the cards (below them on upright displays and phones), lists every game by when.
 
 - **Tap** a team's card or its Schedule row for the game's details, with a switch for Home's Sports card and the sensor in Home Assistant.
-- **Press and hold** it (or tap its ⚙ button) for **Rename** (this display only), **Move**, **On Home's Sports card**, **Hide** and **Sports settings**. Hidden teams come back from **Hidden** in the bar while adjusting the page, or from **Settings → Sports**.
+- **Press and hold** it for **Rename** (this display only), **Move**, **On Home's Sports card**, **Hide** and **Sports settings**. Hidden teams come back from **Hidden** in the bar while adjusting the page, or from **Settings → Sports**.
 - The page is in the navigation only while Home Assistant has TeamTracker sensors. **Settings → Sports** turns it off and has the layout, logos and Home's card.
 
 ## A car's Details

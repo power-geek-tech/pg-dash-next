@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {buildModel} from '../src/core/model.js';
 import {normalizeProfile, enabledPages} from '../src/core/profiles.js';
 import {hidePatch} from '../src/core/arrange.js';
-import {readGame, pageTeams, scheduleGroups, startsIn, sportsSummary} from '../src/core/sports.js';
+import {readGame, pageTeams, scheduleGroups, startsIn, sportsSummary, startWord, whenParts} from '../src/core/sports.js';
 import {isLockedAct} from '../src/core/lock.js';
 import {renderSports, sportsBlocks, teamSheet, teamMenuSheet} from '../src/ui/sports.js';
 import {pageMenuSheet, canAdjust} from '../src/ui/pages.js';
@@ -62,7 +62,7 @@ test('hiding, renaming and the order this display chose', () => {
   const p = {...hidePatch(normalizeProfile({id: 'sp'}), 'teams', 'sensor.otters', true), aliases: {'sensor.comets': 'Our Comets'}, order: {teams: ['sensor.bye', 'sensor.comets']}};
   const html = renderSports(ctxOf(p));
   assert.doesNotMatch(html, /sensor\.otters/);
-  assert.match(html, /<h3>Our Comets<\/h3>/);
+  assert.match(html, /<b>Our Comets</, 'your team’s name on its card');
   assert.ok(html.indexOf('spc-sensor.bye') < html.indexOf('spc-sensor.comets') && html.indexOf('spc-sensor.comets') < html.indexOf('spc-sensor.herons'));
   const all = Object.keys(states).filter(k => k.startsWith('sensor.') && k !== 'sensor.not_a_team');
   const none = renderSports(ctxOf({hidden: {teams: all}}));
@@ -113,4 +113,25 @@ test('the page in the navigation, its layout and the page menu', () => {
   assert.match(pageMenuSheet(ctx, 'sports'), /data-act="page-arrange" data-v="sports"/);
   assert.match(arrangeBar({...ctxOf({hidden: {teams: ['sensor.bye']}}), arrange: 'page:sports'}), /Hidden \(1\)/);
   assert.match(homeCardSheet({...ctx, layout: {name: 'wide'}}, 'sports'), /data-act="nav" data-v="sports"/);
+});
+
+test('the card as in the concept: logos large and faint behind, the day and time in the middle, what’s next under the line', () => {
+  assert.deepEqual(['hockey', 'basketball', 'football', 'baseball', 'cricket', 'curling'].map(sport => startWord({sport})), ['Puck drop', 'Tipoff', 'Kickoff', 'First pitch', 'First ball', 'Starts']);
+  const at = d => ({state: 'PRE', at: d});
+  assert.deepEqual(whenParts(at(new Date(2026, 11, 20, 19, 0)), now), {day: 'Today', date: '', time: '7:00 PM'});
+  assert.deepEqual(whenParts(at(new Date(2026, 11, 21, 19, 0)), now).day, 'Tomorrow');
+  assert.deepEqual(whenParts(at(new Date(2026, 11, 25, 13, 0)), now), {day: 'Friday', date: '', time: '1:00 PM'});
+  assert.deepEqual(whenParts(at(new Date(2027, 1, 28, 14, 0)), now), {day: 'Sunday', date: 'Feb 28', time: '2:00 PM'});
+  assert.equal(startsIn(at(new Date(+now + 21 * 864e5)), now), 'in 3 weeks');
+  assert.equal(startsIn(at(new Date(+now + 70 * 864e5)), now), 'in 2 months');
+  const logo = 'https://example.invalid/a.png', st = {...states, 'sensor.comets': tt('PRE', 'COM', {sport: 'hockey', team_logo: logo, opponent_logo: logo, venue: 'Ice Hall', location: 'Northtown', odds: 'COM -1.5', overunder: 6.5, tv_network: 'DTV',
+    date: new Date(+now + 2 * 864e5).toISOString()})};
+  const html = renderSports({...ctxOf(), states: st}), card = html.slice(html.indexOf('spc-sensor.comets'), html.indexOf('</section>', html.indexOf('spc-sensor.comets')));
+  assert.match(card, /class="sp-ghost" aria-hidden="true"><img class="g0"[^>]+><img class="g1"/);
+  assert.match(card, /sp-badge has-logo/);
+  assert.match(card, /<small class="sp-at">vs<\/small><b class="sp-day">Tuesday<\/b><span class="sp-time num">3:00 PM<\/span>/);
+  assert.match(card, /<b class="sp-next">Puck drop in 2 days<\/b><span>Ice Hall<\/span><span>Northtown<\/span>/);
+  assert.match(card, /<span class="sp-odds">COM -1.5<\/span><span>O\/U: 6.5<\/span><span class="sp-tv">DTV<\/span>/);
+  assert.doesNotMatch(renderSports({...ctxOf({sportsLogos: false}), states: st}), /sp-ghost|has-logo/, 'Team logos off: the colored circles, nothing behind');
+  assert.match(html, /spc-sensor.otters[\s\S]*?<b class="sp-res-lost">Lost<\/b>/);
 });

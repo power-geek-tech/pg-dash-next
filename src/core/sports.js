@@ -100,7 +100,20 @@ export function startsIn(g, now) {
   if (min <= 0) return 'Starting';
   if (min < 60) return `in ${min} min`;
   if (min < 24 * 60) { const h = Math.floor(min / 60), m = min % 60; return `in ${h} h${m && h < 10 ? ` ${m} min` : ''}`; }
-  return `in ${Math.round(min / 1440)} days`;
+  const days = Math.round(min / 1440);
+  return days < 14 ? `in ${days} days` : days < 60 ? `in ${Math.round(days / 7)} weeks` : `in ${Math.round(days / 30.4)} months`;
+}
+
+const SP_START_WORDS = {hockey: 'Puck drop', basketball: 'Tipoff', football: 'Kickoff', soccer: 'Kickoff', rugby: 'Kickoff', australian_football: 'Bounce', baseball: 'First pitch', softball: 'First pitch', volleyball: 'First serve', tennis: 'First serve', golf: 'Tee off', racing: 'Green flag', mma: 'Fight', cricket: 'First ball'};
+/** What a game's start is called in its sport: Puck drop, Tipoff, Kickoff, First pitch… or Starts. */
+export const startWord = g => SP_START_WORDS[String(g.sport || '').toLowerCase().replace(/[\s-]+/g, '_')] || 'Starts';
+
+/** When a game is, in parts for the card's middle: the day (Today, Tomorrow, a weekday or a short weekday), a date past this week, and the time. */
+export function whenParts(g, now, use24 = false) {
+  if (!g.at) return {day: 'Soon', date: '', time: ''};
+  const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : g.at.toLocaleDateString('en-US', {weekday: 'long'});
+  return {day, date: days > 6 || days < -1 ? g.at.toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '', time: timeText(g.at, use24)};
 }
 
 /** The page's subtitle: games on now, and when the next starts. */

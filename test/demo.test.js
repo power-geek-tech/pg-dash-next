@@ -88,7 +88,9 @@ test('sensor history ends at the reading shown now', async () => {
 
 test('the demo holds no outside address or network code, and its cameras are labeled', () => {
   const dir = new URL('../demo/', import.meta.url);
-  for (const f of fs.readdirSync(dir)) {
+  // Every file, and those in its folders (the made-up team crests in logos/, 2.48.0).
+  const files = fs.readdirSync(dir, {withFileTypes: true}).flatMap(d => (d.isDirectory() ? fs.readdirSync(new URL(`${d.name}/`, dir)).map(f => `${d.name}/${f}`) : [d.name]));
+  for (const f of files) {
     const s = fs.readFileSync(new URL(f, dir), 'utf8').replaceAll('http://www.w3.org/2000/svg', '');
     assert.deepEqual((s.match(/(https?|wss?):\/\/[^"'`\s<>)]+/g) || []).filter(u => u !== 'https://github.com/power-geek-tech/pg-dash-next'), [], f);
     assert.doesNotMatch(s, /\bfetch\(|XMLHttpRequest|new WebSocket|\b\d{1,3}(\.\d{1,3}){3}\b/, f);

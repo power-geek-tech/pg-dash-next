@@ -193,6 +193,6 @@ export const PHONE_CSS = `
 .pg[data-layout=phone] .ck-events .cal-tag{grid-column:3;max-width:none;line-height:1.2}
 /* the Sports page (2.48.0): one team a row, smaller badges and score */
 .pg[data-layout=phone] .sp-teams{grid-template-columns:minmax(0,1fr)}
-.pg[data-layout=phone] .sp-badge{width:44px;height:44px}
-.pg[data-layout=phone] .sp-big{font-size:38px}
+.pg[data-layout=phone] .sp-badge{width:56px;height:56px}
+.pg[data-layout=phone] .sp-big{font-size:34px}
 `;

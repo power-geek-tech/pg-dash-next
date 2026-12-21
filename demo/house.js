@@ -102,7 +102,10 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('sensor.solar_power', '0.86', {friendly_name: 'Solar Power', device_class: 'power', unit_of_measurement: 'kW', state_class: 'measurement'});
   add('sensor.coffee_maker_plug_power', '4.2', {friendly_name: 'Coffee Maker Plug Power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement'}, {device: 'dev_coffee_plug', category: 1});
   // Three made-up teams followed with the TeamTracker integration, for Home's Sports card: one playing now, one tomorrow, one just played.
-  const tt = (abbr, name, color, opp, oppName, oppColor, more) => ({sport: 'football', league: 'DFL', team_abbr: abbr, team_name: name, team_colors: [color, '#ffffff'], opponent_abbr: opp, opponent_name: oppName, opponent_colors: [oppColor, '#ffffff'], team_homeaway: 'home', ...more});
+  // Each has a made-up crest in demo/logos/, given as TeamTracker gives a logo: a web address. Names are short, as TeamTracker's are.
+  const logo = abbr => new URL(`./logos/${abbr.toLowerCase()}.svg`, import.meta.url).href;
+  const tt = (abbr, name, color, opp, oppName, oppColor, more) => ({sport: 'football', league: 'DFL', team_abbr: abbr, team_name: name.split(' ').pop(), team_colors: [color, '#ffffff'], team_logo: logo(abbr),
+    opponent_abbr: opp, opponent_name: oppName.split(' ').pop(), opponent_colors: [oppColor, '#ffffff'], opponent_logo: logo(opp), team_homeaway: 'home', ...more});
   // The Sports page (2.48.0) shows the rest of what TeamTracker gives: records, the stadium, the last play, who has the ball and the odds.
   add('sensor.herons', 'IN', {friendly_name: 'Herons', ...tt('HER', 'Harbor Herons', '#1f6feb', 'MOO', 'Maple Moose', '#8a5a2b', {team_score: '21', opponent_score: '17', clock: 'Q3 · 8:42', quarter: 3, tv_network: 'DTV', date: new Date(+now - 90 * 6e4).toISOString(),
     team_id: '11', opponent_id: '22', possession: '11', down_distance_text: '2nd & 7 at MOO 34', last_play: 'Quinn Harper pass short right to Ada Brooks for 12 yards to the MOO 34.', team_win_probability: 0.64, opponent_win_probability: 0.36,
@@ -111,7 +114,7 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
     team_record: '10-3', opponent_record: '8-5', venue: 'Owl Hollow Stadium', location: 'Ridgeview', odds: 'COM -3.5', overunder: 44.5})});
   add('sensor.otters', 'POST', {friendly_name: 'Otters', ...tt('OTT', 'Bay Otters', '#0b7285', 'FOX', 'Pine Foxes', '#c92a2a', {team_score: '24', opponent_score: '27', team_winner: false, opponent_winner: true, date: new Date(+now - 864e5).toISOString(),
     team_record: '5-8', opponent_record: '6-7', venue: 'Tidewater Park', location: 'Bayside'})});
-  add('sensor.lynx', 'PRE', {friendly_name: 'Lynx', ...tt('LYN', 'Summit Lynx', '#2b8a3e', 'GUL', 'Coast Gulls', '#495057', {sport: 'basketball', league: 'DBA', tv_network: 'DTV Sports', date: new Date(+now + 3 * 36e5 + 20 * 6e4).toISOString(),
+  add('sensor.lynx', 'PRE', {friendly_name: 'Lynx', ...tt('LYN', 'Summit Lynx', '#2b8a3e', 'GUL', 'Coast Gulls', '#495057', {sport: 'basketball', league: 'DBA', tv_network: 'DTV Sports/Summit 5/StreamPlus', date: new Date(+now + 3 * 36e5 + 20 * 6e4).toISOString(),
     team_record: '18-9', opponent_record: '15-12', venue: 'Summit Arena', location: 'Pinecrest', odds: 'LYN -6.0', overunder: 221.5})});
   add('switch.office_printer', 'off', {friendly_name: 'Office Printer', device_class: 'outlet'}, {area: 'office'});
   add('switch.patio_heater', 'off', {friendly_name: 'Patio Heater', device_class: 'outlet'});
