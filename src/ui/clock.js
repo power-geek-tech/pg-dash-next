@@ -52,10 +52,12 @@ function actionItem({m, p}, id) {
 }
 export function clockActionItems(ctx) { return clockActions(ctx.p.clock).map(id => actionItem(ctx, id)).filter(Boolean); }
 
-/** The buttons along the bottom, shown after a tap: the quick actions, then the way out. */
+/** The buttons along the bottom, shown after a tap: the quick actions, then the way out (with Tap anywhere to close, a hint instead of Exit). */
 export function clockControls(ctx) {
+  const out = tapCloses(ctx.p.clock) ? '<div class="ck-hint">Tap anywhere again to exit Clock Mode</div>'
+    : `<button class="ck-exit" data-act="clock-exit" data-key="ck-exit">${icon('x')}<span>Exit Clock Mode</span></button>`;
   return `${clockActionItems(ctx).map(({id, e, name, icon: ic}) => `<button class="${e?.on ? 'on' : ''}" data-act="${id === LIGHTS_OFF ? 'clock-lights-off' : id === TIMER_ACTION ? 'clock-timer' : 'run'}" data-id="${esc(id)}" data-key="cka-${esc(id)}" ${e && !e.available ? 'disabled' : ''}>${ic}<span>${esc(name)}</span></button>`).join('')}
-    <button class="ck-exit" data-act="clock-exit" data-key="ck-exit">${icon('x')}<span>Exit Clock Mode</span></button>`;
+    ${out}`;
 }
 
 // ── Settings ──
@@ -74,7 +76,7 @@ function timeSelect(k, value, label, use24) {
 function clockTimeText(t, use24) { return timeText(new Date(2000, 0, 1, +t.slice(0, 2), +t.slice(3)), use24); }
 
 export function clockCard(ctx) {
-  const {m, p, kiosk, use24, motion} = ctx, c = p.clock, acts = clockActionItems(ctx), tc = tapCloses(c, ctx.layout.name === 'phone');
+  const {m, p, kiosk, use24, motion} = ctx, c = p.clock, acts = clockActionItems(ctx), tc = tapCloses(c);
   const saver = c.idle ? `Opens after ${idleWords(c.idle)} without a tap${kiosk ? ' · Kiosk Satellite’s screensaver waits while PG Dash is open' : ''}`
     : kiosk ? 'Off · Kiosk Satellite’s own screensaver runs as set there' : 'Off · for displays without a screensaver of their own';
   const when = c.from === c.to ? 'All day' : `${clockTimeText(c.from, use24)} to ${clockTimeText(c.to, use24)}${c.from > c.to ? ' the next day' : ''}`;
@@ -92,7 +94,7 @@ export function clockCard(ctx) {
         ${clockSwitch('weather', c.weather, 'Weather', 'The temperature and conditions outside')}
         ${clockSwitch('events', c.events, 'Upcoming events', calOff ? 'None to show · the Calendar page is off, or there are no calendars' : 'From the calendars on for this display')}
         <div class="set-row inline"><div><b>Quick actions</b><span>${acts.length ? esc(acts.map(a => a.name).join(' · ')) : 'None'} · tap the clock to show them</span></div><button class="chip" data-act="clock-actions">${icon('plus')}Choose</button></div>
-        ${clockSwitch('tapClose', tc, 'Tap anywhere to close', !tc ? 'Off · close it with Exit Clock Mode' : acts.length ? 'The first tap shows the buttons, the next one outside them closes · the buttons never close it' : 'One tap closes it · there are no quick actions to show')}
+        ${clockSwitch('tapClose', tc, 'Tap anywhere to close', !tc ? 'Off · close it with Exit Clock Mode, under the buttons' : acts.length ? 'The first tap shows the buttons, the next one outside them closes · the buttons never close it' : 'One tap closes it · there are no quick actions to show')}
       </section>
       <section class="card">
         <div class="card-h"><h3>Screen</h3></div>

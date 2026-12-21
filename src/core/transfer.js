@@ -29,7 +29,7 @@ const PORTABLE = {
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, roomTiles: aText, carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
-const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: orNull(aFlag), actions: orNull(aList)};
+const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: orNull(aFlag), tapV: orNull(aNumber), actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.
 const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: orNull(aText), layout: aText, motion: aText, animations: aFlag};
 /** The device settings an import can bring along when asked. */

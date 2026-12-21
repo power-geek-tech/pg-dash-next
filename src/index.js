@@ -2627,7 +2627,7 @@ class PgDash extends HTMLElement {
       case 'clock-actions': this._sheet = {type: 'picker', target: 'clock', group: 'Scripts', q: ''}; return this._render();
       case 'clock-set': {
         const k = el.dataset.k, v = k === 'idle' ? +el.dataset.v : el.dataset.v === 'true';
-        this._save({clock: {...this._profile.clock, [k]: v}});
+        this._save({clock: {...this._profile.clock, [k]: v, ...(k === 'tapClose' ? {tapV: 1} : {})}});
         return this._syncNative();
       }
       case 'set-open': return this._openSection(el.dataset.v || null);
@@ -2740,7 +2740,7 @@ class PgDash extends HTMLElement {
       if (Date.now() - (this._heldAt || 0) < 350) return;   // the click fired by lifting the finger after a hold
       if (this._clock) {   // the first tap only brings up the buttons, so a tap in the dark never presses one
         const ready = !!this._clock.revealAt && Date.now() - this._clock.revealAt > 300;
-        const tap = clockTap({tapClose: tapCloses(this._profile.clock, this._layoutInfo?.name === 'phone'), inRow: !!ev.target.closest('.ck-ctl'), hasActions: !!this.shadowRoot.querySelector('.ck-ctl button:not(.ck-exit)'), ready});
+        const tap = clockTap({tapClose: tapCloses(this._profile.clock), inRow: !!ev.target.closest('.ck-ctl') && !ev.target.closest('.ck-hint'), hasActions: !!this.shadowRoot.querySelector('.ck-ctl button:not(.ck-exit)'), ready});
         if (tap === 'close') return this._closeClock();
         this._revealClock();
         if (tap === 'reveal') return;

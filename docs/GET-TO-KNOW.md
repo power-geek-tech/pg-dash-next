@@ -173,7 +173,7 @@ A dim, full-screen clock for the night. Tap the **PG** logo to open it (on a pho
 
 Set it up per display in **Settings → Clock Mode**: as a screensaver after a few minutes, or on a schedule such as 10 PM to 6 AM, with up to four quick-action buttons.
 
-> **Why didn't my first tap do anything?** The first tap in Clock Mode only shows its buttons. In the dark you can't see what you're touching, so a sleepy tap never turns something on. Tap again to use a button, or tap **Exit Clock Mode**. If you'd rather one tap close it, turn on **Tap anywhere to close**.
+> **Why didn't my first tap do anything?** The first tap in Clock Mode only shows its buttons. In the dark you can't see what you're touching, so a sleepy tap never turns something on. Tap again to use a button, or tap anywhere else to close Clock Mode. If you'd rather close it only with a button, turn off **Tap anywhere to close** and an **Exit Clock Mode** button takes the hint's place.
 
 > **Why did Clock Mode come back after I closed it?** On a schedule, Clock Mode returns after 5 minutes without a touch, so the bedroom goes dark again on its own.
 

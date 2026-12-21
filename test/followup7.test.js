@@ -86,14 +86,17 @@ test('the clock shows only what is switched on, and follows the Calendar page', 
   assert.doesNotMatch(clockFace({...c, p: {...c.p, services: ['rooms']}}), /Event/);
 });
 
-test('quick actions: Lights off by default, then the chosen ones; the exit is always there', () => {
-  assert.match(clockControls(ctx()), /clock-lights-off.*Lights off.*clock-exit/s);
-  const own = clockControls(ctx({actions: ['light.lamp', 'scene.movie', 'light.gone']}));
+test('quick actions: Lights off by default, then the chosen ones; then the way out', () => {
+  assert.match(clockControls(ctx()), /clock-lights-off.*Lights off.*ck-hint">Tap anywhere again to exit Clock Mode/s);
+  assert.doesNotMatch(clockControls(ctx()), /clock-exit/, 'Tap anywhere to close (the default): no Exit button');
+  assert.match(clockControls(ctx({tapClose: false, tapV: 1})), /Lights off.*clock-exit/s);
+  assert.doesNotMatch(clockControls(ctx({tapClose: false, tapV: 1})), /ck-hint/);
+  const own = clockControls(ctx({actions: ['light.lamp', 'scene.movie', 'light.gone'], tapClose: false, tapV: 1}));
   assert.match(own, /class="on" data-act="run" data-id="light.lamp".*scene.movie.*clock-exit/s);
   assert.doesNotMatch(own, /Lights off|light\.gone/);
   const c = ctx();
   assert.doesNotMatch(clockControls({...c, p: {...c.p, room: null}}), /Lights off/);
-  assert.match(clockControls(ctx({actions: []})), /^\s*<button class="ck-exit"/);
+  assert.match(clockControls(ctx({actions: [], tapClose: false, tapV: 1})), /^\s*<button class="ck-exit"/);
 });
 
 test('Settings explains the screensaver on Kiosk Satellite and shows times only with the schedule on', () => {

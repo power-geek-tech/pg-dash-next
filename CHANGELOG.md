@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.39.0
+
+- **Clock Mode: Tap anywhere to close is now on for every display.** It's the default from now on, and this update switches it on for displays that had it off. The first tap still only shows the buttons, so a tap in the dark never presses anything; the **Exit Clock Mode** button gives way to a line under the buttons, *Tap anywhere again to exit Clock Mode*, and the next tap outside them closes it. With no quick actions, one tap closes it. Prefer the button? Turn off **Settings → Clock Mode → Tap anywhere to close** and **Exit Clock Mode** comes back.
+
 ## 2.38.1
 
 - **Shades and Energy collapse, like Home's other cards.** Tap the chevron in the title row, or press and hold the card and choose *Collapse*. Collapsed, Shades still says how many are open and keeps its Open and Close buttons, and Energy shows the power in use now. Each display remembers its own choice, and it travels in a settings export.

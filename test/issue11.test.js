@@ -15,11 +15,10 @@ test('Clock Mode has its own icon on a phone, not the moon (which reads as dark 
   assert.match(src('ui/phone.js'), /data-act="clock"[^`]*icon\('clockmode'\)/);
 });
 
-test('a tap anywhere closes Clock Mode on a phone unless the display chose otherwise', () => {
-  assert.equal(tapCloses(normalizeClock({}), true), true);
-  assert.equal(tapCloses(normalizeClock({}), false), false);
-  assert.equal(tapCloses(normalizeClock({tapClose: false}), true), false);
-  assert.equal(tapCloses(normalizeClock({tapClose: true}), false), true);
+test('a tap anywhere closes Clock Mode on every display unless it was turned off (since 2.39.0)', () => {
+  assert.equal(tapCloses(normalizeClock({})), true);
+  assert.equal(tapCloses(normalizeClock({tapClose: false})), true);
+  assert.equal(tapCloses(normalizeClock({tapClose: false, tapV: 1})), false);
 });
 
 test('the same phone at another address finds its display again, and asks first', () => {

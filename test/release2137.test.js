@@ -7,12 +7,14 @@ import {CSS} from '../src/ui/styles.js';
 
 const tap = (x = {}) => clockTap({tapClose: true, inRow: false, hasActions: true, ready: false, ...x});
 
-test('off by default, and older profiles read as off', () => {
-  assert.equal(defaultClock().tapClose, null);   // automatic since 2.31.0 (issue 11): on for a phone
-  assert.equal(normalizeClock({idle: 5, schedule: true}).tapClose, null);
-  assert.equal(normalizeClock({tapClose: 'yes'}).tapClose, null);
-  assert.equal(normalizeClock({tapClose: false}).tapClose, false);
-  assert.equal(normalizeClock({tapClose: true}).tapClose, true);
+test('on by default since 2.39.0, and older profiles read as on, even an old off', () => {
+  assert.equal(defaultClock().tapClose, true);
+  assert.equal(normalizeClock({idle: 5, schedule: true}).tapClose, true);
+  assert.equal(normalizeClock({tapClose: 'yes', tapV: 1}).tapClose, true);
+  assert.equal(normalizeClock({tapClose: false}).tapClose, true, 'chosen before 2.39.0: turned on');
+  assert.equal(normalizeClock({tapClose: null}).tapClose, true);
+  assert.equal(normalizeClock({tapClose: false, tapV: 1}).tapClose, false, 'turned off since: stays off');
+  assert.equal(normalizeClock({tapClose: false, tapV: 1}).tapV, 1);
 });
 
 test('switched off, taps work as before: the first shows the buttons, the next presses', () => {

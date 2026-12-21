@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.38.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.39.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.38.1';
+const PG_DASH_VERSION = '2.39.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2361,10 +2361,11 @@ const SCHEDULE_RESUME_MS = 5 * 60e3;
 
 /**
  * Screensaver and schedule are off until chosen, so a display with its own screensaver keeps it. `actions` null: automatic
- * (Lights off). `tapClose` null: automatic (on for a phone, which isn't left on a wall in the dark; see tapCloses).
+ * (Lights off). `tapClose` is on unless turned off; `tapV` 1 marks a choice made since 2.39.0, when it became the default, so an
+ * older off (or the old automatic null) reads as on.
  */
 function defaultClock() {
-  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: null, actions: null};
+  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: true, tapV: 0, actions: null};
 }
 
 const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -2377,7 +2378,7 @@ function normalizeClock(c) {
   return {
     idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
     schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
-    date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: typeof c.tapClose === 'boolean' ? c.tapClose : null,
+    date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: c.tapV === 1 && typeof c.tapClose === 'boolean' ? c.tapClose : true, tapV: c.tapV === 1 ? 1 : 0,
     actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || x === TIMER_ACTION || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
   };
 }
@@ -2388,8 +2389,8 @@ function normalizeClock(c) {
  * closes. `ready`: the row has been up long enough to take a tap. With Tap anywhere to close, a tap outside the row closes once
  * the row is up, or straight away when the row would only hold Exit (no quick actions).
  */
-/** Does a tap anywhere close Clock Mode on this display: as chosen, or by itself on a phone. */
-const tapCloses = (clock, phone) => clock.tapClose ?? !!phone;
+/** Does a tap anywhere close Clock Mode on this display: on unless turned off. */
+const tapCloses = clock => clock.tapClose !== false;
 
 function clockTap({tapClose, inRow, hasActions, ready}) {
   if (tapClose && !inRow && (ready || !hasActions)) return 'close';
@@ -4604,6 +4605,7 @@ const CLOCK_CSS = `
 .ck-ctl button:disabled{opacity:.4}
 .ck-ctl .ck-exit{background:#ff9f5a;border-color:transparent;color:#1a0d05}
 .ck-ctl .ck-exit:active{background:#e08745}
+.ck-hint{flex-basis:100%;text-align:center;font-size:13px;color:#ff9f5a;opacity:.7}
 .pg[data-layout=mini] .ck-ctl{flex-wrap:nowrap;gap:8px;padding:4px 10px 10px}
 .pg[data-layout=mini] .ck-ctl button{height:44px;padding:0 14px;font-size:13.5px;min-width:0}
 .pg[data-layout=mini] .ck-ctl .ck-exit{flex:none}
@@ -11458,10 +11460,12 @@ function actionItem({m, p}, id) {
 }
 function clockActionItems(ctx) { return clockActions(ctx.p.clock).map(id => actionItem(ctx, id)).filter(Boolean); }
 
-/** The buttons along the bottom, shown after a tap: the quick actions, then the way out. */
+/** The buttons along the bottom, shown after a tap: the quick actions, then the way out (with Tap anywhere to close, a hint instead of Exit). */
 function clockControls(ctx) {
+  const out = tapCloses(ctx.p.clock) ? '<div class="ck-hint">Tap anywhere again to exit Clock Mode</div>'
+    : `<button class="ck-exit" data-act="clock-exit" data-key="ck-exit">${icon('x')}<span>Exit Clock Mode</span></button>`;
   return `${clockActionItems(ctx).map(({id, e, name, icon: ic}) => `<button class="${e?.on ? 'on' : ''}" data-act="${id === LIGHTS_OFF ? 'clock-lights-off' : id === TIMER_ACTION ? 'clock-timer' : 'run'}" data-id="${esc(id)}" data-key="cka-${esc(id)}" ${e && !e.available ? 'disabled' : ''}>${ic}<span>${esc(name)}</span></button>`).join('')}
-    <button class="ck-exit" data-act="clock-exit" data-key="ck-exit">${icon('x')}<span>Exit Clock Mode</span></button>`;
+    ${out}`;
 }
 
 // \u2500\u2500 Settings \u2500\u2500
@@ -11480,7 +11484,7 @@ function timeSelect(k, value, label, use24) {
 function clockTimeText(t, use24) { return timeText(new Date(2000, 0, 1, +t.slice(0, 2), +t.slice(3)), use24); }
 
 function clockCard(ctx) {
-  const {m, p, kiosk, use24, motion} = ctx, c = p.clock, acts = clockActionItems(ctx), tc = tapCloses(c, ctx.layout.name === 'phone');
+  const {m, p, kiosk, use24, motion} = ctx, c = p.clock, acts = clockActionItems(ctx), tc = tapCloses(c);
   const saver = c.idle ? `Opens after ${idleWords(c.idle)} without a tap${kiosk ? ' \u00b7 Kiosk Satellite\u2019s screensaver waits while PG Dash is open' : ''}`
     : kiosk ? 'Off \u00b7 Kiosk Satellite\u2019s own screensaver runs as set there' : 'Off \u00b7 for displays without a screensaver of their own';
   const when = c.from === c.to ? 'All day' : `${clockTimeText(c.from, use24)} to ${clockTimeText(c.to, use24)}${c.from > c.to ? ' the next day' : ''}`;
@@ -11498,7 +11502,7 @@ function clockCard(ctx) {
         ${clockSwitch('weather', c.weather, 'Weather', 'The temperature and conditions outside')}
         ${clockSwitch('events', c.events, 'Upcoming events', calOff ? 'None to show \u00b7 the Calendar page is off, or there are no calendars' : 'From the calendars on for this display')}
         <div class="set-row inline"><div><b>Quick actions</b><span>${acts.length ? esc(acts.map(a => a.name).join(' \u00b7 ')) : 'None'} \u00b7 tap the clock to show them</span></div><button class="chip" data-act="clock-actions">${icon('plus')}Choose</button></div>
-        ${clockSwitch('tapClose', tc, 'Tap anywhere to close', !tc ? 'Off \u00b7 close it with Exit Clock Mode' : acts.length ? 'The first tap shows the buttons, the next one outside them closes \u00b7 the buttons never close it' : 'One tap closes it \u00b7 there are no quick actions to show')}
+        ${clockSwitch('tapClose', tc, 'Tap anywhere to close', !tc ? 'Off \u00b7 close it with Exit Clock Mode, under the buttons' : acts.length ? 'The first tap shows the buttons, the next one outside them closes \u00b7 the buttons never close it' : 'One tap closes it \u00b7 there are no quick actions to show')}
       </section>
       <section class="card">
         <div class="card-h"><h3>Screen</h3></div>
@@ -12506,7 +12510,7 @@ const PORTABLE = {
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, roomTiles: aText, carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
-const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: orNull(aFlag), actions: orNull(aList)};
+const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: orNull(aFlag), tapV: orNull(aNumber), actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.
 const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: orNull(aText), layout: aText, motion: aText, animations: aFlag};
 /** The device settings an import can bring along when asked. */
@@ -16501,7 +16505,7 @@ class PgDash extends HTMLElement {
       case 'clock-actions': this._sheet = {type: 'picker', target: 'clock', group: 'Scripts', q: ''}; return this._render();
       case 'clock-set': {
         const k = el.dataset.k, v = k === 'idle' ? +el.dataset.v : el.dataset.v === 'true';
-        this._save({clock: {...this._profile.clock, [k]: v}});
+        this._save({clock: {...this._profile.clock, [k]: v, ...(k === 'tapClose' ? {tapV: 1} : {})}});
         return this._syncNative();
       }
       case 'set-open': return this._openSection(el.dataset.v || null);
@@ -16614,7 +16618,7 @@ class PgDash extends HTMLElement {
       if (Date.now() - (this._heldAt || 0) < 350) return;   // the click fired by lifting the finger after a hold
       if (this._clock) {   // the first tap only brings up the buttons, so a tap in the dark never presses one
         const ready = !!this._clock.revealAt && Date.now() - this._clock.revealAt > 300;
-        const tap = clockTap({tapClose: tapCloses(this._profile.clock, this._layoutInfo?.name === 'phone'), inRow: !!ev.target.closest('.ck-ctl'), hasActions: !!this.shadowRoot.querySelector('.ck-ctl button:not(.ck-exit)'), ready});
+        const tap = clockTap({tapClose: tapCloses(this._profile.clock), inRow: !!ev.target.closest('.ck-ctl') && !ev.target.closest('.ck-hint'), hasActions: !!this.shadowRoot.querySelector('.ck-ctl button:not(.ck-exit)'), ready});
         if (tap === 'close') return this._closeClock();
         this._revealClock();
         if (tap === 'reveal') return;

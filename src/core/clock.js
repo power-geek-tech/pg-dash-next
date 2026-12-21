@@ -15,10 +15,11 @@ export const SCHEDULE_RESUME_MS = 5 * 60e3;
 
 /**
  * Screensaver and schedule are off until chosen, so a display with its own screensaver keeps it. `actions` null: automatic
- * (Lights off). `tapClose` null: automatic (on for a phone, which isn't left on a wall in the dark; see tapCloses).
+ * (Lights off). `tapClose` is on unless turned off; `tapV` 1 marks a choice made since 2.39.0, when it became the default, so an
+ * older off (or the old automatic null) reads as on.
  */
 export function defaultClock() {
-  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: null, actions: null};
+  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: true, tapV: 0, actions: null};
 }
 
 const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -31,7 +32,7 @@ export function normalizeClock(c) {
   return {
     idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
     schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
-    date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: typeof c.tapClose === 'boolean' ? c.tapClose : null,
+    date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: c.tapV === 1 && typeof c.tapClose === 'boolean' ? c.tapClose : true, tapV: c.tapV === 1 ? 1 : 0,
     actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || x === TIMER_ACTION || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
   };
 }
@@ -42,8 +43,8 @@ export function normalizeClock(c) {
  * closes. `ready`: the row has been up long enough to take a tap. With Tap anywhere to close, a tap outside the row closes once
  * the row is up, or straight away when the row would only hold Exit (no quick actions).
  */
-/** Does a tap anywhere close Clock Mode on this display: as chosen, or by itself on a phone. */
-export const tapCloses = (clock, phone) => clock.tapClose ?? !!phone;
+/** Does a tap anywhere close Clock Mode on this display: on unless turned off. */
+export const tapCloses = clock => clock.tapClose !== false;
 
 export function clockTap({tapClose, inRow, hasActions, ready}) {
   if (tapClose && !inRow && (ready || !hasActions)) return 'close';
