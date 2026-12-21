@@ -429,8 +429,9 @@ export function energyCard(ctx) {
   const [num, unit] = powerText(now.use).split(' ');
   const graph = g?.line ? `<div class="en-plot"><svg class="en-graph" viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true"><path class="en-area" d="${g.area}"/><path class="en-line" d="${g.line}"/></svg>
     <div class="en-axis"><span>${ENERGY_HOURS} h</span><span>Peak ${powerText(g.hi)}</span><span>Now</span></div></div>` : '';
-  return `<section class="card a-energy" data-key="energy"${cardHold(ctx, 'energy')}><div class="card-h"><h3>Energy</h3><span class="sub">${now.use == null ? 'Not reporting' : kinds.length > 1 || p.energy === 'auto' ? 'House using now' : 'Now'}</span></div>
-    <div class="en-body"><div class="en-left"><button class="en-now" data-act="more" data-id="${esc(main?.id || '')}" aria-label="Energy: ${esc(powerText(now.use))}. Open in Home Assistant"><b class="num">${num}</b>${unit ? `<span>${unit}</span>` : ''}</button>${split}</div>${graph}</div></section>`;
+  const open = p.energyOpen !== false, sub = now.use == null ? 'Not reporting' : !open ? `${powerText(now.use)} now` : kinds.length > 1 || p.energy === 'auto' ? 'House using now' : 'Now';
+  return `<section class="card a-energy${open ? '' : ' folded'}" data-key="energy"${cardHold(ctx, 'energy')}>${foldHead(p, 'energyOpen', 'Energy', {sub, keep: true})}
+    ${open ? `<div class="en-body"><div class="en-left"><button class="en-now" data-act="more" data-id="${esc(main?.id || '')}" aria-label="Energy: ${esc(powerText(now.use))}. Open in Home Assistant"><b class="num">${num}</b>${unit ? `<span>${unit}</span>` : ''}</button>${split}</div>${graph}</div>` : ''}</section>`;
 }
 
 /** Shades on Home: the Home room's shades, with Open and Close for all of them. Same tiles and section as in the room card, so their order and hiding carry over. */
@@ -438,8 +439,9 @@ export function shadesCard(ctx) {
   const {m, p} = ctx, rid = p.room, sec = `room:${rid}`, es = homeShadeIds(ctx).map(id => m.entities[id]), [, name] = pageEntry('covers', p);
   const n = es.filter(e => e.available && (e.state === 'open' || e.state === 'opening' || (e.position ?? 0) > 0)).length, live = es.length > 1 && es.some(e => e.available) && !ctx.arrange;   // one shade: its tile does it
   const chip = (v, ic, label) => `<button class="iconbtn sm" data-act="shades-room" data-room="${esc(rid)}" data-v="${v}" title="${label} every one" aria-label="${label} every one">${icon(ic)}</button>`;
-  return `<section class="card a-shades" data-key="shades"${cardHold(ctx, 'shades')}><div class="card-h"><h3>${esc(name)}</h3><span class="sub">${es.length < 2 ? (n ? 'Open' : 'Closed') : n ? `${n} of ${es.length} open` : 'All closed'}</span>${live ? `<span class="end">${chip('open', 'up', 'Open')}${chip('close', 'down', 'Close')}</span>` : ''}</div>
-    <div class="tiles${ctx.arrange === sec ? ' arranging' : ''}" ${sectionAttr(sec)} style="grid-template-columns:repeat(${es.length > 4 ? 3 : 2},1fr)">${es.map(e => coverTile(e, itemBits(ctx, sec, e.id))).join('')}</div></section>`;
+  const open = p.shadesOpen !== false, sub = es.length < 2 ? (n ? 'Open' : 'Closed') : n ? `${n} of ${es.length} open` : 'All closed';
+  return `<section class="card a-shades${open ? '' : ' folded'}" data-key="shades"${cardHold(ctx, 'shades')}>${foldHead(p, 'shadesOpen', esc(name), {sub, keep: true, extra: live ? `<span class="end">${chip('open', 'up', 'Open')}${chip('close', 'down', 'Close')}</span>` : ''})}
+    ${open ? `<div class="tiles${ctx.arrange === sec ? ' arranging' : ''}" ${sectionAttr(sec)} style="grid-template-columns:repeat(${es.length > 4 ? 3 : 2},1fr)">${es.map(e => coverTile(e, itemBits(ctx, sec, e.id))).join('')}</div>` : ''}</section>`;
 }
 
 export function renderHome(ctx) {
@@ -486,7 +488,7 @@ export function addBoxSheet() {
 
 /** The menu for a Home card that was held. */
 export function homeCardSheet(ctx, id) {
-  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
+  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', energy: 'energyOpen', shades: 'shadesOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
   const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(HOME_CARD_INFO[id][1])}</span><div><h2>${esc(homeCardName(ctx, id))}</h2><span>Card on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">

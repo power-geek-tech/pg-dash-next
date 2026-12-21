@@ -5,7 +5,7 @@ import {buildModel} from '../src/core/model.js';
 import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {normalizeHomeLayout, homeArrangement} from '../src/core/homelayout.js';
 import {hidePatch, HOME_CARDS} from '../src/core/arrange.js';
-import {renderHome, homeCardName, hasCard} from '../src/ui/home.js';
+import {renderHome, homeCardName, hasCard, shadesCard, homeCardSheet} from '../src/ui/home.js';
 
 const s = (state, attributes = {}) => ({state, attributes});
 const states = {
@@ -53,4 +53,13 @@ test('a layout saved before puts Shades above Shortcuts wherever they were moved
   assert.deepEqual(normalizeHomeLayout({wide: [['sc', 'clock'], ['room'], ['status', 'agenda', 'people']]}).wide[0], ['shades', 'energy', 'sc', 'clock', 'glance']);
   assert.deepEqual(normalizeHomeLayout({portrait: ['room', 'clock', 'glance', 'status', 'sc', 'agenda', 'people']}).portrait, ['room', 'clock', 'glance', 'status', 'shades', 'sc', 'agenda', 'energy', 'people']);
   assert.deepEqual(normalizeHomeLayout({wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'sc']]}), {}, 'the old standard one is still standard');
+});
+
+test('2.38.1: Shades collapse to their title, still saying how many are open, with Open and Close all', () => {
+  assert.match(shadesCard(ctx()), /data-k="shadesOpen" data-v="false"[\s\S]*class="tiles/);
+  const shut = shadesCard(ctx({shadesOpen: false}));
+  assert.match(shut, /a-shades folded[\s\S]*1 of 2 open[\s\S]*data-v="open"[\s\S]*Expand /);
+  assert.doesNotMatch(shut, /class="tiles/);
+  assert.match(homeCardSheet(ctx(), 'shades'), /data-k="shadesOpen" data-v="false"/);
+  assert.equal(normalizeProfile({...defaultProfile('a'), shadesOpen: false}).shadesOpen, false);
 });

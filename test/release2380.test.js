@@ -8,7 +8,7 @@ import {energyRates, energyParts, energyNow, energySeries, powerText, sparkPath,
 import {loadRegistries} from '../src/core/hass.js';
 import {exportSettings, readSettings, planImport} from '../src/core/transfer.js';
 import {homeArrangement, normalizeHomeLayout} from '../src/core/homelayout.js';
-import {renderHome, hasCard, energyCard} from '../src/ui/home.js';
+import {renderHome, hasCard, energyCard, homeCardSheet} from '../src/ui/home.js';
 import {renderPhoneHome} from '../src/ui/phone.js';
 
 const s = (state, unit = 'W') => ({state, attributes: {device_class: 'power', unit_of_measurement: unit, friendly_name: 'P'}});
@@ -61,7 +61,7 @@ test('a new display starts on Automatic; one saved before has no card until itâ€
 
 test('the card: the number, what each part gives, and the graph once it has loaded', () => {
   const html = energyCard(ctx());
-  assert.match(html, /<h3>Energy<\/h3><span class="sub">House using now/);
+  assert.match(html, /<h3>Energy<\/h3><span class="fold-n num" hidden><\/span><span class="sub">House using now/);
   assert.match(html, /data-act="more" data-id="sensor.grid"[\s\S]*<b class="num">1.60<\/b><span>kW<\/span>/);
   assert.match(html, /Grid <b class="num">1.20 kW[\s\S]*Solar <b class="num">500 W[\s\S]*Battery <b class="num">âˆ’100 W/);
   assert.doesNotMatch(html, /en-graph/, 'no graph until the history comes');
@@ -98,4 +98,13 @@ test('loaded with the registries, exported, and a sensor this house lacks falls 
 test('kept light: one plain line, nothing that moves or blends', () => {
   const css = readFileSync(new URL('../src/ui/styles.js', import.meta.url), 'utf8'), rules = css.split('\n').filter(l => /\.en-|a-energy/.test(l)).join('\n');
   assert.doesNotMatch(rules, /animation|transition|mix-blend|filter/);
+});
+
+test('2.38.1: Energy collapses to its title and the power in use now, and travels in an export', () => {
+  const shut = energyCard(ctx({energyOpen: false}));
+  assert.match(shut, /a-energy folded[\s\S]*<span class="sub">1.60 kW now[\s\S]*Expand Energy/);
+  assert.doesNotMatch(shut, /en-body/);
+  assert.match(homeCardSheet(ctx(), 'energy'), /data-k="energyOpen" data-v="false"/);
+  const p = normalizeProfile({...defaultProfile('a'), energyOpen: false});
+  assert.equal(planImport(readSettings(exportSettings(p)).file, normalizeProfile(defaultProfile('b')), {entity: () => true, area: () => true, device: () => true}).profile.energyOpen, false);
 });

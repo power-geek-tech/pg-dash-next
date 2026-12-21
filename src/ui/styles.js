@@ -351,6 +351,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .csc .sc>span:last-child{min-width:0}.csc .sc b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.csc .sc small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pg:is([data-layout=portrait],[data-layout=compact],[data-layout=mini]) .climate>.csc-side{grid-column:1/-1}
 .a-shades .tiles{grid-auto-rows:104px}
+.st-h .end+.fold{margin-left:2px}
 .a-shades .card-h .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* Weather & climate: outside and inside as two matching tiles. Each shows what it is and its icon, the temperature, then two lines. */
 .a-glance{grid-area:glance;flex:none}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.38.1
+
+- **Shades and Energy collapse, like Home's other cards.** Tap the chevron in the title row, or press and hold the card and choose *Collapse*. Collapsed, Shades still says how many are open and keeps its Open and Close buttons, and Energy shows the power in use now. Each display remembers its own choice, and it travels in a settings export.
+
 ## 2.38.0
 
 - **See how much power the house is using, on Home.** A new **Energy** card shows the power in use right now and a small graph of the last six hours, with its peak. If Home Assistant's Energy dashboard knows your grid, solar panels or batteries, the card adds them up and shows what each one gives. Tap the number for Home Assistant's own panel. It starts above Shortcuts on a wide screen and above Family on portrait screens and phones, and you can move or hide it like the other cards. In **Settings → Home Page → Energy**, choose *Automatic* (the Energy dashboard's power sensors) or any power sensor, such as a whole-house meter or a smart plug. It's light on older tablets: one plain line, redrawn every five minutes. New displays start with it on; a display you set up before this update keeps its Home as it was until you turn it on.
