@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.39.1
+
+- **Themes load again.** jsDelivr, where the downloadable themes come from, had a failed copy of 2.39.0 stuck in its cache, so every theme but Flat, Studio, Starship, Synthwave and Steampunk said *Couldn’t load the theme*. If jsDelivr does that again, PG Dash now gets the theme straight from GitHub.
+
 ## 2.39.0
 
 - **Clock Mode: Tap anywhere to close is now on for every display.** It's the default from now on, and this update switches it on for displays that had it off. The first tap still only shows the buttons, so a tap in the dark never presses anything; the **Exit Clock Mode** button gives way to a line under the buttons, *Tap anywhere again to exit Clock Mode*, and the next tap outside them closes it. With no quick actions, one tap closes it. Prefer the button? Turn off **Settings → Clock Mode → Tap anywhere to close** and **Exit Clock Mode** comes back.

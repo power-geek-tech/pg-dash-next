@@ -47,8 +47,8 @@ test('8b: Christmas is a theme to choose and schedule, with Flat’s modes and a
 });
 
 test('7C: the file comes from beside the main file first, then from jsDelivr at this release', () => {
-  assert.deepEqual(themeFileUrls('christmas', MAIN, '2.18.0'), ['http://ha.local:8123/hacsfiles/pg-dash-next/pg-dash-theme-christmas.json', 'https://cdn.jsdelivr.net/gh/power-geek-tech/pg-dash-next@v2.18.0/dist/pg-dash-theme-christmas.json']);
-  assert.deepEqual(themeFileUrls('christmas', null, '2.18.0').length, 1, 'no address for the main file: jsDelivr only');
+  assert.deepEqual(themeFileUrls('christmas', MAIN, '2.18.0'), ['http://ha.local:8123/hacsfiles/pg-dash-next/pg-dash-theme-christmas.json', 'https://cdn.jsdelivr.net/gh/power-geek-tech/pg-dash-next@v2.18.0/dist/pg-dash-theme-christmas.json', 'https://raw.githubusercontent.com/power-geek-tech/pg-dash-next/v2.18.0/dist/pg-dash-theme-christmas.json']);
+  assert.deepEqual(themeFileUrls('christmas', null, '2.18.0').length, 2, 'no address for the main file: jsDelivr, then GitHub');
 });
 
 test('7C: a theme file is styles only, for the right theme and version', () => {
@@ -67,11 +67,11 @@ test('7C: loading falls back to jsDelivr, a failure says so, and Retry tries aga
   assert.equal(files.state('christmas'), undefined);
   files.load('christmas');
   assert.equal(files.state('christmas'), 'loading');
-  await settle(); await settle(); await settle();
+  for (let i = 0; i < 5; i++) await settle();
   assert.equal(files.state('christmas'), 'failed');
-  assert.equal(asked.length, 2);
+  assert.equal(asked.length, 3, 'beside the main file, jsDelivr, then GitHub');
   files.load('christmas'); await settle();
-  assert.equal(asked.length, 2, 'a failure stays put until Retry');
+  assert.equal(asked.length, 3, 'a failure stays put until Retry');
   cdnUp = true; files.retry('christmas');
   for (let i = 0; i < 5; i++) await settle();
   assert.equal(files.state('christmas'), 'ready');

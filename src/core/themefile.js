@@ -50,11 +50,12 @@ export function normalizeThemeOpts(v) {
 /** A theme's settings with their defaults filled in: {lights: 'twinkle', snow: 'off'}. */
 export const themeOptsOf = (saved, skin) => Object.fromEntries((THEME_OPTS[skin] || []).map(([k, , c]) => [k, saved?.[skin]?.[k] ?? c[0][0]]));
 
-/** Where the theme's file can come from, in order: beside the main file, then jsDelivr at the release tag. */
+/** Where the theme's file can come from, in order: beside the main file, jsDelivr at the release tag, then GitHub itself (when jsDelivr has cached a failed fetch). */
 export function themeFileUrls(id, scriptUrl, version) {
   const name = `pg-dash-theme-${id}.json`, out = [];
   try { if (scriptUrl) out.push(new URL(name, scriptUrl).href); } catch { /* no usable address for the main file */ }
   out.push(`https://cdn.jsdelivr.net/gh/power-geek-tech/pg-dash-next@v${version}/dist/${name}`);
+  out.push(`https://raw.githubusercontent.com/power-geek-tech/pg-dash-next/v${version}/dist/${name}`);
   return out;
 }
 

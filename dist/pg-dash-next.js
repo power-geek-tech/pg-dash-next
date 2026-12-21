@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.39.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.39.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.39.0';
+const PG_DASH_VERSION = '2.39.1';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2949,11 +2949,12 @@ function normalizeThemeOpts(v) {
 /** A theme's settings with their defaults filled in: {lights: 'twinkle', snow: 'off'}. */
 const themeOptsOf = (saved, skin) => Object.fromEntries((THEME_OPTS[skin] || []).map(([k, , c]) => [k, saved?.[skin]?.[k] ?? c[0][0]]));
 
-/** Where the theme's file can come from, in order: beside the main file, then jsDelivr at the release tag. */
+/** Where the theme's file can come from, in order: beside the main file, jsDelivr at the release tag, then GitHub itself (when jsDelivr has cached a failed fetch). */
 function themeFileUrls(id, scriptUrl, version) {
   const name = `pg-dash-theme-${id}.json`, out = [];
   try { if (scriptUrl) out.push(new URL(name, scriptUrl).href); } catch { /* no usable address for the main file */ }
   out.push(`https://cdn.jsdelivr.net/gh/power-geek-tech/pg-dash-next@v${version}/dist/${name}`);
+  out.push(`https://raw.githubusercontent.com/power-geek-tech/pg-dash-next/v${version}/dist/${name}`);
   return out;
 }
 
