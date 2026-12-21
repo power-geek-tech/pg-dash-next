@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.35.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.36.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.35.1';
+const PG_DASH_VERSION = '2.36.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2116,8 +2116,9 @@ function clampZoom(zoom) {
 // three columns on a wide screen, one list from top to bottom in portrait and on a phone. Short landscape screens (compact, mini)
 // have room for one fixed arrangement only.
 const HOME_DEFAULTS = {
-  wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'sc']],
-  portrait: ['clock', 'glance', 'status', 'room', 'sc', 'agenda', 'people'],
+  // Shades (since 2.36.0) is the Home room's shades, blinds and drapes, as a card of their own.
+  wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'shades', 'sc']],
+  portrait: ['clock', 'glance', 'status', 'room', 'shades', 'sc', 'agenda', 'people'],
   // The phone's room card shows only a Custom Home room (item 5); phones never show a real room's devices on Home.
   phone: ['glance', 'status', 'room', 'sc', 'agenda', 'people'],
 };
@@ -2129,7 +2130,10 @@ function cleanArrangement(kind, v) {
   const base = HOME_DEFAULTS[kind], all = base.flat(), seen = new Set();
   // People used to be part of Up next, and the weather part of the clock: an arrangement saved before each had its own card keeps it right below.
   const after = (list, id, card) => list.flatMap(x => (Array.isArray(x) ? [after(x, id, card)] : x === id ? [id, card] : [x]));
-  for (const [id, card] of [['agenda', 'people'], ['clock', 'glance']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card)) v = after(v, id, card);
+  // Shades, new in 2.36.0, starts above Shortcuts wherever they were moved to (with no Shortcuts, below the room).
+  const scAt = Array.isArray(v) && all.includes('shades') && !v.flat().includes('shades') && v.flat().includes('sc');
+  if (scAt) v = (function before(list) { return list.flatMap(x => (Array.isArray(x) ? [before(x)] : x === 'sc' ? ['shades', 'sc'] : [x])); })(v);
+  for (const [id, card] of [['agenda', 'people'], ['clock', 'glance'], ['room', 'shades']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card)) v = after(v, id, card);
   const take = list => (Array.isArray(list) ? list : []).filter(x => all.includes(x) && !seen.has(x) && seen.add(x));
   if (kind !== 'wide') { const out = take(v); return [...out, ...all.filter(x => !seen.has(x))]; }
   const cols = base.map((_, i) => take(Array.isArray(v) ? v[i] : null));
@@ -6384,7 +6388,7 @@ function pointAt(points, t) {
 
 
 /** Each Home card's name and icon. The room card goes by its room where that's known (homeCardName in home.js). */
-const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], sc: ['Shortcuts', 'grid']};
+const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], shades: ['Shades', 'shade'], sc: ['Shortcuts', 'grid']};
 
 /**
  * Home's own cards can be held by any part that isn't a control, for a menu with Move. Not where the layout is fixed
@@ -7327,7 +7331,16 @@ const houseOnHome = ({m, p, layout}) => !m.rooms[p.room] && !homeSpace({m, p}) &
 /** The room Home's room card shows: the Home room, or this display's Custom Home room once it has a name or a device. */
 const homeRoomId = ({m, p}) => (m.rooms[p.room] ? p.room : (s => (s ? spaceKey(s) : null))(homeSpace({m, p})));
 /** Does this card have anything to show? Weather & climate needs either one, or a phone's next alarm. Up next needs the Calendar page and a calendar, People needs people. */
-const hasCard = ({m, p, layout}, id) => (id === 'agenda' ? hasService(p, 'calendar') && m.calendars.length > 0 : id === 'people' ? m.people.length > 0 : id === 'glance' ? m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone' : id === 'room' && layout?.name === 'phone' ? !!homeSpace({m, p}) : id === 'room' && houseOnHome({m, p, layout}) ? m.players.length > 0 : true);
+const hasCard = ({m, p, layout}, id) => (id === 'agenda' ? hasService(p, 'calendar') && m.calendars.length > 0 : id === 'people' ? m.people.length > 0 : id === 'glance' ? m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone' : id === 'shades' ? homeShadeIds({m, p, layout}).length > 0 : id === 'room' && layout?.name === 'phone' ? !!homeSpace({m, p}) : id === 'room' && houseOnHome({m, p, layout}) ? m.players.length > 0 : true);
+/**
+ * The Home room's shades, blinds and drapes when they're a card of their own (since 2.36.0): a real Home room, a layout that
+ * arranges Home's cards, and the card not hidden. Otherwise they stay in the room card with the lights, as before.
+ */
+function homeShadeIds({m, p, layout}) {
+  if (!m.rooms[p.room] || layout?.name === 'phone' || !homeKind(layout?.name)) return [];
+  return roomDeviceIds({m, p}, p.room).filter(id => m.entities[id]?.kind === 'cover' && !m.entities[id].access);
+}
+const shadesApart = ctx => homeShadeIds(ctx).length > 0 && showsCard(ctx.p, 'shades');
 /** Home with every card hidden. */
 const emptyHome = () => `<div class="view" data-key="home-empty"><div class="empty">Every card is hidden from Home. ${settingsLink('home', 'Home Page')}</div></div>`;
 
@@ -7359,6 +7372,15 @@ function shortcutsCard(ctx) {
   </section>`;
 }
 
+/** Shades on Home: the Home room's shades, with Open and Close for all of them. Same tiles and section as in the room card, so their order and hiding carry over. */
+function shadesCard(ctx) {
+  const {m, p} = ctx, rid = p.room, sec = `room:${rid}`, es = homeShadeIds(ctx).map(id => m.entities[id]), [, name] = pageEntry('covers', p);
+  const n = es.filter(e => e.available && (e.state === 'open' || e.state === 'opening' || (e.position ?? 0) > 0)).length, live = es.length > 1 && es.some(e => e.available) && !ctx.arrange;   // one shade: its tile does it
+  const chip = (v, ic, label) => `<button class="iconbtn sm" data-act="shades-room" data-room="${esc(rid)}" data-v="${v}" title="${label} every one" aria-label="${label} every one">${icon(ic)}</button>`;
+  return `<section class="card a-shades" data-key="shades"${cardHold(ctx, 'shades')}><div class="card-h"><h3>${esc(name)}</h3><span class="sub">${es.length < 2 ? (n ? 'Open' : 'Closed') : n ? `${n} of ${es.length} open` : 'All closed'}</span>${live ? `<span class="end">${chip('open', 'up', 'Open')}${chip('close', 'down', 'Close')}</span>` : ''}</div>
+    <div class="tiles${ctx.arrange === sec ? ' arranging' : ''}" ${sectionAttr(sec)} style="grid-template-columns:repeat(${es.length > 4 ? 3 : 2},1fr)">${es.map(e => coverTile(e, itemBits(ctx, sec, e.id))).join('')}</div></section>`;
+}
+
 function renderHome(ctx) {
   const {m, p} = ctx;
   const issues = hasService(p, 'security') ? ctx.issues : [];
@@ -7367,7 +7389,7 @@ function renderHome(ctx) {
   if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
   const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
   if (kind && !homeCards(kind).some(shows)) return emptyHome();
-  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), sc: () => shortcutsCard(ctx)};
+  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), shades: () => shadesCard(ctx), sc: () => shortcutsCard(ctx)};
   const draw = ids => ids.filter(shows).map(id => cards[id]()).join('');
   if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind))}</div></div>`;
   // Short landscape screens place the same cards by grid area, so the order here doesn't matter to them.
@@ -7378,7 +7400,7 @@ function renderHome(ctx) {
 }
 
 /** What a Home card is called in its menu and while arranging; the room card goes by its room. */
-function homeCardName({m, p, layout}, id) { return id === 'room' ? m.rooms[p.room]?.name || (homeSpace({m, p}) ? roomOf({m, p}, homeRoomId({m, p})).name : '') || (houseOnHome({m, p, layout}) ? 'Speakers & TVs' : 'Around the house') : HOME_CARD_INFO[id][0]; }
+function homeCardName({m, p, layout}, id) { return id === 'shades' ? pageEntry('covers', p)[1] : id === 'room' ? m.rooms[p.room]?.name || (homeSpace({m, p}) ? roomOf({m, p}, homeRoomId({m, p})).name : '') || (houseOnHome({m, p, layout}) ? 'Speakers & TVs' : 'Around the house') : HOME_CARD_INFO[id][0]; }
 
 /**
  * Arranging Home: every card as a small block of the same size, in the display's columns (or one list), so they swap cleanly
@@ -7435,7 +7457,8 @@ function houseSection(ctx) {
 /** The Home room's card: its devices (every one shows; past six the tiles go compact and scroll), scenes and players. */
 function roomSection(ctx) {
   const {m, p} = ctx, rid = homeRoomId(ctx), R = roomOf(ctx, rid);
-  const shown = roomDeviceIds(ctx, rid), arranging = ctx.arrange === `room:${rid}`;
+  const apart = !R.space && shadesApart(ctx) ? new Set(homeShadeIds(ctx)) : null;   // shown on their own card
+  const shown = roomDeviceIds(ctx, rid).filter(id => !apart?.has(id)), arranging = ctx.arrange === `room:${rid}`;
   const tiles = roomTiles(ctx, rid, shown), many = tiles.length > 6;
   const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && !m.entities[id].members).length;
   const fansOn = shown.filter(id => m.entities[id]?.kind === 'fan' && m.entities[id].on).length;
@@ -9652,6 +9675,9 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .gpick.self{cursor:default}
 .gpick>.vrow{grid-column:1/-1}
 .a-people{grid-area:people;flex:none}
+.a-shades{grid-area:shades;flex:none}
+.a-shades .tiles{grid-auto-rows:104px}
+.a-shades .card-h .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* Weather & climate: outside and inside as two matching tiles. Each shows what it is and its icon, the temperature, then two lines. */
 .a-glance{grid-area:glance;flex:none}
 .pg[data-layout] .view .a-glance{padding:12px}

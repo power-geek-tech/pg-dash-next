@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.36.0
+
+- **Shades are a card of their own on Home.** The Home room's shades, blinds and drapes now sit on their own card, apart from the lights, so you can put them where you like: it starts above Shortcuts, and you move or hide it like Home's other cards (press and hold it and choose *Move*). It takes the name you gave the Shades page, so it might say *Blinds* or *Drapes*. With two or more there are buttons to open or close them all at once. Hide the card and they go back with the lights. The Compact and Mini layouts keep them with the lights, as before.
+
 ## 2.35.1
 
 - **See which displays are still in use.** In the list of displays to sync with, each one now says when it was last used (*Last used today*, *Last used 5 months ago*), from any of its devices, so a display set up long ago and forgotten stands out. A display that hasn't been opened since this update shows when it last changed instead. A screen that stays open all day keeps its date up to date by itself.

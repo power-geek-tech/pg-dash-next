@@ -2,8 +2,9 @@
 // three columns on a wide screen, one list from top to bottom in portrait and on a phone. Short landscape screens (compact, mini)
 // have room for one fixed arrangement only.
 const HOME_DEFAULTS = {
-  wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'sc']],
-  portrait: ['clock', 'glance', 'status', 'room', 'sc', 'agenda', 'people'],
+  // Shades (since 2.36.0) is the Home room's shades, blinds and drapes, as a card of their own.
+  wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'shades', 'sc']],
+  portrait: ['clock', 'glance', 'status', 'room', 'shades', 'sc', 'agenda', 'people'],
   // The phone's room card shows only a Custom Home room (item 5); phones never show a real room's devices on Home.
   phone: ['glance', 'status', 'room', 'sc', 'agenda', 'people'],
 };
@@ -15,7 +16,10 @@ function cleanArrangement(kind, v) {
   const base = HOME_DEFAULTS[kind], all = base.flat(), seen = new Set();
   // People used to be part of Up next, and the weather part of the clock: an arrangement saved before each had its own card keeps it right below.
   const after = (list, id, card) => list.flatMap(x => (Array.isArray(x) ? [after(x, id, card)] : x === id ? [id, card] : [x]));
-  for (const [id, card] of [['agenda', 'people'], ['clock', 'glance']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card)) v = after(v, id, card);
+  // Shades, new in 2.36.0, starts above Shortcuts wherever they were moved to (with no Shortcuts, below the room).
+  const scAt = Array.isArray(v) && all.includes('shades') && !v.flat().includes('shades') && v.flat().includes('sc');
+  if (scAt) v = (function before(list) { return list.flatMap(x => (Array.isArray(x) ? [before(x)] : x === 'sc' ? ['shades', 'sc'] : [x])); })(v);
+  for (const [id, card] of [['agenda', 'people'], ['clock', 'glance'], ['room', 'shades']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card)) v = after(v, id, card);
   const take = list => (Array.isArray(list) ? list : []).filter(x => all.includes(x) && !seen.has(x) && seen.add(x));
   if (kind !== 'wide') { const out = take(v); return [...out, ...all.filter(x => !seen.has(x))]; }
   const cols = base.map((_, i) => take(Array.isArray(v) ? v[i] : null));

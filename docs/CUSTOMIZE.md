@@ -41,6 +41,8 @@ Press and hold an empty part of a card on Home and choose **Move**, or open **Se
 
 **Weather & climate** shows outside and inside as two tiles. Tap *Outside* for the forecast, or *Inside* for Climate. Press and hold either one to choose which weather service, thermostat or room temperature sensor this display uses; *Automatic* picks the fullest forecast and the Home room's thermostat. The same choices are in **Settings → Climate & Weather**. On the Mini layout the two tiles are a strip beside the clock, with a small *Outside* or *Inside* above each temperature.
 
+**Shades** (or *Blinds*, *Covers* or *Drapes*, whatever the display calls its Shades page) holds the Home room's shades, blinds and drapes, apart from its lights. It starts above Shortcuts, and moves and hides like any other card. With two or more there are buttons to open or close them all. Hide the card and they go back into the room card with the lights; on Compact and Mini they're always there.
+
 **Around the house**, **Up next**, **Shortcuts** and **Family** have a chevron that collapses them. A collapsed card shows only its title and a number: the events in Up next, the shortcuts, or what needs attention in Around the house. A collapsed Family says how many are home.
 
 To hide a card, press and hold it and choose **Hide**, or switch it off in **Settings → Home Page → Cards on Home**. Its place is kept for when you show it again.

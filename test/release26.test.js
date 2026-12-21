@@ -31,7 +31,7 @@ test('both tiles on every layout, in a card of their own, held for their source'
 });
 
 test('a layout saved before keeps the weather right below the clock', () => {
-  assert.deepEqual(normalizeHomeLayout({wide: [['agenda', 'people'], ['room'], ['clock', 'status', 'sc']]}).wide, [['agenda', 'people'], ['room'], ['clock', 'glance', 'status', 'sc']]);
+  assert.deepEqual(normalizeHomeLayout({wide: [['agenda', 'people'], ['room'], ['clock', 'status', 'sc']]}).wide, [['agenda', 'people'], ['room'], ['clock', 'glance', 'status', 'shades', 'sc']]);
   assert.deepEqual(normalizeHomeLayout({wide: [['clock', 'agenda', 'people'], ['room'], ['status', 'sc']]}), {});
   assert.deepEqual(normalizeHomeLayout({phone: ['sc', 'glance', 'status', 'agenda', 'people']}).phone[1], 'glance');
   assert.equal(homeAreas(['clock', 'glance', 'sc', 'status']), '"clock glance" "sc sc" "status status"');

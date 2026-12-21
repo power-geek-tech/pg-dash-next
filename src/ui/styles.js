@@ -328,6 +328,9 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .gpick.self{cursor:default}
 .gpick>.vrow{grid-column:1/-1}
 .a-people{grid-area:people;flex:none}
+.a-shades{grid-area:shades;flex:none}
+.a-shades .tiles{grid-auto-rows:104px}
+.a-shades .card-h .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* Weather & climate: outside and inside as two matching tiles. Each shows what it is and its icon, the temperature, then two lines. */
 .a-glance{grid-area:glance;flex:none}
 .pg[data-layout] .view .a-glance{padding:12px}
