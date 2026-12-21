@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.40.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.41.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.40.0';
+const PG_DASH_VERSION = '2.41.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2365,8 +2365,13 @@ const SCHEDULE_RESUME_MS = 5 * 60e3;
  * older off (or the old automatic null) reads as on.
  */
 function defaultClock() {
-  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: true, tapV: 0, actions: null};
+  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: true, tapV: 0, actions: null, photo: null, photoLook: 'clear'};
 }
+
+/** A background photo uploaded to Home Assistant (2.41.0, issue 2): only its address is kept. */
+const isUploadedPhoto = v => typeof v === 'string' && /^\/api\/image\/serve\/[\w-]{1,64}\/original$/.test(v);
+/** How the photo shows behind the clock: as it is, or blurred so the time stands out more. */
+const PHOTO_LOOKS = ['clear', 'blur'];
 
 const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
@@ -2379,6 +2384,7 @@ function normalizeClock(c) {
     idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
     schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
     date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: c.tapV === 1 && typeof c.tapClose === 'boolean' ? c.tapClose : true, tapV: c.tapV === 1 ? 1 : 0,
+    photo: isUploadedPhoto(c.photo) ? c.photo : null, photoLook: PHOTO_LOOKS.includes(c.photoLook) ? c.photoLook : d.photoLook,
     actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || x === TIMER_ACTION || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
   };
 }
@@ -3247,7 +3253,7 @@ function normalizeProfile(p, id = p?.id) {
     // Flat's color: neutral (one accent, as before 2.14.1) or by kind (each page and kind of device has a hue of its own).
     flatColor: p.flatColor === 'kind' ? 'kind' : 'neutral',
     // Flat's own background photo (2.40.0): uploaded to Home Assistant, only its address kept. Null: Flat's plain background.
-    flatPhoto: typeof p.flatPhoto === 'string' && /^\/api\/image\/serve\/[\w-]{1,64}\/original$/.test(p.flatPhoto) ? p.flatPhoto : null,
+    flatPhoto: isUploadedPhoto(p.flatPhoto) ? p.flatPhoto : null,
     // Rooms page tiles: large (as before 2.14.1), short (about half as tall), or photos (rooms with a Home Assistant photo stay large and show it).
     roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
     coversName: Object.hasOwn(COVER_NAMES, p.coversName) ? p.coversName : 'shades',
@@ -4582,6 +4588,20 @@ const CLOCK_CSS = `
 .clockm.dim{--ck-hi:.58;--ck-lo:.5}   /* at night and during the schedule, where the backlight itself can't be lowered */
 .clockm.dim.reveal{--ck-hi:.9;--ck-lo:.74}
 .ck-time,.ck-sub,.ck-events{transition:opacity .4s}
+/* Your own photo (issue 2): one still picture under the text (z-index -1 in .clockm's stacking context), a little darker than
+   it is, and darker still at night. The blurred look is made once on a small canvas (index.js), never a CSS filter. Every word
+   gets a dark halo, a soft shadow that hugs the letters rather than a box, so the photo still shows between them. */
+.ck-photo{position:absolute;inset:0;z-index:-1;background:var(--ck-photo) center/cover no-repeat;opacity:.82;transition:opacity .6s}
+.clockm:not([data-photo]) .ck-photo{display:none}
+.clockm.dim .ck-photo{opacity:.42}
+.clockm.dim.reveal .ck-photo{opacity:.82}
+.clockm[data-photo]{--ck-hi:1;--ck-lo:.94}
+.clockm.dim[data-photo]{--ck-hi:.72;--ck-lo:.64}
+.clockm.dim.reveal[data-photo]{--ck-hi:1;--ck-lo:.94}
+.clockm[data-photo] .ck-time{text-shadow:0 0 .012em rgba(0,0,0,.75),0 0 .05em rgba(0,0,0,.55),0 0 .14em rgba(0,0,0,.4)}
+.clockm[data-photo] :is(.ck-sub,.ck-events,.ck-tm,.ck-bday,.ck-hint){text-shadow:0 0 2px rgba(0,0,0,.9),0 0 6px rgba(0,0,0,.8),0 0 14px rgba(0,0,0,.6),0 0 30px rgba(0,0,0,.4)}
+.clockm[data-photo] :is(.ck-sub,.ck-events,.ck-tm) svg.i{filter:drop-shadow(0 0 2px rgba(0,0,0,.9)) drop-shadow(0 0 8px rgba(0,0,0,.6))}
+.clockm[data-photo] .ck-tm{background:rgba(0,0,0,.28)}
 .ck-stage{flex:1;min-height:0;display:grid;place-items:center;padding:0 14px}
 .ck-block{max-width:90%;text-align:center;transition:transform 4s ease-in-out}
 .ck-time{font-size:min(300px,calc(var(--ch) * 38),calc(var(--cw) * 33));font-weight:200;letter-spacing:-.055em;line-height:1;opacity:var(--ck-hi)}
@@ -8203,7 +8223,7 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
 const LOCKED_ACTS = new Set(['sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'climate-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
-  'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
+  'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
 // Folding a card is part of using Home, and the lock itself has to turn off.
 const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen']);
@@ -11527,8 +11547,19 @@ function clockCard(ctx) {
       <section class="card">
         <div class="card-h"><h3>Screen</h3></div>
         ${kiosk ? clockSwitch('dim', c.dim, 'Dim the screen', c.dim ? 'To its lowest level \u00b7 a tap brightens it for a moment' : 'Off \u00b7 the screen keeps its brightness') : ''}
+        ${photoRows(c)}
         ${clockSwitch('shift', c.shift, 'Reduce burn-in', !c.shift ? 'Off \u00b7 everything stays in one place' : ['off', 'static'].includes(motion?.mode) ? 'Moves the clock a little every minute, without animation' : 'Glides the clock to a new spot every minute')}
       </section>`;
+}
+
+// Your own photo behind the clock (issue 2): Upload until one is set, then Clear background and how it shows.
+function photoRows(c) {
+  const up = `<label class="chip">${icon('upload')}Upload a background photo<input type="file" accept="image/*" data-clock-photo hidden></label>`;
+  if (!c.photo) return `<div class="set-row"><div><b>Background photo</b><span>Off \u00b7 a photo from this device behind the clock, instead of black</span></div>${up}</div>`;
+  const looks = [['clear', 'Clear'], ['blur', 'Blurred']];
+  return `<div class="set-row"><div><b>Background photo</b><span>Your own photo, behind the clock \u00b7 a soft shadow keeps the text readable, and it dims at night</span></div><button class="chip" data-act="clock-photo-clear">Clear background</button></div>
+        <div class="set-row"><div><b>Photo look</b><span>${c.photoLook === 'blur' ? 'Blurred \u00b7 the time stands out more' : 'Clear \u00b7 the photo as it is'}</span></div>
+          <div class="seg">${looks.map(([v, n]) => `<button data-act="clock-set" data-k="photoLook" data-v="${v}" aria-pressed="${c.photoLook === v}">${n}</button>`).join('')}</div></div>`;
 }
 
 /** What Home's shortcut picker shows when it's choosing quick actions: its own title and count, and the built-in Lights off first. */
@@ -14031,6 +14062,31 @@ function outerScrolled(el) {
   return out;
 }
 
+/**
+ * Clock Mode's blurred photo: drawn small and scaled back up in steps (each step a soft bilinear blur, in every browser), with
+ * the canvas's own blur on top where it has one. Made once; the answer is a small JPEG address, or null if it couldn't load.
+ */
+async function blurPhoto(src) {
+  try {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const W = 480, H = Math.max(1, Math.round(W * img.naturalHeight / img.naturalWidth));
+    const can = (w, h) => Object.assign(document.createElement('canvas'), {width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h))});
+    const out = can(W, H), g = out.getContext('2d');
+    g.filter = 'blur(12px)';
+    if (g.filter === 'blur(12px)') g.drawImage(img, -30, -30, W + 60, H + 60);   // the canvas blur fades the edges: draw a little larger
+    else {   // no canvas blur (older Safari): halve it down to a few pixels and smooth it back up
+      let cur = img, w = W, h = H;
+      for (let i = 0; i < 4; i++) { const c = can(w /= 2, h /= 2); c.getContext('2d').drawImage(cur, 0, 0, c.width, c.height); cur = c; }
+      for (let i = 0; i < 3; i++) { const c = can(w *= 2, h *= 2), cg = c.getContext('2d'); cg.imageSmoothingQuality = 'high'; cg.drawImage(cur, 0, 0, c.width, c.height); cur = c; }
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(cur, 0, 0, W, H);
+    }
+    return out.toDataURL('image/jpeg', 0.8);
+  } catch { return null; }
+}
+
 class PgDash extends HTMLElement {
   static version = PG_DASH_VERSION;
 
@@ -14412,9 +14468,10 @@ class PgDash extends HTMLElement {
 
   /**
    * Flat's background photo, from this device: made at most 1920 pixels across first, so a weak tablet doesn't decode a
-   * full-size camera picture, then uploaded to Home Assistant. Only its address is kept, on this display.
+   * full-size camera picture, then uploaded to Home Assistant. Only its address is kept, on this display. `forClock`: Clock
+   * Mode's photo instead (issue 2).
    */
-  async _flatPhoto(file) {
+  async _flatPhoto(file, forClock = false) {
     if (!file) return;
     if (this._profile.locked) return this._toast('Interface lock is on \u00b7 turn it off in Settings to change this', 'lock', null, 4000);
     try {
@@ -14430,7 +14487,8 @@ class PgDash extends HTMLElement {
       const r = await this._hass.fetchWithAuth('/api/image/upload', {method: 'POST', body});
       if (!r.ok) throw new Error(String(r.status));
       const {id: img} = await r.json();
-      await this._save({flatPhoto: `/api/image/serve/${img}/original`});
+      const photo = `/api/image/serve/${img}/original`;
+      await this._save(forClock ? {clock: {...this._profile.clock, photo}} : {flatPhoto: photo});
       this._toast('Background photo set', 'check');
     } catch (err) {
       this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload photos to Home Assistant' : 'The photo didn\u2019t upload \u00b7 Home Assistant didn\u2019t take it', 'alert');
@@ -14592,7 +14650,7 @@ class PgDash extends HTMLElement {
     this._flushSetpoints();
     if (!tapped && history.state?.dialog && history.state.open !== false) history.back();   // a Home Assistant dialog left open would sit on top: Back closes it
     this._clock = {tapped, openedAt: Date.now(), scheduled: !!windowStart(this._profile.clock)};
-    this.shadowRoot.getElementById('clock-root').innerHTML = '<div class="clockm" role="dialog" aria-label="Clock Mode"><div class="ck-bday"></div><div class="ck-stage"><div class="ck-block"></div></div><div class="ck-ctl"></div></div>';
+    this.shadowRoot.getElementById('clock-root').innerHTML = '<div class="clockm" role="dialog" aria-label="Clock Mode"><div class="ck-photo"></div><div class="ck-bday"></div><div class="ck-stage"><div class="ck-block"></div></div><div class="ck-ctl"></div></div>';
     this._lightClock();   // before the native screensaver is stopped: while it shows, it reports its own brightness
     this._syncNative(true);
     this._render();
@@ -14682,6 +14740,7 @@ class PgDash extends HTMLElement {
     root.style.setProperty('--cw', `${width / 100}px`);
     root.style.setProperty('--ch', `${height / 100}px`);
     root.classList.toggle('dim', this._darkHours(ctx.now) && !(ctx.p.clock.dim && window.kioskSatellite?.setBrightness));   // with the backlight down, full-strength text stays readable
+    this._clockPhoto(root, ctx.p.clock, ctx.hassUrl);
     const face = clockFace(ctx), controls = clockControls(ctx), c = this._clock;
     const hb = ctx.bday.length ? `Happy Birthday, ${namesText(ctx.bday)}` : '', hbEl = root.querySelector('.ck-bday');   // top center, while a birthday is on
     if (hbEl.textContent !== hb) hbEl.textContent = hb;
@@ -14693,6 +14752,23 @@ class PgDash extends HTMLElement {
     c.at = at;
     const area = block.parentElement, [x, y] = shiftAt(step, shiftRange({width: area.clientWidth, height: area.clientHeight}, {width: block.offsetWidth, height: block.offsetHeight}));
     block.style.transform = `translate(${x}px,${y}px)`;
+  }
+
+  /**
+   * Clock Mode's own photo (issue 2), as it is or blurred. The blurred copy is drawn once per photo on a small canvas and
+   * kept, so a weak tablet never runs a blur filter over the whole screen; until it's ready the screen stays black.
+   */
+  _clockPhoto(root, {photo, photoLook}, hassUrl) {
+    const src = photo ? hassUrl(photo) : null;
+    let url = src && photoLook === 'blur' ? (this._blurred?.src === src ? this._blurred.url : null) : src;
+    if (src && photoLook === 'blur' && this._blurred?.src !== src) {
+      this._blurred = {src, url: null};
+      blurPhoto(src).then(out => { if (this._blurred?.src !== src) return; this._blurred.url = out || src; if (this._clock) this._render(); });
+    }
+    if (root._photoUrl === (url || '')) return;
+    root._photoUrl = url || '';
+    root.toggleAttribute('data-photo', !!url);
+    if (url) root.style.setProperty('--ck-photo', `url("${url}")`); else root.style.removeProperty('--ck-photo');
   }
 
   /**
@@ -16576,8 +16652,11 @@ class PgDash extends HTMLElement {
         return this._toast(`Turned off ${r.count} light${r.count === 1 ? '' : 's'}`, 'power', () => this._call(r.undo));
       }
       case 'clock-actions': this._sheet = {type: 'picker', target: 'clock', group: 'Scripts', q: ''}; return this._render();
+      case 'clock-photo-clear': { const was = this._profile.clock.photo;
+        await this._save({clock: {...this._profile.clock, photo: null}});
+        return this._toast('Background cleared', 'check', was ? () => this._save({clock: {...this._profile.clock, photo: was}}) : null); }
       case 'clock-set': {
-        const k = el.dataset.k, v = k === 'idle' ? +el.dataset.v : el.dataset.v === 'true';
+        const k = el.dataset.k, v = k === 'idle' ? +el.dataset.v : k === 'photoLook' ? el.dataset.v : el.dataset.v === 'true';
         this._save({clock: {...this._profile.clock, [k]: v, ...(k === 'tapClose' ? {tapV: 1} : {})}});
         return this._syncNative();
       }
@@ -16794,6 +16873,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-bd]')) this._save({birthdays: editBirthday(this._profile.birthdays, t.dataset.bd, t.dataset.f, t.value)});
       else if (t.matches('[data-bd-photo]')) { this._bdayPhoto(t.dataset.bdPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-flat-photo]')) { this._flatPhoto(t.files?.[0]); t.value = ''; }
+      else if (t.matches('[data-clock-photo]')) { this._flatPhoto(t.files?.[0], true); t.value = ''; }
       else if (t.matches('[data-car-photo]')) { this._carPhoto(t.dataset.carPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-set=bdayCalendar]')) { this._save({birthdays: {...normalizeBirthdays(this._profile.birthdays), calendar: t.value || null}}); this._loadBdayEvents(); }
     });

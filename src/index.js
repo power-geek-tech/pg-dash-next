@@ -125,6 +125,31 @@ function outerScrolled(el) {
   return out;
 }
 
+/**
+ * Clock Mode's blurred photo: drawn small and scaled back up in steps (each step a soft bilinear blur, in every browser), with
+ * the canvas's own blur on top where it has one. Made once; the answer is a small JPEG address, or null if it couldn't load.
+ */
+async function blurPhoto(src) {
+  try {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const W = 480, H = Math.max(1, Math.round(W * img.naturalHeight / img.naturalWidth));
+    const can = (w, h) => Object.assign(document.createElement('canvas'), {width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h))});
+    const out = can(W, H), g = out.getContext('2d');
+    g.filter = 'blur(12px)';
+    if (g.filter === 'blur(12px)') g.drawImage(img, -30, -30, W + 60, H + 60);   // the canvas blur fades the edges: draw a little larger
+    else {   // no canvas blur (older Safari): halve it down to a few pixels and smooth it back up
+      let cur = img, w = W, h = H;
+      for (let i = 0; i < 4; i++) { const c = can(w /= 2, h /= 2); c.getContext('2d').drawImage(cur, 0, 0, c.width, c.height); cur = c; }
+      for (let i = 0; i < 3; i++) { const c = can(w *= 2, h *= 2), cg = c.getContext('2d'); cg.imageSmoothingQuality = 'high'; cg.drawImage(cur, 0, 0, c.width, c.height); cur = c; }
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(cur, 0, 0, W, H);
+    }
+    return out.toDataURL('image/jpeg', 0.8);
+  } catch { return null; }
+}
+
 class PgDash extends HTMLElement {
   static version = PG_DASH_VERSION;
 
@@ -506,9 +531,10 @@ class PgDash extends HTMLElement {
 
   /**
    * Flat's background photo, from this device: made at most 1920 pixels across first, so a weak tablet doesn't decode a
-   * full-size camera picture, then uploaded to Home Assistant. Only its address is kept, on this display.
+   * full-size camera picture, then uploaded to Home Assistant. Only its address is kept, on this display. `forClock`: Clock
+   * Mode's photo instead (issue 2).
    */
-  async _flatPhoto(file) {
+  async _flatPhoto(file, forClock = false) {
     if (!file) return;
     if (this._profile.locked) return this._toast('Interface lock is on · turn it off in Settings to change this', 'lock', null, 4000);
     try {
@@ -524,7 +550,8 @@ class PgDash extends HTMLElement {
       const r = await this._hass.fetchWithAuth('/api/image/upload', {method: 'POST', body});
       if (!r.ok) throw new Error(String(r.status));
       const {id: img} = await r.json();
-      await this._save({flatPhoto: `/api/image/serve/${img}/original`});
+      const photo = `/api/image/serve/${img}/original`;
+      await this._save(forClock ? {clock: {...this._profile.clock, photo}} : {flatPhoto: photo});
       this._toast('Background photo set', 'check');
     } catch (err) {
       this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload photos to Home Assistant' : 'The photo didn’t upload · Home Assistant didn’t take it', 'alert');
@@ -686,7 +713,7 @@ class PgDash extends HTMLElement {
     this._flushSetpoints();
     if (!tapped && history.state?.dialog && history.state.open !== false) history.back();   // a Home Assistant dialog left open would sit on top: Back closes it
     this._clock = {tapped, openedAt: Date.now(), scheduled: !!windowStart(this._profile.clock)};
-    this.shadowRoot.getElementById('clock-root').innerHTML = '<div class="clockm" role="dialog" aria-label="Clock Mode"><div class="ck-bday"></div><div class="ck-stage"><div class="ck-block"></div></div><div class="ck-ctl"></div></div>';
+    this.shadowRoot.getElementById('clock-root').innerHTML = '<div class="clockm" role="dialog" aria-label="Clock Mode"><div class="ck-photo"></div><div class="ck-bday"></div><div class="ck-stage"><div class="ck-block"></div></div><div class="ck-ctl"></div></div>';
     this._lightClock();   // before the native screensaver is stopped: while it shows, it reports its own brightness
     this._syncNative(true);
     this._render();
@@ -776,6 +803,7 @@ class PgDash extends HTMLElement {
     root.style.setProperty('--cw', `${width / 100}px`);
     root.style.setProperty('--ch', `${height / 100}px`);
     root.classList.toggle('dim', this._darkHours(ctx.now) && !(ctx.p.clock.dim && window.kioskSatellite?.setBrightness));   // with the backlight down, full-strength text stays readable
+    this._clockPhoto(root, ctx.p.clock, ctx.hassUrl);
     const face = clockFace(ctx), controls = clockControls(ctx), c = this._clock;
     const hb = ctx.bday.length ? `Happy Birthday, ${namesText(ctx.bday)}` : '', hbEl = root.querySelector('.ck-bday');   // top center, while a birthday is on
     if (hbEl.textContent !== hb) hbEl.textContent = hb;
@@ -787,6 +815,23 @@ class PgDash extends HTMLElement {
     c.at = at;
     const area = block.parentElement, [x, y] = shiftAt(step, shiftRange({width: area.clientWidth, height: area.clientHeight}, {width: block.offsetWidth, height: block.offsetHeight}));
     block.style.transform = `translate(${x}px,${y}px)`;
+  }
+
+  /**
+   * Clock Mode's own photo (issue 2), as it is or blurred. The blurred copy is drawn once per photo on a small canvas and
+   * kept, so a weak tablet never runs a blur filter over the whole screen; until it's ready the screen stays black.
+   */
+  _clockPhoto(root, {photo, photoLook}, hassUrl) {
+    const src = photo ? hassUrl(photo) : null;
+    let url = src && photoLook === 'blur' ? (this._blurred?.src === src ? this._blurred.url : null) : src;
+    if (src && photoLook === 'blur' && this._blurred?.src !== src) {
+      this._blurred = {src, url: null};
+      blurPhoto(src).then(out => { if (this._blurred?.src !== src) return; this._blurred.url = out || src; if (this._clock) this._render(); });
+    }
+    if (root._photoUrl === (url || '')) return;
+    root._photoUrl = url || '';
+    root.toggleAttribute('data-photo', !!url);
+    if (url) root.style.setProperty('--ck-photo', `url("${url}")`); else root.style.removeProperty('--ck-photo');
   }
 
   /**
@@ -2670,8 +2715,11 @@ class PgDash extends HTMLElement {
         return this._toast(`Turned off ${r.count} light${r.count === 1 ? '' : 's'}`, 'power', () => this._call(r.undo));
       }
       case 'clock-actions': this._sheet = {type: 'picker', target: 'clock', group: 'Scripts', q: ''}; return this._render();
+      case 'clock-photo-clear': { const was = this._profile.clock.photo;
+        await this._save({clock: {...this._profile.clock, photo: null}});
+        return this._toast('Background cleared', 'check', was ? () => this._save({clock: {...this._profile.clock, photo: was}}) : null); }
       case 'clock-set': {
-        const k = el.dataset.k, v = k === 'idle' ? +el.dataset.v : el.dataset.v === 'true';
+        const k = el.dataset.k, v = k === 'idle' ? +el.dataset.v : k === 'photoLook' ? el.dataset.v : el.dataset.v === 'true';
         this._save({clock: {...this._profile.clock, [k]: v, ...(k === 'tapClose' ? {tapV: 1} : {})}});
         return this._syncNative();
       }
@@ -2888,6 +2936,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-bd]')) this._save({birthdays: editBirthday(this._profile.birthdays, t.dataset.bd, t.dataset.f, t.value)});
       else if (t.matches('[data-bd-photo]')) { this._bdayPhoto(t.dataset.bdPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-flat-photo]')) { this._flatPhoto(t.files?.[0]); t.value = ''; }
+      else if (t.matches('[data-clock-photo]')) { this._flatPhoto(t.files?.[0], true); t.value = ''; }
       else if (t.matches('[data-car-photo]')) { this._carPhoto(t.dataset.carPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-set=bdayCalendar]')) { this._save({birthdays: {...normalizeBirthdays(this._profile.birthdays), calendar: t.value || null}}); this._loadBdayEvents(); }
     });

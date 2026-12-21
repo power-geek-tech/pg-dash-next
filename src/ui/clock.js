@@ -99,8 +99,19 @@ export function clockCard(ctx) {
       <section class="card">
         <div class="card-h"><h3>Screen</h3></div>
         ${kiosk ? clockSwitch('dim', c.dim, 'Dim the screen', c.dim ? 'To its lowest level · a tap brightens it for a moment' : 'Off · the screen keeps its brightness') : ''}
+        ${photoRows(c)}
         ${clockSwitch('shift', c.shift, 'Reduce burn-in', !c.shift ? 'Off · everything stays in one place' : ['off', 'static'].includes(motion?.mode) ? 'Moves the clock a little every minute, without animation' : 'Glides the clock to a new spot every minute')}
       </section>`;
+}
+
+// Your own photo behind the clock (issue 2): Upload until one is set, then Clear background and how it shows.
+function photoRows(c) {
+  const up = `<label class="chip">${icon('upload')}Upload a background photo<input type="file" accept="image/*" data-clock-photo hidden></label>`;
+  if (!c.photo) return `<div class="set-row"><div><b>Background photo</b><span>Off · a photo from this device behind the clock, instead of black</span></div>${up}</div>`;
+  const looks = [['clear', 'Clear'], ['blur', 'Blurred']];
+  return `<div class="set-row"><div><b>Background photo</b><span>Your own photo, behind the clock · a soft shadow keeps the text readable, and it dims at night</span></div><button class="chip" data-act="clock-photo-clear">Clear background</button></div>
+        <div class="set-row"><div><b>Photo look</b><span>${c.photoLook === 'blur' ? 'Blurred · the time stands out more' : 'Clear · the photo as it is'}</span></div>
+          <div class="seg">${looks.map(([v, n]) => `<button data-act="clock-set" data-k="photoLook" data-v="${v}" aria-pressed="${c.photoLook === v}">${n}</button>`).join('')}</div></div>`;
 }
 
 /** What Home's shortcut picker shows when it's choosing quick actions: its own title and count, and the built-in Lights off first. */

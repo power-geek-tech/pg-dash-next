@@ -19,8 +19,13 @@ export const SCHEDULE_RESUME_MS = 5 * 60e3;
  * older off (or the old automatic null) reads as on.
  */
 export function defaultClock() {
-  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: true, tapV: 0, actions: null};
+  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: true, tapV: 0, actions: null, photo: null, photoLook: 'clear'};
 }
+
+/** A background photo uploaded to Home Assistant (2.41.0, issue 2): only its address is kept. */
+export const isUploadedPhoto = v => typeof v === 'string' && /^\/api\/image\/serve\/[\w-]{1,64}\/original$/.test(v);
+/** How the photo shows behind the clock: as it is, or blurred so the time stands out more. */
+export const PHOTO_LOOKS = ['clear', 'blur'];
 
 const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
@@ -33,6 +38,7 @@ export function normalizeClock(c) {
     idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
     schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
     date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: c.tapV === 1 && typeof c.tapClose === 'boolean' ? c.tapClose : true, tapV: c.tapV === 1 ? 1 : 0,
+    photo: isUploadedPhoto(c.photo) ? c.photo : null, photoLook: PHOTO_LOOKS.includes(c.photoLook) ? c.photoLook : d.photoLook,
     actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || x === TIMER_ACTION || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
   };
 }

@@ -280,7 +280,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       children: LIBRARY.map(x => ({title: x.title, media_content_id: x.id, media_content_type: 'playlist', media_class: x.cls, can_expand: false, can_play: true, thumbnail: x.art}))}),
   };
 
-  const uploads = new Map();
+  const uploads = new Map([['demophoto', 'clock-photo.svg']]);   // ckphoto=1: Clock Mode's background photo, as if uploaded
   const hass = {
     config: {unit_system: {temperature: '°F', length: 'mi', wind_speed: 'mph', pressure: 'psi', accumulated_precipitation: 'in'}, time_zone: 'America/New_York'},
     states: house.states, themes: {darkMode: dark}, locale: {time_format: '12', language: 'en'}, language: 'en',

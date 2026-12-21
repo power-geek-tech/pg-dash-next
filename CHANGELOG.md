@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.41.0
+
+- **Clock Mode: a background photo of your own.** **Settings → Clock Mode → Screen → Background photo** has **Upload a background photo**: pick a picture from this device and it fills the screen behind the clock instead of black. Once a photo is set, the button becomes **Clear background**, as on Flat, and **Photo look** chooses **Clear** (the photo as it is) or **Blurred** (soft, so the time stands out more). Every word on the clock gets a soft dark halo that hugs the letters, not a box, so the photo still shows around them and the text stays easy to read on a bright sky. At night the photo dims with the text. The blurred copy is made once when Clock Mode opens, so even a weak tablet isn't slowed down. The photo is uploaded to Home Assistant and shrunk to fit first; uploading needs a Home Assistant administrator. Thanks for the idea (#2).
+
 ## 2.40.0
 
 - **Sync with another: tidy up this device's old displays.** When a device you set up before syncs with another display, Setup now asks one last question: *This device has a display of its own saved*. It lists the display or displays this device used before, then offers **Delete them** to remove their settings for good, so the list of displays to sync with stays tidy, or **Keep them**, so they stay in the list and you can delete them later. A display that another device still syncs with isn't offered, and the display you're syncing with is never changed. Thanks to @dalmax61 for the idea (#12).

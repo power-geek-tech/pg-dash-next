@@ -6,7 +6,7 @@ import {cleanSections, ITEM_ID} from './arrange.js';
 import {ISSUE_KEY} from './health.js';
 import {normalizeHomeLayout} from './homelayout.js';
 import {normalizePageLayouts} from './pagelayout.js';
-import {defaultClock, normalizeClock} from './clock.js';
+import {defaultClock, normalizeClock, isUploadedPhoto} from './clock.js';
 import {CONTACT_KINDS} from './model.js';
 import {VEHICLE_KINDS} from './vehicles.js';
 import {cleanCarFold, cleanCarCard} from './cars.js';
@@ -252,7 +252,7 @@ export function normalizeProfile(p, id = p?.id) {
     // Flat's color: neutral (one accent, as before 2.14.1) or by kind (each page and kind of device has a hue of its own).
     flatColor: p.flatColor === 'kind' ? 'kind' : 'neutral',
     // Flat's own background photo (2.40.0): uploaded to Home Assistant, only its address kept. Null: Flat's plain background.
-    flatPhoto: typeof p.flatPhoto === 'string' && /^\/api\/image\/serve\/[\w-]{1,64}\/original$/.test(p.flatPhoto) ? p.flatPhoto : null,
+    flatPhoto: isUploadedPhoto(p.flatPhoto) ? p.flatPhoto : null,
     // Rooms page tiles: large (as before 2.14.1), short (about half as tall), or photos (rooms with a Home Assistant photo stay large and show it).
     roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
     coversName: Object.hasOwn(COVER_NAMES, p.coversName) ? p.coversName : 'shades',
