@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.48.0
+
+- **A Sports page.** Every team you follow with TeamTracker gets its own card, like a thermostat on Climate: both teams' badges in their colors, the score or *vs* and the start time, each team's record, and the stadium, channel and betting line before a game. A game that's on is marked *LIVE* and goes to the top, full width on a wide screen, with the clock, the last play, the down and distance, a dot by the team with the ball, and each side's chance of winning. Beside the cards, **Schedule** lists every game: on now, coming up (soonest first), results with a W or L, and teams off this week.
+- **Tap a card or a Schedule row for the game's details:** the score large, the last play, when and where, the channel, the line and over/under, timeouts, a switch for Home's Sports card, and the sensor in Home Assistant.
+- **Press and hold a team** (its card, its row in Schedule, or its ⚙ button) for the same kind of menu as a thermostat: Game details, More settings, Rename (this display only), Move, *On Home's Sports card*, Hide and Sports settings. Hold an open part of the page to adjust its layout, as on every page. Interface lock keeps only the game and Home Assistant.
+- **The page is only in the navigation when Home Assistant has TeamTracker sensors.** Displays saved before 2.48.0 get it switched on once; turn it off in **Settings → Sports** or **Pages & Rooms**. PG Dash still only reads TeamTracker's sensors.
+- **Home's Sports card:** a tap on a game now opens its details instead of Home Assistant's dialog (*More settings* there still does). Holding the card offers **Open the Sports page**.
+
 ## 2.47.0
 
 - **Calendars never share a color by chance.** Each calendar gets its own color in order of name, so up to eight are always different. Before, two calendars could land on the same one. **Settings → Calendar → Colors** lets you pick a calendar's color yourself, from eight, and every display follows. *Automatic* puts it back.

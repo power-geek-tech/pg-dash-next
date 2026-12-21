@@ -96,7 +96,7 @@ test('Sports: TeamTracker’s sensors only; on now first, then the next game, th
   assert.match(gameStatus(away, now), /^Wednesday · /);
   assert.equal(gameStatus(done, now), 'Final · Lost');
   const html = sportsCard(ctx());
-  assert.match(html, /1 on now[\s\S]*sp-row sp-now" data-act="more" data-id="sensor.herons"[\s\S]*<span>21<\/span><i>–<\/i><span>17<\/span>[\s\S]*sp-dot/);
+  assert.match(html, /1 on now[\s\S]*sp-row sp-now" data-act="team-open" data-id="sensor.herons"[\s\S]*<span>21<\/span><i>–<\/i><span>17<\/span>[\s\S]*sp-dot/);
   assert.match(html, /sensor\.comets[\s\S]*sp-vs">at</);
   assert.match(html, /sensor\.otters[\s\S]*sp-side lost/);
   assert.match(html, /src="https:\/\/example\.invalid\/ton\.png"/);

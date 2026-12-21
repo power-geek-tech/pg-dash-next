@@ -37,7 +37,7 @@ export function sectionLabel(m, section) {
   if (kind === 'ptz' || kind === 'ptzp') return `${m.entities[`camera.${arg}`]?.name || 'Camera'} ${kind === 'ptz' ? 'positions' : 'patrols'}`;
   if (kind === 'climate') return `Climate · ${m.floors.find(f => f.id === arg)?.name || 'Other rooms'}`;
   return {players: 'Speakers & TVs', locks: 'Locks & garage', 'doors-out': 'Outside doors', 'doors-in': 'Inside doors',
-    cameras: 'Cameras', cars: 'Vehicles', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'climate-sc': 'Climate shortcuts', 'home-cards': 'Home', 'home-media': 'Home speakers & TVs'}[kind] || section;
+    cameras: 'Cameras', cars: 'Vehicles', teams: 'Sports', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'climate-sc': 'Climate shortcuts', 'home-cards': 'Home', 'home-media': 'Home speakers & TVs'}[kind] || section;
 }
 
 /** Name of anything a section can hold: an entity or a room ("area.<id>"). `states` names what the model doesn't keep (a car's readings). */
@@ -54,7 +54,7 @@ export function itemName(m, id, states) {
 export function arrangeBar(ctx) {
   const s = ctx.arrange;
   if (!s || s === 'dock') return '';   // the dock's icons: no bar, a tap outside the dock ends it
-  const from = {'page:climate': 'thermostats', 'page:tasks': 'todos'}[s] || s;   // what a page's blocks are hidden from
+  const from = {'page:climate': 'thermostats', 'page:tasks': 'todos', 'page:sports': 'teams'}[s] || s;   // what a page's blocks are hidden from
   const n = s === 'shortcuts' || s === 'home-media' ? 0 : hiddenIn(ctx.p, from).length, hides = !s.startsWith('page:') || from !== s;
   return `<div class="arrange-bar" role="toolbar" aria-label="Arranging ${esc(sectionLabel(ctx.m, s))}">
     <span>${icon('grip')}<b>${esc(sectionLabel(ctx.m, s))}</b><small>Drag to move${hides ? ` · tap − to ${s === 'shortcuts' || s === 'home-media' ? 'remove' : 'hide'}` : ''}</small></span>

@@ -469,15 +469,18 @@ function homeCamRow(ctx) {
  * integration's sensors, and says so here, so no one wonders where the scores come from or what's sent where.
  */
 function sportsSettings(ctx) {
-  const {p, layout, states} = ctx, teams = allTeams(states);
-  if (!homeKind(layout.name)) return '';
-  const about = '<div class="set-note">PG Dash only reads your <b>TeamTracker</b> sensors in Home Assistant. It installs nothing and gets no scores of its own, so each team you follow in TeamTracker shows here. Without TeamTracker, PG Dash works the same, with no Sports card.</div>';
-  if (!teams.length) return setCard('Sports scores', `${about}<div class="empty">No TeamTracker sensors yet. Add the TeamTracker integration in Home Assistant (from the Home Assistant Marketplace), one sensor per team, and the Sports card appears on Home.</div>`, {key: 'sports-set'});
+  const {p, layout, states} = ctx, teams = allTeams(states), page = pageCard(ctx, 'sports');
+  const about = '<div class="set-note">PG Dash only reads your <b>TeamTracker</b> sensors in Home Assistant. It installs nothing and gets no scores of its own, so each team you follow in TeamTracker shows here. Without TeamTracker, PG Dash works the same, with no Sports page or card.</div>';
+  if (!teams.length) return page + setCard('Sports scores', `${about}<div class="empty">No TeamTracker sensors yet. Add the TeamTracker integration in Home Assistant (from the Home Assistant Marketplace), one sensor per team, and the Sports page and Home's Sports card appear.</div>`, {key: 'sports-set'});
+  // The Sports page (2.48.0) hides teams in its own section, by holding a card; Home's card has the switches below.
+  const hid = (p.hidden?.teams || []).filter(id => teams.some(g => g.id === id)).length;
+  const pageRow = hasService(p, 'sports') ? `<div class="set-row inline"><div><b>On the Sports page</b><span>${hid ? `${teams.length - hid} of ${teams.length} teams · hold a card to rename, move or hide it` : 'Every team · hold a card to rename, move or hide it'}</span></div>${hid ? `<button class="chip" data-act="show-hidden" data-sec="teams">${icon('eyeoff')}Hidden (${hid})</button>` : ''}</div>` : '';
   const off = new Set(p.sportsOff || []), n = teams.filter(g => !off.has(g.id)).length, onHome = showsCard(p, 'sports');
   const cardRow = homeKind(layout.name) ? `<div class="set-row inline"><div><b>Sports card on Home</b><span>${onHome ? 'On · move it with Home’s Arrange' : 'Off · the teams below show nowhere until it’s on'}</span></div>
           <button class="set-switch" data-act="${onHome ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.sports" role="switch" aria-checked="${onHome}" aria-label="Sports card on Home"><span class="switch ${onHome ? 'on' : ''}"><i></i></span></button></div>` : '';
   const row = g => showRow(`data-act="sports-team" data-v="${esc(g.id)}" data-key="spt-${esc(g.id)}"`, !off.has(g.id), `${g.team.name || g.team.abbr}${g.league ? ` · ${g.league}` : ''}`, {ic: 'trophy'});
-  return setCard('Sports scores', `${about}${cardRow}<div class="page-list cols">${teams.map(row).join('')}</div>
+  if (!homeKind(layout.name)) return page + setCard('Sports scores', `${about}${pageRow}`, {key: 'sports-set'});
+  return page + setCard('Sports scores', `${about}${pageRow}${cardRow}<div class="sect-t">On Home’s Sports card</div><div class="page-list cols">${teams.map(row).join('')}</div>
     <div class="set-row"><div><b>Show games</b><span>${p.sportsWhen === 'gameday' ? 'Only on game days · the card shows while a game is on today or just ended, and is gone the rest of the week' : 'Always · the next game, the one on now, or the latest result'}</span></div>${seg('sportsWhen', p.sportsWhen, [['always', 'Always'], ['gameday', 'Game days']])}</div>
     ${setToggle('sportsLogos', p.sportsLogos !== false, 'Team logos', p.sportsLogos !== false ? 'Each team’s logo, as TeamTracker gives it' : 'Off · each team’s short name on its own color')}`, {sub: `${n} of ${teams.length}`, key: 'sports-set'});
 }

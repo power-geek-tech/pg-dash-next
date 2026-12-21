@@ -514,14 +514,14 @@ function teamBadge(t, logos) {
   const c = t.color ? ` style="--c:${esc(t.color)}"` : '';
   return logos && t.logo ? `<span class="sp-logo"${c}><img src="${esc(t.logo)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('none')"></span>` : `<span class="sp-logo none"${c}></span>`;
 }
-/** One game: your team first, then the score or when it starts, then the other team. Tap for TeamTracker's sensor in Home Assistant. */
+/** One game: your team first, then the score or when it starts, then the other team. Tap for the game's details (src/ui/sports.js, 2.48.0). */
 function gameRow(g, ctx) {
   const logos = ctx.p.sportsLogos !== false, scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null;
   const side = (t, other) => `<span class="sp-side${g.state === 'POST' && other.winner && !t.winner ? ' lost' : ''}">${teamBadge(t, logos)}<b>${esc(t.abbr)}</b></span>`;
   const mid = scored ? `<b class="sp-score num"><span>${g.team.score}</span><i>–</i><span>${g.opp.score}</span></b>` : `<span class="sp-vs">${g.state === 'BYE' ? '' : g.home ? 'vs' : 'at'}</span>`;
   const status = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24}), extra = g.state === 'PRE' && g.tv ? ` · ${g.tv}` : '';
   const label = `${g.team.name || g.team.abbr} ${scored ? `${g.team.score}, ${g.opp.name || g.opp.abbr} ${g.opp.score}` : `${g.home ? 'vs' : 'at'} ${g.opp.name || g.opp.abbr}`}. ${status}`;
-  return `<button class="sp-row${g.state === 'IN' ? ' sp-now' : ''}" data-act="more" data-id="${esc(g.id)}" data-key="sp-${esc(g.id)}" aria-label="${esc(label)}">
+  return `<button class="sp-row${g.state === 'IN' ? ' sp-now' : ''}" data-act="team-open" data-id="${esc(g.id)}" data-key="sp-${esc(g.id)}" aria-label="${esc(label)}">
     <span class="sp-line">${side(g.team, g.opp)}${g.state === 'BYE' ? '' : mid}${g.state === 'BYE' ? '' : side(g.opp, g.team)}</span>
     <span class="sp-st">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc(status + extra)}${g.league ? `<em>${esc(g.league)}</em>` : ''}</span></button>`;
 }
@@ -591,7 +591,8 @@ export function homeCardSheet(ctx, id) {
       ${id === 'media' ? row('data-act="home-add"', 'plus', 'Choose speakers & TVs', 'Which ones this display’s Home shows') : ''}
       ${id === 'media' && homePlayers(ctx).ids.length > 1 ? row('data-act="move" data-sec="home-media"', 'grid', 'Rearrange speakers & TVs', 'Or remove them') : ''}
       ${id === 'camera' ? camMenuRows(ctx, row) : ''}
-      ${id === 'sports' ? row('data-act="set-open" data-v="home"', 'trophy', 'Choose teams', 'Which TeamTracker teams show here') : ''}
+      ${id === 'sports' && hasService(p, 'sports') ? row('data-act="nav" data-v="sports"', 'trophy', 'Open the Sports page', 'Every team, live scores and the schedule') : ''}
+      ${id === 'sports' ? row('data-act="set-open" data-v="sports"', 'settings', 'Choose teams', 'Which TeamTracker teams show here') : ''}
       ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
       ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'Arrange Home’s cards')}
       ${foldable && !fixed ? row(`data-act="set" data-k="${foldable}" data-v="${p[foldable] === false}"`, p[foldable] === false ? 'down' : 'up', p[foldable] === false ? 'Expand' : 'Collapse', 'On this display') : ''}

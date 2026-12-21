@@ -24,7 +24,7 @@ test('the page takes the name the display picks, and the navigation follows', ()
   }
   assert.equal(normalizeProfile({id: 'a', coversName: 'awnings'}).coversName, 'shades');
   assert.ok(normalizeProfile({id: 'a', services: ['rooms'], navV: 3}).services.includes('covers'), 'on once for displays saved before it');
-  assert.ok(!normalizeProfile({id: 'a', services: ['rooms'], navV: 4}).services.includes('covers'), 'after that, their choice stands');
+  assert.ok(!normalizeProfile({id: 'a', services: ['rooms'], navV: 5}).services.includes('covers'), 'after that, their choice stands');
   assert.equal(m.shades, 2, 'a garage door isn’t a shade');
 });
 

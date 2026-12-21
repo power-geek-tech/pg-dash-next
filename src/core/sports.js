@@ -24,7 +24,21 @@ export function readGame(id, s) {
   return {id, state: ['PRE', 'IN', 'POST', 'BYE'].includes(s.state) ? s.state : 'NONE', league: String(a.league || ''), sport: String(a.sport || ''),
     team: spSide(a, 'team'), opp: spSide(a, 'opponent'), home: a.team_homeaway !== 'away', at: at && !Number.isNaN(+at) ? at : null,
     clock: typeof a.clock === 'string' ? a.clock : '', tv: typeof a.tv_network === 'string' ? a.tv_network : '', venue: typeof a.venue === 'string' ? a.venue : '',
-    name: String(a.friendly_name || a.team_name || a.team_abbr)};
+    name: String(a.friendly_name || a.team_name || a.team_abbr), ...gameExtras(a)};
+}
+
+const spText = (v, n = 160) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : '');
+const spProb = v => { const n = spNum(v); return n == null ? null : Math.max(0, Math.min(1, n > 1 ? n / 100 : n)); };
+/**
+ * The rest of what TeamTracker tells about a game, for the Sports page (2.48.0): who has the ball, the last play, the down and
+ * distance, each side's chance of winning, the betting line, the stadium's town and the event's name. Each is empty when not given.
+ */
+function gameExtras(a) {
+  const pos = a.possession == null ? '' : String(a.possession);
+  return {ball: !pos ? null : pos === String(a.team_id ?? '\u0000') ? 'team' : pos === String(a.opponent_id ?? '\u0000') ? 'opp' : null,
+    lastPlay: spText(a.last_play, 220), down: spText(a.down_distance_text, 60), odds: spText(a.odds, 40), overUnder: spNum(a.overunder),
+    winProb: spProb(a.team_win_probability), oppProb: spProb(a.opponent_win_probability), location: spText(a.location, 80), event: spText(a.event_name, 80),
+    period: spNum(a.quarter), timeouts: [spNum(a.team_timeouts), spNum(a.opponent_timeouts)], kickoffIn: spText(a.kickoff_in, 40)};
 }
 
 const spSameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -60,4 +74,37 @@ export function gameStatus(g, now, {use24 = false} = {}) {
   const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
   const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 && days < 7 ? g.at.toLocaleDateString('en-US', {weekday: 'long'}) : g.at.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'});
   return `${day} · ${time}`;
+}
+
+/**
+ * The Sports page's teams (2.48.0): every TeamTracker team, hidden ones left out, in this display's order once it has one; until then
+ * the games on now first, then the next to start, then the latest results, and teams with nothing scheduled last.
+ */
+export function pageTeams(states, p = {}, arrange = (sec, ids) => ids) {
+  const games = allTeams(states).sort((a, b) => SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)));
+  const by = new Map(games.map(g => [g.id, g]));
+  return arrange('teams', games.map(g => g.id)).map(id => by.get(id)).filter(Boolean);
+}
+
+/** The Schedule card's groups, by when: on now, coming up (soonest first) and results (latest first). Byes and teams with nothing say so last. */
+export function scheduleGroups(games) {
+  const of = st => games.filter(g => g.state === st);
+  return [['IN', 'On now', of('IN')], ['PRE', 'Coming up', of('PRE').sort((a, b) => +(a.at || 0) - +(b.at || 0))],
+    ['POST', 'Results', of('POST').sort((a, b) => +(b.at || 0) - +(a.at || 0))], ['BYE', 'Off this week', games.filter(g => g.state === 'BYE' || g.state === 'NONE')]].filter(x => x[2].length);
+}
+
+/** How long until a game starts, in a few words: "in 45 min", "in 3 h 10 min", "in 2 days". Empty once it's started or unknown. */
+export function startsIn(g, now) {
+  if (g.state !== 'PRE' || !g.at) return '';
+  const min = Math.round((+g.at - +now) / 6e4);
+  if (min <= 0) return 'Starting';
+  if (min < 60) return `in ${min} min`;
+  if (min < 24 * 60) { const h = Math.floor(min / 60), m = min % 60; return `in ${h} h${m && h < 10 ? ` ${m} min` : ''}`; }
+  return `in ${Math.round(min / 1440)} days`;
+}
+
+/** The page's subtitle: games on now, and when the next starts. */
+export function sportsSummary(games, now, opts) {
+  const on = games.filter(g => g.state === 'IN').length, next = games.filter(g => g.state === 'PRE' && g.at).sort((a, b) => +a.at - +b.at)[0];
+  return [on ? `${on} on now` : '', next ? `Next: ${gameStatus(next, now, opts)}` : '', `${games.length} team${games.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
 }

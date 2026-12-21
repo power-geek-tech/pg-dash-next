@@ -10,7 +10,7 @@ import {arrangeHome, shortcutsCard, agenda, peopleCard, energyCard, cameraCard, 
 import {updateNotice} from './update.js';
 
 const PAGE_NOTES = {rooms: 'Every room’s lights and fans', climate: 'Thermostats and room temperatures', media: 'Speakers and TVs',
-  security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', vehicles: 'Fuel, range and locks', covers: 'Open and close them, room by room', settings: 'Layout and look on this phone'};
+  security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', vehicles: 'Fuel, range and locks', sports: 'Your teams’ scores and games', covers: 'Open and close them, room by room', settings: 'Layout and look on this phone'};
 const MAX_ATTENTION = 3;
 
 /**

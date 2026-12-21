@@ -11,8 +11,9 @@ import {mediaBlocks} from './media.js';
 import {securityBlocks} from './security.js';
 import {tasksBlocks} from './tasks.js';
 import {alertsBlocks} from './alerts.js';
+import {sportsBlocks} from './sports.js';
 
-const PAGE_BLOCKS = {rooms: roomsBlocks, climate: climateBlocks, media: mediaBlocks, security: securityBlocks, tasks: tasksBlocks, alerts: alertsBlocks};
+const PAGE_BLOCKS = {rooms: roomsBlocks, climate: climateBlocks, media: mediaBlocks, security: securityBlocks, tasks: tasksBlocks, sports: sportsBlocks, alerts: alertsBlocks};
 /** Which of Settings' sections belongs to a page. */
 const pageInfo = (page, p) => pageEntry(page, p);
 

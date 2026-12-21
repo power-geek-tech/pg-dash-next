@@ -39,7 +39,7 @@ test('the page and the timeout survive a reload', async () => {
 });
 
 test('Settings lists only the pages that are on, and names the page it returns to', () => {
-  const p = normalizeProfile({id: 'd', navV: 4, services: ['rooms', 'calendar'], defaultPage: 'calendar'});
+  const p = normalizeProfile({id: 'd', navV: 5, services: ['rooms', 'calendar'], defaultPage: 'calendar'});
   const html = settings(p);
   assert.deepEqual([...menu(html).matchAll(/value="(\w+)"/g)].map(x => x[1]), ['home', 'rooms', 'calendar']);
   assert.match(menu(html), /value="calendar" selected/);

@@ -49,7 +49,7 @@ Press and hold an empty part of a card on Home and choose **Move**, or open **Se
 
 **Camera** shows one camera's picture, as on Security: a snapshot that refreshes every 10 seconds, or the live picture where *Live view* is on for that camera (that setting is shared with Security). Tap it for the live video, large, with a badge that says whether it's really live. A UniFi Protect camera that turns (PTZ) also gets its positions, patrols and person tracking there; hold a position or patrol to rename, move or hide it. It's off until you choose a camera in **Settings → Home Page → Camera on Home**, or switch on **Show on Home** in a camera's press-and-hold menu on Security. *Main view on Security* follows whichever camera is first there. Press and hold the card to switch Live view or choose another camera.
 
-**Sports** shows your teams' games from the [TeamTracker](https://github.com/vasqued2/ha-teamtracker) integration. PG Dash only reads TeamTracker's sensors: it installs nothing and gets no scores of its own, and without TeamTracker there's no card. A game that's on comes first, with a red dot, the score and the clock, then the next to start (when, and the channel) and the latest results (Final, and whether your team won). Tap a game for its sensor in Home Assistant. **Settings → Home Page → Sports scores** chooses which teams show, **Show games** *Always* or only on *Game days* (then the card is gone the rest of the week), and **Team logos** (off, each team gets a dot in its color). A display set up before 2.42.0 starts with the card hidden.
+**Sports** shows your teams' games from the [TeamTracker](https://github.com/vasqued2/ha-teamtracker) integration. PG Dash only reads TeamTracker's sensors: it installs nothing and gets no scores of its own, and without TeamTracker there's no card. A game that's on comes first, with a red dot, the score and the clock, then the next to start (when, and the channel) and the latest results (Final, and whether your team won). Tap a game for its details (the same popup as on the Sports page); hold the card for **Open the Sports page**. **Settings → Home Page → Sports scores** chooses which teams show, **Show games** *Always* or only on *Game days* (then the card is gone the rest of the week), and **Team logos** (off, each team gets a dot in its color). A display set up before 2.42.0 starts with the card hidden.
 
 **Around the house**, **Up next**, **Shortcuts**, **Family**, **Shades**, **Energy**, **Speakers & TVs**, **Camera** and **Sports** have a chevron that collapses them. A collapsed card shows only its title and a number: the events in Up next, the shortcuts, or what needs attention in Around the house. A collapsed Family says how many are home, Shades how many are open (its Open and Close buttons stay), Energy the power in use now, Speakers & TVs what's playing, and Sports the score of a game that's on, or when the next one starts.
 
@@ -66,6 +66,7 @@ Every other page can be rearranged too. Press and hold an open part of the page,
 | **Media** | The large player, and the list of speakers and TVs |
 | **Security** | The cameras, the summary, and each list of locks, doors and sensors |
 | **Tasks** | Each to-do list |
+| **Sports** | Each team, and the Schedule |
 | **Alerts** | Issues in rooms, Home Assistant's own, and devices with no room |
 
 The Calendar page is one month (or one list), so it has nothing to rearrange.
@@ -99,6 +100,14 @@ A display that isn't in one room, such as a hallway tablet or a phone, can have 
 - **The full player:** on Home and in a room's panel, tap a player's picture or what's playing to open all its controls in a popup: seek, shuffle and repeat, source, sound mode, grouping and Browse, for that one player. The buttons beside it (play, skip, Browse) still do just what they say. While a player is on and Home Assistant can turn it off, its card has a power button too. Speakers that can't be turned off, such as Sonos, don't get one.
 - **Volume from:** for a TV that plays through a sound bar or speaker, press and hold the TV and choose **Volume from**. Its card then shows and changes that one's volume, with its name beside the slider where there's room. While that one is off, the card goes back to the TV's own volume.
 - **Home's players follow the Home room,** and each room keeps the ones you chose for it. To change the Home room, press and hold the room's card on Home and choose **Change Home room**. The Mini layout has no room for players on Home; they're in the room's panel.
+
+## The Sports page
+
+For homes with [TeamTracker](https://github.com/vasqued2/ha-teamtracker), the **Sports** page has a card for each team it follows, in the order the games come: on now, then the next to start, then the latest results. A game that's on is marked *LIVE* and goes to the top, with the clock, the last play, who has the ball and each side's chance of winning, as far as TeamTracker reports them. **Schedule**, beside the cards (below them on upright displays and phones), lists every game by when.
+
+- **Tap** a team's card or its Schedule row for the game's details, with a switch for Home's Sports card and the sensor in Home Assistant.
+- **Press and hold** it (or tap its ⚙ button) for **Rename** (this display only), **Move**, **On Home's Sports card**, **Hide** and **Sports settings**. Hidden teams come back from **Hidden** in the bar while adjusting the page, or from **Settings → Sports**.
+- The page is in the navigation only while Home Assistant has TeamTracker sensors. **Settings → Sports** turns it off and has the layout, logos and Home's card.
 
 ## A car's Details
 
