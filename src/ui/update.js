@@ -19,7 +19,7 @@ export function updateNotice(ctx) {
 
 /** Update now asks once. */
 export function updateAskSheet(ctx) {
-  const u = ctx.update;
+  const u = ctx.updateAny || ctx.update;
   if (!u) return '';
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('download')}</span><div><h2>Install PG Dash ${esc(u.version)}?</h2><span>Home Assistant downloads it, then every display reloads onto it at a quiet moment.</span></div><span class="end">${updX}</span></div>
     <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn primary" data-act="update-install">Install</button></div>`;
@@ -27,7 +27,7 @@ export function updateAskSheet(ctx) {
 
 /** What's new: Home Assistant's release notes for the version that's ready. */
 export function updateNotesSheet(ctx, s) {
-  const u = ctx.update, v = u?.version || s.version || '';
+  const u = ctx.updateAny || ctx.update, v = u?.version || s.version || '';
   const body = s.notes ? `<div class="upd-notes">${notesHtml(s.notes)}</div>`
     : s.error ? `<div class="empty">Home Assistant didn’t send the release notes. ${s.url || u?.url ? `They’re also on GitHub: ${esc(s.url || u.url)}` : ''}</div>`
       : '<div class="empty" role="status">Loading the release notes…</div>';
@@ -43,5 +43,6 @@ export const UPDATE_CSS = `
 .upd-chip.busy svg{animation:upd-pulse 1.6s ease-in-out infinite}
 @keyframes upd-pulse{50%{opacity:.45}}
 .pg:not([data-motion=on]) .upd-chip.busy svg{animation:none}
+.set-row.inline.upd-row{flex-wrap:wrap;row-gap:10px}.pg .set-row.inline.upd-row>div:first-child{flex:1 1 220px;min-width:0}.upd-btns{display:flex;flex-wrap:wrap;gap:6px}
 .upd-notes{max-height:min(60vh,520px);overflow:auto;font-size:14px;line-height:1.5}.upd-notes h3{font-size:15px;margin:12px 0 4px}.upd-notes ul{margin:4px 0;padding-left:20px}.upd-notes li{margin:4px 0}.upd-notes p{margin:6px 0}
 `;

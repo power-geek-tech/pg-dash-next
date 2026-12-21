@@ -166,11 +166,39 @@ export const LAYOUT_NAMES = Object.fromEntries(LAYOUT_CHOICES);
  * About, laid out to be screenshotted for support: what someone chose and what PG Dash detected are kept apart, since a
  * mismatch between them is often the answer. It names no rooms, people or addresses.
  */
-function aboutCard({m, p, layout, version, browser, detected: d}) {
-  const [os, type, size] = deviceWords(p), kv = rows => `<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join('')}</div>`;
-  return `<section class="card about" data-key="about">
-        <div class="card-h"><h3>Support information</h3><span class="sub">Screenshot this card when asking for help</span></div>
+/**
+ * Software update, first in About: where PG Dash stands with the Marketplace's update entity (updateStatus()), Check now
+ * (homeassistant.update_entity, `_checkUpdate()` in src/index.js), Update now (the Home notice's What's new and Install), and
+ * Home Assistant's own update dialog. Checking and installing are for administrators.
+ */
+export function updateCard({p, version, updStatus: u, updCheck: c, admin}) {
+  const ago = c?.at ? Math.floor((Date.now() - c.at) / 60000) : null, checked = ago == null ? '' : ` · checked ${ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : 'earlier today'}`;
+  const ha = u ? `<button class="chip" data-act="more" data-id="${esc(u.id)}">${icon('settings')}Open in Home Assistant</button>` : '';
+  let row;
+  if (!u) row = `<div class="set-row inline"><div><b>PG Dash (Next) ${esc(version)}</b><span>Home Assistant has no update for PG Dash to check, so it wasn’t installed from the Marketplace. Install it there to get updates here</span></div></div>`;
+  else if (!admin) row = `<div class="set-row inline"><div><b>${u.ready ? `PG Dash ${esc(u.version)} is ready` : `PG Dash (Next) ${esc(u.installed || version)}`}</b><span>An administrator checks for and installs updates</span></div></div>`;
+  else {
+    const [b, note] = u.installing ? [`Installing PG Dash ${esc(u.version)}…${u.percent != null ? ` ${u.percent}%` : ''}`, 'Every display reloads onto it at a quiet moment']
+      : u.ready ? [`PG Dash ${esc(u.version)} is ready`, `You have ${esc(u.installed)}${checked}`]
+        : u.unknown ? ['Home Assistant can’t tell right now', `You have ${esc(version)}${checked}`]
+          : ['PG Dash is up to date', `You have ${esc(u.installed || version)}${checked}`];
+    const check = `<button class="chip" data-act="update-check"${c?.busy ? ' disabled aria-busy="true"' : ''}>${icon('refresh')}${c?.busy ? 'Checking…' : 'Check now'}</button>`;
+    const go = u.ready ? '<button class="chip lit" data-act="update-notes">' + icon('download') + 'Update now</button>' : '';
+    row = `<div class="set-row inline upd-row"><div><b role="status">${b}</b><span>${note}</span></div><div class="upd-btns">${u.installing ? '' : go || check}${ha}</div></div>
+        ${u.ready && !u.installing ? `<div class="set-row inline"><div><b>Look again</b><span>Asks the Marketplace whether there’s anything newer</span></div>${check}</div>` : ''}`;
+  }
+  return `<section class="card" data-key="update-card">
+        <div class="card-h"><h3>Software update</h3></div>
+        ${row}
         ${setToggle('updateNotice', p.updateNotice, 'Update notice on Home', 'For administrators: “PG Dash is ready” on Home when the Marketplace has a newer version, with Update now. Later hides it until the next one')}
+      </section>`;
+}
+
+function aboutCard(ctx) {
+  const {m, p, layout, version, browser, detected: d} = ctx;
+  const [os, type, size] = deviceWords(p), kv = rows => `<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join('')}</div>`;
+  return `${updateCard(ctx)}<section class="card about" data-key="about">
+        <div class="card-h"><h3>Support information</h3><span class="sub">Screenshot this card when asking for help</span></div>
         ${kv([['Version', `PG Dash (Next) ${version}`], ['Active layout', `${LAYOUT_NAMES[layout.name]}${layout.tiny ? ' (short screen)' : ''} · ${p.layout === 'auto' ? 'chosen automatically' : 'set in Settings'}`]])}
         <div class="sect-t">Selected in setup</div>
         ${kv([['System', os || 'Not answered'], ['Device type', type || 'Not answered'], [p.os === 'computer' ? 'Resolution' : 'Model or size', size || (p.deviceType === 'phone' ? 'Not asked for phones' : 'Not answered')]])}
@@ -649,7 +677,7 @@ export const SETTINGS_PAGES = {
   tasks: ['Tasks', 'tasks', tasksPage, ifOn('tasks', ({m, p}) => some(featureItems(m, p, 'todos').filter(i => i.on).length, 'list'))],
   vehicles: ['Vehicles', 'car', vehiclesPage, ifOn('vehicles', ({m}) => (m.cars?.length ? some(m.cars.length, 'car') : 'No cars found'))],
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
-  about: ['About', 'info', aboutCard, ({version}) => `Version ${version}`],
+  about: ['About', 'info', aboutCard, ({version, updStatus: u, admin}) => (admin && u?.ready ? `Version ${version} · ${u.version} is ready` : `Version ${version}`)],
 };
 const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts']], ['Support', ['about']]];
 

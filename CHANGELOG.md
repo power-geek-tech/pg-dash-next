@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.45.0
+
+- **Check for updates in Settings → About.** A new **Software update** card, first in About, says whether PG Dash is up to date or a newer version is ready, and which version you have. For administrators:
+  - **Check now** asks the Marketplace to look again; a moment later PG Dash says what it found.
+  - **Update now**, when a newer version is ready, shows what's new, then installs it. Every display reloads onto it at a quiet moment, as with the notice on Home. It works here even if you switched the Home notice off or chose *Later*.
+  - **Open in Home Assistant** opens Home Assistant's own update window for PG Dash.
+
+  The *Update notice on Home* switch moved into this card. Settings shows *2.x.y is ready* beside About when there's an update. If PG Dash wasn't installed from the Marketplace, the card says so, since there's nothing to check.
+
 ## 2.44.0
 
 - **PTZ cameras: positions and patrols in the live view**, for cameras in Home Assistant through UniFi Protect. A camera that can turn gets three things beside its video (below it on phones and upright screens):

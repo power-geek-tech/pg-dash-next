@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.44.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.45.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.44.0';
+const PG_DASH_VERSION = '2.45.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -6490,19 +6490,31 @@ function pgDashUpdate(states) {
 }
 
 /**
- * The update notice on Home (item 41), or null. Only for administrators (installing needs one), only while Home Assistant offers a newer
- * version, and not on a display that switched it off or chose Later for this version. `installing` while Home Assistant is at it.
+ * Where PG Dash stands with its update entity, for Settings \u2192 About, or null without one. Unlike updateOffer() it ignores the Home
+ * notice's switch and Later, and says when nothing is waiting (`ready` false).
  */
-function updateOffer(states, p, admin) {
+function updateStatus(states) {
   const u = pgDashUpdate(states);
-  if (!admin || !u || p?.updateNotice === false) return null;
+  if (!u) return null;
   const [id, s] = u, a = s.attributes || {}, latest = cleanVersion(a.latest_version), installed = cleanVersion(a.installed_version);
   const installing = a.in_progress === true || (typeof a.in_progress === 'number' && a.in_progress > 0);
-  if (!latest || !installed || (!installing && (s.state !== 'on' || compareVersions(latest, installed) <= 0))) return null;
-  if (!installing && cleanVersion(p?.updateLater) === latest) return null;
   const f = a.supported_features || 0;
-  return {id, version: latest, installed, installing, percent: typeof a.update_percentage === 'number' ? Math.round(a.update_percentage) : null,
+  return {id, version: latest || installed, installed, installing, ready: !installing && !!latest && !!installed && s.state === 'on' && compareVersions(latest, installed) > 0,
+    percent: typeof a.update_percentage === 'number' ? Math.round(a.update_percentage) : null, unknown: s.state === 'unavailable' || s.state === 'unknown',
     canInstall: !!(f & UPDATE_INSTALL), hasNotes: !!(f & UPDATE_NOTES), url: typeof a.release_url === 'string' ? a.release_url : null};
+}
+
+/**
+ * The update notice on Home (item 41), or null. Only for administrators (installing needs one), only while Home Assistant offers a newer
+ * version, and not on a display that switched it off or chose Later for this version. `installing` while Home Assistant is at it.
+ * `any` (Settings \u2192 About) skips the switch and Later.
+ */
+function updateOffer(states, p, admin, any = false) {
+  const u = admin ? updateStatus(states) : null;
+  if (!u || (!u.installing && !u.ready)) return null;
+  if (!any && (p?.updateNotice === false || (!u.installing && cleanVersion(p?.updateLater) === u.version))) return null;
+  const {ready, unknown, ...offer} = u;
+  return offer;
 }
 
 /** The release notes Home Assistant gives (Markdown), as safe HTML: headings, bullets, bold, code and links' text; everything else is plain text. */
@@ -6543,7 +6555,7 @@ function updateNotice(ctx) {
 
 /** Update now asks once. */
 function updateAskSheet(ctx) {
-  const u = ctx.update;
+  const u = ctx.updateAny || ctx.update;
   if (!u) return '';
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('download')}</span><div><h2>Install PG Dash ${esc(u.version)}?</h2><span>Home Assistant downloads it, then every display reloads onto it at a quiet moment.</span></div><span class="end">${updX}</span></div>
     <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn primary" data-act="update-install">Install</button></div>`;
@@ -6551,7 +6563,7 @@ function updateAskSheet(ctx) {
 
 /** What's new: Home Assistant's release notes for the version that's ready. */
 function updateNotesSheet(ctx, s) {
-  const u = ctx.update, v = u?.version || s.version || '';
+  const u = ctx.updateAny || ctx.update, v = u?.version || s.version || '';
   const body = s.notes ? `<div class="upd-notes">${notesHtml(s.notes)}</div>`
     : s.error ? `<div class="empty">Home Assistant didn\u2019t send the release notes. ${s.url || u?.url ? `They\u2019re also on GitHub: ${esc(s.url || u.url)}` : ''}</div>`
       : '<div class="empty" role="status">Loading the release notes\u2026</div>';
@@ -6567,6 +6579,7 @@ const UPDATE_CSS = `
 .upd-chip.busy svg{animation:upd-pulse 1.6s ease-in-out infinite}
 @keyframes upd-pulse{50%{opacity:.45}}
 .pg:not([data-motion=on]) .upd-chip.busy svg{animation:none}
+.set-row.inline.upd-row{flex-wrap:wrap;row-gap:10px}.pg .set-row.inline.upd-row>div:first-child{flex:1 1 220px;min-width:0}.upd-btns{display:flex;flex-wrap:wrap;gap:6px}
 .upd-notes{max-height:min(60vh,520px);overflow:auto;font-size:14px;line-height:1.5}.upd-notes h3{font-size:15px;margin:12px 0 4px}.upd-notes ul{margin:4px 0;padding-left:20px}.upd-notes li{margin:4px 0}.upd-notes p{margin:6px 0}
 `;
 
@@ -12503,11 +12516,39 @@ const LAYOUT_NAMES = Object.fromEntries(LAYOUT_CHOICES);
  * About, laid out to be screenshotted for support: what someone chose and what PG Dash detected are kept apart, since a
  * mismatch between them is often the answer. It names no rooms, people or addresses.
  */
-function aboutCard({m, p, layout, version, browser, detected: d}) {
-  const [os, type, size] = deviceWords(p), kv = rows => `<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join('')}</div>`;
-  return `<section class="card about" data-key="about">
-        <div class="card-h"><h3>Support information</h3><span class="sub">Screenshot this card when asking for help</span></div>
+/**
+ * Software update, first in About: where PG Dash stands with the Marketplace's update entity (updateStatus()), Check now
+ * (homeassistant.update_entity, `_checkUpdate()` in src/index.js), Update now (the Home notice's What's new and Install), and
+ * Home Assistant's own update dialog. Checking and installing are for administrators.
+ */
+function updateCard({p, version, updStatus: u, updCheck: c, admin}) {
+  const ago = c?.at ? Math.floor((Date.now() - c.at) / 60000) : null, checked = ago == null ? '' : ` \u00b7 checked ${ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : 'earlier today'}`;
+  const ha = u ? `<button class="chip" data-act="more" data-id="${esc(u.id)}">${icon('settings')}Open in Home Assistant</button>` : '';
+  let row;
+  if (!u) row = `<div class="set-row inline"><div><b>PG Dash (Next) ${esc(version)}</b><span>Home Assistant has no update for PG Dash to check, so it wasn\u2019t installed from the Marketplace. Install it there to get updates here</span></div></div>`;
+  else if (!admin) row = `<div class="set-row inline"><div><b>${u.ready ? `PG Dash ${esc(u.version)} is ready` : `PG Dash (Next) ${esc(u.installed || version)}`}</b><span>An administrator checks for and installs updates</span></div></div>`;
+  else {
+    const [b, note] = u.installing ? [`Installing PG Dash ${esc(u.version)}\u2026${u.percent != null ? ` ${u.percent}%` : ''}`, 'Every display reloads onto it at a quiet moment']
+      : u.ready ? [`PG Dash ${esc(u.version)} is ready`, `You have ${esc(u.installed)}${checked}`]
+        : u.unknown ? ['Home Assistant can\u2019t tell right now', `You have ${esc(version)}${checked}`]
+          : ['PG Dash is up to date', `You have ${esc(u.installed || version)}${checked}`];
+    const check = `<button class="chip" data-act="update-check"${c?.busy ? ' disabled aria-busy="true"' : ''}>${icon('refresh')}${c?.busy ? 'Checking\u2026' : 'Check now'}</button>`;
+    const go = u.ready ? '<button class="chip lit" data-act="update-notes">' + icon('download') + 'Update now</button>' : '';
+    row = `<div class="set-row inline upd-row"><div><b role="status">${b}</b><span>${note}</span></div><div class="upd-btns">${u.installing ? '' : go || check}${ha}</div></div>
+        ${u.ready && !u.installing ? `<div class="set-row inline"><div><b>Look again</b><span>Asks the Marketplace whether there\u2019s anything newer</span></div>${check}</div>` : ''}`;
+  }
+  return `<section class="card" data-key="update-card">
+        <div class="card-h"><h3>Software update</h3></div>
+        ${row}
         ${setToggle('updateNotice', p.updateNotice, 'Update notice on Home', 'For administrators: \u201cPG Dash is ready\u201d on Home when the Marketplace has a newer version, with Update now. Later hides it until the next one')}
+      </section>`;
+}
+
+function aboutCard(ctx) {
+  const {m, p, layout, version, browser, detected: d} = ctx;
+  const [os, type, size] = deviceWords(p), kv = rows => `<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join('')}</div>`;
+  return `${updateCard(ctx)}<section class="card about" data-key="about">
+        <div class="card-h"><h3>Support information</h3><span class="sub">Screenshot this card when asking for help</span></div>
         ${kv([['Version', `PG Dash (Next) ${version}`], ['Active layout', `${LAYOUT_NAMES[layout.name]}${layout.tiny ? ' (short screen)' : ''} \u00b7 ${p.layout === 'auto' ? 'chosen automatically' : 'set in Settings'}`]])}
         <div class="sect-t">Selected in setup</div>
         ${kv([['System', os || 'Not answered'], ['Device type', type || 'Not answered'], [p.os === 'computer' ? 'Resolution' : 'Model or size', size || (p.deviceType === 'phone' ? 'Not asked for phones' : 'Not answered')]])}
@@ -12986,7 +13027,7 @@ const SETTINGS_PAGES = {
   tasks: ['Tasks', 'tasks', tasksPage, ifOn('tasks', ({m, p}) => some(featureItems(m, p, 'todos').filter(i => i.on).length, 'list'))],
   vehicles: ['Vehicles', 'car', vehiclesPage, ifOn('vehicles', ({m}) => (m.cars?.length ? some(m.cars.length, 'car') : 'No cars found'))],
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
-  about: ['About', 'info', aboutCard, ({version}) => `Version ${version}`],
+  about: ['About', 'info', aboutCard, ({version, updStatus: u, admin}) => (admin && u?.ready ? `Version ${version} \u00b7 ${u.version} is ready` : `Version ${version}`)],
 };
 const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts']], ['Support', ['about']]];
 
@@ -15762,7 +15803,7 @@ class PgDash extends HTMLElement {
     return {
       m, p, now, use24, arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
-      selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -16136,7 +16177,7 @@ class PgDash extends HTMLElement {
 
   /** Update now: update.install on PG Dash's update entity. Home Assistant's in_progress shows Installing\u2026; item 14's reload does the rest. */
   async _installUpdate() {
-    const u = updateOffer(this._hass.states, this._profile, !!this._hass.user?.is_admin);
+    const u = updateOffer(this._hass.states, this._profile, !!this._hass.user?.is_admin, true);
     this._sheet = null;
     this._render();
     if (!u?.canInstall) return;
@@ -16147,7 +16188,7 @@ class PgDash extends HTMLElement {
 
   /** What's new: Home Assistant's release notes for the update entity (update/release_notes). */
   async _loadUpdateNotes() {
-    const u = updateOffer(this._hass.states, this._profile, !!this._hass.user?.is_admin);
+    const u = updateOffer(this._hass.states, this._profile, !!this._hass.user?.is_admin, true);
     if (!u) return;
     this._sheet = {type: 'update-notes', version: u.version, url: u.url};
     this._render();
@@ -16155,6 +16196,26 @@ class PgDash extends HTMLElement {
     if (u.hasNotes) try { notes = await this._hass.connection.sendMessagePromise({type: 'update/release_notes', entity_id: u.id}); } catch { /* shown as an error */ }
     if (this._sheet?.type !== 'update-notes') return;
     this._sheet = {...this._sheet, ...(typeof notes === 'string' && notes.trim() ? {notes} : {error: true})};
+    this._render();
+  }
+
+  /**
+   * Check for updates (Settings \u2192 About): homeassistant.update_entity asks the Marketplace's update entity to look again. Its answer
+   * arrives as a state change; a few seconds later the toast says what it found.
+   */
+  async _checkUpdate() {
+    const u = updateStatus(this._hass.states);
+    if (!u || this._updCheck?.busy) return;
+    this._updCheck = {busy: true};
+    this._render();
+    let failed = null;
+    try { await this._hass.callService('homeassistant', 'update_entity', {entity_id: u.id}); } catch (err) { failed = err?.message || String(err); }
+    if (!failed) await new Promise(r => setTimeout(r, 2500));
+    this._updCheck = {at: Date.now(), failed};
+    const now = updateStatus(this._hass.states);
+    if (failed) this._toast(`Home Assistant couldn\u2019t check: ${failed}`, 'alert', null, 6000);
+    else if (now?.ready) this._toast(`PG Dash ${now.version} is ready`, 'download');
+    else this._toast(`PG Dash is up to date (${now?.installed || u.installed})`);
     this._render();
   }
 
@@ -16901,6 +16962,7 @@ class PgDash extends HTMLElement {
       // The update notice (admins only): Update now asks once, What's new loads Home Assistant's notes, Later hides this version here.
       case 'update-ask': this._sheet = {type: 'update-ask'}; return this._render();
       case 'update-install': return this._installUpdate();
+      case 'update-check': return this._checkUpdate();
       case 'update-notes': return this._loadUpdateNotes();
       case 'update-later': if (this._sheet?.type === 'update-notes') this._sheet = null; this._toast('The update notice is hidden until the next version', 'check', () => this._save({updateLater: this._profile.updateLater})); return this._save({updateLater: el.dataset.v || null});
       case 'home-room-open': this._sheet = {type: 'home-room'}; return this._render();

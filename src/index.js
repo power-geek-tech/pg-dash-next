@@ -32,7 +32,7 @@ import {resetSheet, exportSheet, importSheet} from './ui/backup.js';
 import {exportSettings, exportFileName, readSettings, planImport, EXPORT_MAX_BYTES, IMPORT_ACCEPT} from './core/transfer.js';
 import {scriptUrlOf, freshenScript} from './core/refresh.js';
 import {offerBoard} from './ui/firstrun.js';
-import {installedVersion, pgDashResources, healPlan, healUrls, HEAL_KEY, compareVersions, updateOffer} from './core/selfupdate.js';
+import {installedVersion, pgDashResources, healPlan, healUrls, HEAL_KEY, compareVersions, updateOffer, updateStatus} from './core/selfupdate.js';
 import {updateAskSheet, updateNotesSheet} from './ui/update.js';
 import {renderSetup} from './ui/setup.js';
 import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonColor, lessonText, renderLesson} from './ui/lesson.js';
@@ -1318,7 +1318,7 @@ class PgDash extends HTMLElement {
     return {
       m, p, now, use24, arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
-      selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -1692,7 +1692,7 @@ class PgDash extends HTMLElement {
 
   /** Update now: update.install on PG Dash's update entity. Home Assistant's in_progress shows Installing…; item 14's reload does the rest. */
   async _installUpdate() {
-    const u = updateOffer(this._hass.states, this._profile, !!this._hass.user?.is_admin);
+    const u = updateOffer(this._hass.states, this._profile, !!this._hass.user?.is_admin, true);
     this._sheet = null;
     this._render();
     if (!u?.canInstall) return;
@@ -1703,7 +1703,7 @@ class PgDash extends HTMLElement {
 
   /** What's new: Home Assistant's release notes for the update entity (update/release_notes). */
   async _loadUpdateNotes() {
-    const u = updateOffer(this._hass.states, this._profile, !!this._hass.user?.is_admin);
+    const u = updateOffer(this._hass.states, this._profile, !!this._hass.user?.is_admin, true);
     if (!u) return;
     this._sheet = {type: 'update-notes', version: u.version, url: u.url};
     this._render();
@@ -1711,6 +1711,26 @@ class PgDash extends HTMLElement {
     if (u.hasNotes) try { notes = await this._hass.connection.sendMessagePromise({type: 'update/release_notes', entity_id: u.id}); } catch { /* shown as an error */ }
     if (this._sheet?.type !== 'update-notes') return;
     this._sheet = {...this._sheet, ...(typeof notes === 'string' && notes.trim() ? {notes} : {error: true})};
+    this._render();
+  }
+
+  /**
+   * Check for updates (Settings → About): homeassistant.update_entity asks the Marketplace's update entity to look again. Its answer
+   * arrives as a state change; a few seconds later the toast says what it found.
+   */
+  async _checkUpdate() {
+    const u = updateStatus(this._hass.states);
+    if (!u || this._updCheck?.busy) return;
+    this._updCheck = {busy: true};
+    this._render();
+    let failed = null;
+    try { await this._hass.callService('homeassistant', 'update_entity', {entity_id: u.id}); } catch (err) { failed = err?.message || String(err); }
+    if (!failed) await new Promise(r => setTimeout(r, 2500));
+    this._updCheck = {at: Date.now(), failed};
+    const now = updateStatus(this._hass.states);
+    if (failed) this._toast(`Home Assistant couldn’t check: ${failed}`, 'alert', null, 6000);
+    else if (now?.ready) this._toast(`PG Dash ${now.version} is ready`, 'download');
+    else this._toast(`PG Dash is up to date (${now?.installed || u.installed})`);
     this._render();
   }
 
@@ -2457,6 +2477,7 @@ class PgDash extends HTMLElement {
       // The update notice (admins only): Update now asks once, What's new loads Home Assistant's notes, Later hides this version here.
       case 'update-ask': this._sheet = {type: 'update-ask'}; return this._render();
       case 'update-install': return this._installUpdate();
+      case 'update-check': return this._checkUpdate();
       case 'update-notes': return this._loadUpdateNotes();
       case 'update-later': if (this._sheet?.type === 'update-notes') this._sheet = null; this._toast('The update notice is hidden until the next version', 'check', () => this._save({updateLater: this._profile.updateLater})); return this._save({updateLater: el.dataset.v || null});
       case 'home-room-open': this._sheet = {type: 'home-room'}; return this._render();

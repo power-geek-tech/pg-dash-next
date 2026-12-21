@@ -182,6 +182,8 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
 
   const SERVICES = {
     update: {install: installUpdate},
+    // Check now in Settings → About: with update=check the Marketplace "finds" the newer version (demo_next) a moment later.
+    homeassistant: {update_entity: id => { const n = get(id).attributes.demo_next; if (n) soon(() => set(id, 'on', {latest_version: n, demo_next: null}), 800); }},
     light: {turn_on: lightOn, turn_off: lightOff, toggle: id => (get(id).state === 'on' ? lightOff(id) : lightOn(id))},
     fan: {turn_on: (id, d) => fanOn(id, d.percentage), turn_off: fanOff, toggle: id => (get(id).state === 'on' ? fanOff(id) : fanOn(id)),
       set_percentage: (id, d) => (d.percentage ? fanOn(id, d.percentage) : fanOff(id)), set_preset_mode: (id, d) => { fanOn(id); set(id, 'on', {preset_mode: d.preset_mode}); },

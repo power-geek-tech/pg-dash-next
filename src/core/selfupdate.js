@@ -73,19 +73,31 @@ export function pgDashUpdate(states) {
 }
 
 /**
- * The update notice on Home (item 41), or null. Only for administrators (installing needs one), only while Home Assistant offers a newer
- * version, and not on a display that switched it off or chose Later for this version. `installing` while Home Assistant is at it.
+ * Where PG Dash stands with its update entity, for Settings → About, or null without one. Unlike updateOffer() it ignores the Home
+ * notice's switch and Later, and says when nothing is waiting (`ready` false).
  */
-export function updateOffer(states, p, admin) {
+export function updateStatus(states) {
   const u = pgDashUpdate(states);
-  if (!admin || !u || p?.updateNotice === false) return null;
+  if (!u) return null;
   const [id, s] = u, a = s.attributes || {}, latest = cleanVersion(a.latest_version), installed = cleanVersion(a.installed_version);
   const installing = a.in_progress === true || (typeof a.in_progress === 'number' && a.in_progress > 0);
-  if (!latest || !installed || (!installing && (s.state !== 'on' || compareVersions(latest, installed) <= 0))) return null;
-  if (!installing && cleanVersion(p?.updateLater) === latest) return null;
   const f = a.supported_features || 0;
-  return {id, version: latest, installed, installing, percent: typeof a.update_percentage === 'number' ? Math.round(a.update_percentage) : null,
+  return {id, version: latest || installed, installed, installing, ready: !installing && !!latest && !!installed && s.state === 'on' && compareVersions(latest, installed) > 0,
+    percent: typeof a.update_percentage === 'number' ? Math.round(a.update_percentage) : null, unknown: s.state === 'unavailable' || s.state === 'unknown',
     canInstall: !!(f & UPDATE_INSTALL), hasNotes: !!(f & UPDATE_NOTES), url: typeof a.release_url === 'string' ? a.release_url : null};
+}
+
+/**
+ * The update notice on Home (item 41), or null. Only for administrators (installing needs one), only while Home Assistant offers a newer
+ * version, and not on a display that switched it off or chose Later for this version. `installing` while Home Assistant is at it.
+ * `any` (Settings → About) skips the switch and Later.
+ */
+export function updateOffer(states, p, admin, any = false) {
+  const u = admin ? updateStatus(states) : null;
+  if (!u || (!u.installing && !u.ready)) return null;
+  if (!any && (p?.updateNotice === false || (!u.installing && cleanVersion(p?.updateLater) === u.version))) return null;
+  const {ready, unknown, ...offer} = u;
+  return offer;
 }
 
 /** The release notes Home Assistant gives (Markdown), as safe HTML: headings, bullets, bold, code and links' text; everything else is plain text. */
