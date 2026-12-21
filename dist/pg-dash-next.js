@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.45.2 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.45.3 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.45.2';
+const PG_DASH_VERSION = '2.45.3';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -12822,9 +12822,11 @@ function sportsSettings(ctx) {
   if (!homeKind(layout.name)) return '';
   const about = '<div class="set-note">PG Dash only reads your <b>TeamTracker</b> sensors in Home Assistant. It installs nothing and gets no scores of its own, so each team you follow in TeamTracker shows here. Without TeamTracker, PG Dash works the same, with no Sports card.</div>';
   if (!teams.length) return setCard('Sports scores', `${about}<div class="empty">No TeamTracker sensors yet. Add the TeamTracker integration in Home Assistant (from the Home Assistant Marketplace), one sensor per team, and the Sports card appears on Home.</div>`, {key: 'sports-set'});
-  const off = new Set(p.sportsOff || []), n = teams.filter(g => !off.has(g.id)).length;
+  const off = new Set(p.sportsOff || []), n = teams.filter(g => !off.has(g.id)).length, onHome = showsCard(p, 'sports');
+  const cardRow = homeKind(layout.name) ? `<div class="set-row inline"><div><b>Sports card on Home</b><span>${onHome ? 'On \u00b7 move it with Home\u2019s Arrange' : 'Off \u00b7 the teams below show nowhere until it\u2019s on'}</span></div>
+          <button class="set-switch" data-act="${onHome ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.sports" role="switch" aria-checked="${onHome}" aria-label="Sports card on Home"><span class="switch ${onHome ? 'on' : ''}"><i></i></span></button></div>` : '';
   const row = g => showRow(`data-act="sports-team" data-v="${esc(g.id)}" data-key="spt-${esc(g.id)}"`, !off.has(g.id), `${g.team.name || g.team.abbr}${g.league ? ` \u00b7 ${g.league}` : ''}`, {ic: 'trophy'});
-  return setCard('Sports scores', `${about}<div class="page-list cols">${teams.map(row).join('')}</div>
+  return setCard('Sports scores', `${about}${cardRow}<div class="page-list cols">${teams.map(row).join('')}</div>
     <div class="set-row"><div><b>Show games</b><span>${p.sportsWhen === 'gameday' ? 'Only on game days \u00b7 the card shows while a game is on today or just ended, and is gone the rest of the week' : 'Always \u00b7 the next game, the one on now, or the latest result'}</span></div>${seg('sportsWhen', p.sportsWhen, [['always', 'Always'], ['gameday', 'Game days']])}</div>
     ${setToggle('sportsLogos', p.sportsLogos !== false, 'Team logos', p.sportsLogos !== false ? 'Each team\u2019s logo, as TeamTracker gives it' : 'Off \u00b7 each team\u2019s short name on its own color')}`, {sub: `${n} of ${teams.length}`, key: 'sports-set'});
 }
@@ -12841,7 +12843,6 @@ function homePage(ctx) {
         ${layout.name === 'phone' || layout.name === 'mini' ? '' : setToggle('mediaAdd', p.mediaAdd !== false, 'Add a speaker or TV box', p.mediaAdd !== false ? 'Shown in the room card while it has no speaker or TV \u00b7 hold the box to hide it' : 'Hidden \u00b7 the room\u2019s lights and shades get its space')}
         ${alarmRow(m, p, states)}${timerSourceRow(ctx)}${energyRow(ctx)}${homeCamRow(ctx)}`)
     + homeCardsCard(ctx)
-    + sportsSettings(ctx)
     + hiddenCard(m, p, [`room:${homeRoomId(ctx) || p.room}`, `scenes:${p.room}`]);
 }
 
@@ -13030,10 +13031,11 @@ const SETTINGS_PAGES = {
   calendar: ['Calendar', 'calendar', calendarPage, ifOn('calendar', ({m, p}) => some(m.calendars.filter(c => !(p.calendarsOff || []).includes(c.id)).length, 'calendar'))],
   tasks: ['Tasks', 'tasks', tasksPage, ifOn('tasks', ({m, p}) => some(featureItems(m, p, 'todos').filter(i => i.on).length, 'list'))],
   vehicles: ['Vehicles', 'car', vehiclesPage, ifOn('vehicles', ({m}) => (m.cars?.length ? some(m.cars.length, 'car') : 'No cars found'))],
+  sports: ['Sports', 'trophy', sportsSettings, ({p, states}) => { const t = allTeams(states); return !t.length ? 'Needs TeamTracker' : `${some(t.filter(g => !(p.sportsOff || []).includes(g.id)).length, 'team')}${showsCard(p, 'sports') ? '' : ' \u00b7 off on Home'}`; }],
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
   about: ['About', 'info', aboutCard, ({version, updStatus: u, admin}) => (admin && u?.ready ? `Version ${version} \u00b7 ${u.version} is ready` : `Version ${version}`)],
 };
-const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts']], ['Support', ['about']]];
+const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'alerts']], ['Support', ['about']]];
 
 /** Is there room for the list and the open section side by side? Otherwise each is a screen of its own. */
 const settingsSplit = layout => (layout.name === 'wide' || layout.name === 'compact') && layout.width >= 960;

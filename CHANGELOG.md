@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.45.3
+
+- **Sports has its own place in Settings**, under Pages & features, beside Vehicles. Its settings used to sit at the bottom of Home Page, easy to miss. The entry says how many teams you follow, or *Needs TeamTracker*. It now has a **Sports card on Home** switch too, with the teams, *Show games* and *Team logos* as before.
+
 ## 2.45.2
 
 - **Check now finds a new release straight away.** It now does what the Marketplace's *Refresh information* does for PG Dash, so a release published minutes ago shows as ready in a second or two. Before, it only reread what Home Assistant already knew.

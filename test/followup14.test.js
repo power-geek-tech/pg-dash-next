@@ -54,6 +54,7 @@ test('every setting has its place', () => {
     calendar: ['data-v="calendar"', 'data-act="toggle-cal"', 'data-act="clock-set" data-k="events"'],
     tasks: ['data-v="tasks"', 'data-sec="todos"'],
     vehicles: ['data-v="vehicles"'],
+    sports: ['TeamTracker'],
     alerts: ['data-v="alerts"', 'show-ignored'],
     about: ['9.9.9', 'Selected in setup', 'Display ID', 'data-k="updateNotice"'],
   };
