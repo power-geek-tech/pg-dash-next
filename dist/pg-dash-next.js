@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.48.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.49.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.48.0';
+const PG_DASH_VERSION = '2.49.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -7138,6 +7138,97 @@ function houseRows(ctx) {
 
 const houseRow = (page, ic, title, sub, cls) => `<button class="ph-row ${cls}" data-act="nav" data-v="${page}" data-key="ph-row-${page}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${icon('chev')}</span></button>`;
 
+// \u2500\u2500 src/core/wrestling.js
+// Pro wrestling on the Sports page and Home (2.49.0), read from the Wrestling Events integration's sensors
+// (https://github.com/power-geek-tech/ha-wrestling-events, its docs/DATA_CONTRACT.md, schema 1). PG Dash only reads them.
+// A sensor is known by its `wrestling_events_schema` attribute, never its entity ID, and says what it is with `role` and
+// `scope` (a promotion key, or "all"). Each promotion's next_show sensor is one "team" for the Sports page: its card, its
+// Schedule rows (from the same promotion's upcoming_shows list), its press-and-hold menu and its switch on Home's card.
+// The shows carry no results: those exist only when spoiler protection is off, and PG Dash shows them only on a tap.
+
+const WR_SCHEMA = 1;
+/** Each promotion's color, as the integration's own card draws it. Others use the theme's accent. */
+const WR_COLORS = {wwe: '#e11d2e', aew: '#c9a227', tna: '#3b6fe0', njpw: '#d4d4d8', roh: '#a3233a', aaa: '#ef4444', cmll: '#2b7de9', stardom: '#ec4899',
+  ajpw: '#f97316', ddt: '#8b5cf6', dragon_gate: '#eab308', gcw: '#a1a1aa', revpro: '#dc2626', mlp: '#e11d48'};
+const WR_KINDS = {weekly: 'Weekly TV', tour: 'Tour', special: 'Major event'};
+
+/** Is this one of the integration's sensors (any role)? */
+const isWrestling = (id, s) => id.startsWith('sensor.') && Number.isInteger(s?.attributes?.wrestling_events_schema) && typeof s.attributes.role === 'string';
+
+const wrText = (v, n = 160) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : '');
+/** A picture is only drawn from a web address, never anything that could run. */
+const wrUrl = v => (typeof v === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(v) ? v : null);
+function wrDate(v) { const d = typeof v === 'string' ? new Date(v) : null; return d && !Number.isNaN(+d) ? d : null; }
+/** A YYYY-MM-DD day as midnight on this display's clock. */
+function wrDay(v) { const m = typeof v === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+
+/**
+ * One show object as PG Dash keeps it: `at` is the bell time, or midnight of its day when the time isn't announced (`allDay`).
+ * `result` and `video` are read only when spoiler protection is off.
+ */
+function readShow(o, spoilers = true) {
+  if (!o || typeof o !== 'object' || !o.id) return null;
+  const start = o.time_confirmed ? wrDate(o.start) : null, at = start || wrDay(o.date);
+  const matches = (Array.isArray(o.matches) ? o.matches : []).slice(0, 40).map(x => ({title: wrText(x?.title, 120),
+    sides: (Array.isArray(x?.participants) ? x.participants : []).map(t => wrText(t, 120)).filter(Boolean).slice(0, 12), text: wrText(x?.text, 300)})).filter(x => x.sides.length || x.text);
+  return {id: String(o.id), name: wrText(o.name, 120) || 'Show', kind: WR_KINDS[o.kind] ? o.kind : 'weekly', series: wrText(o.series, 60), promo: String(o.promotion || ''),
+    promoName: wrText(o.promotion_name, 40) || String(o.promotion || '').toUpperCase(), at, allDay: !start, live: o.live_estimated === true, postponed: o.postponed === true,
+    venue: wrText(o.venue, 100), city: wrText(o.city, 100), country: wrText(o.country, 60), image: wrUrl(o.image_medium) || wrUrl(o.image), logo: wrUrl(o.promotion_logo),
+    url: wrUrl(o.url), matches, notes: (Array.isArray(o.notes) ? o.notes : []).map(t => wrText(t, 600)).filter(Boolean).slice(0, 8), cardHidden: o.card_hidden_spoiler === true,
+    result: spoilers ? '' : wrText(o.result, 4000), video: spoilers ? null : wrUrl(o.video)};
+}
+
+const wrState = sh => (!sh ? 'NONE' : sh.live ? 'IN' : 'PRE');
+const WR_SIDE = {abbr: '', name: '', logo: null, color: null, score: null, winner: false, record: '', rank: null};
+/**
+ * A show in the same shape as a TeamTracker game (src/core/sports.js), so the Sports page, its Schedule, Home's card and their
+ * settings take both: `kind` 'show', the promotion as the team, nobody as the opponent, and the show itself in `show`.
+ */
+function showGame(base, sh) {
+  return {...base, state: wrState(sh), at: sh?.at || null, allDay: !!sh?.allDay, show: sh, venue: sh?.venue || '', location: [sh?.city, sh?.country].filter(Boolean).join(', ')};
+}
+
+/**
+ * Each promotion's next show, as a game: one per next_show sensor with a promotion's scope. The combined "all" sensor counts
+ * only when there's no other, so a show is never there twice.
+ */
+function wrestlingTeams(states) {
+  const all = Object.entries(states || {}).filter(([id, s]) => isWrestling(id, s) && s.attributes.wrestling_events_schema >= WR_SCHEMA);
+  const next = all.filter(([, s]) => s.attributes.role === 'next_show'), scoped = next.filter(([, s]) => s.attributes.scope !== 'all');
+  const lists = new Map(all.filter(([, s]) => s.attributes.role === 'upcoming_shows').map(([, s]) => [s.attributes.scope, s.attributes]));
+  return (scoped.length ? scoped : next).map(([id, s]) => {
+    const a = s.attributes, spoilers = a.spoiler_protection !== false, sh = readShow(a.show, spoilers), key = String(a.promotion || a.scope || '');
+    const up = lists.get(a.scope), shows = (Array.isArray(up?.shows) ? up.shows : []).map(o => readShow(o, spoilers)).filter(Boolean);
+    if (sh && !shows.some(x => x.id === sh.id)) shows.unshift(sh);
+    const name = sh?.promoName || shows[0]?.promoName || (key && key !== 'all' ? key.toUpperCase() : 'Wrestling');
+    const team = {...WR_SIDE, abbr: name.slice(0, 6), name, logo: sh?.logo || shows[0]?.logo || null, color: WR_COLORS[key] || null};
+    const base = {id, kind: 'show', league: 'Wrestling', sport: 'wrestling', promo: key, team, opp: {...WR_SIDE}, home: true, clock: '', tv: '', name,
+      shows, spoilers, stale: a.data_stale === true, attribution: wrText(a.attribution, 200), ball: null, lastPlay: '', down: '', odds: '', overUnder: null, winProb: null,
+      oppProb: null, event: '', period: null, timeouts: [null, null], kickoffIn: ''};
+    return showGame(base, sh);
+  });
+}
+
+/** The integration's data status (role "status"): ok, loading, rate_limited, error or invalid_key, with its last error. Null without one. */
+function wrestlingStatus(states) {
+  const e = Object.entries(states || {}).find(([id, s]) => isWrestling(id, s) && s.attributes.role === 'status');
+  return e ? {state: String(e[1].state), error: wrText(e[1].attributes.last_error, 200)} : null;
+}
+
+/** The bell, in words: "Bell in 45 min", "Bell tomorrow", "Bell in 3 days", "On now"; with no time yet, the day and "time TBA". */
+function bellText(g, now) {
+  if (g.state === 'IN') return 'On now';
+  if (g.state !== 'PRE' || !g.at) return 'Nothing scheduled';
+  if (g.show?.postponed) return 'Postponed';
+  const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  if (g.allDay) return days <= 0 ? 'Bell time not announced yet' : days === 1 ? 'Tomorrow \u00b7 time TBA' : `In ${days} days \u00b7 time TBA`;
+  const min = Math.round((+g.at - +now) / 6e4);
+  if (min <= 0) return 'Bell any minute';
+  if (min < 60) return `Bell in ${min} min`;
+  if (min < 24 * 60) { const h = Math.round(min / 60); return `Bell in ${h} hour${h === 1 ? '' : 's'}`; }
+  return days <= 1 ? 'Bell tomorrow' : days < 60 ? `Bell in ${days} days` : `Bell in ${Math.round(days / 30.4)} months`;
+}
+
 // \u2500\u2500 src/core/sports.js
 // Sports scores on Home (2.42.0): your teams' games, read from the TeamTracker integration's sensors
 // (https://github.com/vasqued2/ha-teamtracker). PG Dash only reads them: it installs nothing and asks no one else for
@@ -7184,9 +7275,12 @@ const spSameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() 
 /** Game day: on now, starting today, or started in the last 16 hours (so it ended in about the last 12). */
 const gameDay = (g, now) => g.state === 'IN' || (g.state === 'PRE' && !!g.at && spSameDay(g.at, now)) || (g.state === 'POST' && (!g.at || +now - +g.at < 12 * 36e5 + 4 * 36e5));
 
-/** Every TeamTracker sensor Home Assistant has, as games, in the order they were found (for Settings). */
+/**
+ * Every TeamTracker sensor Home Assistant has, as games, in the order they were found (for Settings), then each wrestling
+ * promotion the Wrestling Events integration follows, as a game whose `kind` is 'show' (src/core/wrestling.js, 2.49.0).
+ */
 function allTeams(states) {
-  return Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s));
+  return [...Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s)), ...wrestlingTeams(states)];
 }
 
 const SP_RANK = {IN: 0, PRE: 1, POST: 2, BYE: 3, NONE: 4};
@@ -7208,8 +7302,9 @@ function gameStatus(g, now, {use24 = false} = {}) {
     const t = g.team.score, o = g.opp.score, res = g.team.winner ? 'Won' : g.opp.winner ? 'Lost' : t != null && o != null && t === o ? 'Tied' : '';
     return ['Final', res].filter(Boolean).join(' \u00b7 ');
   }
+  if (g.state === 'NONE') return 'Nothing scheduled';
   if (!g.at) return 'Coming up';
-  const time = timeText(g.at, use24);
+  const time = g.allDay ? 'time TBA' : timeText(g.at, use24);
   const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
   const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 && days < 7 ? g.at.toLocaleDateString('en-US', {weekday: 'long'}) : g.at.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'});
   return `${day} \u00b7 ${time}`;
@@ -7227,14 +7322,19 @@ function pageTeams(states, p = {}, arrange = (sec, ids) => ids) {
 
 /** The Schedule card's groups, by when: on now, coming up (soonest first) and results (latest first). Byes and teams with nothing say so last. */
 function scheduleGroups(games) {
+  games = scheduleItems(games);
   const of = st => games.filter(g => g.state === st);
   return [['IN', 'On now', of('IN')], ['PRE', 'Coming up', of('PRE').sort((a, b) => +(a.at || 0) - +(b.at || 0))],
     ['POST', 'Results', of('POST').sort((a, b) => +(b.at || 0) - +(a.at || 0))], ['BYE', 'Off this week', games.filter(g => g.state === 'BYE' || g.state === 'NONE')]].filter(x => x[2].length);
 }
 
+/** The Schedule's rows: a game each, and for a wrestling promotion each of its upcoming shows (at most 6), as games of their own. */
+const scheduleItems = games => games.flatMap(g => (g.kind === 'show' && g.shows.length ? g.shows.slice(0, 6).map(sh => showGame(g, sh)) : [g]));
+
 /** How long until a game starts, in a few words: "in 45 min", "in 3 h 10 min", "in 2 days". Empty once it's started or unknown. */
 function startsIn(g, now) {
   if (g.state !== 'PRE' || !g.at) return '';
+  if (g.allDay) { const d = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5); return d <= 0 ? '' : d === 1 ? 'tomorrow' : `in ${d} days`; }
   const min = Math.round((+g.at - +now) / 6e4);
   if (min <= 0) return 'Starting';
   if (min < 60) return `in ${min} min`;
@@ -7243,7 +7343,7 @@ function startsIn(g, now) {
   return days < 14 ? `in ${days} days` : days < 60 ? `in ${Math.round(days / 7)} weeks` : `in ${Math.round(days / 30.4)} months`;
 }
 
-const SP_START_WORDS = {hockey: 'Puck drop', basketball: 'Tipoff', football: 'Kickoff', soccer: 'Kickoff', rugby: 'Kickoff', australian_football: 'Bounce', baseball: 'First pitch', softball: 'First pitch', volleyball: 'First serve', tennis: 'First serve', golf: 'Tee off', racing: 'Green flag', mma: 'Fight', cricket: 'First ball'};
+const SP_START_WORDS = {hockey: 'Puck drop', basketball: 'Tipoff', football: 'Kickoff', soccer: 'Kickoff', rugby: 'Kickoff', australian_football: 'Bounce', baseball: 'First pitch', softball: 'First pitch', volleyball: 'First serve', tennis: 'First serve', golf: 'Tee off', racing: 'Green flag', mma: 'Fight', wrestling: 'Bell', cricket: 'First ball'};
 /** What a game's start is called in its sport: Puck drop, Tipoff, Kickoff, First pitch\u2026 or Starts. */
 const startWord = g => SP_START_WORDS[String(g.sport || '').toLowerCase().replace(/[\s-]+/g, '_')] || 'Starts';
 
@@ -7252,13 +7352,14 @@ function whenParts(g, now, use24 = false) {
   if (!g.at) return {day: 'Soon', date: '', time: ''};
   const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
   const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : g.at.toLocaleDateString('en-US', {weekday: 'long'});
-  return {day, date: days > 6 || days < -1 ? g.at.toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '', time: timeText(g.at, use24)};
+  return {day, date: days > 6 || days < -1 ? g.at.toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '', time: g.allDay ? 'Time TBA' : timeText(g.at, use24)};
 }
 
-/** The page's subtitle: games on now, and when the next starts. */
+/** The page's subtitle: games on now, when the next starts, and how many teams and wrestling promotions. */
 function sportsSummary(games, now, opts) {
   const on = games.filter(g => g.state === 'IN').length, next = games.filter(g => g.state === 'PRE' && g.at).sort((a, b) => +a.at - +b.at)[0];
-  return [on ? `${on} on now` : '', next ? `Next: ${gameStatus(next, now, opts)}` : '', `${games.length} team${games.length === 1 ? '' : 's'}`].filter(Boolean).join(' \u00b7 ');
+  const w = games.filter(g => g.kind === 'show').length, t = games.length - w;
+  return [on ? `${on} on now` : '', next ? `Next: ${gameStatus(next, now, opts)}` : '', t || !w ? `${t} team${t === 1 ? '' : 's'}` : '', w ? `${w} promotion${w === 1 ? '' : 's'}` : ''].filter(Boolean).join(' \u00b7 ');
 }
 
 // \u2500\u2500 src/ui/player.js
@@ -7972,6 +8073,12 @@ function teamBadge(t, logos) {
 }
 /** One game: your team first, then the score or when it starts, then the other team. Tap for the game's details (src/ui/sports.js, 2.48.0). */
 function gameRow(g, ctx) {
+  if (g.kind === 'show') {   // a wrestling promotion's next show (2.49.0): its logo and name, then when the bell rings
+    const st = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24}), who = ctx.p.aliases?.[g.id] || g.team.name;
+    return `<button class="sp-row wr-row${g.state === 'IN' ? ' sp-now' : ''}" data-act="team-open" data-id="${esc(g.id)}" data-key="sp-${esc(g.id)}" aria-label="${esc(`${who}: ${g.show.name}. ${st}`)}">
+    <span class="sp-line wr-line"><span class="sp-side">${teamBadge(g.team, ctx.p.sportsLogos !== false)}<b>${esc(g.show.name)}</b></span></span>
+    <span class="sp-st">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc(st)}<em>${esc(who)}</em></span></button>`;
+  }
   const logos = ctx.p.sportsLogos !== false, scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null;
   const side = (t, other) => `<span class="sp-side${g.state === 'POST' && other.winner && !t.winner ? ' lost' : ''}">${teamBadge(t, logos)}<b>${esc(t.abbr)}</b></span>`;
   const mid = scored ? `<b class="sp-score num"><span>${g.team.score}</span><i>\u2013</i><span>${g.opp.score}</span></b>` : `<span class="sp-vs">${g.state === 'BYE' ? '' : g.home ? 'vs' : 'at'}</span>`;
@@ -10063,6 +10170,7 @@ const COVERS_CSS = `
 
 
 
+
 /** This display's name for a team: the one typed here, or TeamTracker's. */
 const sportsName = (p, g) => p?.aliases?.[g.id] || g.team.name || g.team.abbr;
 const sportsOrder = p => (sec, ids) => arranged(p || {}, sec, ids);
@@ -10132,8 +10240,45 @@ function sportsFoot(ctx, g) {
     <div class="sp-r">${right.map(([c, t]) => line(c, t)).join('')}</div></div>`;
 }
 
+/**
+ * A show's matches, as the integration's card draws them: each one's title small over who's in it, the first `n` of them and how
+ * many more; or its notes (promo text), or why there's no card. A card that looks like it holds results stays hidden.
+ */
+function wrMatches(sh, n, allNotes = false) {
+  if (sh.cardHidden) return '<p class="wr-note">Card hidden \u00b7 it looks like it contains results</p>';
+  const notes = list => list.map(t => `<p class="wr-notes${allNotes ? ' all' : ''}">${esc(t)}</p>`).join('');
+  if (!sh.matches.length) return sh.notes.length ? notes(allNotes ? sh.notes : sh.notes.slice(0, 1)) : '<p class="wr-note">Card not announced yet</p>';
+  const rest = sh.matches.length - n;
+  return `<ul class="wr-matches">${sh.matches.slice(0, n).map(x => `<li>${x.title ? `<small>${esc(x.title)}</small>` : ''}<span>${x.sides.length ? x.sides.map(esc).join(' <i>vs</i> ') : esc(x.text)}</span></li>`).join('')}</ul>
+    ${rest > 0 ? `<p class="wr-more">+${rest} more match${rest === 1 ? '' : 'es'}</p>` : ''}${allNotes ? notes(sh.notes) : ''}`;
+}
+
+/** The show's artwork faint across the card, or with none the promotion's logo faint on the right: drawn once, never moving. */
+const wrGhost = (g, sh, logos) => { const src = logos && (sh?.image || g.team.logo); return src ? `<span class="sp-ghost wr-ghost${sh?.image ? ' art' : ''}" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()"></span>` : ''; };
+
+/** The top of a show's card: the promotion's logo, the day large with the time (or Time TBA) under it, and the show's artwork. */
+function wrTop(ctx, g, sh, big = false) {
+  const logos = ctx.p.sportsLogos !== false, w = whenParts(g, ctx.now || new Date(), ctx.use24);
+  const mid = sh ? `<b class="sp-day">${esc(w.day)}</b>${w.date ? `<span class="sp-date">${esc(w.date)}</span>` : ''}<span class="sp-time num${g.allDay ? ' tba' : ''}">${esc(w.time)}</span>` : '<b class="sp-day">No shows</b>';
+  return `<div class="wr-top">${sportsBadge(g.team, logos, big ? ' lg' : '')}<div class="sp-mid">${mid}</div>${logos && sh?.image ? `<img class="wr-art" src="${esc(sh.image)}" alt="" loading="lazy" onerror="this.remove()">` : '<span></span>'}</div>`;
+}
+const wrTitle = (name, sh) => `<div class="wr-title"><b>${esc(sh ? sh.name : name)}</b><span>${esc(sh ? name : 'Nothing coming up')}${sh ? `<em class="wr-kind k-${sh.kind}">${esc(WR_KINDS[sh.kind])}</em>` : ''}${sh?.postponed ? '<em class="wr-kind k-post">Postponed</em>' : ''}</span></div>`;
+
+/** A wrestling promotion's card (2.49.0): its next show, when the bell rings, where, and the announced matches. */
+function wrestlingCard(ctx, g) {
+  const b = itemBits(ctx, 'teams', g.id), p = ctx.p, name = sportsName(p, g), sh = g.show, live = g.state === 'IN';
+  const tap = b.on ? '' : ` data-act="team-open" data-id="${esc(g.id)}" role="button" aria-label="${esc(name)}: ${esc(sh ? sh.name : 'no shows')} \u00b7 hold for the menu"`;
+  const line = t => (t ? `<span>${esc(t)}</span>` : '');
+  return `<section class="card sp-card wr-card s-${g.state.toLowerCase()}${b.cls}" ${b.attrs}${tap} style="--tc:${esc(g.team.color || 'var(--accent)')}" data-key="spc-${esc(g.id)}${b.on ? '-mv' : ''}">${b.badge}
+    ${wrGhost(g, sh, p.sportsLogos !== false)}${live ? '<span class="sp-live"><i></i>ON NOW</span>' : ''}
+    ${wrTop(ctx, g, sh)}${wrTitle(name, sh)}
+    ${sh ? `<div class="wr-foot"><b class="sp-next">${esc(bellText(g, ctx.now || new Date()))}</b>${line(sh.venue || 'Venue TBA')}${line(g.location)}${wrMatches(sh, 3)}</div>` : ''}
+  </section>`;
+}
+
 /** One team's card. A tap opens the game's details; hold it for the menu. While arranging it only moves. */
 function sportsTeamCard(ctx, g) {
+  if (g.kind === 'show') return wrestlingCard(ctx, g);
   const b = itemBits(ctx, 'teams', g.id), p = ctx.p, name = sportsName(p, g), live = g.state === 'IN';
   const tap = b.on ? '' : ` data-act="team-open" data-id="${esc(g.id)}" role="button" aria-label="${esc(name)}: game details \u00b7 hold for the menu"`;
   return `<section class="card sp-card s-${g.state.toLowerCase()}${b.cls}" ${b.attrs}${tap} style="${sportsColors(g)}" data-key="spc-${esc(g.id)}${b.on ? '-mv' : ''}">${b.badge}
@@ -10145,8 +10290,19 @@ function sportsTeamCard(ctx, g) {
   </section>`;
 }
 
+/** One show in the Schedule: when, the promotion's logo and the show's name, and how many matches are announced. */
+function wrestlingRow(ctx, g) {
+  const sh = g.show, st = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24}), n = sh?.matches.length || 0;
+  const hold = ctx.arrange ? '' : ` data-hold="${esc(g.id)}" data-sec="teams"`;
+  return `<button class="sp-srow wr-srow s-${g.state.toLowerCase()}" data-act="team-open" data-id="${esc(g.id)}"${sh ? ` data-show="${esc(sh.id)}"` : ''}${hold} data-key="sps-${esc(g.id)}-${esc(sh?.id || '')}" style="--tc:${esc(g.team.color || 'var(--accent)')}">
+    <span class="sp-when">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc([st, sportsName(ctx.p, g)].join(' \u00b7 '))}</span>
+    <span class="sp-who">${sportsBadge(g.team, ctx.p.sportsLogos !== false, ' sm')}<b>${esc(sh ? sh.name : 'Nothing scheduled')}</b></span>
+    <span class="sp-res num">${n ? `<small>${n} match${n === 1 ? '' : 'es'}</small>` : ''}</span></button>`;
+}
+
 /** One row of the Schedule: when, the two teams, and the score. Tap for the details, hold for the team's menu. */
 function sportsRow(ctx, g) {
+  if (g.kind === 'show') return wrestlingRow(ctx, g);
   const now = ctx.now || new Date(), sc = scored(g), st = gameStatus(g, now, {use24: ctx.use24}), logos = ctx.p.sportsLogos !== false;
   const hold = ctx.arrange ? '' : ` data-hold="${esc(g.id)}" data-sec="teams"`;
   const res = g.state === 'POST' ? (g.team.winner ? '<em class="w">W</em>' : g.opp.winner ? '<em class="l">L</em>' : '') : '';
@@ -10158,7 +10314,7 @@ function sportsRow(ctx, g) {
 
 function sportsSchedule(ctx, games) {
   if (!games.length) return '';
-  return `<section class="card scroll sp-sched" data-key="sp-sched"><div class="card-h"><h3>Schedule</h3><span class="sub">${games.filter(g => g.state === 'IN').length ? 'Live scores' : 'Your teams'}</span></div>
+  return `<section class="card scroll sp-sched" data-key="sp-sched"><div class="card-h"><h3>Schedule</h3><span class="sub">${games.filter(g => g.state === 'IN').length ? 'On now' : games.every(g => g.kind === 'show') ? 'Your promotions' : 'Your teams'}</span></div>
     <div class="sp-groups">${scheduleGroups(games).map(([k, title, list]) => `<div class="sp-group" data-key="spg-${k}"><div class="rt-floor">${esc(title)}</div>${list.map(g => sportsRow(ctx, g)).join('')}</div>`).join('')}</div></section>`;
 }
 
@@ -10172,7 +10328,7 @@ function sportsBlocks(ctx) {
 
 function renderSports(ctx) {
   const {p} = ctx, all = allTeams(ctx.states), games = sportsGames(ctx), head = sub => `<div class="page-h"><h1>Sports</h1>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</div>`;
-  if (!all.length) return `<div class="view" data-key="sports">${head('')}<div class="empty">No TeamTracker sensors in Home Assistant. Add the TeamTracker integration, one sensor per team, and each team gets a card here. ${settingsLink('sports', 'Sports settings')}</div></div>`;
+  if (!all.length) return `<div class="view" data-key="sports">${head('')}<div class="empty">No TeamTracker or Wrestling Events sensors in Home Assistant. Add TeamTracker (one sensor per team) or Wrestling Events (your wrestling promotions), and each gets a card here. ${settingsLink('sports', 'Sports settings')}</div></div>`;
   if (!games.length) return `<div class="view" data-key="sports">${head('')}<div class="empty">Every team is hidden on this display. <button class="chip" data-act="show-hidden" data-sec="teams">${icon('eyeoff')}Hidden (${all.length})</button></div></div>`;
   const sched = sportsSchedule(ctx, games), card = g => sportsTeamCard(ctx, g), byId = new Map(games.map(g => [g.id, g]));
   const own = pageGrid(ctx, 'sports', sportsBlocks(ctx), 'sports', ids => ids.map(id => (id === 'card.sched' ? sched : card(byId.get(id)))).join(''));
@@ -10183,10 +10339,37 @@ function renderSports(ctx) {
 const sportsHead = (g, title, sub) => `<div class="sheet-h"><span class="iconbtn sp-hic" style="${sportsColors(g)}">${icon('trophy')}</span><div><h2>${esc(title)}</h2><span>${esc(sub)}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>`;
 const sportsGame = (ctx, id) => allTeams(ctx.states).find(g => g.id === id) || null;
 
+/**
+ * A show's details (2.49.0): its card face large, when and where, the whole match card, the promotion's other shows coming up, and
+ * its results only when Wrestling Events keeps them (spoiler protection off) and only once Show results is pressed.
+ */
+function showSheet(ctx, g, s) {
+  const p = ctx.p, name = sportsName(p, g), now = ctx.now || new Date();
+  const sh = (s?.show && g.shows.find(x => x.id === s.show)) || g.show, x = sh ? showGame(g, sh) : g;
+  const fact = (ic, k, v) => (v ? `<div class="sp-fact">${icon(ic)}<span>${esc(k)}</span><b>${esc(v)}</b></div>` : '');
+  const when = sh?.at ? (sh.allDay ? `${sh.at.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})} \u00b7 time TBA` : sh.at.toLocaleString('en-US', {weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: !ctx.use24})) : '';
+  const facts = sh ? [fact('calendar', 'When', when), x.state === 'PRE' ? fact('clock', 'Bell', bellText(x, now)) : '', fact('pin', 'Where', [sh.venue, sh.city, sh.country].filter(Boolean).join(', ')),
+    fact('trophy', 'Show', [WR_KINDS[sh.kind], sh.series && sh.series !== sh.name ? sh.series : ''].filter(Boolean).join(' \u00b7 '))].join('') : '';
+  const res = sh && !g.spoilers && (sh.result || sh.video) ? (s?.reveal ? `<div class="sect-t">Results</div>${sh.result ? `<p class="wr-notes all">${esc(sh.result)}</p>` : ''}${sh.video ? `<a class="chip" href="${esc(sh.video)}" target="_blank" rel="noopener">${icon('play')}Highlights</a>` : ''}`
+    : `<div class="wr-reveal"><button class="btn" data-act="show-reveal">${icon('sparkle')}Show results</button><span class="hint">Spoilers: who won and how</span></div>`) : '';
+  const more = sh ? g.shows.filter(o => o.id !== sh.id).slice(0, 5) : [];
+  const onHome = homeKind(ctx.layout?.name) && showsCard(p, 'sports'), off = (p.sportsOff || []).includes(g.id);
+  return `${sportsHead(g, sh ? sh.name : name, sh ? `${name} \u00b7 ${WR_KINDS[sh.kind]}` : 'Wrestling Events')}
+    <div class="sp-board wr-board s-${x.state.toLowerCase()}" style="--tc:${esc(g.team.color || 'var(--accent)')}">${wrGhost(g, sh, p.sportsLogos !== false)}${wrTop(ctx, x, sh, true)}${wrTitle(name, sh)}</div>
+    ${facts ? `<div class="sp-facts">${facts}</div>` : ''}
+    ${sh ? `<div class="sect-t">Card</div><div class="wr-card-list">${wrMatches(sh, 99, true)}</div>${res}` : '<div class="empty">Nothing coming up for this promotion in Wrestling Events.</div>'}
+    ${more.length ? `<div class="sect-t">Also coming up</div><div class="wr-more-list">${more.map(o => wrestlingRow(ctx, showGame(g, o))).join('')}</div>` : ''}
+    <div class="actions-list">${onHome && !p.locked ? menuSwitch('sports-team', 'home', 'On Home\u2019s Sports card', off ? 'Not on Home' : 'Shows on Home', !off, `data-v="${esc(g.id)}"`) : ''}
+      <button class="gn" data-act="more" data-id="${esc(g.id)}"><span class="st" style="background:var(--track)">${icon('settings')}</span>More settings<span>Home Assistant</span></button></div>
+    ${g.stale ? '<p class="hint">Outdated \u00b7 Wrestling Events hasn\u2019t reached TheSportsDB in over two days.</p>' : ''}${g.attribution ? `<p class="hint wr-credit">${esc(g.attribution)}</p>` : ''}
+    ${p.showIds ? menuIdLine(g.id) : ''}`;
+}
+
 /** A game's details (a tap on a team's card or a Schedule row): the score large, then what's going on and where to watch. */
-function teamSheet(ctx, id) {
+function teamSheet(ctx, id, s = null) {
   const g = sportsGame(ctx, id), p = ctx.p;
   if (!g) return '';
+  if (g.kind === 'show') return showSheet(ctx, g, s);
   const now = ctx.now || new Date(), name = sportsName(p, g);
   const when = g.at ? g.at.toLocaleString('en-US', {weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: !ctx.use24}) : '';
   const fact = (ic, k, v) => (v ? `<div class="sp-fact">${icon(ic)}<span>${esc(k)}</span><b>${esc(v)}</b></div>` : '');
@@ -10209,7 +10392,7 @@ function teamMenuSheet(ctx, s) {
   const g = sportsGame(ctx, s.id), p = ctx.p;
   if (!g) return '';
   const alias = p.aliases?.[g.id], name = sportsName(p, g), haName = g.team.name || g.team.abbr;
-  const head = sportsHead(g, name, alias ? `TeamTracker name: ${haName}` : [g.league, g.sport && g.sport.toLowerCase() !== g.league.toLowerCase() ? g.sport[0].toUpperCase() + g.sport.slice(1) : ''].filter(Boolean).join(' \u00b7 ') || 'Team');
+  const head = sportsHead(g, name, alias ? `${g.kind === 'show' ? 'Wrestling Events' : 'TeamTracker'} name: ${haName}` : [g.league, g.sport && g.sport.toLowerCase() !== g.league.toLowerCase() ? g.sport[0].toUpperCase() + g.sport.slice(1) : ''].filter(Boolean).join(' \u00b7 ') || 'Team');
   if (s.renaming) {
     return `${head}<div class="sect-t">Name on this display</div>
       <div class="rename"><input class="field" data-alias-input value="${esc(name)}" maxlength="60" placeholder="${esc(haName)}" autocomplete="off">
@@ -10218,7 +10401,7 @@ function teamMenuSheet(ctx, s) {
   }
   const row = (act, ic, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`;
   const id = `data-id="${esc(g.id)}"`, st = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24});
-  const own = row('team-open', 'trophy', g.state === 'IN' ? 'Watch the score' : 'Game details', st, id) + row('more', 'settings', 'More settings', 'Home Assistant', id);
+  const own = row('team-open', 'trophy', g.kind === 'show' ? 'Show details' : g.state === 'IN' ? 'Watch the score' : 'Game details', g.kind === 'show' ? (g.show ? `${g.show.name} \u00b7 ${st}` : st) : st, id) + row('more', 'settings', 'More settings', 'Home Assistant', id);
   const foot = p.showIds ? menuIdLine(g.id) : '';
   if (p.locked) return `${head}<div class="actions-list">${own}</div><p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
   const many = sportsGames(ctx).length > 1, off = (p.sportsOff || []).includes(g.id), onHome = homeKind(ctx.layout?.name) && showsCard(p, 'sports');
@@ -10331,6 +10514,39 @@ const SPORTS_CSS = `
 .sp-fact svg.i{grid-row:1/3;width:18px;height:18px;color:var(--ink3)}
 .sp-fact span{font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
 .sp-fact b{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.wr-card::before,.wr-board::before{background:radial-gradient(120% 80% at 0 0,color-mix(in srgb,var(--tc) 20%,transparent),transparent 60%)}
+.wr-ghost img{left:auto;right:-8%;top:-10%;max-width:55%;opacity:.07}
+.wr-ghost.art img{inset:0;width:100%;height:100%;max-width:none;object-fit:cover;opacity:.1}
+.wr-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px}
+.wr-top .sp-badge{width:56px;height:56px}.wr-top .sp-badge.lg{width:76px;height:76px}
+.wr-top .sp-mid{min-height:56px}
+.sp-time.tba{font-size:11px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
+.wr-art{width:52px;height:52px;border-radius:var(--r-md);object-fit:cover;box-shadow:0 0 0 1px var(--stroke)}
+.wr-board .wr-art{width:76px;height:76px}
+.wr-title{display:flex;flex-direction:column;gap:5px;min-width:0}
+.wr-title b{font-size:20px;font-weight:700;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wr-board .wr-title b{font-size:24px;white-space:normal}
+.wr-title span{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--ink2)}
+.wr-kind{font-style:normal;font-size:11.5px;font-weight:650;padding:2px 8px;border-radius:9px;background:var(--track);color:var(--ink2)}
+.wr-kind.k-special{background:color-mix(in srgb,#f2c94c 22%,transparent);color:var(--ink)}
+.wr-kind.k-post{background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--ink)}
+.wr-foot{display:flex;flex-direction:column;gap:3px;padding-top:12px;margin-top:auto;border-top:2px solid color-mix(in srgb,var(--tc) 55%,transparent);font-size:13px;color:var(--ink2);line-height:1.3;min-width:0}
+.wr-foot>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wr-matches{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+.wr-matches li{display:flex;flex-direction:column;gap:1px;padding-left:10px;border-left:3px solid color-mix(in srgb,var(--tc) 75%,transparent);min-width:0}
+.wr-matches small{font-size:10.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wr-matches span{font-size:14px;color:var(--ink);line-height:1.3}
+.wr-matches i{font-style:normal;font-size:11px;color:var(--ink3);margin:0 2px}
+.wr-more,.wr-note{margin:6px 0 0;font-size:12.5px;color:var(--ink3)}
+.wr-note{font-style:italic}
+.wr-notes{margin:8px 0 0;font-size:13px;line-height:1.4;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.wr-notes.all{display:block;white-space:pre-line}
+.wr-card-list{margin-bottom:12px}
+.wr-card-list .wr-matches{gap:10px}.wr-card-list .wr-matches span{font-size:15px}
+.wr-reveal{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.wr-more-list{margin-bottom:12px}
+.wr-srow .sp-who b{font-weight:650;overflow:hidden;text-overflow:ellipsis}
+.wr-credit{opacity:.7}
 `;
 
 // \u2500\u2500 src/ui/styles.js
@@ -10693,6 +10909,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .sp-vs{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
 .sp-st{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;font-size:12.5px;font-weight:550;color:var(--ink2);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sp-st em{font-style:normal;color:var(--ink3)}.sp-st em::before{content:'\u00b7';margin-right:6px}
+.sp-line.wr-line{display:flex;justify-content:center}.wr-line .sp-side{flex:0 1 auto;flex-direction:row}
 .sp-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 2px rgba(255,77,77,.25)}
 .a-energy .card-h{margin-bottom:8px}
 .en-now{display:flex;align-items:baseline;gap:6px;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left}
@@ -12797,6 +13014,7 @@ function contactSheet({m, p}, id) {
 
 
 
+
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
 const ACCENTS = {
@@ -13234,8 +13452,8 @@ function homeCamRow(ctx) {
  */
 function sportsSettings(ctx) {
   const {p, layout, states} = ctx, teams = allTeams(states), page = pageCard(ctx, 'sports');
-  const about = '<div class="set-note">PG Dash only reads your <b>TeamTracker</b> sensors in Home Assistant. It installs nothing and gets no scores of its own, so each team you follow in TeamTracker shows here. Without TeamTracker, PG Dash works the same, with no Sports page or card.</div>';
-  if (!teams.length) return page + setCard('Sports scores', `${about}<div class="empty">No TeamTracker sensors yet. Add the TeamTracker integration in Home Assistant (from the Home Assistant Marketplace), one sensor per team, and the Sports page and Home's Sports card appear.</div>`, {key: 'sports-set'});
+  const about = '<div class="set-note">PG Dash only reads your <b>TeamTracker</b> and <b>Wrestling Events</b> sensors in Home Assistant. It installs nothing and gets no scores or shows of its own, so each team you follow in TeamTracker, and each wrestling promotion you follow in Wrestling Events, shows here. Without either, PG Dash works the same, with no Sports page or card.</div>';
+  if (!teams.length) return page + setCard('Sports scores', `${about}<div class="empty">No TeamTracker or Wrestling Events sensors yet. Add TeamTracker (one sensor per team) or Wrestling Events (your wrestling promotions) in Home Assistant, from the Home Assistant Marketplace, and the Sports page and Home's Sports card appear.</div>`, {key: 'sports-set'});
   // The Sports page (2.48.0) hides teams in its own section, by holding a card; Home's card has the switches below.
   const hid = (p.hidden?.teams || []).filter(id => teams.some(g => g.id === id)).length;
   const pageRow = hasService(p, 'sports') ? `<div class="set-row inline"><div><b>On the Sports page</b><span>${hid ? `${teams.length - hid} of ${teams.length} teams \u00b7 hold a card to rename, move or hide it` : 'Every team \u00b7 hold a card to rename, move or hide it'}</span></div>${hid ? `<button class="chip" data-act="show-hidden" data-sec="teams">${icon('eyeoff')}Hidden (${hid})</button>` : ''}</div>` : '';
@@ -13243,10 +13461,14 @@ function sportsSettings(ctx) {
   const cardRow = homeKind(layout.name) ? `<div class="set-row inline"><div><b>Sports card on Home</b><span>${onHome ? 'On \u00b7 move it with Home\u2019s Arrange' : 'Off \u00b7 the teams below show nowhere until it\u2019s on'}</span></div>
           <button class="set-switch" data-act="${onHome ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.sports" role="switch" aria-checked="${onHome}" aria-label="Sports card on Home"><span class="switch ${onHome ? 'on' : ''}"><i></i></span></button></div>` : '';
   const row = g => showRow(`data-act="sports-team" data-v="${esc(g.id)}" data-key="spt-${esc(g.id)}"`, !off.has(g.id), `${g.team.name || g.team.abbr}${g.league ? ` \u00b7 ${g.league}` : ''}`, {ic: 'trophy'});
-  if (!homeKind(layout.name)) return page + setCard('Sports scores', `${about}${pageRow}`, {key: 'sports-set'});
-  return page + setCard('Sports scores', `${about}${pageRow}${cardRow}<div class="sect-t">On Home\u2019s Sports card</div><div class="page-list cols">${teams.map(row).join('')}</div>
+  // Wrestling Events (2.49.0): its data status when it isn't fine, and the data source's credit, as it asks.
+  const ws = wrestlingStatus(states), wsWords = {loading: 'Loading shows', rate_limited: 'TheSportsDB asked it to slow down; shows will refresh shortly', error: 'Couldn\u2019t reach TheSportsDB', invalid_key: 'The TheSportsDB key in its settings isn\u2019t valid'};
+  const wrNote = ws && wsWords[ws.state] ? `<div class="set-note">${icon('alert')} <b>Wrestling Events:</b> ${esc(wsWords[ws.state])}${ws.error && ws.state !== 'loading' ? ` \u00b7 ${esc(ws.error)}` : ''}</div>` : '';
+  const credit = teams.find(g => g.kind === 'show' && g.attribution)?.attribution, creditNote = credit ? `<p class="hint">Wrestling: ${esc(credit)}</p>` : '';
+  if (!homeKind(layout.name)) return page + setCard('Sports scores', `${about}${wrNote}${pageRow}${creditNote}`, {key: 'sports-set'});
+  return page + setCard('Sports scores', `${about}${wrNote}${pageRow}${cardRow}<div class="sect-t">On Home\u2019s Sports card</div><div class="page-list cols">${teams.map(row).join('')}</div>
     <div class="set-row"><div><b>Show games</b><span>${p.sportsWhen === 'gameday' ? 'Only on game days \u00b7 the card shows while a game is on today or just ended, and is gone the rest of the week' : 'Always \u00b7 the next game, the one on now, or the latest result'}</span></div>${seg('sportsWhen', p.sportsWhen, [['always', 'Always'], ['gameday', 'Game days']])}</div>
-    ${setToggle('sportsLogos', p.sportsLogos !== false, 'Team logos', p.sportsLogos !== false ? 'Each team\u2019s logo, as TeamTracker gives it' : 'Off \u00b7 each team\u2019s short name on its own color')}`, {sub: `${n} of ${teams.length}`, key: 'sports-set'});
+    ${setToggle('sportsLogos', p.sportsLogos !== false, 'Team logos', p.sportsLogos !== false ? 'Each team\u2019s logo, as TeamTracker gives it, and each wrestling show\u2019s artwork' : 'Off \u00b7 each team\u2019s short name on its own color')}${creditNote}`, {sub: `${n} of ${teams.length}`, key: 'sports-set'});
 }
 
 /** All secure in Around the house: a row naming what was checked ('row'), or a chip beside the title ('chip', the default since 2.15.8). */
@@ -13458,7 +13680,7 @@ const SETTINGS_PAGES = {
   calendar: ['Calendar', 'calendar', calendarPage, ifOn('calendar', ({m, p}) => some(m.calendars.filter(c => !(p.calendarsOff || []).includes(c.id)).length, 'calendar'))],
   tasks: ['Tasks', 'tasks', tasksPage, ifOn('tasks', ({m, p}) => some(featureItems(m, p, 'todos').filter(i => i.on).length, 'list'))],
   vehicles: ['Vehicles', 'car', vehiclesPage, ifOn('vehicles', ({m}) => (m.cars?.length ? some(m.cars.length, 'car') : 'No cars found'))],
-  sports: ['Sports', 'trophy', sportsSettings, ({p, states}) => { const t = allTeams(states); return !t.length ? 'Needs TeamTracker' : `${some(t.filter(g => !(p.sportsOff || []).includes(g.id)).length, 'team')}${showsCard(p, 'sports') ? '' : ' \u00b7 off on Home'}`; }],
+  sports: ['Sports', 'trophy', sportsSettings, ({p, states}) => { const t = allTeams(states); return !t.length ? 'Needs TeamTracker or Wrestling Events' : `${some(t.filter(g => !(p.sportsOff || []).includes(g.id)).length, 'team')}${showsCard(p, 'sports') ? '' : ' \u00b7 off on Home'}`; }],
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
   about: ['About', 'info', aboutCard, ({version, updStatus: u, admin}) => (u?.installed && !u.installing && compareVersions(version, u.installed) < 0 ? `Version ${version} \u00b7 refresh for ${u.installed}`
     : admin && u?.ready ? `Version ${version} \u00b7 ${u.version} is ready` : `Version ${version}`)],
@@ -16467,7 +16689,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'source') html = sourceSheet(ctx, s.which);
     else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
     else if (s.type === 'team' || s.type === 'team-menu') {   // the Sports page: a game's details, or a team's press-and-hold menu
-      html = s.type === 'team' ? teamSheet(ctx, s.id) : teamMenuSheet(ctx, s);
+      html = s.type === 'team' ? teamSheet(ctx, s.id, s) : teamMenuSheet(ctx, s);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // TeamTracker's sensor went away while it was open
     }
     else if (s.type === 'group') {
@@ -17723,7 +17945,8 @@ class PgDash extends HTMLElement {
       }
       // Sports scores (2.42.0): a team on or off Home, from Settings \u2192 Home Page.
       // The Sports page (2.48.0): a game's details, a team's menu (also its \u2699 button), and renaming it there.
-      case 'team-open': this._sheet = {type: 'team', id: el.dataset.id}; return this._render();
+      case 'team-open': this._sheet = {type: 'team', id: el.dataset.id, show: el.dataset.show || null}; return this._render();   // show: one wrestling show of the promotion's (2.49.0)
+      case 'show-reveal': if (this._sheet?.type === 'team') this._sheet = {...this._sheet, reveal: true}; return this._render();
       case 'team-menu': this._sheet = {type: 'team-menu', id: el.dataset.id}; return this._render();
       case 'team-rename': if (this._sheet?.type === 'team-menu') this._sheet = {...this._sheet, renaming: true}; return this._render();
       case 'sports-team': {

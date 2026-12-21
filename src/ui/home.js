@@ -516,6 +516,12 @@ function teamBadge(t, logos) {
 }
 /** One game: your team first, then the score or when it starts, then the other team. Tap for the game's details (src/ui/sports.js, 2.48.0). */
 function gameRow(g, ctx) {
+  if (g.kind === 'show') {   // a wrestling promotion's next show (2.49.0): its logo and name, then when the bell rings
+    const st = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24}), who = ctx.p.aliases?.[g.id] || g.team.name;
+    return `<button class="sp-row wr-row${g.state === 'IN' ? ' sp-now' : ''}" data-act="team-open" data-id="${esc(g.id)}" data-key="sp-${esc(g.id)}" aria-label="${esc(`${who}: ${g.show.name}. ${st}`)}">
+    <span class="sp-line wr-line"><span class="sp-side">${teamBadge(g.team, ctx.p.sportsLogos !== false)}<b>${esc(g.show.name)}</b></span></span>
+    <span class="sp-st">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc(st)}<em>${esc(who)}</em></span></button>`;
+  }
   const logos = ctx.p.sportsLogos !== false, scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null;
   const side = (t, other) => `<span class="sp-side${g.state === 'POST' && other.winner && !t.winner ? ' lost' : ''}">${teamBadge(t, logos)}<b>${esc(t.abbr)}</b></span>`;
   const mid = scored ? `<b class="sp-score num"><span>${g.team.score}</span><i>–</i><span>${g.opp.score}</span></b>` : `<span class="sp-vs">${g.state === 'BYE' ? '' : g.home ? 'vs' : 'at'}</span>`;

@@ -68,7 +68,7 @@ test('hiding, renaming and the order this display chose', () => {
   const none = renderSports(ctxOf({hidden: {teams: all}}));
   assert.match(none, /Every team is hidden on this display[\s\S]*data-act="show-hidden" data-sec="teams"/);
   const empty = renderSports({...ctxOf(), states: {'light.den_lamp': states['light.den_lamp']}});
-  assert.match(empty, /No TeamTracker sensors in Home Assistant[\s\S]*data-v="sports"/);
+  assert.match(empty, /No TeamTracker or Wrestling Events sensors in Home Assistant[\s\S]*data-v="sports"/);
 });
 
 test('the hold menu: the game, then Rename, Move, Home’s card, Hide and settings; locked shows only the game', () => {

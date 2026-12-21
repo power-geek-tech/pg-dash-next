@@ -16,6 +16,7 @@ import {HOME_CARDS, arranged} from '../core/arrange.js';
 import {HOME_CARD_INFO} from './cards.js';
 import {showsCard, showsStatus, hasCard, homeCardName, sourceChoices, homeRoomId, homeCamId} from './home.js';
 import {allTeams} from '../core/sports.js';
+import {wrestlingStatus} from '../core/wrestling.js';
 import {spaceNameInput} from './spaces.js';
 import {pageLayoutRow} from './pages.js';
 import {FILE_SKINS, SEASON_SKINS, INSPIRED_SKINS} from '../core/themefile.js';
@@ -470,8 +471,8 @@ function homeCamRow(ctx) {
  */
 function sportsSettings(ctx) {
   const {p, layout, states} = ctx, teams = allTeams(states), page = pageCard(ctx, 'sports');
-  const about = '<div class="set-note">PG Dash only reads your <b>TeamTracker</b> sensors in Home Assistant. It installs nothing and gets no scores of its own, so each team you follow in TeamTracker shows here. Without TeamTracker, PG Dash works the same, with no Sports page or card.</div>';
-  if (!teams.length) return page + setCard('Sports scores', `${about}<div class="empty">No TeamTracker sensors yet. Add the TeamTracker integration in Home Assistant (from the Home Assistant Marketplace), one sensor per team, and the Sports page and Home's Sports card appear.</div>`, {key: 'sports-set'});
+  const about = '<div class="set-note">PG Dash only reads your <b>TeamTracker</b> and <b>Wrestling Events</b> sensors in Home Assistant. It installs nothing and gets no scores or shows of its own, so each team you follow in TeamTracker, and each wrestling promotion you follow in Wrestling Events, shows here. Without either, PG Dash works the same, with no Sports page or card.</div>';
+  if (!teams.length) return page + setCard('Sports scores', `${about}<div class="empty">No TeamTracker or Wrestling Events sensors yet. Add TeamTracker (one sensor per team) or Wrestling Events (your wrestling promotions) in Home Assistant, from the Home Assistant Marketplace, and the Sports page and Home's Sports card appear.</div>`, {key: 'sports-set'});
   // The Sports page (2.48.0) hides teams in its own section, by holding a card; Home's card has the switches below.
   const hid = (p.hidden?.teams || []).filter(id => teams.some(g => g.id === id)).length;
   const pageRow = hasService(p, 'sports') ? `<div class="set-row inline"><div><b>On the Sports page</b><span>${hid ? `${teams.length - hid} of ${teams.length} teams · hold a card to rename, move or hide it` : 'Every team · hold a card to rename, move or hide it'}</span></div>${hid ? `<button class="chip" data-act="show-hidden" data-sec="teams">${icon('eyeoff')}Hidden (${hid})</button>` : ''}</div>` : '';
@@ -479,10 +480,14 @@ function sportsSettings(ctx) {
   const cardRow = homeKind(layout.name) ? `<div class="set-row inline"><div><b>Sports card on Home</b><span>${onHome ? 'On · move it with Home’s Arrange' : 'Off · the teams below show nowhere until it’s on'}</span></div>
           <button class="set-switch" data-act="${onHome ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.sports" role="switch" aria-checked="${onHome}" aria-label="Sports card on Home"><span class="switch ${onHome ? 'on' : ''}"><i></i></span></button></div>` : '';
   const row = g => showRow(`data-act="sports-team" data-v="${esc(g.id)}" data-key="spt-${esc(g.id)}"`, !off.has(g.id), `${g.team.name || g.team.abbr}${g.league ? ` · ${g.league}` : ''}`, {ic: 'trophy'});
-  if (!homeKind(layout.name)) return page + setCard('Sports scores', `${about}${pageRow}`, {key: 'sports-set'});
-  return page + setCard('Sports scores', `${about}${pageRow}${cardRow}<div class="sect-t">On Home’s Sports card</div><div class="page-list cols">${teams.map(row).join('')}</div>
+  // Wrestling Events (2.49.0): its data status when it isn't fine, and the data source's credit, as it asks.
+  const ws = wrestlingStatus(states), wsWords = {loading: 'Loading shows', rate_limited: 'TheSportsDB asked it to slow down; shows will refresh shortly', error: 'Couldn’t reach TheSportsDB', invalid_key: 'The TheSportsDB key in its settings isn’t valid'};
+  const wrNote = ws && wsWords[ws.state] ? `<div class="set-note">${icon('alert')} <b>Wrestling Events:</b> ${esc(wsWords[ws.state])}${ws.error && ws.state !== 'loading' ? ` · ${esc(ws.error)}` : ''}</div>` : '';
+  const credit = teams.find(g => g.kind === 'show' && g.attribution)?.attribution, creditNote = credit ? `<p class="hint">Wrestling: ${esc(credit)}</p>` : '';
+  if (!homeKind(layout.name)) return page + setCard('Sports scores', `${about}${wrNote}${pageRow}${creditNote}`, {key: 'sports-set'});
+  return page + setCard('Sports scores', `${about}${wrNote}${pageRow}${cardRow}<div class="sect-t">On Home’s Sports card</div><div class="page-list cols">${teams.map(row).join('')}</div>
     <div class="set-row"><div><b>Show games</b><span>${p.sportsWhen === 'gameday' ? 'Only on game days · the card shows while a game is on today or just ended, and is gone the rest of the week' : 'Always · the next game, the one on now, or the latest result'}</span></div>${seg('sportsWhen', p.sportsWhen, [['always', 'Always'], ['gameday', 'Game days']])}</div>
-    ${setToggle('sportsLogos', p.sportsLogos !== false, 'Team logos', p.sportsLogos !== false ? 'Each team’s logo, as TeamTracker gives it' : 'Off · each team’s short name on its own color')}`, {sub: `${n} of ${teams.length}`, key: 'sports-set'});
+    ${setToggle('sportsLogos', p.sportsLogos !== false, 'Team logos', p.sportsLogos !== false ? 'Each team’s logo, as TeamTracker gives it, and each wrestling show’s artwork' : 'Off · each team’s short name on its own color')}${creditNote}`, {sub: `${n} of ${teams.length}`, key: 'sports-set'});
 }
 
 /** All secure in Around the house: a row naming what was checked ('row'), or a chip beside the title ('chip', the default since 2.15.8). */
@@ -694,7 +699,7 @@ export const SETTINGS_PAGES = {
   calendar: ['Calendar', 'calendar', calendarPage, ifOn('calendar', ({m, p}) => some(m.calendars.filter(c => !(p.calendarsOff || []).includes(c.id)).length, 'calendar'))],
   tasks: ['Tasks', 'tasks', tasksPage, ifOn('tasks', ({m, p}) => some(featureItems(m, p, 'todos').filter(i => i.on).length, 'list'))],
   vehicles: ['Vehicles', 'car', vehiclesPage, ifOn('vehicles', ({m}) => (m.cars?.length ? some(m.cars.length, 'car') : 'No cars found'))],
-  sports: ['Sports', 'trophy', sportsSettings, ({p, states}) => { const t = allTeams(states); return !t.length ? 'Needs TeamTracker' : `${some(t.filter(g => !(p.sportsOff || []).includes(g.id)).length, 'team')}${showsCard(p, 'sports') ? '' : ' · off on Home'}`; }],
+  sports: ['Sports', 'trophy', sportsSettings, ({p, states}) => { const t = allTeams(states); return !t.length ? 'Needs TeamTracker or Wrestling Events' : `${some(t.filter(g => !(p.sportsOff || []).includes(g.id)).length, 'team')}${showsCard(p, 'sports') ? '' : ' · off on Home'}`; }],
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
   about: ['About', 'info', aboutCard, ({version, updStatus: u, admin}) => (u?.installed && !u.installing && compareVersions(version, u.installed) < 0 ? `Version ${version} · refresh for ${u.installed}`
     : admin && u?.ready ? `Version ${version} · ${u.version} is ready` : `Version ${version}`)],

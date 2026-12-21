@@ -7,6 +7,7 @@ import {itemBits, sectionAttr, settingsLink} from './arrange.js';
 import {dealBlocks, padColumns} from '../core/pagelayout.js';
 import {pageGrid} from './pagegrid.js';
 import {allTeams, pageTeams, scheduleGroups, gameStatus, startsIn, startWord, whenParts, sportsSummary} from '../core/sports.js';
+import {showGame, bellText, WR_KINDS} from '../core/wrestling.js';
 import {homeKind} from '../core/homelayout.js';
 import {showsCard} from './home.js';
 
@@ -79,8 +80,45 @@ function sportsFoot(ctx, g) {
     <div class="sp-r">${right.map(([c, t]) => line(c, t)).join('')}</div></div>`;
 }
 
+/**
+ * A show's matches, as the integration's card draws them: each one's title small over who's in it, the first `n` of them and how
+ * many more; or its notes (promo text), or why there's no card. A card that looks like it holds results stays hidden.
+ */
+function wrMatches(sh, n, allNotes = false) {
+  if (sh.cardHidden) return '<p class="wr-note">Card hidden · it looks like it contains results</p>';
+  const notes = list => list.map(t => `<p class="wr-notes${allNotes ? ' all' : ''}">${esc(t)}</p>`).join('');
+  if (!sh.matches.length) return sh.notes.length ? notes(allNotes ? sh.notes : sh.notes.slice(0, 1)) : '<p class="wr-note">Card not announced yet</p>';
+  const rest = sh.matches.length - n;
+  return `<ul class="wr-matches">${sh.matches.slice(0, n).map(x => `<li>${x.title ? `<small>${esc(x.title)}</small>` : ''}<span>${x.sides.length ? x.sides.map(esc).join(' <i>vs</i> ') : esc(x.text)}</span></li>`).join('')}</ul>
+    ${rest > 0 ? `<p class="wr-more">+${rest} more match${rest === 1 ? '' : 'es'}</p>` : ''}${allNotes ? notes(sh.notes) : ''}`;
+}
+
+/** The show's artwork faint across the card, or with none the promotion's logo faint on the right: drawn once, never moving. */
+const wrGhost = (g, sh, logos) => { const src = logos && (sh?.image || g.team.logo); return src ? `<span class="sp-ghost wr-ghost${sh?.image ? ' art' : ''}" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()"></span>` : ''; };
+
+/** The top of a show's card: the promotion's logo, the day large with the time (or Time TBA) under it, and the show's artwork. */
+function wrTop(ctx, g, sh, big = false) {
+  const logos = ctx.p.sportsLogos !== false, w = whenParts(g, ctx.now || new Date(), ctx.use24);
+  const mid = sh ? `<b class="sp-day">${esc(w.day)}</b>${w.date ? `<span class="sp-date">${esc(w.date)}</span>` : ''}<span class="sp-time num${g.allDay ? ' tba' : ''}">${esc(w.time)}</span>` : '<b class="sp-day">No shows</b>';
+  return `<div class="wr-top">${sportsBadge(g.team, logos, big ? ' lg' : '')}<div class="sp-mid">${mid}</div>${logos && sh?.image ? `<img class="wr-art" src="${esc(sh.image)}" alt="" loading="lazy" onerror="this.remove()">` : '<span></span>'}</div>`;
+}
+const wrTitle = (name, sh) => `<div class="wr-title"><b>${esc(sh ? sh.name : name)}</b><span>${esc(sh ? name : 'Nothing coming up')}${sh ? `<em class="wr-kind k-${sh.kind}">${esc(WR_KINDS[sh.kind])}</em>` : ''}${sh?.postponed ? '<em class="wr-kind k-post">Postponed</em>' : ''}</span></div>`;
+
+/** A wrestling promotion's card (2.49.0): its next show, when the bell rings, where, and the announced matches. */
+function wrestlingCard(ctx, g) {
+  const b = itemBits(ctx, 'teams', g.id), p = ctx.p, name = sportsName(p, g), sh = g.show, live = g.state === 'IN';
+  const tap = b.on ? '' : ` data-act="team-open" data-id="${esc(g.id)}" role="button" aria-label="${esc(name)}: ${esc(sh ? sh.name : 'no shows')} · hold for the menu"`;
+  const line = t => (t ? `<span>${esc(t)}</span>` : '');
+  return `<section class="card sp-card wr-card s-${g.state.toLowerCase()}${b.cls}" ${b.attrs}${tap} style="--tc:${esc(g.team.color || 'var(--accent)')}" data-key="spc-${esc(g.id)}${b.on ? '-mv' : ''}">${b.badge}
+    ${wrGhost(g, sh, p.sportsLogos !== false)}${live ? '<span class="sp-live"><i></i>ON NOW</span>' : ''}
+    ${wrTop(ctx, g, sh)}${wrTitle(name, sh)}
+    ${sh ? `<div class="wr-foot"><b class="sp-next">${esc(bellText(g, ctx.now || new Date()))}</b>${line(sh.venue || 'Venue TBA')}${line(g.location)}${wrMatches(sh, 3)}</div>` : ''}
+  </section>`;
+}
+
 /** One team's card. A tap opens the game's details; hold it for the menu. While arranging it only moves. */
 function sportsTeamCard(ctx, g) {
+  if (g.kind === 'show') return wrestlingCard(ctx, g);
   const b = itemBits(ctx, 'teams', g.id), p = ctx.p, name = sportsName(p, g), live = g.state === 'IN';
   const tap = b.on ? '' : ` data-act="team-open" data-id="${esc(g.id)}" role="button" aria-label="${esc(name)}: game details · hold for the menu"`;
   return `<section class="card sp-card s-${g.state.toLowerCase()}${b.cls}" ${b.attrs}${tap} style="${sportsColors(g)}" data-key="spc-${esc(g.id)}${b.on ? '-mv' : ''}">${b.badge}
@@ -92,8 +130,19 @@ function sportsTeamCard(ctx, g) {
   </section>`;
 }
 
+/** One show in the Schedule: when, the promotion's logo and the show's name, and how many matches are announced. */
+function wrestlingRow(ctx, g) {
+  const sh = g.show, st = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24}), n = sh?.matches.length || 0;
+  const hold = ctx.arrange ? '' : ` data-hold="${esc(g.id)}" data-sec="teams"`;
+  return `<button class="sp-srow wr-srow s-${g.state.toLowerCase()}" data-act="team-open" data-id="${esc(g.id)}"${sh ? ` data-show="${esc(sh.id)}"` : ''}${hold} data-key="sps-${esc(g.id)}-${esc(sh?.id || '')}" style="--tc:${esc(g.team.color || 'var(--accent)')}">
+    <span class="sp-when">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc([st, sportsName(ctx.p, g)].join(' · '))}</span>
+    <span class="sp-who">${sportsBadge(g.team, ctx.p.sportsLogos !== false, ' sm')}<b>${esc(sh ? sh.name : 'Nothing scheduled')}</b></span>
+    <span class="sp-res num">${n ? `<small>${n} match${n === 1 ? '' : 'es'}</small>` : ''}</span></button>`;
+}
+
 /** One row of the Schedule: when, the two teams, and the score. Tap for the details, hold for the team's menu. */
 function sportsRow(ctx, g) {
+  if (g.kind === 'show') return wrestlingRow(ctx, g);
   const now = ctx.now || new Date(), sc = scored(g), st = gameStatus(g, now, {use24: ctx.use24}), logos = ctx.p.sportsLogos !== false;
   const hold = ctx.arrange ? '' : ` data-hold="${esc(g.id)}" data-sec="teams"`;
   const res = g.state === 'POST' ? (g.team.winner ? '<em class="w">W</em>' : g.opp.winner ? '<em class="l">L</em>' : '') : '';
@@ -105,7 +154,7 @@ function sportsRow(ctx, g) {
 
 function sportsSchedule(ctx, games) {
   if (!games.length) return '';
-  return `<section class="card scroll sp-sched" data-key="sp-sched"><div class="card-h"><h3>Schedule</h3><span class="sub">${games.filter(g => g.state === 'IN').length ? 'Live scores' : 'Your teams'}</span></div>
+  return `<section class="card scroll sp-sched" data-key="sp-sched"><div class="card-h"><h3>Schedule</h3><span class="sub">${games.filter(g => g.state === 'IN').length ? 'On now' : games.every(g => g.kind === 'show') ? 'Your promotions' : 'Your teams'}</span></div>
     <div class="sp-groups">${scheduleGroups(games).map(([k, title, list]) => `<div class="sp-group" data-key="spg-${k}"><div class="rt-floor">${esc(title)}</div>${list.map(g => sportsRow(ctx, g)).join('')}</div>`).join('')}</div></section>`;
 }
 
@@ -119,7 +168,7 @@ export function sportsBlocks(ctx) {
 
 export function renderSports(ctx) {
   const {p} = ctx, all = allTeams(ctx.states), games = sportsGames(ctx), head = sub => `<div class="page-h"><h1>Sports</h1>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</div>`;
-  if (!all.length) return `<div class="view" data-key="sports">${head('')}<div class="empty">No TeamTracker sensors in Home Assistant. Add the TeamTracker integration, one sensor per team, and each team gets a card here. ${settingsLink('sports', 'Sports settings')}</div></div>`;
+  if (!all.length) return `<div class="view" data-key="sports">${head('')}<div class="empty">No TeamTracker or Wrestling Events sensors in Home Assistant. Add TeamTracker (one sensor per team) or Wrestling Events (your wrestling promotions), and each gets a card here. ${settingsLink('sports', 'Sports settings')}</div></div>`;
   if (!games.length) return `<div class="view" data-key="sports">${head('')}<div class="empty">Every team is hidden on this display. <button class="chip" data-act="show-hidden" data-sec="teams">${icon('eyeoff')}Hidden (${all.length})</button></div></div>`;
   const sched = sportsSchedule(ctx, games), card = g => sportsTeamCard(ctx, g), byId = new Map(games.map(g => [g.id, g]));
   const own = pageGrid(ctx, 'sports', sportsBlocks(ctx), 'sports', ids => ids.map(id => (id === 'card.sched' ? sched : card(byId.get(id)))).join(''));
@@ -130,10 +179,37 @@ export function renderSports(ctx) {
 const sportsHead = (g, title, sub) => `<div class="sheet-h"><span class="iconbtn sp-hic" style="${sportsColors(g)}">${icon('trophy')}</span><div><h2>${esc(title)}</h2><span>${esc(sub)}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>`;
 const sportsGame = (ctx, id) => allTeams(ctx.states).find(g => g.id === id) || null;
 
+/**
+ * A show's details (2.49.0): its card face large, when and where, the whole match card, the promotion's other shows coming up, and
+ * its results only when Wrestling Events keeps them (spoiler protection off) and only once Show results is pressed.
+ */
+function showSheet(ctx, g, s) {
+  const p = ctx.p, name = sportsName(p, g), now = ctx.now || new Date();
+  const sh = (s?.show && g.shows.find(x => x.id === s.show)) || g.show, x = sh ? showGame(g, sh) : g;
+  const fact = (ic, k, v) => (v ? `<div class="sp-fact">${icon(ic)}<span>${esc(k)}</span><b>${esc(v)}</b></div>` : '');
+  const when = sh?.at ? (sh.allDay ? `${sh.at.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})} · time TBA` : sh.at.toLocaleString('en-US', {weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: !ctx.use24})) : '';
+  const facts = sh ? [fact('calendar', 'When', when), x.state === 'PRE' ? fact('clock', 'Bell', bellText(x, now)) : '', fact('pin', 'Where', [sh.venue, sh.city, sh.country].filter(Boolean).join(', ')),
+    fact('trophy', 'Show', [WR_KINDS[sh.kind], sh.series && sh.series !== sh.name ? sh.series : ''].filter(Boolean).join(' · '))].join('') : '';
+  const res = sh && !g.spoilers && (sh.result || sh.video) ? (s?.reveal ? `<div class="sect-t">Results</div>${sh.result ? `<p class="wr-notes all">${esc(sh.result)}</p>` : ''}${sh.video ? `<a class="chip" href="${esc(sh.video)}" target="_blank" rel="noopener">${icon('play')}Highlights</a>` : ''}`
+    : `<div class="wr-reveal"><button class="btn" data-act="show-reveal">${icon('sparkle')}Show results</button><span class="hint">Spoilers: who won and how</span></div>`) : '';
+  const more = sh ? g.shows.filter(o => o.id !== sh.id).slice(0, 5) : [];
+  const onHome = homeKind(ctx.layout?.name) && showsCard(p, 'sports'), off = (p.sportsOff || []).includes(g.id);
+  return `${sportsHead(g, sh ? sh.name : name, sh ? `${name} · ${WR_KINDS[sh.kind]}` : 'Wrestling Events')}
+    <div class="sp-board wr-board s-${x.state.toLowerCase()}" style="--tc:${esc(g.team.color || 'var(--accent)')}">${wrGhost(g, sh, p.sportsLogos !== false)}${wrTop(ctx, x, sh, true)}${wrTitle(name, sh)}</div>
+    ${facts ? `<div class="sp-facts">${facts}</div>` : ''}
+    ${sh ? `<div class="sect-t">Card</div><div class="wr-card-list">${wrMatches(sh, 99, true)}</div>${res}` : '<div class="empty">Nothing coming up for this promotion in Wrestling Events.</div>'}
+    ${more.length ? `<div class="sect-t">Also coming up</div><div class="wr-more-list">${more.map(o => wrestlingRow(ctx, showGame(g, o))).join('')}</div>` : ''}
+    <div class="actions-list">${onHome && !p.locked ? menuSwitch('sports-team', 'home', 'On Home’s Sports card', off ? 'Not on Home' : 'Shows on Home', !off, `data-v="${esc(g.id)}"`) : ''}
+      <button class="gn" data-act="more" data-id="${esc(g.id)}"><span class="st" style="background:var(--track)">${icon('settings')}</span>More settings<span>Home Assistant</span></button></div>
+    ${g.stale ? '<p class="hint">Outdated · Wrestling Events hasn’t reached TheSportsDB in over two days.</p>' : ''}${g.attribution ? `<p class="hint wr-credit">${esc(g.attribution)}</p>` : ''}
+    ${p.showIds ? menuIdLine(g.id) : ''}`;
+}
+
 /** A game's details (a tap on a team's card or a Schedule row): the score large, then what's going on and where to watch. */
-export function teamSheet(ctx, id) {
+export function teamSheet(ctx, id, s = null) {
   const g = sportsGame(ctx, id), p = ctx.p;
   if (!g) return '';
+  if (g.kind === 'show') return showSheet(ctx, g, s);
   const now = ctx.now || new Date(), name = sportsName(p, g);
   const when = g.at ? g.at.toLocaleString('en-US', {weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: !ctx.use24}) : '';
   const fact = (ic, k, v) => (v ? `<div class="sp-fact">${icon(ic)}<span>${esc(k)}</span><b>${esc(v)}</b></div>` : '');
@@ -156,7 +232,7 @@ export function teamMenuSheet(ctx, s) {
   const g = sportsGame(ctx, s.id), p = ctx.p;
   if (!g) return '';
   const alias = p.aliases?.[g.id], name = sportsName(p, g), haName = g.team.name || g.team.abbr;
-  const head = sportsHead(g, name, alias ? `TeamTracker name: ${haName}` : [g.league, g.sport && g.sport.toLowerCase() !== g.league.toLowerCase() ? g.sport[0].toUpperCase() + g.sport.slice(1) : ''].filter(Boolean).join(' · ') || 'Team');
+  const head = sportsHead(g, name, alias ? `${g.kind === 'show' ? 'Wrestling Events' : 'TeamTracker'} name: ${haName}` : [g.league, g.sport && g.sport.toLowerCase() !== g.league.toLowerCase() ? g.sport[0].toUpperCase() + g.sport.slice(1) : ''].filter(Boolean).join(' · ') || 'Team');
   if (s.renaming) {
     return `${head}<div class="sect-t">Name on this display</div>
       <div class="rename"><input class="field" data-alias-input value="${esc(name)}" maxlength="60" placeholder="${esc(haName)}" autocomplete="off">
@@ -165,7 +241,7 @@ export function teamMenuSheet(ctx, s) {
   }
   const row = (act, ic, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`;
   const id = `data-id="${esc(g.id)}"`, st = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24});
-  const own = row('team-open', 'trophy', g.state === 'IN' ? 'Watch the score' : 'Game details', st, id) + row('more', 'settings', 'More settings', 'Home Assistant', id);
+  const own = row('team-open', 'trophy', g.kind === 'show' ? 'Show details' : g.state === 'IN' ? 'Watch the score' : 'Game details', g.kind === 'show' ? (g.show ? `${g.show.name} · ${st}` : st) : st, id) + row('more', 'settings', 'More settings', 'Home Assistant', id);
   const foot = p.showIds ? menuIdLine(g.id) : '';
   if (p.locked) return `${head}<div class="actions-list">${own}</div><p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
   const many = sportsGames(ctx).length > 1, off = (p.sportsOff || []).includes(g.id), onHome = homeKind(ctx.layout?.name) && showsCard(p, 'sports');
@@ -278,4 +354,37 @@ export const SPORTS_CSS = `
 .sp-fact svg.i{grid-row:1/3;width:18px;height:18px;color:var(--ink3)}
 .sp-fact span{font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
 .sp-fact b{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.wr-card::before,.wr-board::before{background:radial-gradient(120% 80% at 0 0,color-mix(in srgb,var(--tc) 20%,transparent),transparent 60%)}
+.wr-ghost img{left:auto;right:-8%;top:-10%;max-width:55%;opacity:.07}
+.wr-ghost.art img{inset:0;width:100%;height:100%;max-width:none;object-fit:cover;opacity:.1}
+.wr-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px}
+.wr-top .sp-badge{width:56px;height:56px}.wr-top .sp-badge.lg{width:76px;height:76px}
+.wr-top .sp-mid{min-height:56px}
+.sp-time.tba{font-size:11px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
+.wr-art{width:52px;height:52px;border-radius:var(--r-md);object-fit:cover;box-shadow:0 0 0 1px var(--stroke)}
+.wr-board .wr-art{width:76px;height:76px}
+.wr-title{display:flex;flex-direction:column;gap:5px;min-width:0}
+.wr-title b{font-size:20px;font-weight:700;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wr-board .wr-title b{font-size:24px;white-space:normal}
+.wr-title span{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--ink2)}
+.wr-kind{font-style:normal;font-size:11.5px;font-weight:650;padding:2px 8px;border-radius:9px;background:var(--track);color:var(--ink2)}
+.wr-kind.k-special{background:color-mix(in srgb,#f2c94c 22%,transparent);color:var(--ink)}
+.wr-kind.k-post{background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--ink)}
+.wr-foot{display:flex;flex-direction:column;gap:3px;padding-top:12px;margin-top:auto;border-top:2px solid color-mix(in srgb,var(--tc) 55%,transparent);font-size:13px;color:var(--ink2);line-height:1.3;min-width:0}
+.wr-foot>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wr-matches{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+.wr-matches li{display:flex;flex-direction:column;gap:1px;padding-left:10px;border-left:3px solid color-mix(in srgb,var(--tc) 75%,transparent);min-width:0}
+.wr-matches small{font-size:10.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wr-matches span{font-size:14px;color:var(--ink);line-height:1.3}
+.wr-matches i{font-style:normal;font-size:11px;color:var(--ink3);margin:0 2px}
+.wr-more,.wr-note{margin:6px 0 0;font-size:12.5px;color:var(--ink3)}
+.wr-note{font-style:italic}
+.wr-notes{margin:8px 0 0;font-size:13px;line-height:1.4;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.wr-notes.all{display:block;white-space:pre-line}
+.wr-card-list{margin-bottom:12px}
+.wr-card-list .wr-matches{gap:10px}.wr-card-list .wr-matches span{font-size:15px}
+.wr-reveal{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.wr-more-list{margin-bottom:12px}
+.wr-srow .sp-who b{font-weight:650;overflow:hidden;text-overflow:ellipsis}
+.wr-credit{opacity:.7}
 `;

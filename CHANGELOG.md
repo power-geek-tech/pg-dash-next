@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.49.0
+
+- **Pro wrestling on the Sports page.** Each promotion you follow with the [Wrestling Events](https://github.com/power-geek-tech/ha-wrestling-events) integration gets its own card beside your TeamTracker teams: the promotion's logo, the day with the bell time (or *Time TBA* until it's announced), the next show's name and kind (Weekly TV, Tour, Major event), when the bell rings, the venue and city, and the first announced matches. The show's artwork, when there is some, sits faintly behind the card.
+- **The Schedule lists each upcoming show,** up to six per promotion, beside the games. Tap a show for its details: when and where, the whole match card (or the show's notes), the promotion's other shows coming up, and the data source's credit.
+- **No spoilers.** Results show only when Wrestling Events keeps them (its *Show results* setting) and only after you press **Show results** in a show's details. A card that looks like it holds results stays hidden, as the integration marks it.
+- **Home's Sports card** shows each promotion's next show, and **Settings → Sports** switches promotions on and off there like teams. Holding a promotion offers the same menu as a team: Show details, Rename, Move, Hide and more. Settings also says when Wrestling Events can't reach TheSportsDB.
+- PG Dash finds these sensors by the integration's `wrestling_events_schema` attribute, never by their names, and only reads them. Its calendars already show on the Calendar page.
+
 ## 2.48.0
 
 - **A Sports page.** Every team you follow with TeamTracker gets its own card, like a thermostat on Climate: both teams' logos large, with a faint copy of each behind the card in the teams' colors, their names and records, and the day and time in the middle. Under a line it says what's next in the sport's own words (*Puck drop in 2 days*, *Tipoff in 3 h 20 min*, *Kickoff*, *First pitch*), with the stadium and town on the left and the betting line, over/under and channel on the right; a long list of channels stops at two lines. With *Team logos* off, each team gets a circle in its color with its short name. A game that's on is marked *LIVE* and goes to the top, full width on a wide screen, with the clock, the last play, the down and distance, a dot by the team with the ball, and each side's chance of winning. Beside the cards, **Schedule** lists every game: on now, coming up (soonest first), results with a W or L, and teams off this week.

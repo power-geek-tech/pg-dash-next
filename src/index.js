@@ -1548,7 +1548,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'source') html = sourceSheet(ctx, s.which);
     else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
     else if (s.type === 'team' || s.type === 'team-menu') {   // the Sports page: a game's details, or a team's press-and-hold menu
-      html = s.type === 'team' ? teamSheet(ctx, s.id) : teamMenuSheet(ctx, s);
+      html = s.type === 'team' ? teamSheet(ctx, s.id, s) : teamMenuSheet(ctx, s);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // TeamTracker's sensor went away while it was open
     }
     else if (s.type === 'group') {
@@ -2804,7 +2804,8 @@ class PgDash extends HTMLElement {
       }
       // Sports scores (2.42.0): a team on or off Home, from Settings → Home Page.
       // The Sports page (2.48.0): a game's details, a team's menu (also its ⚙ button), and renaming it there.
-      case 'team-open': this._sheet = {type: 'team', id: el.dataset.id}; return this._render();
+      case 'team-open': this._sheet = {type: 'team', id: el.dataset.id, show: el.dataset.show || null}; return this._render();   // show: one wrestling show of the promotion's (2.49.0)
+      case 'show-reveal': if (this._sheet?.type === 'team') this._sheet = {...this._sheet, reveal: true}; return this._render();
       case 'team-menu': this._sheet = {type: 'team-menu', id: el.dataset.id}; return this._render();
       case 'team-rename': if (this._sheet?.type === 'team-menu') this._sheet = {...this._sheet, renaming: true}; return this._render();
       case 'sports-team': {

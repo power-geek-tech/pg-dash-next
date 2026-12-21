@@ -358,6 +358,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .sp-vs{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
 .sp-st{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;font-size:12.5px;font-weight:550;color:var(--ink2);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sp-st em{font-style:normal;color:var(--ink3)}.sp-st em::before{content:'·';margin-right:6px}
+.sp-line.wr-line{display:flex;justify-content:center}.wr-line .sp-side{flex:0 1 auto;flex-direction:row}
 .sp-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 2px rgba(255,77,77,.25)}
 .a-energy .card-h{margin-bottom:8px}
 .en-now{display:flex;align-items:baseline;gap:6px;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left}

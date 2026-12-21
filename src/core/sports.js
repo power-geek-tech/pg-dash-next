@@ -1,4 +1,5 @@
 import {timeText} from './time.js';
+import {wrestlingTeams, showGame} from './wrestling.js';
 
 // Sports scores on Home (2.42.0): your teams' games, read from the TeamTracker integration's sensors
 // (https://github.com/vasqued2/ha-teamtracker). PG Dash only reads them: it installs nothing and asks no one else for
@@ -45,9 +46,12 @@ const spSameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() 
 /** Game day: on now, starting today, or started in the last 16 hours (so it ended in about the last 12). */
 export const gameDay = (g, now) => g.state === 'IN' || (g.state === 'PRE' && !!g.at && spSameDay(g.at, now)) || (g.state === 'POST' && (!g.at || +now - +g.at < 12 * 36e5 + 4 * 36e5));
 
-/** Every TeamTracker sensor Home Assistant has, as games, in the order they were found (for Settings). */
+/**
+ * Every TeamTracker sensor Home Assistant has, as games, in the order they were found (for Settings), then each wrestling
+ * promotion the Wrestling Events integration follows, as a game whose `kind` is 'show' (src/core/wrestling.js, 2.49.0).
+ */
 export function allTeams(states) {
-  return Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s));
+  return [...Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s)), ...wrestlingTeams(states)];
 }
 
 const SP_RANK = {IN: 0, PRE: 1, POST: 2, BYE: 3, NONE: 4};
@@ -69,8 +73,9 @@ export function gameStatus(g, now, {use24 = false} = {}) {
     const t = g.team.score, o = g.opp.score, res = g.team.winner ? 'Won' : g.opp.winner ? 'Lost' : t != null && o != null && t === o ? 'Tied' : '';
     return ['Final', res].filter(Boolean).join(' · ');
   }
+  if (g.state === 'NONE') return 'Nothing scheduled';
   if (!g.at) return 'Coming up';
-  const time = timeText(g.at, use24);
+  const time = g.allDay ? 'time TBA' : timeText(g.at, use24);
   const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
   const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 && days < 7 ? g.at.toLocaleDateString('en-US', {weekday: 'long'}) : g.at.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'});
   return `${day} · ${time}`;
@@ -88,14 +93,19 @@ export function pageTeams(states, p = {}, arrange = (sec, ids) => ids) {
 
 /** The Schedule card's groups, by when: on now, coming up (soonest first) and results (latest first). Byes and teams with nothing say so last. */
 export function scheduleGroups(games) {
+  games = scheduleItems(games);
   const of = st => games.filter(g => g.state === st);
   return [['IN', 'On now', of('IN')], ['PRE', 'Coming up', of('PRE').sort((a, b) => +(a.at || 0) - +(b.at || 0))],
     ['POST', 'Results', of('POST').sort((a, b) => +(b.at || 0) - +(a.at || 0))], ['BYE', 'Off this week', games.filter(g => g.state === 'BYE' || g.state === 'NONE')]].filter(x => x[2].length);
 }
 
+/** The Schedule's rows: a game each, and for a wrestling promotion each of its upcoming shows (at most 6), as games of their own. */
+export const scheduleItems = games => games.flatMap(g => (g.kind === 'show' && g.shows.length ? g.shows.slice(0, 6).map(sh => showGame(g, sh)) : [g]));
+
 /** How long until a game starts, in a few words: "in 45 min", "in 3 h 10 min", "in 2 days". Empty once it's started or unknown. */
 export function startsIn(g, now) {
   if (g.state !== 'PRE' || !g.at) return '';
+  if (g.allDay) { const d = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5); return d <= 0 ? '' : d === 1 ? 'tomorrow' : `in ${d} days`; }
   const min = Math.round((+g.at - +now) / 6e4);
   if (min <= 0) return 'Starting';
   if (min < 60) return `in ${min} min`;
@@ -104,7 +114,7 @@ export function startsIn(g, now) {
   return days < 14 ? `in ${days} days` : days < 60 ? `in ${Math.round(days / 7)} weeks` : `in ${Math.round(days / 30.4)} months`;
 }
 
-const SP_START_WORDS = {hockey: 'Puck drop', basketball: 'Tipoff', football: 'Kickoff', soccer: 'Kickoff', rugby: 'Kickoff', australian_football: 'Bounce', baseball: 'First pitch', softball: 'First pitch', volleyball: 'First serve', tennis: 'First serve', golf: 'Tee off', racing: 'Green flag', mma: 'Fight', cricket: 'First ball'};
+const SP_START_WORDS = {hockey: 'Puck drop', basketball: 'Tipoff', football: 'Kickoff', soccer: 'Kickoff', rugby: 'Kickoff', australian_football: 'Bounce', baseball: 'First pitch', softball: 'First pitch', volleyball: 'First serve', tennis: 'First serve', golf: 'Tee off', racing: 'Green flag', mma: 'Fight', wrestling: 'Bell', cricket: 'First ball'};
 /** What a game's start is called in its sport: Puck drop, Tipoff, Kickoff, First pitch… or Starts. */
 export const startWord = g => SP_START_WORDS[String(g.sport || '').toLowerCase().replace(/[\s-]+/g, '_')] || 'Starts';
 
@@ -113,11 +123,12 @@ export function whenParts(g, now, use24 = false) {
   if (!g.at) return {day: 'Soon', date: '', time: ''};
   const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
   const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : g.at.toLocaleDateString('en-US', {weekday: 'long'});
-  return {day, date: days > 6 || days < -1 ? g.at.toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '', time: timeText(g.at, use24)};
+  return {day, date: days > 6 || days < -1 ? g.at.toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '', time: g.allDay ? 'Time TBA' : timeText(g.at, use24)};
 }
 
-/** The page's subtitle: games on now, and when the next starts. */
+/** The page's subtitle: games on now, when the next starts, and how many teams and wrestling promotions. */
 export function sportsSummary(games, now, opts) {
   const on = games.filter(g => g.state === 'IN').length, next = games.filter(g => g.state === 'PRE' && g.at).sort((a, b) => +a.at - +b.at)[0];
-  return [on ? `${on} on now` : '', next ? `Next: ${gameStatus(next, now, opts)}` : '', `${games.length} team${games.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+  const w = games.filter(g => g.kind === 'show').length, t = games.length - w;
+  return [on ? `${on} on now` : '', next ? `Next: ${gameStatus(next, now, opts)}` : '', t || !w ? `${t} team${t === 1 ? '' : 's'}` : '', w ? `${w} promotion${w === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
 }

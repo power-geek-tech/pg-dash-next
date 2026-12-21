@@ -116,6 +116,27 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
     team_record: '5-8', opponent_record: '6-7', venue: 'Tidewater Park', location: 'Bayside'})});
   add('sensor.lynx', 'PRE', {friendly_name: 'Lynx', ...tt('LYN', 'Summit Lynx', '#2b8a3e', 'GUL', 'Coast Gulls', '#495057', {sport: 'basketball', league: 'DBA', tv_network: 'DTV Sports/Summit 5/StreamPlus', date: new Date(+now + 3 * 36e5 + 20 * 6e4).toISOString(),
     team_record: '18-9', opponent_record: '15-12', venue: 'Summit Arena', location: 'Pinecrest', odds: 'LYN -6.0', overunder: 221.5})});
+  // A made-up wrestling promotion followed with the Wrestling Events integration (2.49.0), its sensors as that integration's
+  // DATA_CONTRACT.md gives them: found by `wrestling_events_schema`, never by name. Tonight's show has no bell time yet; the
+  // big one has artwork, a made-up poster in demo/logos/.
+  const day = d => { const x = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  const at = (d, h) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, h).toISOString();
+  const show = (id, name, kind, d, h, more = {}) => ({id, promotion: 'trw', promotion_name: 'TRW', name, kind, series: name.split(' #')[0], start: h == null ? null : at(d, h), start_local: h == null ? null : at(d, h),
+    end_estimated: h == null ? null : at(d, h + 2), date: day(d), venue_date: day(d), time_confirmed: h != null, all_day: h == null, live_estimated: false, venue: 'Ridgeway Hall', city: 'Harbor City',
+    country: null, location: 'Ridgeway Hall, Harbor City', image: null, image_medium: null, thumb: null, poster: null, promotion_logo: logo('trw'), url: null, postponed: false,
+    card_available: false, card_hidden_spoiler: false, card: null, matches: [], match_count: 0, notes: [], ...more});
+  const vs = (title, a, b) => ({title, participants: [a, b], text: `${a} vs. ${b}`});
+  const trwShows = [
+    show('t1', 'Thunder Hour #212', 'weekly', 0, null, {matches: [vs('TRW Heritage Title Match', 'Rook Calloway (c)', 'Juno Vance'), vs(null, 'The Night Shift (Bo & Lee)', 'Kade Marlow & Otto Finch'),
+      vs('Street Fight', 'Mara Quill', 'Dottie Rae'), vs(null, 'Silas Hart', 'Tomas Reyes')], match_count: 4}),
+    show('t2', 'Thunder Hour #213', 'weekly', 7, 20, {notes: ['TRW returns to Ridgeway Hall with a New Year’s card. Matches to be announced on Thunder Hour.']}),
+    show('t3', 'Iron Crown 2027', 'special', 12, 19, {venue: 'Harbor City Arena', image: new URL('./logos/trw-crown.svg', import.meta.url).href, image_medium: new URL('./logos/trw-crown.svg', import.meta.url).href,
+      matches: [vs('TRW World Title Match', 'Ezra Stone (c)', 'Rook Calloway'), vs('Ladder Match', 'Juno Vance', 'Mara Quill')], match_count: 2})];
+  const wr = (role, extra) => ({wrestling_events_schema: 1, role, scope: 'trw', promotion: 'trw', spoiler_protection: true, data_stale: false, last_success: now.toISOString(),
+    attribution: 'Made-up shows for the demo', ...extra});
+  add('sensor.wrestling_trw_next_show', trwShows[0].name, {friendly_name: 'Wrestling TRW Next show', show: trwShows[0], ...wr('next_show')});
+  add('sensor.wrestling_trw_upcoming_shows', String(trwShows.length), {friendly_name: 'Wrestling TRW Upcoming shows', shows: trwShows, listed: 3, total: 3, unit_of_measurement: 'shows', ...wr('upcoming_shows')});
+  add('sensor.wrestling_events_data_status', 'ok', {friendly_name: 'Wrestling Events Data status', last_error: null, ...wr('status', {scope: 'all', promotion: null})});
   add('switch.office_printer', 'off', {friendly_name: 'Office Printer', device_class: 'outlet'}, {area: 'office'});
   add('switch.patio_heater', 'off', {friendly_name: 'Patio Heater', device_class: 'outlet'});
   add('cover.living_room_shades', 'open', {friendly_name: 'Living Room Shades', device_class: 'shade', supported_features: 15, current_position: 60}, {area: 'living_room'});
