@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.46.2
+
+- **Up next is never cut in half on a wide Home.** When the first column leaves it less room than one event needs (a running timer makes the clock card taller), it shows just the next event on one line, instead of an event with its second line cut off.
+
 ## 2.46.1
 
 - A maintenance release with no changes of its own, for trying 2.46.0's update steps: the display you install from should reload right away, and Settings → About should show *Refresh now* on any display still running 2.46.0.

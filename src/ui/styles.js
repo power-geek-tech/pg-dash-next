@@ -796,6 +796,10 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .a-agenda .agenda{flex:1;min-height:0;overflow:hidden;flex-wrap:wrap;align-content:flex-start}
 .a-agenda .agenda>*{width:100%;flex:none}
 .pg[data-layout=wide] .a-agenda .agenda{flex-wrap:nowrap;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+/* A wide Home's first column can leave Up next less than one event's height (a running timer makes the clock card taller): the
+   next event alone shows, on one line, so nothing is cut in half. */
+.pg[data-layout=wide] .a-agenda .agenda{container-type:size}
+@container (max-height:54px){.a-agenda .ev{padding-block:5px}.a-agenda .ev>div>span,.a-agenda .ev~.ev{display:none}}
 @media (prefers-reduced-motion: reduce){.iconbtn.fanic.on svg,.tile.fan.on .ic svg{animation:none}}
 
 /* Section 7: people, the expanded forecast and calendar choices */

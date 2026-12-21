@@ -954,11 +954,11 @@ A handoff brief dated 2026-12-18, numbered 1 to 36. The original is on this lapt
 
 Things noticed while working on another item. Don't fix them unless I ask.
 
-- The .144 Fire tablet loads two copies of PG Dash: `/local/pg-dash-next-2.11.0.js` and the HACS `/local/community/pg-dash-next/pg-dash-next.js` (2.13.0). The 2.11.0 file registers the card first, so that tablet runs 2.11.0. Remove the old `/local` resource in Home Assistant (Settings → Dashboards → Resources). This may be related to item 14.
+- The .144 Fire tablet loads two copies of PG Dash: `/local/pg-dash-next-2.11.0.js` and the HACS `/local/community/pg-dash-next/pg-dash-next.js` (2.13.0). The 2.11.0 file registers the card first, so that tablet runs 2.11.0. Remove the old `/local` resource in Home Assistant (Settings → Dashboards → Resources). This may be related to item 14. **Checked 2026-12-20: fixed.** Home Assistant now has one PG Dash resource (the Marketplace copy); the old `/local/pg-dash-next-2.11.0.js` file is still on disk but nothing loads it.
 - *Play together* (`groupSheet()`, `src/ui/player.js`): each row's name sits in a `span.gt`, and `.gt` is also the class of the Around the house tiles, so the name gets drawn as a pill. Seen on Mini in item 10's screenshots.
 - Calendar colors come from a hash of the calendar's ID (`colorFor()`, `src/ui/home.js`, 8 colors), so two calendars can share one. The demo's Family and School both get `#e0679b`. Giving calendars distinct colors would change the Calendar page on update, so it's a decision for item 37. Found in item 22. Item 37 (2.14.3) left it as is; still your decision.
 - Mini (800×480): the clock card's timer row overlaps itself: the time (*22:59*) sits under the pause and +1 buttons. Seen in the demo while checking 8c, and it's the same without the birthday overlay.
-- Wide, Steampunk, 1280×800: Up next in the first column is squeezed so its event's second line is cut off. It was the same before 2.42.0; seen while checking the new Home cards
+- Wide, Steampunk, 1280×800: Up next in the first column is squeezed so its event's second line is cut off. It was the same before 2.42.0; seen while checking the new Home cards **Fixed in 2.46.2:** with under one event of room (a container query on `.agenda`), the next event shows alone on one line.
 
 ## Start now
 
