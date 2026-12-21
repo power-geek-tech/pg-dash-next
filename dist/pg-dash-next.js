@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.41.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.41.2 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.41.1';
+const PG_DASH_VERSION = '2.41.2';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2371,7 +2371,9 @@ function defaultClock() {
 /** A background photo uploaded to Home Assistant (2.41.0, issue 2): only its address is kept. */
 const isUploadedPhoto = v => typeof v === 'string' && /^\/api\/image\/serve\/[\w-]{1,64}\/original$/.test(v);
 /** How the photo shows behind the clock: as it is, or blurred so the time stands out more. */
-const PHOTO_LOOKS = ['clear', 'blur'];
+const PHOTO_LOOKS = ['clear', 'weak', 'medium', 'strong'];
+/** Each blur's radius on the 480-pixel copy (2.41.2): strong is 2.41.0's blur, medium a quarter less, weak half. 'blur', saved by 2.41.0 and 2.41.1, reads as strong. */
+const BLUR_PX = {weak: 6, medium: 9, strong: 12};
 /** What Reduce burn-in moves while there's a photo: the clock, the photo (a few pixels every 5 minutes), or both. */
 const SHIFT_WHAT = ['text', 'photo', 'both'];
 const PHOTO_SHIFT_MS = 5 * 60e3;
@@ -2398,7 +2400,7 @@ function normalizeClock(c) {
     idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
     schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
     date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: c.tapV === 1 && typeof c.tapClose === 'boolean' ? c.tapClose : true, tapV: c.tapV === 1 ? 1 : 0,
-    photo: isUploadedPhoto(c.photo) ? c.photo : null, photoLook: PHOTO_LOOKS.includes(c.photoLook) ? c.photoLook : d.photoLook, shiftWhat: SHIFT_WHAT.includes(c.shiftWhat) ? c.shiftWhat : d.shiftWhat,
+    photo: isUploadedPhoto(c.photo) ? c.photo : null, photoLook: c.photoLook === 'blur' ? 'strong' : PHOTO_LOOKS.includes(c.photoLook) ? c.photoLook : d.photoLook, shiftWhat: SHIFT_WHAT.includes(c.shiftWhat) ? c.shiftWhat : d.shiftWhat,
     actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || x === TIMER_ACTION || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
   };
 }
@@ -11578,9 +11580,9 @@ function burnInWords(c, motion) {
 function photoRows(c) {
   const up = `<label class="chip">${icon('upload')}Upload a background photo<input type="file" accept="image/*" data-clock-photo hidden></label>`;
   if (!c.photo) return `<div class="set-row"><div><b>Background photo</b><span>Off \u00b7 a photo from this device behind the clock, instead of black</span></div>${up}</div>`;
-  const looks = [['clear', 'Clear'], ['blur', 'Blurred']];
+  const looks = [['clear', 'None'], ['weak', 'Weak'], ['medium', 'Medium'], ['strong', 'Strong']];
   return `<div class="set-row"><div><b>Background photo</b><span>Your own photo, behind the clock \u00b7 a soft shadow keeps the text readable, and it dims at night</span></div><button class="chip" data-act="clock-photo-clear">Clear background</button></div>
-        <div class="set-row"><div><b>Photo look</b><span>${c.photoLook === 'blur' ? 'Blurred \u00b7 the time stands out more' : 'Clear \u00b7 the photo as it is'}</span></div>
+        <div class="set-row"><div><b>Photo blur</b><span>${{clear: 'None \u00b7 the photo as it is', weak: 'A light blur \u00b7 the photo still easy to make out', medium: 'A medium blur \u00b7 softer, and the time stands out more', strong: 'A strong blur \u00b7 only colors and shapes, so the time stands out most'}[c.photoLook]}</span></div>
           <div class="seg">${looks.map(([v, n]) => `<button data-act="clock-set" data-k="photoLook" data-v="${v}" aria-pressed="${c.photoLook === v}">${n}</button>`).join('')}</div></div>`;
 }
 
@@ -14088,7 +14090,7 @@ function outerScrolled(el) {
  * Clock Mode's blurred photo: drawn small and scaled back up in steps (each step a soft bilinear blur, in every browser), with
  * the canvas's own blur on top where it has one. Made once; the answer is a small JPEG address, or null if it couldn't load.
  */
-async function blurPhoto(src) {
+async function blurPhoto(src, px = 12) {
   try {
     const img = new Image();
     img.src = src;
@@ -14096,12 +14098,13 @@ async function blurPhoto(src) {
     const W = 480, H = Math.max(1, Math.round(W * img.naturalHeight / img.naturalWidth));
     const can = (w, h) => Object.assign(document.createElement('canvas'), {width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h))});
     const out = can(W, H), g = out.getContext('2d');
-    g.filter = 'blur(12px)';
-    if (g.filter === 'blur(12px)') g.drawImage(img, -30, -30, W + 60, H + 60);   // the canvas blur fades the edges: draw a little larger
+    g.filter = `blur(${px}px)`;
+    if (g.filter === `blur(${px}px)`) g.drawImage(img, -px * 2.5, -px * 2.5, W + px * 5, H + px * 5);   // the canvas blur fades the edges: draw a little larger
     else {   // no canvas blur (older Safari): halve it down to a few pixels and smooth it back up
       let cur = img, w = W, h = H;
-      for (let i = 0; i < 4; i++) { const c = can(w /= 2, h /= 2); c.getContext('2d').drawImage(cur, 0, 0, c.width, c.height); cur = c; }
-      for (let i = 0; i < 3; i++) { const c = can(w *= 2, h *= 2), cg = c.getContext('2d'); cg.imageSmoothingQuality = 'high'; cg.drawImage(cur, 0, 0, c.width, c.height); cur = c; }
+      const n = px >= 12 ? 4 : 3, k = px >= 12 ? 1 : px / 8;   // a weaker blur: one halving less, then a little less shrinking
+      for (let i = 0; i < n; i++) { const c = can(w /= i === n - 1 ? 2 * k : 2, h /= i === n - 1 ? 2 * k : 2); c.getContext('2d').drawImage(cur, 0, 0, c.width, c.height); cur = c; }
+      for (let i = 0; i < n - 1; i++) { const c = can(w *= 2, h *= 2), cg = c.getContext('2d'); cg.imageSmoothingQuality = 'high'; cg.drawImage(cur, 0, 0, c.width, c.height); cur = c; }
       g.imageSmoothingQuality = 'high';
       g.drawImage(cur, 0, 0, W, H);
     }
@@ -14786,10 +14789,11 @@ class PgDash extends HTMLElement {
    */
   _clockPhoto(root, {photo, photoLook}, hassUrl) {
     const src = photo ? hassUrl(photo) : null;
-    let url = src && photoLook === 'blur' ? (this._blurred?.src === src ? this._blurred.url : null) : src;
-    if (src && photoLook === 'blur' && this._blurred?.src !== src) {
-      this._blurred = {src, url: null};
-      blurPhoto(src).then(out => { if (this._blurred?.src !== src) return; this._blurred.url = out || src; if (this._clock) this._render(); });
+    const px = BLUR_PX[photoLook], key = `${src}|${px}`;
+    const url = src && px ? (this._blurred?.key === key ? this._blurred.url : null) : src;
+    if (src && px && this._blurred?.key !== key) {
+      this._blurred = {key, url: null};
+      blurPhoto(src, px).then(out => { if (this._blurred?.key !== key) return; this._blurred.url = out || src; if (this._clock) this._render(); });
     }
     if (root._photoUrl === (url || '')) return;
     root._photoUrl = url || '';

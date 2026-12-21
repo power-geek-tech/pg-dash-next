@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.41.2
+
+- **Clock Mode: three strengths of blur.** **Photo look** is now **Photo blur**, with **None**, **Weak**, **Medium** and **Strong**. Strong is the blur 2.41.0 had, and a photo that was set to Blurred stays Strong; Medium is a quarter softer and Weak half as strong, so the photo stays easier to make out.
+
 ## 2.41.1
 
 - **Clock Mode: Reduce burn-in moves the photo too.** With a background photo set and **Reduce burn-in** on, **What moves** chooses **Clock**, **Photo** or **Both** (the default). The photo shifts by a few pixels every 5 minutes, never more than 4 in any direction, too little to notice but enough that no pixel stays lit the same way all night. The clock still moves every minute, as before. Without a photo nothing changes.

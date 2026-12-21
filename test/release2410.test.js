@@ -19,16 +19,17 @@ test('no photo until one is uploaded, and only an uploaded image’s address is 
   assert.equal(normalizeClock({photo: PH}).photo, PH);
   for (const bad of ['https://x.test/a.jpg', 'javascript:alert(1)', '/api/image/serve/a")/original', 5]) assert.equal(normalizeClock({photo: bad}).photo, null);
   assert.equal(normalizeClock({photoLook: 'sepia'}).photoLook, 'clear');
-  assert.equal(normalizeClock({photoLook: 'blur'}).photoLook, 'blur');
+  assert.equal(normalizeClock({photoLook: 'blur'}).photoLook, 'strong', '2.41.0’s Blurred is the strong blur');
+  for (const v of ['weak', 'medium', 'strong']) assert.equal(normalizeClock({photoLook: v}).photoLook, v);
 });
 
 test('Settings offers Upload, then Clear background and the look in its place', () => {
   const none = card({});
   assert.match(none, /Upload a background photo/); assert.match(none, /data-clock-photo/);
   assert.doesNotMatch(none, /Clear background|photoLook/);
-  const set = card({photo: PH, photoLook: 'blur'});
+  const set = card({photo: PH, photoLook: 'medium'});
   assert.match(set, /data-act="clock-photo-clear"/); assert.doesNotMatch(set, /Upload a background photo/);
-  assert.match(set, /data-k="photoLook" data-v="blur" aria-pressed="true"/);
+  assert.match(set, /data-k="photoLook" data-v="medium" aria-pressed="true"/);
   assert.match(set, /data-k="photoLook" data-v="clear" aria-pressed="false"/);
   assert.ok(isLockedAct('clock-photo-clear'), 'the interface lock covers it');
 });
@@ -38,7 +39,7 @@ test('the text gets a halo over the photo, and nothing blurs or blends in CSS', 
   assert.match(CLOCK_CSS, /\.clockm\.dim \.ck-photo\{opacity:/, 'dimmer at night');
   assert.doesNotMatch(CLOCK_CSS, /blur\(|mix-blend/);
   const src = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
-  assert.match(src, /async function blurPhoto\(src\)/, 'the blurred copy is drawn once on a canvas');
+  assert.match(src, /async function blurPhoto\(src, px = 12\)/, 'the blurred copy is drawn once on a canvas');
 });
 
 // 2.41.1: Reduce burn-in chooses what moves when there's a photo.
@@ -56,4 +57,13 @@ test('Reduce burn-in moves the clock, the photo or both, and the photo by a few 
   assert.doesNotMatch(card({shift: true}), /data-k="shiftWhat"/, 'offered only with a photo');
   assert.match(card({shift: true, photo: PH, shiftWhat: 'photo'}), /data-k="shiftWhat" data-v="photo" aria-pressed="true"/);
   assert.doesNotMatch(card({shift: false, photo: PH}), /data-k="shiftWhat"/);
+});
+
+// 2.41.2: three strengths of blur, strong being 2.41.0's.
+import {BLUR_PX} from '../src/core/clock.js';
+test('weak and medium blur are half and three quarters of strong', () => {
+  assert.equal(BLUR_PX.strong, 12); assert.equal(BLUR_PX.medium, BLUR_PX.strong * .75); assert.equal(BLUR_PX.weak, BLUR_PX.strong * .5);
+  const set = card({photo: PH, photoLook: 'blur'});
+  for (const v of ['clear', 'weak', 'medium', 'strong']) assert.match(set, new RegExp(`data-k="photoLook" data-v="${v}"`));
+  assert.match(set, /data-v="strong" aria-pressed="true"/);
 });

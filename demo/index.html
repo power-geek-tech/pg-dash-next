@@ -91,7 +91,7 @@ if (sessionStorage.getItem(MARK) !== mark) {
       birthdays: q.get('bday') ? {on: true, calendar: null, list: [{id: 'b1', person: 'person.mia', m: new Date().getMonth() + 1, d: new Date().getDate(), year: new Date().getFullYear() - 8, span: 'day'},
         ...(q.get('bday') === '2' ? [{id: 'b2', person: 'person.leo', m: new Date().getMonth() + 1, d: new Date().getDate(), year: null, span: 'day'}] : [])]} : undefined,
       // ckphoto=1 (or blur): a photo behind Clock Mode.
-      clock: q.get('ckphoto') ? {photo: '/api/image/serve/demophoto/original', photoLook: q.get('ckphoto') === 'blur' ? 'blur' : 'clear', tapV: 1, tapClose: true} : undefined,
+      clock: q.get('ckphoto') ? {photo: '/api/image/serve/demophoto/original', photoLook: q.get('ckphoto') === '1' ? 'clear' : q.get('ckphoto'), tapV: 1, tapClose: true} : undefined,
       energy: q.get('energy') === '0' ? null : 'auto',
       climateShortcuts: q.get('csc') === '1' ? ['fan.living_room_fan', 'cover.living_room_shades', 'cover.office_blinds', 'light.living_room_reading_lamp'] : [],
       spaces: q.get('space') === '1' ? [{id: 's1', name: 'Doors', items: ['lock.front_door', 'lock.back_door', 'cover.garage_door', 'binary_sensor.kitchen_window', 'light.porch_light', 'cover.living_room_shades']}] : [],

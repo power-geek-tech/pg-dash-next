@@ -25,7 +25,9 @@ export function defaultClock() {
 /** A background photo uploaded to Home Assistant (2.41.0, issue 2): only its address is kept. */
 export const isUploadedPhoto = v => typeof v === 'string' && /^\/api\/image\/serve\/[\w-]{1,64}\/original$/.test(v);
 /** How the photo shows behind the clock: as it is, or blurred so the time stands out more. */
-export const PHOTO_LOOKS = ['clear', 'blur'];
+export const PHOTO_LOOKS = ['clear', 'weak', 'medium', 'strong'];
+/** Each blur's radius on the 480-pixel copy (2.41.2): strong is 2.41.0's blur, medium a quarter less, weak half. 'blur', saved by 2.41.0 and 2.41.1, reads as strong. */
+export const BLUR_PX = {weak: 6, medium: 9, strong: 12};
 /** What Reduce burn-in moves while there's a photo: the clock, the photo (a few pixels every 5 minutes), or both. */
 export const SHIFT_WHAT = ['text', 'photo', 'both'];
 export const PHOTO_SHIFT_MS = 5 * 60e3;
@@ -52,7 +54,7 @@ export function normalizeClock(c) {
     idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
     schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
     date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: c.tapV === 1 && typeof c.tapClose === 'boolean' ? c.tapClose : true, tapV: c.tapV === 1 ? 1 : 0,
-    photo: isUploadedPhoto(c.photo) ? c.photo : null, photoLook: PHOTO_LOOKS.includes(c.photoLook) ? c.photoLook : d.photoLook, shiftWhat: SHIFT_WHAT.includes(c.shiftWhat) ? c.shiftWhat : d.shiftWhat,
+    photo: isUploadedPhoto(c.photo) ? c.photo : null, photoLook: c.photoLook === 'blur' ? 'strong' : PHOTO_LOOKS.includes(c.photoLook) ? c.photoLook : d.photoLook, shiftWhat: SHIFT_WHAT.includes(c.shiftWhat) ? c.shiftWhat : d.shiftWhat,
     actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || x === TIMER_ACTION || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
   };
 }

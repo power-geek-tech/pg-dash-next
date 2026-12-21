@@ -116,9 +116,9 @@ function burnInWords(c, motion) {
 function photoRows(c) {
   const up = `<label class="chip">${icon('upload')}Upload a background photo<input type="file" accept="image/*" data-clock-photo hidden></label>`;
   if (!c.photo) return `<div class="set-row"><div><b>Background photo</b><span>Off · a photo from this device behind the clock, instead of black</span></div>${up}</div>`;
-  const looks = [['clear', 'Clear'], ['blur', 'Blurred']];
+  const looks = [['clear', 'None'], ['weak', 'Weak'], ['medium', 'Medium'], ['strong', 'Strong']];
   return `<div class="set-row"><div><b>Background photo</b><span>Your own photo, behind the clock · a soft shadow keeps the text readable, and it dims at night</span></div><button class="chip" data-act="clock-photo-clear">Clear background</button></div>
-        <div class="set-row"><div><b>Photo look</b><span>${c.photoLook === 'blur' ? 'Blurred · the time stands out more' : 'Clear · the photo as it is'}</span></div>
+        <div class="set-row"><div><b>Photo blur</b><span>${{clear: 'None · the photo as it is', weak: 'A light blur · the photo still easy to make out', medium: 'A medium blur · softer, and the time stands out more', strong: 'A strong blur · only colors and shapes, so the time stands out most'}[c.photoLook]}</span></div>
           <div class="seg">${looks.map(([v, n]) => `<button data-act="clock-set" data-k="photoLook" data-v="${v}" aria-pressed="${c.photoLook === v}">${n}</button>`).join('')}</div></div>`;
 }
 

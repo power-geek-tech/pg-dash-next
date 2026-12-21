@@ -62,7 +62,7 @@ import {renderPhoneHome, moreSheet} from './ui/phone.js';
 import {pageBlocks, canAdjust, arrangePage, pageMenuSheet} from './ui/pages.js';
 import {pageName} from './ui/quick.js';
 import {pageLayoutPatch} from './core/pagelayout.js';
-import {clockDue, holdsNative, windowStart, shiftRange, shiftAt, clockActions, clockTap, tapCloses, CLOCK_MAX_ACTIONS, burnInParts, photoShiftAt, PHOTO_SHIFT_MS} from './core/clock.js';
+import {clockDue, holdsNative, windowStart, shiftRange, shiftAt, clockActions, clockTap, tapCloses, CLOCK_MAX_ACTIONS, BLUR_PX, burnInParts, photoShiftAt, PHOTO_SHIFT_MS} from './core/clock.js';
 import {createBacklight} from './core/backlight.js';
 import {clockFace, clockControls, clockPicker, clockActionItems} from './ui/clock.js';
 import {phoneNav, navIndicator, backStep, backDepth, backLevel} from './core/phone.js';
@@ -129,7 +129,7 @@ function outerScrolled(el) {
  * Clock Mode's blurred photo: drawn small and scaled back up in steps (each step a soft bilinear blur, in every browser), with
  * the canvas's own blur on top where it has one. Made once; the answer is a small JPEG address, or null if it couldn't load.
  */
-async function blurPhoto(src) {
+async function blurPhoto(src, px = 12) {
   try {
     const img = new Image();
     img.src = src;
@@ -137,12 +137,13 @@ async function blurPhoto(src) {
     const W = 480, H = Math.max(1, Math.round(W * img.naturalHeight / img.naturalWidth));
     const can = (w, h) => Object.assign(document.createElement('canvas'), {width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h))});
     const out = can(W, H), g = out.getContext('2d');
-    g.filter = 'blur(12px)';
-    if (g.filter === 'blur(12px)') g.drawImage(img, -30, -30, W + 60, H + 60);   // the canvas blur fades the edges: draw a little larger
+    g.filter = `blur(${px}px)`;
+    if (g.filter === `blur(${px}px)`) g.drawImage(img, -px * 2.5, -px * 2.5, W + px * 5, H + px * 5);   // the canvas blur fades the edges: draw a little larger
     else {   // no canvas blur (older Safari): halve it down to a few pixels and smooth it back up
       let cur = img, w = W, h = H;
-      for (let i = 0; i < 4; i++) { const c = can(w /= 2, h /= 2); c.getContext('2d').drawImage(cur, 0, 0, c.width, c.height); cur = c; }
-      for (let i = 0; i < 3; i++) { const c = can(w *= 2, h *= 2), cg = c.getContext('2d'); cg.imageSmoothingQuality = 'high'; cg.drawImage(cur, 0, 0, c.width, c.height); cur = c; }
+      const n = px >= 12 ? 4 : 3, k = px >= 12 ? 1 : px / 8;   // a weaker blur: one halving less, then a little less shrinking
+      for (let i = 0; i < n; i++) { const c = can(w /= i === n - 1 ? 2 * k : 2, h /= i === n - 1 ? 2 * k : 2); c.getContext('2d').drawImage(cur, 0, 0, c.width, c.height); cur = c; }
+      for (let i = 0; i < n - 1; i++) { const c = can(w *= 2, h *= 2), cg = c.getContext('2d'); cg.imageSmoothingQuality = 'high'; cg.drawImage(cur, 0, 0, c.width, c.height); cur = c; }
       g.imageSmoothingQuality = 'high';
       g.drawImage(cur, 0, 0, W, H);
     }
@@ -827,10 +828,11 @@ class PgDash extends HTMLElement {
    */
   _clockPhoto(root, {photo, photoLook}, hassUrl) {
     const src = photo ? hassUrl(photo) : null;
-    let url = src && photoLook === 'blur' ? (this._blurred?.src === src ? this._blurred.url : null) : src;
-    if (src && photoLook === 'blur' && this._blurred?.src !== src) {
-      this._blurred = {src, url: null};
-      blurPhoto(src).then(out => { if (this._blurred?.src !== src) return; this._blurred.url = out || src; if (this._clock) this._render(); });
+    const px = BLUR_PX[photoLook], key = `${src}|${px}`;
+    const url = src && px ? (this._blurred?.key === key ? this._blurred.url : null) : src;
+    if (src && px && this._blurred?.key !== key) {
+      this._blurred = {key, url: null};
+      blurPhoto(src, px).then(out => { if (this._blurred?.key !== key) return; this._blurred.url = out || src; if (this._clock) this._render(); });
     }
     if (root._photoUrl === (url || '')) return;
     root._photoUrl = url || '';
