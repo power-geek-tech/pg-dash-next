@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.46.1
+
+- A maintenance release with no changes of its own, for trying 2.46.0's update steps: the display you install from should reload right away, and Settings → About should show *Refresh now* on any display still running 2.46.0.
+
 ## 2.46.0
 
 - **The display you install from reloads right away.** After *Update now* → *Install*, that display reloads onto the new version as soon as Home Assistant has it, instead of waiting for a quiet moment. Other displays still reload at their next quiet moment.
