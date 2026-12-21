@@ -204,6 +204,17 @@ export function syncChoices(displays, id, mark, bid = null) {
     .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), room: p.room || null, at: +p.updatedAt || 0, used: Math.max(+p.usedAt || 0, ...Object.values(p.devices || {}).map(e => (!e.gone && +e.usedAt) || 0)) || null, twin: twins.has(p.id)}));
 }
 
+/**
+ * Settings saved before for this device (issue 12): set-up displays it was seen on, other than `id`, that no other device
+ * syncs with, so Sync with another can offer to delete them. → [{id, name, words, at, used}]
+ */
+export function leftovers(displays, id, mark) {
+  return twinsOf(displays, id, mark).filter(p => Object.values(p.devices || {}).every(e => e.gone))
+    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), at: +p.updatedAt || null, used: +p.usedAt || null}));
+}
+/** The leftovers Sync with another asks about: not the display it syncs with. */
+export const leftoversFor = s => (s.mine || []).filter(o => o.id !== s.syncWith);
+
 /** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
 export function startSetup(profile, {rooms = {}, edit = false, phone = false, others = []} = {}) {
   const upgrade = !edit && isConfigured(profile);
@@ -222,7 +233,7 @@ export function setupSteps(s) {
   if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
   const named = s.upgrade || (s.edit && s.start !== 'sync') ? [] : ['name'];   // a new display, or syncing from Settings, is named first
   const first = !s.others?.length ? named : s.edit ? [...named, 'syncWith'] : ['start', ...named, ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];   // from Settings (edit): straight to the list
-  if (s.start === 'sync') return [...first, ...device];   // the rest is the display it syncs with
+  if (s.start === 'sync') return [...first, ...device, ...(leftoversFor(s).length ? ['leftover'] : [])];   // the rest is the display it syncs with
   return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
 }
 export const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : step === 'name' ? !!s.deviceName?.trim() : !!s[step]);

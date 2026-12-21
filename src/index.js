@@ -41,7 +41,7 @@ import {displayUnits, shows24, weatherIn, convertTemp, shownClimate} from './cor
 import {isLockedAct, isLockedHold} from './core/lock.js';
 import {CONTACT_WORDS} from './core/finder.js';
 import {canSuggest, usageMessages, countUses} from './core/usage.js';
-import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, startQuick, deviceMark, syncChoices, deviceLabel, isConfigured, setupPick, setupMove, setupSteps, setupDone, setupPatch} from './core/device.js';
+import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, startQuick, deviceMark, syncChoices, leftovers, leftoversFor, deviceLabel, isConfigured, setupPick, setupMove, setupSteps, setupDone, setupPatch} from './core/device.js';
 import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
 import {renderClimate, dial, dialFrame, dialValue, climatePicker} from './ui/climate.js';
@@ -504,6 +504,33 @@ class PgDash extends HTMLElement {
     }
   }
 
+  /**
+   * Flat's background photo, from this device: made at most 1920 pixels across first, so a weak tablet doesn't decode a
+   * full-size camera picture, then uploaded to Home Assistant. Only its address is kept, on this display.
+   */
+  async _flatPhoto(file) {
+    if (!file) return;
+    if (this._profile.locked) return this._toast('Interface lock is on · turn it off in Settings to change this', 'lock', null, 4000);
+    try {
+      let blob = file;
+      try {
+        const bmp = await createImageBitmap(file), k = Math.min(1, 1920 / Math.max(bmp.width, bmp.height));
+        const c = Object.assign(document.createElement('canvas'), {width: Math.round(bmp.width * k), height: Math.round(bmp.height * k)});
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        bmp.close?.();
+        blob = await new Promise(ok => c.toBlob(b => ok(b || file), 'image/jpeg', 0.85));
+      } catch { /* an older browser: the picture as it is */ }
+      const body = new FormData(); body.append('file', blob, 'pg-dash-background.jpg');
+      const r = await this._hass.fetchWithAuth('/api/image/upload', {method: 'POST', body});
+      if (!r.ok) throw new Error(String(r.status));
+      const {id: img} = await r.json();
+      await this._save({flatPhoto: `/api/image/serve/${img}/original`});
+      this._toast('Background photo set', 'check');
+    } catch (err) {
+      this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload photos to Home Assistant' : 'The photo didn’t upload · Home Assistant didn’t take it', 'alert');
+    }
+  }
+
   async _fetchEvents(start, end) {
     const off = this._profile?.calendarsOff || [];   // calendars this display leaves out (Settings → Calendar)
     const cals = (this._config.calendars || this._model?.calendars.map(c => c.id) || []).filter(id => !off.includes(id)).slice(0, 12);
@@ -594,7 +621,7 @@ class PgDash extends HTMLElement {
    * Setup's Sync with another: this browser becomes one of display `id`'s devices, with its own device answers (`device`), and
    * shares the rest. The profile made for it a moment ago goes, unless something was set on it since. The tutorial follows.
    */
-  async _linkTo(id, device, fromSettings = false) {
+  async _linkTo(id, device, fromSettings = false, drop = []) {
     const fresh = this._profile, name = this._store.all()[id]?.name;
     // From Settings, this device's own settings are kept on it first, so Stop syncing can bring them back.
     if (!(await this._store.link(id, {...device, seen: deviceMark(), learned: fromSettings && !!fresh?.learned}, fromSettings && isConfigured(fresh) ? fresh : null))) return this._toast('That display is gone · choose another', 'alert');
@@ -602,10 +629,21 @@ class PgDash extends HTMLElement {
     this._setSetup(null);
     // The display it was goes: nothing else shows it (Settings offers this only to a display no other device syncs with).
     if (fresh?.id !== id && (!isConfigured(fresh) || fromSettings)) await this._store.remove(fresh.id);
+    // Sync with another's last question (issue 12): this device's old displays go too, when asked.
+    for (const old of drop) if (old !== id) await this._store.forget(old);   // one removed above is already gone
     this._view = fromSettings ? 'home' : startPage(this._profile);
     this._html = null;
     this._toast(`Synced with the ${name || this._profile.name}`, 'check');
     this._refresh();
+  }
+
+  /**
+   * For Sync with another's last question (issue 12): displays saved for this device before, and on a new one a half-finished
+   * display of its own. From Settings (`edit`) this device's own display isn't asked about: Stop syncing brings it back.
+   */
+  _leftovers(edit = false) {
+    const p = this._profile, mine = leftovers(this._store.all(), p.id, deviceMark());
+    return !edit && isConfigured(p) ? [{id: p.id, name: p.name, words: 'Not finished', at: +p.updatedAt || null}, ...mine] : mine;
   }
 
   /** Stops syncing this device: it keeps a copy of the settings it shows, as a display of its own. */
@@ -1285,6 +1323,10 @@ class PgDash extends HTMLElement {
     setData(pg, 'accent', p.accent);
     setData(pg, 'sliders', p.accentSliders ? 'accent' : 'bulb');
     setData(pg, 'palette', p.flatColor);
+    // Flat's own background photo: only on Flat itself, not the themes drawn over it.
+    const photo = skin === 'flat' && p.flatPhoto ? p.flatPhoto : null;
+    setData(pg, 'photo', photo ? 'on' : null);
+    if (photo !== this._photoWas) { this._photoWas = photo; if (photo) pg.style.setProperty('--photo', `url("${photo}")`); else pg.style.removeProperty('--photo'); }
     setData(pg, 'swipe', p.coverSwipe);   // how a shade's tile is dragged: 'across' or 'updown'   // Flat only: 'kind' colors each page and kind of device (flat-styles.js)
     setData(pg, 'tint', p.tint);            // the flat theme's background color ('auto' follows the time of day)
     setData(pg, 'motion', ctx.motion.mode);
@@ -1292,7 +1334,7 @@ class PgDash extends HTMLElement {
     // The device profile, for styles that need to target one combination of system, type and size.
     for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) setData(pg, k, v || null);
     this._layout();
-    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', others: syncChoices(this._store.all(), p.id, deviceMark(), this._store.browserId())}); this._setup.user = this._hass?.user?.name || null; }
+    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', others: syncChoices(this._store.all(), p.id, deviceMark(), this._store.browserId())}); this._setup.user = this._hass?.user?.name || null; this._setup.mine = this._leftovers(); }
     // A new display practices holding before its first use. One set up before the lesson existed has already learned (profiles.js).
     if (!this._setup && !this._lesson && !p.learned && hasDevice(p)) this._lesson = startLesson();
     pg.toggleAttribute('data-locked', p.locked);
@@ -2186,6 +2228,9 @@ class PgDash extends HTMLElement {
         return this._save({carHide: list});
       }
       case 'car-info': return this._moreInfo(id);
+      case 'flat-photo-clear': { const was = this._profile.flatPhoto;
+        await this._save({flatPhoto: null});
+        return this._toast('Background cleared', 'check', was ? () => this._save({flatPhoto: was}) : null); }
       case 'car-photo-reset': { const dev = el.dataset.v, was = this._store.household().carPhotos?.[dev];
         await this._store.setCarPhoto(dev, null); this._refresh();
         return this._toast('Back to the car’s own picture', 'check', was ? async () => { await this._store.setCarPhoto(dev, was); this._refresh(); } : null); }
@@ -2680,7 +2725,7 @@ class PgDash extends HTMLElement {
         if (s.delAsk !== id) return this._setSetup({...s, delAsk: id});
         if (!(await this._store.forget(id))) return this._toast('That display couldn’t be deleted', 'alert');
         this._toast('Display deleted', 'check');
-        const others = syncChoices(this._store.all(), this._profile.id, deviceMark(), this._store.browserId()), next = {...s, others, delAsk: null, syncWith: s.syncWith === id ? null : s.syncWith};
+        const others = syncChoices(this._store.all(), this._profile.id, deviceMark(), this._store.browserId()), next = {...s, others, mine: (s.mine || []).filter(o => o.id !== id), delAsk: null, syncWith: s.syncWith === id ? null : s.syncWith};
         if (others.length) return this._setSetup(next);
         return s.edit ? this._setSetup(null) : this._setSetup({...next, start: 'new', step: 'name'});   // nothing left to sync with
       }
@@ -2688,7 +2733,7 @@ class PgDash extends HTMLElement {
         await this._store.load();   // the displays as they are in Home Assistant now
         const others = syncChoices(this._store.all(), this._profile.id, deviceMark(), this._store.browserId());
         this._detectHw();
-        return others.length && this._setSetup({...startSetup(this._profile, {rooms: m.rooms, edit: true}), others, user: this._hass?.user?.name || null, start: 'sync', step: 'name', deviceName: this._profile.deviceName || this._profile.name});
+        return others.length && this._setSetup({...startSetup(this._profile, {rooms: m.rooms, edit: true}), others, mine: this._leftovers(true), user: this._hass?.user?.name || null, start: 'sync', step: 'name', deviceName: this._profile.deviceName || this._profile.name});
       }
       case 'setup-later': this._setupLater = true; return this._setSetup(null);   // until the next reload; Settings has it too
       case 'setup-cancel': return this._setSetup(null);
@@ -2704,7 +2749,7 @@ class PgDash extends HTMLElement {
           if (cals) { this._loadEvents(); if (this._cal.events.length) this._loadMonth(); }
           return;
         }
-        if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, deviceName: s.deviceName?.trim() || null}, s.edit);
+        if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, deviceName: s.deviceName?.trim() || null}, s.edit, s.leftover === 'delete' ? leftoversFor(s).map(o => o.id) : []);
         const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
         if (!s.edit && s.room === '' && s.spaceName != null) Object.assign(patch, spaceNamePatch(this._profile, s.spaceName));   // Custom (no single room), named
         if (name && !patch.name && this._profile.name === 'New display') patch.name = `${name} display`;
@@ -2842,6 +2887,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=spaceName]')) this._save(spaceNamePatch(this._profile, t.value));
       else if (t.matches('[data-bd]')) this._save({birthdays: editBirthday(this._profile.birthdays, t.dataset.bd, t.dataset.f, t.value)});
       else if (t.matches('[data-bd-photo]')) { this._bdayPhoto(t.dataset.bdPhoto, t.files?.[0]); t.value = ''; }
+      else if (t.matches('[data-flat-photo]')) { this._flatPhoto(t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-car-photo]')) { this._carPhoto(t.dataset.carPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-set=bdayCalendar]')) { this._save({birthdays: {...normalizeBirthdays(this._profile.birthdays), calendar: t.value || null}}); this._loadBdayEvents(); }
     });

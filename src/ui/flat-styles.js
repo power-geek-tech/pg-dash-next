@@ -13,6 +13,11 @@ const SPRING = 'linear(0,0.075,0.252,0.468,0.678,0.855,0.986,1.07,1.113,1.124,1.
 const SOFT = 'linear(0,0.072,0.22,0.38,0.526,0.647,0.743,0.816,0.87,0.91,0.939,0.96,0.974,0.985,0.992,0.997,1)';
 
 export const FLAT_CSS = `
+/* Your own background photo (Settings → Theme → Flat): one still picture behind the cards, dimmed a little so they stay easy to read. */
+${F}[data-photo] .ambient{inset:0}
+${F}[data-photo] .ambient .base{background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),var(--photo) center/cover no-repeat var(--amb-base)}
+${F}[data-photo][data-theme=light] .ambient .base{background:linear-gradient(rgba(255,255,255,.3),rgba(255,255,255,.3)),var(--photo) center/cover no-repeat var(--amb-base)}
+${F}[data-photo] .ambient :is(.blob,.grain){display:none}
 ${F}{
   --font:"Inter","Plus Jakarta Sans",-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;
   --r-xl:32px;--r-lg:12px;--r-md:12px;--r-sm:8px;   /* concentric: a 32px card with 20px of padding holds 12px tiles */

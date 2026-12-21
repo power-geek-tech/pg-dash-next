@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.39.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.40.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.39.1';
+const PG_DASH_VERSION = '2.40.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -3055,7 +3055,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -3246,6 +3246,8 @@ function normalizeProfile(p, id = p?.id) {
     updateLater: typeof p.updateLater === 'string' && /^v?\d+(\.\d+){0,3}([-+][\w.]+)?$/.test(p.updateLater) ? p.updateLater : null,
     // Flat's color: neutral (one accent, as before 2.14.1) or by kind (each page and kind of device has a hue of its own).
     flatColor: p.flatColor === 'kind' ? 'kind' : 'neutral',
+    // Flat's own background photo (2.40.0): uploaded to Home Assistant, only its address kept. Null: Flat's plain background.
+    flatPhoto: typeof p.flatPhoto === 'string' && /^\/api\/image\/serve\/[\w-]{1,64}\/original$/.test(p.flatPhoto) ? p.flatPhoto : null,
     // Rooms page tiles: large (as before 2.14.1), short (about half as tall), or photos (rooms with a Home Assistant photo stay large and show it).
     roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
     coversName: Object.hasOwn(COVER_NAMES, p.coversName) ? p.coversName : 'shades',
@@ -5154,6 +5156,11 @@ const SPRING = 'linear(0,0.075,0.252,0.468,0.678,0.855,0.986,1.07,1.113,1.124,1.
 const SOFT = 'linear(0,0.072,0.22,0.38,0.526,0.647,0.743,0.816,0.87,0.91,0.939,0.96,0.974,0.985,0.992,0.997,1)';
 
 const FLAT_CSS = `
+/* Your own background photo (Settings \u2192 Theme \u2192 Flat): one still picture behind the cards, dimmed a little so they stay easy to read. */
+${F}[data-photo] .ambient{inset:0}
+${F}[data-photo] .ambient .base{background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),var(--photo) center/cover no-repeat var(--amb-base)}
+${F}[data-photo][data-theme=light] .ambient .base{background:linear-gradient(rgba(255,255,255,.3),rgba(255,255,255,.3)),var(--photo) center/cover no-repeat var(--amb-base)}
+${F}[data-photo] .ambient :is(.blob,.grain){display:none}
 ${F}{
   --font:"Inter","Plus Jakarta Sans",-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;
   --r-xl:32px;--r-lg:12px;--r-md:12px;--r-sm:8px;   /* concentric: a 32px card with 20px of padding holds 12px tiles */
@@ -5872,6 +5879,7 @@ const ICON_PATHS = {
   refresh:'<path d="M20 11a8 8 0 0 0-14.3-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4L20 15"/><path d="M20 20v-5h-5"/>',
   download:'<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
   wrench:'<path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 0-5-5L14 2l-1 1"/><path d="M14.5 3.5a4 4 0 0 1 6 6"/>',
+  trash:'<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>',
   archive:'<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/>',
   bell:'<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2Z"/><path d="M10 21h4"/>',
   heart:'<path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.5 4.3 4.3 0 0 1 19.5 10C19.5 15.6 12 20 12 20Z"/>',
@@ -7842,6 +7850,17 @@ function syncChoices(displays, id, mark, bid = null) {
     .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), room: p.room || null, at: +p.updatedAt || 0, used: Math.max(+p.usedAt || 0, ...Object.values(p.devices || {}).map(e => (!e.gone && +e.usedAt) || 0)) || null, twin: twins.has(p.id)}));
 }
 
+/**
+ * Settings saved before for this device (issue 12): set-up displays it was seen on, other than `id`, that no other device
+ * syncs with, so Sync with another can offer to delete them. \u2192 [{id, name, words, at, used}]
+ */
+function leftovers(displays, id, mark) {
+  return twinsOf(displays, id, mark).filter(p => Object.values(p.devices || {}).every(e => e.gone))
+    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), at: +p.updatedAt || null, used: +p.usedAt || null}));
+}
+/** The leftovers Sync with another asks about: not the display it syncs with. */
+const leftoversFor = s => (s.mine || []).filter(o => o.id !== s.syncWith);
+
 /** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
 function startSetup(profile, {rooms = {}, edit = false, phone = false, others = []} = {}) {
   const upgrade = !edit && isConfigured(profile);
@@ -7860,7 +7879,7 @@ function setupSteps(s) {
   if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
   const named = s.upgrade || (s.edit && s.start !== 'sync') ? [] : ['name'];   // a new display, or syncing from Settings, is named first
   const first = !s.others?.length ? named : s.edit ? [...named, 'syncWith'] : ['start', ...named, ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];   // from Settings (edit): straight to the list
-  if (s.start === 'sync') return [...first, ...device];   // the rest is the display it syncs with
+  if (s.start === 'sync') return [...first, ...device, ...(leftoversFor(s).length ? ['leftover'] : [])];   // the rest is the display it syncs with
   return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
 }
 const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : step === 'name' ? !!s.deviceName?.trim() : !!s[step]);
@@ -12206,6 +12225,7 @@ function skinOptions({p, states, themeFile}) {
       : state === 'loading' ? row('Loading the theme\u2026', '', 'Showing Flat meanwhile') : '',
     MODE_SKINS.includes(k) ? row('Mode', seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']]), p.theme === 'auto' ? (states?.['sun.sun'] ? 'Auto is light from sunrise and dark from sunset' : 'Auto follows Home Assistant\u2019s dark mode until it has sun.sun') : '') : '',
     k === 'flat' || SEASON_SKINS.includes(k) ? row('Color', seg('flatColor', p.flatColor, [['neutral', 'Neutral'], ['kind', 'By kind']]), p.flatColor === 'kind' ? 'A color for each page and kind of device' : 'Neutral surfaces with one accent') : '',
+    k === 'flat' ? row('Background photo', p.flatPhoto ? '<button class="chip" data-act="flat-photo-clear">Clear background</button>' : `<label class="chip">${icon('upload')}Upload a background photo<input type="file" accept="image/*" data-flat-photo hidden></label>`, p.flatPhoto ? 'Your own photo, behind the cards \u00b7 the theme\u2019s colors stay the same' : 'A photo from this device, behind the cards \u00b7 the theme\u2019s colors stay the same') : '',
     MODE_SKINS.includes(k) && !INSPIRED_SKINS.includes(k) ? row('Accent', `<div class="swatches">${Object.entries(ACCENTS[k]).map(([a, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${a}" aria-pressed="${p.accent === a}" aria-label="${a}"></button>`).join('')}</div>`) : '',
     k === 'studio' ? row('Background', `<div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([t, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${t}" aria-pressed="${p.tint === t}" aria-label="Background: ${TINT_NAMES[t]}"></button>`).join('')}</div>`, TINT_NAMES[p.tint] + (p.tint === 'auto' ? ' \u00b7 night, dawn, day and dusk' : '')) : '',
   ].join('');
@@ -12811,6 +12831,8 @@ const QUESTIONS = {
   start: () => ['Set up this display', 'Start a new display, or share the settings of one you\u2019ve already set up.'],
   name: s => ['What should this device be called?', s.start === 'sync' ? 'So you can tell your synced devices apart, such as Sam\u2019s phone or Office Mac.' : 'Such as Kitchen tablet or Sam\u2019s phone. It tells your displays apart, and you can change it in Settings.'],
   syncWith: s => ['Which display should this sync with?', `Pages, rooms, theme and shortcuts will be the same on both, and a change on either one shows on the other. Next, choose what kind of device this is.${s.user ? ` Only displays set up while signed in to Home Assistant as ${esc(s.user)} are listed.` : ''}${s.edit ? ' This device\u2019s own settings are replaced by that display\u2019s; Stop syncing in Settings brings them back.' : ''}`],
+  leftover: s => { const one = leftoversFor(s).length === 1;
+    return [`This device has ${one ? 'a display' : 'displays'} of its own saved`, `${one ? 'It was' : 'They were'} set up on this device before. Once it syncs, ${one ? 'it isn\u2019t' : 'they aren\u2019t'} used here any more. The display you\u2019re syncing with isn\u2019t changed either way.`]; },
   os: () => ['What does this device run?', 'For a converted device, choose what it runs now.'],
   deviceType: () => ['What kind of device is it?', ''],
   deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What\u2019s the screen\u2019s resolution?', 'The screen\u2019s own resolution, not the window\u2019s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
@@ -12830,6 +12852,11 @@ function body(s, m, seen, p) {
   if (s.step === 'syncWith') return `<div class="dchoices">${s.others.map(o => `<div class="dchoice-wrap">${choice(o.id, s.syncWith === o.id, icon('monitor'), o.name, o.used ? `Last used ${agoWords(o.used)}` : o.at ? `Last changed ${agoWords(o.at)}` : '', [o.words || 'Set up display', o.room && m.rooms[o.room]?.name].filter(Boolean).join(' \u00b7 '), o.twin ? 'Looks like this one' : '')}
     <button class="chip ghost sync-del${s.delAsk === o.id ? ' ask' : ''}" data-act="sync-del" data-v="${esc(o.id)}">${s.delAsk === o.id ? 'Tap again to delete' : 'Delete'}</button></div>`).join('')}</div>
     ${s.delAsk ? '<p class="fix">Deleting a display removes its settings for good. A device still using it starts setup again.</p>' : ''}`;
+  if (s.step === 'leftover') {
+    const list = leftoversFor(s), one = list.length === 1;
+    return `<p class="fix">${list.map(o => `<b>${esc(o.name)}</b> \u00b7 ${esc([o.words, o.used ? `last used ${agoWords(o.used)}` : o.at && `last changed ${agoWords(o.at)}`].filter(Boolean).join(' \u00b7 '))}`).join('<br>')}</p>
+    <div class="dchoices">${choice('delete', s.leftover === 'delete', icon('trash'), one ? 'Delete it' : 'Delete them', '', `Removes ${one ? 'its' : 'their'} settings for good, so the list of displays stays tidy.`)}${choice('keep', s.leftover === 'keep', icon('archive'), one ? 'Keep it' : 'Keep them', '', `${one ? 'It stays' : 'They stay'} in the list of displays to sync with, and you can delete ${one ? 'it' : 'them'} there later.`)}</div>`;
+  }
   const type = seen.os === s.os ? seen.deviceType : null, size = type === s.deviceType ? seen.deviceSize : null;
   if (s.step === 'os') return `<div class="dchoices">${OS_CHOICES.map(([id, ic, note]) => choice(id, s.os === id, icon(ic), OS_NAMES[id], '', note, seen.os === id ? TAG : '')).join('')}</div>`;
   if (s.step === 'deviceType') return `<div class="dchoices">${typesFor(s.os).map(id => choice(id, s.deviceType === id, icon(TYPE_ICONS[id]), TYPE_NAMES[id], '', TYPE_NOTES[s.os][id], type === id ? TAG : '')).join('')}</div>`;
@@ -14383,6 +14410,33 @@ class PgDash extends HTMLElement {
     }
   }
 
+  /**
+   * Flat's background photo, from this device: made at most 1920 pixels across first, so a weak tablet doesn't decode a
+   * full-size camera picture, then uploaded to Home Assistant. Only its address is kept, on this display.
+   */
+  async _flatPhoto(file) {
+    if (!file) return;
+    if (this._profile.locked) return this._toast('Interface lock is on \u00b7 turn it off in Settings to change this', 'lock', null, 4000);
+    try {
+      let blob = file;
+      try {
+        const bmp = await createImageBitmap(file), k = Math.min(1, 1920 / Math.max(bmp.width, bmp.height));
+        const c = Object.assign(document.createElement('canvas'), {width: Math.round(bmp.width * k), height: Math.round(bmp.height * k)});
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        bmp.close?.();
+        blob = await new Promise(ok => c.toBlob(b => ok(b || file), 'image/jpeg', 0.85));
+      } catch { /* an older browser: the picture as it is */ }
+      const body = new FormData(); body.append('file', blob, 'pg-dash-background.jpg');
+      const r = await this._hass.fetchWithAuth('/api/image/upload', {method: 'POST', body});
+      if (!r.ok) throw new Error(String(r.status));
+      const {id: img} = await r.json();
+      await this._save({flatPhoto: `/api/image/serve/${img}/original`});
+      this._toast('Background photo set', 'check');
+    } catch (err) {
+      this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload photos to Home Assistant' : 'The photo didn\u2019t upload \u00b7 Home Assistant didn\u2019t take it', 'alert');
+    }
+  }
+
   async _fetchEvents(start, end) {
     const off = this._profile?.calendarsOff || [];   // calendars this display leaves out (Settings \u2192 Calendar)
     const cals = (this._config.calendars || this._model?.calendars.map(c => c.id) || []).filter(id => !off.includes(id)).slice(0, 12);
@@ -14473,7 +14527,7 @@ class PgDash extends HTMLElement {
    * Setup's Sync with another: this browser becomes one of display `id`'s devices, with its own device answers (`device`), and
    * shares the rest. The profile made for it a moment ago goes, unless something was set on it since. The tutorial follows.
    */
-  async _linkTo(id, device, fromSettings = false) {
+  async _linkTo(id, device, fromSettings = false, drop = []) {
     const fresh = this._profile, name = this._store.all()[id]?.name;
     // From Settings, this device's own settings are kept on it first, so Stop syncing can bring them back.
     if (!(await this._store.link(id, {...device, seen: deviceMark(), learned: fromSettings && !!fresh?.learned}, fromSettings && isConfigured(fresh) ? fresh : null))) return this._toast('That display is gone \u00b7 choose another', 'alert');
@@ -14481,10 +14535,21 @@ class PgDash extends HTMLElement {
     this._setSetup(null);
     // The display it was goes: nothing else shows it (Settings offers this only to a display no other device syncs with).
     if (fresh?.id !== id && (!isConfigured(fresh) || fromSettings)) await this._store.remove(fresh.id);
+    // Sync with another's last question (issue 12): this device's old displays go too, when asked.
+    for (const old of drop) if (old !== id) await this._store.forget(old);   // one removed above is already gone
     this._view = fromSettings ? 'home' : startPage(this._profile);
     this._html = null;
     this._toast(`Synced with the ${name || this._profile.name}`, 'check');
     this._refresh();
+  }
+
+  /**
+   * For Sync with another's last question (issue 12): displays saved for this device before, and on a new one a half-finished
+   * display of its own. From Settings (`edit`) this device's own display isn't asked about: Stop syncing brings it back.
+   */
+  _leftovers(edit = false) {
+    const p = this._profile, mine = leftovers(this._store.all(), p.id, deviceMark());
+    return !edit && isConfigured(p) ? [{id: p.id, name: p.name, words: 'Not finished', at: +p.updatedAt || null}, ...mine] : mine;
   }
 
   /** Stops syncing this device: it keeps a copy of the settings it shows, as a display of its own. */
@@ -15164,6 +15229,10 @@ class PgDash extends HTMLElement {
     setData(pg, 'accent', p.accent);
     setData(pg, 'sliders', p.accentSliders ? 'accent' : 'bulb');
     setData(pg, 'palette', p.flatColor);
+    // Flat's own background photo: only on Flat itself, not the themes drawn over it.
+    const photo = skin === 'flat' && p.flatPhoto ? p.flatPhoto : null;
+    setData(pg, 'photo', photo ? 'on' : null);
+    if (photo !== this._photoWas) { this._photoWas = photo; if (photo) pg.style.setProperty('--photo', `url("${photo}")`); else pg.style.removeProperty('--photo'); }
     setData(pg, 'swipe', p.coverSwipe);   // how a shade's tile is dragged: 'across' or 'updown'   // Flat only: 'kind' colors each page and kind of device (flat-styles.js)
     setData(pg, 'tint', p.tint);            // the flat theme's background color ('auto' follows the time of day)
     setData(pg, 'motion', ctx.motion.mode);
@@ -15171,7 +15240,7 @@ class PgDash extends HTMLElement {
     // The device profile, for styles that need to target one combination of system, type and size.
     for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) setData(pg, k, v || null);
     this._layout();
-    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', others: syncChoices(this._store.all(), p.id, deviceMark(), this._store.browserId())}); this._setup.user = this._hass?.user?.name || null; }
+    if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', others: syncChoices(this._store.all(), p.id, deviceMark(), this._store.browserId())}); this._setup.user = this._hass?.user?.name || null; this._setup.mine = this._leftovers(); }
     // A new display practices holding before its first use. One set up before the lesson existed has already learned (profiles.js).
     if (!this._setup && !this._lesson && !p.learned && hasDevice(p)) this._lesson = startLesson();
     pg.toggleAttribute('data-locked', p.locked);
@@ -16065,6 +16134,9 @@ class PgDash extends HTMLElement {
         return this._save({carHide: list});
       }
       case 'car-info': return this._moreInfo(id);
+      case 'flat-photo-clear': { const was = this._profile.flatPhoto;
+        await this._save({flatPhoto: null});
+        return this._toast('Background cleared', 'check', was ? () => this._save({flatPhoto: was}) : null); }
       case 'car-photo-reset': { const dev = el.dataset.v, was = this._store.household().carPhotos?.[dev];
         await this._store.setCarPhoto(dev, null); this._refresh();
         return this._toast('Back to the car\u2019s own picture', 'check', was ? async () => { await this._store.setCarPhoto(dev, was); this._refresh(); } : null); }
@@ -16559,7 +16631,7 @@ class PgDash extends HTMLElement {
         if (s.delAsk !== id) return this._setSetup({...s, delAsk: id});
         if (!(await this._store.forget(id))) return this._toast('That display couldn\u2019t be deleted', 'alert');
         this._toast('Display deleted', 'check');
-        const others = syncChoices(this._store.all(), this._profile.id, deviceMark(), this._store.browserId()), next = {...s, others, delAsk: null, syncWith: s.syncWith === id ? null : s.syncWith};
+        const others = syncChoices(this._store.all(), this._profile.id, deviceMark(), this._store.browserId()), next = {...s, others, mine: (s.mine || []).filter(o => o.id !== id), delAsk: null, syncWith: s.syncWith === id ? null : s.syncWith};
         if (others.length) return this._setSetup(next);
         return s.edit ? this._setSetup(null) : this._setSetup({...next, start: 'new', step: 'name'});   // nothing left to sync with
       }
@@ -16567,7 +16639,7 @@ class PgDash extends HTMLElement {
         await this._store.load();   // the displays as they are in Home Assistant now
         const others = syncChoices(this._store.all(), this._profile.id, deviceMark(), this._store.browserId());
         this._detectHw();
-        return others.length && this._setSetup({...startSetup(this._profile, {rooms: m.rooms, edit: true}), others, user: this._hass?.user?.name || null, start: 'sync', step: 'name', deviceName: this._profile.deviceName || this._profile.name});
+        return others.length && this._setSetup({...startSetup(this._profile, {rooms: m.rooms, edit: true}), others, mine: this._leftovers(true), user: this._hass?.user?.name || null, start: 'sync', step: 'name', deviceName: this._profile.deviceName || this._profile.name});
       }
       case 'setup-later': this._setupLater = true; return this._setSetup(null);   // until the next reload; Settings has it too
       case 'setup-cancel': return this._setSetup(null);
@@ -16583,7 +16655,7 @@ class PgDash extends HTMLElement {
           if (cals) { this._loadEvents(); if (this._cal.events.length) this._loadMonth(); }
           return;
         }
-        if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, deviceName: s.deviceName?.trim() || null}, s.edit);
+        if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, deviceName: s.deviceName?.trim() || null}, s.edit, s.leftover === 'delete' ? leftoversFor(s).map(o => o.id) : []);
         const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
         if (!s.edit && s.room === '' && s.spaceName != null) Object.assign(patch, spaceNamePatch(this._profile, s.spaceName));   // Custom (no single room), named
         if (name && !patch.name && this._profile.name === 'New display') patch.name = `${name} display`;
@@ -16721,6 +16793,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=spaceName]')) this._save(spaceNamePatch(this._profile, t.value));
       else if (t.matches('[data-bd]')) this._save({birthdays: editBirthday(this._profile.birthdays, t.dataset.bd, t.dataset.f, t.value)});
       else if (t.matches('[data-bd-photo]')) { this._bdayPhoto(t.dataset.bdPhoto, t.files?.[0]); t.value = ''; }
+      else if (t.matches('[data-flat-photo]')) { this._flatPhoto(t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-car-photo]')) { this._carPhoto(t.dataset.carPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-set=bdayCalendar]')) { this._save({birthdays: {...normalizeBirthdays(this._profile.birthdays), calendar: t.value || null}}); this._loadBdayEvents(); }
     });

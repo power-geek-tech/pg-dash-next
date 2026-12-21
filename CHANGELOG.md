@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.40.0
+
+- **Sync with another: tidy up this device's old displays.** When a device you set up before syncs with another display, Setup now asks one last question: *This device has a display of its own saved*. It lists the display or displays this device used before, then offers **Delete them** to remove their settings for good, so the list of displays to sync with stays tidy, or **Keep them**, so they stay in the list and you can delete them later. A display that another device still syncs with isn't offered, and the display you're syncing with is never changed. Thanks to @dalmax61 for the idea (#12).
+- **Flat: a background photo of your own.** **Settings → Appearance → Flat → Background photo** has **Upload a background photo**: pick a picture from this device and it fills the screen behind the cards. The cards, accent and mode don't change. Once a photo is set, the button becomes **Clear background**. The photo is uploaded to Home Assistant and shrunk to fit first, so even a weak tablet draws it easily. It's kept on this display, so synced devices show it too, and it shows on Flat only, not on the themes drawn over Flat. Uploading needs a Home Assistant administrator, the same as car and birthday photos.
+
 ## 2.39.1
 
 - **Themes load again.** jsDelivr, where the downloadable themes come from, had a failed copy of 2.39.0 stuck in its cache, so every theme but Flat, Studio, Starship, Synthwave and Steampunk said *Couldn’t load the theme*. If jsDelivr does that again, PG Dash now gets the theme straight from GitHub.
