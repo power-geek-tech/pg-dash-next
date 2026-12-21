@@ -87,6 +87,10 @@ export function updateStatus(states) {
     canInstall: !!(f & UPDATE_INSTALL), hasNotes: !!(f & UPDATE_NOTES), url: typeof a.release_url === 'string' ? a.release_url : null};
 }
 
+/** PG Dash in the Marketplace's (or HACS's) repository list, for Check now's refresh, or null. */
+export const pgDashRepo = list => (Array.isArray(list) ? list : []).find(r => /(^|\/)pg-dash-next$/i.test(String(r?.full_name || '')) && r?.id != null)
+  || (Array.isArray(list) ? list : []).find(r => r?.installed && r?.file_name === 'pg-dash-next.js' && r?.id != null) || null;
+
 /**
  * The update notice on Home (item 41), or null. Only for administrators (installing needs one), only while Home Assistant offers a newer
  * version, and not on a display that switched it off or chose Later for this version. `installing` while Home Assistant is at it.

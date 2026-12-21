@@ -32,7 +32,7 @@ import {resetSheet, exportSheet, importSheet} from './ui/backup.js';
 import {exportSettings, exportFileName, readSettings, planImport, EXPORT_MAX_BYTES, IMPORT_ACCEPT} from './core/transfer.js';
 import {scriptUrlOf, freshenScript} from './core/refresh.js';
 import {offerBoard} from './ui/firstrun.js';
-import {installedVersion, pgDashResources, healPlan, healUrls, HEAL_KEY, compareVersions, updateOffer, updateStatus} from './core/selfupdate.js';
+import {installedVersion, pgDashResources, healPlan, healUrls, HEAL_KEY, compareVersions, updateOffer, updateStatus, pgDashRepo} from './core/selfupdate.js';
 import {updateAskSheet, updateNotesSheet} from './ui/update.js';
 import {renderSetup} from './ui/setup.js';
 import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonColor, lessonText, renderLesson} from './ui/lesson.js';
@@ -1715,17 +1715,28 @@ class PgDash extends HTMLElement {
   }
 
   /**
-   * Check for updates (Settings → About): homeassistant.update_entity asks the Marketplace's update entity to look again. Its answer
-   * arrives as a state change; a few seconds later the toast says what it found.
+   * Check for updates (Settings → About): what the Marketplace's own Refresh information does, `marketplace/repository/refresh` for
+   * PG Dash's repository (or HACS's `hacs/…` twin), found by `…/repositories/list`. The update entity changes straight after. When
+   * neither answers, homeassistant.update_entity, which only rereads what the integration already knows.
    */
   async _checkUpdate() {
     const u = updateStatus(this._hass.states);
     if (!u || this._updCheck?.busy) return;
     this._updCheck = {busy: true};
     this._render();
-    let failed = null;
-    try { await this._hass.callService('homeassistant', 'update_entity', {entity_id: u.id}); } catch (err) { failed = err?.message || String(err); }
-    if (!failed) await new Promise(r => setTimeout(r, 2500));
+    const ws = msg => this._hass.connection.sendMessagePromise(msg);
+    let failed = null, refreshed = false;
+    for (const pre of ['marketplace', 'hacs']) {
+      try {
+        const repo = pgDashRepo(await ws({type: `${pre}/repositories/list`}));
+        if (!repo) continue;
+        await ws({type: `${pre}/repository/refresh`, repository: String(repo.id)});
+        refreshed = true;
+        break;
+      } catch (err) { if (err?.code !== 'unknown_command') { failed = err?.message || String(err); break; } }
+    }
+    if (!refreshed && !failed) try { await this._hass.callService('homeassistant', 'update_entity', {entity_id: u.id}); } catch (err) { failed = err?.message || String(err); }
+    if (!failed) await new Promise(r => setTimeout(r, 1500));
     this._updCheck = {at: Date.now(), failed};
     const now = updateStatus(this._hass.states);
     if (failed) this._toast(`Home Assistant couldn’t check: ${failed}`, 'alert', null, 6000);

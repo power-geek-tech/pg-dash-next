@@ -1,7 +1,7 @@
 // 2.45.0: Software update in Settings → About: status, Check now, Update now and Home Assistant's dialog.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {updateStatus, updateOffer} from '../src/core/selfupdate.js';
+import {updateStatus, updateOffer, pgDashRepo} from '../src/core/selfupdate.js';
 import {updateCard} from '../src/ui/settings.js';
 
 const ent = (attrs = {}, state = 'on') => ({'update.pg_dash_next': {state, attributes: {friendly_name: 'PG Dash (Next)', installed_version: 'v2.44.0', latest_version: 'v2.45.0', supported_features: 23, ...attrs}}});
@@ -28,4 +28,11 @@ test('the Software update card', () => {
   assert.doesNotMatch(card(ent(), {admin: false}), /update-check|update-notes/);
   assert.match(card({}), /wasn’t installed from the Marketplace/);
   assert.match(card(ent()), /data-k="updateNotice"/);
+});
+
+test('Check now finds PG Dash in the Marketplace’s list', () => {
+  assert.equal(pgDashRepo([{id: '9', full_name: 'someone/other-card'}, {id: '1494705861', full_name: 'power-geek-tech/pg-dash-next'}]).id, '1494705861');
+  assert.equal(pgDashRepo([{id: '7', full_name: 'fork/pg-dash-next-old'}]), null);
+  assert.equal(pgDashRepo([{id: '3', full_name: 'fork/thing', file_name: 'pg-dash-next.js', installed: true}]).id, '3');
+  assert.equal(pgDashRepo(null), null);
 });

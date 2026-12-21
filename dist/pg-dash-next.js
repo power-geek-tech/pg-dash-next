@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.45.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.45.2 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.45.1';
+const PG_DASH_VERSION = '2.45.2';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -6504,6 +6504,10 @@ function updateStatus(states) {
     canInstall: !!(f & UPDATE_INSTALL), hasNotes: !!(f & UPDATE_NOTES), url: typeof a.release_url === 'string' ? a.release_url : null};
 }
 
+/** PG Dash in the Marketplace's (or HACS's) repository list, for Check now's refresh, or null. */
+const pgDashRepo = list => (Array.isArray(list) ? list : []).find(r => /(^|\/)pg-dash-next$/i.test(String(r?.full_name || '')) && r?.id != null)
+  || (Array.isArray(list) ? list : []).find(r => r?.installed && r?.file_name === 'pg-dash-next.js' && r?.id != null) || null;
+
 /**
  * The update notice on Home (item 41), or null. Only for administrators (installing needs one), only while Home Assistant offers a newer
  * version, and not on a display that switched it off or chose Later for this version. `installing` while Home Assistant is at it.
@@ -12535,7 +12539,7 @@ function updateCard({p, version, updStatus: u, updCheck: c, admin}) {
     const check = `<button class="chip" data-act="update-check"${c?.busy ? ' disabled aria-busy="true"' : ''}>${icon('refresh')}${c?.busy ? 'Checking\u2026' : 'Check now'}</button>`;
     const go = u.ready ? '<button class="chip lit" data-act="update-notes">' + icon('download') + 'Update now</button>' : '';
     row = `<div class="set-row inline upd-row"><div><b role="status">${b}</b><span>${note}</span></div><div class="upd-btns">${u.installing ? '' : go || check}${ha}</div></div>
-        ${u.ready && !u.installing ? `<div class="set-row inline"><div><b>Look again</b><span>Asks the Marketplace whether there\u2019s anything newer</span></div>${check}</div>` : ''}`;
+        ${u.ready && !u.installing ? `<div class="set-row inline"><div><b>Look again</b><span>Asks the Marketplace whether there\u2019s anything newer, like its Refresh information</span></div>${check}</div>` : ''}`;
   }
   return `<section class="card" data-key="update-card">
         <div class="card-h"><h3>Software update</h3></div>
@@ -16200,17 +16204,28 @@ class PgDash extends HTMLElement {
   }
 
   /**
-   * Check for updates (Settings \u2192 About): homeassistant.update_entity asks the Marketplace's update entity to look again. Its answer
-   * arrives as a state change; a few seconds later the toast says what it found.
+   * Check for updates (Settings \u2192 About): what the Marketplace's own Refresh information does, `marketplace/repository/refresh` for
+   * PG Dash's repository (or HACS's `hacs/\u2026` twin), found by `\u2026/repositories/list`. The update entity changes straight after. When
+   * neither answers, homeassistant.update_entity, which only rereads what the integration already knows.
    */
   async _checkUpdate() {
     const u = updateStatus(this._hass.states);
     if (!u || this._updCheck?.busy) return;
     this._updCheck = {busy: true};
     this._render();
-    let failed = null;
-    try { await this._hass.callService('homeassistant', 'update_entity', {entity_id: u.id}); } catch (err) { failed = err?.message || String(err); }
-    if (!failed) await new Promise(r => setTimeout(r, 2500));
+    const ws = msg => this._hass.connection.sendMessagePromise(msg);
+    let failed = null, refreshed = false;
+    for (const pre of ['marketplace', 'hacs']) {
+      try {
+        const repo = pgDashRepo(await ws({type: `${pre}/repositories/list`}));
+        if (!repo) continue;
+        await ws({type: `${pre}/repository/refresh`, repository: String(repo.id)});
+        refreshed = true;
+        break;
+      } catch (err) { if (err?.code !== 'unknown_command') { failed = err?.message || String(err); break; } }
+    }
+    if (!refreshed && !failed) try { await this._hass.callService('homeassistant', 'update_entity', {entity_id: u.id}); } catch (err) { failed = err?.message || String(err); }
+    if (!failed) await new Promise(r => setTimeout(r, 1500));
     this._updCheck = {at: Date.now(), failed};
     const now = updateStatus(this._hass.states);
     if (failed) this._toast(`Home Assistant couldn\u2019t check: ${failed}`, 'alert', null, 6000);

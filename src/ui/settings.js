@@ -185,7 +185,7 @@ export function updateCard({p, version, updStatus: u, updCheck: c, admin}) {
     const check = `<button class="chip" data-act="update-check"${c?.busy ? ' disabled aria-busy="true"' : ''}>${icon('refresh')}${c?.busy ? 'Checking…' : 'Check now'}</button>`;
     const go = u.ready ? '<button class="chip lit" data-act="update-notes">' + icon('download') + 'Update now</button>' : '';
     row = `<div class="set-row inline upd-row"><div><b role="status">${b}</b><span>${note}</span></div><div class="upd-btns">${u.installing ? '' : go || check}${ha}</div></div>
-        ${u.ready && !u.installing ? `<div class="set-row inline"><div><b>Look again</b><span>Asks the Marketplace whether there’s anything newer</span></div>${check}</div>` : ''}`;
+        ${u.ready && !u.installing ? `<div class="set-row inline"><div><b>Look again</b><span>Asks the Marketplace whether there’s anything newer, like its Refresh information</span></div>${check}</div>` : ''}`;
   }
   return `<section class="card" data-key="update-card">
         <div class="card-h"><h3>Software update</h3></div>

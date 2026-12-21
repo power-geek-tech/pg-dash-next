@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.45.2
+
+- **Check now finds a new release straight away.** It now does what the Marketplace's *Refresh information* does for PG Dash, so a release published minutes ago shows as ready in a second or two. Before, it only reread what Home Assistant already knew.
+
 ## 2.45.1
 
 - **Software update** in Settings → About: *checked … ago* now counts hours and days, instead of saying *earlier today* for any check over an hour old.

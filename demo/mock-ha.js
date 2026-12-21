@@ -256,6 +256,9 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   }
 
   const ANSWERS = {
+    // Check now: the Marketplace's Refresh information. With update=check it "finds" the newer version (demo_next).
+    'marketplace/repositories/list': () => [{id: '1', full_name: 'power-geek-tech/pg-dash-next', file_name: 'pg-dash-next.js', installed: true}],
+    'marketplace/repository/refresh': () => { const id = 'update.pg_dash_next', n = get(id)?.attributes.demo_next; if (n) { set(id, 'on', {latest_version: n, demo_next: null}); changed(); } return null; },
     'update/release_notes': msg => get(msg.entity_id)?.attributes.demo_notes ?? null,
     'config/area_registry/list': () => house.areas, 'config/floor_registry/list': () => house.floors, 'config/device_registry/list': () => house.devices,
     'config/entity_registry/list_for_display': () => house.display, 'config/label_registry/list': () => house.labels || [],
