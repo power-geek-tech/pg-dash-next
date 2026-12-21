@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.45.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.45.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.45.0';
+const PG_DASH_VERSION = '2.45.1';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -12522,7 +12522,7 @@ const LAYOUT_NAMES = Object.fromEntries(LAYOUT_CHOICES);
  * Home Assistant's own update dialog. Checking and installing are for administrators.
  */
 function updateCard({p, version, updStatus: u, updCheck: c, admin}) {
-  const ago = c?.at ? Math.floor((Date.now() - c.at) / 60000) : null, checked = ago == null ? '' : ` \u00b7 checked ${ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : 'earlier today'}`;
+  const ago = c?.at ? Math.floor((Date.now() - c.at) / 60000) : null, checked = ago == null ? '' : ` \u00b7 checked ${ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : ago < 1440 ? `${Math.floor(ago / 60)} h ago` : 'over a day ago'}`;
   const ha = u ? `<button class="chip" data-act="more" data-id="${esc(u.id)}">${icon('settings')}Open in Home Assistant</button>` : '';
   let row;
   if (!u) row = `<div class="set-row inline"><div><b>PG Dash (Next) ${esc(version)}</b><span>Home Assistant has no update for PG Dash to check, so it wasn\u2019t installed from the Marketplace. Install it there to get updates here</span></div></div>`;

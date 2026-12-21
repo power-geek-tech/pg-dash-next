@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.45.1
+
+- **Software update** in Settings → About: *checked … ago* now counts hours and days, instead of saying *earlier today* for any check over an hour old.
+
 ## 2.45.0
 
 - **Check for updates in Settings → About.** A new **Software update** card, first in About, says whether PG Dash is up to date or a newer version is ready, and which version you have. For administrators:

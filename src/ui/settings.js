@@ -172,7 +172,7 @@ export const LAYOUT_NAMES = Object.fromEntries(LAYOUT_CHOICES);
  * Home Assistant's own update dialog. Checking and installing are for administrators.
  */
 export function updateCard({p, version, updStatus: u, updCheck: c, admin}) {
-  const ago = c?.at ? Math.floor((Date.now() - c.at) / 60000) : null, checked = ago == null ? '' : ` · checked ${ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : 'earlier today'}`;
+  const ago = c?.at ? Math.floor((Date.now() - c.at) / 60000) : null, checked = ago == null ? '' : ` · checked ${ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : ago < 1440 ? `${Math.floor(ago / 60)} h ago` : 'over a day ago'}`;
   const ha = u ? `<button class="chip" data-act="more" data-id="${esc(u.id)}">${icon('settings')}Open in Home Assistant</button>` : '';
   let row;
   if (!u) row = `<div class="set-row inline"><div><b>PG Dash (Next) ${esc(version)}</b><span>Home Assistant has no update for PG Dash to check, so it wasn’t installed from the Marketplace. Install it there to get updates here</span></div></div>`;
