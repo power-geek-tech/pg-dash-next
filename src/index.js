@@ -62,7 +62,7 @@ import {renderPhoneHome, moreSheet} from './ui/phone.js';
 import {pageBlocks, canAdjust, arrangePage, pageMenuSheet} from './ui/pages.js';
 import {pageName} from './ui/quick.js';
 import {pageLayoutPatch} from './core/pagelayout.js';
-import {clockDue, holdsNative, windowStart, shiftRange, shiftAt, clockActions, clockTap, tapCloses, CLOCK_MAX_ACTIONS} from './core/clock.js';
+import {clockDue, holdsNative, windowStart, shiftRange, shiftAt, clockActions, clockTap, tapCloses, CLOCK_MAX_ACTIONS, burnInParts, photoShiftAt, PHOTO_SHIFT_MS} from './core/clock.js';
 import {createBacklight} from './core/backlight.js';
 import {clockFace, clockControls, clockPicker, clockActionItems} from './ui/clock.js';
 import {phoneNav, navIndicator, backStep, backDepth, backLevel} from './core/phone.js';
@@ -807,7 +807,11 @@ class PgDash extends HTMLElement {
     const face = clockFace(ctx), controls = clockControls(ctx), c = this._clock;
     const hb = ctx.bday.length ? `Happy Birthday, ${namesText(ctx.bday)}` : '', hbEl = root.querySelector('.ck-bday');   // top center, while a birthday is on
     if (hbEl.textContent !== hb) hbEl.textContent = hb;
-    const step = ctx.p.clock.shift ? Math.floor((Date.now() - c.openedAt) / 60000 + .5) : 0;
+    const parts = burnInParts(ctx.p.clock), ph = root.querySelector('.ck-photo');
+    const [px, py] = parts.photo ? photoShiftAt(Math.floor((Date.now() - c.openedAt) / PHOTO_SHIFT_MS)) : [0, 0];
+    const pt = `translate(${px}px,${py}px)`;
+    if (ph.style.transform !== pt) ph.style.transform = pt;   // a jump of a few pixels, no glide
+    const step = parts.text ? Math.floor((Date.now() - c.openedAt) / 60000 + .5) : 0;
     const at = [step, width, height, face.length].join();
     if (face !== c.face) { morph(block, face); c.face = face; }
     if (controls !== c.controls) { morph(root.querySelector('.ck-ctl'), controls); c.controls = controls; }
@@ -2719,7 +2723,7 @@ class PgDash extends HTMLElement {
         await this._save({clock: {...this._profile.clock, photo: null}});
         return this._toast('Background cleared', 'check', was ? () => this._save({clock: {...this._profile.clock, photo: was}}) : null); }
       case 'clock-set': {
-        const k = el.dataset.k, v = k === 'idle' ? +el.dataset.v : k === 'photoLook' ? el.dataset.v : el.dataset.v === 'true';
+        const k = el.dataset.k, v = k === 'idle' ? +el.dataset.v : ['photoLook', 'shiftWhat'].includes(k) ? el.dataset.v : el.dataset.v === 'true';
         this._save({clock: {...this._profile.clock, [k]: v, ...(k === 'tapClose' ? {tapV: 1} : {})}});
         return this._syncNative();
       }

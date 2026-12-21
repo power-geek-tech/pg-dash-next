@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.41.1
+
+- **Clock Mode: Reduce burn-in moves the photo too.** With a background photo set and **Reduce burn-in** on, **What moves** chooses **Clock**, **Photo** or **Both** (the default). The photo shifts by a few pixels every 5 minutes, never more than 4 in any direction, too little to notice but enough that no pixel stays lit the same way all night. The clock still moves every minute, as before. Without a photo nothing changes.
+
 ## 2.41.0
 
 - **Clock Mode: a background photo of your own.** **Settings → Clock Mode → Screen → Background photo** has **Upload a background photo**: pick a picture from this device and it fills the screen behind the clock instead of black. Once a photo is set, the button becomes **Clear background**, as on Flat, and **Photo look** chooses **Clear** (the photo as it is) or **Blurred** (soft, so the time stands out more). Every word on the clock gets a soft dark halo that hugs the letters, not a box, so the photo still shows around them and the text stays easy to read on a bright sky. At night the photo dims with the text. The blurred copy is made once when Clock Mode opens, so even a weak tablet isn't slowed down. The photo is uploaded to Home Assistant and shrunk to fit first; uploading needs a Home Assistant administrator. Thanks for the idea (#2).

@@ -40,3 +40,20 @@ test('the text gets a halo over the photo, and nothing blurs or blends in CSS', 
   const src = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
   assert.match(src, /async function blurPhoto\(src\)/, 'the blurred copy is drawn once on a canvas');
 });
+
+// 2.41.1: Reduce burn-in chooses what moves when there's a photo.
+import {burnInParts, photoShiftAt} from '../src/core/clock.js';
+test('Reduce burn-in moves the clock, the photo or both, and the photo by a few pixels only', () => {
+  assert.equal(normalizeClock({}).shiftWhat, 'both');
+  assert.equal(normalizeClock({shiftWhat: 'x'}).shiftWhat, 'both');
+  assert.deepEqual(burnInParts(normalizeClock({shift: true})), {text: true, photo: false}, 'no photo: the clock only, as before');
+  assert.deepEqual(burnInParts(normalizeClock({shift: false, photo: PH})), {text: false, photo: false});
+  assert.deepEqual(burnInParts(normalizeClock({shift: true, photo: PH, shiftWhat: 'photo'})), {text: false, photo: true});
+  assert.deepEqual(burnInParts(normalizeClock({shift: true, photo: PH})), {text: true, photo: true});
+  for (let i = -3; i < 30; i++) assert.ok(photoShiftAt(i).every(v => Math.abs(v) <= 4));
+  assert.notDeepEqual(photoShiftAt(0), photoShiftAt(1));
+  assert.match(CLOCK_CSS, /\.ck-photo\{position:absolute;inset:-6px/, 'oversized, so a shift never shows an edge');
+  assert.doesNotMatch(card({shift: true}), /data-k="shiftWhat"/, 'offered only with a photo');
+  assert.match(card({shift: true, photo: PH, shiftWhat: 'photo'}), /data-k="shiftWhat" data-v="photo" aria-pressed="true"/);
+  assert.doesNotMatch(card({shift: false, photo: PH}), /data-k="shiftWhat"/);
+});

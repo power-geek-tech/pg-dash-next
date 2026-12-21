@@ -100,8 +100,16 @@ export function clockCard(ctx) {
         <div class="card-h"><h3>Screen</h3></div>
         ${kiosk ? clockSwitch('dim', c.dim, 'Dim the screen', c.dim ? 'To its lowest level · a tap brightens it for a moment' : 'Off · the screen keeps its brightness') : ''}
         ${photoRows(c)}
-        ${clockSwitch('shift', c.shift, 'Reduce burn-in', !c.shift ? 'Off · everything stays in one place' : ['off', 'static'].includes(motion?.mode) ? 'Moves the clock a little every minute, without animation' : 'Glides the clock to a new spot every minute')}
+        ${clockSwitch('shift', c.shift, 'Reduce burn-in', burnInWords(c, motion))}
+        ${c.shift && c.photo ? `<div class="set-row"><div><b>What moves</b><span>${{text: 'The clock only · the photo stays still', photo: 'The photo only · it shifts a few pixels every 5 minutes, too little to notice', both: 'The clock, and the photo by a few pixels every 5 minutes'}[c.shiftWhat]}</span></div>
+          <div class="seg">${[['text', 'Clock'], ['photo', 'Photo'], ['both', 'Both']].map(([v, n]) => `<button data-act="clock-set" data-k="shiftWhat" data-v="${v}" aria-pressed="${c.shiftWhat === v}">${n}</button>`).join('')}</div></div>` : ''}
       </section>`;
+}
+
+function burnInWords(c, motion) {
+  if (!c.shift) return 'Off · everything stays in one place';
+  if (c.photo && c.shiftWhat === 'photo') return 'Shifts the photo a few pixels every 5 minutes';
+  return ['off', 'static'].includes(motion?.mode) ? 'Moves the clock a little every minute, without animation' : 'Glides the clock to a new spot every minute';
 }
 
 // Your own photo behind the clock (issue 2): Upload until one is set, then Clear background and how it shows.

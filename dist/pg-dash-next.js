@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.41.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.41.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.41.0';
+const PG_DASH_VERSION = '2.41.1';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2365,13 +2365,27 @@ const SCHEDULE_RESUME_MS = 5 * 60e3;
  * older off (or the old automatic null) reads as on.
  */
 function defaultClock() {
-  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: true, tapV: 0, actions: null, photo: null, photoLook: 'clear'};
+  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: true, tapV: 0, actions: null, photo: null, photoLook: 'clear', shiftWhat: 'both'};
 }
 
 /** A background photo uploaded to Home Assistant (2.41.0, issue 2): only its address is kept. */
 const isUploadedPhoto = v => typeof v === 'string' && /^\/api\/image\/serve\/[\w-]{1,64}\/original$/.test(v);
 /** How the photo shows behind the clock: as it is, or blurred so the time stands out more. */
 const PHOTO_LOOKS = ['clear', 'blur'];
+/** What Reduce burn-in moves while there's a photo: the clock, the photo (a few pixels every 5 minutes), or both. */
+const SHIFT_WHAT = ['text', 'photo', 'both'];
+const PHOTO_SHIFT_MS = 5 * 60e3;
+const PHOTO_STEPS = [[0, 0], [3, 2], [-2, 4], [-4, -1], [1, -4], [4, 4], [-3, -3], [2, 1]];
+
+/** What moves to prevent burn-in. Without a photo there's only the clock to move. */
+function burnInParts(clock) {
+  if (!clock.shift) return {text: false, photo: false};
+  if (!clock.photo) return {text: true, photo: false};
+  return {text: clock.shiftWhat !== 'photo', photo: clock.shiftWhat !== 'text'};
+}
+
+/** The photo's offset in pixels at a step: never more than 4 either way, so nobody notices, but no pixel stays lit the same. */
+const photoShiftAt = step => PHOTO_STEPS[((step % PHOTO_STEPS.length) + PHOTO_STEPS.length) % PHOTO_STEPS.length];
 
 const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
@@ -2384,7 +2398,7 @@ function normalizeClock(c) {
     idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
     schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
     date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: c.tapV === 1 && typeof c.tapClose === 'boolean' ? c.tapClose : true, tapV: c.tapV === 1 ? 1 : 0,
-    photo: isUploadedPhoto(c.photo) ? c.photo : null, photoLook: PHOTO_LOOKS.includes(c.photoLook) ? c.photoLook : d.photoLook,
+    photo: isUploadedPhoto(c.photo) ? c.photo : null, photoLook: PHOTO_LOOKS.includes(c.photoLook) ? c.photoLook : d.photoLook, shiftWhat: SHIFT_WHAT.includes(c.shiftWhat) ? c.shiftWhat : d.shiftWhat,
     actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || x === TIMER_ACTION || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
   };
 }
@@ -4591,7 +4605,7 @@ const CLOCK_CSS = `
 /* Your own photo (issue 2): one still picture under the text (z-index -1 in .clockm's stacking context), a little darker than
    it is, and darker still at night. The blurred look is made once on a small canvas (index.js), never a CSS filter. Every word
    gets a dark halo, a soft shadow that hugs the letters rather than a box, so the photo still shows between them. */
-.ck-photo{position:absolute;inset:0;z-index:-1;background:var(--ck-photo) center/cover no-repeat;opacity:.82;transition:opacity .6s}
+.ck-photo{position:absolute;inset:-6px;z-index:-1;background:var(--ck-photo) center/cover no-repeat;opacity:.82;transition:opacity .6s}
 .clockm:not([data-photo]) .ck-photo{display:none}
 .clockm.dim .ck-photo{opacity:.42}
 .clockm.dim.reveal .ck-photo{opacity:.82}
@@ -11548,8 +11562,16 @@ function clockCard(ctx) {
         <div class="card-h"><h3>Screen</h3></div>
         ${kiosk ? clockSwitch('dim', c.dim, 'Dim the screen', c.dim ? 'To its lowest level \u00b7 a tap brightens it for a moment' : 'Off \u00b7 the screen keeps its brightness') : ''}
         ${photoRows(c)}
-        ${clockSwitch('shift', c.shift, 'Reduce burn-in', !c.shift ? 'Off \u00b7 everything stays in one place' : ['off', 'static'].includes(motion?.mode) ? 'Moves the clock a little every minute, without animation' : 'Glides the clock to a new spot every minute')}
+        ${clockSwitch('shift', c.shift, 'Reduce burn-in', burnInWords(c, motion))}
+        ${c.shift && c.photo ? `<div class="set-row"><div><b>What moves</b><span>${{text: 'The clock only \u00b7 the photo stays still', photo: 'The photo only \u00b7 it shifts a few pixels every 5 minutes, too little to notice', both: 'The clock, and the photo by a few pixels every 5 minutes'}[c.shiftWhat]}</span></div>
+          <div class="seg">${[['text', 'Clock'], ['photo', 'Photo'], ['both', 'Both']].map(([v, n]) => `<button data-act="clock-set" data-k="shiftWhat" data-v="${v}" aria-pressed="${c.shiftWhat === v}">${n}</button>`).join('')}</div></div>` : ''}
       </section>`;
+}
+
+function burnInWords(c, motion) {
+  if (!c.shift) return 'Off \u00b7 everything stays in one place';
+  if (c.photo && c.shiftWhat === 'photo') return 'Shifts the photo a few pixels every 5 minutes';
+  return ['off', 'static'].includes(motion?.mode) ? 'Moves the clock a little every minute, without animation' : 'Glides the clock to a new spot every minute';
 }
 
 // Your own photo behind the clock (issue 2): Upload until one is set, then Clear background and how it shows.
@@ -14744,7 +14766,11 @@ class PgDash extends HTMLElement {
     const face = clockFace(ctx), controls = clockControls(ctx), c = this._clock;
     const hb = ctx.bday.length ? `Happy Birthday, ${namesText(ctx.bday)}` : '', hbEl = root.querySelector('.ck-bday');   // top center, while a birthday is on
     if (hbEl.textContent !== hb) hbEl.textContent = hb;
-    const step = ctx.p.clock.shift ? Math.floor((Date.now() - c.openedAt) / 60000 + .5) : 0;
+    const parts = burnInParts(ctx.p.clock), ph = root.querySelector('.ck-photo');
+    const [px, py] = parts.photo ? photoShiftAt(Math.floor((Date.now() - c.openedAt) / PHOTO_SHIFT_MS)) : [0, 0];
+    const pt = `translate(${px}px,${py}px)`;
+    if (ph.style.transform !== pt) ph.style.transform = pt;   // a jump of a few pixels, no glide
+    const step = parts.text ? Math.floor((Date.now() - c.openedAt) / 60000 + .5) : 0;
     const at = [step, width, height, face.length].join();
     if (face !== c.face) { morph(block, face); c.face = face; }
     if (controls !== c.controls) { morph(root.querySelector('.ck-ctl'), controls); c.controls = controls; }
@@ -16656,7 +16682,7 @@ class PgDash extends HTMLElement {
         await this._save({clock: {...this._profile.clock, photo: null}});
         return this._toast('Background cleared', 'check', was ? () => this._save({clock: {...this._profile.clock, photo: was}}) : null); }
       case 'clock-set': {
-        const k = el.dataset.k, v = k === 'idle' ? +el.dataset.v : k === 'photoLook' ? el.dataset.v : el.dataset.v === 'true';
+        const k = el.dataset.k, v = k === 'idle' ? +el.dataset.v : ['photoLook', 'shiftWhat'].includes(k) ? el.dataset.v : el.dataset.v === 'true';
         this._save({clock: {...this._profile.clock, [k]: v, ...(k === 'tapClose' ? {tapV: 1} : {})}});
         return this._syncNative();
       }

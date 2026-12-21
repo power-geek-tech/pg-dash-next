@@ -17,7 +17,7 @@ export const CLOCK_CSS = `
 /* Your own photo (issue 2): one still picture under the text (z-index -1 in .clockm's stacking context), a little darker than
    it is, and darker still at night. The blurred look is made once on a small canvas (index.js), never a CSS filter. Every word
    gets a dark halo, a soft shadow that hugs the letters rather than a box, so the photo still shows between them. */
-.ck-photo{position:absolute;inset:0;z-index:-1;background:var(--ck-photo) center/cover no-repeat;opacity:.82;transition:opacity .6s}
+.ck-photo{position:absolute;inset:-6px;z-index:-1;background:var(--ck-photo) center/cover no-repeat;opacity:.82;transition:opacity .6s}
 .clockm:not([data-photo]) .ck-photo{display:none}
 .clockm.dim .ck-photo{opacity:.42}
 .clockm.dim.reveal .ck-photo{opacity:.82}

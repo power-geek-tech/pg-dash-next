@@ -19,13 +19,27 @@ export const SCHEDULE_RESUME_MS = 5 * 60e3;
  * older off (or the old automatic null) reads as on.
  */
 export function defaultClock() {
-  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: true, tapV: 0, actions: null, photo: null, photoLook: 'clear'};
+  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: true, tapV: 0, actions: null, photo: null, photoLook: 'clear', shiftWhat: 'both'};
 }
 
 /** A background photo uploaded to Home Assistant (2.41.0, issue 2): only its address is kept. */
 export const isUploadedPhoto = v => typeof v === 'string' && /^\/api\/image\/serve\/[\w-]{1,64}\/original$/.test(v);
 /** How the photo shows behind the clock: as it is, or blurred so the time stands out more. */
 export const PHOTO_LOOKS = ['clear', 'blur'];
+/** What Reduce burn-in moves while there's a photo: the clock, the photo (a few pixels every 5 minutes), or both. */
+export const SHIFT_WHAT = ['text', 'photo', 'both'];
+export const PHOTO_SHIFT_MS = 5 * 60e3;
+const PHOTO_STEPS = [[0, 0], [3, 2], [-2, 4], [-4, -1], [1, -4], [4, 4], [-3, -3], [2, 1]];
+
+/** What moves to prevent burn-in. Without a photo there's only the clock to move. */
+export function burnInParts(clock) {
+  if (!clock.shift) return {text: false, photo: false};
+  if (!clock.photo) return {text: true, photo: false};
+  return {text: clock.shiftWhat !== 'photo', photo: clock.shiftWhat !== 'text'};
+}
+
+/** The photo's offset in pixels at a step: never more than 4 either way, so nobody notices, but no pixel stays lit the same. */
+export const photoShiftAt = step => PHOTO_STEPS[((step % PHOTO_STEPS.length) + PHOTO_STEPS.length) % PHOTO_STEPS.length];
 
 const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
@@ -38,7 +52,7 @@ export function normalizeClock(c) {
     idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
     schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
     date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: c.tapV === 1 && typeof c.tapClose === 'boolean' ? c.tapClose : true, tapV: c.tapV === 1 ? 1 : 0,
-    photo: isUploadedPhoto(c.photo) ? c.photo : null, photoLook: PHOTO_LOOKS.includes(c.photoLook) ? c.photoLook : d.photoLook,
+    photo: isUploadedPhoto(c.photo) ? c.photo : null, photoLook: PHOTO_LOOKS.includes(c.photoLook) ? c.photoLook : d.photoLook, shiftWhat: SHIFT_WHAT.includes(c.shiftWhat) ? c.shiftWhat : d.shiftWhat,
     actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || x === TIMER_ACTION || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
   };
 }
