@@ -21,6 +21,16 @@ import {normalizeThemeOpts, OVER_FLAT_SKINS} from './themefile.js';
 export const CLIMATE_SC_MAX = 8;
 export const SERVICES = ['rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts'];
 /** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
+/**
+ * Speakers & TVs, Camera and Sports scores joined Home's cards in 2.42.0 (homeV 1). A display saved before then starts with
+ * all three hidden, once, so its Home looks as it did: its speakers and TVs stay in the room card. A new display hides only
+ * the camera, until one is chosen. After that, their choice stands.
+ */
+function withNewCards(hidden, v) {
+  if (v >= 1) return hidden;
+  const cards = hidden['home-cards'] || [];
+  return {...hidden, 'home-cards': [...new Set([...cards, 'card.media', 'card.camera', 'card.sports'])]};
+}
 function withoutOldCards({'home-cards': cards = [], ...rest}) {
   const left = cards.filter(id => id !== 'card.house');
   return left.length ? {...rest, 'home-cards': left} : rest;
@@ -59,8 +69,8 @@ export const PRESETS = {
 };
 
 export function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], homeCamera: null, sportsOff: [], sportsWhen: 'always', sportsLogos: true, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+    navV: 4, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -132,6 +142,7 @@ export function normalizeProfile(p, id = p?.id) {
       Array.isArray(p.services) && !(p.navV >= 4) ? ['covers'] : [])
       .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
     navV: 4,
+    homeV: 1,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
     climateShortcuts: [...new Set((list(p.climateShortcuts) || []).filter(s => /^(light|switch|fan|cover)\.[\w]+$/.test(s)))].slice(0, CLIMATE_SC_MAX),   // the Climate page's own (2.37.0)
     // Speakers and TVs on Home, in order, for each Home room this display has had (players.js). A room not in here is automatic.
@@ -150,7 +161,7 @@ export function normalizeProfile(p, id = p?.id) {
     aliases: Object.fromEntries(Object.entries(p.aliases && typeof p.aliases === 'object' ? p.aliases : {})
       .filter(([k, v]) => ITEM_ID.test(k) && typeof v === 'string' && v.trim()).slice(0, 300).map(([k, v]) => [k, v.trim().slice(0, 60)])),
     // What this display hides and how it orders each section (see arrange.js).
-    hidden: withoutOldCards(cleanSections(p.hidden)),
+    hidden: withNewCards(withoutOldCards(cleanSections(p.hidden)), p.homeV),
     order: cleanSections(p.order),
     // Whose next alarm Home shows: a sensor, null (automatic) or 'off' (Home shows no alarm row).
     // Home's Energy card (2.38.0, src/core/energy.js): 'auto' (the Energy dashboard's power sensors), a power sensor, or null (no card).
@@ -183,6 +194,16 @@ export function normalizeProfile(p, id = p?.id) {
     peopleOpen: p.peopleOpen !== false,
     energyOpen: p.energyOpen !== false,
     shadesOpen: p.shadesOpen !== false,
+    mediaOpen: p.mediaOpen !== false,
+    cameraOpen: p.cameraOpen !== false,
+    sportsOpen: p.sportsOpen !== false,
+    // The camera on Home (2.42.0): one of Home Assistant's cameras, or null for the first one Security shows.
+    homeCamera: typeof p.homeCamera === 'string' && /^camera\.\w+$/.test(p.homeCamera) ? p.homeCamera : null,
+    // Sports scores (2.42.0, src/core/sports.js): TeamTracker sensors left off Home, whether it shows every game or only
+    // game days ('gameday': the card is gone the rest of the week), and the teams' logos (off: their colors and short names).
+    sportsOff: (list(p.sportsOff) || []).filter(s => /^sensor\.\w+$/.test(s)).slice(0, 60),
+    sportsWhen: p.sportsWhen === 'gameday' ? 'gameday' : 'always',
+    sportsLogos: p.sportsLogos !== false,
     // Climate on Phone and Mini: the modes and fan row under More, closed until opened (2.14.5).
     climateOpen: p.climateOpen === true,
     // Where Home's cards sit, for each kind of layout that was rearranged (see homelayout.js).

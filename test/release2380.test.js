@@ -72,16 +72,16 @@ test('the card: the number, what each part gives, and the graph once it has load
 });
 
 test('placed above Shortcuts on wide screens and above Family elsewhere; never on Compact or Mini', () => {
-  assert.deepEqual(homeArrangement(ctx().p, 'wide')[2], ['status', 'shades', 'energy', 'sc']);
+  assert.deepEqual(homeArrangement(ctx().p, 'wide')[2], ['status', 'camera', 'shades', 'energy', 'sports', 'sc']);
   const portrait = homeArrangement(ctx().p, 'portrait');
-  assert.equal(portrait[portrait.indexOf('people') - 1], 'energy');
+  assert.equal(portrait[portrait.indexOf('people') - 2], 'energy');
   const w = renderHome(ctx()), ph = renderPhoneHome(ctx({}, 'phone'));
   assert.ok(w.indexOf('a-energy') < w.indexOf('a-sc'));
   assert.match(ph, /a-energy/);
   const phone = homeArrangement(ctx().p, 'phone');
-  assert.equal(phone[phone.indexOf('people') - 1], 'energy');
+  assert.equal(phone[phone.indexOf('people') - 2], 'energy');
   for (const name of ['compact', 'mini']) assert.doesNotMatch(renderHome(ctx({}, name)), /a-energy/, name);
-  assert.deepEqual(normalizeHomeLayout({phone: ['people', 'agenda']}).phone.slice(0, 3), ['energy', 'people', 'agenda'], 'an old arrangement gets it above Family');
+  assert.deepEqual(normalizeHomeLayout({phone: ['people', 'agenda']}).phone.slice(0, 4), ['energy', 'sports', 'people', 'agenda'], 'an old arrangement gets it above Family');
 });
 
 test('loaded with the registries, exported, and a sensor this house lacks falls back to Automatic', async () => {

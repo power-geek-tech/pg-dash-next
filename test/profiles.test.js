@@ -112,7 +112,7 @@ test('aliases are per display, trimmed and validated', () => {
 
 test('sections: order, hide and restore are per display and per section', async () => {
   const {arranged, hidePatch, orderPatch} = await import('../src/core/arrange.js');
-  let p = normalizeProfile({id: 'x'});
+  let p = normalizeProfile({id: 'x', homeV: 1});
   const ids = ['light.a', 'light.b', 'light.c'];
   assert.deepEqual(arranged(p, 'room:den', ids), ids);
   p = {...p, ...orderPatch(p, 'room:den', ['light.c', 'light.a'])};

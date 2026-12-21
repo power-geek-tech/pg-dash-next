@@ -1,7 +1,8 @@
 // Pop-up sheets: light detail, the whole room, alerts, and the shortcut picker.
 import {icon} from './icons.js';
 import {esc, entityIcon, glowOf, rgbToHs, menuIdLine, rowId, menuSwitch} from './html.js';
-import {roomTiles, roomDeviceIds, alertRow, sceneChips, fanStatus, coverStatus, speedLabel, presetLabel, micClass} from './home.js';
+import {roomTiles, roomDeviceIds, alertRow, sceneChips, fanStatus, coverStatus, speedLabel, presetLabel, micClass, showsCard, homeCamId} from './home.js';
+import {homeKind} from '../core/homelayout.js';
 import {playerRow, volumeChoices} from './player.js';
 import {homePlayers, roomPlayersOn} from '../core/players.js';
 import {itemBits, sectionAttr, sectionLabel, itemName} from './arrange.js';
@@ -191,6 +192,7 @@ function itemActions(ctx, id, section) {
     const first = arranged(ctx.p, 'cameras', m.cameras.filter(c => m.entities[c]?.available))[0];
     if (section === 'cameras' && first !== id) out.push(['cam-primary', 'grid', 'Make main view', 'Show it large at the top', idA]);
     if (section === 'cameras' && m.cameras.some(c => c !== id && m.entities[c]?.available)) out.push(['cam-change', 'swap', 'Change camera', 'Show another one in this spot', idA]);
+    if (section === 'cameras' && homeKind(ctx.layout?.name)) out.push(['home-cam-toggle', 'home', 'Show on Home', 'A card of its own on this display’s Home', idA, showsCard(ctx.p, 'camera') && homeCamId(ctx) === id]);
   }
   if (sc) out.push(sc);
   if (rm) out.push(rm);

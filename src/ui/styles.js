@@ -330,6 +330,32 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .a-people{grid-area:people;flex:none}
 .a-shades{grid-area:shades;flex:none}
 .a-energy{grid-area:energy;flex:none}
+/* 2.42.0: Speakers & TVs, a camera and Sports scores, each a Home card of its own. Theme colors only; nothing moves. */
+.a-media{grid-area:media;flex:none}
+.a-media>.home-media>.np:first-child{margin-top:4px}
+.a-camera{grid-area:camera;flex:none}
+.a-camera .card-h{margin-bottom:10px}
+.cam.hcam{display:block;width:100%;aspect-ratio:16/9;max-height:340px;padding:0;cursor:pointer;color:inherit;font:inherit}
+.cam.hcam .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.a-sports{grid-area:sports;flex:none}
+.sp-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.sp-row{display:flex;flex-direction:column;gap:6px;width:100%;padding:10px 12px;border-radius:var(--r-md);border:1px solid var(--stroke);background:var(--tile);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.sp-row.sp-now{border-color:rgba(255,77,77,.4)}
+.sp-line{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px}
+.sp-side{display:flex;align-items:center;gap:8px;min-width:0}
+.sp-side:last-child{flex-direction:row-reverse}
+.sp-side b{font-size:15px;font-weight:650;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-side.lost{opacity:.55}
+.sp-logo{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:var(--track)}
+.sp-logo img{width:100%;height:100%;object-fit:contain}
+.sp-logo.none{width:12px;height:12px;margin:0 4px;background:var(--c,var(--ink3))}
+.sp-logo.none img{display:none}
+.sp-score{display:flex;align-items:baseline;gap:6px;font-size:24px;font-weight:650;letter-spacing:-.02em;line-height:1}
+.sp-score i{font-style:normal;font-weight:400;color:var(--ink3)}
+.sp-vs{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.sp-st{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;font-size:12.5px;font-weight:550;color:var(--ink2);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-st em{font-style:normal;color:var(--ink3)}.sp-st em::before{content:'·';margin-right:6px}
+.sp-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 2px rgba(255,77,77,.25)}
 .a-energy .card-h{margin-bottom:8px}
 .en-now{display:flex;align-items:baseline;gap:6px;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left}
 .en-now b{font-size:30px;font-weight:650;letter-spacing:-.02em;line-height:1}
@@ -395,6 +421,9 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* An arrangement of one's own (Home layout, landscape): any cards can share a column, so each keeps a usable height and a full column scrolls. */
 .home.own .col{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;margin:-12px;padding:12px}
 .home.own .col>.card{flex-shrink:0!important}
+/* 2.42.0: with more cards, a standard wide column scrolls too once it's full, instead of drawing one card over another. Shortcuts and the room still give up their space first. */
+.pg[data-layout=wide] .home:not(.own) .col{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;margin:-12px;padding:12px}
+.pg[data-layout=wide] .home .col>.a-status{flex-shrink:0}
 .home.own .roomcard:not(.folded){min-height:330px}
 .home.own .a-agenda:not(.folded){min-height:220px}
 .home.own .a-sc:not(.folded,.none){min-height:230px}

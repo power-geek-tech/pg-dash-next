@@ -26,7 +26,7 @@ test('the shades leave the room card for their own card, above Shortcuts', () =>
   assert.doesNotMatch(room(html), /cover\.den_/);
   assert.match(room(html), /light\.den_lamp/);
   assert.ok(html.indexOf('a-shades') < html.indexOf('a-sc'), 'above Shortcuts');
-  assert.deepEqual(homeArrangement(ctx().p, 'wide')[2], ['status', 'shades', 'energy', 'sc']);
+  assert.deepEqual(homeArrangement(ctx().p, 'wide')[2], ['status', 'camera', 'shades', 'energy', 'sports', 'sc']);
 });
 
 test('it goes by the name the display gives the Shades page', () => {
@@ -50,8 +50,8 @@ test('a shade hidden from the room stays hidden; a room with none has no card', 
 });
 
 test('a layout saved before puts Shades above Shortcuts wherever they were moved', () => {
-  assert.deepEqual(normalizeHomeLayout({wide: [['sc', 'clock'], ['room'], ['status', 'agenda', 'people']]}).wide[0], ['shades', 'energy', 'sc', 'clock', 'glance']);
-  assert.deepEqual(normalizeHomeLayout({portrait: ['room', 'clock', 'glance', 'status', 'sc', 'agenda', 'people']}).portrait, ['room', 'clock', 'glance', 'status', 'shades', 'sc', 'agenda', 'energy', 'people']);
+  assert.deepEqual(normalizeHomeLayout({wide: [['sc', 'clock'], ['room'], ['status', 'agenda', 'people']]}).wide[0], ['shades', 'energy', 'sports', 'sc', 'clock', 'glance']);
+  assert.deepEqual(normalizeHomeLayout({portrait: ['room', 'clock', 'glance', 'status', 'sc', 'agenda', 'people']}).portrait, ['room', 'media', 'clock', 'glance', 'status', 'camera', 'shades', 'sc', 'agenda', 'energy', 'sports', 'people']);
   assert.deepEqual(normalizeHomeLayout({wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'sc']]}), {}, 'the old standard one is still standard');
 });
 

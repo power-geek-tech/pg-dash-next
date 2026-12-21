@@ -12,7 +12,7 @@ import {createProfileStore, CLIMATE_SC_MAX, cachedProfile, startLook, defaultPro
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoToggleCalls, todoAddCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
-  browseSources, shuffleCalls, repeatCalls, nextRepeat, seekCalls, stopCalls, mediaPickCalls} from './core/actions.js';
+  browseSources, shuffleCalls, repeatCalls, nextRepeat, seekCalls, stopCalls, mediaPickCalls, pauseAllCalls} from './core/actions.js';
 import {phaseOf, isEvening, eventTimes} from './core/time.js';
 import {CSS} from './ui/styles.js';
 import {icon} from './ui/icons.js';
@@ -20,11 +20,11 @@ import {esc, morph, hsToRgb, setData} from './ui/html.js';
 import {homeKind, homeArrangement, keepHidden} from './core/homelayout.js';
 import {createAttention, newAttention, seenAll} from './core/attention.js';
 import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
-import {renderHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds, hasCard, showsCard} from './ui/home.js';
+import {renderHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds, hasCard, showsCard, homeCamId} from './ui/home.js';
 import {energyParts, energySeries, ENERGY_HOURS, ENERGY_REFRESH} from './core/energy.js';
 import {lightSheet, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet} from './ui/sheets.js';
 import {arrangeBar, hiddenSheet, itemName, sectionLabel} from './ui/arrange.js';
-import {arranged, hidePatch, orderPatch, cameraSwapPatch} from './core/arrange.js';
+import {arranged, hidePatch, orderPatch, cameraSwapPatch, HOME_CARDS} from './core/arrange.js';
 import {renderSettings, settingsSplit, SETTINGS_PAGES, SKIN_INFO, LAYOUT_NAMES} from './ui/settings.js';
 import {resetSheet, exportSheet, importSheet} from './ui/backup.js';
 import {exportSettings, exportFileName, readSettings, planImport, EXPORT_MAX_BYTES, IMPORT_ACCEPT} from './core/transfer.js';
@@ -52,7 +52,7 @@ import {renderTasks} from './ui/tasks.js';
 import {renderVehicles, carDetailsSheet, carMenuSheet, carRowMenuSheet, carPartMenuSheet, carMapSheet, carClimateSheet, carTiresSheet, carHistorySheet} from './ui/vehicles.js';
 import {renderCovers, shadeRooms} from './ui/covers.js';
 import {homePlayers, homePlayersPatch, addPlayer} from './core/players.js';
-import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet, cameraPickSheet} from './ui/playerlist.js';
+import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet, cameraPickSheet, homeCamSheet} from './ui/playerlist.js';
 import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSheet, BROWSE_LIMIT} from './ui/player.js';
 import {browserInfo} from './core/browser.js';
 import {weatherSheet} from './ui/weather.js';
@@ -345,7 +345,7 @@ class PgDash extends HTMLElement {
     this._timers = [
       setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),   // clock, media progress, and readings nobody sees
       setInterval(() => this._tickTimers(), 1000),                  // timer countdowns
-      setInterval(() => { if (this._view === 'security') { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
+      setInterval(() => { if (this._view === 'security' || (this._view === 'home' && this.shadowRoot.querySelector('.hcam'))) { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
       setInterval(() => { this._idleCheck(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) this._store.touch(); }, IDLE_CHECK_MS),   // touch: at most every 12 hours
       setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
       setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),   // no registry events: new rooms and devices the old way
@@ -1531,6 +1531,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'home-room') html = homeRoomSheet(ctx);
     else if (s.type === 'space-add') html = spaceAddSheet(ctx, s);
     else if (s.type === 'space-name') html = spaceNameSheet(ctx);
+    else if (s.type === 'home-cam') html = homeCamSheet(ctx);
     else if (s.type === 'cam-change') {
       if (!ctx.m.entities[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = cameraPickSheet(ctx, s.id);
@@ -2655,6 +2656,22 @@ class PgDash extends HTMLElement {
         return this._save({liveCameras: live ? before.filter(x => x !== id) : [...before, id]});
       }
       case 'cam-change': this._sheet = {type: 'cam-change', id}; return this._render();
+      // The camera on Home (2.42.0): choose it, or put one there from its menu on Security (the menu stays open: its switch shows the change).
+      case 'home-cam-open': this._sheet = {type: 'home-cam'}; return this._render();
+      case 'home-cam-pick': this._sheet = null; this._haptic(); return this._save({homeCamera: el.dataset.v || null, ...hidePatch(this._profile, HOME_CARDS, 'card.camera', false)});
+      case 'home-cam-toggle': {
+        const c = this._ctx(), on = showsCard(c.p, 'camera') && homeCamId(c) === id;
+        this._haptic();
+        if (on) return this._save(hidePatch(this._profile, HOME_CARDS, 'card.camera', true));
+        this._toast(`${itemName(m, id)} is on Home`, 'camera');
+        return this._save({homeCamera: id, ...hidePatch(this._profile, HOME_CARDS, 'card.camera', false)});
+      }
+      // Sports scores (2.42.0): a team on or off Home, from Settings → Home Page.
+      case 'sports-team': {
+        const off = this._profile.sportsOff || [];
+        return this._save({sportsOff: off.includes(el.dataset.v) ? off.filter(x => x !== el.dataset.v) : [...off, el.dataset.v]});
+      }
+      case 'media-pause-all': this._haptic(); return this._call(pauseAllCalls(homePlayers(this._ctx()).ids.map(x => m.entities[x])));
       case 'cam-swap': {
         const to = el.dataset.v, before = this._profile;
         this._sheet = null;
@@ -2692,7 +2709,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on · turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'cameraOpen', 'sportsOpen', 'sportsLogos'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
         if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});   // the Energy card switch: 'auto', or off   // the Alarm clock switch: 'off', or back to Automatic
@@ -2927,6 +2944,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=room]')) this._save({room: t.value || null});   // None: a phone with no Home room
       else if (t.matches('[data-set=alarm]')) this._save({alarm: t.value || null});
       else if (t.matches('[data-set=energy]')) this._save({energy: t.value || 'auto'});
+      else if (t.matches('[data-set=homeCamera]')) this._save({...(t.value === 'off' ? {} : {homeCamera: t.value || null}), ...hidePatch(this._profile, HOME_CARDS, 'card.camera', t.value === 'off')});   // Off hides the card; a camera shows it
       else if (t.matches('[data-set=timer]')) this._save({timer: t.value || null});
       else if (t.matches('[data-set=weather],[data-set=inside]')) this._setSource(t.dataset.set, t.value);
       else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});

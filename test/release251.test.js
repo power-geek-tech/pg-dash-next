@@ -30,15 +30,18 @@ test('Around the house is one card on every kind of Home: secure, lights, music'
 });
 
 test('with no Home room the room card keeps the players; fixed layouts and a hidden card keep the house lines in it', () => {
-  assert.match(draw({room: null}, 'wide'), /Speakers &amp; TVs<\/h2>/);
-  assert.equal(homeCardName(ctx({room: null}), 'room'), 'Speakers & TVs');
+  const own = {room: null, hidden: {'home-cards': ['card.media']}};   // since 2.42.0 the players are a card of their own unless that's hidden
+  assert.match(draw(own, 'wide'), /Speakers &amp; TVs<\/h2>/);
+  assert.equal(homeCardName(ctx(own), 'room'), 'Speakers & TVs');
+  assert.match(draw({room: null}, 'wide'), /a-media[\s\S]*<h3>Speakers &amp; TVs<\/h3>/);
+  assert.doesNotMatch(draw({room: null}, 'wide'), /data-key="house"/, 'the room card had only the players left');
   assert.equal(homeCardName(ctx({room: null, statusCard: false}), 'room'), 'Around the house');
   for (const h of [draw({room: null}, 'mini'), draw({room: null, statusCard: false}, 'wide')]) assert.match(h, /data-key="house"[\s\S]*ph-row-rooms/);
 });
 
 test('a phone’s old separate card is dropped from what was saved', () => {
   const p = normalizeProfile({...defaultProfile('d'), hidden: {'home-cards': ['card.house', 'card.sc']}, homeLayout: {phone: ['house', 'sc', 'glance', 'status', 'agenda', 'people']}});
-  assert.deepEqual([p.hidden, p.homeLayout], [{'home-cards': ['card.sc']}, {phone: ['sc', 'glance', 'status', 'agenda', 'energy', 'people', 'room']}]);
+  assert.deepEqual([p.hidden, p.homeLayout], [{'home-cards': ['card.sc']}, {phone: ['sc', 'glance', 'status', 'camera', 'agenda', 'energy', 'sports', 'people', 'room']}]);
   assert.deepEqual(normalizeProfile({...defaultProfile('d'), hidden: {'home-cards': ['card.house']}}).hidden, {});
 });
 

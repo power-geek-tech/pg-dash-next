@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.41.3 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.42.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.41.3';
+const PG_DASH_VERSION = '2.42.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -341,6 +341,9 @@ function mediaCalls(e, cmd) {
   const svc = {toggle: 'media_play_pause', next: 'media_next_track', prev: 'media_previous_track'}[cmd];
   return svc ? [call('media_player', svc, {entity_id: e.source || e.id})] : [];
 }
+
+/** Pause every one of these players that's playing (Speakers & TVs on Home, 2.42.0). Each pauses on its own: one that can't isn't held up by the others. */
+function pauseAllCalls(es) { return es.filter(e => e?.state === 'playing').map(e => call('media_player', 'media_pause', {entity_id: e.source || e.id})); }
 
 // The rest of a player's controls. `e.ctl` (model.js) names the copy of the player that each one works on.
 function shuffleCalls(e, on) { return e.ctl?.shuffle ? [call('media_player', 'shuffle_set', {entity_id: e.ctl.shuffle.id, shuffle: !!on})] : []; }
@@ -2228,10 +2231,12 @@ function clampZoom(zoom) {
 const HOME_DEFAULTS = {
   // Shades (since 2.36.0) is the Home room's shades, blinds and drapes, as a card of their own. Energy (2.38.0) sits above Family,
   // except on a wide screen, whose first column is full: there it's above Shortcuts, which scroll to make room.
-  wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'shades', 'energy', 'sc']],
-  portrait: ['clock', 'glance', 'status', 'room', 'shades', 'sc', 'agenda', 'energy', 'people'],
-  // The phone's room card shows only a Custom Home room (item 5); phones never show a real room's devices on Home.
-  phone: ['glance', 'status', 'room', 'sc', 'agenda', 'energy', 'people'],
+  // Speakers & TVs (2.42.0) is this display's players, under the room they used to be part of; Camera (2.42.0) sits below
+  // Around the house, and Sports scores (2.42.0) above Family (wide: above Shortcuts).
+  wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc']],
+  portrait: ['clock', 'glance', 'status', 'room', 'media', 'shades', 'camera', 'sc', 'agenda', 'energy', 'sports', 'people'],
+  // The phone's room card shows only a Custom Home room (item 5); phones never show a real room's devices or players on Home.
+  phone: ['glance', 'status', 'camera', 'room', 'sc', 'agenda', 'energy', 'sports', 'people'],
 };
 /** The kind of arrangement a layout uses, or null when its Home is fixed. */
 const homeKind = name => (HOME_DEFAULTS[name] ? name : null);
@@ -2246,6 +2251,9 @@ function cleanArrangement(kind, v) {
   const before = (list, id, card) => list.flatMap(x => (Array.isArray(x) ? [before(x, id, card)] : x === id ? [card, id] : [x]));
   for (const [card, id] of [['shades', 'sc'], kind === 'wide' ? ['energy', 'sc'] : ['energy', 'people']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card) && v.flat().includes(id)) v = before(v, id, card);
   if (Array.isArray(v) && all.includes('shades') && !v.flat().includes('shades')) v = after(v, 'room', 'shades');
+  // 2.42.0's cards: Speakers & TVs below the room, Camera below Around the house, Sports scores above Family (wide: above Shortcuts).
+  for (const [id, card] of [['room', 'media'], ['status', 'camera']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card) && v.flat().includes(id)) v = after(v, id, card);
+  for (const [card, id] of [['sports', kind === 'wide' ? 'sc' : 'people']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card) && v.flat().includes(id)) v = before(v, id, card);
   const take = list => (Array.isArray(list) ? list : []).filter(x => all.includes(x) && !seen.has(x) && seen.add(x));
   if (kind !== 'wide') { const out = take(v); return [...out, ...all.filter(x => !seen.has(x))]; }
   const cols = base.map((_, i) => take(Array.isArray(v) ? v[i] : null));
@@ -3043,6 +3051,16 @@ function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}}) {
 const CLIMATE_SC_MAX = 8;
 const SERVICES = ['rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts'];
 /** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
+/**
+ * Speakers & TVs, Camera and Sports scores joined Home's cards in 2.42.0 (homeV 1). A display saved before then starts with
+ * all three hidden, once, so its Home looks as it did: its speakers and TVs stay in the room card. A new display hides only
+ * the camera, until one is chosen. After that, their choice stands.
+ */
+function withNewCards(hidden, v) {
+  if (v >= 1) return hidden;
+  const cards = hidden['home-cards'] || [];
+  return {...hidden, 'home-cards': [...new Set([...cards, 'card.media', 'card.camera', 'card.sports'])]};
+}
 function withoutOldCards({'home-cards': cards = [], ...rest}) {
   const left = cards.filter(id => id !== 'card.house');
   return left.length ? {...rest, 'home-cards': left} : rest;
@@ -3081,8 +3099,8 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 4, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], homeCamera: null, sportsOff: [], sportsWhen: 'always', sportsLogos: true, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+    navV: 4, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -3154,6 +3172,7 @@ function normalizeProfile(p, id = p?.id) {
       Array.isArray(p.services) && !(p.navV >= 4) ? ['covers'] : [])
       .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
     navV: 4,
+    homeV: 1,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
     climateShortcuts: [...new Set((list(p.climateShortcuts) || []).filter(s => /^(light|switch|fan|cover)\.[\w]+$/.test(s)))].slice(0, CLIMATE_SC_MAX),   // the Climate page's own (2.37.0)
     // Speakers and TVs on Home, in order, for each Home room this display has had (players.js). A room not in here is automatic.
@@ -3172,7 +3191,7 @@ function normalizeProfile(p, id = p?.id) {
     aliases: Object.fromEntries(Object.entries(p.aliases && typeof p.aliases === 'object' ? p.aliases : {})
       .filter(([k, v]) => ITEM_ID.test(k) && typeof v === 'string' && v.trim()).slice(0, 300).map(([k, v]) => [k, v.trim().slice(0, 60)])),
     // What this display hides and how it orders each section (see arrange.js).
-    hidden: withoutOldCards(cleanSections(p.hidden)),
+    hidden: withNewCards(withoutOldCards(cleanSections(p.hidden)), p.homeV),
     order: cleanSections(p.order),
     // Whose next alarm Home shows: a sensor, null (automatic) or 'off' (Home shows no alarm row).
     // Home's Energy card (2.38.0, src/core/energy.js): 'auto' (the Energy dashboard's power sensors), a power sensor, or null (no card).
@@ -3205,6 +3224,16 @@ function normalizeProfile(p, id = p?.id) {
     peopleOpen: p.peopleOpen !== false,
     energyOpen: p.energyOpen !== false,
     shadesOpen: p.shadesOpen !== false,
+    mediaOpen: p.mediaOpen !== false,
+    cameraOpen: p.cameraOpen !== false,
+    sportsOpen: p.sportsOpen !== false,
+    // The camera on Home (2.42.0): one of Home Assistant's cameras, or null for the first one Security shows.
+    homeCamera: typeof p.homeCamera === 'string' && /^camera\.\w+$/.test(p.homeCamera) ? p.homeCamera : null,
+    // Sports scores (2.42.0, src/core/sports.js): TeamTracker sensors left off Home, whether it shows every game or only
+    // game days ('gameday': the card is gone the rest of the week), and the teams' logos (off: their colors and short names).
+    sportsOff: (list(p.sportsOff) || []).filter(s => /^sensor\.\w+$/.test(s)).slice(0, 60),
+    sportsWhen: p.sportsWhen === 'gameday' ? 'gameday' : 'always',
+    sportsLogos: p.sportsLogos !== false,
     // Climate on Phone and Mini: the modes and fan row under More, closed until opened (2.14.5).
     climateOpen: p.climateOpen === true,
     // Where Home's cards sit, for each kind of layout that was rearranged (see homelayout.js).
@@ -5978,6 +6007,7 @@ const ICON_PATHS = {
   input:'<path d="M3 12h11M10.5 8l4 4-4 4"/><path d="M13 4.5h5A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5h-5"/>',
   library:'<path d="M5 4v16M9 4v16"/><path d="m13 4.8 3.9-1 4 15.5-3.9 1Z"/>',
   updown:'<path d="M8 20V4L4.5 7.5M8 4l3.5 3.5M16 4v16l-3.5-3.5M16 20l3.5-3.5"/>',
+  trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M9.5 17h5"/>',
   swap:'<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>',
   back:'<path d="m15 6-6 6 6 6"/>',
   folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
@@ -6560,7 +6590,7 @@ function pointAt(points, t) {
 
 
 /** Each Home card's name and icon. The room card goes by its room where that's known (homeCardName in home.js). */
-const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], energy: ['Energy', 'bolt'], shades: ['Shades', 'shade'], sc: ['Shortcuts', 'grid']};
+const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], energy: ['Energy', 'bolt'], shades: ['Shades', 'shade'], media: ['Speakers & TVs', 'music'], camera: ['Camera', 'camera'], sports: ['Sports', 'trophy'], sc: ['Shortcuts', 'grid']};
 
 /**
  * Home's own cards can be held by any part that isn't a control, for a menu with Move. Not where the layout is fixed
@@ -6934,6 +6964,69 @@ function houseRows(ctx) {
 
 const houseRow = (page, ic, title, sub, cls) => `<button class="ph-row ${cls}" data-act="nav" data-v="${page}" data-key="ph-row-${page}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${icon('chev')}</span></button>`;
 
+// \u2500\u2500 src/core/sports.js
+// Sports scores on Home (2.42.0): your teams' games, read from the TeamTracker integration's sensors
+// (https://github.com/vasqued2/ha-teamtracker). PG Dash only reads them: it installs nothing and asks no one else for
+// scores, and with no TeamTracker sensors there's no card. Each sensor follows one team; its state is PRE (a game is
+// coming), IN (on now), POST (just played), BYE or NOT_FOUND, and its attributes carry the teams, scores and clock.
+
+/** Is this a TeamTracker sensor? It's known by its attributes, which no other integration has together. */
+const isTeamTracker = (id, s) => id.startsWith('sensor.') && !!s?.attributes && typeof s.attributes.team_abbr === 'string' && 'opponent_abbr' in s.attributes && 'league' in s.attributes;
+
+const spNum = v => (v === null || v === undefined || v === '' || Number.isNaN(+v) ? null : +v);
+const spColor = v => (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : null);
+/** A logo is only drawn from a web address, never anything that could run. */
+const spLogo = v => (typeof v === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(v) ? v : null);
+function spSide(a, k) {
+  const colors = Array.isArray(a[`${k}_colors`]) ? a[`${k}_colors`] : [];
+  return {abbr: String(a[`${k}_abbr`] || '').slice(0, 6) || '?', name: String(a[`${k}_name`] || a[`${k}_abbr`] || ''), logo: spLogo(a[`${k}_logo`]), color: spColor(colors[0]),
+    score: spNum(a[`${k}_score`]), winner: a[`${k}_winner`] === true, record: typeof a[`${k}_record`] === 'string' ? a[`${k}_record`] : '', rank: spNum(a[`${k}_rank`])};
+}
+
+/** One sensor as a game: {id, state, league, team, opp, home, at, clock, tv, venue, name}. */
+function readGame(id, s) {
+  const a = s.attributes, at = a.date ? new Date(a.date) : null;
+  return {id, state: ['PRE', 'IN', 'POST', 'BYE'].includes(s.state) ? s.state : 'NONE', league: String(a.league || ''), sport: String(a.sport || ''),
+    team: spSide(a, 'team'), opp: spSide(a, 'opponent'), home: a.team_homeaway !== 'away', at: at && !Number.isNaN(+at) ? at : null,
+    clock: typeof a.clock === 'string' ? a.clock : '', tv: typeof a.tv_network === 'string' ? a.tv_network : '', venue: typeof a.venue === 'string' ? a.venue : '',
+    name: String(a.friendly_name || a.team_name || a.team_abbr)};
+}
+
+const spSameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+/** Game day: on now, starting today, or started in the last 16 hours (so it ended in about the last 12). */
+const gameDay = (g, now) => g.state === 'IN' || (g.state === 'PRE' && !!g.at && spSameDay(g.at, now)) || (g.state === 'POST' && (!g.at || +now - +g.at < 12 * 36e5 + 4 * 36e5));
+
+/** Every TeamTracker sensor Home Assistant has, as games, in the order they were found (for Settings). */
+function allTeams(states) {
+  return Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s));
+}
+
+const SP_RANK = {IN: 0, PRE: 1, POST: 2, BYE: 3, NONE: 4};
+/**
+ * The games Home shows: teams switched off in Settings are left out, and so is a team with nothing scheduled.
+ * On now first, then the next to start, then the latest results. With `sportsWhen` 'gameday', only what's on today.
+ */
+function shownGames(states, p, now = new Date()) {
+  const off = new Set(p.sportsOff || []);
+  return allTeams(states).filter(g => !off.has(g.id) && g.state !== 'NONE' && (p.sportsWhen !== 'gameday' || gameDay(g, now)))
+    .sort((a, b) => SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)));
+}
+
+/** How a game stands, in a few words: the clock while it's on, when it starts, or how it ended. */
+function gameStatus(g, now, {use24 = false} = {}) {
+  if (g.state === 'IN') return g.clock || 'On now';
+  if (g.state === 'BYE') return 'Bye week';
+  if (g.state === 'POST') {
+    const t = g.team.score, o = g.opp.score, res = g.team.winner ? 'Won' : g.opp.winner ? 'Lost' : t != null && o != null && t === o ? 'Tied' : '';
+    return ['Final', res].filter(Boolean).join(' \u00b7 ');
+  }
+  if (!g.at) return 'Coming up';
+  const time = timeText(g.at, use24);
+  const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 && days < 7 ? g.at.toLocaleDateString('en-US', {weekday: 'long'}) : g.at.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'});
+  return `${day} \u00b7 ${time}`;
+}
+
 // \u2500\u2500 src/ui/player.js
 // Speakers and TVs wherever they appear: the compact player row (Home, room panels), its volume controls,
 // the picker for this display's Home players, and the media browser.
@@ -7130,6 +7223,8 @@ function browseSheet(ctx, s) {
 // \u2500\u2500 src/ui/home.js
 // The Home page: the display's own room, with the clock, weather, agenda, alerts and its shortcuts.
 // Every room uses the same layout. Returns HTML; index.js binds the events.
+
+
 
 
 
@@ -7501,10 +7596,36 @@ const showsStatus = p => p.statusCard !== false && ['security', 'rooms', 'media'
 const showsCard = (p, id) => (id === 'status' ? showsStatus(p) : !isHidden(p, HOME_CARDS, `card.${id}`));
 /** With no Home room, the room card has only this display's players left to show when Around the house is a card of its own. */
 const houseOnHome = ({m, p, layout}) => !m.rooms[p.room] && !homeSpace({m, p}) && !!homeKind(layout?.name) && showsStatus(p);
+/** Speakers & TVs as a card of their own (2.42.0): where Home's cards are arranged, but not on a phone, whose Home has no players. Hidden, they go back in the room card. */
+const mediaApart = ({p, layout}) => !!homeKind(layout?.name) && layout?.name !== 'phone' && showsCard(p, 'media');
+/** The camera on Home (2.42.0): the one chosen, or the first Security shows. */
+function homeCamId({m, p}) {
+  if (m.entities[p.homeCamera]?.kind === 'camera') return p.homeCamera;
+  return arranged(p, 'cameras', m.cameras.filter(id => m.entities[id]?.available))[0] || null;
+}
 /** The room Home's room card shows: the Home room, or this display's Custom Home room once it has a name or a device. */
 const homeRoomId = ({m, p}) => (m.rooms[p.room] ? p.room : (s => (s ? spaceKey(s) : null))(homeSpace({m, p})));
 /** Does this card have anything to show? Weather & climate needs either one, or a phone's next alarm. Up next needs the Calendar page and a calendar, People needs people. */
-const hasCard = ({m, p, layout, states, energy}, id) => (id === 'energy' ? !!homeKind(layout?.name) && !!energyParts(p, energy?.rates, states) : id === 'agenda' ? hasService(p, 'calendar') && m.calendars.length > 0 : id === 'people' ? m.people.length > 0 : id === 'glance' ? m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone' : id === 'shades' ? homeShadeIds({m, p, layout}).length > 0 : id === 'room' && layout?.name === 'phone' ? !!homeSpace({m, p}) : id === 'room' && houseOnHome({m, p, layout}) ? m.players.length > 0 : true);
+function hasCard(ctx, id) {
+  const {m, p, layout, states, energy} = ctx;
+  switch (id) {
+    case 'energy': return !!homeKind(layout?.name) && !!energyParts(p, energy?.rates, states);
+    case 'agenda': return hasService(p, 'calendar') && m.calendars.length > 0;
+    case 'people': return m.people.length > 0;
+    case 'glance': return m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone';
+    case 'shades': return homeShadeIds({m, p, layout}).length > 0;
+    // Speakers & TVs: this display's players, or the Add box while it has none (unless that was hidden).
+    case 'media': return !!homeKind(layout?.name) && layout?.name !== 'phone' && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
+    case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
+    case 'sports': return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date()).length > 0;
+    case 'room':
+      if (layout?.name === 'phone') return !!homeSpace({m, p});
+      // With no Home room, the room card held only the players: on their own card, there's nothing left for it.
+      if (houseOnHome({m, p, layout})) return m.players.length > 0 && !mediaApart({p, layout});
+      return true;
+    default: return true;
+  }
+}
 /**
  * The Home room's shades, blinds and drapes when they're a card of their own (since 2.36.0): a real Home room, a layout that
  * arranges Home's cards, and the card not hidden. Otherwise they stay in the room card with the lights, as before.
@@ -7573,6 +7694,70 @@ function shadesCard(ctx) {
     ${open ? `<div class="tiles${ctx.arrange === sec ? ' arranging' : ''}" ${sectionAttr(sec)} style="grid-template-columns:repeat(${es.length > 4 ? 3 : 2},1fr)">${es.map(e => coverTile(e, itemBits(ctx, sec, e.id))).join('')}</div>` : ''}</section>`;
 }
 
+/**
+ * Speakers & TVs on Home (2.42.0): this display's players as a card of their own, which moves, folds and hides like the
+ * others. The same rows as in the room card, so their order and choices carry over. With two or more playing, Pause all.
+ */
+function mediaCard(ctx) {
+  const {m, p} = ctx, {ids} = homePlayers(ctx), es = ids.map(id => m.entities[id]).filter(Boolean), open = p.mediaOpen !== false;
+  const playing = es.filter(e => e.state === 'playing');
+  const sub = playing.length > 1 ? `${playing.length} playing` : playing.length ? `Playing on ${playing[0].name}` : es.length ? 'Nothing playing' : '';
+  const btns = ctx.arrange ? '' : (playing.length > 1 ? `<button class="iconbtn sm" data-act="media-pause-all" title="Pause all" aria-label="Pause all">${icon('pause')}</button>` : '')
+    + (open && es.length && es.length < MAX_HOME_PLAYERS ? `<button class="iconbtn sm" data-act="home-add" title="Add a speaker or TV" aria-label="Add a speaker or TV">${icon('plus')}</button>` : '');
+  return `<section class="card a-media${open ? '' : ' folded'}" data-key="media"${cardHold(ctx, 'media')}>${foldHead(p, 'mediaOpen', 'Speakers &amp; TVs', {sub, keep: true, extra: btns ? `<span class="end">${btns}</span>` : ''})}${open ? homeMedia(ctx, false) : ''}</section>`;
+}
+
+/** The menu rows a camera on Home adds: watch it, live or snapshot (the same setting as on Security), and another camera. */
+function camMenuRows(ctx, row) {
+  const {m, p} = ctx, id = homeCamId(ctx), live = (p.liveCameras || []).includes(id);
+  if (!id) return '';
+  return row(`data-act="more" data-id="${esc(id)}"`, 'camera', 'Watch live video', 'Full screen')
+    + menuSwitch('cam-live', 'camera', 'Live view', 'Moving picture on Home and Security \u00b7 off shows a snapshot', live, `data-id="${esc(id)}"`)
+    + (m.cameras.filter(c => m.entities[c]).length > 1 ? row('data-act="home-cam-open"', 'swap', 'Change camera', esc(itemName(m, id))) : '');
+}
+
+/**
+ * A camera on Home (2.42.0): the camera chosen in Settings \u2192 Home Page (or the first on Security), as on Security: a
+ * snapshot that refreshes every 10 seconds, or live where Live view is on. Tap for its live video, full screen.
+ */
+function cameraCard(ctx) {
+  const {m, p} = ctx, id = homeCamId(ctx), e = m.entities[id], open = p.cameraOpen !== false;
+  const live = (p.liveCameras || []).includes(id) && e.available;
+  const src = e.picture && e.available ? `${ctx.hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${ctx.camTick || 0}` : '';
+  const sub = !e.available ? 'Offline' : live ? 'Live' : 'Snapshot';
+  return `<section class="card a-camera${open ? '' : ' folded'}" data-key="camera"${cardHold(ctx, 'camera')}>${foldHead(p, 'cameraOpen', esc(itemName(m, id)), {sub, keep: true})}
+    ${open ? `<button class="cam hcam" data-act="more" data-id="${esc(id)}" data-key="hcam-${esc(id)}" aria-label="${esc(itemName(m, id))}: watch live video">
+      <span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
+      ${live ? `<span class="cam-stream" data-camera-stream="${esc(id)}" data-keep></span><span class="ts live"><i></i>LIVE</span>` : ''}</button>` : ''}</section>`;
+}
+
+/** A team's badge: its logo, or a dot in its own color where logos are off, it has none, or it doesn't load. Its short name is beside it either way. */
+function teamBadge(t, logos) {
+  const c = t.color ? ` style="--c:${esc(t.color)}"` : '';
+  return logos && t.logo ? `<span class="sp-logo"${c}><img src="${esc(t.logo)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('none')"></span>` : `<span class="sp-logo none"${c}></span>`;
+}
+/** One game: your team first, then the score or when it starts, then the other team. Tap for TeamTracker's sensor in Home Assistant. */
+function gameRow(g, ctx) {
+  const logos = ctx.p.sportsLogos !== false, scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null;
+  const side = (t, other) => `<span class="sp-side${g.state === 'POST' && other.winner && !t.winner ? ' lost' : ''}">${teamBadge(t, logos)}<b>${esc(t.abbr)}</b></span>`;
+  const mid = scored ? `<b class="sp-score num"><span>${g.team.score}</span><i>\u2013</i><span>${g.opp.score}</span></b>` : `<span class="sp-vs">${g.state === 'BYE' ? '' : g.home ? 'vs' : 'at'}</span>`;
+  const status = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24}), extra = g.state === 'PRE' && g.tv ? ` \u00b7 ${g.tv}` : '';
+  const label = `${g.team.name || g.team.abbr} ${scored ? `${g.team.score}, ${g.opp.name || g.opp.abbr} ${g.opp.score}` : `${g.home ? 'vs' : 'at'} ${g.opp.name || g.opp.abbr}`}. ${status}`;
+  return `<button class="sp-row${g.state === 'IN' ? ' sp-now' : ''}" data-act="more" data-id="${esc(g.id)}" data-key="sp-${esc(g.id)}" aria-label="${esc(label)}">
+    <span class="sp-line">${side(g.team, g.opp)}${g.state === 'BYE' ? '' : mid}${g.state === 'BYE' ? '' : side(g.opp, g.team)}</span>
+    <span class="sp-st">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc(status + extra)}${g.league ? `<em>${esc(g.league)}</em>` : ''}</span></button>`;
+}
+/**
+ * Sports scores (2.42.0): your teams' games from the TeamTracker integration, which PG Dash only reads. Games on now come
+ * first, with a red dot, then the next to start and the latest results. Collapsed, a game that's on keeps its score in view.
+ */
+function sportsCard(ctx) {
+  const {p} = ctx, games = shownGames(ctx.states, p, ctx.now || new Date()), open = p.sportsOpen !== false, on = games.filter(g => g.state === 'IN');
+  const top = on[0], sub = top && top.team.score != null ? `${top.team.abbr} ${top.team.score}\u2013${top.opp.score} ${top.opp.abbr}` : on.length ? 'On now' : games[0]?.state === 'PRE' ? `Next: ${gameStatus(games[0], ctx.now || new Date(), {use24: ctx.use24})}` : 'Latest results';
+  return `<section class="card a-sports${open ? '' : ' folded'}" data-key="sports"${cardHold(ctx, 'sports')}>${foldHead(p, 'sportsOpen', 'Sports', {sub: open && on.length ? `${on.length} on now` : sub, keep: true})}
+    ${open ? `<div class="sp-list">${games.map(g => gameRow(g, ctx)).join('')}</div>` : ''}</section>`;
+}
+
 function renderHome(ctx) {
   const {m, p} = ctx;
   const issues = hasService(p, 'security') ? ctx.issues : [];
@@ -7581,7 +7766,7 @@ function renderHome(ctx) {
   if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
   const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
   if (kind && !homeCards(kind).some(shows)) return emptyHome();
-  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), sc: () => shortcutsCard(ctx)};
+  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), media: () => mediaCard(ctx), camera: () => cameraCard(ctx), sports: () => sportsCard(ctx), sc: () => shortcutsCard(ctx)};
   const draw = ids => ids.filter(shows).map(id => cards[id]()).join('');
   if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind))}</div></div>`;
   // Short landscape screens place the same cards by grid area, so the order here doesn't matter to them.
@@ -7592,7 +7777,7 @@ function renderHome(ctx) {
 }
 
 /** What a Home card is called in its menu and while arranging; the room card goes by its room. */
-function homeCardName({m, p, layout}, id) { return id === 'shades' ? pageEntry('covers', p)[1] : id === 'room' ? m.rooms[p.room]?.name || (homeSpace({m, p}) ? roomOf({m, p}, homeRoomId({m, p})).name : '') || (houseOnHome({m, p, layout}) ? 'Speakers & TVs' : 'Around the house') : HOME_CARD_INFO[id][0]; }
+function homeCardName({m, p, layout}, id) { return id === 'shades' ? pageEntry('covers', p)[1] : id === 'camera' ? (c => (c ? itemName(m, c) : 'Camera'))(homeCamId({m, p})) : id === 'room' ? m.rooms[p.room]?.name || (homeSpace({m, p}) ? roomOf({m, p}, homeRoomId({m, p})).name : '') || (houseOnHome({m, p, layout}) ? 'Speakers & TVs' : 'Around the house') : HOME_CARD_INFO[id][0]; }
 
 /**
  * Arranging Home: every card as a small block of the same size, in the display's columns (or one list), so they swap cleanly
@@ -7617,7 +7802,7 @@ function addBoxSheet() {
 
 /** The menu for a Home card that was held. */
 function homeCardSheet(ctx, id) {
-  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', energy: 'energyOpen', shades: 'shadesOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
+  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', energy: 'energyOpen', shades: 'shadesOpen', media: 'mediaOpen', camera: 'cameraOpen', sports: 'sportsOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
   const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(HOME_CARD_INFO[id][1])}</span><div><h2>${esc(homeCardName(ctx, id))}</h2><span>Card on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">
@@ -7625,10 +7810,14 @@ function homeCardSheet(ctx, id) {
       ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Rearrange shortcuts', 'Or remove them') : ''}
       ${space ? row('data-act="space-add"', 'plus', 'Add devices', 'Lights, locks, doors & more, from any room') : ''}
       ${space ? row('data-act="space-rename"', 'pencil', p.spaces?.[0]?.name.trim() ? 'Rename' : 'Name this card', esc(p.spaces?.[0]?.name.trim() || 'What should this be called?')) : ''}
+      ${id === 'media' ? row('data-act="home-add"', 'plus', 'Choose speakers & TVs', 'Which ones this display\u2019s Home shows') : ''}
+      ${id === 'media' && homePlayers(ctx).ids.length > 1 ? row('data-act="move" data-sec="home-media"', 'grid', 'Rearrange speakers & TVs', 'Or remove them') : ''}
+      ${id === 'camera' ? camMenuRows(ctx, row) : ''}
+      ${id === 'sports' ? row('data-act="set-open" data-v="home"', 'trophy', 'Choose teams', 'Which TeamTracker teams show here') : ''}
       ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
       ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'Arrange Home\u2019s cards')}
       ${foldable && !fixed ? row(`data-act="set" data-k="${foldable}" data-v="${p[foldable] === false}"`, p[foldable] === false ? 'down' : 'up', p[foldable] === false ? 'Expand' : 'Collapse', 'On this display') : ''}
-      ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : 'Hide', 'Show it again in Settings \u2192 Home Page')}
+      ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : 'Hide', id === 'media' ? 'They go back in the room card \u00b7 show it again in Settings \u2192 Home Page' : 'Show it again in Settings \u2192 Home Page')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;
 }
@@ -7642,7 +7831,7 @@ function houseSection(ctx) {
         <div class="room-h st-h"><div><div class="eyebrow">Whole house</div><h2>Around the house</h2></div>${foldCount(ctx.p, 'houseOpen', hasService(ctx.p, 'security') ? ctx.issues.length : 0)}${foldButton(ctx.p, 'houseOpen', 'Around the house')}</div>
         ${!open ? '' : houseRows(ctx) || `<div class="empty">Rooms and Media are off on this display. ${settingsLink('show', 'Pages &amp; Rooms')}</div>`}
         <div class="rscenes"></div>
-        ${homeMedia(ctx)}
+        ${mediaApart(ctx) ? '' : homeMedia(ctx)}
       </section>`;
 }
 
@@ -7655,7 +7844,7 @@ function roomSection(ctx) {
   const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && !m.entities[id].members).length;
   const fansOn = shown.filter(id => m.entities[id]?.kind === 'fan' && m.entities[id].on).length;
   const switchesOn = shown.filter(id => m.entities[id]?.kind === 'switch' && m.entities[id].on).length;   // counted, but All off leaves switches alone
-  const media = homeMedia(ctx);
+  const media = mediaApart(ctx) ? '' : homeMedia(ctx);
   return `<section class="card roomcard a-room${media ? '' : ' no-media'}" data-key="room"${cardHold(ctx, 'room')}>
         <div class="room-h">
           <div><div class="eyebrow">This room</div><h2>${esc(R.name)}</h2>
@@ -8243,11 +8432,11 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
 const LOCKED_ACTS = new Set(['sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
-  'sc-arrange', 'add-sc', 'climate-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
+  'sc-arrange', 'add-sc', 'climate-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
 // Folding a card is part of using Home, and the lock itself has to turn off.
-const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen']);
+const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'cameraOpen', 'sportsOpen']);
 
 /** Does Interface lock hold back this action? `k` is the setting a 'set' action changes. */
 const isLockedAct = (act, k) => LOCKED_ACTS.has(act) || (act === 'set' && !FREE_SETTINGS.has(k));
@@ -8421,6 +8610,7 @@ function contactList(m) {
 
 // \u2500\u2500 src/ui/sheets.js
 // Pop-up sheets: light detail, the whole room, alerts, and the shortcut picker.
+
 
 
 
@@ -8612,6 +8802,7 @@ function itemActions(ctx, id, section) {
     const first = arranged(ctx.p, 'cameras', m.cameras.filter(c => m.entities[c]?.available))[0];
     if (section === 'cameras' && first !== id) out.push(['cam-primary', 'grid', 'Make main view', 'Show it large at the top', idA]);
     if (section === 'cameras' && m.cameras.some(c => c !== id && m.entities[c]?.available)) out.push(['cam-change', 'swap', 'Change camera', 'Show another one in this spot', idA]);
+    if (section === 'cameras' && homeKind(ctx.layout?.name)) out.push(['home-cam-toggle', 'home', 'Show on Home', 'A card of its own on this display\u2019s Home', idA, showsCard(ctx.p, 'camera') && homeCamId(ctx) === id]);
   }
   if (sc) out.push(sc);
   if (rm) out.push(rm);
@@ -9891,6 +10082,32 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .a-people{grid-area:people;flex:none}
 .a-shades{grid-area:shades;flex:none}
 .a-energy{grid-area:energy;flex:none}
+/* 2.42.0: Speakers & TVs, a camera and Sports scores, each a Home card of its own. Theme colors only; nothing moves. */
+.a-media{grid-area:media;flex:none}
+.a-media>.home-media>.np:first-child{margin-top:4px}
+.a-camera{grid-area:camera;flex:none}
+.a-camera .card-h{margin-bottom:10px}
+.cam.hcam{display:block;width:100%;aspect-ratio:16/9;max-height:340px;padding:0;cursor:pointer;color:inherit;font:inherit}
+.cam.hcam .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.a-sports{grid-area:sports;flex:none}
+.sp-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.sp-row{display:flex;flex-direction:column;gap:6px;width:100%;padding:10px 12px;border-radius:var(--r-md);border:1px solid var(--stroke);background:var(--tile);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.sp-row.sp-now{border-color:rgba(255,77,77,.4)}
+.sp-line{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px}
+.sp-side{display:flex;align-items:center;gap:8px;min-width:0}
+.sp-side:last-child{flex-direction:row-reverse}
+.sp-side b{font-size:15px;font-weight:650;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-side.lost{opacity:.55}
+.sp-logo{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:var(--track)}
+.sp-logo img{width:100%;height:100%;object-fit:contain}
+.sp-logo.none{width:12px;height:12px;margin:0 4px;background:var(--c,var(--ink3))}
+.sp-logo.none img{display:none}
+.sp-score{display:flex;align-items:baseline;gap:6px;font-size:24px;font-weight:650;letter-spacing:-.02em;line-height:1}
+.sp-score i{font-style:normal;font-weight:400;color:var(--ink3)}
+.sp-vs{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.sp-st{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;font-size:12.5px;font-weight:550;color:var(--ink2);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-st em{font-style:normal;color:var(--ink3)}.sp-st em::before{content:'\u00b7';margin-right:6px}
+.sp-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 2px rgba(255,77,77,.25)}
 .a-energy .card-h{margin-bottom:8px}
 .en-now{display:flex;align-items:baseline;gap:6px;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left}
 .en-now b{font-size:30px;font-weight:650;letter-spacing:-.02em;line-height:1}
@@ -9956,6 +10173,9 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* An arrangement of one's own (Home layout, landscape): any cards can share a column, so each keeps a usable height and a full column scrolls. */
 .home.own .col{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;margin:-12px;padding:12px}
 .home.own .col>.card{flex-shrink:0!important}
+/* 2.42.0: with more cards, a standard wide column scrolls too once it's full, instead of drawing one card over another. Shortcuts and the room still give up their space first. */
+.pg[data-layout=wide] .home:not(.own) .col{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;margin:-12px;padding:12px}
+.pg[data-layout=wide] .home .col>.a-status{flex-shrink:0}
 .home.own .roomcard:not(.folded){min-height:330px}
 .home.own .a-agenda:not(.folded){min-height:220px}
 .home.own .a-sc:not(.folded,.none){min-height:230px}
@@ -11927,6 +12147,7 @@ function contactSheet({m, p}, id) {
 
 
 
+
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
 const ACCENTS = {
@@ -12316,6 +12537,33 @@ function homeCardsCard(ctx) {
   return setCard('Cards on Home', `<div class="page-list cols">${ids.map(id => showRow(`data-act="${on.includes(id) ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${id}" data-key="hcs-${id}"`, on.includes(id), homeCardName(ctx, id), {ic: HOME_CARD_INFO[id][1]})).join('')}</div>`, {sub: `${on.length} of ${ids.length}`});
 }
 
+/** The camera on Home (2.42.0): off, the main view on Security, or one camera. Choosing one puts the card on Home. */
+function homeCamRow(ctx) {
+  const {m, p, layout} = ctx, cams = m.cameras.filter(id => m.entities[id]);
+  if (!homeKind(layout.name) || !cams.length) return '';
+  const on = showsCard(p, 'camera') && !!homeCamId(ctx), cur = !on ? 'off' : p.homeCamera && m.entities[p.homeCamera] ? p.homeCamera : '';
+  const opt = (v, n) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(n)}</option>`;
+  const live = on && (p.liveCameras || []).includes(homeCamId(ctx));
+  return `<div class="set-row"><div><b>Camera on Home</b><span>${on ? `${esc(itemName(m, homeCamId(ctx)))} \u00b7 ${live ? 'live' : 'a snapshot every 10 seconds'} \u00b7 tap it for live video, hold it for Live view` : 'Off \u00b7 show a camera\u2019s picture on Home, in a card you can move like the others'}</span></div>
+    <select class="field" data-set="homeCamera" aria-label="Camera on Home">${opt('off', 'Off')}${opt('', 'Main view on Security')}${cams.map(id => opt(id, itemName(m, id))).join('')}</select></div>`;
+}
+
+/**
+ * Sports scores (2.42.0): which teams show, every game or only game days, and logos. PG Dash only reads the TeamTracker
+ * integration's sensors, and says so here, so no one wonders where the scores come from or what's sent where.
+ */
+function sportsSettings(ctx) {
+  const {p, layout, states} = ctx, teams = allTeams(states);
+  if (!homeKind(layout.name)) return '';
+  const about = '<div class="set-note">PG Dash only reads your <b>TeamTracker</b> sensors in Home Assistant. It installs nothing and gets no scores of its own, so each team you follow in TeamTracker shows here. Without TeamTracker, PG Dash works the same, with no Sports card.</div>';
+  if (!teams.length) return setCard('Sports scores', `${about}<div class="empty">No TeamTracker sensors yet. Add the TeamTracker integration in Home Assistant (from the Home Assistant Marketplace), one sensor per team, and the Sports card appears on Home.</div>`, {key: 'sports-set'});
+  const off = new Set(p.sportsOff || []), n = teams.filter(g => !off.has(g.id)).length;
+  const row = g => showRow(`data-act="sports-team" data-v="${esc(g.id)}" data-key="spt-${esc(g.id)}"`, !off.has(g.id), `${g.team.name || g.team.abbr}${g.league ? ` \u00b7 ${g.league}` : ''}`, {ic: 'trophy'});
+  return setCard('Sports scores', `${about}<div class="page-list cols">${teams.map(row).join('')}</div>
+    <div class="set-row"><div><b>Show games</b><span>${p.sportsWhen === 'gameday' ? 'Only on game days \u00b7 the card shows while a game is on today or just ended, and is gone the rest of the week' : 'Always \u00b7 the next game, the one on now, or the latest result'}</span></div>${seg('sportsWhen', p.sportsWhen, [['always', 'Always'], ['gameday', 'Game days']])}</div>
+    ${setToggle('sportsLogos', p.sportsLogos !== false, 'Team logos', p.sportsLogos !== false ? 'Each team\u2019s logo, as TeamTracker gives it' : 'Off \u00b7 each team\u2019s short name on its own color')}`, {sub: `${n} of ${teams.length}`, key: 'sports-set'});
+}
+
 /** All secure in Around the house: a row naming what was checked ('row'), or a chip beside the title ('chip', the default since 2.15.8). */
 const secureRow = p => { const on = p.allSecure === 'row';
   return `<div class="set-row inline"><div><b>Detailed secure status</b><span>${on ? 'When nothing needs attention, Around the house gives All secure a row of its own that says what was checked, such as Doors locked \u00b7 garage closed' : 'Off \u00b7 when nothing needs attention, a small All secure chip sits beside Around the house\u2019s title, so the lights and what\u2019s playing move up'}</span></div>
@@ -12326,8 +12574,9 @@ function homePage(ctx) {
         <div class="set-row inline"><div><b>Shortcuts</b><span>${p.shortcuts.length} on this display</span></div><span class="row-end">${p.shortcuts.length > 1 ? `<button class="chip" data-act="sc-arrange">${icon('grip')}Arrange</button>` : ''}<button class="chip" data-act="add-sc">${icon('plus')}Choose</button></span></div>
         ${layout.name === 'phone' || !m.mediaAll.length ? '' : `<div class="set-row inline"><div><b>Speakers and TVs${m.rooms[p.room] ? ` in ${esc(m.rooms[p.room].name)}` : ''}</b><span>${auto ? (m.rooms[p.room] ? 'Automatic \u00b7 what\u2019s on in the room' : 'None') : esc(names) || 'None'}${m.rooms[p.room] ? layout.name === 'mini' ? ' \u00b7 the Mini layout has no room for them on Home; other layouts show them' : ' \u00b7 each Home room keeps its own' : ''}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`}
         ${layout.name === 'phone' || layout.name === 'mini' ? '' : setToggle('mediaAdd', p.mediaAdd !== false, 'Add a speaker or TV box', p.mediaAdd !== false ? 'Shown in the room card while it has no speaker or TV \u00b7 hold the box to hide it' : 'Hidden \u00b7 the room\u2019s lights and shades get its space')}
-        ${alarmRow(m, p, states)}${timerSourceRow(ctx)}${energyRow(ctx)}`)
+        ${alarmRow(m, p, states)}${timerSourceRow(ctx)}${energyRow(ctx)}${homeCamRow(ctx)}`)
     + homeCardsCard(ctx)
+    + sportsSettings(ctx)
     + hiddenCard(m, p, [`room:${homeRoomId(ctx) || p.room}`, `scenes:${p.room}`]);
 }
 
@@ -12587,7 +12836,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
+  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, sportsWhen: aText, sportsLogos: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, roomTiles: aText, carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
@@ -13317,6 +13566,15 @@ function cameraPickSheet({m, p}, from) {
     <p class="hint">Choosing a camera that isn\u2019t shown hides ${esc(cur ? itemName(m, from) : 'the one here')} on this display; show it again in Settings \u2192 Hidden Items. Home Assistant isn\u2019t changed.</p>`;
 }
 
+/** Which camera Home shows (2.42.0): the first Security shows, or any one of them. */
+function homeCamSheet({m, p}) {
+  const cur = p.homeCamera && m.entities[p.homeCamera] ? p.homeCamera : null, first = arranged(p, 'cameras', m.cameras.filter(id => m.entities[id]?.available))[0];
+  const row = (v, name, sub, sel, off) => `<button class="pick ${sel ? 'sel' : ''}" data-act="home-cam-pick" data-v="${esc(v)}" data-key="hcp-${esc(v || 'auto')}" aria-pressed="${sel}" ${off ? 'disabled' : ''}><span class="ic">${icon('camera')}</span><span class="t"><b>${esc(name)}</b><small>${esc(sub)}</small></span><span class="st">${sel ? icon('check') : ''}</span></button>`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('camera')}</span><div><h2>Camera on Home</h2><span>On this display</span></div><span class="end">${closeIt}</span></div>
+    <div class="players-pick">${row('', 'The main view on Security', first ? `${itemName(m, first)} now \u00b7 follows Make main view` : 'No camera is shown there', !cur, !first)}${m.cameras.filter(id => m.entities[id]).map(id => row(id, itemName(m, id), m.entities[id].available ? (m.rooms[m.entities[id].room]?.name || 'Camera') : 'Offline', cur === id, false)).join('')}</div>
+    <p class="hint">Live view or a snapshot is each camera\u2019s own setting, the same here and on Security.</p>`;
+}
+
 // \u2500\u2500 src/core/browser.js
 // Which browser engine a display runs, shown in Settings \u2192 About to help with troubleshooting.
 //
@@ -13526,7 +13784,7 @@ function renderPhoneHome(ctx) {
   if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
   const {p, now} = ctx, bd = ctx.bday || [];
   const cards = {glance: () => glanceCard(ctx, nextAlarmRow(ctx)),
-    status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), people: () => peopleCard(ctx)};
+    status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), camera: () => cameraCard(ctx), sports: () => sportsCard(ctx), people: () => peopleCard(ctx)};
   return `<div class="home phone-home view" data-key="home">
     ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
       ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="ph-hi"><h1>${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</h1>
@@ -14311,7 +14569,7 @@ class PgDash extends HTMLElement {
     this._timers = [
       setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),   // clock, media progress, and readings nobody sees
       setInterval(() => this._tickTimers(), 1000),                  // timer countdowns
-      setInterval(() => { if (this._view === 'security') { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
+      setInterval(() => { if (this._view === 'security' || (this._view === 'home' && this.shadowRoot.querySelector('.hcam'))) { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
       setInterval(() => { this._idleCheck(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) this._store.touch(); }, IDLE_CHECK_MS),   // touch: at most every 12 hours
       setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
       setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),   // no registry events: new rooms and devices the old way
@@ -15497,6 +15755,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'home-room') html = homeRoomSheet(ctx);
     else if (s.type === 'space-add') html = spaceAddSheet(ctx, s);
     else if (s.type === 'space-name') html = spaceNameSheet(ctx);
+    else if (s.type === 'home-cam') html = homeCamSheet(ctx);
     else if (s.type === 'cam-change') {
       if (!ctx.m.entities[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = cameraPickSheet(ctx, s.id);
@@ -16621,6 +16880,22 @@ class PgDash extends HTMLElement {
         return this._save({liveCameras: live ? before.filter(x => x !== id) : [...before, id]});
       }
       case 'cam-change': this._sheet = {type: 'cam-change', id}; return this._render();
+      // The camera on Home (2.42.0): choose it, or put one there from its menu on Security (the menu stays open: its switch shows the change).
+      case 'home-cam-open': this._sheet = {type: 'home-cam'}; return this._render();
+      case 'home-cam-pick': this._sheet = null; this._haptic(); return this._save({homeCamera: el.dataset.v || null, ...hidePatch(this._profile, HOME_CARDS, 'card.camera', false)});
+      case 'home-cam-toggle': {
+        const c = this._ctx(), on = showsCard(c.p, 'camera') && homeCamId(c) === id;
+        this._haptic();
+        if (on) return this._save(hidePatch(this._profile, HOME_CARDS, 'card.camera', true));
+        this._toast(`${itemName(m, id)} is on Home`, 'camera');
+        return this._save({homeCamera: id, ...hidePatch(this._profile, HOME_CARDS, 'card.camera', false)});
+      }
+      // Sports scores (2.42.0): a team on or off Home, from Settings \u2192 Home Page.
+      case 'sports-team': {
+        const off = this._profile.sportsOff || [];
+        return this._save({sportsOff: off.includes(el.dataset.v) ? off.filter(x => x !== el.dataset.v) : [...off, el.dataset.v]});
+      }
+      case 'media-pause-all': this._haptic(); return this._call(pauseAllCalls(homePlayers(this._ctx()).ids.map(x => m.entities[x])));
       case 'cam-swap': {
         const to = el.dataset.v, before = this._profile;
         this._sheet = null;
@@ -16658,7 +16933,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on \u00b7 turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'cameraOpen', 'sportsOpen', 'sportsLogos'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
         if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});   // the Energy card switch: 'auto', or off   // the Alarm clock switch: 'off', or back to Automatic
@@ -16893,6 +17168,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=room]')) this._save({room: t.value || null});   // None: a phone with no Home room
       else if (t.matches('[data-set=alarm]')) this._save({alarm: t.value || null});
       else if (t.matches('[data-set=energy]')) this._save({energy: t.value || 'auto'});
+      else if (t.matches('[data-set=homeCamera]')) this._save({...(t.value === 'off' ? {} : {homeCamera: t.value || null}), ...hidePatch(this._profile, HOME_CARDS, 'card.camera', t.value === 'off')});   // Off hides the card; a camera shows it
       else if (t.matches('[data-set=timer]')) this._save({timer: t.value || null});
       else if (t.matches('[data-set=weather],[data-set=inside]')) this._setSource(t.dataset.set, t.value);
       else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});

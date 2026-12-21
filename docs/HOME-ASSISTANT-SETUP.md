@@ -35,7 +35,8 @@ After changing Areas or names, reload the dashboard. Otherwise it picks them up 
 | **Switches** | `switch` entities with an Area, in their room's panel. Switches that are an option of another device (such as a child lock) are left out, and a wall display's own screen always is. |
 | **Power** | For Home's Energy card: the power sensors set in the Energy dashboard (grid, solar, battery), or any `sensor` with *Show as* Power, in W or kW. Its graph comes from Home Assistant's history. |
 | **Shades, blinds and other covers** | `cover` entities with an Area, in their room's panel, with the controls each one supports: open, close, stop, position and slats. |
-| **Cameras** | `camera` entities that are available. Security shows up to five. |
+| **Cameras** | `camera` entities that are available. Security shows up to five, and Home can show one. |
+| **Sports scores** | The [TeamTracker](https://github.com/vasqued2/ha-teamtracker) integration, one sensor per team. PG Dash only reads those sensors; without them there's no Sports card. |
 | **Smoke, CO, gas and leaks** | A `binary_sensor` with device class `smoke`, `carbon_monoxide`, `gas` or `moisture`. |
 | **Alarm panel** | An `alarm_control_panel`, chosen on each display in *Settings → Security*. It's off until then. |
 | **Media** | `media_player` entities. Progress, artwork, volume, shuffle, repeat, inputs, sound modes, grouping and browsing appear when the player supports them. Speakers group with others from the same integration. |

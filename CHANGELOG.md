@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.42.0
+
+- **Speakers & TVs is a card of its own on Home.** This display's speakers and TVs leave the room card for a card you move, collapse and hide like the others. It starts below the room. Its title line says what's playing, **+** adds another, and with two or more playing there's **Pause all**. Hold it to choose the speakers and TVs or put them in order; hide it and they go back in the room card. Phones, Compact and Mini keep them where they were. A display set up before this update stays as it was until you switch the card on in **Settings → Home Page → Cards on Home**.
+- **A camera on Home.** Choose one in **Settings → Home Page → Camera on Home**, or switch on **Show on Home** in a camera's press-and-hold menu on Security. It shows a snapshot every 10 seconds, or the live picture where *Live view* is on (the same setting as on Security), and a tap opens the live video. *Main view on Security* follows whichever camera is first there. Hold the card to switch Live view or change the camera. It's off until you choose one.
+- **Sports scores on Home**, for homes with the [TeamTracker](https://github.com/vasqued2/ha-teamtracker) integration. PG Dash only reads TeamTracker's sensors: it installs nothing and gets no scores of its own, and works the same without it. A game that's on comes first, with a red dot, the score and the clock; then the next game (when, and the channel) and the latest results. Collapsed, the card keeps a live score in view. **Settings → Home Page → Sports scores** chooses the teams, **Show games** *Always* or only on *Game days*, and **Team logos**. A display set up before this update starts with the card hidden.
+- **Home's columns scroll when they're full.** On a wide screen, a column with more cards than fit now scrolls instead of drawing one card over another.
+
 ## 2.41.3
 
 - **Clock Mode: the three blurs really differ now.** In 2.41.2, Weak, Medium and Strong all looked about the same, and all very blurred: the blurred copy was made small and stretched to fit the screen, and the stretching blurred it a lot on its own. It's now made at about the screen's size, so **Weak** just softens the photo, which is still plainly itself; **Medium** is clearly blurred, with the shapes still there; and **Strong** leaves mostly colors and soft shapes, though less than the old blur did.

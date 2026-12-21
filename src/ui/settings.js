@@ -12,7 +12,8 @@ import {hiddenGroup, itemName} from './arrange.js';
 import {homeKind, homeCards} from '../core/homelayout.js';
 import {HOME_CARDS, arranged} from '../core/arrange.js';
 import {HOME_CARD_INFO} from './cards.js';
-import {showsCard, showsStatus, hasCard, homeCardName, sourceChoices, homeRoomId} from './home.js';
+import {showsCard, showsStatus, hasCard, homeCardName, sourceChoices, homeRoomId, homeCamId} from './home.js';
+import {allTeams} from '../core/sports.js';
 import {spaceNameInput} from './spaces.js';
 import {pageLayoutRow} from './pages.js';
 import {FILE_SKINS, SEASON_SKINS, INSPIRED_SKINS} from '../core/themefile.js';
@@ -419,6 +420,33 @@ function homeCardsCard(ctx) {
   return setCard('Cards on Home', `<div class="page-list cols">${ids.map(id => showRow(`data-act="${on.includes(id) ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${id}" data-key="hcs-${id}"`, on.includes(id), homeCardName(ctx, id), {ic: HOME_CARD_INFO[id][1]})).join('')}</div>`, {sub: `${on.length} of ${ids.length}`});
 }
 
+/** The camera on Home (2.42.0): off, the main view on Security, or one camera. Choosing one puts the card on Home. */
+function homeCamRow(ctx) {
+  const {m, p, layout} = ctx, cams = m.cameras.filter(id => m.entities[id]);
+  if (!homeKind(layout.name) || !cams.length) return '';
+  const on = showsCard(p, 'camera') && !!homeCamId(ctx), cur = !on ? 'off' : p.homeCamera && m.entities[p.homeCamera] ? p.homeCamera : '';
+  const opt = (v, n) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(n)}</option>`;
+  const live = on && (p.liveCameras || []).includes(homeCamId(ctx));
+  return `<div class="set-row"><div><b>Camera on Home</b><span>${on ? `${esc(itemName(m, homeCamId(ctx)))} · ${live ? 'live' : 'a snapshot every 10 seconds'} · tap it for live video, hold it for Live view` : 'Off · show a camera’s picture on Home, in a card you can move like the others'}</span></div>
+    <select class="field" data-set="homeCamera" aria-label="Camera on Home">${opt('off', 'Off')}${opt('', 'Main view on Security')}${cams.map(id => opt(id, itemName(m, id))).join('')}</select></div>`;
+}
+
+/**
+ * Sports scores (2.42.0): which teams show, every game or only game days, and logos. PG Dash only reads the TeamTracker
+ * integration's sensors, and says so here, so no one wonders where the scores come from or what's sent where.
+ */
+function sportsSettings(ctx) {
+  const {p, layout, states} = ctx, teams = allTeams(states);
+  if (!homeKind(layout.name)) return '';
+  const about = '<div class="set-note">PG Dash only reads your <b>TeamTracker</b> sensors in Home Assistant. It installs nothing and gets no scores of its own, so each team you follow in TeamTracker shows here. Without TeamTracker, PG Dash works the same, with no Sports card.</div>';
+  if (!teams.length) return setCard('Sports scores', `${about}<div class="empty">No TeamTracker sensors yet. Add the TeamTracker integration in Home Assistant (from the Home Assistant Marketplace), one sensor per team, and the Sports card appears on Home.</div>`, {key: 'sports-set'});
+  const off = new Set(p.sportsOff || []), n = teams.filter(g => !off.has(g.id)).length;
+  const row = g => showRow(`data-act="sports-team" data-v="${esc(g.id)}" data-key="spt-${esc(g.id)}"`, !off.has(g.id), `${g.team.name || g.team.abbr}${g.league ? ` · ${g.league}` : ''}`, {ic: 'trophy'});
+  return setCard('Sports scores', `${about}<div class="page-list cols">${teams.map(row).join('')}</div>
+    <div class="set-row"><div><b>Show games</b><span>${p.sportsWhen === 'gameday' ? 'Only on game days · the card shows while a game is on today or just ended, and is gone the rest of the week' : 'Always · the next game, the one on now, or the latest result'}</span></div>${seg('sportsWhen', p.sportsWhen, [['always', 'Always'], ['gameday', 'Game days']])}</div>
+    ${setToggle('sportsLogos', p.sportsLogos !== false, 'Team logos', p.sportsLogos !== false ? 'Each team’s logo, as TeamTracker gives it' : 'Off · each team’s short name on its own color')}`, {sub: `${n} of ${teams.length}`, key: 'sports-set'});
+}
+
 /** All secure in Around the house: a row naming what was checked ('row'), or a chip beside the title ('chip', the default since 2.15.8). */
 const secureRow = p => { const on = p.allSecure === 'row';
   return `<div class="set-row inline"><div><b>Detailed secure status</b><span>${on ? 'When nothing needs attention, Around the house gives All secure a row of its own that says what was checked, such as Doors locked · garage closed' : 'Off · when nothing needs attention, a small All secure chip sits beside Around the house’s title, so the lights and what’s playing move up'}</span></div>
@@ -429,8 +457,9 @@ function homePage(ctx) {
         <div class="set-row inline"><div><b>Shortcuts</b><span>${p.shortcuts.length} on this display</span></div><span class="row-end">${p.shortcuts.length > 1 ? `<button class="chip" data-act="sc-arrange">${icon('grip')}Arrange</button>` : ''}<button class="chip" data-act="add-sc">${icon('plus')}Choose</button></span></div>
         ${layout.name === 'phone' || !m.mediaAll.length ? '' : `<div class="set-row inline"><div><b>Speakers and TVs${m.rooms[p.room] ? ` in ${esc(m.rooms[p.room].name)}` : ''}</b><span>${auto ? (m.rooms[p.room] ? 'Automatic · what’s on in the room' : 'None') : esc(names) || 'None'}${m.rooms[p.room] ? layout.name === 'mini' ? ' · the Mini layout has no room for them on Home; other layouts show them' : ' · each Home room keeps its own' : ''}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`}
         ${layout.name === 'phone' || layout.name === 'mini' ? '' : setToggle('mediaAdd', p.mediaAdd !== false, 'Add a speaker or TV box', p.mediaAdd !== false ? 'Shown in the room card while it has no speaker or TV · hold the box to hide it' : 'Hidden · the room’s lights and shades get its space')}
-        ${alarmRow(m, p, states)}${timerSourceRow(ctx)}${energyRow(ctx)}`)
+        ${alarmRow(m, p, states)}${timerSourceRow(ctx)}${energyRow(ctx)}${homeCamRow(ctx)}`)
     + homeCardsCard(ctx)
+    + sportsSettings(ctx)
     + hiddenCard(m, p, [`room:${homeRoomId(ctx) || p.room}`, `scenes:${p.room}`]);
 }
 

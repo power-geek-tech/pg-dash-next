@@ -101,6 +101,11 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('sensor.house_grid_power', '1420', {friendly_name: 'Grid Power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement'});
   add('sensor.solar_power', '0.86', {friendly_name: 'Solar Power', device_class: 'power', unit_of_measurement: 'kW', state_class: 'measurement'});
   add('sensor.coffee_maker_plug_power', '4.2', {friendly_name: 'Coffee Maker Plug Power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement'}, {device: 'dev_coffee_plug', category: 1});
+  // Three made-up teams followed with the TeamTracker integration, for Home's Sports card: one playing now, one tomorrow, one just played.
+  const tt = (abbr, name, color, opp, oppName, oppColor, more) => ({sport: 'football', league: 'DFL', team_abbr: abbr, team_name: name, team_colors: [color, '#ffffff'], opponent_abbr: opp, opponent_name: oppName, opponent_colors: [oppColor, '#ffffff'], team_homeaway: 'home', ...more});
+  add('sensor.herons', 'IN', {friendly_name: 'Herons', ...tt('HER', 'Harbor Herons', '#1f6feb', 'MOO', 'Maple Moose', '#8a5a2b', {team_score: '21', opponent_score: '17', clock: 'Q3 · 8:42', tv_network: 'DTV', date: new Date(+now - 90 * 6e4).toISOString()})});
+  add('sensor.comets', 'PRE', {friendly_name: 'Comets', ...tt('COM', 'Valley Comets', '#d9480f', 'OWL', 'Ridge Owls', '#5f3dc4', {team_homeaway: 'away', tv_network: 'DTV 2', date: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 19, 30).toISOString()})});
+  add('sensor.otters', 'POST', {friendly_name: 'Otters', ...tt('OTT', 'Bay Otters', '#0b7285', 'FOX', 'Pine Foxes', '#c92a2a', {team_score: '24', opponent_score: '27', team_winner: false, opponent_winner: true, date: new Date(+now - 864e5).toISOString()})});
   add('switch.office_printer', 'off', {friendly_name: 'Office Printer', device_class: 'outlet'}, {area: 'office'});
   add('switch.patio_heater', 'off', {friendly_name: 'Patio Heater', device_class: 'outlet'});
   add('cover.living_room_shades', 'open', {friendly_name: 'Living Room Shades', device_class: 'shade', supported_features: 15, current_position: 60}, {area: 'living_room'});

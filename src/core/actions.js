@@ -90,6 +90,9 @@ export function mediaCalls(e, cmd) {
   return svc ? [call('media_player', svc, {entity_id: e.source || e.id})] : [];
 }
 
+/** Pause every one of these players that's playing (Speakers & TVs on Home, 2.42.0). Each pauses on its own: one that can't isn't held up by the others. */
+export function pauseAllCalls(es) { return es.filter(e => e?.state === 'playing').map(e => call('media_player', 'media_pause', {entity_id: e.source || e.id})); }
+
 // The rest of a player's controls. `e.ctl` (model.js) names the copy of the player that each one works on.
 export function shuffleCalls(e, on) { return e.ctl?.shuffle ? [call('media_player', 'shuffle_set', {entity_id: e.ctl.shuffle.id, shuffle: !!on})] : []; }
 export function repeatCalls(e, mode) { return e.ctl?.repeat ? [call('media_player', 'repeat_set', {entity_id: e.ctl.repeat.id, repeat: mode})] : []; }

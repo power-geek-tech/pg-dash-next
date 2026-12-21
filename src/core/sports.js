@@ -1,0 +1,63 @@
+import {timeText} from './time.js';
+
+// Sports scores on Home (2.42.0): your teams' games, read from the TeamTracker integration's sensors
+// (https://github.com/vasqued2/ha-teamtracker). PG Dash only reads them: it installs nothing and asks no one else for
+// scores, and with no TeamTracker sensors there's no card. Each sensor follows one team; its state is PRE (a game is
+// coming), IN (on now), POST (just played), BYE or NOT_FOUND, and its attributes carry the teams, scores and clock.
+
+/** Is this a TeamTracker sensor? It's known by its attributes, which no other integration has together. */
+export const isTeamTracker = (id, s) => id.startsWith('sensor.') && !!s?.attributes && typeof s.attributes.team_abbr === 'string' && 'opponent_abbr' in s.attributes && 'league' in s.attributes;
+
+const spNum = v => (v === null || v === undefined || v === '' || Number.isNaN(+v) ? null : +v);
+const spColor = v => (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : null);
+/** A logo is only drawn from a web address, never anything that could run. */
+const spLogo = v => (typeof v === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(v) ? v : null);
+function spSide(a, k) {
+  const colors = Array.isArray(a[`${k}_colors`]) ? a[`${k}_colors`] : [];
+  return {abbr: String(a[`${k}_abbr`] || '').slice(0, 6) || '?', name: String(a[`${k}_name`] || a[`${k}_abbr`] || ''), logo: spLogo(a[`${k}_logo`]), color: spColor(colors[0]),
+    score: spNum(a[`${k}_score`]), winner: a[`${k}_winner`] === true, record: typeof a[`${k}_record`] === 'string' ? a[`${k}_record`] : '', rank: spNum(a[`${k}_rank`])};
+}
+
+/** One sensor as a game: {id, state, league, team, opp, home, at, clock, tv, venue, name}. */
+export function readGame(id, s) {
+  const a = s.attributes, at = a.date ? new Date(a.date) : null;
+  return {id, state: ['PRE', 'IN', 'POST', 'BYE'].includes(s.state) ? s.state : 'NONE', league: String(a.league || ''), sport: String(a.sport || ''),
+    team: spSide(a, 'team'), opp: spSide(a, 'opponent'), home: a.team_homeaway !== 'away', at: at && !Number.isNaN(+at) ? at : null,
+    clock: typeof a.clock === 'string' ? a.clock : '', tv: typeof a.tv_network === 'string' ? a.tv_network : '', venue: typeof a.venue === 'string' ? a.venue : '',
+    name: String(a.friendly_name || a.team_name || a.team_abbr)};
+}
+
+const spSameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+/** Game day: on now, starting today, or started in the last 16 hours (so it ended in about the last 12). */
+export const gameDay = (g, now) => g.state === 'IN' || (g.state === 'PRE' && !!g.at && spSameDay(g.at, now)) || (g.state === 'POST' && (!g.at || +now - +g.at < 12 * 36e5 + 4 * 36e5));
+
+/** Every TeamTracker sensor Home Assistant has, as games, in the order they were found (for Settings). */
+export function allTeams(states) {
+  return Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s));
+}
+
+const SP_RANK = {IN: 0, PRE: 1, POST: 2, BYE: 3, NONE: 4};
+/**
+ * The games Home shows: teams switched off in Settings are left out, and so is a team with nothing scheduled.
+ * On now first, then the next to start, then the latest results. With `sportsWhen` 'gameday', only what's on today.
+ */
+export function shownGames(states, p, now = new Date()) {
+  const off = new Set(p.sportsOff || []);
+  return allTeams(states).filter(g => !off.has(g.id) && g.state !== 'NONE' && (p.sportsWhen !== 'gameday' || gameDay(g, now)))
+    .sort((a, b) => SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)));
+}
+
+/** How a game stands, in a few words: the clock while it's on, when it starts, or how it ended. */
+export function gameStatus(g, now, {use24 = false} = {}) {
+  if (g.state === 'IN') return g.clock || 'On now';
+  if (g.state === 'BYE') return 'Bye week';
+  if (g.state === 'POST') {
+    const t = g.team.score, o = g.opp.score, res = g.team.winner ? 'Won' : g.opp.winner ? 'Lost' : t != null && o != null && t === o ? 'Tied' : '';
+    return ['Final', res].filter(Boolean).join(' · ');
+  }
+  if (!g.at) return 'Coming up';
+  const time = timeText(g.at, use24);
+  const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 && days < 7 ? g.at.toLocaleDateString('en-US', {weekday: 'long'}) : g.at.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'});
+  return `${day} · ${time}`;
+}

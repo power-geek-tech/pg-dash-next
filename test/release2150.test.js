@@ -52,7 +52,9 @@ test('a named space is the room card: This room, its name, Add devices and the p
   const card = roomCard(renderHome(ctx(prof(space('Garden')))));
   assert.match(card, /<div class="eyebrow">This room<\/div><h2>Garden<\/h2>/);
   assert.match(card, /data-act="space-add"[^>]*>.*Add devices/s);
-  assert.match(card, /Add a speaker or TV/);
+  assert.doesNotMatch(card, /Add a speaker or TV/);
+  assert.doesNotMatch(renderHome(ctx(prof(space('Garden')))), /a-media/, 'with no speakers or TVs in Home Assistant, no Speakers & TVs card (2.42.0)');
+  assert.match(roomCard(renderHome(ctx(prof({...space('Garden'), hidden: {'home-cards': ['card.media']}})))), /Add a speaker or TV/, 'hidden, they go back in the room card');
   assert.doesNotMatch(renderHome(ctx(prof(space('Garden')))), /Speakers &amp; TVs<\/h2>/, 'it takes the room card’s place');
   assert.match(renderHome(ctx(prof(space('Garden')))), /Around the house/, 'Around the house is still its own card');
 });

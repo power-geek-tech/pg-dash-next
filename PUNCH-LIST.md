@@ -954,6 +954,7 @@ Things noticed while working on another item. Don't fix them unless I ask.
 - *Play together* (`groupSheet()`, `src/ui/player.js`): each row's name sits in a `span.gt`, and `.gt` is also the class of the Around the house tiles, so the name gets drawn as a pill. Seen on Mini in item 10's screenshots.
 - Calendar colors come from a hash of the calendar's ID (`colorFor()`, `src/ui/home.js`, 8 colors), so two calendars can share one. The demo's Family and School both get `#e0679b`. Giving calendars distinct colors would change the Calendar page on update, so it's a decision for item 37. Found in item 22. Item 37 (2.14.3) left it as is; still your decision.
 - Mini (800×480): the clock card's timer row overlaps itself: the time (*22:59*) sits under the pause and +1 buttons. Seen in the demo while checking 8c, and it's the same without the birthday overlay.
+- Wide, Steampunk, 1280×800: Up next in the first column is squeezed so its event's second line is cut off. It was the same before 2.42.0; seen while checking the new Home cards
 
 ## Start now
 

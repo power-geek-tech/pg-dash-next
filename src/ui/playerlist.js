@@ -75,3 +75,12 @@ export function cameraPickSheet({m, p}, from) {
     <div class="players-pick">${m.cameras.filter(id => m.entities[id]).map(row).join('')}</div>
     <p class="hint">Choosing a camera that isn’t shown hides ${esc(cur ? itemName(m, from) : 'the one here')} on this display; show it again in Settings → Hidden Items. Home Assistant isn’t changed.</p>`;
 }
+
+/** Which camera Home shows (2.42.0): the first Security shows, or any one of them. */
+export function homeCamSheet({m, p}) {
+  const cur = p.homeCamera && m.entities[p.homeCamera] ? p.homeCamera : null, first = arranged(p, 'cameras', m.cameras.filter(id => m.entities[id]?.available))[0];
+  const row = (v, name, sub, sel, off) => `<button class="pick ${sel ? 'sel' : ''}" data-act="home-cam-pick" data-v="${esc(v)}" data-key="hcp-${esc(v || 'auto')}" aria-pressed="${sel}" ${off ? 'disabled' : ''}><span class="ic">${icon('camera')}</span><span class="t"><b>${esc(name)}</b><small>${esc(sub)}</small></span><span class="st">${sel ? icon('check') : ''}</span></button>`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('camera')}</span><div><h2>Camera on Home</h2><span>On this display</span></div><span class="end">${closeIt}</span></div>
+    <div class="players-pick">${row('', 'The main view on Security', first ? `${itemName(m, first)} now · follows Make main view` : 'No camera is shown there', !cur, !first)}${m.cameras.filter(id => m.entities[id]).map(id => row(id, itemName(m, id), m.entities[id].available ? (m.rooms[m.entities[id].room]?.name || 'Camera') : 'Offline', cur === id, false)).join('')}</div>
+    <p class="hint">Live view or a snapshot is each camera’s own setting, the same here and on Security.</p>`;
+}
