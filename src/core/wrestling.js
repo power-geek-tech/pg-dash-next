@@ -17,6 +17,10 @@ export const isWrestling = (id, s) => id.startsWith('sensor.') && Number.isInteg
 const wrText = (v, n = 160) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : '');
 /** A picture is only drawn from a web address, never anything that could run. */
 const wrUrl = v => (typeof v === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(v) ? v : null);
+const wrBundledLogo = v => typeof v === 'string' && /^\/wrestling_events_static\/logos\/wwe_(raw|smackdown|nxt)\.png$/.test(v) ? v : null;
+const wrImageProxy = v => typeof v === 'string' && /^\/api\/image_proxy\/image\.[a-z0-9_]+\?token=[a-f0-9]+$/.test(v) ? v : null;
+const wrAccent = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : null;
+
 function wrDate(v) { const d = typeof v === 'string' ? new Date(v) : null; return d && !Number.isNaN(+d) ? d : null; }
 /** A YYYY-MM-DD day as midnight on this display's clock. */
 function wrDay(v) { const m = typeof v === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
@@ -25,7 +29,7 @@ function wrDay(v) { const m = typeof v === 'string' && /^(\d{4})-(\d{2})-(\d{2})
  * One show object as PG Dash keeps it: `at` is the bell time, or midnight of its day when the time isn't announced (`allDay`).
  * `result` and `video` are read only when spoiler protection is off.
  */
-export function readShow(o, spoilers = true) {
+export function readShow(o, spoilers = true, imageForShow) {
   if (!o || typeof o !== 'object' || !o.id) return null;
   const start = o.time_confirmed ? wrDate(o.start) : null, at = start || wrDay(o.date);
   const matches = (Array.isArray(o.matches) ? o.matches : []).slice(0, 40).map(x => ({title: wrText(x?.title, 120),
@@ -33,8 +37,16 @@ export function readShow(o, spoilers = true) {
   return {id: String(o.id), name: wrText(o.name, 120) || 'Show', kind: WR_KINDS[o.kind] ? o.kind : 'weekly', series: wrText(o.series, 60), promo: String(o.promotion || ''),
     promoName: wrText(o.promotion_name, 40) || String(o.promotion || '').toUpperCase(), at, allDay: !start, live: o.live_estimated === true, postponed: o.postponed === true,
     venue: wrText(o.venue, 100), city: wrText(o.city, 100), country: wrText(o.country, 60), image: wrUrl(o.image_medium) || wrUrl(o.image), logo: wrUrl(o.promotion_logo),
-    url: wrUrl(o.url), matches, notes: (Array.isArray(o.notes) ? o.notes : []).map(t => wrText(t, 600)).filter(Boolean).slice(0, 8), cardHidden: o.card_hidden_spoiler === true,
+    showLogo: wrBundledLogo(o.show_logo_local) || imageForShow?.(o.promotion, o.show_key) || wrUrl(o.show_logo),
+    accent: wrAccent(o.show_accent), url: wrUrl(o.url), matches, notes: (Array.isArray(o.notes) ? o.notes : []).map(t => wrText(t, 600)).filter(Boolean).slice(0, 8), cardHidden: o.card_hidden_spoiler === true,
     result: spoilers ? '' : wrText(o.result, 4000), video: spoilers ? null : wrUrl(o.video)};
+}
+
+/** The primary mark for the show. The promotion's badge remains separate. */
+export function wrestlingMark(g) {
+  const sh = g.show;
+  if (!sh?.showLogo && !sh?.accent) return g.team;
+  return {...g.team, logo: sh.showLogo || g.team.logo, color: sh.accent || g.team.color};
 }
 
 const wrState = sh => (!sh ? 'NONE' : sh.live ? 'IN' : 'PRE');
@@ -52,15 +64,26 @@ export function showGame(base, sh) {
  * only when there's no other, so a show is never there twice.
  */
 export function wrestlingTeams(states) {
-  const all = Object.entries(states || {}).filter(([id, s]) => isWrestling(id, s) && s.attributes.wrestling_events_schema >= WR_SCHEMA);
+  const entries = Object.entries(states || {});
+  const promotionImages = new Map(), showImages = new Map();
+  for (const [id, s] of entries) {
+    const a = s?.attributes;
+    if (!id.startsWith('image.') || a?.wrestling_events_schema !== WR_SCHEMA || s.state === 'unavailable') continue;
+    const url = wrImageProxy(a.entity_picture);
+    if (!url) continue;
+    if (a.role === 'promotion_logo') promotionImages.set(a.promotion, url);
+    if (a.role === 'show_logo') showImages.set(`${a.promotion}:${a.show_key}`, url);
+  }
+  const imageForShow = (promotion, key) => showImages.get(`${promotion}:${key}`);
+  const all = entries.filter(([id, s]) => isWrestling(id, s) && s.attributes.wrestling_events_schema >= WR_SCHEMA);
   const next = all.filter(([, s]) => s.attributes.role === 'next_show'), scoped = next.filter(([, s]) => s.attributes.scope !== 'all');
   const lists = new Map(all.filter(([, s]) => s.attributes.role === 'upcoming_shows').map(([, s]) => [s.attributes.scope, s.attributes]));
   return (scoped.length ? scoped : next).map(([id, s]) => {
-    const a = s.attributes, spoilers = a.spoiler_protection !== false, sh = readShow(a.show, spoilers), key = String(a.promotion || a.scope || '');
-    const up = lists.get(a.scope), shows = (Array.isArray(up?.shows) ? up.shows : []).map(o => readShow(o, spoilers)).filter(Boolean);
+    const a = s.attributes, spoilers = a.spoiler_protection !== false, sh = readShow(a.show, spoilers, imageForShow), key = String(a.promotion || a.scope || '');
+    const up = lists.get(a.scope), shows = (Array.isArray(up?.shows) ? up.shows : []).map(o => readShow(o, spoilers, imageForShow)).filter(Boolean);
     if (sh && !shows.some(x => x.id === sh.id)) shows.unshift(sh);
-    const name = sh?.promoName || shows[0]?.promoName || (key && key !== 'all' ? key.toUpperCase() : 'Wrestling');
-    const team = {...WR_SIDE, abbr: name.slice(0, 6), name, logo: sh?.logo || shows[0]?.logo || null, color: WR_COLORS[key] || null};
+    const name = sh?.promoName || shows[0]?.promoName || wrText(a.promotion_name, 40) || (key && key !== 'all' ? key.toUpperCase() : 'Wrestling');
+    const team = {...WR_SIDE, abbr: name.slice(0, 6), name, logo: promotionImages.get(sh?.promo || key) || sh?.logo || shows[0]?.logo || wrUrl(a.promotion_logo), color: WR_COLORS[key] || null};
     const base = {id, kind: 'show', league: 'Wrestling', sport: 'wrestling', promo: key, team, opp: {...WR_SIDE}, home: true, clock: '', tv: '', name,
       shows, spoilers, stale: a.data_stale === true, attribution: wrText(a.attribution, 200), ball: null, lastPlay: '', down: '', odds: '', overUnder: null, winProb: null,
       oppProb: null, event: '', period: null, timeouts: [null, null], kickoffIn: ''};

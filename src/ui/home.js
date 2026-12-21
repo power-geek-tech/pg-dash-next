@@ -18,6 +18,7 @@ import {cardHold, foldButton, foldCount, foldHead, HOME_CARD_INFO} from './cards
 import {homePlayers} from '../core/players.js';
 import {MAX_HOME_PLAYERS} from '../core/profiles.js';
 import {shownGames, gameStatus} from '../core/sports.js';
+import {wrestlingMark} from '../core/wrestling.js';
 import {playerRow, addPlayerButton, homeMediaHeading} from './player.js';
 import {skyScene, skyNight} from './wxsky.js';
 import {homeSpace, roomOf, spaceKey, isSpaceId} from '../core/spaces.js';
@@ -519,7 +520,7 @@ function gameRow(g, ctx) {
   if (g.kind === 'show') {   // a wrestling promotion's next show (2.49.0): its logo and name, then when the bell rings
     const st = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24}), who = ctx.p.aliases?.[g.id] || g.team.name;
     return `<button class="sp-row wr-row${g.state === 'IN' ? ' sp-now' : ''}" data-act="team-open" data-id="${esc(g.id)}" data-key="sp-${esc(g.id)}" aria-label="${esc(`${who}: ${g.show.name}. ${st}`)}">
-    <span class="sp-line wr-line"><span class="sp-side">${teamBadge(g.team, ctx.p.sportsLogos !== false)}<b>${esc(g.show.name)}</b></span></span>
+    <span class="sp-line wr-line"><span class="sp-side">${teamBadge(wrestlingMark(g), ctx.p.sportsLogos !== false)}<b>${esc(g.show.name)}</b></span></span>
     <span class="sp-st">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc(st)}<em>${esc(who)}</em></span></button>`;
   }
   const logos = ctx.p.sportsLogos !== false, scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null;

@@ -7,7 +7,7 @@ import {itemBits, sectionAttr, settingsLink} from './arrange.js';
 import {dealBlocks, padColumns} from '../core/pagelayout.js';
 import {pageGrid} from './pagegrid.js';
 import {allTeams, pageTeams, scheduleGroups, gameStatus, startsIn, startWord, whenParts, sportsSummary} from '../core/sports.js';
-import {showGame, bellText, WR_KINDS} from '../core/wrestling.js';
+import {showGame, bellText, wrestlingMark, WR_KINDS} from '../core/wrestling.js';
 import {homeKind} from '../core/homelayout.js';
 import {showsCard} from './home.js';
 
@@ -94,24 +94,24 @@ function wrMatches(sh, n, allNotes = false) {
 }
 
 /** The show's artwork faint across the card, or with none the promotion's logo faint on the right: drawn once, never moving. */
-const wrGhost = (g, sh, logos) => { const src = logos && (sh?.image || g.team.logo); return src ? `<span class="sp-ghost wr-ghost${sh?.image ? ' art' : ''}" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()"></span>` : ''; };
+const wrGhost = (g, sh, logos) => { const src = logos && (sh?.image || wrestlingMark(g).logo); return src ? `<span class="sp-ghost wr-ghost${sh?.image ? ' art' : ''}" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()"></span>` : ''; };
 
 /** The top of a show's card: the promotion's logo, the day large with the time (or Time TBA) under it, and the show's artwork. */
 function wrTop(ctx, g, sh, big = false) {
   const logos = ctx.p.sportsLogos !== false, w = whenParts(g, ctx.now || new Date(), ctx.use24);
   const mid = sh ? `<b class="sp-day">${esc(w.day)}</b>${w.date ? `<span class="sp-date">${esc(w.date)}</span>` : ''}<span class="sp-time num${g.allDay ? ' tba' : ''}">${esc(w.time)}</span>` : '<b class="sp-day">No shows</b>';
-  return `<div class="wr-top">${sportsBadge(g.team, logos, big ? ' lg' : '')}<div class="sp-mid">${mid}</div>${logos && sh?.image ? `<img class="wr-art" src="${esc(sh.image)}" alt="" loading="lazy" onerror="this.remove()">` : '<span></span>'}</div>`;
+  return `<div class="wr-top">${sportsBadge(wrestlingMark(g), logos, `${big ? ' lg' : ''}${sh?.showLogo ? ' wr-show-mark' : ''}`)}<div class="sp-mid">${mid}</div>${logos && sh?.image ? `<img class="wr-art" src="${esc(sh.image)}" alt="" loading="lazy" onerror="this.remove()">` : '<span></span>'}</div>`;
 }
-const wrTitle = (name, sh) => `<div class="wr-title"><b>${esc(sh ? sh.name : name)}</b><span>${esc(sh ? name : 'Nothing coming up')}${sh ? `<em class="wr-kind k-${sh.kind}">${esc(WR_KINDS[sh.kind])}</em>` : ''}${sh?.postponed ? '<em class="wr-kind k-post">Postponed</em>' : ''}</span></div>`;
+const wrTitle = (name, sh, team, logos) => `<div class="wr-title"><b>${esc(sh ? sh.name : name)}</b><span>${logos && sh?.showLogo && team.logo ? `<img class="wr-promo-mark" src="${esc(team.logo)}" alt="" loading="lazy" onerror="this.remove()">` : ''}${esc(sh ? name : 'Nothing coming up')}${sh ? `<em class="wr-kind k-${sh.kind}">${esc(WR_KINDS[sh.kind])}</em>` : ''}${sh?.postponed ? '<em class="wr-kind k-post">Postponed</em>' : ''}</span></div>`;
 
 /** A wrestling promotion's card (2.49.0): its next show, when the bell rings, where, and the announced matches. */
 function wrestlingCard(ctx, g) {
   const b = itemBits(ctx, 'teams', g.id), p = ctx.p, name = sportsName(p, g), sh = g.show, live = g.state === 'IN';
   const tap = b.on ? '' : ` data-act="team-open" data-id="${esc(g.id)}" role="button" aria-label="${esc(name)}: ${esc(sh ? sh.name : 'no shows')} · hold for the menu"`;
   const line = t => (t ? `<span>${esc(t)}</span>` : '');
-  return `<section class="card sp-card wr-card s-${g.state.toLowerCase()}${b.cls}" ${b.attrs}${tap} style="--tc:${esc(g.team.color || 'var(--accent)')}" data-key="spc-${esc(g.id)}${b.on ? '-mv' : ''}">${b.badge}
+  return `<section class="card sp-card wr-card s-${g.state.toLowerCase()}${b.cls}" ${b.attrs}${tap} style="--tc:${esc(wrestlingMark(g).color || 'var(--accent)')}" data-key="spc-${esc(g.id)}${b.on ? '-mv' : ''}">${b.badge}
     ${wrGhost(g, sh, p.sportsLogos !== false)}${live ? '<span class="sp-live"><i></i>ON NOW</span>' : ''}
-    ${wrTop(ctx, g, sh)}${wrTitle(name, sh)}
+    ${wrTop(ctx, g, sh)}${wrTitle(name, sh, g.team, p.sportsLogos !== false)}
     ${sh ? `<div class="wr-foot"><b class="sp-next">${esc(bellText(g, ctx.now || new Date()))}</b>${line(sh.venue || 'Venue TBA')}${line(g.location)}${wrMatches(sh, 3)}</div>` : ''}
   </section>`;
 }
@@ -134,9 +134,9 @@ function sportsTeamCard(ctx, g) {
 function wrestlingRow(ctx, g) {
   const sh = g.show, st = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24}), n = sh?.matches.length || 0;
   const hold = ctx.arrange ? '' : ` data-hold="${esc(g.id)}" data-sec="teams"`;
-  return `<button class="sp-srow wr-srow s-${g.state.toLowerCase()}" data-act="team-open" data-id="${esc(g.id)}"${sh ? ` data-show="${esc(sh.id)}"` : ''}${hold} data-key="sps-${esc(g.id)}-${esc(sh?.id || '')}" style="--tc:${esc(g.team.color || 'var(--accent)')}">
+  return `<button class="sp-srow wr-srow s-${g.state.toLowerCase()}" data-act="team-open" data-id="${esc(g.id)}"${sh ? ` data-show="${esc(sh.id)}"` : ''}${hold} data-key="sps-${esc(g.id)}-${esc(sh?.id || '')}" style="--tc:${esc(wrestlingMark(g).color || 'var(--accent)')}">
     <span class="sp-when">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc([st, sportsName(ctx.p, g)].join(' · '))}</span>
-    <span class="sp-who">${sportsBadge(g.team, ctx.p.sportsLogos !== false, ' sm')}<b>${esc(sh ? sh.name : 'Nothing scheduled')}</b></span>
+    <span class="sp-who">${sportsBadge(wrestlingMark(g), ctx.p.sportsLogos !== false, ' sm')}<b>${esc(sh ? sh.name : 'Nothing scheduled')}</b></span>
     <span class="sp-res num">${n ? `<small>${n} match${n === 1 ? '' : 'es'}</small>` : ''}</span></button>`;
 }
 
@@ -195,7 +195,7 @@ function showSheet(ctx, g, s) {
   const more = sh ? g.shows.filter(o => o.id !== sh.id).slice(0, 5) : [];
   const onHome = homeKind(ctx.layout?.name) && showsCard(p, 'sports'), off = (p.sportsOff || []).includes(g.id);
   return `${sportsHead(g, sh ? sh.name : name, sh ? `${name} · ${WR_KINDS[sh.kind]}` : 'Wrestling Events')}
-    <div class="sp-board wr-board s-${x.state.toLowerCase()}" style="--tc:${esc(g.team.color || 'var(--accent)')}">${wrGhost(g, sh, p.sportsLogos !== false)}${wrTop(ctx, x, sh, true)}${wrTitle(name, sh)}</div>
+    <div class="sp-board wr-board s-${x.state.toLowerCase()}" style="--tc:${esc(wrestlingMark(x).color || 'var(--accent)')}">${wrGhost(x, sh, p.sportsLogos !== false)}${wrTop(ctx, x, sh, true)}${wrTitle(name, sh, g.team, p.sportsLogos !== false)}</div>
     ${facts ? `<div class="sp-facts">${facts}</div>` : ''}
     ${sh ? `<div class="sect-t">Card</div><div class="wr-card-list">${wrMatches(sh, 99, true)}</div>${res}` : '<div class="empty">Nothing coming up for this promotion in Wrestling Events.</div>'}
     ${more.length ? `<div class="sect-t">Also coming up</div><div class="wr-more-list">${more.map(o => wrestlingRow(ctx, showGame(g, o))).join('')}</div>` : ''}
@@ -359,6 +359,9 @@ export const SPORTS_CSS = `
 .wr-ghost.art img{inset:0;width:100%;height:100%;max-width:none;object-fit:cover;opacity:.1}
 .wr-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px}
 .wr-top .sp-badge{width:56px;height:56px}.wr-top .sp-badge.lg{width:76px;height:76px}
+.wr-top .wr-show-mark{width:80px}.wr-top .wr-show-mark.lg{width:104px}
+.wr-top .wr-show-mark img{width:100%;height:100%;object-fit:contain}
+.wr-promo-mark{width:20px;height:20px;object-fit:contain}
 .wr-top .sp-mid{min-height:56px}
 .sp-time.tba{font-size:11px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
 .wr-art{width:52px;height:52px;border-radius:var(--r-md);object-fit:cover;box-shadow:0 0 0 1px var(--stroke)}

@@ -105,3 +105,33 @@ test('Home: the next show of each promotion, switched off per promotion, and its
   assert.match(set, /data-act="sports-team" data-v="sensor.wrestling_wwe_next_show"/);
   assert.deepEqual(wrestlingStatus(states), {state: 'rate_limited', error: 'HTTP 429'});
 });
+
+test('show art and color are separate from company badges, including an empty schedule', () => {
+  const rawLogo = '/wrestling_events_static/logos/wwe_raw.png';
+  const companyLogo = '/api/image_proxy/image.renamed_wwe_brand?token=abc123';
+  const aaaLogo = 'https://r2.thesportsdb.com/images/media/league/badge/aaa.png';
+  const nxtLogo = '/api/image_proxy/image.renamed_nxt?token=def456';
+  const branded = {...states,
+    'sensor.wrestling_wwe_next_show': s('RAW #1753', common('next_show', 'wwe', {show: {...raw, show_key: 'wwe_raw', show_logo_local: rawLogo, show_accent: '#e11d2e'}})),
+    'sensor.wrestling_wwe_upcoming_shows': s('2', common('upcoming_shows', 'wwe', {shows: [raw, {...nxt, show_key: 'wwe_nxt', show_accent: '#d4d4d8'}]})),
+    'sensor.wrestling_aaa_next_show': s('unknown', common('next_show', 'aaa', {show: null, promotion_logo: aaaLogo})),
+    'image.renamed_brand': s('available', common('promotion_logo', 'wwe', {entity_picture: companyLogo})),
+    'image.renamed_show': s('available', common('show_logo', 'wwe', {show_key: 'wwe_nxt', entity_picture: nxtLogo})),
+  };
+  const ctx = ctxOf({}, {states: branded});
+  const [wwe, aaa] = wrestlingTeams(branded);
+  assert.equal(wwe.team.logo, companyLogo);
+  assert.equal(wwe.show.showLogo, rawLogo);
+  assert.equal(aaa.team.logo, aaaLogo);
+  const html = renderSports(ctx);
+  assert.ok(html.includes(`src="${rawLogo}"`));
+  assert.ok(html.includes(`class="wr-promo-mark" src="${companyLogo}"`));
+  assert.ok(html.includes(`src="${aaaLogo}"`));
+  const sheet = teamSheet(ctx, 'sensor.wrestling_wwe_next_show', {show: '2'});
+  assert.ok(sheet.includes(`src="${nxtLogo}"`));
+  assert.ok(sheet.includes('style="--tc:#d4d4d8"'));
+  const hidden = renderSports(ctxOf({sportsLogos: false}, {states: branded}));
+  assert.ok(!hidden.includes(rawLogo) && !hidden.includes(companyLogo));
+  assert.equal(readShow({...raw, show_logo_local: '//other.example/x', show_accent: 'red; color:blue'}).showLogo, null);
+  assert.equal(readShow({...raw, show_accent: 'red; color:blue'}).accent, null);
+});
