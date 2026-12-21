@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.46.2 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.47.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.46.2';
+const PG_DASH_VERSION = '2.47.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -51,6 +51,27 @@ function displayName({friendly = '', entityName = '', override = '', area = ''})
 }
 
 function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+// \u2500\u2500 src/core/calcolors.js
+// Each calendar's color, the same on every display. Chosen ones (household calColors, Settings \u2192 Calendar) keep theirs; the rest take
+// the palette's colors in order of name, skipping those already taken, so up to eight calendars never share one.
+
+const CAL_PALETTE = ['#3fae7a', '#b07ad6', '#4a9eff', '#f2994a', '#e0679b', '#8a93a6', '#2bb6c4', '#d4b13f'];
+const CAL_COLOR_NAMES = {'#3fae7a': 'Green', '#b07ad6': 'Purple', '#4a9eff': 'Blue', '#f2994a': 'Orange', '#e0679b': 'Pink', '#8a93a6': 'Gray', '#2bb6c4': 'Teal', '#d4b13f': 'Gold'};
+
+/** calendars: [{id}] in their shown order; chosen: {id: color}. \u2192 {id: color} for every calendar. */
+function calendarColors(calendars, chosen = {}) {
+  const out = {}, used = new Set();
+  for (const c of calendars) if (CAL_PALETTE.includes(chosen[c.id])) { out[c.id] = chosen[c.id]; used.add(chosen[c.id]); }
+  let i = 0;
+  for (const c of calendars) {
+    if (out[c.id]) continue;
+    const free = CAL_PALETTE.find(x => !used.has(x));
+    out[c.id] = free || CAL_PALETTE[i++ % CAL_PALETTE.length];
+    if (free) used.add(free);
+  }
+  return out;
+}
 
 // \u2500\u2500 src/core/people.js
 // People: where each Home Assistant person is, and whether their phone is still reporting.
@@ -1119,6 +1140,7 @@ const ptzTrackCalls = (e, on) => [{domain: 'switch', service: on ? 'turn_on' : '
 
 
 
+
 const UNAVAILABLE = new Set(['unavailable', 'unknown']);
 const COLOR_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww', 'color_temp']);
 const HUE_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww']);   // full color, not only shades of white
@@ -1475,7 +1497,7 @@ function buildModel(ha, opts = {}) {
     // (ecobee and others add a weather entity to the thermostat device: daily only, fewer readings).
     weather: weather.map(w => ({...w, thermostat: !!w.device && climates.some(c => registry.get(c)?.device_id === w.device)}))
       .sort((x, y) => (y.hourly - x.hourly) || (y.forecast - x.forecast) || (x.thermostat - y.thermostat) || (!!x.room - !!y.room)),
-    calendars: calendars.sort((x, y) => x.name.localeCompare(y.name)),
+    calendars: (cs => { const col = calendarColors(cs, opts.calColors); return cs.map(c => ({...c, color: col[c.id]})); })(calendars.sort((x, y) => x.name.localeCompare(y.name))),
     climates: climates.sort(byName(entities)),
     cameras: cams.map(c => c.id),
     openings: doors.map(o => o.id),
@@ -3145,6 +3167,7 @@ function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}}) {
 
 
 
+
 /** How many shortcuts the Climate page holds: a light, switch, fan or shade each. */
 const CLIMATE_SC_MAX = 8;
 const SERVICES = ['rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts'];
@@ -3550,7 +3573,9 @@ function normalizeHousehold(h) {
   const hidden = Array.isArray(h?.hidden) ? [...new Set(h.hidden.filter(x => typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x)))] : [];
   // Car photos uploaded in PG Dash (device \u2192 Home Assistant's image address), for when the car's integration has none.
   const carPhotos = cleanMap(h?.carPhotos, (d, url) => /^[\w-]+$/.test(d) && typeof url === 'string' && /^(\/api\/image\/serve\/[\w-]+\/\d+x\d+|https:\/\/\S+)$/.test(url));
-  return {hidden, carPhotos, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
+  // Calendar colors chosen in Settings \u2192 Calendar (calendar \u2192 one of CAL_PALETTE); the others are given theirs in order.
+  const calColors = cleanMap(h?.calColors, (id, c) => /^calendar\.\w+$/.test(id) && CAL_PALETTE.includes(c));
+  return {hidden, carPhotos, calColors, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
 }
 
 /** How many of today's settings a saved copy has. An older PG Dash writes a copy back without the ones it doesn't know. */
@@ -3674,6 +3699,13 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
     async setCarPhoto(device, url) {
       const {[device]: _was, ...rest} = household.carPhotos || {};
       household = normalizeHousehold({...household, carPhotos: url ? {...rest, [device]: url} : rest, updatedAt: now()});
+      writeLocal();
+      return writeRemote();
+    },
+    /** A calendar's color for every display, or null for the automatic one. */
+    async setCalColor(id, color) {
+      const {[id]: _was, ...rest} = household.calColors || {};
+      household = normalizeHousehold({...household, calColors: color ? {...rest, [id]: color} : rest, updatedAt: now()});
       writeLocal();
       return writeRemote();
     },
@@ -6938,9 +6970,24 @@ function timerRow(t, now) {
 function homeTimers(ctx, {button = true} = {}) {
   const list = ctx.timers || [], can = button && canStartTimer(ctx);
   if (!list.length && !can) return '';
+  if (ctx.layout?.name === 'mini') return miniTimers(ctx, list, can);
   return `<div class="tm-home">${list.map(t => timerRow(t, ctx.now)).join('')}
     ${can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}${list.length ? 'Another timer' : 'Timer'}</button>` : ''}</div>`;
 }
+
+/**
+ * Mini's clock card is one short row: each timer is a chip with its countdown, which opens the Timer popup (its controls are there),
+ * and a ringing one is a Dismiss chip. With none running, the Timer chip.
+ */
+function miniTimers(ctx, list, can) {
+  const chip = t => (t.state === 'ringing'
+    ? `<button class="chip accent tm-chip ringing" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="dismiss" data-key="tmc-${esc(t.src)}-${esc(t.id)}" aria-label="${esc(`Dismiss ${t.name}`)}">${icon('bell')}Dismiss</button>`
+    : `<button class="chip tm-chip ${t.state}" data-act="timer-open" data-key="tmc-${esc(t.src)}-${esc(t.id)}" aria-label="${esc(`${t.name} timer${t.state === 'paused' ? ', paused' : ''}: pause, add a minute or cancel`)}">${icon(t.state === 'paused' ? 'pause' : 'clock')}${countdown(t, ctx.now, 'tm-left')}</button>`);
+  return `<div class="tm-home tm-chips">${list.map(chip).join('')}${!list.length && can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}Timer</button>` : ''}</div>`;
+}
+
+/** The running timers at the top of the Timer popup, with their controls: on Mini that's the only place they are. */
+const sheetTimers = ctx => ((ctx.timers || []).length ? `<div class="tm-home tm-sheet">${ctx.timers.map(t => timerRow(t, ctx.now)).join('')}</div>` : '');
 
 /** Clock Mode: each timer as a pill under the time. */
 function clockTimers(ctx) {
@@ -6958,12 +7005,12 @@ function timerSheet(ctx, s) {
   const helper = helpers.find(h => h.id === s.helper) || helpers.find(h => h.id === target?.id) || helpers[0];
   const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>`;
   if (!ks && !helper) {
-    return `${head}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings \u2192 Devices &amp; services \u2192 Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk's own.</span></div>`;
+    return `${head}${sheetTimers(ctx)}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings \u2192 Devices &amp; services \u2192 Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk's own.</span></div>`;
   }
   const min = Math.min(23 * 60 + 59, Math.max(1, s.min || 10));
   const preset = m => `<button class="chip tm-preset" data-act="timer-start" data-v="${m * 60}">${m < 60 ? `${m} min` : `${m / 60} h`}</button>`;
   const step = (d, label) => `<button class="chip" data-act="timer-min" data-v="${d}" aria-label="${label}">${d > 0 ? '+' : '\u2212'}${Math.abs(d)}</button>`;
-  return `${head}
+  return `${head}${sheetTimers(ctx)}
     ${!ks && helpers.length > 1 ? `<div class="set-row"><div><b>Timer helper</b></div><select class="field" data-timer-helper aria-label="Timer helper">${helpers.map(h => `<option value="${esc(h.id)}" ${h.id === helper.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>` : ''}
     ${ks ? `<input class="field tm-name" data-timer-name maxlength="40" placeholder="Name (optional), such as Pasta" aria-label="Timer name" value="${esc(s.name || '')}">` : ''}
     <div class="tm-presets">${TIMER_PRESETS.map(preset).join('')}</div>
@@ -7256,7 +7303,7 @@ function groupNote(m, e) {
 function groupSheet(m, e, list, ids = false) {
   const inIt = x => e.group.includes(x.id), all = [...list].sort((a, b) => inIt(b) - inIt(a) || roomed(m, a).localeCompare(roomed(m, b)));
   const note = x => (inIt(x) ? 'Playing together' : x.state === 'playing' ? `Playing ${x.title || x.app || 'something else'}` : x.state === 'paused' ? 'Paused' : isOff(x) ? 'Off' : 'Ready');
-  const row = (x, self) => { const on = self || inIt(x); return `<div ${self ? '' : `role="button" tabindex="0" data-act="group-toggle" data-id="${esc(e.id)}" data-v="${esc(x.id)}" aria-pressed="${on}"`} class="pick gpick${on ? ' sel' : ''}${self ? ' self' : ''}" data-key="gp-${esc(x.id)}"><span class="ic">${icon(devIcon(x))}</span><span class="gt"><b>${esc(roomed(m, x))}</b><small>${esc(self ? 'This player' : note(x))}</small></span><span class="st">${on ? icon('check') : ''}</span>${rowId(x.id, ids)}${on ? volumeRow(x, {labels: true}) : ''}</div>`; };
+  const row = (x, self) => { const on = self || inIt(x); return `<div ${self ? '' : `role="button" tabindex="0" data-act="group-toggle" data-id="${esc(e.id)}" data-v="${esc(x.id)}" aria-pressed="${on}"`} class="pick gpick${on ? ' sel' : ''}${self ? ' self' : ''}" data-key="gp-${esc(x.id)}"><span class="ic">${icon(devIcon(x))}</span><span class="t"><b>${esc(roomed(m, x))}</b><small>${esc(self ? 'This player' : note(x))}</small></span><span class="st">${on ? icon('check') : ''}</span>${rowId(x.id, ids)}${on ? volumeRow(x, {labels: true}) : ''}</div>`; };
   return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('group')}</span><div><h2>Play together</h2><span>${e.group.length ? `${e.group.length} speakers` : 'Tap speakers to add them'}</span></div><span class="end">${e.group.length ? `<button class="chip" data-act="group-clear" data-id="${esc(e.id)}">Ungroup</button>` : ''}${closePlayerSheet}</span></div>
     <div class="mpick">${row(e, true)}${all.map(x => row(x)).join('')}</div>`;
 }
@@ -10101,6 +10148,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .rs-lines .page-row{flex-wrap:wrap}.rs-lines .page-row>.row-id{order:9;flex-basis:100%;max-width:none;margin:0;text-align:left}
 [data-layout=phone] .pick,[data-layout=mini] .pick,[data-tiny] .pick,[data-layout=phone] .hidden-list .gn,[data-layout=mini] .hidden-list .gn,[data-tiny] .hidden-list .gn{flex-wrap:wrap}
 [data-layout=phone] .pick>.row-id,[data-layout=mini] .pick>.row-id,[data-tiny] .pick>.row-id{order:9;flex-basis:100%;max-width:none;margin:-4px 0 0 50px;text-align:left}
+.pg .gpick>.row-id{margin-left:0}
 [data-layout=phone] .hidden-list .gn>.row-id,[data-layout=mini] .hidden-list .gn>.row-id,[data-tiny] .hidden-list .gn>.row-id{order:9;flex-basis:100%;max-width:none;margin:-6px 0 0;text-align:left}
 [data-layout=portrait] #toasts,[data-layout=phone] #toasts{bottom:96px}
 [data-arranging] #toasts{bottom:90px}
@@ -10830,6 +10878,9 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .wday .range i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,var(--cool),var(--heat))}
 .wattr{font-size:11.5px;color:var(--ink3);margin:12px 2px 0}
 .wx-sheet .sheet-actions{margin-top:12px}
+.cal-color b{display:flex;align-items:center;gap:8px}.cal-color b .cal-dot{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}.pg .set-row.cal-color{flex-wrap:wrap;row-gap:10px}.cal-sws{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cal-sw{width:30px;height:30px;border-radius:50%;border:0;padding:0;background:var(--c);cursor:pointer;box-shadow:inset 0 0 0 2px rgba(0,0,0,.15)}
+.cal-sw.sel{box-shadow:0 0 0 2px var(--card,#111),0 0 0 4px var(--c)}
 .cal-row .ic i{width:14px;height:14px;border-radius:50%;background:var(--c)}
 .cal-row[aria-checked=false] .ic i{opacity:.35}
 .cal-row[aria-checked=true] .ic{background:color-mix(in srgb,var(--c) 18%,transparent)}
@@ -11013,6 +11064,8 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .tm-bar{display:block;height:4px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--p),var(--track) var(--p))}
 .tm-ctl{display:flex;gap:4px}.tm-plus{font-size:13px;font-weight:700}
 .tm-new{align-self:flex-start}
+.tm-home.tm-chips{flex-direction:row;flex-wrap:wrap;margin-top:0;gap:6px}.tm-chip{height:30px;flex:none}.tm-chip .tm-left{font-size:14px;line-height:1}.tm-chip.paused{color:var(--ink2)}
+.tm-home.tm-sheet{margin:0 0 14px}
 .tm-name{width:100%;margin-bottom:12px}
 .tm-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}.tm-preset{justify-content:center;height:52px;font-size:16px}
 .tm-custom{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.tm-custom b{min-width:92px;text-align:center;font-size:20px}.tm-custom .btn{margin-left:auto}
@@ -12392,6 +12445,7 @@ function contactSheet({m, p}, id) {
 
 
 
+
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
 const ACCENTS = {
@@ -12953,17 +13007,26 @@ function camerasCard({m, p}) {
   {sub: `${ids.filter(id => live.includes(id)).length} of ${ids.length} in live view`, key: 'cameras-card'});
 }
 
+/** One calendar's color: the eight swatches, and Automatic (lit when none is chosen). */
+function calColorRow(c, chosen) {
+  const sw = col => `<button class="cal-sw${col === c.color && chosen ? ' sel' : ''}" data-act="cal-color" data-id="${esc(c.id)}" data-v="${col}" style="--c:${col}" aria-label="${esc(`${CAL_COLOR_NAMES[col]} for ${c.name}`)}" aria-pressed="${col === c.color && !!chosen}"></button>`;
+  return `<div class="set-row cal-color" data-key="calc-${esc(c.id)}"><div><b><i class="cal-dot" style="--c:${c.color}"></i>${esc(c.name)}</b><span>${chosen ? CAL_COLOR_NAMES[c.color] : `Automatic \u00b7 ${CAL_COLOR_NAMES[c.color] || ''}`}</span></div>
+    <div class="cal-sws">${CAL_PALETTE.map(sw).join('')}<button class="chip${chosen ? '' : ' lit'}" data-act="cal-color" data-id="${esc(c.id)}" data-v="" aria-pressed="${!chosen}">Automatic</button></div></div>`;
+}
+
 // Which calendars this display shows, each with a switch. Off: gone from the Calendar page and Home's Up next.
 function calendarPage(ctx) {
-  const {m, p} = ctx;
+  const {m, p, household} = ctx;
   const off = p.calendarsOff || [], shown = m.calendars.filter(c => !off.includes(c.id)).length;
   return pageCard(ctx, 'calendar')
     + setCard('Calendars', m.calendars.length ? `<div class="page-list cols">${m.calendars.map(c => {
           const on = !off.includes(c.id);
-          return `<button class="page-row cal-row" data-act="toggle-cal" data-v="${esc(c.id)}" role="switch" aria-checked="${on}" aria-label="${esc(c.name)} calendar" style="--c:${colorFor(c.id)}"><span class="ic"><i></i></span><b>${esc(c.name)}</b><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
+          return `<button class="page-row cal-row" data-act="toggle-cal" data-v="${esc(c.id)}" role="switch" aria-checked="${on}" aria-label="${esc(c.name)} calendar" style="--c:${c.color || colorFor(c.id)}"><span class="ic"><i></i></span><b>${esc(c.name)}</b><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
         }).join('')}</div>
         ${hasService(p, 'calendar') ? '' : '<p class="set-note">The Calendar page is off on this display, so Home shows no events either. These choices apply when it\u2019s back on.</p>'}`
       : '<div class="empty">Home Assistant has no calendars yet.</div>', {sub: m.calendars.length ? `${shown} of ${m.calendars.length} on this display` : ''})
+    + (m.calendars.length ? setCard('Colors', `<p class="set-note">Each calendar\u2019s color on the Calendar page, Up next and Clock Mode, the same on every display. Automatic gives calendars different colors in order of name.</p>
+        ${m.calendars.map(c => calColorRow(c, household?.calColors?.[c.id])).join('')}`, {key: 'cal-colors'}) : '')
     + setCard('', clockSwitch('events', p.clock.events, 'Upcoming events in Clock Mode', 'From the calendars on for this display'));
 }
 
@@ -13739,7 +13802,7 @@ function calMonthCard(ctx, events) {
 function renderCalendar(ctx) {
   const {m, cal} = ctx, month = cal.month, list = calListView(ctx.layout);
   const used = [...new Set(cal.events.map(e => e.calendarId))], legend = m.calendars.filter(c => used.includes(c.id));
-  const chips = legend.length > 1 ? `<div class="cal-leg">${legend.map(c => `<span style="--c:${colorFor(c.id)}"><i></i>${esc(c.name)}</span>`).join('')}</div>` : '';
+  const chips = legend.length > 1 ? `<div class="cal-leg">${legend.map(c => `<span style="--c:${c.color || colorFor(c.id)}"><i></i>${esc(c.name)}</span>`).join('')}</div>` : '';
   const body = !m.calendars.length ? '<section class="card"><div class="empty">No calendars in Home Assistant yet.</div></section>'
     : cal.loading && !cal.events.length && list ? '<section class="card"><div class="empty">Loading\u2026</div></section>'
     : list ? calListCard(ctx, cal.events) : calMonthCard(ctx, cal.events);
@@ -14888,7 +14951,7 @@ class PgDash extends HTMLElement {
     const {exclude} = this._config;
     const names = {...this._config.names, ...this._profile.aliases};   // this display's aliases win
     const m = buildModel({states: this._hass.states, ...this._registries}, {exclude, names, addPlayers: this._profile.mediaAdded, placed: this._profile.placed, roomSensors: this._profile.roomSensors,
-      contactKinds: this._profile.contactKinds, vehicleKinds: this._profile.vehicleKinds, volumeFrom: this._profile.volumeFrom, hiddenSensors: hiddenRoomSensors(this._profile), keep: [this._profile.inside], units: this._units(), ptzPresets: this._profile.ptzPresets, carPhotos: this._store.household().carPhotos});
+      contactKinds: this._profile.contactKinds, vehicleKinds: this._profile.vehicleKinds, volumeFrom: this._profile.volumeFrom, hiddenSensors: hiddenRoomSensors(this._profile), keep: [this._profile.inside], units: this._units(), ptzPresets: this._profile.ptzPresets, carPhotos: this._store.household().carPhotos, calColors: this._store.household().calColors});
     if (this._store.household().hidden.length && !this._migrating) this._migrateHidden(m);
     const now = Date.now();
     for (const [id, o] of this._opt) {
@@ -14898,6 +14961,9 @@ class PgDash extends HTMLElement {
     }
     for (const [id, o] of this._sendLater) if (m.entities[id]) Object.assign(m.entities[id], o.patch);   // setpoints still being tapped
     this._model = m;
+    // Calendar colors can change on another display (household calColors): events already loaded take the new ones.
+    const calCol = Object.fromEntries(m.calendars.map(c => [c.id, c.color]));
+    for (const e of [...(this._events || []), ...(this._cal?.events || [])]) if (calCol[e.calendarId]) e.color = calCol[e.calendarId];
     if (this.isConnected) { if (m.weather.length) this._subscribeWeather(); this._syncTodoSubs(); }   // a removed card subscribes to nothing
     this._render();
   }
@@ -15072,7 +15138,7 @@ class PgDash extends HTMLElement {
     const name = id => this._hass.states[id]?.attributes?.friendly_name || id;
     const lists = await Promise.all(cals.map(id => this._hass.callApi('GET', `calendars/${id}?${q}`).then(evs => evs.map(e => ({
       ...eventTimes(e), key: `${id}|${e.uid || e.summary}|${JSON.stringify(e.start)}`, title: e.summary || 'Busy', where: e.location || '', description: e.description || '',
-      calendar: name(id), calendarId: id, color: colorFor(id),
+      calendar: name(id), calendarId: id, color: this._model?.calendars.find(c => c.id === id)?.color || colorFor(id),
     }))).catch(() => [])));
     return lists.flat().filter(e => e.start).sort((a, b) => a.start - b.start);
   }
@@ -17071,6 +17137,9 @@ class PgDash extends HTMLElement {
       // The Home weather row's outside half: the expanded forecast. A person's photo: their panel and map.
       case 'weather': this._sheet = {type: 'weather', id}; return this._render();
       case 'person': this._sheet = {type: 'person', id}; return this._render();
+      case 'cal-color':   // Settings \u2192 Calendar: a color for every display ('' = automatic)
+        await this._store.setCalColor(el.dataset.id, el.dataset.v || null);
+        return this._refresh();
       case 'toggle-cal': {
         const off = new Set(this._profile.calendarsOff || []);
         if (off.has(el.dataset.v)) off.delete(el.dataset.v); else off.add(el.dataset.v);

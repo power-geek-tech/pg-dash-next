@@ -386,7 +386,7 @@ class PgDash extends HTMLElement {
     const {exclude} = this._config;
     const names = {...this._config.names, ...this._profile.aliases};   // this display's aliases win
     const m = buildModel({states: this._hass.states, ...this._registries}, {exclude, names, addPlayers: this._profile.mediaAdded, placed: this._profile.placed, roomSensors: this._profile.roomSensors,
-      contactKinds: this._profile.contactKinds, vehicleKinds: this._profile.vehicleKinds, volumeFrom: this._profile.volumeFrom, hiddenSensors: hiddenRoomSensors(this._profile), keep: [this._profile.inside], units: this._units(), ptzPresets: this._profile.ptzPresets, carPhotos: this._store.household().carPhotos});
+      contactKinds: this._profile.contactKinds, vehicleKinds: this._profile.vehicleKinds, volumeFrom: this._profile.volumeFrom, hiddenSensors: hiddenRoomSensors(this._profile), keep: [this._profile.inside], units: this._units(), ptzPresets: this._profile.ptzPresets, carPhotos: this._store.household().carPhotos, calColors: this._store.household().calColors});
     if (this._store.household().hidden.length && !this._migrating) this._migrateHidden(m);
     const now = Date.now();
     for (const [id, o] of this._opt) {
@@ -396,6 +396,9 @@ class PgDash extends HTMLElement {
     }
     for (const [id, o] of this._sendLater) if (m.entities[id]) Object.assign(m.entities[id], o.patch);   // setpoints still being tapped
     this._model = m;
+    // Calendar colors can change on another display (household calColors): events already loaded take the new ones.
+    const calCol = Object.fromEntries(m.calendars.map(c => [c.id, c.color]));
+    for (const e of [...(this._events || []), ...(this._cal?.events || [])]) if (calCol[e.calendarId]) e.color = calCol[e.calendarId];
     if (this.isConnected) { if (m.weather.length) this._subscribeWeather(); this._syncTodoSubs(); }   // a removed card subscribes to nothing
     this._render();
   }
@@ -570,7 +573,7 @@ class PgDash extends HTMLElement {
     const name = id => this._hass.states[id]?.attributes?.friendly_name || id;
     const lists = await Promise.all(cals.map(id => this._hass.callApi('GET', `calendars/${id}?${q}`).then(evs => evs.map(e => ({
       ...eventTimes(e), key: `${id}|${e.uid || e.summary}|${JSON.stringify(e.start)}`, title: e.summary || 'Busy', where: e.location || '', description: e.description || '',
-      calendar: name(id), calendarId: id, color: colorFor(id),
+      calendar: name(id), calendarId: id, color: this._model?.calendars.find(c => c.id === id)?.color || colorFor(id),
     }))).catch(() => [])));
     return lists.flat().filter(e => e.start).sort((a, b) => a.start - b.start);
   }
@@ -2569,6 +2572,9 @@ class PgDash extends HTMLElement {
       // The Home weather row's outside half: the expanded forecast. A person's photo: their panel and map.
       case 'weather': this._sheet = {type: 'weather', id}; return this._render();
       case 'person': this._sheet = {type: 'person', id}; return this._render();
+      case 'cal-color':   // Settings → Calendar: a color for every display ('' = automatic)
+        await this._store.setCalColor(el.dataset.id, el.dataset.v || null);
+        return this._refresh();
       case 'toggle-cal': {
         const off = new Set(this._profile.calendarsOff || []);
         if (off.has(el.dataset.v)) off.delete(el.dataset.v); else off.add(el.dataset.v);

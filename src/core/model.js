@@ -1,6 +1,7 @@
 // Builds PG Dash's view of the house from Home Assistant: floors → rooms (areas) → devices.
 // Pure function of HA data, so it is unit-tested without a browser or a live HA.
 import {displayName} from './names.js';
+import {calendarColors} from './calcolors.js';
 import {personStatus} from './people.js';
 import {MP} from './actions.js';
 import {linkGroups} from './groups.js';
@@ -365,7 +366,7 @@ export function buildModel(ha, opts = {}) {
     // (ecobee and others add a weather entity to the thermostat device: daily only, fewer readings).
     weather: weather.map(w => ({...w, thermostat: !!w.device && climates.some(c => registry.get(c)?.device_id === w.device)}))
       .sort((x, y) => (y.hourly - x.hourly) || (y.forecast - x.forecast) || (x.thermostat - y.thermostat) || (!!x.room - !!y.room)),
-    calendars: calendars.sort((x, y) => x.name.localeCompare(y.name)),
+    calendars: (cs => { const col = calendarColors(cs, opts.calColors); return cs.map(c => ({...c, color: col[c.id]})); })(calendars.sort((x, y) => x.name.localeCompare(y.name))),
     climates: climates.sort(byName(entities)),
     cameras: cams.map(c => c.id),
     openings: doors.map(o => o.id),

@@ -86,7 +86,7 @@ function calMonthCard(ctx, events) {
 export function renderCalendar(ctx) {
   const {m, cal} = ctx, month = cal.month, list = calListView(ctx.layout);
   const used = [...new Set(cal.events.map(e => e.calendarId))], legend = m.calendars.filter(c => used.includes(c.id));
-  const chips = legend.length > 1 ? `<div class="cal-leg">${legend.map(c => `<span style="--c:${colorFor(c.id)}"><i></i>${esc(c.name)}</span>`).join('')}</div>` : '';
+  const chips = legend.length > 1 ? `<div class="cal-leg">${legend.map(c => `<span style="--c:${c.color || colorFor(c.id)}"><i></i>${esc(c.name)}</span>`).join('')}</div>` : '';
   const body = !m.calendars.length ? '<section class="card"><div class="empty">No calendars in Home Assistant yet.</div></section>'
     : cal.loading && !cal.events.length && list ? '<section class="card"><div class="empty">Loading…</div></section>'
     : list ? calListCard(ctx, cal.events) : calMonthCard(ctx, cal.events);

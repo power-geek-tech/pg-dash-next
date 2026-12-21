@@ -2,6 +2,7 @@
 // Device holds what applies to the whole display; Pages & features has one section for each part of the dashboard with settings
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
 import {compareVersions} from '../core/selfupdate.js';
+import {CAL_PALETTE, CAL_COLOR_NAMES} from '../core/calcolors.js';
 import {halfFallsBack} from '../core/units.js';
 import {isPowerSensor, hasRates, ENERGY_HOURS} from '../core/energy.js';
 import {MAX_BIRTHDAYS, SPAN_NAMES, birthdayDate, namesText} from '../core/birthday.js';
@@ -593,17 +594,26 @@ function camerasCard({m, p}) {
   {sub: `${ids.filter(id => live.includes(id)).length} of ${ids.length} in live view`, key: 'cameras-card'});
 }
 
+/** One calendar's color: the eight swatches, and Automatic (lit when none is chosen). */
+function calColorRow(c, chosen) {
+  const sw = col => `<button class="cal-sw${col === c.color && chosen ? ' sel' : ''}" data-act="cal-color" data-id="${esc(c.id)}" data-v="${col}" style="--c:${col}" aria-label="${esc(`${CAL_COLOR_NAMES[col]} for ${c.name}`)}" aria-pressed="${col === c.color && !!chosen}"></button>`;
+  return `<div class="set-row cal-color" data-key="calc-${esc(c.id)}"><div><b><i class="cal-dot" style="--c:${c.color}"></i>${esc(c.name)}</b><span>${chosen ? CAL_COLOR_NAMES[c.color] : `Automatic · ${CAL_COLOR_NAMES[c.color] || ''}`}</span></div>
+    <div class="cal-sws">${CAL_PALETTE.map(sw).join('')}<button class="chip${chosen ? '' : ' lit'}" data-act="cal-color" data-id="${esc(c.id)}" data-v="" aria-pressed="${!chosen}">Automatic</button></div></div>`;
+}
+
 // Which calendars this display shows, each with a switch. Off: gone from the Calendar page and Home's Up next.
 function calendarPage(ctx) {
-  const {m, p} = ctx;
+  const {m, p, household} = ctx;
   const off = p.calendarsOff || [], shown = m.calendars.filter(c => !off.includes(c.id)).length;
   return pageCard(ctx, 'calendar')
     + setCard('Calendars', m.calendars.length ? `<div class="page-list cols">${m.calendars.map(c => {
           const on = !off.includes(c.id);
-          return `<button class="page-row cal-row" data-act="toggle-cal" data-v="${esc(c.id)}" role="switch" aria-checked="${on}" aria-label="${esc(c.name)} calendar" style="--c:${colorFor(c.id)}"><span class="ic"><i></i></span><b>${esc(c.name)}</b><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
+          return `<button class="page-row cal-row" data-act="toggle-cal" data-v="${esc(c.id)}" role="switch" aria-checked="${on}" aria-label="${esc(c.name)} calendar" style="--c:${c.color || colorFor(c.id)}"><span class="ic"><i></i></span><b>${esc(c.name)}</b><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
         }).join('')}</div>
         ${hasService(p, 'calendar') ? '' : '<p class="set-note">The Calendar page is off on this display, so Home shows no events either. These choices apply when it’s back on.</p>'}`
       : '<div class="empty">Home Assistant has no calendars yet.</div>', {sub: m.calendars.length ? `${shown} of ${m.calendars.length} on this display` : ''})
+    + (m.calendars.length ? setCard('Colors', `<p class="set-note">Each calendar’s color on the Calendar page, Up next and Clock Mode, the same on every display. Automatic gives calendars different colors in order of name.</p>
+        ${m.calendars.map(c => calColorRow(c, household?.calColors?.[c.id])).join('')}`, {key: 'cal-colors'}) : '')
     + setCard('', clockSwitch('events', p.clock.events, 'Upcoming events in Clock Mode', 'From the calendars on for this display'));
 }
 

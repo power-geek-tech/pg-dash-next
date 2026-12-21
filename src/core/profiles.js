@@ -4,6 +4,7 @@
 // leaves a kid's tablet unconfigured. Each device remembers which profile is its own.
 import {cleanSections, ITEM_ID} from './arrange.js';
 import {cleanPresets} from './ptz.js';
+import {CAL_PALETTE} from './calcolors.js';
 import {ISSUE_KEY} from './health.js';
 import {normalizeHomeLayout} from './homelayout.js';
 import {normalizePageLayouts} from './pagelayout.js';
@@ -423,7 +424,9 @@ export function normalizeHousehold(h) {
   const hidden = Array.isArray(h?.hidden) ? [...new Set(h.hidden.filter(x => typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x)))] : [];
   // Car photos uploaded in PG Dash (device → Home Assistant's image address), for when the car's integration has none.
   const carPhotos = cleanMap(h?.carPhotos, (d, url) => /^[\w-]+$/.test(d) && typeof url === 'string' && /^(\/api\/image\/serve\/[\w-]+\/\d+x\d+|https:\/\/\S+)$/.test(url));
-  return {hidden, carPhotos, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
+  // Calendar colors chosen in Settings → Calendar (calendar → one of CAL_PALETTE); the others are given theirs in order.
+  const calColors = cleanMap(h?.calColors, (id, c) => /^calendar\.\w+$/.test(id) && CAL_PALETTE.includes(c));
+  return {hidden, carPhotos, calColors, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
 }
 
 /** How many of today's settings a saved copy has. An older PG Dash writes a copy back without the ones it doesn't know. */
@@ -547,6 +550,13 @@ export function createProfileStore({connection, local = globalThis.localStorage,
     async setCarPhoto(device, url) {
       const {[device]: _was, ...rest} = household.carPhotos || {};
       household = normalizeHousehold({...household, carPhotos: url ? {...rest, [device]: url} : rest, updatedAt: now()});
+      writeLocal();
+      return writeRemote();
+    },
+    /** A calendar's color for every display, or null for the automatic one. */
+    async setCalColor(id, color) {
+      const {[id]: _was, ...rest} = household.calColors || {};
+      household = normalizeHousehold({...household, calColors: color ? {...rest, [id]: color} : rest, updatedAt: now()});
       writeLocal();
       return writeRemote();
     },

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.47.0
+
+- **Calendars never share a color by chance.** Each calendar gets its own color in order of name, so up to eight are always different. Before, two calendars could land on the same one. **Settings → Calendar → Colors** lets you pick a calendar's color yourself, from eight, and every display follows. *Automatic* puts it back.
+- **Mini's timers fit.** On Mini's one-row clock card, each running timer is now a small chip with its countdown, like the alerts chip, instead of a row too wide for the card. Tap it for the Timer popup. A ringing timer's chip is *Dismiss*.
+- **The Timer popup lists the running timers,** with Pause, +1 min and Cancel, above the choices for a new one, on every layout.
+- **Play together:** speaker names are plain text again, lined up on the left. They were drawn as pills. Entity IDs line up under the name on Mini.
+
 ## 2.46.2
 
 - **Up next is never cut in half on a wide Home.** When the first column leaves it less room than one event needs (a running timer makes the clock card taller), it shows just the next event on one line, instead of an event with its second line cut off.

@@ -24,9 +24,24 @@ function timerRow(t, now) {
 export function homeTimers(ctx, {button = true} = {}) {
   const list = ctx.timers || [], can = button && canStartTimer(ctx);
   if (!list.length && !can) return '';
+  if (ctx.layout?.name === 'mini') return miniTimers(ctx, list, can);
   return `<div class="tm-home">${list.map(t => timerRow(t, ctx.now)).join('')}
     ${can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}${list.length ? 'Another timer' : 'Timer'}</button>` : ''}</div>`;
 }
+
+/**
+ * Mini's clock card is one short row: each timer is a chip with its countdown, which opens the Timer popup (its controls are there),
+ * and a ringing one is a Dismiss chip. With none running, the Timer chip.
+ */
+function miniTimers(ctx, list, can) {
+  const chip = t => (t.state === 'ringing'
+    ? `<button class="chip accent tm-chip ringing" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="dismiss" data-key="tmc-${esc(t.src)}-${esc(t.id)}" aria-label="${esc(`Dismiss ${t.name}`)}">${icon('bell')}Dismiss</button>`
+    : `<button class="chip tm-chip ${t.state}" data-act="timer-open" data-key="tmc-${esc(t.src)}-${esc(t.id)}" aria-label="${esc(`${t.name} timer${t.state === 'paused' ? ', paused' : ''}: pause, add a minute or cancel`)}">${icon(t.state === 'paused' ? 'pause' : 'clock')}${countdown(t, ctx.now, 'tm-left')}</button>`);
+  return `<div class="tm-home tm-chips">${list.map(chip).join('')}${!list.length && can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}Timer</button>` : ''}</div>`;
+}
+
+/** The running timers at the top of the Timer popup, with their controls: on Mini that's the only place they are. */
+const sheetTimers = ctx => ((ctx.timers || []).length ? `<div class="tm-home tm-sheet">${ctx.timers.map(t => timerRow(t, ctx.now)).join('')}</div>` : '');
 
 /** Clock Mode: each timer as a pill under the time. */
 export function clockTimers(ctx) {
@@ -44,12 +59,12 @@ export function timerSheet(ctx, s) {
   const helper = helpers.find(h => h.id === s.helper) || helpers.find(h => h.id === target?.id) || helpers[0];
   const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>`;
   if (!ks && !helper) {
-    return `${head}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings → Devices &amp; services → Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk's own.</span></div>`;
+    return `${head}${sheetTimers(ctx)}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings → Devices &amp; services → Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk's own.</span></div>`;
   }
   const min = Math.min(23 * 60 + 59, Math.max(1, s.min || 10));
   const preset = m => `<button class="chip tm-preset" data-act="timer-start" data-v="${m * 60}">${m < 60 ? `${m} min` : `${m / 60} h`}</button>`;
   const step = (d, label) => `<button class="chip" data-act="timer-min" data-v="${d}" aria-label="${label}">${d > 0 ? '+' : '−'}${Math.abs(d)}</button>`;
-  return `${head}
+  return `${head}${sheetTimers(ctx)}
     ${!ks && helpers.length > 1 ? `<div class="set-row"><div><b>Timer helper</b></div><select class="field" data-timer-helper aria-label="Timer helper">${helpers.map(h => `<option value="${esc(h.id)}" ${h.id === helper.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>` : ''}
     ${ks ? `<input class="field tm-name" data-timer-name maxlength="40" placeholder="Name (optional), such as Pasta" aria-label="Timer name" value="${esc(s.name || '')}">` : ''}
     <div class="tm-presets">${TIMER_PRESETS.map(preset).join('')}</div>
