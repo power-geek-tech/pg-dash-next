@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.43.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.44.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.43.0';
+const PG_DASH_VERSION = '2.44.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -1014,9 +1014,104 @@ function carTires(car, states) {
 /** The pressure under which a tire counts as low, in its unit. */
 const tireFloor = unit => (/kpa/i.test(unit) ? 190 : /bar/i.test(unit) ? 1.9 : 28);
 
+// \u2500\u2500 src/core/ptz.js
+// PTZ cameras (2.44.0): saved positions (presets) and patrols, for UniFi Protect cameras in Home Assistant. Protect gives
+// Home Assistant a patrol list (a select entity) and a person-tracking switch, and moves to a preset by its name
+// (unifiprotect.ptz_goto_preset) but can't list the presets. So a display keeps the names it was given (profile.ptzPresets),
+// with Protect's built-in Home first. Each position and patrol is an item of its own (ids "ptz.<camera>__<key>" and
+// "ptzp.<camera>__<key>", sections "ptz:<camera>" and "ptzp:<camera>"), so it's renamed, moved and hidden like any other.
+
+const STOP = /^stop(ped)?$/i;
+const PTZ_MAX = 40;
+
+/** A name as the \w-only key its item id needs. Names that leave nothing readable get a short hash instead. */
+function ptzKey(name) {
+  const s = String(name).trim().toLowerCase().replace(/\W+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+  if (/[a-z0-9]/.test(s)) return s;
+  let h = 0;
+  for (const ch of String(name)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return `n${h.toString(36)}`;
+}
+
+const obj = cam => cam.slice(cam.indexOf('.') + 1);
+const ptzSection = cam => `ptz:${obj(cam)}`;
+const patrolSection = cam => `ptzp:${obj(cam)}`;
+const presetId = (cam, name) => `ptz.${obj(cam)}__${ptzKey(name)}`;
+const patrolId = (cam, name) => `ptzp.${obj(cam)}__${ptzKey(name)}`;
+
+/** The names saved for a camera, as stored: trimmed, unique by key, never Home (it's always there), at most PTZ_MAX. */
+function cleanPresets(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const out = {};
+  for (const [cam, names] of Object.entries(v).slice(0, 50)) {
+    if (!/^camera\.\w+$/.test(cam) || !Array.isArray(names)) continue;
+    const seen = new Set(['home']), list = [];
+    for (const n of names) {
+      const t = typeof n === 'string' ? n.trim().slice(0, 60) : '';
+      if (!t || seen.has(ptzKey(t))) continue;
+      seen.add(ptzKey(t));
+      list.push(t);
+    }
+    if (list.length) out[cam] = list.slice(0, PTZ_MAX);
+  }
+  return out;
+}
+
+/** Why a new name can't be added, or null. */
+function presetProblem(saved, name) {
+  const t = String(name || '').trim();
+  if (!t) return 'Type the name as it\u2019s saved in UniFi Protect';
+  if (ptzKey(t) === 'home') return 'Home is always there';
+  if ((saved || []).some(n => ptzKey(n) === ptzKey(t))) return 'That position is already here';
+  if ((saved || []).length >= PTZ_MAX) return `Up to ${PTZ_MAX} positions`;
+  return null;
+}
+
+/**
+ * Gives each UniFi Protect PTZ camera in `entities` its `ptz`: {device, presets, patrols, patrol, tracking}, and returns
+ * every position and patrol by item id ({cam, kind, name, value}) for names and menus. A camera counts as PTZ when its
+ * device has Protect's PTZ patrol select. `names`: this display's aliases.
+ */
+function attachPtz(entities, states, registry, saved = {}, names = {}) {
+  const byDevice = new Map();
+  for (const [id, s] of Object.entries(states || {})) {
+    const reg = registry.get(id);
+    if (!reg?.device_id || reg.platform !== 'unifiprotect') continue;
+    const d = byDevice.get(reg.device_id) || {};
+    if (/^select\.\w+_ptz_patrol$/.test(id)) d.patrol = {id, s};
+    else if (/^switch\.\w+_tracking_person$/.test(id)) d.tracking = {id, s};
+    byDevice.set(reg.device_id, d);
+  }
+  const items = {};
+  for (const e of Object.values(entities)) {
+    if (e.kind !== 'camera' || e.platform !== 'unifiprotect' || !e.device) continue;
+    const d = byDevice.get(e.device);
+    if (!d?.patrol) continue;
+    const pa = d.patrol.s, opts = (pa.attributes?.options || []).filter(o => typeof o === 'string' && o);
+    const presets = ['Home', ...(saved[e.id] || [])].map(value => {
+      const id = presetId(e.id, value);
+      return items[id] = {id, cam: e.id, kind: 'preset', value, name: names[id] || value, home: value === 'Home'};
+    });
+    const patrols = opts.filter(o => !STOP.test(o)).map(value => {
+      const id = patrolId(e.id, value);
+      return items[id] = {id, cam: e.id, kind: 'patrol', value, name: names[id] || value};
+    });
+    e.ptz = {device: e.device, presets, patrols,
+      patrol: {id: d.patrol.id, available: pa.state !== 'unavailable', stop: opts.find(o => STOP.test(o)) || null, active: !STOP.test(pa.state) && opts.includes(pa.state) ? pa.state : null},
+      tracking: d.tracking ? {id: d.tracking.id, on: d.tracking.s.state === 'on', available: !['unavailable', 'unknown'].includes(d.tracking.s.state)} : null};
+  }
+  return items;
+}
+
+/** The Home Assistant calls: go to a position, start a patrol, stop the patrol, person tracking on or off. */
+const ptzPresetCalls = (e, item) => [{domain: 'unifiprotect', service: 'ptz_goto_preset', data: {device_id: e.ptz.device, preset: item.value}}];
+const ptzPatrolCalls = (e, value) => [{domain: 'select', service: 'select_option', data: {entity_id: e.ptz.patrol.id, option: value}}];
+const ptzTrackCalls = (e, on) => [{domain: 'switch', service: on ? 'turn_on' : 'turn_off', data: {entity_id: e.ptz.tracking.id}}];
+
 // \u2500\u2500 src/core/model.js
 // Builds PG Dash's view of the house from Home Assistant: floors \u2192 rooms (areas) \u2192 devices.
 // Pure function of HA data, so it is unit-tested without a browser or a live HA.
+
 
 
 
@@ -1354,6 +1449,7 @@ function buildModel(ha, opts = {}) {
   for (const r of Object.values(rooms)) if (aliases[`area.${r.id}`]) r.name = aliases[`area.${r.id}`];
   const cams = pickCameras(cameras, entities, devices, ha.states || {}, registry);
   for (const c of cams) if (c.room) rooms[c.room].cameras.push(c.id);
+  const ptzItems = attachPtz(entities, ha.states || {}, registry, opts.ptzPresets, aliases);   // PTZ positions and patrols (ptz.js)
   const doors = pickOpenings(openings, entities, contacts);
   const {players, offline, playerOf} = mergeMedia(media, entities, rooms, added);
   for (const [id, from] of Object.entries(opts.volumeFrom || {})) {
@@ -1364,6 +1460,7 @@ function buildModel(ha, opts = {}) {
   return {
     floors: floors.map(f => ({id: f.floor_id, name: f.name, rooms: Object.values(rooms).filter(r => r.floor === f.floor_id).map(r => r.id)})),
     unassignedRooms: Object.values(rooms).filter(r => !r.floor || !floors.some(f => f.floor_id === r.floor)).map(r => r.id),
+    ptzItems,   // a PTZ camera's positions and patrols by item id (ptz.js)
     rooms, entities, players, offlinePlayers: offline, mediaAll: mediaAll.sort((a, b) => a.name.localeCompare(b.name)),
     sensors,    // temperature and humidity sensors by id; `left` says why one isn't in its room's reading
     readings: extra,   // sensors added to a room by hand, by id
@@ -3047,6 +3144,7 @@ function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}}) {
 
 
 
+
 /** How many shortcuts the Climate page holds: a light, switch, fan or shade each. */
 const CLIMATE_SC_MAX = 8;
 const SERVICES = ['rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts'];
@@ -3099,7 +3197,7 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], homeCamera: null, sportsOff: [], sportsWhen: 'always', sportsLogos: true, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], sportsWhen: 'always', sportsLogos: true, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
     navV: 4, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
@@ -3206,6 +3304,8 @@ function normalizeProfile(p, id = p?.id) {
     weather: typeof p.weather === 'string' && /^weather\.[\w]+$/.test(p.weather) ? p.weather : null,
     inside: typeof p.inside === 'string' && /^(climate|sensor)\.[\w]+$/.test(p.inside) ? p.inside : null,
     liveCameras: (list(p.liveCameras) || []).filter(id => /^camera\.\w+$/.test(id)).slice(0, 300),
+    // A PTZ camera's saved positions by name, as UniFi Protect knows them (ptz.js); Home is always there.
+    ptzPresets: cleanPresets(p.ptzPresets),
     // The alarm panel Security shows (arm/disarm). null: none. Off unless chosen in Settings, since many
     // installs have an alarm_control_panel that isn't a real alarm system.
     alarmPanel: typeof p.alarmPanel === 'string' && /^alarm_control_panel\.[\w]+$/.test(p.alarmPanel) ? p.alarmPanel : null,
@@ -6656,6 +6756,7 @@ function sectionLabel(m, section) {
   if (kind === 'rooms') return `Rooms \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other'}`;
   if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;
   if (kind === 'car-read' || kind === 'car-ctl') return `${m.cars?.find(c => c.id === arg)?.name || 'Car'} ${kind === 'car-read' ? 'readings' : 'controls'}`;
+  if (kind === 'ptz' || kind === 'ptzp') return `${m.entities[`camera.${arg}`]?.name || 'Camera'} ${kind === 'ptz' ? 'positions' : 'patrols'}`;
   if (kind === 'climate') return `Climate \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other rooms'}`;
   return {players: 'Speakers & TVs', locks: 'Locks & garage', 'doors-out': 'Outside doors', 'doors-in': 'Inside doors',
     cameras: 'Cameras', cars: 'Vehicles', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'climate-sc': 'Climate shortcuts', 'home-cards': 'Home', 'home-media': 'Home speakers & TVs'}[kind] || section;
@@ -6665,6 +6766,7 @@ function sectionLabel(m, section) {
 function itemName(m, id, states) {
   if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
   if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
+  if (m.ptzItems?.[id]) return m.ptzItems[id].name;   // a PTZ camera's position or patrol
   const e = m.entities[id] || m.sensors?.[id] || m.readings?.[id];
   if (id.startsWith('car.')) return m.cars?.find(c => c.id === id.slice(4))?.name || 'Car';   // a car, by its device
   return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : states?.[id]?.attributes?.friendly_name || id;
@@ -8431,7 +8533,7 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 // slips, not people: it has no PIN, and Settings always has the switch that turns it off.
 
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
-const LOCKED_ACTS = new Set(['sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'climate-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
@@ -8625,6 +8727,7 @@ function contactList(m) {
 
 
 
+
 const closeX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const WHITES = [2200, 2700, 3500, 4500, 6000];
 
@@ -8749,6 +8852,13 @@ function coverSheet(e, m, section, {locked = false, ids = false} = {}) {
 /** Things you can do with this particular item, shown first in its hold menu: [act, icon, label, detail, attrs]. */
 function itemActions(ctx, id, section) {
   const {m} = ctx, out = [], q = v => esc(v);
+  const pz = m.ptzItems?.[id];
+  if (pz) {   // a PTZ camera's position or patrol (ptz.js)
+    const active = pz.kind === 'patrol' && m.entities[pz.cam]?.ptz?.patrol.active === pz.value;
+    out.push(pz.kind === 'preset' ? ['ptz-go', pz.home ? 'home' : 'pin', 'Go to this position', 'The camera turns there now', `data-id="${q(id)}"`]
+      : active ? ['ptz-stop', 'stop', 'Stop patrol', 'The camera stays where it is', `data-id="${q(pz.cam)}"`] : ['ptz-patrol', 'rotate', 'Start patrol', 'Set up in UniFi Protect', `data-id="${q(id)}"`]);
+    return out;
+  }
   if (id.startsWith('area.')) {
     const roomId = id.slice(5), on = roomDeviceIds(ctx, roomId).some(x => m.entities[x]?.on && ['light', 'fan'].includes(m.entities[x].kind));
     if (section?.startsWith('climate:') && roomSensors(m, roomId).length) out.push(['sensor-history', 'thermo', 'View sensor history', 'Temperature and humidity graphs', `data-room="${q(roomId)}"`]);
@@ -8816,15 +8926,16 @@ function itemActions(ctx, id, section) {
  */
 function menuSheet(ctx, s) {
   const {m, p} = ctx, id = s.id, isArea = id.startsWith('area.');
+  const pz = m.ptzItems?.[id];   // a PTZ camera's position or patrol
   const sensor = !isArea && !m.entities[id] ? m.sensors?.[id] || m.readings?.[id] : null;   // a room sensor, held in the history panel
   const e = isArea ? null : m.entities[id] || sensor;
   const alias = p.aliases[id], name = itemName(m, id);
   const roomName = isArea ? '' : m.rooms[e?.room]?.name || '';
-  const ic = isArea ? icon(roomIcon(name)) : sensor ? (sensor.kind === 'reading' ? entityIcon(sensor) : icon(sensor.kind === 'humidity' ? 'droplet' : 'thermo')) : e?.kind === 'climate' ? icon('thermo') : entityIcon(e || {id});
+  const ic = pz ? icon(pz.kind === 'patrol' ? 'rotate' : pz.home ? 'home' : 'pin') : isArea ? icon(roomIcon(name)) : sensor ? (sensor.kind === 'reading' ? entityIcon(sensor) : icon(sensor.kind === 'humidity' ? 'droplet' : 'thermo')) : e?.kind === 'climate' ? icon('thermo') : entityIcon(e || {id});
   // The real ID at the bottom, for troubleshooting (Settings \u2192 This Device). With it on, an item with no room says so instead of showing its ID twice.
-  const foot = p.showIds ? menuIdLine(id) : '';
+  const foot = p.showIds && !pz ? menuIdLine(id) : '';
   const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${ic}</span>
-      <div><h2>${esc(alias || name)}</h2><span>${alias ? `Home Assistant name: ${esc(s.haName)}` : esc(isArea ? 'Room' : [roomName, e?.available === false ? 'Offline' : ''].filter(Boolean).join(' \u00b7 ') || (foot ? 'No room' : id))}</span></div><span class="end">${closeX}</span></div>`;
+      <div><h2>${esc(alias || name)}</h2><span>${pz ? esc(`${pz.kind === 'patrol' ? 'Patrol' : 'Position'} on ${itemName(m, pz.cam)}${alias ? ` \u00b7 UniFi Protect name: ${s.haName}` : ''}`) : alias ? `Home Assistant name: ${esc(s.haName)}` : esc(isArea ? 'Room' : [roomName, e?.available === false ? 'Offline' : ''].filter(Boolean).join(' \u00b7 ') || (foot ? 'No room' : id))}</span></div><span class="end">${closeX}</span></div>`;
   if (s.renaming) {
     return `${head}<div class="sect-t">Name on this display</div>
       <div class="rename"><input class="field" data-alias-input value="${esc(alias || name)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off">
@@ -8844,7 +8955,8 @@ function menuSheet(ctx, s) {
     ${!isArea && PLACEABLE.has(id.split('.')[0]) ? row('place-open', 'home', 'Move to another room', roomName ? `Now in ${roomName}` : 'Choose its room', `data-id="${esc(id)}"`) : ''}
     ${sec === 'thermostats' ? row('page-arrange', 'grip', 'Move', 'Adjust the Climate page', 'data-v="climate"') : sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Move', `Rearrange ${shortcut ? 'shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
     ${shortcut ? row('add-sc', 'plus', 'Add more shortcuts', 'Scripts, scenes, lights & more') : ''}
-    ${sec ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : climateSc ? 'Remove from Climate' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia || climateSc ? shortcut || climateSc ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room\u2019s reading' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
+    ${pz && pz.kind === 'preset' && !pz.home ? row('hide-item', 'trash', 'Remove position', 'Only from this display \u00b7 add it again any time', `data-id="${esc(id)}" data-sec="${esc(sec)}"`) : ''}
+    ${sec && !(pz && pz.kind === 'preset' && !pz.home) ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : climateSc ? 'Remove from Climate' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia || climateSc ? shortcut || climateSc ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room\u2019s reading' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
     ${details}
   </div>${foot}`;
 }
@@ -8976,20 +9088,55 @@ function pickerItems(m, group, query, source = null) {
  * src/core/camstatus.js): Live, Connecting, Reconnecting, Snapshot, No connection or Offline, each in its own color. The
  * snapshot sits under the video, so it shows until the first frame and whenever the video can't come through.
  */
-function cameraSheet(ctx, id, st) {
+function cameraSheet(ctx, id, st, moving = null) {
   const {m, p} = ctx, e = m.entities[id];
   if (e?.kind !== 'camera') return '';
   const name = itemName(m, id), room = m.rooms[e.room]?.name, area = room && room !== name ? room : '';
   const src = e.picture ? `${ctx.hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${ctx.camTick || 0}` : '';
   const retry = ['stalled', 'nostream'].includes(st.key) ? '<button class="btn" data-act="cam-retry">Try again</button>' : '';
   return `<div class="sheet-h"><span class="iconbtn cv-ic" data-st="${st.key}">${icon('camera')}</span><div><h2>${esc(name)}</h2><span>${esc(area ? `${area} \u00b7 ` : '')}<b class="cv-word" data-st="${st.key}">${esc(st.detail)}</b></span></div><span class="end">${closeX}</span></div>
-    <div class="cv" data-st="${st.key}" data-key="cv-${esc(id)}">
+    <div class="cv-body${e.ptz ? ' has-ptz' : ''}"><div class="cv" data-st="${st.key}" data-key="cv-${esc(id)}">
       <span class="nofeed">${icon('camera')}</span>${src && e.available ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
       ${e.available ? `<span class="cam-stream" data-camera-stream="${esc(id)}" data-keep></span>` : ''}
       <span class="cv-st" role="status" aria-live="polite"><i></i>${esc(st.label)}</span>
       <span class="lbl">${esc(name)}</span></div>
+    ${e.ptz ? ptzPart(ctx, e, moving) : ''}</div>
     ${p.showIds ? menuIdLine(id) : ''}
     <div class="sheet-actions">${retry}<button class="btn" data-act="more" data-id="${esc(id)}">Open in Home Assistant</button><button class="btn primary" data-act="close-sheet">Done</button></div>`;
+}
+
+/**
+ * A PTZ camera's controls in its live view (2.44.0, ptz.js): its positions (Home, then the names saved on this display),
+ * its patrols from UniFi Protect with the one running lit, and person tracking. Each position and patrol holds for the
+ * standard menu (rename, move, hide or remove). `moving`: the position just tapped, lit for a moment: Home Assistant
+ * doesn't report where the camera points, so nothing claims it has arrived.
+ */
+function ptzPart(ctx, e, moving) {
+  const {p} = ctx, z = e.ptz, off = !e.available;
+  const chips = (sec, list, chip) => `<div class="rscenes cv-chips" ${sectionAttr(sec)}>${arranged(p, sec, list.map(x => x.id)).map(id => chip(list.find(x => x.id === id), itemBits(ctx, sec, id))).join('')}</div>`;
+  const hiddenN = sec => (p.hidden?.[sec] || []).length;
+  const hid = sec => (hiddenN(sec) && !p.locked ? `<button class="chip ghost" data-act="show-hidden" data-sec="${esc(sec)}">${icon('eyeoff')}Hidden (${hiddenN(sec)})</button>` : '');
+  const ps = ptzSection(e.id), pt = patrolSection(e.id);
+  const preset = (x, b) => `<button class="chip${x.id === moving ? ' on' : ''}${b.cls}" ${b.on ? '' : `data-act="ptz-go" data-id="${esc(x.id)}"`} ${b.attrs} ${off ? 'disabled' : ''} data-key="pz-${esc(x.id)}${b.on ? '-mv' : ''}">${b.badge}${icon(x.home ? 'home' : 'pin')}${esc(x.name)}${x.id === moving ? '<small> \u00b7 moving</small>' : ''}</button>`;
+  const patrol = (x, b) => { const on = z.patrol.active === x.value; return `<button class="chip${on ? ' on' : ''}${b.cls}" ${b.on ? '' : `data-act="${on ? 'ptz-stop' : 'ptz-patrol'}" data-id="${esc(on ? e.id : x.id)}"`} aria-pressed="${on}" ${b.attrs} ${off || !z.patrol.available ? 'disabled' : ''} data-key="pp-${esc(x.id)}${b.on ? '-mv' : ''}">${b.badge}${icon(on ? 'stop' : 'rotate')}${esc(x.name)}${on ? '<small> \u00b7 patrolling</small>' : ''}</button>`; };
+  const add = p.locked ? '' : `<button class="chip ghost" data-act="ptz-add" data-id="${esc(e.id)}">${icon('plus')}Add position</button>`;
+  return `<div class="cv-ptz" data-key="cv-ptz">
+    <div class="sect-t">Positions</div>${chips(ps, z.presets, preset)}<div class="cv-more">${add}${hid(ps)}</div>
+    ${z.patrols.length ? `<div class="sect-t">Patrols</div>${chips(pt, z.patrols, patrol)}${hid(pt) ? `<div class="cv-more">${hid(pt)}</div>` : ''}` : ''}
+    ${z.tracking ? `<div class="actions-list cv-track">${menuSwitch('ptz-track', 'people', 'Follow people', z.tracking.available ? 'The camera turns to keep a person in view' : 'Not answering right now', z.tracking.on, `data-id="${esc(e.id)}"${z.tracking.available ? '' : ' disabled'}`)}</div>` : ''}
+  </div>`;
+}
+
+/** Adding a position to a PTZ camera: its name as saved in UniFi Protect, which Home Assistant can't list. */
+function ptzAddSheet(ctx, s) {
+  const e = ctx.m.entities[s.cam];
+  if (!e?.ptz) return '';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('pin')}</span><div><h2>Add a position</h2><span>${esc(itemName(ctx.m, e.id))}</span></div><span class="end">${closeX}</span></div>
+    <div class="sect-t">Name in UniFi Protect</div>
+    <div class="rename"><input class="field" data-ptz-input value="${esc(s.value || '')}" maxlength="60" placeholder="Front gate" autocomplete="off">
+      <button class="btn primary" data-act="ptz-add-save" data-id="${esc(e.id)}">Add</button></div>
+    ${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : ''}
+    <p class="hint">Save the position in the UniFi Protect app first, then type its name exactly as it\u2019s spelled there: Home Assistant can move the camera to it but can\u2019t list them. The button is added on this display only. Tap it to check it works.</p>`;
 }
 
 // \u2500\u2500 src/ui/history.js
@@ -9961,7 +10108,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg[data-sliders=accent] .lt{--tglow:var(--glow)!important}
 .pg[data-sliders=accent] .tile.lt.on .ic{color:rgb(var(--bulb))}
 .pg[data-sliders=accent] .tile.lt.on .cbtn{box-shadow:inset 0 0 0 3px var(--c)}
-.pg:not([data-layout=phone]) #sheet-root .sheet.s-camera{width:min(980px,calc(100% - 48px))}.cv{position:relative;display:block;width:100%;aspect-ratio:16/9;max-height:calc(100vh - 230px);margin-top:14px;border-radius:var(--r-lg);overflow:hidden;background:#111;border:1px solid var(--stroke)}.cv .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.cv .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.18)}.cv .nofeed svg.i{width:56px;height:56px}.cv::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 60%,rgba(0,0,0,.6));pointer-events:none}.cv .lbl{position:absolute;left:16px;bottom:14px;z-index:2;color:#fff;font-weight:600;font-size:16px}.cv[data-st=offline] .feed,.cv[data-st=offline] .cam-stream{display:none}.cv[data-st=nostream] .cam-stream,.cv[data-st=nolink] .cam-stream{visibility:hidden}.cv-st{position:absolute;z-index:2;top:12px;left:12px;display:flex;align-items:center;gap:7px;height:26px;padding:0 11px;border-radius:13px;background:rgba(0,0,0,.72);color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}.cv-st i{width:9px;height:9px;border-radius:50%;background:var(--st);box-shadow:0 0 0 2px color-mix(in srgb,var(--st) 30%,transparent)}.cv[data-st=live] .cv-st i{animation:cvpulse 1.6s ease-in-out infinite}@keyframes cvpulse{50%{opacity:.35}}[data-st=connecting]{--st:#4da3ff}[data-st=stalled]{--st:#ffb02e}[data-st=nostream]{--st:#b9a4ff}[data-st=nolink]{--st:#ff7a2e}[data-st=offline]{--st:#8d95a3}[data-st=live]{--st:#ff4d4d}.cv-ic{background:color-mix(in srgb,var(--st) 18%,transparent);color:var(--st)}.cv-word{font-weight:600;color:var(--st)}.pg[data-motion=still] .cv[data-st=live] .cv-st i{animation:none}
+.pg:not([data-layout=phone]) #sheet-root .sheet.s-camera{width:min(980px,calc(100% - 48px))}.cv{position:relative;display:block;width:100%;aspect-ratio:16/9;max-height:calc(100vh - 230px);margin-top:14px;border-radius:var(--r-lg);overflow:hidden;background:#111;border:1px solid var(--stroke)}.cv .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.cv .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.18)}.cv .nofeed svg.i{width:56px;height:56px}.cv::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 60%,rgba(0,0,0,.6));pointer-events:none}.cv .lbl{position:absolute;left:16px;bottom:14px;z-index:2;color:#fff;font-weight:600;font-size:16px}.cv[data-st=offline] .feed,.cv[data-st=offline] .cam-stream{display:none}.cv[data-st=nostream] .cam-stream,.cv[data-st=nolink] .cam-stream{visibility:hidden}.cv-st{position:absolute;z-index:2;top:12px;left:12px;display:flex;align-items:center;gap:7px;height:26px;padding:0 11px;border-radius:13px;background:rgba(0,0,0,.72);color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}.cv-st i{width:9px;height:9px;border-radius:50%;background:var(--st);box-shadow:0 0 0 2px color-mix(in srgb,var(--st) 30%,transparent)}.cv[data-st=live] .cv-st i{animation:cvpulse 1.6s ease-in-out infinite}@keyframes cvpulse{50%{opacity:.35}}[data-st=connecting]{--st:#4da3ff}[data-st=stalled]{--st:#ffb02e}[data-st=nostream]{--st:#b9a4ff}[data-st=nolink]{--st:#ff7a2e}[data-st=offline]{--st:#8d95a3}[data-st=live]{--st:#ff4d4d}.cv-ic{background:color-mix(in srgb,var(--st) 18%,transparent);color:var(--st)}.cv-word{font-weight:600;color:var(--st)}.pg[data-motion=still] .cv[data-st=live] .cv-st i{animation:none}.cv-ptz .sect-t{margin-top:18px}.pg:not([data-layout=phone]):not([data-layout=portrait]) #sheet-root .sheet.s-camera:has(.has-ptz){width:min(1180px,calc(100% - 48px))}.pg:not([data-layout=phone]):not([data-layout=portrait]) .cv-body.has-ptz{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:20px;align-items:start}.pg:not([data-layout=phone]):not([data-layout=portrait]) .has-ptz .cv-ptz>.sect-t:first-child{margin-top:14px}.cv-chips{margin-top:0;padding-top:8px}.cv-chips .chip small{font-weight:500;opacity:.7}.cv-more{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.cv-more:empty{display:none}.cv-track{margin-top:14px}.cv-err{display:flex;align-items:center;gap:6px;color:var(--warn)}.cv-err svg.i{width:16px;height:16px;flex:none}
 .cam .ts.live{display:flex;align-items:center;gap:6px;letter-spacing:.04em;top:8px;left:8px;right:auto;height:22px;padding:0 9px;border-radius:11px;background:rgba(0,0,0,.72);opacity:1}.cam[data-move] .ts.live{display:none}.cam .ts.live i{width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 2px rgba(255,77,77,.25)}
 .rename{display:flex;gap:10px}.rename .field{flex:1;min-width:0}
 .hint{color:var(--ink2);font-size:13px;margin:10px 2px 0}
@@ -12908,7 +13055,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
-  aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
+  aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, sportsWhen: aText, sportsLogos: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, roomTiles: aText, carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
@@ -14379,9 +14526,10 @@ function createScene(host, moves) {
 
 
 
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
-const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep'];
+const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
 const HOLD_MS = 480;
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
@@ -14682,7 +14830,7 @@ class PgDash extends HTMLElement {
     const {exclude} = this._config;
     const names = {...this._config.names, ...this._profile.aliases};   // this display's aliases win
     const m = buildModel({states: this._hass.states, ...this._registries}, {exclude, names, addPlayers: this._profile.mediaAdded, placed: this._profile.placed, roomSensors: this._profile.roomSensors,
-      contactKinds: this._profile.contactKinds, vehicleKinds: this._profile.vehicleKinds, volumeFrom: this._profile.volumeFrom, hiddenSensors: hiddenRoomSensors(this._profile), keep: [this._profile.inside], units: this._units(), carPhotos: this._store.household().carPhotos});
+      contactKinds: this._profile.contactKinds, vehicleKinds: this._profile.vehicleKinds, volumeFrom: this._profile.volumeFrom, hiddenSensors: hiddenRoomSensors(this._profile), keep: [this._profile.inside], units: this._units(), ptzPresets: this._profile.ptzPresets, carPhotos: this._store.household().carPhotos});
     if (this._store.household().hidden.length && !this._migrating) this._migrateHidden(m);
     const now = Date.now();
     for (const [id, o] of this._opt) {
@@ -15272,6 +15420,7 @@ class PgDash extends HTMLElement {
   }
 
   _haName(id) {
+    if (this._model?.ptzItems?.[id]) return this._model.ptzItems[id].value;   // a PTZ position or patrol: its name in UniFi Protect
     if (id.startsWith('area.')) return (this._registries.areas || []).find(a => a.area_id === id.slice(5))?.name || id.slice(5);
     return this._hass.states[id]?.attributes?.friendly_name || id;
   }
@@ -15289,7 +15438,7 @@ class PgDash extends HTMLElement {
     if (section === 'cars') { const dev = id.slice(4); this._sheet = {type: 'car-menu', id: dev, haName: (this._registries.devices || []).find(d => d.id === dev)?.name || ''}; return this._render(); }   // a car's card on Vehicles
     const e = this._model.entities[id];
     if (e?.kind === 'cover' && e.available && section?.startsWith('room:')) { this._sheet = {type: 'cover', id, section, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render(); }
-    const back = this._sheet && (this._sheet.type === 'room' || this._sheet.type === 'history') ? this._sheet : null;   // held inside a room or history panel: return there
+    const back = this._sheet && ['room', 'history', 'camera'].includes(this._sheet.type) ? this._sheet : null;   // held inside a room or history panel: return there
     const panel = e && e.available && section && section.startsWith('room:') && (e.kind === 'light' || e.kind === 'fan');
     this._sheet = panel
       ? {type: e.kind, id, section, back}
@@ -15811,8 +15960,12 @@ class PgDash extends HTMLElement {
     else if (s.type === 'export') html = exportSheet(s, {displays: this._store.all(), own: ctx.p.id, can: this._fileSupport()});
     else if (s.type === 'import') html = importSheet(s, {m: ctx.m, p: ctx.p, plan: s.file && this._importPlan(s), skins: SKIN_INFO, layouts: LAYOUT_NAMES});
     else if (s.type === 'camera') {
-      html = cameraSheet(ctx, s.id, this._camNow(ctx.m));
+      html = cameraSheet(ctx, s.id, this._camNow(ctx.m), this._ptzMoving?.until > Date.now() ? this._ptzMoving.id : null);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }
+    }
+    else if (s.type === 'ptz-add') {
+      html = ptzAddSheet(ctx, s);
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
     }
     else if (s.type === 'mic') { if (ctx.mic.status === 'none') { this._sheet = null; return this._renderSheet(ctx); } html = micSheet(ctx.mic); }
     else if (s.type === 'alerts') html = alertsSheet(ctx.issues);
@@ -15874,7 +16027,7 @@ class PgDash extends HTMLElement {
       html = personSheet(ctx, s.id, s.map);
     }
     else if (s.type === 'item') {
-      if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
+      if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id] && !ctx.m.ptzItems?.[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = menuSheet(ctx, s);
     } else if (s.type === 'timer') html = timerSheet(ctx, s);
     else if (s.type === 'cal-day') html = calDaySheet(ctx, s);
@@ -16652,6 +16805,36 @@ class PgDash extends HTMLElement {
         if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }   // a repair or backup may have been dealt with
         this._sheet = this._sheet?.back || null; return this._render();
       case 'more': return this._moreInfo(id);
+      // A PTZ camera (ptz.js): go to a position, start or stop a patrol, person tracking, and adding a position by its name.
+      case 'ptz-go': case 'ptz-patrol': {
+        const pz = m.ptzItems?.[id], cam = pz && m.entities[pz.cam];
+        if (!cam?.ptz) return;
+        this._haptic();
+        if (this._sheet?.type === 'item') this._sheet = this._sheet.back || null;   // from its menu: back to the live view
+        if (pz.kind === 'patrol') { this._toast(`Starting ${pz.name}`, 'rotate'); return this._call(ptzPatrolCalls(cam, pz.value)); }
+        clearTimeout(this._ptzMoving?.timer);
+        this._ptzMoving = {id, until: Date.now() + 4000, timer: setTimeout(() => this._render(), 4100)};
+        this._toast(`Moving to ${pz.name}`, pz.home ? 'home' : 'pin');
+        this._render();
+        return this._call(ptzPresetCalls(cam, pz));
+      }
+      case 'ptz-stop': {
+        if (!e?.ptz?.patrol.stop) return;
+        this._haptic();
+        if (this._sheet?.type === 'item') this._sheet = this._sheet.back || null;
+        this._toast('Stopping the patrol', 'stop');
+        return this._call(ptzPatrolCalls(e, e.ptz.patrol.stop));
+      }
+      case 'ptz-track': if (e?.ptz?.tracking) { this._haptic(); return this._call(ptzTrackCalls(e, !e.ptz.tracking.on)); } return;
+      case 'ptz-add': this._sheet = {type: 'ptz-add', cam: id, back: this._sheet?.type === 'camera' ? this._sheet : null}; return this._render();
+      case 'ptz-add-save': {
+        const value = this.shadowRoot.querySelector('[data-ptz-input]')?.value.trim() || '', saved = this._profile.ptzPresets[id] || [];
+        const error = presetProblem(saved, value);
+        if (error) { this._sheet = {...this._sheet, value, error}; return this._render(); }
+        this._sheet = this._sheet.back || {type: 'camera', id};
+        this._toast(`${value} added \u00b7 tap it to try it`, 'check');
+        return this._save({ptzPresets: {...this._profile.ptzPresets, [id]: [...saved, value]}});
+      }
       case 'cam-open': this._haptic(); this._sheet = {type: 'camera', id}; return this._render();
       case 'cam-retry': {   // start the player again: a fresh card, a fresh wait for its first frame
         const host = this.shadowRoot.querySelector('#sheet-root [data-camera-stream]');
@@ -16936,6 +17119,13 @@ class PgDash extends HTMLElement {
           this._toast(`${name} removed from Climate`, 'check', () => this._save({climateShortcuts: before}));
           return this._save({climateShortcuts});
         }
+        const pz = m.ptzItems?.[id];
+        if (pz?.kind === 'preset' && !pz.home) {   // a position added on this display: taken off the list (Home can only be hidden)
+          const before = this._profile.ptzPresets, list = (before[pz.cam] || []).filter(n => n !== pz.value), ptzPresets = {...before};
+          if (list.length) ptzPresets[pz.cam] = list; else delete ptzPresets[pz.cam];
+          this._toast(`${name} removed`, 'check', () => this._save({ptzPresets: before}));
+          return this._save({ptzPresets});
+        }
         if (sec === 'shortcuts') {
           const before = this._profile.shortcuts, shortcuts = before.filter(x => x !== id);
           if (!shortcuts.length) this._arrange = null;
@@ -16946,7 +17136,7 @@ class PgDash extends HTMLElement {
         return this._save(hidePatch(this._profile, sec, id, true));
       }
       case 'unhide-item': return this._save(hidePatch(this._profile, el.dataset.sec, id, false));
-      case 'show-hidden': this._sheet = {type: 'hidden', section: el.dataset.sec, back: this._sheet?.type === 'history' ? this._sheet : null}; return this._render();
+      case 'show-hidden': this._sheet = {type: 'hidden', section: el.dataset.sec, back: ['history', 'camera'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
       case 'light-sheet': this._sheet = {type: 'light', id, section: null, back: this._sheet?.back || null}; return this._render();
       case 'color': {
         // The paintbrush: straight to the color controls. From a tile in a room panel, close back to that panel.
@@ -17225,6 +17415,7 @@ class PgDash extends HTMLElement {
         root.querySelector(`.grip[data-page="${id}"]`)?.focus();
         return;
       }
+      if (ev.key === 'Enter' && ev.target.matches('[data-ptz-input]')) this.shadowRoot.querySelector('[data-act=ptz-add-save]')?.click();
       if (ev.key === 'Enter' && ev.target.matches('[data-alias-input]')) this.shadowRoot.querySelector('[data-act=alias-save]')?.click();
       if (ev.key === 'Enter' && ev.target.matches('[data-space-name]')) this.shadowRoot.querySelector('[data-act=space-name-save]')?.click();
     });

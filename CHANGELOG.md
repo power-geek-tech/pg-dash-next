@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.44.0
+
+- **PTZ cameras: positions and patrols in the live view**, for cameras in Home Assistant through UniFi Protect. A camera that can turn gets three things beside its video (below it on phones and upright screens):
+  - **Positions.** **Home** is always there. Tap **Add position** and type a position's name exactly as it's saved in the UniFi Protect app: Home Assistant can move the camera to a saved position but can't list them, so each display keeps the names it's given. Tap a position to turn the camera there. It's lit for a moment while the camera moves, but Home Assistant doesn't report where the camera is pointing, so PG Dash never says it has arrived. A wrong name gets Home Assistant's own error.
+  - **Patrols**, straight from UniFi Protect. The one running is lit and says *patrolling*; tap it to stop.
+  - **Follow people**, Protect's person tracking, as a switch.
+  
+  Each position and patrol has the usual press-and-hold menu: go there or start it, **Rename**, **Move** (drag them into your order) and **Hide**, with **Hidden** to bring them back. A position you added can be removed instead. Rename and order are for this display only and never change UniFi Protect. With Interface lock on, positions and patrols still work, but nothing can be added, renamed, moved or hidden.
+
 ## 2.43.0
 
 - **Tapping a camera opens PG Dash's own live view** instead of Home Assistant's pop-up. It looks like the camera on Security, only larger, with the camera's name and a badge in the corner. The badge goes by what's really happening, never a guess: **Live** (red) only while new frames are arriving; **Connecting** (blue) while the video starts; **Reconnecting** (amber) when the video stops coming through; **Snapshot** (purple) when live video doesn't arrive at all, with the latest picture shown instead; **No connection** (orange) when this display has lost Home Assistant; and **Offline** (gray) when Home Assistant can't reach the camera. *Try again* restarts the video, and *Open in Home Assistant* still opens Home Assistant's own pop-up.

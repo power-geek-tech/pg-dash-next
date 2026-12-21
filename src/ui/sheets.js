@@ -14,6 +14,7 @@ import {isLockedAct} from '../core/lock.js';
 import {CONTACT_WORDS, CONTACT_SECTIONS, PLACEABLE} from '../core/finder.js';
 import {roomSensors} from '../core/history.js';
 import {roomOf} from '../core/spaces.js';
+import {ptzSection, patrolSection} from '../core/ptz.js';
 
 export const closeX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const WHITES = [2200, 2700, 3500, 4500, 6000];
@@ -139,6 +140,13 @@ export function coverSheet(e, m, section, {locked = false, ids = false} = {}) {
 /** Things you can do with this particular item, shown first in its hold menu: [act, icon, label, detail, attrs]. */
 function itemActions(ctx, id, section) {
   const {m} = ctx, out = [], q = v => esc(v);
+  const pz = m.ptzItems?.[id];
+  if (pz) {   // a PTZ camera's position or patrol (ptz.js)
+    const active = pz.kind === 'patrol' && m.entities[pz.cam]?.ptz?.patrol.active === pz.value;
+    out.push(pz.kind === 'preset' ? ['ptz-go', pz.home ? 'home' : 'pin', 'Go to this position', 'The camera turns there now', `data-id="${q(id)}"`]
+      : active ? ['ptz-stop', 'stop', 'Stop patrol', 'The camera stays where it is', `data-id="${q(pz.cam)}"`] : ['ptz-patrol', 'rotate', 'Start patrol', 'Set up in UniFi Protect', `data-id="${q(id)}"`]);
+    return out;
+  }
   if (id.startsWith('area.')) {
     const roomId = id.slice(5), on = roomDeviceIds(ctx, roomId).some(x => m.entities[x]?.on && ['light', 'fan'].includes(m.entities[x].kind));
     if (section?.startsWith('climate:') && roomSensors(m, roomId).length) out.push(['sensor-history', 'thermo', 'View sensor history', 'Temperature and humidity graphs', `data-room="${q(roomId)}"`]);
@@ -206,15 +214,16 @@ function itemActions(ctx, id, section) {
  */
 export function menuSheet(ctx, s) {
   const {m, p} = ctx, id = s.id, isArea = id.startsWith('area.');
+  const pz = m.ptzItems?.[id];   // a PTZ camera's position or patrol
   const sensor = !isArea && !m.entities[id] ? m.sensors?.[id] || m.readings?.[id] : null;   // a room sensor, held in the history panel
   const e = isArea ? null : m.entities[id] || sensor;
   const alias = p.aliases[id], name = itemName(m, id);
   const roomName = isArea ? '' : m.rooms[e?.room]?.name || '';
-  const ic = isArea ? icon(roomIcon(name)) : sensor ? (sensor.kind === 'reading' ? entityIcon(sensor) : icon(sensor.kind === 'humidity' ? 'droplet' : 'thermo')) : e?.kind === 'climate' ? icon('thermo') : entityIcon(e || {id});
+  const ic = pz ? icon(pz.kind === 'patrol' ? 'rotate' : pz.home ? 'home' : 'pin') : isArea ? icon(roomIcon(name)) : sensor ? (sensor.kind === 'reading' ? entityIcon(sensor) : icon(sensor.kind === 'humidity' ? 'droplet' : 'thermo')) : e?.kind === 'climate' ? icon('thermo') : entityIcon(e || {id});
   // The real ID at the bottom, for troubleshooting (Settings → This Device). With it on, an item with no room says so instead of showing its ID twice.
-  const foot = p.showIds ? menuIdLine(id) : '';
+  const foot = p.showIds && !pz ? menuIdLine(id) : '';
   const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${ic}</span>
-      <div><h2>${esc(alias || name)}</h2><span>${alias ? `Home Assistant name: ${esc(s.haName)}` : esc(isArea ? 'Room' : [roomName, e?.available === false ? 'Offline' : ''].filter(Boolean).join(' · ') || (foot ? 'No room' : id))}</span></div><span class="end">${closeX}</span></div>`;
+      <div><h2>${esc(alias || name)}</h2><span>${pz ? esc(`${pz.kind === 'patrol' ? 'Patrol' : 'Position'} on ${itemName(m, pz.cam)}${alias ? ` · UniFi Protect name: ${s.haName}` : ''}`) : alias ? `Home Assistant name: ${esc(s.haName)}` : esc(isArea ? 'Room' : [roomName, e?.available === false ? 'Offline' : ''].filter(Boolean).join(' · ') || (foot ? 'No room' : id))}</span></div><span class="end">${closeX}</span></div>`;
   if (s.renaming) {
     return `${head}<div class="sect-t">Name on this display</div>
       <div class="rename"><input class="field" data-alias-input value="${esc(alias || name)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off">
@@ -234,7 +243,8 @@ export function menuSheet(ctx, s) {
     ${!isArea && PLACEABLE.has(id.split('.')[0]) ? row('place-open', 'home', 'Move to another room', roomName ? `Now in ${roomName}` : 'Choose its room', `data-id="${esc(id)}"`) : ''}
     ${sec === 'thermostats' ? row('page-arrange', 'grip', 'Move', 'Adjust the Climate page', 'data-v="climate"') : sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Move', `Rearrange ${shortcut ? 'shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
     ${shortcut ? row('add-sc', 'plus', 'Add more shortcuts', 'Scripts, scenes, lights & more') : ''}
-    ${sec ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : climateSc ? 'Remove from Climate' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia || climateSc ? shortcut || climateSc ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room’s reading' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
+    ${pz && pz.kind === 'preset' && !pz.home ? row('hide-item', 'trash', 'Remove position', 'Only from this display · add it again any time', `data-id="${esc(id)}" data-sec="${esc(sec)}"`) : ''}
+    ${sec && !(pz && pz.kind === 'preset' && !pz.home) ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : climateSc ? 'Remove from Climate' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia || climateSc ? shortcut || climateSc ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room’s reading' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
     ${details}
   </div>${foot}`;
 }
@@ -366,18 +376,53 @@ function pickerItems(m, group, query, source = null) {
  * src/core/camstatus.js): Live, Connecting, Reconnecting, Snapshot, No connection or Offline, each in its own color. The
  * snapshot sits under the video, so it shows until the first frame and whenever the video can't come through.
  */
-export function cameraSheet(ctx, id, st) {
+export function cameraSheet(ctx, id, st, moving = null) {
   const {m, p} = ctx, e = m.entities[id];
   if (e?.kind !== 'camera') return '';
   const name = itemName(m, id), room = m.rooms[e.room]?.name, area = room && room !== name ? room : '';
   const src = e.picture ? `${ctx.hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${ctx.camTick || 0}` : '';
   const retry = ['stalled', 'nostream'].includes(st.key) ? '<button class="btn" data-act="cam-retry">Try again</button>' : '';
   return `<div class="sheet-h"><span class="iconbtn cv-ic" data-st="${st.key}">${icon('camera')}</span><div><h2>${esc(name)}</h2><span>${esc(area ? `${area} · ` : '')}<b class="cv-word" data-st="${st.key}">${esc(st.detail)}</b></span></div><span class="end">${closeX}</span></div>
-    <div class="cv" data-st="${st.key}" data-key="cv-${esc(id)}">
+    <div class="cv-body${e.ptz ? ' has-ptz' : ''}"><div class="cv" data-st="${st.key}" data-key="cv-${esc(id)}">
       <span class="nofeed">${icon('camera')}</span>${src && e.available ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
       ${e.available ? `<span class="cam-stream" data-camera-stream="${esc(id)}" data-keep></span>` : ''}
       <span class="cv-st" role="status" aria-live="polite"><i></i>${esc(st.label)}</span>
       <span class="lbl">${esc(name)}</span></div>
+    ${e.ptz ? ptzPart(ctx, e, moving) : ''}</div>
     ${p.showIds ? menuIdLine(id) : ''}
     <div class="sheet-actions">${retry}<button class="btn" data-act="more" data-id="${esc(id)}">Open in Home Assistant</button><button class="btn primary" data-act="close-sheet">Done</button></div>`;
+}
+
+/**
+ * A PTZ camera's controls in its live view (2.44.0, ptz.js): its positions (Home, then the names saved on this display),
+ * its patrols from UniFi Protect with the one running lit, and person tracking. Each position and patrol holds for the
+ * standard menu (rename, move, hide or remove). `moving`: the position just tapped, lit for a moment: Home Assistant
+ * doesn't report where the camera points, so nothing claims it has arrived.
+ */
+function ptzPart(ctx, e, moving) {
+  const {p} = ctx, z = e.ptz, off = !e.available;
+  const chips = (sec, list, chip) => `<div class="rscenes cv-chips" ${sectionAttr(sec)}>${arranged(p, sec, list.map(x => x.id)).map(id => chip(list.find(x => x.id === id), itemBits(ctx, sec, id))).join('')}</div>`;
+  const hiddenN = sec => (p.hidden?.[sec] || []).length;
+  const hid = sec => (hiddenN(sec) && !p.locked ? `<button class="chip ghost" data-act="show-hidden" data-sec="${esc(sec)}">${icon('eyeoff')}Hidden (${hiddenN(sec)})</button>` : '');
+  const ps = ptzSection(e.id), pt = patrolSection(e.id);
+  const preset = (x, b) => `<button class="chip${x.id === moving ? ' on' : ''}${b.cls}" ${b.on ? '' : `data-act="ptz-go" data-id="${esc(x.id)}"`} ${b.attrs} ${off ? 'disabled' : ''} data-key="pz-${esc(x.id)}${b.on ? '-mv' : ''}">${b.badge}${icon(x.home ? 'home' : 'pin')}${esc(x.name)}${x.id === moving ? '<small> · moving</small>' : ''}</button>`;
+  const patrol = (x, b) => { const on = z.patrol.active === x.value; return `<button class="chip${on ? ' on' : ''}${b.cls}" ${b.on ? '' : `data-act="${on ? 'ptz-stop' : 'ptz-patrol'}" data-id="${esc(on ? e.id : x.id)}"`} aria-pressed="${on}" ${b.attrs} ${off || !z.patrol.available ? 'disabled' : ''} data-key="pp-${esc(x.id)}${b.on ? '-mv' : ''}">${b.badge}${icon(on ? 'stop' : 'rotate')}${esc(x.name)}${on ? '<small> · patrolling</small>' : ''}</button>`; };
+  const add = p.locked ? '' : `<button class="chip ghost" data-act="ptz-add" data-id="${esc(e.id)}">${icon('plus')}Add position</button>`;
+  return `<div class="cv-ptz" data-key="cv-ptz">
+    <div class="sect-t">Positions</div>${chips(ps, z.presets, preset)}<div class="cv-more">${add}${hid(ps)}</div>
+    ${z.patrols.length ? `<div class="sect-t">Patrols</div>${chips(pt, z.patrols, patrol)}${hid(pt) ? `<div class="cv-more">${hid(pt)}</div>` : ''}` : ''}
+    ${z.tracking ? `<div class="actions-list cv-track">${menuSwitch('ptz-track', 'people', 'Follow people', z.tracking.available ? 'The camera turns to keep a person in view' : 'Not answering right now', z.tracking.on, `data-id="${esc(e.id)}"${z.tracking.available ? '' : ' disabled'}`)}</div>` : ''}
+  </div>`;
+}
+
+/** Adding a position to a PTZ camera: its name as saved in UniFi Protect, which Home Assistant can't list. */
+export function ptzAddSheet(ctx, s) {
+  const e = ctx.m.entities[s.cam];
+  if (!e?.ptz) return '';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('pin')}</span><div><h2>Add a position</h2><span>${esc(itemName(ctx.m, e.id))}</span></div><span class="end">${closeX}</span></div>
+    <div class="sect-t">Name in UniFi Protect</div>
+    <div class="rename"><input class="field" data-ptz-input value="${esc(s.value || '')}" maxlength="60" placeholder="Front gate" autocomplete="off">
+      <button class="btn primary" data-act="ptz-add-save" data-id="${esc(e.id)}">Add</button></div>
+    ${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : ''}
+    <p class="hint">Save the position in the UniFi Protect app first, then type its name exactly as it’s spelled there: Home Assistant can move the camera to it but can’t list them. The button is added on this display only. Tap it to check it works.</p>`;
 }

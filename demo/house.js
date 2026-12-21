@@ -151,7 +151,11 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('binary_sensor.kitchen_window', 'off', {friendly_name: 'Kitchen Window', device_class: 'window'}, {area: 'kitchen'});
   add('camera.front_porch', 'idle', {friendly_name: 'Front Porch', entity_picture: CAM.porch}, {area: 'front_yard'});
   add('camera.driveway', 'idle', {friendly_name: 'Driveway', entity_picture: CAM.driveway}, {area: 'front_yard'});
-  add('camera.backyard', 'idle', {friendly_name: 'Backyard', entity_picture: CAM.backyard}, {area: 'backyard'});
+  add('camera.backyard', 'idle', {friendly_name: 'Backyard', entity_picture: CAM.backyard}, {area: 'backyard', platform: 'unifiprotect', device: 'dev_backyard_ptz'});
+  // The backyard camera turns (PTZ, through UniFi Protect): its patrols and person tracking, as Protect gives them to Home Assistant.
+  devices.push({id: 'dev_backyard_ptz', name: 'Backyard', area_id: 'backyard', manufacturer: 'Ubiquiti', model: 'G5 PTZ'});
+  add('select.backyard_ptz_patrol', 'stop', {friendly_name: 'Backyard PTZ patrol', options: ['stop', 'Yard sweep', 'Fence line']}, {area: 'backyard', platform: 'unifiprotect', device: 'dev_backyard_ptz', category: 0});
+  add('switch.backyard_tracking_person', 'off', {friendly_name: 'Backyard Tracking: person'}, {area: 'backyard', platform: 'unifiprotect', device: 'dev_backyard_ptz', category: 0});
   const SPOTS = ['Side Gate', 'Garage Door', 'Patio', 'Shed', 'Pool', 'Mailbox', 'Back Gate', 'Barn', 'Workshop', 'Dock', 'Orchard', 'Carport', 'Trail'];
   for (let i = 3; i < Math.min(cams, 16); i++) add(`camera.extra_${i - 2}`, 'idle', {friendly_name: SPOTS[i - 3], entity_picture: [CAM.porch, CAM.driveway, CAM.backyard][i % 3]}, {area: i % 2 ? 'backyard' : 'front_yard'});
   add('binary_sensor.hallway_smoke', 'off', {friendly_name: 'Upstairs Hallway Smoke', device_class: 'smoke'}, {area: 'primary_bedroom'});

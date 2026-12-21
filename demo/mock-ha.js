@@ -189,6 +189,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     input_boolean: onOff, switch: onOff,
     // Timer helpers: start (or resume), pause, cancel, and change (one more minute). One that runs out goes back to idle.
     input_select: {select_option: (id, d) => set(id, String(d.option))},   // what an automation does to a helper (punch list 54)
+    select: {select_option: (id, d) => set(id, String(d.option))},   // a PTZ camera's patrol
     input_text: {set_value: (id, d) => set(id, String(d.value ?? ''))},
     timer: {
       start: (id, d) => { const a = get(id).attributes, left = d.duration ? durationOf(d.duration) : get(id).state === 'paused' ? durationOf(a.remaining) : durationOf(a.duration), ends = clock() + left * 1000;
@@ -225,6 +226,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
 
   async function callService(domain, service, data = {}) {
     const run = SERVICES[domain]?.[service];
+    if (domain === 'unifiprotect' && service === 'ptz_goto_preset') return;   // the drawing can't turn; Home Assistant answers the same
     if (!run) throw new Error(`the demo house has no ${domain}.${service}`);
     for (const id of [].concat(data.entity_id || [])) if (get(id)) run(id, data);
     changed();

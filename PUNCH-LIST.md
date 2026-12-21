@@ -24,6 +24,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 12. Climate: the Fan label beside its switch (2.12.2)
 - [x] Camera live view from the press-and-hold menu (2.13.0, made outside this list; item 24 finishes it)
 - [x] Camera live view as PG Dash's own popup, with a real status badge (2.43.0, made outside this list; `cameraSheet()` in src/ui/sheets.js, status from `camStatus()`/`probeStream()` in src/core/camstatus.js: frames of the player's video, or a camera_proxy_stream picture; not yet checked on a real camera)
+- [x] PTZ positions and patrols in the camera's live view (2.44.0, made outside this list; UniFi Protect only: src/core/ptz.js, `profile.ptzPresets` keeps names typed on the display since HA can't list presets; items `ptz.<cam>__<key>` / `ptzp.<cam>__<key>` in sections `ptz:<cam>` / `ptzp:<cam>`. Free pan/tilt via ONVIF and other brands' PTZ buttons not done; not yet checked on the real Floater PTZ)
 - [x] 10. Entity IDs in menus, popups and list rows (2.12.3 and 2.13.1)
 - [-] 15. Review someone else's version of PG Dash (dropped 2026-12-18: not needed)
 - [-] 16. Climate: the bottom of the thermostat cards is cut off (folded into item 4 on 2026-12-18)

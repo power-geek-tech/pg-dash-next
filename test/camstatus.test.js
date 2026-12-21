@@ -27,3 +27,23 @@ test('the camera popup: its name, a colored badge, the stream only while the cam
   assert.match(off, /data-st="offline"[\s\S]*Offline/);
   assert.doesNotMatch(off, /data-camera-stream/);
 });
+
+test('PTZ: Protect cameras with a patrol select get positions (Home first) and patrols; calls go to the right places', async () => {
+  const {attachPtz, ptzKey, presetId, cleanPresets, presetProblem, ptzPresetCalls, ptzPatrolCalls} = await import('../src/core/ptz.js');
+  const reg = new Map([['camera.yard', {device_id: 'd1', platform: 'unifiprotect'}], ['select.yard_ptz_patrol', {device_id: 'd1', platform: 'unifiprotect'}], ['switch.yard_tracking_person', {device_id: 'd1', platform: 'unifiprotect'}]]);
+  const states = {'select.yard_ptz_patrol': {state: 'Sweep', attributes: {options: ['stop', 'Sweep']}}, 'switch.yard_tracking_person': {state: 'on', attributes: {}}};
+  const ents = {'camera.yard': {id: 'camera.yard', kind: 'camera', platform: 'unifiprotect', device: 'd1'}, 'camera.door': {id: 'camera.door', kind: 'camera', platform: 'unifiprotect', device: 'd2'}};
+  const items = attachPtz(ents, states, reg, {'camera.yard': ['Gate']}, {[presetId('camera.yard', 'Gate')]: 'Front gate'});
+  const z = ents['camera.yard'].ptz;
+  assert.deepEqual(z.presets.map(x => x.name), ['Home', 'Front gate']);
+  assert.equal(z.patrol.active, 'Sweep');
+  assert.equal(z.tracking.on, true);
+  assert.equal(ents['camera.door'].ptz, undefined, 'no patrol select: not a PTZ camera');
+  assert.equal(items['ptz.yard__gate'].value, 'Gate');
+  assert.deepEqual(ptzPresetCalls(ents['camera.yard'], z.presets[1]), [{domain: 'unifiprotect', service: 'ptz_goto_preset', data: {device_id: 'd1', preset: 'Gate'}}]);
+  assert.deepEqual(ptzPatrolCalls(ents['camera.yard'], z.patrol.stop)[0].data, {entity_id: 'select.yard_ptz_patrol', option: 'stop'});
+  assert.match(ptzKey('★★'), /^n\w+$/);
+  assert.deepEqual(cleanPresets({'camera.yard': [' Gate ', 'gate', 'Home', ''], bad: ['x']}), {'camera.yard': ['Gate']});
+  assert.ok(presetProblem(['Gate'], 'GATE'));
+  assert.equal(presetProblem(['Gate'], 'Shed'), null);
+});

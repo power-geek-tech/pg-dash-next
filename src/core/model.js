@@ -7,6 +7,7 @@ import {linkGroups} from './groups.js';
 import {convertTemp, tempUnit} from './units.js';
 import {vehicleDevices} from './vehicles.js';
 import {carList} from './cars.js';
+import {attachPtz} from './ptz.js';
 
 const UNAVAILABLE = new Set(['unavailable', 'unknown']);
 const COLOR_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww', 'color_temp']);
@@ -338,6 +339,7 @@ export function buildModel(ha, opts = {}) {
   for (const r of Object.values(rooms)) if (aliases[`area.${r.id}`]) r.name = aliases[`area.${r.id}`];
   const cams = pickCameras(cameras, entities, devices, ha.states || {}, registry);
   for (const c of cams) if (c.room) rooms[c.room].cameras.push(c.id);
+  const ptzItems = attachPtz(entities, ha.states || {}, registry, opts.ptzPresets, aliases);   // PTZ positions and patrols (ptz.js)
   const doors = pickOpenings(openings, entities, contacts);
   const {players, offline, playerOf} = mergeMedia(media, entities, rooms, added);
   for (const [id, from] of Object.entries(opts.volumeFrom || {})) {
@@ -348,6 +350,7 @@ export function buildModel(ha, opts = {}) {
   return {
     floors: floors.map(f => ({id: f.floor_id, name: f.name, rooms: Object.values(rooms).filter(r => r.floor === f.floor_id).map(r => r.id)})),
     unassignedRooms: Object.values(rooms).filter(r => !r.floor || !floors.some(f => f.floor_id === r.floor)).map(r => r.id),
+    ptzItems,   // a PTZ camera's positions and patrols by item id (ptz.js)
     rooms, entities, players, offlinePlayers: offline, mediaAll: mediaAll.sort((a, b) => a.name.localeCompare(b.name)),
     sensors,    // temperature and humidity sensors by id; `left` says why one isn't in its room's reading
     readings: extra,   // sensors added to a room by hand, by id

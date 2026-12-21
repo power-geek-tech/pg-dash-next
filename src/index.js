@@ -22,7 +22,8 @@ import {createAttention, newAttention, seenAll} from './core/attention.js';
 import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
 import {renderHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds, hasCard, showsCard, homeCamId} from './ui/home.js';
 import {energyParts, energySeries, ENERGY_HOURS, ENERGY_REFRESH} from './core/energy.js';
-import {lightSheet, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet, cameraSheet} from './ui/sheets.js';
+import {lightSheet, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet, cameraSheet, ptzAddSheet} from './ui/sheets.js';
+import {ptzPresetCalls, ptzPatrolCalls, ptzTrackCalls, presetProblem} from './core/ptz.js';
 import {camStatus, probeStream} from './core/camstatus.js';
 import {arrangeBar, hiddenSheet, itemName, sectionLabel} from './ui/arrange.js';
 import {arranged, hidePatch, orderPatch, cameraSwapPatch, HOME_CARDS} from './core/arrange.js';
@@ -84,7 +85,7 @@ import {bdDecor, bdConfetti} from './ui/birthday.js';
 
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
-const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep'];
+const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
 const HOLD_MS = 480;
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
@@ -385,7 +386,7 @@ class PgDash extends HTMLElement {
     const {exclude} = this._config;
     const names = {...this._config.names, ...this._profile.aliases};   // this display's aliases win
     const m = buildModel({states: this._hass.states, ...this._registries}, {exclude, names, addPlayers: this._profile.mediaAdded, placed: this._profile.placed, roomSensors: this._profile.roomSensors,
-      contactKinds: this._profile.contactKinds, vehicleKinds: this._profile.vehicleKinds, volumeFrom: this._profile.volumeFrom, hiddenSensors: hiddenRoomSensors(this._profile), keep: [this._profile.inside], units: this._units(), carPhotos: this._store.household().carPhotos});
+      contactKinds: this._profile.contactKinds, vehicleKinds: this._profile.vehicleKinds, volumeFrom: this._profile.volumeFrom, hiddenSensors: hiddenRoomSensors(this._profile), keep: [this._profile.inside], units: this._units(), ptzPresets: this._profile.ptzPresets, carPhotos: this._store.household().carPhotos});
     if (this._store.household().hidden.length && !this._migrating) this._migrateHidden(m);
     const now = Date.now();
     for (const [id, o] of this._opt) {
@@ -975,6 +976,7 @@ class PgDash extends HTMLElement {
   }
 
   _haName(id) {
+    if (this._model?.ptzItems?.[id]) return this._model.ptzItems[id].value;   // a PTZ position or patrol: its name in UniFi Protect
     if (id.startsWith('area.')) return (this._registries.areas || []).find(a => a.area_id === id.slice(5))?.name || id.slice(5);
     return this._hass.states[id]?.attributes?.friendly_name || id;
   }
@@ -992,7 +994,7 @@ class PgDash extends HTMLElement {
     if (section === 'cars') { const dev = id.slice(4); this._sheet = {type: 'car-menu', id: dev, haName: (this._registries.devices || []).find(d => d.id === dev)?.name || ''}; return this._render(); }   // a car's card on Vehicles
     const e = this._model.entities[id];
     if (e?.kind === 'cover' && e.available && section?.startsWith('room:')) { this._sheet = {type: 'cover', id, section, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render(); }
-    const back = this._sheet && (this._sheet.type === 'room' || this._sheet.type === 'history') ? this._sheet : null;   // held inside a room or history panel: return there
+    const back = this._sheet && ['room', 'history', 'camera'].includes(this._sheet.type) ? this._sheet : null;   // held inside a room or history panel: return there
     const panel = e && e.available && section && section.startsWith('room:') && (e.kind === 'light' || e.kind === 'fan');
     this._sheet = panel
       ? {type: e.kind, id, section, back}
@@ -1514,8 +1516,12 @@ class PgDash extends HTMLElement {
     else if (s.type === 'export') html = exportSheet(s, {displays: this._store.all(), own: ctx.p.id, can: this._fileSupport()});
     else if (s.type === 'import') html = importSheet(s, {m: ctx.m, p: ctx.p, plan: s.file && this._importPlan(s), skins: SKIN_INFO, layouts: LAYOUT_NAMES});
     else if (s.type === 'camera') {
-      html = cameraSheet(ctx, s.id, this._camNow(ctx.m));
+      html = cameraSheet(ctx, s.id, this._camNow(ctx.m), this._ptzMoving?.until > Date.now() ? this._ptzMoving.id : null);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }
+    }
+    else if (s.type === 'ptz-add') {
+      html = ptzAddSheet(ctx, s);
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
     }
     else if (s.type === 'mic') { if (ctx.mic.status === 'none') { this._sheet = null; return this._renderSheet(ctx); } html = micSheet(ctx.mic); }
     else if (s.type === 'alerts') html = alertsSheet(ctx.issues);
@@ -1577,7 +1583,7 @@ class PgDash extends HTMLElement {
       html = personSheet(ctx, s.id, s.map);
     }
     else if (s.type === 'item') {
-      if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
+      if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id] && !ctx.m.ptzItems?.[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = menuSheet(ctx, s);
     } else if (s.type === 'timer') html = timerSheet(ctx, s);
     else if (s.type === 'cal-day') html = calDaySheet(ctx, s);
@@ -2355,6 +2361,36 @@ class PgDash extends HTMLElement {
         if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }   // a repair or backup may have been dealt with
         this._sheet = this._sheet?.back || null; return this._render();
       case 'more': return this._moreInfo(id);
+      // A PTZ camera (ptz.js): go to a position, start or stop a patrol, person tracking, and adding a position by its name.
+      case 'ptz-go': case 'ptz-patrol': {
+        const pz = m.ptzItems?.[id], cam = pz && m.entities[pz.cam];
+        if (!cam?.ptz) return;
+        this._haptic();
+        if (this._sheet?.type === 'item') this._sheet = this._sheet.back || null;   // from its menu: back to the live view
+        if (pz.kind === 'patrol') { this._toast(`Starting ${pz.name}`, 'rotate'); return this._call(ptzPatrolCalls(cam, pz.value)); }
+        clearTimeout(this._ptzMoving?.timer);
+        this._ptzMoving = {id, until: Date.now() + 4000, timer: setTimeout(() => this._render(), 4100)};
+        this._toast(`Moving to ${pz.name}`, pz.home ? 'home' : 'pin');
+        this._render();
+        return this._call(ptzPresetCalls(cam, pz));
+      }
+      case 'ptz-stop': {
+        if (!e?.ptz?.patrol.stop) return;
+        this._haptic();
+        if (this._sheet?.type === 'item') this._sheet = this._sheet.back || null;
+        this._toast('Stopping the patrol', 'stop');
+        return this._call(ptzPatrolCalls(e, e.ptz.patrol.stop));
+      }
+      case 'ptz-track': if (e?.ptz?.tracking) { this._haptic(); return this._call(ptzTrackCalls(e, !e.ptz.tracking.on)); } return;
+      case 'ptz-add': this._sheet = {type: 'ptz-add', cam: id, back: this._sheet?.type === 'camera' ? this._sheet : null}; return this._render();
+      case 'ptz-add-save': {
+        const value = this.shadowRoot.querySelector('[data-ptz-input]')?.value.trim() || '', saved = this._profile.ptzPresets[id] || [];
+        const error = presetProblem(saved, value);
+        if (error) { this._sheet = {...this._sheet, value, error}; return this._render(); }
+        this._sheet = this._sheet.back || {type: 'camera', id};
+        this._toast(`${value} added · tap it to try it`, 'check');
+        return this._save({ptzPresets: {...this._profile.ptzPresets, [id]: [...saved, value]}});
+      }
       case 'cam-open': this._haptic(); this._sheet = {type: 'camera', id}; return this._render();
       case 'cam-retry': {   // start the player again: a fresh card, a fresh wait for its first frame
         const host = this.shadowRoot.querySelector('#sheet-root [data-camera-stream]');
@@ -2639,6 +2675,13 @@ class PgDash extends HTMLElement {
           this._toast(`${name} removed from Climate`, 'check', () => this._save({climateShortcuts: before}));
           return this._save({climateShortcuts});
         }
+        const pz = m.ptzItems?.[id];
+        if (pz?.kind === 'preset' && !pz.home) {   // a position added on this display: taken off the list (Home can only be hidden)
+          const before = this._profile.ptzPresets, list = (before[pz.cam] || []).filter(n => n !== pz.value), ptzPresets = {...before};
+          if (list.length) ptzPresets[pz.cam] = list; else delete ptzPresets[pz.cam];
+          this._toast(`${name} removed`, 'check', () => this._save({ptzPresets: before}));
+          return this._save({ptzPresets});
+        }
         if (sec === 'shortcuts') {
           const before = this._profile.shortcuts, shortcuts = before.filter(x => x !== id);
           if (!shortcuts.length) this._arrange = null;
@@ -2649,7 +2692,7 @@ class PgDash extends HTMLElement {
         return this._save(hidePatch(this._profile, sec, id, true));
       }
       case 'unhide-item': return this._save(hidePatch(this._profile, el.dataset.sec, id, false));
-      case 'show-hidden': this._sheet = {type: 'hidden', section: el.dataset.sec, back: this._sheet?.type === 'history' ? this._sheet : null}; return this._render();
+      case 'show-hidden': this._sheet = {type: 'hidden', section: el.dataset.sec, back: ['history', 'camera'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
       case 'light-sheet': this._sheet = {type: 'light', id, section: null, back: this._sheet?.back || null}; return this._render();
       case 'color': {
         // The paintbrush: straight to the color controls. From a tile in a room panel, close back to that panel.
@@ -2928,6 +2971,7 @@ class PgDash extends HTMLElement {
         root.querySelector(`.grip[data-page="${id}"]`)?.focus();
         return;
       }
+      if (ev.key === 'Enter' && ev.target.matches('[data-ptz-input]')) this.shadowRoot.querySelector('[data-act=ptz-add-save]')?.click();
       if (ev.key === 'Enter' && ev.target.matches('[data-alias-input]')) this.shadowRoot.querySelector('[data-act=alias-save]')?.click();
       if (ev.key === 'Enter' && ev.target.matches('[data-space-name]')) this.shadowRoot.querySelector('[data-act=space-name-save]')?.click();
     });

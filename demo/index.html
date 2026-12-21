@@ -99,6 +99,7 @@ if (sessionStorage.getItem(MARK) !== mark) {
       shortcuts: ['script.good_night', 'script.movie_time', 'script.leaving_home', 'scene.dining_room_dinner', 'script.kids_bedtime', 'light.porch_light', 'input_boolean.guest_mode', 'script.wake_up'],
       // A display set up now (homeV 1): Speakers & TVs and Sports on Home as cards of their own; homecam=1 puts a camera there too.
       homeV: 1, hidden: q.get('homecam') === '1' ? {} : {'home-cards': ['card.camera']},
+      ptzPresets: {'camera.backyard': ['Patio', 'Back gate', 'Shed']},   // the backyard camera's positions, as saved in UniFi Protect
       navV: 2, updatedAt: Date.now()}}));
   }
   sessionStorage.setItem(MARK, mark);
