@@ -184,7 +184,7 @@ function itemActions(ctx, id, section) {
   } else if (e.kind === 'lock' && !e.jammed && e.locked != null) out.push(e.locked ? ['ask-unlock', 'unlock', 'Unlock', asks, idA] : ['lock', 'lock', 'Lock', '', idA]);
   else if (e.kind === 'cover') out.push(e.state === 'closed' ? ['ask-garage-open', 'garage', 'Open', asks, idA] : ['garage-close', 'garage', 'Close', '', idA]);
   else if (e.kind === 'camera') {
-    out.push(['more', 'camera', 'Watch live video', 'Full screen', idA]);
+    out.push(['cam-open', 'camera', 'Watch live video', 'Large, with its status', idA]);
     if (section === 'cameras') {
       const live = (ctx.p.liveCameras || []).includes(id);
       out.push(['cam-live', 'camera', 'Live view', 'Moving picture on this display · off shows a snapshot', idA, live]);
@@ -359,4 +359,25 @@ function pickerItems(m, group, query, source = null) {
   return [...m.shortcuts.map(id => named(m.entities[id])), ...lights, ...(m.switches || []).map(id => named(m.entities[id])), ...m.deviceButtons.map(id => named(m.entities[id]))].filter(e => e
     && (!group || (e.kind === 'light' ? group === 'Lights' : e.group === group))
     && (!q || `${roomOf(e)}${e.name}`.toLowerCase().includes(q) || e.id.includes(q)));
+}
+
+/**
+ * A camera's live view (2.43.0): drawn as on Security, large, with its name and a badge from `st` (camStatus() in
+ * src/core/camstatus.js): Live, Connecting, Reconnecting, Snapshot, No connection or Offline, each in its own color. The
+ * snapshot sits under the video, so it shows until the first frame and whenever the video can't come through.
+ */
+export function cameraSheet(ctx, id, st) {
+  const {m, p} = ctx, e = m.entities[id];
+  if (e?.kind !== 'camera') return '';
+  const name = itemName(m, id), room = m.rooms[e.room]?.name, area = room && room !== name ? room : '';
+  const src = e.picture ? `${ctx.hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${ctx.camTick || 0}` : '';
+  const retry = ['stalled', 'nostream'].includes(st.key) ? '<button class="btn" data-act="cam-retry">Try again</button>' : '';
+  return `<div class="sheet-h"><span class="iconbtn cv-ic" data-st="${st.key}">${icon('camera')}</span><div><h2>${esc(name)}</h2><span>${esc(area ? `${area} · ` : '')}<b class="cv-word" data-st="${st.key}">${esc(st.detail)}</b></span></div><span class="end">${closeX}</span></div>
+    <div class="cv" data-st="${st.key}" data-key="cv-${esc(id)}">
+      <span class="nofeed">${icon('camera')}</span>${src && e.available ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
+      ${e.available ? `<span class="cam-stream" data-camera-stream="${esc(id)}" data-keep></span>` : ''}
+      <span class="cv-st" role="status" aria-live="polite"><i></i>${esc(st.label)}</span>
+      <span class="lbl">${esc(name)}</span></div>
+    ${p.showIds ? menuIdLine(id) : ''}
+    <div class="sheet-actions">${retry}<button class="btn" data-act="more" data-id="${esc(id)}">Open in Home Assistant</button><button class="btn primary" data-act="close-sheet">Done</button></div>`;
 }

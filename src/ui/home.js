@@ -489,7 +489,7 @@ export function mediaCard(ctx) {
 function camMenuRows(ctx, row) {
   const {m, p} = ctx, id = homeCamId(ctx), live = (p.liveCameras || []).includes(id);
   if (!id) return '';
-  return row(`data-act="more" data-id="${esc(id)}"`, 'camera', 'Watch live video', 'Full screen')
+  return row(`data-act="cam-open" data-id="${esc(id)}"`, 'camera', 'Watch live video', 'Large, with its status')
     + menuSwitch('cam-live', 'camera', 'Live view', 'Moving picture on Home and Security · off shows a snapshot', live, `data-id="${esc(id)}"`)
     + (m.cameras.filter(c => m.entities[c]).length > 1 ? row('data-act="home-cam-open"', 'swap', 'Change camera', esc(itemName(m, id))) : '');
 }
@@ -504,7 +504,7 @@ export function cameraCard(ctx) {
   const src = e.picture && e.available ? `${ctx.hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${ctx.camTick || 0}` : '';
   const sub = !e.available ? 'Offline' : live ? 'Live' : 'Snapshot';
   return `<section class="card a-camera${open ? '' : ' folded'}" data-key="camera"${cardHold(ctx, 'camera')}>${foldHead(p, 'cameraOpen', esc(itemName(m, id)), {sub, keep: true})}
-    ${open ? `<button class="cam hcam" data-act="more" data-id="${esc(id)}" data-key="hcam-${esc(id)}" aria-label="${esc(itemName(m, id))}: watch live video">
+    ${open ? `<button class="cam hcam" data-act="cam-open" data-id="${esc(id)}" data-key="hcam-${esc(id)}" aria-label="${esc(itemName(m, id))}: watch live video">
       <span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
       ${live ? `<span class="cam-stream" data-camera-stream="${esc(id)}" data-keep></span><span class="ts live"><i></i>LIVE</span>` : ''}</button>` : ''}</section>`;
 }

@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.42.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.43.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.42.0';
+const PG_DASH_VERSION = '2.43.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -7711,7 +7711,7 @@ function mediaCard(ctx) {
 function camMenuRows(ctx, row) {
   const {m, p} = ctx, id = homeCamId(ctx), live = (p.liveCameras || []).includes(id);
   if (!id) return '';
-  return row(`data-act="more" data-id="${esc(id)}"`, 'camera', 'Watch live video', 'Full screen')
+  return row(`data-act="cam-open" data-id="${esc(id)}"`, 'camera', 'Watch live video', 'Large, with its status')
     + menuSwitch('cam-live', 'camera', 'Live view', 'Moving picture on Home and Security \u00b7 off shows a snapshot', live, `data-id="${esc(id)}"`)
     + (m.cameras.filter(c => m.entities[c]).length > 1 ? row('data-act="home-cam-open"', 'swap', 'Change camera', esc(itemName(m, id))) : '');
 }
@@ -7726,7 +7726,7 @@ function cameraCard(ctx) {
   const src = e.picture && e.available ? `${ctx.hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${ctx.camTick || 0}` : '';
   const sub = !e.available ? 'Offline' : live ? 'Live' : 'Snapshot';
   return `<section class="card a-camera${open ? '' : ' folded'}" data-key="camera"${cardHold(ctx, 'camera')}>${foldHead(p, 'cameraOpen', esc(itemName(m, id)), {sub, keep: true})}
-    ${open ? `<button class="cam hcam" data-act="more" data-id="${esc(id)}" data-key="hcam-${esc(id)}" aria-label="${esc(itemName(m, id))}: watch live video">
+    ${open ? `<button class="cam hcam" data-act="cam-open" data-id="${esc(id)}" data-key="hcam-${esc(id)}" aria-label="${esc(itemName(m, id))}: watch live video">
       <span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
       ${live ? `<span class="cam-stream" data-camera-stream="${esc(id)}" data-keep></span><span class="ts live"><i></i>LIVE</span>` : ''}</button>` : ''}</section>`;
 }
@@ -8794,7 +8794,7 @@ function itemActions(ctx, id, section) {
   } else if (e.kind === 'lock' && !e.jammed && e.locked != null) out.push(e.locked ? ['ask-unlock', 'unlock', 'Unlock', asks, idA] : ['lock', 'lock', 'Lock', '', idA]);
   else if (e.kind === 'cover') out.push(e.state === 'closed' ? ['ask-garage-open', 'garage', 'Open', asks, idA] : ['garage-close', 'garage', 'Close', '', idA]);
   else if (e.kind === 'camera') {
-    out.push(['more', 'camera', 'Watch live video', 'Full screen', idA]);
+    out.push(['cam-open', 'camera', 'Watch live video', 'Large, with its status', idA]);
     if (section === 'cameras') {
       const live = (ctx.p.liveCameras || []).includes(id);
       out.push(['cam-live', 'camera', 'Live view', 'Moving picture on this display \u00b7 off shows a snapshot', idA, live]);
@@ -8969,6 +8969,27 @@ function pickerItems(m, group, query, source = null) {
   return [...m.shortcuts.map(id => named(m.entities[id])), ...lights, ...(m.switches || []).map(id => named(m.entities[id])), ...m.deviceButtons.map(id => named(m.entities[id]))].filter(e => e
     && (!group || (e.kind === 'light' ? group === 'Lights' : e.group === group))
     && (!q || `${roomOf(e)}${e.name}`.toLowerCase().includes(q) || e.id.includes(q)));
+}
+
+/**
+ * A camera's live view (2.43.0): drawn as on Security, large, with its name and a badge from `st` (camStatus() in
+ * src/core/camstatus.js): Live, Connecting, Reconnecting, Snapshot, No connection or Offline, each in its own color. The
+ * snapshot sits under the video, so it shows until the first frame and whenever the video can't come through.
+ */
+function cameraSheet(ctx, id, st) {
+  const {m, p} = ctx, e = m.entities[id];
+  if (e?.kind !== 'camera') return '';
+  const name = itemName(m, id), room = m.rooms[e.room]?.name, area = room && room !== name ? room : '';
+  const src = e.picture ? `${ctx.hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${ctx.camTick || 0}` : '';
+  const retry = ['stalled', 'nostream'].includes(st.key) ? '<button class="btn" data-act="cam-retry">Try again</button>' : '';
+  return `<div class="sheet-h"><span class="iconbtn cv-ic" data-st="${st.key}">${icon('camera')}</span><div><h2>${esc(name)}</h2><span>${esc(area ? `${area} \u00b7 ` : '')}<b class="cv-word" data-st="${st.key}">${esc(st.detail)}</b></span></div><span class="end">${closeX}</span></div>
+    <div class="cv" data-st="${st.key}" data-key="cv-${esc(id)}">
+      <span class="nofeed">${icon('camera')}</span>${src && e.available ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
+      ${e.available ? `<span class="cam-stream" data-camera-stream="${esc(id)}" data-keep></span>` : ''}
+      <span class="cv-st" role="status" aria-live="polite"><i></i>${esc(st.label)}</span>
+      <span class="lbl">${esc(name)}</span></div>
+    ${p.showIds ? menuIdLine(id) : ''}
+    <div class="sheet-actions">${retry}<button class="btn" data-act="more" data-id="${esc(id)}">Open in Home Assistant</button><button class="btn primary" data-act="close-sheet">Done</button></div>`;
 }
 
 // \u2500\u2500 src/ui/history.js
@@ -9940,6 +9961,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg[data-sliders=accent] .lt{--tglow:var(--glow)!important}
 .pg[data-sliders=accent] .tile.lt.on .ic{color:rgb(var(--bulb))}
 .pg[data-sliders=accent] .tile.lt.on .cbtn{box-shadow:inset 0 0 0 3px var(--c)}
+.pg:not([data-layout=phone]) #sheet-root .sheet.s-camera{width:min(980px,calc(100% - 48px))}.cv{position:relative;display:block;width:100%;aspect-ratio:16/9;max-height:calc(100vh - 230px);margin-top:14px;border-radius:var(--r-lg);overflow:hidden;background:#111;border:1px solid var(--stroke)}.cv .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.cv .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.18)}.cv .nofeed svg.i{width:56px;height:56px}.cv::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 60%,rgba(0,0,0,.6));pointer-events:none}.cv .lbl{position:absolute;left:16px;bottom:14px;z-index:2;color:#fff;font-weight:600;font-size:16px}.cv[data-st=offline] .feed,.cv[data-st=offline] .cam-stream{display:none}.cv[data-st=nostream] .cam-stream,.cv[data-st=nolink] .cam-stream{visibility:hidden}.cv-st{position:absolute;z-index:2;top:12px;left:12px;display:flex;align-items:center;gap:7px;height:26px;padding:0 11px;border-radius:13px;background:rgba(0,0,0,.72);color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}.cv-st i{width:9px;height:9px;border-radius:50%;background:var(--st);box-shadow:0 0 0 2px color-mix(in srgb,var(--st) 30%,transparent)}.cv[data-st=live] .cv-st i{animation:cvpulse 1.6s ease-in-out infinite}@keyframes cvpulse{50%{opacity:.35}}[data-st=connecting]{--st:#4da3ff}[data-st=stalled]{--st:#ffb02e}[data-st=nostream]{--st:#b9a4ff}[data-st=nolink]{--st:#ff7a2e}[data-st=offline]{--st:#8d95a3}[data-st=live]{--st:#ff4d4d}.cv-ic{background:color-mix(in srgb,var(--st) 18%,transparent);color:var(--st)}.cv-word{font-weight:600;color:var(--st)}.pg[data-motion=still] .cv[data-st=live] .cv-st i{animation:none}
 .cam .ts.live{display:flex;align-items:center;gap:6px;letter-spacing:.04em;top:8px;left:8px;right:auto;height:22px;padding:0 9px;border-radius:11px;background:rgba(0,0,0,.72);opacity:1}.cam[data-move] .ts.live{display:none}.cam .ts.live i{width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 2px rgba(255,77,77,.25)}
 .rename{display:flex;gap:10px}.rename .field{flex:1;min-width:0}
 .hint{color:var(--ink2);font-size:13px;margin:10px 2px 0}
@@ -10898,6 +10920,57 @@ function newAttention(st, issues, now) {
   return keys.filter(k => !(k in st.seen) && (k.startsWith('safety:') || now - st.since.get(k) >= SETTLE));
 }
 
+// \u2500\u2500 src/core/camstatus.js
+// The live camera popup's status (2.43.0): what the badge says, from what's really happening. Nothing here is simulated:
+// the camera's state in Home Assistant, this display's link to Home Assistant, and the frames the player has shown.
+
+/** How long without a new frame before a playing stream counts as stalled, and how long to wait for a first frame. */
+const CAM_STALL_MS = 4000, CAM_START_MS = 20000;
+
+/**
+ * `e`: the camera entity (available, picture); `link`: false when this display has lost Home Assistant (or the network);
+ * `w`: the popup's watch: {start, frame (time of the last new frame), failed (the player reported an error)}; `now`.
+ * Returns {key, label, detail}; key is one of live, connecting, stalled, nostream, nolink, offline.
+ */
+function camStatus(e, link, w, now) {
+  if (!e || !e.available) return {key: 'offline', label: 'Offline', detail: 'Home Assistant can\u2019t reach this camera'};
+  if (!link) return {key: 'nolink', label: 'No connection', detail: 'This display lost its connection to Home Assistant'};
+  if (w.frame && now - w.frame <= CAM_STALL_MS) return {key: 'live', label: 'Live', detail: 'Live video'};
+  if (w.failed || (!w.frame && now - w.start > CAM_START_MS)) return {key: 'nostream', label: 'Snapshot', detail: 'Live video isn\u2019t coming through \u00b7 showing the latest picture'};
+  if (w.frame) return {key: 'stalled', label: 'Reconnecting', detail: 'The video stopped \u00b7 weak signal or the camera is busy'};
+  return {key: 'connecting', label: 'Connecting', detail: 'Starting the live video'};
+}
+
+/**
+ * One look at the player Home Assistant drew inside `host` (through its shadow roots): {frame, failed}. A video counts a
+ * frame only when its time moved since the last look (`last` holds that time); a motion-JPEG stream (camera_proxy_stream), once it
+ * has drawn. A still picture or poster never counts.
+ */
+function probeStream(host, last) {
+  let video = null, img = null, alert = false;
+  const walk = (n, depth) => {
+    if (!n || depth > 14 || video) return;
+    for (const c of n.children || []) {
+      const t = c.tagName;
+      if (t === 'VIDEO') { video = c; return; }
+      if (t === 'IMG' && !img && /camera_proxy_stream|mjpeg/i.test(c.src || '')) img = c;   // a still or poster isn't live video
+      if (t === 'HA-ALERT' || t === 'HUI-WARNING') alert = true;
+      walk(c, depth + 1);
+      if (c.shadowRoot) walk(c.shadowRoot, depth + 1);
+      if (video) return;
+    }
+  };
+  walk(host, 0);
+  if (video) {
+    if (video.error) return {frame: false, failed: true};
+    const t = video.currentTime, moved = t !== last.time && !video.paused && video.readyState >= 2;
+    last.time = t;
+    return {frame: moved, failed: false};
+  }
+  if (img && img.complete && img.naturalWidth > 0) return {frame: true, failed: false};
+  return {frame: false, failed: alert};
+}
+
 // \u2500\u2500 src/ui/backup.js
 // Settings \u2192 Backup & Reset: its cards, the two reset prompts, and the export and import panels.
 
@@ -11345,7 +11418,7 @@ function camTile(e, ctx) {
   const {hassUrl, camTick} = ctx, b = itemBits(ctx, 'cameras', e.id);
   const live = (ctx.p.liveCameras || []).includes(e.id);
   const src = e.picture ? `${hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${camTick}` : '';
-  return `<button class="cam${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(e.id)}"`} ${b.attrs} data-key="cam-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
+  return `<button class="cam${b.cls}" ${b.on ? '' : `data-act="cam-open" data-id="${esc(e.id)}"`} ${b.attrs} data-key="cam-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
     <span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
     ${live ? `<span class="cam-stream" data-camera-stream="${esc(e.id)}" data-keep></span>` : ''}
     ${live ? '<span class="ts live"><i></i>LIVE</span>' : ''}
@@ -14305,6 +14378,7 @@ function createScene(host, moves) {
 
 
 
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep'];
@@ -14482,6 +14556,7 @@ class PgDash extends HTMLElement {
     this._scene?.remove(); this._scene = null;
     for (const s of this._skies || []) s.remove();
     this._skies = [];
+    if (this._camWatch) { clearInterval(this._camWatch.timer); this._camWatch = null; }
     removeEventListener('resize', this._onResize);
     removeEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
     removeEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
@@ -15649,9 +15724,10 @@ class PgDash extends HTMLElement {
       ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, sync: this._syncInfo(), version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
       : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : renderHome(ctx);
     if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
-    this._mountCameraStreams();
     this._renderBday(ctx);
     this._renderSheet(ctx);
+    this._mountCameraStreams();
+    this._watchCamera();
     this._syncSkies();
     pg.toggleAttribute('data-sheet', !!this._sheet);   // the wallpaper pauses under an open panel (its blurred backdrop is costly to redraw)
     pg.toggleAttribute('data-arranging', !!this._arrange);   // lifts toasts above the arranging bar
@@ -15677,6 +15753,30 @@ class PgDash extends HTMLElement {
         host.appendChild(card);
       }).catch(err => { host._failed = true; console.warn('PG Dash (Next): live camera unavailable', err); });
     }
+  }
+
+  /** The camera popup's badge, from the camera's state, this display's link and the frames its player shows (camstatus.js). */
+  _camNow(m) {
+    const w = this._camWatch, link = this._hass.connected !== false && navigator.onLine !== false;
+    return camStatus(m.entities[this._sheet.id], link, w?.id === this._sheet.id ? w : {start: Date.now()}, Date.now());
+  }
+
+  // While the camera popup is open, look at its player once a second and redraw only when the badge would change.
+  _watchCamera() {
+    const s = this._sheet, w = this._camWatch;
+    if (s?.type !== 'camera') { if (w) { clearInterval(w.timer); this._camWatch = null; } return; }
+    if (w?.id === s.id) return;
+    if (w) clearInterval(w.timer);
+    const watch = this._camWatch = {id: s.id, start: Date.now(), frame: 0, failed: false, last: {}, key: null};
+    watch.timer = setInterval(() => {
+      const host = this.shadowRoot.querySelector('#sheet-root [data-camera-stream]');
+      if (host) {
+        const r = probeStream(host, watch.last);
+        if (r.frame) { watch.frame = Date.now(); watch.failed = false; } else if (r.failed || host._failed) watch.failed = true;
+      }
+      const key = this._sheet?.type === 'camera' ? this._camNow(this._model).key : null;
+      if (key !== watch.key) { watch.key = key; this._render(); }
+    }, 1000);
   }
 
   _renderSheet(ctx) {
@@ -15710,6 +15810,10 @@ class PgDash extends HTMLElement {
     else if (s.type === 'reset') html = resetSheet(s);
     else if (s.type === 'export') html = exportSheet(s, {displays: this._store.all(), own: ctx.p.id, can: this._fileSupport()});
     else if (s.type === 'import') html = importSheet(s, {m: ctx.m, p: ctx.p, plan: s.file && this._importPlan(s), skins: SKIN_INFO, layouts: LAYOUT_NAMES});
+    else if (s.type === 'camera') {
+      html = cameraSheet(ctx, s.id, this._camNow(ctx.m));
+      if (!html) { this._sheet = null; return this._renderSheet(ctx); }
+    }
     else if (s.type === 'mic') { if (ctx.mic.status === 'none') { this._sheet = null; return this._renderSheet(ctx); } html = micSheet(ctx.mic); }
     else if (s.type === 'alerts') html = alertsSheet(ctx.issues);
     else if (s.type === 'issue') {
@@ -16548,6 +16652,13 @@ class PgDash extends HTMLElement {
         if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }   // a repair or backup may have been dealt with
         this._sheet = this._sheet?.back || null; return this._render();
       case 'more': return this._moreInfo(id);
+      case 'cam-open': this._haptic(); this._sheet = {type: 'camera', id}; return this._render();
+      case 'cam-retry': {   // start the player again: a fresh card, a fresh wait for its first frame
+        const host = this.shadowRoot.querySelector('#sheet-root [data-camera-stream]');
+        if (host) { host.replaceChildren(); host._failed = false; host._loading = false; }
+        if (this._camWatch) { clearInterval(this._camWatch.timer); this._camWatch = null; }
+        return this._render();
+      }
       case 'toggle': return e && this._toggle(e);
       case 'run': {
         if (!e) return;

@@ -71,7 +71,7 @@ test('Camera: off until chosen; then the main view on Security or the one picked
   assert.equal(homeCamId(ctx({...on, homeCamera: 'camera.yard'})), 'camera.yard');
   assert.equal(homeCamId(ctx({...on, homeCamera: 'camera.gone'})), 'camera.porch', 'a camera that’s gone falls back');
   const html = cameraCard(ctx(on));
-  assert.match(html, /<h3>Porch<\/h3>[\s\S]*Snapshot[\s\S]*data-act="more" data-id="camera.porch"[\s\S]*t=7/);
+  assert.match(html, /<h3>Porch<\/h3>[\s\S]*Snapshot[\s\S]*data-act="cam-open" data-id="camera.porch"[\s\S]*t=7/);
   assert.doesNotMatch(html, /data-camera-stream/);
   assert.match(cameraCard(ctx({...on, liveCameras: ['camera.porch']})), /data-camera-stream="camera.porch"[\s\S]*LIVE/);
   assert.match(renderPhoneHome(ctx(on, 'phone')), /a-camera/);

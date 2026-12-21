@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.43.0
+
+- **Tapping a camera opens PG Dash's own live view** instead of Home Assistant's pop-up. It looks like the camera on Security, only larger, with the camera's name and a badge in the corner. The badge goes by what's really happening, never a guess: **Live** (red) only while new frames are arriving; **Connecting** (blue) while the video starts; **Reconnecting** (amber) when the video stops coming through; **Snapshot** (purple) when live video doesn't arrive at all, with the latest picture shown instead; **No connection** (orange) when this display has lost Home Assistant; and **Offline** (gray) when Home Assistant can't reach the camera. *Try again* restarts the video, and *Open in Home Assistant* still opens Home Assistant's own pop-up.
+
 ## 2.42.0
 
 - **Speakers & TVs is a card of its own on Home.** This display's speakers and TVs leave the room card for a card you move, collapse and hide like the others. It starts below the room. Its title line says what's playing, **+** adds another, and with two or more playing there's **Pause all**. Hold it to choose the speakers and TVs or put them in order; hide it and they go back in the room card. Phones, Compact and Mini keep them where they were. A display set up before this update stays as it was until you switch the card on in **Settings → Home Page → Cards on Home**.

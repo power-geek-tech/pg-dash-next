@@ -114,8 +114,10 @@ if (q.get('sky') && home.hass.states['weather.home']) home.hass.states['weather.
 // Home Assistant's map card, as a drawing: the demo loads no map and has no real places.
 window.loadCardHelpers = async () => ({createCardElement: cfg => {
   if (cfg.type === 'picture-entity') {   // a live camera: its picture, as Home Assistant's card would stream it
-    const el = document.createElement('div');
-    el.style.cssText = `height:100%;background:#111 url("${home.hass.states[cfg.entity]?.attributes.entity_picture || ''}") center/cover`;
+    // A motion-JPEG stream, as Home Assistant draws one for a camera without HLS or WebRTC: its picture, playing.
+    const el = document.createElement('img');
+    el.src = `${home.hass.states[cfg.entity]?.attributes.entity_picture || ''}#camera_proxy_stream`;
+    el.style.cssText = 'display:block;width:100%;height:100%;object-fit:cover;background:#111';
     return el;
   }
   const el = document.createElement('div');

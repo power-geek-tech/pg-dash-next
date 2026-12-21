@@ -22,7 +22,8 @@ import {createAttention, newAttention, seenAll} from './core/attention.js';
 import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
 import {renderHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds, hasCard, showsCard, homeCamId} from './ui/home.js';
 import {energyParts, energySeries, ENERGY_HOURS, ENERGY_REFRESH} from './core/energy.js';
-import {lightSheet, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet} from './ui/sheets.js';
+import {lightSheet, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet, cameraSheet} from './ui/sheets.js';
+import {camStatus, probeStream} from './core/camstatus.js';
 import {arrangeBar, hiddenSheet, itemName, sectionLabel} from './ui/arrange.js';
 import {arranged, hidePatch, orderPatch, cameraSwapPatch, HOME_CARDS} from './core/arrange.js';
 import {renderSettings, settingsSplit, SETTINGS_PAGES, SKIN_INFO, LAYOUT_NAMES} from './ui/settings.js';
@@ -258,6 +259,7 @@ class PgDash extends HTMLElement {
     this._scene?.remove(); this._scene = null;
     for (const s of this._skies || []) s.remove();
     this._skies = [];
+    if (this._camWatch) { clearInterval(this._camWatch.timer); this._camWatch = null; }
     removeEventListener('resize', this._onResize);
     removeEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
     removeEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
@@ -1425,9 +1427,10 @@ class PgDash extends HTMLElement {
       ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, sync: this._syncInfo(), version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
       : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : renderHome(ctx);
     if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
-    this._mountCameraStreams();
     this._renderBday(ctx);
     this._renderSheet(ctx);
+    this._mountCameraStreams();
+    this._watchCamera();
     this._syncSkies();
     pg.toggleAttribute('data-sheet', !!this._sheet);   // the wallpaper pauses under an open panel (its blurred backdrop is costly to redraw)
     pg.toggleAttribute('data-arranging', !!this._arrange);   // lifts toasts above the arranging bar
@@ -1453,6 +1456,30 @@ class PgDash extends HTMLElement {
         host.appendChild(card);
       }).catch(err => { host._failed = true; console.warn('PG Dash (Next): live camera unavailable', err); });
     }
+  }
+
+  /** The camera popup's badge, from the camera's state, this display's link and the frames its player shows (camstatus.js). */
+  _camNow(m) {
+    const w = this._camWatch, link = this._hass.connected !== false && navigator.onLine !== false;
+    return camStatus(m.entities[this._sheet.id], link, w?.id === this._sheet.id ? w : {start: Date.now()}, Date.now());
+  }
+
+  // While the camera popup is open, look at its player once a second and redraw only when the badge would change.
+  _watchCamera() {
+    const s = this._sheet, w = this._camWatch;
+    if (s?.type !== 'camera') { if (w) { clearInterval(w.timer); this._camWatch = null; } return; }
+    if (w?.id === s.id) return;
+    if (w) clearInterval(w.timer);
+    const watch = this._camWatch = {id: s.id, start: Date.now(), frame: 0, failed: false, last: {}, key: null};
+    watch.timer = setInterval(() => {
+      const host = this.shadowRoot.querySelector('#sheet-root [data-camera-stream]');
+      if (host) {
+        const r = probeStream(host, watch.last);
+        if (r.frame) { watch.frame = Date.now(); watch.failed = false; } else if (r.failed || host._failed) watch.failed = true;
+      }
+      const key = this._sheet?.type === 'camera' ? this._camNow(this._model).key : null;
+      if (key !== watch.key) { watch.key = key; this._render(); }
+    }, 1000);
   }
 
   _renderSheet(ctx) {
@@ -1486,6 +1513,10 @@ class PgDash extends HTMLElement {
     else if (s.type === 'reset') html = resetSheet(s);
     else if (s.type === 'export') html = exportSheet(s, {displays: this._store.all(), own: ctx.p.id, can: this._fileSupport()});
     else if (s.type === 'import') html = importSheet(s, {m: ctx.m, p: ctx.p, plan: s.file && this._importPlan(s), skins: SKIN_INFO, layouts: LAYOUT_NAMES});
+    else if (s.type === 'camera') {
+      html = cameraSheet(ctx, s.id, this._camNow(ctx.m));
+      if (!html) { this._sheet = null; return this._renderSheet(ctx); }
+    }
     else if (s.type === 'mic') { if (ctx.mic.status === 'none') { this._sheet = null; return this._renderSheet(ctx); } html = micSheet(ctx.mic); }
     else if (s.type === 'alerts') html = alertsSheet(ctx.issues);
     else if (s.type === 'issue') {
@@ -2324,6 +2355,13 @@ class PgDash extends HTMLElement {
         if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }   // a repair or backup may have been dealt with
         this._sheet = this._sheet?.back || null; return this._render();
       case 'more': return this._moreInfo(id);
+      case 'cam-open': this._haptic(); this._sheet = {type: 'camera', id}; return this._render();
+      case 'cam-retry': {   // start the player again: a fresh card, a fresh wait for its first frame
+        const host = this.shadowRoot.querySelector('#sheet-root [data-camera-stream]');
+        if (host) { host.replaceChildren(); host._failed = false; host._loading = false; }
+        if (this._camWatch) { clearInterval(this._camWatch.timer); this._camWatch = null; }
+        return this._render();
+      }
       case 'toggle': return e && this._toggle(e);
       case 'run': {
         if (!e) return;
