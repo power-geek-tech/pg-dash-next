@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.41.3
+
+- **Clock Mode: the three blurs really differ now.** In 2.41.2, Weak, Medium and Strong all looked about the same, and all very blurred: the blurred copy was made small and stretched to fit the screen, and the stretching blurred it a lot on its own. It's now made at about the screen's size, so **Weak** just softens the photo, which is still plainly itself; **Medium** is clearly blurred, with the shapes still there; and **Strong** leaves mostly colors and soft shapes, though less than the old blur did.
+
 ## 2.41.2
 
 - **Clock Mode: three strengths of blur.** **Photo look** is now **Photo blur**, with **None**, **Weak**, **Medium** and **Strong**. Strong is the blur 2.41.0 had, and a photo that was set to Blurred stays Strong; Medium is a quarter softer and Weak half as strong, so the photo stays easier to make out.

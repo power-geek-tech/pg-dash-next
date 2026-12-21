@@ -39,7 +39,7 @@ test('the text gets a halo over the photo, and nothing blurs or blends in CSS', 
   assert.match(CLOCK_CSS, /\.clockm\.dim \.ck-photo\{opacity:/, 'dimmer at night');
   assert.doesNotMatch(CLOCK_CSS, /blur\(|mix-blend/);
   const src = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
-  assert.match(src, /async function blurPhoto\(src, px = 12\)/, 'the blurred copy is drawn once on a canvas');
+  assert.match(src, /async function blurPhoto\(src, share\)/, 'the blurred copy is drawn once on a canvas');
 });
 
 // 2.41.1: Reduce burn-in chooses what moves when there's a photo.
@@ -60,9 +60,11 @@ test('Reduce burn-in moves the clock, the photo or both, and the photo by a few 
 });
 
 // 2.41.2: three strengths of blur, strong being 2.41.0's.
-import {BLUR_PX} from '../src/core/clock.js';
-test('weak and medium blur are half and three quarters of strong', () => {
-  assert.equal(BLUR_PX.strong, 12); assert.equal(BLUR_PX.medium, BLUR_PX.strong * .75); assert.equal(BLUR_PX.weak, BLUR_PX.strong * .5);
+import {BLUR_SHARE, BLUR_WIDTH} from '../src/core/clock.js';
+test('weak only softens the photo, medium more, strong most; made at about screen size', () => {
+  assert.ok(BLUR_SHARE.weak < BLUR_SHARE.medium && BLUR_SHARE.medium < BLUR_SHARE.strong);
+  assert.ok(BLUR_SHARE.weak * 1600 <= 6, 'a few pixels on a full screen'); assert.ok(BLUR_SHARE.strong < .025, 'under 2.41.0’s blur');
+  assert.ok(BLUR_WIDTH >= 1280);
   const set = card({photo: PH, photoLook: 'blur'});
   for (const v of ['clear', 'weak', 'medium', 'strong']) assert.match(set, new RegExp(`data-k="photoLook" data-v="${v}"`));
   assert.match(set, /data-v="strong" aria-pressed="true"/);

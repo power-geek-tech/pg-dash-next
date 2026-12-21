@@ -26,8 +26,13 @@ export function defaultClock() {
 export const isUploadedPhoto = v => typeof v === 'string' && /^\/api\/image\/serve\/[\w-]{1,64}\/original$/.test(v);
 /** How the photo shows behind the clock: as it is, or blurred so the time stands out more. */
 export const PHOTO_LOOKS = ['clear', 'weak', 'medium', 'strong'];
-/** Each blur's radius on the 480-pixel copy (2.41.2): strong is 2.41.0's blur, medium a quarter less, weak half. 'blur', saved by 2.41.0 and 2.41.1, reads as strong. */
-export const BLUR_PX = {weak: 6, medium: 9, strong: 12};
+/**
+ * Each blur's radius as a share of the photo's width (2.41.3): weak just softens it, medium about twice that, strong about two
+ * thirds of 2.41.0's blur (2.5%). 'blur', saved by 2.41.0 and 2.41.1, reads as strong.
+ */
+export const BLUR_SHARE = {weak: .0035, medium: .008, strong: .016};
+/** The blurred copy's width: about the screen's, so stretching it adds no blur of its own. */
+export const BLUR_WIDTH = 1600;
 /** What Reduce burn-in moves while there's a photo: the clock, the photo (a few pixels every 5 minutes), or both. */
 export const SHIFT_WHAT = ['text', 'photo', 'both'];
 export const PHOTO_SHIFT_MS = 5 * 60e3;
