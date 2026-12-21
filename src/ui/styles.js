@@ -329,6 +329,15 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .gpick>.vrow{grid-column:1/-1}
 .a-people{grid-area:people;flex:none}
 .a-shades{grid-area:shades;flex:none}
+.csc-side{display:flex;flex-direction:column;gap:var(--gap);min-height:0;min-width:0}
+.csc-side>.card.scroll{flex:1;min-height:0}
+.csc{flex:none}
+.csc .card-h{margin-bottom:10px}
+.csc-list{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+.csc .sc{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:52px;padding:8px 10px 8px 8px;font-size:13.5px}
+.csc .sc .ic{width:34px;height:34px;border-radius:11px}
+.csc .sc>span:last-child{min-width:0}.csc .sc b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.csc .sc small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg:is([data-layout=portrait],[data-layout=compact],[data-layout=mini]) .climate>.csc-side{grid-column:1/-1}
 .a-shades .tiles{grid-auto-rows:104px}
 .a-shades .card-h .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* Weather & climate: outside and inside as two matching tiles. Each shows what it is and its icon, the temperature, then two lines. */

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.37.0
+
+- **Shortcuts on the Climate page.** In **Settings → Climate & Weather**, **Add Shortcut** puts a light, switch, fan or shade on the Climate page, so the ceiling fan or the shades on a sunny window are right beside the thermostat. They're small buttons in a card of their own, under the rooms: a tap turns one on or off, or opens or closes a shade, and each one shows its room. Up to eight. Press and hold one to remove it or move it. Garage doors and gates can't be added. Nothing changes on the Climate page until you add one.
+
 ## 2.36.0
 
 - **Shades are a card of their own on Home.** The Home room's shades, blinds and drapes now sit on their own card, apart from the lights, so you can put them where you like: it starts above Shortcuts, and you move or hide it like Home's other cards (press and hold it and choose *Move*). It takes the name you gave the Shades page, so it might say *Blinds* or *Drapes*. With two or more there are buttons to open or close them all at once. Hide the card and they go back with the lights. The Compact and Mini layouts keep them with the lights, as before.

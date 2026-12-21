@@ -8,7 +8,7 @@ import {findHealth, splitIgnored} from './core/health.js';
 import {micState, muteMicCalls} from './core/voice.js';
 import {motionState} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
-import {createProfileStore, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, namedPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
+import {createProfileStore, CLIMATE_SC_MAX, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, namedPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoToggleCalls, todoAddCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
@@ -43,7 +43,7 @@ import {canSuggest, usageMessages, countUses} from './core/usage.js';
 import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, startQuick, deviceMark, syncChoices, deviceLabel, isConfigured, setupPick, setupMove, setupSteps, setupDone, setupPatch} from './core/device.js';
 import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
-import {renderClimate, dial, dialFrame, dialValue} from './ui/climate.js';
+import {renderClimate, dial, dialFrame, dialValue, climatePicker} from './ui/climate.js';
 import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet} from './ui/media.js';
 import {renderSecurity, liveCameraCard} from './ui/security.js';
 import {renderCalendar, monthGrid, calDaySheet, calEventSheet} from './ui/calendar.js';
@@ -1385,6 +1385,7 @@ class PgDash extends HTMLElement {
       html = moreSheet(ctx, this._more, this._view);
     }
     else if (s.type === 'hapage') html = haPageSheet(s);
+    else if (s.type === 'picker' && s.target === 'climate') html = pickerSheet(ctx.m, ctx.p.climateShortcuts, s.group, s.q, climatePicker(ctx), ctx.p.showIds);
     else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p), ctx.p.showIds) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q, null, ctx.p.showIds);
     else if (s.type === 'homecard') html = homeCardSheet(ctx, s.id);
     else if (s.type === 'addbox') html = addBoxSheet();
@@ -2408,12 +2409,19 @@ class PgDash extends HTMLElement {
       }
       case 'sc-arrange': this._go('home'); this._arrange = 'shortcuts'; this._html = null; return this._render();
       case 'add-sc': this._sheet = {type: 'picker', group: 'Scripts', q: ''}; return this._render();
+      case 'climate-sc-add': this._sheet = {type: 'picker', target: 'climate', group: 'Lights', q: ''}; return this._render();
+      case 'climate-sc-arrange': this._go('climate'); this._arrange = 'climate-sc'; this._html = null; return this._render();
       case 'pgroup': this._sheet = {...this._sheet, group: el.dataset.g, q: ''}; return this._render();
       case 'pick': {
         if (this._sheet?.target === 'clock') {
           const acts = clockActionItems(this._ctx()).map(x => x.id), had = acts.includes(id);
           if (!had && acts.length >= CLOCK_MAX_ACTIONS) return this._toast(`Up to ${CLOCK_MAX_ACTIONS} quick actions · remove one first`, 'alert');
           return this._save({clock: {...this._profile.clock, actions: had ? acts.filter(x => x !== id) : [...acts, id]}});
+        }
+        if (this._sheet?.target === 'climate') {
+          const list = this._profile.climateShortcuts.filter(x => this._model.entities[x]), had = list.includes(id);
+          if (!had && list.length >= CLIMATE_SC_MAX) return this._toast(`Up to ${CLIMATE_SC_MAX} on the Climate page · remove one first`, 'alert');
+          return this._save({climateShortcuts: had ? list.filter(x => x !== id) : [...list, id]});
         }
         const list = this._profile.shortcuts;
         return this._save({shortcuts: list.includes(id) ? list.filter(x => x !== id) : [...list, id]});
@@ -2469,6 +2477,12 @@ class PgDash extends HTMLElement {
           if (next.length < 2) this._arrange = null;
           this._toast(`${name} removed from Home`, 'check', this._homePlayersUndo());
           return this._save(homePlayersPatch(this._profile, next));
+        }
+        if (sec === 'climate-sc') {
+          const before = this._profile.climateShortcuts, climateShortcuts = before.filter(x => x !== id);
+          if (climateShortcuts.length < 2) this._arrange = null;
+          this._toast(`${name} removed from Climate`, 'check', () => this._save({climateShortcuts: before}));
+          return this._save({climateShortcuts});
         }
         if (sec === 'shortcuts') {
           const before = this._profile.shortcuts, shortcuts = before.filter(x => x !== id);
@@ -2762,7 +2776,8 @@ class PgDash extends HTMLElement {
       const t = ev.target;
       if (t.matches('[data-picker-search]')) {
         this._sheet = {...this._sheet, q: t.value};
-        root.querySelector('[data-picker-list]').innerHTML = (this._sheet.target === 'clock' && !t.value ? clockPicker(this._model, this._profile).lead : '') + pickerList(this._model, this._sheet.target === 'clock' ? clockActions(this._profile.clock) : this._profile.shortcuts, this._sheet.group, t.value, this._profile.showIds);
+        const tg = this._sheet.target;
+        root.querySelector('[data-picker-list]').innerHTML = (tg === 'clock' && !t.value ? clockPicker(this._model, this._profile).lead : '') + pickerList(this._model, tg === 'clock' ? clockActions(this._profile.clock) : tg === 'climate' ? this._profile.climateShortcuts : this._profile.shortcuts, this._sheet.group, t.value, this._profile.showIds, tg === 'climate' ? 'climate' : null);
       } else if (t.matches('[data-player-search]')) {
         this._sheet = {...this._sheet, q: t.value};
         root.querySelector('[data-player-list]').innerHTML = addPlayersList(this._ctx(), t.value);
@@ -3276,6 +3291,7 @@ class PgDash extends HTMLElement {
       const rest = this._profile.shortcuts.filter(id => !ids.includes(id));   // ones not on screen keep their place at the end
       return this._save({shortcuts: [...ids, ...rest]});
     }
+    if (section === 'climate-sc') return this._save({climateShortcuts: [...ids, ...this._profile.climateShortcuts.filter(id => !ids.includes(id))]});
     if (section === 'home-media') return this._save(homePlayersPatch(this._profile, ids));
     if (section === 'pages') return this._save({pageOrder: ids.map(x => x.slice(5))});
     if (section === 'dock') return this._save({pageOrder: dockOrder(orderedPages(this._profile).map(([k]) => k), ids.map(x => x.slice(5)))});

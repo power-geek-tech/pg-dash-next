@@ -1,12 +1,13 @@
 // Climate: each thermostat as a dial with its setpoints and modes, and every room's temperature.
 import {icon} from './icons.js';
-import {esc} from './html.js';
 import {arranged} from '../core/arrange.js';
 import {canReachRoom} from '../core/profiles.js';
 import {itemBits, sectionAttr, settingsLink} from './arrange.js';
 import {dealBlocks, padColumns} from '../core/pagelayout.js';
 import {pageGrid} from './pagegrid.js';
 import {shownClimate, tempMarks} from '../core/units.js';
+import {CLIMATE_SC_MAX} from '../core/profiles.js';
+import {esc, entityIcon} from './html.js';
 
 const MODE_INFO = {heat_cool: ['Auto', 'sparkle'], auto: ['Auto', 'sparkle'], heat: ['Heat', 'flame'], cool: ['Cool', 'snow'],
   off: ['Off', 'power'], fan_only: ['Fan', 'fan'], dry: ['Dry', 'droplet']};
@@ -135,11 +136,37 @@ function roomRow(r, lo, hi, b, marks) {
 
 const shownThermostats = (m, p) => arranged(p || {}, 'thermostats', m.climates).map(id => m.entities[id]).filter(Boolean);
 
-/** Climate's blocks: each thermostat, and the rooms' temperatures. */
+/** The Climate page's shortcuts (2.37.0): what Settings → Climate & Weather added, that Home Assistant still has. */
+const climateShortcutIds = (m, p) => (p?.climateShortcuts || []).filter(id => m.entities[id]);
+
+/** Climate's blocks: each thermostat, the rooms' temperatures, and the shortcuts under them. */
 export function climateBlocks({m, p, layout}) {
-  const ts = shownThermostats(m, p), ids = ts.map(t => t.id), rooms = roomGroups(m, p).length ? ['card.rooms'] : [];
-  const items = {...Object.fromEntries(ts.map(t => [t.id, {name: shortName(t, p?.aliases?.[t.id]), icon: 'thermo', sec: 'thermostats', half: layout?.name !== 'phone'}])), 'card.rooms': {name: 'Rooms', icon: 'grid', px: 320}};
-  return {items, std: layout?.name === 'wide' ? padColumns([...dealBlocks(ids, Math.min(ids.length, 3)), ...(rooms.length ? [rooms] : [])], 3) : [[...ids, ...rooms]]};
+  const ts = shownThermostats(m, p), ids = ts.map(t => t.id), side = [...(roomGroups(m, p).length ? ['card.rooms'] : []), ...(climateShortcutIds(m, p).length ? ['card.csc'] : [])];
+  const items = {...Object.fromEntries(ts.map(t => [t.id, {name: shortName(t, p?.aliases?.[t.id]), icon: 'thermo', sec: 'thermostats', half: layout?.name !== 'phone'}])), 'card.rooms': {name: 'Rooms', icon: 'grid', px: 320}, 'card.csc': {name: 'Shortcuts', icon: 'grid', px: 320}};
+  return {items, std: layout?.name === 'wide' ? padColumns([...dealBlocks(ids, Math.min(ids.length, 3)), ...(side.length ? [side] : [])], 3) : [[...ids, ...side]]};
+}
+
+/** The picker's title and count when it's choosing the Climate page's shortcuts. */
+export function climatePicker({m, p}) {
+  return {title: 'Climate shortcuts', note: `<b>${climateShortcutIds(m, p).length}</b> of up to ${CLIMATE_SC_MAX}`, source: 'climate'};
+}
+
+/** A small card of one-row buttons: a tap turns it on or off, or opens or closes a shade. Hold one to remove or move it. */
+function climateShortcutsCard(ctx) {
+  const ids = climateShortcutIds(ctx.m, ctx.p), edit = ctx.arrange === 'climate-sc';
+  if (!ids.length) return '';
+  return `<section class="card csc${edit ? ' editing' : ''}" data-key="csc"><div class="card-h"><h3>Shortcuts</h3>${edit ? '' : `<span class="end"><button class="iconbtn sm" data-act="climate-sc-add" title="Add a shortcut" aria-label="Add a shortcut">${icon('plus')}</button></span>`}</div>
+    <div class="shortcuts csc-list" ${sectionAttr('climate-sc')}>${ids.map(id => climateShortcut(ctx, ctx.m.entities[id])).join('')}</div></section>`;
+}
+
+/** One shortcut: its short name, with its room under it, since the room's name is what's left off. */
+function climateShortcut(ctx, e) {
+  const b = itemBits(ctx, 'climate-sc', e.id), room = ctx.m.rooms[e.room]?.name || '', key = `csc-${esc(e.id)}`;
+  const on = e.kind === 'cover' ? e.available && e.state !== 'closed' : e.on;
+  const text = small => `<span class="ic">${entityIcon(e)}</span><span><b>${esc(e.name)}</b><small>${esc(small)}</small></span>`;
+  if (b.on) return `<div class="sc${b.cls}" ${b.attrs} data-key="${key}-mv">${b.badge}${text(room)}</div>`;
+  if (!e.available) return `<button class="sc unavail" ${b.attrs} data-key="${key}">${text('Offline')}</button>`;
+  return `<button class="sc ${on ? (e.kind === 'light' ? 'on lit' : 'on') : ''}" data-act="run" ${b.attrs} data-id="${esc(e.id)}" data-key="${key}">${text(room)}</button>`;
 }
 
 export function renderClimate(ctx) {
@@ -152,13 +179,14 @@ export function renderClimate(ctx) {
   const temps = rooms.map(r => r.temperature).filter(v => v != null);
   const marks = tempMarks(ctx.units?.temp), lo = Math.floor(Math.min(...temps, marks.cool + 1)), hi = Math.ceil(Math.max(...temps, marks.warm + 1));
   const range = temps.length ? `${Math.round(Math.min(...temps))}°–${Math.round(Math.max(...temps))}°` : '';
+  const scCard = climateShortcutsCard(ctx);
   const roomsCard = rooms.length ? `<section class="card scroll" style="padding-bottom:8px" data-key="roomtemps"><div class="card-h"><h3>Rooms</h3><span class="sub">${range}</span></div>
     <div class="roomtemps">${groups.map(g => `${g.name ? `<div class="rt-floor">${esc(g.name)}</div>` : ''}<div class="rt-group" ${sectionAttr(g.section)}>${g.rooms.map(r => roomRow(r, lo, hi, itemBits(ctx, g.section, `area.${r.id}`, {grip: true}), marks)).join('')}</div>`).join('')}</div></section>` : '';
-  if (!ts.length && !rooms.length) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('show', 'Pages &amp; Rooms')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
-  const cols = `${ts.length ? `repeat(${Math.min(ts.length, 3)},minmax(0,1fr))` : ''}${roomsCard ? ' 320px' : ''}`;
+  if (!ts.length && !rooms.length && !scCard) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('show', 'Pages &amp; Rooms')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
+  const cols = `${ts.length ? `repeat(${Math.min(ts.length, 3)},minmax(0,1fr))` : ''}${roomsCard || scCard ? ' 320px' : ''}`;
   const ui = {...ctx.climateUi, open: !!ctx.p?.climateOpen};
   const tstat = t => thermostatCard(t, itemBits(ctx, 'thermostats', t.id), ctx.p?.aliases?.[t.id], ui);
-  const own = pageGrid(ctx, 'climate', climateBlocks(ctx), 'climate', ids => ids.map(id => (id === 'card.rooms' ? roomsCard : tstat(m.entities[id]))).join(''));
+  const own = pageGrid(ctx, 'climate', climateBlocks(ctx), 'climate', ids => ids.map(id => (id === 'card.rooms' ? roomsCard : id === 'card.csc' ? scCard : tstat(m.entities[id]))).join(''));
   return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1><span class="sub">${esc(sub)}</span></div>
-    ${own || `<div class="climate" style="--cols:${cols}">${ts.map(tstat).join('')}${roomsCard}</div>`}</div>`;
+    ${own || `<div class="climate" style="--cols:${cols}">${ts.map(tstat).join('')}${scCard ? `<div class="csc-side">${roomsCard}${scCard}</div>` : roomsCard}</div>`}</div>`;
 }

@@ -89,6 +89,7 @@ These choices decide what PG Dash shows on one display. They aren't parental con
 In **Settings → This Device**, each display can have its own:
 
 - **Temperature:** Home Assistant's unit, °F or °C, for rooms, thermostats, weather and graphs. Thermostats still get their setpoints in Home Assistant's unit.
+- **Shortcuts** (in *Settings → Climate & Weather*): **Add Shortcut** puts a light, switch, fan or shade on the Climate page, up to eight, as small buttons in their own card under the rooms. A tap turns it on or off, or opens or closes a shade (a garage door or gate can't be added). Press and hold one to remove it or move it; **Arrange** in the same setting moves them too.
 - **Temperature steps** (in *Settings → Climate & Weather*): *Automatic* follows each thermostat's own step. *Whole degrees (68°)* and *Half degrees (67.5°)* set how thermostats show their temperature and setting, and how far one tap or drag step moves it. A thermostat that only takes whole degrees stays at whole degrees, and the setting names it. Room readings keep their one decimal.
 - **Time:** Home Assistant's format, 12-hour or 24-hour.
 - **Measurements:** as Home Assistant gives them, imperial or metric, for wind, pressure, visibility and rain in the weather.

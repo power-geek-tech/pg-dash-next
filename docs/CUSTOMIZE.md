@@ -54,7 +54,7 @@ Every other page can be rearranged too. Press and hold an open part of the page,
 | Page | Blocks |
 |---|---|
 | **Rooms** | Each floor |
-| **Climate** | Each thermostat, and the list of rooms |
+| **Climate** | Each thermostat, the list of rooms, and its shortcuts once it has some |
 | **Media** | The large player, and the list of speakers and TVs |
 | **Security** | The cameras, the summary, and each list of locks, doors and sensors |
 | **Tasks** | Each to-do list |

@@ -76,8 +76,8 @@ const small = Math.min(innerWidth, innerHeight) < 560;
 document.body.classList.toggle('bare', q.get('bar') === '0');
 
 // This display's settings live in this browser. They last while the tab stays on the same address, so Refresh Dashboard keeps them.
-const options = [...q.keys()].some(k => ['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space', 'update', 'cams', 'nav', 'dock', 'sched', 'snow'].includes(k));
-const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space', 'nav', 'dock', 'sched', 'bday', 'snow'].map(k => q.get(k) || '').join()}` : 'new';
+const options = [...q.keys()].some(k => ['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space', 'csc', 'update', 'cams', 'nav', 'dock', 'sched', 'snow'].includes(k));
+const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space', 'csc', 'nav', 'dock', 'sched', 'bday', 'snow'].map(k => q.get(k) || '').join()}` : 'new';
 if (sessionStorage.getItem(MARK) !== mark) {
   for (const k of Object.keys(localStorage)) if (k.startsWith('pg-dash:')) localStorage.removeItem(k);
   // The finished display: what setup and Settings would have saved on this device.
@@ -90,6 +90,7 @@ if (sessionStorage.getItem(MARK) !== mark) {
       // bday=1: Mia's eighth birthday today (bday=2: Leo's too, with no picture), so the birthday overlay shows.
       birthdays: q.get('bday') ? {on: true, calendar: null, list: [{id: 'b1', person: 'person.mia', m: new Date().getMonth() + 1, d: new Date().getDate(), year: new Date().getFullYear() - 8, span: 'day'},
         ...(q.get('bday') === '2' ? [{id: 'b2', person: 'person.leo', m: new Date().getMonth() + 1, d: new Date().getDate(), year: null, span: 'day'}] : [])]} : undefined,
+      climateShortcuts: q.get('csc') === '1' ? ['fan.living_room_fan', 'cover.living_room_shades', 'cover.office_blinds', 'light.living_room_reading_lamp'] : [],
       spaces: q.get('space') === '1' ? [{id: 's1', name: 'Doors', items: ['lock.front_door', 'lock.back_door', 'cover.garage_door', 'binary_sensor.kitchen_window', 'light.porch_light', 'cover.living_room_shades']}] : [],
       roomPlayers: q.get('room') || innerHeight < 900 ? {} : {living_room: ['media_player.living_room_tv', 'media_player.kitchen_speaker']},   // the second one where it fits
       shortcuts: ['script.good_night', 'script.movie_time', 'script.leaving_home', 'scene.dining_room_dinner', 'script.kids_bedtime', 'light.porch_light', 'input_boolean.guest_mode', 'script.wake_up'],
