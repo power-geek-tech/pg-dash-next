@@ -66,6 +66,11 @@
 - Wrestling cards use show artwork and accent colors when available, with a separate company badge.
 - Sports keeps the company logo visible for promotions with no upcoming shows when Wrestling Events provides a company image or badge.
 
+## 2.49.1
+
+- Wrestling cards use show artwork and accent colors when available, with a separate company badge.
+- Sports keeps the company logo visible for promotions with no upcoming shows when Wrestling Events provides a company image or badge.
+
 ## 2.49.0
 
 - **Pro wrestling on the Sports page.** Each promotion you follow with the [Wrestling Events](https://github.com/power-geek-tech/ha-wrestling-events) integration gets its own card beside your TeamTracker teams: the promotion's logo, the day with the bell time (or *Time TBA* until it's announced), the next show's name and kind (Weekly TV, Tour, Major event), when the bell rings, the venue and city, and the first announced matches. The show's artwork, when there is some, sits faintly behind the card.
