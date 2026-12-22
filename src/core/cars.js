@@ -25,6 +25,11 @@ const CAR_READINGS = [
 const START_WORDS = /\b(remote )?(engine )?start\b|\bignition\b|\bstart engine\b/;
 // "Start hazard lights", "Start charging": not the engine.
 const NOT_START = /\b(hazard|horn|lights?|flash|charg(e|ing)|update|refresh)\b/;
+// Remote start's other controls (3.0, punch list 62): a separate Stop, an Extend, and what says whether it's running now.
+const STOP_WORDS = /\b(remote |engine )?stop\b|\bstop engine\b/;
+const EXTEND_WORDS = /\bextend/;
+const RUN_SENSOR = /\bremote ?start (status|state)\b|\bengine (status|state|running)\b|\b(engine|ignition)\b/;
+const NOT_RUN = /\b(check|light|warning|fault|oil|hours?|temp(erature)?|countdown|time|coolant|load|rpm)\b/;
 // A window or mirror heater isn't an open window.
 const NOT_OPEN = /\b(heater|heated|heating|defrost|defog|lock(ed)?)\b/;
 // What says a battery drives the car, not the 12-volt one an engine starts from.
@@ -54,10 +59,13 @@ export function carList(ha, carIds, {exclude = new Set(), names = {}, photos = {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// What can tell when the car last sent something: its readings, lock, location and climate.
+const READING_DOMAINS = new Set(['sensor', 'binary_sensor', 'lock', 'device_tracker', 'climate']);
+
 function readCar(dev, d, regs, states, alias) {
   const car = {id: dev, name: alias || d.name || 'Car', make: makeName(d.manufacturer), model: modelName(d.model), picture: null, ownPhoto: false,
     fuelLow: null, tireStatus: null, tireWarn: null,
-    fuel: null, battery: null, range: null, odometer: null, charging: null, plugged: null, lock: null, climate: null, start: null,
+    fuel: null, battery: null, range: null, odometer: null, charging: null, plugged: null, lock: null, climate: null, start: null, stop: null, extend: null, running: null, platform: null,
     where: null, open: [], tires: [], entities: [], minor: [], updated: 0, available: false};
   let pictureRank = 9, batteryWords = '';
   for (const r of regs) {
@@ -65,15 +73,21 @@ function readCar(dev, d, regs, states, alias) {
     car.entities.push(id);
     if (r.entity_category || r.hidden) car.minor.push(id);   // diagnostic and config entities: kept out of the way in Details
     if (!off) car.available = true;
+    car.platform ??= r.platform || null;
+    // Without the car's own last-report sensor, the newest change among its readings stands in. Buttons (their state is when
+    // they were last pressed), settings and diagnostic entities don't count: pressing Refresh mustn't make old fuel look fresh.
     const t = Date.parse(s.last_updated || s.last_changed);
-    if (Number.isFinite(t) && t > car.updated && !off) car.updated = t;
+    if (Number.isFinite(t) && t > car.updated && !off && READING_DOMAINS.has(domain) && !r.entity_category && !r.hidden) car.updated = t;
     // A photo: an image entity first, then the tracker's or any other entity's own picture.
     const pic = a.entity_picture, rank = domain === 'image' ? 0 : domain === 'device_tracker' ? 1 : 2;
     if (pic && rank < pictureRank && !off) { car.picture = pic; pictureRank = rank; }
     if (domain === 'lock' && !car.lock) car.lock = id;
     else if (domain === 'climate' && !car.climate) car.climate = id;
     else if (domain === 'device_tracker' && !car.where) car.where = id;
+    else if (domain === 'button' && EXTEND_WORDS.test(w)) car.extend ??= id;   // a car's only Extend is its remote start's ("Extend time", "extendremotestart")
+    else if (domain === 'button' && STOP_WORDS.test(w) && !NOT_START.test(w) && !/\bcharg/.test(w)) car.stop ??= id;
     else if ((domain === 'button' || domain === 'switch') && START_WORDS.test(w) && !NOT_START.test(w) && !car.start) car.start = id;
+    else if ((domain === 'sensor' || domain === 'binary_sensor') && RUN_SENSOR.test(w) && !NOT_RUN.test(w) && !car.running && (domain === 'binary_sensor' || !a.unit_of_measurement)) car.running = id;
     else if (domain === 'binary_sensor') {
       if (a.device_class === 'battery_charging' || (/\bcharging\b/.test(w) && !a.device_class)) car.charging ??= id;
       else if (a.device_class === 'plug' || /\bplug(ged)?\b|\bcharg(e|ing) cable\b/.test(w)) car.plugged ??= id;
@@ -91,13 +105,14 @@ function readCar(dev, d, regs, states, alias) {
       if (kind === 'tire') car.tires.push(id);
       else if (kind === 'evRange' || kind === 'fuelRange') car[kind] ??= id;
       else if (kind && kind !== 'updated') { if (kind === 'battery' && !car.battery) batteryWords = w; car[kind] ??= id; }
-      else if (kind === 'updated' && a.device_class === 'timestamp') { const u = Date.parse(s.state); if (Number.isFinite(u)) car.lastReport = u; }
+      else if (kind === 'updated' && a.device_class === 'timestamp') { const u = Date.parse(s.state); if (Number.isFinite(u)) car.lastReport = Math.max(car.lastReport || 0, u); }
     }
   }
   if (car.battery && !(car.charging || car.plugged || car.evRange || EV_WORDS.test(batteryWords))) car.battery = null;
   // An EV's range is its battery's; a hybrid has both and a total. The total wins, then the one that matches what's shown.
   car.range ??= car.battery && !car.fuel ? car.evRange : car.fuelRange || car.evRange;
   if (car.lastReport) car.updated = car.lastReport;
+  car.reported = !!car.lastReport;   // false: `updated` is only the newest reading's change, so the page says "Last change"
   delete car.evRange; delete car.fuelRange; delete car.lastReport;
   return car;
 }
@@ -139,6 +154,29 @@ export function carLockState(states, id) {
   if (s === 'locked' || s === 'unlocked' || s === 'jammed') return s;
   if (s === 'locking' || s === 'unlocking' || s === 'opening') return 'moving';
   return 'unknown';
+}
+
+/**
+ * The Vehicles page's lock summary: "All locked" only when every car with a lock says locked. Otherwise the parts that
+ * aren't: "1 unlocked", "1 jammed", "2 not confirmed" (not answering, or still locking). Empty when no car has a lock.
+ */
+export function carsLockSummary(cars, states) {
+  const n = {locked: 0, unlocked: 0, jammed: 0, other: 0};
+  for (const c of cars) if (c.lock) { const st = carLockState(states, c.lock); n[st in n ? st : 'other']++; }
+  if (!n.unlocked && !n.jammed && !n.other) return n.locked ? 'All locked' : '';
+  return [n.unlocked ? `${n.unlocked} unlocked` : '', n.jammed ? `${n.jammed} jammed` : '', n.other ? `${n.other} not confirmed` : ''].filter(Boolean).join(' · ');
+}
+
+/**
+ * What the car's tire warning says: 'warn', 'ok', 'unknown' (a warning sensor or status that isn't answering, so OK can't
+ * be claimed) or null (the car has neither).
+ */
+export function carTireAlert(car, states) {
+  const srcs = [car.tireWarn, car.tireStatus].filter(Boolean).map(id => ({id, s: states[id]?.state}));
+  if (!srcs.length) return null;
+  const known = srcs.filter(x => x.s != null && !CAR_OFF.has(x.s));
+  if (known.some(x => (x.id === car.tireWarn ? x.s === 'on' : !/^(normal|ok|off|false)$/i.test(x.s)))) return 'warn';
+  return known.length === srcs.length ? 'ok' : 'unknown';
 }
 
 /** "Ford Motor Company" → "Ford", "Kia USA" → "Kia". */
@@ -319,3 +357,51 @@ export function carTires(car, states) {
 
 /** The pressure under which a tire counts as low, in its unit. */
 export const tireFloor = unit => (/kpa/i.test(unit) ? 190 : /bar/i.test(unit) ? 1.9 : 28);
+
+/**
+ * Integrations that start a car through an action rather than a button or switch (3.0, punch list 62): a climate start with a length
+ * and a temperature, sent to the car's device. Only offered while Home Assistant has the action. Add one here as it's confirmed.
+ */
+export const CAR_ACTIONS = {
+  kia_uvo: {start: 'start_climate', stop: 'stop_climate', min: [1, 30],   // Kia, Hyundai and Genesis (Kia UVO / Hyundai Bluelink)
+    data: (dev, {min, temp}) => ({device_id: dev, duration: min, climate: true, temperature: temp, heating: '0', defrost: false})},
+};
+
+/**
+ * How this car starts and stops, and whether it's running, from what its integration gave (never from names a person chose):
+ * start {kind: switch|button|action, id}, stop the same or null, extend (a button) or null, running true/false/null (can't tell),
+ * offline when the start control isn't answering.
+ */
+export function carControls(car, states, services = {}) {
+  const act = CAR_ACTIONS[car.platform], via = act && services?.[car.platform]?.[act.start] ? act : null;
+  const start = car.start ? {kind: car.start.startsWith('switch.') ? 'switch' : 'button', id: car.start} : via ? {kind: 'action', domain: car.platform, service: via.start} : null;
+  if (!start) return null;
+  const sw = start.kind === 'switch' && states[car.start];
+  const stop = start.kind === 'switch' ? {kind: 'switch', id: car.start} : car.stop ? {kind: 'button', id: car.stop}
+    : via && services[car.platform][via.stop] ? {kind: 'action', domain: car.platform, service: via.stop} : null;
+  return {start, stop, extend: car.extend || null, running: carRunning(car, states), offline: start.kind !== 'action' ? !states[car.start] || states[car.start].state === 'unavailable' : !car.available, opts: start.kind === 'action' ? via : null, sw: !!sw};
+}
+
+/** Is it running now? A start switch that's on, a running sensor, or a remote start status that isn't idle; null when nothing says. */
+export function carRunning(car, states) {
+  if (car.start?.startsWith('switch.') && states[car.start] && states[car.start].state !== 'unavailable') return states[car.start].state === 'on';
+  const s = car.running && states[car.running];
+  if (!s || ['unknown', 'unavailable', ''].includes(s.state)) return null;
+  if (car.running.startsWith('binary_sensor.')) return s.state === 'on';
+  return !/^(inactive|off|false|0|stopped|not ?running|idle|none|ready|engine ?off|n\/a)$/i.test(String(s.state).trim());
+}
+
+/** The service call for a start or stop. `opts` is the length and temperature, for a car that starts through an action. */
+export function carStartCall(ctl, what, car, opts = {}) {
+  const c = what === 'stop' ? ctl.stop : ctl.start;
+  if (!c) return null;
+  if (c.kind === 'action') return {domain: c.domain, service: c.service, data: what === 'stop' ? {device_id: car.id} : CAR_ACTIONS[c.domain].data(car.id, opts)};
+  return {domain: c.id.split('.')[0], service: c.kind === 'button' ? 'press' : what === 'stop' ? 'turn_off' : 'turn_on', data: {entity_id: c.id}};
+}
+
+/** The choices for an action start, kept per car on a display (profile `carStart`), in the house's temperature unit. */
+export function carStartOpts(saved, act, unit) {
+  const f = unit === '°F', [lo, hi] = act?.min || [1, 10];
+  const min = Math.max(lo, Math.min(hi, Math.round(+saved?.min) || 10)), temp = +saved?.temp;
+  return {min, temp: Number.isFinite(temp) && temp >= (f ? 60 : 16) && temp <= (f ? 85 : 30) ? temp : f ? 72 : 21, unit: f ? '°F' : '°C'};
+}

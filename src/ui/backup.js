@@ -37,7 +37,7 @@ export function exportSheet(s, {displays, own, can}) {
   return `${backupHead('download', 'Export Dashboard Settings', 'Theme, rooms, names, order, hidden items, shortcuts and pages')}
     ${list.length > 1 ? `<div class="set-row"><div><b>Display</b><span>Any display that uses this Home Assistant account</span></div><select class="field" data-export-id aria-label="Display to export">${list.map(p => `<option value="${esc(p.id)}" ${p.id === s.id ? 'selected' : ''}>${esc(p.name)}${p.id === own ? ' (this one)' : ''}</option>`).join('')}</select></div>` : ''}
     <p class="fix">The file lists names of your rooms, devices and people. It has no passwords, PINs or sign-in details.</p>
-    ${can.save ? '' : `<p class="fix"><b>Kiosk Satellite can’t save files from a page.</b> Open PG Dash on a phone or computer with the same Home Assistant account, and export this display from there. Or copy the settings as text here.</p>`}
+    ${can.save ? '' : `<p class="fix"><b>This display’s kiosk app can’t save files from a page.</b> Open PG Dash on a phone or computer with the same Home Assistant account, and export this display from there. Or copy the settings as text here.</p>`}
     <div class="sheet-actions"><button class="btn" data-act="export-copy">Copy as text</button>${can.share ? '<button class="btn" data-act="export-share">Share</button>' : ''}${can.save ? `<button class="btn primary" data-act="export-save">${icon('download')}Save file</button>` : ''}</div>`;
 }
 

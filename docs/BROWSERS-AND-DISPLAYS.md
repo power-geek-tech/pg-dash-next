@@ -28,4 +28,4 @@ Everything else is unverified, including stock Fire OS, iPhones and iPads, Firef
 - **On Android**, the Companion app and kiosk apps use *Android System WebView*, which updates from the Play Store separately from Android. A tablet that no longer gets WebView updates keeps its last version, however new the app is.
 - **On iPhone and iPad**, every browser and the Companion app use the engine that comes with iOS, so updating iOS is the only way to update it.
 - **Home Assistant 2024.4** is the oldest version PG Dash is written for. Home Assistant and the Companion app drop old systems on their own schedule, so a device can meet PG Dash's needs and still be too old for them.
-- **Old displays** can also be short of memory or speed. *Settings → This Device → Animation* off is the lightest mode.
+- **Old displays** can also be short of memory or speed. *Settings → Appearance → Animation* off is the lightest mode.

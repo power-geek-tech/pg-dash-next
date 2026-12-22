@@ -159,7 +159,7 @@ test('a new display ends with Quick Setup; one already in use does not, and find
 test('Settings: the card, changing the preset, and adjusting what is there', () => {
   const mine = prof('kitchen', {preset: 'kid', services: ['climate', 'media'], rooms: ['den'], hidden: {players: ['media_player.kitchen_player']}});
   const html = allSettings({m, p: mine, layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null});
-  assert.match(html, /3 pages · 2 rooms[\s\S]*Quick Setup[\s\S]*<b>Devices<\/b>[\s\S]*quick-adjust[\s\S]*Started from Kids’ Room[\s\S]*quick-preset/);
+  assert.match(html, /3 pages[\s\S]*2 rooms[\s\S]*Quick Setup[\s\S]*<b>Devices<\/b>[\s\S]*quick-adjust[\s\S]*Started from Kids’ Room[\s\S]*quick-preset/);
   const adjust = withDraft(startQuick(mine, 'adjust'), mine, m);
   assert.deepEqual([setupSteps(adjust), adjust.draft], [['review'], mine], 'nothing is suggested over it');
   const choose = startQuick(mine);

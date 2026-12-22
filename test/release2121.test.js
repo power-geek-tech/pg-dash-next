@@ -2,24 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CSS} from '../src/ui/styles.js';
-import {STEAMPUNK_CSS, gearImage} from '../src/ui/steampunk-styles.js';
 import {createScene} from '../src/ui/synthwave-scene.js';
 
 test('Studio\'s wallpaper drifts in 17, 21 and 24 seconds', () => {
   assert.match(CSS, /\.blob\{animation-name:drift2;animation-duration:17s\}\.b2\{animation-duration:21s\}\.b3\{animation-duration:24s\}/);
-});
-
-test('Steampunk\'s gears turn faster, and the two that mesh pass their teeth at the same rate', () => {
-  const big = +STEAMPUNK_CSS.match(/animation:gear (\d+)s linear infinite/)[1];
-  const b2 = STEAMPUNK_CSS.match(/\.b2\{[^}]*animation-duration:(\d+)s/), b3 = STEAMPUNK_CSS.match(/\.b3\{[^}]*animation:gear-back (\d+)s/);
-  assert.deepEqual([big, +b2[1], +b3[1]], [192, 128, 80]);
-  assert.ok(b2.input.includes(gearImage(16, 5)) && b3.input.includes(gearImage(10, 4)));   // 16 and 10 teeth
-  assert.equal(+b2[1] / 16, +b3[1] / 10);
-});
-
-test('Steampunk\'s gears still stop for every motion mode but on, under a panel and in Clock Mode', () => {
-  assert.match(STEAMPUNK_CSS, /:is\(\[data-motion=still\],\[data-motion=off\],\[data-motion=static\]\) \.blob\{animation:none\}/);
-  assert.match(STEAMPUNK_CSS, /:is\(\[data-motion=lite\],\[data-sheet\],\[data-clock\]\) \.blob\{animation-play-state:paused\}/);
 });
 
 test('Synthwave\'s grid moves one square in 2.08 seconds, drawn no more often than every 40 ms', () => {

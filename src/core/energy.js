@@ -48,21 +48,27 @@ export function energyParts(p, rates, states) {
   return states?.[p.energy] ? [{id: p.energy, sign: 1, kind: 'use'}] : null;
 }
 
-/** Now: {use, by: {grid, solar, battery}} in watts. `use` is null when nothing is reporting. */
+/**
+ * Now: {use, by: {grid, solar, battery}, missing} in watts. `use` is the house's total only when every sensor is reporting:
+ * with the grid out and solar at 900 W the house isn't using 900 W, so `use` is null and `missing` names the kinds that
+ * aren't reporting (the card says so). `by` still has what the others read. Null `use` and no `missing`: nothing set up.
+ */
 export function energyNow(parts, states) {
-  const by = {}, known = [];
+  const by = {}, known = [], missing = [];
   for (const r of parts || []) {
     const w = watts(states[r.id]);
-    if (w == null) continue;
+    if (w == null) { if (!missing.includes(r.kind)) missing.push(r.kind); continue; }
     known.push(r.sign * w);
     by[r.kind] = (by[r.kind] || 0) + r.sign * w;
   }
-  return {use: known.length ? known.reduce((a, b) => a + b, 0) : null, by};
+  for (const k of missing) delete by[k];   // half a grid pair (in without out) isn't the grid's power either
+  return {use: known.length && !missing.length ? known.reduce((a, b) => a + b, 0) : null, by, missing};
 }
 
 /**
  * The graph's points from each sensor's history ({id: [[ms, value|null]]}, in its own unit): every five minutes, the sum of
- * each sensor's last reading by then, in watts. A time where none had a reading yet is a gap (null).
+ * each sensor's last reading by then, in watts. A time where any of them had no reading (not yet, or unavailable) is a gap
+ * (null), so a partial sum is never drawn as the house's use.
  */
 export function energySeries(parts, hist, states, start, end) {
   const scale = id => (watts({state: '1', attributes: states?.[id]?.attributes}) ?? 1);
@@ -73,7 +79,8 @@ export function energySeries(parts, hist, states, start, end) {
       const pts = hist?.[r.id] || [];
       let v = null;
       for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] <= t) { v = pts[i][1]; break; }
-      if (v != null) sum = (sum || 0) + r.sign * v * scale(r.id);
+      if (v == null) { sum = null; break; }
+      sum = (sum || 0) + r.sign * v * scale(r.id);
     }
     out.push([t, sum]);
   }

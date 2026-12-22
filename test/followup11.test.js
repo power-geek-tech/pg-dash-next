@@ -51,8 +51,8 @@ test('things this Home Assistant doesn’t have are left out and counted once ea
 test('choices this version doesn’t offer keep the display’s own', () => {
   const f = JSON.parse(exportSettings(rich()));
   Object.assign(f.settings, {skin: 'vaporwave', accent: 'plaid', someday: 1});
-  const {profile, unsupported} = planImport(readSettings(JSON.stringify(f)).file, normalizeProfile({...defaultProfile('n'), skin: 'steampunk', accent: 'mint'}), all);
-  assert.deepEqual([profile.skin, profile.accent, unsupported], ['steampunk', 'mint', ['skin', 'accent']]);
+  const {profile, unsupported} = planImport(readSettings(JSON.stringify(f)).file, normalizeProfile({...defaultProfile('n'), skin: 'starship', accent: 'mint'}), all);
+  assert.deepEqual([profile.skin, profile.accent, unsupported], ['starship', 'mint', ['skin', 'accent']]);
   assert.ok(!('someday' in profile));
 });
 

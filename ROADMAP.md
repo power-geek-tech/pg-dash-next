@@ -37,12 +37,7 @@ Ideas without a date:
 - **Browse everything in Find a Device.** Besides searching, a list you can scroll through of everything in Home Assistant, by room or by kind, for the entity you forgot the name of ([issue 4](https://github.com/power-geek-tech/pg-dash-next/issues/4)).
 - **Add a room from PG Dash.** Settings → *Add a room*, with a checkbox for admins to create it in Home Assistant too.
 - **The display's own alarm.** Show the next alarm set on the tablet or phone itself, and look at other alarm integrations.
-- **More screen savers.** Screen savers made for PG Dash, built in like the themes. Each has its own settings, and each can show simple widgets such as the time, date, calendar and weather, placed where you choose. First ideas:
-  - **Bitten Fruit:** a calm, minimal home screen, with the time and your home's essentials over a soft background.
-  - **Data Broker:** bold colors, rounded shapes and big type, in the style of a modern Android phone.
-  - **Pixel Saver:** a blocky 8-bit world.
-- **A looping video in Clock Mode.** A short looping video from Home Assistant's media behind the clock, such as a starfield behind the Starship theme. Your own photo arrived in 2.41.0. Suggested in [issue #2](https://github.com/power-geek-tech/pg-dash-next/issues/2).
-- **A screen saver schedule, with Clock Mode folded in.** Settings → Clock Mode becomes part of a new **Screen Saver** section. A schedule chooses which screen saver shows when. For example, a bedroom display could show its usual screen saver all day and switch to the clock at 9 PM. Clock Mode may get a better name, and its button leaves the dock and its More menu, since the schedule or the PG button starts it.
+- **A looping video behind Night Clock.** A short looping video from Home Assistant's media behind the clock, such as a starfield behind the Starship theme. Your own photo arrived in 2.41.0. Suggested in [issue #2](https://github.com/power-geek-tech/pg-dash-next/issues/2).
 - **The PG button, your way.** The PG logo becomes a hidden shortcut that you set up in Settings, with one action for a tap and another for a press and hold. It could open a page, run a scene or script, or turn a device on, off or toggle it. By default, a tap starts the screen saver, as it does today.
 - **A rethink of the dock.** As pages are added, the dock may need to change how it works, perhaps by grouping some pages under one button. This needs a design first.
 - **Intercom and announcements.** An Announcements page has buttons for announcements you've already made in Home Assistant, such as "Dinner is ready" on the Sonos speakers. You choose which ones appear. A large red **Press to talk** circle records your voice: choose the speakers, hold the circle (it turns green while recording), and let go to play your message on them. The details still need working out.
@@ -54,8 +49,9 @@ Ideas without a date:
 - **More ways to personalize.** Palettes, card shapes, navigation styles, backgrounds and presets you can share, with ideas from [myHA Theme Park](https://github.com/jingle-jew/mha-theme-park).
 - **Controls for more kinds of device,** such as vacuums.
 - **A companion Home Assistant integration,** if some features turn out to need one.
+- **Photo Album, a screen saver.** Your photos from Home Assistant's media sources (Immich albums, favorites and people, My media folders), chosen in Settings, as one of the screen savers and on the Schedule. In order or shuffled, a new photo every 15 seconds to 5 minutes, filling the screen or shown whole, with a soft crossfade and the same time options as the other savers.
+  - *To keep it simple:* it may show one album only. With Immich (for example) in Home Assistant, Photo Album's settings ask you to pick an album and open a browser where you choose it. Then a few basic options: how long each photo stays on screen, swipe for the previous or next photo, seamless transitions, and either a blur of the same photo in the empty space or several photos at once to fill it. This needs research first. If it turns out too heavy for the dashboard, the idea is dropped.
 
 ## Not planned
 
-- **A photo slideshow.** There are no plans for one now. If enough people ask, it can be looked at again.
 - **Display scaling.** The size control has been off since 2.0. It returns only if people ask for it.

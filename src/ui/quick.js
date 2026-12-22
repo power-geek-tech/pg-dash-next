@@ -63,7 +63,7 @@ export function quickReview(s, m) {
 export function quickCard(m, p) {
   const devices = quickGroups(p, m).flatMap(g => g.items);
   return `<section class="card" data-key="quick-card">
-        <div class="card-h"><h3>Quick Setup</h3><span class="sub">The devices on the pages and rooms above, and the preset this display started from</span></div>
+        <div class="card-h"><h3>Quick Setup</h3><span class="sub">The devices on your pages and rooms, and the preset this display started from</span></div>
         <div class="set-row inline"><div><b>Devices</b><span>${devices.filter(i => i.on).length} of ${devices.length} on · lights, thermostats, cameras and more</span></div><button class="chip" data-act="quick-adjust">Adjust</button></div>
         <div class="set-row inline"><div><b>Preset</b><span>${p.preset ? `Started from ${esc(PRESETS[p.preset].label)}` : 'None chosen'} · you review the changes before they apply</span></div><button class="chip" data-act="quick-preset">${p.preset ? 'Change' : 'Choose'}</button></div>
       </section>`;

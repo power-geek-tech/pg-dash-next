@@ -4,11 +4,11 @@
 
 ## On your phone
 
-Open the dashboard in the **Home Assistant Companion app** and choose **Settings → Layout & Default Page → Phone** (Auto picks it too). It's saved for that phone only, and works without kiosk mode:
+Open the dashboard in the **Home Assistant Companion app** and choose **Settings → Layout & Pages → Phone** (Auto picks it too). It's saved for that phone only, and works without kiosk mode:
 
 - **Home is regrouped for one hand:** the weather and inside temperature, your next alarm, *Around the house* (anything that needs attention, lights on, what's playing), your shortcuts, what's next on the calendar, then the family. Set **Home room → None** and Home shows no room's devices.
-- **A five-button bar** sits at the bottom, clear of the gesture bar, or on any side you choose. Pages that don't fit are a slide away: a thin line under the buttons shows there's more, with a red dot at its end when a page out of view needs you. Opening a page slides its button into view. To keep a fixed bar instead, turn off **Settings → This Device → Scrolling navigation**: the first four stay put and the rest go under **More**, which shows a red dot when something needs you. Clock Mode opens from the moon at the top of Home (under More with the fixed bar).
-- **Clock Mode** opens from the clock button at the top of Home (a screen with a clock in it), and a tap anywhere closes it. **Settings → Clock Mode → Tap anywhere to close** turns that off.
+- **A five-button bar** sits at the bottom, clear of the gesture bar, or on any side you choose. Pages that don't fit are a slide away: a thin line under the buttons shows there's more, with a red dot at its end when a page out of view needs you. Opening a page slides its button into view. To keep a fixed bar instead, turn off **Settings → Layout & Pages → Scrolling navigation**: the first four stay put and the rest go under **More**, which shows a red dot when something needs you. Clock Mode opens from the moon at the top of Home (under More with the fixed bar).
+- **The screen saver** starts from the button at the top of Home (a screen with a clock in it), and a tap anywhere closes it. **Settings → Screen Saver → Tap anywhere to close** turns that off.
 - **Back works:** Android's back gesture closes the open panel, then returns to your default page (normally Home); from there it leaves the dashboard as usual.
 - **Panels rise from the bottom** and close with back, ✕, a tap outside or a swipe down.
 - Notches, rounded corners, the gesture bar and the on-screen keyboard are all respected.

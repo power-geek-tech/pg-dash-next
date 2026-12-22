@@ -9,7 +9,7 @@ const call = (domain, service, data) => ({domain, service, data});
 export function tapCalls(e) {
   if (!e?.available) return [];
   switch (e.domain) {
-    case 'light': case 'fan': case 'switch': case 'input_boolean': return [call(e.domain, 'toggle', {entity_id: e.id})];
+    case 'light': case 'fan': case 'switch': case 'input_boolean': case 'automation': return [call(e.domain, 'toggle', {entity_id: e.id})];
     case 'script': return [call('script', 'turn_on', {entity_id: e.id})];
     case 'scene': return [call('scene', 'turn_on', {entity_id: e.id})];
     case 'button': case 'input_button': return [call(e.domain, 'press', {entity_id: e.id})];
@@ -22,6 +22,22 @@ export function tapCalls(e) {
     }
     default: return [];
   }
+}
+
+/**
+ * Changing a helper from its Tiles card: `how` is 'step' (by ±1 step), 'pick' (an option) or 'reset' (a counter). {calls, patch}, where
+ * `patch` is how it shows until Home Assistant answers; nothing when the helper can't go that way.
+ */
+export function helperChange(e, how, v) {
+  const none = {calls: [], patch: null};
+  if (!e?.available || e.kind !== 'helper') return none;
+  if (how === 'pick') return e.domain === 'input_select' && e.options.includes(v) && v !== e.value ? {calls: [call('input_select', 'select_option', {entity_id: e.id, option: v})], patch: {value: v}} : none;
+  if (e.domain === 'counter' && how === 'reset') return {calls: [call('counter', 'reset', {entity_id: e.id})], patch: e.initial != null ? {num: e.initial, value: String(e.initial)} : null};
+  if (how !== 'step' || e.num == null || !(e.domain === 'input_number' || e.domain === 'counter')) return none;
+  const dp = (String(e.step).split('.')[1] || '').length, to = +(e.num + Math.sign(v) * e.step).toFixed(dp);
+  if ((e.min != null && to < e.min) || (e.max != null && to > e.max)) return none;
+  const calls = e.domain === 'counter' ? [call('counter', v > 0 ? 'increment' : 'decrement', {entity_id: e.id})] : [call('input_number', 'set_value', {entity_id: e.id, value: to})];
+  return {calls, patch: {num: to, value: String(to)}};
 }
 
 /** Dragging a light tile or the light sheet slider. 0 turns it off. */
@@ -57,22 +73,49 @@ export function presetCalls(selectId, option) { return [call('select', 'select_o
 export function fanStep(e) { return e.on && e.speeds && e.percentage != null ? Math.max(1, Math.round(e.percentage * e.speeds / 100)) : (e.on ? 1 : 0); }
 
 /**
- * "All off" for a room: every light and fan that is on. Groups are skipped when their members are listed,
- * so nothing is switched twice. Returns the calls plus an undo snapshot.
+ * What every All off button leaves alone: the ids held out with the hold menu's *Don't include in All off* (profile
+ * `allOffSkip`), plus the members of a held-out light group, since switching them off would switch the group off too.
+ */
+export function allOffSkipSet(model, skip = []) {
+  const out = new Set(skip || []);
+  for (const id of skip || []) for (const mem of model.entities[id]?.members || []) out.add(mem);
+  return out;
+}
+
+/**
+ * "All off" for a room: every light and fan that is on, except those held out of All off (`skip`).
+ * A light group is left to its members when any of them is shown in the room (so nothing is switched twice); with none
+ * shown (members in another room, hidden here, or not in Home Assistant's areas at all) the group itself is switched off,
+ * since it's the only control the room shows. A group with a held-out member switches off its other members instead.
+ * Returns the calls, an undo snapshot, how many were switched (`count`) and how many on were held out (`kept`).
  */
 /** `room`: a Custom Home room (spaceRoom()) isn't in model.rooms, so it's passed in. */
-export function roomOffCalls(model, roomId, only = null, room = model.rooms[roomId]) {
-  if (!room) return {calls: [], undo: []};
+export function roomOffCalls(model, roomId, only = null, room = model.rooms[roomId], skip = []) {
+  if (!room) return {calls: [], undo: [], count: 0, kept: 0};
+  const held = allOffSkipSet(model, skip);
   // `only`: the ids this display shows for the room (hidden devices are left alone).
-  const ids = [...room.lights, ...room.fans].filter(id => !only || only.includes(id)).map(id => model.entities[id]).filter(e => e?.available && e.on && !e.members);
-  const lights = ids.filter(e => e.kind === 'light'), fans = ids.filter(e => e.kind === 'fan');
+  const shown = [...room.lights, ...room.fans].filter(id => !only || only.includes(id));
+  const shownSet = new Set(shown);
+  const on = shown.map(id => model.entities[id]).filter(e => e?.available && e.on);
+  const kept = on.filter(e => held.has(e.id)).length;
+  const ids = on.filter(e => !held.has(e.id) && !(e.members && e.members.some(mem => shownSet.has(mem))));
+  const lightIds = [], fans = ids.filter(e => e.kind === 'fan'), undo = [];
+  for (const e of ids.filter(x => x.kind === 'light')) {
+    if (e.members && e.members.some(mem => held.has(mem))) {
+      const part = e.members.filter(mem => !held.has(mem) && model.entities[mem]?.on !== false);
+      lightIds.push(...part);
+      if (part.length) undo.push(call('light', 'turn_on', {entity_id: part}));
+    } else {
+      lightIds.push(e.id);
+      undo.push(call('light', 'turn_on', e.brightness ? {entity_id: e.id, brightness_pct: e.brightness} : {entity_id: e.id}));
+    }
+  }
+  const lights = [...new Set(lightIds)];
   const calls = [];
-  if (lights.length) calls.push(call('light', 'turn_off', {entity_id: lights.map(e => e.id)}));
+  if (lights.length) calls.push(call('light', 'turn_off', {entity_id: lights}));
   if (fans.length) calls.push(call('fan', 'turn_off', {entity_id: fans.map(e => e.id)}));
-  const undo = ids.map(e => e.kind === 'light'
-    ? call('light', 'turn_on', e.brightness ? {entity_id: e.id, brightness_pct: e.brightness} : {entity_id: e.id})
-    : fanSpeedCalls(e, fanStep(e))[0]);
-  return {calls, undo, count: ids.length};
+  undo.push(...fans.map(e => fanSpeedCalls(e, fanStep(e))[0]));
+  return {calls, undo, count: ids.length, kept};
 }
 
 /** The quick fix offered next to an issue ("Lock", "Close", "Turn off"). */

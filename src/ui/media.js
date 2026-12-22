@@ -65,9 +65,9 @@ function bigPlayer(e, {hassUrl, now, m, p}) {
     ${prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : '<div class="scrub-gap"></div>'}
     <div class="transport">
       ${ctl.shuffle ? modeButton('shuffle', e, ctl.shuffle.on, 'shuffle', ctl.shuffle.on ? 'Shuffle on' : 'Shuffle off') : ''}
-      <button class="iconbtn" data-act="media" data-cmd="prev" data-id="${esc(e.id)}" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
-      <button class="playbtn" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'}>${icon(e.state === 'playing' ? 'pause' : 'play')}</button>
-      <button class="iconbtn" data-act="media" data-cmd="next" data-id="${esc(e.id)}" ${can(MP.next) ? '' : 'disabled'}>${icon('next')}</button>
+      <button class="iconbtn" data-act="media" data-cmd="prev" data-id="${esc(e.id)}" aria-label="Previous" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
+      <button class="playbtn" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'}>${icon(e.state === 'playing' ? 'pause' : 'play')}</button>
+      <button class="iconbtn" data-act="media" data-cmd="next" data-id="${esc(e.id)}" aria-label="Next" ${can(MP.next) ? '' : 'disabled'}>${icon('next')}</button>
       ${ctl.repeat ? modeButton('repeat', e, ctl.repeat.mode !== 'off', ctl.repeat.mode === 'one' ? 'repeat1' : 'repeat', {off: 'Repeat off', all: 'Repeat all', one: 'Repeat one'}[ctl.repeat.mode]) : ''}</div>
     <div class="vol">${volumeRow(e, {tapSet: true, big: true, m})}</div>`;
 }
@@ -97,7 +97,7 @@ export function renderMedia(ctx) {
       ${list.map(e => { const b = itemBits(ctx, 'players', e.id, {grip: true}); return `<div role="button" tabindex="0" class="player ${e.id === sel.id ? 'picked' : ''}${b.cls}" ${b.on ? '' : `data-act="sel-player" data-id="${esc(e.id)}"`} ${b.attrs} data-key="pl-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
         ${isOff(e) || !e.available ? `<div class="art off">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>` : artOf(e, hassUrl)}
         <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([m.rooms[e.room]?.name, ...(!e.available ? ["Isn't responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' · '))}</span></div>
-        ${b.on ? b.grip : e.available && !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true, m}) : ''}</div>`; }).join('')}
+        ${b.on ? b.grip : e.available && !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true, m}) : ''}</div>`; }).join('')}
     </div></section>`;
   return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing · ${on} on · ${list.length} speakers &amp; TVs${offline ? ` · ${offline} offline` : ''}</span></div>
   ${pageGrid(ctx, 'media', mediaBlocks(ctx), 'media', ids => ids.map(id => (id === 'card.player' ? player : players)).join('')) || `<div class="media">${player}${players}</div>`}</div>`;

@@ -21,7 +21,7 @@ const SUPPORTED = new Set([...PLACEABLE, ...SHORTCUTTABLE, 'lock', 'climate', 'm
 
 /** What to do about a kind PG Dash has no controls for. Never promises a working one. */
 function fallbackFor(domain) {
-  if (domain === 'automation') return 'PG Dash has no controls for automations. To start its actions from here, put them in a Home Assistant script: scripts can be shortcuts on Home.';
+  if (domain === 'automation') return 'On a Tiles Home, an automation can be a card that switches it on or off: hold an empty space on Home and choose Add a card. To start its actions from here, put them in a Home Assistant script: scripts can be shortcuts on Home, or cards of their own.';
   if (domain === 'update') return 'Updates show on the Alerts page when one is ready. There’s nothing to add.';
   if (domain === 'device_tracker') return 'Trackers show through the person they belong to. Link it to a person in Home Assistant.';
   if (domain === 'remote') return 'PG Dash has no remote control buttons. A Home Assistant script can send its commands, and scripts can be shortcuts on Home.';
@@ -143,6 +143,30 @@ export function findDevices(ctx, query, {limit = 60} = {}) {
   let rows = 0, total = 0;
   for (const g of list) { total += g.items.length; if (rows < limit) { out.push({...g, items: g.items.slice(0, limit - rows)}); rows += Math.min(g.items.length, limit - rows); } }
   return {groups: out, rows, total};
+}
+
+/**
+ * Browse everything without searching (GitHub #4, 3.0): every entity, by room or by kind, as [{key, name, ids}], largest kinds of
+ * thing first within a group. Settings and diagnostic entities (entity_category or hidden) are left out unless `minor`;
+ * `skipped` counts them. Only ids, so a home with thousands of entities stays quick; rows are drawn only for an opened group.
+ */
+export function browseGroups(ctx, by = 'room', {minor = false} = {}) {
+  const {states, registry, devices} = ctx, byId = new Map((devices || []).map(d => [d.id, d])), areas = new Map((ctx.areas || []).map(a => [a.area_id, a.name]));
+  const groups = new Map();
+  let skipped = 0;
+  for (const id of Object.keys(states)) {
+    const reg = registry.get(id) || {};
+    if (!minor && (reg.entity_category || reg.hidden)) { skipped++; continue; }
+    const domain = id.split('.')[0];
+    const [key, name] = by === 'kind' ? [kindName(domain), kindName(domain)] : (k => [k || '~', areas.get(k) || 'No room'])(reg.area_id || byId.get(reg.device_id)?.area_id);
+    if (!groups.has(key)) groups.set(key, {key, name, ids: []});
+    groups.get(key).ids.push(id);
+  }
+  const label = id => String(ctx.p?.aliases?.[id] || states[id]?.attributes?.friendly_name || id);
+  const rank = id => KIND_INFO[id.split('.')[0]]?.[1] ?? 8;
+  const list = [...groups.values()].sort((a, b) => (a.key === '~') - (b.key === '~') || a.name.localeCompare(b.name));
+  for (const g of list) g.ids.sort((a, b) => (by === 'kind' ? 0 : rank(a) - rank(b)) || label(a).localeCompare(label(b)));
+  return {groups: list, skipped};
 }
 
 /** What a door or window sensor can be on, as people read it: [name, what it means here, icon]. */

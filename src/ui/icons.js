@@ -98,6 +98,8 @@ export const ICON_PATHS = {
   library:'<path d="M5 4v16M9 4v16"/><path d="m13 4.8 3.9-1 4 15.5-3.9 1Z"/>',
   updown:'<path d="M8 20V4L4.5 7.5M8 4l3.5 3.5M16 4v16l-3.5-3.5M16 20l3.5-3.5"/>',
   trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M9.5 17h5"/>',
+  megaphone:'<path d="m3 11 18-5v12L3 14v-3Z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  keyboard:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   swap:'<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>',
   back:'<path d="m15 6-6 6 6 6"/>',
   folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
@@ -109,6 +111,8 @@ export const ICON_PATHS = {
   android:'<path d="M4 17a8 8 0 0 1 16 0Z"/><path d="m7.5 10.5-2-3.5M16.5 10.5l2-3.5"/><path d="M9 14h.01M15 14h.01"/>',
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.9a3.5 3.5 0 0 1 0 6.2M18 14.6c2.1.8 3.5 2.7 3.5 5.4"/>',
   phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  washer:'<rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M7.5 6h.01M10.5 6h.01"/><circle cx="12" cy="13.5" r="4.5"/><path d="M8.6 14.2q1.7-1.4 3.4 0t3.4 0"/>',
+  dryer:'<rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M7.5 6h.01M10.5 6h.01"/><circle cx="12" cy="13.5" r="4.5"/><path d="M10.5 11.5q1 1 0 2t0 2M13.5 11.5q1 1 0 2t0 2"/>',
   plug:'<path d="M9 3v5M15 3v5"/><path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 17v4"/>',
   shade:'<path d="M3.5 4h17"/><path d="M5.5 4v10.5h13V4"/><path d="M5.5 14.5h13" stroke-width="2.6"/><path d="M12 14.5v4"/><circle cx="12" cy="19.5" r="1"/>',
   drapes:'<path d="M3 4h18"/><path d="M5 4c0 6 1 11.5 3.5 16H5Z"/><path d="M19 4c0 6-1 11.5-3.5 16H19Z"/><path d="M8.6 10.5 11 9M15.4 10.5 13 9"/>',
@@ -138,5 +142,5 @@ export function guessIcon(e) {
   if (e.kind === 'reading') return {temperature: 'thermo', humidity: 'droplet', door: 'door', window: 'window', battery: 'battery', motion: 'people', occupancy: 'people'}[e.deviceClass] || 'gauge';
   const text = `${e.name || ''} ${e.id || ''}`;
   for (const [re, ic] of GUESSES) if (re.test(text)) return ic;
-  return {light: 'bulb', switch: 'plug', fan: 'fan', media: 'speaker', script: 'sparkle', scene: 'sparkles', input_boolean: 'power', button: 'power', input_button: 'power'}[e.kind === 'action' ? e.domain : e.kind] || 'sparkle';
+  return {light: 'bulb', switch: 'plug', fan: 'fan', media: 'speaker', script: 'sparkle', scene: 'sparkles', input_boolean: 'power', button: 'power', input_button: 'power', automation: 'repeat', input_number: 'gauge', input_select: 'apps', counter: 'plus', input_text: 'input', input_datetime: 'clock'}[e.kind === 'action' || e.kind === 'helper' ? e.domain : e.kind] || 'sparkle';
 }

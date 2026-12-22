@@ -104,7 +104,7 @@ export function calDaySheet(ctx, s) {
 
 /** An event's details: when, where, whose calendar, and its description. '' when it's gone (another month, or deleted). */
 export function calEventSheet(ctx, s) {
-  const e = ctx.cal.events.find(x => x.key === s.key) || (ctx.events || []).find(x => x.key === s.key);
+  const e = ctx.cal.events.find(x => x.key === s.key) || (ctx.events || []).find(x => x.key === s.key) || (ctx.tickerEvents || []).find(x => x.key === s.key);
   if (!e) return '';
   const line = (ic, text) => `<div class="ce-line">${icon(ic)}<span>${text}</span></div>`;
   const day = +lastDayOf(e) === +startOfDay(e.start) ? longDay(e.start) : '';

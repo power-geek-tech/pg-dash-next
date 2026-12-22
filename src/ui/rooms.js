@@ -82,7 +82,7 @@ export function renderRooms(ctx) {
   return `<div class="view scroll" data-key="rooms">
     <div class="page-h"><h1>Rooms</h1><span class="sub">${!all.length ? '' : on ? `${on} light${on === 1 ? '' : 's'} on in ${lit} room${lit === 1 ? '' : 's'}` : 'All lights are off'}</span>
       ${on ? `<div class="end"><button class="chip" data-act="house-off">${icon('power')}All lights off</button></div>` : ''}</div>
-    ${floors.length || !Object.keys(m.rooms).length ? '' : `<div class="empty">No rooms are on for this display. ${settingsLink('show', 'Pages &amp; Rooms')}</div>`}${own || floors.map(floor).join('')}
+    ${floors.length || !Object.keys(m.rooms).length ? '' : `<div class="empty">No rooms are on for this display. ${settingsLink('rooms', 'Rooms settings')}</div>`}${own || floors.map(floor).join('')}
   </div>`;
 }
 

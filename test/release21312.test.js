@@ -22,7 +22,7 @@ test('a light tile carries its bulb’s color twice: the fill’s, and its own f
   const html = lightTile({id: 'light.x', name: 'X', available: true, on: true, dimmable: true, brightness: 50, hue: true, rgb: [255, 0, 0]});
   assert.match(html, /class="tile lt on/);
   assert.match(html, /--tglow:255,0,0;--bulb:255,0,0/);
-  assert.match(html, /class="cbtn"[^>]*style="--c:rgb\(255,0,0\)"/, 'the paintbrush ring keeps the real color');
+  assert.doesNotMatch(html, /cbtn/, '3.0.0: no paintbrush; hold for Color & effects');
 });
 
 test('with it on, lights fill in the accent and the icon keeps the bulb’s color, in every theme', () => {

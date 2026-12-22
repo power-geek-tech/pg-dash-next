@@ -1,4 +1,4 @@
-// 2.13.6: Settings → Pages & Rooms. Quick Setup's first row is Devices only, and the card sits at the bottom (item 20).
+// 2.13.6: Settings → Pages & Rooms (Settings → Rooms since punch list 60). Quick Setup's first row is Devices only, and the card sits at the bottom (item 20).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ha} from './fixture.js';
@@ -12,12 +12,12 @@ import {allSettings} from './settings-pages.js';
 const m = buildModel(ha);
 const p = normalizeProfile({...defaultProfile('d', 'kitchen'), os: 'android', deviceType: 'tablet', deviceSize: 'medium', preset: 'home'});
 const settings = () => allSettings({m, p, layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null});
-const showPane = () => settings().match(/data-key="sp-show"[\s\S]*?(?=data-key="sp-)/)[0];
+const showPane = () => settings().match(/data-key="sp-rooms"[\s\S]*?(?=data-key="sp-)/)[0];
 
-test('Quick Setup comes after the Pages and Rooms cards', () => {
+test('Quick Setup comes after the Rooms cards', () => {
   const pane = showPane();
   assert.ok(pane.indexOf('quick-card') > pane.indexOf('rooms-card'), 'Quick Setup is below Rooms');
-  assert.ok(pane.indexOf('quick-card') > pane.indexOf('toggle-page'), 'and below Pages');
+  assert.ok(pane.indexOf('quick-card') > pane.indexOf('toggle-page'), 'and below the Rooms page switch');
 });
 
 test('its first row is Devices, counting the devices the review lists', () => {
@@ -29,7 +29,8 @@ test('its first row is Devices, counting the devices the review lists', () => {
 });
 
 test('the Settings list no longer says Quick Setup for this section', () => {
-  assert.match(settings(), /<b>Pages & Rooms<\/b><small>\d+ pages · \d+ rooms<\/small>/);
+  assert.match(settings(), /<b>Rooms<\/b><small>\d+ rooms<\/small>/);
+  assert.match(settings(), /<b>Layout & Pages<\/b><small>[^<]*\d+ pages · opens on/);
 });
 
 test('Adjust shows only devices, not the page and room switches above it', () => {

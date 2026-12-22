@@ -89,14 +89,35 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   const scripts = [['good_night', 'Good Night', 'mdi:weather-night'], ['leaving_home', 'Leaving Home', 'mdi:exit-run'], ['movie_time', 'Movie Time', 'mdi:movie-open'],
     ['wake_up', 'Wake Up', 'mdi:weather-sunset-up'], ['kids_bedtime', 'Kids Bedtime', 'mdi:sleep'], ['dinner_is_ready', 'Dinner Is Ready', 'mdi:silverware-fork-knife']];
   for (const [id, name, icon] of scripts) add(`script.${id}`, 'off', {friendly_name: name, icon});
+  // Helpers: each can be a Tiles Home card (3.0)
+  add('input_number.bedtime_volume', '30', {friendly_name: 'Bedtime Volume', min: 0, max: 100, step: 5, unit_of_measurement: '%', mode: 'slider', icon: 'mdi:volume-medium'});
+  add('input_select.house_mode', 'Home', {friendly_name: 'House Mode', options: ['Home', 'Away', 'Night', 'Vacation'], icon: 'mdi:home-switch'});
+  add('counter.dog_walks', '2', {friendly_name: 'Dog Walks Today', minimum: 0, maximum: null, step: 1, initial: 0, icon: 'mdi:dog-side'});
+  add('input_datetime.wake_up_time', '06:45:00', {friendly_name: 'Wake Up Time', has_date: false, has_time: true});
+  add('input_text.welcome_message', 'Welcome home!', {friendly_name: 'Welcome Message'});
+  add('input_button.ring_dinner_bell', 'unknown', {friendly_name: 'Ring Dinner Bell', icon: 'mdi:bell-ring'});
+  // Automations: only a Tiles Home card shows them, to switch one on or off (3.0)
+  add('automation.porch_lights_at_sunset', 'on', {friendly_name: 'Porch Lights at Sunset', icon: 'mdi:weather-sunset-down'});
+  add('automation.vacation_mode', 'off', {friendly_name: 'Vacation Mode'});
   add('input_boolean.guest_mode', 'off', {friendly_name: 'Guest Mode', icon: 'mdi:account-group'});
   add('input_text.wall_tablet_page', '', {friendly_name: 'Wall Tablet Page'});   // Settings → Layout & Default Page → Follow a helper
-  add('input_select.house_theme', 'Automatic', {friendly_name: 'House Theme', options: ['Automatic', 'Flat', 'Studio', 'Starship', 'Synthwave', 'Steampunk']});   // Settings → Appearance → Theme schedule
+  add('input_select.house_theme', 'Automatic', {friendly_name: 'House Theme', options: ['Automatic', 'Flat', 'Studio', 'Starship', 'Synthwave']});   // Settings → Appearance → Theme schedule
 
   // Switches and shades; Patio Heater has no room yet, for Settings → Find a Device
   // A smart plug: the switch takes its room from the plug, which also reports its power (a diagnostic entity, so not shown).
   devices.push({id: 'dev_coffee_plug', name: 'Coffee Maker Plug', area_id: 'kitchen', manufacturer: 'Demo', model: 'Smart Plug'});
   add('switch.coffee_maker', 'on', {friendly_name: 'Coffee Maker', device_class: 'outlet'}, {device: 'dev_coffee_plug'});
+  // An LG ThinQ-style washer and dryer in the Garage (3.0.0, GitHub issue 13): a Power switch that reads Off, a Current
+  // status and a Remaining time. The washer is rinsing with 38 minutes left; the dryer finished 52 minutes ago.
+  devices.push({id: 'dev_washer', name: 'Washer', area_id: 'garage', manufacturer: 'LG', model: 'WM4000HWA'});
+  add('switch.washer_power', 'off', {friendly_name: 'Washer Power'}, {device: 'dev_washer', platform: 'lg_thinq'});
+  add('sensor.washer_current_status', 'rinsing', {friendly_name: 'Washer Current status', device_class: 'enum'}, {device: 'dev_washer', platform: 'lg_thinq', changed: -6e5});
+  add('sensor.washer_remaining_time', '38', {friendly_name: 'Washer Remaining time', device_class: 'duration', unit_of_measurement: 'min'}, {device: 'dev_washer', platform: 'lg_thinq'});
+  states['sensor.washer_remaining_time'].last_updated = iso(0);
+  devices.push({id: 'dev_dryer', name: 'Dryer', area_id: 'garage', manufacturer: 'LG', model: 'DLEX4000W'});
+  add('switch.dryer_power', 'off', {friendly_name: 'Dryer Power'}, {device: 'dev_dryer', platform: 'lg_thinq'});
+  add('sensor.dryer_current_status', 'end', {friendly_name: 'Dryer Current status', device_class: 'enum'}, {device: 'dev_dryer', platform: 'lg_thinq', changed: -52 * 6e4});
+  add('sensor.dryer_remaining_time', '0', {friendly_name: 'Dryer Remaining time', device_class: 'duration', unit_of_measurement: 'min'}, {device: 'dev_dryer', platform: 'lg_thinq'});
   // The house's meter and solar panels, for Home's Energy card (named in the Energy dashboard's settings, mock-ha.js).
   add('sensor.house_grid_power', '1420', {friendly_name: 'Grid Power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement'});
   add('sensor.solar_power', '0.86', {friendly_name: 'Solar Power', device_class: 'power', unit_of_measurement: 'kW', state_class: 'measurement'});
@@ -116,27 +137,30 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
     team_record: '5-8', opponent_record: '6-7', venue: 'Tidewater Park', location: 'Bayside'})});
   add('sensor.lynx', 'PRE', {friendly_name: 'Lynx', ...tt('LYN', 'Summit Lynx', '#2b8a3e', 'GUL', 'Coast Gulls', '#495057', {sport: 'basketball', league: 'DBA', tv_network: 'DTV Sports/Summit 5/StreamPlus', date: new Date(+now + 3 * 36e5 + 20 * 6e4).toISOString(),
     team_record: '18-9', opponent_record: '15-12', venue: 'Summit Arena', location: 'Pinecrest', odds: 'LYN -6.0', overunder: 221.5})});
-  // A made-up wrestling promotion followed with the Wrestling Events integration (2.49.0), its sensors as that integration's
+  // A made-up wrestling promotion followed with the Wrestling Tracker integration (2.49.0), its sensors as that integration's
   // DATA_CONTRACT.md gives them: found by `wrestling_events_schema`, never by name. Tonight's show has no bell time yet; the
   // big one has artwork, a made-up poster in demo/logos/.
   const day = d => { const x = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
   const at = (d, h) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, h).toISOString();
-  const show = (id, name, kind, d, h, more = {}) => ({id, promotion: 'trw', promotion_name: 'TRW', name, kind, series: name.split(' #')[0], start: h == null ? null : at(d, h), start_local: h == null ? null : at(d, h),
+  const show = (id, name, kind, d, h, more = {}) => ({id, promotion: 'trw', promotion_name: 'TRW', name, kind, series: name.includes(' #') ? name.split(' #')[0] : null, start: h == null ? null : at(d, h), start_local: h == null ? null : at(d, h),
     end_estimated: h == null ? null : at(d, h + 2), date: day(d), venue_date: day(d), time_confirmed: h != null, all_day: h == null, live_estimated: false, venue: 'Ridgeway Hall', city: 'Harbor City',
     country: null, location: 'Ridgeway Hall, Harbor City', image: null, image_medium: null, thumb: null, poster: null, promotion_logo: logo('trw'), url: null, postponed: false,
     card_available: false, card_hidden_spoiler: false, card: null, matches: [], match_count: 0, notes: [], ...more});
   const vs = (title, a, b) => ({title, participants: [a, b], text: `${a} vs. ${b}`});
+  // 3.0.0: Thunder Hour has its own logo and accent (show_key), and Night Raid's next episode is only in next_by_show, past the capped list.
+  const thunder = {show_key: 'trw_thunder_hour', show_accent: '#f59e0b', show_logo: new URL('./logos/trw-thunder.svg', import.meta.url).href};
+  const nightRaid = show('t4', 'Night Raid #44', 'weekly', 9, 21, {show_key: 'trw_night_raid', show_accent: '#22d3ee', venue: 'The Foundry'});
   const trwShows = [
-    show('t1', 'Thunder Hour #212', 'weekly', 0, null, {matches: [vs('TRW Heritage Title Match', 'Rook Calloway (c)', 'Juno Vance'), vs(null, 'The Night Shift (Bo & Lee)', 'Kade Marlow & Otto Finch'),
+    show('t1', 'Thunder Hour #212', 'weekly', 0, null, {...thunder, matches: [vs('TRW Heritage Title Match', 'Rook Calloway (c)', 'Juno Vance'), vs(null, 'The Night Shift (Bo & Lee)', 'Kade Marlow & Otto Finch'),
       vs('Street Fight', 'Mara Quill', 'Dottie Rae'), vs(null, 'Silas Hart', 'Tomas Reyes')], match_count: 4}),
-    show('t2', 'Thunder Hour #213', 'weekly', 7, 20, {notes: ['TRW returns to Ridgeway Hall with a New Year’s card. Matches to be announced on Thunder Hour.']}),
+    show('t2', 'Thunder Hour #213', 'weekly', 7, 20, {...thunder, notes: ['TRW returns to Ridgeway Hall with a New Year’s card. Matches to be announced on Thunder Hour.']}),
     show('t3', 'Iron Crown 2027', 'special', 12, 19, {venue: 'Harbor City Arena', image: new URL('./logos/trw-crown.svg', import.meta.url).href, image_medium: new URL('./logos/trw-crown.svg', import.meta.url).href,
       matches: [vs('TRW World Title Match', 'Ezra Stone (c)', 'Rook Calloway'), vs('Ladder Match', 'Juno Vance', 'Mara Quill')], match_count: 2})];
   const wr = (role, extra) => ({wrestling_events_schema: 1, role, scope: 'trw', promotion: 'trw', spoiler_protection: true, data_stale: false, last_success: now.toISOString(),
     attribution: 'Made-up shows for the demo', ...extra});
   add('sensor.wrestling_trw_next_show', trwShows[0].name, {friendly_name: 'Wrestling TRW Next show', show: trwShows[0], ...wr('next_show')});
-  add('sensor.wrestling_trw_upcoming_shows', String(trwShows.length), {friendly_name: 'Wrestling TRW Upcoming shows', shows: trwShows, listed: 3, total: 3, unit_of_measurement: 'shows', ...wr('upcoming_shows')});
-  add('sensor.wrestling_events_data_status', 'ok', {friendly_name: 'Wrestling Events Data status', last_error: null, ...wr('status', {scope: 'all', promotion: null})});
+  add('sensor.wrestling_trw_upcoming_shows', String(trwShows.length), {friendly_name: 'Wrestling TRW Upcoming shows', shows: trwShows, next_by_show: {trw_night_raid: nightRaid}, listed: 3, total: 4, unit_of_measurement: 'shows', ...wr('upcoming_shows')});
+  add('sensor.wrestling_events_data_status', 'ok', {friendly_name: 'Wrestling Tracker Data status', last_error: null, ...wr('status', {scope: 'all', promotion: null})});
   add('switch.office_printer', 'off', {friendly_name: 'Office Printer', device_class: 'outlet'}, {area: 'office'});
   add('switch.patio_heater', 'off', {friendly_name: 'Patio Heater', device_class: 'outlet'});
   add('cover.living_room_shades', 'open', {friendly_name: 'Living Room Shades', device_class: 'shade', supported_features: 15, current_position: 60}, {area: 'living_room'});
@@ -221,6 +245,10 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
     add(`sensor.family_suv_tire_${k}`, String(v), {friendly_name: `Family SUV Tire ${k.replace('_', ' ')}`, device_class: 'pressure', unit_of_measurement: 'psi'}, suv);
   add('binary_sensor.family_suv_tailgate', 'off', {friendly_name: 'Family SUV Tailgate', device_class: 'door'}, suv);
   add('button.family_suv_remote_start', 'unknown', {friendly_name: 'Family SUV Remote start'}, suv);
+  // Remote start's status, Stop and Extend, as some integrations give them: the demo's car starts a moment after Start (mock-ha.js).
+  add('sensor.family_suv_remote_start_status', 'Inactive', {friendly_name: 'Family SUV Remote start status'}, suv);
+  add('button.family_suv_remote_stop', 'unknown', {friendly_name: 'Family SUV Remote stop'}, suv);
+  add('button.family_suv_extend_remote_start', 'unknown', {friendly_name: 'Family SUV Extend remote start'}, suv);
   add('device_tracker.family_suv', 'home', {friendly_name: 'Family SUV', source_type: 'gps', latitude: 40.7128, longitude: -74.006, gps_accuracy: 12}, suv);
   // What a real integration adds besides: readings people like, and things nobody looks at day to day.
   add('sensor.family_suv_outside_temperature', '54', {friendly_name: 'Family SUV Outside temperature', device_class: 'temperature', unit_of_measurement: '°F'}, suv);

@@ -1,0 +1,225 @@
+// Tiles (3.0): the grid, a tile's anatomy and what each kind adds. Every tile is also a `.card`, so each theme's own card surface, shape
+// and frame apply; these rules add only sizes and the few colors that say what's true (--warn, --good, --heat, --cool, --accent and the
+// lights'). Movement is transform and opacity only, in boxes no bigger than what they light, and stops for every data-motion but on,
+// under a popup and with Tile effects on Calm or Off.
+const TH = '.tiles-home', TT = `:is(.tiles-home,.tt-pv) .tt`, MOVE = '.pg[data-motion=on]:not([data-sheet])';
+export const TILE_CSS = `
+${TH}{display:flex;flex-direction:column;height:100%;min-height:0;position:relative}
+/* Portrait's page grows with its content and pads its bottom for the bar; Tiles fills the screen instead, inside that padding, so the
+   screen pills sit above the bar, not under it (3.0.0). */
+.pg[data-layout=portrait] #view>${TH}{height:100%}
+${TH} .tt-pages{flex:1;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+${TH} .tt-pages::-webkit-scrollbar{display:none}
+${TH} .tt-page{flex:none;width:100%;align-self:stretch;scroll-snap-align:start;scroll-snap-stop:always;display:grid;gap:16px;padding:2px;grid-auto-flow:dense;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr));position:relative}
+${TH} .tt-none{grid-column:1/-1;grid-row:1/-1;display:grid;place-items:center;color:var(--ink2);font-size:22px;pointer-events:none}
+${TH} .tt-tabs{flex:none;display:flex;justify-content:center;align-items:center;gap:6px;height:58px;padding-top:6px}
+${TH} .tt-tabs button{height:46px;padding:0 20px;border-radius:23px;background:color-mix(in srgb,var(--glass-solid) 88%,transparent);color:var(--ink);font-size:18px;font-weight:500}
+${TH} .tt-tabs [aria-current]{background:var(--ink);color:var(--glass-solid)}
+${TH} .tt-tabs .tt-wait{display:flex;align-items:center;gap:9px;margin-right:10px;background:color-mix(in srgb,var(--warn) 18%,var(--glass-solid));box-shadow:inset 0 0 0 1.5px var(--warn)}
+${TH} .tt-tabs .tt-wait svg.i{width:22px;height:22px;color:var(--warn)}
+${TH} .tt-tabs .tt-wait.ok{background:color-mix(in srgb,var(--good) 18%,var(--glass-solid));box-shadow:inset 0 0 0 1.5px var(--good)}${TH} .tt-tabs .tt-wait.ok svg.i{color:var(--good)}
+
+/* a tile */
+${TT}{position:relative;overflow:hidden;padding:22px;margin:0;min-width:0;min-height:0;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent;touch-action:pan-x pan-y;user-select:none;-webkit-user-select:none;animation:none}
+/* No :active here: a hold sinks the tile with PG Dash's own press (_sink), and :active as well made it dip, jump back and dip again. */
+${TT} :is(img,video){-webkit-user-drag:none;-webkit-touch-callout:none}${TT}{-webkit-touch-callout:none}
+/* A live camera's player sits under a clear layer, so a finger always lands on the tile: Android's own long press on a video, or the player's, would end the hold. */
+${TT}.tt-cam .cam-stream::after{content:'';position:absolute;inset:0;pointer-events:auto}
+${TT}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+${TT}.tt-w{grid-column:span 2}${TT}.tt-l{grid-column:span 2;grid-row:span 2}
+${TT}>*{position:relative}
+${TT} .tt-hd{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:600;color:var(--ink2);min-width:0}
+${TT} .tt-hd svg.i{width:26px;height:26px;flex:none}
+${TT} .tt-hd>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${TT} .tt-v{font-size:66px;line-height:1;font-weight:600;letter-spacing:-.045em}
+${TT} .tt-v small{font-size:26px;letter-spacing:-.01em;color:var(--ink2);margin-left:6px;font-weight:500}
+${TT} .tt-n{font-size:26px;font-weight:650;line-height:1.15;letter-spacing:-.02em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+${TT} .tt-n small{font-size:19px;font-weight:500;color:var(--ink2)}
+${TT} .tt-s{font-size:19px;color:var(--ink2);line-height:1.3;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${TT} .tt-clip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+${TT} .tt-two{font-size:22px;font-weight:650;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+${TT} .tt-row{display:flex;align-items:center;gap:14px;justify-content:space-between}
+${TT} .tt-bot{align-items:flex-end}${TT} .tt-grow{flex:1;min-width:0}
+${TT} .tt-ic{width:58px;height:58px;border-radius:29px;background:var(--track);display:grid;place-items:center;flex:none}
+${TT} .tt-ic svg.i,${TT} .tt-ic ha-icon{width:30px;height:30px;--mdc-icon-size:30px}
+${TT} .tt-rnd{width:64px;height:64px;border-radius:32px;background:var(--track);display:grid;place-items:center;flex:none;color:var(--ink)}
+${TT} .tt-rnd svg.i{width:28px;height:28px}${TT} .tt-rnd.on{background:var(--ink);color:var(--glass-solid)}
+${TT} .tt-pill,${TT} .tt-chips .tt-pill{display:inline-flex;align-items:center;gap:10px;height:52px;padding:0 22px;border-radius:26px;background:var(--track);color:var(--ink);font-size:19px;font-weight:600;white-space:nowrap}
+${TT} .tt-pill svg.i{width:24px;height:24px}
+${TT} .tt-pills,${TT} .tt-chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;overflow:hidden;max-height:114px}
+${TT} .tt-do{margin-left:auto;flex:none;width:38px;height:38px;border-radius:19px;display:flex;align-items:center;justify-content:center;gap:3px;background:var(--track);color:var(--ink)}
+${TT} .tt-do svg.i{width:22px;height:22px}${TT} .tt-do.heat{background:var(--heat);color:#fff}${TT} .tt-do.cool{background:var(--cool);color:#fff}${TT} .tt-do.good{background:var(--good);color:#fff}${TT} .tt-do.sunny{background:#f5b301;color:#3a2600}
+${TT} .tt-do b{width:4px;height:17px;border-radius:2px;background:currentColor;transform:scaleY(.4);transform-origin:50% 100%}${TT} .tt-do b:nth-child(2){transform:scaleY(1)}${TT} .tt-do b:nth-child(3){transform:scaleY(.65)}
+${TT} .tt-dot{display:inline-block;width:12px;height:12px;border-radius:6px;background:var(--bad);margin-right:8px;vertical-align:1px}
+${TT} .tt-bg{position:absolute;inset:0;pointer-events:none;display:block;overflow:hidden}
+/* the clock */
+${TT}.clk .tt-clock{font-size:148px;font-weight:600;letter-spacing:-.06em;line-height:.95}
+${TT}.clk .tt-clock small{font-size:36px;letter-spacing:0;color:var(--ink2);font-weight:500;margin-left:12px}
+${TT}.clk.tt-s .tt-clock{font-size:64px}${TT}.clk.tt-s .tt-clock small{font-size:22px;margin-left:6px}${TT}.clk.tt-w .tt-clock{font-size:96px}
+${TT}.clk .tt-sec{font-size:.42em;letter-spacing:-.02em;color:var(--ink2);font-weight:500;margin-left:.08em}
+${TT}.clk .tt-stack{display:flex;flex-direction:column;font-size:120px;line-height:.86}${TT}.clk.tt-s .tt-stack{font-size:50px}${TT}.clk.tt-w .tt-stack{font-size:56px}
+${TT}.clk .tt-stack small{font-size:28px}${TT}.clk.tt-s .tt-stack small{font-size:16px;margin-left:4px}
+${TT}.clk.tt-w.tt-stk{flex-direction:row;align-items:center;justify-content:flex-start;gap:24px}${TT}.clk.tt-w.tt-stk .tt-stack{flex:none}
+${TT}.clk .tt-dial{flex:1 1 0;min-height:0;display:flex;color:var(--ink)}${TT}.clk.tt-s .tt-dial{justify-content:center}
+${TT}.clk .tt-dial .an{height:100%;width:auto;max-width:100%;aspect-ratio:1;display:block;overflow:visible}
+${TT}.clk .an-ring,${TT}.clk .an-dots{opacity:.3}${TT}.clk .an-character .an-ticks{opacity:.5}
+${TT}.clk.tt-l.tt-an .tt-dial{margin-bottom:12px}
+${TT}.clk.tt-w.tt-an{flex-direction:row;justify-content:flex-start;gap:22px}${TT}.clk.tt-w .tt-dial{flex:none;height:100%}
+${TT}.clk .tt-clk-side{display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:0;flex:1;overflow:hidden}${TT}.clk .tt-clk-side .tt-s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg[data-sheet] .tt .an-sec{visibility:hidden}
+${TT} .tt-greet{font-size:32px;font-weight:650;letter-spacing:-.02em;line-height:1.15}
+${TT}.clk .alarm-row,${TT}.clk .nalarm{font-size:17px}
+${TT} .tt-arc{color:rgba(var(--g),.42);background:radial-gradient(circle at var(--x) var(--y),rgba(var(--g),.2),transparent 46%)}
+${TT} .tt-arc svg{width:100%;height:100%}${TT} .tt-arc path{fill:none;stroke:currentColor;stroke-width:.5;stroke-dasharray:1 1.6;vector-effect:non-scaling-stroke}
+${TT} .tt-arc b{position:absolute;left:var(--x);top:var(--y);width:26px;height:26px;margin:-13px;border-radius:13px;background:rgb(var(--g));box-shadow:0 0 26px 7px rgba(var(--g),.5)}
+${TT} .tt-arc b.moon{background:#dfe6ff;box-shadow:0 0 22px 4px rgba(150,170,255,.4)}
+/* lights, fans, shades: the level fills the tile in the bulb's color (or the accent) */
+${TT} .fill{position:absolute;inset:0;background:rgba(var(--c),.34);transform-origin:0 50%;transform:scaleX(var(--v));transition:transform .25s;pointer-events:none}
+.pg[data-sliders=accent] ${TT} .fill{background:color-mix(in srgb,var(--accent) 34%,transparent)}
+.pg[data-theme=light] ${TT} .fill{background:rgba(var(--c),.42)}
+${TH}[data-dim=up] .tt:is(.tt-lt,.tt-fan,.tt-shade) .fill{transform-origin:50% 100%;transform:scaleY(var(--v))}
+/* A slide on a light, fan or shade adjusts it and never turns the page; swiping screens starts anywhere else. */
+${TH}[data-dim=side] .tt:is(.tt-lt,.tt-fan,.tt-shade,.tt-pl.canvol):not(.onoff,.unavail){touch-action:pan-y}${TH}[data-dim=up] .tt:is(.tt-lt,.tt-fan,.tt-shade,.tt-pl.canvol):not(.onoff,.unavail){touch-action:pan-x}
+/* A speaker's volume, while a slide turns it and a moment after: it fills like a light's tile, then fades. */
+${TT}>.tt-vol{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .6s .15s;display:grid;place-items:center}
+${TT}>.tt-vol i{position:absolute;inset:0;background:rgba(255,255,255,.2);transform-origin:0 50%;transform:scaleX(var(--vol))}
+${TH}[data-dim=up] .tt>.tt-vol i{transform-origin:50% 100%;transform:scaleY(var(--vol))}
+${TT}>.tt-vol b{position:relative;font-size:44px;font-weight:800;letter-spacing:-.02em;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.5)}${TT}>.tt-vol.step i{display:none}
+${TT}.tt-s>.tt-vol b{font-size:30px}
+:is(${TT}.tt-voling,${TT}:has(>.tt-vol.on))>.tt-vol{opacity:1;transition:opacity .1s}
+:is(${TT}.tt-voling,${TT}:has(>.tt-vol.on))>:not(.tt-vol,canvas){opacity:.25;transition:opacity .1s}${TT}.tt-pl>:not(.tt-vol,canvas){transition:opacity .6s .15s}
+/* The clock's coming alarms, in the space between the time and the greeting. */
+${TT} .tt-alarms{display:grid;gap:6px;align-self:start}
+${TT} .tt-al{display:flex;align-items:center;gap:10px;min-width:0;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+${TT} .tt-al svg.i{width:20px;height:20px;flex:none;color:var(--accent)}${TT} .tt-al b{font-size:19px;font-weight:700;white-space:nowrap}${TT} .tt-al span{font-size:15px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${TT} .tt-al.none{cursor:default;color:var(--ink3)}${TT} .tt-al.none svg.i{color:var(--ink3)}
+${TT}.dragging .fill{transition:none}
+${TT}.tt-lt.on{border-color:rgba(var(--c),.6)}${TT}.tt-lt.on .tt-ic{background:rgb(var(--c));color:#1b1b1d}
+${TH}:not([data-tfx=off]) .tt.tt-lt.on .tt-ic{box-shadow:0 0 calc(var(--v)*44px) calc(var(--v)*8px) rgba(var(--c),.62)}
+${TT} .pct{font-size:30px;font-weight:650;letter-spacing:-.03em}
+${TT}.tt-fan.on .tt-ic,${TT}.tt-shade.on .tt-ic,${TT}.tt-plain.on .tt-ic{background:var(--accent);color:#fff}
+${TT}.unavail{opacity:.6}
+/* a helper: its value; a wide number or counter has − and + */
+${TT} .tt-hd ha-icon{--mdc-icon-size:26px;flex:none}${TT} .tt-steps{display:flex;gap:10px;flex:none}${TT}.tt-hlp .tt-clip{max-width:100%}
+.tt-hstep{display:flex;align-items:center;justify-content:center;gap:28px;margin:10px 0 22px}.tt-hstep .tt-v{font-size:64px;font-weight:650;min-width:3ch;text-align:center}.tt-hstep .tt-v small{font-size:24px;margin-left:4px;color:var(--ink2)}
+.tt-hstep .iconbtn{width:64px;height:64px}.tt-hstep .iconbtn svg.i{width:30px;height:30px}.tt-hstep [disabled],.tt-steps [disabled]{opacity:.35}
+.tt-hval{font-size:30px;font-weight:600;margin:8px 0 22px;overflow-wrap:anywhere}
+/* a scene or script: its own icon, large and faint, behind its name */
+${TT} .tt-bgic{position:absolute!important;pointer-events:none;right:-6%;bottom:-10%;width:72%;height:auto;aspect-ratio:1;opacity:.16;color:var(--ink);display:grid;place-items:center}
+${TT}.tt-w .tt-bgic{width:42%}${TT} .tt-bgic :is(svg,ha-icon){width:100%;height:100%;--mdc-icon-size:100%}
+${TT}.tt-act .tt-ic{background:var(--track)}${TT}.tt-act.on .tt-ic{background:var(--accent);color:#fff}${TT}.tt-act.on .tt-bgic{color:var(--accent);opacity:.24}
+${TT} .tt-bulbs{position:absolute!important;right:22px;bottom:26px;display:grid;grid-template-columns:repeat(4,12px);gap:9px}
+${TT} .tt-bulbs i{width:12px;height:12px;border-radius:6px;background:var(--track)}${TT} .tt-bulbs .on{background:rgb(var(--c));box-shadow:0 0 12px 1px rgba(var(--c),.8)}
+/* weather */
+${TT}.tt-sky{background:#3f6ea6;color:#fff;border-color:transparent;text-shadow:0 1px 6px rgba(10,30,60,.55)}
+${TT}.tt-sky :is(.tt-hd,.tt-s,small){color:#fff}
+${TT}.tt-sky .wxsky{position:absolute;inset:0;border-radius:inherit}
+${TT} .tt-split{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+${TT} .tt-hours{display:grid;grid-template-columns:repeat(var(--n),minmax(44px,1fr));gap:8px;text-align:center;font-size:16px}
+${TT} .tt-hours span{display:grid;justify-items:center;gap:4px}${TT} .tt-hours svg.i{width:26px;height:26px}${TT} .tt-hours b{font-size:19px}
+/* heating and cooling: only while the system runs (hvacActivity), never for the chosen mode */
+${TT}:is(.tt-heat,.tt-cool){background:linear-gradient(155deg,color-mix(in srgb,var(--k) 62%,var(--glass-solid)),color-mix(in srgb,var(--k) 26%,var(--glass-solid)))!important;border-color:color-mix(in srgb,var(--k) 60%,transparent)}
+${TT}.tt-heat{--k:var(--heat)}${TT}.tt-cool{--k:var(--cool)}${TT}:is(.tt-heat,.tt-cool) :is(.tt-hd,.tt-s){color:var(--ink)}
+${TT} .tt-breath{background:radial-gradient(80% 70% at 50% 108%,color-mix(in srgb,var(--k) 75%,transparent),transparent);opacity:.6}${TT}.tt-cool .tt-breath{background:radial-gradient(80% 70% at 50% -8%,color-mix(in srgb,var(--k) 75%,transparent),transparent)}
+/* players: a dim copy of what's playing behind the small tile */
+${TT}.arted{background:#0a0c10!important;color:#fff;border-color:rgba(255,255,255,.12)}
+/* A playing speaker's tile: its cover enlarged and soft behind everything (paintBlurs draws it, tiny, with the shade for the words). */
+${TT}>canvas.tt-blur{position:absolute;inset:-8%;width:116%;height:116%;pointer-events:none}
+${TT}.arted.paused>canvas.tt-blur{opacity:.5}
+${TT}.arted :is(.tt-hd,.tt-n,.tt-two){color:#fff}${TT}.arted .tt-do{background:rgba(255,255,255,.2);color:#fff}${TT}.arted .tt-rnd.on{background:#fff;color:#141417}
+${TT} .tt-art{width:104px;height:104px;border-radius:16px;background:var(--track) center/cover;flex:none}
+${TT}.tt-l .tt-art{width:180px;height:180px}
+/* cameras */
+${TT}.tt-cam{padding:0;background:#222!important;color:#fff;border-color:transparent}
+${TT}.tt-cam .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.3)}${TT}.tt-cam .nofeed svg.i{width:44px;height:44px}
+${TT}.tt-cam :is(.feed,.cam-stream){position:absolute;inset:0;width:100%;height:100%;object-fit:cover}${TT}.tt-cam .cam-stream>*{width:100%;height:100%}
+${TT} .tt-lv{position:absolute!important;left:18px;top:18px;padding:5px 13px;border-radius:15px;background:rgba(0,0,0,.55);font-size:16px;font-weight:600;z-index:1}
+${TT} .tt-cap{position:absolute!important;left:0;right:0;bottom:0;padding:40px 22px 18px;background:linear-gradient(transparent,rgba(0,0,0,.72));font-weight:600;font-size:21px}
+/* doors, locks, alerts and things that are done */
+${TT}.tt-warn{background:color-mix(in srgb,var(--warn) 16%,var(--glass-solid))!important;border-color:var(--warn)}${TT}.tt-warn .tt-hd,${TT}.tt-warn .tt-hd svg.i{color:var(--warn)}
+${TT}.tt-bad{background:color-mix(in srgb,var(--bad) 18%,var(--glass-solid))!important;border-color:var(--bad)}${TT}.tt-bad .tt-hd{color:var(--bad)}
+${TT}.tt-done{background:color-mix(in srgb,var(--good) 16%,var(--glass-solid))!important;border-color:var(--good)}${TT}.tt-done .tt-hd,${TT}.tt-done .tt-hd svg.i{color:var(--good)}
+${TT}.tt-safe .tt-hd svg.i{color:var(--good)}
+${TT} .tt-shield{background:radial-gradient(circle at 100% 0,color-mix(in srgb,var(--good) 26%,transparent),transparent 58%)}
+${TT} .tt-gdoor{top:auto;height:58%;opacity:.5}${TT} .tt-gdoor b{position:absolute;inset:0;background:repeating-linear-gradient(color-mix(in srgb,var(--ink) 9%,var(--glass-solid)) 0 24px,color-mix(in srgb,var(--ink) 22%,var(--glass-solid)) 24px 26px)}${TT} .tt-gdoor.up b{transform:translateY(-86%)}
+${TT}.tt-attn .tt-hd svg.i{color:var(--warn)}
+${TT} .tt-lines{display:grid;gap:8px}${TT} .tt-li{display:flex;align-items:center;gap:12px;font-size:19px;font-weight:600;min-width:0}${TT} .tt-li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${TT} .tt-li svg.i{width:22px;height:22px;flex:none;color:var(--ink2)}${TT} .tt-li.warn svg.i{color:var(--warn)}${TT} .tt-li.bad svg.i{color:var(--bad)}${TT} .tt-li.good svg.i{color:var(--good)}
+/* rooms, family, calendar, to-dos, sports, cars */
+${TT} .tt-glow{opacity:.9}
+${TT} .tt-fam{display:flex;margin-bottom:6px}${TT} .tt-fam .av{width:56px;height:56px;margin-right:-8px}${TT} .tt-bot .av{width:56px;height:56px;flex:none}
+${TT} .tt-evs{display:grid;gap:12px}${TT} .tt-ev{display:flex;gap:14px;align-items:center;font-size:21px;font-weight:600;min-width:0}${TT} .tt-ev::before{content:"";width:5px;height:34px;border-radius:3px;background:var(--c);flex:none}
+${TT} .tt-ev span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${TT} .tt-ev em{margin-left:auto;font-style:normal;font-weight:500;color:var(--ink2);white-space:nowrap;font-size:19px}
+${TT}.tt-s .tt-ev em{display:none}
+/* Up next: the events start under the heading, as a list reads, not at the bottom with the top half empty (3.0.0). */
+${TT}.tt-ag{justify-content:flex-start}${TT}.tt-ag .tt-evs{margin-top:16px}
+${TT} .tt-wash{background:linear-gradient(100deg,color-mix(in srgb,var(--c) 22%,transparent),transparent 58%)}
+${TT} .tt-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px 6px;text-align:center;font-size:18px}${TT} .tt-month em{font-style:normal;color:var(--ink2);font-size:16px}${TT} .tt-month i{font-style:normal;height:44px}
+${TT} .tt-month i b{display:grid;place-items:center;width:34px;height:34px;margin:0 auto;border-radius:17px;font-weight:600}${TT} .tt-month .td b{background:var(--accent);color:#fff}${TT} .tt-month u{display:flex;justify-content:center;gap:4px;text-decoration:none;height:8px;margin-top:2px}${TT} .tt-month s{width:7px;height:7px;border-radius:4px}
+${TT} .tt-tasks{display:grid;gap:10px}${TT} .tt-tk{display:flex;align-items:center;gap:14px;font-size:21px;font-weight:600;text-align:left;color:var(--ink);min-width:0}${TT} .tt-tk span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${TT} .tt-tk i{width:30px;height:30px;border-radius:15px;border:2px solid var(--ink3);display:grid;place-items:center;color:transparent;flex:none}${TT} .tt-tk svg.i{width:18px;height:18px}
+${TT} .tt-score{display:flex;align-items:center;justify-content:space-between;gap:6px}${TT} .tt-score b{font-size:38px;letter-spacing:-.04em;line-height:1}${TT} .tt-score b.dim{color:var(--ink2)}${TT} .tt-vs{color:var(--ink2);font-size:20px}
+${TT} .tt-logo{width:42px;height:42px;object-fit:contain;flex:none}${TT} .tt-logo.none{display:block;border-radius:21px;background:var(--c)}
+${TT}.tt-game{background:linear-gradient(105deg,color-mix(in srgb,var(--ta) 46%,var(--glass-solid)) 0 46%,color-mix(in srgb,var(--tb) 44%,var(--glass-solid)) 54% 100%)!important;border-color:color-mix(in srgb,var(--ta) 50%,transparent)}
+${TT}.tt-show{background:linear-gradient(155deg,color-mix(in srgb,var(--ta) 58%,var(--glass-solid)),color-mix(in srgb,var(--ta) 22%,var(--glass-solid)))!important;border-color:color-mix(in srgb,var(--ta) 60%,transparent)}
+${TT}:is(.tt-game,.tt-show) :is(.tt-hd,.tt-s){color:var(--ink)}
+${TT}.tt-s .tt-carpic.faint{inset:0!important;width:auto!important;opacity:.34;display:grid;place-items:center;padding-top:30px}${TT}.tt-s .tt-carpic.faint :is(svg,img){position:static;translate:none;max-width:none;width:88%;height:auto;max-height:70%;object-fit:contain;border-radius:8px}
+${TH}[data-space=standard] .tt{zoom:.8}${TH}[data-space=compact] .tt{zoom:.66}
+#sheet-root .sheet:has(.tt-tstat){max-width:600px}#sheet-root .sheet:has(.tt-carpop){max-width:720px}
+#sheet-root .tt-carpop>.card{margin:0;box-shadow:none;background:none;border:0;padding:0}#sheet-root .tt-carh{margin-bottom:-44px;position:relative;z-index:1}
+${TT} .tt-teams{background:linear-gradient(105deg,color-mix(in srgb,var(--ta) 42%,transparent) 0 46%,color-mix(in srgb,var(--tb) 40%,transparent) 54% 100%)}
+${TT} .tt-carpic{position:absolute!important;pointer-events:none;right:14px;top:58px;width:200px}${TT} .tt-carpic :is(svg,img){display:block;width:100%;height:auto;border-radius:12px}
+${TT}.tt-l .tt-carpic{position:relative!important;width:min(300px,62%);margin:-8px auto 0;right:auto;top:auto}
+${TT} .tt-bar{height:12px;border-radius:6px;background:var(--track);overflow:hidden;margin-bottom:10px}${TT} .tt-bar i{display:block;height:100%;width:var(--p);background:var(--accent);border-radius:6px}
+${TT} .tt-charge b{position:absolute;inset:0;width:var(--p);background:linear-gradient(90deg,color-mix(in srgb,var(--good) 14%,transparent),color-mix(in srgb,var(--good) 38%,transparent))}
+${TT} .tt-wave b{position:absolute;left:0;right:0;bottom:0;height:var(--p);background:color-mix(in srgb,var(--accent) 22%,transparent)}
+${TT} .tt-scg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}${TT}.tt-l .tt-scg{grid-template-columns:repeat(2,minmax(0,1fr))}${TT} .tt-scg .sc{min-height:0;height:62px}
+${TT} .tt-chart{position:absolute!important;left:0;right:0;bottom:0;width:100%;height:58%;opacity:.5}${TT} .tt-chart .a{fill:color-mix(in srgb,var(--accent) 22%,transparent)}${TT} .tt-chart .l{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+${TT}.tt-gone{display:grid;place-items:center;border:2px dashed var(--stroke);background:none!important}
+${TT}.wiggle{cursor:grab;animation:wig-s .32s ease-in-out infinite alternate}${TT}.wiggle:nth-child(2n){animation-delay:-.16s}${TT} .rm{position:absolute!important;z-index:2;top:8px;left:8px;width:30px;height:30px;border-radius:15px;background:var(--bad);color:#fff;display:grid;place-items:center}
+${TT}.born{animation:ttborn 1.3s ease-out}@keyframes ttborn{0%{box-shadow:0 0 0 0 var(--accent)}35%{box-shadow:0 0 0 7px var(--accent)}100%{box-shadow:0 0 0 22px transparent}}
+/* movement: Full only, Animation on, nothing open on top */
+${MOVE} ${TH}[data-tfx=full] .tt .tt-do b{animation:tteq .9s ease-in-out infinite alternate}${MOVE} ${TH}[data-tfx=full] .tt .tt-do b:nth-child(2){animation-duration:.7s}${MOVE} ${TH}[data-tfx=full] .tt .tt-do b:nth-child(3){animation-duration:1.1s}@keyframes tteq{from{transform:scaleY(.3)}to{transform:scaleY(1)}}
+${MOVE} ${TH}[data-tfx=full] .tt.tt-fan.on .tt-ic svg.i{animation:ttfan calc(2.4s / var(--spd)) linear infinite}@keyframes ttfan{to{transform:rotate(360deg)}}
+${MOVE} ${TH}[data-tfx=full] .tt .tt-breath{animation:ttbreath 3.4s ease-in-out infinite alternate}@keyframes ttbreath{from{opacity:.25}to{opacity:.85}}
+${MOVE} ${TH}[data-tfx=full] .tt.arted:not(.paused)>canvas.tt-blur{animation:ttken 22s ease-in-out infinite alternate}@keyframes ttken{to{transform:scale(1.16)}}
+${MOVE} ${TH}[data-tfx=full] .tt .tt-dot{animation:ttblink 1.6s ease-in-out infinite alternate}@keyframes ttblink{to{opacity:.3}}
+${MOVE} ${TH}[data-tfx=full] .tt.tt-run .tt-wave b{animation:ttrise 4s ease-in-out infinite alternate}@keyframes ttrise{from{transform:translateY(6%)}to{transform:none}}
+.pg:not([data-motion=on]) ${TT}.born{animation:none}
+@media (prefers-reduced-motion:reduce){${TT},${TT} *,${TT}::before{animation:none!important;transition:none!important}}
+/* the blue circle under a finger holding empty space: kept exactly as approved */
+.tt-spot{position:absolute;z-index:40;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:48px;display:grid;place-items:center;background:var(--accent);color:#fff;pointer-events:none;animation:ttspot .5s ease-out both}
+.tt-spot svg.i{width:44px;height:44px}@keyframes ttspot{from{transform:scale(.2);opacity:0}}
+/* popups Tiles adds */
+#sheet-root .tt-kinds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.pg:is([data-layout=portrait],[data-layout=compact]) #sheet-root .tt-kinds{grid-template-columns:repeat(2,minmax(0,1fr))}
+#sheet-root .tt-kinds button{background:var(--tile);border-radius:24px;padding:20px 18px;text-align:left;display:flex;flex-direction:column;min-height:150px;color:var(--ink)}
+#sheet-root .tt-kinds .ic{color:var(--accent);margin-bottom:auto}#sheet-root .tt-kinds .ic svg.i{width:30px;height:30px}
+#sheet-root .tt-kinds b{font-size:19px;line-height:1.2;margin-top:14px}#sheet-root .tt-kinds small{font-size:15px;color:var(--ink2);margin-top:3px}
+#sheet-root .tt-kinds .new{box-shadow:inset 0 0 0 2px var(--accent)}
+#sheet-root .tt-q{width:100%;margin-bottom:16px}
+#sheet-root .pick.on{opacity:.5}
+#sheet-root .tt-addp{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:28px;align-items:start}
+.pg[data-layout=portrait] #sheet-root .tt-addp{grid-template-columns:minmax(0,1fr)}
+#sheet-root .tt-pv{aspect-ratio:calc(var(--pw) * 1.3) / var(--ph);max-height:360px;width:calc(var(--pw) * 50%);margin:0 auto;border-radius:28px;display:grid}
+#sheet-root .tt-pv .tt{height:100%;width:100%}
+#sheet-root .tt-pv{--cols:2}
+#sheet-root .tt-addp .seg{flex-wrap:wrap}
+.tt-mini{display:grid;gap:6px;padding:10px;margin:12px 0;border-radius:20px;background:var(--track);grid-auto-flow:dense;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-auto-rows:44px;max-width:420px}
+.tt-mini i{border-radius:12px;background:var(--glass-solid);display:grid;place-items:center;color:var(--ink2)}.tt-mini svg.i{width:20px;height:20px}
+.tt-mini .tt-mini-w,.tt-mini .tt-mini-l{grid-column:span 2}.tt-mini .tt-mini-l{grid-row:span 2}.tt-mini .me{background:var(--accent);color:#fff}
+#sheet-root .tt-list{display:grid;gap:8px}
+#sheet-root .tt-li2{display:flex;align-items:center;gap:16px;width:100%;padding:12px 16px;border-radius:20px;background:var(--tile);text-align:left;color:var(--ink);min-height:68px;cursor:pointer}
+#sheet-root .tt-li2>div{flex:1;min-width:0}#sheet-root .tt-li2 b{display:block;font-size:18px}#sheet-root .tt-li2 small{display:block;color:var(--ink2);font-size:15px}
+#sheet-root .tt-li2.warn{box-shadow:inset 0 0 0 1.5px var(--warn)}#sheet-root .tt-li2 .st{display:grid;place-items:center;width:40px;height:40px;border-radius:20px;background:var(--track)}
+#sheet-root .tt-evbar{display:block;width:5px;height:30px;border-radius:3px;background:var(--c)}
+#sheet-root .tt-li2 .av{width:48px;height:48px;flex:none}
+#sheet-root .tt-chart{display:block;width:100%;height:160px}#sheet-root .tt-chart .a{fill:color-mix(in srgb,var(--accent) 22%,transparent)}#sheet-root .tt-chart .l{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+#sheet-root .tt-boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:16px 0}#sheet-root .tt-box{background:var(--tile);border-radius:20px;padding:16px 18px;display:grid;gap:4px}#sheet-root .tt-box b{font-size:26px}#sheet-root .tt-box small{color:var(--ink2)}
+#sheet-root .tt-scg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#sheet-root .tt-tstat .card{background:none;border:0;box-shadow:none;padding:0}
+#sheet-root .tt-grp{margin-top:22px}
+.tt-scrs{display:grid;gap:14px;margin-top:8px}.tt-scr{background:var(--tile);border-radius:20px;padding:14px}
+.tt-scr-h{display:flex;gap:8px;align-items:center}.tt-scr-h .field{flex:1}
+.tt-scr-list{display:grid;gap:6px;margin:8px 0}.tt-scr-li{display:flex;gap:8px;align-items:center}.tt-scr-li b{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tt-scr-li small{color:var(--warn);font-weight:500}
+.tt-scr-li .seg button{height:34px;padding:0 10px;font-size:14px}
+`;

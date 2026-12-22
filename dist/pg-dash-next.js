@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.49.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.0.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.49.0';
+const PG_DASH_VERSION = '3.0.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -282,7 +282,7 @@ const call = (domain, service, data) => ({domain, service, data});
 function tapCalls(e) {
   if (!e?.available) return [];
   switch (e.domain) {
-    case 'light': case 'fan': case 'switch': case 'input_boolean': return [call(e.domain, 'toggle', {entity_id: e.id})];
+    case 'light': case 'fan': case 'switch': case 'input_boolean': case 'automation': return [call(e.domain, 'toggle', {entity_id: e.id})];
     case 'script': return [call('script', 'turn_on', {entity_id: e.id})];
     case 'scene': return [call('scene', 'turn_on', {entity_id: e.id})];
     case 'button': case 'input_button': return [call(e.domain, 'press', {entity_id: e.id})];
@@ -295,6 +295,22 @@ function tapCalls(e) {
     }
     default: return [];
   }
+}
+
+/**
+ * Changing a helper from its Tiles card: `how` is 'step' (by \u00b11 step), 'pick' (an option) or 'reset' (a counter). {calls, patch}, where
+ * `patch` is how it shows until Home Assistant answers; nothing when the helper can't go that way.
+ */
+function helperChange(e, how, v) {
+  const none = {calls: [], patch: null};
+  if (!e?.available || e.kind !== 'helper') return none;
+  if (how === 'pick') return e.domain === 'input_select' && e.options.includes(v) && v !== e.value ? {calls: [call('input_select', 'select_option', {entity_id: e.id, option: v})], patch: {value: v}} : none;
+  if (e.domain === 'counter' && how === 'reset') return {calls: [call('counter', 'reset', {entity_id: e.id})], patch: e.initial != null ? {num: e.initial, value: String(e.initial)} : null};
+  if (how !== 'step' || e.num == null || !(e.domain === 'input_number' || e.domain === 'counter')) return none;
+  const dp = (String(e.step).split('.')[1] || '').length, to = +(e.num + Math.sign(v) * e.step).toFixed(dp);
+  if ((e.min != null && to < e.min) || (e.max != null && to > e.max)) return none;
+  const calls = e.domain === 'counter' ? [call('counter', v > 0 ? 'increment' : 'decrement', {entity_id: e.id})] : [call('input_number', 'set_value', {entity_id: e.id, value: to})];
+  return {calls, patch: {num: to, value: String(to)}};
 }
 
 /** Dragging a light tile or the light sheet slider. 0 turns it off. */
@@ -330,22 +346,49 @@ function presetCalls(selectId, option) { return [call('select', 'select_option',
 function fanStep(e) { return e.on && e.speeds && e.percentage != null ? Math.max(1, Math.round(e.percentage * e.speeds / 100)) : (e.on ? 1 : 0); }
 
 /**
- * "All off" for a room: every light and fan that is on. Groups are skipped when their members are listed,
- * so nothing is switched twice. Returns the calls plus an undo snapshot.
+ * What every All off button leaves alone: the ids held out with the hold menu's *Don't include in All off* (profile
+ * `allOffSkip`), plus the members of a held-out light group, since switching them off would switch the group off too.
+ */
+function allOffSkipSet(model, skip = []) {
+  const out = new Set(skip || []);
+  for (const id of skip || []) for (const mem of model.entities[id]?.members || []) out.add(mem);
+  return out;
+}
+
+/**
+ * "All off" for a room: every light and fan that is on, except those held out of All off (`skip`).
+ * A light group is left to its members when any of them is shown in the room (so nothing is switched twice); with none
+ * shown (members in another room, hidden here, or not in Home Assistant's areas at all) the group itself is switched off,
+ * since it's the only control the room shows. A group with a held-out member switches off its other members instead.
+ * Returns the calls, an undo snapshot, how many were switched (`count`) and how many on were held out (`kept`).
  */
 /** `room`: a Custom Home room (spaceRoom()) isn't in model.rooms, so it's passed in. */
-function roomOffCalls(model, roomId, only = null, room = model.rooms[roomId]) {
-  if (!room) return {calls: [], undo: []};
+function roomOffCalls(model, roomId, only = null, room = model.rooms[roomId], skip = []) {
+  if (!room) return {calls: [], undo: [], count: 0, kept: 0};
+  const held = allOffSkipSet(model, skip);
   // `only`: the ids this display shows for the room (hidden devices are left alone).
-  const ids = [...room.lights, ...room.fans].filter(id => !only || only.includes(id)).map(id => model.entities[id]).filter(e => e?.available && e.on && !e.members);
-  const lights = ids.filter(e => e.kind === 'light'), fans = ids.filter(e => e.kind === 'fan');
+  const shown = [...room.lights, ...room.fans].filter(id => !only || only.includes(id));
+  const shownSet = new Set(shown);
+  const on = shown.map(id => model.entities[id]).filter(e => e?.available && e.on);
+  const kept = on.filter(e => held.has(e.id)).length;
+  const ids = on.filter(e => !held.has(e.id) && !(e.members && e.members.some(mem => shownSet.has(mem))));
+  const lightIds = [], fans = ids.filter(e => e.kind === 'fan'), undo = [];
+  for (const e of ids.filter(x => x.kind === 'light')) {
+    if (e.members && e.members.some(mem => held.has(mem))) {
+      const part = e.members.filter(mem => !held.has(mem) && model.entities[mem]?.on !== false);
+      lightIds.push(...part);
+      if (part.length) undo.push(call('light', 'turn_on', {entity_id: part}));
+    } else {
+      lightIds.push(e.id);
+      undo.push(call('light', 'turn_on', e.brightness ? {entity_id: e.id, brightness_pct: e.brightness} : {entity_id: e.id}));
+    }
+  }
+  const lights = [...new Set(lightIds)];
   const calls = [];
-  if (lights.length) calls.push(call('light', 'turn_off', {entity_id: lights.map(e => e.id)}));
+  if (lights.length) calls.push(call('light', 'turn_off', {entity_id: lights}));
   if (fans.length) calls.push(call('fan', 'turn_off', {entity_id: fans.map(e => e.id)}));
-  const undo = ids.map(e => e.kind === 'light'
-    ? call('light', 'turn_on', e.brightness ? {entity_id: e.id, brightness_pct: e.brightness} : {entity_id: e.id})
-    : fanSpeedCalls(e, fanStep(e))[0]);
-  return {calls, undo, count: ids.length};
+  undo.push(...fans.map(e => fanSpeedCalls(e, fanStep(e))[0]));
+  return {calls, undo, count: ids.length, kept};
 }
 
 /** The quick fix offered next to an issue ("Lock", "Close", "Turn off"). */
@@ -713,6 +756,12 @@ function cameraSwapPatch(p, cameras, from, to) {
   return {...orderPatch(p, 'cameras', shown), ...hide, liveCameras: (p.liveCameras || []).includes(from) ? [...live, to] : live};
 }
 
+/**
+ * Whether a tap ends move mode (3.0.0, item 56): while items wiggle, a tap on the page's empty background ends it, as on a phone's home
+ * screen. Not a tap on an item, a button or a field, not in a popup, and not the dock's own move mode, which has its rule.
+ */
+const tapEndsArrange = ({arrange, sheet, inView, onSomething}) => !!arrange && arrange !== 'dock' && !sheet && inView && !onSomething;
+
 // \u2500\u2500 src/core/cars.js
 // The Vehicles page: what each car reports, read from the entities of the devices vehicles.js decides are cars.
 // Nothing here is per integration: entities are recognized by their domain, device class and name, so a Ford, a Kia or an EV all read the same.
@@ -740,6 +789,11 @@ const CAR_READINGS = [
 const START_WORDS = /\b(remote )?(engine )?start\b|\bignition\b|\bstart engine\b/;
 // "Start hazard lights", "Start charging": not the engine.
 const NOT_START = /\b(hazard|horn|lights?|flash|charg(e|ing)|update|refresh)\b/;
+// Remote start's other controls (3.0, punch list 62): a separate Stop, an Extend, and what says whether it's running now.
+const STOP_WORDS = /\b(remote |engine )?stop\b|\bstop engine\b/;
+const EXTEND_WORDS = /\bextend/;
+const RUN_SENSOR = /\bremote ?start (status|state)\b|\bengine (status|state|running)\b|\b(engine|ignition)\b/;
+const NOT_RUN = /\b(check|light|warning|fault|oil|hours?|temp(erature)?|countdown|time|coolant|load|rpm)\b/;
 // A window or mirror heater isn't an open window.
 const NOT_OPEN = /\b(heater|heated|heating|defrost|defog|lock(ed)?)\b/;
 // What says a battery drives the car, not the 12-volt one an engine starts from.
@@ -769,10 +823,13 @@ function carList(ha, carIds, {exclude = new Set(), names = {}, photos = {}} = {}
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// What can tell when the car last sent something: its readings, lock, location and climate.
+const READING_DOMAINS = new Set(['sensor', 'binary_sensor', 'lock', 'device_tracker', 'climate']);
+
 function readCar(dev, d, regs, states, alias) {
   const car = {id: dev, name: alias || d.name || 'Car', make: makeName(d.manufacturer), model: modelName(d.model), picture: null, ownPhoto: false,
     fuelLow: null, tireStatus: null, tireWarn: null,
-    fuel: null, battery: null, range: null, odometer: null, charging: null, plugged: null, lock: null, climate: null, start: null,
+    fuel: null, battery: null, range: null, odometer: null, charging: null, plugged: null, lock: null, climate: null, start: null, stop: null, extend: null, running: null, platform: null,
     where: null, open: [], tires: [], entities: [], minor: [], updated: 0, available: false};
   let pictureRank = 9, batteryWords = '';
   for (const r of regs) {
@@ -780,15 +837,21 @@ function readCar(dev, d, regs, states, alias) {
     car.entities.push(id);
     if (r.entity_category || r.hidden) car.minor.push(id);   // diagnostic and config entities: kept out of the way in Details
     if (!off) car.available = true;
+    car.platform ??= r.platform || null;
+    // Without the car's own last-report sensor, the newest change among its readings stands in. Buttons (their state is when
+    // they were last pressed), settings and diagnostic entities don't count: pressing Refresh mustn't make old fuel look fresh.
     const t = Date.parse(s.last_updated || s.last_changed);
-    if (Number.isFinite(t) && t > car.updated && !off) car.updated = t;
+    if (Number.isFinite(t) && t > car.updated && !off && READING_DOMAINS.has(domain) && !r.entity_category && !r.hidden) car.updated = t;
     // A photo: an image entity first, then the tracker's or any other entity's own picture.
     const pic = a.entity_picture, rank = domain === 'image' ? 0 : domain === 'device_tracker' ? 1 : 2;
     if (pic && rank < pictureRank && !off) { car.picture = pic; pictureRank = rank; }
     if (domain === 'lock' && !car.lock) car.lock = id;
     else if (domain === 'climate' && !car.climate) car.climate = id;
     else if (domain === 'device_tracker' && !car.where) car.where = id;
+    else if (domain === 'button' && EXTEND_WORDS.test(w)) car.extend ??= id;   // a car's only Extend is its remote start's ("Extend time", "extendremotestart")
+    else if (domain === 'button' && STOP_WORDS.test(w) && !NOT_START.test(w) && !/\bcharg/.test(w)) car.stop ??= id;
     else if ((domain === 'button' || domain === 'switch') && START_WORDS.test(w) && !NOT_START.test(w) && !car.start) car.start = id;
+    else if ((domain === 'sensor' || domain === 'binary_sensor') && RUN_SENSOR.test(w) && !NOT_RUN.test(w) && !car.running && (domain === 'binary_sensor' || !a.unit_of_measurement)) car.running = id;
     else if (domain === 'binary_sensor') {
       if (a.device_class === 'battery_charging' || (/\bcharging\b/.test(w) && !a.device_class)) car.charging ??= id;
       else if (a.device_class === 'plug' || /\bplug(ged)?\b|\bcharg(e|ing) cable\b/.test(w)) car.plugged ??= id;
@@ -806,13 +869,14 @@ function readCar(dev, d, regs, states, alias) {
       if (kind === 'tire') car.tires.push(id);
       else if (kind === 'evRange' || kind === 'fuelRange') car[kind] ??= id;
       else if (kind && kind !== 'updated') { if (kind === 'battery' && !car.battery) batteryWords = w; car[kind] ??= id; }
-      else if (kind === 'updated' && a.device_class === 'timestamp') { const u = Date.parse(s.state); if (Number.isFinite(u)) car.lastReport = u; }
+      else if (kind === 'updated' && a.device_class === 'timestamp') { const u = Date.parse(s.state); if (Number.isFinite(u)) car.lastReport = Math.max(car.lastReport || 0, u); }
     }
   }
   if (car.battery && !(car.charging || car.plugged || car.evRange || EV_WORDS.test(batteryWords))) car.battery = null;
   // An EV's range is its battery's; a hybrid has both and a total. The total wins, then the one that matches what's shown.
   car.range ??= car.battery && !car.fuel ? car.evRange : car.fuelRange || car.evRange;
   if (car.lastReport) car.updated = car.lastReport;
+  car.reported = !!car.lastReport;   // false: `updated` is only the newest reading's change, so the page says "Last change"
   delete car.evRange; delete car.fuelRange; delete car.lastReport;
   return car;
 }
@@ -854,6 +918,29 @@ function carLockState(states, id) {
   if (s === 'locked' || s === 'unlocked' || s === 'jammed') return s;
   if (s === 'locking' || s === 'unlocking' || s === 'opening') return 'moving';
   return 'unknown';
+}
+
+/**
+ * The Vehicles page's lock summary: "All locked" only when every car with a lock says locked. Otherwise the parts that
+ * aren't: "1 unlocked", "1 jammed", "2 not confirmed" (not answering, or still locking). Empty when no car has a lock.
+ */
+function carsLockSummary(cars, states) {
+  const n = {locked: 0, unlocked: 0, jammed: 0, other: 0};
+  for (const c of cars) if (c.lock) { const st = carLockState(states, c.lock); n[st in n ? st : 'other']++; }
+  if (!n.unlocked && !n.jammed && !n.other) return n.locked ? 'All locked' : '';
+  return [n.unlocked ? `${n.unlocked} unlocked` : '', n.jammed ? `${n.jammed} jammed` : '', n.other ? `${n.other} not confirmed` : ''].filter(Boolean).join(' \u00b7 ');
+}
+
+/**
+ * What the car's tire warning says: 'warn', 'ok', 'unknown' (a warning sensor or status that isn't answering, so OK can't
+ * be claimed) or null (the car has neither).
+ */
+function carTireAlert(car, states) {
+  const srcs = [car.tireWarn, car.tireStatus].filter(Boolean).map(id => ({id, s: states[id]?.state}));
+  if (!srcs.length) return null;
+  const known = srcs.filter(x => x.s != null && !CAR_OFF.has(x.s));
+  if (known.some(x => (x.id === car.tireWarn ? x.s === 'on' : !/^(normal|ok|off|false)$/i.test(x.s)))) return 'warn';
+  return known.length === srcs.length ? 'ok' : 'unknown';
 }
 
 /** "Ford Motor Company" \u2192 "Ford", "Kia USA" \u2192 "Kia". */
@@ -1035,6 +1122,54 @@ function carTires(car, states) {
 /** The pressure under which a tire counts as low, in its unit. */
 const tireFloor = unit => (/kpa/i.test(unit) ? 190 : /bar/i.test(unit) ? 1.9 : 28);
 
+/**
+ * Integrations that start a car through an action rather than a button or switch (3.0, punch list 62): a climate start with a length
+ * and a temperature, sent to the car's device. Only offered while Home Assistant has the action. Add one here as it's confirmed.
+ */
+const CAR_ACTIONS = {
+  kia_uvo: {start: 'start_climate', stop: 'stop_climate', min: [1, 30],   // Kia, Hyundai and Genesis (Kia UVO / Hyundai Bluelink)
+    data: (dev, {min, temp}) => ({device_id: dev, duration: min, climate: true, temperature: temp, heating: '0', defrost: false})},
+};
+
+/**
+ * How this car starts and stops, and whether it's running, from what its integration gave (never from names a person chose):
+ * start {kind: switch|button|action, id}, stop the same or null, extend (a button) or null, running true/false/null (can't tell),
+ * offline when the start control isn't answering.
+ */
+function carControls(car, states, services = {}) {
+  const act = CAR_ACTIONS[car.platform], via = act && services?.[car.platform]?.[act.start] ? act : null;
+  const start = car.start ? {kind: car.start.startsWith('switch.') ? 'switch' : 'button', id: car.start} : via ? {kind: 'action', domain: car.platform, service: via.start} : null;
+  if (!start) return null;
+  const sw = start.kind === 'switch' && states[car.start];
+  const stop = start.kind === 'switch' ? {kind: 'switch', id: car.start} : car.stop ? {kind: 'button', id: car.stop}
+    : via && services[car.platform][via.stop] ? {kind: 'action', domain: car.platform, service: via.stop} : null;
+  return {start, stop, extend: car.extend || null, running: carRunning(car, states), offline: start.kind !== 'action' ? !states[car.start] || states[car.start].state === 'unavailable' : !car.available, opts: start.kind === 'action' ? via : null, sw: !!sw};
+}
+
+/** Is it running now? A start switch that's on, a running sensor, or a remote start status that isn't idle; null when nothing says. */
+function carRunning(car, states) {
+  if (car.start?.startsWith('switch.') && states[car.start] && states[car.start].state !== 'unavailable') return states[car.start].state === 'on';
+  const s = car.running && states[car.running];
+  if (!s || ['unknown', 'unavailable', ''].includes(s.state)) return null;
+  if (car.running.startsWith('binary_sensor.')) return s.state === 'on';
+  return !/^(inactive|off|false|0|stopped|not ?running|idle|none|ready|engine ?off|n\/a)$/i.test(String(s.state).trim());
+}
+
+/** The service call for a start or stop. `opts` is the length and temperature, for a car that starts through an action. */
+function carStartCall(ctl, what, car, opts = {}) {
+  const c = what === 'stop' ? ctl.stop : ctl.start;
+  if (!c) return null;
+  if (c.kind === 'action') return {domain: c.domain, service: c.service, data: what === 'stop' ? {device_id: car.id} : CAR_ACTIONS[c.domain].data(car.id, opts)};
+  return {domain: c.id.split('.')[0], service: c.kind === 'button' ? 'press' : what === 'stop' ? 'turn_off' : 'turn_on', data: {entity_id: c.id}};
+}
+
+/** The choices for an action start, kept per car on a display (profile `carStart`), in the house's temperature unit. */
+function carStartOpts(saved, act, unit) {
+  const f = unit === '\u00b0F', [lo, hi] = act?.min || [1, 10];
+  const min = Math.max(lo, Math.min(hi, Math.round(+saved?.min) || 10)), temp = +saved?.temp;
+  return {min, temp: Number.isFinite(temp) && temp >= (f ? 60 : 16) && temp <= (f ? 85 : 30) ? temp : f ? 72 : 21, unit: f ? '\u00b0F' : '\u00b0C'};
+}
+
 // \u2500\u2500 src/core/ptz.js
 // PTZ cameras (2.44.0): saved positions (presets) and patrols, for UniFi Protect cameras in Home Assistant. Protect gives
 // Home Assistant a patrol list (a select entity) and a person-tracking switch, and moves to a preset by its name
@@ -1129,9 +1264,191 @@ const ptzPresetCalls = (e, item) => [{domain: 'unifiprotect', service: 'ptz_goto
 const ptzPatrolCalls = (e, value) => [{domain: 'select', service: 'select_option', data: {entity_id: e.ptz.patrol.id, option: value}}];
 const ptzTrackCalls = (e, on) => [{domain: 'switch', service: on ? 'turn_on' : 'turn_off', data: {entity_id: e.ptz.tracking.id}}];
 
+// \u2500\u2500 src/core/lightfx.js
+// A light's effect, saved preset or color swatch as a Home shortcut (3.0.0, item 55). Each is an item of its own, like a PTZ
+// position (ptz.js): "lfx.<light>__<key>" for an effect, "lps.<light>__<key>" for a preset (WLED's preset select), "lhs.<light>__<key>"
+// for one of the color swatches. Nothing new is stored: the id is resolved against what the light offers now, so a shortcut whose
+// effect or preset is gone from the light simply doesn't show, and comes back if it returns. One id per light and setting, so the
+// same setting can't be on Home twice; the same effect on two lights is two shortcuts.
+
+/** The Color pane's swatches: [name, hue, saturation]. */
+const SWATCHES = [['Red', 0, 100], ['Orange', 28, 100], ['Yellow', 50, 100], ['Green', 120, 90], ['Teal', 172, 90], ['Blue', 222, 100], ['Purple', 272, 85], ['Pink', 322, 65]];
+
+const KINDS = {lfx: 'effect', lps: 'preset', lhs: 'color'};
+const PREFIX = {effect: 'lfx', preset: 'lps', color: 'lhs'};
+const ID_RE = /^(lfx|lps|lhs)\.(\w+?)__(\w+)$/;
+const objectId = id => id.slice(id.indexOf('.') + 1);
+
+const isFxId = id => ID_RE.test(id || '');
+const fxId = (lightId, kind, value) => `${PREFIX[kind]}.${objectId(lightId)}__${ptzKey(value)}`;
+
+/** The options a light offers for one kind: effect and preset names, or swatch names. */
+function options(e, kind) {
+  if (kind === 'effect') return e.effects || [];
+  if (kind === 'preset') return e.presetSelect?.options || [];
+  return e.hue ? SWATCHES.map(s => s[0]) : [];
+}
+
+/**
+ * The item an id names, or null when the light is gone or no longer offers it: {id, light, kind, value, name, haName, available, on}
+ * (plus h and s for a color, sel for a preset). Its name is the light's name then the setting ("Desk Lamp Rainbow"), unless renamed.
+ */
+function resolveFx(entities, id, aliases = {}) {
+  const mt = ID_RE.exec(id || '');
+  if (!mt) return null;
+  const kind = KINDS[mt[1]];
+  // A light's own id may hold "__" too: try each split, shortest light id first.
+  for (let i = id.indexOf('__'); i > 0; i = id.indexOf('__', i + 1)) {
+    const e = entities[`light.${id.slice(4, i)}`];
+    if (e?.kind !== 'light') continue;
+    const value = options(e, kind).find(v => fxId(e.id, kind, v) === id);
+    if (value == null) continue;
+    const haName = `${e.fullName || e.name} ${value}`, sw = kind === 'color' && SWATCHES.find(s => s[0] === value);
+    const on = e.on && (kind === 'effect' ? e.effect === value : kind === 'preset' ? e.presetSelect.current === value : false);
+    return {id, light: e.id, kind, value, name: aliases[id] || haName, haName, available: e.available, on: !!on,
+      ...(sw ? {h: sw[1], s: sw[2]} : {}), ...(kind === 'preset' ? {sel: e.presetSelect.id} : {})};
+  }
+  return null;
+}
+
+/** A model's resolver, cached until the next model: `m.fxItem(id)`. */
+function fxResolver(entities, aliases) {
+  const cache = new Map();
+  return id => {
+    if (!isFxId(id)) return null;
+    if (!cache.has(id)) cache.set(id, resolveFx(entities, id, aliases));
+    return cache.get(id);
+  };
+}
+
+/** A shortcut's item: an entity, or a light's effect, preset or color. */
+const shortcutItem = (m, id) => m.entities[id] || m.fxItem?.(id) || null;
+
+// \u2500\u2500 src/core/laundry.js
+// Washers and dryers (3.0.0, GitHub issue 13). Integrations split an appliance over several entities: LG ThinQ gives
+// a Power switch, a Current status sensor and a Remaining time sensor; SmartThinQ a main sensor with run_state and
+// remain_time attributes; SmartThings a machine state, a job state and a completion time; Home Connect an operation
+// state and a remaining program time. The Power switch alone can read Off while a cycle runs, so the status decides
+// what the dashboard says. Only what the appliance reports is shown: no time left without a time sensor. No DOM here.
+
+const OFF = new Set(['unavailable', 'unknown', '']);
+const APPLIANCE = /\b(washer|dryer|washing machine|clothes dryer|tumble dryer|wash ?tower|wash ?combo|washer ?dryer|laundry)\b/i;
+const NOT_APPLIANCE = /\b(dish ?washer|pressure washer|window washer|washer fluid)\b/i;
+const STATUS_WORDS = /\b(current status|run state|job state|machine state|operation state|status|state|cycle|phase)\b/i;
+const NOT_STATUS = /\b(remote|door|lock|error|delay|total|cycles|energy|power|water|detergent|softener|tub|wifi|signal|course|program(me)? name|spin speed|temperature)\b/i;
+const TIME_WORDS = /\b(remain(ing)?|time left|completion|finish(es)?|end time|ends?)\b/i;
+const NOT_TIME = /\b(total|delay(ed)?|initial|cycles?)\b/i;
+
+/** Its words: the entity's name and the end of its id, for matching. */
+const lwords = (id, s) => `${s?.attributes?.friendly_name || ''} ${id.split('.')[1].replace(/_/g, ' ')}`.toLowerCase();
+
+/** What a status value means: 'running', 'paused', 'finished', 'idle', 'off' or 'error'. */
+function laundryPhase(value) {
+  const v = String(value ?? '').split('.').pop().replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().toLowerCase();
+  if (!v || OFF.has(v)) return null;
+  if (/^(off|power ?off|inactive|sleep|disconnected|not connected)$/.test(v)) return 'off';
+  if (/\b(error|fail(ed|ure)?|fault)\b/.test(v)) return 'error';
+  if (/\bpaus/.test(v)) return 'paused';
+  if (/^(end|ended|finish(ed)?|complete(d)?|done|cycle (complete|finished))$|\b(wash|dry(ing)?) (is )?complete\b/.test(v)) return 'finished';
+  if (/^(initial|ready|standby|stop|stopped|idle|on|none|reserved|delay(ed)?( start| end)?|programmed|waiting|wait|not running)$/.test(v)) return 'idle';
+  return 'running';
+}
+
+const LABELS = {run: 'Running', running: 'Running', wash: 'Washing', washing: 'Washing', rinse: 'Rinsing', spin: 'Spinning', dry: 'Drying', drying: 'Drying',
+  cooling: 'Cooling', 'cool down': 'Cooling', cooldown: 'Cooling', detecting: 'Detecting', soak: 'Soaking', prewash: 'Prewash', 'pre wash': 'Prewash',
+  'wrinkle care': 'Wrinkle care', 'wrinkle prevent': 'Wrinkle care', steam: 'Steaming', refreshing: 'Refreshing', end: 'Finished', finish: 'Finished', reserved: 'Delayed start'};
+
+/** The status in words, as the appliance says it: "Rinsing", "Spinning". */
+function laundryLabel(value, phase) {
+  const v = String(value ?? '').split('.').pop().replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().toLowerCase();
+  if (phase === 'finished') return 'Finished';
+  if (phase === 'paused') return 'Paused';
+  if (phase === 'off') return 'Off';
+  if (phase === 'error') return 'Error';
+  if (LABELS[v]) return LABELS[v];
+  if (phase === 'idle') return /delay|reserved|programmed/.test(v) ? 'Delayed start' : 'Ready';
+  return v ? v[0].toUpperCase() + v.slice(1) : 'Running';
+}
+
+/** Minutes from "1:05", "1:05:30", "45" (with its unit) or a duration sensor's state. Null when it isn't a duration. */
+function durationMs(s) {
+  const v = String(s?.state ?? '').trim(), a = s?.attributes || {}, u = String(a.unit_of_measurement || '').toLowerCase();
+  const hms = v.match(/^(\d+):(\d{2})(?::(\d{2}))?$/);
+  if (hms) return ((+hms[1] * 60 + +hms[2]) * 60 + (+hms[3] || 0)) * 1000;
+  const n = Number(v);
+  if (v === '' || !Number.isFinite(n)) return null;
+  const per = {s: 1e3, sec: 1e3, seconds: 1e3, min: 6e4, minutes: 6e4, m: 6e4, h: 36e5, hours: 36e5, hr: 36e5, d: 864e5, days: 864e5}[u];
+  if (per) return n * per;
+  return a.device_class === 'duration' ? n * 6e4 : null;
+}
+
+/** When a cycle ends: from a timestamp, or a time left counted from when it was last reported. Null when it can't say. */
+function laundryEnd(s, now = Date.now()) {
+  if (!s || OFF.has(s.state)) return null;
+  if (s.attributes?.device_class === 'timestamp') { const t = Date.parse(s.state); return Number.isFinite(t) ? t : null; }
+  const d = durationMs(s);
+  if (d == null) return null;
+  const at = Date.parse(s.last_updated || s.last_changed);
+  return (Number.isFinite(at) ? at : now) + d;
+}
+
+/**
+ * Every washer and dryer: [{id (device), name, kind 'washer'|'dryer', room, status, time, power, phase, label, endsAt, since}].
+ * An appliance is a device whose name or model says washer or dryer (not a dishwasher) with a status sensor. `devices` is the
+ * device registry as a Map, `registry` the entity registry as a Map, `roomOf(entityId)` the room it's in.
+ */
+function laundryDevices(states, registry, devices, roomOf = () => null, now = Date.now()) {
+  const byDevice = new Map();
+  for (const [id, s] of Object.entries(states || {})) {
+    const reg = registry.get(id);
+    if (!reg?.device_id) continue;
+    if (!byDevice.has(reg.device_id)) byDevice.set(reg.device_id, []);
+    byDevice.get(reg.device_id).push({id, s, reg});
+  }
+  const out = [];
+  for (const [dev, list] of byDevice) {
+    const d = devices.get(dev) || {}, dname = `${d.name_by_user || ''} ${d.name || ''} ${d.model || ''}`;
+    if (!APPLIANCE.test(dname) || NOT_APPLIANCE.test(dname)) continue;
+    const sensors = list.filter(x => x.id.startsWith('sensor.'));
+    // The status: a sensor named for it whose value means something; SmartThinQ's main sensor carries run_state.
+    const statusOf = x => x.s.attributes?.run_state ?? x.s.state;
+    const status = sensors.filter(x => STATUS_WORDS.test(lwords(x.id, x.s)) && !NOT_STATUS.test(lwords(x.id, x.s)) && !x.reg.entity_category)
+      .sort((a, b) => rank(a) - rank(b))[0] || sensors.find(x => x.s.attributes?.run_state != null);
+    if (!status) continue;
+    const time = sensors.find(x => TIME_WORDS.test(lwords(x.id, x.s)) && !NOT_TIME.test(lwords(x.id, x.s)) && (x.s.attributes?.device_class === 'timestamp' || durationMs(x.s) != null || OFF.has(x.s.state)));
+    const power = list.find(x => x.id.startsWith('switch.') && /\bpower\b/.test(lwords(x.id, x.s)))?.id || list.find(x => x.id.startsWith('switch.') && !x.reg.entity_category)?.id || null;
+    const raw = statusOf(status), phase = OFF.has(String(status.s.state)) && status.s.attributes?.run_state == null ? null : laundryPhase(raw);
+    let endsAt = null;
+    if (phase === 'running' || phase === 'paused') {
+      endsAt = time ? laundryEnd(time.s, now) : null;
+      const rt = status.s.attributes?.remain_time;   // SmartThinQ: "0:45"
+      if (endsAt == null && rt != null) { const ms = durationMs({state: rt}); if (ms != null) endsAt = (Date.parse(status.s.last_updated) || now) + ms; }
+      if (endsAt != null && endsAt < now - 6e4 && phase === 'running') endsAt = null;   // a time left that has already run out says nothing
+    }
+    const kind = /\bdryer\b/i.test(dname) && !/\bwasher\b|washing/i.test(dname) ? 'dryer' : 'washer';
+    out.push({id: dev, name: d.name_by_user || d.name || 'Washer', kind, room: roomOf(power || status.id), status: status.id, time: time?.id || null, power,
+      phase, label: phase ? laundryLabel(raw, phase) : 'Not reporting', endsAt, since: Date.parse(status.s.last_changed) || null});
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+// The likeliest status sensor first: "current status" and "run state" over a plain "state".
+const rank = x => { const w = lwords(x.id, x.s); return /current status|run state|job state|operation state/.test(w) ? 0 : /machine state/.test(w) ? 1 : 2; };
+
+/** "Rinsing \u00b7 done 8:39 AM", "Finished 7:31 AM", "Off". `fmt(ms)` writes a time of day. */
+function laundryText(a, fmt) {
+  if (a.phase === 'finished') return a.since ? `Finished ${fmt(a.since)}` : 'Finished';
+  if ((a.phase === 'running' || a.phase === 'paused') && a.endsAt) return `${a.label} \u00b7 done ${fmt(a.endsAt)}`;
+  return a.label;
+}
+
+/** Worth a line on Home: running, paused, finished (until it's emptied or switched off) or showing an error. */
+const laundryBusy = a => ['running', 'paused', 'finished', 'error'].includes(a.phase);
+
 // \u2500\u2500 src/core/model.js
 // Builds PG Dash's view of the house from Home Assistant: floors \u2192 rooms (areas) \u2192 devices.
 // Pure function of HA data, so it is unit-tested without a browser or a live HA.
+
+
 
 
 
@@ -1146,6 +1463,8 @@ const COLOR_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww', 'color_temp']);
 const HUE_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww']);   // full color, not only shades of white
 // fan supported_features bits.
 const FAN = {speed: 1, oscillate: 2, direction: 4, preset: 8};
+/** Helpers that are a Tiles card of their own; toggles and buttons are shortcuts too. Timers belong to Home's timers. */
+const HELPER_DOMAINS = new Set(['input_number', 'input_select', 'counter', 'input_text', 'input_datetime']);
 const SHORTCUT_DOMAINS = {script: 'Scripts', scene: 'Scenes', input_boolean: 'Toggles', button: 'Buttons', input_button: 'Buttons'};
 const MEDIA_ACTIVE = new Set(['playing', 'paused']);
 // When one speaker/TV appears through several integrations, show the most capable one.
@@ -1349,7 +1668,7 @@ function buildModel(ha, opts = {}) {
     } else if (domain === 'lock') {
       // An offline lock is *unknown*, never "locked".
       item = {...base, kind: 'lock', locked: s.state === 'locked' ? true : s.state === 'unlocked' ? false : null,
-        jammed: s.state === 'jammed'};
+        jammed: s.state === 'jammed', since: Date.parse(s.last_changed || '') || null};
       room?.locks.push(id);
     } else if (domain === 'cover') {
       item = {...base, kind: 'cover', deviceClass: a.device_class || null, position: num(a.current_position), tilt: num(a.current_tilt_position),
@@ -1436,6 +1755,15 @@ function buildModel(ha, opts = {}) {
       // Every one by id, for its history graph (Climate and the room panel) and the lists to choose from.
       if (v != null || off) sensors[id] = {id, room: base.room, kind, name, fullName, left, unit: a.unit_of_measurement || (kind === 'humidity' ? '%' : '\u00b0'), from: unit, value, available: v != null};
       continue;
+    } else if (HELPER_DOMAINS.has(domain)) {
+      // A number, choice list, counter, text or date helper: only a Tiles Home card shows it (3.0), to read it and (but text and dates) change it.
+      const n = num(s.state), counter = domain === 'counter';
+      item = {...base, kind: 'helper', value: s.state, num: domain === 'input_number' || counter ? n : null, unit: a.unit_of_measurement || '', icon: a.icon || null,
+        min: num(counter ? a.minimum : a.min), max: num(counter ? a.maximum : a.max), step: num(a.step) || 1, initial: num(a.initial),
+        options: domain === 'input_select' && Array.isArray(a.options) ? a.options.map(String).slice(0, 100) : [], hasDate: !!a.has_date, hasTime: !!a.has_time};
+    } else if (domain === 'automation') {
+      // Only for a Tiles Home card that switches it on or off (3.0). No room, no shortcut, no page: nothing else lists automations.
+      item = {...base, kind: 'automation', on: s.state === 'on', icon: a.icon || null};
     } else if (SHORTCUT_DOMAINS[domain]) {
       // Buttons that belong to a device ("Restart", "Identify", "Ping") are maintenance, not shortcuts.
       const deviceButton = domain === 'button' && !!reg.device_id;
@@ -1478,11 +1806,20 @@ function buildModel(ha, opts = {}) {
     const e = entities[playerOf[id] || id], v = entities[playerOf[from] || from];
     if (e?.kind === 'media' && v?.kind === 'media' && e !== v) e.volumeFrom = v.id;
   }
+  // Washers and dryers (laundry.js): their Power switch's tile shows the cycle, and comes into its room by itself.
+  const laundry = laundryDevices(ha.states || {}, registry, devices, id => entities[id]?.room || null, opts.now || Date.now());
+  for (const a of laundry) {
+    const area = devices.get(a.id)?.area_id;
+    if (!a.room && rooms[area]) a.room = area;
+    if (a.power && entities[a.power]?.kind === 'switch') entities[a.power].laundry = a.id;
+  }
 
   return {
+    laundry,   // washers and dryers (3.0.0)
     floors: floors.map(f => ({id: f.floor_id, name: f.name, rooms: Object.values(rooms).filter(r => r.floor === f.floor_id).map(r => r.id)})),
     unassignedRooms: Object.values(rooms).filter(r => !r.floor || !floors.some(f => f.floor_id === r.floor)).map(r => r.id),
     ptzItems,   // a PTZ camera's positions and patrols by item id (ptz.js)
+    fxItem: fxResolver(entities, aliases),   // a light's effect, preset or color as a shortcut, by item id (lightfx.js)
     rooms, entities, players, offlinePlayers: offline, mediaAll: mediaAll.sort((a, b) => a.name.localeCompare(b.name)),
     sensors,    // temperature and humidity sensors by id; `left` says why one isn't in its room's reading
     readings: extra,   // sensors added to a room by hand, by id
@@ -1804,21 +2141,27 @@ function energyParts(p, rates, states) {
   return states?.[p.energy] ? [{id: p.energy, sign: 1, kind: 'use'}] : null;
 }
 
-/** Now: {use, by: {grid, solar, battery}} in watts. `use` is null when nothing is reporting. */
+/**
+ * Now: {use, by: {grid, solar, battery}, missing} in watts. `use` is the house's total only when every sensor is reporting:
+ * with the grid out and solar at 900 W the house isn't using 900 W, so `use` is null and `missing` names the kinds that
+ * aren't reporting (the card says so). `by` still has what the others read. Null `use` and no `missing`: nothing set up.
+ */
 function energyNow(parts, states) {
-  const by = {}, known = [];
+  const by = {}, known = [], missing = [];
   for (const r of parts || []) {
     const w = watts(states[r.id]);
-    if (w == null) continue;
+    if (w == null) { if (!missing.includes(r.kind)) missing.push(r.kind); continue; }
     known.push(r.sign * w);
     by[r.kind] = (by[r.kind] || 0) + r.sign * w;
   }
-  return {use: known.length ? known.reduce((a, b) => a + b, 0) : null, by};
+  for (const k of missing) delete by[k];   // half a grid pair (in without out) isn't the grid's power either
+  return {use: known.length && !missing.length ? known.reduce((a, b) => a + b, 0) : null, by, missing};
 }
 
 /**
  * The graph's points from each sensor's history ({id: [[ms, value|null]]}, in its own unit): every five minutes, the sum of
- * each sensor's last reading by then, in watts. A time where none had a reading yet is a gap (null).
+ * each sensor's last reading by then, in watts. A time where any of them had no reading (not yet, or unavailable) is a gap
+ * (null), so a partial sum is never drawn as the house's use.
  */
 function energySeries(parts, hist, states, start, end) {
   const scale = id => (watts({state: '1', attributes: states?.[id]?.attributes}) ?? 1);
@@ -1829,7 +2172,8 @@ function energySeries(parts, hist, states, start, end) {
       const pts = hist?.[r.id] || [];
       let v = null;
       for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] <= t) { v = pts[i][1]; break; }
-      if (v != null) sum = (sum || 0) + r.sign * v * scale(r.id);
+      if (v == null) { sum = null; break; }
+      sum = (sum || 0) + r.sign * v * scale(r.id);
     }
     out.push([t, sum]);
   }
@@ -1959,6 +2303,16 @@ const REGISTRY_FALLBACK_MS = 6 * 3600e3;
 
 // An outside door or window left open this long is worth a mention.
 const OPEN_TOO_LONG = 10 * 60000;
+// A lock still locking or unlocking this long is no longer just moving (3.0, audit finding 2).
+const LOCK_SETTLE = 2 * 60000;
+const MOVING = new Set(['locking', 'unlocking', 'opening']);
+const settling = (e, now) => e.kind === 'lock' && e.available && !e.jammed && e.locked == null && MOVING.has(e.state) && !(e.since && now - e.since > LOCK_SETTLE);
+
+/** 'Locking\u2026' or 'Unlocking\u2026' while a lock is still moving (not yet an issue), else ''. Home and Security say this in place of All secure. */
+function lockSettling(model, now = Date.now()) {
+  const m = Object.values(model.entities).filter(e => settling(e, now));
+  return !m.length ? '' : m.some(e => e.state !== 'locking') ? 'Unlocking\u2026' : 'Locking\u2026';
+}
 
 /**
  * @param {ReturnType<import('./model.js').buildModel>} model
@@ -1967,25 +2321,41 @@ const OPEN_TOO_LONG = 10 * 60000;
  * @param {boolean} [opts.evening] include the lights-left-on rule
  * @returns {Array<{key:string, severity:'bad'|'warn'|'info', title:string, detail:string, action?:string, entities:string[]}>}
  */
+// Anything but closed (or on its way there) is open, as Security's garage row says: a stopped, half-open door included.
+const garageOpen = e => e.state !== 'closed' && e.state !== 'closing';
+
 function findIssues(model, {commonRooms = [], evening = false, now = Date.now()} = {}) {
   const out = [];
   // A garage door often has both an opener (cover) and a contact sensor. When they share a name, the opener's
   // row (which can close it) stands for both.
   const garageNames = new Set(Object.values(model.entities)
-    .filter(e => e.kind === 'cover' && e.deviceClass === 'garage' && e.available && (e.state === 'open' || e.state === 'opening'))
+    .filter(e => e.kind === 'cover' && e.deviceClass === 'garage' && e.available && garageOpen(e))
     .map(e => e.fullName.toLowerCase()));
+  // An opener that isn't answering is fine when its own contact sensor (same name) says closed.
+  const closedByContact = new Set(Object.values(model.entities)
+    .filter(e => e.kind === 'opening' && e.available && !e.open).map(e => e.name.toLowerCase()));
   for (const e of Object.values(model.entities)) {
     if (e.kind === 'lock') {
       if (!e.available) out.push({key: `offline:${e.id}`, severity: 'bad', title: `${e.name} offline`, detail: "Can't confirm it's locked", entities: [e.id]});
       else if (e.jammed) out.push({key: `jammed:${e.id}`, severity: 'bad', title: `${e.name} jammed`, detail: 'Check the door', entities: [e.id]});
       else if (e.locked === false) out.push({key: `unlocked:${e.id}`, severity: 'warn', title: `${e.name} unlocked`, detail: 'Tap to lock', action: 'lock', entities: [e.id]});
+      else if (e.locked == null && !settling(e, now)) {
+        // Neither locked nor unlocked: open, stuck locking or unlocking, or a state we don't know. Never counted as locked.
+        const stuck = MOVING.has(e.state) && e.state !== 'opening';
+        out.push(e.state === 'open' || e.state === 'opening'
+          ? {key: `unconfirmed:${e.id}`, severity: 'warn', title: `${e.name} open`, detail: 'Tap to lock', action: 'lock', entities: [e.id]}
+          : {key: `unconfirmed:${e.id}`, severity: 'warn', title: `${e.name} not confirmed`, detail: stuck ? `Still ${e.state} after 2 min` : "Can't confirm it's locked", entities: [e.id]});
+      }
     } else if (e.kind === 'safety' && e.alarm) {
       const what = {smoke: 'Smoke', carbon_monoxide: 'Carbon monoxide', gas: 'Gas', moisture: 'Water leak'}[e.deviceClass] || 'Alarm';
       out.push({key: `safety:${e.id}`, severity: 'bad', title: `${what} detected`, detail: e.fullName, entities: [e.id]});
     } else if (e.kind === 'opening' && e.where !== 'inside' && e.available && e.open && e.since && now - e.since > OPEN_TOO_LONG && !garageNames.has(e.name.toLowerCase())) {
       out.push({key: `open:${e.id}`, severity: 'warn', title: `${e.name} open`, detail: `Open for ${Math.floor((now - e.since) / 6e4)} min`, entities: [e.id]});
-    } else if (e.kind === 'cover' && e.deviceClass === 'garage' && e.available && (e.state === 'open' || e.state === 'opening')) {
+    } else if (e.kind === 'cover' && e.deviceClass === 'garage' && e.available && garageOpen(e)) {
       out.push({key: `garage:${e.id}`, severity: 'warn', title: `${e.fullName} open`, detail: 'Tap to close', action: 'close', entities: [e.id]});
+    } else if (e.kind === 'cover' && e.deviceClass === 'garage' && !e.available && !closedByContact.has(e.fullName.toLowerCase())) {
+      // Like a lock: an opener that isn't answering can't be called closed, so Home never says "All secure \u00b7 garage closed".
+      out.push({key: `garage-offline:${e.id}`, severity: 'warn', title: `${e.fullName} offline`, detail: "Can't confirm it's closed", entities: [e.id]});
     }
   }
   if (evening && commonRooms.length) {
@@ -2343,6 +2713,187 @@ function clampZoom(zoom) {
   return Number.isFinite(n) ? Math.min(140, Math.max(70, Math.round(n))) : 100;
 }
 
+// \u2500\u2500 src/core/wrestling.js
+// Pro wrestling on the Sports page and Home (2.49.0), read from the Wrestling Tracker integration's sensors (named Wrestling Events before its 0.4.2)
+// (https://github.com/power-geek-tech/ha-wrestling-events, its docs/DATA_CONTRACT.md, schema 1). PG Dash only reads them.
+// A sensor is known by its `wrestling_events_schema` attribute, never its entity ID, and says what it is with `role` and
+// `scope` (a promotion key, or "all"). Each promotion's next_show sensor is one "team" for the Sports page: its card, its
+// Schedule rows (from the same promotion's upcoming_shows list), its press-and-hold menu and its switch on Home's card.
+// The shows carry no results: those exist only when spoiler protection is off, and PG Dash shows them only on a tap.
+
+const WR_SCHEMA = 1;
+/** Each promotion's color, as the integration's own card draws it. Others use the theme's accent. */
+const WR_COLORS = {wwe: '#e11d2e', aew: '#c9a227', tna: '#3b6fe0', njpw: '#d4d4d8', roh: '#a3233a', aaa: '#ef4444', cmll: '#2b7de9', stardom: '#ec4899',
+  ajpw: '#f97316', ddt: '#8b5cf6', dragon_gate: '#eab308', gcw: '#a1a1aa', revpro: '#dc2626', mlp: '#e11d48'};
+const WR_KINDS = {weekly: 'Weekly TV', tour: 'Tour', special: 'Major event'};
+
+/** Is this one of the integration's sensors (any role)? */
+const isWrestling = (id, s) => id.startsWith('sensor.') && Number.isInteger(s?.attributes?.wrestling_events_schema) && typeof s.attributes.role === 'string';
+
+const wrText = (v, n = 160) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : '');
+/** A picture is only drawn from a web address, never anything that could run. */
+const wrUrl = v => (typeof v === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(v) ? v : null);
+/** A logo bundled with the integration, served by Home Assistant itself (show_logo_local). */
+const wrBundledLogo = v => typeof v === 'string' && /^\/wrestling_events_static\/logos\/[a-z0-9_]+\.(png|svg|webp)$/.test(v) ? v : null;
+/** An image entity's picture, through Home Assistant's image proxy (its token changes, so it's read from the state each time). */
+const wrImageProxy = v => typeof v === 'string' && /^\/api\/image_proxy\/image\.[a-z0-9_]+\?token=[\w-]+(&[\w.=-]+)*$/.test(v) ? v : null;
+/** A show filter key, as the integration's `show_key` (wwe_raw, wwe_smackdown, aew_dynamite\u2026). */
+const WR_SHOW_KEY = /^[a-z0-9_]{1,60}$/;
+const wrKey = v => (typeof v === 'string' && WR_SHOW_KEY.test(v) ? v : null);
+/** An older integration (before show_key) still gets a key from the series' name, the integration's own way. */
+const wrSeriesKey = (promo, series) => { const n = String(series || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''); return promo && n ? wrKey(`${promo}_${n}`) : null; };
+/** The id of a card for one show (a Raw-only card): any section, alias or switch keeps it like an entity's. */
+const WR_SHOW_ID = 'wrestling_show.';
+const wrAccent = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : null;
+
+function wrDate(v) { const d = typeof v === 'string' ? new Date(v) : null; return d && !Number.isNaN(+d) ? d : null; }
+/** A YYYY-MM-DD day as midnight on this display's clock. */
+function wrDay(v) { const m = typeof v === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+
+/**
+ * One show object as PG Dash keeps it: `at` is the bell time, or midnight of its day when the time isn't announced (`allDay`).
+ * `result` and `video` are read only when spoiler protection is off.
+ */
+function readShow(o, spoilers = true, imageForShow) {
+  if (!o || typeof o !== 'object' || !o.id) return null;
+  // Wrestling Tracker 0.5.0: a separately sourced airtime (TVmaze or TV listings) is what the show's time means on a screen; the bell
+  // time stays for Attending in person.
+  // A postponed show (0.5.1) keeps its day but not its old times, as the integration's own card shows it: no countdown to a time that's gone.
+  const held = o.postponed === true, start = o.time_confirmed && !held ? wrDate(o.start) : null, air = held ? null : wrDate(o.broadcast_start), at = air || start || wrDay(o.date);
+  const matches = (Array.isArray(o.matches) ? o.matches : []).slice(0, 40).map(x => ({title: wrText(x?.title, 120),
+    sides: (Array.isArray(x?.participants) ? x.participants : []).map(t => wrText(t, 120)).filter(Boolean).slice(0, 12), text: wrText(x?.text, 300)})).filter(x => x.sides.length || x.text);
+  // A key from the series only for an integration from before show_key, and only for weekly TV: a one-off special is no show to follow.
+  const promo = String(o.promotion || ''), key = 'show_key' in o ? wrKey(o.show_key) : o.kind === 'weekly' ? wrSeriesKey(promo, o.series) : null;
+  return {id: String(o.id), key, name: wrText(o.name, 120) || 'Show', kind: WR_KINDS[o.kind] ? o.kind : 'weekly', series: wrText(o.series, 60), promo: String(o.promotion || ''),
+    promoName: wrText(o.promotion_name, 40) || String(o.promotion || '').toUpperCase(), at, allDay: !air && !start, airs: !!air, bellAt: start, live: o.live_estimated === true, postponed: o.postponed === true,
+    venue: wrText(o.venue, 100), city: wrText(o.city, 100), country: wrText(o.country, 60), image: wrUrl(o.image_medium) || wrUrl(o.image), logo: wrUrl(o.promotion_logo),
+    showLogo: imageForShow?.(promo, key) || wrBundledLogo(o.show_logo_local) || wrUrl(o.show_logo),
+    accent: wrAccent(o.show_accent), url: wrUrl(o.url), matches, notes: (Array.isArray(o.notes) ? o.notes : []).map(t => wrText(t, 600)).filter(Boolean).slice(0, 8), cardHidden: o.card_hidden_spoiler === true || o.card_contains_results === true,
+    channels: (Array.isArray(o.broadcast_channels) ? o.broadcast_channels : []).map(t => wrText(t, 60)).filter(Boolean).slice(0, 8),
+    watch: wrText(o.watch_provider, 80), watchUrl: wrUrl(o.watch_url), watchSchedule: wrText(o.watch_schedule, 120), airSource: wrUrl(o.broadcast_source),
+    // venue_status as the integration writes it, except its British spelling of canceled, which PG Dash says the American way.
+    venueTime: wrText(o.venue_time, 80), venueStatus: wrText(o.venue_status, 40).replace(/^cancel+ed$/i, 'canceled'), venueSource: wrUrl(o.venue_source), tickets: wrUrl(o.ticket_url),
+    result: spoilers ? '' : wrText(o.result, 4000), video: spoilers ? null : wrUrl(o.video)};
+}
+
+/** The primary mark for the show. The promotion's badge remains separate. */
+function wrestlingMark(g) {
+  const logo = g.show?.showLogo || g.showLogo || null, color = g.show?.accent || g.showAccent || null, abbr = g.showLabel ? g.showLabel.slice(0, 6) : g.team.abbr;
+  if (!logo && !color && abbr === g.team.abbr) return g.team;
+  return {...g.team, abbr, logo: logo || g.team.logo, color: color || g.team.color};
+}
+/** Is the card's main picture the show's own logo (so the company's badge goes beside the promotion's name)? */
+const wrShowArt = g => { const l = wrestlingMark(g).logo; return !!l && l !== g.team.logo; };
+
+const wrState = sh => (!sh ? 'NONE' : sh.live ? 'IN' : 'PRE');
+const WR_SIDE = {abbr: '', name: '', logo: null, color: null, score: null, winner: false, record: '', rank: null};
+/**
+ * A show in the same shape as a TeamTracker game (src/core/sports.js), so the Sports page, its Schedule, Home's card and their
+ * settings take both: `kind` 'show', the promotion as the team, nobody as the opponent, and the show itself in `show`.
+ */
+function showGame(base, sh) {
+  return {...base, state: wrState(sh), at: sh?.at || null, allDay: !!sh?.allDay, show: sh, venue: sh?.venue || '', location: [sh?.city, sh?.country].filter(Boolean).join(', ')};
+}
+
+/** The integration's logo images, found by their attributes (role, promotion, show_key) so renamed entities keep working. */
+function wrImages(entries) {
+  const promotion = new Map(), show = new Map(), names = new Map();
+  for (const [id, s] of entries) {
+    const a = s?.attributes;
+    if (!id.startsWith('image.') || a?.wrestling_events_schema !== WR_SCHEMA || s.state === 'unavailable' || typeof a.promotion !== 'string') continue;
+    const url = wrImageProxy(a.entity_picture);
+    if (a.role === 'promotion_logo' && url) promotion.set(a.promotion, url);
+    if (a.role === 'show_logo' && wrKey(a.show_key)) {
+      if (url) show.set(`${a.promotion}:${a.show_key}`, url);
+      names.set(a.show_key, {promo: a.promotion, name: wrText(a.friendly_name, 80)});
+    }
+  }
+  return {promotion, show, names, forShow: (promo, key) => (key ? show.get(`${promo}:${key}`) || null : null)};
+}
+
+/** A show's name for the selector: its series as the shows write it (RAW, SmackDown, NXT), else the logo's name, else its key. */
+function wrShowLabel(key, promo, promoName, shows, img) {
+  const sh = shows.find(x => x.key === key && x.series);
+  if (sh) return sh.series;
+  const n = img?.name?.replace(/\s+logo$/i, '').replace(new RegExp(`^${(promoName || promo).replace(/[^\w ]/g, '')}\\s+`, 'i'), '').trim();
+  if (n) return n;
+  const t = key.startsWith(`${promo}_`) ? key.slice(promo.length + 1) : key;
+  return t.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+}
+
+const wrSoonest = list => [...new Map(list.map(x => [x.id, x])).values()].sort((a, b) => +(a.at || Infinity) - +(b.at || Infinity));
+
+/**
+ * Each promotion's next show, as a game: one per next_show sensor with a promotion's scope. The combined "all" sensor counts
+ * only when there's no other, so a show is never there twice. Then a card for each show this display added (`p.wrShows`, 3.0.0):
+ * only that show's episodes, from the promotion's list and `next_by_show` (a series' next episode when the capped list skips it).
+ */
+function wrestlingTeams(states, p = {}) {
+  const entries = Object.entries(states || {}), img = wrImages(entries);
+  const all = entries.filter(([id, s]) => isWrestling(id, s) && s.attributes.wrestling_events_schema >= WR_SCHEMA);
+  const next = all.filter(([, s]) => s.attributes.role === 'next_show'), scoped = next.filter(([, s]) => s.attributes.scope !== 'all');
+  const lists = new Map(all.filter(([, s]) => s.attributes.role === 'upcoming_shows').map(([, s]) => [s.attributes.scope, s.attributes]));
+  const promos = (scoped.length ? scoped : next).map(([id, s]) => {
+    const a = s.attributes, spoilers = a.spoiler_protection !== false, read = o => readShow(o, spoilers, img.forShow), sh = read(a.show), key = String(a.promotion || a.scope || '');
+    const up = lists.get(a.scope), shows = (Array.isArray(up?.shows) ? up.shows : []).map(read).filter(Boolean);
+    if (sh && !shows.some(x => x.id === sh.id)) shows.unshift(sh);
+    const byShow = Object.values(up?.next_by_show && typeof up.next_by_show === 'object' ? up.next_by_show : {}).slice(0, 40).map(read).filter(Boolean);
+    const name = sh?.promoName || shows[0]?.promoName || wrText(a.promotion_name, 40) || (key && key !== 'all' ? key.toUpperCase() : 'Wrestling');
+    const team = {...WR_SIDE, abbr: name.slice(0, 6), name, logo: img.promotion.get(sh?.promo || key) || sh?.logo || shows[0]?.logo || wrUrl(a.promotion_logo), color: WR_COLORS[key] || null};
+    // The shows this promotion has, for the selector: from its episodes and from its show logo images (a show with nothing scheduled).
+    const eps = [...shows, ...byShow], keys = new Set(eps.map(x => x.key).filter(Boolean));
+    for (const [k, v] of img.names) if (v.promo === key) keys.add(k);
+    const catalog = [...keys].map(k => ({key: k, label: wrShowLabel(k, key, name, eps, img.names.get(k))}));
+    const base = {id, kind: 'show', league: 'Wrestling', sport: 'wrestling', promo: key, team, opp: {...WR_SIDE}, home: true, clock: '', tv: '', name,
+      shows, byShow, catalog, spoilers, stale: a.data_stale === true, attribution: wrText(a.attribution, 200), ball: null, lastPlay: '', down: '', odds: '', overUnder: null, winProb: null,
+      oppProb: null, event: '', period: null, timeouts: [null, null], kickoffIn: ''};
+    return showGame(base, sh);
+  });
+  const cards = (Array.isArray(p?.wrShows) ? p.wrShows : []).map(k => {
+    const g = promos.find(x => x.catalog.some(c => c.key === k));
+    if (!g) return null;
+    const label = g.catalog.find(c => c.key === k).label, eps = wrSoonest([...g.shows, ...g.byShow].filter(x => x.key === k));
+    const promo = eps[0]?.promo || g.promo, base = {...g, id: `${WR_SHOW_ID}${k}`, entity: g.id, showKey: k, showLabel: label, label: `${g.team.name} ${label}`, shows: eps,
+      showLogo: img.forShow(promo, k) || eps.find(x => x.showLogo)?.showLogo || null, showAccent: eps.find(x => x.accent)?.accent || null, catalog: []};
+    return showGame(base, eps[0] || null);
+  }).filter(Boolean);
+  return [...promos, ...cards];
+}
+
+/** A show card's name where only its id is known (the Hidden list): the promotion and the show, as the cards say them. */
+function wrestlingShowName(states, id, p = {}) {
+  const k = id.slice(WR_SHOW_ID.length), g = wrestlingTeams(states, {...p, wrShows: [k]}).find(x => x.id === id);
+  return g ? g.label : k.replace(/_/g, ' ').toUpperCase();
+}
+
+/** The integration's data status (role "status"): ok, loading, rate_limited, error or invalid_key, with its last error. Null without one. */
+function wrestlingStatus(states) {
+  const e = Object.entries(states || {}).find(([id, s]) => isWrestling(id, s) && s.attributes.role === 'status');
+  return e ? {state: String(e[1].state), error: wrText(e[1].attributes.last_error, 200)} : null;
+}
+
+/**
+ * Wrestling Tracker 0.5.1: a postponed show, or an arena that reports the event canceled or postponed, keeps its place in the list
+ * but its old in-person time no longer counts (the integration's next-show-start sensor and calendars skip it, its own card hides the
+ * event time and tickets). The TV broadcast, when it has its own time, still airs.
+ */
+const venueOnHold = sh => !!sh && (sh.postponed || sh.venueStatus === 'canceled' || sh.venueStatus === 'postponed');
+
+/** The bell, in words: "Bell in 45 min", "Bell tomorrow", "Bell in 3 days", "On now"; with no time yet, the day and "time TBA". */
+function bellText(g, now) {
+  if (g.state === 'IN') return 'On now';
+  if (g.state !== 'PRE' || !g.at) return 'Nothing scheduled';
+  if (g.show?.postponed) return 'Postponed';
+  if (venueOnHold(g.show) && !g.show.airs) return `Venue ${g.show.venueStatus}`;   // no broadcast time of its own: nothing to count down to
+  const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  if (g.allDay) return days <= 0 ? 'Bell time not announced yet' : days === 1 ? 'Tomorrow \u00b7 time TBA' : `In ${days} days \u00b7 time TBA`;
+  const min = Math.round((+g.at - +now) / 6e4), w = g.show?.airs ? 'Airs' : 'Bell';   // a broadcast time (0.5.0) airs; a bell rings
+  if (min <= 0) return `${w} any minute`;
+  if (min < 60) return `${w} in ${min} min`;
+  if (min < 24 * 60) { const h = Math.round(min / 60); return `${w} in ${h} hour${h === 1 ? '' : 's'}`; }
+  return days <= 1 ? `${w} tomorrow` : days < 60 ? `${w} in ${days} days` : `${w} in ${Math.round(days / 30.4)} months`;
+}
+
 // \u2500\u2500 src/core/homelayout.js
 // Where Home's cards sit on a display. Each kind of layout keeps its own arrangement, so a display that turns doesn't lose one:
 // three columns on a wide screen, one list from top to bottom in portrait and on a phone. Short landscape screens (compact, mini)
@@ -2492,8 +3043,27 @@ const SCHEDULE_RESUME_MS = 5 * 60e3;
  * older off (or the old automatic null) reads as on.
  */
 function defaultClock() {
-  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: true, tapV: 0, actions: null, photo: null, photoLook: 'clear', shiftWhat: 'both'};
+  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: true, tapV: 0, actions: null, photo: null, photoLook: 'clear', shiftWhat: 'both', time: true, timeSize: 'xl', textOpacity: 100, pos: 'c', face: 'digital', dial: 'plain', seconds: false};
 }
+
+/** The time's size (GitHub #2 follow-up, 3.0): a share of today's size, which is Largest. */
+const TIME_SIZES = {s: .4, m: .6, l: .8, xl: 1};
+/** Clock Mode's faces (3.0, item 67): today's digital time, huge numerals, an analog dial, and the dial with Bolt the robot. */
+const CLOCK_FACES = ['digital', 'big', 'analog', 'character'];
+/** The analog face's dial (3.0, item 68, shared with the Tiles clock tile): ticks and minute dots, the twelve numbers, or four marks. */
+const CLOCK_DIALS = ['plain', 'numerals', 'minimal'];
+const isDial = face => face === 'analog' || face === 'character';
+/** The hands' angles in degrees from 12, for a time: the hour hand creeps with the minutes, the minute hand with the seconds. */
+function handAngles(now) {
+  const s = now.getSeconds(), m = now.getMinutes() + s / 60, h = (now.getHours() % 12) + m / 60;
+  return {h: h * 30, m: m * 6, s: s * 6};
+}
+/** The seconds hand sweeps only when this display's motion is fully on: never with Animations off, still or reduced motion. */
+const secondsShown = (clock, motion) => isDial(clock.face) && clock.seconds === true && motion?.mode === 'on';
+/** How strongly the clock's text shows, in percent: lower lets the photo through. */
+const TEXT_OPACITY = [100, 75, 50, 25];
+/** Where the clock sits on the screen: a 3\u00d73 grid, rows top, middle, bottom; 'c' is the middle, as before 3.0. */
+const CLOCK_POS = ['tl', 'tc', 'tr', 'ml', 'c', 'mr', 'bl', 'bc', 'br'];
 
 /** A background photo uploaded to Home Assistant (2.41.0, issue 2): only its address is kept. */
 const isUploadedPhoto = v => typeof v === 'string' && /^\/api\/image\/serve\/[\w-]{1,64}\/original$/.test(v);
@@ -2533,6 +3103,8 @@ function normalizeClock(c) {
     schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
     date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: c.tapV === 1 && typeof c.tapClose === 'boolean' ? c.tapClose : true, tapV: c.tapV === 1 ? 1 : 0,
     photo: isUploadedPhoto(c.photo) ? c.photo : null, photoLook: c.photoLook === 'blur' ? 'strong' : PHOTO_LOOKS.includes(c.photoLook) ? c.photoLook : d.photoLook, shiftWhat: SHIFT_WHAT.includes(c.shiftWhat) ? c.shiftWhat : d.shiftWhat,
+    time: flag('time'), timeSize: Object.hasOwn(TIME_SIZES, c.timeSize) ? c.timeSize : d.timeSize, textOpacity: TEXT_OPACITY.includes(+c.textOpacity) ? +c.textOpacity : d.textOpacity, pos: CLOCK_POS.includes(c.pos) ? c.pos : d.pos,
+    face: CLOCK_FACES.includes(c.face) ? c.face : d.face, dial: CLOCK_DIALS.includes(c.dial) ? c.dial : d.dial, seconds: flag('seconds'),
     actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || x === TIMER_ACTION || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
   };
 }
@@ -2597,8 +3169,16 @@ function shiftRange(area, block) {
 /** A triangle wave from 0 to 1, to -1 and back, over `period` steps. */
 const wave = (step, period) => { const t = ((step / period) % 1 + 1) % 1; return t < .25 ? 4 * t : t < .75 ? 2 - 4 * t : 4 * t - 4; };
 /** The offset [x, y] at a step. The two periods share no factor, so the path crosses the whole area before it repeats. */
-function shiftAt(step, range) {
-  return [Math.round(range.x * wave(step, 23)) || 0, Math.round(range.y * wave(step, 13)) || 0];
+function shiftAt(step, range, pos = 'c') {
+  const [ax, ay] = posAnchor(pos);
+  // In the middle it swings both ways; against an edge only inward, over the same distance, so it never leaves the screen.
+  const go = (r, w, a) => Math.round(a ? -a * r * (w + 1) / 2 : r * w) || 0;
+  return [go(range.x, wave(step, 23), ax), go(range.y, wave(step, 13), ay)];
+}
+/** A position's anchor on each axis: -1 the start, 0 the middle, 1 the end. */
+function posAnchor(pos) {
+  const i = Math.max(0, CLOCK_POS.indexOf(pos));
+  return [i % 3 - 1, Math.floor(i / 3) - 1];
 }
 
 // \u2500\u2500 src/core/spaces.js
@@ -2681,6 +3261,363 @@ function spaceChoices(m, {q = '', kind = 'all', found = null} = {}) {
   for (const e of list) { const r = m.rooms[e.room]?.name || 'No room'; if (!rooms.has(r)) rooms.set(r, []); rooms.get(r).push(e); }
   const named = [...rooms.keys()].filter(r => r !== 'No room').sort((a, b) => a.localeCompare(b));
   return [...named, ...(rooms.has('No room') ? ['No room'] : [])].map(room => ({room, items: rooms.get(room).sort((a, b) => (a.fullName || a.name).localeCompare(b.fullName || b.name))}));
+}
+
+// \u2500\u2500 src/core/tiles.js
+// Tiles, the optional second Home layout (3.0): how many cards a display has room for, how they pack, and where an alert goes.
+// No DOM here. A tile is [card id, size, keep]: size 's' (1\u00d71), 'w' (2\u00d71) or 'l' (2\u00d72); `keep` means nothing may cover it.
+
+const TILE_MIN_SIDE = 700, TILE_SCREENS_MAX = 5, TILE_GAP = 16;
+/** What a small tile needs, at least, before another column or row is added: [width, height] in layout pixels. */
+// Tile size (3.0): the room one tile wants. A 1280\u00d7800 tablet: Large 4\u00d73, Standard 5\u00d74, Compact 6\u00d75.
+const TILE_ROOM = {large: [262, 214], standard: [200, 160], compact: [180, 130]};
+/** The narrowest small tile the content was drawn for. A landscape screen with less than this for four columns gets three. */
+const TILE_NARROWEST = 236;
+
+/** Is Tiles offered here? `width` and `height` are the layout's own (resolveLayout), after a high-resolution computer's enlargement. */
+function tilesFit({name, width, height}) { return name !== 'phone' && name !== 'mini' && Math.min(width, height) >= TILE_MIN_SIDE; }
+
+/**
+ * The grid for the space the tiles really have: `areaW` \u00d7 `areaH`, inside the page's padding, without the navigation or the screen names.
+ * A small tile stays about the same size on every display, so a bigger one holds more of them. `most` is two tiles for every three
+ * places, since wide and large ones take two and four.
+ */
+function tileGrid(areaW, areaH, space = 'standard') {
+  const up = areaH > areaW, [tw, th] = TILE_ROOM[space] || TILE_ROOM.standard;
+  const least = up || (areaW - 3 * TILE_GAP) / 4 < TILE_NARROWEST ? 3 : 4;
+  const cols = Math.min(9, Math.max(least, Math.floor((areaW + TILE_GAP) / (tw + TILE_GAP))));
+  const rows = Math.min(6, Math.max(up ? 4 : 3, Math.floor((areaH + TILE_GAP) / (th + TILE_GAP))));
+  return {cols, rows, cells: cols * rows, most: Math.round(cols * rows * 2 / 3)};
+}
+
+/** Which saved arrangement a grid uses, so a display that turns keeps one and a much bigger one has its own. Always from the 'auto' grid. */
+const tileClass = cells => (cells <= 12 ? 's' : cells <= 18 ? 'm' : cells <= 28 ? 'l' : 'xl');
+
+/** Rows used when tiles are placed as CSS grid places them with `grid-auto-flow: dense`, or 0 when they don't fit. */
+function packTiles(tiles, {cols, rows}) {
+  const full = new Set();
+  let used = 0;
+  for (const [, z] of tiles) {
+    const w = z === 's' ? 1 : 2, h = z === 'l' ? 2 : 1;
+    let at = null;
+    for (let y = 0; y + h <= rows && !at; y++) for (let x = 0; x + w <= cols && !at; x++) {
+      let free = true;
+      for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) if (full.has(`${x + i},${y + j}`)) free = false;
+      if (free) at = [x, y];
+    }
+    if (!at) return 0;
+    for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) full.add(`${at[0] + i},${at[1] + j}`);
+    used = Math.max(used, at[1] + h);
+  }
+  return used || 1;
+}
+
+const isCam = id => id.startsWith('camera.');
+/** Could the card go on this screen, as one more tile or in place of tile `swap`? */
+function tileFits(tiles, id, size, grid, swap = null) {
+  if (swap === null) return tiles.length < grid.most && packTiles([...tiles, [id, size]], grid) > 0;
+  return packTiles(tiles.map((t, i) => (i === swap ? [id, size] : t)), grid) > 0;
+}
+/** On a full screen, the tile to offer to replace: the last small one nobody chose to keep, never a camera; else the last it would fit. */
+function suggestSwap(tiles, id, size, grid) {
+  if (tileFits(tiles, id, size, grid)) return null;
+  const can = tiles.map((_, i) => i).filter(i => !tiles[i][2] && tileFits(tiles, id, size, grid, i));
+  return can.filter(i => tiles[i][1] === 's' && !isCam(tiles[i][0])).at(-1) ?? can.at(-1) ?? null;
+}
+
+/**
+ * The first screen as it's drawn. `alerts` are card ids that want to come forward (an open door, a finished washer), most urgent first.
+ * Each takes a free place, else the last small tile that isn't kept and isn't a camera, two at most. The rest are returned in `waiting`,
+ * to show beside the screen names: a card someone chose is never covered, and an alert is never lost. Tiles that don't fit are drawn
+ * smaller (`smaller(id, size)` gives the next size down, or null), never dropped. The saved arrangement isn't changed.
+ */
+function shownTiles(tiles, alerts, grid, smaller) {
+  const out = tiles.map(t => ({id: t[0], size: t[1], keep: !!t[2], came: false})), pairs = () => out.map(t => [t.id, t.size]), waiting = [];
+  for (const id of alerts) {
+    if (out.some(t => t.id === id)) continue;
+    const tile = {id, size: 's', keep: false, came: true};
+    if (out.length < grid.most && packTiles([...pairs(), [id, 's']], grid)) { out.push(tile); continue; }
+    const at = out.findLastIndex(t => !t.keep && !t.came && t.size === 's' && !isCam(t.id));
+    if (at >= 0 && out.filter(t => t.came).length < 2) out[at] = tile; else waiting.push(id);
+  }
+  while (!packTiles(pairs(), grid)) {
+    const big = out.findLastIndex(t => t.size === 'l' && smaller(t.id, t.size)), at = big >= 0 ? big : out.findLastIndex(t => smaller(t.id, t.size));
+    if (at < 0) break;
+    out[at] = {...out[at], size: smaller(out[at].id, out[at].size)};
+  }
+  return {tiles: out, waiting};
+}
+
+/** How the light tiles dim: sideways as everywhere else, up and down, or by itself: up and down once there are screens to swipe between. */
+const dimAxis = (choice, screens) => (choice === 'up' || (choice === 'auto' && screens > 1) ? 'up' : 'side');
+
+// \u2500\u2500 src/core/tileset.js
+// Tiles (3.0): what a display saves for its Tiles Home, and the edits made to it. No DOM here.
+// `profile.homeStyle` is 'classic' (every display until someone chooses Tiles) or 'tiles'. `profile.tiles` holds one arrangement per
+// class of size (tileClass in tiles.js: s, m, l, xl), so a tablet that turns keeps its own while a synced 4K screen has its own.
+
+const HOME_STYLES = ['classic', 'tiles'];
+const TILE_CLASSES = ['s', 'm', 'l', 'xl'];
+const TILE_SIZE_NAMES = {s: 'Small', w: 'Wide', l: 'Large'};
+const TILE_SPACES = ['large', 'standard', 'compact'], TILE_DIMS = ['side', 'up', 'auto'], TILE_FX = ['full', 'calm', 'off'];
+const TILE_ITEMS_MAX = 40;
+/** The clock tile's looks (3.0, item 68): two digital and four analog (Bolt is the robot from Clock Mode). */
+const TILE_CLOCKS = ['digital', 'stacked', 'plain', 'numerals', 'minimal', 'character'];
+/** A card's id on a screen: a Home card ('clock'), an entity ('light.desk'), a room ('area.kitchen', 'pg~s1'), a car ('car.<device>'), a team ('team:sensor.x'). */
+const CARD_ID = /^[\w~:.-]{1,200}$/;
+
+const cleanItem = x => (x && typeof x === 'object' && typeof x.card === 'string' && CARD_ID.test(x.card)
+  ? {card: x.card, size: ['s', 'w', 'l'].includes(x.size) ? x.size : 's', ...(x.keep ? {keep: true} : {})} : null);
+
+function cleanScreen(s, i) {
+  if (!s || typeof s !== 'object') return null;
+  const seen = new Set(), items = (Array.isArray(s.items) ? s.items : []).map(cleanItem).filter(x => x && !seen.has(x.card) && seen.add(x.card)).slice(0, TILE_ITEMS_MAX);
+  const name = typeof s.name === 'string' && s.name.trim() ? s.name.trim().slice(0, 30) : i ? `Screen ${i + 1}` : 'Main';
+  return {id: typeof s.id === 'string' && /^[\w-]{1,20}$/.test(s.id) ? s.id : `s${i + 1}`, name, items};
+}
+
+/** A saved set of screens, or null. Ids stay unique, so a tile's menu always finds its screen. */
+function cleanSet(v) {
+  if (!Array.isArray(v) || !v.length) return null;
+  const ids = new Set(), out = [];
+  for (const [i, s] of v.slice(0, TILE_SCREENS_MAX).entries()) {
+    const c = cleanScreen(s, i);
+    if (!c) continue;
+    if (ids.has(c.id)) c.id = `s${Date.now().toString(36).slice(-4)}${i}`;
+    ids.add(c.id); out.push(c);
+  }
+  return out.length ? out : null;
+}
+
+/**
+ * `profile.tiles` as saved. `sets` has an arrangement only for the classes this display has been seen at, or arranged. `seen` lists the
+ * card kinds the Add panel has shown here, so one that's new after an update says New until it's been seen. Unknown fields are kept, for
+ * a newer PG Dash.
+ */
+function cleanTiles(v) {
+  const t = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  const sets = {};
+  for (const k of TILE_CLASSES) { const s = cleanSet(t.sets?.[k]); if (s) sets[k] = s; }
+  return {...t, v: 1, sets,
+    space: TILE_SPACES.includes(t.space) ? t.space : 'standard',   // before the three sizes: 'auto' and 'more', both Standard now
+    dim: TILE_DIMS.includes(t.dim) ? t.dim : 'side',
+    fx: TILE_FX.includes(t.fx) ? t.fx : 'full',
+    urgent: t.urgent !== false, finished: t.finished !== false,
+    clock: TILE_CLOCKS.includes(t.clock) ? t.clock : 'digital', clockSec: t.clockSec === true,
+    start: t.start === 'one' ? 'one' : 'three',
+    seen: Array.isArray(t.seen) ? [...new Set(t.seen.filter(x => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)))].slice(0, 100) : null};
+}
+
+/** Does this display draw Tiles now? Its choice, and room for it. One that's too small (split screen, a synced phone) draws Classic and keeps its Tiles. */
+const tilesOn = (p, layout) => p?.homeStyle === 'tiles' && !!layout && tilesFit(layout);
+
+/**
+ * The space the tiles really have, inside the page's padding and without the navigation (on any side) or the row of screen names.
+ * Sizes are the layout's own (after a high-resolution computer's enlargement), as tileGrid() wants them.
+ */
+function tileArea(layout, dock) {
+  const flat = dock === 'top' || dock === 'bottom';
+  return flat ? [layout.width - 24, layout.height - 174] : [layout.width - 112, layout.height - 78];
+}
+
+/** The grid for this display, and which saved arrangement it uses: always from the Large grid, so changing Tile size keeps the arrangement. */
+function tileLayout(layout, dock, space = 'standard') {
+  const [w, h] = tileArea(layout, dock);
+  return {grid: tileGrid(w, h, space), cls: tileClass(tileGrid(w, h, 'large').cells)};
+}
+
+/** The screens this class uses: its own, else the nearest smaller class's, else the nearest larger, else null (start from a starting point). */
+function screensFor(tiles, cls) {
+  const sets = tiles?.sets || {}, i = TILE_CLASSES.indexOf(cls);
+  for (let j = i; j >= 0; j--) if (sets[TILE_CLASSES[j]]) return sets[TILE_CLASSES[j]];
+  for (let j = i + 1; j < TILE_CLASSES.length; j++) if (sets[TILE_CLASSES[j]]) return sets[TILE_CLASSES[j]];
+  return null;
+}
+
+/** The profile patch that saves `screens` as this class's own arrangement. */
+const tilesPatch = (p, cls, screens) => ({tiles: {...cleanTiles(p.tiles), sets: {...cleanTiles(p.tiles).sets, [cls]: screens}}});
+
+const newId = screens => { let n = screens.length + 1; while (screens.some(s => s.id === `s${n}`)) n++; return `s${n}`; };
+
+/**
+ * Edits to a set of screens. Each returns a new list and leaves the old one alone. `at` is {screen, i}: the screen's index and the
+ * tile's place on it. Nothing here drops a card it doesn't know.
+ */
+const TILE_EDITS = {
+  add: (sc, {screen, card, size, swap = null, keep = true}) => sc.map((s, i) => (i !== screen ? s : {...s, items: swap == null
+    ? [...s.items.filter(x => x.card !== card), {card, size, ...(keep ? {keep: true} : {})}]
+    : s.items.map((x, j) => (j === swap ? {card, size, ...(keep ? {keep: true} : {})} : x)).filter((x, j, a) => a.findIndex(y => y.card === x.card) === j)})),
+  /** Tile `i` shows another card of its kind (Change camera, Change speaker or TV): same place, size and Always show. */
+  change: (sc, {screen, i, card}) => sc.map((s, k) => (k !== screen || !s.items[i] || s.items.some(x => x.card === card) ? s : {...s, items: s.items.map((x, j) => (j === i ? {...x, card} : x))})),
+  remove: (sc, {screen, i}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.filter((_, j) => j !== i)})),
+  size: (sc, {screen, i, size}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j === i ? {...x, size} : x))})),
+  keep: (sc, {screen, i, keep}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : keep ? {...x, keep: true} : {card: x.card, size: x.size}))})),
+  /** Within the screen (`by` places, -1 earlier) or onto another screen's end (`to`). */
+  move: (sc, {screen, i, by = 0, to = null}) => {
+    const item = sc[screen]?.items[i];
+    if (!item) return sc;
+    if (to != null && to !== screen) return sc.map((s, k) => (k === screen ? {...s, items: s.items.filter((_, j) => j !== i)} : k === to ? {...s, items: [...s.items.filter(x => x.card !== item.card), item]} : s));
+    const j = Math.max(0, Math.min(sc[screen].items.length - 1, i + by)), items = [...sc[screen].items];
+    items.splice(i, 1); items.splice(j, 0, item);
+    return sc.map((s, k) => (k === screen ? {...s, items} : s));
+  },
+  /** Puts tile `i` where tile `j` was (dragging while arranging). */
+  place: (sc, {screen, i, j}) => {
+    const items = [...sc[screen].items], [x] = items.splice(i, 1);
+    items.splice(Math.max(0, Math.min(items.length, j)), 0, x);
+    return sc.map((s, k) => (k === screen ? {...s, items} : s));
+  },
+  addScreen: (sc, {name = ''} = {}) => (sc.length >= TILE_SCREENS_MAX ? sc : [...sc, {id: newId(sc), name: String(name).trim().slice(0, 30) || `Screen ${sc.length + 1}`, items: []}]),
+  removeScreen: (sc, {screen}) => (sc.length < 2 ? sc : sc.filter((_, k) => k !== screen)),
+  renameScreen: (sc, {screen, name}) => sc.map((s, k) => (k === screen ? {...s, name: String(name || '').trim().slice(0, 30) || s.name} : s)),
+  moveScreen: (sc, {screen, by}) => {
+    const j = screen + by;
+    if (j < 0 || j >= sc.length) return sc;
+    const out = [...sc]; [out[screen], out[j]] = [out[j], out[screen]];
+    return out;
+  },
+};
+
+// \u2500\u2500 src/core/timers.js
+// Timers: Home Assistant's timer.* helpers, and on a Kiosk Satellite display, the kiosk's own timers (window.kioskSatellite:
+// getTimers(), startTimer(), controlTimer(); they ring on the kiosk and include voice timers). One shape for both, so Home and
+// Clock Mode show them the same way. Pure functions, so they can be tested without a browser.
+
+/** The presets the Timer popup offers, in minutes. */
+const TIMER_PRESETS = [1, 5, 10, 15, 30, 60];
+
+/** "0:05:00" (Home Assistant's form) \u2192 300 seconds; a number of seconds passes through. */
+function durationSeconds(v) {
+  if (typeof v === 'number') return Math.max(0, v);
+  const parts = String(v ?? '').split(':').map(Number);
+  if (!parts.length || parts.some(n => !Number.isFinite(n))) return 0;
+  return parts.reduce((n, x) => n * 60 + x, 0);
+}
+/** 300 \u2192 "00:05:00", for timer.start's duration. */
+function hms(sec) {
+  const s = Math.max(0, Math.round(sec)), pad = n => String(n).padStart(2, '0');
+  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+}
+
+/**
+ * Every timer to show: {id, src: 'ha' | 'ks', name, state: 'running' | 'paused' | 'ringing', endsAt (ms, running only),
+ * left (seconds, when not running), duration (seconds), canEdit}. Kiosk timers first (the ringing ones lead), then the
+ * helpers that are active or paused. `ks` is getTimers()'s result ({timers: [...]}) or null.
+ */
+function timerList(states = {}, ks = null, now = Date.now()) {
+  const out = [];
+  for (const t of ks?.timers || []) {
+    if (!t || t.id == null) continue;
+    const state = t.finished ? 'ringing' : t.endsAt ? 'running' : 'paused';
+    out.push({id: String(t.id), src: 'ks', name: t.name || 'Timer', state, endsAt: state === 'running' ? +t.endsAt : null,
+      left: state === 'running' ? null : Math.max(0, +t.remaining || 0), duration: +t.duration || 0, canEdit: !!t.canEdit, origin: t.origin || ''});
+  }
+  for (const [id, s] of Object.entries(states)) {
+    if (!id.startsWith('timer.') || (s.state !== 'active' && s.state !== 'paused')) continue;
+    const a = s.attributes || {}, ends = Date.parse(a.finishes_at);
+    const running = s.state === 'active' && Number.isFinite(ends);
+    out.push({id, src: 'ha', name: a.friendly_name || id.slice(6), state: running ? 'running' : 'paused', endsAt: running ? ends : null,
+      left: running ? null : durationSeconds(a.remaining), duration: durationSeconds(a.duration), canEdit: true, origin: ''});
+  }
+  return out;
+}
+
+/** Seconds left on a timer at `now`. */
+function timerLeft(t, now = Date.now()) {
+  return t.state === 'running' ? Math.max(0, Math.ceil((t.endsAt - now) / 1000)) : t.left || 0;
+}
+
+/** 252 \u2192 "4:12", 3723 \u2192 "1:02:03". */
+function leftText(sec) {
+  const s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, pad = n => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+/** How far through a timer is, 0\u20131 (1 while ringing). */
+function timerDone(t, now = Date.now()) {
+  if (t.state === 'ringing') return 1;
+  return t.duration ? Math.min(1, Math.max(0, 1 - timerLeft(t, now) / t.duration)) : 0;
+}
+
+/** The timer.* helpers a timer can be started on from PG Dash: the ones sitting idle. */
+function idleHelpers(states = {}) {
+  return Object.entries(states).filter(([id, s]) => id.startsWith('timer.') && s.state === 'idle')
+    .map(([id, s]) => ({id, name: s.attributes?.friendly_name || id.slice(6)})).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Where a new timer starts: {src: 'ks'} (the kiosk), {src: 'ha', id} (an idle timer.* helper), or null. `choice` is the display's
+ * Timer setting (profile `timer`): null (automatic: the kiosk, else the first idle helper), 'kiosk', or a timer.* helper. A chosen
+ * helper that's busy gives way to another idle helper, then the kiosk; a kiosk that can't start timers gives way to a helper.
+ */
+function timerTarget(choice, states = {}, ksCanStart = false) {
+  const idle = idleHelpers(states);
+  const ha = idle.find(h => h.id === choice) || (choice?.startsWith?.('timer.') ? idle[0] : null);
+  if (ha) return {src: 'ha', id: ha.id};
+  if (ksCanStart) return {src: 'ks'};
+  return idle[0] ? {src: 'ha', id: idle[0].id} : null;
+}
+
+/** Home Assistant calls for a helper: pause, resume, cancel, or one more minute ({domain, service, data}); null for anything else. */
+function helperCalls(id, action, t) {
+  const target = {entity_id: id}, c = (service, data = target) => [{domain: 'timer', service, data}];
+  if (action === 'pause') return c('pause');
+  if (action === 'resume') return c('start');
+  if (action === 'cancel') return c('cancel');
+  if (action === 'add') return t?.state === 'running' ? c('change', {...target, duration: '00:01:00'}) : c('start', {...target, duration: hms(timerLeft(t) + 60)});
+  return null;
+}
+
+/** Starting a helper for `sec` seconds. */
+function helperStart(id, sec) { return [{domain: 'timer', service: 'start', data: {entity_id: id, duration: hms(sec)}}]; }
+
+// \u2500\u2500 src/core/watching.js
+// Watching (3.0): things that finish \u2014 a washer, a dryer, a dishwasher, a timer. Running, each is a countdown pill on the clock; done, it
+// comes forward until someone taps Got it, which clears it on every display (the household record's `watchCleared`, with the cycle that
+// was cleared, so the next load still shows). No DOM here.
+
+const WATCH_CLEARED_MAX = 60;
+
+/** The household's cleared cycles as saved: {key: finish time}. Old entries are pruned when a new one is added. */
+function cleanWatchCleared(v) {
+  const out = {};
+  for (const [k, t] of Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {})) if (/^[\w.:-]{1,120}$/.test(k) && Number.isFinite(+t)) out[k] = +t;
+  return Object.fromEntries(Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, WATCH_CLEARED_MAX));
+}
+
+/** Which appliances this display watches: `p.watch` null is all of them; a list names the devices. */
+const watches = (p, id) => !Array.isArray(p?.watch) || p.watch.includes(id);
+
+const minsText = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min`; };
+
+/**
+ * What's being watched now, newest done first: {key, card, id, name, icon, state 'running' | 'paused' | 'done' | 'idle', text, sub, endsAt,
+ * part (0\u20131 or null), open (the action a tap runs)}. `all` keeps idle ones too, for a tile of its own.
+ */
+function watchingNow(ctx, all = false) {
+  const now = +ctx.now, cleared = ctx.watchCleared || {}, out = [];
+  for (const a of ctx.m?.laundry || []) {
+    if (!watches(ctx.p, a.id)) continue;
+    const key = `wash.${a.id}`, done = a.phase === 'finished', gone = done && cleared[key] != null && cleared[key] === (a.since || 0);
+    const state = done ? (gone ? 'idle' : 'done') : a.phase === 'running' ? 'running' : a.phase === 'paused' ? 'paused' : 'idle';
+    if (state === 'idle' && !all) continue;
+    const left = a.endsAt ? a.endsAt - now : null;
+    out.push({key, card: key, id: a.status, name: a.name, icon: a.kind === 'dryer' ? 'dryer' : 'washer', state, endsAt: state === 'running' ? a.endsAt : null, at: a.since || 0,
+      text: state === 'done' ? 'Done' : state === 'idle' ? 'Not running' : left != null && left > 0 ? (left < 3600e3 ? leftText(left / 1000) : minsText(left)) : a.label,
+      sub: state === 'done' ? (a.since ? (now - a.since < 6e4 ? 'Just now' : `${minsText(now - a.since)} ago`) : '') : state === 'idle' ? 'Shows up here when it starts' : state === 'paused' ? 'Paused' : a.label,
+      part: null, open: 'laundry-open'});
+  }
+  for (const t of ctx.timers || []) {
+    const key = `timer.${t.src}.${t.id}`, state = t.state === 'ringing' ? 'done' : t.state;
+    out.push({key, card: 'timers', id: t.id, name: t.name || 'Timer', icon: 'clock', state, endsAt: t.state === 'running' ? t.endsAt : null, at: t.endsAt || now,
+      text: state === 'done' ? 'Done' : leftText(timerLeft(t, now)), sub: state === 'paused' ? 'Paused' : '', part: t.duration ? Math.min(1, 1 - timerLeft(t, now) / t.duration) : null, open: 'timer-open'});
+  }
+  return out.sort((x, y) => (x.state === 'done') - (y.state === 'done') || 0).sort((x, y) => (y.state === 'done' && x.state === 'done' ? y.at - x.at : 0));
+}
+
+/** Got it: the household patch that clears this cycle on every display. */
+function watchClearPatch(household, w) {
+  return {watchCleared: cleanWatchCleared({...(household?.watchCleared || {}), [w.key]: w.at})};
 }
 
 // \u2500\u2500 src/core/schedule.js
@@ -3147,6 +4084,499 @@ function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}}) {
   };
 }
 
+// \u2500\u2500 src/core/pgbutton.js
+// The rail's PG button (punch list 63, 3.0.0): a hidden bonus shortcut, chosen per display. Clock Mode unless the display picks
+// a page or a device. Phones have no PG button, so they never use it.
+
+/** What a PG button may control: what Home's shortcuts can run, plus locks (a tap locks, and unlocking asks first). */
+const PG_DOMAINS = ['light', 'fan', 'switch', 'input_boolean', 'automation', 'script', 'scene', 'button', 'input_button', 'cover', 'lock'];
+
+const PG_CLOCK = {kind: 'clock', target: null};
+
+/** A saved choice, cleaned: anything missing or unknown is Clock Mode, so older displays keep what they had. `pages`: every page's key. */
+function cleanPgButton(v, pages) {
+  if (!v || typeof v !== 'object') return PG_CLOCK;
+  const t = typeof v.target === 'string' ? v.target : '';
+  if (v.kind === 'page' && pages.includes(t)) return {kind: 'page', target: t};
+  if (v.kind === 'device' && /^[a-z_]+\.[\w]+$/.test(t) && PG_DOMAINS.includes(t.split('.')[0])) return {kind: 'device', target: t};
+  return PG_CLOCK;
+}
+
+/**
+ * What a tap does now: `{act: 'clock'}`, `{act: 'nav', page}` or `{act: 'pg-run', id}`. A page that's off on this display,
+ * or a device Home Assistant no longer has, falls back to Clock Mode until it's back. `tabs` are the pages in the navigation.
+ */
+function pgAction(pb, m, tabs) {
+  const c = pb || PG_CLOCK;
+  if (c.kind === 'page' && tabs.some(([k]) => k === c.target)) return {act: 'nav', page: c.target};
+  if (c.kind === 'device' && m?.entities?.[c.target]) return {act: 'pg-run', id: c.target};
+  return {act: 'clock'};
+}
+
+/** The id the picker uses for each choice: `pg:clock`, `page:<page>`, or the entity id. */
+const pgPickId = c => (c.kind === 'clock' ? 'pg:clock' : c.kind === 'page' ? `page:${c.target}` : c.target);
+
+function pgFromPick(id, pages) {
+  if (id === 'pg:clock') return PG_CLOCK;
+  if (id.startsWith('page:')) return cleanPgButton({kind: 'page', target: id.slice(5)}, pages);
+  return cleanPgButton({kind: 'device', target: id}, pages);
+}
+
+// \u2500\u2500 src/core/ticker.js
+// The calendar ticker (3.0.0): a strip along the bottom of the dashboard with what's coming up. Off by default; never in Clock Mode.
+// Profile `ticker` {on, cals}: cals null follows Up next (the calendars on for this display), or lists its own calendars.
+
+const TICKER_OFF = {on: false, cals: null};
+const TICKER_MAX = 20;          // events in the strip at most
+const TICKER_STEP = 8000;       // ms per event when it doesn't scroll
+const TICKER_SPEED = 40;        // px a second when it scrolls
+const SHIFT = [[0, 0], [3, -1], [-2, 1], [1, 2], [-3, -2], [2, 0]];   // burn-in: a few pixels, a new place every few minutes
+const TICKER_SHIFT_EVERY = 180000;
+
+/** A saved ticker, cleaned: anything unknown falls back to off and Same as Up next. */
+function cleanTicker(t) {
+  if (!t || typeof t !== 'object') return {...TICKER_OFF};
+  const cals = Array.isArray(t.cals) ? [...new Set(t.cals.filter(s => typeof s === 'string' && /^calendar\.\w+$/.test(s)))].slice(0, 12) : null;
+  return {on: t.on === true, cals};
+}
+
+/** The calendars the ticker reads, or null when it reads Up next's events. */
+const tickerCals = (t, calendars = []) => (t?.cals ? t.cals.filter(id => calendars.some(c => c.id === id)) : null);
+
+/** What the strip shows: events not over yet, soonest first, at most TICKER_MAX. */
+function tickerEvents(events, now = new Date()) {
+  return (events || []).filter(e => e?.start && (e.end || e.start) > now).sort((a, b) => a.start - b.start).slice(0, TICKER_MAX);
+}
+
+/** The day word for an event: Now, Today, Tomorrow or a weekday. */
+function tickerDay(e, now = new Date()) {
+  if (e.start <= now && (e.end || e.start) > now) return e.allDay ? 'Today' : 'Now';
+  const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()), diff = Math.round((day(e.start) - day(now)) / 864e5);
+  return diff <= 0 ? 'Today' : diff === 1 ? 'Tomorrow' : e.start.toLocaleDateString('en-US', {weekday: 'short'});
+}
+
+/** The burn-in offset in px for this moment. */
+const tickerShift = (now = Date.now()) => SHIFT[Math.floor(+now / TICKER_SHIFT_EVERY) % SHIFT.length];
+
+/** Which event a stepping ticker shows now. */
+const tickerIndex = (n, now = Date.now()) => (n ? Math.floor(+now / TICKER_STEP) % n : 0);
+
+// \u2500\u2500 src/core/saver.js
+// Screen Saver (3.0, item 71): which screen saver a display shows, and when. Night Clock is what Clock Mode was. `profile.saver` holds
+// the usual saver (`kind`), the Schedule (up to four windows, each with its own saver, which starts by itself inside it, as Clock Mode's
+// own schedule did), and each saver's look. Night Clock's look stays in `profile.clock`, with Start by itself and the general choices.
+// None leaves the screen to the kiosk app's own screensaver. No DOM here.
+
+/** The screen savers: None, Night Clock (Clock Mode until 3.0) and PG Dash's own, then Custom (your photo and colors). */
+const SAVERS = ['none', 'clock', 'fruit', 'broker', 'pixel', 'custom'];
+/** The savers that draw something (all but None). */
+const SHOWN_SAVERS = SAVERS.filter(k => k !== 'none');
+const SAVER_NAMES = {none: 'None', clock: 'Night Clock', fruit: 'Bitten Fruit', broker: 'Data Broker', pixel: 'Pixel Saver', custom: 'Custom'};
+const SAVER_NOTES = {none: 'PG Dash shows none \u00b7 your kiosk browser\u2019s own screensaver, if it has one', clock: 'The time in dim amber on black, for the night',
+  fruit: 'Calm and minimal: thin type over soft, slowly shifting color', broker: 'Bold rounded shapes, strong color and big type',
+  pixel: 'A blocky little world whose sky follows the real time of day', custom: 'Your own photo, in the colors you pick'};
+const SAVER_RULES_MAX = 4;
+
+/** Each saver's own colors. Custom's accent colors the time's second half, the icons and the date. */
+const FRUIT_TONES = ['dawn', 'sea', 'moss', 'dusk'];
+const BROKER_TONES = ['sky', 'lime', 'coral', 'grape'];
+const CUSTOM_ACCENTS = ['snow', 'amber', 'mint', 'sky', 'rose', 'violet'];
+/** The faces each saver can have, drawn in its own style. Pixel Saver's dial is its own pixel one, with no Bolt. */
+const SAVER_FACES = {fruit: ['digital', 'big', 'analog', 'character'], broker: ['digital', 'big', 'analog', 'character'], pixel: ['digital', 'big', 'analog'], custom: ['digital', 'big', 'analog', 'character']};
+const DIALS = ['plain', 'numerals', 'minimal'], SIZES = ['s', 'm', 'l', 'xl'], STRENGTHS = [100, 75, 50, 25], POSES = ['tl', 'tc', 'tr', 'ml', 'c', 'mr', 'bl', 'bc', 'br'];
+const sv_PHOTO_LOOKS = ['clear', 'weak', 'medium', 'strong'];
+/** Each saver's look until it's changed: where its time sits suits its design. */
+const LOOK_BASE = {time: true, face: 'digital', dial: 'plain', seconds: false, timeSize: 'xl', textOpacity: 100};
+const defaultLooks = () => ({fruit: {...LOOK_BASE, pos: 'bl', tone: 'dawn'}, broker: {...LOOK_BASE, pos: 'c', tone: 'sky'}, pixel: {...LOOK_BASE, pos: 'tc'},
+  custom: {...LOOK_BASE, pos: 'bl', accent: 'snow', photo: null, photoLook: 'clear'}});
+
+const svTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+const svPick = (list, v, d) => (list.includes(v) ? v : d);
+
+/** A new display's choice: Data Broker, all day. A display updating to 3.0 has no `saver` yet and keeps Night Clock (fromClock()). */
+const defaultSaver = () => ({v: 2, kind: 'broker', rules: [], looks: defaultLooks()});
+
+/**
+ * An older display's saver, from its Clock Mode: Night Clock, and its old Schedule as a Schedule window for Night Clock, so it opens
+ * and closes at the same times as before.
+ */
+function fromClock(clock) {
+  const rules = clock?.schedule && svTime(clock.from) && svTime(clock.to) ? [{from: clock.from, to: clock.to === clock.from ? clock.from : clock.to, kind: 'clock'}] : [];
+  return {v: 2, kind: 'clock', rules, looks: defaultLooks()};
+}
+
+function cleanLook(kind, l, old) {
+  const d = defaultLooks()[kind], v = l && typeof l === 'object' ? l : {};
+  const out = {time: typeof v.time === 'boolean' ? v.time : d.time, face: svPick(SAVER_FACES[kind], v.face, d.face), dial: svPick(DIALS, v.dial, d.dial),
+    seconds: v.seconds === true, timeSize: svPick(SIZES, v.timeSize, d.timeSize), textOpacity: svPick(STRENGTHS, +v.textOpacity, d.textOpacity), pos: svPick(POSES, v.pos, d.pos)};
+  if (kind === 'fruit') { out.tone = svPick(FRUIT_TONES, v.tone ?? old?.tone, d.tone); if (!v.pos && old?.spot === 'middle') out.pos = 'c'; }   // 3.0 test builds: fruit {tone, spot}
+  if (kind === 'broker') out.tone = svPick(BROKER_TONES, v.tone ?? old?.tone, d.tone);
+  if (kind === 'custom') Object.assign(out, {accent: svPick(CUSTOM_ACCENTS, v.accent, d.accent), photo: isUploadedPhoto(v.photo) ? v.photo : null, photoLook: svPick(sv_PHOTO_LOOKS, v.photoLook, d.photoLook)});
+  return out;
+}
+
+/** Cleans the saver part of a profile. Missing (an older display): Night Clock, with its old schedule (`clock`). */
+function cleanSaver(v, clock) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return fromClock(clock);
+  const rules = (Array.isArray(v.rules) ? v.rules : []).filter(r => r && SAVERS.includes(r.kind) && svTime(r.from) && svTime(r.to) && r.from !== r.to)
+    .slice(0, SAVER_RULES_MAX).map(r => ({from: r.from, to: r.to, kind: r.kind}));
+  const looks = {};
+  for (const k of Object.keys(SAVER_FACES)) looks[k] = cleanLook(k, v.looks?.[k], v[k]);
+  return {v: 2, kind: svPick(SAVERS, v.kind, 'clock'), rules, looks};
+}
+
+const svMinutes = t => +t.slice(0, 2) * 60 + +t.slice(3);
+/** Is `now` inside from\u2013to? A window that ends earlier than it starts runs past midnight. */
+const inWindow = (from, to, now) => {
+  const a = svMinutes(from), b = svMinutes(to), m = now.getHours() * 60 + now.getMinutes();
+  return a < b ? m >= a && m < b : m >= a || m < b;
+};
+
+/** The Schedule window holding this minute, if any: the first one listed wins. */
+const activeRule = (saver, now = new Date()) => cleanSaver(saver).rules.find(r => inWindow(r.from, r.to, now)) || null;
+
+/** The saver due now: the window's, else the usual one. 'none' means PG Dash shows none. */
+const saverDue = (saver, now = new Date()) => activeRule(saver, now)?.kind || cleanSaver(saver).kind;
+
+/**
+ * Clock Mode's start-and-close rules (windowStart, clockDue, holdsNative in clock.js) read `clock.schedule`, `from` and `to`. This
+ * gives them the Schedule window holding now instead, so a window starts its saver by itself and closes it at its end, as Clock
+ * Mode's own schedule did; a None window, and None as the usual saver, start nothing.
+ */
+function saverClock(clock, saver, now = new Date()) {
+  const r = activeRule(saver, now), none = saverDue(saver, now) === 'none';
+  return {...clock, schedule: !!r && r.kind !== 'none', from: r?.from || clock.from, to: r?.to || clock.to, idle: none ? 0 : clock.idle};
+}
+
+/** Every saver this display uses (the usual one and the windows'), in SAVERS order, None left out. */
+const saversUsed = saver => { const s = cleanSaver(saver), on = new Set([s.kind, ...s.rules.map(r => r.kind)]); return SHOWN_SAVERS.filter(k => on.has(k)); };
+
+/** A new window, after the last one: Night Clock overnight, unless the usual saver is Night Clock, then Data Broker by day. */
+function nextRule(saver) {
+  const s = cleanSaver(saver);
+  return s.kind === 'clock' ? {from: '07:00', to: '21:00', kind: 'broker'} : {from: '21:00', to: '07:00', kind: 'clock'};
+}
+
+/** The edits Settings makes, each returning the whole cleaned saver: the usual saver, a window's parts, add and remove, a look. */
+function saverPatch(saver, op, a = {}) {
+  const s = cleanSaver(saver), rules = s.rules.map(r => ({...r}));
+  if (op === 'kind') return cleanSaver({...s, kind: a.kind});
+  if (op === 'add') return rules.length >= SAVER_RULES_MAX ? s : cleanSaver({...s, rules: [...rules, nextRule(s)]});
+  if (op === 'remove') return cleanSaver({...s, rules: rules.filter((_, i) => i !== a.i)});
+  if (op === 'rule' && rules[a.i] && ['from', 'to', 'kind'].includes(a.k)) {
+    const r = {...rules[a.i], [a.k]: a.v};
+    if (r.from === r.to) return s;   // an empty window: keep what was there
+    rules[a.i] = r; return cleanSaver({...s, rules});
+  }
+  if (op === 'look' && s.looks[a.saver]) {
+    const v = a.k === 'textOpacity' ? +a.v : a.k === 'time' || a.k === 'seconds' ? a.v === true || a.v === 'true' : a.v;
+    return cleanSaver({...s, looks: {...s.looks, [a.saver]: {...s.looks[a.saver], [a.k]: v}}});
+  }
+  return s;
+}
+
+// \u2500\u2500 src/core/announce.js
+// Announcements (3.0), through the HA-nnounce integration (github.com/fabioscarparo/ha-nnounce): PG Dash draws its own page and talks to
+// the interfaces HA-nnounce's own card uses: WS hannounce/info (speakers, defaults, quiet hours), hannounce/say (typed text, read out by
+// Home Assistant's TTS), hannounce/replay, hannounce/subscribe, and POST /api/hannounce/announce (a recording, multipart). HA-nnounce does
+// the work in Home Assistant (cleanup, chime, volume set and put back, quiet hours), so PG Dash keeps no audio and changes none of its options.
+// Pure parts here; the page is src/ui/announce.js and the calls are in src/index.js (_annLoad, _annSay, _annRecord).
+
+const ANN_SET_MAX = 20;          // saved speaker sets in a household
+const ANN_SET_IDS = 100;         // speakers in one set
+const ANN_TEXT_MAX = 1000;       // HA-nnounce's MAX_MESSAGE_LENGTH
+const ANN_REPO = 'https://github.com/fabioscarparo/ha-nnounce';
+const ANN_HACS = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=fabioscarparo&repository=ha-nnounce&category=integration';
+const SPEAKER_ID = /^media_player\.\w+$/;
+
+/** Is HA-nnounce installed and set up? Its service domain is there for every user; `info` then says whether its entry loaded. */
+const hasAnnounce = hass => !!hass?.services?.hannounce;
+
+/**
+ * What this browser can do: 'voice' (microphone and recording), or why not. A microphone is only offered in a secure context: HTTPS, or a
+ * page served from the device itself, as the Kiosk Satellite app does.
+ */
+function micSupport({secure, media, recorder}) {
+  if (!secure) return 'insecure';
+  if (!media || !recorder) return 'nomic';
+  return 'voice';
+}
+const MIC_WHY = {
+  insecure: 'Voice needs Home Assistant over HTTPS. Typed messages work everywhere.',
+  nomic: 'This browser can\u2019t record here. Typed messages still work.',
+  denied: 'The microphone isn\u2019t allowed for this page. Allow it in the browser\u2019s or app\u2019s settings, then try again.',
+};
+
+/** The recording format to ask for: the first one the browser can make that HA-nnounce takes. */
+function recType(isSupported) {
+  for (const [type, ext] of [['audio/webm;codecs=opus', 'webm'], ['audio/ogg;codecs=opus', 'ogg'], ['audio/mp4', 'm4a'], ['audio/webm', 'webm']]) {
+    try { if (isSupported(type)) return {type, ext}; } catch { /* asked in a way this browser doesn't know */ }
+  }
+  return {type: '', ext: 'webm'};
+}
+
+/** hannounce/info in the shape PG Dash uses; null when it isn't a reply HA-nnounce would give (it changed: say so, don't guess). */
+function readInfo(r) {
+  if (!r || !Array.isArray(r.speakers) || typeof r.defaults !== 'object') return null;
+  const speakers = r.speakers.filter(s => SPEAKER_ID.test(s?.entity_id)).map(s => ({
+    id: s.entity_id, name: String(s.name || s.entity_id), area: s.area || null, areaId: s.area_id || null, group: !!s.group,
+    platform: s.platform || '', available: s.available !== false}));
+  const d = r.defaults || {}, q = r.quiet || {};
+  return {
+    speakers,
+    defaults: {volume: Number.isFinite(+d.volume) ? +d.volume : null, chime: d.chime || 'none', maxDuration: Math.max(5, Math.min(300, +d.max_duration || 60)), setVolume: d.set_volume !== false},
+    chimes: Array.isArray(r.chimes) ? r.chimes.filter(c => typeof c === 'string') : [],
+    quiet: {enabled: !!q.enabled, active: !!q.active, mode: q.mode || 'cap_volume', start: q.start || null, end: q.end || null},
+    tts: !!r.tts?.available,
+    last: r.last?.id ? r.last : null,
+  };
+}
+
+/** The same speaker can be listed twice (two integrations for one device): each one carries its platform then, so the choice is clear. */
+function speakerLabel(s, all) {
+  const twice = all.some(x => x !== s && x.name.toLowerCase() === s.name.toLowerCase());
+  return twice && s.platform ? `${s.name} \u00b7 ${s.platform.replace(/_/g, ' ')}` : s.name;
+}
+
+/**
+ * HA-nnounce's speakers as this display shows them (3.0.0): a speaker hidden here with its hold menu (profile `hidden.ann`)
+ * is gone from the page, its groups and what it sends to; a name given here (profile `aliases`) is used.
+ */
+function annShown(info, p) {
+  if (!info) return info;
+  const hid = new Set((p.hidden || {}).ann || []), al = p.aliases || {};
+  return {...info, speakers: info.speakers.filter(s => !hid.has(s.id)).map(s => (al[s.id] ? {...s, name: al[s.id]} : s))};
+}
+
+/**
+ * Every media player Home Assistant has, not only the ones HA-nnounce offers (3.0.0): hannounce/say plays on any media player that
+ * exists and is available, while HA-nnounce's own list leaves out TVs and integrations it doesn't know play audio. The extra ones
+ * come after its own, in their room from the entity or its device, marked `extra`, so *Every speaker* keeps to HA-nnounce's list.
+ * Players hidden or disabled in Home Assistant stay out, as everywhere else in PG Dash.
+ */
+function withAllPlayers(info, states = {}, reg = {}) {
+  if (!info) return info;
+  const known = new Set(info.speakers.map(s => s.id)), ents = new Map((reg.entities || []).map(e => [e.entity_id, e]));
+  const devs = new Map((reg.devices || []).map(d => [d.id, d])), areas = new Map((reg.areas || []).map(a => [a.area_id, a.name]));
+  const extra = Object.keys(states).filter(id => SPEAKER_ID.test(id) && !known.has(id)).flatMap(id => {
+    const e = ents.get(id), st = states[id];
+    if (e?.hidden_by || e?.hidden || e?.disabled_by || e?.entity_category) return [];
+    const areaId = e?.area_id || devs.get(e?.device_id)?.area_id || null;
+    const members = st.attributes?.group_members;
+    return [{id, name: String(st.attributes?.friendly_name || id.split('.')[1].replace(/_/g, ' ')), area: areaId ? areas.get(areaId) || null : null,
+      areaId: areaId && areas.has(areaId) ? areaId : null, group: Array.isArray(members) && members.length > 1 && members[0] !== id,
+      platform: e?.platform || '', available: st.state !== 'unavailable', extra: true}];
+  });
+  return extra.length ? {...info, speakers: [...info.speakers, ...extra]} : info;
+}
+
+/** The section a speaker is moved in: its room on the page (`ann:<area>`, or `ann:none`). */
+const annSection = areaId => `ann:${areaId || 'none'}`;
+
+/** Areas with their speakers, by name, and the speakers with no area last. */
+function speakerAreas(speakers) {
+  const by = new Map();
+  for (const s of speakers) {
+    const k = s.areaId || '';
+    if (!by.has(k)) by.set(k, {id: k, name: s.area || 'No area', ids: []});
+    by.get(k).ids.push(s.id);
+  }
+  return [...by.values()].sort((a, b) => (!a.id - !b.id) || a.name.localeCompare(b.name));
+}
+
+/** Saved speaker sets (household `announceSets`): [{id, name, ids}], names kept short, speakers unique. */
+function cleanSets(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [], seen = new Set();
+  for (const x of v) {
+    const id = typeof x?.id === 'string' && /^[\w-]{1,40}$/.test(x.id) ? x.id : null, name = typeof x?.name === 'string' ? x.name.trim().slice(0, 40) : '';
+    const ids = Array.isArray(x?.ids) ? [...new Set(x.ids.filter(i => typeof i === 'string' && SPEAKER_ID.test(i)))].slice(0, ANN_SET_IDS) : [];
+    if (!id || !name || !ids.length || seen.has(id)) continue;
+    seen.add(id); out.push({id, name, ids});
+    if (out.length >= ANN_SET_MAX) break;
+  }
+  return out;
+}
+
+/** The last choice of speakers on a display (profile `announceLast`): {kind: all|area|set|pick, id?, ids?}, or null. */
+function cleanChoice(v) {
+  if (!v || typeof v !== 'object') return null;
+  if (v.kind === 'all') return {kind: 'all'};
+  if ((v.kind === 'area' || v.kind === 'set') && typeof v.id === 'string' && v.id.length <= 60) return {kind: v.kind, id: v.id};
+  if (v.kind === 'pick' && Array.isArray(v.ids)) { const ids = [...new Set(v.ids.filter(i => typeof i === 'string' && SPEAKER_ID.test(i)))].slice(0, ANN_SET_IDS); return ids.length ? {kind: 'pick', ids} : null; }
+  return null;
+}
+
+/**
+ * The speakers a choice sends to: only ones HA-nnounce offers now and that are available. `missing` counts the ones a saved set or pick
+ * names that HA-nnounce no longer lists (removed, or no longer allowed in its options), so the page can say so.
+ */
+function choiceTargets(choice, speakers, sets) {
+  const known = new Map(speakers.map(s => [s.id, s])), ok = id => known.get(id)?.available;
+  let want = [];
+  if (!choice) return {ids: [], missing: 0, name: ''};
+  if (choice.kind === 'all') return {ids: speakers.filter(s => s.available && !s.group && !s.extra).map(s => s.id), missing: 0, name: 'Every speaker'};
+  if (choice.kind === 'area') {
+    const a = speakerAreas(speakers).find(x => x.id === choice.id);
+    return {ids: (a?.ids || []).filter(ok), missing: 0, name: a?.name || ''};
+  }
+  const set = choice.kind === 'set' ? sets.find(x => x.id === choice.id) : null;
+  want = set ? set.ids : choice.ids || [];
+  return {ids: want.filter(ok), missing: want.filter(id => !known.has(id)).length, name: set?.name || (want.length === 1 ? known.get(want[0])?.name || '' : `${want.length} speakers`)};
+}
+
+/** HA-nnounce's error codes in plain words. */
+function annError(code, message) {
+  const words = {
+    quiet_hours: 'It\u2019s quiet hours in HA-nnounce, so nothing was played.',
+    no_targets: 'None of those speakers can play it right now.',
+    no_voice: 'No voice was heard in the recording. Try again a little closer to the microphone.',
+    too_large: 'The recording is too long.',
+    no_audio: 'Nothing was recorded.',
+    audio_error: 'HA-nnounce couldn\u2019t process the recording.',
+    tts_failed: 'Home Assistant couldn\u2019t read the message out. Check its text-to-speech settings.',
+    play_failed: 'The speakers didn\u2019t start playing it.',
+    not_set_up: 'HA-nnounce isn\u2019t set up yet. Finish it in Settings \u2192 Devices & services in Home Assistant.',
+    external_https_required: 'One of those speakers needs Home Assistant\u2019s external HTTPS address.',
+    unknown_command: 'HA-nnounce has changed. Update PG Dash, or HA-nnounce, and try again.',
+    bad_request: 'HA-nnounce didn\u2019t accept the message.',
+  };
+  return words[code] || (message ? `HA-nnounce: ${String(message).slice(0, 160)}` : 'The announcement didn\u2019t go out.');
+}
+
+/** How a finished announcement reads: "Sent to Kitchen and 3 more". */
+function annSentLine(ids, speakers) {
+  const names = ids.map(id => speakers.find(s => s.id === id)?.name || id.split('.')[1].replace(/_/g, ' '));
+  if (!names.length) return 'Sent';
+  return names.length === 1 ? `Sent to ${names[0]}` : names.length === 2 ? `Sent to ${names[0]} and ${names[1]}` : `Sent to ${names[0]} and ${names.length - 1} more`;
+}
+
+/** What the page shows for quiet hours, or ''. Voice can't be sent then; text can, with Send anyway. */
+function annQuietLine(q) {
+  if (!q?.active) return '';
+  return q.mode === 'skip' ? 'Quiet hours: some speakers are skipped' : 'Quiet hours: volume is turned down';
+}
+
+// \u2500\u2500 src/core/alarms.js
+// Alarms (3.0, punch list 65). A web page can't set a phone's or a tablet's own alarm clock: Android allows that only to an installed app,
+// iOS not at all, and Kiosk Satellite's bridge has no way to set one (its alarms are set in its own screen, ks://alarms). So PG Dash makes
+// a Home Assistant alarm: the household keeps the list (household `alarms`, so every display shows them), and each one is a Home Assistant
+// automation, written by an administrator through the automation editor's own API, that rings whether or not any dashboard is open.
+// It rings on HA-nnounce speakers (61), on Kiosk Satellite tablets (assist_satellite.announce), and on phones through the Home Assistant
+// app (a notification on Android's alarm channel, a critical one on iPhone). Pure parts here; the popup is src/ui/alarms.js.
+
+const ALARM_MAX = 30;
+const ALARM_PREFIX = 'pg_dash_alarm_';
+const WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const ids = (v, re, max = 60) => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && re.test(x)))].slice(0, max) : []);
+
+/** One alarm as it's kept: {id, name, time 'HH:MM', days (0 = Sunday; none = once), person, speakers, sats, phones, chime, repeat 1\u20135, on}. */
+function cleanAlarm(a) {
+  if (!a || typeof a !== 'object' || typeof a.id !== 'string' || !/^[a-z0-9]{1,20}$/.test(a.id) || !TIME.test(a.time)) return null;
+  return {
+    id: a.id, name: typeof a.name === 'string' ? a.name.trim().slice(0, 40) : '', time: a.time,
+    days: [...new Set((Array.isArray(a.days) ? a.days : []).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort(),
+    person: typeof a.person === 'string' && /^person\.\w+$/.test(a.person) ? a.person : null,
+    speakers: ids(a.speakers, /^media_player\.\w+$/), sats: ids(a.sats, /^assist_satellite\.\w+$/), phones: ids(a.phones, /^mobile_app_\w+$/, 20),
+    chime: typeof a.chime === 'string' && /^\w{1,30}$/.test(a.chime) ? a.chime : null,
+    repeat: Math.max(1, Math.min(5, Math.round(+a.repeat) || 1)), on: a.on !== false,
+  };
+}
+const cleanAlarms = v => (Array.isArray(v) ? v.map(cleanAlarm).filter(Boolean).filter((a, i, all) => all.findIndex(b => b.id === a.id) === i).slice(0, ALARM_MAX) : []);
+const alarmRings = a => a.speakers.length + a.sats.length + a.phones.length > 0;
+
+/** The automation's id in Home Assistant, and its entity (found by the id Home Assistant puts in its attributes). */
+const alarmAutoId = a => `${ALARM_PREFIX}${a.id}`;
+const alarmEntity = (a, states) => Object.keys(states || {}).find(id => id.startsWith('automation.') && states[id].attributes?.id === alarmAutoId(a)) || null;
+/** On or off: the automation's own state when Home Assistant has it (a one-time alarm switches itself off once it rang), else as saved. */
+function alarmOn(a, states) {
+  const e = alarmEntity(a, states);
+  return e ? states[e].state === 'on' : a.on;
+}
+
+/** The time in words, for the card and for what's read out: "6:30 AM", or "06:30". */
+function alarmTime(time, use24) {
+  const [h, m] = time.split(':').map(Number);
+  return use24 ? time : `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+/** "Weekdays", "Every day", "Sat, Sun", or "Once". */
+function alarmDays(days) {
+  const s = days.join();
+  if (!days.length) return 'Once';
+  if (days.length === 7) return 'Every day';
+  if (s === '1,2,3,4,5') return 'Weekdays';
+  if (s === '0,6') return 'Weekends';
+  return days.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ');
+}
+const alarmMessage = (a, use24) => `${a.name ? `${a.name}. ` : ''}It\u2019s ${alarmTime(a.time, use24)}.`;
+
+/** When it rings next (ms), or null when it's off. A one-time alarm rings at the next time it's on. */
+function nextRing(a, now, on = a.on) {
+  if (!on) return null;
+  const [h, m] = a.time.split(':').map(Number), base = new Date(now);
+  for (let d = 0; d < 8; d++) {
+    const t = new Date(base.getFullYear(), base.getMonth(), base.getDate() + d, h, m, 0, 0);
+    if (+t > +now && (!a.days.length || a.days.includes(t.getDay()))) return +t;
+  }
+  return null;
+}
+
+/**
+ * The automation for an alarm, in the shape the automation editor saves. Each way it rings carries on if another fails (a phone
+ * that's off, a speaker that's unavailable). A one-time alarm switches its own automation off after it rang.
+ */
+function alarmAutomation(a, {use24 = false} = {}) {
+  const message = alarmMessage(a, use24), title = a.name || 'Alarm', ring = [];
+  if (a.speakers.length) ring.push({action: 'hannounce.announce', target: {entity_id: a.speakers}, data: {message, ...(a.chime ? {chime: a.chime} : {})}, continue_on_error: true});
+  if (a.sats.length) ring.push({action: 'assist_satellite.announce', target: {entity_id: a.sats}, data: {message}, continue_on_error: true});
+  for (const svc of a.phones) {
+    ring.push({action: `notify.${svc}`, continue_on_error: true, data: {title, message, data: {
+      tag: `pg-dash-alarm-${a.id}`, ttl: 0, priority: 'high', channel: 'alarm_stream',   // Android: rings on the alarm channel, even on silent
+      push: {sound: {name: 'default', critical: 1, volume: 1}},                            // iPhone: a critical alert, once the app is allowed them
+    }}});
+  }
+  const every = a.days.length && a.days.length < 7 ? {weekday: a.days.map(d => WD[d])} : {};
+  return {
+    alias: `PG Dash alarm: ${title} ${alarmTime(a.time, use24)}`,
+    description: 'Made by PG Dash. Change or delete it in PG Dash (tap the clock, then Alarms), so every display keeps the same list.',
+    mode: 'single',
+    triggers: [{trigger: 'time', at: `${a.time}:00`, ...every}],
+    conditions: [],
+    actions: [
+      ...(a.repeat > 1 ? [{repeat: {count: a.repeat, sequence: [...ring, {delay: {seconds: 30}}]}}] : ring),
+      ...(a.days.length ? [] : [{action: 'automation.turn_off', target: {entity_id: '{{ this.entity_id }}'}}]),
+    ],
+  };
+}
+
+const alarmSlug = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').replace(/[\s-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+
+/**
+ * Where an alarm can ring, found by what's there, never by names: Kiosk Satellite tablets (and any other Assist satellite that can
+ * announce), and phones with the Home Assistant app (its notify.mobile_app_* actions, named from their device in the registry).
+ */
+function alarmPlaces(hass, devices = []) {
+  const st = hass?.states || {};
+  const sats = Object.keys(st).filter(id => id.startsWith('assist_satellite.') && (st[id].attributes?.supported_features & 1) && st[id].state !== 'unavailable')
+    .map(id => ({id, name: String(st[id].attributes.friendly_name || id).replace(/\s*assist satellite$/i, '')}));
+  const named = new Map(devices.map(d => [alarmSlug(d.name_by_user || d.name), d.name_by_user || d.name]));
+  const phones = Object.keys(hass?.services?.notify || {}).filter(s => s.startsWith('mobile_app_'))
+    .map(id => ({id, name: named.get(id.slice(11)) || id.slice(11).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}));
+  return {sats: sats.sort((a, b) => a.name.localeCompare(b.name)), phones: phones.sort((a, b) => a.name.localeCompare(b.name))};
+}
+
+/** What an alarm rings on, in a few words: "Kitchen Speaker + 2 more". */
+function alarmWhere(a, names) {
+  const all = [...a.speakers, ...a.sats, ...a.phones].map(id => names[id] || id.split('.').pop().replace(/^mobile_app_/, '').replace(/_/g, ' '));
+  return !all.length ? 'Rings nowhere yet' : all.length === 1 ? all[0] : `${all[0]} + ${all.length - 1} more`;
+}
+
+/** The household's alarms on a display's clock: everyone's, and the ones for this display's person; soonest first. */
+function alarmsComing(alarms, states, now, person) {
+  return alarms.filter(a => !a.person || a.person === person).map(a => ({a, at: nextRing(a, now, alarmOn(a, states))})).filter(x => x.at).sort((x, y) => x.at - y.at);
+}
+
 // \u2500\u2500 src/core/profiles.js
 // Display profiles: what each screen in the house shows.
 // Stored in Home Assistant (frontend user data, so every tablet signed in as that user can see and
@@ -3168,9 +4598,17 @@ function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}}) {
 
 
 
+
+
+
+
+
+
+
+
 /** How many shortcuts the Climate page holds: a light, switch, fan or shade each. */
 const CLIMATE_SC_MAX = 8;
-const SERVICES = ['rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'alerts'];
+const SERVICES = ['rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'announce', 'alerts'];
 /** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
 /**
  * Speakers & TVs, Camera and Sports scores joined Home's cards in 2.42.0 (homeV 1). A display saved before then starts with
@@ -3188,7 +4626,7 @@ function withoutOldCards({'home-cards': cards = [], ...rest}) {
 }
 /** Navigation pages: [id, label, icon]. Home and Settings are always shown; the rest are SERVICES a display can turn off. */
 const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['climate', 'Climate', 'thermo'], ['covers', 'Shades', 'shade'], ['media', 'Media', 'music'],
-  ['security', 'Security', 'shield'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['vehicles', 'Vehicles', 'car'], ['sports', 'Sports', 'trophy'], ['alerts', 'Alerts', 'bell']];
+  ['security', 'Security', 'shield'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['vehicles', 'Vehicles', 'car'], ['sports', 'Sports', 'trophy'], ['announce', 'Announce', 'megaphone'], ['alerts', 'Alerts', 'bell']];
 /** What a display calls its page of window coverings (`coversName`): its label and icon, in the navigation and everywhere else. */
 const COVER_NAMES = {shades: ['Shades', 'shade'], blinds: ['Blinds', 'blinds'], covers: ['Covers', 'covers'], drapes: ['Drapes', 'drapes']};
 /** A page's [id, label, icon] on this display: only the coverings page goes by the display's own name for it. */
@@ -3201,7 +4639,7 @@ const IDLE_CHOICES = [0, 30, 60, 120, 300, 600];
 const DEFAULT_IDLE_HOME = 120;   // matches the tablet's Kiosk Satellite screensaver timeout
 const PROFILE_KEY = 'pg_dash_displays';
 /** Security's lists that fold (security.js). */
-const SEC_FOLDS = ['locks', 'doors-out', 'doors-in', 'safety'];
+const SEC_FOLDS = ['summary', 'locks', 'doors-out', 'doors-in', 'safety'];
 const MAX_HOME_PLAYERS = 4, MAX_ADDED_PLAYERS = 100;
 const DEVICE_KEY = 'pg-dash:display-id';
 const LOCAL_KEY = 'pg-dash:displays';
@@ -3220,8 +4658,8 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], sportsWhen: 'always', sportsLogos: true, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 5, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
+    navV: 5, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -3297,6 +4735,7 @@ function normalizeProfile(p, id = p?.id) {
     navV: 5,
     homeV: 1,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
+    allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover)\.[\w]+$/.test(s)))],   // held out of every All off (3.0.0)
     climateShortcuts: [...new Set((list(p.climateShortcuts) || []).filter(s => /^(light|switch|fan|cover)\.[\w]+$/.test(s)))].slice(0, CLIMATE_SC_MAX),   // the Climate page's own (2.37.0)
     // Speakers and TVs on Home, in order, for each Home room this display has had (players.js). A room not in here is automatic.
     roomPlayers: cleanRoomPlayers(p.roomPlayers, p.homePlayers, str(p.room, null)),
@@ -3356,9 +4795,17 @@ function normalizeProfile(p, id = p?.id) {
     homeCamera: typeof p.homeCamera === 'string' && /^camera\.\w+$/.test(p.homeCamera) ? p.homeCamera : null,
     // Sports scores (2.42.0, src/core/sports.js): TeamTracker sensors left off Home, whether it shows every game or only
     // game days ('gameday': the card is gone the rest of the week), and the teams' logos (off: their colors and short names).
-    sportsOff: (list(p.sportsOff) || []).filter(s => /^sensor\.\w+$/.test(s)).slice(0, 60),
+    sportsOff: (list(p.sportsOff) || []).filter(s => /^(sensor|wrestling_show)\.\w+$/.test(s)).slice(0, 60),
+    // Cards for single wrestling shows (3.0.0, src/core/wrestling.js): the integration's show_key of each, such as wwe_raw.
+    wrShows: [...new Set((list(p.wrShows) || []).filter(s => WR_SHOW_KEY.test(s)))].slice(0, 40),
     sportsWhen: p.sportsWhen === 'gameday' ? 'gameday' : 'always',
     sportsLogos: p.sportsLogos !== false,
+    // Show TeamTracker's teams and Wrestling Tracker's promotions on this display (3.0.0): off for someone who doesn't follow them.
+    sportsTeamTracker: p.sportsTeamTracker !== false,
+    sportsWrestling: p.sportsWrestling !== false,
+    // Announcements (3.0, src/core/announce.js): voice or text first, and the speakers last sent to, on this display.
+    announceMode: p.announceMode === 'text' ? 'text' : 'voice',
+    announceLast: cleanChoice(p.announceLast),
     // Climate on Phone and Mini: the modes and fan row under More, closed until opened (2.14.5).
     climateOpen: p.climateOpen === true,
     // Where Home's cards sit, for each kind of layout that was rearranged (see homelayout.js).
@@ -3370,6 +4817,8 @@ function normalizeProfile(p, id = p?.id) {
     seen: typeof p.seen === 'string' && p.seen.length <= 600 ? p.seen : null,
     // Calendars this display leaves out (Calendar page and Home's Up next). New calendars show until switched off.
     calendarsOff: (list(p.calendarsOff) || []).filter(s => /^calendar\.[\w]+$/.test(s)).slice(0, 100),
+    saver: cleanSaver(p.saver, normalizeClock(p.clock)),   // which screen saver, and when (3.0.0): Night Clock (Clock Mode until then) unless chosen
+    ticker: cleanTicker(p.ticker),   // the calendar ticker along the bottom (3.0.0): off, or on with Up next's calendars or its own
     // Alerts this display ignores: `${type}|${deviceId}` (see health.js). Kept until restored, even while the issue is clear.
     ignored: (list(p.ignored) || []).filter(s => ISSUE_KEY.test(s)).slice(0, 500),
     layout: ['auto', 'wide', 'compact', 'mini', 'portrait', 'phone'].includes(p.layout) ? p.layout : 'auto',
@@ -3391,7 +4840,8 @@ function normalizeProfile(p, id = p?.id) {
     unitTemp: TEMP_UNITS.includes(p.unitTemp) ? p.unitTemp : 'auto',
     timeFormat: TIME_FORMATS.includes(p.timeFormat) ? p.timeFormat : 'auto',
     unitMeasure: MEASURES.includes(p.unitMeasure) ? p.unitMeasure : 'auto',
-    tempStep: TEMP_STEPS.includes(p.tempStep) ? p.tempStep : 'auto',   // Temperature steps: 'auto' follows each thermostat
+    tempStep: TEMP_STEPS.includes(p.tempStep) ? p.tempStep : 'auto',
+    pgButton: cleanPgButton(p.pgButton, PAGES.map(([k]) => k)),   // the rail's PG button: Clock Mode, a page or a device (3.0.0)   // Temperature steps: 'auto' follows each thermostat
     locked: p.locked === true,   // Interface lock: controls work, rearranging doesn't. A guard against slips, not security, so it has no PIN.
     // The touch lesson was finished (or a display saved before there was one was already set up, so its people know their way around).
     learned: typeof p.learned === 'boolean' ? p.learned : !!(p.os || p.room || p.updatedAt > 0),
@@ -3431,6 +4881,10 @@ function normalizeProfile(p, id = p?.id) {
     flatPhoto: isUploadedPhoto(p.flatPhoto) ? p.flatPhoto : null,
     // Rooms page tiles: large (as before 2.14.1), short (about half as tall), or photos (rooms with a Home Assistant photo stay large and show it).
     roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
+    // Tiles (3.0): Home's style, Classic until someone picks Tiles; its screens per class of size (tileset.js), kept while Classic shows.
+    homeStyle: p.homeStyle === 'tiles' ? 'tiles' : 'classic',
+    tiles: p.tiles && typeof p.tiles === 'object' && !Array.isArray(p.tiles) ? cleanTiles(p.tiles) : null,
+    watch: Array.isArray(p.watch) ? [...new Set(p.watch.filter(x => typeof x === 'string' && /^[\w.-]{1,80}$/.test(x)))].slice(0, 40) : null,   // which appliances this display watches; null is all
     coversName: Object.hasOwn(COVER_NAMES, p.coversName) ? p.coversName : 'shades',
     coverSwipe: p.coverSwipe === 'updown' ? 'updown' : 'across',   // how a finger moves a shade's tile: left to right, or up and down
     carLow: [10, 15, 20, 25].includes(+p.carLow) ? +p.carLow : 15,   // Vehicles: fuel or battery under this percent shows red
@@ -3438,6 +4892,8 @@ function normalizeProfile(p, id = p?.id) {
     carFold: cleanCarFold(p.carFold),
     // Security's lists folded to their title on this display (issue 11).
     secFold: Array.isArray(p.secFold) ? [...new Set(p.secFold.filter(k => SEC_FOLDS.includes(k)))] : [],
+    // Start for a car that starts through an action (3.0, punch list 62): the last length and temperature, by car.
+    carStart: Object.fromEntries(Object.entries(p.carStart && typeof p.carStart === 'object' && !Array.isArray(p.carStart) ? p.carStart : {}).filter(([k, v]) => /^[\w-]{1,80}$/.test(k) && Number.isFinite(+v?.min) && Number.isFinite(+v?.temp)).slice(0, 20).map(([k, v]) => [k, {min: +v.min, temp: +v.temp}])),
     carCard: cleanCarCard(p.carCard),   // Vehicles: per car, standard parts moved to Details and readings added to the card   // Vehicles Details: rows moved behind, or out from behind, Show more and More controls
     mediaAdd: p.mediaAdd !== false,   // Home's "Add a speaker or TV" box, for a room with none; held, it can be hidden
     // All secure on Home's Around the house: a chip in the title line (2.15.8) or its own row, as before 2.15.8.
@@ -3513,11 +4969,11 @@ function syncSplit(stored, view, bid, at) {
 const syncedDevices = (p, bid) => Object.entries(p?.devices || {}).filter(([k, e]) => !e.gone && k !== bid).map(([k, e]) => ({id: k, ...e}));
 
 /** Themes: 'flat' is the default, with its modes and accents; 'studio' (Flat before 2.12) adds a background that can move. The others bring their own colors and are always dark. */
-const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'datarain', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju', 'sakura'];
+const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'datarain', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju', 'sakura'];
 /** Themes that follow the display's Mode (auto, dark or light) and accent. Only Studio has a background (tint); the seasonal themes are Flat underneath. Beach House follows the Mode but keeps its own accent. */
 const MODE_SKINS = ['flat', 'studio', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'beach'];
 /** Themes with something moving behind the cards, so Background motion applies to them. */
-const MOVING_SKINS = ['studio', 'synthwave', 'steampunk', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'datarain', 'sakura', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju'];
+const MOVING_SKINS = ['studio', 'synthwave', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'datarain', 'sakura', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju'];
 const TINTS = ['auto', 'red', 'green', 'blue', 'purple', 'neutral'];
 
 function applyPreset(profile, key) {
@@ -3570,6 +5026,17 @@ function togglePage(profile, service, on) {
   return SERVICES.filter(s => (s === service ? on : profile.services.includes(s)));
 }
 
+const CAM_SC_MAX = 8;
+const CAM_SC_ID = /^(light|switch|fan|cover|lock|scene|script)\.\w+$/;
+function cleanCamShortcuts(v) {
+  const out = {};
+  for (const [cam, ids] of Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {}).slice(0, 100)) {
+    const list = Array.isArray(ids) ? [...new Set(ids.filter(x => typeof x === 'string' && CAM_SC_ID.test(x)))].slice(0, CAM_SC_MAX) : [];
+    if (/^camera\.\w+$/.test(cam) && list.length) out[cam] = list;
+  }
+  return out;
+}
+
 /** House-wide settings shared by every display: devices hidden from PG Dash. */
 function normalizeHousehold(h) {
   const hidden = Array.isArray(h?.hidden) ? [...new Set(h.hidden.filter(x => typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x)))] : [];
@@ -3577,7 +5044,15 @@ function normalizeHousehold(h) {
   const carPhotos = cleanMap(h?.carPhotos, (d, url) => /^[\w-]+$/.test(d) && typeof url === 'string' && /^(\/api\/image\/serve\/[\w-]+\/\d+x\d+|https:\/\/\S+)$/.test(url));
   // Calendar colors chosen in Settings \u2192 Calendar (calendar \u2192 one of CAL_PALETTE); the others are given theirs in order.
   const calColors = cleanMap(h?.calColors, (id, c) => /^calendar\.\w+$/.test(id) && CAL_PALETTE.includes(c));
-  return {hidden, carPhotos, calColors, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
+  // Watching (3.0): Got it, cleared on every display, with the cycle cleared (its finish time) so the next one still shows.
+  const watchCleared = cleanWatchCleared(h?.watchCleared);
+  // A camera popup's shortcuts (3.0), set by an admin for every display: camera \u2192 up to CAM_SC_MAX devices, scenes or scripts.
+  const camShortcuts = cleanCamShortcuts(h?.camShortcuts);
+  // Announcements' saved speaker sets (3.0), on every display.
+  const announceSets = cleanSets(h?.announceSets);
+  // Home Assistant alarms made in PG Dash (3.0, src/core/alarms.js): each is an automation too; this list is what every display shows.
+  const alarms = cleanAlarms(h?.alarms);
+  return {hidden, carPhotos, calColors, watchCleared, camShortcuts, announceSets, alarms, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
 }
 
 /** How many of today's settings a saved copy has. An older PG Dash writes a copy back without the ones it doesn't know. */
@@ -3705,6 +5180,30 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
       return writeRemote();
     },
     /** A calendar's color for every display, or null for the automatic one. */
+    /** Watching's Got it (3.0): clears one finished cycle on every display. */
+    async setWatchCleared(patch) {
+      household = normalizeHousehold({...household, ...patch, updatedAt: now()});
+      writeLocal();
+      return writeRemote();
+    },
+    /** The household's alarms (3.0): the whole list, after its automations were written. */
+    async setAlarms(list) {
+      household = normalizeHousehold({...household, alarms: list, updatedAt: now()});
+      writeLocal();
+      return writeRemote();
+    },
+    /** Announcements' saved speaker sets for every display (3.0): the whole list. */
+    async setAnnounceSets(list) {
+      household = normalizeHousehold({...household, announceSets: list, updatedAt: now()});
+      writeLocal();
+      return writeRemote();
+    },
+    /** A camera popup's shortcuts for every display (3.0); an empty list clears them. */
+    async setCamShortcuts(cam, ids) {
+      household = normalizeHousehold({...household, camShortcuts: {...household.camShortcuts, [cam]: ids}, updatedAt: now()});
+      writeLocal();
+      return writeRemote();
+    },
     async setCalColor(id, color) {
       const {[id]: _was, ...rest} = household.calColors || {};
       household = normalizeHousehold({...household, calColors: color ? {...rest, [id]: color} : rest, updatedAt: now()});
@@ -4485,9 +5984,11 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-tiny] .tile .top{display:contents}
 [data-tiny] .tile b{margin:0}
 [data-tiny] .tile .pct{order:3;margin-left:auto}
-[data-tiny] .tile .cbtn{order:4}
 [data-tiny] .tile .pct:empty{display:none}
 [data-tiny] .roomcard .tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))!important}
+/* item 57: one line each for the name and the status, cut short, so a long name never makes the row taller */
+[data-tiny] .tile>span:last-child{min-width:0;flex:1}
+[data-tiny] .tile :is(b,small){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [data-tiny] .hero{padding:4px 12px}
 [data-tiny] .clock{font-size:32px}
 [data-tiny] .room-h{margin-bottom:6px}
@@ -4560,7 +6061,7 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 `;
 
 // \u2500\u2500 src/ui/phone-styles.js
-// The phone layout (Settings \u2192 Layout & Default Page \u2192 Phone, or Auto on a narrow upright screen). Built for the Home Assistant
+// The phone layout (Settings \u2192 Layout & Pages \u2192 Phone, or Auto on a narrow upright screen). Built for the Home Assistant
 // Companion app and phone browsers: one column, a five-button bar in thumb reach, panels that rise from the bottom,
 // and room for the notch, rounded corners and the gesture bar (safe areas). Same theme, colors and cards as the wall displays.
 // Every rule is scoped to [data-layout=phone], so the wall displays are untouched.
@@ -4627,6 +6128,7 @@ const PHONE_CSS = `
 .pg[data-layout=phone] .iconbtn.sm{width:40px;height:40px}
 .pg[data-layout=phone] .card-h .chip,.pg[data-layout=phone] .sc-card .card-h .chip{height:34px!important;padding:0 14px!important}
 .pg[data-layout=phone] .seg{flex-wrap:wrap;max-width:100%}
+.pg[data-layout=phone] .seg:is(.picker-tabs,.ltabs,.bsrc){flex-wrap:nowrap}   /* a popup's tabs slide instead (styles.js) */
 .pg[data-layout=phone] .seg button{height:38px;padding:0 13px}
 .pg[data-layout=phone] .set-row>div:first-child{min-width:0;flex:1 1 100%}
 .pg[data-layout=phone] .layout-row .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
@@ -4670,7 +6172,6 @@ const PHONE_CSS = `
 .phone-home .sc{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:56px;padding:8px 10px 8px 8px;font-size:13.5px;line-height:1.2}
 .phone-home .sc .ic{flex:none;width:36px;height:36px}
 .phone-home .sc>span:last-child{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.phone-home .sc .cbtn{position:static;order:3;margin:0 0 0 auto;width:34px;height:34px}   /* in the row, after the name: placed over it, it covered the words (issue 11) */
 .phone-home .sc.add.first{grid-column:1/-1;min-height:64px}
 /* this room: shorter tiles, two across */
 .phone-home .roomcard .room-h{flex-wrap:wrap;margin-bottom:12px}
@@ -4679,7 +6180,10 @@ const PHONE_CSS = `
 .phone-home .roomcard .tile{min-height:94px;padding:12px;border-radius:20px}
 .phone-home .roomcard .tiles.many .tile{min-height:76px;padding:10px 12px}
 .phone-home .roomcard .tile .ic{width:36px;height:36px}
-.phone-home .roomcard .tile b{font-size:14px;margin-top:6px}
+.phone-home .roomcard .tile b{font-size:14px;margin-top:6px;line-height:17px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+/* item 57: the name up to two lines, the status one, so neither runs past the tile's bottom edge */
+.phone-home .roomcard .tile>span:last-child{min-width:0}
+.phone-home .roomcard .tile small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .phone-home .rscenes{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px}
 .phone-home .rscenes:empty{display:none}
 .phone-home .a-agenda{min-height:0!important}
@@ -4791,8 +6295,42 @@ const CLOCK_CSS = `
 .clockm[data-photo] :is(.ck-sub,.ck-events,.ck-tm) svg.i{filter:drop-shadow(0 0 2px rgba(0,0,0,.9)) drop-shadow(0 0 8px rgba(0,0,0,.6))}
 .clockm[data-photo] .ck-tm{background:rgba(0,0,0,.28)}
 .ck-stage{flex:1;min-height:0;display:grid;place-items:center;padding:0 14px}
-.ck-block{max-width:90%;text-align:center;transition:transform 4s ease-in-out}
-.ck-time{font-size:min(300px,calc(var(--ch) * 38),calc(var(--cw) * 33));font-weight:200;letter-spacing:-.055em;line-height:1;opacity:var(--ck-hi)}
+.ck-block{max-width:90%;text-align:center;transition:transform 4s ease-in-out;opacity:var(--ck-op,1)}
+/* Position (3.0, GitHub #2): the stage's grid places the block in one of nine spots; text lines up with the side it's on. */
+.clockm[data-pos]:not([data-pos="c"]) .ck-stage{padding:calc(var(--ch) * 4) calc(var(--cw) * 5)}
+.clockm:is([data-pos="tl"],[data-pos="tc"],[data-pos="tr"]) .ck-stage{align-items:start}
+.clockm:is([data-pos="bl"],[data-pos="bc"],[data-pos="br"]) .ck-stage{align-items:end}
+.clockm:is([data-pos="tl"],[data-pos="ml"],[data-pos="bl"]) .ck-stage{justify-items:start}
+.clockm:is([data-pos="tr"],[data-pos="mr"],[data-pos="br"]) .ck-stage{justify-items:end}
+.clockm:is([data-pos="tl"],[data-pos="ml"],[data-pos="bl"]) .ck-block{text-align:left}
+.clockm:is([data-pos="tl"],[data-pos="ml"],[data-pos="bl"]) :is(.ck-sub,.ck-timers){justify-content:flex-start}
+.clockm:is([data-pos="tr"],[data-pos="mr"],[data-pos="br"]) .ck-block{text-align:right}
+.clockm:is([data-pos="tr"],[data-pos="mr"],[data-pos="br"]) :is(.ck-sub,.ck-timers){justify-content:flex-end}
+.ck-pos{display:grid;grid-template-columns:repeat(3,36px);gap:6px}
+.ck-pos button{height:28px;border-radius:8px;border:1px solid var(--line);background:var(--track);display:grid;place-items:center;cursor:pointer;padding:0}
+.ck-pos button i{width:8px;height:8px;border-radius:50%;background:var(--ink3)}
+.ck-pos button[aria-pressed="true"]{background:rgba(var(--glow),.2);border-color:var(--accent)}
+.ck-pos button[aria-pressed="true"] i{background:var(--accent)}
+.ck-time{font-size:calc(min(300px,calc(var(--ch) * 38),calc(var(--cw) * 33)) * var(--ck-scale,1));font-weight:200;letter-spacing:-.055em;line-height:1;opacity:var(--ck-hi)}
+/* The faces (3.0, item 67). Big: heavy numerals as large as the screen allows, side by side or (tall screens) stacked. */
+.ck-big{display:flex;justify-content:center;align-items:baseline;font-size:calc(min(calc(var(--ch) * 62),calc(var(--cw) * 34)) * var(--ck-scale,1));font-weight:700;letter-spacing:-.01em;line-height:.88;opacity:var(--ck-hi)}
+.ck-big i{font-style:normal;margin:0 .02em;transform:translateY(-.06em)}
+.ck-big.tall{flex-direction:column;align-items:center;font-size:calc(min(calc(var(--ch) * 38),calc(var(--cw) * 76)) * var(--ck-scale,1))}
+.clockm:is([data-pos="tl"],[data-pos="ml"],[data-pos="bl"]) .ck-big{justify-content:flex-start}
+.clockm:is([data-pos="tr"],[data-pos="mr"],[data-pos="br"]) .ck-big{justify-content:flex-end}
+.clockm:is([data-pos="tl"],[data-pos="ml"],[data-pos="bl"]) .ck-big.tall{align-items:flex-start}
+.clockm:is([data-pos="tr"],[data-pos="mr"],[data-pos="br"]) .ck-big.tall{align-items:flex-end}
+.clockm[data-photo] .ck-big{text-shadow:0 0 .012em rgba(0,0,0,.75),0 0 .05em rgba(0,0,0,.55),0 0 .14em rgba(0,0,0,.4)}
+/* Analog and Character: the dial (ui/analog.js) in the clock's color; the hands turn by SVG transform once a minute. */
+.ck-dial{display:inline-block;width:calc(min(520px,calc(var(--ch) * 52),calc(var(--cw) * 60)) * var(--ck-scale,1));aspect-ratio:1;opacity:var(--ck-hi)}
+.ck-dial .an{display:block;width:100%;height:100%;overflow:visible}
+.ck-dial .an-ring,.ck-dial .an-dots{opacity:.35}
+.ck-dial .an-character .an-ticks{opacity:.55}
+.an-bolt{opacity:.62}   /* Bolt a little fainter than his arms, so the time reads first */
+.clockm[data-photo] .ck-dial .an:not(:has(.an-sec)){filter:drop-shadow(0 0 3px rgba(0,0,0,.8))}   /* not under a sweeping hand, which would redraw the shadow every frame */
+.an-sec>g{transform-box:view-box;transform-origin:100px 100px;animation:an-sweep 60s linear infinite}
+@keyframes an-sweep{to{transform:rotate(360deg)}}
+.pg:not([data-motion=on]) .an-sec{display:none}
 .ck-timers{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 12px;margin-top:calc(var(--ch) * 1.4)}
 .ck-tm{display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);font-size:clamp(14px,calc(var(--ch) * 2.4),22px);font-weight:550}
 .ck-tm svg.i{width:1.1em;height:1.1em}.ck-tm b{font-weight:650}.ck-tm.paused{opacity:.6}
@@ -4829,6 +6367,167 @@ const CLOCK_CSS = `
 .ck-times{gap:12px 20px}
 .set-row.ck-times>.ck-when{flex:1;min-width:140px;display:flex;align-items:center;gap:10px}
 .ck-when .field{flex:1;min-width:0}
+`;
+
+// \u2500\u2500 src/ui/saver-styles.js
+// The screen savers' looks (3.0, item 71): Bitten Fruit, Data Broker and Pixel Saver, inside Night Clock's layer (.clockm). Sizes come
+// from --cw and --ch (1% of the screen's width and height), as Night Clock's do. Movement is transform and opacity only, on a few plain
+// layers, and only with .pg[data-motion=on]; without it each is a finished still picture. No blend modes and no filters.
+const sv_ON = '.pg[data-motion=on]', SV = '.clockm[data-saver]';
+const SAVER_CSS = `
+.sv-bg{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.clockm:not([data-saver]) .sv-bg,.clockm[data-saver=clock] .sv-bg{display:none}
+${SV}:not([data-saver=clock]){background:#000;color:#fff;--ck-hi:1;--ck-lo:.9}
+${SV}:not([data-saver=clock]) .ck-block{max-width:94%}
+${SV}:not([data-saver=clock]) .ck-ctl button{background:rgba(0,0,0,.42);border-color:rgba(255,255,255,.3);color:#fff}
+${SV}:not([data-saver=clock]) .ck-ctl button.on{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.6)}
+${SV}:not([data-saver=clock]) .ck-ctl .ck-exit{background:#fff;color:#111;border-color:transparent}
+${SV}:not([data-saver=clock]) .ck-hint{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+${SV}:not([data-saver=clock]) .ck-tm{border-color:rgba(255,255,255,.35);background:rgba(0,0,0,.25)}
+
+/* Bitten Fruit: three soft fields of color on a deep ground, a vignette, and thin type. */
+.fr-bg,.db-bg,.px-bg{position:absolute;inset:0;overflow:hidden}
+.fr-bg{background:var(--fr0)}
+.fr-bg i{position:absolute;display:block;border-radius:50%;will-change:transform}
+.fr-a{width:120vmax;height:120vmax;left:-38vmax;top:-52vmax;background:radial-gradient(closest-side,var(--fr1),transparent);opacity:.75}
+.fr-b{width:120vmax;height:120vmax;right:-46vmax;bottom:-60vmax;background:radial-gradient(closest-side,var(--fr2),transparent);opacity:.8}
+.fr-c{width:100vmax;height:100vmax;left:30vmax;top:-30vmax;background:radial-gradient(closest-side,var(--fr3),transparent);opacity:.6}
+.fr-v{inset:0;border-radius:0!important;background:radial-gradient(ellipse at 50% 40%,transparent 40%,rgba(0,0,0,.42))}
+${sv_ON} .fr-a{animation:fr-a 70s ease-in-out infinite alternate}
+${sv_ON} .fr-b{animation:fr-b 90s ease-in-out infinite alternate}
+${sv_ON} .fr-c{animation:fr-c 110s ease-in-out infinite alternate}
+@keyframes fr-a{to{transform:translate(18vmax,14vmax) scale(1.12)}}
+@keyframes fr-b{to{transform:translate(-20vmax,-10vmax) scale(.9)}}
+@keyframes fr-c{to{transform:translate(-26vmax,8vmax) scale(1.18)}}
+.fr{display:flex;flex-direction:column;align-items:center;color:#fff}
+/* Every saver's block follows its Position: lined up with the side it's on (Night Clock's grid in clock-styles places it). */
+.clockm[data-saver]:is([data-pos=tl],[data-pos=ml],[data-pos=bl]) :is(.fr,.px){align-items:flex-start}
+.clockm[data-saver]:is([data-pos=tr],[data-pos=mr],[data-pos=br]) :is(.fr,.px){align-items:flex-end}
+.clockm[data-saver]:is([data-pos=tl],[data-pos=ml],[data-pos=bl]) :is(.fr-line,.ck-timers){justify-content:flex-start}
+.clockm[data-saver]:is([data-pos=tr],[data-pos=mr],[data-pos=br]) :is(.fr-line,.ck-timers){justify-content:flex-end}
+.clockm[data-saver]:is([data-pos=tl],[data-pos=ml],[data-pos=bl]) .db{justify-content:flex-start}
+.clockm[data-saver]:is([data-pos=tr],[data-pos=mr],[data-pos=br]) .db{justify-content:flex-end}
+.fr-date{font-size:clamp(16px,calc(var(--ch) * 3.4),34px);font-weight:500;letter-spacing:.01em;opacity:.86;margin-left:.12em}
+.fr-time{font-size:calc(min(calc(var(--ch) * 30),calc(var(--cw) * 22)) * var(--ck-scale,1));font-weight:200;letter-spacing:-.045em;line-height:.95;margin:.02em 0 .06em -.04em}
+.fr-time small{font-size:.2em;font-weight:400;letter-spacing:.02em;margin-left:.3em;opacity:.8}
+.fr-line{display:flex;flex-wrap:wrap;gap:8px 28px;font-size:clamp(14px,calc(var(--ch) * 2.6),24px);font-weight:500;opacity:.86;margin-left:.12em}
+.fr-line span{display:flex;align-items:center;gap:8px;white-space:nowrap;max-width:min(86vw,560px);overflow:hidden;text-overflow:ellipsis}
+.fr-line svg.i{width:1.1em;height:1.1em;flex:none}
+.clockm[data-saver=fruit] .ck-stage{padding:calc(var(--ch) * 7) calc(var(--cw) * 6)}
+
+/* Data Broker: a deep ground, one big four-petal shape turning very slowly in a corner, and heavy rounded numbers. */
+.db-bg{background:var(--db0)}
+.db-fl{position:absolute;width:86vmax;height:86vmax;right:-30vmax;bottom:-36vmax;fill:var(--dbt);opacity:.55;will-change:transform}
+.db-dot{position:absolute;width:34vmax;height:34vmax;left:-12vmax;top:-14vmax;border-radius:50%;background:var(--dbs);opacity:.9}
+${sv_ON} .db-fl{animation:db-turn 240s linear infinite}
+@keyframes db-turn{to{transform:rotate(360deg)}}
+.db{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:calc(var(--ch) * 3) calc(var(--cw) * 5);color:var(--dbb)}
+.db.tall{flex-direction:column;gap:calc(var(--ch) * 4)}
+.db-time{display:flex;flex-direction:column;align-items:flex-end;font-size:calc(min(calc(var(--ch) * 34),calc(var(--cw) * 24)) * var(--ck-scale,1));font-weight:800;line-height:.84;letter-spacing:-.03em}
+.db.tall .db-time{align-items:center;font-size:calc(min(calc(var(--ch) * 22),calc(var(--cw) * 42)) * var(--ck-scale,1))}
+.db-h{color:var(--dba)}.db-m{color:var(--dbb)}
+.db-time small{font-size:.16em;font-weight:700;letter-spacing:.06em;margin-top:.3em;color:var(--dba);opacity:.85}
+.db-side{display:grid;grid-template-columns:auto auto;gap:calc(min(var(--ch),var(--cw)) * 2.4);align-items:center;justify-items:start;font-size:clamp(14px,calc(min(var(--ch),var(--cw)) * 2.8),28px)}
+.db.tall .db-side{justify-items:center}
+.db-badge{position:relative;width:8.4em;height:8.4em;display:grid;place-items:center;color:var(--dbon)}
+.db-badge svg{position:absolute;inset:0;width:100%;height:100%;fill:var(--dbc);will-change:transform}
+${sv_ON} .db-badge svg{animation:db-turn 90s linear infinite}
+.db-badge span{position:relative;display:flex;flex-direction:column;align-items:center;gap:.1em}
+.db-badge svg.i{position:static;width:1.9em;height:1.9em;fill:none;animation:none}
+.db-badge b{font-size:2.3em;font-weight:800;line-height:1;letter-spacing:-.02em}
+.db-pill{display:flex;flex-direction:column;align-items:center;justify-content:center;width:5.2em;height:8.4em;border-radius:2.6em;background:var(--dbs);color:var(--dbb);font-weight:600}
+.db-pill b{font-size:2.6em;font-weight:800;line-height:1.05;color:var(--dba)}
+.db-pill span{font-size:.92em;opacity:.85;text-transform:uppercase;letter-spacing:.08em}
+.db-card{grid-column:1/-1;max-width:min(17em,44vw);padding:.9em 1.3em;border-radius:1.6em;background:var(--dbs);display:flex;flex-direction:column;gap:.2em}
+.db.tall .db-card{max-width:80vw}
+.db-card small{font-size:.86em;font-weight:600;color:var(--dba);text-transform:uppercase;letter-spacing:.06em}
+.db-card b{font-size:1.25em;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.db-alarm{display:flex;align-items:center;gap:.5em;padding:.6em 1.1em;border-radius:999px;background:var(--dba);color:var(--db0);font-weight:700}
+.db-alarm svg.i{width:1.2em;height:1.2em}
+.db .ck-timers{flex-basis:100%}
+
+/* Pixel Saver: a 192 \u00d7 108 scene scaled up with crisp edges, a pixel-font clock and a boxed line of text, like an old game's. */
+.px-bg{background:#22305c}
+.px-bg svg{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.px-cl{transform:translateX(-60px)}
+.px-cl.c0{transform:translateX(30px)}.px-cl.c1{transform:translateX(120px)}.px-cl.c2{transform:translateX(170px)}
+${sv_ON} .px-cl{animation:px-drift 260s linear infinite}
+${sv_ON} .px-cl.c0{animation-delay:-90s}${sv_ON} .px-cl.c1{animation-duration:340s;animation-delay:-200s}${sv_ON} .px-cl.c2{animation-duration:200s;animation-delay:-150s}
+@keyframes px-drift{from{transform:translateX(-60px)}to{transform:translateX(200px)}}
+.px-smoke path{opacity:.8}
+${sv_ON} .px-smoke path{animation:px-smoke 6s steps(6) infinite}${sv_ON} .px-smoke .s2{animation-delay:-3s}
+@keyframes px-smoke{0%{transform:translate(0,0);opacity:.85}100%{transform:translate(2px,-8px);opacity:0}}
+${sv_ON} .px-st{animation:px-tw 5s steps(2) infinite}${sv_ON} .px-st.b{animation-duration:7s;animation-delay:-2s}
+@keyframes px-tw{50%{opacity:.35}}
+.clockm[data-saver=pixel] .ck-stage{padding:calc(var(--ch) * 6) 14px}
+.px{display:flex;flex-direction:column;align-items:center;gap:calc(var(--ch) * 2.6)}
+.px-time{display:flex;align-items:flex-end;gap:calc(var(--ch) * 1.6)}
+.px-txt{display:block;height:calc(min(calc(var(--ch) * 15),calc(var(--cw) * 18)) * var(--ck-scale,1));width:auto;overflow:visible}
+.px-txt.ampm{height:calc(min(calc(var(--ch) * 6),calc(var(--cw) * 5.6)) * var(--ck-scale,1))}
+.px-time.big .sh{opacity:.85}.px-time.big .px-txt{height:calc(min(calc(var(--ch) * 30),calc(var(--cw) * 22)) * var(--ck-scale,1))}.px-time.big .px-txt.ampm{height:calc(min(calc(var(--ch) * 10),calc(var(--cw) * 7)) * var(--ck-scale,1))}
+.px-txt path{fill:#fff}.px-txt .sh{fill:#1d2d5a;opacity:.45}
+.px[data-phase=night] .px-txt path{fill:#ffe39a}.px[data-phase=night] .px-txt .sh{fill:#05081a}
+.px:is([data-phase=dawn],[data-phase=dusk]) .px-txt .sh{fill:#3a2350}
+.px-box{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:min(88vw,720px);padding:12px 20px;background:#1c2248;color:#f4f1e6;
+  box-shadow:0 -4px 0 0 #f4f1e6,0 4px 0 0 #f4f1e6,-4px 0 0 0 #f4f1e6,4px 0 0 0 #f4f1e6,0 -8px 0 0 #1c2248,0 8px 0 0 #1c2248,-8px 0 0 0 #1c2248,8px 0 0 0 #1c2248;
+  margin:8px;font-size:clamp(13px,calc(var(--ch) * 2.4),22px);font-weight:700;letter-spacing:.03em;text-transform:uppercase;text-align:left}
+.px-box b{color:#ffe39a;font-weight:800}
+.px-box span{display:flex;align-items:center;gap:10px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.px-box svg.i{width:1.15em;height:1.15em;flex:none}
+
+/* The faces in each saver's style (Settings \u2192 its Options \u2192 Clock face). Big: heavy numbers as large as the screen allows. Analog and
+   Character: Night Clock's dial (ui/analog.js), drawn in currentColor, on the saver's own ground. */
+.fr-big{font-size:calc(min(calc(var(--ch) * 50),calc(var(--cw) * 30)) * var(--ck-scale,1));font-weight:300;letter-spacing:-.05em;line-height:.9}
+.fr-big small,.db-big small{font-size:.16em;font-weight:500;letter-spacing:.02em;margin-left:.3em;opacity:.8}
+.sv-dial{width:calc(min(calc(var(--ch) * 46),calc(var(--cw) * 40)) * var(--ck-scale,1));aspect-ratio:1;margin:.6em 0}
+.sv-dial .an{display:block;width:100%;height:100%;overflow:visible}
+.fr-dial .an-ring,.fr-dial .an-dots{opacity:.4}.fr-dial .an-ticks{opacity:.8}
+.db-face{flex:none;width:calc(min(calc(var(--ch) * 54),calc(var(--cw) * 36)) * var(--ck-scale,1));aspect-ratio:1;border-radius:50%;background:var(--dbs);display:grid;place-items:center;color:var(--dbb)}
+.db-face .sv-dial{width:84%;margin:0}.db-face .an-h{color:var(--dba)}.db-face .an-ring{opacity:0}.db-face .an-dots{opacity:.5}
+.db-big{display:flex;align-items:baseline;gap:.14em;font-size:calc(min(calc(var(--ch) * 44),calc(var(--cw) * 26)) * var(--ck-scale,1));font-weight:800;line-height:.9;letter-spacing:-.03em}
+.db-side.row{display:flex;grid-template-columns:none}
+.px-face{width:calc(min(calc(var(--ch) * 30),calc(var(--cw) * 30)) * var(--ck-scale,1));aspect-ratio:1}
+.px-dial{display:block;width:100%;height:100%;image-rendering:pixelated}
+.px-dial .pd-b{fill:#1c2248}.px-dial .pd-r{fill:#f4f1e6}.px-dial .pd-m{fill:#ffffff}.px-dial .pd-h{fill:#ffe39a}
+
+/* Custom: your photo through Night Clock's photo layer, or a wash of the accent; a shade so white text reads on any photo. */
+.cu-bg{position:absolute;inset:0;overflow:hidden}
+.cu-wash{position:absolute;inset:0;background:radial-gradient(ellipse at 18% 20%,color-mix(in srgb,var(--cua) 45%,transparent),transparent 62%),radial-gradient(ellipse at 90% 100%,color-mix(in srgb,var(--cua) 28%,transparent),transparent 60%),#0b0d12}
+.cu-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.18),transparent 30%,transparent 55%,rgba(0,0,0,.5))}
+.clockm[data-saver=custom] .ck-photo{z-index:-2}   /* under the shade, which sits in .sv-bg */
+.clockm[data-saver=custom] .ck-photo{opacity:1}
+.cu-ink .fr-date,.cu-ink .fr-line svg.i,.cu-ink small{color:var(--cua)}
+.cu-ink .an-m,.cu-ink .an-sec{color:var(--cua)}
+.clockm[data-saver=custom][data-photo] .cu-ink{text-shadow:0 0 2px rgba(0,0,0,.7),0 0 10px rgba(0,0,0,.5),0 0 28px rgba(0,0,0,.35)}
+.clockm[data-saver=custom] .ck-stage{padding:calc(var(--ch) * 7) calc(var(--cw) * 6)}
+
+/* Settings: the savers as cards with a small still preview. */
+.sv-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;padding:4px 0 8px}
+.sv-pick{display:flex;flex-direction:column;gap:6px;padding:8px 8px 12px;border-radius:16px;border:1.5px solid var(--line);background:var(--track);color:var(--ink);text-align:left;cursor:pointer}
+.sv-pick[aria-pressed=true]{border-color:var(--accent);background:rgba(var(--glow),.14)}
+.sv-pick b{font-size:15px;padding:0 4px}.sv-pick small{font-size:12.5px;color:var(--ink2);padding:0 4px;line-height:1.3}
+.sv-thumb{height:78px;border-radius:10px;overflow:hidden;position:relative}
+.sv-thumb.clock{background:#000;color:#ff9f5a;display:grid;place-items:center;font-size:30px;font-weight:200;letter-spacing:-.04em}
+.sv-thumb.fruit{background:radial-gradient(circle at 15% 10%,#ff8f6b,transparent 60%),radial-gradient(circle at 90% 100%,#cf5a92,transparent 60%),radial-gradient(circle at 60% 60%,#6a4fd0,transparent 55%),#1c1426;color:#fff;display:flex;align-items:flex-end;padding:8px 10px;font-size:28px;font-weight:200}
+.sv-thumb.broker{background:#0d1520;display:flex;align-items:center;justify-content:center;gap:10px;font-size:26px;font-weight:800;line-height:.85}
+.sv-thumb.broker span{display:flex;flex-direction:column;color:#a9c8ff}.sv-thumb.broker span i{font-style:normal;color:#dbe6ff}
+.sv-thumb.broker em{width:38px;height:38px;border-radius:50%;background:#ffb4a2}
+.sv-thumb.pixel{background:linear-gradient(#4fa7ea,#b8e0f7 62%,#5ea85a 62%,#4f9c3e 80%,#8b5d3b 80%)}
+.sv-thumb.pixel{display:flex;justify-content:center;padding-top:8px}.sv-thumb.pixel b{font:800 22px/1 ui-monospace,monospace;color:#fff;text-shadow:2px 2px 0 #1d2d5a;letter-spacing:.06em}
+.sv-prev{margin-left:auto}
+.sv-thumb.none{background:repeating-linear-gradient(135deg,var(--track),var(--track) 8px,transparent 8px,transparent 16px);border:1.5px dashed var(--line)}
+.sv-thumb.custom{background:linear-gradient(135deg,#3b5875,#c98b6a 60%,#2b2230);display:flex;align-items:flex-end;padding:8px 10px}
+.sv-thumb.custom b{font-size:28px;font-weight:300;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.set-title:has(.sv-prev),.set-h:has(.sv-prev){display:flex;align-items:center;gap:12px}
+.set-title .sv-prev{font-size:14px;letter-spacing:0}
+.sv-swatches{display:flex;gap:10px;flex-wrap:wrap}
+.sv-swatches button{width:34px;height:34px;border-radius:50%;border:2px solid transparent;background:none;padding:3px;cursor:pointer}
+.sv-swatches button i{display:block;width:100%;height:100%;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.sv-swatches button[aria-pressed=true]{border-color:var(--accent)}
+.sv-rule{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px}
+.sv-rule .field{min-width:0}.sv-rule>select.field{flex:1 1 150px}
+.sv-rule .ck-when{flex:1;min-width:130px;display:flex;align-items:center;gap:8px}
+.sv-rule .ck-when .field{flex:1}
 `;
 
 // \u2500\u2500 src/ui/nav-styles.js
@@ -4920,6 +6619,306 @@ const NAV_CSS = `
 .pg[data-setup] .app.app{grid-template-rows:minmax(0,1fr)}
 .pg[data-setup] .app>main{grid-row:1}
 .pg[data-setup][data-dock=top]${TALL} #view>.view{padding-top:0}
+`;
+
+// \u2500\u2500 src/ui/icons.js
+// Line icons (24\u00d724, stroke) shared with the design demo, plus name \u2192 icon guesses for tiles and shortcuts.
+const ICON_PATHS = {
+  layout:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M9 10h12"/>',
+  info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.1"/>',
+  home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>',
+  grip:'<path d="M5 8h14M5 12h14M5 16h14"/>',
+  eyeoff:'<path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c5.5 0 9 5.5 9 7a12 12 0 0 1-2.7 3.6M6.6 6.6C4.4 8 3 10.6 3 12c0 1.5 3.5 7 9 7 1.8 0 3.4-.6 4.7-1.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  pencil:'<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+    grid:'<rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.2"/>',
+  thermo:'<path d="M14 14.76V4.5a2.5 2.5 0 0 0-5 0v10.26a4.5 4.5 0 1 0 5 0Z"/><path d="M11.5 9v7"/>',
+  music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  shield:'<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/>',
+  shieldalert:'<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="M12 8v4.5M12 15.6v.1"/>',
+  calendar:'<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  tasks:'<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  settings:'<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
+  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3Z"/>',
+  lamp:'<path d="M8 3h8l3 7H5l3-7Z"/><path d="M12 10v10M8 21h8"/>',
+  desk:'<path d="M6 21h10M9 21v-6l5-5"/><path d="m12 7 4.5-3.5 3.5 4.5-4.5 3.5Z"/>',
+  ceiling:'<path d="M12 3v4"/><path d="M5 14a7 7 0 0 1 14 0H5Z"/><path d="M10 17.5a2 2 0 0 0 4 0"/>',
+  fan:'<circle cx="12" cy="12" r="1.8"/><path d="M12 10.2c-1-3.2-.4-6.2 2.2-6.7 2.6-.4 3.2 3 .2 5.3M13.6 12.9c3.2.8 5.6 2.9 4.6 5.3-1 2.4-4.1 1-4.6-2.6M10.4 12.9c-2.3 2.4-5.2 3.4-6.6 1.2-1.4-2.2 1.6-4.2 5-3.1"/>',
+  tv:'<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4"/>',
+  group:'<rect x="2.5" y="4" width="8.5" height="16" rx="2.2"/><circle cx="6.75" cy="14.5" r="2"/><path d="M6.75 8h.01"/><rect x="13" y="4" width="8.5" height="16" rx="2.2"/><circle cx="17.25" cy="14.5" r="2"/><path d="M17.25 8h.01"/>',
+  speaker:'<rect x="6" y="3" width="12" height="18" rx="3"/><circle cx="12" cy="14" r="3"/><path d="M12 7.5h.01"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  unlock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 7.7-1.5"/>',
+  garage:'<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-9h10v9M7 15h10M7 18h10"/>',
+  door:'<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M4 21h16"/><path d="M14.5 12h.01"/>',
+  dooropen:'<path d="M4 21h16M14 3h3a1 1 0 0 1 1 1v17"/><path d="M6 21V3l8 1.6v14.8L6 21Z"/><path d="M11 12h.01"/>',
+  window:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 3v18M4 12h16"/>',
+  camera:'<path d="m15 10 5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="2.5"/>',
+  battery:'<rect x="2.5" y="7" width="17" height="10" rx="2.5"/><path d="M22 11v2"/><path d="M6 10.5v3"/>',
+  wifioff:'<path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M10.7 5.1A15 15 0 0 1 22 8.8"/><path d="M5 12.5a10 10 0 0 1 4.4-2.3"/><path d="M15.3 10.7A10 10 0 0 1 19 12.5"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M12 20h.01"/><path d="m3 3 18 18"/>',
+  belloff:'<path d="M6 16v-5a6 6 0 0 1 9.6-4.8"/><path d="M18 11v5l2 2H8.5"/><path d="M10 21h4"/><path d="m3 3 18 18"/>',
+  upload:'<path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>',
+  refresh:'<path d="M20 11a8 8 0 0 0-14.3-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4L20 15"/><path d="M20 20v-5h-5"/>',
+  download:'<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
+  wrench:'<path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 0-5-5L14 2l-1 1"/><path d="M14.5 3.5a4 4 0 0 1 6 6"/>',
+  trash:'<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>',
+  archive:'<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/>',
+  bell:'<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2Z"/><path d="M10 21h4"/>',
+  heart:'<path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.5 4.3 4.3 0 0 1 19.5 10C19.5 15.6 12 20 12 20Z"/>',
+  bed:'<path d="M3 19V6M3 13h18v6M21 13v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="10" r="1.8"/>',
+  tree:'<path d="M12 21v-5"/><path d="M12 3 6 11h3l-4 5h14l-4-5h3L12 3Z"/>',
+  flame:'<path d="M12 21a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 3.5-3 6-1-1-1.5-2-1.5-3C7.5 10 6 12.3 6 15a6 6 0 0 0 6 6Z"/>',
+  snow:'<path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11"/>',
+  power:'<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
+  play:'<path d="M7 4.5v15l12.5-7.5L7 4.5Z" fill="currentColor"/>',
+  pause:'<rect x="6.5" y="4.5" width="3.8" height="15" rx="1" fill="currentColor"/><rect x="13.7" y="4.5" width="3.8" height="15" rx="1" fill="currentColor"/>',
+  next:'<path d="M5 5.5v13L15 12 5 5.5Z" fill="currentColor"/><path d="M19 5v14"/>',
+  prev:'<path d="M19 5.5v13L9 12l10-6.5Z" fill="currentColor"/><path d="M5 5v14"/>',
+  vol:'<path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4v-5Z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
+  volLow:'<path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4v-5Z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>', x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  chev:'<path d="m9 6 6 6-6 6"/>', up:'<path d="m6 15 6-6 6 6"/>', down:'<path d="m6 9 6 6 6-6"/>',
+  cloud:'<path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 18H7Z"/>',
+  cloudsun:'<path d="M12 2.5v1.5M5.6 5.1l1 1M3 11.5h1.5M18.4 5.1l-1 1"/><path d="M8.3 10a4 4 0 0 1 7.4-1.6"/><path d="M8.5 21a3.5 3.5 0 0 1-.4-7 4.7 4.7 0 0 1 9 1.2A3 3 0 0 1 16.8 21H8.5Z"/>',
+  rain:'<path d="M7 15a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 15H7Z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>',
+  droplet:'<path d="M12 3s6 6.3 6 11a6 6 0 0 1-12 0c0-4.7 6-11 6-11Z"/>',
+  alert:'<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4M12 17.2v.1"/>',
+  check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  sparkle:'<path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7Z"/>',
+  mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+  micoff:'<path d="M15 9.3V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.6 2.5"/><path d="M18.5 11a6.5 6.5 0 0 1-1.1 3.6M5.5 11a6.5 6.5 0 0 0 10.2 5.4M12 17.5V21"/><path d="m3 3 18 18"/>',
+  bear:'<circle cx="12" cy="13.5" r="6.5"/><circle cx="6.3" cy="6.8" r="2.3"/><circle cx="17.7" cy="6.8" r="2.3"/><path d="M10 16c1.2 1 2.8 1 4 0"/><path d="M9.5 12.5h.01M14.5 12.5h.01"/>',
+  bath:'<path d="M4 12h16v3a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-3Z"/><path d="M6 12V5.5A2.5 2.5 0 0 1 10.5 4"/>',
+  game:'<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7 11v3M5.5 12.5h3"/><path d="M15.5 11.5h.01M17.5 13.8h.01"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/>',
+  sofa:'<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3v-5Z"/><path d="M5 18v2M19 18v2"/>',
+  utensils:'<path d="M7 3v8M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 11v10M17 21V3c-2.5 1.5-3.5 4-3.5 7.5h3.5"/>',
+  monitor:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
+  clockmode:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/><circle cx="12" cy="10" r="3.5"/><path d="M12 8.2V10l1.2.8"/>',
+  stairs:'<path d="M3 20h5v-5h5v-5h5V5h3"/>',
+  closet:'<path d="M8 3 4 6l2 4 2-1v12h8V9l2 1 2-4-4-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3Z"/>',
+  chandelier:'<path d="M12 3v5M5 11a7 3 0 0 0 14 0"/><path d="M5 11v3M12 11v4M19 11v3"/><circle cx="5" cy="16" r="1.2"/><circle cx="12" cy="17" r="1.2"/><circle cx="19" cy="16" r="1.2"/>',
+  boot:'<path d="M7 3h6v8l6 3a2 2 0 0 1 1 1.7V19H4V3h3Z"/><path d="M4 16h16"/>',
+  sparkles:'<path d="M10 3c.5 3.5 2 5 5.5 5.5C12 9 10.5 10.5 10 14c-.5-3.5-2-5-5.5-5.5C8 8 9.5 6.5 10 3Z"/><path d="M18 13c.3 2 1.2 3 3 3.3-1.8.3-2.7 1.2-3 3.2-.3-2-1.2-2.9-3-3.2 1.8-.3 2.7-1.3 3-3.3Z"/>',
+  sleep:'<path d="M4 4h5L4 10h5M13 9h4l-4 5h4"/><path d="M20 15.5A7.5 7.5 0 0 1 9.5 21"/>',
+  tablet:'<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M11 16h2"/>',
+  wind:'<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h7"/>',
+  car:'<path d="M5.5 11.5 7 7.3A2 2 0 0 1 8.9 6h6.2a2 2 0 0 1 1.9 1.3l1.5 4.2"/><rect x="3.5" y="11.5" width="17" height="5.5" rx="2"/><path d="M6.5 17v2M17.5 17v2M7 14.3h1.5M15.5 14.3H17"/>',
+  fuel:'<path d="M5 20V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v14M3.5 20h13M7.5 9h5"/><path d="M15 10h1.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 0 3 0V8.5L18.5 6"/>',
+  tire:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3.5v5M12 15.5v5M3.5 12h5M15.5 12h5"/>',
+  bolt:'<path d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12Z"/>',
+  brush:'<path d="M14.5 4.5 19.5 9.5 11 18l-5-5 8.5-8.5Z"/><path d="M6 13c-2 0-3 1.5-3 3.5V20h3.5c2 0 3.5-1 3.5-3"/>',
+  swing:'<path d="M4 12a8 8 0 0 1 16 0"/><path d="m17 9 3 3 3-3M7 9l-3 3-3-3"/><circle cx="12" cy="15" r="2"/>',
+  rotate:'<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>',
+  talk:'<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1-4.6A8 8 0 1 1 21 12Z"/>',
+  volOff:'<path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4v-5Z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+  shuffle:'<path d="M3 7h3.2c5.2 0 5.4 10 10.6 10H21M3 17h3.2c1.7 0 2.9-1.1 3.8-2.6M13.4 9.6C14.2 8.1 15.2 7 16.8 7H21"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/>',
+  repeat:'<path d="m17 3 3.5 3.5L17 10"/><path d="M3.5 11.5V10A3.5 3.5 0 0 1 7 6.5h13.5"/><path d="m7 21-3.5-3.5L7 14"/><path d="M20.5 12.5V14a3.5 3.5 0 0 1-3.5 3.5H3.5"/>',
+  repeat1:'<path d="m17 3 3.5 3.5L17 10"/><path d="M3.5 11.5V10A3.5 3.5 0 0 1 7 6.5h13.5"/><path d="m7 21-3.5-3.5L7 14"/><path d="M20.5 12.5V14a3.5 3.5 0 0 1-3.5 3.5H3.5"/><path d="m10.8 10.6 1.5-1v5"/>',
+  stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
+  input:'<path d="M3 12h11M10.5 8l4 4-4 4"/><path d="M13 4.5h5A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5h-5"/>',
+  library:'<path d="M5 4v16M9 4v16"/><path d="m13 4.8 3.9-1 4 15.5-3.9 1Z"/>',
+  updown:'<path d="M8 20V4L4.5 7.5M8 4l3.5 3.5M16 4v16l-3.5-3.5M16 20l3.5-3.5"/>',
+  trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M9.5 17h5"/>',
+  megaphone:'<path d="m3 11 18-5v12L3 14v-3Z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  keyboard:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  swap:'<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>',
+  back:'<path d="m15 6-6 6 6 6"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
+  film:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+  radio:'<rect x="3" y="8" width="18" height="12" rx="2.5"/><path d="m7 8 9-5"/><circle cx="15.5" cy="14" r="2.5"/><path d="M6.5 12.5h3M6.5 15.5h3"/>',
+  pin:'<path d="M12 21s-6.5-6.1-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.8" r="2.4"/>',
+  gauge:'<path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="m12 13 3.5-4"/><circle cx="12" cy="13" r="1.3"/>',
+  tabletup:'<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M10 18.5h4"/>',
+  android:'<path d="M4 17a8 8 0 0 1 16 0Z"/><path d="m7.5 10.5-2-3.5M16.5 10.5l2-3.5"/><path d="M9 14h.01M15 14h.01"/>',
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.9a3.5 3.5 0 0 1 0 6.2M18 14.6c2.1.8 3.5 2.7 3.5 5.4"/>',
+  phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  washer:'<rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M7.5 6h.01M10.5 6h.01"/><circle cx="12" cy="13.5" r="4.5"/><path d="M8.6 14.2q1.7-1.4 3.4 0t3.4 0"/>',
+  dryer:'<rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M7.5 6h.01M10.5 6h.01"/><circle cx="12" cy="13.5" r="4.5"/><path d="M10.5 11.5q1 1 0 2t0 2M13.5 11.5q1 1 0 2t0 2"/>',
+  plug:'<path d="M9 3v5M15 3v5"/><path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 17v4"/>',
+  shade:'<path d="M3.5 4h17"/><path d="M5.5 4v10.5h13V4"/><path d="M5.5 14.5h13" stroke-width="2.6"/><path d="M12 14.5v4"/><circle cx="12" cy="19.5" r="1"/>',
+  drapes:'<path d="M3 4h18"/><path d="M5 4c0 6 1 11.5 3.5 16H5Z"/><path d="M19 4c0 6-1 11.5-3.5 16H19Z"/><path d="M8.6 10.5 11 9M15.4 10.5 13 9"/>',
+  covers:'<rect x="4" y="3.5" width="16" height="17" rx="1.5"/><path d="M4 8h16M4 12.5h16"/><path d="m9.5 16 2.5 2.2 2.5-2.2"/>',
+  blinds:'<path d="M3.5 4h17"/><path d="M5.5 4v11h13V4"/><path d="M5.5 7.7h13M5.5 11.3h13"/><path d="M12 15v4"/><circle cx="12" cy="20" r="1"/>',
+  hand:'<path d="M9 11.5V5a1.6 1.6 0 0 1 3.2 0v5"/><path d="M12.2 10.5a1.6 1.6 0 0 1 3.2 0v1"/><path d="M15.4 11.8a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.8a6 6 0 0 1-4.6-2.2L4.2 15a1.6 1.6 0 0 1 2.4-2.1L9 15"/>',
+  apps:'<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
+};
+
+function icon(name, cls = '') {
+  return `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name] || ICON_PATHS.bulb}</svg>`;
+}
+
+const GUESSES = [
+  [/fan/i, 'fan'], [/ceiling|overhead|recess|can light|chandelier/i, 'ceiling'], [/desk/i, 'desk'], [/lamp|bedside|nightstand/i, 'lamp'],
+  [/closet|wardrobe/i, 'closet'], [/stair/i, 'stairs'], [/tv|television|theater|shield|roku/i, 'tv'], [/speaker|sonos|echo|nest|audio|sound/i, 'speaker'],
+  [/monitor|screen|display/i, 'monitor'], [/bath|shower|vanity|tub/i, 'bath'], [/bed|sleep/i, 'bed'], [/good ?night|night/i, 'moon'],
+  [/morning|wake|sun|bright/i, 'sun'], [/kid|playroom|toy/i, 'bear'], [/yard|garden|tree|porch/i, 'tree'], [/grill|fire|heat/i, 'flame'],
+  [/garage/i, 'garage'], [/door|lock/i, 'lock'], [/movie|game/i, 'game'], [/music|play/i, 'music'], [/love|sexy|romance/i, 'heart'],
+  [/kitchen|dinner|cook/i, 'utensils'], [/sofa|relax|living|family/i, 'sofa'], [/car|drive/i, 'car'], [/clean|vacuum/i, 'sparkles'],
+  [/away|leave|security/i, 'shield'], [/zz|nap/i, 'sleep'],
+];
+/** Best line icon for an entity, from its name and kind. */
+function guessIcon(e) {
+  if (e.kind === 'cover') return e.access ? 'garage' : 'blinds';
+  if (e.kind === 'switch' && e.deviceClass === 'outlet') return 'plug';
+  if (e.kind === 'reading') return {temperature: 'thermo', humidity: 'droplet', door: 'door', window: 'window', battery: 'battery', motion: 'people', occupancy: 'people'}[e.deviceClass] || 'gauge';
+  const text = `${e.name || ''} ${e.id || ''}`;
+  for (const [re, ic] of GUESSES) if (re.test(text)) return ic;
+  return {light: 'bulb', switch: 'plug', fan: 'fan', media: 'speaker', script: 'sparkle', scene: 'sparkles', input_boolean: 'power', button: 'power', input_button: 'power', automation: 'repeat', input_number: 'gauge', input_select: 'apps', counter: 'plus', input_text: 'input', input_datetime: 'clock'}[e.kind === 'action' || e.kind === 'helper' ? e.domain : e.kind] || 'sparkle';
+}
+
+// \u2500\u2500 src/ui/html.js
+// Small rendering helpers: escaping, entity icons, light colors, and a DOM morph so updates don't
+// rebuild (and re-animate) the page \u2014 tiles under a finger stay the same element.
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
+
+/** HA's own icon when the entity has one set (mdi:\u2026), otherwise a matching line icon. */
+/** Home Assistant's icon element is there (always inside HA; not on a plain page such as the demo). */
+const haIcons = () => typeof customElements === 'undefined' || !!customElements.get('ha-icon');
+
+function entityIcon(e, preferHa = true) {
+  if (preferHa && e?.icon && /^mdi:[\w-]+$/.test(e.icon) && haIcons()) return `<ha-icon icon="${esc(e.icon)}"></ha-icon>`;
+  return icon(guessIcon(e || {}));
+}
+
+/** Approximate glow color "r,g,b" for a light's current color or white temperature. */
+function glowOf(e) {
+  if (e?.rgb && !e.kelvin) return e.rgb.join(',');
+  const k = e?.kelvin || 2700;
+  if (k <= 2300) return '255,160,70';
+  if (k <= 3000) return '255,183,98';
+  if (k <= 4000) return '255,214,160';
+  if (k <= 5000) return '255,236,214';
+  return '214,230,255';
+}
+
+/** Hue (0\u2013360) and saturation (0\u2013100) \u2192 [r, g, b] at full brightness. */
+function hsToRgb(h, s) {
+  const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - (s / 100) * Math.max(0, Math.min(k, 4 - k, 1)))); };
+  return [f(5), f(3), f(1)];
+}
+/** [r, g, b] \u2192 [hue, saturation], ignoring brightness. */
+function rgbToHs([r, g, b]) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (!max) return [0, 0];
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round((h * 60 + 360) % 360), Math.round((d / max) * 100)];
+}
+
+/** Sets (or with null, removes) one data attribute, only when it changes: setting the same value again still counts as a change for the browser's observers. */
+function setData(el, key, value) {
+  if (value == null) { if (key in el.dataset) delete el.dataset[key]; }
+  else if (el.dataset[key] !== String(value)) el.dataset[key] = value;
+}
+
+/** Replaces `parent`'s children with `html`, reusing existing nodes where the structure matches. */
+function morph(parent, html) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  patchChildren(parent, tpl.content);
+}
+
+function patchChildren(a, b) {
+  const an = [...a.childNodes], bn = [...b.childNodes];
+  for (let i = 0; i < bn.length; i++) {
+    const x = an[i], y = bn[i];
+    if (!x) a.appendChild(y);
+    else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && x.dataset.key !== y.dataset.key)) a.replaceChild(y, x);
+    else if (x.nodeType === 3 || x.nodeType === 8) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; }
+    else patchElement(x, y);
+  }
+  for (let i = an.length - 1; i >= bn.length; i--) an[i].remove();
+}
+
+function patchElement(x, y) {
+  for (const {name} of [...x.attributes]) if (!y.hasAttribute(name)) x.removeAttribute(name);
+  for (const {name, value} of [...y.attributes]) if (x.getAttribute(name) !== value) x.setAttribute(name, value);
+  if (x.tagName === 'INPUT' || x.tagName === 'SELECT') {
+    if (x !== x.getRootNode().activeElement && 'value' in y && x.value !== y.value) x.value = y.value;
+    if (x.tagName === 'SELECT') { patchChildren(x, y); x.value = [...y.options].find(o => o.selected)?.value ?? x.value; return; }
+  }
+  if (x.tagName === 'HA-ICON' || x.hasAttribute('data-keep')) return;   // data-keep: content mounted by script (a map)
+  patchChildren(x, y);
+}
+
+/** The menu's last line: the Home Assistant entity ID (a room's area ID), small and faint. A tap copies it. */
+function menuIdLine(id) {
+  const area = id.startsWith('area.'), real = area ? id.slice(5) : id;
+  return `<button class="menu-id" data-act="copy-id" data-v="${esc(real)}" aria-label="Copy ${esc(real)}">${esc(area ? `area: ${real}` : real)}</button>`;
+}
+
+/** A list row's entity ID, faint at its right end (on its own line on small screens). Empty with Settings \u2192 Show entity IDs off. */
+function rowId(id, show = true) {
+  return show && id ? `<small class="row-id">${esc(id)}</small>` : '';
+}
+
+/**
+ * A press-and-hold menu's on/off setting: its name, what on means, and a switch that shows its state, like a row in
+ * Settings. The whole row is the switch. Actions (Rename, Move, Hide, Turn on) stay plain rows.
+ */
+function menuSwitch(act, ic, label, note, on, attrs = '') {
+  return `<button class="gn gsw" data-act="${act}" ${attrs} role="switch" aria-checked="${on}"><span class="st" style="background:var(--track)">${icon(ic)}</span><span class="gsw-t"><b>${esc(label)}</b><small>${esc(note)}</small></span><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
+}
+
+// \u2500\u2500 src/ui/ticker.js
+// The calendar ticker's strip (3.0.0; logic in core/ticker.js). It sits at the bottom of main, under the page, so it takes space of its own
+// and never covers the navigation or a control. It scrolls with transform only, or steps one event at a time (opacity only).
+
+
+
+/** "Today 3:00 PM", "Tomorrow", "Now". */
+function tickerWhen(e, now, use24) {
+  const day = tickerDay(e, now);
+  return e.allDay || day === 'Now' ? day : `${day} ${timeText(e.start, use24)}`;
+}
+
+const tkItem = (e, now, use24) => `<button class="tk-ev" data-act="cal-event" data-v="${esc(e.key)}" style="--c:${esc(e.color || 'var(--accent)')}" aria-label="${esc(`${tickerWhen(e, now, use24)}, ${e.title}`)}"><i class="tk-dot"></i><b>${esc(tickerWhen(e, now, use24))}</b><span>${esc(e.title)}</span></button>`;
+
+/** The strip: '' when there's nothing coming up. `scroll` false steps through the events instead. */
+function tickerHtml(events, {now = new Date(), use24 = false, scroll = true} = {}) {
+  if (!events.length) return '';
+  if (!scroll || events.length === 1) {
+    const i = tickerIndex(events.length, now), e = events[i];
+    return `<div class="tk" data-mode="step" role="region" aria-label="Coming up"><div class="tk-one" data-i="${i}">${tkItem(e, now, use24)}</div>${events.length > 1 ? `<small class="tk-n">${i + 1}/${events.length}</small>` : ''}</div>`;
+  }
+  const row = events.map(e => tkItem(e, now, use24)).join('<i class="tk-sep" aria-hidden="true"></i>');
+  // Drawn twice: moving by half its width loops it with no gap. The copy is hidden from screen readers.
+  return `<div class="tk" data-mode="scroll" role="region" aria-label="Coming up"><div class="tk-run"><div class="tk-set">${row}<i class="tk-sep"></i></div><div class="tk-set" aria-hidden="true" inert>${row}<i class="tk-sep"></i></div></div></div>`;
+}
+
+const TICKER_CSS = `
+#ticker-root:empty{display:none}
+.pg[data-ticker] main{display:flex;flex-direction:column}
+.pg[data-ticker] #view{flex:1 1 0;min-height:0;height:auto}
+#ticker-root{flex:none;min-width:0;contain:inline-size;position:relative;z-index:4;margin-top:10px;transform:translate(var(--tk-dx,0),var(--tk-dy,0));transition:transform 2s var(--ease)}
+.pg[data-clock] #ticker-root,.pg[data-setup] #ticker-root{display:none}
+.tk{height:40px;display:flex;align-items:center;gap:10px;overflow:hidden;border-radius:20px;padding:0 6px;background:color-mix(in srgb,var(--glass-solid) 70%,transparent);border:1px solid var(--stroke);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
+.tk[data-mode=step]{-webkit-mask-image:none;mask-image:none;padding:0 14px 0 6px}
+.tk-run{display:flex;flex:none;will-change:transform;animation:tkrun var(--tk-dur,60s) linear infinite}
+.tk-set{display:flex;align-items:center;flex:none}
+@keyframes tkrun{to{transform:translateX(-50%)}}
+.pg:not([data-motion=on]) .tk-run,.pg[data-sheet] .tk-run{animation-play-state:paused}
+.tk-ev{display:flex;align-items:center;gap:8px;min-width:0;height:32px;padding:0 10px;border:0;border-radius:16px;background:none;font:inherit;font-size:14px;color:var(--ink2);white-space:nowrap;cursor:pointer}
+.tk-ev b{font-weight:650;color:var(--ink)}
+.tk-ev span{overflow:hidden;text-overflow:ellipsis;max-width:34ch}
+.tk-dot{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
+.tk-sep{width:4px;height:4px;border-radius:50%;background:var(--ink3);opacity:.6;flex:none;margin:0 8px}
+.tk-one{flex:1;min-width:0;display:flex;animation:tkin .6s var(--ease) both}
+.tk-one .tk-ev{max-width:100%}.tk-one .tk-ev span{max-width:none}
+@keyframes tkin{from{opacity:0}to{opacity:1}}
+.pg:not([data-motion=on]) .tk-one{animation:none}
+.tk-n{margin-left:auto;font-size:12px;color:var(--ink3);font-variant-numeric:tabular-nums;flex:none}
+/* an upright display with its bar floating at the bottom: the strip sits just above the bar, and the page needs less room under it */
+.pg[data-ticker]:is([data-layout=portrait],[data-layout=phone]):not([data-dock=top]):not([data-dock=left]):not([data-dock=right]) #ticker-root{margin-bottom:var(--tk-bar,92px)}
+.pg[data-ticker]:is([data-layout=portrait],[data-layout=phone]):not([data-dock=top]):not([data-dock=left]):not([data-dock=right]) #view>.view{padding-bottom:16px}
+.pg[data-ticker][data-layout=portrait]:not([data-dock=top]):not([data-dock=left]):not([data-dock=right]) #ticker-root{--tk-bar:100px}
+.pg[data-ticker]:is([data-layout=portrait],[data-layout=phone]):is([data-dock=top],[data-dock=left],[data-dock=right]) #ticker-root{margin-bottom:14px}
+.pg[data-layout=mini] .tk{height:32px}.pg[data-layout=mini] .tk-ev{height:26px;font-size:12.5px}.pg[data-layout=mini] #ticker-root{margin-top:6px}
 `;
 
 // \u2500\u2500 src/ui/starship-styles.js
@@ -5037,7 +7036,6 @@ ${SHIP} .tile.on{border-left-color:rgb(var(--tglow,var(--glow)))}
 ${SHIP} .tile .fill{background:rgba(var(--tglow,var(--glow)),.36)}
 ${SHIP} .tile.on .ic{background:var(--lc-peach);color:#000}   /* not the light's own color: black on deep blue can't be read */
 ${SHIP} .tile.on small{color:var(--ink)}
-${SHIP} .tile.on .cbtn{background:#000;color:var(--ink)}
 ${SHIP} .sc{border-left-color:var(--lc-blue)}
 ${SHIP} .sc:nth-child(3n+2){border-left-color:var(--lc-lilac)}
 ${SHIP} .sc:nth-child(3n){border-left-color:var(--lc-peach)}
@@ -5189,163 +7187,6 @@ ${WAVE} .ck-ctl button:active{background:#47103a}
 ${WAVE} .ck-ctl .ck-exit{background:#ff4fa5;color:#1d0024}
 ${WAVE}[data-clock] .toast{background:#24082c;color:#ffb3d9;border-color:rgba(255,79,165,.5);box-shadow:none}
 ${WAVE}[data-clock] .toast svg.i{color:#ff4fa5}
-`;
-
-// \u2500\u2500 src/ui/steampunk-styles.js
-// The Steampunk theme (Settings \u2192 Appearance \u2192 Theme): brass, leather and walnut by gaslight. Riveted leather cards in brass frames,
-// polished brass for what's on or chosen, lamps behind portholes, and gears turning slowly behind it all. Like the other themes it
-// only repaints: sizes and layouts are the shared ones. The gears are Flat's three wallpaper elements with a drawing in place of a
-// color, stopped by the same settings: Background motion, Animations, reduced motion, and open panels.
-// The serif is the device's own; nothing is downloaded or blurred.
-const STEAM = '.pg[data-skin=steampunk]';
-
-/**
- * A gear as an SVG data address, with a tooth pointing right. Gears drawn with the same size per tooth mesh: a gear of `n`
- * teeth is n + 2 units across, and two of them turn together with their centers (n1 + n2) / 2 units apart.
- */
-function gearImage(n, spokes) {
-  const pt = (r, a) => `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`, step = 2 * Math.PI / n, R = n / 2;
-  const teeth = Array.from({length: n}, (_, i) => [[R - .95, -.31], [R + .8, -.17], [R + .8, .17], [R - .95, .31]].map(([r, a]) => pt(r, (i + a) * step))).flat();
-  const hub = Math.max(1, R * .26), rim = R - 2.1, gap = .13;
-  const holes = Array.from({length: spokes}, (_, i) => { const a0 = i * 2 * Math.PI / spokes, a1 = (i + 1) * 2 * Math.PI / spokes, gi = gap * R / hub * .5, go = gap * .6;
-    return `M${pt(hub + .5, a0 + gi)}A${(hub + .5).toFixed(2)} ${(hub + .5).toFixed(2)} 0 0 1 ${pt(hub + .5, a1 - gi)}L${pt(rim, a1 - go)}A${rim.toFixed(2)} ${rim.toFixed(2)} 0 0 0 ${pt(rim, a0 + go)}Z`; }).join('');
-  const eye = (hub * .5).toFixed(2), half = R + 1;
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='${-half} ${-half} ${2 * half} ${2 * half}'><path fill='#c9a13b' fill-opacity='.13' stroke='#d9b356' stroke-opacity='.42' stroke-width='.12' fill-rule='evenodd' d='M${teeth.join('L')}Z${holes}M${eye} 0A${eye} ${eye} 0 1 0 -${eye} 0A${eye} ${eye} 0 1 0 ${eye} 0Z'/></svg>`;
-  return `url("data:image/svg+xml,${svg.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/#/g, '%23')}")`;
-}
-
-const rivet = (x, y) => `radial-gradient(circle,#f6dd94 0,#b48c32 1.6px,#5d4310 2.8px,rgba(93,67,16,0) 3.6px) ${x} 5px ${y} 5px/9px 9px no-repeat`;
-const RIVETS = [['left', 'top'], ['right', 'top'], ['left', 'bottom'], ['right', 'bottom']].map(([x, y]) => rivet(x, y)).join(',');
-const BRASS_ON = ':is(.chip.accent,.chip.on,.chip.tog.on,.chip[aria-pressed=true],.btn.primary,.rscenes .chip.on,.kids .chip.on)';
-
-const STEAMPUNK_CSS = `
-${STEAM}{
-  --sp-serif:Georgia,"Noto Serif","Droid Serif",serif;
-  --sp-brass:linear-gradient(180deg,#f6df9a 0%,#d6b04c 32%,#a88029 70%,#c9a244 100%);
-  --sp-leather:linear-gradient(160deg,rgba(62,41,26,.9),rgba(34,22,13,.92));--sp-panel:#2a1b11;--sp-edge:#a9853a;
-  --r-xl:14px;--r-lg:11px;--r-md:9px;--r-sm:7px;
-  --ink:#f5e8ca;--ink2:#d6c19a;--ink3:#b39b70;
-  --glass:rgba(40,26,16,.92);--glass-hi:#d6b04c;--glass-solid:var(--sp-panel);
-  --stroke:rgba(201,161,59,.3);--stroke-hi:rgba(217,179,86,.6);
-  --sheen:inset 0 0 0 1px #2a1a0c;--shadow:0 5px 14px rgba(0,0,0,.45);
-  --tile:rgba(14,8,4,.42);--tile-press:rgba(217,179,86,.2);--track:rgba(217,179,86,.18);
-  --accent:#eab04d;--accent-ink:#2b1a08;--glow:234,176,77;
-  --good:#a9cc7f;--warn:#f5c04f;--bad:#f07a58;--cool:#9ccbd9;--heat:#f39a55;
-  --scrim:rgba(12,7,3,.78);
-  --amb-base:#22150c;
-  font-variant-numeric:lining-nums;
-}
-${STEAM} :is(.scrim,.sheet,.toast,.live){backdrop-filter:none;-webkit-backdrop-filter:none}
-${STEAM}[data-motion] .scrim{background:var(--scrim)}
-
-/* \u2500\u2500 walnut, and three gears: a large one at the top right, and two that mesh at the bottom left \u2500\u2500 */
-${STEAM} .ambient{inset:0}
-${STEAM} .ambient .base{background:repeating-linear-gradient(93deg,rgba(0,0,0,.13) 0 2px,transparent 2px 11px),repeating-linear-gradient(87deg,rgba(255,220,160,.035) 0 1px,transparent 1px 17px),linear-gradient(150deg,#4a2f1c,#2c1b10 55%,#1a100a)}
-${STEAM} :is(.grain,.bigplayer .bg){display:none}
-${STEAM} .blob{border-radius:0;filter:none;opacity:1;mix-blend-mode:normal;background:none center/100% 100% no-repeat;transition:none;animation:gear 192s linear infinite}
-${STEAM} .b1{width:546px;height:546px;left:auto;right:-200px;top:-220px;background-image:${gearImage(24, 6)}}
-${STEAM} .b2{width:378px;height:378px;left:-140px;right:auto;top:auto;bottom:-150px;background-image:${gearImage(16, 5)};animation-duration:128s}
-${STEAM} .b3{width:252px;height:252px;left:116px;bottom:106px;background-image:${gearImage(10, 4)};transform:rotate(9deg);animation:gear-back 80s linear infinite}
-/* the shared rules that stop the wallpaper, again: the animations above would otherwise win over them */
-${STEAM}:is([data-motion=still],[data-motion=off],[data-motion=static]) .blob{animation:none}
-${STEAM}:is([data-motion=lite],[data-sheet],[data-clock]) .blob{animation-play-state:paused}
-@keyframes gear{to{transform:rotate(360deg)}}
-@keyframes gear-back{from{transform:rotate(9deg)}to{transform:rotate(-351deg)}}
-
-/* \u2500\u2500 type: the device's serif for titles, names and figures \u2500\u2500 */
-${STEAM} :is(.page-h h1,.set-title,.card-h h3,.room-h h2,.floor-h h2,.sheet-h h2,.sec-hero h2,.bigplayer h2,.hs-room h3,.ph-hi h1,.setup h1,.clock,.greet,.logo b,.ck-time,.dial .big,.wxbig .wt){font-family:var(--sp-serif)}
-${STEAM} :is(.page-h h1,.set-title,.card-h h3,.room-h h2,.floor-h h2,.sheet-h h2,.sec-hero h2,.bigplayer h2,.hs-room h3,.ph-hi h1,.setup h1){color:#f3d68a;font-weight:600;letter-spacing:0;text-shadow:0 1px 0 #1a0f06}
-${STEAM} .card-h h3{font-size:16px}
-${STEAM} .clock{color:#f3d68a;font-weight:400;letter-spacing:-.03em;text-shadow:0 2px 0 #1a0f06}
-${STEAM} :is(.sect-t,.eyebrow,.hm-h,.rt-floor,.day h4){color:#d9b356}
-
-/* \u2500\u2500 cards and panels: leather in a brass frame, riveted at the corners \u2500\u2500 */
-${STEAM} .card{background:${RIVETS},var(--sp-leather);border:2px solid var(--sp-edge)}
-${STEAM} .card.tstat.running-heat{border-color:var(--heat);box-shadow:0 0 14px rgba(243,154,85,.35)}
-${STEAM} .card.tstat.running-cool{border-color:var(--cool);box-shadow:0 0 14px rgba(156,203,217,.35)}
-${STEAM} #sheet-root .sheet{background:${RIVETS},var(--sp-panel);border:3px solid #c9a244;border-radius:16px;box-shadow:inset 0 0 0 1px #1a0f06,0 20px 50px rgba(0,0,0,.6)}
-${STEAM}[data-layout=phone] #sheet-root .sheet{border-radius:20px 20px 0 0;border-bottom:0}
-${STEAM} .arrange-bar{border:2px solid #c9a244;border-radius:14px}
-${STEAM} .rc{background:var(--sp-leather);border:1.5px solid rgba(169,133,58,.65);box-shadow:none}
-${STEAM} .rc.lit{border-color:#e9c66a}
-
-/* text straight on the gears gets a dark halo */
-${STEAM} :is(.page-h .sub,.syncnote,.floor-h span,.ph-hi span){color:var(--ink2);text-shadow:0 0 5px #22150c,0 0 3px #22150c,0 1px 2px #22150c}
-
-/* \u2500\u2500 navigation: its own strip of dark leather, so the gears don't run through the labels \u2500\u2500 */
-${STEAM} .rail{background:rgba(26,16,10,.8);box-shadow:1px 0 0 rgba(169,133,58,.5)}
-${STEAM}[data-dock=right] .rail{box-shadow:-1px 0 0 rgba(169,133,58,.5)}
-${STEAM} .navbtn{color:#cdb27a}
-${STEAM} .navbtn .pill{border-radius:10px}
-${STEAM} .navbtn[aria-current=page]{color:#f8e6b4}
-${STEAM} .navbtn[aria-current=page] .pill{background:var(--sp-brass);color:#2b1a08;box-shadow:0 0 12px rgba(var(--glow),.4)}
-${STEAM} .navbtn.bell.alerting{color:#ff9d80}
-${STEAM} .navbtn.bell.alerting .pill{background:rgba(190,60,30,.4);color:#ffb39c}
-${STEAM} .navbtn .dot{box-shadow:0 0 0 2px #22150c}
-${STEAM} .logo{border-radius:50%;background:radial-gradient(circle,#2a1b10 0 56%,#5e4410 58%,#f3d68a 66%,#b08a2c 82%,#5e4410 100%);border:0;color:#f3d68a;box-shadow:none}
-${STEAM} .logo b{border:0;font-size:13px}
-${STEAM}[data-bar] .rail .logo{background:radial-gradient(circle,#2a1b10 0 56%,#5e4410 58%,#f3d68a 66%,#b08a2c 82%,#5e4410 100%)}
-${STEAM}[data-bar] .rail{background:var(--sp-panel);border:2px solid var(--sp-edge);border-radius:16px}
-
-/* \u2500\u2500 buttons: dark plates in brass; polished brass when on or chosen \u2500\u2500 */
-${STEAM} :is(.chip,.btn){border-radius:9px;background:#2a1b10;border:1.5px solid var(--sp-edge);color:#eed49a}
-${STEAM} .iconbtn{background:#2a1b10;border:1.5px solid var(--sp-edge);color:#eed49a}
-${STEAM} :is(.chip,.btn,.iconbtn):active{background:#4a3118}
-${STEAM} ${BRASS_ON}{background:var(--sp-brass);border-color:#6e5214;color:#2b1a08;box-shadow:0 0 10px rgba(var(--glow),.35);--accent:#2b1a08;--ink:#2b1a08;--ink2:#4a3010;--ink3:#4a3010}
-${STEAM} .hs-pick[aria-pressed=true] svg.i{color:inherit}
-${STEAM} .btn.danger{background:#5a2414;border-color:#c4593a;color:#ffd0bf}
-${STEAM} .hero-alert.chip{color:var(--warn)}
-${STEAM} .playbtn{background:var(--sp-brass);color:#2b1a08;border:1.5px solid #6e5214}
-${STEAM} .seg{border-radius:11px;background:#140c06;box-shadow:inset 0 0 0 1px #6e5620}
-${STEAM} .seg button{border-radius:8px}
-${STEAM} .seg button[aria-pressed=true]{background:var(--sp-brass);color:#2b1a08;box-shadow:none}
-${STEAM} .switch{background:#140c06;border-color:#6e5620}
-${STEAM} .switch.on{background:#8a6420;border-color:#d9b356}
-${STEAM} .switch i{background:var(--sp-brass)}
-${STEAM} .vmic.mic-on{background:#2f3a1c;border-color:var(--good);color:var(--good)}
-${STEAM} .vmic.mic-off{background:#5a2414;border-color:#c4593a;color:#ffb39c}
-
-/* \u2500\u2500 devices and shortcuts: each a lamp behind a porthole \u2500\u2500 */
-${STEAM} :is(.tile,.sc){border:1.5px solid rgba(169,133,58,.5)}
-${STEAM} :is(.tile,.sc,.rc) .ic,${STEAM} .rc .ric{background:radial-gradient(circle at 40% 35%,#3d2b1c,#150d07);box-shadow:inset 0 0 0 2px #8f702c;color:#dcc08a}
-${STEAM} .tile.on{border-color:#e9c66a}
-${STEAM} .tile .fill{background:linear-gradient(90deg,rgba(var(--tglow,var(--glow)),.16),rgba(var(--tglow,var(--glow)),.42))}
-${STEAM} .tile.on .ic{background:radial-gradient(circle,#fff3cf 0,rgb(var(--tglow,var(--glow))) 85%);box-shadow:inset 0 0 0 2px #e9c66a,0 0 12px rgba(var(--tglow,var(--glow)),.5);color:#2b1a08}
-${STEAM} .tile.on small{color:var(--ink)}
-${STEAM} .tile.on .cbtn{background:#2a1b10;color:#eed49a}
-${STEAM} .sc.on{background:rgba(var(--glow),.24);border-color:#e9c66a}
-${STEAM} .sc.on .ic,${STEAM} .rc.lit .ric{background:var(--sp-brass);box-shadow:none;color:#2b1a08}
-${STEAM} .sc.add{border-style:dashed}
-${STEAM} :is(.hslider,.vslider){background:#140c06;box-shadow:inset 0 0 0 1px #6e5620}
-${STEAM} .hslider i{background:var(--sp-brass);opacity:1}
-${STEAM} :is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider{background:none;box-shadow:none}
-${STEAM} :is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider::after{background:#f0cf7c}
-${STEAM} .prog i{background:#e2bd62}
-${STEAM} .field{background-color:#1a100a}
-${STEAM} :is(.shield,.art){box-shadow:none}
-${STEAM} .av i{border-color:#2a1b11}
-${STEAM} .month button.today{background:var(--sp-brass)}
-/* the thermostat's dial: a gauge, ticked all along, with brass knobs */
-${STEAM} .dial path{stroke-linecap:butt;stroke-dasharray:3 2.2}
-${STEAM} .dial circle[r="13"]{fill:#e2bd62}
-${STEAM} .dial .big{color:#f8e6b4}
-${STEAM} .toast{background:#efe0bb;border:2px solid var(--sp-edge);border-radius:12px;color:#2b1a08}
-${STEAM} .toast svg.i{color:#7a4e10}
-${STEAM} .toast button{background:#3a2616;color:#f3d68a;border-radius:8px}
-${STEAM}[data-layout=phone] .card{border-radius:14px;padding:15px}
-/* small screens: no room for rivets beside the text */
-${STEAM}:is([data-layout=mini],[data-layout=compact]) .card{background:var(--sp-leather);border-width:1.5px}
-
-/* \u2500\u2500 Clock Mode: black, with the time in brass over an engraved rule, which moves with it \u2500\u2500 */
-${STEAM} .clockm{color:#dcb978}
-${STEAM} .ck-time{color:#e9bf62;font-weight:400;letter-spacing:-.03em}
-${STEAM} .ck-sub::before{content:"";flex:0 0 100%;height:5px;margin-bottom:10px;border-top:2px solid #b08a2c;border-bottom:1px solid #6e5214}
-${STEAM} .ck-ctl button{border-radius:11px;border:1.5px solid #8f702c;background:#20140b;color:#eed49a}
-${STEAM} .ck-ctl button.on{background:#5a4014;border-color:#e9c66a}
-${STEAM} .ck-ctl button:active{background:#4a3118}
-${STEAM} .ck-ctl .ck-exit{background:var(--sp-brass);border-color:#6e5214;color:#2b1a08}
-${STEAM}[data-clock] .toast{background:#20140b;color:#eed49a;border-color:#8f702c;box-shadow:none}
-${STEAM}[data-clock] .toast svg.i{color:#e9bf62}
 `;
 
 // \u2500\u2500 src/ui/flat-styles.js
@@ -5508,6 +7349,290 @@ ${F}[data-palette=kind] .floor-h h2::before{content:"";width:8px;height:8px;bord
 ${F} :is(.tile,.sc,.rc,.chip,.btn,.iconbtn,.playbtn){transition-duration:.45s}
 ${F} .switch i{transition:transform .5s var(--spring)}
 ${F} .navbtn .pill{transition:background .35s var(--ease),box-shadow .35s var(--ease),transform .45s var(--spring)}
+`;
+
+// \u2500\u2500 src/ui/popup-styles.js
+// Popups, the 3.0 look: bigger type and targets, plain labels, no outlines inside, more air. One layer over the parts every popup is built
+// from (its header, rows, chips, sliders, choices), so what each popup offers doesn't change. Themes keep their own frames and colors:
+// only Flat and Studio (and the themes drawn over them) lose the inner outlines. Phones, small and short displays keep today's sizes.
+const POP_N = '.pg[data-popups=new]', POP_B = `${POP_N}:not([data-layout=phone],[data-layout=mini],[data-layout=compact],[data-tiny])`, POP_Q = `${POP_N}:is([data-skin=flat],[data-skin=studio])`;
+const POP_SHEET = '#sheet-root .sheet';
+const POPUP_CSS = `
+${POP_N} ${POP_SHEET} .sect-t{font-size:14px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink2)}
+${POP_Q} ${POP_SHEET} :is(.gn,.chip:not(.on,[aria-pressed=true]),.btn,.pick:not(.sel),.vslider,.sheet-h .iconbtn){border-color:transparent}
+${POP_Q} ${POP_SHEET} :is(.chip,.btn,.sheet-h .end .iconbtn):not(.primary,.accent,.on,[aria-pressed=true]){background:var(--track)}
+${POP_B} ${POP_SHEET}{padding:28px;width:min(860px,calc(100% - 64px))}
+${POP_Q}:not([data-layout=phone],[data-layout=mini],[data-layout=compact],[data-tiny]) ${POP_SHEET}{border-radius:36px}
+${POP_B} ${POP_SHEET}.s-item{width:min(680px,calc(100% - 64px))}
+${POP_B} ${POP_SHEET}:is(.s-homecard,.s-page,.s-issue,.s-player-info,.s-confirm,.s-car-menu,.s-team-menu){width:min(780px,calc(100% - 64px))}
+${POP_B} ${POP_SHEET}:is(.wx-sheet,.s-camera){width:min(1000px,calc(100% - 56px))}
+${POP_B} ${POP_SHEET} .sheet-h{gap:16px;margin-bottom:22px}
+${POP_B} ${POP_SHEET} .sheet-h h2{font-size:28px;line-height:1.12;letter-spacing:-.03em}
+${POP_B} ${POP_SHEET} .sheet-h h2+span{display:block;margin-top:3px;font-size:16px}
+${POP_B} ${POP_SHEET} .sheet-h>.iconbtn:first-child{width:56px;height:56px;flex:none}
+${POP_B} ${POP_SHEET} .sheet-h>.iconbtn:first-child svg.i{width:28px;height:28px}
+${POP_B} ${POP_SHEET} .sheet-h .end>.iconbtn{width:56px;height:56px}
+${POP_B} ${POP_SHEET} .sheet-h .end>.iconbtn svg.i{width:24px;height:24px}
+${POP_B} ${POP_SHEET} .sect-t{font-size:16px;margin:20px 0 9px}
+${POP_B} ${POP_SHEET} .actions-list{gap:7px}
+${POP_B} ${POP_SHEET} .actions-list .gn{min-height:60px;padding:8px 18px 8px 10px;gap:15px;border-radius:20px;font-size:18px;font-weight:600}
+${POP_B} ${POP_SHEET} .actions-list .gn>span:last-child:not(.st,.switch){font-size:15.5px}
+${POP_B} ${POP_SHEET} .actions-list .gn .st{width:44px;height:44px}
+${POP_B} ${POP_SHEET} .actions-list .gn .st svg.i{width:22px;height:22px;stroke-width:1.9}
+${POP_B} ${POP_SHEET} .gsw-t small{font-size:15px}
+${POP_B} ${POP_SHEET} .pick{padding:13px 16px;border-radius:20px;gap:14px}
+${POP_B} ${POP_SHEET} .pick b{font-size:17px}
+${POP_B} ${POP_SHEET} .pick small{font-size:14.5px}
+${POP_B} ${POP_SHEET} :is(.levels,.tools,.src-acts,.sheet-actions,.tm-presets) .chip,${POP_B} ${POP_SHEET} .lpane>.chip{height:48px;padding:0 19px;border-radius:24px;font-size:16px;gap:9px}
+${POP_B} ${POP_SHEET} .chip.ghost{color:var(--ink)}
+${POP_B} ${POP_SHEET} :is(.levels,.tools){display:flex;flex-wrap:wrap;gap:9px}
+${POP_B} ${POP_SHEET} .tools{margin-top:16px}
+${POP_B} ${POP_SHEET} .btn{height:54px;padding:0 24px;border-radius:27px;font-size:17px}
+${POP_B} ${POP_SHEET} .seg{border-radius:18px;flex-wrap:wrap}
+${POP_B} ${POP_SHEET} .seg:is(.picker-tabs,.ltabs,.bsrc){flex-wrap:nowrap}
+${POP_B} ${POP_SHEET} .seg button{height:44px;padding:0 18px;border-radius:14px;font-size:16px}
+${POP_B} ${POP_SHEET} .picker{grid-template-columns:repeat(2,minmax(0,1fr))}
+${POP_B} ${POP_SHEET} .picker .pick>*{min-width:0}
+${POP_B} ${POP_SHEET} .picker .pick :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+${POP_B} ${POP_SHEET} .picker-tabs button{padding:0 13px;font-size:15px}
+${POP_B} ${POP_SHEET} .light-detail{grid-template-columns:180px minmax(0,1fr);gap:30px}
+${POP_B} ${POP_SHEET} .vslider{height:356px;border-radius:44px}
+${POP_B} ${POP_SHEET} .vslider .val{font-size:34px}
+${POP_B} ${POP_SHEET} .ct-sw{gap:12px;flex-wrap:wrap}
+${POP_B} ${POP_SHEET} .ct-sw button{width:46px;height:46px}
+${POP_B} ${POP_SHEET}.wx-sheet{height:min(800px,calc(100% - 32px))}
+${POP_B} ${POP_SHEET}.s-camera .cv{max-height:calc(100vh - 270px)}
+${POP_B} ${POP_SHEET}.room-sheet .sect-t{margin:14px 0 8px}
+${POP_B} ${POP_SHEET} .menu-id{font-size:13.5px;margin-top:16px}
+${POP_B} ${POP_SHEET} .field{height:52px;font-size:17px;border-radius:18px}
+${POP_B} ${POP_SHEET} .hint{font-size:15px}
+`;
+
+// \u2500\u2500 src/ui/tile-styles.js
+// Tiles (3.0): the grid, a tile's anatomy and what each kind adds. Every tile is also a `.card`, so each theme's own card surface, shape
+// and frame apply; these rules add only sizes and the few colors that say what's true (--warn, --good, --heat, --cool, --accent and the
+// lights'). Movement is transform and opacity only, in boxes no bigger than what they light, and stops for every data-motion but on,
+// under a popup and with Tile effects on Calm or Off.
+const TH = '.tiles-home', TT = `:is(.tiles-home,.tt-pv) .tt`, MOVE = '.pg[data-motion=on]:not([data-sheet])';
+const TILE_CSS = `
+${TH}{display:flex;flex-direction:column;height:100%;min-height:0;position:relative}
+/* Portrait's page grows with its content and pads its bottom for the bar; Tiles fills the screen instead, inside that padding, so the
+   screen pills sit above the bar, not under it (3.0.0). */
+.pg[data-layout=portrait] #view>${TH}{height:100%}
+${TH} .tt-pages{flex:1;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+${TH} .tt-pages::-webkit-scrollbar{display:none}
+${TH} .tt-page{flex:none;width:100%;align-self:stretch;scroll-snap-align:start;scroll-snap-stop:always;display:grid;gap:16px;padding:2px;grid-auto-flow:dense;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr));position:relative}
+${TH} .tt-none{grid-column:1/-1;grid-row:1/-1;display:grid;place-items:center;color:var(--ink2);font-size:22px;pointer-events:none}
+${TH} .tt-tabs{flex:none;display:flex;justify-content:center;align-items:center;gap:6px;height:58px;padding-top:6px}
+${TH} .tt-tabs button{height:46px;padding:0 20px;border-radius:23px;background:color-mix(in srgb,var(--glass-solid) 88%,transparent);color:var(--ink);font-size:18px;font-weight:500}
+${TH} .tt-tabs [aria-current]{background:var(--ink);color:var(--glass-solid)}
+${TH} .tt-tabs .tt-wait{display:flex;align-items:center;gap:9px;margin-right:10px;background:color-mix(in srgb,var(--warn) 18%,var(--glass-solid));box-shadow:inset 0 0 0 1.5px var(--warn)}
+${TH} .tt-tabs .tt-wait svg.i{width:22px;height:22px;color:var(--warn)}
+${TH} .tt-tabs .tt-wait.ok{background:color-mix(in srgb,var(--good) 18%,var(--glass-solid));box-shadow:inset 0 0 0 1.5px var(--good)}${TH} .tt-tabs .tt-wait.ok svg.i{color:var(--good)}
+
+/* a tile */
+${TT}{position:relative;overflow:hidden;padding:22px;margin:0;min-width:0;min-height:0;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent;touch-action:pan-x pan-y;user-select:none;-webkit-user-select:none;animation:none}
+/* No :active here: a hold sinks the tile with PG Dash's own press (_sink), and :active as well made it dip, jump back and dip again. */
+${TT} :is(img,video){-webkit-user-drag:none;-webkit-touch-callout:none}${TT}{-webkit-touch-callout:none}
+/* A live camera's player sits under a clear layer, so a finger always lands on the tile: Android's own long press on a video, or the player's, would end the hold. */
+${TT}.tt-cam .cam-stream::after{content:'';position:absolute;inset:0;pointer-events:auto}
+${TT}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+${TT}.tt-w{grid-column:span 2}${TT}.tt-l{grid-column:span 2;grid-row:span 2}
+${TT}>*{position:relative}
+${TT} .tt-hd{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:600;color:var(--ink2);min-width:0}
+${TT} .tt-hd svg.i{width:26px;height:26px;flex:none}
+${TT} .tt-hd>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${TT} .tt-v{font-size:66px;line-height:1;font-weight:600;letter-spacing:-.045em}
+${TT} .tt-v small{font-size:26px;letter-spacing:-.01em;color:var(--ink2);margin-left:6px;font-weight:500}
+${TT} .tt-n{font-size:26px;font-weight:650;line-height:1.15;letter-spacing:-.02em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+${TT} .tt-n small{font-size:19px;font-weight:500;color:var(--ink2)}
+${TT} .tt-s{font-size:19px;color:var(--ink2);line-height:1.3;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${TT} .tt-clip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+${TT} .tt-two{font-size:22px;font-weight:650;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+${TT} .tt-row{display:flex;align-items:center;gap:14px;justify-content:space-between}
+${TT} .tt-bot{align-items:flex-end}${TT} .tt-grow{flex:1;min-width:0}
+${TT} .tt-ic{width:58px;height:58px;border-radius:29px;background:var(--track);display:grid;place-items:center;flex:none}
+${TT} .tt-ic svg.i,${TT} .tt-ic ha-icon{width:30px;height:30px;--mdc-icon-size:30px}
+${TT} .tt-rnd{width:64px;height:64px;border-radius:32px;background:var(--track);display:grid;place-items:center;flex:none;color:var(--ink)}
+${TT} .tt-rnd svg.i{width:28px;height:28px}${TT} .tt-rnd.on{background:var(--ink);color:var(--glass-solid)}
+${TT} .tt-pill,${TT} .tt-chips .tt-pill{display:inline-flex;align-items:center;gap:10px;height:52px;padding:0 22px;border-radius:26px;background:var(--track);color:var(--ink);font-size:19px;font-weight:600;white-space:nowrap}
+${TT} .tt-pill svg.i{width:24px;height:24px}
+${TT} .tt-pills,${TT} .tt-chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;overflow:hidden;max-height:114px}
+${TT} .tt-do{margin-left:auto;flex:none;width:38px;height:38px;border-radius:19px;display:flex;align-items:center;justify-content:center;gap:3px;background:var(--track);color:var(--ink)}
+${TT} .tt-do svg.i{width:22px;height:22px}${TT} .tt-do.heat{background:var(--heat);color:#fff}${TT} .tt-do.cool{background:var(--cool);color:#fff}${TT} .tt-do.good{background:var(--good);color:#fff}${TT} .tt-do.sunny{background:#f5b301;color:#3a2600}
+${TT} .tt-do b{width:4px;height:17px;border-radius:2px;background:currentColor;transform:scaleY(.4);transform-origin:50% 100%}${TT} .tt-do b:nth-child(2){transform:scaleY(1)}${TT} .tt-do b:nth-child(3){transform:scaleY(.65)}
+${TT} .tt-dot{display:inline-block;width:12px;height:12px;border-radius:6px;background:var(--bad);margin-right:8px;vertical-align:1px}
+${TT} .tt-bg{position:absolute;inset:0;pointer-events:none;display:block;overflow:hidden}
+/* the clock */
+${TT}.clk .tt-clock{font-size:148px;font-weight:600;letter-spacing:-.06em;line-height:.95}
+${TT}.clk .tt-clock small{font-size:36px;letter-spacing:0;color:var(--ink2);font-weight:500;margin-left:12px}
+${TT}.clk.tt-s .tt-clock{font-size:64px}${TT}.clk.tt-s .tt-clock small{font-size:22px;margin-left:6px}${TT}.clk.tt-w .tt-clock{font-size:96px}
+${TT}.clk .tt-sec{font-size:.42em;letter-spacing:-.02em;color:var(--ink2);font-weight:500;margin-left:.08em}
+${TT}.clk .tt-stack{display:flex;flex-direction:column;font-size:120px;line-height:.86}${TT}.clk.tt-s .tt-stack{font-size:50px}${TT}.clk.tt-w .tt-stack{font-size:56px}
+${TT}.clk .tt-stack small{font-size:28px}${TT}.clk.tt-s .tt-stack small{font-size:16px;margin-left:4px}
+${TT}.clk.tt-w.tt-stk{flex-direction:row;align-items:center;justify-content:flex-start;gap:24px}${TT}.clk.tt-w.tt-stk .tt-stack{flex:none}
+${TT}.clk .tt-dial{flex:1 1 0;min-height:0;display:flex;color:var(--ink)}${TT}.clk.tt-s .tt-dial{justify-content:center}
+${TT}.clk .tt-dial .an{height:100%;width:auto;max-width:100%;aspect-ratio:1;display:block;overflow:visible}
+${TT}.clk .an-ring,${TT}.clk .an-dots{opacity:.3}${TT}.clk .an-character .an-ticks{opacity:.5}
+${TT}.clk.tt-l.tt-an .tt-dial{margin-bottom:12px}
+${TT}.clk.tt-w.tt-an{flex-direction:row;justify-content:flex-start;gap:22px}${TT}.clk.tt-w .tt-dial{flex:none;height:100%}
+${TT}.clk .tt-clk-side{display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:0;flex:1;overflow:hidden}${TT}.clk .tt-clk-side .tt-s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg[data-sheet] .tt .an-sec{visibility:hidden}
+${TT} .tt-greet{font-size:32px;font-weight:650;letter-spacing:-.02em;line-height:1.15}
+${TT}.clk .alarm-row,${TT}.clk .nalarm{font-size:17px}
+${TT} .tt-arc{color:rgba(var(--g),.42);background:radial-gradient(circle at var(--x) var(--y),rgba(var(--g),.2),transparent 46%)}
+${TT} .tt-arc svg{width:100%;height:100%}${TT} .tt-arc path{fill:none;stroke:currentColor;stroke-width:.5;stroke-dasharray:1 1.6;vector-effect:non-scaling-stroke}
+${TT} .tt-arc b{position:absolute;left:var(--x);top:var(--y);width:26px;height:26px;margin:-13px;border-radius:13px;background:rgb(var(--g));box-shadow:0 0 26px 7px rgba(var(--g),.5)}
+${TT} .tt-arc b.moon{background:#dfe6ff;box-shadow:0 0 22px 4px rgba(150,170,255,.4)}
+/* lights, fans, shades: the level fills the tile in the bulb's color (or the accent) */
+${TT} .fill{position:absolute;inset:0;background:rgba(var(--c),.34);transform-origin:0 50%;transform:scaleX(var(--v));transition:transform .25s;pointer-events:none}
+.pg[data-sliders=accent] ${TT} .fill{background:color-mix(in srgb,var(--accent) 34%,transparent)}
+.pg[data-theme=light] ${TT} .fill{background:rgba(var(--c),.42)}
+${TH}[data-dim=up] .tt:is(.tt-lt,.tt-fan,.tt-shade) .fill{transform-origin:50% 100%;transform:scaleY(var(--v))}
+/* A slide on a light, fan or shade adjusts it and never turns the page; swiping screens starts anywhere else. */
+${TH}[data-dim=side] .tt:is(.tt-lt,.tt-fan,.tt-shade,.tt-pl.canvol):not(.onoff,.unavail){touch-action:pan-y}${TH}[data-dim=up] .tt:is(.tt-lt,.tt-fan,.tt-shade,.tt-pl.canvol):not(.onoff,.unavail){touch-action:pan-x}
+/* A speaker's volume, while a slide turns it and a moment after: it fills like a light's tile, then fades. */
+${TT}>.tt-vol{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .6s .15s;display:grid;place-items:center}
+${TT}>.tt-vol i{position:absolute;inset:0;background:rgba(255,255,255,.2);transform-origin:0 50%;transform:scaleX(var(--vol))}
+${TH}[data-dim=up] .tt>.tt-vol i{transform-origin:50% 100%;transform:scaleY(var(--vol))}
+${TT}>.tt-vol b{position:relative;font-size:44px;font-weight:800;letter-spacing:-.02em;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.5)}${TT}>.tt-vol.step i{display:none}
+${TT}.tt-s>.tt-vol b{font-size:30px}
+:is(${TT}.tt-voling,${TT}:has(>.tt-vol.on))>.tt-vol{opacity:1;transition:opacity .1s}
+:is(${TT}.tt-voling,${TT}:has(>.tt-vol.on))>:not(.tt-vol,canvas){opacity:.25;transition:opacity .1s}${TT}.tt-pl>:not(.tt-vol,canvas){transition:opacity .6s .15s}
+/* The clock's coming alarms, in the space between the time and the greeting. */
+${TT} .tt-alarms{display:grid;gap:6px;align-self:start}
+${TT} .tt-al{display:flex;align-items:center;gap:10px;min-width:0;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+${TT} .tt-al svg.i{width:20px;height:20px;flex:none;color:var(--accent)}${TT} .tt-al b{font-size:19px;font-weight:700;white-space:nowrap}${TT} .tt-al span{font-size:15px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${TT} .tt-al.none{cursor:default;color:var(--ink3)}${TT} .tt-al.none svg.i{color:var(--ink3)}
+${TT}.dragging .fill{transition:none}
+${TT}.tt-lt.on{border-color:rgba(var(--c),.6)}${TT}.tt-lt.on .tt-ic{background:rgb(var(--c));color:#1b1b1d}
+${TH}:not([data-tfx=off]) .tt.tt-lt.on .tt-ic{box-shadow:0 0 calc(var(--v)*44px) calc(var(--v)*8px) rgba(var(--c),.62)}
+${TT} .pct{font-size:30px;font-weight:650;letter-spacing:-.03em}
+${TT}.tt-fan.on .tt-ic,${TT}.tt-shade.on .tt-ic,${TT}.tt-plain.on .tt-ic{background:var(--accent);color:#fff}
+${TT}.unavail{opacity:.6}
+/* a helper: its value; a wide number or counter has \u2212 and + */
+${TT} .tt-hd ha-icon{--mdc-icon-size:26px;flex:none}${TT} .tt-steps{display:flex;gap:10px;flex:none}${TT}.tt-hlp .tt-clip{max-width:100%}
+.tt-hstep{display:flex;align-items:center;justify-content:center;gap:28px;margin:10px 0 22px}.tt-hstep .tt-v{font-size:64px;font-weight:650;min-width:3ch;text-align:center}.tt-hstep .tt-v small{font-size:24px;margin-left:4px;color:var(--ink2)}
+.tt-hstep .iconbtn{width:64px;height:64px}.tt-hstep .iconbtn svg.i{width:30px;height:30px}.tt-hstep [disabled],.tt-steps [disabled]{opacity:.35}
+.tt-hval{font-size:30px;font-weight:600;margin:8px 0 22px;overflow-wrap:anywhere}
+/* a scene or script: its own icon, large and faint, behind its name */
+${TT} .tt-bgic{position:absolute!important;pointer-events:none;right:-6%;bottom:-10%;width:72%;height:auto;aspect-ratio:1;opacity:.16;color:var(--ink);display:grid;place-items:center}
+${TT}.tt-w .tt-bgic{width:42%}${TT} .tt-bgic :is(svg,ha-icon){width:100%;height:100%;--mdc-icon-size:100%}
+${TT}.tt-act .tt-ic{background:var(--track)}${TT}.tt-act.on .tt-ic{background:var(--accent);color:#fff}${TT}.tt-act.on .tt-bgic{color:var(--accent);opacity:.24}
+${TT} .tt-bulbs{position:absolute!important;right:22px;bottom:26px;display:grid;grid-template-columns:repeat(4,12px);gap:9px}
+${TT} .tt-bulbs i{width:12px;height:12px;border-radius:6px;background:var(--track)}${TT} .tt-bulbs .on{background:rgb(var(--c));box-shadow:0 0 12px 1px rgba(var(--c),.8)}
+/* weather */
+${TT}.tt-sky{background:#3f6ea6;color:#fff;border-color:transparent;text-shadow:0 1px 6px rgba(10,30,60,.55)}
+${TT}.tt-sky :is(.tt-hd,.tt-s,small){color:#fff}
+${TT}.tt-sky .wxsky{position:absolute;inset:0;border-radius:inherit}
+${TT} .tt-split{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+${TT} .tt-hours{display:grid;grid-template-columns:repeat(var(--n),minmax(44px,1fr));gap:8px;text-align:center;font-size:16px}
+${TT} .tt-hours span{display:grid;justify-items:center;gap:4px}${TT} .tt-hours svg.i{width:26px;height:26px}${TT} .tt-hours b{font-size:19px}
+/* heating and cooling: only while the system runs (hvacActivity), never for the chosen mode */
+${TT}:is(.tt-heat,.tt-cool){background:linear-gradient(155deg,color-mix(in srgb,var(--k) 62%,var(--glass-solid)),color-mix(in srgb,var(--k) 26%,var(--glass-solid)))!important;border-color:color-mix(in srgb,var(--k) 60%,transparent)}
+${TT}.tt-heat{--k:var(--heat)}${TT}.tt-cool{--k:var(--cool)}${TT}:is(.tt-heat,.tt-cool) :is(.tt-hd,.tt-s){color:var(--ink)}
+${TT} .tt-breath{background:radial-gradient(80% 70% at 50% 108%,color-mix(in srgb,var(--k) 75%,transparent),transparent);opacity:.6}${TT}.tt-cool .tt-breath{background:radial-gradient(80% 70% at 50% -8%,color-mix(in srgb,var(--k) 75%,transparent),transparent)}
+/* players: a dim copy of what's playing behind the small tile */
+${TT}.arted{background:#0a0c10!important;color:#fff;border-color:rgba(255,255,255,.12)}
+/* A playing speaker's tile: its cover enlarged and soft behind everything (paintBlurs draws it, tiny, with the shade for the words). */
+${TT}>canvas.tt-blur{position:absolute;inset:-8%;width:116%;height:116%;pointer-events:none}
+${TT}.arted.paused>canvas.tt-blur{opacity:.5}
+${TT}.arted :is(.tt-hd,.tt-n,.tt-two){color:#fff}${TT}.arted .tt-do{background:rgba(255,255,255,.2);color:#fff}${TT}.arted .tt-rnd.on{background:#fff;color:#141417}
+${TT} .tt-art{width:104px;height:104px;border-radius:16px;background:var(--track) center/cover;flex:none}
+${TT}.tt-l .tt-art{width:180px;height:180px}
+/* cameras */
+${TT}.tt-cam{padding:0;background:#222!important;color:#fff;border-color:transparent}
+${TT}.tt-cam .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.3)}${TT}.tt-cam .nofeed svg.i{width:44px;height:44px}
+${TT}.tt-cam :is(.feed,.cam-stream){position:absolute;inset:0;width:100%;height:100%;object-fit:cover}${TT}.tt-cam .cam-stream>*{width:100%;height:100%}
+${TT} .tt-lv{position:absolute!important;left:18px;top:18px;padding:5px 13px;border-radius:15px;background:rgba(0,0,0,.55);font-size:16px;font-weight:600;z-index:1}
+${TT} .tt-cap{position:absolute!important;left:0;right:0;bottom:0;padding:40px 22px 18px;background:linear-gradient(transparent,rgba(0,0,0,.72));font-weight:600;font-size:21px}
+/* doors, locks, alerts and things that are done */
+${TT}.tt-warn{background:color-mix(in srgb,var(--warn) 16%,var(--glass-solid))!important;border-color:var(--warn)}${TT}.tt-warn .tt-hd,${TT}.tt-warn .tt-hd svg.i{color:var(--warn)}
+${TT}.tt-bad{background:color-mix(in srgb,var(--bad) 18%,var(--glass-solid))!important;border-color:var(--bad)}${TT}.tt-bad .tt-hd{color:var(--bad)}
+${TT}.tt-done{background:color-mix(in srgb,var(--good) 16%,var(--glass-solid))!important;border-color:var(--good)}${TT}.tt-done .tt-hd,${TT}.tt-done .tt-hd svg.i{color:var(--good)}
+${TT}.tt-safe .tt-hd svg.i{color:var(--good)}
+${TT} .tt-shield{background:radial-gradient(circle at 100% 0,color-mix(in srgb,var(--good) 26%,transparent),transparent 58%)}
+${TT} .tt-gdoor{top:auto;height:58%;opacity:.5}${TT} .tt-gdoor b{position:absolute;inset:0;background:repeating-linear-gradient(color-mix(in srgb,var(--ink) 9%,var(--glass-solid)) 0 24px,color-mix(in srgb,var(--ink) 22%,var(--glass-solid)) 24px 26px)}${TT} .tt-gdoor.up b{transform:translateY(-86%)}
+${TT}.tt-attn .tt-hd svg.i{color:var(--warn)}
+${TT} .tt-lines{display:grid;gap:8px}${TT} .tt-li{display:flex;align-items:center;gap:12px;font-size:19px;font-weight:600;min-width:0}${TT} .tt-li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${TT} .tt-li svg.i{width:22px;height:22px;flex:none;color:var(--ink2)}${TT} .tt-li.warn svg.i{color:var(--warn)}${TT} .tt-li.bad svg.i{color:var(--bad)}${TT} .tt-li.good svg.i{color:var(--good)}
+/* rooms, family, calendar, to-dos, sports, cars */
+${TT} .tt-glow{opacity:.9}
+${TT} .tt-fam{display:flex;margin-bottom:6px}${TT} .tt-fam .av{width:56px;height:56px;margin-right:-8px}${TT} .tt-bot .av{width:56px;height:56px;flex:none}
+${TT} .tt-evs{display:grid;gap:12px}${TT} .tt-ev{display:flex;gap:14px;align-items:center;font-size:21px;font-weight:600;min-width:0}${TT} .tt-ev::before{content:"";width:5px;height:34px;border-radius:3px;background:var(--c);flex:none}
+${TT} .tt-ev span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${TT} .tt-ev em{margin-left:auto;font-style:normal;font-weight:500;color:var(--ink2);white-space:nowrap;font-size:19px}
+${TT}.tt-s .tt-ev em{display:none}
+/* Up next: the events start under the heading, as a list reads, not at the bottom with the top half empty (3.0.0). */
+${TT}.tt-ag{justify-content:flex-start}${TT}.tt-ag .tt-evs{margin-top:16px}
+${TT} .tt-wash{background:linear-gradient(100deg,color-mix(in srgb,var(--c) 22%,transparent),transparent 58%)}
+${TT} .tt-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px 6px;text-align:center;font-size:18px}${TT} .tt-month em{font-style:normal;color:var(--ink2);font-size:16px}${TT} .tt-month i{font-style:normal;height:44px}
+${TT} .tt-month i b{display:grid;place-items:center;width:34px;height:34px;margin:0 auto;border-radius:17px;font-weight:600}${TT} .tt-month .td b{background:var(--accent);color:#fff}${TT} .tt-month u{display:flex;justify-content:center;gap:4px;text-decoration:none;height:8px;margin-top:2px}${TT} .tt-month s{width:7px;height:7px;border-radius:4px}
+${TT} .tt-tasks{display:grid;gap:10px}${TT} .tt-tk{display:flex;align-items:center;gap:14px;font-size:21px;font-weight:600;text-align:left;color:var(--ink);min-width:0}${TT} .tt-tk span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${TT} .tt-tk i{width:30px;height:30px;border-radius:15px;border:2px solid var(--ink3);display:grid;place-items:center;color:transparent;flex:none}${TT} .tt-tk svg.i{width:18px;height:18px}
+${TT} .tt-score{display:flex;align-items:center;justify-content:space-between;gap:6px}${TT} .tt-score b{font-size:38px;letter-spacing:-.04em;line-height:1}${TT} .tt-score b.dim{color:var(--ink2)}${TT} .tt-vs{color:var(--ink2);font-size:20px}
+${TT} .tt-logo{width:42px;height:42px;object-fit:contain;flex:none}${TT} .tt-logo.none{display:block;border-radius:21px;background:var(--c)}
+${TT}.tt-game{background:linear-gradient(105deg,color-mix(in srgb,var(--ta) 46%,var(--glass-solid)) 0 46%,color-mix(in srgb,var(--tb) 44%,var(--glass-solid)) 54% 100%)!important;border-color:color-mix(in srgb,var(--ta) 50%,transparent)}
+${TT}.tt-show{background:linear-gradient(155deg,color-mix(in srgb,var(--ta) 58%,var(--glass-solid)),color-mix(in srgb,var(--ta) 22%,var(--glass-solid)))!important;border-color:color-mix(in srgb,var(--ta) 60%,transparent)}
+${TT}:is(.tt-game,.tt-show) :is(.tt-hd,.tt-s){color:var(--ink)}
+${TT}.tt-s .tt-carpic.faint{inset:0!important;width:auto!important;opacity:.34;display:grid;place-items:center;padding-top:30px}${TT}.tt-s .tt-carpic.faint :is(svg,img){position:static;translate:none;max-width:none;width:88%;height:auto;max-height:70%;object-fit:contain;border-radius:8px}
+${TH}[data-space=standard] .tt{zoom:.8}${TH}[data-space=compact] .tt{zoom:.66}
+#sheet-root .sheet:has(.tt-tstat){max-width:600px}#sheet-root .sheet:has(.tt-carpop){max-width:720px}
+#sheet-root .tt-carpop>.card{margin:0;box-shadow:none;background:none;border:0;padding:0}#sheet-root .tt-carh{margin-bottom:-44px;position:relative;z-index:1}
+${TT} .tt-teams{background:linear-gradient(105deg,color-mix(in srgb,var(--ta) 42%,transparent) 0 46%,color-mix(in srgb,var(--tb) 40%,transparent) 54% 100%)}
+${TT} .tt-carpic{position:absolute!important;pointer-events:none;right:14px;top:58px;width:200px}${TT} .tt-carpic :is(svg,img){display:block;width:100%;height:auto;border-radius:12px}
+${TT}.tt-l .tt-carpic{position:relative!important;width:min(300px,62%);margin:-8px auto 0;right:auto;top:auto}
+${TT} .tt-bar{height:12px;border-radius:6px;background:var(--track);overflow:hidden;margin-bottom:10px}${TT} .tt-bar i{display:block;height:100%;width:var(--p);background:var(--accent);border-radius:6px}
+${TT} .tt-charge b{position:absolute;inset:0;width:var(--p);background:linear-gradient(90deg,color-mix(in srgb,var(--good) 14%,transparent),color-mix(in srgb,var(--good) 38%,transparent))}
+${TT} .tt-wave b{position:absolute;left:0;right:0;bottom:0;height:var(--p);background:color-mix(in srgb,var(--accent) 22%,transparent)}
+${TT} .tt-scg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}${TT}.tt-l .tt-scg{grid-template-columns:repeat(2,minmax(0,1fr))}${TT} .tt-scg .sc{min-height:0;height:62px}
+${TT} .tt-chart{position:absolute!important;left:0;right:0;bottom:0;width:100%;height:58%;opacity:.5}${TT} .tt-chart .a{fill:color-mix(in srgb,var(--accent) 22%,transparent)}${TT} .tt-chart .l{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+${TT}.tt-gone{display:grid;place-items:center;border:2px dashed var(--stroke);background:none!important}
+${TT}.wiggle{cursor:grab;animation:wig-s .32s ease-in-out infinite alternate}${TT}.wiggle:nth-child(2n){animation-delay:-.16s}${TT} .rm{position:absolute!important;z-index:2;top:8px;left:8px;width:30px;height:30px;border-radius:15px;background:var(--bad);color:#fff;display:grid;place-items:center}
+${TT}.born{animation:ttborn 1.3s ease-out}@keyframes ttborn{0%{box-shadow:0 0 0 0 var(--accent)}35%{box-shadow:0 0 0 7px var(--accent)}100%{box-shadow:0 0 0 22px transparent}}
+/* movement: Full only, Animation on, nothing open on top */
+${MOVE} ${TH}[data-tfx=full] .tt .tt-do b{animation:tteq .9s ease-in-out infinite alternate}${MOVE} ${TH}[data-tfx=full] .tt .tt-do b:nth-child(2){animation-duration:.7s}${MOVE} ${TH}[data-tfx=full] .tt .tt-do b:nth-child(3){animation-duration:1.1s}@keyframes tteq{from{transform:scaleY(.3)}to{transform:scaleY(1)}}
+${MOVE} ${TH}[data-tfx=full] .tt.tt-fan.on .tt-ic svg.i{animation:ttfan calc(2.4s / var(--spd)) linear infinite}@keyframes ttfan{to{transform:rotate(360deg)}}
+${MOVE} ${TH}[data-tfx=full] .tt .tt-breath{animation:ttbreath 3.4s ease-in-out infinite alternate}@keyframes ttbreath{from{opacity:.25}to{opacity:.85}}
+${MOVE} ${TH}[data-tfx=full] .tt.arted:not(.paused)>canvas.tt-blur{animation:ttken 22s ease-in-out infinite alternate}@keyframes ttken{to{transform:scale(1.16)}}
+${MOVE} ${TH}[data-tfx=full] .tt .tt-dot{animation:ttblink 1.6s ease-in-out infinite alternate}@keyframes ttblink{to{opacity:.3}}
+${MOVE} ${TH}[data-tfx=full] .tt.tt-run .tt-wave b{animation:ttrise 4s ease-in-out infinite alternate}@keyframes ttrise{from{transform:translateY(6%)}to{transform:none}}
+.pg:not([data-motion=on]) ${TT}.born{animation:none}
+@media (prefers-reduced-motion:reduce){${TT},${TT} *,${TT}::before{animation:none!important;transition:none!important}}
+/* the blue circle under a finger holding empty space: kept exactly as approved */
+.tt-spot{position:absolute;z-index:40;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:48px;display:grid;place-items:center;background:var(--accent);color:#fff;pointer-events:none;animation:ttspot .5s ease-out both}
+.tt-spot svg.i{width:44px;height:44px}@keyframes ttspot{from{transform:scale(.2);opacity:0}}
+/* popups Tiles adds */
+#sheet-root .tt-kinds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.pg:is([data-layout=portrait],[data-layout=compact]) #sheet-root .tt-kinds{grid-template-columns:repeat(2,minmax(0,1fr))}
+#sheet-root .tt-kinds button{background:var(--tile);border-radius:24px;padding:20px 18px;text-align:left;display:flex;flex-direction:column;min-height:150px;color:var(--ink)}
+#sheet-root .tt-kinds .ic{color:var(--accent);margin-bottom:auto}#sheet-root .tt-kinds .ic svg.i{width:30px;height:30px}
+#sheet-root .tt-kinds b{font-size:19px;line-height:1.2;margin-top:14px}#sheet-root .tt-kinds small{font-size:15px;color:var(--ink2);margin-top:3px}
+#sheet-root .tt-kinds .new{box-shadow:inset 0 0 0 2px var(--accent)}
+#sheet-root .tt-q{width:100%;margin-bottom:16px}
+#sheet-root .pick.on{opacity:.5}
+#sheet-root .tt-addp{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:28px;align-items:start}
+.pg[data-layout=portrait] #sheet-root .tt-addp{grid-template-columns:minmax(0,1fr)}
+#sheet-root .tt-pv{aspect-ratio:calc(var(--pw) * 1.3) / var(--ph);max-height:360px;width:calc(var(--pw) * 50%);margin:0 auto;border-radius:28px;display:grid}
+#sheet-root .tt-pv .tt{height:100%;width:100%}
+#sheet-root .tt-pv{--cols:2}
+#sheet-root .tt-addp .seg{flex-wrap:wrap}
+.tt-mini{display:grid;gap:6px;padding:10px;margin:12px 0;border-radius:20px;background:var(--track);grid-auto-flow:dense;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-auto-rows:44px;max-width:420px}
+.tt-mini i{border-radius:12px;background:var(--glass-solid);display:grid;place-items:center;color:var(--ink2)}.tt-mini svg.i{width:20px;height:20px}
+.tt-mini .tt-mini-w,.tt-mini .tt-mini-l{grid-column:span 2}.tt-mini .tt-mini-l{grid-row:span 2}.tt-mini .me{background:var(--accent);color:#fff}
+#sheet-root .tt-list{display:grid;gap:8px}
+#sheet-root .tt-li2{display:flex;align-items:center;gap:16px;width:100%;padding:12px 16px;border-radius:20px;background:var(--tile);text-align:left;color:var(--ink);min-height:68px;cursor:pointer}
+#sheet-root .tt-li2>div{flex:1;min-width:0}#sheet-root .tt-li2 b{display:block;font-size:18px}#sheet-root .tt-li2 small{display:block;color:var(--ink2);font-size:15px}
+#sheet-root .tt-li2.warn{box-shadow:inset 0 0 0 1.5px var(--warn)}#sheet-root .tt-li2 .st{display:grid;place-items:center;width:40px;height:40px;border-radius:20px;background:var(--track)}
+#sheet-root .tt-evbar{display:block;width:5px;height:30px;border-radius:3px;background:var(--c)}
+#sheet-root .tt-li2 .av{width:48px;height:48px;flex:none}
+#sheet-root .tt-chart{display:block;width:100%;height:160px}#sheet-root .tt-chart .a{fill:color-mix(in srgb,var(--accent) 22%,transparent)}#sheet-root .tt-chart .l{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+#sheet-root .tt-boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:16px 0}#sheet-root .tt-box{background:var(--tile);border-radius:20px;padding:16px 18px;display:grid;gap:4px}#sheet-root .tt-box b{font-size:26px}#sheet-root .tt-box small{color:var(--ink2)}
+#sheet-root .tt-scg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#sheet-root .tt-tstat .card{background:none;border:0;box-shadow:none;padding:0}
+#sheet-root .tt-grp{margin-top:22px}
+.tt-scrs{display:grid;gap:14px;margin-top:8px}.tt-scr{background:var(--tile);border-radius:20px;padding:14px}
+.tt-scr-h{display:flex;gap:8px;align-items:center}.tt-scr-h .field{flex:1}
+.tt-scr-list{display:grid;gap:6px;margin:8px 0}.tt-scr-li{display:flex;gap:8px;align-items:center}.tt-scr-li b{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tt-scr-li small{color:var(--warn);font-weight:500}
+.tt-scr-li .seg button{height:34px;padding:0 10px;font-size:14px}
 `;
 
 // \u2500\u2500 src/ui/skyscape.js
@@ -6045,245 +8170,6 @@ ${SKY_FILLS}
 .pg[data-motion=on] .wx-cv{transition:opacity .7s ease-out}
 `;
 
-// \u2500\u2500 src/ui/icons.js
-// Line icons (24\u00d724, stroke) shared with the design demo, plus name \u2192 icon guesses for tiles and shortcuts.
-const ICON_PATHS = {
-  layout:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M9 10h12"/>',
-  info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.1"/>',
-  home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>',
-  grip:'<path d="M5 8h14M5 12h14M5 16h14"/>',
-  eyeoff:'<path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c5.5 0 9 5.5 9 7a12 12 0 0 1-2.7 3.6M6.6 6.6C4.4 8 3 10.6 3 12c0 1.5 3.5 7 9 7 1.8 0 3.4-.6 4.7-1.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
-  pencil:'<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
-    grid:'<rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.2"/>',
-  thermo:'<path d="M14 14.76V4.5a2.5 2.5 0 0 0-5 0v10.26a4.5 4.5 0 1 0 5 0Z"/><path d="M11.5 9v7"/>',
-  music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
-  shield:'<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/>',
-  shieldalert:'<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="M12 8v4.5M12 15.6v.1"/>',
-  calendar:'<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
-  tasks:'<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
-  settings:'<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
-  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
-  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-  bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3Z"/>',
-  lamp:'<path d="M8 3h8l3 7H5l3-7Z"/><path d="M12 10v10M8 21h8"/>',
-  desk:'<path d="M6 21h10M9 21v-6l5-5"/><path d="m12 7 4.5-3.5 3.5 4.5-4.5 3.5Z"/>',
-  ceiling:'<path d="M12 3v4"/><path d="M5 14a7 7 0 0 1 14 0H5Z"/><path d="M10 17.5a2 2 0 0 0 4 0"/>',
-  fan:'<circle cx="12" cy="12" r="1.8"/><path d="M12 10.2c-1-3.2-.4-6.2 2.2-6.7 2.6-.4 3.2 3 .2 5.3M13.6 12.9c3.2.8 5.6 2.9 4.6 5.3-1 2.4-4.1 1-4.6-2.6M10.4 12.9c-2.3 2.4-5.2 3.4-6.6 1.2-1.4-2.2 1.6-4.2 5-3.1"/>',
-  tv:'<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4"/>',
-  group:'<rect x="2.5" y="4" width="8.5" height="16" rx="2.2"/><circle cx="6.75" cy="14.5" r="2"/><path d="M6.75 8h.01"/><rect x="13" y="4" width="8.5" height="16" rx="2.2"/><circle cx="17.25" cy="14.5" r="2"/><path d="M17.25 8h.01"/>',
-  speaker:'<rect x="6" y="3" width="12" height="18" rx="3"/><circle cx="12" cy="14" r="3"/><path d="M12 7.5h.01"/>',
-  lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
-  unlock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 7.7-1.5"/>',
-  garage:'<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-9h10v9M7 15h10M7 18h10"/>',
-  door:'<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M4 21h16"/><path d="M14.5 12h.01"/>',
-  dooropen:'<path d="M4 21h16M14 3h3a1 1 0 0 1 1 1v17"/><path d="M6 21V3l8 1.6v14.8L6 21Z"/><path d="M11 12h.01"/>',
-  window:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 3v18M4 12h16"/>',
-  camera:'<path d="m15 10 5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="2.5"/>',
-  battery:'<rect x="2.5" y="7" width="17" height="10" rx="2.5"/><path d="M22 11v2"/><path d="M6 10.5v3"/>',
-  wifioff:'<path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M10.7 5.1A15 15 0 0 1 22 8.8"/><path d="M5 12.5a10 10 0 0 1 4.4-2.3"/><path d="M15.3 10.7A10 10 0 0 1 19 12.5"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M12 20h.01"/><path d="m3 3 18 18"/>',
-  belloff:'<path d="M6 16v-5a6 6 0 0 1 9.6-4.8"/><path d="M18 11v5l2 2H8.5"/><path d="M10 21h4"/><path d="m3 3 18 18"/>',
-  upload:'<path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>',
-  refresh:'<path d="M20 11a8 8 0 0 0-14.3-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4L20 15"/><path d="M20 20v-5h-5"/>',
-  download:'<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
-  wrench:'<path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 0-5-5L14 2l-1 1"/><path d="M14.5 3.5a4 4 0 0 1 6 6"/>',
-  trash:'<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>',
-  archive:'<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/>',
-  bell:'<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2Z"/><path d="M10 21h4"/>',
-  heart:'<path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.5 4.3 4.3 0 0 1 19.5 10C19.5 15.6 12 20 12 20Z"/>',
-  bed:'<path d="M3 19V6M3 13h18v6M21 13v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="10" r="1.8"/>',
-  tree:'<path d="M12 21v-5"/><path d="M12 3 6 11h3l-4 5h14l-4-5h3L12 3Z"/>',
-  flame:'<path d="M12 21a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 3.5-3 6-1-1-1.5-2-1.5-3C7.5 10 6 12.3 6 15a6 6 0 0 0 6 6Z"/>',
-  snow:'<path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11"/>',
-  power:'<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
-  play:'<path d="M7 4.5v15l12.5-7.5L7 4.5Z" fill="currentColor"/>',
-  pause:'<rect x="6.5" y="4.5" width="3.8" height="15" rx="1" fill="currentColor"/><rect x="13.7" y="4.5" width="3.8" height="15" rx="1" fill="currentColor"/>',
-  next:'<path d="M5 5.5v13L15 12 5 5.5Z" fill="currentColor"/><path d="M19 5v14"/>',
-  prev:'<path d="M19 5.5v13L9 12l10-6.5Z" fill="currentColor"/><path d="M5 5v14"/>',
-  vol:'<path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4v-5Z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
-  volLow:'<path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4v-5Z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
-  plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>', x:'<path d="M6 6l12 12M18 6 6 18"/>',
-  chev:'<path d="m9 6 6 6-6 6"/>', up:'<path d="m6 15 6-6 6 6"/>', down:'<path d="m6 9 6 6 6-6"/>',
-  cloud:'<path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 18H7Z"/>',
-  cloudsun:'<path d="M12 2.5v1.5M5.6 5.1l1 1M3 11.5h1.5M18.4 5.1l-1 1"/><path d="M8.3 10a4 4 0 0 1 7.4-1.6"/><path d="M8.5 21a3.5 3.5 0 0 1-.4-7 4.7 4.7 0 0 1 9 1.2A3 3 0 0 1 16.8 21H8.5Z"/>',
-  rain:'<path d="M7 15a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 15H7Z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>',
-  droplet:'<path d="M12 3s6 6.3 6 11a6 6 0 0 1-12 0c0-4.7 6-11 6-11Z"/>',
-  alert:'<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4M12 17.2v.1"/>',
-  check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-  sparkle:'<path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7Z"/>',
-  mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
-  micoff:'<path d="M15 9.3V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.6 2.5"/><path d="M18.5 11a6.5 6.5 0 0 1-1.1 3.6M5.5 11a6.5 6.5 0 0 0 10.2 5.4M12 17.5V21"/><path d="m3 3 18 18"/>',
-  bear:'<circle cx="12" cy="13.5" r="6.5"/><circle cx="6.3" cy="6.8" r="2.3"/><circle cx="17.7" cy="6.8" r="2.3"/><path d="M10 16c1.2 1 2.8 1 4 0"/><path d="M9.5 12.5h.01M14.5 12.5h.01"/>',
-  bath:'<path d="M4 12h16v3a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-3Z"/><path d="M6 12V5.5A2.5 2.5 0 0 1 10.5 4"/>',
-  game:'<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7 11v3M5.5 12.5h3"/><path d="M15.5 11.5h.01M17.5 13.8h.01"/>',
-  search:'<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/>',
-  sofa:'<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3v-5Z"/><path d="M5 18v2M19 18v2"/>',
-  utensils:'<path d="M7 3v8M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 11v10M17 21V3c-2.5 1.5-3.5 4-3.5 7.5h3.5"/>',
-  monitor:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
-  clockmode:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/><circle cx="12" cy="10" r="3.5"/><path d="M12 8.2V10l1.2.8"/>',
-  stairs:'<path d="M3 20h5v-5h5v-5h5V5h3"/>',
-  closet:'<path d="M8 3 4 6l2 4 2-1v12h8V9l2 1 2-4-4-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3Z"/>',
-  chandelier:'<path d="M12 3v5M5 11a7 3 0 0 0 14 0"/><path d="M5 11v3M12 11v4M19 11v3"/><circle cx="5" cy="16" r="1.2"/><circle cx="12" cy="17" r="1.2"/><circle cx="19" cy="16" r="1.2"/>',
-  boot:'<path d="M7 3h6v8l6 3a2 2 0 0 1 1 1.7V19H4V3h3Z"/><path d="M4 16h16"/>',
-  sparkles:'<path d="M10 3c.5 3.5 2 5 5.5 5.5C12 9 10.5 10.5 10 14c-.5-3.5-2-5-5.5-5.5C8 8 9.5 6.5 10 3Z"/><path d="M18 13c.3 2 1.2 3 3 3.3-1.8.3-2.7 1.2-3 3.2-.3-2-1.2-2.9-3-3.2 1.8-.3 2.7-1.3 3-3.3Z"/>',
-  sleep:'<path d="M4 4h5L4 10h5M13 9h4l-4 5h4"/><path d="M20 15.5A7.5 7.5 0 0 1 9.5 21"/>',
-  tablet:'<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M11 16h2"/>',
-  wind:'<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h7"/>',
-  car:'<path d="M5.5 11.5 7 7.3A2 2 0 0 1 8.9 6h6.2a2 2 0 0 1 1.9 1.3l1.5 4.2"/><rect x="3.5" y="11.5" width="17" height="5.5" rx="2"/><path d="M6.5 17v2M17.5 17v2M7 14.3h1.5M15.5 14.3H17"/>',
-  fuel:'<path d="M5 20V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v14M3.5 20h13M7.5 9h5"/><path d="M15 10h1.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 0 3 0V8.5L18.5 6"/>',
-  tire:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3.5v5M12 15.5v5M3.5 12h5M15.5 12h5"/>',
-  bolt:'<path d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12Z"/>',
-  brush:'<path d="M14.5 4.5 19.5 9.5 11 18l-5-5 8.5-8.5Z"/><path d="M6 13c-2 0-3 1.5-3 3.5V20h3.5c2 0 3.5-1 3.5-3"/>',
-  swing:'<path d="M4 12a8 8 0 0 1 16 0"/><path d="m17 9 3 3 3-3M7 9l-3 3-3-3"/><circle cx="12" cy="15" r="2"/>',
-  rotate:'<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>',
-  talk:'<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1-4.6A8 8 0 1 1 21 12Z"/>',
-  volOff:'<path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4v-5Z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
-  shuffle:'<path d="M3 7h3.2c5.2 0 5.4 10 10.6 10H21M3 17h3.2c1.7 0 2.9-1.1 3.8-2.6M13.4 9.6C14.2 8.1 15.2 7 16.8 7H21"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/>',
-  repeat:'<path d="m17 3 3.5 3.5L17 10"/><path d="M3.5 11.5V10A3.5 3.5 0 0 1 7 6.5h13.5"/><path d="m7 21-3.5-3.5L7 14"/><path d="M20.5 12.5V14a3.5 3.5 0 0 1-3.5 3.5H3.5"/>',
-  repeat1:'<path d="m17 3 3.5 3.5L17 10"/><path d="M3.5 11.5V10A3.5 3.5 0 0 1 7 6.5h13.5"/><path d="m7 21-3.5-3.5L7 14"/><path d="M20.5 12.5V14a3.5 3.5 0 0 1-3.5 3.5H3.5"/><path d="m10.8 10.6 1.5-1v5"/>',
-  stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
-  input:'<path d="M3 12h11M10.5 8l4 4-4 4"/><path d="M13 4.5h5A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5h-5"/>',
-  library:'<path d="M5 4v16M9 4v16"/><path d="m13 4.8 3.9-1 4 15.5-3.9 1Z"/>',
-  updown:'<path d="M8 20V4L4.5 7.5M8 4l3.5 3.5M16 4v16l-3.5-3.5M16 20l3.5-3.5"/>',
-  trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M9.5 17h5"/>',
-  swap:'<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>',
-  back:'<path d="m15 6-6 6 6 6"/>',
-  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
-  film:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
-  radio:'<rect x="3" y="8" width="18" height="12" rx="2.5"/><path d="m7 8 9-5"/><circle cx="15.5" cy="14" r="2.5"/><path d="M6.5 12.5h3M6.5 15.5h3"/>',
-  pin:'<path d="M12 21s-6.5-6.1-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.8" r="2.4"/>',
-  gauge:'<path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="m12 13 3.5-4"/><circle cx="12" cy="13" r="1.3"/>',
-  tabletup:'<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M10 18.5h4"/>',
-  android:'<path d="M4 17a8 8 0 0 1 16 0Z"/><path d="m7.5 10.5-2-3.5M16.5 10.5l2-3.5"/><path d="M9 14h.01M15 14h.01"/>',
-  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.9a3.5 3.5 0 0 1 0 6.2M18 14.6c2.1.8 3.5 2.7 3.5 5.4"/>',
-  phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
-  plug:'<path d="M9 3v5M15 3v5"/><path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 17v4"/>',
-  shade:'<path d="M3.5 4h17"/><path d="M5.5 4v10.5h13V4"/><path d="M5.5 14.5h13" stroke-width="2.6"/><path d="M12 14.5v4"/><circle cx="12" cy="19.5" r="1"/>',
-  drapes:'<path d="M3 4h18"/><path d="M5 4c0 6 1 11.5 3.5 16H5Z"/><path d="M19 4c0 6-1 11.5-3.5 16H19Z"/><path d="M8.6 10.5 11 9M15.4 10.5 13 9"/>',
-  covers:'<rect x="4" y="3.5" width="16" height="17" rx="1.5"/><path d="M4 8h16M4 12.5h16"/><path d="m9.5 16 2.5 2.2 2.5-2.2"/>',
-  blinds:'<path d="M3.5 4h17"/><path d="M5.5 4v11h13V4"/><path d="M5.5 7.7h13M5.5 11.3h13"/><path d="M12 15v4"/><circle cx="12" cy="20" r="1"/>',
-  hand:'<path d="M9 11.5V5a1.6 1.6 0 0 1 3.2 0v5"/><path d="M12.2 10.5a1.6 1.6 0 0 1 3.2 0v1"/><path d="M15.4 11.8a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.8a6 6 0 0 1-4.6-2.2L4.2 15a1.6 1.6 0 0 1 2.4-2.1L9 15"/>',
-  apps:'<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
-};
-
-function icon(name, cls = '') {
-  return `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name] || ICON_PATHS.bulb}</svg>`;
-}
-
-const GUESSES = [
-  [/fan/i, 'fan'], [/ceiling|overhead|recess|can light|chandelier/i, 'ceiling'], [/desk/i, 'desk'], [/lamp|bedside|nightstand/i, 'lamp'],
-  [/closet|wardrobe/i, 'closet'], [/stair/i, 'stairs'], [/tv|television|theater|shield|roku/i, 'tv'], [/speaker|sonos|echo|nest|audio|sound/i, 'speaker'],
-  [/monitor|screen|display/i, 'monitor'], [/bath|shower|vanity|tub/i, 'bath'], [/bed|sleep/i, 'bed'], [/good ?night|night/i, 'moon'],
-  [/morning|wake|sun|bright/i, 'sun'], [/kid|playroom|toy/i, 'bear'], [/yard|garden|tree|porch/i, 'tree'], [/grill|fire|heat/i, 'flame'],
-  [/garage/i, 'garage'], [/door|lock/i, 'lock'], [/movie|game/i, 'game'], [/music|play/i, 'music'], [/love|sexy|romance/i, 'heart'],
-  [/kitchen|dinner|cook/i, 'utensils'], [/sofa|relax|living|family/i, 'sofa'], [/car|drive/i, 'car'], [/clean|vacuum/i, 'sparkles'],
-  [/away|leave|security/i, 'shield'], [/zz|nap/i, 'sleep'],
-];
-/** Best line icon for an entity, from its name and kind. */
-function guessIcon(e) {
-  if (e.kind === 'cover') return e.access ? 'garage' : 'blinds';
-  if (e.kind === 'switch' && e.deviceClass === 'outlet') return 'plug';
-  if (e.kind === 'reading') return {temperature: 'thermo', humidity: 'droplet', door: 'door', window: 'window', battery: 'battery', motion: 'people', occupancy: 'people'}[e.deviceClass] || 'gauge';
-  const text = `${e.name || ''} ${e.id || ''}`;
-  for (const [re, ic] of GUESSES) if (re.test(text)) return ic;
-  return {light: 'bulb', switch: 'plug', fan: 'fan', media: 'speaker', script: 'sparkle', scene: 'sparkles', input_boolean: 'power', button: 'power', input_button: 'power'}[e.kind === 'action' ? e.domain : e.kind] || 'sparkle';
-}
-
-// \u2500\u2500 src/ui/html.js
-// Small rendering helpers: escaping, entity icons, light colors, and a DOM morph so updates don't
-// rebuild (and re-animate) the page \u2014 tiles under a finger stay the same element.
-
-function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
-
-/** HA's own icon when the entity has one set (mdi:\u2026), otherwise a matching line icon. */
-/** Home Assistant's icon element is there (always inside HA; not on a plain page such as the demo). */
-const haIcons = () => typeof customElements === 'undefined' || !!customElements.get('ha-icon');
-
-function entityIcon(e, preferHa = true) {
-  if (preferHa && e?.icon && /^mdi:[\w-]+$/.test(e.icon) && haIcons()) return `<ha-icon icon="${esc(e.icon)}"></ha-icon>`;
-  return icon(guessIcon(e || {}));
-}
-
-/** Approximate glow color "r,g,b" for a light's current color or white temperature. */
-function glowOf(e) {
-  if (e?.rgb && !e.kelvin) return e.rgb.join(',');
-  const k = e?.kelvin || 2700;
-  if (k <= 2300) return '255,160,70';
-  if (k <= 3000) return '255,183,98';
-  if (k <= 4000) return '255,214,160';
-  if (k <= 5000) return '255,236,214';
-  return '214,230,255';
-}
-
-/** Hue (0\u2013360) and saturation (0\u2013100) \u2192 [r, g, b] at full brightness. */
-function hsToRgb(h, s) {
-  const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - (s / 100) * Math.max(0, Math.min(k, 4 - k, 1)))); };
-  return [f(5), f(3), f(1)];
-}
-/** [r, g, b] \u2192 [hue, saturation], ignoring brightness. */
-function rgbToHs([r, g, b]) {
-  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
-  if (!max) return [0, 0];
-  let h = 0;
-  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return [Math.round((h * 60 + 360) % 360), Math.round((d / max) * 100)];
-}
-
-/** Sets (or with null, removes) one data attribute, only when it changes: setting the same value again still counts as a change for the browser's observers. */
-function setData(el, key, value) {
-  if (value == null) { if (key in el.dataset) delete el.dataset[key]; }
-  else if (el.dataset[key] !== String(value)) el.dataset[key] = value;
-}
-
-/** Replaces `parent`'s children with `html`, reusing existing nodes where the structure matches. */
-function morph(parent, html) {
-  const tpl = document.createElement('template');
-  tpl.innerHTML = html;
-  patchChildren(parent, tpl.content);
-}
-
-function patchChildren(a, b) {
-  const an = [...a.childNodes], bn = [...b.childNodes];
-  for (let i = 0; i < bn.length; i++) {
-    const x = an[i], y = bn[i];
-    if (!x) a.appendChild(y);
-    else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && x.dataset.key !== y.dataset.key)) a.replaceChild(y, x);
-    else if (x.nodeType === 3 || x.nodeType === 8) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; }
-    else patchElement(x, y);
-  }
-  for (let i = an.length - 1; i >= bn.length; i--) an[i].remove();
-}
-
-function patchElement(x, y) {
-  for (const {name} of [...x.attributes]) if (!y.hasAttribute(name)) x.removeAttribute(name);
-  for (const {name, value} of [...y.attributes]) if (x.getAttribute(name) !== value) x.setAttribute(name, value);
-  if (x.tagName === 'INPUT' || x.tagName === 'SELECT') {
-    if (x !== x.getRootNode().activeElement && 'value' in y && x.value !== y.value) x.value = y.value;
-    if (x.tagName === 'SELECT') { patchChildren(x, y); x.value = [...y.options].find(o => o.selected)?.value ?? x.value; return; }
-  }
-  if (x.tagName === 'HA-ICON' || x.hasAttribute('data-keep')) return;   // data-keep: content mounted by script (a map)
-  patchChildren(x, y);
-}
-
-/** The menu's last line: the Home Assistant entity ID (a room's area ID), small and faint. A tap copies it. */
-function menuIdLine(id) {
-  const area = id.startsWith('area.'), real = area ? id.slice(5) : id;
-  return `<button class="menu-id" data-act="copy-id" data-v="${esc(real)}" aria-label="Copy ${esc(real)}">${esc(area ? `area: ${real}` : real)}</button>`;
-}
-
-/** A list row's entity ID, faint at its right end (on its own line on small screens). Empty with Settings \u2192 Show entity IDs off. */
-function rowId(id, show = true) {
-  return show && id ? `<small class="row-id">${esc(id)}</small>` : '';
-}
-
-/**
- * A press-and-hold menu's on/off setting: its name, what on means, and a switch that shows its state, like a row in
- * Settings. The whole row is the switch. Actions (Rename, Move, Hide, Turn on) stay plain rows.
- */
-function menuSwitch(act, ic, label, note, on, attrs = '') {
-  return `<button class="gn gsw" data-act="${act}" ${attrs} role="switch" aria-checked="${on}"><span class="st" style="background:var(--track)">${icon(ic)}</span><span class="gsw-t"><b>${esc(label)}</b><small>${esc(note)}</small></span><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
-}
-
 // \u2500\u2500 src/ui/birthday.js
 // The birthday overlay (item 8c): decorations on top of whatever theme shows, while someone's birthday is on (core/birthday.js).
 // Everything is SVG and CSS drawn for PG Dash: a pennant garland across the top of the page area, foil streamers and a bunch of
@@ -6787,6 +8673,7 @@ function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, ke
 
 
 
+
 /**
  * Attributes and extras for one item. `cls` goes on the item's class list, `attrs` in its tag, `badge` and
  * `grip` inside it. `on` is true while its section is being arranged (render no tap action then).
@@ -6807,6 +8694,7 @@ function sectionAttr(section) { return `data-section="${esc(section)}"`; }
 /** What a section is called in menus and in Settings. */
 function sectionLabel(m, section) {
   const [kind, arg] = section.split(':');
+  if (kind === 'ann' && arg) return 'Announcements';   // a room's speakers on the Announce page
   if (kind === 'page') return PAGES.find(([id]) => id === arg)?.[1] || 'Page';
   if (kind === 'room') return m.rooms[arg]?.name || (arg?.startsWith('pg~') ? 'This room card' : 'Room');
   if (kind === 'scenes') return `${m.rooms[arg]?.name || 'Room'} scenes`;
@@ -6814,16 +8702,20 @@ function sectionLabel(m, section) {
   if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;
   if (kind === 'car-read' || kind === 'car-ctl') return `${m.cars?.find(c => c.id === arg)?.name || 'Car'} ${kind === 'car-read' ? 'readings' : 'controls'}`;
   if (kind === 'ptz' || kind === 'ptzp') return `${m.entities[`camera.${arg}`]?.name || 'Camera'} ${kind === 'ptz' ? 'positions' : 'patrols'}`;
+  if (kind === 'camsc') return `${m.entities[`camera.${arg}`]?.name || 'Camera'} shortcuts`;
   if (kind === 'climate') return `Climate \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other rooms'}`;
   return {players: 'Speakers & TVs', locks: 'Locks & garage', 'doors-out': 'Outside doors', 'doors-in': 'Inside doors',
-    cameras: 'Cameras', cars: 'Vehicles', teams: 'Sports', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'climate-sc': 'Climate shortcuts', 'home-cards': 'Home', 'home-media': 'Home speakers & TVs'}[kind] || section;
+    cameras: 'Cameras', cars: 'Vehicles', teams: 'Sports', ann: 'Announcements', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'climate-sc': 'Climate shortcuts', 'home-cards': 'Home', security: 'Security', 'home-media': 'Home speakers & TVs'}[kind] || section;
 }
 
 /** Name of anything a section can hold: an entity or a room ("area.<id>"). `states` names what the model doesn't keep (a car's readings). */
 function itemName(m, id, states) {
+  if (id === 'card.summary') return 'Security status';   // Security's card, hidden from `security` (item 59)
   if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
   if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
-  if (m.ptzItems?.[id]) return m.ptzItems[id].name;   // a PTZ camera's position or patrol
+  if (m.ptzItems?.[id]) return m.ptzItems[id].name;
+  if (m.fxItem?.(id)) return m.fxItem(id).name;   // a light's effect, preset or color as a shortcut (lightfx.js)
+  if (id.startsWith(WR_SHOW_ID)) return wrestlingShowName(states, id);   // a card for one wrestling show (3.0.0)   // a PTZ camera's position or patrol
   const e = m.entities[id] || m.sensors?.[id] || m.readings?.[id];
   if (id.startsWith('car.')) return m.cars?.find(c => c.id === id.slice(4))?.name || 'Car';   // a car, by its device
   return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : states?.[id]?.attributes?.friendly_name || id;
@@ -6833,7 +8725,9 @@ function itemName(m, id, states) {
 function arrangeBar(ctx) {
   const s = ctx.arrange;
   if (!s || s === 'dock') return '';   // the dock's icons: no bar, a tap outside the dock ends it
-  const from = {'page:climate': 'thermostats', 'page:tasks': 'todos', 'page:sports': 'teams'}[s] || s;   // what a page's blocks are hidden from
+  if (s === 'tiles') return `<div class="arrange-bar" role="toolbar" aria-label="Arranging Home"><span>${icon('grip')}<b>Home</b><small>Drag to move \u00b7 tap \u2212 to remove</small></span>
+    <button class="chip accent" data-act="arrange-done">Done</button></div>`;   // Tiles (3.0): a removed tile is gone, not hidden; Add a card brings it back
+  const from = {'page:climate': 'thermostats', 'page:tasks': 'todos', 'page:sports': 'teams', 'page:security': 'security'}[s] || s;   // what a page's blocks are hidden from
   const n = s === 'shortcuts' || s === 'home-media' ? 0 : hiddenIn(ctx.p, from).length, hides = !s.startsWith('page:') || from !== s;
   return `<div class="arrange-bar" role="toolbar" aria-label="Arranging ${esc(sectionLabel(ctx.m, s))}">
     <span>${icon('grip')}<b>${esc(sectionLabel(ctx.m, s))}</b><small>Drag to move${hides ? ` \u00b7 tap \u2212 to ${s === 'shortcuts' || s === 'home-media' ? 'remove' : 'hide'}` : ''}</small></span>
@@ -6851,108 +8745,16 @@ function hiddenSheet(ctx, section) {
 }
 
 function hiddenGroup(m, s, ids, title = true, showIds = false, states) {
-  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(itemName(m, id, states))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
+  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(s === 'ann' ? states?.[id]?.attributes?.friendly_name || itemName(m, id, states) : itemName(m, id, states))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
 }
 
 /** A button that opens one of Settings' sections (SETTINGS_PAGES in settings.js), for a page that has nothing to show. */
 const settingsLink = (section, label) => `<button class="chip" data-act="set-open" data-v="${section}">${icon('settings')}${label}</button>`;
 
-// \u2500\u2500 src/core/timers.js
-// Timers: Home Assistant's timer.* helpers, and on a Kiosk Satellite display, the kiosk's own timers (window.kioskSatellite:
-// getTimers(), startTimer(), controlTimer(); they ring on the kiosk and include voice timers). One shape for both, so Home and
-// Clock Mode show them the same way. Pure functions, so they can be tested without a browser.
-
-/** The presets the Timer popup offers, in minutes. */
-const TIMER_PRESETS = [1, 5, 10, 15, 30, 60];
-
-/** "0:05:00" (Home Assistant's form) \u2192 300 seconds; a number of seconds passes through. */
-function durationSeconds(v) {
-  if (typeof v === 'number') return Math.max(0, v);
-  const parts = String(v ?? '').split(':').map(Number);
-  if (!parts.length || parts.some(n => !Number.isFinite(n))) return 0;
-  return parts.reduce((n, x) => n * 60 + x, 0);
-}
-/** 300 \u2192 "00:05:00", for timer.start's duration. */
-function hms(sec) {
-  const s = Math.max(0, Math.round(sec)), pad = n => String(n).padStart(2, '0');
-  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
-}
-
-/**
- * Every timer to show: {id, src: 'ha' | 'ks', name, state: 'running' | 'paused' | 'ringing', endsAt (ms, running only),
- * left (seconds, when not running), duration (seconds), canEdit}. Kiosk timers first (the ringing ones lead), then the
- * helpers that are active or paused. `ks` is getTimers()'s result ({timers: [...]}) or null.
- */
-function timerList(states = {}, ks = null, now = Date.now()) {
-  const out = [];
-  for (const t of ks?.timers || []) {
-    if (!t || t.id == null) continue;
-    const state = t.finished ? 'ringing' : t.endsAt ? 'running' : 'paused';
-    out.push({id: String(t.id), src: 'ks', name: t.name || 'Timer', state, endsAt: state === 'running' ? +t.endsAt : null,
-      left: state === 'running' ? null : Math.max(0, +t.remaining || 0), duration: +t.duration || 0, canEdit: !!t.canEdit, origin: t.origin || ''});
-  }
-  for (const [id, s] of Object.entries(states)) {
-    if (!id.startsWith('timer.') || (s.state !== 'active' && s.state !== 'paused')) continue;
-    const a = s.attributes || {}, ends = Date.parse(a.finishes_at);
-    const running = s.state === 'active' && Number.isFinite(ends);
-    out.push({id, src: 'ha', name: a.friendly_name || id.slice(6), state: running ? 'running' : 'paused', endsAt: running ? ends : null,
-      left: running ? null : durationSeconds(a.remaining), duration: durationSeconds(a.duration), canEdit: true, origin: ''});
-  }
-  return out;
-}
-
-/** Seconds left on a timer at `now`. */
-function timerLeft(t, now = Date.now()) {
-  return t.state === 'running' ? Math.max(0, Math.ceil((t.endsAt - now) / 1000)) : t.left || 0;
-}
-
-/** 252 \u2192 "4:12", 3723 \u2192 "1:02:03". */
-function leftText(sec) {
-  const s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, pad = n => String(n).padStart(2, '0');
-  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
-}
-
-/** How far through a timer is, 0\u20131 (1 while ringing). */
-function timerDone(t, now = Date.now()) {
-  if (t.state === 'ringing') return 1;
-  return t.duration ? Math.min(1, Math.max(0, 1 - timerLeft(t, now) / t.duration)) : 0;
-}
-
-/** The timer.* helpers a timer can be started on from PG Dash: the ones sitting idle. */
-function idleHelpers(states = {}) {
-  return Object.entries(states).filter(([id, s]) => id.startsWith('timer.') && s.state === 'idle')
-    .map(([id, s]) => ({id, name: s.attributes?.friendly_name || id.slice(6)})).sort((a, b) => a.name.localeCompare(b.name));
-}
-
-/**
- * Where a new timer starts: {src: 'ks'} (the kiosk), {src: 'ha', id} (an idle timer.* helper), or null. `choice` is the display's
- * Timer setting (profile `timer`): null (automatic: the kiosk, else the first idle helper), 'kiosk', or a timer.* helper. A chosen
- * helper that's busy gives way to another idle helper, then the kiosk; a kiosk that can't start timers gives way to a helper.
- */
-function timerTarget(choice, states = {}, ksCanStart = false) {
-  const idle = idleHelpers(states);
-  const ha = idle.find(h => h.id === choice) || (choice?.startsWith?.('timer.') ? idle[0] : null);
-  if (ha) return {src: 'ha', id: ha.id};
-  if (ksCanStart) return {src: 'ks'};
-  return idle[0] ? {src: 'ha', id: idle[0].id} : null;
-}
-
-/** Home Assistant calls for a helper: pause, resume, cancel, or one more minute ({domain, service, data}); null for anything else. */
-function helperCalls(id, action, t) {
-  const target = {entity_id: id}, c = (service, data = target) => [{domain: 'timer', service, data}];
-  if (action === 'pause') return c('pause');
-  if (action === 'resume') return c('start');
-  if (action === 'cancel') return c('cancel');
-  if (action === 'add') return t?.state === 'running' ? c('change', {...target, duration: '00:01:00'}) : c('start', {...target, duration: hms(timerLeft(t) + 60)});
-  return null;
-}
-
-/** Starting a helper for `sec` seconds. */
-function helperStart(id, sec) { return [{domain: 'timer', service: 'start', data: {entity_id: id, duration: hms(sec)}}]; }
-
 // \u2500\u2500 src/ui/timers.js
 // Timers on the dashboard (core/timers.js): the running ones on Home's clock card and in Clock Mode, and the Timer popup that
 // starts one. A countdown carries data-end, so a one-second tick in index.js changes its digits without drawing the page again.
+
 
 
 
@@ -6974,22 +8776,38 @@ function timerRow(t, now) {
 
 /** Home's clock card: the timers, if any, then a Timer button when one can be started here. `button: false` (phones): the timers only. */
 function homeTimers(ctx, {button = true} = {}) {
-  const list = ctx.timers || [], can = button && canStartTimer(ctx);
-  if (!list.length && !can) return '';
-  if (ctx.layout?.name === 'mini') return miniTimers(ctx, list, can);
+  const list = ctx.timers || [], can = button && canStartTimer(ctx), wash = washChips(ctx);
+  if (!list.length && !can && !wash) return '';
+  // Mini always, and a tablet's clock card when timers and washer/dryer chips show together (3.0.0): one row of chips, so Up next
+  // below keeps its room (a full timer row plus the chips took it all on a 1280\u00d7800 Home). A timer chip opens its controls.
+  if (ctx.layout?.name === 'mini' || (wash && list.length && ctx.layout?.name !== 'phone')) return miniTimers(ctx, list, can, wash);
+  const add = can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}${list.length ? 'Another timer' : 'Timer'}</button>` : '';
   return `<div class="tm-home">${list.map(t => timerRow(t, ctx.now)).join('')}
-    ${can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}${list.length ? 'Another timer' : 'Timer'}</button>` : ''}</div>`;
+    ${wash ? `<div class="tm-wash">${wash}${add}</div>` : add}</div>`;
+}
+
+/**
+ * Watching on Classic's clock card (3.0), as Tiles' clock shows it: a washer or dryer running is a chip with its countdown, which
+ * opens its status; a finished one is a green Done chip until someone taps it (Got it, on every display).
+ */
+function washChips(ctx) {
+  const list = watchingNow(ctx).filter(w => w.card.startsWith('wash.'));
+  if (!list.length) return '';
+  const chip = w => (w.state === 'done'
+    ? `<button class="chip tm-chip tm-done" data-act="watch-got" data-id="${esc(w.key)}" data-key="twc-${esc(w.key)}" aria-label="${esc(`${w.name} is done. Got it`)}" title="Got it">${icon('check')}${esc(w.name)} done</button>`
+    : `<button class="chip tm-chip ${w.state}" data-act="laundry-open" data-id="${esc(w.id)}" data-key="twc-${esc(w.key)}">${icon(w.icon)}${esc(w.name)} <b class="num"${w.endsAt ? ` data-end="${w.endsAt}"` : ''}>${esc(w.text)}</b></button>`);
+  return list.map(chip).join('');
 }
 
 /**
  * Mini's clock card is one short row: each timer is a chip with its countdown, which opens the Timer popup (its controls are there),
  * and a ringing one is a Dismiss chip. With none running, the Timer chip.
  */
-function miniTimers(ctx, list, can) {
+function miniTimers(ctx, list, can, wash = '') {
   const chip = t => (t.state === 'ringing'
     ? `<button class="chip accent tm-chip ringing" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="dismiss" data-key="tmc-${esc(t.src)}-${esc(t.id)}" aria-label="${esc(`Dismiss ${t.name}`)}">${icon('bell')}Dismiss</button>`
     : `<button class="chip tm-chip ${t.state}" data-act="timer-open" data-key="tmc-${esc(t.src)}-${esc(t.id)}" aria-label="${esc(`${t.name} timer${t.state === 'paused' ? ', paused' : ''}: pause, add a minute or cancel`)}">${icon(t.state === 'paused' ? 'pause' : 'clock')}${countdown(t, ctx.now, 'tm-left')}</button>`);
-  return `<div class="tm-home tm-chips">${list.map(chip).join('')}${!list.length && can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}Timer</button>` : ''}</div>`;
+  return `<div class="tm-home tm-chips">${wash}${list.map(chip).join('')}${!list.length && can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}Timer</button>` : ''}</div>`;
 }
 
 /** The running timers at the top of the Timer popup, with their controls: on Mini that's the only place they are. */
@@ -7009,7 +8827,7 @@ function clockTimers(ctx) {
 function timerSheet(ctx, s) {
   const target = timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart), ks = target?.src === 'ks', helpers = idleHelpers(ctx.states);
   const helper = helpers.find(h => h.id === s.helper) || helpers.find(h => h.id === target?.id) || helpers[0];
-  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>`;
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end"><button class="chip tm-alarm" data-act="alarms-open">${icon('bell')}Alarm</button>${tmClose}</span></div>`;
   if (!ks && !helper) {
     return `${head}${sheetTimers(ctx)}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings \u2192 Devices &amp; services \u2192 Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk's own.</span></div>`;
   }
@@ -7115,6 +8933,8 @@ function homePlayersPatch(p, ids) {
 
 
 
+
+
 /**
  * Around the house: one line each for the lights and what's playing, each opening its page (Rooms, Media).
  * Lines for pages this display doesn't show are left out.
@@ -7133,101 +8953,15 @@ function houseRows(ctx) {
     rows.push(houseRow('media', 'music', first ? (first.title || first.app || 'Playing') : 'Nothing playing',
       first ? [room ? `${room} \u00b7 ${first.name}` : first.name, playing.length > 1 ? `+${playing.length - 1} more` : ''].filter(Boolean).join(' \u00b7 ') : 'Speakers and TVs', first ? 'lit' : ''));
   }
+  // A washer or dryer that's running, paused, finished (until it's emptied or switched off) or showing an error (3.0.0).
+  for (const a of (m.laundry || []).filter(x => laundryBusy(x) && (!x.room || canReachRoom(p, x.room)))) {
+    const fmt = t => timeText(new Date(t), ctx.use24), room = m.rooms[a.room]?.name;
+    rows.push(`<button class="ph-row ${a.phase === 'running' ? 'lit' : ''}" data-act="laundry-open" data-id="${esc(a.status)}" data-key="ph-row-laundry-${esc(a.id)}"><span class="ic">${icon(a.kind)}</span><span class="t"><b>${esc(a.name)} \u00b7 ${esc(a.phase === 'finished' ? 'Finished' : a.label)}</b><small>${esc([a.phase === 'finished' ? (a.since ? `At ${fmt(a.since)}` : '') : a.endsAt ? `Done ${fmt(a.endsAt)}` : a.phase === 'error' ? 'Check the machine' : '', room].filter(Boolean).join(' \u00b7 '))}</small></span><span class="go">${icon('chev')}</span></button>`);
+  }
   return rows.length ? `<div class="ph-rows">${rows.join('')}</div>` : '';
 }
 
 const houseRow = (page, ic, title, sub, cls) => `<button class="ph-row ${cls}" data-act="nav" data-v="${page}" data-key="ph-row-${page}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${icon('chev')}</span></button>`;
-
-// \u2500\u2500 src/core/wrestling.js
-// Pro wrestling on the Sports page and Home (2.49.0), read from the Wrestling Events integration's sensors
-// (https://github.com/power-geek-tech/ha-wrestling-events, its docs/DATA_CONTRACT.md, schema 1). PG Dash only reads them.
-// A sensor is known by its `wrestling_events_schema` attribute, never its entity ID, and says what it is with `role` and
-// `scope` (a promotion key, or "all"). Each promotion's next_show sensor is one "team" for the Sports page: its card, its
-// Schedule rows (from the same promotion's upcoming_shows list), its press-and-hold menu and its switch on Home's card.
-// The shows carry no results: those exist only when spoiler protection is off, and PG Dash shows them only on a tap.
-
-const WR_SCHEMA = 1;
-/** Each promotion's color, as the integration's own card draws it. Others use the theme's accent. */
-const WR_COLORS = {wwe: '#e11d2e', aew: '#c9a227', tna: '#3b6fe0', njpw: '#d4d4d8', roh: '#a3233a', aaa: '#ef4444', cmll: '#2b7de9', stardom: '#ec4899',
-  ajpw: '#f97316', ddt: '#8b5cf6', dragon_gate: '#eab308', gcw: '#a1a1aa', revpro: '#dc2626', mlp: '#e11d48'};
-const WR_KINDS = {weekly: 'Weekly TV', tour: 'Tour', special: 'Major event'};
-
-/** Is this one of the integration's sensors (any role)? */
-const isWrestling = (id, s) => id.startsWith('sensor.') && Number.isInteger(s?.attributes?.wrestling_events_schema) && typeof s.attributes.role === 'string';
-
-const wrText = (v, n = 160) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : '');
-/** A picture is only drawn from a web address, never anything that could run. */
-const wrUrl = v => (typeof v === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(v) ? v : null);
-function wrDate(v) { const d = typeof v === 'string' ? new Date(v) : null; return d && !Number.isNaN(+d) ? d : null; }
-/** A YYYY-MM-DD day as midnight on this display's clock. */
-function wrDay(v) { const m = typeof v === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
-
-/**
- * One show object as PG Dash keeps it: `at` is the bell time, or midnight of its day when the time isn't announced (`allDay`).
- * `result` and `video` are read only when spoiler protection is off.
- */
-function readShow(o, spoilers = true) {
-  if (!o || typeof o !== 'object' || !o.id) return null;
-  const start = o.time_confirmed ? wrDate(o.start) : null, at = start || wrDay(o.date);
-  const matches = (Array.isArray(o.matches) ? o.matches : []).slice(0, 40).map(x => ({title: wrText(x?.title, 120),
-    sides: (Array.isArray(x?.participants) ? x.participants : []).map(t => wrText(t, 120)).filter(Boolean).slice(0, 12), text: wrText(x?.text, 300)})).filter(x => x.sides.length || x.text);
-  return {id: String(o.id), name: wrText(o.name, 120) || 'Show', kind: WR_KINDS[o.kind] ? o.kind : 'weekly', series: wrText(o.series, 60), promo: String(o.promotion || ''),
-    promoName: wrText(o.promotion_name, 40) || String(o.promotion || '').toUpperCase(), at, allDay: !start, live: o.live_estimated === true, postponed: o.postponed === true,
-    venue: wrText(o.venue, 100), city: wrText(o.city, 100), country: wrText(o.country, 60), image: wrUrl(o.image_medium) || wrUrl(o.image), logo: wrUrl(o.promotion_logo),
-    url: wrUrl(o.url), matches, notes: (Array.isArray(o.notes) ? o.notes : []).map(t => wrText(t, 600)).filter(Boolean).slice(0, 8), cardHidden: o.card_hidden_spoiler === true,
-    result: spoilers ? '' : wrText(o.result, 4000), video: spoilers ? null : wrUrl(o.video)};
-}
-
-const wrState = sh => (!sh ? 'NONE' : sh.live ? 'IN' : 'PRE');
-const WR_SIDE = {abbr: '', name: '', logo: null, color: null, score: null, winner: false, record: '', rank: null};
-/**
- * A show in the same shape as a TeamTracker game (src/core/sports.js), so the Sports page, its Schedule, Home's card and their
- * settings take both: `kind` 'show', the promotion as the team, nobody as the opponent, and the show itself in `show`.
- */
-function showGame(base, sh) {
-  return {...base, state: wrState(sh), at: sh?.at || null, allDay: !!sh?.allDay, show: sh, venue: sh?.venue || '', location: [sh?.city, sh?.country].filter(Boolean).join(', ')};
-}
-
-/**
- * Each promotion's next show, as a game: one per next_show sensor with a promotion's scope. The combined "all" sensor counts
- * only when there's no other, so a show is never there twice.
- */
-function wrestlingTeams(states) {
-  const all = Object.entries(states || {}).filter(([id, s]) => isWrestling(id, s) && s.attributes.wrestling_events_schema >= WR_SCHEMA);
-  const next = all.filter(([, s]) => s.attributes.role === 'next_show'), scoped = next.filter(([, s]) => s.attributes.scope !== 'all');
-  const lists = new Map(all.filter(([, s]) => s.attributes.role === 'upcoming_shows').map(([, s]) => [s.attributes.scope, s.attributes]));
-  return (scoped.length ? scoped : next).map(([id, s]) => {
-    const a = s.attributes, spoilers = a.spoiler_protection !== false, sh = readShow(a.show, spoilers), key = String(a.promotion || a.scope || '');
-    const up = lists.get(a.scope), shows = (Array.isArray(up?.shows) ? up.shows : []).map(o => readShow(o, spoilers)).filter(Boolean);
-    if (sh && !shows.some(x => x.id === sh.id)) shows.unshift(sh);
-    const name = sh?.promoName || shows[0]?.promoName || (key && key !== 'all' ? key.toUpperCase() : 'Wrestling');
-    const team = {...WR_SIDE, abbr: name.slice(0, 6), name, logo: sh?.logo || shows[0]?.logo || null, color: WR_COLORS[key] || null};
-    const base = {id, kind: 'show', league: 'Wrestling', sport: 'wrestling', promo: key, team, opp: {...WR_SIDE}, home: true, clock: '', tv: '', name,
-      shows, spoilers, stale: a.data_stale === true, attribution: wrText(a.attribution, 200), ball: null, lastPlay: '', down: '', odds: '', overUnder: null, winProb: null,
-      oppProb: null, event: '', period: null, timeouts: [null, null], kickoffIn: ''};
-    return showGame(base, sh);
-  });
-}
-
-/** The integration's data status (role "status"): ok, loading, rate_limited, error or invalid_key, with its last error. Null without one. */
-function wrestlingStatus(states) {
-  const e = Object.entries(states || {}).find(([id, s]) => isWrestling(id, s) && s.attributes.role === 'status');
-  return e ? {state: String(e[1].state), error: wrText(e[1].attributes.last_error, 200)} : null;
-}
-
-/** The bell, in words: "Bell in 45 min", "Bell tomorrow", "Bell in 3 days", "On now"; with no time yet, the day and "time TBA". */
-function bellText(g, now) {
-  if (g.state === 'IN') return 'On now';
-  if (g.state !== 'PRE' || !g.at) return 'Nothing scheduled';
-  if (g.show?.postponed) return 'Postponed';
-  const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
-  if (g.allDay) return days <= 0 ? 'Bell time not announced yet' : days === 1 ? 'Tomorrow \u00b7 time TBA' : `In ${days} days \u00b7 time TBA`;
-  const min = Math.round((+g.at - +now) / 6e4);
-  if (min <= 0) return 'Bell any minute';
-  if (min < 60) return `Bell in ${min} min`;
-  if (min < 24 * 60) { const h = Math.round(min / 60); return `Bell in ${h} hour${h === 1 ? '' : 's'}`; }
-  return days <= 1 ? 'Bell tomorrow' : days < 60 ? `Bell in ${days} days` : `Bell in ${Math.round(days / 30.4)} months`;
-}
 
 // \u2500\u2500 src/core/sports.js
 // Sports scores on Home (2.42.0): your teams' games, read from the TeamTracker integration's sensors
@@ -7277,10 +9011,17 @@ const gameDay = (g, now) => g.state === 'IN' || (g.state === 'PRE' && !!g.at && 
 
 /**
  * Every TeamTracker sensor Home Assistant has, as games, in the order they were found (for Settings), then each wrestling
- * promotion the Wrestling Events integration follows, as a game whose `kind` is 'show' (src/core/wrestling.js, 2.49.0).
+ * promotion the Wrestling Tracker integration follows, as a game whose `kind` is 'show' (src/core/wrestling.js, 2.49.0).
  */
-function allTeams(states) {
-  return [...Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s)), ...wrestlingTeams(states)];
+function allTeams(states, p = {}) {
+  return [...(p.sportsTeamTracker === false ? [] : Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s))),
+    ...(p.sportsWrestling === false ? [] : wrestlingTeams(states, p))];
+}
+
+/** Which of the two integrations Home Assistant has, whatever this display shows (3.0.0: Settings \u2192 Sports switches each off). */
+function sportsSources(states) {
+  const e = Object.entries(states || {});
+  return {teams: e.some(([id, s]) => isTeamTracker(id, s)), wrestling: wrestlingTeams(states).length > 0};
 }
 
 const SP_RANK = {IN: 0, PRE: 1, POST: 2, BYE: 3, NONE: 4};
@@ -7290,8 +9031,10 @@ const SP_RANK = {IN: 0, PRE: 1, POST: 2, BYE: 3, NONE: 4};
  */
 function shownGames(states, p, now = new Date()) {
   const off = new Set(p.sportsOff || []);
-  return allTeams(states).filter(g => !off.has(g.id) && g.state !== 'NONE' && (p.sportsWhen !== 'gameday' || gameDay(g, now)))
-    .sort((a, b) => SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)));
+  const seen = new Set();   // a show that both its promotion's row and a show card would list is there once (3.0.0)
+  return allTeams(states, p).filter(g => !off.has(g.id) && g.state !== 'NONE' && (p.sportsWhen !== 'gameday' || gameDay(g, now)))
+    .sort((a, b) => SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)))
+    .filter(g => !g.show || (!seen.has(g.show.id) && seen.add(g.show.id)));
 }
 
 /** How a game stands, in a few words: the clock while it's on, when it starts, or how it ended. */
@@ -7315,7 +9058,7 @@ function gameStatus(g, now, {use24 = false} = {}) {
  * the games on now first, then the next to start, then the latest results, and teams with nothing scheduled last.
  */
 function pageTeams(states, p = {}, arrange = (sec, ids) => ids) {
-  const games = allTeams(states).sort((a, b) => SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)));
+  const games = allTeams(states, p).sort((a, b) => SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)));
   const by = new Map(games.map(g => [g.id, g]));
   return arrange('teams', games.map(g => g.id)).map(id => by.get(id)).filter(Boolean);
 }
@@ -7329,7 +9072,8 @@ function scheduleGroups(games) {
 }
 
 /** The Schedule's rows: a game each, and for a wrestling promotion each of its upcoming shows (at most 6), as games of their own. */
-const scheduleItems = games => games.flatMap(g => (g.kind === 'show' && g.shows.length ? g.shows.slice(0, 6).map(sh => showGame(g, sh)) : [g]));
+const scheduleItems = games => { const seen = new Set();   // a show on its promotion's card and a show card is one row (3.0.0)
+  return games.flatMap(g => (g.kind === 'show' && g.shows.length ? g.shows.slice(0, 6).filter(sh => !seen.has(sh.id) && seen.add(sh.id)).map(sh => showGame(g, sh)) : [g])); };
 
 /** How long until a game starts, in a few words: "in 45 min", "in 3 h 10 min", "in 2 days". Empty once it's started or unknown. */
 function startsIn(g, now) {
@@ -7358,8 +9102,8 @@ function whenParts(g, now, use24 = false) {
 /** The page's subtitle: games on now, when the next starts, and how many teams and wrestling promotions. */
 function sportsSummary(games, now, opts) {
   const on = games.filter(g => g.state === 'IN').length, next = games.filter(g => g.state === 'PRE' && g.at).sort((a, b) => +a.at - +b.at)[0];
-  const w = games.filter(g => g.kind === 'show').length, t = games.length - w;
-  return [on ? `${on} on now` : '', next ? `Next: ${gameStatus(next, now, opts)}` : '', t || !w ? `${t} team${t === 1 ? '' : 's'}` : '', w ? `${w} promotion${w === 1 ? '' : 's'}` : ''].filter(Boolean).join(' \u00b7 ');
+  const w = games.filter(g => g.kind === 'show' && !g.showKey).length, c = games.filter(g => g.showKey).length, t = games.length - w - c;
+  return [on ? `${on} on now` : '', next ? `Next: ${gameStatus(next, now, opts)}` : '', t || (!w && !c) ? `${t} team${t === 1 ? '' : 's'}` : '', w ? `${w} promotion${w === 1 ? '' : 's'}` : '', c ? `${c} show${c === 1 ? '' : 's'}` : ''].filter(Boolean).join(' \u00b7 ');
 }
 
 // \u2500\u2500 src/ui/player.js
@@ -7581,6 +9325,10 @@ function browseSheet(ctx, s) {
 
 
 
+
+
+
+
 const WX = {
   'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
   lightning: ['rain', 'Storms'], 'lightning-rainy': ['rain', 'Storms'], partlycloudy: ['cloudsun', 'Partly cloudy'], pouring: ['rain', 'Pouring'],
@@ -7594,18 +9342,13 @@ const r0 = n => (n == null ? '\u2013' : Math.round(n));
 const NO_BITS = {on: false, cls: '', attrs: '', badge: ''};
 const tileAttrs = (e, b) => `${b.on ? '' : `data-tile="${esc(e.id)}"`} ${b.attrs} data-key="${esc(e.id)}${b.on ? '-mv' : ''}"`;
 
-/** One-tap way into a color light's color controls (a paintbrush on its tile or shortcut). */
-function colorButton(e) {
-  return `<span class="cbtn" role="button" tabindex="0" data-act="color" data-id="${esc(e.id)}" aria-label="Color for ${esc(e.name)}"${e.on ? ` style="--c:rgb(${glowOf(e)})"` : ''}>${icon('brush')}</span>`;
-}
-
 function lightTile(e, b = NO_BITS) {
   if (!e.available) return `<button class="tile unavail${b.cls}" ${tileAttrs(e, b)}>${b.badge}<span class="top"><span class="ic">${entityIcon(e, false)}</span></span><span><b>${esc(e.name)}</b><small>Offline</small></span></button>`;
   const v = e.on ? (e.dimmable ? Math.max(.06, (e.brightness || 100) / 100) : 1) : 0;
   // `lvl`: the tile shows a brightness level (a narrow portrait tile shows it in place of the status word)
   return `<button class="tile lt ${e.on ? 'on' : ''} ${e.dimmable ? (e.on ? 'lvl' : '') : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:${glowOf(e)};--bulb:${glowOf(e)}">
     ${b.badge}<span class="fill"></span>
-    <span class="top"><span class="ic">${entityIcon(e, false)}</span><span class="pct num">${e.on && e.dimmable ? `${e.brightness || 100}%` : ''}</span>${e.hue && !b.on ? colorButton(e) : ''}</span>
+    <span class="top"><span class="ic">${entityIcon(e, false)}</span><span class="pct num">${e.on && e.dimmable ? `${e.brightness || 100}%` : ''}</span></span>
     <span><b>${esc(e.name)}</b><small>${e.on ? (e.members ? `Group \u00b7 ${e.members.length} lights` : e.effect && !/^(none|solid)$/i.test(e.effect) ? esc(e.effect) : 'On') : 'Off'}</small></span></button>`;
 }
 
@@ -7635,6 +9378,18 @@ function fanTile(e, b = NO_BITS) {
 function switchTile(e, b = NO_BITS) {
   return `<button class="tile sw onoff ${!e.available ? 'unavail' : e.on ? 'on' : ''}${b.cls}" ${tileAttrs(e, b)} style="--v:${e.on ? 1 : 0}">${b.badge}<span class="fill"></span>
     <span class="top"><span class="ic">${entityIcon(e)}</span><span class="pct"></span></span><span><b>${esc(e.name)}</b><small>${!e.available ? 'Offline' : e.on ? 'On' : 'Off'}</small></span></button>`;
+}
+
+/**
+ * A washer or dryer (3.0.0): its Power switch's tile says what the cycle is doing ("Rinsing \u00b7 done 8:39 AM", "Finished
+ * 7:31 AM"), since the switch alone can read Off mid-cycle. Lit while running. A tap opens the status in Home Assistant
+ * (laundry-open), never switching the power; Turn on and off stay in its hold menu.
+ */
+function laundryTile(e, a, b = NO_BITS, use24 = false) {
+  const busy = a.phase === 'running' || a.phase === 'paused', off = !a.phase;
+  const text = laundryText(a, t => timeText(new Date(t), use24));
+  return `<button class="tile sw onoff laundry ${off ? 'unavail' : busy ? 'on' : ''}${a.phase === 'finished' ? ' done' : ''}${b.cls}" ${tileAttrs(e, b)} style="--v:${busy ? 1 : 0}">${b.badge}<span class="fill"></span>
+    <span class="top"><span class="ic">${icon(a.kind)}</span><span class="pct"></span></span><span><b>${esc(/\bpower\b/i.test(e.name) ? a.name : e.name)}</b><small>${esc(text)}</small></span></button>`;   // "Washer", not "Washer Power", unless renamed here
 }
 
 /** "Open", "40% open", "Closing\u2026", or "Ready" for a one-way shade that never says where it is. */
@@ -7690,7 +9445,7 @@ function roomDeviceIds({m, p}, roomId, all = false) {
   const byHand = id => Object.hasOwn(p.placed || {}, id), byName = (a, b) => m.entities[a].name.localeCompare(m.entities[b].name);
   // Shades and blinds come in by themselves, as lights do; switches only when added by hand (or in the room's panel).
   const covers = (R.covers || []).filter(id => byHand(id) || !m.entities[id].access).sort(byName);
-  const switches = (R.switches || []).filter(id => all || byHand(id)).sort(byName);
+  const switches = (R.switches || []).filter(id => all || byHand(id) || m.entities[id].laundry).sort(byName);   // a washer or dryer comes in by itself
   return arranged(p, `room:${roomId}`, [...lights, ...fans].map(e => e.id).concat(covers, switches));
 }
 
@@ -7699,6 +9454,8 @@ function roomTiles(ctx, roomId, only = null) {
   return (only || roomDeviceIds(ctx, roomId)).map(id => {
     // A Custom Home room's devices come from any room, so they keep the room in their name ("Garage Door", not "Door").
     const e0 = ctx.m.entities[id], e = anyRoom ? {...e0, name: e0.fullName || e0.name} : e0, b = itemBits(ctx, sec, id);
+    const wash = e.laundry && ctx.m.laundry?.find(a => a.id === e.laundry);
+    if (wash) return laundryTile(e, wash, b, ctx.use24);
     return (({fan: fanTile, switch: switchTile, cover: coverTile, lock: lockTile, opening: openingTile})[e.kind] || lightTile)(e, b);
   });
 }
@@ -7788,9 +9545,9 @@ function sourceSheet(ctx, which) {
   const {m, p} = ctx, out = which === 'out', fixed = !homeKind(ctx.layout?.name), chosen = out ? p.weather : p.inside;
   const row = (v, ic, name, sub, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="source" data-k="${out ? 'weather' : 'inside'}" data-v="${esc(v)}" data-key="src-${esc(v)}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span style="min-width:0"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${rowId(v.includes('.') ? v : '', p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
   const {auto, groups} = sourceChoices(ctx, which), known = groups.some(g => g.items.some(x => x.id === chosen));
-  const act = (attrs, ic, label) => `<button class="chip" ${attrs}>${icon(ic)}${label}</button>`;
+  const act = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(out ? 'cloudsun' : 'thermo')}</span><div><h2>${out ? 'Outside' : 'Inside'}</h2><span>${out ? 'The weather service this display uses' : 'The thermostat or sensor this display shows'}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${fixed ? '' : `<div class="src-acts">${act('data-act="home-arrange"', 'grip', 'Move card')}${act(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.glance"`, 'eyeoff', 'Hide card')}</div>`}
+    ${fixed ? '' : `<div class="actions-list src-acts">${act('data-act="home-arrange"', 'grip', 'Move', 'On Home')}${act(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.glance"`, 'eyeoff', 'Hide', 'Show it again in Settings \u2192 Home Page')}</div>`}
     <div class="src-list">${row('', 'sparkle', 'Automatic', auto, !known)}${groups.map(g => `${groups.length > 1 ? `<div class="sect-t">${g.title}</div>` : ''}${g.items.map(x => row(x.id, x.ic, x.name, x.sub, x.id === chosen)).join('')}`).join('')}</div>`;
 }
 
@@ -7817,10 +9574,21 @@ function alertRow(i) {
 function shortcutButton(item, ctx) {
   if (!item) return '';
   const e = {...item, name: item.fullName || item.name}, b = itemBits(ctx, 'shortcuts', e.id);
+  if (isFxId(item.id)) return fxButton(item, b);
   // Arranging: drag anywhere to move; the red badge removes it from this display's shortcuts.
   if (b.on) return `<div class="sc${b.cls}" ${b.attrs} data-key="sc-${esc(e.id)}-mv">${b.badge}<span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></div>`;
   if (!e.available) return `<button class="sc unavail" ${b.attrs} data-key="sc-${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}<small>Offline</small></span></button>`;
-  return `<button class="sc ${e.on ? (e.kind === 'light' ? 'on lit' : 'on') : ''}" data-act="run" ${b.attrs} data-id="${esc(e.id)}" data-key="sc-${esc(e.id)}">${e.kind === 'light' && e.hue ? colorButton(e) : ''}<span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></button>`;
+  return `<button class="sc ${e.on ? (e.kind === 'light' ? 'on lit' : 'on') : ''}" data-act="run" ${b.attrs} data-id="${esc(e.id)}" data-key="sc-${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></button>`;
+}
+
+/** A light's effect, preset or color as a shortcut (lightfx.js): a tap applies it to that light; lit while it's the one running. */
+function fxButton(fx, b) {
+  // Light's name, then the setting on a line of its own, so a long name is never what cuts the setting off. Renamed, just the new name.
+  const label = fx.name === fx.haName ? `<b class="fx-n">${esc(fx.haName.slice(0, -fx.value.length - 1))}</b><small class="fx-v">${esc(fx.value)}</small>` : esc(fx.name);
+  const ic = `<span class="ic"${fx.h != null ? ` style="color:hsl(${fx.h},100%,${100 - fx.s / 2}%)"` : ''}>${icon(fx.kind === 'color' ? 'brush' : 'sparkles')}</span>`;
+  if (b.on) return `<div class="sc${b.cls}" ${b.attrs} data-key="sc-${esc(fx.id)}-mv">${b.badge}${ic}<span class="fx-l">${label}</span></div>`;
+  if (!fx.available) return `<button class="sc unavail" ${b.attrs} data-key="sc-${esc(fx.id)}">${ic}<span class="fx-l">${label}<small>Offline</small></span></button>`;
+  return `<button class="sc ${fx.on ? 'on lit' : ''}" data-act="fx-run" ${b.attrs} data-id="${esc(fx.id)}" data-key="sc-${esc(fx.id)}" aria-label="${esc(fx.name)}">${ic}<span class="fx-l">${label}</span></button>`;
 }
 
 /**
@@ -7981,18 +9749,19 @@ function statusCard(ctx, max = Infinity) {
   const {m, p} = ctx, open = p.statusOpen !== false, secure = hasService(p, 'security'), issues = secure ? ctx.issues : [];
   const E = Object.values(m.entities), home = m.people.filter(x => x.home).length;
   const locks = E.filter(e => e.kind === 'lock').length, garages = E.filter(e => e.kind === 'cover' && e.deviceClass === 'garage').length;
-  const summary = [locks ? 'Doors locked' : '', garages ? `garage${garages > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' \u00b7 ') || 'Nothing needs attention';
+  const moving = secure ? lockSettling(m) : '', okText = moving || 'All secure';
+  const summary = [locks ? (moving ? `A lock is ${moving.toLowerCase().replace('\u2026', '')}` : 'Doors locked') : '', garages ? `garage${garages > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' \u00b7 ') || 'Nothing needs attention';
   const body = () => (issues.length ? `<div class="status">${issues.slice(0, max).map(alertRow).join('')}</div>${issues.length > max ? `<button class="chip ph-all" data-act="nav" data-v="security">${issues.length - max} more on Security${icon('chev')}</button>` : ''}`
-    : secure && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', 'All secure', summary, 'ph-ok')}</div>` : '') + houseRows(ctx);
+    : secure && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', okText, summary, 'ph-ok')}</div>` : '') + houseRows(ctx);
   // Nothing needs attention: All secure is a chip in the title line (2.15.8) unless Settings \u2192 Security asks for its own row. It opens Security.
-  const ok = secure && !issues.length && p.allSecure !== 'row' ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="All secure: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>All secure</span></button>` : '';
+  const ok = secure && !issues.length && p.allSecure !== 'row' ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="${okText}: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>${okText}</span></button>` : '';
   return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: issues.length, extra: ok})}${open ? body() : ''}</section>`;
 }
 
 /** Shortcuts. With none, one wide Add button; after that, more are added from the menu that holding the card (or a shortcut) opens, or from Add in the title row while they're being arranged (there, because the end of a long list is out of sight). */
 function shortcutsCard(ctx) {
   const {m, p} = ctx, edit = ctx.arrange === 'shortcuts';
-  const items = p.shortcuts.map(id => m.entities[id]).filter(Boolean);
+  const items = p.shortcuts.map(id => shortcutItem(m, id)).filter(Boolean);
   const folds = items.length && !edit && homeKind(ctx.layout?.name), open = !folds || p.shortcutsOpen !== false;   // a fixed layout has nothing to give the space to
   const add = `<button class="sc add first" data-act="add-sc" data-key="sc-add" aria-label="Add shortcuts"><span>Add</span>${icon('plus')}</button>`;
   return `<section class="card sc-card a-sc${edit ? ' editing' : ''}${open ? '' : ' folded'}${items.length ? '' : ' none'}" style="flex:${open && items.length ? '1' : 'none'}" data-key="sc"${cardHold(ctx, 'sc')}>
@@ -8009,12 +9778,14 @@ const ENERGY_LABEL = {grid: ['Grid', 'plug'], solar: ['Solar', 'sun'], battery: 
 function energyCard(ctx) {
   const {p, states} = ctx, parts = energyParts(p, ctx.energy?.rates, states) || [], now = energyNow(parts, states), h = ctx.energy?.hist;
   const pts = h?.key === parts.map(r => r.id).join() ? h.points : null, g = pts && sparkPath(pts, 300, 56);
-  const kinds = Object.keys(now.by).filter(k => ENERGY_LABEL[k]), main = parts.find(r => r.kind === 'grid') || parts[0];
-  const split = kinds.length > 1 ? `<div class="en-by">${kinds.map(k => `<span>${icon(ENERGY_LABEL[k][1])}${ENERGY_LABEL[k][0]} <b class="num">${powerText(now.by[k])}</b></span>`).join('')}</div>` : '';
+  const kinds = [...Object.keys(now.by), ...now.missing].filter(k => ENERGY_LABEL[k]), main = parts.find(r => r.kind === 'grid') || parts[0];
+  // A kind that isn't reporting stays in the list as "\u2013", so the missing part is plain to see.
+  const split = kinds.length > 1 ? `<div class="en-by">${kinds.map(k => `<span>${icon(ENERGY_LABEL[k][1])}${ENERGY_LABEL[k][0]} <b class="num">${now.missing.includes(k) ? '\u2013' : powerText(now.by[k])}</b></span>`).join('')}</div>` : '';
+  const gone = now.missing.filter(k => ENERGY_LABEL[k]).map(k => ENERGY_LABEL[k][0]);
   const [num, unit] = powerText(now.use).split(' ');
   const graph = g?.line ? `<div class="en-plot"><svg class="en-graph" viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true"><path class="en-area" d="${g.area}"/><path class="en-line" d="${g.line}"/></svg>
     <div class="en-axis"><span>${ENERGY_HOURS} h</span><span>Peak ${powerText(g.hi)}</span><span>Now</span></div></div>` : '';
-  const open = p.energyOpen !== false, sub = now.use == null ? 'Not reporting' : !open ? `${powerText(now.use)} now` : kinds.length > 1 || p.energy === 'auto' ? 'House using now' : 'Now';
+  const open = p.energyOpen !== false, sub = now.use == null ? (gone.length && gone.length < kinds.length ? `${gone.join(' and ')} not reporting` : 'Not reporting') : !open ? `${powerText(now.use)} now` : kinds.length > 1 || p.energy === 'auto' ? 'House using now' : 'Now';
   return `<section class="card a-energy${open ? '' : ' folded'}" data-key="energy"${cardHold(ctx, 'energy')}>${foldHead(p, 'energyOpen', 'Energy', {sub, keep: true})}
     ${open ? `<div class="en-body"><div class="en-left"><button class="en-now" data-act="more" data-id="${esc(main?.id || '')}" aria-label="Energy: ${esc(powerText(now.use))}. Open in Home Assistant"><b class="num">${num}</b>${unit ? `<span>${unit}</span>` : ''}</button>${split}</div>${graph}</div>` : ''}</section>`;
 }
@@ -8076,7 +9847,7 @@ function gameRow(g, ctx) {
   if (g.kind === 'show') {   // a wrestling promotion's next show (2.49.0): its logo and name, then when the bell rings
     const st = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24}), who = ctx.p.aliases?.[g.id] || g.team.name;
     return `<button class="sp-row wr-row${g.state === 'IN' ? ' sp-now' : ''}" data-act="team-open" data-id="${esc(g.id)}" data-key="sp-${esc(g.id)}" aria-label="${esc(`${who}: ${g.show.name}. ${st}`)}">
-    <span class="sp-line wr-line"><span class="sp-side">${teamBadge(g.team, ctx.p.sportsLogos !== false)}<b>${esc(g.show.name)}</b></span></span>
+    <span class="sp-line wr-line"><span class="sp-side">${teamBadge(wrestlingMark(g), ctx.p.sportsLogos !== false)}<b>${esc(g.show.name)}</b></span></span>
     <span class="sp-st">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc(st)}<em>${esc(who)}</em></span></button>`;
   }
   const logos = ctx.p.sportsLogos !== false, scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null;
@@ -8143,21 +9914,21 @@ function addBoxSheet() {
 
 /** The menu for a Home card that was held. */
 function homeCardSheet(ctx, id) {
-  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', energy: 'energyOpen', shades: 'shadesOpen', media: 'mediaOpen', camera: 'cameraOpen', sports: 'sportsOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
+  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => shortcutItem(ctx.m, x)).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', energy: 'energyOpen', shades: 'shadesOpen', media: 'mediaOpen', camera: 'cameraOpen', sports: 'sportsOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
   const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(HOME_CARD_INFO[id][1])}</span><div><h2>${esc(homeCardName(ctx, id))}</h2><span>Card on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">
       ${id === 'sc' ? row('data-act="add-sc"', 'plus', n ? 'Add more shortcuts' : 'Add shortcuts', 'Scripts, scenes, lights & more') : ''}
-      ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Rearrange shortcuts', 'Or remove them') : ''}
+      ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Move shortcuts', 'In the card \u00b7 or remove them') : ''}
       ${space ? row('data-act="space-add"', 'plus', 'Add devices', 'Lights, locks, doors & more, from any room') : ''}
       ${space ? row('data-act="space-rename"', 'pencil', p.spaces?.[0]?.name.trim() ? 'Rename' : 'Name this card', esc(p.spaces?.[0]?.name.trim() || 'What should this be called?')) : ''}
       ${id === 'media' ? row('data-act="home-add"', 'plus', 'Choose speakers & TVs', 'Which ones this display\u2019s Home shows') : ''}
-      ${id === 'media' && homePlayers(ctx).ids.length > 1 ? row('data-act="move" data-sec="home-media"', 'grid', 'Rearrange speakers & TVs', 'Or remove them') : ''}
+      ${id === 'media' && homePlayers(ctx).ids.length > 1 ? row('data-act="move" data-sec="home-media"', 'grid', 'Move speakers & TVs', 'In the card \u00b7 or remove them') : ''}
       ${id === 'camera' ? camMenuRows(ctx, row) : ''}
       ${id === 'sports' && hasService(p, 'sports') ? row('data-act="nav" data-v="sports"', 'trophy', 'Open the Sports page', 'Every team, live scores and the schedule') : ''}
       ${id === 'sports' ? row('data-act="set-open" data-v="sports"', 'settings', 'Choose teams', 'Which TeamTracker teams show here') : ''}
       ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
-      ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'Arrange Home\u2019s cards')}
+      ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'On Home')}
       ${foldable && !fixed ? row(`data-act="set" data-k="${foldable}" data-v="${p[foldable] === false}"`, p[foldable] === false ? 'down' : 'up', p[foldable] === false ? 'Expand' : 'Collapse', 'On this display') : ''}
       ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : 'Hide', id === 'media' ? 'They go back in the room card \u00b7 show it again in Settings \u2192 Home Page' : 'Show it again in Settings \u2192 Home Page')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
@@ -8171,7 +9942,7 @@ function houseSection(ctx) {
   const open = ctx.p.houseOpen !== false;
   return `<section class="card roomcard a-room${open ? '' : ' folded'}" data-key="house"${cardHold(ctx, 'room')}>
         <div class="room-h st-h"><div><div class="eyebrow">Whole house</div><h2>Around the house</h2></div>${foldCount(ctx.p, 'houseOpen', hasService(ctx.p, 'security') ? ctx.issues.length : 0)}${foldButton(ctx.p, 'houseOpen', 'Around the house')}</div>
-        ${!open ? '' : houseRows(ctx) || `<div class="empty">Rooms and Media are off on this display. ${settingsLink('show', 'Pages &amp; Rooms')}</div>`}
+        ${!open ? '' : houseRows(ctx) || `<div class="empty">Rooms and Media are off on this display. ${settingsLink('navigation', 'Layout &amp; Pages')}</div>`}
         <div class="rscenes"></div>
         ${mediaApart(ctx) ? '' : homeMedia(ctx)}
       </section>`;
@@ -8747,7 +10518,7 @@ function renderRooms(ctx) {
   return `<div class="view scroll" data-key="rooms">
     <div class="page-h"><h1>Rooms</h1><span class="sub">${!all.length ? '' : on ? `${on} light${on === 1 ? '' : 's'} on in ${lit} room${lit === 1 ? '' : 's'}` : 'All lights are off'}</span>
       ${on ? `<div class="end"><button class="chip" data-act="house-off">${icon('power')}All lights off</button></div>` : ''}</div>
-    ${floors.length || !Object.keys(m.rooms).length ? '' : `<div class="empty">No rooms are on for this display. ${settingsLink('show', 'Pages &amp; Rooms')}</div>`}${own || floors.map(floor).join('')}
+    ${floors.length || !Object.keys(m.rooms).length ? '' : `<div class="empty">No rooms are on for this display. ${settingsLink('rooms', 'Rooms settings')}</div>`}${own || floors.map(floor).join('')}
   </div>`;
 }
 
@@ -8773,9 +10544,9 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 // slips, not people: it has no PIN, and Settings always has the switch that turns it off.
 
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
-const LOCKED_ACTS = new Set(['ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
-  'sc-arrange', 'add-sc', 'climate-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
-  'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
+const LOCKED_ACTS = new Set(['pg-change', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+  'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
+  'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
 // Folding a card is part of using Home, and the lock itself has to turn off.
 const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'cameraOpen', 'sportsOpen']);
@@ -8783,7 +10554,7 @@ const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsO
 /** Does Interface lock hold back this action? `k` is the setting a 'set' action changes. */
 const isLockedAct = (act, k) => LOCKED_ACTS.has(act) || (act === 'set' && !FREE_SETTINGS.has(k));
 /** Things held that have only a menu for changing the dashboard: pages, Home's cards and tiles, and an alert's ignore menu. */
-const isLockedHold = id => /^(page|card|tile|player|issue|addbox)[.:]/.test(id);
+const isLockedHold = id => /^(page|card|tile|player|issue|addbox|pg)[.:]/.test(id);
 
 // \u2500\u2500 src/core/finder.js
 // Settings \u2192 Find a Device: every entity Home Assistant has, grouped by device, with where this display shows it or why it doesn't.
@@ -8808,7 +10579,7 @@ const SUPPORTED = new Set([...PLACEABLE, ...SHORTCUTTABLE, 'lock', 'climate', 'm
 
 /** What to do about a kind PG Dash has no controls for. Never promises a working one. */
 function fallbackFor(domain) {
-  if (domain === 'automation') return 'PG Dash has no controls for automations. To start its actions from here, put them in a Home Assistant script: scripts can be shortcuts on Home.';
+  if (domain === 'automation') return 'On a Tiles Home, an automation can be a card that switches it on or off: hold an empty space on Home and choose Add a card. To start its actions from here, put them in a Home Assistant script: scripts can be shortcuts on Home, or cards of their own.';
   if (domain === 'update') return 'Updates show on the Alerts page when one is ready. There\u2019s nothing to add.';
   if (domain === 'device_tracker') return 'Trackers show through the person they belong to. Link it to a person in Home Assistant.';
   if (domain === 'remote') return 'PG Dash has no remote control buttons. A Home Assistant script can send its commands, and scripts can be shortcuts on Home.';
@@ -8932,6 +10703,30 @@ function findDevices(ctx, query, {limit = 60} = {}) {
   return {groups: out, rows, total};
 }
 
+/**
+ * Browse everything without searching (GitHub #4, 3.0): every entity, by room or by kind, as [{key, name, ids}], largest kinds of
+ * thing first within a group. Settings and diagnostic entities (entity_category or hidden) are left out unless `minor`;
+ * `skipped` counts them. Only ids, so a home with thousands of entities stays quick; rows are drawn only for an opened group.
+ */
+function browseGroups(ctx, by = 'room', {minor = false} = {}) {
+  const {states, registry, devices} = ctx, byId = new Map((devices || []).map(d => [d.id, d])), areas = new Map((ctx.areas || []).map(a => [a.area_id, a.name]));
+  const groups = new Map();
+  let skipped = 0;
+  for (const id of Object.keys(states)) {
+    const reg = registry.get(id) || {};
+    if (!minor && (reg.entity_category || reg.hidden)) { skipped++; continue; }
+    const domain = id.split('.')[0];
+    const [key, name] = by === 'kind' ? [kindName(domain), kindName(domain)] : (k => [k || '~', areas.get(k) || 'No room'])(reg.area_id || byId.get(reg.device_id)?.area_id);
+    if (!groups.has(key)) groups.set(key, {key, name, ids: []});
+    groups.get(key).ids.push(id);
+  }
+  const label = id => String(ctx.p?.aliases?.[id] || states[id]?.attributes?.friendly_name || id);
+  const rank = id => KIND_INFO[id.split('.')[0]]?.[1] ?? 8;
+  const list = [...groups.values()].sort((a, b) => (a.key === '~') - (b.key === '~') || a.name.localeCompare(b.name));
+  for (const g of list) g.ids.sort((a, b) => (by === 'kind' ? 0 : rank(a) - rank(b)) || label(a).localeCompare(label(b)));
+  return {groups: list, skipped};
+}
+
 /** What a door or window sensor can be on, as people read it: [name, what it means here, icon]. */
 /** The Security section each kind of contact is listed in, as its heading says. */
 const CONTACT_SECTIONS = {outside: 'Outside doors & windows', window: 'Outside doors & windows', inside: 'Inside doors', none: 'nothing (left out of Security)'};
@@ -8968,19 +10763,23 @@ function contactList(m) {
 
 
 
+
+
 const closeX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const WHITES = [2200, 2700, 3500, 4500, 6000];
 
 // Color swatches for one-tap color: [name, hue, saturation].
-const SWATCHES = [['Red', 0, 100], ['Orange', 28, 100], ['Yellow', 50, 100], ['Green', 120, 90], ['Teal', 172, 90], ['Blue', 222, 100], ['Purple', 272, 85], ['Pink', 322, 65]];
 const HUE_MODE_RE = /^(hs|xy|rgb|rgbw|rgbww)$/;
 const plainEffect = fx => !fx || /^(none|solid|off)$/i.test(fx);
 
 /** The shared Rename \u00b7 Move \u00b7 Hide controls, plus Add to shortcuts, as a row of chips (where a richer panel opens on hold). */
-function sharedChips(m, id, section, inShortcuts = null, locked = false) {
+function sharedChips(m, id, section, inShortcuts = null, locked = false, skip = null) {
   if (locked) return '';
+  // Held out of All off (3.0.0): the same toggle as the hold menu's row, worded for what it is.
+  const e = m.entities[id], shade = e?.kind === 'cover', out = skip?.includes(id);
+  const allOff = skip && e ? `<button class="chip ghost" data-act="alloff-toggle" data-id="${esc(id)}" title="${esc(shade ? 'Open every one and Close every one leave it where it is' : 'All off, All lights off and the screen saver\u2019s Lights off leave it on')}">${icon(out ? 'power' : 'hand')}${out ? (shade ? 'Include in Open all and Close all' : 'Include in All off') : (shade ? 'Don\u2019t include in Open all and Close all' : 'Don\u2019t include in All off')}</button>` : '';
   return `<div class="tools">${inShortcuts == null ? '' : `<button class="chip ghost" data-act="shortcut-toggle" data-id="${esc(id)}">${icon(inShortcuts ? 'check' : 'plus')}${inShortcuts ? 'In shortcuts' : 'Add to shortcuts'}</button>`}<button class="chip ghost" data-act="rename" data-id="${esc(id)}">${icon('pencil')}Rename</button>
-    ${section ? `<button class="chip ghost" data-act="move" data-sec="${esc(section)}">${icon('grip')}Move</button><button class="chip ghost" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}">${icon('eyeoff')}Hide from ${esc(sectionLabel(m, section))}</button>` : ''}</div>`;
+    ${section ? `<button class="chip ghost" data-act="move" data-sec="${esc(section)}">${icon('grip')}Move</button><button class="chip ghost" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}">${icon('eyeoff')}Hide from ${esc(sectionLabel(m, section))}</button>` : ''}${allOff}</div>`;
 }
 
 /** The panes a light's panel offers: White (shades of white), Color, and Effects (its effects and saved presets). */
@@ -8995,7 +10794,7 @@ function currentHs(e) {
   return [30, 0];
 }
 
-function lightSheet(e, m, section, {tab, inShortcuts = null, locked = false, ids = false} = {}) {
+function lightSheet(e, m, section, {tab, inShortcuts = null, locked = false, ids = false, skip = null} = {}) {
   const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0;
   const room = m.rooms[e.room]?.name || '';
   const tabs = lightTabs(e);
@@ -9017,7 +10816,7 @@ function lightSheet(e, m, section, {tab, inShortcuts = null, locked = false, ids
           <button class="btn ${e.on ? '' : 'primary'}" data-act="toggle" data-id="${esc(e.id)}">${icon('power')}${e.on ? 'Turn off' : 'Turn on'}</button>
           <button class="btn" data-act="more" data-id="${esc(e.id)}">More settings</button>
         </div>
-        ${sharedChips(m, e.id, section, inShortcuts, locked)}
+        ${sharedChips(m, e.id, section, inShortcuts, locked, skip)}
       </div>
     </div>${ids ? menuIdLine(e.id) : ''}`;
 }
@@ -9028,11 +10827,11 @@ function whitePane(e) {
   return `<div class="ct-sw">${whites.map(k => `<button style="--c:rgb(${glowOf({kelvin: k})})" data-act="kelvin" data-id="${esc(e.id)}" data-k="${k}" aria-pressed="${white && Math.abs(e.kelvin - k) < 300 ? 'true' : 'false'}" aria-label="${k} K" title="${k}K"></button>`).join('')}</div>`;
 }
 
-/** Swatches for one tap, then hue and saturation bars to drag for anything in between. */
+/** Swatches for one tap, then hue and saturation bars to drag for anything in between. Holding a swatch, preset or effect offers it as a Home shortcut (lightfx.js). */
 function colorPane(e) {
   const [h, sat] = currentHs(e), using = e.on && HUE_MODE_RE.test(e.colorMode || '');
   const id = esc(e.id);
-  return `<div class="ct-sw swatches">${SWATCHES.map(([name, sh, ss]) => `<button style="--c:hsl(${sh},100%,${100 - ss / 2}%)" data-act="hs" data-id="${id}" data-h="${sh}" data-s="${ss}" aria-label="${name}" title="${name}" aria-pressed="${using && Math.abs(((h - sh + 540) % 360) - 180) < 10 && Math.abs(sat - ss) < 12 ? 'true' : 'false'}"></button>`).join('')}</div>
+  return `<div class="ct-sw swatches">${SWATCHES.map(([name, sh, ss]) => `<button style="--c:hsl(${sh},100%,${100 - ss / 2}%)" data-act="hs" data-id="${id}" data-hold="${esc(fxId(e.id, 'color', name))}" data-h="${sh}" data-s="${ss}" aria-label="${name}" title="${name}" aria-pressed="${using && Math.abs(((h - sh + 540) % 360) - 180) < 10 && Math.abs(sat - ss) < 12 ? 'true' : 'false'}"></button>`).join('')}</div>
     <div class="cpick hue" data-cpick="hue" data-id="${id}" data-h="${h}" data-s="${sat}" style="--v:${(h / 360).toFixed(3)};--h:${h}" role="slider" aria-label="Hue" aria-valuemin="0" aria-valuemax="360" aria-valuenow="${h}"><i></i></div>
     <div class="cpick sat" data-cpick="sat" data-id="${id}" data-h="${h}" data-s="${sat}" style="--v:${(sat / 100).toFixed(3)};--h:${h}" role="slider" aria-label="Saturation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${sat}"><i></i></div>`;
 }
@@ -9040,13 +10839,13 @@ function colorPane(e) {
 /** The light's saved presets (WLED and similar) and its effects; the one running is marked. */
 function effectsPane(e) {
   const id = esc(e.id), ps = e.presetSelect;
-  const presets = ps ? `<div class="sect-t">Presets</div><div class="fx">${ps.options.map(o => `<button class="chip tog ${o === ps.current ? 'on' : ''}" data-act="lpreset" data-id="${id}" data-sel="${esc(ps.id)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : '';
-  const fx = e.effects?.length ? `${ps ? `<div class="sect-t">Effects <span class="n">${e.effects.length}</span></div>` : ''}<div class="fx scroll ${e.effects.length > 18 ? 'long' : ''}">${e.effects.map(f => `<button class="chip tog ${f === e.effect ? 'on' : ''}" data-act="effect" data-id="${id}" data-v="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : '';
+  const presets = ps ? `<div class="sect-t">Presets</div><div class="fx">${ps.options.map(o => `<button class="chip tog ${o === ps.current ? 'on' : ''}" data-act="lpreset" data-id="${id}" data-hold="${esc(fxId(e.id, 'preset', o))}" data-sel="${esc(ps.id)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : '';
+  const fx = e.effects?.length ? `${ps ? `<div class="sect-t">Effects <span class="n">${e.effects.length}</span></div>` : ''}<div class="fx scroll ${e.effects.length > 18 ? 'long' : ''}">${e.effects.map(f => `<button class="chip tog ${f === e.effect ? 'on' : ''}" data-act="effect" data-id="${id}" data-hold="${esc(fxId(e.id, 'effect', f))}" data-v="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : '';
   return presets + fx;
 }
 
 /** A fan's panel: speed (a slider, steps or percent), presets, oscillation and direction \u2014 whichever it supports. */
-function fanSheet(e, m, section, {inShortcuts = null, locked = false, ids = false} = {}) {
+function fanSheet(e, m, section, {inShortcuts = null, locked = false, ids = false, skip = null} = {}) {
   const room = m.rooms[e.room]?.name || '', n = e.speeds, id = esc(e.id), step = fanStep(e);
   const frac = e.on ? (n ? step / n : 1) : 0;
   const steps = !n ? [] : n <= 6 ? [...Array(n)].map((_, i) => [i + 1, speedLabel(e, i + 1)]) : [25, 50, 75, 100].map(p => [Math.max(1, Math.round(p * n / 100)), `${p}%`]);
@@ -9065,13 +10864,13 @@ function fanSheet(e, m, section, {inShortcuts = null, locked = false, ids = fals
           <button class="btn ${e.on ? '' : 'primary'}" data-act="toggle" data-id="${id}">${icon('power')}${e.on ? 'Turn off' : 'Turn on'}</button>
           <button class="btn" data-act="more" data-id="${id}">More settings</button>
         </div>
-        ${sharedChips(m, e.id, section, inShortcuts, locked)}
+        ${sharedChips(m, e.id, section, inShortcuts, locked, skip)}
       </div>
     </div>${ids ? menuIdLine(e.id) : ''}`;
 }
 
 /** A shade, blind, awning or other cover: only the buttons it supports, and a slider where it can stop part way. Opening a garage, gate or door asks first. */
-function coverSheet(e, m, section, {locked = false, ids = false} = {}) {
+function coverSheet(e, m, section, {locked = false, ids = false, skip = null} = {}) {
   const f = e.features || 0, id = esc(e.id), room = m.rooms[e.room]?.name || '', at = e.state === 'closed' ? 0 : e.position ?? (e.state === 'open' ? 100 : 0), slides = (f & COVER.position) && !e.access;
   const btn = (bit, attrs, ic, label, off = false) => (f & bit ? `<button class="btn" ${attrs} ${off ? 'disabled' : ''}>${icon(ic)}${label}</button>` : '');
   const main = [btn(COVER.open, e.access ? `data-act="ask-garage-open" data-id="${id}"` : `data-act="cover" data-id="${id}" data-v="open"`, 'upload', 'Open', e.state === 'open' && (e.position == null || e.position >= 100)),
@@ -9084,13 +10883,15 @@ function coverSheet(e, m, section, {locked = false, ids = false} = {}) {
         <div class="cover-btns">${main || '<p class="hint">Home Assistant offers no open or close for this one.</p>'}</div>
         ${tilt ? `<div class="sect-t">Slats</div><div class="cover-btns">${tilt}</div>` : ''}
         <div class="sheet-actions" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn" data-act="more" data-id="${id}">More settings</button></div>
-        ${sharedChips(m, e.id, section, null, locked)}
+        ${sharedChips(m, e.id, section, null, locked, e.access ? null : skip)}
       </div>
     </div>${ids ? menuIdLine(e.id) : ''}`;
 }
 
 /** Things you can do with this particular item, shown first in its hold menu: [act, icon, label, detail, attrs]. */
-function itemActions(ctx, id, section) {
+// `tile` (3.0): held on a Tiles card, as 'screen:index'. It adds what Classic offers in the place a thing is held (a camera's Live view,
+// a room's sensor history) and Change, which shows another camera or speaker in the same tile.
+function itemActions(ctx, id, section, tile = null) {
   const {m} = ctx, out = [], q = v => esc(v);
   const pz = m.ptzItems?.[id];
   if (pz) {   // a PTZ camera's position or patrol (ptz.js)
@@ -9099,9 +10900,15 @@ function itemActions(ctx, id, section) {
       : active ? ['ptz-stop', 'stop', 'Stop patrol', 'The camera stays where it is', `data-id="${q(pz.cam)}"`] : ['ptz-patrol', 'rotate', 'Start patrol', 'Set up in UniFi Protect', `data-id="${q(id)}"`]);
     return out;
   }
+  const fx = m.fxItem?.(id);
+  if (fx) {   // a light's effect, preset or color (lightfx.js): apply it, and put it on Home's shortcuts from the light's panel
+    if (fx.available) out.push(['fx-run', fx.kind === 'color' ? 'brush' : 'sparkles', 'Apply now', `On ${itemName(m, fx.light)}`, `data-id="${q(id)}"`]);
+    if (section !== 'shortcuts') out.push(['shortcut-toggle', 'sparkle', 'Add to Home Shortcuts', 'On this display\u2019s Home', `data-id="${q(id)}"`, (ctx.p.shortcuts || []).includes(id)]);
+    return out;
+  }
   if (id.startsWith('area.')) {
     const roomId = id.slice(5), on = roomDeviceIds(ctx, roomId).some(x => m.entities[x]?.on && ['light', 'fan'].includes(m.entities[x].kind));
-    if (section?.startsWith('climate:') && roomSensors(m, roomId).length) out.push(['sensor-history', 'thermo', 'View sensor history', 'Temperature and humidity graphs', `data-room="${q(roomId)}"`]);
+    if ((section?.startsWith('climate:') || tile) && roomSensors(m, roomId).length) out.push(['sensor-history', 'thermo', 'View sensor history', 'Temperature and humidity graphs', `data-room="${q(roomId)}"`]);
     out.push(['open-room', 'grid', 'Open room', 'Lights, fans and media', `data-room="${q(roomId)}"`]);
     if (on) out.push(['room-off', 'power', 'Turn off lights and fans', 'In this room', `data-room="${q(roomId)}"`]);
     return out;
@@ -9118,7 +10925,7 @@ function itemActions(ctx, id, section) {
   if (!e.available) return [sc, rm].filter(Boolean);
   const asks = ctx.p.confirmSecurity === false ? '' : 'Asks first';
   if (e.kind === 'action') out.push(e.domain === 'input_boolean' ? ['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA] : ['run', 'sparkle', 'Run now', '', idA]);
-  else if (e.kind === 'switch') out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
+  else if (e.kind === 'switch' || e.kind === 'automation') out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
   else if (e.kind === 'opening') out.push(['contact-open', 'door', 'Move to\u2026', `In ${CONTACT_SECTIONS[e.where]} now`, idA]);
   else if (e.kind === 'light') {
     if (e.hue) out.push(['color', 'brush', 'Color & effects', '', idA]);
@@ -9137,7 +10944,8 @@ function itemActions(ctx, id, section) {
     if (off && e.features & MP.on) out.push(['mpower', 'power', 'Turn on', '', `${idA} data-v="on"`]);
     if (!off && e.features & MP.off) out.push(['mpower', 'power', 'Turn off', '', `${idA} data-v="off"`]);
     if (volumeChoices(m, e).length) out.push(['volume-from-open', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom].name : 'Its own', idA]);
-    if (section !== 'home-media') {
+    if (tile) { if (m.mediaAll.some(x => x.id !== id && m.entities[x.id])) out.push(['tile-change', 'swap', 'Change speaker or TV', 'Show another one in this tile', `data-v="${q(tile)}"`]); }
+    else if (section !== 'home-media') {
       const onHome = homePlayers(ctx).ids.includes(id);
       out.push(['home-player-toggle', 'home', 'Show on Home', 'On this display\u2019s Home', idA, onHome]);
     }
@@ -9145,12 +10953,13 @@ function itemActions(ctx, id, section) {
   else if (e.kind === 'cover') out.push(e.state === 'closed' ? ['ask-garage-open', 'garage', 'Open', asks, idA] : ['garage-close', 'garage', 'Close', '', idA]);
   else if (e.kind === 'camera') {
     out.push(['cam-open', 'camera', 'Watch live video', 'Large, with its status', idA]);
-    if (section === 'cameras') {
+    if (section === 'cameras' || tile) {
       const live = (ctx.p.liveCameras || []).includes(id);
       out.push(['cam-live', 'camera', 'Live view', 'Moving picture on this display \u00b7 off shows a snapshot', idA, live]);
     }
     const first = arranged(ctx.p, 'cameras', m.cameras.filter(c => m.entities[c]?.available))[0];
     if (section === 'cameras' && first !== id) out.push(['cam-primary', 'grid', 'Make main view', 'Show it large at the top', idA]);
+    if (tile && m.cameras.some(c => c !== id && m.entities[c])) out.push(['tile-change', 'swap', 'Change camera', 'Show another one in this tile', `data-v="${q(tile)}"`]);
     if (section === 'cameras' && m.cameras.some(c => c !== id && m.entities[c]?.available)) out.push(['cam-change', 'swap', 'Change camera', 'Show another one in this spot', idA]);
     if (section === 'cameras' && homeKind(ctx.layout?.name)) out.push(['home-cam-toggle', 'home', 'Show on Home', 'A card of its own on this display\u2019s Home', idA, showsCard(ctx.p, 'camera') && homeCamId(ctx) === id]);
   }
@@ -9167,15 +10976,16 @@ function itemActions(ctx, id, section) {
 function menuSheet(ctx, s) {
   const {m, p} = ctx, id = s.id, isArea = id.startsWith('area.');
   const pz = m.ptzItems?.[id];   // a PTZ camera's position or patrol
+  const fx = !pz && m.fxItem?.(id);   // a light's effect, preset or color (lightfx.js)
   const sensor = !isArea && !m.entities[id] ? m.sensors?.[id] || m.readings?.[id] : null;   // a room sensor, held in the history panel
   const e = isArea ? null : m.entities[id] || sensor;
   const alias = p.aliases[id], name = itemName(m, id);
   const roomName = isArea ? '' : m.rooms[e?.room]?.name || '';
-  const ic = pz ? icon(pz.kind === 'patrol' ? 'rotate' : pz.home ? 'home' : 'pin') : isArea ? icon(roomIcon(name)) : sensor ? (sensor.kind === 'reading' ? entityIcon(sensor) : icon(sensor.kind === 'humidity' ? 'droplet' : 'thermo')) : e?.kind === 'climate' ? icon('thermo') : entityIcon(e || {id});
+  const ic = pz ? icon(pz.kind === 'patrol' ? 'rotate' : pz.home ? 'home' : 'pin') : fx ? icon(fx.kind === 'color' ? 'brush' : 'sparkles') : isArea ? icon(roomIcon(name)) : sensor ? (sensor.kind === 'reading' ? entityIcon(sensor) : icon(sensor.kind === 'humidity' ? 'droplet' : 'thermo')) : e?.kind === 'climate' ? icon('thermo') : entityIcon(e || {id});
   // The real ID at the bottom, for troubleshooting (Settings \u2192 This Device). With it on, an item with no room says so instead of showing its ID twice.
-  const foot = p.showIds && !pz ? menuIdLine(id) : '';
+  const foot = p.showIds && !pz && !fx ? menuIdLine(id) : '';
   const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${ic}</span>
-      <div><h2>${esc(alias || name)}</h2><span>${pz ? esc(`${pz.kind === 'patrol' ? 'Patrol' : 'Position'} on ${itemName(m, pz.cam)}${alias ? ` \u00b7 UniFi Protect name: ${s.haName}` : ''}`) : alias ? `Home Assistant name: ${esc(s.haName)}` : esc(isArea ? 'Room' : [roomName, e?.available === false ? 'Offline' : ''].filter(Boolean).join(' \u00b7 ') || (foot ? 'No room' : id))}</span></div><span class="end">${closeX}</span></div>`;
+      <div><h2>${esc(alias || name)}</h2><span>${fx ? esc(`${{effect: 'Effect', preset: 'Preset', color: 'Color'}[fx.kind]} on ${itemName(m, fx.light)}${alias ? ` \u00b7 default name: ${s.haName}` : ''}`) : pz ? esc(`${pz.kind === 'patrol' ? 'Patrol' : 'Position'} on ${itemName(m, pz.cam)}${alias ? ` \u00b7 UniFi Protect name: ${s.haName}` : ''}`) : alias ? `Home Assistant name: ${esc(s.haName)}` : esc(isArea ? 'Room' : [roomName, e?.available === false ? 'Offline' : ''].filter(Boolean).join(' \u00b7 ') || (foot ? 'No room' : id))}</span></div><span class="end">${closeX}</span></div>`;
   if (s.renaming) {
     return `${head}<div class="sect-t">Name on this display</div>
       <div class="rename"><input class="field" data-alias-input value="${esc(alias || name)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off">
@@ -9184,8 +10994,8 @@ function menuSheet(ctx, s) {
   }
   // An item's own row: an action, or with a sixth part (on or off) a setting with a switch.
   const row = (act, i, label, sub, attrs = '', on) => (on == null ? `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>` : menuSwitch(act, i, label, sub, on, attrs));
-  const sec = s.section, shortcut = sec === 'shortcuts', homeMedia = sec === 'home-media', climateSc = sec === 'climate-sc';
-  const own = itemActions(ctx, id, sec).filter(a => !p.locked || !isLockedAct(a[0]));
+  const sec = s.section, shortcut = sec === 'shortcuts', homeMedia = sec === 'home-media', climateSc = sec === 'climate-sc', camSc = !!sec?.startsWith('camsc:');
+  const own = itemActions(ctx, id, sec, s.tile || null).filter(a => !p.locked || !isLockedAct(a[0]));
   const details = e && !own.some(a => a[0] === 'more') ? row('more', 'settings', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'More settings', 'Home Assistant', `data-id="${esc(id)}"`) : '';
   // Interface lock: what the thing can do, and nothing that changes the dashboard.
   if (p.locked) return `${head}<div class="actions-list">${own.map(a => row(...a)).join('')}${details}</div><p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
@@ -9193,12 +11003,27 @@ function menuSheet(ctx, s) {
     ${own.map(a => row(...a)).join('')}${own.length ? '<div class="menu-gap"></div>' : ''}
     ${row('rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', `data-id="${esc(id)}"`)}
     ${!isArea && PLACEABLE.has(id.split('.')[0]) ? row('place-open', 'home', 'Move to another room', roomName ? `Now in ${roomName}` : 'Choose its room', `data-id="${esc(id)}"`) : ''}
-    ${sec === 'thermostats' ? row('page-arrange', 'grip', 'Move', 'Adjust the Climate page', 'data-v="climate"') : sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Move', `Rearrange ${shortcut ? 'shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
+    ${allOffRow(e, p, row)}
+    ${camSc ? (ctx.admin ? `${camScIds(ctx, `camera.${sec.slice(6)}`).length > 1 ? row('move', 'grip', 'Move', 'In this camera\u2019s shortcuts \u00b7 every display', `data-sec="${esc(sec)}"`) : ''}${row('hide-item', 'eyeoff', 'Remove from this camera', 'On every display \u00b7 an admin can add it again', `data-sec="${esc(sec)}" data-id="${esc(id)}"`)}` : '') : sec === 'thermostats' ? row('page-arrange', 'grip', 'Move', 'On the Climate page', 'data-v="climate"') : sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Move', `In ${shortcut ? 'the shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
     ${shortcut ? row('add-sc', 'plus', 'Add more shortcuts', 'Scripts, scenes, lights & more') : ''}
     ${pz && pz.kind === 'preset' && !pz.home ? row('hide-item', 'trash', 'Remove position', 'Only from this display \u00b7 add it again any time', `data-id="${esc(id)}" data-sec="${esc(sec)}"`) : ''}
-    ${sec && !(pz && pz.kind === 'preset' && !pz.home) ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : climateSc ? 'Remove from Climate' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia || climateSc ? shortcut || climateSc ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room\u2019s reading' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
+    ${sec && !camSc && !(pz && pz.kind === 'preset' && !pz.home) ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : climateSc ? 'Remove from Climate' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia || climateSc ? shortcut || climateSc ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room\u2019s reading' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
     ${details}
   </div>${foot}`;
+}
+
+/**
+ * Lights, fans and shades: hold one out of every All off button (3.0.0, profile `allOffSkip`). The row says what it does
+ * now and flips to *Include in All off* once it's held out. Switches have no row: no All off button touches them.
+ */
+function allOffRow(e, p, row) {
+  if (!e?.id || !(e.kind === 'light' || e.kind === 'fan' || (e.kind === 'cover' && !e.access))) return '';
+  const out = (p.allOffSkip || []).includes(e.id), shade = e.kind === 'cover';
+  const label = shade ? (out ? 'Include in Open all and Close all' : 'Don\u2019t include in Open all and Close all') : out ? 'Include in All off' : 'Don\u2019t include in All off';
+  const sub = shade
+    ? (out ? 'Now left where it is when every shade in its room opens or closes' : 'Opening or closing every shade in its room will leave this one where it is')
+    : out ? `Now stays on when All off is tapped` : `All off buttons will turn off everything else and leave this ${e.kind === 'fan' ? 'fan' : 'light'} on`;
+  return row('alloff-toggle', out ? 'power' : 'hand', label, sub, `data-id="${esc(e.id)}"`);
 }
 
 const ROOM_PLAYERS = 3;   // a room panel folds the rest away
@@ -9286,12 +11111,12 @@ const PICKER_GROUPS = ['Scripts', 'Scenes', 'Toggles', 'Lights', 'Switches', 'Bu
  * list (Clock Mode's quick actions): its title, its count and an entry of its own to put first.
  */
 function pickerSheet(m, chosen, group, query, pick = null, ids = false) {
-  const src = pick?.source || null, GROUPS = src === 'climate' ? CLIMATE_PICKS : PICKER_GROUPS;
-  const counts = Object.fromEntries(GROUPS.map(g => [g, pickerItems(m, g, '', src).length]));
+  const src = pick?.source || null, GROUPS = src === 'climate' ? CLIMATE_PICKS : src === 'camera' ? CAM_PICKS : src === 'pgbutton' ? PG_PICKS : PICKER_GROUPS;
+  const counts = Object.fromEntries(GROUPS.map(g => [g, g === pick?.leadGroup ? pick.leadCount : pickerItems(m, g, '', src).length]));
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('plus')}</span><div><h2>${pick ? esc(pick.title) : 'Add shortcuts'}</h2><span>${pick ? pick.note : `<b>${chosen.length}</b> on this display`}</span></div><span class="end"><button class="btn primary" data-act="close-sheet" style="height:44px">Done</button></span></div>
     <div class="picker-top"><div class="seg picker-tabs" style="margin:0">${GROUPS.filter(g => counts[g]).map(g => `<button data-act="pgroup" data-g="${esc(g)}" aria-pressed="${g === group}">${esc(g === 'Device buttons' ? 'More' : g)} <span style="opacity:.5">${counts[g]}</span></button>`).join('')}</div>
       <label class="search">${icon('search')}<input data-picker-search type="search" placeholder="Search all" value="${esc(query)}"></label></div>
-    <div class="picker" data-picker-list>${query ? '' : pick?.lead || ''}${pickerList(m, chosen, group, query, ids, src)}</div>`;
+    <div class="picker" data-picker-list>${query || (pick?.leadGroup && pick.leadGroup !== group) ? '' : pick?.lead || ''}${pickerList(m, chosen, group, query, ids, src)}</div>`;
 }
 
 function pickerList(m, chosen, group, query, ids = false, source = null) {
@@ -9306,6 +11131,11 @@ function pickerList(m, chosen, group, query, ids = false, source = null) {
 /** The Climate page's shortcut picker (2.37.0): only what a tap turns on or off, or opens and closes. */
 const CLIMATE_PICKS = ['Lights', 'Fans', 'Switches', 'Shades'];
 const CLIMATE_KIND = {light: 'Lights', fan: 'Fans', switch: 'Switches', cover: 'Shades'};
+const CAM_PICKS = ['Lights', 'Switches', 'Fans', 'Shades', 'Garage & gates', 'Locks', 'Scenes', 'Scripts'];
+const CAM_KIND = {...CLIMATE_KIND, lock: 'Locks'};
+/** The PG button's picker (3.0.0): Clock Mode and the pages (its own rows, `pick.lead`), Home's shortcut groups, and locks (a tap locks; unlocking asks first). */
+const PG_LEAD = 'Clock & pages';
+const PG_PICKS = [PG_LEAD, ...PICKER_GROUPS, 'Locks'];
 
 function pickerItems(m, group, query, source = null) {
   const q = (query || '').trim().toLowerCase();
@@ -9314,6 +11144,18 @@ function pickerItems(m, group, query, source = null) {
       .map(e => ({...e, name: e.kind === 'light' ? e.name : e.fullName || e.name, group: CLIMATE_KIND[e.kind]}))
       .filter(e => (!group || e.group === group) && (!q || `${m.rooms[e.room]?.name || ''} ${e.name}`.toLowerCase().includes(q) || e.id.includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  if (source === 'camera') {   // a camera popup's: what a tap runs, locks, and garages and gates (their tap opens their panel)
+    const own = Object.values(m.entities).filter(e => CAM_KIND[e.kind]).map(e => ({...e, name: e.kind === 'light' ? e.name : e.fullName || e.name, group: e.kind === 'cover' && e.access ? 'Garage & gates' : CAM_KIND[e.kind]}));
+    const acts = m.shortcuts.map(id => m.entities[id]).filter(e => e && ['scene', 'script'].includes(e.id.split('.')[0])).map(e => ({...e, name: e.fullName || e.name}));
+    return [...own, ...acts].filter(e => (!group || e.group === group) && (!q || `${m.rooms[e.room]?.name || ''} ${e.name}`.toLowerCase().includes(q) || e.id.includes(q)))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  if (source === 'pgbutton') {
+    const locks = Object.values(m.entities).filter(e => e.kind === 'lock').map(e => ({...e, name: e.fullName || e.name, group: 'Locks'})).sort((a, b) => a.name.localeCompare(b.name));
+    if (group === PG_LEAD) return [];
+    return [...(group === 'Locks' ? [] : pickerItems(m, group, query)), ...locks].filter(e => (!group || (e.kind === 'light' ? group === 'Lights' : e.group === group))
+      && (!q || `${e.kind === 'light' && m.rooms[e.room] ? `${m.rooms[e.room].name} ` : ''}${e.name}`.toLowerCase().includes(q) || e.id.includes(q)));
   }
   const lights = Object.values(m.entities).filter(e => e.kind === 'light').sort((a, b) => a.name.localeCompare(b.name));
   const roomOf = e => (e.kind === 'light' && m.rooms[e.room] ? `${m.rooms[e.room].name} ` : '');
@@ -9333,14 +11175,15 @@ function cameraSheet(ctx, id, st, moving = null) {
   if (e?.kind !== 'camera') return '';
   const name = itemName(m, id), room = m.rooms[e.room]?.name, area = room && room !== name ? room : '';
   const src = e.picture ? `${ctx.hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${ctx.camTick || 0}` : '';
+  const side = `${e.ptz ? ptzPart(ctx, e, moving) : ''}${camShortcutsPart(ctx, e)}`;
   const retry = ['stalled', 'nostream'].includes(st.key) ? '<button class="btn" data-act="cam-retry">Try again</button>' : '';
   return `<div class="sheet-h"><span class="iconbtn cv-ic" data-st="${st.key}">${icon('camera')}</span><div><h2>${esc(name)}</h2><span>${esc(area ? `${area} \u00b7 ` : '')}<b class="cv-word" data-st="${st.key}">${esc(st.detail)}</b></span></div><span class="end">${closeX}</span></div>
-    <div class="cv-body${e.ptz ? ' has-ptz' : ''}"><div class="cv" data-st="${st.key}" data-key="cv-${esc(id)}">
+    <div class="cv-body${e.ptz ? ' has-ptz' : ''}${side ? ' has-side' : ''}"><div class="cv" data-st="${st.key}" data-key="cv-${esc(id)}">
       <span class="nofeed">${icon('camera')}</span>${src && e.available ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
       ${e.available ? `<span class="cam-stream" data-camera-stream="${esc(id)}" data-keep></span>` : ''}
       <span class="cv-st" role="status" aria-live="polite"><i></i>${esc(st.label)}</span>
       <span class="lbl">${esc(name)}</span></div>
-    ${e.ptz ? ptzPart(ctx, e, moving) : ''}</div>
+    ${side ? `<div class="cv-side">${side}</div>` : ''}</div>
     ${p.showIds ? menuIdLine(id) : ''}
     <div class="sheet-actions">${retry}<button class="btn" data-act="more" data-id="${esc(id)}">Open in Home Assistant</button><button class="btn primary" data-act="close-sheet">Done</button></div>`;
 }
@@ -9365,6 +11208,33 @@ function ptzPart(ctx, e, moving) {
     ${z.patrols.length ? `<div class="sect-t">Patrols</div>${chips(pt, z.patrols, patrol)}${hid(pt) ? `<div class="cv-more">${hid(pt)}</div>` : ''}` : ''}
     ${z.tracking ? `<div class="actions-list cv-track">${menuSwitch('ptz-track', 'people', 'Follow people', z.tracking.available ? 'The camera turns to keep a person in view' : 'Not answering right now', z.tracking.on, `data-id="${esc(e.id)}"${z.tracking.available ? '' : ' disabled'}`)}</div>` : ''}
   </div>`;
+}
+
+/** A camera popup's shortcuts (3.0): its own, the same on every display (household camShortcuts), in the arrange section `camsc:<object id>`. */
+const camScSection = cam => `camsc:${cam.split('.')[1]}`;
+const camScIds = (ctx, cam) => (ctx.camShortcuts?.[cam] || []).filter(id => ctx.m.entities[id]);
+
+/**
+ * The shortcuts under the live view (beside it on wider screens). A tap does what it does on Home, through the same safety
+ * rules: a lock locks and unlocking asks first; a garage, gate or door opens its own panel, never moving at a tap. Only an
+ * admin sees Add shortcut, and Move and Remove when holding one; everyone else just uses them.
+ */
+function camShortcutsPart(ctx, cam) {
+  const {m, p} = ctx, ids = camScIds(ctx, cam.id), admin = !!ctx.admin && !p.locked, sec = camScSection(cam.id);
+  if (!ids.length && !admin) return '';
+  const add = admin && ids.length < CAM_SC_MAX && ctx.arrange !== sec ? `<button class="chip ghost" data-act="cam-sc-add" data-id="${esc(cam.id)}">${icon('plus')}Add shortcut</button>` : '';
+  return `<div class="cv-sc csc" data-key="cv-sc">${ids.length ? `<div class="sect-t">Shortcuts</div><div class="shortcuts csc-list" ${sectionAttr(sec)}>${ids.map(id => camShortcut(ctx, sec, m.entities[id])).join('')}</div>` : ''}${add ? `<div class="cv-more">${add}</div>` : ''}</div>`;
+}
+
+const CAM_SC_STATE = {locked: 'Locked', unlocked: 'Unlocked', locking: 'Locking\u2026', unlocking: 'Unlocking\u2026', jammed: 'Jammed', open: 'Open', closed: 'Closed', opening: 'Opening\u2026', closing: 'Closing\u2026'};
+function camShortcut(ctx, sec, e) {
+  const b = itemBits(ctx, sec, e.id), key = `cvsc-${esc(e.id)}`, safety = e.kind === 'lock' || (e.kind === 'cover' && e.access);
+  const small = safety ? CAM_SC_STATE[e.state] || 'Unknown' : ctx.m.rooms[e.room]?.name || '';
+  const on = e.kind === 'cover' ? !e.access && e.available && e.state !== 'closed' : e.kind !== 'lock' && e.on;
+  const text = sm => `<span class="ic">${entityIcon(e)}</span><span><b>${esc(ctx.p.aliases?.[e.id] || (e.kind === 'light' ? e.name : e.fullName || e.name))}</b><small>${esc(sm)}</small></span>`;
+  if (b.on) return `<div class="sc${b.cls}" ${b.attrs} data-key="${key}-mv">${b.badge}${text(small)}</div>`;
+  if (e.available === false) return `<button class="sc unavail" ${b.attrs} data-key="${key}">${text('Offline')}</button>`;
+  return `<button class="sc ${on ? (e.kind === 'light' ? 'on lit' : 'on') : ''}" data-act="cam-sc-run" ${b.attrs} data-id="${esc(e.id)}" data-key="${key}">${text(small)}</button>`;
 }
 
 /** Adding a position to a PTZ camera: its name as saved in UniFi Protect, which Home Assistant can't list. */
@@ -9516,6 +11386,7 @@ function readoutText(p, kind, now = new Date(), use24 = false) {
 
 
 
+
 // Each car's drawing gets its own color when there's no photo.
 const CAR_TINTS = ['var(--accent)', 'var(--cool)', 'var(--good)', 'var(--heat)'];
 
@@ -9582,17 +11453,19 @@ function lockStat(car, states, names) {
 function climateStat(car, states) {
   const s = car.climate && states[car.climate];
   if (!s) return null;
-  const a = s.attributes || {}, cur = a.current_temperature, on = !['off', 'unavailable', 'unknown'].includes(s.state);
-  return {ic: on ? (s.state === 'cool' ? 'snow' : 'thermo') : 'thermo', title: on ? 'Climate on' : 'Climate off', sub: cur != null ? `Cabin ${Math.round(cur)}\u00b0` : a.temperature != null ? `Set to ${Math.round(a.temperature)}\u00b0` : on ? 'Running' : 'Off', tone: on ? 'accent' : '',
-    act: `data-act="car-climate-open" data-v="${esc(car.id)}"`};
+  const act = `data-act="car-climate-open" data-v="${esc(car.id)}"`;
+  // Not answering: never "Climate off", since the car hasn't said so.
+  if (['unavailable', 'unknown'].includes(s.state)) return {ic: 'thermo', title: 'Climate unknown', sub: 'The car isn\u2019t answering', tone: 'dim', act};
+  const a = s.attributes || {}, cur = a.current_temperature, on = s.state !== 'off';
+  return {ic: on ? (s.state === 'cool' ? 'snow' : 'thermo') : 'thermo', title: on ? 'Climate on' : 'Climate off', sub: cur != null ? `Cabin ${Math.round(cur)}\u00b0` : a.temperature != null ? `Set to ${Math.round(a.temperature)}\u00b0` : on ? 'Running' : 'Off', tone: on ? 'accent' : '', act};
 }
 
 function tireStat(car, states) {
   let vals = car.tires.map(id => carReading(states, id)).filter(r => r && typeof r.value === 'number');
   if (!vals.length) vals = tireAttrs(states, car.tireStatus);
-  const warn = (car.tireWarn && states[car.tireWarn]?.state === 'on') || (car.tireStatus && !/normal|ok|unknown|unavailable/i.test(states[car.tireStatus]?.state || 'ok'));
+  const alert = carTireAlert(car, states), warn = alert === 'warn';
   const act = `data-act="car-tires" data-v="${esc(car.id)}"`;
-  if (!vals.length) return car.tireWarn || car.tireStatus ? {ic: 'tire', title: warn ? 'Tire low' : 'Tires', sub: warn ? 'Check the pressure' : 'Pressure OK', tone: warn ? 'warn' : '', act} : null;
+  if (!vals.length) return alert ? {ic: 'tire', title: warn ? 'Tire low' : 'Tires', sub: warn ? 'Check the pressure' : alert === 'ok' ? 'Pressure OK' : 'Not reporting', tone: warn ? 'warn' : alert === 'ok' ? '' : 'dim', act} : null;
   const unit = vals[0].unit, lo = Math.min(...vals.map(r => r.value)), hi = Math.max(...vals.map(r => r.value));
   const fmt = v => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
   const bad = warn || lo < tireFloor(unit);
@@ -9624,19 +11497,18 @@ function carCard(ctx, car, i) {
   ].filter(Boolean);
   const tile = t => `<button class="car-stat ${t.tone ? `t-${t.tone}` : ''}" ${t.act || ''} ${hold(t.key)}><span class="car-ic">${icon(t.ic)}</span><div><b>${esc(t.title)}</b><span class="num">${esc(t.sub)}</span></div></button>`;
   const lock = car.lock && carLockState(st, car.lock);
-  const startOn = car.start && car.start.startsWith('switch.') && st[car.start]?.state === 'on';
   const climOn = car.climate && !['off', 'unavailable', 'unknown'].includes(st[car.climate]?.state);
   const btns = [
     car.lock && (lock === 'unlocked' || lock === 'jammed' || lock === 'unknown'
       ? `<button class="chip car-btn" data-act="car-lock" data-id="${esc(car.lock)}">${icon('lock')}Lock</button>`
       : `<button class="chip car-btn" data-act="car-unlock" data-id="${esc(car.lock)}" ${lock === 'moving' ? 'disabled' : ''}>${icon('unlock')}Unlock</button>`),
-    car.start && `<button class="chip car-btn${startOn ? ' on' : ''}" data-act="car-start" data-id="${esc(car.start)}" aria-pressed="${startOn}">${icon('power')}${startOn ? 'Stop' : 'Start'}</button>`,
-    car.climate && `<button class="chip car-btn${climOn ? ' on' : ''}" data-act="car-climate" data-id="${esc(car.climate)}" aria-pressed="${climOn}">${icon('thermo')}Climate</button>`,
+    ...carStartChips(ctx, car),
+    car.climate && `<button class="chip car-btn${climOn ? ' on' : ''}" data-act="car-climate" data-id="${esc(car.climate)}" aria-pressed="${climOn}" ${['unavailable', 'unknown'].includes(st[car.climate]?.state) ? 'disabled' : ''}>${icon('thermo')}Climate</button>`,
     `<button class="chip car-btn" data-act="car-details" data-v="${esc(car.id)}">${icon('info')}Details</button>`,
   ].filter(Boolean);
   const photo = car.picture ? `<img class="car-pic" src="${esc(car.picture)}" alt="" loading="lazy" decoding="async">`
     : carDrawing(i) + (p.locked ? '' : `<label class="chip car-addpic">${icon('upload')}Add a photo<input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden></label>`);
-  const updated = !(p.carHide || []).includes('updated') && car.updated ? `Updated ${agoText(car.updated, ctx.now || new Date())}` : '';
+  const updated = !(p.carHide || []).includes('updated') && car.updated ? `${car.reported ? 'Updated' : 'Last change'} ${agoText(car.updated, ctx.now || new Date())}` : '';
   const b = itemBits(ctx, 'cars', `car.${car.id}`);   // saved as car.<device>, the shape stored sections keep
   return `<section class="card car${car.available ? '' : ' off'}${b.cls}" ${b.attrs} data-key="car-${esc(car.id)}${b.on ? '-mv' : ''}">${b.badge}
     <div class="car-h"><div><h3>${esc(car.name)}</h3>${model && model !== car.name ? `<span class="sub">${esc(model)}</span>` : ''}</div>
@@ -9663,12 +11535,38 @@ function shownCars(m, p) {
   return arranged(p || {}, 'cars', cars.map(c => `car.${c.id}`)).map(id => by.get(id.slice(4)));
 }
 
+/**
+ * Start, Stop and Extend for a car (3.0, punch list 62), only what its integration offers. While a command is on its way, its button
+ * says so; when the car can't be reached, Start is grayed out.
+ */
+function carStartChips(ctx, car) {
+  const c = carControls(car, ctx.states || {}, ctx.services), pend = ctx.carPending?.[car.id];
+  if (!c) return [];
+  const v = `data-v="${esc(car.id)}"`;
+  if (pend) return [`<button class="chip car-btn on" disabled>${icon('power')}${pend.what === 'stop' ? 'Stopping\u2026' : 'Starting\u2026'}</button>`];
+  if (c.running && c.stop) return [`<button class="chip car-btn on" data-act="car-stop" ${v} aria-pressed="true">${icon('power')}Stop</button>`, c.extend && ctx.states?.[c.extend]?.state !== 'unavailable' ? `<button class="chip car-btn" data-act="car-extend" ${v}>${icon('plus')}Extend</button>` : ''].filter(Boolean);
+  const start = `<button class="chip car-btn${c.running ? ' on' : ''}" data-act="car-start" ${v} ${c.offline ? 'disabled title="The car isn\u2019t answering"' : ''}>${icon('power')}${c.running ? 'Running' : 'Start'}</button>`;
+  return [start, c.running === null && c.stop && c.stop.kind !== 'switch' ? `<button class="chip car-btn" data-act="car-stop" ${v}>${icon('power')}Stop</button>` : ''].filter(Boolean);
+}
+
+/** Start for a car that starts through its integration's action: how long, and how warm or cool. Asks with the safety note. */
+function carStartSheet(ctx, s) {
+  const car = (ctx.m.cars || []).find(x => x.id === s.car), c = car && carControls(car, ctx.states || {}, ctx.services);
+  if (!c?.opts) return '';
+  const o = carStartOpts({min: s.min, temp: s.temp}, c.opts, ctx.tempUnit), [lo, hi] = c.opts.min, step = o.unit === '\u00b0F' ? 1 : 0.5;
+  const mins = [5, 10, 15].filter(n => n >= lo && n <= hi);
+  return `<div class="sheet-h"><span class="iconbtn" style="background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)">${icon('power')}</span><div><h2>Start ${esc(car.name)}?</h2><span>${CAR_SAFETY}</span></div><span class="end">${closeX}</span></div>
+    <div class="set-row"><div><b>Run for</b><span>The car may stop sooner on its own</span></div><div class="seg">${mins.map(n => `<button data-act="car-start-opt" data-k="min" data-v="${n}" aria-pressed="${o.min === n}">${n} min</button>`).join('')}</div></div>
+    <div class="set-row"><div><b>Climate</b><span>Heat or cool to</span></div><div class="car-temp"><button class="chip" data-act="car-start-opt" data-k="temp" data-v="${o.temp - step}" aria-label="Cooler">\u2212</button><b class="num">${o.temp}${o.unit}</b><button class="chip" data-act="car-start-opt" data-k="temp" data-v="${o.temp + step}" aria-label="Warmer">+</button></div></div>
+    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn primary" data-act="car-start-go" data-v="${esc(car.id)}">${icon('power')}Start</button></div>`;
+}
+const CAR_SAFETY = 'Only start a vehicle outdoors, never in a garage or enclosed space.';
+
 function renderVehicles(ctx) {
   const all = ctx.m.cars || [], st = ctx.states || {}, cars = shownCars(ctx.m, ctx.p);
   if (!all.length) return `<div class="view" data-key="vehicles"><div class="page-h"><h1>Vehicles</h1></div><div class="empty">No cars found in Home Assistant. A car shows here once its integration is set up, or once you mark a device as a car in Find a Device.</div></div>`;
   if (!cars.length) return `<div class="view" data-key="vehicles"><div class="page-h"><h1>Vehicles</h1></div><div class="empty">Every car is hidden on this display. <button class="chip" data-act="set-open" data-v="vehicles">${icon('settings')}Vehicle settings</button></div></div>`;
-  const unlocked = cars.filter(c => c.lock && carLockState(st, c.lock) === 'unlocked').length;
-  const sub = [`${cars.length} ${cars.length === 1 ? 'vehicle' : 'vehicles'}`, unlocked ? `${unlocked} unlocked` : cars.some(c => c.lock) ? 'All locked' : ''].filter(Boolean).join(' \u00b7 ');
+  const sub = [`${cars.length} ${cars.length === 1 ? 'vehicle' : 'vehicles'}`, carsLockSummary(cars, st)].filter(Boolean).join(' \u00b7 ');
   return `<div class="view" data-key="vehicles"><div class="page-h"><h1>Vehicles</h1><span class="sub">${esc(sub)}</span></div>
     <div class="cars" data-n="${Math.min(cars.length, 3)}" ${sectionAttr('cars')}>${cars.map(c => carCard(ctx, c, all.indexOf(c))).join('')}</div></div>`;
 }
@@ -9737,10 +11635,7 @@ function controlRow(ctx, car, id) {
     return rowTag(b, ' ctl', '', key, `${lead}<b class="num">${esc(stateText(st, id))}</b>${ls === 'locked' ? `<button class="chip" data-act="car-unlock" data-id="${esc(id)}">Unlock</button>` : `<button class="chip" data-act="car-lock" data-id="${esc(id)}">Lock</button>`}`);
   }
   if (d === 'climate') return rowTag(b, '', `data-act="car-climate-open" data-v="${esc(car.id)}"`, key, `${lead}<b class="num">${s.state === 'off' ? 'Off' : 'On'}</b>${icon('chev')}`);
-  if (id === car.start) {
-    const on = d === 'switch' && s.state === 'on';
-    return rowTag(b, ' ctl', '', key, `${lead}<button class="chip${on ? ' accent' : ''}" data-act="car-start" data-id="${esc(id)}">${on ? 'Stop' : 'Start'}</button>`);
-  }
+  if (id === car.start) return rowTag(b, ' ctl', '', key, `${lead}${carStartChips(ctx, car).join('')}`);
   if (d === 'switch' || d === 'input_boolean') {
     const on = s.state === 'on';
     return rowTag(b, ' ctl', `data-act="car-toggle" data-id="${esc(id)}" role="switch" aria-checked="${on}"`, key, `${lead}<span class="switch ${on ? 'on' : ''}"><i></i></span>`);
@@ -9807,7 +11702,7 @@ function carRowMenuSheet(ctx, s) {
     ${menuSwitch('car-card', 'car', 'On the car\u2019s card', carded ? 'Shows on the Vehicles page' : 'Only here in Details', carded, `data-id="${esc(part)}" data-v="${esc(car.id)}"`)}
     ${tires ? '' : row('car-row-rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', id)}
     ${menuSwitch('car-fold', 'down', `Behind ${what}`, behind ? `Shows after a tap on ${what}` : `Shows without a tap on ${what}`, behind, `${id} data-sec="${esc(s.sec)}"`)}
-    ${row('move', 'grip', 'Move', ctl ? 'Rearrange the controls' : 'Rearrange the readings', `data-sec="${esc(s.sec)}"`)}
+    ${row('move', 'grip', 'Move', ctl ? 'In the controls' : 'In the readings', `data-sec="${esc(s.sec)}"`)}
     ${row('hide-item', 'eyeoff', 'Hide', 'From Details on this display', `data-sec="${esc(s.sec)}" ${id}`)}
   </div>${p.showIds ? menuIdLine(s.id) : ''}`;
 }
@@ -9829,7 +11724,7 @@ function carMenuSheet(ctx, s) {
   const lock = car.lock && carLockState(st, car.lock), where = carWhere(st, car.where);
   const own = [
     car.lock && (lock === 'locked' || lock === 'moving' ? row('car-unlock', 'unlock', 'Unlock', asks, `data-id="${esc(car.lock)}"`) : row('car-lock', 'lock', 'Lock', '', `data-id="${esc(car.lock)}"`)),
-    car.start && row('car-start', 'power', car.start.startsWith('switch.') && st[car.start]?.state === 'on' ? 'Stop the engine' : 'Remote start', asks, `data-id="${esc(car.start)}"`),
+    ...(c => (!c ? [] : c.running && c.stop ? [row('car-stop', 'power', 'Stop the engine', '', v)] : [row('car-start', 'power', 'Remote start', asks, v), ...(c.running === null && c.stop ? [row('car-stop', 'power', 'Stop the engine', '', v)] : [])]))(carControls(car, st, ctx.services)),
     car.climate && row('car-climate-open', 'thermo', 'Climate', 'Temperature, defrost and seats', v),
     car.where && row('car-map', 'pin', 'Show on the map', where || 'Where it is', v),
     row('car-details', 'info', 'Details', 'Readings, history and controls', v),
@@ -9839,7 +11734,7 @@ function carMenuSheet(ctx, s) {
   return `${head}<div class="actions-list">${own.join('')}<div class="menu-gap"></div>
     ${row('car-rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', v)}
     <label class="gn"><input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden><span class="st" style="background:var(--track)">${icon('upload')}</span>${car.picture ? 'Change photo' : 'Add a photo'}<span>On every display</span></label>
-    ${many ? row('move', 'grip', 'Move', 'Rearrange the cars', 'data-sec="cars"') : ''}
+    ${many ? row('move', 'grip', 'Move', 'In the cars', 'data-sec="cars"') : ''}
     ${row('car-hide', 'eyeoff', 'Hide', 'From Vehicles on this display', v)}
     ${row('set-open', 'settings', 'Vehicle settings', 'What each card shows', 'data-v="vehicles"')}
   </div>${p.showIds ? menuIdLine(`device:${car.id}`) : ''}`;
@@ -9874,7 +11769,7 @@ function carMapSheet(ctx, s) {
   if (a.latitude == null || a.longitude == null) map = `<div class="pmap-empty">${icon('pin')}<b>No location to show</b><span>${esc(car.name)} is ${where === 'Home' ? 'home' : where === 'Away' ? 'away' : `at ${esc(where)}`}, but Home Assistant has no GPS position for it.</span></div>`;
   else if (s.map === 'failed') map = `<div class="pmap-empty">${icon('pin')}<b>The map couldn\u2019t load here</b><span>Open the car in Home Assistant to see the map.</span></div>`;
   else map = `<div class="pmap" data-key="cmap-${esc(car.id)}" data-keep data-map="${esc(car.where)}"></div>`;
-  const facts = [a.gps_accuracy != null && ['Accuracy', `\u00b1 ${Math.round(a.gps_accuracy)} m`], car.updated && ['Last report', agoText(car.updated, now)]].filter(Boolean);
+  const facts = [a.gps_accuracy != null && ['Accuracy', `\u00b1 ${Math.round(a.gps_accuracy)} m`], car.updated && [car.reported ? 'Last report' : 'Last change', agoText(car.updated, now)]].filter(Boolean);
   return `${carHead(car, car.name, `${where} ${sinceTxt}`.trim(), 'pin', true)}
     ${map}
     ${facts.length ? `<div class="car-facts">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b class="num">${esc(v)}</b></div>`).join('')}</div>` : ''}
@@ -9928,14 +11823,14 @@ function carTiresSheet(ctx, s) {
     return `<${tag} class="tire-c t-${k}${low ? ' low' : ''}"${t.id ? ` data-act="car-hist" data-id="${esc(t.id)}"` : ''}><span>${label}</span><b class="num">${fmt(t.value)}<small>${esc(t.unit)}</small></b><em>${low ? 'Low' : 'OK'}</em></${tag}>`;
   };
   const others = tires.filter(t => !t.corner);
-  const warn = car.tireWarn && st[car.tireWarn]?.state === 'on';
+  const alert = carTireAlert(car, st), warn = alert === 'warn';
   const body = tires.length ? `<div class="tire-map">${cell('fl', 'Front left')}${cell('fr', 'Front right')}
       <svg class="tire-car" viewBox="0 0 120 220" aria-hidden="true"><rect x="18" y="8" width="84" height="204" rx="38" fill="var(--tile)" stroke="var(--stroke)" stroke-width="2"/><path d="M30 70q30-16 60 0v36H30zM32 150h56v26q-28 12-56 0z" fill="var(--track)"/>
         ${[[10, 40], [100, 40], [10, 150], [100, 150]].map(([x, y]) => `<rect x="${x}" y="${y}" width="10" height="32" rx="4" fill="var(--ink3)"/>`).join('')}</svg>
       ${cell('rl', 'Rear left')}${cell('rr', 'Rear right')}</div>
       ${others.length ? `<div class="car-list">${others.map(t => (t.id ? readingRow(ctx, car, t.id) : '')).join('')}</div>` : ''}
       <p class="hint">Low below ${fmt(floor)} ${esc(unit)}.${warn ? ' The car reports a tire warning.' : ''}</p>`
-    : `<div class="hist-msg"><b>${warn ? 'The car reports a tire warning' : 'Pressure OK'}</b><span>${esc(car.name)} doesn\u2019t report each tire\u2019s pressure, only whether one is low.</span></div>`;
+    : `<div class="hist-msg"><b>${warn ? 'The car reports a tire warning' : alert === 'ok' ? 'Pressure OK' : 'Tire warning not reporting'}</b><span>${alert === 'unknown' ? `${esc(car.name)}\u2019s tire warning isn\u2019t answering, so PG Dash can\u2019t say the pressure is OK.` : `${esc(car.name)} doesn\u2019t report each tire\u2019s pressure, only whether one is low.`}</span></div>`;
   return `${carHead(car, 'Tires', car.name, 'tire')}${body}`;
 }
 
@@ -9988,6 +11883,7 @@ function carHistorySheet(ctx, s, data) {
 
 // Sizes only: every theme's colors come through the shared variables. Nothing here moves, blurs or blends.
 const VEHICLES_CSS = `
+.car-temp{display:flex;align-items:center;gap:12px}.car-temp b{min-width:4.2ch;text-align:center;font-size:18px}
 .cars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:var(--gap);max-height:calc(100% - 58px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;padding-bottom:12px}
 .cars[data-n="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cars[data-n="1"]{grid-template-columns:minmax(0,520px)}
@@ -10004,7 +11900,7 @@ const VEHICLES_CSS = `
 .car-photo{position:relative;height:clamp(96px,22vh,170px);cursor:pointer}
 .car-pic,.car-draw{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
 .car-draw{left:50%;max-width:360px;translate:-50% 0}
-.car-addpic{position:absolute;right:0;bottom:0;height:30px;padding:0 11px;font-size:12px;gap:5px;z-index:2}
+.car-addpic{position:absolute;right:0;top:0;height:30px;padding:0 11px;font-size:12px;gap:5px;z-index:2}
 .car-addpic svg{width:14px;height:14px}
 .car.off .car-photo{opacity:.45}
 .car-note{font-size:12.5px;color:var(--warn)}
@@ -10135,7 +12031,7 @@ function shadeRooms(ctx) {
 function renderCovers(ctx) {
   const {m, p} = ctx, [, name, ic] = pageEntry('covers', p), rooms = shadeRooms(ctx);
   const all = rooms.flatMap(r => r.ids.map(id => m.entities[id])), open = all.filter(isOpen).length, floors = new Set(rooms.map(r => r.floor)).size;
-  if (!all.length) return `<div class="view" data-key="covers"><div class="page-h"><h1>${esc(name)}</h1></div><div class="empty">${m.shades ? `Every one is hidden, or in a room that\u2019s off on this display. ${settingsLink('show', 'Pages &amp; Rooms')}` : 'Home Assistant has no shades, blinds or curtains yet.'}</div></div>`;
+  if (!all.length) return `<div class="view" data-key="covers"><div class="page-h"><h1>${esc(name)}</h1></div><div class="empty">${m.shades ? `Every one is hidden, or in a room that\u2019s off on this display. ${settingsLink('rooms', 'Rooms settings')}` : 'Home Assistant has no shades, blinds or curtains yet.'}</div></div>`;
   const card = r => {
     const R = m.rooms[r.rid], es = r.ids.map(id => m.entities[id]), n = es.filter(isOpen).length, sec = `room:${r.rid}`, live = es.some(e => e.available);
     return `<section class="card shade-room" data-key="shr-${esc(r.rid)}"><div class="room-h"><div>${floors > 1 ? `<div class="eyebrow">${esc(r.floor)}</div>` : ''}<h2>${esc(R.name)}</h2>
@@ -10172,10 +12068,12 @@ const COVERS_CSS = `
 
 
 /** This display's name for a team: the one typed here, or TeamTracker's. */
-const sportsName = (p, g) => p?.aliases?.[g.id] || g.team.name || g.team.abbr;
+const sportsName = (p, g) => p?.aliases?.[g.id] || g.label || g.team.name || g.team.abbr;   // label: a show card's "WWE RAW" (3.0.0)
+/** The promotion's name on a wrestling card, beside its badge: a show card keeps its company's name unless renamed. */
+const wrPromoName = (p, g) => p?.aliases?.[g.id] || g.team.name || g.team.abbr;
 const sportsOrder = p => (sec, ids) => arranged(p || {}, sec, ids);
 /** The page's teams for this display. */
-const sportsGames = ctx => pageTeams(ctx.states, ctx.p, sportsOrder(ctx.p));
+const sportsGames = ctx => pageTeams(ctx.states, ctx.p || {}, sportsOrder(ctx.p));
 const scored = g => (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null;
 const sportsColors = g => `--tc:${esc(g.team.color || 'var(--accent)')};--oc:${esc(g.opp.color || 'var(--ink3)')}`;
 
@@ -10224,10 +12122,10 @@ function sportsOdds(g) {
 
 /**
  * Under the line: on the left what's next in words (Puck drop in 2 days, the down and distance, how it ended) with the stadium and
- * town; on the right the betting line, the over/under and the channel. A long list of channels stops at two lines.
+ * town; on the right the betting line, the over/under and the channel. A long list of channels breaks after each / and stops at three lines.
  */
 function sportsFoot(ctx, g) {
-  const now = ctx.now || new Date(), line = (cls, text) => (text ? `<span${cls ? ` class="${cls}"` : ''}>${esc(text)}</span>` : '');
+  const now = ctx.now || new Date(), line = (cls, text) => (text ? `<span${cls ? ` class="${cls}"` : ''}>${cls === 'sp-tv' ? esc(text).replace(/\//g, '/<wbr>') : esc(text)}</span>` : '');   // channels may break after each /
   let head, left = [g.venue, g.location], right = [];
   if (g.state === 'PRE') { const soon = startsIn(g, now); head = soon ? `${startWord(g)} ${soon}` : 'Coming up'; right = [['sp-odds', g.odds], ['', g.overUnder != null ? `O/U: ${g.overUnder}` : ''], ['sp-tv', g.tv]]; }
   else if (g.state === 'IN') { head = g.down || (g.period ? `Period ${g.period}` : 'On now'); left = [g.venue]; right = [['sp-tv', g.tv]]; }
@@ -10254,24 +12152,25 @@ function wrMatches(sh, n, allNotes = false) {
 }
 
 /** The show's artwork faint across the card, or with none the promotion's logo faint on the right: drawn once, never moving. */
-const wrGhost = (g, sh, logos) => { const src = logos && (sh?.image || g.team.logo); return src ? `<span class="sp-ghost wr-ghost${sh?.image ? ' art' : ''}" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()"></span>` : ''; };
+const wrGhost = (g, sh, logos) => { const src = logos && (sh?.image || wrestlingMark(g).logo); return src ? `<span class="sp-ghost wr-ghost${sh?.image ? ' art' : ''}" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()"></span>` : ''; };
 
 /** The top of a show's card: the promotion's logo, the day large with the time (or Time TBA) under it, and the show's artwork. */
 function wrTop(ctx, g, sh, big = false) {
   const logos = ctx.p.sportsLogos !== false, w = whenParts(g, ctx.now || new Date(), ctx.use24);
   const mid = sh ? `<b class="sp-day">${esc(w.day)}</b>${w.date ? `<span class="sp-date">${esc(w.date)}</span>` : ''}<span class="sp-time num${g.allDay ? ' tba' : ''}">${esc(w.time)}</span>` : '<b class="sp-day">No shows</b>';
-  return `<div class="wr-top">${sportsBadge(g.team, logos, big ? ' lg' : '')}<div class="sp-mid">${mid}</div>${logos && sh?.image ? `<img class="wr-art" src="${esc(sh.image)}" alt="" loading="lazy" onerror="this.remove()">` : '<span></span>'}</div>`;
+  return `<div class="wr-top">${sportsBadge(wrestlingMark(g), logos, `${big ? ' lg' : ''}${wrShowArt(g) ? ' wr-show-mark' : ''}`)}<div class="sp-mid">${mid}</div>${logos && sh?.image ? `<img class="wr-art" src="${esc(sh.image)}" alt="" loading="lazy" onerror="this.remove()">` : '<span></span>'}</div>`;
 }
-const wrTitle = (name, sh) => `<div class="wr-title"><b>${esc(sh ? sh.name : name)}</b><span>${esc(sh ? name : 'Nothing coming up')}${sh ? `<em class="wr-kind k-${sh.kind}">${esc(WR_KINDS[sh.kind])}</em>` : ''}${sh?.postponed ? '<em class="wr-kind k-post">Postponed</em>' : ''}</span></div>`;
+// With the show's logo as the main picture, the company's badge sits small beside the promotion's name (2.49.1).
+const wrTitle = (name, sh, g, logos) => `<div class="wr-title"><b>${esc(sh ? sh.name : g.label || name)}</b><span>${logos && wrShowArt(g) && g.team.logo ? `<img class="wr-promo-mark" src="${esc(g.team.logo)}" alt="" loading="lazy" onerror="this.remove()">` : ''}${esc(sh ? name : 'Nothing coming up')}${sh ? `<em class="wr-kind k-${sh.kind}">${esc(WR_KINDS[sh.kind])}</em>` : ''}${sh?.postponed ? '<em class="wr-kind k-post">Postponed</em>' : sh?.venueStatus ? `<em class="wr-kind k-post">${esc(sh.venueStatus[0].toUpperCase() + sh.venueStatus.slice(1))}</em>` : ''}</span></div>`;
 
 /** A wrestling promotion's card (2.49.0): its next show, when the bell rings, where, and the announced matches. */
 function wrestlingCard(ctx, g) {
-  const b = itemBits(ctx, 'teams', g.id), p = ctx.p, name = sportsName(p, g), sh = g.show, live = g.state === 'IN';
-  const tap = b.on ? '' : ` data-act="team-open" data-id="${esc(g.id)}" role="button" aria-label="${esc(name)}: ${esc(sh ? sh.name : 'no shows')} \u00b7 hold for the menu"`;
+  const b = itemBits(ctx, 'teams', g.id), p = ctx.p, name = wrPromoName(p, g), sh = g.show, live = g.state === 'IN';
+  const tap = b.on ? '' : ` data-act="team-open" data-id="${esc(g.id)}" role="button" aria-label="${esc(sportsName(p, g))}: ${esc(sh ? sh.name : 'no shows')} \u00b7 hold for the menu"`;
   const line = t => (t ? `<span>${esc(t)}</span>` : '');
-  return `<section class="card sp-card wr-card s-${g.state.toLowerCase()}${b.cls}" ${b.attrs}${tap} style="--tc:${esc(g.team.color || 'var(--accent)')}" data-key="spc-${esc(g.id)}${b.on ? '-mv' : ''}">${b.badge}
+  return `<section class="card sp-card wr-card s-${g.state.toLowerCase()}${b.cls}" ${b.attrs}${tap} style="--tc:${esc(wrestlingMark(g).color || 'var(--accent)')}" data-key="spc-${esc(g.id)}${b.on ? '-mv' : ''}">${b.badge}
     ${wrGhost(g, sh, p.sportsLogos !== false)}${live ? '<span class="sp-live"><i></i>ON NOW</span>' : ''}
-    ${wrTop(ctx, g, sh)}${wrTitle(name, sh)}
+    ${wrTop(ctx, g, sh)}${wrTitle(name, sh, g, p.sportsLogos !== false)}
     ${sh ? `<div class="wr-foot"><b class="sp-next">${esc(bellText(g, ctx.now || new Date()))}</b>${line(sh.venue || 'Venue TBA')}${line(g.location)}${wrMatches(sh, 3)}</div>` : ''}
   </section>`;
 }
@@ -10294,9 +12193,9 @@ function sportsTeamCard(ctx, g) {
 function wrestlingRow(ctx, g) {
   const sh = g.show, st = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24}), n = sh?.matches.length || 0;
   const hold = ctx.arrange ? '' : ` data-hold="${esc(g.id)}" data-sec="teams"`;
-  return `<button class="sp-srow wr-srow s-${g.state.toLowerCase()}" data-act="team-open" data-id="${esc(g.id)}"${sh ? ` data-show="${esc(sh.id)}"` : ''}${hold} data-key="sps-${esc(g.id)}-${esc(sh?.id || '')}" style="--tc:${esc(g.team.color || 'var(--accent)')}">
+  return `<button class="sp-srow wr-srow s-${g.state.toLowerCase()}" data-act="team-open" data-id="${esc(g.id)}"${sh ? ` data-show="${esc(sh.id)}"` : ''}${hold} data-key="sps-${esc(g.id)}-${esc(sh?.id || '')}" style="--tc:${esc(wrestlingMark(g).color || 'var(--accent)')}">
     <span class="sp-when">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc([st, sportsName(ctx.p, g)].join(' \u00b7 '))}</span>
-    <span class="sp-who">${sportsBadge(g.team, ctx.p.sportsLogos !== false, ' sm')}<b>${esc(sh ? sh.name : 'Nothing scheduled')}</b></span>
+    <span class="sp-who">${sportsBadge(wrestlingMark(g), ctx.p.sportsLogos !== false, ' sm')}<b>${esc(sh ? sh.name : 'Nothing scheduled')}</b></span>
     <span class="sp-res num">${n ? `<small>${n} match${n === 1 ? '' : 'es'}</small>` : ''}</span></button>`;
 }
 
@@ -10327,8 +12226,8 @@ function sportsBlocks(ctx) {
 }
 
 function renderSports(ctx) {
-  const {p} = ctx, all = allTeams(ctx.states), games = sportsGames(ctx), head = sub => `<div class="page-h"><h1>Sports</h1>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</div>`;
-  if (!all.length) return `<div class="view" data-key="sports">${head('')}<div class="empty">No TeamTracker or Wrestling Events sensors in Home Assistant. Add TeamTracker (one sensor per team) or Wrestling Events (your wrestling promotions), and each gets a card here. ${settingsLink('sports', 'Sports settings')}</div></div>`;
+  const {p} = ctx, all = allTeams(ctx.states, p), games = sportsGames(ctx), head = sub => `<div class="page-h"><h1>Sports</h1>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</div>`;
+  if (!all.length) return `<div class="view" data-key="sports">${head('')}<div class="empty">No TeamTracker or Wrestling Tracker sensors in Home Assistant. Add TeamTracker (one sensor per team) or Wrestling Tracker (your wrestling promotions), and each gets a card here. ${settingsLink('sports', 'Sports settings')}</div></div>`;
   if (!games.length) return `<div class="view" data-key="sports">${head('')}<div class="empty">Every team is hidden on this display. <button class="chip" data-act="show-hidden" data-sec="teams">${icon('eyeoff')}Hidden (${all.length})</button></div></div>`;
   const sched = sportsSchedule(ctx, games), card = g => sportsTeamCard(ctx, g), byId = new Map(games.map(g => [g.id, g]));
   const own = pageGrid(ctx, 'sports', sportsBlocks(ctx), 'sports', ids => ids.map(id => (id === 'card.sched' ? sched : card(byId.get(id)))).join(''));
@@ -10337,32 +12236,40 @@ function renderSports(ctx) {
 }
 
 const sportsHead = (g, title, sub) => `<div class="sheet-h"><span class="iconbtn sp-hic" style="${sportsColors(g)}">${icon('trophy')}</span><div><h2>${esc(title)}</h2><span>${esc(sub)}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>`;
-const sportsGame = (ctx, id) => allTeams(ctx.states).find(g => g.id === id) || null;
+const sportsGame = (ctx, id) => allTeams(ctx.states, ctx.p).find(g => g.id === id) || null;
 
 /**
  * A show's details (2.49.0): its card face large, when and where, the whole match card, the promotion's other shows coming up, and
- * its results only when Wrestling Events keeps them (spoiler protection off) and only once Show results is pressed.
+ * its results only when Wrestling Tracker keeps them (spoiler protection off) and only once Show results is pressed.
  */
 function showSheet(ctx, g, s) {
-  const p = ctx.p, name = sportsName(p, g), now = ctx.now || new Date();
+  const p = ctx.p, name = wrPromoName(p, g), now = ctx.now || new Date();
   const sh = (s?.show && g.shows.find(x => x.id === s.show)) || g.show, x = sh ? showGame(g, sh) : g;
   const fact = (ic, k, v) => (v ? `<div class="sp-fact">${icon(ic)}<span>${esc(k)}</span><b>${esc(v)}</b></div>` : '');
   const when = sh?.at ? (sh.allDay ? `${sh.at.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})} \u00b7 time TBA` : sh.at.toLocaleString('en-US', {weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: !ctx.use24})) : '';
-  const facts = sh ? [fact('calendar', 'When', when), x.state === 'PRE' ? fact('clock', 'Bell', bellText(x, now)) : '', fact('pin', 'Where', [sh.venue, sh.city, sh.country].filter(Boolean).join(', ')),
+  const facts = sh ? [fact('calendar', sh.airs ? 'Airs' : 'When', when), x.state === 'PRE' ? fact('clock', sh.airs ? 'Countdown' : 'Bell', bellText(x, now)) : '',
+    fact('tv', 'Channels', sh.channels.join(' \u00b7 ')), !sh.airs ? fact('tv', 'Usually', sh.watchSchedule) : '', fact('pin', 'Where', [sh.venue, sh.city, sh.country].filter(Boolean).join(', ')),
     fact('trophy', 'Show', [WR_KINDS[sh.kind], sh.series && sh.series !== sh.name ? sh.series : ''].filter(Boolean).join(' \u00b7 '))].join('') : '';
-  const res = sh && !g.spoilers && (sh.result || sh.video) ? (s?.reveal ? `<div class="sect-t">Results</div>${sh.result ? `<p class="wr-notes all">${esc(sh.result)}</p>` : ''}${sh.video ? `<a class="chip" href="${esc(sh.video)}" target="_blank" rel="noopener">${icon('play')}Highlights</a>` : ''}`
+  // Wrestling Tracker 0.5.0: a viewing guide, and Attending in person (the arena's own time, any change, the listing and tickets).
+  const link = (u, ic, t) => (u ? `<a class="chip" href="${esc(u)}" target="_blank" rel="noopener">${icon(ic)}${esc(t)}</a>` : '');
+  const watch = sh && (sh.watchUrl || sh.airSource) ? `<div class="sect-t">Where to watch</div><div class="wr-links">${link(sh.watchUrl, 'tv', sh.watch === 'WWE viewing guide' || !sh.watch ? sh.watch || 'Viewing guide' : `Watch guide \u00b7 ${sh.watch}`)}${link(sh.airSource, 'clock', /^https:\/\/(www\.)?tvmaze\.com\//.test(sh.airSource) ? 'Airtime \u00b7 TVmaze' : 'Airtime \u00b7 TheSportsDB')}</div>` : '';
+  // With the venue on hold (0.5.1) the old event time and the tickets are left out, as Wrestling Tracker's own card does.
+  const hold = venueOnHold(sh), bell = hold ? '' : sh?.venueTime || (sh?.airs && sh.bellAt ? sh.bellAt.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', hour12: !ctx.use24}) : '');
+  const attend = sh && (bell || sh.venueStatus || (sh.tickets && !hold) || sh.venueSource) ? `<div class="sect-t">Attending in person</div><div class="sp-facts">${fact('clock', 'Event time', bell)}${fact('alert', 'Arena', sh.venueStatus ? sh.venueStatus[0].toUpperCase() + sh.venueStatus.slice(1) : '')}</div>
+    ${(sh.tickets && !hold) || sh.venueSource ? `<div class="wr-links">${hold ? '' : link(sh.tickets, 'calendar', 'Tickets')}${link(sh.venueSource, 'pin', 'Organizer listing')}</div>` : ''}` : '';
+  const res = sh && !g.spoilers && (sh.result || sh.video || sh.cardHidden) ? (s?.reveal ? `${sh.result || sh.video ? '<div class="sect-t">Results</div>' : ''}${sh.result ? `<p class="wr-notes all">${esc(sh.result)}</p>` : ''}${sh.video ? `<a class="chip" href="${esc(sh.video)}" target="_blank" rel="noopener">${icon('play')}Highlights</a>` : ''}`
     : `<div class="wr-reveal"><button class="btn" data-act="show-reveal">${icon('sparkle')}Show results</button><span class="hint">Spoilers: who won and how</span></div>`) : '';
   const more = sh ? g.shows.filter(o => o.id !== sh.id).slice(0, 5) : [];
   const onHome = homeKind(ctx.layout?.name) && showsCard(p, 'sports'), off = (p.sportsOff || []).includes(g.id);
-  return `${sportsHead(g, sh ? sh.name : name, sh ? `${name} \u00b7 ${WR_KINDS[sh.kind]}` : 'Wrestling Events')}
-    <div class="sp-board wr-board s-${x.state.toLowerCase()}" style="--tc:${esc(g.team.color || 'var(--accent)')}">${wrGhost(g, sh, p.sportsLogos !== false)}${wrTop(ctx, x, sh, true)}${wrTitle(name, sh)}</div>
+  return `${sportsHead(g, sh ? sh.name : sportsName(p, g), sh ? `${name} \u00b7 ${WR_KINDS[sh.kind]}` : 'Wrestling Tracker')}
+    <div class="sp-board wr-board s-${x.state.toLowerCase()}" style="--tc:${esc(wrestlingMark(x).color || 'var(--accent)')}">${wrGhost(x, sh, p.sportsLogos !== false)}${wrTop(ctx, x, sh, true)}${wrTitle(name, sh, x, p.sportsLogos !== false)}</div>
     ${facts ? `<div class="sp-facts">${facts}</div>` : ''}
-    ${sh ? `<div class="sect-t">Card</div><div class="wr-card-list">${wrMatches(sh, 99, true)}</div>${res}` : '<div class="empty">Nothing coming up for this promotion in Wrestling Events.</div>'}
+    ${watch}${attend}${sh ? `<div class="sect-t">Card</div><div class="wr-card-list">${wrMatches(s?.reveal && !g.spoilers ? {...sh, cardHidden: false} : sh, 99, true)}</div>${res}` : `<div class="empty">Nothing coming up for this ${g.showKey ? 'show' : 'promotion'} in Wrestling Tracker.</div>`}
     ${more.length ? `<div class="sect-t">Also coming up</div><div class="wr-more-list">${more.map(o => wrestlingRow(ctx, showGame(g, o))).join('')}</div>` : ''}
     <div class="actions-list">${onHome && !p.locked ? menuSwitch('sports-team', 'home', 'On Home\u2019s Sports card', off ? 'Not on Home' : 'Shows on Home', !off, `data-v="${esc(g.id)}"`) : ''}
-      <button class="gn" data-act="more" data-id="${esc(g.id)}"><span class="st" style="background:var(--track)">${icon('settings')}</span>More settings<span>Home Assistant</span></button></div>
-    ${g.stale ? '<p class="hint">Outdated \u00b7 Wrestling Events hasn\u2019t reached TheSportsDB in over two days.</p>' : ''}${g.attribution ? `<p class="hint wr-credit">${esc(g.attribution)}</p>` : ''}
-    ${p.showIds ? menuIdLine(g.id) : ''}`;
+      <button class="gn" data-act="more" data-id="${esc(g.entity || g.id)}"><span class="st" style="background:var(--track)">${icon('settings')}</span>More settings<span>Home Assistant</span></button></div>
+    ${g.stale ? '<p class="hint">Outdated \u00b7 Wrestling Tracker hasn\u2019t reached TheSportsDB in over two days.</p>' : ''}${g.attribution ? `<p class="hint wr-credit">${esc(g.attribution)}</p>` : ''}
+    ${p.showIds ? menuIdLine(g.entity || g.id) : ''}`;
 }
 
 /** A game's details (a tap on a team's card or a Schedule row): the score large, then what's going on and where to watch. */
@@ -10387,12 +12294,24 @@ function teamSheet(ctx, id, s = null) {
     ${p.showIds ? menuIdLine(g.id) : ''}`;
 }
 
+/**
+ * Cards for single shows (3.0.0): on a promotion's menu, a switch per show it has (Raw, SmackDown, NXT\u2026), each adding a card with only
+ * that show's episodes; on a show card's menu, its own switch to take it away. Settings \u2192 Sports has the same switches.
+ */
+function wrShowSwitches(ctx, g) {
+  if (g.kind !== 'show' || ctx.p.locked) return '';
+  const mine = new Set(ctx.p.wrShows || []), list = g.showKey ? [{key: g.showKey, label: g.showLabel}] : g.catalog;
+  if (!list.length) return '';
+  return `<div class="sect-t">Cards for each show</div><div class="actions-list">${list.map(c => menuSwitch('wr-show-card', 'trophy', `${c.label} card`,
+    mine.has(c.key) ? `Its own card \u00b7 only ${c.label}` : `Add a card with only ${c.label}`, mine.has(c.key), `data-v="${esc(c.key)}" data-key="wrs-${esc(c.key)}"`)).join('')}</div>`;
+}
+
 /** The press-and-hold menu for a team, like a thermostat's: its game, then Rename, Move, Hide, Home's card and the page's settings. */
 function teamMenuSheet(ctx, s) {
   const g = sportsGame(ctx, s.id), p = ctx.p;
   if (!g) return '';
-  const alias = p.aliases?.[g.id], name = sportsName(p, g), haName = g.team.name || g.team.abbr;
-  const head = sportsHead(g, name, alias ? `${g.kind === 'show' ? 'Wrestling Events' : 'TeamTracker'} name: ${haName}` : [g.league, g.sport && g.sport.toLowerCase() !== g.league.toLowerCase() ? g.sport[0].toUpperCase() + g.sport.slice(1) : ''].filter(Boolean).join(' \u00b7 ') || 'Team');
+  const alias = p.aliases?.[g.id], name = sportsName(p, g), haName = g.label || g.team.name || g.team.abbr;
+  const head = sportsHead(g, name, alias ? `${g.kind === 'show' ? 'Wrestling Tracker' : 'TeamTracker'} name: ${haName}` : [g.league, g.sport && g.sport.toLowerCase() !== g.league.toLowerCase() ? g.sport[0].toUpperCase() + g.sport.slice(1) : ''].filter(Boolean).join(' \u00b7 ') || 'Team');
   if (s.renaming) {
     return `${head}<div class="sect-t">Name on this display</div>
       <div class="rename"><input class="field" data-alias-input value="${esc(name)}" maxlength="60" placeholder="${esc(haName)}" autocomplete="off">
@@ -10401,17 +12320,17 @@ function teamMenuSheet(ctx, s) {
   }
   const row = (act, ic, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`;
   const id = `data-id="${esc(g.id)}"`, st = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24});
-  const own = row('team-open', 'trophy', g.kind === 'show' ? 'Show details' : g.state === 'IN' ? 'Watch the score' : 'Game details', g.kind === 'show' ? (g.show ? `${g.show.name} \u00b7 ${st}` : st) : st, id) + row('more', 'settings', 'More settings', 'Home Assistant', id);
-  const foot = p.showIds ? menuIdLine(g.id) : '';
+  const own = row('team-open', 'trophy', g.kind === 'show' ? 'Show details' : g.state === 'IN' ? 'Watch the score' : 'Game details', g.kind === 'show' ? (g.show ? `${g.show.name} \u00b7 ${st}` : st) : st, id) + row('more', 'settings', 'More settings', 'Home Assistant', `data-id="${esc(g.entity || g.id)}"`);
+  const foot = p.showIds ? menuIdLine(g.entity || g.id) : '';
   if (p.locked) return `${head}<div class="actions-list">${own}</div><p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
   const many = sportsGames(ctx).length > 1, off = (p.sportsOff || []).includes(g.id), onHome = homeKind(ctx.layout?.name) && showsCard(p, 'sports');
   return `${head}<div class="actions-list">${own}<div class="menu-gap"></div>
     ${row('team-rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', id)}
-    ${many ? row('page-arrange', 'grip', 'Move', 'Adjust the Sports page', 'data-v="sports"') : ''}
+    ${many ? row('page-arrange', 'grip', 'Move', 'On the Sports page', 'data-v="sports"') : ''}
     ${onHome ? menuSwitch('sports-team', 'home', 'On Home\u2019s Sports card', off ? 'Not on Home' : 'Shows on Home', !off, `data-v="${esc(g.id)}"`) : ''}
     ${row('hide-item', 'eyeoff', 'Hide', 'From Sports on this display', `${id} data-sec="teams"`)}
     ${row('set-open', 'settings', 'Sports settings', 'Teams, logos and Home\u2019s card', 'data-v="sports"')}
-  </div>${foot}`;
+  </div>${wrShowSwitches(ctx, g)}${foot}`;
 }
 
 // The page's styles. Theme colors, plus each team's own color as a thin edge and its badge; nothing moves but the live dot's glow,
@@ -10446,9 +12365,14 @@ const SPORTS_CSS = `
 @keyframes sp-pulse{50%{opacity:.35}}
 .sp-face{display:grid;grid-template-columns:minmax(0,1fr) minmax(76px,auto) minmax(0,1fr);align-items:start;gap:6px;padding-top:6px}
 .sp-team{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;text-align:center}
-.sp-team>b{display:flex;align-items:center;justify-content:center;gap:6px;max-width:100%;margin-top:6px;font-size:18px;font-weight:600;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-team>b{display:block;max-width:100%;margin-top:6px;font-size:18px;font-weight:600;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp-team small{font-size:13px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .sp-team.lost{opacity:.5}
+/* A name too long for its side ends in \u2026 instead of being cut at both edges, and the ball sits after it (3.0.0). */
+.sp-team>b .sp-ball{display:inline-block;margin-left:6px;vertical-align:.12em}
+/* On a narrow card (portrait, two to a row) the logos fit their side and the score is smaller, so neither runs into the other. */
+.sp-card{container-type:inline-size}
+.sp-team>.sp-badge{max-width:100%}.sp-team>.sp-badge.lg{height:auto;aspect-ratio:1}
 .sp-ball{flex:none;width:9px;height:9px;border-radius:50%;background:var(--warn)}
 .sp-mid{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:72px;align-self:center;text-align:center;gap:2px}
 .sp-at{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
@@ -10467,7 +12391,8 @@ const SPORTS_CSS = `
 .sp-big{display:flex;align-items:baseline;gap:6px;font-size:38px;font-weight:700;letter-spacing:-.03em;line-height:1}
 .sp-big span{color:var(--ink2)}.sp-big span.ahead{color:var(--ink)}
 .sp-big i{font-style:normal;font-weight:300;color:var(--ink3);font-size:.6em}
-.sp-play{margin:0;padding:9px 12px;border-radius:var(--r-md);background:var(--tile);border-left:3px solid var(--tc);font-size:13px;line-height:1.4;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* The space above and below is a clear border, not padding: an overflowing third line is clipped at the padding, so it showed in it. */
+.sp-play{margin:0;padding:0 12px;border:9px solid transparent;border-right:0;border-radius:var(--r-md);background:var(--tile);border-left:3px solid var(--tc);font-size:13px;line-height:1.4;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .sp-play.big{-webkit-line-clamp:4;font-size:15px;margin-bottom:4px}
 .sp-foot{display:flex;align-items:flex-start;gap:12px;padding-top:12px;border-top:1px solid var(--stroke-hi,var(--stroke));margin-top:auto}
 .sp-l,.sp-r{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:13px;color:var(--ink2);line-height:1.3}
@@ -10478,7 +12403,7 @@ const SPORTS_CSS = `
 .sp-card.s-in .sp-next{color:#ff6b6b}
 .sp-res-won{color:var(--good)}.sp-res-lost,.sp-res-tied{color:var(--ink2)}
 .sp-odds{font-size:16px;font-weight:600;color:var(--ink)}
-.sp-tv{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.sp-tv{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .sp-board{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;gap:14px;padding:18px 16px;margin:4px 0 14px;border-radius:var(--r-lg);background:var(--tile);border:1px solid var(--stroke)}
 .sp-board::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(100deg,color-mix(in srgb,var(--tc) 22%,transparent),transparent 42%,transparent 58%,color-mix(in srgb,var(--oc) 22%,transparent))}
 .sp-board .sp-big{font-size:58px}
@@ -10490,6 +12415,8 @@ const SPORTS_CSS = `
 .pg[data-layout=mini] .sp-team>b{font-size:15px}
 .pg[data-layout=mini] .sp-big{font-size:30px}
 .pg[data-layout=mini] .sp-board .sp-big{font-size:42px}
+/* After the sizes above, which it narrows: a card under 300px wide (portrait, Mini) gets a smaller score and names. */
+@container (max-width:300px){.sp-big{font-size:28px;gap:3px}.sp-team>b{font-size:14px;letter-spacing:-.01em}.sp-team>b .sp-ball{margin-left:3px;width:7px;height:7px}.sp-face{gap:2px}.sp-team>.sp-badge.lg{max-width:64px}}
 .pg[data-layout=mini] .sp-day{font-size:16px}
 .pg[data-layout=mini] .sp-next{font-size:14px}
 .pg[data-layout=mini] .sp-teams{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
@@ -10515,10 +12442,14 @@ const SPORTS_CSS = `
 .sp-fact span{font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
 .sp-fact b{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .wr-card::before,.wr-board::before{background:radial-gradient(120% 80% at 0 0,color-mix(in srgb,var(--tc) 20%,transparent),transparent 60%)}
-.wr-ghost img{left:auto;right:-8%;top:-10%;max-width:55%;opacity:.07}
+/* Kept to the heading's band, beside the show's day and time, and fainter: lower down it sat behind the match card's text (3.0.0). */
+.wr-ghost img{left:auto;right:-6%;top:-4%;height:38%;max-width:50%;opacity:.05}
 .wr-ghost.art img{inset:0;width:100%;height:100%;max-width:none;object-fit:cover;opacity:.1}
 .wr-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px}
 .wr-top .sp-badge{width:56px;height:56px}.wr-top .sp-badge.lg{width:76px;height:76px}
+.wr-top .wr-show-mark{width:80px}.wr-top .wr-show-mark.lg{width:104px}
+.wr-top .wr-show-mark img{width:100%;height:100%;object-fit:contain}
+.wr-promo-mark{width:20px;height:20px;object-fit:contain}
 .wr-top .sp-mid{min-height:56px}
 .sp-time.tba{font-size:11px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
 .wr-art{width:52px;height:52px;border-radius:var(--r-md);object-fit:cover;box-shadow:0 0 0 1px var(--stroke)}
@@ -10543,14 +12474,359 @@ const SPORTS_CSS = `
 .wr-notes.all{display:block;white-space:pre-line}
 .wr-card-list{margin-bottom:12px}
 .wr-card-list .wr-matches{gap:10px}.wr-card-list .wr-matches span{font-size:15px}
+.wr-links{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .wr-reveal{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .wr-more-list{margin-bottom:12px}
 .wr-srow .sp-who b{font-weight:650;overflow:hidden;text-overflow:ellipsis}
 .wr-credit{opacity:.7}
 `;
 
+// \u2500\u2500 src/ui/announce.js
+// The Announcements page (3.0): speakers on top, a big talk button or a text box, HA-nnounce's options for this message, and Play again.
+// Its popups: Choose speakers (and Save as a set). Settings \u2192 Announcements is annSettings(). Logic in src/core/announce.js; the calls
+// to HA-nnounce in src/index.js. `ctx.ann` is the page's state: {status, info, error, rec, busy, result, text, volume, chime}.
+
+
+
+
+
+
+const annChimeName = c => ({none: 'No chime', ding_dong: 'Ding dong', soft: 'Soft', three_tone: '3 tones', custom: 'Your own'}[c] || c.replace(/_/g, ' '));
+const annMmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const annHead = (sub = '') => `<div class="page-h"><h1>Announcements</h1>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</div>`;
+
+/** What this display can do, in a word for Settings and the page. */
+const annCanWord = can => (can === 'voice' ? 'Voice and text' : 'Text only');
+
+/** The speakers ticked on this display (the last ones it sent to), or none. */
+const annChoice = ctx => ctx.p.announceLast || {kind: 'pick', ids: []};
+
+function renderAnnounce(ctx) {
+  const a = ctx.ann || {}, info = a.info;
+  if (!ctx.annInstalled) return `<div class="view" data-key="announce">${annHead()}<div class="empty">Announcements need the <b>HA-nnounce</b> integration in Home Assistant. <button class="chip" data-act="set-open" data-v="announce">${icon('settings')}How to add it</button></div></div>`;
+  if (!info) {
+    const body = a.status === 'error' ? `${esc(a.error || 'HA-nnounce didn\u2019t answer.')} <button class="chip" data-act="ann-load">${icon('refresh')}Try again</button>` : 'Asking HA-nnounce for its speakers\u2026';
+    return `<div class="view" data-key="announce">${annHead()}<div class="empty">${body}</div></div>`;
+  }
+  const choice = annChoice(ctx), sets = ctx.annSets || [], t = choiceTargets(choice, info.speakers, sets);
+  const quiet = annQuietLine(info.quiet), sub = [t.ids.length ? (t.ids.length === 1 ? '1 speaker' : `${t.ids.length} speakers`) : 'No speakers chosen', quiet].filter(Boolean).join(' \u00b7 ');
+  return `<div class="view" data-key="announce">${annHead(sub)}<div class="ann">${annToCard(ctx, choice, sets, t, info)}${annTalkCard(ctx, a, info, t)}</div></div>`;
+}
+
+/**
+ * Who hears it: every speaker HA-nnounce offers, under its room, each one ticked on its own (a room is only a heading: tapping it
+ * never picks the whole room). Saved groups sit on top and tick their speakers; Save group names the ones ticked now; Clear all.
+ */
+function annToCard(ctx, choice, sets, t, info) {
+  const a = ctx.ann || {}, on = new Set(t.ids), same = (x, y) => x.length === y.length && x.every(id => y.includes(id));
+  const avail = new Set(info.speakers.filter(s => s.available).map(s => s.id));
+  // Saved groups, under their own heading: a tap ticks their speakers; hold one to rename, move or delete it.
+  const groups = sets.length ? `<div class="sect-t">Groups</div><div class="ann-groups" ${sectionAttr('ann-groups')}>${sets.map(g => { const ids = g.ids.filter(id => avail.has(id)), sel = ids.length > 0 && same(ids, t.ids), b = itemBits(ctx, 'ann-groups', g.id);
+    return `<button class="chip tog ${sel ? 'on' : ''}${b.cls}" ${b.on ? '' : `data-act="ann-group" data-id="${esc(g.id)}"`} ${b.attrs} aria-pressed="${sel}">${icon('group')}${esc(g.name)}<small>${ids.length}</small></button>`; }).join('')}</div>` : '';
+  // Each speaker holds for Rename, Move (within its room) and Hide (hidden: not on this display's page, groups or sends).
+  const rows = speakerAreas(info.speakers).map(ar => { const sec = annSection(ar.id), can = ar.ids.filter(id => avail.has(id)), all = can.length > 0 && can.every(id => on.has(id)), some = !all && can.some(id => on.has(id));
+    // The room's own box ticks (or unticks) every speaker in it that answers; it's only ticked once all of them are.
+    return `<button class="sect-t ann-room${all ? ' sel' : ''}" data-act="ann-room" data-v="${esc(ar.id)}" role="checkbox" aria-checked="${all ? 'true' : some ? 'mixed' : 'false'}" ${can.length ? '' : 'disabled'}><span class="ann-box">${all ? icon('check') : some ? icon('minus') : ''}</span>${esc(ar.name)}</button><div class="ann-spk" ${sectionAttr(sec)}>${arranged(ctx.p, sec, ar.ids).map(id => info.speakers.find(x => x.id === id)).map(sp => {
+    const sel = on.has(sp.id), b = itemBits(ctx, sec, sp.id, {grip: true}), dis = !sp.available && !b.on;
+    return `<div class="ann-sp ${sel ? 'sel' : ''}${dis ? ' off' : ''}${b.cls}" ${b.on || dis ? '' : `data-act="ann-sel" data-id="${esc(sp.id)}"`} ${b.attrs} role="checkbox" tabindex="0" aria-checked="${sel}" aria-disabled="${dis}">${b.badge}<span class="ann-box">${sel ? icon('check') : ''}</span><span class="ann-nm"><b>${esc(speakerLabel(sp, info.speakers))}</b>${sp.available ? '' : '<small>Unavailable</small>'}</span>${b.on ? b.grip : icon(sp.group ? 'group' : 'speaker')}</div>`;
+  }).join('')}</div>`; }).join('');
+  const save = a.saving ? `<div class="rename ann-save"><input class="field" data-ann-groupname maxlength="40" placeholder="Group name: Upstairs" autocomplete="off" value="${esc(a.groupName || '')}"><button class="btn" data-act="ann-group-cancel">Cancel</button><button class="btn primary" data-act="ann-group-save">Save</button></div>`
+    : t.ids.length > 1 ? `<button class="chip" data-act="ann-group-new">${icon('plus')}Save group</button>` : '';
+  const note = t.missing ? `<p class="hint">${t.missing === 1 ? 'One speaker is' : `${t.missing} speakers are`} no longer offered by HA-nnounce, so ${t.missing === 1 ? 'it\u2019s' : 'they\u2019re'} skipped.</p>` : '';
+  // Save group sits beside Clear all in the heading; naming the group opens right under it (3.0.0).
+  const saveBtn = a.saving ? '' : save, nameRow = a.saving ? `<div class="ann-foot ann-naming">${save}</div>` : '';
+  return `<section class="card ann-to" data-key="ann-to"><div class="card-h"><h3>To</h3><span class="sub">${t.ids.length ? `${t.ids.length} chosen` : 'Tap the speakers to send to'}</span><span class="end ann-hbtns">${saveBtn}${t.ids.length ? `<button class="chip" data-act="ann-clear">${icon('x')}Clear all</button>` : ''}</span></div>
+    ${nameRow}${groups}<div class="ann-list">${rows || '<div class="empty">HA-nnounce offers no speakers. Choose which ones it may use in its options in Home Assistant.</div>'}</div>${note}</section>`;
+}
+
+/** The talk button or the text box, the message's options and what happened. */
+function annTalkCard(ctx, a, info, t) {
+  const can = ctx.annCan, voice = can === 'voice' && (a.mode || ctx.p.announceMode) === 'voice';   // a.mode: switched on the page just now
+  const none = !t.ids.length, busy = !!a.busy, rec = a.rec;
+  const modes = `<div class="seg ann-mode"><button data-act="ann-mode" data-v="voice" aria-pressed="${voice}" ${can === 'voice' ? '' : 'disabled'}>${icon('mic')}Voice</button><button data-act="ann-mode" data-v="text" aria-pressed="${!voice}">${icon('keyboard')}Text</button></div>`;
+  const why = can !== 'voice' ? `<p class="hint">${icon('micoff')} ${esc(MIC_WHY[can] || MIC_WHY.nomic)}</p>` : a.denied ? `<p class="hint cv-err">${icon('micoff')} ${esc(MIC_WHY.denied)}</p>` : '';
+  let main;
+  if (voice) {
+    const max = info.defaults.maxDuration, left = rec ? Math.max(0, max - (ctx.now - rec.start) / 1000) : max;
+    const label = busy ? 'Sending\u2026' : rec ? 'Tap to send' : none ? 'Choose a speaker first' : 'Tap to talk';
+    main = `<div class="ann-voice"><button class="ann-talk ${rec ? 'on-air' : ''}" data-act="ann-rec" ${none || busy ? 'disabled' : ''} aria-label="${esc(label)}">${icon(rec ? 'stop' : 'mic')}</button>
+      <b class="ann-label">${esc(label)}</b><span class="ann-left" data-ann-left="${rec ? rec.start + max * 1000 : ''}">${rec ? `${annMmss(left)} left` : `Up to ${annMmss(max)}`}</span>
+      ${rec ? `<button class="btn" data-act="ann-cancel">Cancel</button>` : ''}</div>`;
+  } else {
+    const n = (a.text || '').length;
+    main = `<div class="ann-text"><textarea class="field" data-ann-text maxlength="${ANN_TEXT_MAX}" rows="3" placeholder="Dinner\u2019s ready" ${info.tts ? '' : 'disabled'}>${esc(a.text || '')}</textarea>
+      <div class="ann-send"><span class="hint">${info.tts ? `${n} / ${ANN_TEXT_MAX}` : 'Home Assistant has no text-to-speech engine set up, so typed messages can\u2019t be read out.'}</span>
+      <button class="btn primary" data-act="ann-say" ${none || busy || !n || !info.tts ? 'disabled' : ''}>${icon('megaphone')}${busy ? 'Sending\u2026' : 'Send'}</button></div></div>`;
+  }
+  const r = a.result;
+  const result = r ? `<p class="ann-result ${r.ok ? 'ok' : 'bad'}" role="status">${icon(r.ok ? 'check' : 'alert')} ${esc(r.text)}${r.code === 'quiet_hours' && !voice ? ` <button class="chip" data-act="ann-say" data-force="1">Send anyway</button>` : ''}</p>` : '';
+  const again = info.last || r?.ok ? `<button class="chip" data-act="ann-replay" ${none || busy ? 'disabled' : ''}>${icon('repeat')}Play the last one again</button>` : '';
+  return `<section class="card ann-talkcard" data-key="ann-talk">${modes}${why}${main}${result}${annOptsRow(a, info)}<div class="ann-foot">${again}</div></section>`;
+}
+
+/** This message's chime and volume; Default is HA-nnounce's own setting. */
+function annOptsRow(a, info) {
+  const d = info.defaults, vol = a.volume ?? null, chime = a.chime ?? null;
+  const v = (val, name) => `<button data-act="ann-opt" data-k="volume" data-v="${val ?? ''}" aria-pressed="${vol === val}">${name}</button>`;
+  const c = (val, name) => `<button data-act="ann-opt" data-k="chime" data-v="${val ?? ''}" aria-pressed="${chime === val}">${esc(name)}</button>`;
+  return `<div class="ann-opts"><div><small>Chime</small><div class="seg">${c(null, `Default (${annChimeName(d.chime)})`)}${info.chimes.filter(x => x !== d.chime).map(x => c(x, annChimeName(x))).join('')}</div></div>
+    <div><small>Volume</small><div class="seg">${v(null, d.setVolume && d.volume != null ? `Default (${d.volume}%)` : 'Default')}${v('keep', 'As it is')}${[30, 60, 90].filter(x => x !== d.volume).map(x => v(x, `${x}%`)).join('')}</div>
+      <div class="ann-vol">${icon('vol')}<input type="range" min="5" max="100" step="5" value="${typeof vol === 'number' ? vol : d.volume ?? 60}" data-ann-vol aria-label="Volume"><b data-ann-volnum>${vol === 'keep' ? 'As it is' : `${typeof vol === 'number' ? vol : d.volume ?? 60}%`}</b></div></div></div>`;
+}
+
+/** Holding a saved group on the page: Rename, Move, Delete. Groups are for every display. */
+function annGroupSheet(ctx, s) {
+  const g = (ctx.annSets || []).find(x => x.id === s.id);
+  if (!g) return '';
+  const names = g.ids.map(id => ctx.ann?.info?.speakers.find(x => x.id === id)?.name).filter(Boolean);
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('group')}</span><div><h2>${esc(g.name)}</h2><span>${esc(names.join(', ') || 'No speakers on this display')}</span></div><span class="end">${closeX}</span></div>`;
+  if (s.renaming) return `${head}<div class="sect-t">Group name</div>
+    <div class="rename"><input class="field" data-ann-grpname value="${esc(g.name)}" maxlength="40" autocomplete="off"><button class="btn primary" data-act="ann-grp-rename" data-id="${esc(g.id)}">Save</button></div>
+    <p class="hint">For every display in the house.</p>`;
+  if (ctx.p.locked) return `${head}<p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or deleted. Turn it off in Settings.</p>`;
+  const row = (act, i, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+  return `${head}<div class="actions-list">
+    ${row('ann-set-edit', 'speaker', 'Edit speakers', `${g.ids.length === 1 ? '1 speaker' : `${g.ids.length} speakers`} \u00b7 every display`, `data-id="${esc(g.id)}"`)}
+    ${row('ann-grp-ren', 'pencil', 'Rename', 'Every display', `data-id="${esc(g.id)}"`)}
+    ${ctx.annSets.length > 1 ? row('move', 'grip', 'Move', 'In the groups \u00b7 every display', 'data-sec="ann-groups"') : ''}
+    ${row('ann-grp-del', 'trash', s.sure ? 'Tap again to delete' : 'Delete group', 'Every display \u00b7 the speakers stay', `data-id="${esc(g.id)}"${s.sure ? ' data-sure="1"' : ''}`)}
+  </div>`;
+}
+
+/** Holding a speaker on the page: Rename (this display), Move within its room, Hide from this display. */
+function annSpeakerSheet(ctx, s) {
+  const sp = ctx.ann?.info?.speakers.find(x => x.id === s.id);
+  if (!sp) return '';
+  const alias = ctx.p.aliases?.[s.id], head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(sp.group ? 'group' : 'speaker')}</span><div><h2>${esc(sp.name)}</h2><span>${esc([sp.area || 'No area', alias ? `Home Assistant name: ${s.haName}` : ''].filter(Boolean).join(' \u00b7 '))}</span></div>${closeX}</div>`;
+  const idLine = menuIdLine(s.id);
+  if (s.renaming) return `${head}<div class="sect-t">Name on this display</div>
+    <div class="rename"><input class="field" data-alias-input value="${esc(alias || sp.name)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off"><button class="btn primary" data-act="alias-save" data-id="${esc(s.id)}">Save</button></div>
+    <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(s.id)}">Use \u201c${esc(s.haName)}\u201d again</button>` : ''}</p>${idLine}`;
+  const row = (act, i, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+  if (ctx.p.locked) return `${head}<p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>${idLine}`;
+  const many = (ctx.ann.info.speakers.filter(x => (x.areaId || '') === (sp.areaId || '')).length > 1);
+  return `${head}<div class="actions-list">
+    ${row('ann-rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', `data-id="${esc(s.id)}" data-sec="${esc(s.section)}"`)}
+    ${many ? row('move', 'grip', 'Move', `In ${sp.area || 'No area'}`, `data-sec="${esc(s.section)}"`) : ''}
+    ${row('hide-item', 'eyeoff', 'Hide', 'From Announcements on this display \u00b7 it gets no announcements from here', `data-sec="ann" data-id="${esc(s.id)}"`)}
+  </div>${idLine}`;
+}
+
+/** Choose speakers: search, every speaker by area with a check, Use these, and Save as a set. */
+function annPickSheet(ctx, s) {
+  const info = ctx.ann?.info;
+  if (!info) return '';
+  const chosen = new Set(s.ids || []), q = (s.q || '').trim().toLowerCase();
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('speaker')}</span><div><h2>${s.edit || s.create ? 'Speaker group' : 'Choose speakers'}</h2><span><b>${chosen.size}</b> chosen</span></div><span class="end">${closeX}</span></div>
+    <label class="search">${icon('search')}<input data-ann-search type="search" placeholder="Search speakers" value="${esc(s.q || '')}"></label>
+    <div class="ann-list" data-ann-list>${annPickList(info.speakers, chosen, q)}</div>
+    <div class="rename ann-save">${s.forAlarm ? '<span class="hint" style="flex:1">The alarm is read out on these, with HA-nnounce\u2019s chime.</span>' : `<input class="field" data-ann-setname value="${esc(s.name || '')}" maxlength="40" placeholder="${s.edit || s.create ? 'Name: Upstairs' : 'Save as a set (optional): Upstairs'}" autocomplete="off">`}
+      ${s.edit ? `<button class="btn" data-act="ann-set-del" data-id="${esc(s.edit)}">${icon('trash')}Delete</button>` : ''}
+      <button class="btn primary" data-act="ann-pick-done" ${chosen.size ? '' : 'disabled'}>${s.edit || s.create ? 'Save group' : s.forAlarm ? 'Done' : 'Use these'}</button></div>
+    ${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : s.forAlarm ? '' : '<p class="hint">A named set is saved for every display in the house.</p>'}`;
+}
+
+function annPickList(speakers, chosen, q) {
+  const match = s => !q || `${s.name} ${s.area || ''} ${s.id}`.toLowerCase().includes(q);
+  const groups = speakerAreas(speakers).map(a => [a, a.ids.map(id => speakers.find(x => x.id === id)).filter(match)]).filter(([, l]) => l.length);
+  if (!groups.length) return `<div class="empty">${q ? 'Nothing matches.' : 'HA-nnounce offers no speakers. Choose which ones it may use in its options in Home Assistant.'}</div>`;
+  return groups.map(([a, list]) => `<div class="sect-t">${esc(a.name)}</div><div class="picker">${list.map(sp => `<button class="pick ${chosen.has(sp.id) ? 'sel' : ''}" data-act="ann-tick" data-id="${esc(sp.id)}" aria-pressed="${chosen.has(sp.id)}" ${sp.available ? '' : 'disabled'}>
+    <span class="ic">${icon(sp.group ? 'group' : 'speaker')}</span><span style="min-width:0"><b>${esc(speakerLabel(sp, speakers))}</b><small>${esc(sp.available ? sp.id : 'Unavailable')}</small></span>${chosen.has(sp.id) ? `<span class="end">${icon('check')}</span>` : ''}</button>`).join('')}</div>`).join('');
+}
+
+/** Settings \u2192 Announcements: always there. Without HA-nnounce it says what's needed; with it, this display's choices and HA-nnounce's own. */
+function annSettings(ctx, {setCard, pageCard, setRow}) {
+  const {p} = ctx, a = ctx.ann || {}, info = a.info;
+  const about = `<p class="set-note">Announcements play your voice or a typed message on your speakers, through the <b>HA-nnounce</b> integration. PG Dash installs nothing and keeps no recordings: HA-nnounce cleans up the sound, adds its chime, sets each speaker\u2019s volume and puts it back, and follows its quiet hours.</p>`;
+  const links = `<div class="ann-links"><a class="chip" href="${ANN_REPO}" target="_blank" rel="noopener">${icon('info')}About HA-nnounce</a><a class="chip" href="${ANN_HACS}" target="_blank" rel="noopener">${icon('download')}Open in the Marketplace</a></div>`;
+  if (!ctx.annInstalled) return setCard('Announcements', `${about}<div class="empty">HA-nnounce isn\u2019t installed in Home Assistant. Install it from the Marketplace, set it up in Settings \u2192 Devices &amp; services, choose the speakers it may use, then come back: the Announcements page shows up here.</div>
+    <div class="ann-links"><a class="btn primary" href="${ANN_HACS}" target="_blank" rel="noopener">${icon('download')}Install Integration</a><a class="chip" href="${ANN_REPO}" target="_blank" rel="noopener">${icon('info')}About HA-nnounce</a></div>`, {key: 'ann-set'});
+  const can = ctx.annCan;
+  const why = can === 'voice' ? 'This browser can record' : MIC_WHY[can] || MIC_WHY.nomic;
+  const mode = `<div class="set-row"><div><b>Start with</b><span>${can === 'voice' ? 'Which one the page opens in' : 'Voice comes back where the microphone works'}</span></div>
+    <div class="seg"><button data-act="set" data-k="announceMode" data-v="voice" aria-pressed="${p.announceMode !== 'text'}">Voice</button><button data-act="set" data-k="announceMode" data-v="text" aria-pressed="${p.announceMode === 'text'}">Text</button></div></div>`;
+  const here = setCard('On this display', `${setRow('Can send', `${annCanWord(can)} \u00b7 ${why}`)}${mode}`, {key: 'ann-here'});
+  const sets = ctx.annSets || [];
+  const setList = setCard('Speaker groups', `<p class="set-note">Named groups of speakers, shown on top of the page: a tap ticks their speakers. For every display in the house. Save one on the page with <b>Save group</b>, or here.</p>
+    ${sets.map(s => `<div class="set-row inline"><div><b>${esc(s.name)}</b><span>${s.ids.length === 1 ? '1 speaker' : `${s.ids.length} speakers`}</span></div><button class="chip" data-act="ann-set-edit" data-id="${esc(s.id)}">${icon('pencil')}Change</button></div>`).join('')}
+    <div class="set-row inline"><div><b>New group</b><span>Choose speakers and give them a name</span></div><button class="chip" data-act="ann-set-edit" ${info ? '' : 'disabled'}>${icon('plus')}New group</button></div>`, {key: 'ann-sets'});
+  let theirs;
+  if (info) {
+    const d = info.defaults, q = info.quiet;
+    theirs = setRow('Volume', d.setVolume && d.volume != null ? `${d.volume}%, set on each speaker and put back after` : 'Each speaker keeps its own volume')
+      + setRow('Chime', annChimeName(d.chime)) + setRow('Longest recording', annMmss(d.maxDuration))
+      + setRow('Quiet hours', !q.enabled ? 'Off' : `${q.start && q.end ? `${q.start}\u2013${q.end}` : 'On a schedule'} \u00b7 ${q.mode === 'skip' ? 'speakers skipped' : 'volume turned down'}${q.active ? ' \u00b7 now' : ''}`)
+      + setRow('Typed messages', info.tts ? 'Read out by Home Assistant\u2019s text-to-speech' : 'No text-to-speech engine in Home Assistant')
+      + setRow('Speakers it may use', `${info.speakers.length} \u00b7 chosen in its options`);
+  } else theirs = `<div class="empty">${a.status === 'error' ? esc(a.error || 'HA-nnounce didn\u2019t answer.') : 'Asking HA-nnounce\u2026'} <button class="chip" data-act="ann-load">${icon('refresh')}Try again</button></div>`;
+  const open = ctx.user?.is_admin ? `<button class="chip" data-act="ha-page" data-path="/config/integrations/integration/hannounce">${icon('settings')}Open HA-nnounce\u2019s options</button>` : '<span class="hint">An administrator changes these in Home Assistant.</span>';
+  const ha = setCard('HA-nnounce\u2019s settings', `<p class="set-note">These belong to HA-nnounce and apply to the whole house. PG Dash only shows them; a message can choose its own chime and volume on the page.</p>${theirs}<div class="ann-links">${open}</div>`, {key: 'ann-theirs'});
+  // The bottom card, a "Good to know" list as Sports and Vehicles end (3.0.0; the same markup as settings.js's infoList).
+  const good = `<ul class="set-info"><li><b>Through HA-nnounce.</b> Announcements play your voice or a typed message on your speakers through the free HA-nnounce integration.</li>
+    <li><b>PG Dash installs nothing and keeps no recordings.</b> HA-nnounce cleans up the sound, adds its chime, sets each speaker\u2019s volume and puts it back, and follows its quiet hours.</li>
+    <li><b>Any media player can be picked.</b> \u201cEvery speaker\u201d sends only to the ones HA-nnounce chooses by itself; TVs and other players are sent to only when you pick them.${links}</li></ul>`;
+  return pageCard(ctx, 'announce') + here + setList + ha + setCard('Good to know', good, {key: 'ann-about'});
+}
+
+const ANNOUNCE_CSS = `
+.ann{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:var(--gap);align-items:start}
+.pg:is([data-layout=phone],[data-layout=mini],[data-layout=portrait]) .ann{grid-template-columns:minmax(0,1fr)}
+.ann-chips,.ann-groups{display:flex;flex-wrap:wrap;gap:8px}
+.ann-groups{margin:0 0 6px}.ann-to .ann-groups{margin-bottom:14px}
+.ann-room{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:0;color:var(--ink3);font:inherit;cursor:pointer;text-align:left}
+.ann-room:disabled{cursor:default;opacity:.6}.ann-room .ann-box{width:20px;height:20px;border-radius:6px}.ann-room.sel .ann-box,.ann-room[aria-checked=mixed] .ann-box{background:var(--accent);border-color:var(--accent);color:#fff}
+.ann-vol{display:flex;align-items:center;gap:10px;margin-top:10px;max-width:420px}.ann-vol input{flex:1;accent-color:var(--accent)}.ann-vol b{min-width:64px;text-align:right;font-size:14px}.ann-vol>.i{width:18px;height:18px;color:var(--ink3)}.ann-groups small{margin-left:6px;opacity:.6;font-weight:600}
+.ann-to .ann-list .sect-t{margin:14px 0 6px}.ann-to .ann-list .sect-t:first-child{margin-top:4px}
+/* Wide: the page doesn't scroll; the To card runs to the bottom of the screen and its list scrolls inside it, so every bit of
+   height shows speakers (a fixed max-height left dead space under the list). The talk card keeps its own height. */
+.pg[data-layout=wide] .view[data-key=announce]{display:flex;flex-direction:column;overflow:hidden}
+.pg[data-layout=wide] .view[data-key=announce]>.page-h{flex:none}
+.pg[data-layout=wide] .ann{flex:1;min-height:0;align-items:stretch}.pg[data-layout=wide] .ann>.ann-talkcard{align-self:start}
+.pg[data-layout=wide] .ann-to{display:flex;flex-direction:column;min-height:0}
+.pg[data-layout=wide] .ann-to .ann-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-right:-8px;padding-right:8px;scrollbar-width:thin}
+.ann-hbtns{display:flex;gap:8px}.ann-naming{margin:0 0 12px}
+.ann-spk{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}
+.ann-sp{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 12px;border-radius:14px;border:1px solid var(--stroke);background:var(--track);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ann-sp.off{opacity:.45;cursor:default}.ann-sp{position:relative;user-select:none;-webkit-user-select:none}
+.ann-sp.sel{background:rgba(var(--glow),.16);border-color:rgba(var(--glow),.5)}
+.ann-sp>.i{flex:none;width:18px;height:18px;color:var(--ink3)}
+.ann-nm{flex:1;min-width:0;display:flex;flex-direction:column}.ann-nm b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px}.ann-nm small{color:var(--ink3);font-size:12px}
+.ann-box{flex:none;width:22px;height:22px;border-radius:7px;border:2px solid var(--ink3);display:grid;place-items:center}
+.ann-sp.sel .ann-box{background:var(--accent);border-color:var(--accent);color:#fff}.ann-box .i{width:15px;height:15px}
+.ann-chips .chip .i{width:16px;height:16px}
+.ann-talkcard{display:flex;flex-direction:column;gap:14px}
+/* A tablet: the talk card holds everything in the middle, the buttons under it too; on its side, both cards fill the screen's height and the talk card spreads its parts evenly. */
+.pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard{align-items:center;text-align:center}
+.pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-opts{align-items:center;width:100%}
+.pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-opts>div{display:flex;flex-direction:column;align-items:center;width:100%}
+.pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-vol{width:100%;margin-inline:auto;padding-left:30px;box-sizing:border-box}.pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-vol b{min-width:48px;text-align:left}   /* the number's width matched on the icon's side, so the bar sits in the middle */
+.pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-text{width:100%;text-align:left}
+.pg[data-layout=wide] .ann{align-items:stretch}
+.pg[data-layout=wide] .ann-talkcard{min-height:calc(100vh - 96px);justify-content:space-evenly}
+.ann-mode{align-self:center}
+.ann-mode button .i{width:16px;height:16px;margin-right:6px;vertical-align:-3px}
+.ann-voice{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 0}
+.ann-talk{width:132px;height:132px;border-radius:50%;border:0;background:var(--accent);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 0 0 0 rgba(var(--glow),.4)}
+.ann-talk .i{width:54px;height:54px}
+.ann-talk:disabled{opacity:.4;cursor:default}
+.ann-talk.on-air{background:var(--warn)}
+.pg[data-motion=on] .ann-talk.on-air{animation:ann-pulse 1.4s ease-out infinite}
+@keyframes ann-pulse{50%{transform:scale(1.05)}}
+.pg[data-layout=mini] .ann-talk{width:104px;height:104px}.pg[data-layout=mini] .ann-talk .i{width:42px;height:42px}
+.ann-label{font-size:17px}
+.ann-left{font-size:13px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.ann-text textarea{width:100%;box-sizing:border-box;min-height:96px;resize:vertical;font:inherit;padding:12px}
+.ann-send{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}
+.ann-result{margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+.ann-result .i{width:18px;height:18px;flex:none}
+.ann-result.ok{color:var(--good,var(--accent))}.ann-result.bad{color:var(--warn)}
+.ann-opts{display:flex;flex-direction:column;gap:10px}
+.ann-opts small{display:block;color:var(--ink3);font-size:12px;margin:0 0 4px}
+.ann-opts .seg{flex-wrap:wrap}
+.ann-foot{display:flex;gap:8px;flex-wrap:wrap}
+.ann-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ann-links a{text-decoration:none}.ann-links a.chip{color:inherit}
+a.btn,a.chip{text-decoration:none}a.chip{color:inherit}
+.ann-to .ann-foot{margin-top:12px}
+.ann-save{margin-top:10px}
+#sheet-root .sheet.s-ann-pick .ann-list{max-height:min(52vh,460px);overflow-y:auto;overscroll-behavior:contain}
+.ann-list .sect-t{margin:12px 0 6px}.ann-list .sect-t:first-child{margin-top:4px}
+.ann-opts .seg{display:flex;flex-wrap:wrap;width:fit-content;max-width:100%}
+`;
+
+// \u2500\u2500 src/ui/alarms.js
+// The Alarms popup (3.0, punch list 65), from Alarm beside Timer: the household's Home Assistant alarms, and a form to make or change one.
+// On a Kiosk Satellite display it also opens the kiosk's own alarms (they ring on that tablet). Logic in src/core/alarms.js.
+
+
+
+
+const alarmPeople = states => Object.keys(states || {}).filter(id => id.startsWith('person.')).map(id => ({id, name: states[id].attributes?.friendly_name || id.slice(7)})).sort((a, b) => a.name.localeCompare(b.name));
+
+/** When it rings next, as a day: today, tomorrow, or the weekday. */
+function ringDay(at, now) {
+  const d = new Date(at), n = new Date(now), days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5);
+  return days === 0 ? 'today' : days === 1 ? 'tomorrow' : d.toLocaleDateString('en-US', {weekday: 'long'});
+}
+
+/** Every name an alarm's places go by: speakers (from HA-nnounce), tablets and phones. */
+function alarmNames(ctx) {
+  const out = {};
+  for (const s of ctx.ann?.info?.speakers || []) out[s.id] = s.name;
+  for (const x of [...(ctx.alarmPlaces?.sats || []), ...(ctx.alarmPlaces?.phones || [])]) out[x.id] = x.name;
+  return out;
+}
+
+function alarmsSheet(ctx, s) {
+  return s.draft ? alarmForm(ctx, s) : alarmList(ctx);
+}
+
+function alarmList(ctx) {
+  const admin = !!ctx.user?.is_admin, alarms = ctx.alarms || [], names = alarmNames(ctx), now = ctx.now;
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('bell')}</span><div><h2>Alarms</h2><span>${alarms.length ? `${alarms.length} in the house` : 'None yet'}</span></div><span class="end">${closeX}</span></div>`;
+  const ks = ctx.kiosk ? `<button class="pick al-ks" data-act="alarms-ks"><span class="ic">${icon('tablet')}</span><span style="min-width:0"><b>This tablet\u2019s own alarms</b><small>Set in Kiosk Satellite; they ring here even with PG Dash closed</small></span><span class="end">${icon('chev')}</span></button>` : '';
+  const people = Object.fromEntries(alarmPeople(ctx.states).map(x => [x.id, x.name]));
+  const row = a => {
+    const on = alarmOn(a, ctx.states), at = nextRing(a, now, on);
+    const sub = [alarmDays(a.days), a.person ? `For ${people[a.person] || 'someone'}` : 'Everyone', alarmWhere(a, names)].join(' \u00b7 ');
+    return `<div class="al-row${on ? '' : ' off'}"><button class="al-main" ${admin ? `data-act="alarm-edit" data-id="${esc(a.id)}"` : 'disabled'}>
+      <b class="num">${esc(alarmTime(a.time, ctx.use24))}</b><span><b>${esc(a.name || 'Alarm')}</b><small>${esc(sub)}${at ? ` \u00b7 ${esc(ringDay(at, now))}` : ''}</small></span></button>
+      ${admin ? `<button class="set-switch" data-act="alarm-on" data-id="${esc(a.id)}" role="switch" aria-checked="${on}" aria-label="${esc(a.name || 'Alarm')} ${esc(alarmTime(a.time, ctx.use24))}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button>` : ''}</div>`;
+  };
+  const add = admin ? `<div class="sheet-actions"><button class="btn primary" data-act="alarm-new">${icon('plus')}New alarm</button></div>`
+    : `<p class="hint">${icon('info')} Only an administrator can make or change Home Assistant alarms${ctx.kiosk ? '. This tablet\u2019s own alarms are yours to set above.' : '.'}</p>`;
+  const why = '<p class="hint">These are Home Assistant alarms: they ring on the speakers, tablets and phones you choose, whether or not a dashboard is open, as long as Home Assistant is running. A phone or tablet\u2019s own alarm clock can\u2019t be set from a web page.</p>';
+  return `${head}${ks}<div class="al-list">${alarms.map(row).join('') || (ks ? '' : '<div class="empty">No alarms yet.</div>')}</div>${add}${why}`;
+}
+
+function alarmForm(ctx, s) {
+  const d = s.draft, places = ctx.alarmPlaces || {sats: [], phones: []}, names = alarmNames(ctx), people = alarmPeople(ctx.states);
+  const head = `<div class="sheet-h"><button class="iconbtn" data-act="alarm-back" aria-label="Back">${icon('back')}</button><div><h2>${s.edit ? 'Change alarm' : 'New alarm'}</h2><span>Home Assistant alarm \u00b7 every display</span></div><span class="end">${closeX}</span></div>`;
+  const tog = (act, id, on, name, ic) => `<button class="chip tog ${on ? 'on' : ''}" data-act="${act}" data-v="${esc(String(id))}" aria-pressed="${on}">${ic ? icon(ic) : ''}${esc(name)}</button>`;
+  const days = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((n, i) => `<button class="al-day ${d.days.includes(i) ? 'on' : ''}" data-act="alarm-day" data-v="${i}" aria-pressed="${d.days.includes(i)}" aria-label="${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]}">${n}</button>`).join('');
+  const speakers = ctx.annInstalled ? `<div class="set-row inline"><div><b>Speakers</b><span>${d.speakers.length ? esc(alarmWhere({...d, sats: [], phones: []}, names)) : 'None \u00b7 through HA-nnounce'}</span></div><button class="chip" data-act="alarm-speakers">${icon('speaker')}Choose</button></div>`
+    : '<div class="set-row"><div><b>Speakers</b><span>Add the HA-nnounce integration to ring on speakers (Settings \u2192 Announcements)</span></div></div>';
+  const sats = places.sats.length ? `<div class="al-sect"><small>Tablets</small><div class="ann-chips">${places.sats.map(x => tog('alarm-sat', x.id, d.sats.includes(x.id), x.name, 'tablet')).join('')}</div></div>` : '';
+  const phones = places.phones.length ? `<div class="al-sect"><small>Phones \u00b7 through the Home Assistant app</small><div class="ann-chips">${places.phones.map(x => tog('alarm-phone', x.id, d.phones.includes(x.id), x.name, 'phone')).join('')}</div>
+    <p class="hint">Android rings it on the alarm channel, even on silent. An iPhone needs Critical Alerts allowed for the Home Assistant app.</p></div>` : '';
+  const ok = alarmRings(d) && /^\d\d:\d\d$/.test(d.time);
+  return `${head}<div class="al-form">
+    <div class="al-top"><input class="field al-time num" type="time" data-alarm-time value="${esc(d.time)}" aria-label="Time"><input class="field" data-alarm-name maxlength="40" placeholder="Name (optional): Wake up" value="${esc(d.name)}" aria-label="Name"></div>
+    <div class="al-sect"><small>Repeat ${d.days.length ? `\u00b7 ${esc(alarmDays(d.days))}` : '\u00b7 none: rings once'}</small><div class="al-days">${days}</div></div>
+    <div class="set-row"><div><b>For</b><span>Shown on this person\u2019s displays, or on every display</span></div><select class="field" data-alarm-person aria-label="For"><option value="">Everyone</option>${people.map(x => `<option value="${esc(x.id)}" ${d.person === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+    ${speakers}${sats}${phones}
+    <div class="set-row"><div><b>Rings</b><span>Each time it\u2019s read out, 30 seconds apart</span></div><div class="seg">${[1, 3, 5].map(n => `<button data-act="alarm-repeat" data-v="${n}" aria-pressed="${d.repeat === n}">${n === 1 ? 'Once' : `${n} times`}</button>`).join('')}</div></div>
+    ${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : ''}
+    <div class="sheet-actions">${s.edit ? `<button class="btn" data-act="alarm-del" data-id="${esc(s.edit)}">${icon('trash')}Delete</button>` : ''}<button class="btn primary" data-act="alarm-save" ${ok && !s.busy ? '' : 'disabled'}>${s.busy ? 'Saving\u2026' : 'Save'}</button></div>
+    ${ok ? '' : '<p class="hint">Choose a time and at least one place for it to ring.</p>'}
+  </div>`;
+}
+
+const ALARMS_CSS = `
+.al-list{display:flex;flex-direction:column;gap:8px;margin:6px 0 4px}
+.al-row{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 4px;border-radius:16px;background:var(--track)}
+.al-row.off .al-main{opacity:.55}
+.al-main{flex:1;min-width:0;display:flex;align-items:center;gap:14px;background:none;border:0;color:inherit;text-align:left;padding:8px 10px;cursor:pointer;font:inherit}
+.al-main:disabled{cursor:default}
+.al-main>b{font-size:26px;font-weight:700;min-width:5.2ch}
+.al-main>span{display:flex;flex-direction:column;min-width:0}.al-main small{color:var(--ink3);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.al-ks{width:100%;margin-bottom:6px}
+.al-form{display:flex;flex-direction:column;gap:12px}
+.al-top{display:flex;gap:10px}.al-top .field{min-width:0}.al-top .al-time{flex:none;width:9.5em;font-size:22px;font-weight:700}.al-top .field:last-child{flex:1}
+.al-sect small{display:block;color:var(--ink3);font-size:12px;margin:0 0 6px}
+.al-days{display:flex;gap:6px}
+.al-day{width:42px;height:42px;border-radius:50%;border:1px solid var(--stroke);background:var(--track);color:var(--ink2);font:inherit;font-weight:700;cursor:pointer}
+.al-day.on{background:rgba(var(--glow),.2);border-color:rgba(var(--glow),.55);color:var(--accent)}
+.al-form select.field{max-width:50%}
+`;
+
 // \u2500\u2500 src/ui/styles.js
 // PG Dash additions on top of the demo styles: first run, settings controls, picker search, HA icons.
+
+
+
+
+
 
 
 
@@ -10682,12 +12958,12 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* \u2500\u2500 shared press-and-hold: arranging any section (wiggle, drag, hide badge, grip) \u2500\u2500 */
 .wiggle{animation:wig .32s ease-in-out infinite alternate}
 .wiggle:nth-child(2n){animation-delay:-.16s}
-/* big cards bob instead of tilting (tilted thin borders shimmer); list rows stay still and show their grip */
+/* big cards and list rows bob instead of tilting (tilted thin borders shimmer); rows dragged by their grip bob too, so everything being arranged moves */
 .cam.wiggle,.rc.wiggle{animation-name:wig-s}
 @keyframes wig-s{from{transform:translateY(-1px)}to{transform:translateY(1px)}}
 .rail .navbtn.wiggle{animation:wig-d .16s ease-in-out infinite alternate}.rail .navbtn.wiggle:nth-child(2n){animation-delay:-.08s;animation-direction:alternate-reverse}
 @keyframes wig-d{from{transform:rotate(-4deg) translateY(-1px)}to{transform:rotate(4deg) translateY(1px)}}
-.wiggle.by-grip{animation:none}
+.wiggle.by-grip{animation-name:wig-s}
 [data-move]{position:relative;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
 .pg[data-layout] [data-move]:not(.by-grip){touch-action:none}   /* a phone's own tile and button rules would let the page scroll instead */
 [data-move].by-grip{touch-action:pan-y;cursor:default}
@@ -10740,8 +13016,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* Appearance \u2192 Accent-colored light sliders: lights fill in the accent; the bulb's color stays on its icon and color button */
 .pg[data-sliders=accent] .lt{--tglow:var(--glow)!important}
 .pg[data-sliders=accent] .tile.lt.on .ic{color:rgb(var(--bulb))}
-.pg[data-sliders=accent] .tile.lt.on .cbtn{box-shadow:inset 0 0 0 3px var(--c)}
-.pg:not([data-layout=phone]) #sheet-root .sheet.s-camera{width:min(980px,calc(100% - 48px))}.cv{position:relative;display:block;width:100%;aspect-ratio:16/9;max-height:calc(100vh - 230px);margin-top:14px;border-radius:var(--r-lg);overflow:hidden;background:#111;border:1px solid var(--stroke)}.cv .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.cv .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.18)}.cv .nofeed svg.i{width:56px;height:56px}.cv::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 60%,rgba(0,0,0,.6));pointer-events:none}.cv .lbl{position:absolute;left:16px;bottom:14px;z-index:2;color:#fff;font-weight:600;font-size:16px}.cv[data-st=offline] .feed,.cv[data-st=offline] .cam-stream{display:none}.cv[data-st=nostream] .cam-stream,.cv[data-st=nolink] .cam-stream{visibility:hidden}.cv-st{position:absolute;z-index:2;top:12px;left:12px;display:flex;align-items:center;gap:7px;height:26px;padding:0 11px;border-radius:13px;background:rgba(0,0,0,.72);color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}.cv-st i{width:9px;height:9px;border-radius:50%;background:var(--st);box-shadow:0 0 0 2px color-mix(in srgb,var(--st) 30%,transparent)}.cv[data-st=live] .cv-st i{animation:cvpulse 1.6s ease-in-out infinite}@keyframes cvpulse{50%{opacity:.35}}[data-st=connecting]{--st:#4da3ff}[data-st=stalled]{--st:#ffb02e}[data-st=nostream]{--st:#b9a4ff}[data-st=nolink]{--st:#ff7a2e}[data-st=offline]{--st:#8d95a3}[data-st=live]{--st:#ff4d4d}.cv-ic{background:color-mix(in srgb,var(--st) 18%,transparent);color:var(--st)}.cv-word{font-weight:600;color:var(--st)}.pg[data-motion=still] .cv[data-st=live] .cv-st i{animation:none}.cv-ptz .sect-t{margin-top:18px}.pg:not([data-layout=phone]):not([data-layout=portrait]) #sheet-root .sheet.s-camera:has(.has-ptz){width:min(1180px,calc(100% - 48px))}.pg:not([data-layout=phone]):not([data-layout=portrait]) .cv-body.has-ptz{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:20px;align-items:start}.pg:not([data-layout=phone]):not([data-layout=portrait]) .has-ptz .cv-ptz>.sect-t:first-child{margin-top:14px}.cv-chips{margin-top:0;padding-top:8px}.cv-chips .chip small{font-weight:500;opacity:.7}.cv-more{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.cv-more:empty{display:none}.cv-track{margin-top:14px}.cv-err{display:flex;align-items:center;gap:6px;color:var(--warn)}.cv-err svg.i{width:16px;height:16px;flex:none}
+.pg:not([data-layout=phone]) #sheet-root .sheet.s-camera{width:min(980px,calc(100% - 48px))}.cv{position:relative;display:block;width:100%;aspect-ratio:16/9;max-height:calc(100vh - 230px);margin-top:14px;border-radius:var(--r-lg);overflow:hidden;background:#111;border:1px solid var(--stroke)}.cv .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.cv .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.18)}.cv .nofeed svg.i{width:56px;height:56px}.cv::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 60%,rgba(0,0,0,.6));pointer-events:none}.cv .lbl{position:absolute;left:16px;bottom:14px;z-index:2;color:#fff;font-weight:600;font-size:16px}.cv[data-st=offline] .feed,.cv[data-st=offline] .cam-stream{display:none}.cv[data-st=nostream] .cam-stream,.cv[data-st=nolink] .cam-stream{visibility:hidden}.cv-st{position:absolute;z-index:2;top:12px;left:12px;display:flex;align-items:center;gap:7px;height:26px;padding:0 11px;border-radius:13px;background:rgba(0,0,0,.72);color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}.cv-st i{width:9px;height:9px;border-radius:50%;background:var(--st);box-shadow:0 0 0 2px color-mix(in srgb,var(--st) 30%,transparent)}.cv[data-st=live] .cv-st i{animation:cvpulse 1.6s ease-in-out infinite}@keyframes cvpulse{50%{opacity:.35}}[data-st=connecting]{--st:#4da3ff}[data-st=stalled]{--st:#ffb02e}[data-st=nostream]{--st:#b9a4ff}[data-st=nolink]{--st:#ff7a2e}[data-st=offline]{--st:#8d95a3}[data-st=live]{--st:#ff4d4d}.cv-ic{background:color-mix(in srgb,var(--st) 18%,transparent);color:var(--st)}.cv-word{font-weight:600;color:var(--st)}.pg[data-motion=still] .cv[data-st=live] .cv-st i{animation:none}.cv-ptz .sect-t{margin-top:18px}.pg:not([data-layout=phone]):not([data-layout=portrait]) #sheet-root .sheet.s-camera:has(.has-side){width:min(1180px,calc(100% - 48px))}.pg:not([data-layout=phone]):not([data-layout=portrait]) .cv-body.has-side{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:20px;align-items:start}.pg:not([data-layout=phone]):not([data-layout=portrait]) .has-side .cv-side>:first-child>.sect-t:first-child{margin-top:14px}.cv-chips{margin-top:0;padding-top:8px}.cv-chips .chip small{font-weight:500;opacity:.7}.cv-more{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.cv-more:empty{display:none}.cv-track{margin-top:14px}.cv-sc .sect-t{margin-top:18px}.pg:not([data-layout=phone]):not([data-layout=portrait]) .has-side .cv-side .csc-list{grid-template-columns:minmax(0,1fr)}.cv-sc .csc-list{padding-top:8px}.cv-sc .sc{width:100%}.cv-side{min-width:0}.cv-err{display:flex;align-items:center;gap:6px;color:var(--warn)}.cv-err svg.i{width:16px;height:16px;flex:none}
 .cam .ts.live{display:flex;align-items:center;gap:6px;letter-spacing:.04em;top:8px;left:8px;right:auto;height:22px;padding:0 9px;border-radius:11px;background:rgba(0,0,0,.72);opacity:1}.cam[data-move] .ts.live{display:none}.cam .ts.live i{width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 2px rgba(255,77,77,.25)}
 .rename{display:flex;gap:10px}.rename .field{flex:1;min-width:0}
 .hint{color:var(--ink2);font-size:13px;margin:10px 2px 0}
@@ -10751,6 +13026,11 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .ct-sw{grid-template-columns:repeat(5,52px);justify-content:start}
 /* rows size to their content: never squeeze a 2-line shortcut or a tile's status line */
 .sc-card .shortcuts{grid-auto-rows:max-content}
+/* Item 57: every shortcut the same size whatever its name: a 34px icon, 8px, and two 17px lines (cut short after that) make 100px.
+   Mini and phone shortcuts are one row each: two 15px lines fit in Mini's 44px. */
+.pg:not([data-layout=mini]):not([data-layout=phone]) .sc-card .sc:not(.add){min-height:100px}
+.pg:not([data-layout=mini]):not([data-layout=phone]) .sc-card .sc>span:last-child{line-height:17px}
+.pg[data-layout=mini] .sc-card .sc>span:last-child{line-height:15px}
 .pg[data-layout=compact] .roomcard .tiles{grid-auto-rows:minmax(106px,auto)}
 .pg[data-layout=compact] .tile .ic{width:36px;height:36px}
 .pg[data-layout=wide] .roomcard .tiles{grid-auto-rows:minmax(118px,168px);flex:1;max-height:360px}
@@ -10929,14 +13209,22 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .csc-list{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
 .csc .sc{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:52px;padding:8px 10px 8px 8px;font-size:13.5px}
 .csc .sc .ic{width:34px;height:34px;border-radius:11px}
+/* A light's effect, preset or color as a shortcut (item 55): the light's name on one line, the setting under it, so neither cuts the other off */
+.sc>span.fx-l{display:block;min-width:0;max-width:100%}.sc .fx-l>b,.sc .fx-l>small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sc .fx-l>b{font-weight:inherit}
 .csc .sc>span:last-child{min-width:0}.csc .sc b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.csc .sc small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pg:is([data-layout=portrait],[data-layout=compact],[data-layout=mini]) .climate>.csc-side{grid-column:1/-1}
 .a-shades .tiles{grid-auto-rows:104px}
+/* Item 57: the name on one line and the status on one, so neither runs past the tile's bottom edge */
+.a-shades .tile b{margin-top:6px}
+.a-shades .tile>span:last-child{min-width:0}
+.a-shades .tile :is(b,small){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st-h .end+.fold{margin-left:2px}
 .a-shades .card-h .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* Weather & climate: outside and inside as two matching tiles. Each shows what it is and its icon, the temperature, then two lines. */
 .a-glance{grid-area:glance;flex:none}
 .pg[data-layout] .view .a-glance{padding:12px}
+/* Portrait: the card is as tall as the clock card beside it; the Outside and Inside tiles fill it instead of leaving a gap (3.0.0). */
+.pg[data-layout=portrait] .view .a-glance{display:flex;flex-direction:column}.pg[data-layout=portrait] .view .a-glance>.gtiles{flex:1}
 .gtiles{display:flex;gap:10px}
 .a-glance .alarm{margin-top:10px}
 .gt{--c:var(--cool);flex:1 1 0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l i" "t t" "d d";align-items:center;align-content:space-between;gap:0 6px;padding:13px 14px 14px;border-radius:20px;border:1px solid var(--stroke);text-align:left;color:inherit;font:inherit;background:linear-gradient(155deg,color-mix(in srgb,var(--c) 17%,transparent),transparent 70%),var(--tile)}
@@ -10965,7 +13253,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* the menu that chooses a tile's source */
 .src-list{display:flex;flex-direction:column;gap:8px}.src-list .sect-t{margin:10px 2px 0}
 .src-list .pick{width:100%;color:inherit;font:inherit;cursor:pointer}
-.src-acts{display:flex;gap:8px;margin:0 0 14px}.src-acts .chip{height:40px}
+.src-acts{margin:0 0 14px}
 .pg:is([data-layout=compact],[data-layout=mini]) .a-people{display:none!important}
 /* no shortcuts yet: one wide button */
 .sc.add.first{grid-column:1/-1;flex-direction:row;gap:8px;min-height:72px;font-size:16px;font-weight:650;color:var(--ink)}
@@ -11010,6 +13298,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg[data-layout=wide] .pgrid .tstat:not(:only-child) .dial{width:min(210px,100%)}
 .pg[data-layout=wide] .pgrid .tstat:not(:only-child) .dial .big{font-size:42px}
 .sec-hero:not(:first-child){margin-top:20px}
+.sec-hfold{margin-left:auto;flex:none;align-self:center;width:36px;height:36px;margin-right:-10px;background:none!important;border:0!important;box-shadow:none!important;color:var(--ink3)}.sec-hfold svg.i{width:16px;height:16px}   /* the lists' own chevron (.sec-fold) */
+.sec-hero:last-child{margin-bottom:0}   /* collapsed: only the shield line */
 .alerts-v .pgrid{flex:1;min-height:0}
 .hs-top{flex:none;margin-bottom:var(--gap)}
 .hcols[data-n="1"]{width:min(560px,100%);margin:0 auto}
@@ -11043,7 +13333,15 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* The list of sections: the whole page on narrow screens, the left side on wide ones. */
 .set-list{display:grid;grid-auto-rows:max-content;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:var(--gap);align-items:start}
 .set-group.card{padding:14px 10px 8px}
+/* The search and its results span the page; the groups are the list's own grid items, so they share its gap and columns. */
+.set-list>:is(.set-search,[data-set-results]){grid-column:1/-1}
+[data-set-results]:not([hidden]){display:grid;gap:var(--gap)}
+[data-set-groups]:not([hidden]){display:contents}
+.set-search{margin:0 0 12px}.set-hit{animation:sethit 1.8s ease-out}@keyframes sethit{0%,40%{background:rgba(var(--glow),.22)}100%{background:transparent}}
 .set-group .sect-t{margin:0 10px 6px}
+/* A "Good to know" card: a plain list, each point a bold lead-in; its links sit under the point they belong to. */
+.set-info{margin:2px 0 4px;padding-left:20px;display:grid;gap:10px;font-size:14px;line-height:1.45;color:var(--ink2)}.set-info li::marker{color:var(--ink3)}.set-info b{color:var(--ink);font-weight:600}.set-info .set-links{margin:8px 0 0}
+.set-links{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 10px}.set-links a{text-decoration:none}.set-links a.chip{color:inherit}
 .set-link{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:7px 10px;border-radius:16px;color:var(--ink);text-align:left;font:inherit}
 .set-link:active{background:var(--tile-press)}
 .set-link .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--track);color:var(--ink2)}
@@ -11067,7 +13365,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .set-title{margin:4px 6px 14px;font-size:22px;font-weight:650;letter-spacing:-.02em;line-height:1.1}
 .set-note{margin:10px 4px 2px;font-size:13px;line-height:1.4;color:var(--ink2)}
 .card-h+.set-note{margin:-4px 0 12px}
-.set-row.sub-row{margin-left:6px;padding-left:14px;border-left:2px solid var(--stroke)}   /* a switch's own options, shown while it's on */
+.set-row.sub-row,.hc-opts{margin-left:6px;padding-left:14px;border-left:2px solid var(--stroke)}   /* a switch's own options, shown while it's on; .hc-opts: a Home card's, in Cards on Home */
 .set-val{margin-left:auto;font-size:14.5px;font-weight:600}
 .settings-v .page-row{width:100%}
 .settings-v .card-h{flex-wrap:wrap;gap:2px 10px}.settings-v .card-h h3{white-space:nowrap}
@@ -11091,6 +13389,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .place-ha{margin-bottom:12px}.find-dev{margin-top:10px}.find-dev .players-pick{max-height:none;overflow:visible}
 .find-list .pick .st{background:none;color:var(--ink3)}.find-list .find-on .st{color:var(--good)}.find-list .find-add .st{color:var(--accent)}
 .find-why{margin-top:0}.find-often{margin:2px 0 4px}
+.find-by{margin:0 0 10px}.find-by>[data-v=""]{flex:0 0 44px}.find-bh{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:40px;padding:0}.find-bh .n{margin-left:auto}.find-bh svg{width:16px;height:16px;flex:none}.find-minor{margin-top:14px}
 .page-row.two .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:6px}.page-row.two .t>*{padding:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .page-row.two>b.num{flex:none;font-size:16px;font-weight:600;padding-right:6px}
 .rs-lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:8px}.rs-lines .page-row{position:relative;min-width:0}.rs-lines .page-row small{color:var(--ink2);font-size:14px}.rs-lines .page-row.lit small{color:var(--accent);font-weight:600}
@@ -11103,7 +13402,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .lesson h1{outline:0}.lesson .lesson-skip{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:4px 8px;margin:14px 0 0;text-align:center}.lesson-skip small{color:var(--ink3)}.lesson-menu .gn .st{margin-left:0}
 .lesson .setup-nav{flex-wrap:wrap}.lesson .card{width:min(620px,100%)}.lesson p{line-height:1.5;margin:10px 0}.lesson .eyebrow{margin-bottom:4px}
 .lesson-stage{display:grid;place-items:center;padding:10px 0}.lesson-lamp{width:min(230px,80%);touch-action:pan-y;text-align:left;font:inherit;color:inherit;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.lesson-stage.two{grid-template-columns:repeat(2,minmax(0,230px));justify-content:center;gap:12px}.lesson-stage.two .lesson-lamp{width:100%}.lesson .lesson-colors{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:4px 0 0;min-height:44px}.lesson .lesson-say{min-height:3em;text-align:center}.lesson-menu .gn{flex-wrap:wrap}.lesson-menu .gn[aria-pressed=true]{border-color:rgba(var(--glow),.6)}.lesson-menu .note{flex-basis:100%;margin:0;padding-left:46px;text-align:left;white-space:normal}
+.lesson-stage.two{grid-template-columns:repeat(2,minmax(0,230px));justify-content:center;gap:12px}.lesson-stage.two .lesson-lamp{width:100%}.lesson .lesson-say{min-height:3em;text-align:center}.lesson-menu .gn{flex-wrap:wrap}.lesson-menu .gn[aria-pressed=true]{border-color:rgba(var(--glow),.6)}.lesson-menu .note{flex-basis:100%;margin:0;padding-left:46px;text-align:left;white-space:normal}
 .lesson-art{width:min(320px,100%);height:auto;fill:var(--track);stroke:none}.lesson-art .pg0{fill:none;stroke:var(--stroke-hi);stroke-width:2}.lesson-art .cd{fill:var(--tile-press)}.lesson-art .rg{fill:rgba(var(--glow),.25)}.lesson-art .dt{fill:var(--accent)}
 .pg:is([data-layout=mini],[data-layout=phone]) .lesson p{font-size:14px;margin:6px 0}.pg[data-layout=mini] .lesson-menu{display:grid;grid-template-columns:1fr 1fr}.pg[data-layout=mini] .lesson-art{width:200px}.pg[data-layout=mini] .lesson .lesson-say{min-height:0}
 /* Theme picker: each theme drawn small, in its own colors whichever one is in use */
@@ -11158,10 +13457,15 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 /* picker */
 .picker-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 .picker-top .seg{flex:none}
+/* A popup's tabs over its list (device pickers, a light's White/Color/Effects, a player's browse sources): more than fit stay on one
+   line and slide sideways on their own; the list below only scrolls up and down. Popup and phone styles wrap other choice rows, not these. */
+.seg:is(.picker-tabs,.ltabs,.bsrc){display:inline-flex;flex-wrap:nowrap;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x}
+.seg:is(.picker-tabs,.ltabs,.bsrc)::-webkit-scrollbar{display:none}
+.seg:is(.picker-tabs,.ltabs,.bsrc) button{flex:none;white-space:nowrap}
 .search{flex:1;min-width:200px;display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:14px;background:var(--tile);border:1px solid var(--stroke-hi)}
 .search input{flex:1;background:none;border:0;outline:0;color:var(--ink);font:inherit;font-size:14.5px;min-width:0}
 .search svg.i{width:18px;height:18px;color:var(--ink3)}
-.picker{max-height:min(420px,calc(var(--pg-h,800px) / var(--z,1) - 260px))}
+.picker{max-height:min(420px,calc(var(--pg-h,800px) / var(--z,1) - 260px));overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
 .pick small{max-width:100%}
 
 /* sheets */
@@ -11176,14 +13480,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 
 /* Section 3: color, fans and the room panel */
 .tile .pct{margin-left:auto}
-.cbtn{--c:var(--stroke-hi);width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--track);color:var(--ink);margin-left:8px;box-shadow:inset 0 0 0 2px var(--c);cursor:pointer;transition:transform .3s var(--spring)}
-.cbtn:active{transform:scale(.88)}
-.cbtn svg.i{width:19px;height:19px}
-.tile.on .cbtn{background:rgba(255,255,255,.92);color:#2a2a2a}
 .sc{position:relative}
-.sc .cbtn{position:absolute;top:8px;right:8px;width:36px;height:36px}
-.sc .cbtn svg.i{width:17px;height:17px}
-[data-layout=mini] .cbtn,[data-tiny] .cbtn{width:32px;height:32px}
 .lpane{min-width:0}
 .ltabs{margin:0 0 14px}
 .ltabs button{height:38px}
@@ -11219,21 +13516,19 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .roomcard .tiles.many .tile .ic svg.i{width:19px;height:19px}
 .roomcard .tiles.many .tile b{margin-top:4px;font-size:14px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .roomcard .tiles.many .tile .pct{font-size:17px}
-.roomcard .tiles.many .cbtn{width:36px;height:36px}
 [data-layout=phone] .room-panel .tiles{grid-template-columns:repeat(2,1fr)!important}
 /* Home room card in portrait and landscape (Follow-up 3; very short mini screens keep their own tiles): shorter light and fan tiles, so more controls fit above the fold.
    Icon on the left; the name across the top (up to two lines); status, level and the color button below it.
-   The whole tile still takes taps, holds and sideways drags; the color button keeps a 36px target. */
-.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles,.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles.many{grid-auto-rows:max-content!important;gap:10px}
-.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"ic b b b" "ic s pct cb";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:74px;padding:10px 12px}
+   The whole tile still takes taps, holds and sideways drags.
+   Every row is 76px, whatever the text (item 57): a name of up to two 18px lines, 2px, and a 16px status line fit inside it. */
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles,.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles.many{grid-auto-rows:76px!important;gap:10px}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b b" "ic s pct";align-items:center;align-content:center;column-gap:10px;row-gap:2px;height:76px;min-height:0;padding:10px 12px}
 .pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile>.top,.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile>span:last-child{display:contents}
 .pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .ic{grid-area:ic;width:36px;height:36px}
 .pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .ic svg.i{width:20px;height:20px}
-.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile b{grid-area:b;margin:0;font-size:15px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile small{grid-area:s;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .pct{grid-area:pct;margin:0;font-size:15px;font-weight:650}
-.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .cbtn{grid-area:cb;margin:0;width:36px;height:36px}
-.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .cbtn svg.i{width:17px;height:17px}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile b{grid-area:b;margin:0;font-size:15px;line-height:18px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile small{grid-area:s;margin:0;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .pct{grid-area:pct;margin:0;line-height:16px;font-size:15px;font-weight:650}
 /* With a level to show (a dimmed light, or any drag), the level takes the status word's place: the fill shows it too,
    and the group or effect name is still in the light's panel */
 .pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile:is(.lvl,.dragging) small{display:none}
@@ -11244,15 +13539,13 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pg:is([data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))!important}
 /* Room panels with Settings \u2192 Rooms \u2192 Room tiles on Short: the same short tiles as Home's room card, on every layout */
 .room-panel[data-tiles=short] .tiles{grid-auto-rows:max-content!important}
-.room-panel[data-tiles=short] .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"ic b b b" "ic s pct cb";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:68px;padding:10px 12px}
+.room-panel[data-tiles=short] .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b b" "ic s pct";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:68px;padding:10px 12px}
 .room-panel[data-tiles=short] .tile>.top,.room-panel[data-tiles=short] .tile>span:last-child{display:contents}
 .room-panel[data-tiles=short] .tile .ic{grid-area:ic;width:36px;height:36px}
 .room-panel[data-tiles=short] .tile .ic svg.i{width:20px;height:20px}
 .room-panel[data-tiles=short] .tile b{grid-area:b;margin:0;font-size:15px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .room-panel[data-tiles=short] .tile small{grid-area:s;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .room-panel[data-tiles=short] .tile .pct{grid-area:pct;margin:0;font-size:15px;font-weight:650}
-.room-panel[data-tiles=short] .tile .cbtn{grid-area:cb;margin:0;width:36px;height:36px}
-.room-panel[data-tiles=short] .tile .cbtn svg.i{width:17px;height:17px}
 .room-panel[data-tiles=short] .tile:is(.lvl,.dragging) small{display:none}
 .room-panel[data-tiles=short] .tile:is(.lvl,.dragging) .pct{grid-column:2/4;grid-row:2;justify-self:start}
 .room-panel[data-tiles=short] .tile.fan:not(.dragging) .pct{display:none}
@@ -11631,7 +13924,8 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .tm-bar{display:block;height:4px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--p),var(--track) var(--p))}
 .tm-ctl{display:flex;gap:4px}.tm-plus{font-size:13px;font-weight:700}
 .tm-new{align-self:flex-start}
-.tm-home.tm-chips{flex-direction:row;flex-wrap:wrap;margin-top:0;gap:6px}.tm-chip{height:30px;flex:none}.tm-chip .tm-left{font-size:14px;line-height:1}.tm-chip.paused{color:var(--ink2)}
+.tm-home.tm-chips{flex-direction:row;flex-wrap:wrap;margin-top:0;gap:6px}.pg:not([data-layout=mini]) .tm-home.tm-chips{margin-top:12px}.tm-chip{height:30px;flex:none}.tm-chip .tm-left{font-size:14px;line-height:1}.tm-chip.paused{color:var(--ink2)}
+.tm-wash{display:flex;flex-wrap:wrap;gap:6px}.tm-wash>.chip{padding-inline:10px;gap:6px}.tm-chip.tm-done{color:var(--good);background:color-mix(in srgb,var(--good) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--good) 45%,transparent)}.tm-chip>.num{font-weight:700;margin-left:2px}
 .tm-home.tm-sheet{margin:0 0 14px}
 .tm-name{width:100%;margin-bottom:12px}
 .tm-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}.tm-preset{justify-content:center;height:52px;font-size:16px}
@@ -11683,7 +13977,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
+const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + ALARMS_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
 
 // \u2500\u2500 src/core/attention.js
 // When a collapsed Status card opens by itself: something needs attention that wasn't there when it was collapsed.
@@ -11708,6 +14002,1176 @@ function newAttention(st, issues, now) {
   for (const k of keys) if (!st.since.has(k)) st.since.set(k, now);
   for (const k of Object.keys(st.seen)) if (keys.includes(k)) st.seen[k] = now; else if (now - st.seen[k] > FORGET) delete st.seen[k];
   return keys.filter(k => !(k in st.seen) && (k.startsWith('safety:') || now - st.since.get(k) >= SETTLE));
+}
+
+// \u2500\u2500 src/ui/zoom.js
+// Popups grow out of whatever was tapped or held, and shrink back into it when they close (a tap outside or \u2715 alike).
+// Only transform and opacity move. With Animation off, or a device that asks for reduced motion, popups just appear, and a phone keeps
+// its sheet from the bottom. A popup nothing on the page opened (an automation, a reminder) keeps the plain fade.
+const ZOOM_EASE = 'cubic-bezier(.2,.9,.25,1)', ZOOM_IN_MS = 380, ZOOM_OUT_MS = 260, ZOOM_FRESH_MS = 1500;
+/** What a popup can grow from, smallest first: the thing pressed itself, not the whole column around it. */
+const ZOOM_FROM = '.tile,.gt,.rc,.cam,.car,[data-hold],[data-act],[data-tile],.card';
+
+/** Remembers what was pressed: call it on every pointerdown and on a click from the keyboard. Presses inside an open popup don't count. */
+function zoomPress(st, target, now = Date.now()) {
+  const el = target?.closest?.(ZOOM_FROM);
+  if (!el || el.closest('#sheet-root')) return;
+  st.el = el; st.at = now; st.key = el.dataset?.key || el.closest('[data-key]')?.dataset.key || null;
+}
+
+/** The transform that lays a box `to` over a box `from` (both {x, y, width, height}), for a popup centered by translate(-50%,-50%). */
+function zoomTransform(from, to) {
+  const dx = from.x + from.width / 2 - (to.x + to.width / 2), dy = from.y + from.height / 2 - (to.y + to.height / 2);
+  const s = v => Math.max(0.05, Math.round(v * 1e4) / 1e4), px = v => Math.round(v * 10) / 10;
+  return `translate(-50%,-50%) translate(${px(dx)}px,${px(dy)}px) scale(${s(from.width / to.width)},${s(from.height / to.height)})`;
+}
+
+const zoomBox = el => { const r = el?.isConnected ? el.getBoundingClientRect() : null; return r && r.width > 1 && r.height > 1 ? r : null; };
+
+/** Whether popups zoom here: motion on, and not a phone (its popups rise from the bottom, and swipe away). */
+function zoomsHere(motion, layout) { return motion === 'on' && layout !== 'phone'; }
+
+/** A popup has just been added: grow it out of what was pressed a moment ago. */
+function zoomOpen(st, sheet, now = Date.now()) {
+  const from = now - (st.at || 0) < ZOOM_FRESH_MS ? zoomBox(st.el) : null;
+  st.from = from ? st.el : null;
+  if (!from || !sheet.animate) return false;
+  sheet.style.animation = 'none';   // in place of the plain pop
+  const to = sheet.getBoundingClientRect();
+  sheet.animate([{transform: zoomTransform(from, to), opacity: 0}, {opacity: 1, offset: 0.35}, {transform: 'translate(-50%,-50%)', opacity: 1}], {duration: ZOOM_IN_MS, easing: ZOOM_EASE});
+  return true;
+}
+
+/**
+ * The popup is closing: its picture shrinks back into where it came from while the page underneath is already in use. `root` is emptied
+ * at once, so nothing that asks "is a popup open?" has to wait; what's left on screen can't be tapped, focused or read out.
+ */
+function zoomClose(st, root, find = () => null) {
+  const sheet = root.querySelector('.sheet'), scrim = root.querySelector('.scrim'), el = st.from?.isConnected ? st.from : st.from && find(st.key), to = zoomBox(el);
+  st.from = null;
+  if (!sheet?.animate || !to) return false;
+  const box = sheet.getBoundingClientRect(), ghost = root.cloneNode(false), top = sheet.scrollTop;
+  ghost.setAttribute('aria-hidden', 'true'); ghost.inert = true; ghost.style.pointerEvents = 'none'; ghost.dataset.ghost = '';
+  for (const old of root.parentNode.querySelectorAll('[data-ghost]')) old.remove();
+  ghost.append(...root.childNodes);
+  root.after(ghost);
+  sheet.scrollTop = top; sheet.style.animation = 'none';
+  if (scrim) { scrim.removeAttribute('data-act'); scrim.style.animation = 'none'; scrim.animate([{opacity: 1}, {opacity: 0}], {duration: ZOOM_OUT_MS, fill: 'forwards'}); }
+  const a = sheet.animate([{transform: 'translate(-50%,-50%)', opacity: 1}, {opacity: 1, offset: 0.4}, {transform: zoomTransform(to, box), opacity: 0}], {duration: ZOOM_OUT_MS, easing: ZOOM_EASE, fill: 'forwards'});
+  const done = () => ghost.remove();
+  a.onfinish = done; a.oncancel = done; setTimeout(done, ZOOM_OUT_MS + 200);
+  return true;
+}
+
+// \u2500\u2500 src/core/statehistory.js
+// History for things that are open or closed rather than numbers: locks, garage doors, doors and windows, and smoke,
+// CO and leak sensors (Security's lists). The requests Home Assistant answers, its states as spans of time, a summary,
+// and who or what made each change. Pure functions, so they can be tested without a browser. Numbers are history.js's.
+
+/** Which of Security's kinds a device is: 'lock', 'garage', 'opening' or 'safety'; null for anything else. */
+function stateKind(e) {
+  if (!e) return null;
+  if (e.kind === 'lock') return 'lock';
+  if (e.kind === 'cover' && e.access) return 'garage';
+  if (e.kind === 'opening' || e.kind === 'safety') return e.kind;
+  return null;
+}
+
+/** One device's states over the last `hours`. A lock's attributes come too, for its `changed_by`. */
+function stateHistoryMessage(id, hours, now = Date.now(), attributes = false) {
+  return {type: 'history/history_during_period', entity_ids: [id], start_time: new Date(now - hours * 36e5).toISOString(),
+    end_time: new Date(now).toISOString(), minimal_response: !attributes, no_attributes: !attributes, significant_changes_only: false};
+}
+
+/** The logbook for one device over the last `hours`: it says which person, automation or script made each change. */
+function logbookMessage(id, hours, now = Date.now()) {
+  return {type: 'logbook/get_events', entity_ids: [id], start_time: new Date(now - hours * 36e5).toISOString(), end_time: new Date(now).toISOString()};
+}
+
+const STATE_OFF = new Set(['unavailable', 'unknown', '']);
+/**
+ * Home Assistant's compressed history ({[id]: [{s, a, lc, lu}, \u2026]}, times in seconds) \u2192 [{t, s, by}], oldest first, one
+ * row per change of state (an attribute-only update is not a change). The first row can predate the span: it's pinned to
+ * `start`. `by` is a lock's own `changed_by` ("Keypad"), when it reports one.
+ */
+function parseStateRows(res, id, start = 0) {
+  const rows = res?.[id];
+  if (!Array.isArray(rows)) return [];
+  const all = rows.map(r => ({t: Math.max(start, (r.lc ?? r.lu ?? 0) * 1000), s: String(r.s ?? r.state ?? ''), by: r.a?.changed_by || r.attributes?.changed_by || ''}))
+    .sort((a, b) => a.t - b.t), out = [];
+  for (const r of all) {
+    const last = out[out.length - 1];
+    if (last && last.s === r.s) { if (!last.by && r.by && r.t - last.t < 5e3) last.by = r.by; continue; }
+    out.push({t: r.t, s: r.s, by: r.by ? String(r.by) : ''});
+  }
+  return out;
+}
+
+/**
+ * How a state reads: 'ok' (locked, closed, clear), 'bad' (unlocked, open, detected, jammed), 'warn' (an inside door
+ * open, or a lock or door moving) or 'off' (offline: never shown as locked or closed).
+ */
+function stateTone(kind, s, inside = false) {
+  if (STATE_OFF.has(s)) return 'off';
+  if (kind === 'lock') return s === 'locked' ? 'ok' : s === 'locking' || s === 'unlocking' ? 'warn' : 'bad';
+  if (kind === 'garage') return s === 'closed' ? 'ok' : s === 'opening' || s === 'closing' ? 'warn' : 'bad';
+  if (kind === 'opening') return s === 'on' ? (inside ? 'warn' : 'bad') : 'ok';
+  return s === 'on' ? 'bad' : 'ok';
+}
+
+/** A change in words: "Locked", "Unlocked", "Opened", "Closed", "Detected", "Cleared", "Offline". */
+function stateWord(kind, s) {
+  if (STATE_OFF.has(s)) return 'Offline';
+  if (kind === 'lock') return {locked: 'Locked', unlocked: 'Unlocked', jammed: 'Jammed', locking: 'Locking', unlocking: 'Unlocking', open: 'Opened', opening: 'Opening'}[s] || s;
+  if (kind === 'garage') return {closed: 'Closed', open: 'Opened', opening: 'Opening', closing: 'Closing'}[s] || s;
+  if (kind === 'safety') return s === 'on' ? 'Detected' : 'Cleared';
+  return s === 'on' ? 'Opened' : 'Closed';
+}
+
+/** Whether a state is the one the summary counts: unlocked or open, open, or detected (moving and offline aren't). */
+const stateActive = (kind, s) => (kind === 'lock' ? s === 'unlocked' || s === 'open' : kind === 'garage' ? s === 'open' : s === 'on');
+
+/** The rows as spans of time from `start` to `end`: [{from, to, s}]. Before the first row, nothing is known. */
+function stateSpans(rows, start, end) {
+  return rows.map((r, i) => ({from: Math.max(start, r.t), to: Math.min(end, rows[i + 1]?.t ?? end), s: r.s})).filter(x => x.to > x.from);
+}
+
+/** "3 min", "2 h 5 min", "3 days": how long something lasted. */
+function lasted(ms) {
+  const min = Math.round(ms / 6e4);
+  if (min < 1) return 'under a minute';
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  if (h < 24) return m ? `${h} h ${m} min` : `${h} h`;
+  const d = Math.round(h / 24);
+  return `${d} day${d === 1 ? '' : 's'}`;
+}
+
+/**
+ * The line at the top: "Opened 6 times \u00b7 longest 14 min", "Unlocked once \u00b7 3 min", "Locked the whole time",
+ * "Clear the whole time". The first row (the state the span started in) only counts toward how long.
+ */
+function stateSummary(kind, rows, start, end) {
+  const spans = stateSpans(rows, start, end), on = spans.filter(x => stateActive(kind, x.s));
+  const times = rows.filter((r, i) => i > 0 && r.t > start && stateActive(kind, r.s)).length;
+  const verb = {lock: 'Unlocked', garage: 'Opened', opening: 'Opened', safety: 'Detected'}[kind];
+  if (!spans.length) return 'Nothing recorded';
+  if (!on.length) {
+    const quiet = spans.every(x => !STATE_OFF.has(x.s));
+    return quiet ? {lock: 'Locked the whole time', garage: 'Closed the whole time', opening: 'Closed the whole time', safety: 'Clear the whole time'}[kind] : `Not ${verb.toLowerCase()}`;
+  }
+  const longest = Math.max(...on.map(x => x.to - x.from)), n = Math.max(1, times);
+  return `${verb} ${n === 1 ? 'once' : `${n} times`} \u00b7 ${n === 1 ? '' : 'longest '}${lasted(longest)}`;
+}
+
+/**
+ * Who or what made each change, from the logbook: a person's name (Home Assistant user \u2192 person entity), else the
+ * automation, script or device that did it. A lock's own `changed_by` stays when the logbook names no one.
+ * `events`: logbook rows [{when (s), state, context_user_id, context_name, context_entity_id_name}]; `people`: {user id: name}.
+ */
+function whoDid(rows, events, people = {}) {
+  if (!Array.isArray(events) || !events.length) return rows;
+  return rows.map(r => {
+    const ev = events.find(x => x.state === r.s && Math.abs(x.when * 1000 - r.t) < 3e3);
+    const name = ev && (people[ev.context_user_id] || ev.context_name || ev.context_entity_id_name || '');
+    return name ? {...r, by: name} : r;
+  });
+}
+
+// \u2500\u2500 src/core/cardreg.js
+// Every feature is a card (3.0): the one register Tiles is built from. The Add panel, its search, Home Page settings, the sizes a tile can
+// take, its menus and the starting points all read this list, and there is no second list of cards anywhere. No DOM here: each kind's
+// picture is drawn by TILE_VIEWS in src/ui/tiles.js, under the same id. test/tiles-cards.test.js fails the build when a page, a Home card or
+// a device domain has no card, when a kind has no picture for one of its sizes, or when it names a popup or an action that doesn't exist.
+
+
+
+
+
+/** The groups of the Add panel, in its order. */
+const CARD_KINDS = ['House', 'Weather & climate', 'Lights, fans, shades', 'Scenes', 'Scripts', 'Automations', 'Helpers', 'Speakers & TVs', 'Cameras', 'Doors & security', 'Vehicles', 'Appliances & plugs', 'Rooms', 'People', 'Calendar & to-dos', 'Sports'];
+
+const ents = (m, f) => Object.values(m.entities).filter(f).sort((a, b) => a.name.localeCompare(b.name));
+const one = (id, name, sub = '') => [{id, name, sub}];
+const ofKind = k => e => e.kind === k;
+const roomName = (m, e) => m.rooms[e?.room]?.name || '';
+const thing = m => e => ({id: e.id, name: e.fullName || e.name, sub: roomName(m, e)});
+/** What each helper is called, in the Add panel and its popup. */
+const HELPER_WORDS = {input_number: 'Number', input_select: 'Choice list', counter: 'Counter', input_text: 'Text', input_datetime: 'Date and time'};
+const runnable = d => e => e.kind === 'action' && e.domain === d;
+/** A scene, script or automation in the Add panel: its kind first in the line under it, so a search for the word finds it. */
+const runItem = (m, what) => e => ({id: e.id, name: e.fullName || e.name, sub: [what, roomName(m, e)].filter(Boolean).join(' \u00b7 ')});
+const shade = e => e.kind === 'cover' && !e.access, gate = e => e.kind === 'cover' && !!e.access;
+
+/**
+ * Each kind of card. `sizes` are the sizes it can take (s 1\u00d71, w 2\u00d71, l 2\u00d72), or a function of the item and ctx. `items(ctx)` gives one card
+ * per real thing; `available(ctx)` leaves out what the house doesn't have and the pages this display switched off. `open` is the action its
+ * tap runs (index.js `_act`), or 'toggle' for what acts at once; `menu` is the press-and-hold popup it opens (a sheet type in index.js).
+ * `match(id)` says whether a card id on a screen is one of this kind's.
+ */
+const CARD_REG = [
+  {id: 'clock', name: 'Clock', icon: 'clock', sizes: 'swl', kind: 'House', open: 'timer-open', menu: 'tile-card', match: id => id === 'clock', items: () => one('clock', 'Clock', 'Time, timers and what\u2019s running')},
+  {id: 'status', name: 'Around the house', icon: 'home', sizes: 'wl', kind: 'House', open: 'alerts', menu: 'tile-card', match: id => id === 'status', items: () => one('status', 'Around the house', 'What needs attention, lights on, what\u2019s playing')},
+  {id: 'sc', name: 'Shortcuts', icon: 'grid', sizes: 'wl', kind: 'House', open: 'tiles-open', menu: 'tile-card', match: id => id === 'sc', available: ({p}) => p.shortcuts.length > 0, items: () => one('sc', 'Shortcuts', 'Scripts, scenes and more')},
+  {id: 'energy', name: 'Energy', icon: 'bolt', sizes: 'swl', kind: 'House', open: 'tiles-open', menu: 'tile-card', match: id => id === 'energy', available: ({p, energy, states}) => !!energyParts(p.energy ? p : {...p, energy: 'auto'}, energy?.rates, states), items: () => one('energy', 'Energy', 'Power now and the last six hours')},
+  {id: 'timers', name: 'Timers', icon: 'clock', sizes: 'sw', kind: 'House', open: 'timer-open', menu: 'tile-card', match: id => id === 'timers', items: () => one('timers', 'Timers', 'Start one with a tap')},
+  {id: 'weather', name: 'Outside', icon: 'cloudsun', sizes: 'swl', kind: 'Weather & climate', open: 'weather', menu: 'source', match: id => id === 'weather', available: ({m}) => m.weather.length > 0, items: () => one('weather', 'Outside', 'Temperature, high and low')},
+  {id: 'climate', name: 'Thermostat', icon: 'thermo', sizes: 'sw', kind: 'Weather & climate', open: 'tiles-open', menu: 'item', match: id => id.startsWith('climate.'), items: ({m}) => ents(m, ofKind('climate')).map(thing(m))},
+  {id: 'reading', name: 'Room reading', icon: 'thermo', sizes: 'sw', kind: 'Weather & climate', open: 'tiles-open', menu: 'item', match: (id, m) => !!(m?.sensors?.[id] || m?.readings?.[id]),
+    items: ({m}) => [...Object.values(m.sensors || {}).filter(s => !s.left), ...Object.values(m.readings || {})].map(s => ({id: s.id, name: s.name, sub: roomName(m, s)})).sort((a, b) => a.name.localeCompare(b.name))},
+  {id: 'light', name: 'Light', icon: 'bulb', sizes: 'sw', kind: 'Lights, fans, shades', open: 'toggle', menu: 'light', match: id => id.startsWith('light.'), items: ({m}) => ents(m, ofKind('light')).map(thing(m))},
+  {id: 'fan', name: 'Fan', icon: 'fan', sizes: 's', kind: 'Lights, fans, shades', open: 'toggle', menu: 'fan', match: (id, m) => m?.entities[id]?.kind === 'fan', items: ({m}) => ents(m, ofKind('fan')).map(thing(m))},
+  {id: 'shade', name: 'Shade', icon: 'shade', sizes: 's', kind: 'Lights, fans, shades', open: 'toggle', menu: 'cover', match: (id, m) => !!m?.entities[id] && shade(m.entities[id]), items: ({m}) => ents(m, shade).map(thing(m))},
+  {id: 'lights-on', name: 'Lights on', icon: 'bulb', sizes: 's', kind: 'Lights, fans, shades', open: 'tiles-open', menu: 'tile-card', match: id => id === 'lights-on', available: ({m}) => ents(m, ofKind('light')).length > 0, items: () => one('lights-on', 'Lights on', 'How many, and All off')},
+  // A scene or script runs at a tap and draws its own icon large behind its name; an automation switches on or off at a tap (3.0).
+  {id: 'scene', name: 'Scene', icon: 'sparkles', sizes: 'sw', kind: 'Scenes', open: 'run', menu: 'item', match: id => id.startsWith('scene.'), items: ({m}) => ents(m, runnable('scene')).map(runItem(m, 'Scene'))},
+  {id: 'script', name: 'Script', icon: 'sparkle', sizes: 'sw', kind: 'Scripts', open: 'run', menu: 'item', match: id => id.startsWith('script.'), items: ({m}) => ents(m, runnable('script')).map(runItem(m, 'Script'))},
+  {id: 'automation', name: 'Automation', icon: 'repeat', sizes: 's', kind: 'Automations', open: 'toggle', menu: 'item', match: id => id.startsWith('automation.'), items: ({m}) => ents(m, ofKind('automation')).map(runItem(m, 'Automation'))},
+  // Helpers (3.0): a toggle switches and a button presses at a tap; a number, choice list, counter, text or date opens its popup.
+  {id: 'helper-toggle', name: 'Toggle', icon: 'power', sizes: 's', kind: 'Helpers', open: 'toggle', menu: 'item', match: id => id.startsWith('input_boolean.'), items: ({m}) => ents(m, e => e.domain === 'input_boolean').map(runItem(m, 'Toggle helper'))},
+  {id: 'helper-button', name: 'Button', icon: 'power', sizes: 's', kind: 'Helpers', open: 'run', menu: 'item', match: id => id.startsWith('input_button.'), items: ({m}) => ents(m, e => e.domain === 'input_button').map(runItem(m, 'Button helper'))},
+  {id: 'helper', name: 'Number, list, counter, text or date', icon: 'gauge', sizes: 'sw', kind: 'Helpers', open: 'tiles-open', menu: 'item', match: (id, m) => m?.entities[id]?.kind === 'helper',
+    items: ({m}) => ents(m, ofKind('helper')).map(e => runItem(m, `${HELPER_WORDS[e.domain]} helper`)(e))},
+  {id: 'player', name: 'Speaker or TV', icon: 'speaker', sizes: 'swl', kind: 'Speakers & TVs', open: 'player-open', menu: 'item', match: id => id.startsWith('media_player.'), items: ({m}) => m.players.map(id => m.entities[id]).filter(Boolean).map(thing(m))},
+  {id: 'camera', name: 'Camera', icon: 'camera', sizes: 'swl', kind: 'Cameras', open: 'cam-open', menu: 'item', match: id => id.startsWith('camera.'), available: ({p}) => hasService(p, 'security'), items: ({m}) => m.cameras.map(id => m.entities[id]).filter(Boolean).map(thing(m))},
+  {id: 'locks', name: 'Locks', icon: 'lock', sizes: 'sw', kind: 'Doors & security', open: 'tiles-open', menu: 'tile-card', match: id => id === 'locks', available: ({m}) => ents(m, ofKind('lock')).length > 0, items: () => one('locks', 'Locks', 'Every lock, worst first')},
+  {id: 'lock', name: 'Lock', icon: 'lock', sizes: 's', kind: 'Doors & security', open: 'lock', menu: 'item', match: id => id.startsWith('lock.'), items: ({m}) => ents(m, ofKind('lock')).map(thing(m))},
+  {id: 'gate', name: 'Garage door or gate', icon: 'garage', sizes: 's', kind: 'Doors & security', open: 'toggle', menu: 'item', match: (id, m) => !!m?.entities[id] && gate(m.entities[id]), items: ({m}) => ents(m, gate).map(thing(m))},
+  {id: 'doors', name: 'Doors & windows', icon: 'door', sizes: 'sw', kind: 'Doors & security', open: 'tiles-open', menu: 'tile-card', match: id => id === 'doors', available: ({m}) => ents(m, ofKind('opening')).length > 0, items: () => one('doors', 'Doors & windows', 'Open ones first')},
+  {id: 'opening', name: 'Door or window', icon: 'door', sizes: 's', kind: 'Doors & security', open: 'state-history', menu: 'item', match: (id, m) => m?.entities[id]?.kind === 'opening', items: ({m}) => ents(m, ofKind('opening')).map(thing(m))},
+  {id: 'safety', name: 'Smoke & leaks', icon: 'droplet', sizes: 's', kind: 'Doors & security', open: 'tiles-open', menu: 'tile-card', match: id => id === 'safety', available: ({m}) => ents(m, ofKind('safety')).length > 0, items: () => one('safety', 'Smoke & leaks', 'Alarms first')},
+  {id: 'alarm', name: 'Alarm', icon: 'shield', sizes: 'sw', kind: 'Doors & security', open: 'tiles-open', menu: 'item', match: id => id.startsWith('alarm_control_panel.'), items: ({m}) => ents(m, ofKind('alarm')).map(thing(m))},
+  {id: 'car', name: 'Car', icon: 'car', sizes: 'swl', kind: 'Vehicles', open: 'tiles-open', menu: 'car-menu', match: id => id.startsWith('car.'), available: ({p}) => hasService(p, 'vehicles'), items: ({m}) => (m.cars || []).map(c => ({id: `car.${c.id}`, name: c.name, sub: [c.make, c.model].filter(Boolean).join(' ')}))},
+  {id: 'appliance', name: 'Washer, dryer or dishwasher', icon: 'washer', sizes: 'sw', kind: 'Appliances & plugs', open: 'tiles-open', menu: 'tile-card', match: id => id.startsWith('wash.'), items: ({m}) => (m.laundry || []).map(a => ({id: `wash.${a.id}`, name: a.name, sub: a.label}))},
+  {id: 'switch', name: 'Switch or plug', icon: 'plug', sizes: 's', kind: 'Appliances & plugs', open: 'toggle', menu: 'item', match: (id, m) => m?.entities[id]?.kind === 'switch', items: ({m}) => ents(m, ofKind('switch')).map(thing(m))},
+  {id: 'room', name: 'Room', icon: 'sofa', sizes: (id, ctx) => (id === homeRoomCard(ctx) ? 'wl' : 'sw'), kind: 'Rooms', open: 'open-room', menu: 'item', match: id => id.startsWith('area.') || id.startsWith('pg~'),
+    items: ctx => { const s = homeSpace(ctx); return [...(s ? [{id: spaceKey(s), name: roomOf(ctx, spaceKey(s)).name, sub: 'Custom Home room'}] : []), ...Object.values(ctx.m.rooms).sort((a, b) => a.name.localeCompare(b.name)).map(r => ({id: `area.${r.id}`, name: r.name, sub: r.id === ctx.p.room ? 'Home room' : ''}))]; }},
+  {id: 'people', name: 'Family', icon: 'people', sizes: 'sw', kind: 'People', open: 'tiles-open', menu: 'tile-card', match: id => id === 'people', available: ({m}) => m.people.length > 0, items: () => one('people', 'Family', 'Who\u2019s home')},
+  {id: 'person', name: 'Person', icon: 'people', sizes: 's', kind: 'People', open: 'person', menu: 'item', match: id => id.startsWith('person.'), items: ({m}) => m.people.map(x => ({id: x.id, name: x.name, sub: x.label || ''}))},
+  {id: 'agenda', name: 'Up next', icon: 'calendar', sizes: 'swl', kind: 'Calendar & to-dos', open: 'tiles-open', menu: 'tile-card', match: id => id === 'agenda', available: ({m, p}) => hasService(p, 'calendar') && m.calendars.length > 0, items: () => one('agenda', 'Up next', 'The next events')},
+  {id: 'month', name: 'Month', icon: 'calendar', sizes: 'l', kind: 'Calendar & to-dos', open: 'nav', page: 'calendar', menu: 'tile-card', match: id => id === 'month', available: ({m, p}) => hasService(p, 'calendar') && m.calendars.length > 0, items: () => one('month', 'Month', 'This month, with its events')},
+  {id: 'todo', name: 'To-do list', icon: 'tasks', sizes: 'swl', kind: 'Calendar & to-dos', open: 'nav', page: 'tasks', menu: 'item', match: id => id.startsWith('todo.'), available: ({p}) => hasService(p, 'tasks'), items: ({m}) => ents(m, ofKind('todo')).map(thing(m))},
+  {id: 'sports', name: 'All games', icon: 'trophy', sizes: 'sw', kind: 'Sports', open: 'team-open', menu: 'tile-card', match: id => id === 'sports', available: ({p, states, now}) => hasService(p, 'sports') && shownGames(states, p, now || new Date()).length > 0, items: () => one('sports', 'All games', 'Live scores first')},
+  {id: 'team', name: 'Team', icon: 'trophy', sizes: 'sw', kind: 'Sports', open: 'team-open', menu: 'team-menu', match: id => id.startsWith('team:'), available: ({p}) => hasService(p, 'sports'),
+    items: ({states, p, now}) => shownGames(states, p, now || new Date()).map(g => ({id: `team:${g.id}`, name: p.aliases?.[g.id] || (g.kind === 'show' ? g.team.name : g.team.name || g.team.abbr), sub: g.kind === 'show' ? 'Wrestling' : g.league || ''}))},
+];
+/** Anything else that can be switched or read: name, state, a tap only where that's safe, and a hold for its menu. */
+const PLAIN_CARD = {id: 'plain', name: 'Device', icon: 'power', sizes: 's', kind: 'Appliances & plugs', open: 'state-history', menu: 'item', match: () => true, items: () => []};
+
+/** The Home cards Classic has, and the Tiles card each becomes. Weather & climate is two cards here, Outside and a thermostat. */
+const HOME_CARD_TILES = {clock: 'clock', glance: 'weather', agenda: 'agenda', people: 'people', room: 'room', status: 'status', energy: 'energy', shades: 'shade', media: 'player', camera: 'camera', sports: 'sports', sc: 'sc'};
+/** The pages, and the Tiles card that brings each to Home. */
+const PAGE_TILES = {home: 'clock', rooms: 'room', climate: 'climate', covers: 'shade', media: 'player', security: 'locks', calendar: 'agenda', tasks: 'todo', vehicles: 'car', sports: 'team', announce: 'player', alerts: 'status'};   // Announcements: the speakers' card, until it has a tile of its own
+
+/** The kind a card id on a screen is: its register entry, the plain card for any other entity, or null for something unknown. */
+function cardOf(id, m) {
+  return CARD_REG.find(c => c.match(id, m)) || (m?.entities?.[id] ? PLAIN_CARD : null);
+}
+const cardById = id => CARD_REG.find(c => c.id === id) || (id === 'plain' ? PLAIN_CARD : null);
+/** The sizes one card can take, as a string of s, w and l. */
+const cardSizes = (c, id, ctx) => (typeof c.sizes === 'function' ? c.sizes(id, ctx) : c.sizes);
+const kindShows = (c, ctx) => !c.available || !!c.available(ctx);
+
+/** A kind that is one card (Clock, Family), not one per thing. */
+const isSingle = c => c !== PLAIN_CARD && c.items.length === 0;
+
+/** Does the card still have something to draw? A saved one whose device or integration is gone is kept, and draws nothing. */
+function cardExists(id, ctx) {
+  const c = cardOf(id, ctx.m);
+  if (!c) return false;
+  if (!kindShows(c, ctx)) return false;
+  if (c.id === 'room') return id.startsWith('pg~') ? !!homeSpace(ctx) && spaceKey(homeSpace(ctx)) === id : !!ctx.m.rooms[id.slice(5)];
+  if (c.id === 'car') return (ctx.m.cars || []).some(x => `car.${x.id}` === id);
+  if (c.id === 'appliance') return (ctx.m.laundry || []).some(a => `wash.${a.id}` === id);
+  if (c.id === 'team') return c.items(ctx).some(x => x.id === id);
+  if (c.id === 'reading') return !!(ctx.m.sensors?.[id] || ctx.m.readings?.[id]);
+  if (c.id === 'person') return ctx.m.people.some(x => x.id === id);
+  if (isSingle(c)) return true;
+  return !!ctx.m.entities[id];
+}
+
+/** What the Add panel lists: each kind the house has, with its cards. */
+function addChoices(ctx) {
+  return CARD_KINDS.map(kind => ({kind, cards: CARD_REG.filter(c => c.kind === kind && kindShows(c, ctx)).flatMap(c => c.items(ctx).map(x => ({...x, card: c.id, icon: c.icon, sizes: cardSizes(c, x.id, ctx)})))}))
+    .filter(g => g.cards.length);
+}
+
+/** The id of the room card that's this display's Home room (a real room, or its Custom Home room). */
+function homeRoomCard(ctx) {
+  if (ctx?.m?.rooms?.[ctx.p?.room]) return `area.${ctx.p.room}`;
+  const s = ctx?.m && homeSpace(ctx);
+  return s ? spaceKey(s) : null;
+}
+
+/**
+ * The starting points, built from the real house: Main, then (with Three screens) the Home room's devices and the house. Each part names
+ * what it wants; whatever the house lacks is left out, so a screen never fills with things that don't exist. Bigger classes start with
+ * more. Nothing in a starting point is marked Always show, so an open door may borrow its last small place;
+ * a card someone adds is.
+ */
+const STARTS = {
+  s: [['Main', 'clock:l weather climate agenda:w player player2 sports people'], ['room', 'room:l devices:6 player:w'], ['House', 'camera:l car:w locks gate car2 camera2 lights-on people']],
+  m: [['Main', 'clock:l weather climate agenda:w player player2 sports people camera:w lights-on locks'], ['room', 'room:l devices:6 player:w sc:w status:w'], ['House', 'camera:l car:l camera2:w car2:w locks gate energy:w']],
+  l: [['Main', 'clock:l camera:l agenda:l player:w weather:w climate lights-on player2 sports people locks energy:w'], ['room', 'room:l player:l energy:l devices:6 climate player2 sc:w status:w'], ['House', 'camera:l camera2:l car:l locks lights-on gate camera3 car2:w energy:w doors todo:w']],
+  xl: [['Main', 'clock:l camera:l agenda:l player:w weather:w climate lights-on player2 sports people locks room:l energy:w gate car todo:w status:w'], ['room', 'room:l player:l energy:l devices:6 climate player2 sc:w status:w agenda:w todo:w'], ['House', 'camera:l camera2:l camera3:l car:l car2:w energy:w todo:w locks lights-on gate alarm doors safety']],
+};
+const ONE = {s: 'clock:l weather climate agenda:w player player2 lights-on locks'};
+
+function startScreens(ctx, how, cls, grid) {
+  const {m} = ctx, home = homeRoomCard(ctx), have = id => !!id && cardExists(id, ctx);
+  const nth = (list, n) => list[n - 1] || null;
+  const players = m.players.filter(id => m.entities[id]), cams = m.cameras.filter(id => m.entities[id]?.available), cars = (m.cars || []).map(c => `car.${c.id}`);
+  const homeDevs = home ? roomDevices(ctx, home) : [];
+  const want = (token, used) => {
+    const [name, size = 's'] = token.split(':'), [, base, n] = name.match(/^([a-z-]+?)(\d*)$/), k = +n || 1;
+    if (base === 'devices') return homeDevs.filter(id => !used.has(id)).slice(0, +size || 6).map(id => [id, 's']);
+    const id = base === 'room' ? home : base === 'player' ? nth(players, k) : base === 'camera' ? nth(cams, k) : base === 'car' ? nth(cars, k)
+      : base === 'climate' ? nth(ents(m, ofKind('climate')).map(e => e.id), k) : base === 'gate' ? nth(ents(m, gate).map(e => e.id), k)
+      : base === 'alarm' ? nth(ents(m, ofKind('alarm')).map(e => e.id), k) : base === 'todo' ? nth(ents(m, ofKind('todo')).map(e => e.id), k) : base;
+    return have(id) && !used.has(id) ? [[id, size]] : [];
+  };
+  const fill = tileClass(grid.cells);   // the recipe for the places this Tile size gives, so Standard and Compact start full
+  const recipe = how === 'one' ? [['Main', ONE[fill] || STARTS[fill][0][1]]] : STARTS[fill] || STARTS.s;
+  const out = [];
+  for (const [i, [label, text]] of recipe.entries()) {
+    if (label === 'room' && !home) continue;
+    const used = new Set(), items = [];
+    for (const t of text.split(' ')) for (const [id, size] of want(t, used)) {
+      const c = cardOf(id, m), sz = cardSizes(c, id, ctx).includes(size) ? size : cardSizes(c, id, ctx)[0];
+      if (grid && !packTiles([...items.map(x => [x.card, x.size]), [id, sz]], grid)) continue;
+      used.add(id); items.push({card: id, size: sz});
+    }
+    if (items.length || !i) out.push({id: `s${out.length + 1}`, name: label === 'room' ? roomOf(ctx, home.startsWith('area.') ? home.slice(5) : home)?.name || 'Room' : label, items});
+  }
+  return out;
+}
+
+/** The Home room's lights, fans, shades and switches, as Classic's room card lists them (its order and hiding), for the room's screen. */
+function roomDevices({m, p}, home) {
+  const R = roomOf({m, p}, home.startsWith('area.') ? home.slice(5) : home);
+  if (!R) return [];
+  return [...(R.items || []), ...(R.lights || []), ...(R.fans || []), ...(R.covers || [])].filter((id, i, a) => m.entities[id] && a.indexOf(id) === i && !(m.entities[id].kind === 'cover' && m.entities[id].access));
+}
+
+// \u2500\u2500 src/ui/analog.js
+// An analog clock face as SVG (3.0, item 67): a dial with hour and minute hands, and the same dial with Bolt, an original
+// robot whose arms are the hands. Drawn in currentColor lines only, so it takes the color of wherever it sits (Clock Mode's
+// amber, a tile's ink), lights few pixels against burn-in, and costs a weak tablet nothing to redraw once a minute. The hands
+// turn with an SVG transform; the seconds hand, when there is one, sweeps by a CSS animation the caller starts in step.
+
+const AN_C = 100;   // the dial's middle, in a 200 \u00d7 200 viewBox
+const anRot = a => `rotate(${Math.round(a * 10) / 10} ${AN_C} ${AN_C})`;
+
+// The twelve marks round the edge: the quarters longer and heavier.
+const AN_TICKS = Array.from({length: 12}, (_, i) => {
+  const q = i % 3 === 0;
+  return `<line x1="${AN_C}" y1="${q ? 7 : 9}" x2="${AN_C}" y2="${q ? 21 : 16}" stroke-width="${q ? 4.5 : 2.5}" transform="rotate(${i * 30} ${AN_C} ${AN_C})"/>`;
+}).join('');
+// The minutes between, as faint dots (plain dial only).
+const AN_DOTS = Array.from({length: 60}, (_, i) => (i % 5 ? `<circle cx="${AN_C}" cy="10.5" r=".9" transform="rotate(${i * 6} ${AN_C} ${AN_C})"/>` : '')).join('');
+
+// The twelve numbers (Numerals), upright, inside the edge.
+const AN_NUMS = Array.from({length: 12}, (_, i) => {
+  const n = i || 12, r = i * Math.PI / 6, x = (AN_C + Math.sin(r) * 76).toFixed(1), y = (AN_C - Math.cos(r) * 76).toFixed(1);
+  return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central">${n}</text>`;
+}).join('');
+// Minimal: only the four quarters, as short bars.
+const AN_QUARTERS = [0, 90, 180, 270].map(d => `<line x1="${AN_C}" y1="8" x2="${AN_C}" y2="22" stroke-width="5" transform="rotate(${d} ${AN_C} ${AN_C})"/>`).join('');
+
+/** The seconds hand: a wrapper the page keeps (data-keep), so the sweep started by the caller isn't restarted every minute. */
+const secondsHand = () => `<g class="an-sec" data-keep data-key="an-sec"><g><line x1="${AN_C}" y1="${AN_C + 16}" x2="${AN_C}" y2="14" stroke-width="1.6"/><circle cx="${AN_C}" cy="${AN_C}" r="3" stroke="none" fill="currentColor"/></g></g>`;
+
+/** A plain dial's hands: a short, heavy hour hand and a long minute hand, round-ended. */
+function plainHands(a, mTip = 24) {
+  return `<g class="an-h" transform="${anRot(a.h)}"><line x1="${AN_C}" y1="${AN_C + 8}" x2="${AN_C}" y2="52" stroke-width="7"/></g>
+    <g class="an-m" transform="${anRot(a.m)}"><line x1="${AN_C}" y1="${AN_C + 10}" x2="${AN_C}" y2="${mTip}" stroke-width="4.5"/></g>
+    <circle cx="${AN_C}" cy="${AN_C}" r="5.5" fill="currentColor" stroke="none"/>`;
+}
+
+// Bolt: a round-headed robot with an antenna and feet, his shoulders at the dial's middle, so his arms are the hands. His eyes
+// look the way the minute hand points, which only changes once a minute.
+function boltFigure(a) {
+  const rad = a.m * Math.PI / 180, ex = Math.round(Math.sin(rad) * 2.6 * 10) / 10, ey = Math.round(-Math.cos(rad) * 2.6 * 10) / 10;
+  // An arm: a dark outline first, so it reads clearly where it crosses his body, then the arm and a solid round glove.
+  const arm = (len, w) => {
+    const d = `M${AN_C} ${AN_C} L${AN_C} ${AN_C - len}`, gy = AN_C - len - w - 2;
+    return `<path d="${d}" stroke="#000" stroke-width="${w + 5}"/><circle cx="${AN_C}" cy="${gy}" r="${w + 4.5}" fill="#000" stroke="#000" stroke-width="4"/>
+      <path d="${d}" stroke-width="${w}"/><circle cx="${AN_C}" cy="${gy}" r="${w + 3}" fill="currentColor" stroke="none"/>`;
+  };
+  return `<g class="an-bolt" transform="translate(10 10) scale(.9)">
+      <line x1="${AN_C}" y1="40" x2="${AN_C}" y2="31" stroke-width="2.5"/><circle cx="${AN_C}" cy="28" r="3.5"/>
+      <rect x="74" y="40" width="52" height="40" rx="15" stroke-width="3"/>
+      <circle cx="89" cy="58" r="6.5" stroke-width="2.5"/><circle cx="111" cy="58" r="6.5" stroke-width="2.5"/>
+      <circle cx="${89 + ex}" cy="${58 + ey}" r="2.6" fill="currentColor" stroke="none"/><circle cx="${111 + ex}" cy="${58 + ey}" r="2.6" fill="currentColor" stroke="none"/>
+      <path d="M92 70 Q100 75 108 70" stroke-width="2.5"/>
+      <rect x="80" y="86" width="40" height="44" rx="11" stroke-width="3"/>
+      <circle cx="100" cy="118" r="4" stroke-width="2"/>
+      <path d="M90 130 L88 146 M110 130 L112 146" stroke-width="3.5"/><path d="M80 148 H94 M106 148 H120" stroke-width="5"/>
+    </g>
+    <g class="an-h" transform="${anRot(a.h)}">${arm(40, 5.5)}</g>
+    <g class="an-m" transform="${anRot(a.m)}">${arm(64, 4)}</g>
+    <circle cx="${AN_C}" cy="${AN_C}" r="5" fill="currentColor" stroke="none"/>`;
+}
+
+/** The dial's looks: 'plain' (ticks and minute dots), 'numerals' (the twelve numbers), 'minimal' (four marks), 'character' (ticks and Bolt). */
+const ANALOG_LOOKS = ['plain', 'numerals', 'minimal', 'character'];
+
+/**
+ * The face for a time. `look`: one of ANALOG_LOOKS, anything else draws plain. `seconds`: draw the seconds hand (the caller
+ * decides, from the display's motion setting). `label`: what a screen reader hears, such as "10:42 PM".
+ */
+function analogFace({now, look = 'plain', seconds = false, label = ''}) {
+  const a = handAngles(now), lk = ANALOG_LOOKS.includes(look) ? look : 'plain';
+  const marks = {plain: `<g class="an-ticks">${AN_TICKS}</g><g class="an-dots" fill="currentColor" stroke="none">${AN_DOTS}</g>`,
+    numerals: `<g class="an-dots" fill="currentColor" stroke="none">${AN_DOTS}</g><g class="an-nums" fill="currentColor" stroke="none" font-size="21" font-weight="600">${AN_NUMS}</g>`,
+    minimal: `<g class="an-ticks">${AN_QUARTERS}</g>`, character: `<g class="an-ticks">${AN_TICKS}</g>`}[lk];
+  return `<svg class="an an-${lk}" viewBox="0 0 200 200" role="img" aria-label="${label}" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    ${lk === 'minimal' ? '' : `<circle class="an-ring" cx="${AN_C}" cy="${AN_C}" r="97" stroke-width="1.5"/>`}
+    ${marks}
+    ${lk === 'character' ? boltFigure(a) : plainHands(a, lk === 'numerals' ? 36 : 24)}
+    ${seconds ? secondsHand() : ''}
+  </svg>`;
+}
+
+/** The seconds hand's animation delay, so its sweep starts where the real second is: a negative delay into the 60 s turn. */
+const secondsDelay = (ms = Date.now()) => `${-((ms % 60000) / 1000).toFixed(2)}s`;
+
+// \u2500\u2500 src/ui/tiles.js
+// Tiles (3.0): the optional second Home layout. A grid of cards in three sizes on one to five screens, each card one thing at a glance.
+// The cards come from the register (src/core/cardreg.js); this file draws each kind (TILE_VIEWS) and the screen around them. Taps, slides
+// and holds are PG Dash's own: a light is a `data-tile` like every device tile, anything else names an existing action and menu.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const tlR = n => (n == null || !Number.isFinite(+n) ? '\u2013' : Math.round(n));
+const tlHd = (ic, t, badge = '') => `<div class="tt-hd">${icon(ic)}<span>${esc(t)}</span>${badge}</div>`;
+/** The small lit "doing" icon in a header's corner, only while something is happening. */
+const tlDoing = (ic, c = '') => `<i class="tt-do ${c}">${ic === 'eq' ? '<b></b><b></b><b></b>' : icon(ic)}</i>`;
+const tlFx = (ctx, html) => (ctx.tileFx === 'off' ? '' : html);
+const tlBg = (ctx, cls, css = '', inner = '') => tlFx(ctx, `<i class="tt-bg ${cls}" style="${css}" aria-hidden="true">${inner}</i>`);
+const tlName = (ctx, id, fallback) => ctx.p.aliases?.[id] || fallback;
+/** A device's name: its short name on a screen named for its room ("Ceiling" on Living Room), else with the room ("Living Room Ceiling"). */
+const tlDev = (ctx, e) => ctx.p.aliases?.[e.id] || (ctx.screenName && ctx.m.rooms[e.room]?.name === ctx.screenName ? e.name : e.fullName || e.name);
+
+/** This display's Tiles setup now: the grid, the arrangement's class, and its screens (its own, or the starting point it hasn't changed). */
+function tilesNow(ctx) {
+  const {p, layout} = ctx, t = cleanTiles(p.tiles), dock = dockOf(p, layout.name, layout.width > layout.height);
+  const {grid, cls} = tileLayout(layout, dock, t.space);
+  const own = screensFor(t, cls);
+  const screens = own || startScreens(ctx, t.start, cls, grid);
+  return {t, grid, cls, screens, own: !!own && !!t.sets[cls], dock};
+}
+
+/** Every light, fan and shade in a room card's or a room's lamps' colors, for the glow behind it. */
+function roomGlow(ctx, ids) {
+  const lit = ids.map(id => ctx.m.entities[id]).filter(e => e?.kind === 'light' && e.on && !e.members).slice(0, 4), spots = ['86% 20%', '96% 70%', '62% 98%', '55% 8%'];
+  return lit.length ? tlBg(ctx, 'tt-glow', `background:${lit.map((e, i) => `radial-gradient(circle at ${spots[i]},rgba(${glowOf(e)},.34),transparent 46%)`).join(',')}`) : '';
+}
+
+/** The sun's path through the day, or the moon at night, behind the clock. */
+function dayArc(ctx) {
+  const d = ctx.now, mins = d.getHours() * 60 + d.getMinutes(), up = 418, dn = 1045, sun = mins >= up && mins < dn;
+  const f = sun ? (mins - up) / (dn - up) : ((mins - dn + 1440) % 1440) / (1440 - dn + up), x = 8 + f * 84, y = 86 - Math.sin(f * Math.PI) * 62;
+  const g = sun ? '255,190,90' : '170,185,255', path = Array.from({length: 21}, (_, i) => `${i ? 'L' : 'M'}${(8 + i * 4.2).toFixed(1)} ${(86 - Math.sin(i / 20 * Math.PI) * 62).toFixed(1)}`).join('');
+  return tlBg(ctx, 'tt-arc', `--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--g:${g}`, `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${path}"/></svg><b class="${sun ? '' : 'moon'}"></b>`);
+}
+
+/** "2 PM", or "14:00" in 24-hour time. */
+const tlHour = (ctx, at) => { const hr = new Date(at).getHours(); return ctx.use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
+/** Running timers and appliances as small pills (the clock's), with a countdown that ticks by itself (data-end). */
+function watchPills(ctx, max) {
+  const run = watchingNow(ctx).filter(w => w.state === 'running' || w.state === 'paused');
+  if (!run.length) return '';
+  const pill = w => `<button class="tt-pill" data-act="${w.open}" data-id="${esc(w.id)}" data-key="tp-${esc(w.key)}">${icon(w.icon)}${esc(w.name)} <b class="num"${w.endsAt && w.state === 'running' ? ` data-end="${w.endsAt}"` : ''}>${esc(w.text)}</b></button>`;
+  return `<div class="tt-pills">${run.slice(0, max).map(pill).join('')}${run.length > max ? `<span class="tt-pill">+${run.length - max}</span>` : ''}</div>`;
+}
+
+/** The thermostat's tint: orange only while it's heating and blue only while cooling, by the Climate card's own rule (hvacActivity). */
+const runningOf = c => (c && c.available && c.mode !== 'off' ? c.activity : null);
+
+const camLive = (ctx, e) => (ctx.p.liveCameras || []).includes(e.id) && e.available;
+const camSrc = (ctx, e) => (e.picture && e.available ? `${ctx.hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${ctx.camTick || 0}` : '');
+
+/** A car's level: battery, else fuel. */
+function carLevel(ctx, car) {
+  const b = carReading(ctx.states, car.battery), f = carReading(ctx.states, car.fuel), lvl = b?.value ?? f?.value;
+  return {lvl: Number.isFinite(+lvl) ? Math.round(lvl) : null, ev: !!b, charging: car.charging ? ctx.states[car.charging]?.state === 'on' || /charging/i.test(ctx.states[car.charging]?.state || '') : false};
+}
+
+/**
+ * Each kind's picture: (ctx, id, size) \u2192 {cls, label, body}. `label` is what a screen reader says, with the state. Every kind in the
+ * register has one, for each of its sizes; the plain card draws anything else.
+ */
+const TILE_VIEWS = {
+  clock: (ctx, id, z) => {
+    const c = clockParts(ctx.now, ctx.use24), date = ctx.now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+    const alarm = z === 'l' || z === 'w' ? alarmLines(ctx, z === 'l' ? 3 : 1) : '';
+    const t = cleanTiles(ctx.p.tiles), look = t.clock, secs = t.clockSec && ctx.motion?.mode === 'on', label = `${c.time}${c.ampm ? ` ${c.ampm}` : ''}, ${date}`;
+    const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? (look === 'digital' ? 2 : 1) : 0);
+    const greet = `${alarm}<div><div class="tt-greet">${esc(greetingFor(ctx.now.getHours(), primaryName(ctx)))}</div><div class="tt-s">${esc(date)}</div></div>`;
+    // Beside a dial or the stacked numbers on a wide tile, there's room for the date, one alarm and one pill.
+    const side = `<div class="tt-clk-side"><div class="tt-s">${esc(date)}</div>${alarm}${pills}</div>`;
+    if (look !== 'digital' && look !== 'stacked') {   // a dial; Bolt is too small to read on a small tile, so it gets the plain dial there
+      const lk = look === 'character' && z === 's' ? 'plain' : look;
+      const dial = `<div class="tt-dial" data-key="tt-dial-${lk}">${analogFace({now: ctx.now, look: lk, seconds: secs, label: timeText(ctx.now, ctx.use24)})}</div>`;
+      return {cls: `clk tt-an tt-an-${lk}`, label, body: `${dayArc(ctx)}${dial}${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
+    }
+    const sec = secs ? `<span class="tt-sec" data-tsec>:${String(ctx.now.getSeconds()).padStart(2, '0')}</span>` : '';
+    const [hh, mm] = c.time.split(':');
+    if (look === 'stacked') return {cls: 'clk tt-stk', label, body: `${dayArc(ctx)}<div class="tt-clock tt-stack num"><span>${hh}</span><span>${mm}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</span></div>${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
+    return {cls: 'clk', label, body: `${dayArc(ctx)}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
+      ${z === 'l' ? greet : z === 'w' ? `<div class="tt-s">${esc(date)}</div>${alarm}` : ''}
+      ${pills}`};
+  },
+  status: (ctx, id, z) => {
+    const iss = ctx.issues || [], lights = Object.values(ctx.m.entities).filter(e => e.kind === 'light' && e.on && !e.members).length;
+    const playing = ctx.m.players.map(x => ctx.m.entities[x]).filter(e => e?.state === 'playing');
+    const lines = [...iss.slice(0, z === 'l' ? 4 : 2).map(i => [i.severity === 'bad' ? 'alert' : 'alert', i.title, i.severity]),
+      ...(lights ? [['bulb', `${lights} light${lights === 1 ? '' : 's'} on`, '']] : []), ...playing.slice(0, 1).map(e => ['music', `${e.title || 'Playing'} \u00b7 ${e.name}`, ''])];
+    return {cls: iss.length ? 'tt-attn' : '', label: `Around the house: ${iss.length ? `${iss.length} need attention` : 'all clear'}`,
+      body: `${tlHd('home', 'Around the house')}<div class="tt-lines">${(lines.length ? lines : [['check', 'All clear', 'good']]).slice(0, z === 'l' ? 6 : 3).map(([ic, t, sev]) => `<div class="tt-li ${sev}">${icon(ic)}<span>${esc(t)}</span></div>`).join('')}</div>`};
+  },
+  sc: (ctx, id, z) => {
+    const items = ctx.p.shortcuts.map(x => shortcutItem(ctx.m, x)).filter(Boolean).slice(0, z === 'l' ? 8 : 4);
+    return {cls: 'tt-scs', label: 'Shortcuts', body: `${tlHd('grid', 'Shortcuts')}<div class="tt-scg">${items.map(x => shortcutButton(x, {...ctx, arrange: null})).join('')}</div>`};
+  },
+  energy: (ctx, id, z) => {
+    const p = ctx.p.energy ? ctx.p : {...ctx.p, energy: 'auto'}, parts = energyParts(p, ctx.energy?.rates, ctx.states) || [], now = energyNow(parts, ctx.states), h = ctx.energy?.hist;
+    const pts = h?.key === parts.map(r => r.id).join() ? h.points : null, g = z !== 's' && pts && sparkPath(pts, 300, 90);
+    const [num, unit] = powerText(now.use).split(' '), solar = now.by?.solar;
+    return {cls: 'tt-en', label: `Energy: ${powerText(now.use)}`, body: `${tlHd('bolt', 'Energy', solar > 0 ? tlDoing('sun', 'sunny') : '')}
+      ${g?.line ? `<svg class="tt-chart" viewBox="0 0 300 90" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="${g.area}"/><path class="l" d="${g.line}"/></svg>` : ''}
+      <div><div class="tt-v num">${esc(num)}${unit ? `<small>${esc(unit)}</small>` : ''}</div><div class="tt-s">${now.use == null ? 'Not reporting' : solar != null ? `Solar ${esc(powerText(solar))}` : 'House using now'}</div></div>`};
+  },
+  timers: (ctx, id, z) => {
+    const t = (ctx.timers || [])[0];
+    return {cls: '', label: t ? `Timer: ${leftText(timerLeft(t, +ctx.now))} left` : 'Timers', body: `${tlHd('clock', 'Timers', t ? tlDoing('clock') : '')}
+      ${t ? `<div class="tt-v num"${t.state === 'running' ? ` data-end="${t.endsAt}"` : ''}>${t.state === 'ringing' ? 'Done' : leftText(timerLeft(t, +ctx.now))}</div>`
+        : `<div class="tt-chips">${TIMER_PRESETS.slice(1, z === 'w' ? 5 : 3).map(n => `<button class="tt-pill" data-act="timer-start" data-v="${n * 60}">${n} min</button>`).join('')}</div>`}`};
+  },
+  weather: (ctx, id, z) => {
+    const w = ctx.weather?.entity;
+    if (!w) return null;
+    const hours = z === 's' ? [] : (ctx.forecast?.hourly || []).slice(0, z === 'l' ? 6 : 4);
+    const hr = hours.length ? `<div class="tt-hours" style="--n:${hours.length}">${hours.map((h, i) => `<span><small>${i ? esc(tlHour(ctx, h.datetime)) : 'Now'}</small>${icon(weatherIcon(h.condition))}<b class="num">${tlR(h.temperature)}\u00b0</b></span>`).join('')}</div>` : '';
+    const sky = ctx.tileFx === 'off' ? '' : skyScene(w.state, skyNight(ctx.states, ctx.now)).replace('data-key="wxsky"', `data-key="wxsky-${esc(ctx.tileKey || 'tt')}"`);
+    return {cls: 'tt-sky', label: `Outside: ${weatherLabel(w.state)}, ${tlR(w.temperature)}\u00b0`, body: `${sky}${tlHd(weatherIcon(w.state), 'Outside')}
+      <div class="tt-split"><div><div class="tt-v num">${tlR(w.temperature)}\u00b0</div><div class="tt-s num">${ctx.weather.hi != null ? `H ${tlR(ctx.weather.hi)}\u00b0 \u00b7 L ${tlR(ctx.weather.lo)}\u00b0` : esc(weatherLabel(w.state))}</div></div>${hr}</div>`};
+  },
+  climate: (ctx, id, z) => {
+    const e0 = ctx.m.entities[id];
+    if (!e0) return null;
+    const c = shownClimate(e0), act = runningOf(c), name = tlName(ctx, id, thermostatName(c));
+    const lo = c.low ?? c.target, hi = c.high ?? c.target, say = !c.available ? 'Offline' : act === 'heat' ? `Heating to ${tlR(c.low ?? c.target)}\u00b0` : act === 'cool' ? `Cooling to ${tlR(c.high ?? c.target)}\u00b0`
+      : c.mode === 'off' ? 'Off' : c.low != null && c.high != null ? `Keep ${tlR(lo)}\u2013${tlR(hi)}\u00b0` : setpointText(c);
+    return {cls: act ? `tt-${act}` : '', label: `${name}: ${tlR(c.current)}\u00b0, ${say}`, body: `${act ? tlBg(ctx, 'tt-breath') : ''}${tlHd('thermo', name, act ? tlDoing(act === 'heat' ? 'flame' : 'snow', act) : '')}
+      <div><div class="tt-v num">${tlR(c.current)}\u00b0</div><div class="tt-s">${esc(say)}${z === 'w' && c.humidity != null ? ` \u00b7 ${tlR(c.humidity)}% humidity` : ''}</div></div>`};
+  },
+  reading: (ctx, id, z) => {
+    const s = ctx.m.sensors?.[id] || ctx.m.readings?.[id];
+    if (!s) return null;
+    const v = s.kind === 'reading' ? s.text : s.value != null ? `${tlR(s.value)}${s.kind === 'humidity' ? '%' : '\u00b0'}` : '\u2013', name = tlName(ctx, id, s.name);
+    return {cls: '', label: `${name}: ${v}`, body: `${tlHd(s.kind === 'humidity' ? 'droplet' : 'thermo', name)}<div><div class="tt-v num">${esc(v ?? '\u2013')}</div><div class="tt-s">${esc(ctx.m.rooms[s.room]?.name || (s.available === false ? 'Offline' : ''))}</div></div>`};
+  },
+  light: (ctx, id, z) => {
+    const e = ctx.m.entities[id];
+    if (!e) return null;
+    const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0, name = tlDev(ctx, e);
+    return {tile: true, cls: `tt-lt${e.on ? ' on' : ''}${e.dimmable ? '' : ' onoff'}${e.available ? '' : ' unavail'}`, style: `--v:${pct / 100};--c:${glowOf(e)}`, label: `${name}, ${!e.available ? 'offline' : e.on ? `${pct} percent` : 'off'}`,
+      body: `<span class="fill"></span><div class="tt-row"><span class="tt-ic">${entityIcon(e, false)}</span><span class="pct num">${e.on && e.dimmable ? `${pct}%` : ''}</span></div>
+        <div><div class="tt-n">${esc(name)}</div><div class="tt-s">${!e.available ? 'Offline' : e.on ? (e.effect && !/^(none|solid)$/i.test(e.effect) ? esc(e.effect) : 'On') : 'Off'}</div></div>`};
+  },
+  fan: (ctx, id) => {
+    const e = ctx.m.entities[id];
+    if (!e) return null;
+    const step = fanStep(e), n = e.speeds, frac = e.on ? (n ? step / n : 1) : 0, name = tlDev(ctx, e);
+    return {tile: true, cls: `tt-fan${e.on ? ' on' : ''}${n ? '' : ' onoff'}${e.available ? '' : ' unavail'}`, style: `--v:${frac};--c:120,200,255;--spd:${e.on ? Math.max(1, Math.round(frac * 3)) : 1}`, label: `${name}, ${fanStatus(e)}`,
+      body: `<span class="fill"></span><div class="tt-row"><span class="tt-ic">${icon('fan')}</span><span class="pct">${e.on && n ? esc(speedLabel(e, step)) : ''}</span></div><div><div class="tt-n">${esc(name)}</div><div class="tt-s">${esc(e.available ? fanStatus(e) : 'Offline')}</div></div>`};
+  },
+  shade: (ctx, id) => {
+    const e = ctx.m.entities[id];
+    if (!e) return null;
+    const open = e.available && e.state !== 'closed' && e.state !== 'unknown', v = !open ? 0 : e.position != null ? e.position / 100 : 1, name = tlDev(ctx, e);
+    return {tile: true, cls: `tt-shade${open ? ' on' : ''}${e.available ? '' : ' unavail'}${e.features & 4 ? '' : ' onoff'}`, style: `--v:${v};--c:150,190,235`, label: `${name}, ${coverStatus(e)}`,
+      body: `<span class="fill"></span><div class="tt-row"><span class="tt-ic">${entityIcon(e)}</span><span class="pct num"></span></div><div><div class="tt-n">${esc(name)}</div><div class="tt-s">${esc(coverStatus(e))}</div></div>`};
+  },
+  'lights-on': ctx => {
+    const all = Object.values(ctx.m.entities).filter(e => e.kind === 'light' && !e.members), on = all.filter(e => e.on), rooms = new Set(on.map(e => e.room).filter(Boolean)).size;
+    return {cls: '', label: `Lights on: ${on.length}`, body: `${tlHd('bulb', 'Lights on')}<div><div class="tt-v num">${on.length}</div><div class="tt-s">${on.length ? `${rooms || 1} room${rooms === 1 ? '' : 's'}` : 'All off'}</div></div>
+      ${tlFx(ctx, `<span class="tt-bulbs" aria-hidden="true">${all.slice(0, 12).map(e => `<i class="${e.on ? 'on' : ''}" style="--c:${glowOf(e)}"></i>`).join('')}</span>`)}`};
+  },
+  player: (ctx, id, z) => {
+    const e = ctx.m.entities[id];
+    if (!e) return null;
+    const play = e.state === 'playing', paused = e.state === 'paused', art = e.picture && (play || paused) ? ctx.hassUrl(e.picture) : '', name = tlName(ctx, id, ctx.m.rooms[e.room] && ctx.m.players.filter(x => ctx.m.entities[x]?.room === e.room).length === 1 ? ctx.m.rooms[e.room].name : e.fullName || e.name);
+    const title = play || paused ? e.title || e.app || (play ? 'Playing' : 'Paused') : e.available ? (e.state === 'off' ? 'Off' : 'Nothing playing') : 'Offline';
+    const btn = play || paused ? `<button class="tt-rnd on" data-act="media" data-cmd="toggle" data-id="${esc(id)}" aria-label="${play ? 'Pause' : 'Play'} ${esc(name)}">${icon(play ? 'pause' : 'play')}</button>` : '';
+    const small = z === 's', vp = volumePlayer(ctx.m, e), vol = vp.available && !['off', 'standby'].includes(vp.state) ? volumeControl(vp).kind : null;
+    // A slide turns the volume (_volSlide): the bar fills like a light's while it moves, then fades. Behind it, the cover, large and soft.
+    const shown = ctx.volShow?.id === id, step = ctx.volShow?.step;
+    const bar = vol ? `<span class="tt-vol${shown ? ' on' : ''}" style="--vol:${vol === 'level' ? vp.volume ?? 0 : 0}" aria-hidden="true"><i></i><b>${vol === 'level' ? `${Math.round((vp.volume ?? 0) * 100)}%` : step > 0 ? 'Volume up' : step < 0 ? 'Volume down' : 'Volume'}</b></span>` : '';
+    return {cls: `tt-pl${art ? ' arted' : ''}${paused ? ' paused' : ''}${vol ? ' canvol' : ''}`, style: '', label: `${name}: ${title}${play ? ', playing' : paused ? ', paused' : ''}${vol === 'level' ? `, volume ${Math.round((vp.volume ?? 0) * 100)} percent` : ''}`,
+      body: `${art ? `<canvas class="tt-blur" width="${BLUR_PX}" height="${BLUR_PX}" data-blur="${esc(art)}" aria-hidden="true"></canvas>` : ''}${bar}${tlHd(e.app && /tv/i.test(e.name) ? 'tv' : /tv/i.test(e.name) ? 'tv' : 'speaker', name, play ? tlDoing('eq') : '')}
+      ${small ? `<div class="tt-row tt-bot"><div class="tt-two">${esc(title)}</div>${btn}</div>`
+        : `<div class="tt-row tt-bot">${art ? `<span class="tt-art" style="background-image:url('${esc(art)}')"></span>` : ''}<div class="tt-grow"><div class="tt-n tt-clip">${esc(title)}</div><div class="tt-s tt-clip">${esc(play || paused ? e.artist || '' : '')}</div></div>${btn}</div>`}`};
+  },
+  camera: (ctx, id) => {
+    const e = ctx.m.entities[id];
+    if (!e) return null;
+    const live = camLive(ctx, e), src = camSrc(ctx, e), name = tlName(ctx, id, e.fullName || e.name);
+    return {cls: 'tt-cam', label: `${name}: ${!e.available ? 'offline' : live ? 'live' : 'snapshot'}`, body: `<span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
+      ${live ? `<span class="cam-stream" data-camera-stream="${esc(id)}" data-keep></span>` : ''}<span class="tt-lv">${!e.available ? 'Offline' : live ? '<i class="tt-dot"></i>Live' : 'Snapshot'}</span><span class="tt-cap">${esc(name)}</span>`};
+  },
+  locks: ctx => {
+    const ls = Object.values(ctx.m.entities).filter(e => e.kind === 'lock'), bad = ls.filter(e => !(e.available && !e.jammed && e.locked === true && e.state !== 'locking' && e.state !== 'unlocking'));
+    const word = !bad.length ? 'All locked' : bad.length === 1 ? (bad[0].locked === false ? `${bad[0].name} unlocked` : `${bad[0].name} not confirmed`) : `${bad.length} not locked`;
+    return {cls: bad.length ? 'tt-warn' : 'tt-safe', label: `Locks: ${word}`, body: `${bad.length ? '' : tlBg(ctx, 'tt-shield')}${tlHd(bad.length ? 'unlock' : 'lock', 'Locks')}<div><div class="tt-n">${esc(word)}</div><div class="tt-s">${ls.length} lock${ls.length === 1 ? '' : 's'}</div></div>`};
+  },
+  lock: (ctx, id) => {
+    const e = ctx.m.entities[id];
+    if (!e) return null;
+    const busy = e.state === 'locking' || e.state === 'unlocking', sure = e.available && !e.jammed && e.locked != null && !busy;
+    const st = !e.available ? 'Not responding' : e.jammed ? 'Jammed' : busy ? (e.state === 'locking' ? 'Locking\u2026' : 'Unlocking\u2026') : e.locked === true ? 'Locked' : e.locked === false ? 'Unlocked' : 'Unknown';
+    const name = tlName(ctx, id, e.fullName || e.name);
+    return {cls: sure && e.locked ? 'tt-safe' : 'tt-warn', label: `${name}: ${st}`, body: `${sure && e.locked ? tlBg(ctx, 'tt-shield') : ''}${tlHd(sure && e.locked ? 'lock' : sure ? 'unlock' : 'shieldalert', name)}<div class="tt-row tt-bot"><div class="tt-grow"><div class="tt-n">${esc(st)}</div>${e.since ? `<div class="tt-s">${esc(agoText(e.since, ctx.now))}</div>` : ''}</div></div>`};
+  },
+  gate: (ctx, id) => {
+    const e = ctx.m.entities[id];
+    if (!e) return null;
+    const open = e.available && e.state !== 'closed', name = tlName(ctx, id, e.fullName || e.name);
+    const close = e.available && (e.state === 'open' || e.state === 'opening') ? `<button class="tt-pill" data-act="garage-close" data-id="${esc(id)}">${icon('download')}Close</button>` : '';
+    return {tile: true, cls: !e.available ? 'tt-warn' : open ? 'tt-warn' : '', label: `${name}: ${coverStatus(e)}`, body: `${tlBg(ctx, `tt-gdoor${open ? ' up' : ''}`, '', '<b></b>')}${tlHd('garage', name)}<div class="tt-row tt-bot"><div class="tt-grow"><div class="tt-n">${esc(!e.available ? 'Not responding' : coverStatus(e))}</div></div>${close}</div>`};
+  },
+  doors: (ctx, id, z) => {
+    const ds = Object.values(ctx.m.entities).filter(e => e.kind === 'opening'), open = ds.filter(e => e.available && e.open), off = ds.filter(e => !e.available);
+    const word = open.length ? (open.length === 1 ? `${open[0].name} open` : `${open.length} open`) : off.length ? `${off.length} not responding` : 'All closed';
+    return {cls: open.length || off.length ? 'tt-warn' : '', label: `Doors and windows: ${word}`, body: `${tlHd(open.length ? 'dooropen' : 'door', 'Doors & windows')}<div><div class="tt-n">${esc(word)}</div>${z === 'w' && open.length > 1 ? `<div class="tt-s">${esc(open.slice(0, 3).map(e => e.name).join(', '))}</div>` : `<div class="tt-s">${ds.length} sensor${ds.length === 1 ? '' : 's'}</div>`}</div>`};
+  },
+  opening: (ctx, id) => {
+    const e = ctx.m.entities[id];
+    if (!e) return null;
+    const open = e.available && e.open, name = tlName(ctx, id, e.fullName || e.name);
+    return {cls: !e.available || open ? 'tt-warn' : '', label: `${name}: ${!e.available ? 'not responding' : open ? 'open' : 'closed'}`,
+      body: `${tlHd(e.where === 'window' ? 'window' : open ? 'dooropen' : 'door', open ? 'Open' : name)}<div><div class="tt-n">${esc(open ? name : !e.available ? 'Not responding' : 'Closed')}</div>${e.since ? `<div class="tt-s">${open ? `For ${esc(agoText(e.since, ctx.now).replace(/ ago$/, ''))}` : esc(agoText(e.since, ctx.now))}</div>` : ''}</div>`};
+  },
+  safety: ctx => {
+    const ss = Object.values(ctx.m.entities).filter(e => e.kind === 'safety'), on = ss.filter(e => e.alarm), off = ss.filter(e => !e.available);
+    const word = on.length ? `${on[0].name}` : off.length ? `${off.length} not responding` : 'All clear';
+    return {cls: on.length ? 'tt-bad' : off.length ? 'tt-warn' : '', label: `Smoke and leaks: ${word}`, body: `${tlHd(on.length ? 'alert' : 'droplet', 'Smoke & leaks')}<div><div class="tt-n">${esc(word)}</div><div class="tt-s">${on.length ? 'Detected' : `${ss.length} sensor${ss.length === 1 ? '' : 's'}`}</div></div>`};
+  },
+  alarm: (ctx, id) => {
+    const e = ctx.m.entities[id];
+    if (!e) return null;
+    const st = ctx.states[id]?.state || 'unknown', name = tlName(ctx, id, e.fullName || e.name), word = st === 'unavailable' ? 'Not responding' : st.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+    return {cls: st === 'triggered' ? 'tt-bad' : /^armed/.test(st) ? 'tt-safe' : '', label: `${name}: ${word}`, body: `${tlHd('shield', name)}<div><div class="tt-n">${esc(word)}</div></div>`};
+  },
+  car: (ctx, id, z) => {
+    const car = (ctx.m.cars || []).find(c => `car.${c.id}` === id);
+    if (!car) return null;
+    const {lvl, ev, charging} = carLevel(ctx, car), rng = carReading(ctx.states, car.range), lock = car.lock ? carLockState(ctx.states, car.lock) : null, where = carWhere(ctx.states, car.where);
+    const low = lvl != null && lvl < (ctx.p.carLow || 15), name = tlName(ctx, `device:${car.id}`, car.name);
+    const lockWord = lock === 'locked' ? 'Locked' : lock === 'unlocked' ? 'Unlocked' : lock ? 'Lock not confirmed' : '';
+    const pic = car.picture ? `<img src="${esc(car.picture)}" alt="">` : carDrawing(0);
+    const btns = z === 'l' ? `<div class="tt-chips">${lock === 'unlocked' ? `<button class="tt-pill" data-act="car-lock" data-id="${esc(car.lock)}">${icon('lock')}Lock</button>` : lock ? `<button class="tt-pill" data-act="car-unlock" data-id="${esc(car.lock)}">${icon('unlock')}Unlock</button>` : ''}${car.start ? `<button class="tt-pill" data-act="car-start" data-id="${esc(car.start)}">${icon('power')}Start</button>` : ''}<button class="tt-pill" data-act="car-details" data-v="${esc(car.id)}">Details</button></div>` : '';
+    return {cls: `tt-car${lock === 'unlocked' ? ' tt-warn' : ''}`, label: `${name}: ${lvl ?? '\u2013'} percent${rng ? `, ${rng.text} ${rng.unit}` : ''}${lockWord ? `, ${lockWord.toLowerCase()}` : ''}`,
+      body: `${ev && charging ? tlBg(ctx, 'tt-charge', `--p:${lvl || 0}%`, '<b></b>') : ''}${tlHd('car', name, ev && charging ? tlDoing('bolt', 'good') : '')}
+      <span class="tt-carpic${z === 's' ? ' faint' : ''}">${pic}</span>
+      <div>${z === 'l' ? `<div class="tt-bar"><i style="--p:${lvl || 0}%;${ev ? 'background:var(--good)' : low ? 'background:var(--bad)' : ''}"></i></div>` : ''}
+        <div class="tt-n num">${lvl != null ? `${lvl}%` : '\u2013'}${rng ? ` <small>${esc(rng.text)} ${esc(rng.unit)}</small>` : ''}</div>
+        <div class="tt-s">${esc([lockWord, z !== 's' ? where : ''].filter(Boolean).join(' \u00b7 ') || (charging ? 'Charging' : ev ? 'Battery' : 'Fuel'))}</div>${btns}</div>`};
+  },
+  switch: (ctx, id) => TILE_VIEWS.plain(ctx, id, 's'),
+  scene: (ctx, id, z) => TILE_VIEWS.action(ctx, id, z),
+  script: (ctx, id, z) => TILE_VIEWS.action(ctx, id, z),
+  /** A scene or script: its own icon large behind its name. */
+  action: (ctx, id, z) => {
+    const e = ctx.m.entities[id];
+    if (!e) return null;
+    const name = tlName(ctx, id, e.fullName || e.name), what = {scene: 'Scene', script: 'Script', input_button: 'Button'}[e.domain] || 'Shortcut', running = e.domain === 'script' && e.state === 'on';
+    const say = !e.available ? 'Offline' : running ? 'Running' : what;
+    return {cls: `tt-act${running ? ' on' : ''}${e.available ? '' : ' unavail'}`, label: `${name}, ${say.toLowerCase()}`,
+      body: `<span class="tt-bgic" aria-hidden="true">${entityIcon(e)}</span><div class="tt-row"><span class="tt-ic">${icon('play')}</span></div><div><div class="tt-n tt-clip">${esc(name)}</div><div class="tt-s">${esc(say)}</div></div>`};
+  },
+  'helper-toggle': (ctx, id) => TILE_VIEWS.automation(ctx, id),
+  'helper-button': (ctx, id, z) => TILE_VIEWS.action(ctx, id, z),
+  /** A number, choice list, counter, text or date: what it says now; a wide number or counter has \u2212 and + too. */
+  helper: (ctx, id, z) => {
+    const e = ctx.m.entities[id];
+    if (!e) return null;
+    const name = tlName(ctx, id, e.fullName || e.name), v = helperText(ctx, e), steps = z === 'w' && e.available && e.num != null;
+    const btn = (by, ic, l) => `<button class="tt-rnd" data-act="helper-step" data-id="${esc(id)}" data-by="${by}" aria-label="${l}"${helperChange(e, 'step', by).calls.length ? '' : ' disabled'}>${icon(ic)}</button>`;
+    return {cls: `tt-hlp${e.available ? '' : ' unavail'}`, label: `${name}: ${v}`, body: `<div class="tt-hd">${entityIcon(e)}<span>${esc(name)}</span></div>
+      <div class="tt-row tt-bot"><div class="tt-grow"><div class="${e.num != null ? 'tt-v' : 'tt-n'} num tt-clip">${esc(v)}${e.num != null && e.unit ? `<small>${esc(e.unit)}</small>` : ''}</div><div class="tt-s">${esc(e.available ? HELPER_WORDS[e.domain] : 'Offline')}</div></div>
+      ${steps ? `<span class="tt-steps">${btn(-1, 'minus', 'Less')}${btn(1, 'plus', 'More')}</span>` : ''}</div>`};
+  },
+  automation: (ctx, id) => {
+    const v = TILE_VIEWS.plain(ctx, id);
+    return v && {...v, tile: true, cls: `${v.cls} tt-auto`, label: `${v.label}, automation`};
+  },
+  room: (ctx, id, z) => {
+    const rid = id.startsWith('area.') ? id.slice(5) : id, R = roomOf(ctx, rid);
+    if (!R) return null;
+    const ids = roomDeviceIds(ctx, rid), lit = ids.filter(x => ctx.m.entities[x]?.kind === 'light' && ctx.m.entities[x].on && !ctx.m.entities[x].members).length, name = tlName(ctx, id, R.name);
+    const t = R.temperature, hum = R.humidity, scenes = (R.scenes || []).filter(x => ctx.m.entities[x]).slice(0, z === 'l' ? 4 : 2);
+    const off = lit ? `<button class="tt-pill" data-act="room-off" data-room="${esc(rid)}">${icon('power')}All off</button>` : '';
+    return {cls: 'tt-room', label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}\u00b0` : ''}`, body: `${roomGlow(ctx, ids)}${tlHd('sofa', name)}
+      <div>${t != null ? `<div class="tt-v num">${tlR(t)}\u00b0${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
+      ${z !== 's' ? `<div class="tt-chips">${off}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}">${esc(ctx.m.entities[x].name)}</button>`).join('')}</div>` : ''}</div>`};
+  },
+  people: ctx => {
+    const ps = ctx.m.people, home = ps.filter(x => x.home).length;
+    return {cls: '', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family')}<div><div class="tt-fam">${ps.slice(0, 5).map(x => avatar(x, ctx.hassUrl)).join('')}</div><div class="tt-s">${home} of ${ps.length} home</div></div>`};
+  },
+  person: (ctx, id) => {
+    const x = ctx.m.people.find(y => y.id === id);
+    if (!x) return null;
+    const name = tlName(ctx, id, x.name);
+    return {cls: '', label: `${name}: ${x.label}`, body: `${tlHd('people', name)}<div class="tt-row tt-bot">${avatar(x, ctx.hassUrl)}<div class="tt-grow"><div class="tt-n tt-clip">${esc(x.where || (x.home ? 'Home' : x.label))}</div>${x.battery != null ? `<div class="tt-s">Phone ${tlR(x.battery)}%</div>` : ''}</div></div>`};
+  },
+  agenda: (ctx, id, z) => {
+    const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, z === 'l' ? 5 : z === 'w' ? 2 : 1);
+    return {cls: 'tt-ag', label: evs.length ? `Up next: ${evs[0].title}, ${whenText(evs[0], ctx.now, ctx.use24)}` : 'Up next: nothing', body: `${evs[0] ? tlBg(ctx, 'tt-wash', `--c:${evs[0].color}`) : ''}${tlHd('calendar', 'Up next')}
+      <div class="tt-evs">${evs.length ? evs.map(e => `<div class="tt-ev" style="--c:${esc(e.color)}"><span>${esc(e.title)}</span><em>${esc(whenText(e, ctx.now, ctx.use24))}</em></div>`).join('') : '<div class="tt-s">Nothing on the calendar this week</div>'}</div>`};
+  },
+  month: ctx => {
+    const d = ctx.now, y = d.getFullYear(), mo = d.getMonth(), lead = new Date(y, mo, 1).getDay(), len = new Date(y, mo + 1, 0).getDate();
+    const dots = day => [...new Set((ctx.events || []).filter(e => { const s = new Date(e.start); return s.getFullYear() === y && s.getMonth() === mo && s.getDate() === day; }).map(e => e.color))].slice(0, 3);
+    const cells = [...Array(lead).fill('<i></i>'), ...Array.from({length: len}, (_, i) => `<i class="${i + 1 === d.getDate() ? 'td' : ''}"><b>${i + 1}</b><u>${dots(i + 1).map(c => `<s style="background:${esc(c)}"></s>`).join('')}</u></i>`)];
+    return {cls: 'tt-mon', label: `Calendar: ${d.toLocaleDateString('en-US', {month: 'long'})}`, body: `${tlHd('calendar', d.toLocaleDateString('en-US', {month: 'long', year: 'numeric'}))}<div class="tt-month">${'SMTWTFS'.split('').map(x => `<em>${x}</em>`).join('')}${cells.join('')}</div>`};
+  },
+  todo: (ctx, id, z) => {
+    const e = ctx.m.entities[id];
+    if (!e) return null;
+    const items = (ctx.todo?.[id] || []).filter(i => i.status !== 'completed'), name = tlName(ctx, id, e.fullName || e.name), can = e.features & 4;
+    return {cls: '', label: `${name}: ${items.length} left`, body: `${tlHd('tasks', name)}${z === 's' ? `<div><div class="tt-v num">${items.length}</div><div class="tt-s">left</div></div>`
+      : `<div class="tt-tasks">${items.slice(0, z === 'l' ? 6 : 2).map(i => `<button class="tt-tk" ${can ? `data-act="todo-tick" data-id="${esc(id)}" data-uid="${esc(i.uid)}"` : 'disabled'}><i>${icon('check')}</i><span>${esc(i.summary)}</span></button>`).join('') || '<div class="tt-s">Nothing on this list</div>'}</div>`}`};
+  },
+  sports: (ctx, id, z) => {
+    const games = shownGames(ctx.states, ctx.p, ctx.now), g = games[0];
+    if (!g) return {cls: '', label: 'Sports: no games', body: `${tlHd('trophy', 'Sports')}<div class="tt-s">No games</div>`};
+    return TILE_VIEWS.team(ctx, `team:${g.id}`, z, games.filter(x => x.state === 'IN').length > 0 ? 'Game on now' : 'Sports');
+  },
+  team: (ctx, id, z, head = null) => {
+    const g = shownGames(ctx.states, ctx.p, ctx.now).find(x => `team:${x.id}` === id);
+    if (!g) return null;
+    const st = gameStatus(g, ctx.now, {use24: ctx.use24}), logos = ctx.p.sportsLogos !== false;
+    const badge = t => (logos && t?.logo ? `<img class="tt-logo" src="${esc(t.logo)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<span class="tt-logo none" style="--c:${esc(t?.color || 'var(--track)')}"></span>`);
+    if (g.kind === 'show') return {cls: 'tt-show', style: `--ta:${esc(wrestlingMark(g).color || g.team.color || 'var(--accent)')}`, label: `${g.team.name}: ${g.show.name}, ${st}`, body: `${tlHd('trophy', head || tlName(ctx, g.id, g.team.name))}<div><div class="tt-n tt-clip">${esc(g.show.name)}</div><div class="tt-s">${g.state === 'IN' ? '<i class="tt-dot"></i>' : ''}${esc(st)}</div></div>`};
+    const scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null;
+    return {cls: `tt-game${g.state === 'IN' ? ' tt-live' : ''}`, style: `--ta:${esc(g.team.color || '#2962c4')};--tb:${esc(g.opp.color || '#8c582a')}`, label: `${g.team.name || g.team.abbr}${scored ? ` ${g.team.score}, ${g.opp.name || g.opp.abbr} ${g.opp.score}` : ` ${g.home ? 'vs' : 'at'} ${g.opp.name || g.opp.abbr}`}. ${st}`,
+      body: `${tlHd('trophy', head || tlName(ctx, g.id, g.team.name || g.team.abbr))}
+      <div><div class="tt-score">${badge(g.team)}${scored ? `<b class="num">${g.team.score}</b><b class="num dim">${g.opp.score}</b>` : `<span class="tt-vs">${g.home ? 'vs' : 'at'}</span>`}${badge(g.opp)}</div>
+      <div class="tt-s">${g.state === 'IN' ? '<i class="tt-dot"></i>' : ''}${esc(st)}</div></div>`};
+  },
+  appliance: (ctx, id, z) => {
+    const w = watchingNow(ctx, true).find(x => x.card === id);
+    if (!w) return null;
+    const done = w.state === 'done';
+    return {cls: done ? 'tt-done' : w.state === 'running' ? 'tt-run' : '', label: `${w.name}: ${w.text}`, body: `${w.state === 'running' && w.part != null ? tlBg(ctx, 'tt-wave', `--p:${Math.round(w.part * 100)}%`, '<b></b>') : ''}${tlHd(w.icon, w.name)}
+      <div class="tt-row tt-bot"><div class="tt-grow"><div class="tt-n num"${w.endsAt && w.state === 'running' ? ` data-end="${w.endsAt}"` : ''}>${esc(w.text)}</div><div class="tt-s">${esc(w.sub || '')}</div></div>
+      ${done ? `<button class="tt-rnd on" data-act="watch-got" data-id="${esc(w.key)}" aria-label="Got it, ${esc(w.name)}">${icon('check')}</button>` : ''}</div>`};
+  },
+  plain: (ctx, id) => {
+    const e = ctx.m.entities[id];
+    if (!e) return null;
+    const name = tlDev(ctx, e), st = !e.available ? 'Offline' : e.on === true ? 'On' : e.on === false ? 'Off' : String(ctx.states[id]?.state || '').replace(/_/g, ' ');
+    const safe = e.kind === 'switch';
+    return {tile: safe, cls: `tt-plain onoff${e.on ? ' on' : ''}${e.available ? '' : ' unavail'}`, style: '--v:0;--c:56,189,248', label: `${name}: ${st}`, body: `<div class="tt-row"><span class="tt-ic">${entityIcon(e)}</span><span class="pct"></span></div><div><div class="tt-n">${esc(name)}</div><div class="tt-s">${esc(st)}</div></div>`};
+  },
+};
+
+/** One tile, with what its tap and its hold do. `at` is "<screen>:<place>" for its menu's This tile group. */
+function tileHtml(ctx, it, at, {came = false, preview = false} = {}) {
+  const c = cardOf(it.card, ctx.m), arranging = ctx.arrange === 'tiles';
+  if (!c || !cardExists(it.card, ctx)) return arranging ? `<div class="card tt tt-${it.size} tt-gone" data-move="${esc(at)}" data-key="tt-${esc(it.card)}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove">${icon('minus')}</span><div class="tt-s">Not available</div></div>` : '';
+  const view = (TILE_VIEWS[c.id] || TILE_VIEWS.plain)({...ctx, tileKey: it.card}, it.card, it.size);
+  if (!view) return '';
+  const key = `tt-${it.card}${preview ? '-pv' : ''}`;
+  if (preview) return `<div class="card tt tt-${it.size} ${view.cls || ''}" style="${view.style || ''}" aria-hidden="true">${view.body}</div>`;
+  if (arranging) return `<div class="card tt tt-${it.size} ${view.cls || ''} wiggle" data-move="${esc(at)}" data-key="${esc(key)}-mv" style="${view.style || ''}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove ${esc(view.label)}">${icon('minus')}</span>${view.body}</div>`;
+  const sec = `tiles:${at}`, cls = `card tt tt-${it.size} ${view.cls || ''}${came ? ' tt-came' : ''}`;
+  // A light, fan, shade or switch: PG Dash's device tile, so a tap switches it, a slide dims it and a hold opens its own panel.
+  if (view.tile && c.open === 'toggle' || (view.tile && c.id === 'plain')) return `<div class="${cls}" role="button" tabindex="0" data-tile="${esc(it.card)}" data-sec="${esc(sec)}" data-key="${esc(key)}" style="${view.style || ''}" aria-label="${esc(view.label)}">${view.body}</div>`;
+  const tap = tileTap(ctx, c, it.card);
+  return `<div class="${cls}" role="button" tabindex="0" ${tap} data-hold="${esc(it.card)}" data-sec="${esc(sec)}" data-key="${esc(key)}" style="${view.style || ''}" aria-label="${esc(view.label)}">${view.body}</div>`;
+}
+
+/**
+ * A tap on a tile that isn't a device tile: the basic control or the thing itself (a hold has the rest). A lock locks, or asks before it
+ * unlocks, as Classic's lock tile does; a game or show opens the one the tile shows; Outside opens the forecast.
+ */
+function tileTap(ctx, c, id) {
+  const e = ctx.m.entities[id];
+  if (c.id === 'weather') return `data-act="weather" data-id="${esc(ctx.weather?.entity?.id || '')}"`;
+  if (c.id === 'lock') {
+    const busy = e?.state === 'locking' || e?.state === 'unlocking', sure = !!e && e.available && !e.jammed && e.locked != null && !busy;
+    return sure ? `data-act="${e.locked ? 'ask-unlock' : 'lock'}" data-id="${esc(id)}"` : `data-act="state-history" data-id="${esc(id)}"`;
+  }
+  if (c.id === 'sports' || c.id === 'team') {
+    const games = shownGames(ctx.states, ctx.p, ctx.now), g = c.id === 'sports' ? games[0] : games.find(x => `team:${x.id}` === id);
+    return g ? `data-act="team-open" data-id="${esc(g.id)}"${g.show?.id ? ` data-show="${esc(g.show.id)}"` : ''}` : 'data-act="nav" data-v="sports"';
+  }
+  const open = c.open === 'toggle' ? 'state-history' : c.open;
+  return open === 'nav' ? `data-act="nav" data-v="${esc(c.page)}"` : open === 'open-room' ? `data-act="open-room" data-room="${esc(id.startsWith('area.') ? id.slice(5) : id)}"`
+    : open === 'car-details' ? `data-act="car-details" data-v="${esc(id.slice(4))}"`
+    : `data-act="${esc(open)}" data-id="${esc(id)}"`;
+}
+
+/** What comes forward on the first screen: open doors and windows (amber), and finished appliances and timers (green). */
+function tileAlerts(ctx, t) {
+  const out = [];
+  if (t.urgent) for (const i of ctx.issues || []) if (/^open:/.test(i.key)) out.push({card: i.key.slice(5), kind: 'warn', title: i.title});
+  if (t.finished) for (const w of watchingNow(ctx)) if (w.state === 'done') out.push({card: w.card, kind: 'done', title: `${w.name} done`});
+  return out;
+}
+
+/** The Tiles Home: the screens side by side (they swipe), and their names under them. */
+function renderTiles(ctx) {
+  const {p} = ctx, now = tilesNow(ctx), {grid, screens, t} = now;
+  const al = tileAlerts(ctx, t), alertIds = al.map(a => a.card), smaller = (id, z) => (z === 's' ? null : (s => (s.includes(z === 'l' ? 'w' : 's') ? (z === 'l' ? 'w' : 's') : s.includes('s') ? 's' : null))(cardSizes(cardOf(id, ctx.m) || {sizes: 's'}, id, ctx)));
+  const fxCtx = {...ctx, tileFx: t.fx};
+  const waitingAll = [];
+  const pages = screens.map((s, si) => {
+    const live = s.items.filter(x => cardExists(x.card, ctx) || ctx.arrange === 'tiles');
+    const pairs = live.map(x => [x.card, x.size, !!x.keep]);
+    const shown = si === 0 && ctx.arrange !== 'tiles' ? shownTiles(pairs, alertIds, grid, smaller) : shownTiles(pairs, [], grid, smaller);
+    if (si === 0) waitingAll.push(...shown.waiting);
+    const idx = new Map(s.items.map((x, i) => [x.card, i]));
+    const html = shown.tiles.map(x => tileHtml({...fxCtx, screenName: s.name}, {card: x.id, size: x.size}, `${si}:${idx.has(x.id) ? idx.get(x.id) : -1}`, {came: x.came})).join('');
+    const rows = Math.max(grid.rows - 1, packTiles(shown.tiles.map(x => [x.id, x.size]), grid) || 1);
+    return `<div class="tt-page" data-screen="${si}" data-key="ttp-${esc(s.id)}" style="--rows:${rows}"${ctx.arrange === 'tiles' ? ` data-section="tiles:${si}"` : ''} aria-label="${esc(s.name)}">${html || `<div class="tt-none">Press and hold here to add a card</div>`}</div>`;
+  }).join('');
+  const page = Math.min(ctx.tilePage || 0, screens.length - 1);
+  const waits = waitingAll.map(id => al.find(a => a.card === id)).filter(Boolean);
+  const pill = a => `<button class="tt-wait ${a.kind === 'done' ? 'ok' : ''}" data-act="tiles-open" data-id="${esc(a.card)}" data-key="tw-${esc(a.card)}">${icon(a.kind === 'done' ? 'check' : 'dooropen')}${esc(a.title)}</button>`;
+  const tabs = screens.length > 1 || waits.length ? `<div class="tt-tabs" role="tablist">${waits.map(pill).join('')}${screens.length > 1 ? screens.map((s, i) => `<button role="tab" data-act="tiles-screen" data-v="${i}" ${i === page ? 'aria-current="true" aria-selected="true"' : 'aria-selected="false"'} data-key="tt-tab-${esc(s.id)}">${esc(s.name)}</button>`).join('') : ''}</div>` : '';
+  const dim = dimAxis(t.dim, screens.length);
+  return `<div class="view tiles-home" data-key="tiles" data-dim="${dim}" data-tfx="${t.fx}" data-space="${t.space}" style="--cols:${grid.cols}"><div class="tt-pages" data-tt-pages data-page="${page}">${pages}</div>${tabs}</div>`;
+}
+
+/** The size, move, keep and remove rows every tile's menu gets, under its own menu's rows. `at` is "<screen>:<place>". */
+function tileGroup(ctx, at) {
+  const now = tilesNow(ctx), [si, i] = at.split(':').map(Number), s = now.screens[si], it = s?.items[i];
+  if (!it) return '';
+  const c = cardOf(it.card, ctx.m), sizes = cardSizes(c, it.card, ctx).split('');
+  const row = (attrs, ic, label, sub = '') => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+  if (ctx.p.locked) return '';
+  const others = now.screens.map((x, k) => [x, k]).filter(([, k]) => k !== si);
+  const e = ctx.m.entities[it.card], hist = e && stateKind(e) ? row(`data-act="state-history" data-id="${esc(it.card)}"`, 'clock', 'History', 'What it did, and when') : '';
+  return `${hist ? `<div class="actions-list tt-menu">${hist}</div>` : ''}<div class="sect-t tt-grp">This tile</div><div class="actions-list tt-menu">
+    ${sizes.length > 1 ? `<div class="gn gsw"><span class="st" style="background:var(--track)">${icon('apps')}</span><span class="gsw-t">Size</span><div class="seg">${sizes.map(z => `<button data-act="tile-size" data-v="${esc(at)}" data-z="${z}" aria-pressed="${z === it.size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div></div>` : ''}
+    <div class="gn gsw"><span class="st" style="background:var(--track)">${icon('grip')}</span><span class="gsw-t">Move</span><div class="seg"><button data-act="tile-move" data-v="${esc(at)}" data-by="-1" ${i ? '' : 'disabled'}>Earlier</button><button data-act="tile-move" data-v="${esc(at)}" data-by="1" ${i < s.items.length - 1 ? '' : 'disabled'}>Later</button>${others.map(([x, k]) => `<button data-act="tile-move" data-v="${esc(at)}" data-to="${k}">To ${esc(x.name)}</button>`).join('')}</div></div>
+    ${screenPicture(ctx, now, si, i)}
+    ${menuSwitch('tile-keep', 'check', 'Always show', 'Nothing that comes forward covers it', !!it.keep, `data-v="${esc(at)}"`)}
+    ${row(`data-act="tile-arrange"`, 'grid', 'Arrange this screen', 'Drag the tiles into order')}
+    ${row(`data-act="tile-remove" data-v="${esc(at)}"`, 'trash', 'Remove', `From ${s.name} \u00b7 add it again any time`)}
+    ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
+  </div>`;
+}
+
+/** A small picture of a screen, with one tile marked. */
+function screenPicture(ctx, now, si, mark = -1) {
+  const s = now.screens[si];
+  if (!s) return '';
+  return `<div class="tt-mini" style="--n:${now.grid.cols};--r:${now.grid.rows}" aria-hidden="true">${s.items.filter(x => cardExists(x.card, ctx)).map((x, k) => `<i class="tt-mini-${x.size}${k === mark ? ' me' : ''}">${icon(cardOf(x.card, ctx.m)?.icon || 'power')}</i>`).join('')}</div>`;
+}
+
+/** The alarms coming up around the house (3.0): every phone and display with one set, soonest first; this display's own says so. */
+function upcomingAlarms(ctx) {
+  if (ctx.p.alarm === 'off') return null;   // Settings \u2192 Home Page \u2192 Alarm clock \u2192 Off
+  const own = alarmFor(ctx), now = +ctx.now, out = [];
+  const ids = Object.keys(ctx.states).filter(id => /^sensor\.\w*next_alarm$/.test(id) && ctx.states[id].attributes?.device_class === 'timestamp');
+  for (const id of ids) {
+    const s = ctx.states[id], at = Date.parse(s.state), snooze = Date.parse(ctx.states[id.replace(/next_alarm$/, 'alarm_snoozed_until')]?.state);
+    if (snooze > now) out.push({id, at: snooze, snoozed: true, own: id === own, name: s.attributes.friendly_name || id});
+    else if (at > now) out.push({id, at, snoozed: false, own: id === own, name: s.attributes.friendly_name || id});
+  }
+  for (const a of out) a.name = a.name.replace(/\s*next alarm$/i, '').trim() || 'Alarm';
+  // The household's Home Assistant alarms (punch list 65): everyone's, and this display's person's.
+  for (const {a, at} of alarmsComing(ctx.alarms || [], ctx.states, now, ctx.p.person)) out.push({id: `pga:${a.id}`, at, snoozed: false, own: false, name: a.name || 'Alarm'});   // named, never "This display": it rings where it was set to
+  return ids.length || ctx.alarms?.length ? out.sort((a, b) => a.at - b.at) : null;
+}
+/** The clock tile's alarm lines: up to `n`, or a quiet "No alarms set" where the house has alarms that can be set. */
+function alarmLines(ctx, n) {
+  const all = upcomingAlarms(ctx);
+  if (!all) return '';
+  if (!all.length) return n > 1 ? `<div class="tt-alarms"><div class="tt-al none">${icon('bell')}<span>No alarms set</span></div></div>` : '';
+  return `<div class="tt-alarms">${all.slice(0, n).map(a => `<button class="tt-al" data-act="alarms" data-id="${esc(a.id)}">${icon('bell')}<b class="num">${a.snoozed ? `Snoozed to ${timeText(new Date(a.at), ctx.use24)}` : esc(alarmWhen(new Date(a.at), ctx.use24))}</b><span>${esc(a.own ? 'This display' : a.name)} \u00b7 ${esc(untilText(new Date(a.at), ctx.now))}</span></button>`).join('')}</div>`;
+}
+
+/** The soft cover behind a playing speaker's tile: its art drawn once, tiny, then stretched, so the display only scales a picture. */
+const BLUR_PX = 28;
+const blurArt = new Map();
+function paintBlurs(root) {
+  for (const c of root.querySelectorAll('canvas[data-blur]')) {
+    const src = c.dataset.blur;
+    if (c._src === src) continue;
+    c._src = src;
+    const draw = img => {
+      if (c._src !== src) return;
+      const g = c.getContext('2d'), sh = g.createLinearGradient(0, 0, 0, BLUR_PX);
+      g.clearRect(0, 0, BLUR_PX, BLUR_PX);
+      try { g.drawImage(img, 0, 0, BLUR_PX, BLUR_PX); } catch { /* not a picture */ }
+      sh.addColorStop(0, 'rgba(8,10,14,.42)'); sh.addColorStop(1, 'rgba(8,10,14,.72)'); g.fillStyle = sh; g.fillRect(0, 0, BLUR_PX, BLUR_PX);   // so the words read on any cover
+    };
+    const have = blurArt.get(src);
+    if (have?.complete && have.naturalWidth) { draw(have); continue; }
+    const img = have || new Image();
+    if (!have) { if (blurArt.size > 24) blurArt.clear(); blurArt.set(src, img); img.decoding = 'async'; img.src = src; }
+    img.addEventListener('load', () => draw(img), {once: true});
+  }
+}
+
+/** A card that's one of a kind on Tiles (Lights on, Locks\u2026): its own rows, or Classic's card menu for those Classic has too. */
+function tileCardSheet(ctx, s) {
+  const c = cardOf(s.id, ctx.m), close = `<span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span>`;
+  const row = (attrs, ic, label, sub = '') => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+  const own = {
+    clock: row('data-act="timer-open"', 'clock', 'Start a timer', 'Timers & watching') + row('data-act="alarms-open"', 'bell', 'Alarms', 'Set one for anyone in the house') + row('data-act="clock"', 'clockmode', 'Screen saver', 'Night Clock or another'),
+    sc: row('data-act="add-sc"', 'plus', 'Add shortcuts', 'Scripts, scenes, lights & more'),
+    status: row('data-act="alerts"', 'alert', 'Everything that needs attention', ''),
+    energy: row('data-act="tiles-open" data-id="energy"', 'bolt', 'Energy now', 'The last six hours'),
+    'lights-on': row('data-act="tiles-open" data-id="lights-on"', 'bulb', 'Every light', 'And All off'),
+    locks: row('data-act="nav" data-v="security"', 'shield', 'Open Security', ''),
+    doors: row('data-act="nav" data-v="security"', 'shield', 'Open Security', ''),
+    safety: row('data-act="nav" data-v="security"', 'shield', 'Open Security', ''),
+    sports: row('data-act="nav" data-v="sports"', 'trophy', 'Open the Sports page', '') + row('data-act="set-open" data-v="sports"', 'settings', 'Choose teams', ''),
+    agenda: row('data-act="nav" data-v="calendar"', 'calendar', 'Open the Calendar', ''),
+    month: row('data-act="nav" data-v="calendar"', 'calendar', 'Open the Calendar', ''),
+    people: row('data-act="tiles-open" data-id="people"', 'people', 'Everyone', 'Where they are'),
+    timers: row('data-act="timer-open"', 'clock', 'Start a timer', ''),
+    appliance: (a => (a?.status ? row(`data-act="state-history" data-id="${esc(a.status)}"`, 'clock', 'History', 'Its cycles, and when') + row(`data-act="more" data-id="${esc(a.status)}"`, 'settings', 'More settings', 'Home Assistant') : ''))((ctx.m.laundry || []).find(a => `wash.${a.id}` === s.id)),
+  }[c?.id] || '';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(c?.icon || 'grid')}</span><div><h2>${esc(c?.name || 'Card')}</h2><span>Card on Home</span></div>${close}</div>
+    ${own ? `<div class="actions-list">${own}</div>` : ''}${c?.id === 'clock' && !ctx.p.locked ? `<div class="sect-t">Its look</div><div class="tt-clk-set">${clockTileRows(ctx)}</div>` : ''}`;
+}
+
+/** Puts the This tile group into a menu's popup, above the ID line at its foot (or at its end). */
+function withTileGroup(html, group) {
+  if (!group) return html;
+  const at = html.lastIndexOf('<div class="menu-id');
+  return at >= 0 ? html.slice(0, at) + group + html.slice(at) : html + group;
+}
+
+// ---- Add a card ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Add a card, from holding empty space: a search over everything, then the kinds as tiles with how many each has; then a kind's cards;
+ * then the size and screen, with a live preview of the real tile. `s` is the sheet: {screen, q, kind, card, size, to, swap}.
+ */
+function tileAddSheet(ctx, s) {
+  const now = tilesNow(ctx);
+  const close = `<span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span>`;
+  if (s.card) return tilePlaceSheet(ctx, s, now, close);
+  if (s.change) return `<div class="sheet-h"><div><h2>${esc(s.title)}</h2><span>In this tile, at the same size</span></div>${close}</div><div data-tile-list>${tileAddList(ctx, s, now)}</div>`;
+  if (s.kind && !(s.q || '').trim()) return `<div class="sheet-h"><button class="iconbtn" data-act="tile-add-kind" data-v="" aria-label="Back">${icon('back')}</button><div><h2>${esc(s.kind)}</h2><span>Choose one</span></div>${close}</div><div data-tile-list>${tileAddList(ctx, s, now)}</div>`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--accent);color:#fff">${icon('plus')}</span><div><h2>Add a card</h2><span>To ${esc(now.screens[s.screen ?? 0]?.name || 'Main')}</span></div>${close}</div>
+    <input class="field tt-q" data-tile-q value="${esc(s.q || '')}" placeholder="Search everything" autocomplete="off" aria-label="Search for a card"><div data-tile-list>${tileAddList(ctx, s, now)}</div>`;
+}
+
+/** What's under the search box: what was found, a kind's cards, or the kinds with how many each has. Redrawn alone while typing. */
+function tileAddList(ctx, s, now = tilesNow(ctx)) {
+  const groups = addChoices(ctx), seen = now.t.seen, q = (s.q || '').trim().toLowerCase();
+  const here = new Set((now.screens[s.to ?? s.screen ?? 0]?.items || []).map(x => x.card));
+  const pick = x => `<button class="pick${here.has(x.id) ? ' on' : ''}" ${here.has(x.id) ? 'disabled aria-disabled="true"' : `data-act="${s.change ? 'tile-change-do' : 'tile-add-card'}" data-id="${esc(x.id)}"`}><span class="ic">${icon(x.icon)}</span><span><b>${esc(x.name)}</b><small>${esc(here.has(x.id) ? 'Already on this screen' : x.sub || '')}</small></span></button>`;
+  if (q) {
+    const hits = groups.flatMap(g => g.cards).filter(x => `${x.name} ${x.sub}`.toLowerCase().includes(q)).slice(0, 60);
+    return `<div class="picker">${hits.map(pick).join('') || '<p class="hint">Nothing by that name.</p>'}</div>`;
+  }
+  if (s.kind) return `<div class="picker">${(groups.find(x => x.kind === s.kind)?.cards || []).map(pick).join('')}</div>`;
+  const isNew = kind => !!seen && CARD_REG.filter(c => c.kind === kind).some(c => !seen.includes(c.id));
+  return `<div class="tt-kinds">${groups.map(g => `<button class="${isNew(g.kind) ? 'new' : ''}" data-act="tile-add-kind" data-v="${esc(g.kind)}"><span class="ic">${icon(CARD_REG.find(c => c.kind === g.kind)?.icon || 'grid')}</span><b>${esc(g.kind)}</b><small>${g.cards.length}${isNew(g.kind) ? ' \u00b7 New' : ''}</small></button>`).join('')}</div>
+    <div class="actions-list" style="margin-top:16px"><button class="gn" data-act="tile-arrange"><span class="st" style="background:var(--track)">${icon('grid')}</span>Adjust layout<span></span></button><button class="gn" data-act="set-open" data-v="home"><span class="st" style="background:var(--track)">${icon('settings')}</span>Home Page settings<span></span></button></div>`;
+}
+
+function tilePlaceSheet(ctx, s, now, close) {
+  const c = cardOf(s.card, ctx.m), sizes = cardSizes(c, s.card, ctx).split(''), size = sizes.includes(s.size) ? s.size : sizes.includes('w') && c.id !== 'light' ? sizes[0] : sizes[0];
+  const to = s.to ?? s.screen ?? 0, scr = now.screens[to], tiles = (scr?.items || []).filter(x => cardExists(x.card, ctx)).map(x => [x.card, x.size, !!x.keep]);
+  const fits = scr ? tileFits(tiles, s.card, size, now.grid) : true, swap = fits ? null : s.swap ?? suggestSwap(tiles, s.card, size, now.grid);
+  const name = addChoices(ctx).flatMap(g => g.cards).find(x => x.id === s.card)?.name || c.name;
+  const isCam = c.id === 'camera', live = isCam && (ctx.p.liveCameras || []).includes(s.card);
+  const verb = !scr ? `Add to a new screen` : fits ? `Add to ${scr.name}` : swap != null ? `Replace ${cardName(ctx, tiles[swap][0])}` : '';
+  const pv = tileHtml({...ctx, arrange: null, tileFx: now.t.fx}, {card: s.card, size}, '0:0', {preview: true});
+  return `<div class="sheet-h"><button class="iconbtn" data-act="tile-add-card" data-id="" aria-label="Back">${icon('back')}</button><div><h2>${esc(name)}</h2><span>${esc(c.name)}</span></div>${close}</div>
+    <div class="tt-addp"><div class="tt-pv" style="--pw:${size === 's' ? 1 : 2};--ph:${size === 'l' ? 2 : 1}">${pv}</div><div>
+      ${sizes.length > 1 ? `<div class="sect-t">Size</div><div class="seg">${sizes.map(z => `<button data-act="tile-add-size" data-v="${z}" aria-pressed="${z === size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div>` : ''}
+      <div class="sect-t">Screen</div><div class="seg">${now.screens.map((x, k) => `<button data-act="tile-add-to" data-v="${k}" aria-pressed="${k === to}">${esc(x.name)}</button>`).join('')}${now.screens.length < 5 ? `<button data-act="tile-add-to" data-v="new" aria-pressed="${!scr}">New screen</button>` : ''}</div>
+      ${isCam ? `<div class="sect-t">Picture</div><div class="seg"><button data-act="tile-add-live" data-v="1" aria-pressed="${live}">Live</button><button data-act="tile-add-live" data-v="0" aria-pressed="${!live}">Snapshot</button></div>` : ''}
+      ${scr && !fits ? (swap != null ? `<div class="sect-t">${esc(scr.name)} is full</div><div class="seg">${tiles.map((x, k) => [x, k]).filter(([x, k]) => tileFits(tiles, s.card, size, now.grid, k) && !x[2] || k === swap).map(([x, k]) => `<button data-act="tile-add-swap" data-v="${k}" aria-pressed="${k === swap}">${esc(cardName(ctx, x[0]))}</button>`).join('')}</div>`
+        : `<p class="hint">No ${TILE_SIZE_NAMES[size].toLowerCase()} place is free on ${esc(scr.name)}. Try another size or screen.</p>`) : ''}
+      ${screenPicture(ctx, now, to)}
+    </div></div>
+    <div class="sheet-actions"><button class="btn primary" ${verb ? `data-act="tile-add-do" data-z="${size}"${swap != null ? ` data-swap="${swap}"` : ''}` : 'disabled'}>${icon('plus')}${esc(verb || 'No room here')}</button></div>`;
+}
+
+/** A card's name on this display. */
+function cardName(ctx, id) {
+  const c = cardOf(id, ctx.m);
+  if (!c) return id;
+  if (isSingle(c)) return c.name;
+  return addChoices(ctx).flatMap(g => g.cards).find(x => x.id === id)?.name || ctx.m.entities[id]?.name || c.name;
+}
+
+// ---- The popups Tiles adds ----------------------------------------------------------------------------------------------------
+
+/** The popups for cards that had none: Energy, Lights on, Doors & windows, Smoke & leaks, Locks, Up next, Family, Shortcuts, All games. */
+/** What a helper says now, as words: a number as Home Assistant has it, a date and time in this display's clock. */
+function helperText(ctx, e) {
+  if (!e.available) return 'Offline';
+  if (e.num != null) return String(e.num);
+  if (e.domain === 'input_datetime' && e.value) {
+    const [d, t] = e.hasDate ? e.value.split(' ') : [null, e.value], [y, mo, da] = (d || '').split('-').map(Number), [h, mi] = (t || '').split(':').map(Number);
+    const day = d && y ? new Date(y, mo - 1, da).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '';
+    const time = e.hasTime && t ? (ctx.use24 ? `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}` : `${h % 12 || 12}:${String(mi).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`) : '';
+    return [day, time].filter(Boolean).join(', ') || e.value;
+  }
+  return e.value === '' ? 'Empty' : e.value;
+}
+
+function tilePopSheet(ctx, s, extra = {}) {
+  const close = `<span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span>`;
+  const head = (ic, t, sub) => `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(ic)}</span><div><h2>${esc(t)}</h2><span>${esc(sub)}</span></div>${close}</div>`;
+  const li = (attrs, ic, t, sub, end = '') => `<div class="tt-li2" ${attrs}><span class="st">${ic}</span><div><b>${esc(t)}</b><small>${esc(sub)}</small></div>${end}</div>`;
+  const {m} = ctx, id = s.id;
+  if (id === 'lights-on') {
+    const on = Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members).sort((a, b) => a.fullName.localeCompare(b.fullName));
+    return `${head('bulb', 'Lights on', on.length ? `${on.length} on` : 'All off')}${on.length ? `<div class="sheet-actions" style="justify-content:flex-start;margin:0 0 14px"><button class="btn primary" data-act="house-off">${icon('power')}All off</button></div>` : ''}
+      <div class="tt-list">${on.map(e => `<button class="gn" data-act="toggle" data-id="${esc(e.id)}"><span class="st" style="background:rgba(${glowOf(e)},.3);color:rgb(${glowOf(e)})">${entityIcon(e, false)}</span>${esc(e.fullName || e.name)}<span>${e.dimmable ? `${e.brightness || 100}%` : 'On'}</span></button>`).join('') || '<p class="hint">Every light is off.</p>'}</div>`;
+  }
+  if (id === 'doors' || id === 'safety' || id === 'locks') {
+    const k = id === 'doors' ? 'opening' : id === 'safety' ? 'safety' : 'lock';
+    const bad = e => (k === 'opening' ? e.available && e.open : k === 'safety' ? e.alarm : !(e.available && e.locked === true && !e.jammed)) || !e.available;
+    const list = Object.values(m.entities).filter(e => e.kind === k).sort((a, b) => bad(b) - bad(a) || a.fullName.localeCompare(b.fullName));
+    const word = e => (!e.available ? 'Not responding' : k === 'opening' ? (e.open ? 'Open' : 'Closed') : k === 'safety' ? (e.alarm ? 'Detected' : 'Clear') : e.jammed ? 'Jammed' : e.state === 'locking' ? 'Locking\u2026' : e.state === 'unlocking' ? 'Unlocking\u2026' : e.locked === true ? 'Locked' : e.locked === false ? 'Unlocked' : 'Unknown');
+    const end = e => (k === 'lock' && e.available && e.locked === false ? `<button class="chip" data-act="lock" data-id="${esc(e.id)}">${icon('lock')}Lock</button>` : '');
+    return `${head(k === 'lock' ? 'lock' : k === 'safety' ? 'droplet' : 'door', k === 'lock' ? 'Locks' : k === 'safety' ? 'Smoke & leaks' : 'Doors & windows', `${list.filter(bad).length} need${list.filter(bad).length === 1 ? 's' : ''} attention`)}
+      <div class="tt-list">${list.map(e => li(`data-act="state-history" data-id="${esc(e.id)}" role="button" tabindex="0"`, icon(k === 'lock' ? (e.locked ? 'lock' : 'unlock') : k === 'safety' ? 'alert' : e.open ? 'dooropen' : 'door'), e.fullName || e.name, `${word(e)}${e.since ? ` \u00b7 ${agoText(e.since, ctx.now)}` : ''}`, end(e)).replace('class="tt-li2"', `class="tt-li2${bad(e) ? ' warn' : ''}"`)).join('')}</div>`;
+  }
+  if (id === 'agenda') {
+    const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, 20);
+    return `${head('calendar', 'Up next', `${evs.length} event${evs.length === 1 ? '' : 's'}`)}<div class="tt-list">${evs.map(e => li(`data-act="cal-event" data-v="${esc(e.key)}" role="button" tabindex="0" style="--c:${esc(e.color)}"`, '<i class="tt-evbar"></i>', e.title, `${whenText(e, ctx.now, ctx.use24)}${e.where ? ` \u00b7 ${e.where}` : ''}`)).join('') || '<p class="hint">Nothing on the calendar this week.</p>'}</div>`;
+  }
+  if (id === 'people') return `${head('people', 'Family', `${m.people.filter(x => x.home).length} of ${m.people.length} home`)}<div class="tt-list">${m.people.map(x => `<button class="tt-li2" data-act="person" data-id="${esc(x.id)}">${avatar(x, ctx.hassUrl)}<div><b>${esc(x.name)}</b><small>${esc(x.label)}${x.battery != null ? ` \u00b7 phone ${tlR(x.battery)}%` : ''}</small></div></button>`).join('')}</div>`;
+  if (id === 'sc') return `${head('grid', 'Shortcuts', `${ctx.p.shortcuts.length}`)}<div class="tt-scg big">${ctx.p.shortcuts.map(x => shortcutButton(shortcutItem(m, x), {...ctx, arrange: null})).join('')}</div>`;
+  if (id === 'sports') return `${head('trophy', 'Games', '')}<div class="tt-list">${shownGames(ctx.states, ctx.p, ctx.now).map(g => li(`data-act="team-open" data-id="${esc(g.id)}" role="button" tabindex="0"`, icon('trophy'), g.kind === 'show' ? g.show.name : `${g.team.abbr} ${g.home ? 'vs' : 'at'} ${g.opp.abbr}`, gameStatus(g, ctx.now, {use24: ctx.use24}))).join('')}</div>`;
+  if (id === 'energy') {
+    const p = ctx.p.energy ? ctx.p : {...ctx.p, energy: 'auto'}, parts = energyParts(p, ctx.energy?.rates, ctx.states) || [], now = energyNow(parts, ctx.states), h = ctx.energy?.hist;
+    const pts = h?.key === parts.map(r => r.id).join() ? h.points : null, g = pts && sparkPath(pts, 600, 160);
+    const LBL = {grid: ['Grid', 'plug'], solar: ['Solar', 'sun'], battery: ['Battery', 'battery']};
+    return `${head('bolt', 'Energy', now.use == null ? 'Not reporting' : `${powerText(now.use)} now`)}
+      ${g?.line ? `<svg class="tt-chart big" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="${g.area}"/><path class="l" d="${g.line}"/></svg><div class="en-axis"><span>6 h ago</span><span>Peak ${powerText(g.hi)}</span><span>Now</span></div>` : '<p class="hint">The graph shows once the last six hours have loaded.</p>'}
+      <div class="tt-boxes">${[...Object.keys(now.by), ...now.missing].filter(k => LBL[k]).map(k => `<div class="tt-box">${icon(LBL[k][1])}<b class="num">${now.missing.includes(k) ? '\u2013' : esc(powerText(now.by[k]))}</b><small>${LBL[k][0]}</small></div>`).join('')}</div>
+      <div class="sheet-actions" style="justify-content:flex-start">${parts[0] ? `<button class="btn" data-act="more" data-id="${esc(parts[0].id)}">History in Home Assistant</button>` : ''}</div>`;
+  }
+  if (cardOf(id, m)?.id === 'helper') {
+    const e = m.entities[id], word = HELPER_WORDS[e.domain], name = tlName(ctx, id, e.fullName || e.name), v = helperText(ctx, e);
+    const step = (by, ic, l) => `<button class="iconbtn big" data-act="helper-step" data-id="${esc(id)}" data-by="${by}" aria-label="${l}"${helperChange(e, 'step', by).calls.length ? '' : ' disabled'}>${icon(ic)}</button>`;
+    const hist = `<button class="btn" data-act="state-history" data-id="${esc(id)}">History</button>`;
+    if (e.domain === 'input_select') return `${head('apps', name, `${word} \u00b7 ${v}`)}<div class="tt-list">${e.options.map(o => `<button class="tt-li2${o === e.value ? ' on' : ''}" data-act="helper-pick" data-id="${esc(id)}" data-v="${esc(o)}"${e.available ? '' : ' disabled'} aria-pressed="${o === e.value}"><span class="st">${icon(o === e.value ? 'check' : 'apps')}</span><div><b>${esc(o)}</b></div></button>`).join('')}</div>`;
+    if (e.num != null) return `${head(e.domain === 'counter' ? 'plus' : 'gauge', name, `${word}${e.min != null && e.max != null ? ` \u00b7 ${e.min} to ${e.max}${e.unit ? ` ${e.unit}` : ''}` : ''}`)}
+      <div class="tt-hstep">${step(-1, 'minus', 'Less')}<div class="tt-v num">${esc(v)}${e.unit ? `<small>${esc(e.unit)}</small>` : ''}</div>${step(1, 'plus', 'More')}</div>
+      <div class="sheet-actions" style="justify-content:flex-start">${e.domain === 'counter' && e.available ? `<button class="btn" data-act="helper-reset" data-id="${esc(id)}">Reset${e.initial != null ? ` to ${e.initial}` : ''}</button>` : ''}${hist}</div>`;
+    return `${head(e.domain === 'input_datetime' ? 'clock' : 'input', name, word)}<div class="tt-hval">${esc(v)}</div><div class="sheet-actions" style="justify-content:flex-start">${hist}</div>`;
+  }
+  if (cardOf(id, m)?.id === 'car') {
+    const i = (m.cars || []).findIndex(c => `car.${c.id}` === id);
+    return i < 0 ? '' : `<div class="sheet-h tt-carh"><span></span>${close}</div><div class="tt-carpop">${carCard(ctx, m.cars[i], i)}</div>`;
+  }
+  if (cardOf(id, m)?.id === 'alarm') {
+    const e = m.entities[id], st = ctx.states[id]?.state || 'unknown', modes = e?.available ? alarmModes(e) : [];
+    return `${head('shield', tlName(ctx, id, e?.fullName || 'Alarm'), st === 'unavailable' ? 'Not responding' : st.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()))}
+      ${modes.length ? `<div class="seg alarmseg">${modes.map(([v, label]) => `<button data-act="ask-alarm" data-id="${esc(id)}" data-v="${v}" aria-pressed="${st === v}">${esc(label)}</button>`).join('')}</div>` : ''}`;
+  }
+  if (cardOf(id, m)?.id === 'climate' && extra.thermostat) return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('thermo')}</span><div><h2>${esc(tlName(ctx, id, thermostatName(m.entities[id])))}</h2><span>${esc(m.rooms[m.entities[id].room]?.name || 'Thermostat')}</span></div>${close}</div><div class="tt-tstat">${extra.thermostat}</div>`;
+  return '';
+}
+
+/** Which Tiles cards have a popup of their own here (the tap opens it), rather than an existing one. */
+const TILE_POPS = ['lights-on', 'doors', 'safety', 'locks', 'agenda', 'people', 'sc', 'sports', 'energy', 'climate', 'car', 'alarm'];
+
+// ---- Settings \u2192 Home Page ------------------------------------------------------------------------------------------------------
+
+const tlSeg = (k, cur, choices) => `<div class="seg">${choices.map(([v, n]) => `<button data-act="tiles-set" data-k="${k}" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${n}</button>`).join('')}</div>`;
+
+const tlToggle = (k, on, label, note) => `<div class="set-row inline"><div><b>${esc(label)}</b><span>${esc(note)}</span></div><button class="set-switch" data-act="tiles-set" data-k="${k}" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="${esc(label)}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
+
+/** The clock tile's look (item 68): Digital, Analog or Bolt, then the kind of each, and seconds. Settings and the clock tile's hold menu. */
+function clockTileRows(ctx) {
+  const t = cleanTiles(ctx.p.tiles), lk = t.clock, dig = lk === 'digital' || lk === 'stacked', an = ['plain', 'numerals', 'minimal'].includes(lk);
+  const words = {digital: 'The time in numbers', stacked: 'The hours over the minutes', plain: 'Hands, with marks round the edge', numerals: 'Hands, with the twelve numbers', minimal: 'Hands, and four marks', character: 'Bolt the robot tells the time with his arms \u00b7 the plain dial on a small tile'};
+  const on = ctx.motion?.mode === 'on';
+  return `<div class="set-row"><div><b>Clock tile</b><span>${dig ? 'The time in numbers' : an ? 'A clock with hands' : words.character}</span></div>${tlSeg('clock', dig ? 'digital' : an ? 'plain' : lk, [['digital', 'Digital'], ['plain', 'Analog'], ['character', 'Bolt']]).replace(dig ? 'data-v="digital"' : an ? 'data-v="plain"' : '\u0000', `data-v="${lk}"`)}</div>
+    ${dig ? `<div class="set-row"><div><b>Numbers</b><span>${lk === 'stacked' ? 'Stacked, and larger' : 'On one line'}</span></div>${tlSeg('clock', lk, [['digital', 'One line'], ['stacked', 'Stacked']])}</div>` : ''}
+    ${an ? `<div class="set-row"><div><b>Dial</b><span>${words[lk]}</span></div>${tlSeg('clock', lk, [['plain', 'Plain'], ['numerals', 'Numbers'], ['minimal', 'Minimal']])}</div>` : ''}
+    ${tlToggle('clockSec', t.clockSec, 'Seconds', !t.clockSec ? 'Off \u00b7 the clock changes once a minute' : on ? (dig ? 'Counting after the minutes' : 'A hand sweeps round the dial') : 'Hidden while animations are off or reduced on this display')}`;
+}
+
+/** Home style, and (on Tiles) everything about its screens. Settings \u2192 Home Page, and the same panel from a tile's menu. */
+function tilesSettings(ctx) {
+  const {p, layout} = ctx, fits = tilesFit(layout), on = p.homeStyle === 'tiles';
+  const style = `<div class="set-row"><div><b>Home style</b><span>${fits ? (on ? 'Tiles: cards in three sizes on one to five screens' : 'Classic: PG Dash\u2019s own Home') : 'Tiles needs a larger screen'}</span></div>${fits || on ? `<div class="seg"><button data-act="set" data-k="homeStyle" data-v="classic" aria-pressed="${!on}">Classic</button><button data-act="set" data-k="homeStyle" data-v="tiles" aria-pressed="${on}">Tiles</button></div>` : ''}</div>`;
+  if (!on || !fits) return style;
+  const now = tilesNow(ctx), t = now.t;
+  const screens = now.screens.map((s, i) => `<div class="tt-scr" data-key="tts-${esc(s.id)}"><div class="tt-scr-h"><input class="field" data-tile-name="${i}" value="${esc(s.name)}" maxlength="30" aria-label="Name of screen ${i + 1}">
+      <button class="iconbtn sm" data-act="tiles-screen-move" data-v="${i}" data-by="-1" ${i ? '' : 'disabled'} aria-label="Earlier">${icon('up')}</button><button class="iconbtn sm" data-act="tiles-screen-move" data-v="${i}" data-by="1" ${i < now.screens.length - 1 ? '' : 'disabled'} aria-label="Later">${icon('down')}</button>
+      <button class="iconbtn sm" data-act="tiles-screen-remove" data-v="${i}" ${now.screens.length > 1 ? '' : 'disabled'} aria-label="Remove ${esc(s.name)}">${icon('trash')}</button></div>
+      ${screenPicture(ctx, now, i)}
+      <div class="tt-scr-list">${s.items.map((x, k) => { const c = cardOf(x.card, ctx.m), sz = c ? cardSizes(c, x.card, ctx).split('') : ['s'];
+        return `<div class="tt-scr-li"><b>${esc(c ? cardName(ctx, x.card) : x.card)}${cardExists(x.card, ctx) ? '' : ' <small>Not available</small>'}</b>${sz.length > 1 ? `<div class="seg">${sz.map(z => `<button data-act="tile-size" data-v="${i}:${k}" data-z="${z}" aria-pressed="${z === x.size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div>` : ''}
+          <button class="iconbtn sm" data-act="tile-move" data-v="${i}:${k}" data-by="-1" ${k ? '' : 'disabled'} aria-label="Earlier">${icon('up')}</button><button class="iconbtn sm" data-act="tile-remove" data-v="${i}:${k}" aria-label="Remove">${icon('minus')}</button></div>`; }).join('')}</div>
+      <button class="chip" data-act="tile-add" data-v="${i}">${icon('plus')}Add a card</button></div>`).join('');
+  return `${style}
+    <div class="set-row"><div><b>Tile size</b><span>${({large: 'Large \u00b7 the fewest, biggest tiles, readable from across the room', standard: 'Standard', compact: 'Compact \u00b7 the most tiles, for a screen you stand close to'})[t.space]} \u00b7 ${now.grid.cols} \u00d7 ${now.grid.rows} here</span></div>${tlSeg('space', t.space, [['large', 'Large'], ['standard', 'Standard'], ['compact', 'Compact']])}</div>
+    <div class="set-row"><div><b>Add a card</b><span>Or press and hold any empty space on Home</span></div><button class="chip" data-act="tile-add" data-v="0">${icon('plus')}Add a card</button></div>
+    <div class="set-row"><div><b>Start from</b><span>Replaces this size\u2019s screens with a starting point built from the house</span></div><div class="seg"><button data-act="tiles-start" data-v="one">One screen</button><button data-act="tiles-start" data-v="three">Three screens</button></div></div>
+    <div class="set-row"><div><b>Tile effects</b><span>${t.fx === 'full' ? 'Color, and movement where something is happening' : t.fx === 'calm' ? 'Color only' : 'Plain tiles'}</span></div>${tlSeg('fx', t.fx, [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']])}</div>
+    <div class="set-row"><div><b>Slide to dim</b><span>${t.dim === 'auto' ? 'Up and down once there\u2019s more than one screen' : t.dim === 'up' ? 'Up and down; sideways changes screens' : 'Sideways, as everywhere in PG Dash'}</span></div>${tlSeg('dim', t.dim, [['side', 'Sideways'], ['up', 'Up and down'], ['auto', 'Automatic']])}</div>
+    ${clockTileRows(ctx)}
+    ${tlToggle('urgent', t.urgent, 'Bring urgent things forward', 'An open door or window comes forward on the first screen, in amber')}
+    ${tlToggle('finished', t.finished, 'Bring finished things forward', 'A finished washer, dryer or timer comes forward in green until Got it')}
+    <div class="set-row"><div><b>Screens</b><span>${now.screens.length} of 5${now.own ? '' : ' \u00b7 a starting point until you change it'}</span></div>${now.screens.length < 5 ? `<button class="chip" data-act="tiles-screen-add">${icon('plus')}Add a screen</button>` : ''}</div>
+    <div class="tt-scrs">${screens}</div>`;
+}
+
+
+/**
+ * Classic's Add a card (3.0): first in the menu for holding an open part of Home. It brings back hidden Home cards and adds a camera, a
+ * speaker or TV, a shortcut, or a device to the Custom Home room, each through the setting Classic already has.
+ */
+function classicAddSheet(ctx, hidden) {
+  const close = `<span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span>`;
+  const row = (attrs, ic, label, sub = '') => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+  const {m, p} = ctx;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--accent);color:#fff">${icon('plus')}</span><div><h2>Add a card</h2><span>To Home on this display</span></div>${close}</div>
+    ${hidden.length ? `<div class="sect-t">Hidden from Home</div><div class="actions-list">${hidden.map(([id, name, ic]) => row(`data-act="unhide-item" data-sec="home-cards" data-id="card.${esc(id)}"`, ic, name, 'Show it again')).join('')}</div>` : ''}
+    <div class="sect-t">Add</div><div class="actions-list">
+      ${m.cameras.length ? row('data-act="home-cam-open"', 'camera', 'A camera', 'Which one Home shows') : ''}
+      ${(m.mediaAll || m.players).length ? row('data-act="home-add"', 'speaker', 'A speaker or TV', 'This display\u2019s players') : ''}
+      ${row('data-act="add-sc"', 'grid', 'A shortcut', 'Scripts, scenes, lights & more')}
+      ${!m.rooms[p.room] ? row('data-act="space-add"', 'plus', 'A device to the Custom Home room', 'Lights, locks, doors & more') : row('data-act="set-open" data-v="find"', 'search', 'A device to the room card', 'Find a Device, then Move to another room')}
+      ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
+    </div>`;
 }
 
 // \u2500\u2500 src/core/camstatus.js
@@ -11800,7 +15264,7 @@ function exportSheet(s, {displays, own, can}) {
   return `${backupHead('download', 'Export Dashboard Settings', 'Theme, rooms, names, order, hidden items, shortcuts and pages')}
     ${list.length > 1 ? `<div class="set-row"><div><b>Display</b><span>Any display that uses this Home Assistant account</span></div><select class="field" data-export-id aria-label="Display to export">${list.map(p => `<option value="${esc(p.id)}" ${p.id === s.id ? 'selected' : ''}>${esc(p.name)}${p.id === own ? ' (this one)' : ''}</option>`).join('')}</select></div>` : ''}
     <p class="fix">The file lists names of your rooms, devices and people. It has no passwords, PINs or sign-in details.</p>
-    ${can.save ? '' : `<p class="fix"><b>Kiosk Satellite can\u2019t save files from a page.</b> Open PG Dash on a phone or computer with the same Home Assistant account, and export this display from there. Or copy the settings as text here.</p>`}
+    ${can.save ? '' : `<p class="fix"><b>This display\u2019s kiosk app can\u2019t save files from a page.</b> Open PG Dash on a phone or computer with the same Home Assistant account, and export this display from there. Or copy the settings as text here.</p>`}
     <div class="sheet-actions"><button class="btn" data-act="export-copy">Copy as text</button>${can.share ? '<button class="btn" data-act="export-share">Share</button>' : ''}${can.save ? `<button class="btn primary" data-act="export-save">${icon('download')}Save file</button>` : ''}</div>`;
 }
 
@@ -12064,7 +15528,7 @@ function renderClimate(ctx) {
   const scCard = climateShortcutsCard(ctx);
   const roomsCard = rooms.length ? `<section class="card scroll" style="padding-bottom:8px" data-key="roomtemps"><div class="card-h"><h3>Rooms</h3><span class="sub">${range}</span></div>
     <div class="roomtemps">${groups.map(g => `${g.name ? `<div class="rt-floor">${esc(g.name)}</div>` : ''}<div class="rt-group" ${sectionAttr(g.section)}>${g.rooms.map(r => roomRow(r, lo, hi, itemBits(ctx, g.section, `area.${r.id}`, {grip: true}), marks)).join('')}</div>`).join('')}</div></section>` : '';
-  if (!ts.length && !rooms.length && !scCard) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('show', 'Pages &amp; Rooms')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
+  if (!ts.length && !rooms.length && !scCard) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('rooms', 'Rooms settings')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
   const cols = `${ts.length ? `repeat(${Math.min(ts.length, 3)},minmax(0,1fr))` : ''}${roomsCard || scCard ? ' 320px' : ''}`;
   const ui = {...ctx.climateUi, open: !!ctx.p?.climateOpen};
   const tstat = t => thermostatCard(t, itemBits(ctx, 'thermostats', t.id), ctx.p?.aliases?.[t.id], ui);
@@ -12140,9 +15604,9 @@ function bigPlayer(e, {hassUrl, now, m, p}) {
     ${prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : '<div class="scrub-gap"></div>'}
     <div class="transport">
       ${ctl.shuffle ? modeButton('shuffle', e, ctl.shuffle.on, 'shuffle', ctl.shuffle.on ? 'Shuffle on' : 'Shuffle off') : ''}
-      <button class="iconbtn" data-act="media" data-cmd="prev" data-id="${esc(e.id)}" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
-      <button class="playbtn" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'}>${icon(e.state === 'playing' ? 'pause' : 'play')}</button>
-      <button class="iconbtn" data-act="media" data-cmd="next" data-id="${esc(e.id)}" ${can(MP.next) ? '' : 'disabled'}>${icon('next')}</button>
+      <button class="iconbtn" data-act="media" data-cmd="prev" data-id="${esc(e.id)}" aria-label="Previous" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
+      <button class="playbtn" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'}>${icon(e.state === 'playing' ? 'pause' : 'play')}</button>
+      <button class="iconbtn" data-act="media" data-cmd="next" data-id="${esc(e.id)}" aria-label="Next" ${can(MP.next) ? '' : 'disabled'}>${icon('next')}</button>
       ${ctl.repeat ? modeButton('repeat', e, ctl.repeat.mode !== 'off', ctl.repeat.mode === 'one' ? 'repeat1' : 'repeat', {off: 'Repeat off', all: 'Repeat all', one: 'Repeat one'}[ctl.repeat.mode]) : ''}</div>
     <div class="vol">${volumeRow(e, {tapSet: true, big: true, m})}</div>`;
 }
@@ -12172,7 +15636,7 @@ function renderMedia(ctx) {
       ${list.map(e => { const b = itemBits(ctx, 'players', e.id, {grip: true}); return `<div role="button" tabindex="0" class="player ${e.id === sel.id ? 'picked' : ''}${b.cls}" ${b.on ? '' : `data-act="sel-player" data-id="${esc(e.id)}"`} ${b.attrs} data-key="pl-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
         ${isOff(e) || !e.available ? `<div class="art off">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>` : artOf(e, hassUrl)}
         <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([m.rooms[e.room]?.name, ...(!e.available ? ["Isn't responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' \u00b7 '))}</span></div>
-        ${b.on ? b.grip : e.available && !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true, m}) : ''}</div>`; }).join('')}
+        ${b.on ? b.grip : e.available && !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true, m}) : ''}</div>`; }).join('')}
     </div></section>`;
   return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing \u00b7 ${on} on \u00b7 ${list.length} speakers &amp; TVs${offline ? ` \u00b7 ${offline} offline` : ''}</span></div>
   ${pageGrid(ctx, 'media', mediaBlocks(ctx), 'media', ids => ids.map(id => (id === 'card.player' ? player : players)).join('')) || `<div class="media">${player}${players}</div>`}</div>`;
@@ -12181,6 +15645,7 @@ function renderMedia(ctx) {
 // \u2500\u2500 src/ui/security.js
 // Security: camera snapshots, the alarm panel, locks, garage doors, outside doors, inside doors and safety sensors.
 // An offline lock or door is "unknown", never "locked" or "closed".
+
 
 
 
@@ -12267,13 +15732,16 @@ function foldTitle(ctx, sec, label, ids, needs) {
 }
 
 const CAMS = 'card.cameras';
+/** Security status (the shield, the alarm panel and what needs attention) can be hidden on a display (item 59): it's kept in `hidden.security`. */
+const SEC_CARDS = 'security', SUMMARY = 'card.summary';
+const summaryShown = p => !isHidden(p, SEC_CARDS, SUMMARY);
 const shownCameras = ({m, p}) => arranged(p, 'cameras', m.cameras.filter(id => m.entities[id]?.available)).map(id => m.entities[id]);
 
 /** Security's blocks: the cameras, the summary (with the alarm panel and what needs attention), and each list that has something in it. */
 function securityBlocks(ctx) {
   const {m, p, layout} = ctx, {locks, outside, inside, safety} = securityLists(m), cams = shownCameras(ctx).length ? [CAMS] : [];
-  const lists = ['card.summary', ...[['locks', locks], ['doors-out', outside], ['doors-in', inside], ['safety', safety]].filter(([sec, ids]) => arranged(p, sec, ids).length).map(([sec]) => `card.${sec}`)];
-  return {items: {[CAMS]: {name: 'Cameras', icon: 'camera', weight: 1.55}, 'card.summary': {name: 'Security status', icon: 'shield'}, 'card.locks': {name: 'Locks & garage', icon: 'lock'}, 'card.doors-out': {name: 'Outside doors & windows', icon: 'door'},
+  const lists = [...(summaryShown(p) ? [SUMMARY] : []), ...[['locks', locks], ['doors-out', outside], ['doors-in', inside], ['safety', safety]].filter(([sec, ids]) => arranged(p, sec, ids).length).map(([sec]) => `card.${sec}`)];
+  return {items: {[CAMS]: {name: 'Cameras', icon: 'camera', weight: 1.55}, [SUMMARY]: {name: 'Security status', icon: 'shield', sec: SEC_CARDS}, 'card.locks': {name: 'Locks & garage', icon: 'lock'}, 'card.doors-out': {name: 'Outside doors & windows', icon: 'door'},
     'card.doors-in': {name: 'Inside doors', icon: 'dooropen'}, 'card.safety': {name: 'Smoke, CO & leaks', icon: 'flame'}},
   std: isStacked(layout?.name) ? [[...cams, ...lists]] : padColumns([cams, lists].filter(c => c.length), layout?.name === 'wide' ? 3 : 2)};
 }
@@ -12291,13 +15759,15 @@ function renderSecurity(ctx) {
   const safeRows = secList(ctx, 'safety', safety, (e, b) => `${rowOpen(e.alarm || !e.available ? 'bad' : 'ok', e, b, 'sf')}<span class="ic">${icon(e.alarm ? 'alert' : 'check')}</span><div><b>${esc(e.fullName)}</b><span>${!e.available ? 'Offline' : e.alarm ? 'Detected!' : 'Clear'}</span></div>${rowEnd(b, '')}`);
   const real = issues.filter(i => !i.key.startsWith('common'));
   const modes = panel ? alarmModes(panel) : [];
+  const sumOpen = !(ctx.p.secFold || []).includes('summary');
   const hero = `<div class="sec-hero"><span class="shield ${real.length ? 'warn' : 'ok'}">${icon(real.length ? 'shieldalert' : 'shield')}</span>
-    <div><h2>${real.length ? `${real.length} need${real.length === 1 ? 's' : ''} attention` : 'All secure'}</h2><span>${panel ? `${esc(panel.fullName)} \u00b7 ${esc(ALARM_TEXT[panel.state] || panel.state)}` : `${locks.length} lock${locks.length === 1 ? '' : 's'} \u00b7 ${outside.length} outside door${outside.length === 1 ? '' : 's'}`}</span></div></div>`;
+    <div><h2>${real.length ? `${real.length} need${real.length === 1 ? 's' : ''} attention` : lockSettling(ctx.m) || 'All secure'}</h2><span>${panel ? `${esc(panel.fullName)} \u00b7 ${esc(ALARM_TEXT[panel.state] || panel.state)}` : `${locks.length} lock${locks.length === 1 ? '' : 's'} \u00b7 ${outside.length} outside door${outside.length === 1 ? '' : 's'}`}</span></div>
+    <button class="iconbtn sec-hfold" data-act="sec-fold" data-v="summary" aria-expanded="${sumOpen}" aria-label="${sumOpen ? 'Collapse' : 'Expand'} security status">${icon(sumOpen ? 'up' : 'down')}</button></div>`;
   const panelCtl = panel && panel.available && modes.length > 1
     ? `<div class="seg alarmseg">${modes.map(([st, label]) => `<button data-act="ask-alarm" data-id="${esc(panel.id)}" data-v="${st}" aria-pressed="${panel.state === st}">${esc(label)}</button>`).join('')}</div>` : '';
   const cameras = cams.length ? `<div class="cams" data-n="${cams.length > 5 ? 'many' : cams.length}" data-key="cams" ${sectionAttr('cameras')}>${cams.map(e => camTile(e, ctx)).join('')}</div>` : '';
   const parts = {
-    'card.summary': `${hero}${panelCtl}
+    [SUMMARY]: !summaryShown(ctx.p) ? '' : !sumOpen ? hero : `${hero}${panelCtl}
     ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
     'card.locks': lockRows ? `${foldTitle(ctx, 'locks', 'Locks &amp; garage', lockIds, e => !e.available || e.jammed || (e.kind === 'lock' ? !e.locked : e.state !== 'closed'))}${lockRows.trim()}` : '',
     'card.doors-out': outRows ? `${foldTitle(ctx, 'doors-out', 'Outside doors &amp; windows', outside, e => !e.available || e.open)}${outRows.trim()}` : '',
@@ -12305,7 +15775,7 @@ function renderSecurity(ctx) {
     'card.safety': safeRows ? `${foldTitle(ctx, 'safety', 'Smoke, CO &amp; leaks', safety, e => e.alarm || !e.available)}${safeRows.trim()}` : '',
   };
   // Lists that are neighbors share one card, as they all do in the standard layout.
-  const listCards = (ids, key) => `<section class="card scroll" data-key="${key}">${ids.map(id => parts[id]).join('\n    ')}</section>`;
+  const listCards = (ids, key) => { const html = ids.map(id => parts[id]).filter(Boolean); return html.length ? `<section class="card scroll" data-key="${key}">${html.join('\n    ')}</section>` : ''; };
   const own = pageGrid(ctx, 'security', securityBlocks(ctx), 'security', ids => cardRuns(ids, id => id === CAMS).map(run => (run[0] === CAMS ? cameras : listCards(run, `sec-${run[0].slice(5)}`))).join(''));
   return `<div class="view" data-key="security"><div class="page-h"><h1>Security</h1><span class="sub">${real.length ? `${real.length} item${real.length > 1 ? 's need' : ' needs'} attention` : 'Everything is secure'}</span></div>
     ${own || `<div class="security ${cams.length ? '' : 'nocams'}">${cameras}${listCards(Object.keys(parts), 'sec-list')}</div>`}</div>`;
@@ -12335,7 +15805,7 @@ function listCard(e, items, now) {
     <span class="box">${icon('check')}</span><span><span class="t">${esc(i.summary)}</span>${i.due && i.status !== 'completed' ? `<small>${esc(dueText(i.due, now))}</small>` : ''}</span></button>`;
   return `<section class="card scroll tlist" data-key="tl-${esc(e.id)}"><div class="card-h"><h3>${esc(e.fullName)}</h3><span class="sub">${items ? `${open.length} left` : ''}</span>
       ${canClear && done.length ? `<span class="end"><button class="chip ghost" data-act="todo-clear" data-id="${esc(e.id)}" style="height:30px;padding:0 12px">Clear done</button></span>` : ''}</div>
-    ${canAdd ? `<form class="tadd" data-todo-add="${esc(e.id)}"><input class="field" name="item" placeholder="Add an item" autocomplete="off" maxlength="200"><button class="iconbtn sm" aria-label="Add">${icon('plus')}</button></form>` : ''}
+    ${canAdd ? `<form class="tadd" data-todo-add="${esc(e.id)}"><input class="field" name="item" placeholder="Add an item" aria-label="${esc(`Add an item to ${e.fullName}`)}" autocomplete="off" maxlength="200"><button class="iconbtn sm" aria-label="Add">${icon('plus')}</button></form>` : ''}
     ${!items ? '<div class="empty">Loading\u2026</div>' : !items.length ? '<div class="empty">Nothing on this list.</div>' : open.map(row).join('') + done.map(row).join('')}
   </section>`;
 }
@@ -12463,7 +15933,7 @@ function ignoredSheet(ctx) {
     : '<div class="empty">Nothing is ignored on this display. Hold an issue on the Alerts page to ignore it.</div>'}`;
 }
 
-const HA_PAGES = {'/config/repairs': ['Repairs', 'wrench'], '/config/backup/overview': ['Backups', 'archive']};
+const HA_PAGES = {'/config': ['Home Assistant Settings', 'settings'], '/config/repairs': ['Repairs', 'wrench'], '/config/backup/overview': ['Backups', 'archive'], '/config/integrations/integration/hannounce': ['HA-nnounce', 'megaphone']};
 
 /**
  * One of Home Assistant's own pages (Repairs, Backups) in a pop-up over PG Dash, so a kiosk never strands anyone in
@@ -12516,8 +15986,10 @@ function pageMenuSheet(ctx, page) {
   const row = (attrs, i, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${label}<span>${sub}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(ic)}</span><div><h2>${esc(name)}</h2><span>Page on this display</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">
+      ${page === 'home' && !ctx.p.locked ? row('data-act="classic-add"', 'plus', 'Add a card', 'Hidden cards, a camera, a speaker or TV, a shortcut') : ''}
       ${can ? row(adjustAct(page), 'grip', 'Adjust layout', 'Move things around') : ''}
       ${can && isAdjusted(ctx, page) ? row(resetAct(page), 'refresh', 'Standard layout', 'Put everything back') : ''}
+      ${page === 'security' && securityBlocks(ctx).std.flat().includes(SUMMARY) ? row(`data-act="hide-item" data-sec="${SEC_CARDS}" data-id="${SUMMARY}"`, 'eyeoff', 'Hide security status', 'Settings \u2192 Hidden Items brings it back') : ''}
       ${row(`data-act="set-open" data-v="${page}"`, 'settings', `${esc(name)} settings`, '')}
     </div>`;
 }
@@ -12552,7 +16024,10 @@ function calendarMark(e) {
 }
 
 // \u2500\u2500 src/ui/clock.js
-// Clock Mode's screen, its Settings card and its quick-action list. Returns HTML; index.js opens, moves and closes it.
+// Night Clock's screen (Clock Mode until 3.0), Settings \u2192 Screen Saver and the quick-action list. Returns HTML; index.js opens,
+// moves and closes it. The other screen savers are drawn in savers.js, in the same layer.
+
+
 
 
 
@@ -12584,10 +16059,21 @@ function clockFace(ctx) {
   const max = ctx.layout.tiny ? 1 : ctx.layout.name === 'mini' ? 2 : MAX_EVENTS;
   const evs = c.events && hasService(p, 'calendar') ? (ctx.events || []).filter(e => e.end > now).slice(0, max) : [];
   const several = evs.length > 0 && severalCalendars(ctx.m || {}, p);
-  return `<div class="ck-time num">${clockParts(now, use24).time}</div>
+  const face = c.time === false ? 'none' : c.face || 'digital';
+  // Big: the numerals fill the screen, so only the date and weather line goes with them (no timers or events).
+  if (face === 'big') return `${bigTime(now, use24, ctx.layout)}${sub ? `<div class="ck-sub">${sub}</div>` : ''}`;
+  const time = face === 'none' ? '' : isDial(face) ? `<div class="ck-dial" data-key="ck-dial-${face}-${c.dial || 'plain'}">${analogFace({now, look: face === 'character' ? 'character' : c.dial || 'plain', seconds: secondsShown(c, ctx.motion), label: timeText(now, use24)})}</div>`
+    : `<div class="ck-time num">${clockParts(now, use24).time}</div>`;
+  return `${time}
     ${sub ? `<div class="ck-sub">${sub}</div>` : ''}
     ${clockTimers(ctx)}
     ${evs.length ? `<div class="ck-events">${evs.map(e => clockEvent(e, now, use24, several)).join('')}</div>` : ''}`;
+}
+
+/** The Big face: heavy numerals filling the screen, hours beside the minutes on a wide screen and over them on a tall one. */
+function bigTime(now, use24, layout = {}) {
+  const [h, m] = clockParts(now, use24).time.split(':'), tall = layout.height > layout.width * 1.05;
+  return `<div class="ck-big num${tall ? ' tall' : ''}" aria-label="${esc(timeText(now, use24))}"><span>${h}</span>${tall ? '' : '<i>:</i>'}<span>${m}</span></div>`;
 }
 
 // One event: its time and title, and with several calendars on, whose calendar it's from (a dot and a short name).
@@ -12607,8 +16093,8 @@ function clockActionItems(ctx) { return clockActions(ctx.p.clock).map(id => acti
 
 /** The buttons along the bottom, shown after a tap: the quick actions, then the way out (with Tap anywhere to close, a hint instead of Exit). */
 function clockControls(ctx) {
-  const out = tapCloses(ctx.p.clock) ? '<div class="ck-hint">Tap anywhere again to exit Clock Mode</div>'
-    : `<button class="ck-exit" data-act="clock-exit" data-key="ck-exit">${icon('x')}<span>Exit Clock Mode</span></button>`;
+  const out = tapCloses(ctx.p.clock) ? '<div class="ck-hint">Tap anywhere again to close the screen saver</div>'
+    : `<button class="ck-exit" data-act="clock-exit" data-key="ck-exit">${icon('x')}<span>Close</span></button>`;
   return `${clockActionItems(ctx).map(({id, e, name, icon: ic}) => `<button class="${e?.on ? 'on' : ''}" data-act="${id === LIGHTS_OFF ? 'clock-lights-off' : id === TIMER_ACTION ? 'clock-timer' : 'run'}" data-id="${esc(id)}" data-key="cka-${esc(id)}" ${e && !e.available ? 'disabled' : ''}>${ic}<span>${esc(name)}</span></button>`).join('')}
     ${out}`;
 }
@@ -12621,43 +16107,119 @@ const clockSwitch = (k, on, name, note) => `<div class="set-row inline"><div><b>
           <button class="set-switch" data-act="clock-set" data-k="${k}" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="${name}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
 
 /** Every quarter hour, plus the saved time if it's another one. */
-function timeSelect(k, value, label, use24) {
+function timeSelect(k, value, label, use24, attr = 'data-clock') {
   const all = Array.from({length: 96}, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String(i % 4 * 15).padStart(2, '0')}`);
   if (!all.includes(value)) all.push(value);
-  return `<label class="ck-when"><span>${label}</span><select class="field" data-clock="${k}" aria-label="Clock Mode ${label.toLowerCase()}">${all.sort().map(t => `<option value="${t}" ${t === value ? 'selected' : ''}>${clockTimeText(t, use24)}</option>`).join('')}</select></label>`;
+  return `<label class="ck-when"><span>${label}</span><select class="field" ${attr}="${k}" aria-label="Screen saver ${label.toLowerCase()}">${all.sort().map(t => `<option value="${t}" ${t === value ? 'selected' : ''}>${clockTimeText(t, use24)}</option>`).join('')}</select></label>`;
 }
 function clockTimeText(t, use24) { return timeText(new Date(2000, 0, 1, +t.slice(0, 2), +t.slice(3)), use24); }
 
+const SV_THUMB = {none: '<div class="sv-thumb none"><i></i></div>', clock: '<div class="sv-thumb clock">10:42</div>', fruit: '<div class="sv-thumb fruit">10:42</div>',
+  broker: '<div class="sv-thumb broker"><span>10<i>42</i></span><em></em></div>', pixel: '<div class="sv-thumb pixel"><b>10:42</b></div>', custom: '<div class="sv-thumb custom"><b>10:42</b></div>'};
+const TONE_NAMES = {dawn: 'Dawn', sea: 'Sea', moss: 'Moss', dusk: 'Dusk', sky: 'Sky', lime: 'Lime', coral: 'Coral', grape: 'Grape', snow: 'White', amber: 'Amber', mint: 'Mint', rose: 'Rose', violet: 'Violet'};
+const ACCENT_SWATCH = {snow: '#ffffff', amber: '#ffb54d', mint: '#6fe3b4', sky: '#7cc6ff', rose: '#ff8fae', violet: '#b8a0ff'};
+const FACE_NAMES = {digital: 'Digital', big: 'Big', analog: 'Analog', character: 'Bolt'};
+const svSelect = (attrs, value, label) => `<select class="field" ${attrs} aria-label="${label}">${SAVERS.map(k => `<option value="${k}" ${k === value ? 'selected' : ''}>${SAVER_NAMES[k]}</option>`).join('')}</select>`;
+
+/** Whose Options show: the saver chosen at the top, and none with None. */
+function optionsSaver(ctx) {
+  const k = cleanSaver(ctx.p.saver).kind;
+  return k === 'none' ? null : k;
+}
+/** The section's one Preview, at the top right of the page: the saver whose Options are showing. */
+function clockHeadAction(ctx) {
+  const k = optionsSaver(ctx);
+  return k ? `<button class="chip sv-prev" data-act="clock" data-v="${k}">${icon('clockmode')}Preview</button>` : '';
+}
+
+/** Settings \u2192 Screen Saver (3.0, item 71; Clock Mode until then): the savers, the chosen one's Options, the Schedule, then General Settings. */
 function clockCard(ctx) {
-  const {m, p, kiosk, use24, motion} = ctx, c = p.clock, acts = clockActionItems(ctx), tc = tapCloses(c);
-  const saver = c.idle ? `Opens after ${idleWords(c.idle)} without a tap${kiosk ? ' \u00b7 Kiosk Satellite\u2019s screensaver waits while PG Dash is open' : ''}`
-    : kiosk ? 'Off \u00b7 Kiosk Satellite\u2019s own screensaver runs as set there' : 'Off \u00b7 for displays without a screensaver of their own';
-  const when = c.from === c.to ? 'All day' : `${clockTimeText(c.from, use24)} to ${clockTimeText(c.to, use24)}${c.from > c.to ? ' the next day' : ''}`;
+  const {m, p, kiosk, use24, motion} = ctx, c = p.clock, acts = clockActionItems(ctx), tc = tapCloses(c), sv = cleanSaver(p.saver), edit = optionsSaver(ctx);
+  const idle = c.idle ? `After ${idleWords(c.idle)} without a tap${kiosk ? ' \u00b7 this display\u2019s kiosk app keeps its own screensaver away while PG Dash is open' : ''}`
+    : kiosk ? 'Off \u00b7 this display\u2019s kiosk app shows its own screensaver, as set there' : 'Off \u00b7 for displays without a screensaver of their own';
   const calOff = !hasService(p, 'calendar') || !m.calendars.length;
+  const picks = `<div class="sv-picks" role="group" aria-label="Screen saver">${SAVERS.map(k => `<button class="sv-pick" data-act="saver" data-op="kind" data-v="${k}" aria-pressed="${sv.kind === k}">${SV_THUMB[k]}<b>${SAVER_NAMES[k]}</b><small>${SAVER_NOTES[k]}</small></button>`).join('')}</div>`;
+  const rules = sv.rules.map((r, i) => `<div class="set-row sv-rule">${timeSelect(`${i}:from`, r.from, 'Start', use24, 'data-saver-rule')}${timeSelect(`${i}:to`, r.to, 'End', use24, 'data-saver-rule')}
+      ${svSelect(`data-saver-rule="${i}:kind"`, r.kind, `Screen saver from ${clockTimeText(r.from, use24)}`)}<button class="iconbtn sm" data-act="saver" data-op="remove:${i}" aria-label="Remove this time">${icon('trash')}</button></div>`).join('');
+  const rest = sv.kind === 'none' ? 'No screen saver' : SAVER_NAMES[sv.kind];
   return `<section class="card" data-key="clock-card">
-        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? (ctx.p.navScroll ? 'the clock at the top of Home' : 'More, then Clock Mode') : 'the PG logo'} on any page</span></div><button class="chip" data-act="clock">${icon('clockmode')}Open now</button></div>
-        <div class="set-row"><div><b>Use as screensaver</b><span>${saver}</span></div>
-          <div class="seg">${CLOCK_IDLE.map(v => `<button data-act="clock-set" data-k="idle" data-v="${v}" aria-pressed="${c.idle === v}">${idleWords(v)}</button>`).join('')}</div></div>
-        ${clockSwitch('schedule', c.schedule, 'Schedule', c.schedule ? `${when} \u00b7 if you close it early, it returns after 5 min without a tap` : 'Off \u00b7 opens and closes Clock Mode at set times')}
-        ${c.schedule ? `<div class="set-row ck-times">${timeSelect('from', c.from, 'Start', use24)}${timeSelect('to', c.to, 'End', use24)}</div>` : ''}
+        <div class="set-row inline"><div><b>Screen saver</b><span>${sv.kind === 'none' ? 'None \u00b7 PG Dash leaves the screen to your kiosk browser\u2019s own screensaver, except where the Schedule says otherwise' : `${esc(SAVER_NAMES[sv.kind])}${sv.rules.length ? ', except at the times in the Schedule' : ', all day'}`}</span></div></div>
+        ${picks}
+      </section>
+      ${edit ? `<section class="card" data-key="saver-opts">
+        <div class="card-h"><h3>${esc(SAVER_NAMES[edit])} Options</h3></div>
+        ${edit === 'clock' ? nightClockRows(ctx) : saverRows(ctx, edit, sv.looks[edit])}
+      </section>` : ''}
+      <section class="card" data-key="saver-rules">
+        <div class="card-h"><h3>Schedule</h3></div>
+        <div class="set-row inline"><div><b>Times</b><span>${sv.rules.length ? `Each starts its screen saver by itself, and closes it at its end \u00b7 ${esc(rest)} the rest of the time` : `${esc(rest)} all day \u00b7 add a time to start another by itself, such as Night Clock from 9 PM`}</span></div>${sv.rules.length < SAVER_RULES_MAX ? `<button class="chip" data-act="saver" data-op="add">${icon('plus')}Add a time</button>` : ''}</div>
+        ${rules}
+        ${sv.rules.length ? '<p class="set-note">If you close it early, it comes back after 5 minutes without a tap.</p>' : ''}
       </section>
       <section class="card">
-        <div class="card-h"><h3>What it shows</h3></div>
-        ${clockSwitch('date', c.date, 'Date', 'Under the time')}
+        <div class="card-h"><h3>General Settings</h3></div>
+        <p class="set-note">For every screen saver.</p>
+        <div class="set-row"><div><b>Start by itself</b><span>${idle}</span></div>
+          <div class="seg">${CLOCK_IDLE.map(v => `<button data-act="clock-set" data-k="idle" data-v="${v}" aria-pressed="${c.idle === v}">${idleWords(v)}</button>`).join('')}</div></div>
+        ${clockSwitch('date', c.date, 'Date', 'With the time')}
         ${clockSwitch('weather', c.weather, 'Weather', 'The temperature and conditions outside')}
         ${clockSwitch('events', c.events, 'Upcoming events', calOff ? 'None to show \u00b7 the Calendar page is off, or there are no calendars' : 'From the calendars on for this display')}
-        <div class="set-row inline"><div><b>Quick actions</b><span>${acts.length ? esc(acts.map(a => a.name).join(' \u00b7 ')) : 'None'} \u00b7 tap the clock to show them</span></div><button class="chip" data-act="clock-actions">${icon('plus')}Choose</button></div>
-        ${clockSwitch('tapClose', tc, 'Tap anywhere to close', !tc ? 'Off \u00b7 close it with Exit Clock Mode, under the buttons' : acts.length ? 'The first tap shows the buttons, the next one outside them closes \u00b7 the buttons never close it' : 'One tap closes it \u00b7 there are no quick actions to show')}
-      </section>
-      <section class="card">
-        <div class="card-h"><h3>Screen</h3></div>
-        ${kiosk ? clockSwitch('dim', c.dim, 'Dim the screen', c.dim ? 'To its lowest level \u00b7 a tap brightens it for a moment' : 'Off \u00b7 the screen keeps its brightness') : ''}
-        ${photoRows(c)}
+        <div class="set-row inline"><div><b>Quick actions</b><span>${acts.length ? esc(acts.map(a => a.name).join(' \u00b7 ')) : 'None'} \u00b7 tap the screen saver to show them</span></div><button class="chip" data-act="clock-actions">${icon('plus')}Choose</button></div>
+        ${clockSwitch('tapClose', tc, 'Tap anywhere to close', !tc ? 'Off \u00b7 close it with Close, under the buttons' : acts.length ? 'The first tap shows the buttons, the next one outside them closes \u00b7 the buttons never close it' : 'One tap closes it \u00b7 there are no quick actions to show')}
         ${clockSwitch('shift', c.shift, 'Reduce burn-in', burnInWords(c, motion))}
-        ${c.shift && c.photo ? `<div class="set-row"><div><b>What moves</b><span>${{text: 'The clock only \u00b7 the photo stays still', photo: 'The photo only \u00b7 it shifts a few pixels every 5 minutes, too little to notice', both: 'The clock, and the photo by a few pixels every 5 minutes'}[c.shiftWhat]}</span></div>
-          <div class="seg">${[['text', 'Clock'], ['photo', 'Photo'], ['both', 'Both']].map(([v, n]) => `<button data-act="clock-set" data-k="shiftWhat" data-v="${v}" aria-pressed="${c.shiftWhat === v}">${n}</button>`).join('')}</div></div>` : ''}
+        ${kiosk ? clockSwitch('dim', c.dim, 'Dim the screen', c.dim ? 'Night Clock lowers it to its lowest level \u00b7 a tap brightens it for a moment' : 'Off \u00b7 the screen keeps its brightness') : ''}
       </section>`;
 }
+
+// The rows every saver's Options share: the time, its face and dial, the seconds hand, size, strength and position. `set(k, v)`
+// writes the button's data attributes: Night Clock's go to `clock` (clock-set), the others' to their own look (saver look).
+function timeRows(l, faces, set, motion) {
+  const seg = (k, value, name, note, opts) => `<div class="set-row"><div><b>${name}</b><span>${note}</span></div>
+          <div class="seg">${opts.map(([v, n]) => `<button ${set(k, v)} aria-pressed="${String(value) === String(v)}">${n}</button>`).join('')}</div></div>`;
+  const sw = (k, on, name, note) => `<div class="set-row inline"><div><b>${name}</b><span>${note}</span></div><button class="set-switch" ${set(k, !on)} role="switch" aria-checked="${on}" aria-label="${name}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
+  const dial = l.face === 'analog' || l.face === 'character', t = l.time !== false;
+  return `${sw('time', t, 'Show the time', t ? 'The large time, with what goes with it' : 'Off \u00b7 only what goes with it shows')}
+        ${t ? seg('face', l.face || 'digital', 'Clock face', FACE_WORDS[l.face] || FACE_WORDS.digital, faces.map(f => [f, FACE_NAMES[f]])) : ''}
+        ${t && l.face === 'analog' ? seg('dial', l.dial || 'plain', 'Dial', DIAL_WORDS[l.dial] || DIAL_WORDS.plain, [['plain', 'Plain'], ['numerals', 'Numbers'], ['minimal', 'Minimal']]) : ''}
+        ${t && dial ? sw('seconds', l.seconds === true, 'Seconds hand', !l.seconds ? 'Off \u00b7 the hands move once a minute' : motion?.mode === 'on' ? 'Sweeps round the dial' : 'Hidden while animations are off or reduced on this display') : ''}
+        ${t ? seg('timeSize', l.timeSize, 'Time size', 'How large the time is', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Largest']]) : ''}
+        ${seg('textOpacity', l.textOpacity, 'Text strength', l.textOpacity === 100 ? 'Full \u00b7 the time and everything with it' : 'Fainter, so more of the background shows through', TEXT_OPACITY.map(v => [v, `${v}%`]))}
+        <div class="set-row"><div><b>Position</b><span>${POS_WORDS[l.pos] || 'The middle'} of the screen \u00b7 Reduce burn-in still moves it a little from there</span></div>
+          <div class="ck-pos" role="group" aria-label="Clock position">${CLOCK_POS.map(v => `<button ${set('pos', v)} aria-pressed="${l.pos === v}" aria-label="${POS_WORDS[v]}"><i></i></button>`).join('')}</div></div>`;
+}
+
+/** Night Clock's Options: what Clock Mode's Screen card was. */
+function nightClockRows(ctx) {
+  const c = ctx.p.clock;
+  return `${timeRows(c, ['digital', 'big', 'analog', 'character'], (k, v) => `data-act="clock-set" data-k="${k}" data-v="${v}"`, ctx.motion)}
+        ${c.photo ? oldPhotoRows(c) : ''}`;
+}
+const shiftWhatRow = c => `<div class="set-row"><div><b>What moves</b><span>${{text: 'The clock only \u00b7 the photo stays still', photo: 'The photo only \u00b7 it shifts a few pixels every 5 minutes, too little to notice', both: 'The clock, and the photo by a few pixels every 5 minutes'}[c.shiftWhat]}</span></div>
+          <div class="seg">${[['text', 'Clock'], ['photo', 'Photo'], ['both', 'Both']].map(([v, n]) => `<button data-act="clock-set" data-k="shiftWhat" data-v="${v}" aria-pressed="${c.shiftWhat === v}">${n}</button>`).join('')}</div></div>`;
+
+/** Another saver's Options: its colors (or Custom's photo and accent), then the same time rows as Night Clock. */
+function saverRows(ctx, k, l) {
+  const set = (key, v) => `data-act="saver" data-op="look" data-s="${k}" data-k="${key}" data-v="${v}"`;
+  const tone = (name, list) => `<div class="set-row"><div><b>${name}</b><span>${TONE_NAMES[l.tone]}</span></div>
+          <div class="seg">${list.map(v => `<button ${set('tone', v)} aria-pressed="${l.tone === v}">${TONE_NAMES[v]}</button>`).join('')}</div></div>`;
+  const own = k === 'fruit' ? tone('Color', FRUIT_TONES) : k === 'broker' ? tone('Colors', BROKER_TONES)
+    : k === 'pixel' ? '<p class="set-note">Its sky follows the sun: dawn, day, dusk and a starry night, with the house\u2019s window lit after dark. Its dial is drawn in pixels too.</p>'
+    : `${l.photo ? `<div class="set-row"><div><b>Photo</b><span>Your own photo, filling the screen \u00b7 a soft shade keeps the text readable</span></div><button class="chip" ${set('photo', '')}>Clear photo</button></div>
+        <div class="set-row"><div><b>Photo blur</b><span>${{clear: 'None \u00b7 the photo as it is', weak: 'A light blur', medium: 'A medium blur', strong: 'A strong blur \u00b7 only colors and shapes'}[l.photoLook]}</span></div>
+          <div class="seg">${[['clear', 'None'], ['weak', 'Weak'], ['medium', 'Medium'], ['strong', 'Strong']].map(([v, n]) => `<button ${set('photoLook', v)} aria-pressed="${l.photoLook === v}">${n}</button>`).join('')}</div></div>`
+      : `<div class="set-row"><div><b>Photo</b><span>None yet \u00b7 without one, a deep wash of the accent color</span></div><label class="chip">${icon('upload')}Upload a photo<input type="file" accept="image/*" data-clock-photo="custom" hidden></label></div>`}
+        <div class="set-row"><div><b>Accent color</b><span>${TONE_NAMES[l.accent]} \u00b7 on the date, the icons and the minute hand</span></div>
+          <div class="sv-swatches" role="group" aria-label="Accent color">${CUSTOM_ACCENTS.map(v => `<button ${set('accent', v)} aria-pressed="${l.accent === v}" aria-label="${TONE_NAMES[v]}" style="--sw:${ACCENT_SWATCH[v]}"><i></i></button>`).join('')}</div></div>`;
+  return own + timeRows(l, SAVER_FACES[k], set, ctx.motion);
+}
+
+const DIAL_WORDS = {plain: 'Marks round the edge, and a dot for each minute', numerals: 'The twelve numbers round the edge', minimal: 'Only four marks, for 12, 3, 6 and 9'};
+const FACE_WORDS = {digital: 'The time in numbers, with everything under it', big: 'Huge numbers that fill the screen, with the date and weather \u00b7 no events or timers', analog: 'A clock with hands, with everything under it', character: 'Bolt the robot tells the time with his arms, with everything under it'};
+const POS_WORDS = {tl: 'Top left', tc: 'Top', tr: 'Top right', ml: 'Left', c: 'The middle', mr: 'Right', bl: 'Bottom left', bc: 'Bottom', br: 'Bottom right'};
+const segRow = (k, value, name, note, opts) => `<div class="set-row"><div><b>${name}</b><span>${note}</span></div>
+          <div class="seg">${opts.map(([v, n]) => `<button data-act="clock-set" data-k="${k}" data-v="${v}" aria-pressed="${value === v}">${n}</button>`).join('')}</div></div>`;
+/** What the card carries for the position, size and strength settings (CSS reads them). */
+const clockLook = c => ({pos: c.pos || 'c', scale: TIME_SIZES[c.timeSize] || 1, opacity: (c.textOpacity || 100) / 100});
 
 function burnInWords(c, motion) {
   if (!c.shift) return 'Off \u00b7 everything stays in one place';
@@ -12665,25 +16227,25 @@ function burnInWords(c, motion) {
   return ['off', 'static'].includes(motion?.mode) ? 'Moves the clock a little every minute, without animation' : 'Glides the clock to a new spot every minute';
 }
 
-// Your own photo behind the clock (issue 2): Upload until one is set, then Clear background and how it shows.
-function photoRows(c) {
-  const up = `<label class="chip">${icon('upload')}Upload a background photo<input type="file" accept="image/*" data-clock-photo hidden></label>`;
-  if (!c.photo) return `<div class="set-row"><div><b>Background photo</b><span>Off \u00b7 a photo from this device behind the clock, instead of black</span></div>${up}</div>`;
+// Night Clock's photo (issue 2): since 3.0 a photo is Custom's, so Night Clock can't take a new one. One set before stays, as it was,
+// with Clear background, its blur and what moves, until it's cleared.
+function oldPhotoRows(c) {
   const looks = [['clear', 'None'], ['weak', 'Weak'], ['medium', 'Medium'], ['strong', 'Strong']];
-  return `<div class="set-row"><div><b>Background photo</b><span>Your own photo, behind the clock \u00b7 a soft shadow keeps the text readable, and it dims at night</span></div><button class="chip" data-act="clock-photo-clear">Clear background</button></div>
+  return `<div class="set-row"><div><b>Background photo</b><span>Set before 3.0 \u00b7 for a new photo, choose Custom</span></div><button class="chip" data-act="clock-photo-clear">Clear background</button></div>
         <div class="set-row"><div><b>Photo blur</b><span>${{clear: 'None \u00b7 the photo as it is', weak: 'A light blur \u00b7 the photo still easy to make out', medium: 'A medium blur \u00b7 softer, and the time stands out more', strong: 'A strong blur \u00b7 only colors and shapes, so the time stands out most'}[c.photoLook]}</span></div>
-          <div class="seg">${looks.map(([v, n]) => `<button data-act="clock-set" data-k="photoLook" data-v="${v}" aria-pressed="${c.photoLook === v}">${n}</button>`).join('')}</div></div>`;
+          <div class="seg">${looks.map(([v, n]) => `<button data-act="clock-set" data-k="photoLook" data-v="${v}" aria-pressed="${c.photoLook === v}">${n}</button>`).join('')}</div></div>
+        ${c.shift ? shiftWhatRow(c) : ''}`;
 }
 
 /** What Home's shortcut picker shows when it's choosing quick actions: its own title and count, and the built-in Lights off first. */
 function clockPicker(m, p) {
   const chosen = clockActionItems({m, p}).map(a => a.id);
-  return {title: 'Clock Mode quick actions', note: `<b>${chosen.length}</b> of up to ${CLOCK_MAX_ACTIONS}`, lead: lightsOffPick(m, p, chosen) + timerPick(chosen)};
+  return {title: 'Screen saver quick actions', note: `<b>${chosen.length}</b> of up to ${CLOCK_MAX_ACTIONS}`, lead: lightsOffPick(m, p, chosen) + timerPick(chosen)};
 }
 
 function timerPick(chosen) {
   const on = chosen.includes(TIMER_ACTION);
-  return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${TIMER_ACTION}"><span class="ic">${icon('clock')}</span><span style="min-width:0"><b>Timer</b><small>Leaves Clock Mode and opens the Timer</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
+  return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${TIMER_ACTION}"><span class="ic">${icon('clock')}</span><span style="min-width:0"><b>Timer</b><small>Closes the screen saver and opens the Timer</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
 }
 
 function lightsOffPick(m, p, chosen) {
@@ -12758,10 +16320,61 @@ function quickReview(s, m) {
 function quickCard(m, p) {
   const devices = quickGroups(p, m).flatMap(g => g.items);
   return `<section class="card" data-key="quick-card">
-        <div class="card-h"><h3>Quick Setup</h3><span class="sub">The devices on the pages and rooms above, and the preset this display started from</span></div>
+        <div class="card-h"><h3>Quick Setup</h3><span class="sub">The devices on your pages and rooms, and the preset this display started from</span></div>
         <div class="set-row inline"><div><b>Devices</b><span>${devices.filter(i => i.on).length} of ${devices.length} on \u00b7 lights, thermostats, cameras and more</span></div><button class="chip" data-act="quick-adjust">Adjust</button></div>
         <div class="set-row inline"><div><b>Preset</b><span>${p.preset ? `Started from ${esc(PRESETS[p.preset].label)}` : 'None chosen'} \u00b7 you review the changes before they apply</span></div><button class="chip" data-act="quick-preset">${p.preset ? 'Change' : 'Choose'}</button></div>
       </section>`;
+}
+
+// \u2500\u2500 src/ui/pgbutton.js
+// The PG button's menu, picker rows and Settings row (punch list 63, 3.0.0). The choice itself is src/core/pgbutton.js.
+
+
+
+
+
+
+
+/** What the button does now, in words: "Clock Mode", "Open Climate", or the device's name. */
+function pgLabel(m, p, tabs) {
+  const a = pgAction(p.pgButton, m, tabs);
+  if (a.act === 'nav') return `Open ${pageEntry(a.page, p)[1]}`;
+  if (a.act === 'pg-run') return itemName(m, a.id);
+  return 'Screen saver';
+}
+
+/** Said when the choice is away for now, so the button opens Clock Mode until it's back; else ''. */
+function pgAway(m, p, tabs) {
+  const c = p.pgButton;
+  if (c.kind === 'clock' || pgAction(c, m, tabs).act !== 'clock') return '';
+  return c.kind === 'page' ? `${pageEntry(c.target, p)[1]} is off on this display, so it starts the screen saver until it\u2019s back` : 'Its device isn\u2019t in Home Assistant now, so it starts the screen saver until it\u2019s back';
+}
+
+/** Holding the PG button. */
+function pgMenuSheet({m, p}, tabs) {
+  const row = (attrs, i, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${label}<span>${sub}</span></button>`;
+  const now = pgLabel(m, p, tabs), away = pgAway(m, p, tabs);
+  return `<div class="sheet-h"><span class="iconbtn pg-mark" style="background:rgba(var(--glow),.2);color:var(--accent)"><b>PG</b></span><div><h2>PG button</h2><span>A tap: <b>${esc(now)}</b>${away ? ` \u00b7 ${esc(away)}` : ''}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="actions-list">
+      ${row('data-act="pg-change"', 'pencil', 'Change shortcut', 'The screen saver, a page, or a device')}
+      ${pgAction(p.pgButton, m, tabs).act === 'clock' ? '' : row('data-act="clock"', 'clock', 'Start the screen saver', 'Night Clock or another')}
+      ${row('data-act="set-open" data-v="navigation"', 'settings', 'Layout & Pages settings', '')}
+    </div>`;
+}
+
+/** The picker's own title and rows: Clock Mode, then this display's pages, above the usual devices. */
+function pgPicker({m, p}, tabs) {
+  const chosen = pgPickId(p.pgButton);
+  const pick = (id, ic, name, sub) => `<button class="pick ${id === chosen ? 'sel' : ''}" data-act="pick" data-id="${esc(id)}"><span class="ic">${ic}</span><span style="min-width:0"><b>${esc(name)}</b><small>${esc(sub)}</small></span><span class="st">${id === chosen ? icon('check') : ''}</span></button>`;
+  const lead = pick('pg:clock', icon('clock'), 'Screen saver', 'Night Clock or another \u00b7 the standard choice')
+    + tabs.map(([k]) => { const [, name, ic] = pageEntry(k, p); return pick(`page:${k}`, icon(ic), `Open ${name}`, 'A page'); }).join('');
+  return {title: 'PG button', note: `A tap: <b>${esc(pgLabel(m, p, tabs))}</b>`, lead, leadGroup: PG_LEAD, leadCount: tabs.length + 1, chosen: [chosen], source: 'pgbutton'};
+}
+
+/** Settings \u2192 Layout & Pages. Only where there's a PG button: never on the phone layout. */
+function pgSettingsRow({m, p}, tabs) {
+  const away = pgAway(m, p, tabs);
+  return `<div class="set-row inline" data-key="pg-button"><div><b>PG button</b><span>A tap: ${esc(pgLabel(m, p, tabs))}${away ? ` \u00b7 ${esc(away)}` : ''} \u00b7 or hold the button</span></div><button class="chip" data-act="pg-change">Change</button></div>`;
 }
 
 // \u2500\u2500 src/core/usage.js
@@ -12869,18 +16482,37 @@ function findPage(ctx) {
       <div class="find-list" data-find-list>${findList(ctx, ctx.findQ)}</div></section>`;
 }
 
+/** Rows shown at a time in an opened Browse group; Show more adds as many again. */
+const BROWSE_PAGE = 80;
+
+/** Browse everything (GitHub #4): By room or By kind, each group folded until it's opened. `b`: {by, open, more, minor}. */
+function browseList(ctx, b, row) {
+  const {groups, skipped} = browseGroups(ctx.find, b.by, {minor: b.minor});
+  const seg = `<div class="seg find-by" role="group" aria-label="Browse">${[['room', 'By room'], ['kind', 'By kind']].map(([k, n]) => `<button data-act="find-browse" data-v="${k}" aria-pressed="${b.by === k}">${n}</button>`).join('')}<button data-act="find-browse" data-v="" aria-label="Stop browsing">${icon('x')}</button></div>`;
+  const group = g => {
+    const open = b.open === g.key, n = open ? (b.more || BROWSE_PAGE) : 0;
+    const items = open ? g.ids.slice(0, n).map(id => { const s = ctx.find.states[id]; return {id, name: ctx.p.aliases?.[id] || String(s?.attributes?.friendly_name || id), kind: kindName(id.split('.')[0])}; }) : [];
+    return `<div class="find-dev find-bg" data-key="fb-${esc(g.key)}"><button class="sect-t find-bh" data-act="find-bgroup" data-v="${esc(g.key)}" aria-expanded="${open}">${esc(g.name)}<span class="n">${g.ids.length}</span>${icon(open ? 'up' : 'down')}</button>
+      ${open ? `<div class="players-pick">${items.map(row).join('')}</div>${g.ids.length > n ? `<button class="chip ph-all" data-act="find-bmore">Show ${Math.min(BROWSE_PAGE, g.ids.length - n)} more of ${g.ids.length - n}${icon('down')}</button>` : ''}` : ''}</div>`;
+  };
+  return `${seg}${groups.map(group).join('')}
+    <button class="chip find-minor" data-act="find-bminor" aria-pressed="${!!b.minor}">${b.minor ? 'Hide settings and diagnostic entities' : `Show ${skipped} settings and diagnostic entities`}</button>`;
+}
+
 /**
  * Before anything is typed: what the house uses most that isn't on this display. When history has nothing to say (the recorder is off, or
  * nothing missing is used much), the controls that aren't on this display instead.
  */
 function findList(ctx, query) {
   const q = (query || '').trim(), usage = ctx.usage;
+  const row = i => { const w = whereIs(ctx.find, i.id); return `<button class="pick find-${w.state}${i.uses ? ' say' : ''}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} \u00b7 ${esc(w.text)}${i.uses ? ` \u00b7 used ${i.uses} times in ${USAGE_DAYS} days` : ''}</small></span>${rowId(i.id, ctx.p.showIds)}<span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
+  if (!q && ctx.findBrowse?.by) return browseList(ctx, ctx.findBrowse, row);
+  const browse = q ? '' : '<div class="seg find-by" role="group" aria-label="Browse everything"><button data-act="find-browse" data-v="room">Browse by room</button><button data-act="find-browse" data-v="kind">Browse by kind</button></div>';
   if (!q && usage?.status === 'loading') return '<div class="empty" role="status">Checking what\u2019s used most in your home\u2026</div>';
   const often = !q && usage?.status === 'ok' ? frequentDevices(ctx.find, usage.uses) : [];
   const {groups, rows, total} = often.length ? {groups: often, rows: 0, total: 0} : findDevices(ctx.find, q);
-  if (!groups.length) return `<div class="empty">${q ? `Nothing in Home Assistant matches \u201c${esc(q)}\u201d. If the device is new, check that it\u2019s set up in Home Assistant first.` : 'Every light, fan, switch, shade, lock and thermostat is on this display. Search to see where something is.'}</div>`;
-  const row = i => { const w = whereIs(ctx.find, i.id); return `<button class="pick find-${w.state}${i.uses ? ' say' : ''}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} \u00b7 ${esc(w.text)}${i.uses ? ` \u00b7 used ${i.uses} times in ${USAGE_DAYS} days` : ''}</small></span>${rowId(i.id, ctx.p.showIds)}<span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
-  return `${q ? '' : often.length ? '<div class="sect-t">Frequently Used</div><p class="set-note find-often">Used often in your home, by anyone, a remote or an automation, and not on this display.</p>' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
+  if (!groups.length) return `${browse}<div class="empty">${q ? `Nothing in Home Assistant matches \u201c${esc(q)}\u201d. If the device is new, check that it\u2019s set up in Home Assistant first.` : 'Every light, fan, switch, shade, lock and thermostat is on this display. Search to see where something is.'}</div>`;
+  return `${browse}${q ? '' : often.length ? '<div class="sect-t">Frequently Used</div><p class="set-note find-often">Used often in your home, by anyone, a remote or an automation, and not on this display.</p>' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
     ${total > rows ? `<p class="set-note">${total - rows} more. Type a little more of the name to narrow it down.</p>` : ''}`;
 }
 
@@ -12894,7 +16526,8 @@ function foundSheet(ctx, id) {
   const known = !!(m.entities[id] || m.sensors?.[id] || m.readings?.[id]), can = w.state !== 'no', temp = domain === 'sensor' && ['temperature', 'humidity'].includes(cls);
   const acts = !can ? [] : [
     w.fix === 'unhide' ? row(`data-act="unhide-item" ${idA} data-sec="${esc(w.sec)}"`, 'check', 'Show it again', 'On this display') : '',
-    w.fix === 'room' || w.fix === 'page' ? row('data-act="set-open" data-v="show"', 'grid', 'Turn it on in Pages & Rooms', 'On this display') : '',
+    w.fix === 'room' ? row('data-act="set-open" data-v="rooms"', 'grid', 'Turn it on in Settings \u2192 Rooms', 'On this display') : '',
+    w.fix === 'page' ? row('data-act="set-open" data-v="navigation"', 'grid', 'Turn it on in Layout & Pages', 'On this display') : '',
     w.fix === 'security' || w.fix === 'calendar' ? row(`data-act="set-open" data-v="${w.fix}"`, 'settings', 'Open its settings', '') : '',
     domain === 'media_player' ? row('data-act="player-add-open"', 'plus', 'Choose speakers & TVs', 'The full list') : '',
     temp ? row(`data-act="reading-rooms" ${idA} data-k="${cls}"`, cls === 'humidity' ? 'droplet' : 'thermo', `Use it for a room\u2019s ${cls}`, 'Choose the room') : '',
@@ -13015,6 +16648,10 @@ function contactSheet({m, p}, id) {
 
 
 
+
+
+
+
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
 const ACCENTS = {
@@ -13036,7 +16673,6 @@ const SKIN_INFO = {
   studio: ['Studio', 'Frosted glass over a slowly shifting background \u00b7 light or dark', `<rect width="160" height="84" fill="#141a26"/><g fill="#8fa3c4"><rect x="6" y="8" width="10" height="10" rx="3"/><rect x="6" y="23" width="10" height="6" rx="3"/><rect x="6" y="34" width="10" height="6" rx="3"/><rect x="6" y="45" width="10" height="6" rx="3"/></g><g fill="#2a3242"><rect x="24" y="8" width="38" height="68" rx="7"/><rect x="67" y="8" width="50" height="68" rx="7"/><rect x="122" y="8" width="32" height="68" rx="7"/></g><rect x="29" y="15" width="24" height="9" rx="2" fill="#f5f6f8"/><rect x="71" y="15" width="42" height="15" rx="4" fill="#d1973f"/><g fill="#3d4759"><rect x="71" y="34" width="42" height="15" rx="4"/><rect x="71" y="53" width="42" height="15" rx="4"/><rect x="126" y="15" width="24" height="12" rx="4"/><rect x="126" y="31" width="24" height="12" rx="4"/></g>`],
   starship: ['Starship', 'Blocks of color on black \u00b7 always dark', `<rect width="160" height="84" fill="#000"/><path d="M4 20V14a7 7 0 0 1 7-7h7v13z" fill="#fc9"/><g fill="#99c"><rect x="4" y="22" width="14" height="10"/><rect x="4" y="46" width="14" height="10"/></g><rect x="4" y="34" width="14" height="10" fill="#f90"/><path d="M4 58h14v19h-7a7 7 0 0 1-7-7z" fill="#c9c"/><path d="M24 77V15a8 8 0 0 1 8-8h30v4H32a3 3 0 0 0-3 3v63z" fill="#c9c"/><path d="M67 77V15a8 8 0 0 1 8-8h42v4H75a3 3 0 0 0-3 3v63z" fill="#f90"/><path d="M122 77V15a8 8 0 0 1 8-8h24v4h-24a3 3 0 0 0-3 3v63z" fill="#99c"/><rect x="34" y="17" width="22" height="9" fill="#fc9"/><rect x="77" y="17" width="38" height="14" fill="#f90"/><g fill="#33334a"><rect x="77" y="35" width="38" height="14"/><rect x="77" y="53" width="38" height="14"/><rect x="132" y="17" width="22" height="11"/><rect x="132" y="32" width="22" height="11"/></g>`],
   synthwave: ['Synthwave', 'Neon over a sunset and a moving grid \u00b7 always dark', `<rect width="160" height="84" fill="#2a0c55"/><rect y="34" width="160" height="16" fill="#8f2480"/><circle cx="80" cy="38" r="19" fill="#ff8a5c"/><path d="M60 37h40M60 42h40M60 47h40" stroke="#8f2480" stroke-width="1.6"/><rect y="50" width="160" height="34" fill="#16032f"/><path d="M0 50h160M0 54h160M0 60h160M0 69h160M80 50v34M72 50 48 84M88 50l24 34M62 50-12 84M98 50l74 34M50 50-70 84M110 50l120 34" stroke="#ff38aa" stroke-width=".9" fill="none"/><g fill="#1b0a38" fill-opacity=".86" stroke="#05d9e8" stroke-width="1"><rect x="24" y="8" width="38" height="68" rx="5"/><rect x="67" y="8" width="50" height="68" rx="5" stroke="#ff4fa5"/><rect x="122" y="8" width="32" height="68" rx="5"/></g><rect x="5" y="9" width="12" height="10" rx="3" fill="#ff4fa5"/><rect x="29" y="15" width="24" height="9" rx="2" fill="#4fe9f5"/><rect x="72" y="15" width="40" height="15" rx="4" fill="#a03a78"/><g fill="#43286a"><rect x="72" y="34" width="40" height="15" rx="4"/><rect x="72" y="53" width="40" height="15" rx="4"/><rect x="127" y="15" width="22" height="12" rx="4"/><rect x="127" y="31" width="22" height="12" rx="4"/></g>`],
-  steampunk: ['Steampunk', 'Brass, leather and turning gears \u00b7 always dark', `<rect width="160" height="84" fill="#3a2415"/><g fill="none" stroke="#c9a13b" stroke-opacity=".6"><circle cx="10" cy="70" r="17" stroke-width="5" stroke-dasharray="3.6 3"/><circle cx="10" cy="70" r="13" stroke-width="3"/><circle cx="152" cy="4" r="25" stroke-width="5" stroke-dasharray="3.6 3"/></g><g fill="#2a1b11" stroke="#b08d3a" stroke-width="1.6"><rect x="24" y="8" width="38" height="68" rx="4"/><rect x="67" y="8" width="50" height="68" rx="4"/><rect x="122" y="8" width="32" height="68" rx="4"/></g><rect x="5" y="9" width="12" height="10" rx="3" fill="#d6b04c"/><rect x="29" y="15" width="24" height="9" rx="2" fill="#f3d68a"/><rect x="72" y="15" width="40" height="15" rx="3" fill="#b98a35"/><g fill="#1a100a" stroke="#6e5620" stroke-width=".8"><rect x="72" y="34" width="40" height="15" rx="3"/><rect x="72" y="53" width="40" height="15" rx="3"/><rect x="127" y="15" width="22" height="12" rx="3"/><rect x="127" y="31" width="22" height="12" rx="3"/></g>`],
   christmas: ['Christmas', 'Flat with pine and berry colors, twinkling lights around the edge and optional snow \u00b7 light or dark', `<rect width="160" height="84" fill="#0d1512"/><g fill="#1d2a24"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/><rect x="10" y="50" width="140" height="22" rx="4"/></g><path d="M2 4Q22 10 42 4T82 4T122 4T160 4" fill="none" stroke="#2f5d3f" stroke-width="1.5"/><g><circle cx="12" cy="7" r="2.2" fill="#ff5a5f"/><circle cx="32" cy="7" r="2.2" fill="#ffd166"/><circle cx="52" cy="7" r="2.2" fill="#4cc9f0"/><circle cx="72" cy="7" r="2.2" fill="#7bd389"/><circle cx="92" cy="7" r="2.2" fill="#ff5a5f"/><circle cx="112" cy="7" r="2.2" fill="#ffd166"/><circle cx="132" cy="7" r="2.2" fill="#4cc9f0"/><circle cx="152" cy="7" r="2.2" fill="#7bd389"/></g><g fill="#fff" opacity=".55"><circle cx="30" cy="30" r=".9"/><circle cx="120" cy="24" r=".9"/><circle cx="64" cy="62" r=".9"/><circle cx="140" cy="60" r=".9"/></g>`],
   winter: ['Winter', 'Flat on a snowy night: mountains, pines and gently falling snow \u00b7 light or dark', `<rect width="160" height="84" fill="#0a1220"/><circle cx="136" cy="10" r="4" fill="#dfe7ff" opacity=".7"/><path d="M0 62L22 44L36 54L58 34L80 52L98 40L122 56L140 42L160 52V84H0z" fill="#1c2a40"/><path d="M0 70Q40 60 80 68T160 66V84H0z" fill="#2c3d58"/><g fill="#060b13"><path d="M14 76l5-14 5 14z"/><path d="M21 76l4-10 4 10z"/><path d="M128 76l5-15 5 15z"/><path d="M136 76l4-10 4 10z"/></g><path d="M0 78Q50 72 100 77T160 76V84H0z" fill="#8fa3c2"/><g fill="#1a2232"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><g fill="#fff" opacity=".7"><circle cx="40" cy="52" r="1"/><circle cx="96" cy="8" r=".9"/><circle cx="78" cy="58" r="1.1"/><circle cx="150" cy="30" r=".9"/><circle cx="6" cy="32" r=".9"/></g>`],
   spring: ['Spring', 'Flat with blossoming branches, a green meadow and drifting petals \u00b7 light or dark', `<rect width="160" height="84" fill="#0d1416"/><path d="M0 66Q40 56 80 64T160 60V84H0z" fill="#243f33"/><path d="M0 74Q50 68 100 73T160 72V84H0z" fill="#2f5a41"/><g fill="#1a1d22"><rect x="10" y="14" width="66" height="30" rx="4"/><rect x="84" y="14" width="66" height="30" rx="4"/></g><path d="M0 4Q20 8 34 2M10 6Q18 14 30 14" stroke="#5a3d38" stroke-width="1.6" fill="none"/><g fill="#f7c4d2"><circle cx="14" cy="6" r="2.4"/><circle cx="26" cy="4" r="2.2"/><circle cx="30" cy="13" r="2.4"/><circle cx="20" cy="12" r="1.8"/></g><g fill="#f7c4d2" opacity=".8"><circle cx="44" cy="52" r="1.2"/><circle cx="120" cy="50" r="1.2"/><circle cx="94" cy="58" r="1"/></g>`],
@@ -13054,7 +16690,7 @@ const SKIN_INFO = {
 };
 // The theme list: a small drawing beside each name, in three groups. Everyday is open; the others fold, unless they hold the theme
 // chosen (ctx.thOpen: the groups opened or closed by a tap, for this visit). The chosen theme opens in place with its own settings.
-const EVERYDAY_SKINS = ['flat', 'studio', 'beach', 'lodge', 'chalet'];   // Starship, Synthwave and Steampunk are listed with the inspired themes; Beach House, Mountain Lodge and Ski Chalet here since 2.25.8
+const EVERYDAY_SKINS = ['flat', 'studio', 'beach', 'lodge', 'chalet'];   // Starship and Synthwave are listed with the inspired themes; Beach House, Mountain Lodge and Ski Chalet here since 2.25.8
 const SKIN_GROUPS = [['everyday', 'Everyday', EVERYDAY_SKINS], ['seasonal', 'Seasonal', SEASON_SKINS], ['inspired', 'Inspired', SKINS.filter(k => !EVERYDAY_SKINS.includes(k) && !SEASON_SKINS.includes(k))]];
 function skinPicker(ctx) {
   const cur = ctx.p.skin, previewing = ctx.skinNow?.by === 'preview' ? ctx.skinNow.skin : null;
@@ -13086,15 +16722,16 @@ const seg = (k, cur, choices) => `<div class="seg">${choices.map(([v, n]) => `<b
 const homeSwitch = (k, on, v, name, note) => `<div class="set-row inline"><div><b>${name}</b><span>${note}</span></div>
           <button class="set-switch" data-act="set" data-k="${k}" data-v="${v}" role="switch" aria-checked="${on}" aria-label="${name}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
 // Home's Energy card (2.38.0): on, it reads the Energy dashboard's power sensors (Automatic) or one power sensor picked here.
-function energyRow({p, states, energy, layout}) {
+function energyRow({p, states, energy, layout}, list = false) {
   const sensors = Object.keys(states).filter(id => id.startsWith('sensor.') && isPowerSensor(states[id])), auto = hasRates(energy?.rates);
   if (!sensors.length && !auto) return '';
   const on = !!p.energy, name = id => `${states[id].attributes.friendly_name || id}${states[id].state === 'unavailable' ? ' (offline)' : ''}`;
   const where = !homeKind(layout?.name) ? ` \u00b7 the ${LAYOUT_NAMES[layout?.name] || 'current'} layout has no room for it on Home; other layouts show it` : '';
   const note = !on ? 'Off \u00b7 Home shows no Energy card' : p.energy !== 'auto' ? `Home shows this sensor\u2019s power now and over the last ${ENERGY_HOURS} hours${where}` : auto ? `The power sensors in Home Assistant\u2019s Energy dashboard, now and over the last ${ENERGY_HOURS} hours${where}` : 'Choose a sensor: Home Assistant\u2019s Energy dashboard has no power sensors yet';
-  return `${homeSwitch('energy', on, on ? '' : 'auto', 'Energy', on ? 'Home shows the power the house is using' : note)}
+  const head = list ? showRow(`data-act="set" data-k="energy" data-v="${on ? '' : 'auto'}" data-key="hcs-energy"`, on, 'Energy', {ic: 'bolt'}) : homeSwitch('energy', on, on ? '' : 'auto', 'Energy', on ? 'Home shows the power the house is using' : note);
+  return `${head}${list && on ? '<div class="hc-opts">' : ''}
     ${on ? `<div class="set-row sub-row"><div><b>Power sensor</b><span>${esc(note)}</span></div>
-    <select class="field" data-set="energy" aria-label="Power sensor"><option value="auto" ${p.energy === 'auto' ? 'selected' : ''}>Automatic (Energy dashboard)</option>${sensors.sort((a, b) => name(a).localeCompare(name(b))).map(id => `<option value="${esc(id)}" ${id === p.energy ? 'selected' : ''}>${esc(name(id))}</option>`).join('')}</select></div>` : ''}`;
+    <select class="field" data-set="energy" aria-label="Power sensor"><option value="auto" ${p.energy === 'auto' ? 'selected' : ''}>Automatic (Energy dashboard)</option>${sensors.sort((a, b) => name(a).localeCompare(name(b))).map(id => `<option value="${esc(id)}" ${id === p.energy ? 'selected' : ''}>${esc(name(id))}</option>`).join('')}</select></div>` : ''}${list && on ? '</div>' : ''}`;
 }
 function alarmRow(m, p, states) {
   const all = Object.keys(states).filter(id => /^sensor\.[\w]*next_alarm$/.test(id) && states[id].attributes?.device_class === 'timestamp');
@@ -13119,9 +16756,9 @@ function timerSourceRow(ctx) {
     : p.timer === 'kiosk' ? (ks ? 'This display\u2019s own timers, which ring here' : 'This display\u2019s own timers \u00b7 not available now, so a timer helper is used')
     : 'Starts this timer helper, or another free one while it\u2019s running';
   const on = p.timersOn !== false;
-  return `${homeSwitch('timersOn', on, !on, 'Timer', on ? 'A Timer button on Home and in Clock Mode, and the countdowns of running timers' : 'Off \u00b7 no Timer button, and timers don\u2019t show on this display')}
+  return `${homeSwitch('timersOn', on, !on, 'Timer', on ? 'A Timer button on Home and on the screen saver, and the countdowns of running timers' : 'Off \u00b7 no Timer button, and timers don\u2019t show on this display')}
     ${on ? `<div class="set-row sub-row"><div><b>Starts on</b><span>${note}</span></div>
-    <select class="field" data-set="timer" aria-label="Where timers start"><option value="">Automatic</option>${ks || p.timer === 'kiosk' ? opt('kiosk', 'This display (Kiosk Satellite)') : ''}${helpers.map(id => opt(id, states[id].attributes?.friendly_name || id)).join('')}${gone}</select></div>` : ''}`;
+    <select class="field" data-set="timer" aria-label="Where timers start"><option value="">Automatic</option>${ks || p.timer === 'kiosk' ? opt('kiosk', 'This display (its kiosk app)') : ''}${helpers.map(id => opt(id, states[id].attributes?.friendly_name || id)).join('')}${gone}</select></div>` : ''}`;
 }
 
 const sizeWords = z => `${z.label} (${z.range.replace(/^[ABU]/, c => c.toLowerCase())})`;
@@ -13194,6 +16831,21 @@ function aboutCard(ctx) {
           ...(d ? [['Orientation', d.width > d.height ? 'Landscape' : 'Portrait']] : []), ['Browser', browser ? `${browser.name}${browser.version ? ` ${browser.version}` : ''}` : 'Unknown']])}
         <div class="sect-t">This dashboard</div>
         ${kv([['Display ID', p.id], ['Found', `${Object.keys(m.rooms).length} rooms \u00b7 ${Object.values(m.entities).filter(e => e.kind === 'light').length} lights \u00b7 ${m.players.length} players \u00b7 ${m.shortcuts.length} shortcuts`]])}
+      </section>${haCard(ctx)}`;
+}
+
+/**
+ * Home Assistant, last in About: its versions and address (haInfoRows() in src/core/hainfo.js), and a way into its
+ * Settings for displays in kiosk mode, where HA's sidebar is hidden. Settings opens in a pop-up, like Repairs, so closing
+ * it comes back here. Only administrators can open HA's Settings or read the Supervisor, so others see Core only.
+ */
+function haCard({haInfo, admin}) {
+  const rows = haInfo?.length ? haInfo : [['Core', 'Unknown']], kv = `<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join('')}</div>`;
+  const open = admin ? `<div class="set-row inline"><div><b>Home Assistant Settings</b><span>Opens Home Assistant\u2019s own Settings here, for displays in kiosk mode. Close it to come back</span></div><button class="chip" data-act="ha-page" data-path="/config">${icon('settings')}Open</button></div>`
+    : '<p class="set-note">An administrator sees the Supervisor, operating system and address here, and can open Home Assistant\u2019s Settings.</p>';
+  return `<section class="card about" data-key="ha-card">
+        <div class="card-h"><h3>Home Assistant</h3></div>
+        ${kv}${open}
       </section>`;
 }
 
@@ -13206,6 +16858,8 @@ const setCard = (title, body, {sub = '', key = '', end = ''} = {}) => `<section 
 /** An on/off setting saved under its own name in the profile. */
 const setToggle = (k, on, name, note) => `<div class="set-row inline"><div><b>${name}</b><span>${note}</span></div>
           <button class="set-switch" data-act="set" data-k="${k}" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="${name}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
+/** A row that only says something: a name and its value. */
+const infoRow = (name, note) => `<div class="set-row"><div><b>${esc(name)}</b><span>${esc(note)}</span></div></div>`;
 /** A row that is itself a switch: a page, a room, a thermostat, a list. `attrs` says what a tap does. */
 const showRow = (attrs, on, name, {ic = '', label = name} = {}) => `<button class="page-row" ${attrs} role="switch" aria-checked="${on}" aria-label="${esc(label)}">${ic ? `<span class="ic">${icon(ic)}</span>` : ''}<b>${esc(name)}</b><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
 const pageRow = (p, k, name) => showRow(`data-act="toggle-page" data-v="${k}"`, hasService(p, k), name, {ic: pageEntry(k, p)[2], label: `${pageName(k, p)} page`});
@@ -13222,10 +16876,21 @@ const featureItems = (m, p, key) => quickGroups({...p, services: [...SERVICES]},
 /** What's hidden in some of the dashboard's sections, each with Show. `kinds`: sections, or their names without the room or floor; null for all. */
 function hiddenLists(p, kinds = null) { return Object.entries(p.hidden || {}).filter(([sec, ids]) => ids.length && (!kinds || kinds.includes(sec) || kinds.includes(sec.split(':')[0]))); }
 const hiddenTotal = lists => lists.reduce((n, [, ids]) => n + ids.length, 0);
-function hiddenCard(m, p, kinds) {
-  const lists = hiddenLists(p, kinds);
-  return lists.length ? setCard('Hidden here', lists.map(([sec, ids]) => hiddenGroup(m, sec, ids, true, p.showIds)).join(''), {sub: `${hiddenTotal(lists)} on this display`, key: 'hidden-here'}) : '';
+/**
+ * What's hidden from one page (punch list 60): a single row with its count, and Show opens the same Hidden list a page's
+ * own Hidden chip does, with only these sections. The full list is in Hidden Items; nothing hidden, no row.
+ */
+function hiddenCard(p, kinds) {
+  const lists = hiddenLists(p, kinds), n = hiddenTotal(lists);
+  return n ? setCard('', `<div class="set-row inline"><div><b>Hidden on this page</b><span>${itemCount(n)} on this display \u00b7 all of them are also in Hidden Items</span></div>
+          <button class="chip" data-act="show-hidden" data-sec="${esc(lists.map(([sec]) => sec).join(','))}">${icon('eyeoff')}Show (${n})</button></div>`, {key: 'hidden-here'}) : '';
 }
+
+/** Which page each kind of hidden section belongs to, for Hidden Items' headings. Anything else is under Other. */
+const HIDDEN_PAGE = {'home-cards': 'home', shortcuts: 'home', room: 'rooms', scenes: 'rooms', rooms: 'rooms', climate: 'climate', sensors: 'climate', thermostats: 'climate', 'climate-sc': 'climate',
+  players: 'media', cameras: 'security', locks: 'security', 'doors-out': 'security', 'doors-in': 'security', safety: 'security', security: 'security', ptz: 'security', ptzp: 'security',
+  todos: 'tasks', cars: 'vehicles', 'car-read': 'vehicles', 'car-ctl': 'vehicles', teams: 'sports', ann: 'announce'};
+const hiddenPageOf = sec => HIDDEN_PAGE[sec.split(':')[0]] || 'other';
 
 // \u2500\u2500 the sections \u2500\u2500
 
@@ -13238,10 +16903,10 @@ function formatsCard({p, units, autoUse24}) {
 }
 
 const LOCK_NOTE = 'Lights, locks and everything else still work. Moving, renaming, hiding and adding things isn\u2019t offered, so nobody changes the dashboard by accident. It isn\u2019t security: anyone can turn it off here, and it doesn\u2019t limit who can control what.';
-const lockCard = p => setCard('Touch and lock', `${setToggle('locked', p.locked, 'Interface lock', LOCK_NOTE)}
+const lockCard = p => setCard('Lock & IDs', `${setToggle('locked', p.locked, 'Interface lock', LOCK_NOTE)}
         ${setToggle('showIds', p.showIds, 'Show entity IDs in menus', 'The Home Assistant ID at the bottom of the press-and-hold menu, such as light.kitchen_island, and beside each device in lists, to tell devices apart when troubleshooting. Tap the one in a menu to copy it')}
-        ${setToggle('navScroll', p.navScroll, 'Scrolling navigation', p.navScroll ? 'On a phone, slide the page buttons sideways when they don\u2019t all fit \u00b7 a thin bar under them shows there\u2019s more' : 'On a phone, the first four page buttons stay put and the rest are under More')}
-        <div class="set-row inline"><div><b>Dashboard Tutorial</b><span>How to tap, slide, change colors and hold, with a pretend lamp and fan. Nothing in your home changes</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>`, {key: 'lock-card'});
+`, {key: 'lock-card'});
+const tutorialCard = () => setCard('Help', `<div class="set-row inline"><div><b>Dashboard Tutorial</b><span>How to tap, slide, change colors and hold, with a pretend lamp and fan. Nothing in your home changes</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>`, {key: 'help-card'});
 
 /** Custom (no single room): its name, and Add devices. Home shows the card once either is set; until then it looks as before. */
 function spaceRows(p) {
@@ -13259,7 +16924,6 @@ function devicePage(ctx) {
         ${m.rooms[p.room] ? '' : spaceRows(p)}
         ${personRow(m, p)}`)
     + formatsCard(ctx)
-    + setCard('', setToggle('animations', p.animations, 'Animation', esc(ctx.motion?.why || (p.animations ? 'On' : 'Off'))))
     + lockCard(p)
     + setCard('Device profile', deviceRow(p, detected) + syncRow(ctx.sync));
 }
@@ -13288,18 +16952,18 @@ function pagesCard(p, layout) {
     {sub: `${enabledPages(p).length} of ${PAGES.length} on this display`, key: 'pages-card', end: p.pageOrder.length ? '<button class="chip ghost" data-act="pages-reset">Reset order</button>' : ''});
 }
 
-function showPage({m, p, layout}) {
+/** Which rooms this display shows (on Rooms, Climate and Media), then Quick Setup: in Rooms since punch list 60. */
+function roomChoice({m, p}) {
   const rooms = Object.keys(m.rooms), on = rooms.filter(id => roomOn(p, m, id)).length;
   const roomRow = id => (id === p.room && roomOn(p, m, id) ? `<div class="page-row" data-key="show-room-${esc(id)}-home"><b>${esc(m.rooms[id].name)}</b><small>Home room</small></div>`
     : showRow(`data-act="show-tap" data-k="room" data-id="${esc(id)}" data-key="show-room-${esc(id)}"`, roomOn(p, m, id), m.rooms[id].name));
-  return pagesCard(p, layout)
-    + (rooms.length ? setCard('Rooms', `<p class="set-note">Shown on Rooms, Climate and Media. ${p.rooms === 'all' ? 'Rooms you add to Home Assistant later show up too.' : 'Rooms you add to Home Assistant later stay off.'}</p>
+  return (rooms.length ? setCard('Rooms on this display', `<p class="set-note">Shown on Rooms, Climate and Media. ${p.rooms === 'all' ? 'Rooms you add to Home Assistant later show up too.' : 'Rooms you add to Home Assistant later stay off.'}</p>
         ${floorRooms(m).map(([fid, name, rs]) => `<div data-key="sf-${esc(fid)}"><div class="sect-t">${esc(name)}</div><div class="page-list cols">${rs.map(roomRow).join('')}</div></div>`).join('')}`,
       {sub: `${on} of ${rooms.length} on this display`, key: 'rooms-card', end: `<button class="chip" data-act="show-tap" data-k="rooms">${on === rooms.length ? 'Turn all off' : 'Turn all on'}</button>`}) : '')
     + quickCard(m, p);
 }
 
-function navigationPage({p, layout, states = {}}) {
+function navigationPage({m, p, layout, states = {}, tabs = enabledPages(p)}) {
   const [up, side] = dockPair(p, layout.name), start = startPage(p), now = layout.width > layout.height ? side : up;
   const sides = DOCKS.map(d => [d, d[0].toUpperCase() + d.slice(1)]);
   const dockRow = (k, title, when) => `<div class="set-row"><div><b>${title}</b><span>Where the page buttons sit while this ${layout.name === 'phone' ? 'phone' : 'display'} is ${when}${k === now ? ' \u00b7 now' : ''}${k === 'dockPhoneWide' && !p.dockPhoneWide ? ' \u00b7 the same as upright until you pick one' : ''}</span></div>
@@ -13307,8 +16971,11 @@ function navigationPage({p, layout, states = {}}) {
   return setCard('Layout', `<div class="set-row layout-row"><div><b>Layout</b><span>${p.layout === 'phone' ? 'Phone \u00b7 one column, five page buttons and back-button support \u00b7 on this device only' : 'Auto adapts to size and rotation \u00b7 Phone suits the Home Assistant app'}</span></div>${seg('layout', p.layout, LAYOUT_CHOICES)}</div>
         ${dockRow(up, 'Navigation position, upright', 'upright')}
         ${dockRow(side, 'Navigation position, landscape', 'turned sideways')}
-        ${SCALING ? `<div class="set-row"><div><b>Size</b><span>Scale everything on this screen \u00b7 ${p.zoom}%</span></div><input type="range" min="70" max="140" step="5" value="${p.zoom}" data-set="zoom"></div>` : ''}`,
+        ${SCALING ? `<div class="set-row"><div><b>Size</b><span>Scale everything on this screen \u00b7 ${p.zoom}%</span></div><input type="range" min="70" max="140" step="5" value="${p.zoom}" data-set="zoom"></div>` : ''}
+        ${layout.name === 'phone' ? '' : pgSettingsRow({m, p}, tabs)}
+        ${setToggle('navScroll', p.navScroll, 'Scrolling navigation', p.navScroll ? 'On a phone, slide the page buttons sideways when they don\u2019t all fit \u00b7 a thin bar under them shows there\u2019s more' : 'On a phone, the first four page buttons stay put and the rest are under More')}`,
   {sub: `now ${layout.width}\u00d7${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` \u00b7 enlarged to ${Math.round(layout.zoom * 100)}%`}`})
+    + pagesCard(p, layout)
     + setCard('Default Page', `<div class="set-row"><div><b>Default Page</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage, p)} is off on this display, so ${pageName(start, p)} opens until it\u2019s back on`}</span></div>
           <select class="field" data-set="defaultPage" aria-label="Default Page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="set-row"><div><b>Return to Default Page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start, p)}` : 'Stays on the last page'} \u00b7 the screensaver is set separately</span></div>
@@ -13386,7 +17053,7 @@ function birthdayCard({m, p, states = {}, bday = [], now = new Date()}) {
   }).join('');
   const cals = Object.keys(states).filter(id => id.startsWith('calendar.')).sort();
   const sub = bday.length ? `${namesText(bday)} now` : b.list.length ? `${b.list.length} ${b.list.length === 1 ? 'person' : 'people'}` : '';
-  return setCard('Birthdays', `<div class="set-row inline"><div><b>Birthday decorations</b><span>${b.on ? 'Pennants, balloons and confetti over any theme while someone below has a birthday, with their photo and name on Home and in Clock Mode' : 'Off \u00b7 nothing changes on birthdays'}</span></div>
+  return setCard('Birthdays', `<div class="set-row inline"><div><b>Birthday decorations</b><span>${b.on ? 'Pennants, balloons and confetti over any theme while someone below has a birthday, with their photo and name on Home and on the screen saver' : 'Off \u00b7 nothing changes on birthdays'}</span></div>
         <button class="set-switch" data-act="bday-set" data-v="${!b.on}" role="switch" aria-checked="${b.on}" aria-label="Birthday decorations"><span class="switch ${b.on ? 'on' : ''}"><i></i></span></button></div>
       ${rows}
       <div class="set-row"><div><b>${b.list.length ? 'Someone else' : 'People'}</b><span>A person in Home Assistant uses their name and picture \u00b7 anyone else, a pet too, gets a typed name and a photo if you like \u00b7 for this display only</span></div>
@@ -13414,25 +17081,49 @@ function lookPage(ctx) {
   const {p, states} = ctx, skinNow = ctx.skinNow?.by === 'preview' ? ctx.skinNow.under : ctx.skinNow;
   return setCard('Theme', `<div class="th-groups">${skinPicker(ctx)}</div>`, {sub: SKIN_INFO[p.skin][0]})
     + '<div class="sect-t set-sect">General</div>'
+    + setCard('', setToggle('animations', p.animations, 'Animation', esc(ctx.motion?.why || (p.animations ? 'On' : 'Off'))), {key: 'motion-set'})
     + scheduleCard({p, states, skinNow})
     + birthdayCard(ctx)
-    + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color \u00b7 a color bulb\u2019s own color stays on its icon and paintbrush' : 'Off \u00b7 each light fills in its bulb\u2019s own color'));
+    + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color \u00b7 a color bulb\u2019s own color stays on its icon' : 'Off \u00b7 each light fills in its bulb\u2019s own color'));
 }
 
 function hiddenPage({m, p, household, states}) {
-  const lists = hiddenLists(p);
-  return setCard('Hidden on this display', lists.length ? lists.map(([sec, ids]) => hiddenGroup(m, sec, ids, true, p.showIds, states)).join('')
-    : '<div class="empty">Nothing. Press and hold anything on the dashboard and choose Hide to tidy a section. It only hides it there, on this display.</div>', {sub: lists.length ? itemCount(hiddenTotal(lists)) : ''})
+  const lists = hiddenLists(p), pages = [...PAGES.map(([k]) => k), 'other'].map(k => [k, lists.filter(([sec]) => hiddenPageOf(sec) === k)]).filter(([, l]) => l.length);
+  // One card per page (punch list 60), in the dashboard's page order, so everything hidden is in one place.
+  return (pages.length ? pages.map(([k, l]) => setCard(k === 'other' ? 'Other' : pageName(k, p), l.map(([sec, ids]) => hiddenGroup(m, sec, ids, sectionLabel(m, sec) !== pageName(k, p), p.showIds, states)).join(''), {sub: itemCount(hiddenTotal(l)), key: `hid-page-${k}`})).join('')
+    : setCard('Hidden on this display', '<div class="empty">Nothing. Press and hold anything on the dashboard and choose Hide to tidy a section. It only hides it there, on this display.</div>'))
     + (household.hidden.length ? setCard('Hidden on every display', `<div class="hidden-list">${household.hidden.map(id => `<div class="gn"><span>${esc(states[id]?.attributes?.friendly_name || id)}</span><button class="chip" data-act="unhide" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`, {sub: 'An older setting'}) : '');
 }
 const itemCount = n => `${n} item${n === 1 ? '' : 's'}`;
 
-// A switch for each of Home's other cards (Status has its own above).
+/**
+ * Cards on Home (punch list 60): a switch for each of Home's cards, with that card's own options under it, so nothing
+ * about one card is anywhere else. Around the house and Shortcuts have cards of their own below. Where the layout is
+ * fixed (no Arrange), there are no switches, only the options.
+ */
 function homeCardsCard(ctx) {
-  const {p, layout} = ctx, kind = homeKind(layout.name);
-  if (!kind) return '';
-  const ids = homeCards(kind).filter(id => id !== 'status' && hasCard(ctx, id)), on = ids.filter(id => showsCard(p, id));
-  return setCard('Cards on Home', `<div class="page-list cols">${ids.map(id => showRow(`data-act="${on.includes(id) ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${id}" data-key="hcs-${id}"`, on.includes(id), homeCardName(ctx, id), {ic: HOME_CARD_INFO[id][1]})).join('')}</div>`, {sub: `${on.length} of ${ids.length}`});
+  const {m, p, layout} = ctx, kind = homeKind(layout.name), {ids: players, auto} = homePlayers(ctx), names = players.map(id => m.entities[id].name).join(', ');
+  const sw = id => { const on = showsCard(p, id); return showRow(`data-act="${on ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${id}" data-key="hcs-${id}"`, on, homeCardName(ctx, id), {ic: HOME_CARD_INFO[id][1]}); };
+  const speakers = layout.name === 'phone' || !m.mediaAll.length ? '' : `<div class="set-row inline"><div><b>Speakers and TVs${m.rooms[p.room] ? ` in ${esc(m.rooms[p.room].name)}` : ''}</b><span>${auto ? (m.rooms[p.room] ? 'Automatic \u00b7 what\u2019s on in the room' : 'None') : esc(names) || 'None'}${m.rooms[p.room] ? layout.name === 'mini' ? ' \u00b7 the Mini layout has no room for them on Home; other layouts show them' : ' \u00b7 each Home room keeps its own' : ''}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`
+    + (layout.name === 'phone' || layout.name === 'mini' ? '' : setToggle('mediaAdd', p.mediaAdd !== false, 'Add a speaker or TV box', p.mediaAdd !== false ? 'Shown while the room has no speaker or TV \u00b7 hold the box to hide it' : 'Hidden \u00b7 the room\u2019s lights and shades get its space'));
+  const opts = {clock: () => alarmRow(m, p, ctx.states) + timerSourceRow(ctx), media: () => speakers,
+    sports: () => (showsCard(p, 'sports') ? `<div class="set-row inline"><div><b>Teams and shows</b><span>Which ones, and when the card shows</span></div><button class="chip" data-act="set-open" data-v="sports">${icon('settings')}Sports settings</button></div>` : '')};
+  if (!kind) {   // fixed layouts: the options that still apply, with no card switches
+    const body = opts.clock() + speakers + energyRow(ctx);
+    return body ? setCard('On Home', body.replaceAll(' sub-row', ''), {key: 'home-cards-set'}) : '';
+  }
+  const ids = homeCards(kind).filter(id => id !== 'status' && id !== 'sc');
+  // The phone's Home has no Clock card: the next alarm shows in Weather & climate, so the alarm and timer go there.
+  if (!ids.includes('clock')) { opts.glance = opts.clock; delete opts.clock; }
+  const row = id => {
+    // Energy and the camera have their own way on and off (a sensor, a camera), which also adds or removes the card.
+    if (id === 'energy' && (!p.energy || showsCard(p, 'energy'))) return energyRow(ctx, true);
+    if (id === 'camera') return homeCamRow(ctx);
+    const opt = opts[id]?.() || '';
+    return hasCard(ctx, id) ? sw(id) + (showsCard(p, id) && opt ? `<div class="hc-opts">${opt}</div>` : '') : opt.replaceAll(' sub-row', '');
+  };
+  const body = ids.map(row).join('');
+  return body ? setCard(p.homeStyle === 'tiles' ? 'Classic\u2019s cards' : 'Cards on Home', `${p.homeStyle === 'tiles' ? '<p class="hint">Home on Tiles has its own cards (Screens, above). These are for Classic, which this display shows where Tiles doesn\u2019t fit.</p>' : ''}<div class="page-list">${body}</div>`, {sub: `${ids.filter(id => hasCard(ctx, id) && showsCard(p, id)).length} on`, key: 'home-cards-set'}) : '';
 }
 
 /** The camera on Home (2.42.0): off, the main view on Security, or one camera. Choosing one puts the card on Home. */
@@ -13450,25 +17141,52 @@ function homeCamRow(ctx) {
  * Sports scores (2.42.0): which teams show, every game or only game days, and logos. PG Dash only reads the TeamTracker
  * integration's sensors, and says so here, so no one wonders where the scores come from or what's sent where.
  */
+/** Wrestling Tracker isn't in Home Assistant: a button to install it from the Marketplace (Home Assistant opens its install page). */
+const WR_INSTALL = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=power-geek-tech&repository=ha-wresting-tracker&category=integration';
+const TT_REPO = 'https://github.com/vasqued2/ha-teamtracker', TT_INSTALL = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=vasqued2&repository=ha-teamtracker&category=integration';
+const WR_REPO = 'https://github.com/power-geek-tech/ha-wresting-tracker';
+const extLink = (href, ic, label) => `<a class="chip" href="${href}" target="_blank" rel="noopener">${icon(ic)}${label}</a>`;
+/** A "Good to know" card's list (3.0.0): each point a bold lead-in and its words, shared by Sports, Vehicles and Announcements. */
+const infoList = items => `<ul class="set-info">${items.filter(Boolean).map(([lead, text, extra = '']) => `<li><b>${lead}</b> ${text}${extra}</li>`).join('')}</ul>`;
+/** The bottom of Settings \u2192 Sports (3.0.0), as Announcements ends: where the scores and shows come from, with each integration's page and its Marketplace entry. */
+const sportsAbout = () => setCard('Good to know', infoList([
+  ['Two free integrations.', 'The Sports page and Home\u2019s Sports card are built from TeamTracker and Wrestling Tracker in Home Assistant. Every team and promotion you follow in them shows up by itself.'],
+  ['PG Dash only reads them.', 'It installs nothing, gets no scores or shows of its own and sends nothing anywhere. Without either, PG Dash works the same, with no Sports page or card.'],
+  ['TeamTracker:', 'live scores, schedules and results from ESPN, one sensor per team.', `<div class="set-links">${extLink(TT_REPO, 'info', 'TeamTracker on GitHub')}${extLink(TT_INSTALL, 'download', 'Open in the Marketplace')}</div>`],
+  ['Wrestling Tracker:', 'upcoming shows, match cards and results for the wrestling promotions you follow.', `<div class="set-links">${extLink(WR_REPO, 'info', 'Wrestling Tracker on GitHub')}${extLink(WR_INSTALL, 'download', 'Open in the Marketplace')}</div>`],
+]), {key: 'sports-about'});
+const wrInstallRow = `<div class="set-row inline"><div><b>Wrestling Tracker</b><span>Not installed \u00b7 shows from WWE, AEW and more, on the Sports page and Home</span></div><a class="btn primary set-install" href="${WR_INSTALL}" target="_blank" rel="noopener">${icon('download')}Install Integration</a></div>`;
+
 function sportsSettings(ctx) {
-  const {p, layout, states} = ctx, teams = allTeams(states), page = pageCard(ctx, 'sports');
-  const about = '<div class="set-note">PG Dash only reads your <b>TeamTracker</b> and <b>Wrestling Events</b> sensors in Home Assistant. It installs nothing and gets no scores or shows of its own, so each team you follow in TeamTracker, and each wrestling promotion you follow in Wrestling Events, shows here. Without either, PG Dash works the same, with no Sports page or card.</div>';
-  if (!teams.length) return page + setCard('Sports scores', `${about}<div class="empty">No TeamTracker or Wrestling Events sensors yet. Add TeamTracker (one sensor per team) or Wrestling Events (your wrestling promotions) in Home Assistant, from the Home Assistant Marketplace, and the Sports page and Home's Sports card appear.</div>`, {key: 'sports-set'});
+  const {p, layout, states} = ctx, teams = allTeams(states, p), page = pageCard(ctx, 'sports');
+  // Each integration can be switched off on this display (3.0.0), for someone who doesn't follow wrestling or the teams.
+  const src = sportsSources(states), srcRows = (src.teams ? setToggle('sportsTeamTracker', p.sportsTeamTracker !== false, 'Show TeamTracker', p.sportsTeamTracker !== false ? 'Your teams\u2019 games, on the Sports page and Home' : 'Off \u00b7 no teams on this display') : '')
+    + (src.wrestling ? setToggle('sportsWrestling', p.sportsWrestling !== false, 'Show Wrestling Tracker', p.sportsWrestling !== false ? 'Your promotions\u2019 shows, on the Sports page and Home' : 'Off \u00b7 no wrestling on this display') : '')
+    + (src.wrestling ? '' : src.teams ? wrInstallRow : '');
+  if (!teams.length && srcRows) return page + setCard('Sports scores', `${srcRows}<div class="empty">Both are off on this display, so there\u2019s no Sports page or card. Switch one on to bring them back.</div>`, {key: 'sports-set'}) + sportsAbout();
+  if (!teams.length) return page + setCard('Sports scores', `${src.wrestling ? '' : wrInstallRow}<div class="empty">No TeamTracker or Wrestling Tracker sensors yet. Add TeamTracker (one sensor per team) or Wrestling Tracker (your wrestling promotions) in Home Assistant, from the Home Assistant Marketplace, and the Sports page and Home's Sports card appear.</div>`, {key: 'sports-set'}) + sportsAbout();
   // The Sports page (2.48.0) hides teams in its own section, by holding a card; Home's card has the switches below.
   const hid = (p.hidden?.teams || []).filter(id => teams.some(g => g.id === id)).length;
-  const pageRow = hasService(p, 'sports') ? `<div class="set-row inline"><div><b>On the Sports page</b><span>${hid ? `${teams.length - hid} of ${teams.length} teams \u00b7 hold a card to rename, move or hide it` : 'Every team \u00b7 hold a card to rename, move or hide it'}</span></div>${hid ? `<button class="chip" data-act="show-hidden" data-sec="teams">${icon('eyeoff')}Hidden (${hid})</button>` : ''}</div>` : '';
+  const pageRow = hasService(p, 'sports') ? `<div class="set-row"><div><b>On the Sports page</b><span>${hid ? `${teams.length - hid} of ${teams.length} teams` : 'Every team'} \u00b7 hold a card to rename, move or hide it</span></div></div>` : '';
   const off = new Set(p.sportsOff || []), n = teams.filter(g => !off.has(g.id)).length, onHome = showsCard(p, 'sports');
-  const cardRow = homeKind(layout.name) ? `<div class="set-row inline"><div><b>Sports card on Home</b><span>${onHome ? 'On \u00b7 move it with Home\u2019s Arrange' : 'Off \u00b7 the teams below show nowhere until it\u2019s on'}</span></div>
-          <button class="set-switch" data-act="${onHome ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.sports" role="switch" aria-checked="${onHome}" aria-label="Sports card on Home"><span class="switch ${onHome ? 'on' : ''}"><i></i></span></button></div>` : '';
-  const row = g => showRow(`data-act="sports-team" data-v="${esc(g.id)}" data-key="spt-${esc(g.id)}"`, !off.has(g.id), `${g.team.name || g.team.abbr}${g.league ? ` \u00b7 ${g.league}` : ''}`, {ic: 'trophy'});
-  // Wrestling Events (2.49.0): its data status when it isn't fine, and the data source's credit, as it asks.
-  const ws = wrestlingStatus(states), wsWords = {loading: 'Loading shows', rate_limited: 'TheSportsDB asked it to slow down; shows will refresh shortly', error: 'Couldn\u2019t reach TheSportsDB', invalid_key: 'The TheSportsDB key in its settings isn\u2019t valid'};
-  const wrNote = ws && wsWords[ws.state] ? `<div class="set-note">${icon('alert')} <b>Wrestling Events:</b> ${esc(wsWords[ws.state])}${ws.error && ws.state !== 'loading' ? ` \u00b7 ${esc(ws.error)}` : ''}</div>` : '';
+  // Home's own switch for the card is in Home Page \u2192 Cards on Home (punch list 60); this says where it is.
+  const cardRow = `<div class="set-row inline"><div><b>Sports card on Home</b><span>${onHome ? 'On' : 'Off \u00b7 the teams below show nowhere until it\u2019s on'} \u00b7 switched in Home Page</span></div><button class="chip" data-act="set-open" data-v="home">${icon('home')}Home Page</button></div>`;
+  const row = g => showRow(`data-act="sports-team" data-v="${esc(g.id)}" data-key="spt-${esc(g.id)}"`, !off.has(g.id), `${g.label || g.team.name || g.team.abbr}${g.league ? ` \u00b7 ${g.league}` : ''}`, {ic: 'trophy'});
+  // Wrestling Tracker (2.49.0): its data status when it isn't fine, and the data source's credit, as it asks.
+  const ws = p.sportsWrestling === false ? null : wrestlingStatus(states), wsWords = {loading: 'Loading shows', rate_limited: 'TheSportsDB asked it to slow down; shows will refresh shortly', error: 'Couldn\u2019t reach TheSportsDB', invalid_key: 'The TheSportsDB key in its settings isn\u2019t valid'};
+  const wrNote = ws && wsWords[ws.state] ? `<div class="set-note">${icon('alert')} <b>Wrestling Tracker:</b> ${esc(wsWords[ws.state])}${ws.error && ws.state !== 'loading' ? ` \u00b7 ${esc(ws.error)}` : ''}</div>` : '';
   const credit = teams.find(g => g.kind === 'show' && g.attribution)?.attribution, creditNote = credit ? `<p class="hint">Wrestling: ${esc(credit)}</p>` : '';
-  if (!homeKind(layout.name)) return page + setCard('Sports scores', `${about}${wrNote}${pageRow}${creditNote}`, {key: 'sports-set'});
-  return page + setCard('Sports scores', `${about}${wrNote}${pageRow}${cardRow}<div class="sect-t">On Home\u2019s Sports card</div><div class="page-list cols">${teams.map(row).join('')}</div>
-    <div class="set-row"><div><b>Show games</b><span>${p.sportsWhen === 'gameday' ? 'Only on game days \u00b7 the card shows while a game is on today or just ended, and is gone the rest of the week' : 'Always \u00b7 the next game, the one on now, or the latest result'}</span></div>${seg('sportsWhen', p.sportsWhen, [['always', 'Always'], ['gameday', 'Game days']])}</div>
-    ${setToggle('sportsLogos', p.sportsLogos !== false, 'Team logos', p.sportsLogos !== false ? 'Each team\u2019s logo, as TeamTracker gives it, and each wrestling show\u2019s artwork' : 'Off \u00b7 each team\u2019s short name on its own color')}${creditNote}`, {sub: `${n} of ${teams.length}`, key: 'sports-set'});
+  // Cards for single shows (3.0.0): each show a followed promotion has, with a switch that adds a card with only that show.
+  const mine = new Set(p.wrShows || []), shows = teams.filter(g => g.kind === 'show' && !g.showKey).flatMap(g => g.catalog.map(c => ({...c, promo: g.team.name})));
+  const showRows = shows.length ? `<div class="sect-t">Wrestling show cards</div><p class="hint">Add a card for one show, such as Raw only. The promotion\u2019s own card stays until you hide it.</p>
+    <div class="page-list cols">${shows.map(c => showRow(`data-act="wr-show-card" data-v="${esc(c.key)}" data-key="wrs-set-${esc(c.key)}"`, mine.has(c.key), `${c.promo} ${c.label}`, {ic: 'trophy'})).join('')}</div>` : '';
+  // Three cards (punch list 60): where the scores come from, the Sports page, and Home's card.
+  const logos = setToggle('sportsLogos', p.sportsLogos !== false, 'Team logos', p.sportsLogos !== false ? 'Each team\u2019s logo, as TeamTracker gives it, and each wrestling show\u2019s artwork' : 'Off \u00b7 each team\u2019s short name on its own color');
+  const sources = setCard('Sports scores', `${srcRows}${wrNote}${logos}${creditNote}`, {key: 'sports-set'});
+  const pageSet = pageRow || showRows ? setCard('Sports page', `${pageRow}${showRows}`, {key: 'sports-page-set'}) : '';
+  const homeSet = homeKind(layout.name) ? setCard('Home\u2019s Sports card', `${cardRow}<div class="page-list cols">${teams.map(row).join('')}</div>
+    <div class="set-row"><div><b>Show games</b><span>${p.sportsWhen === 'gameday' ? 'Only on game days \u00b7 the card shows while a game is on today or just ended, and is gone the rest of the week' : 'Always \u00b7 the next game, the one on now, or the latest result'}</span></div>${seg('sportsWhen', p.sportsWhen, [['always', 'Always'], ['gameday', 'Game days']])}</div>`, {sub: `${n} of ${teams.length}`, key: 'sports-home-set'}) : '';
+  return page + sources + pageSet + homeSet + hiddenCard(p, ['teams']) + sportsAbout();
 }
 
 /** All secure in Around the house: a row naming what was checked ('row'), or a chip beside the title ('chip', the default since 2.15.8). */
@@ -13476,14 +17194,13 @@ const secureRow = p => { const on = p.allSecure === 'row';
   return `<div class="set-row inline"><div><b>Detailed secure status</b><span>${on ? 'When nothing needs attention, Around the house gives All secure a row of its own that says what was checked, such as Doors locked \u00b7 garage closed' : 'Off \u00b7 when nothing needs attention, a small All secure chip sits beside Around the house\u2019s title, so the lights and what\u2019s playing move up'}</span></div>
           <button class="set-switch" data-act="set" data-k="allSecure" data-v="${on ? 'chip' : 'row'}" role="switch" aria-checked="${on}" aria-label="Detailed secure status"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`; };
 function homePage(ctx) {
-  const {m, p, layout, states} = ctx, {ids, auto} = homePlayers(ctx), names = ids.map(id => m.entities[id].name).join(', ');
-  return setCard('', `${pageLayoutRow(ctx, 'home', `Fixed in the ${LAYOUT_NAMES[layout.name]} layout \u00b7 larger screens can rearrange it`)}${setToggle('statusCard', p.statusCard, 'Show Around the house', statusNote(p, layout))}${p.statusCard && hasService(p, 'security') ? secureRow(p) : ''}${p.statusCard && hasService(p, 'security') && homeKind(layout.name) ? setToggle('statusAuto', p.statusAuto, 'Open Around the house for something new', p.statusAuto ? 'A collapsed card opens when anything new needs attention, then collapses again once it\u2019s dealt with' : 'Off \u00b7 a collapsed card only updates its number') : ''}
-        <div class="set-row inline"><div><b>Shortcuts</b><span>${p.shortcuts.length} on this display</span></div><span class="row-end">${p.shortcuts.length > 1 ? `<button class="chip" data-act="sc-arrange">${icon('grip')}Arrange</button>` : ''}<button class="chip" data-act="add-sc">${icon('plus')}Choose</button></span></div>
-        ${layout.name === 'phone' || !m.mediaAll.length ? '' : `<div class="set-row inline"><div><b>Speakers and TVs${m.rooms[p.room] ? ` in ${esc(m.rooms[p.room].name)}` : ''}</b><span>${auto ? (m.rooms[p.room] ? 'Automatic \u00b7 what\u2019s on in the room' : 'None') : esc(names) || 'None'}${m.rooms[p.room] ? layout.name === 'mini' ? ' \u00b7 the Mini layout has no room for them on Home; other layouts show them' : ' \u00b7 each Home room keeps its own' : ''}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`}
-        ${layout.name === 'phone' || layout.name === 'mini' ? '' : setToggle('mediaAdd', p.mediaAdd !== false, 'Add a speaker or TV box', p.mediaAdd !== false ? 'Shown in the room card while it has no speaker or TV \u00b7 hold the box to hide it' : 'Hidden \u00b7 the room\u2019s lights and shades get its space')}
-        ${alarmRow(m, p, states)}${timerSourceRow(ctx)}${energyRow(ctx)}${homeCamRow(ctx)}`)
+  const {m, p, layout} = ctx, sec = hasService(p, 'security');
+  return setCard('', tilesSettings(ctx), {key: 'home-style'})
+    + setCard('', pageLayoutRow(ctx, 'home', `Fixed in the ${LAYOUT_NAMES[layout.name]} layout \u00b7 larger screens can rearrange it`))
     + homeCardsCard(ctx)
-    + hiddenCard(m, p, [`room:${homeRoomId(ctx) || p.room}`, `scenes:${p.room}`]);
+    + setCard('Around the house', `${setToggle('statusCard', p.statusCard, 'Show Around the house', statusNote(p, layout))}${p.statusCard && sec ? secureRow(p) : ''}${p.statusCard && sec && homeKind(layout.name) ? setToggle('statusAuto', p.statusAuto, 'Open it for something new', p.statusAuto ? 'A collapsed card opens when anything new needs attention, then collapses again once it\u2019s dealt with' : 'Off \u00b7 a collapsed card only updates its number') : ''}`, {key: 'status-set'})
+    + setCard('', `<div class="set-row inline"><div><b>Shortcuts</b><span>${p.shortcuts.length} on this display \u00b7 lights, scenes, scripts and more, in their own card</span></div><span class="row-end">${p.shortcuts.length > 1 ? `<button class="chip" data-act="sc-arrange">${icon('grip')}Arrange</button>` : ''}<button class="chip" data-act="add-sc">${icon('plus')}Choose</button></span></div>`, {key: 'sc-set'})
+    + hiddenCard(p, [`room:${homeRoomId(ctx) || p.room}`, `scenes:${p.room}`]);
 }
 
 const ROOM_TILE_NOTES = {large: 'Every room gets a large square tile', short: 'Shorter tiles, so more rooms fit on screen',
@@ -13491,9 +17208,9 @@ const ROOM_TILE_NOTES = {large: 'Every room gets a large square tile', short: 'S
 function roomsPage(ctx) {
   const {m, p} = ctx;
   return pageCard(ctx, 'rooms')
-    + setCard('', `<div class="set-row"><div><b>Room tiles</b><span>${ROOM_TILE_NOTES[p.roomTiles]}</span></div>${seg('roomTiles', p.roomTiles, [['large', 'Large'], ['short', 'Short'], ['photos', 'Photos']])}</div>
-      <div class="set-row inline"><div><b>Rooms on this display</b><span>${Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length} of ${Object.keys(m.rooms).length} \u00b7 for Rooms, Climate and Media</span></div><button class="chip" data-act="set-open" data-v="show">Choose</button></div>`)
-    + hiddenCard(m, p, ['rooms']);
+    + setCard('', `<div class="set-row"><div><b>Room tiles</b><span>${ROOM_TILE_NOTES[p.roomTiles]}</span></div>${seg('roomTiles', p.roomTiles, [['large', 'Large'], ['short', 'Short'], ['photos', 'Photos']])}</div>`)
+    + roomChoice(ctx)
+    + hiddenCard(p, ['rooms']);
 }
 
 // Where one of Home's two tiles gets its reading (the same choice as holding the tile).
@@ -13521,10 +17238,10 @@ function climatePage(ctx) {
     + climateScSetting(m, p)
     + stepsCard(m, p)
     + readingsCard(ctx)
-    + hiddenCard(m, p, ['climate', 'sensors'])
+    + hiddenCard(p, ['climate', 'sensors', 'climate-sc'])
     + (sourceChoices(ctx, 'in').groups.length ? setCard('Inside temperature', sourceRow(ctx, 'in', 'inside', 'Thermostat or sensor', 'For the Inside tile on Home'), {key: 'inside-card'}) : '')
-    + setCard('Weather', `${weather ? sourceRow(ctx, 'out', 'weather', 'Source', 'For Home, the forecast and Clock Mode') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
-        ${clockSwitch('weather', p.clock.weather, 'Weather in Clock Mode', 'The temperature and conditions outside')}`, {key: 'weather-card'});
+    + setCard('Weather', `${weather ? sourceRow(ctx, 'out', 'weather', 'Source', 'For Home, the forecast and the screen saver') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
+        ${clockSwitch('weather', p.clock.weather, 'Weather on the screen saver', 'The temperature and conditions outside')}`, {key: 'weather-card'});
 }
 
 // Shortcuts on the Climate page (2.37.0): a light, switch, fan or shade, for a fan by the thermostat or the shades on a sunny window.
@@ -13571,7 +17288,8 @@ function securityPage(ctx) {
           <select class="field" data-set="alarmPanel" aria-label="Alarm panel"><option value="">Off</option>${panels.map(e => `<option value="${esc(e.id)}" ${e === cur ? 'selected' : ''}>${esc(e.fullName)}${e.available ? '' : ' (offline)'}</option>`).join('')}</select></div>` : ''}`)
     + camerasCard(ctx)
     + contactsCard(ctx)
-    + hiddenCard(m, p, ['cameras', 'locks', 'doors-out', 'doors-in', 'safety']);
+    + setCard('', `<div class="set-row inline"><div><b>Around the house on Home</b><span>Whether Home shows it, how it says All secure, and when it opens \u00b7 in Home Page</span></div><button class="chip" data-act="set-open" data-v="home">${icon('home')}Home Page</button></div>`, {key: 'sec-status-link'})
+    + hiddenCard(p, ['cameras', 'locks', 'doors-out', 'doors-in', 'safety', 'security', 'ptz', 'ptzp']);
 }
 
 // Live view or a snapshot, for each camera on the Security page (the same switch as in its press-and-hold menu).
@@ -13601,9 +17319,25 @@ function calendarPage(ctx) {
         }).join('')}</div>
         ${hasService(p, 'calendar') ? '' : '<p class="set-note">The Calendar page is off on this display, so Home shows no events either. These choices apply when it\u2019s back on.</p>'}`
       : '<div class="empty">Home Assistant has no calendars yet.</div>', {sub: m.calendars.length ? `${shown} of ${m.calendars.length} on this display` : ''})
-    + (m.calendars.length ? setCard('Colors', `<p class="set-note">Each calendar\u2019s color on the Calendar page, Up next and Clock Mode, the same on every display. Automatic gives calendars different colors in order of name.</p>
+    + (m.calendars.length ? setCard('Colors', `<p class="set-note">Each calendar\u2019s color on the Calendar page, Up next and the screen saver, the same on every display. Automatic gives calendars different colors in order of name.</p>
         ${m.calendars.map(c => calColorRow(c, household?.calColors?.[c.id])).join('')}`, {key: 'cal-colors'}) : '')
-    + setCard('', clockSwitch('events', p.clock.events, 'Upcoming events in Clock Mode', 'From the calendars on for this display'));
+    + setCard('', clockSwitch('events', p.clock.events, 'Upcoming events on the screen saver', 'From the calendars on for this display'))
+    + (m.calendars.length ? tickerCard(m, p) : '');
+}
+
+// The calendar ticker (3.0.0): a strip along the bottom with what's coming up; Up next's calendars, or its own.
+function tickerCard(m, p) {
+  const t = p.ticker || {}, own = Array.isArray(t.cals);
+  const sw = `<div class="set-row inline"><div><b>Calendar ticker</b><span>${t.on ? 'Upcoming events along the bottom of the screen, never on the screen saver' : 'Off \u00b7 upcoming events along the bottom of the screen'}</span></div>
+          <button class="set-switch" data-act="ticker-on" data-v="${!t.on}" role="switch" aria-checked="${!!t.on}" aria-label="Calendar ticker"><span class="switch ${t.on ? 'on' : ''}"><i></i></span></button></div>`;
+  if (!t.on) return setCard('', sw, {key: 'ticker'});
+  const choice = `<div class="set-row"><div><b>Ticker calendars</b><span>${own ? 'Its own choice, even calendars that are off on this display' : 'The ones on for this display, as in Up next'}</span></div>
+    <div class="seg">${[['same', 'Same as Up next'], ['choose', 'Choose']].map(([v, n]) => `<button data-act="ticker-cals" data-v="${v}" aria-pressed="${own === (v === 'choose')}">${n}</button>`).join('')}</div></div>`;
+  const rows = own ? `<div class="page-list cols">${m.calendars.map(c => {
+      const on = t.cals.includes(c.id);
+      return `<button class="page-row cal-row" data-act="ticker-cal" data-v="${esc(c.id)}" role="switch" aria-checked="${on}" aria-label="${esc(c.name)} in the ticker" style="--c:${c.color || colorFor(c.id)}"><span class="ic"><i></i></span><b>${esc(c.name)}</b><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
+    }).join('')}</div>` : '';
+  return setCard('', sw + choice + rows + '<p class="set-note">It scrolls slowly, or shows one event at a time with Animations off, reduced motion, or on a phone. Tap an event for its details.</p>', {key: 'ticker'});
 }
 
 function tasksPage(ctx) {
@@ -13637,8 +17371,20 @@ function vehiclesPage(ctx) {
       : '<div class="empty">No cars found in Home Assistant. A car shows up once its integration is set up, or when you mark a device as part of a car in Find a Device.</div>', {sub: cars.length ? `${shown} of ${cars.length} shown` : ''})
     + (cars.length ? setCard('On each card', `<div class="page-list">${CAR_STATS.map(statRow).join('')}</div>
       <div class="set-row"><div><b>Low fuel or battery</b><span>Below ${p.carLow}% the level turns red</span></div>${seg('carLow', p.carLow, [10, 15, 20, 25].map(v => [v, `${v}%`]))}</div>`) : '')
-    + setCard('', `<div class="set-row inline"><div><b>Unlocking and remote start</b><span>${p.confirmSecurity ? 'Asks first, as Security does' : 'Doesn\u2019t ask first \u00b7 change it in Security'}</span></div></div>`);
+    + vehiclesAbout(p);
 }
+
+/** The bottom of Settings \u2192 Vehicles (3.0.0): where a car's card comes from, and what's worth knowing about it, with whether unlocking asks first. */
+const vehiclesAbout = p => setCard('Good to know', infoList([
+  ['Built from your car\u2019s integration.', 'Such as FordPass, Kia Connect, Hyundai Bluelink, Toyota, BMW or Volvo. PG Dash installs nothing and never talks to your car or its maker: it reads the sensors, locks, switches and buttons the integration gives, so a card shows only what yours reports, and two cars of the same make can show different things.'],
+  ['How up to date it is.', 'Only as new as the integration\u2019s last report. Many check in every so often or after a drive, so a reading can be hours old. The card says \u201cUpdated\u201d when the car says when it last reported, and \u201cLast change\u201d when it doesn\u2019t, which is only when a reading last moved.'],
+  ['PG Dash doesn\u2019t wake the car.', 'Asking a parked car for fresh data can run down its 12-volt battery, so PG Dash never does. Use the integration\u2019s own refresh in Home Assistant if it has one.'],
+  ['Unlock, climate and remote start', 'go through the integration to the maker\u2019s service, so they can take a minute, and the car can refuse, for example with a door open or the key inside. The card shows what the car confirms, not just what was asked.'],
+  ['Asking first:', `${p.confirmSecurity ? 'unlocking and remote start ask before they\u2019re sent, as Security\u2019s locks do.' : 'unlocking and remote start are sent at a tap, without asking first, as Security\u2019s locks are.'} It\u2019s one setting for both, in Security.`, `<div class="set-links"><button class="chip" data-act="set-open" data-v="security">${icon('shield')}Security settings</button></div>`],
+  ['Where it is', 'comes from the integration\u2019s tracker, shown as the Home Assistant zone it\u2019s in, such as Home or Work.'],
+  ['Missing a car, or a device that isn\u2019t one?', 'Cars are found by their integration, or by what their sensors measure. Fix one in Find a Device by saying what it is.'],
+  ['Photos', 'you add are kept in Home Assistant and show on every display.'],
+]), {key: 'vehicles-about'});
 
 function alertsPage(ctx) {
   const {p} = ctx;
@@ -13659,20 +17405,17 @@ function statusNote(p, layout) {
 
 const some = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const ifOn = (k, words) => c => (hasService(c.p, k) ? words(c) : 'Page off');
-const clockWords = ({p: {clock: c}}) => [c.idle ? `Screensaver after ${c.idle / 60} min` : '', c.schedule ? 'On a schedule' : ''].filter(Boolean).join(' \u00b7 ') || 'Opens only when you ask';
+const clockWords = ({p: {clock: c, saver}}) => [SAVER_NAMES[saver?.kind] || 'Night Clock', c.idle ? `after ${c.idle / 60} min` : '', saver?.rules?.length ? 'on a schedule' : ''].filter(Boolean).join(' \u00b7 ');
 
 /** Every section: its title, icon, page, and a few words on its current state for the overview. */
 const SETTINGS_PAGES = {
   device: ['This Device', 'tablet', devicePage, ({p}) => p.name],
-  find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
-  show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `${some(enabledPages(p).length, 'page')} \u00b7 ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
-  navigation: ['Layout & Default Page', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} \u00b7 opens on ${pageName(startPage(p), p)}`],
+  navigation: ['Layout & Pages', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} \u00b7 ${some(enabledPages(p).length, 'page')} \u00b7 opens on ${pageName(startPage(p), p)}`],
   look: ['Appearance', 'brush', lookPage, ({p, skinNow, bday}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', (n => n?.by && n.by !== 'pick' ? `${SKIN_INFO[n.skin][0]} today` : '')(skinNow?.by === 'preview' ? skinNow.under : skinNow), bday?.length ? 'Birthday' : ''].filter(Boolean).join(' \u00b7 ')],
-  clock: ['Clock Mode', 'moon', clockCard, clockWords],
+  clock: ['Screen Saver', 'moon', clockCard, clockWords],
   hidden: ['Hidden Items', 'eyeoff', hiddenPage, ({p, household}) => { const n = hiddenTotal(hiddenLists(p)) + household.hidden.length; return n ? itemCount(n) : 'None'; }],
-  backup: ['Backup & Reset', 'refresh', backupCard, () => 'Refresh \u00b7 Export \u00b7 Import'],
   home: ['Home Page', 'home', homePage, ({p}) => `${some(p.shortcuts.length, 'shortcut')} \u00b7 Around the house ${p.statusCard ? 'on' : 'off'}`],
-  rooms: ['Rooms', 'grid', roomsPage, ifOn('rooms', ({m, p}) => some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room'))],
+  rooms: ['Rooms', 'grid', roomsPage, ({m, p}) => `${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}${hasService(p, 'rooms') ? '' : ' \u00b7 page off'}`],
   climate: ['Climate & Weather', 'thermo', climatePage, ifOn('climate', ({m, p}) => { const n = featureItems(m, p, 'thermostats').filter(i => i.on).length; return n ? some(n, 'thermostat') : 'Room temperatures'; })],
   covers: ['Shades', 'shade', coversPage, ifOn('covers', ({p}) => (p.coverSwipe === 'updown' ? 'Up and down' : 'Left and right'))],
   media: ['Media', 'music', mediaPage, ifOn('media', ({m, p}) => `${featureItems(m, p, 'players').filter(i => i.on).length} speakers & TVs`)],
@@ -13680,17 +17423,70 @@ const SETTINGS_PAGES = {
   calendar: ['Calendar', 'calendar', calendarPage, ifOn('calendar', ({m, p}) => some(m.calendars.filter(c => !(p.calendarsOff || []).includes(c.id)).length, 'calendar'))],
   tasks: ['Tasks', 'tasks', tasksPage, ifOn('tasks', ({m, p}) => some(featureItems(m, p, 'todos').filter(i => i.on).length, 'list'))],
   vehicles: ['Vehicles', 'car', vehiclesPage, ifOn('vehicles', ({m}) => (m.cars?.length ? some(m.cars.length, 'car') : 'No cars found'))],
-  sports: ['Sports', 'trophy', sportsSettings, ({p, states}) => { const t = allTeams(states); return !t.length ? 'Needs TeamTracker or Wrestling Events' : `${some(t.filter(g => !(p.sportsOff || []).includes(g.id)).length, 'team')}${showsCard(p, 'sports') ? '' : ' \u00b7 off on Home'}`; }],
+  sports: ['Sports', 'trophy', sportsSettings, ({p, states}) => { const t = allTeams(states, p), s = sportsSources(states); return !t.length ? (s.teams || s.wrestling ? 'Off on this display' : 'Needs TeamTracker or Wrestling Tracker') : `${some(t.filter(g => !(p.sportsOff || []).includes(g.id)).length, 'team')}${showsCard(p, 'sports') ? '' : ' \u00b7 off on Home'}`; }],
+  announce: ['Announcements', 'megaphone', ctx => annSettings(ctx, {setCard, pageCard, setRow: infoRow}), ({p, annInstalled, annCan}) => (!annInstalled ? 'Needs HA-nnounce' : hasService(p, 'announce') ? annCanWord(annCan) : 'Page off')],
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
-  about: ['About', 'info', aboutCard, ({version, updStatus: u, admin}) => (u?.installed && !u.installing && compareVersions(version, u.installed) < 0 ? `Version ${version} \u00b7 refresh for ${u.installed}`
+  find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
+  backup: ['Backup & Reset', 'refresh', backupCard, () => 'Refresh \u00b7 Export \u00b7 Import'],
+  about: ['About', 'info', c => tutorialCard() + aboutCard(c), ({version, updStatus: u, admin}) => (u?.installed && !u.installing && compareVersions(version, u.installed) < 0 ? `Version ${version} \u00b7 refresh for ${u.installed}`
     : admin && u?.ready ? `Version ${version} \u00b7 ${u.version} is ready` : `Version ${version}`)],
 };
-const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'alerts']], ['Support', ['about']]];
+const SETTINGS_GROUPS = [['This display', ['device', 'navigation', 'look', 'clock', 'hidden']], ['Pages & features', ['home', 'rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'announce', 'alerts']], ['Tools & support', ['find', 'backup', 'about']]];
 
 /** Is there room for the list and the open section side by side? Otherwise each is a screen of its own. */
 const settingsSplit = layout => (layout.name === 'wide' || layout.name === 'compact') && layout.width >= 960;
 
+// \u2500\u2500 Search (GitHub #14, 3.0): every setting's name and note, read from the sections' own markup, so nothing is listed twice \u2500\u2500
+
+const plain = h => String(h).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+const ROW_RE = /<div class="set-row[^"]*">\s*<div>\s*<b>([\s\S]*?)<\/b>(?:\s*<span>([\s\S]*?)<\/span>)?/g, HEAD_RE = /<h3>([\s\S]*?)<\/h3>/g;
+const sectionName = (id, p) => (id === 'covers' ? pageName('covers', p) : SETTINGS_PAGES[id][0]);
+
+/** Older names a section is still found by: Screen Saver was Clock Mode until 3.0. */
+const SECTION_ALSO = {clock: 'Clock Mode, screensaver, Night Clock'};
+
+/** Every setting on this display: [{sec, label, note, head}], `head` for a card's title. Built from what each section draws now. */
+function settingsIndex(ctx) {
+  const out = [];
+  for (const [, ids] of SETTINGS_GROUPS) for (const sec of ids) {
+    let html = '';
+    try { html = SETTINGS_PAGES[sec][2](ctx); } catch { /* a section that can't draw yet still has its name */ }
+    out.push({sec, label: sectionName(sec, ctx.p), note: SECTION_ALSO[sec] || '', head: false, top: true});
+    for (const [, b, n] of html.matchAll(ROW_RE)) out.push({sec, label: plain(b), note: plain(n || ''), head: false});
+    for (const [, h] of html.matchAll(HEAD_RE)) out.push({sec, label: plain(h), note: '', head: true});
+  }
+  return out.filter(x => x.label);
+}
+
+/** The settings matching a search, names first: every word must be in the name, its note or its section's name. */
+function searchSettings(index, query, p, max = 40) {
+  const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const seen = new Set(), hits = [];
+  for (const x of index) {
+    const name = x.label.toLowerCase(), all = `${name} ${x.note.toLowerCase()} ${sectionName(x.sec, p).toLowerCase()}`, k = `${x.sec}|${name}`;
+    if (seen.has(k) || !words.every(w => all.includes(w))) continue;
+    seen.add(k);
+    hits.push({...x, score: (words.every(w => name.includes(w)) ? 0 : 2) + (name.startsWith(words[0]) ? 0 : 1) - (x.top ? 1 : 0)});
+  }
+  return hits.sort((a, b) => a.score - b.score).slice(0, max);
+}
+
+/** The results under Settings' search box. */
+function settingsResults(ctx, index, query) {
+  const hits = searchSettings(index, query, ctx.p);
+  if (!hits.length) return `<div class="empty">No setting matches \u201c${esc(query.trim())}\u201d.</div>`;
+  return `<section class="card set-group"><h2 class="sect-t">${hits.length} setting${hits.length === 1 ? '' : 's'}</h2>${hits.map(x => `<button class="set-link" data-act="set-find" data-v="${x.sec}" data-label="${esc(x.top ? '' : x.label)}"><span class="ic">${icon(SETTINGS_PAGES[x.sec][1])}</span><span class="t"><b>${esc(x.label)}</b><small>${esc(x.top ? 'Section' : `${sectionName(x.sec, ctx.p)}${x.note ? ` \u00b7 ${x.note}` : ''}`)}</small></span><span class="go">${icon('chev')}</span></button>`).join('')}</section>`;
+}
+
 function settingsList(ctx, open) {
+  const q = ctx.setQ || '';
+  return `<label class="search set-search">${icon('search')}<input data-set-search type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off" value="${esc(q)}"></label>
+    <div data-set-results ${q.trim() ? '' : 'hidden'}>${q.trim() ? settingsResults(ctx, ctx.setIndex || settingsIndex(ctx), q) : ''}</div>
+    <div data-set-groups ${q.trim() ? 'hidden' : ''}>${settingsGroups(ctx, open)}</div>`;
+}
+
+function settingsGroups(ctx, open) {
   return SETTINGS_GROUPS.map(([title, ids]) => `<section class="card set-group" data-key="sg-${ids[0]}"><h2 class="sect-t">${title}</h2>${ids.map(id => {
     const [name, ic, , words] = id === 'covers' ? pageEntry('covers', ctx.p).slice(1).concat(SETTINGS_PAGES[id].slice(2)) : SETTINGS_PAGES[id], shown = id === 'device' && ctx.p.deviceType ? {phone: 'phone', desktop: 'monitor'}[ctx.p.deviceType] || ic : ic;
     return `<button class="set-link" data-act="set-open" data-v="${id}" data-key="sl-${id}" ${open === id ? 'aria-current="page"' : ''}><span class="ic">${icon(shown)}</span><span class="t"><b>${name}</b><small>${esc(words(ctx))}</small></span><span class="go">${icon('chev')}</span></button>`;
@@ -13714,13 +17510,13 @@ function renderSettings(ctx) {
   const note = synced ? 'Saved to Home Assistant' : 'Saved on this display \u00b7 will sync when Home Assistant is reachable';
   const page = open && `<div class="set-col">${SETTINGS_PAGES[open][2](ctx)}</div>`, title = open && (open === 'covers' ? pageName('covers', p) : SETTINGS_PAGES[open][0]);
   if (open && !split) return `<div class="settings-v view" data-key="settings-${open}">
-    <div class="page-h set-h"><button class="iconbtn" data-act="set-open" data-v="" aria-label="Back to Settings">${icon('back')}</button><h1 tabindex="-1">${title}</h1>${synced ? '' : `<span class="syncnote">${note}</span>`}</div>
+    <div class="page-h set-h"><button class="iconbtn" data-act="set-open" data-v="" aria-label="Back to Settings">${icon('back')}</button><h1 tabindex="-1">${title}</h1>${open === 'clock' ? clockHeadAction(ctx) : ''}${synced ? '' : `<span class="syncnote">${note}</span>`}</div>
     ${page}
   </div>`;
   const head = `<div class="page-h"><h1>Settings</h1><span class="sub">${esc(p.name)}</span><span class="syncnote">${note}</span></div>`;
   return split ? `<div class="settings-v split view" data-key="settings">${head}
     <div class="set-split"><nav class="set-list" aria-label="Settings sections">${settingsList(ctx, open)}</nav>
-      <div class="set-pane" data-key="sp-${open}"><h2 class="set-title">${title}</h2>${page}</div></div>
+      <div class="set-pane" data-key="sp-${open}"><h2 class="set-title">${title}${open === 'clock' ? clockHeadAction(ctx) : ''}</h2>${page}</div></div>
   </div>` : `<div class="settings-v view" data-key="settings">${head}
     <div class="set-list">${settingsList(ctx, null)}</div>
   </div>`;
@@ -13751,11 +17547,12 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 // whether the touch lesson was done here,
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
-  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
+  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, sportsWhen: aText, sportsLogos: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
+  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
-  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, roomTiles: aText, carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
+  announceMode: aText,
+  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, roomTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: orNull(aFlag), tapV: orNull(aNumber), actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.
@@ -13811,7 +17608,7 @@ function readSettings(text) {
 function planImport(file, current, has, {fit = false, keepName = false} = {}) {
   const gone = new Set(), unsupported = [], s = {...file.settings};
   const there = id => {
-    const ok = id.startsWith('pg.') || id.startsWith('card.') || (id.startsWith('area.') ? has.area(id.slice(5)) : has.entity(id));
+    const ok = id.startsWith('pg.') || id.startsWith('card.') || id.startsWith('wrestling_show.') || (id.startsWith('area.') ? has.area(id.slice(5)) : has.entity(id));
     if (!ok && ITEM_ID.test(id)) gone.add(id);
     return ok;
   };
@@ -13826,6 +17623,7 @@ function planImport(file, current, has, {fit = false, keepName = false} = {}) {
   if (s.roomsOff) s.roomsOff = s.roomsOff.filter(area);
   if (s.shortcuts) s.shortcuts = keep(s.shortcuts, []);
   if (s.climateShortcuts) s.climateShortcuts = keep(s.climateShortcuts, []);
+  if (s.allOffSkip) s.allOffSkip = s.allOffSkip.filter(there);
   if (s.energy && s.energy !== 'auto' && !there(s.energy)) s.energy = 'auto';   // a sensor this house doesn't have
   // A file from before 2.7 has one list of Home players: it belongs to the Home room it came with.
   if (s.homePlayers) s.roomPlayers = {[(s.room === undefined ? current.room : s.room) || '']: s.homePlayers, ...s.roomPlayers};
@@ -13833,6 +17631,7 @@ function planImport(file, current, has, {fit = false, keepName = false} = {}) {
   if (s.roomPlayers) s.roomPlayers = Object.fromEntries(Object.entries(s.roomPlayers).filter(([r]) => !r || area(r)).map(([r, ids]) => [r, keep(ids, null)]).filter(([, ids]) => ids));
   if (s.mediaAdded) s.mediaAdded = s.mediaAdded.filter(there);
   if (s.calendarsOff) s.calendarsOff = keep(s.calendarsOff, []);
+  if (s.ticker?.cals) s.ticker = {...s.ticker, cals: keep(s.ticker.cals, null)};   // none of its calendars here: Same as Up next
   if (s.aliases) s.aliases = Object.fromEntries(Object.entries(s.aliases).filter(([id]) => there(id)));
   // A device added to a room that isn't here keeps its place on the display, without the room.
   if (s.placed) s.placed = Object.fromEntries(Object.entries(s.placed).filter(([id]) => there(id)).map(([id, r]) => [id, r && !area(r) ? '' : r]));
@@ -14113,23 +17912,23 @@ function renderSetup(s, {m, p = null, detected = {}}) {
 // \u2500\u2500 src/ui/lesson.js
 // The Dashboard Tutorial: shown once on a new display, after setup and before the dashboard, and again from Settings. It's practice with a
 // pretend lamp and fan that exist only here, so nothing in the house can change. They answer to a finger as the real tiles do: a tap
-// switches, a sideways drag dims or sets the speed, the paintbrush opens colors, and holding opens a menu. Each step waits until it has
+// switches, a sideways drag dims or sets the speed, and holding opens a menu (with a color light's colors). Each step waits until it has
 // been tried, or done with a button by anyone who can't slide or hold (a mouse, a keyboard, a screen reader).
 
 
 /**
- * Tutorial state: {step, on, level (1\u2013100) and color (an index into COLORS) of the lamp, fan (its speed, 0\u20133), brush (the colors are open),
+ * Tutorial state: {step, on and level (1\u2013100) of the lamp, fan (its speed, 0\u20133),
  * did (what has been tried), short (a tap where a hold was asked for), picked (a menu row), again (opened from Settings)}.
  */
-const startLesson = (again = false) => ({step: 'tap', on: false, level: 100, color: 0, fan: 0, brush: false, did: {}, short: false, picked: null, again});
-const STEPS = ['tap', 'slide', 'color', 'hold', 'menu', 'page'];
-const toStep = (s, step) => ({...s, step, brush: false, short: false, picked: null});
+const startLesson = (again = false) => ({step: 'tap', on: false, level: 100, fan: 0, did: {}, short: false, picked: null, again});
+const STEPS = ['tap', 'slide', 'hold', 'menu', 'page'];
+const toStep = (s, step) => ({...s, step, short: false, picked: null});
 /** The step before, or null from the first. The menu isn't a place to stop: back from the last step is the lamp to hold again. */
 const lessonBack = s => (s.step === 'tap' ? null : toStep(s, s.step === 'page' ? 'hold' : STEPS[STEPS.indexOf(s.step) - 1]));
-/** The step after. The color step needs a lamp that's on to show anything. */
-const lessonNext = s => { const step = STEPS[Math.min(STEPS.length - 1, STEPS.indexOf(s.step) + 1)]; return {...toStep(s, step), on: step === 'color' ? true : s.on}; };
+/** The step after. */
+const lessonNext = s => toStep(s, STEPS[Math.min(STEPS.length - 1, STEPS.indexOf(s.step) + 1)]);
 
-const COLORS = [['Warm white', '255,183,98'], ['Red', '255,90,80'], ['Yellow', '255,214,70'], ['Green', '96,220,120'], ['Blue', '90,140,255'], ['Purple', '184,110,255'], ['Pink', '255,120,190']];
+const WARM = '255,183,98';   // the practice lamp's glow
 const LESSON_SPEEDS = ['Off', 'Low', 'Medium', 'High'];
 
 /** A tap on the lamp or the fan. */
@@ -14140,15 +17939,14 @@ function lessonTap(s, what) {
 /** Where a finger `v` (0\u20131) across the tile puts it: the lamp's brightness, or the fan's nearest speed up, as on the real tiles. */
 const lessonAt = (what, v) => (what === 'fan' ? Math.max(1, Math.ceil(v * 3)) : Math.max(1, Math.round(v * 100)));
 const lessonSlide = (s, what, val) => (what === 'fan' ? {...s, fan: val, did: {...s.did, slideFan: true}} : {...s, on: true, level: val, did: {...s.did, slide: true}});
-const lessonColor = (s, i) => ({...s, on: true, color: COLORS[i] ? i : 0, did: {...s.did, color: true}});
 /** What the tile shows in its corner while it's dragged. */
 const lessonText = (what, val) => (what === 'fan' ? LESSON_SPEEDS[val] : `${val}%`);
 
-const MENU = [['sun', 'Brightness & color', 'The lamp\u2019s own controls come first.'], ['pencil', 'Rename', 'Gives it another name on this display. Home Assistant keeps its own.'],
+const MENU = [['sun', 'Brightness & color', 'The lamp\u2019s own controls come first, with its colors and effects if it has them.'], ['pencil', 'Rename', 'Gives it another name on this display. Home Assistant keeps its own.'],
   ['grip', 'Move', 'Everything in the list wiggles, and you drag it into the order you like.'], ['eyeoff', 'Hide', 'Takes it off this display. Settings \u2192 Hidden Items brings it back.']];
 
-const lamp = (s, brush = false) => `<button class="tile lesson-lamp ${s.on ? 'on lvl' : ''}" data-lesson="lamp" data-key="lesson-lamp" style="--v:${s.on ? Math.max(.06, s.level / 100) : 0};--tglow:${COLORS[s.color][1]}" aria-describedby="lesson-how">
-    <span class="fill"></span><span class="top"><span class="ic">${icon('lamp')}</span><span class="pct num">${s.on ? `${s.level}%` : ''}</span>${brush ? `<span class="cbtn" role="button" tabindex="0" data-act="lesson-brush" aria-label="Color for Practice lamp" aria-expanded="${s.brush}"${s.on ? ` style="--c:rgb(${COLORS[s.color][1]})"` : ''}>${icon('brush')}</span>` : ''}</span><span><b>Practice lamp</b><small>${s.on ? 'On' : 'Off'}</small></span></button>`;
+const lamp = s => `<button class="tile lesson-lamp ${s.on ? 'on lvl' : ''}" data-lesson="lamp" data-key="lesson-lamp" style="--v:${s.on ? Math.max(.06, s.level / 100) : 0};--tglow:${WARM}" aria-describedby="lesson-how">
+    <span class="fill"></span><span class="top"><span class="ic">${icon('lamp')}</span><span class="pct num">${s.on ? `${s.level}%` : ''}</span></span><span><b>Practice lamp</b><small>${s.on ? 'On' : 'Off'}</small></span></button>`;
 const fan = s => `<button class="tile fan lesson-lamp ${s.fan ? 'on' : ''}" data-lesson="fan" data-key="lesson-fan" style="--v:${s.fan / 3};--spd:${s.fan || 1};--tglow:120,200,255" aria-describedby="lesson-how">
     <span class="fill"></span><span class="top"><span class="ic">${icon('fan')}</span><span class="pct">${s.fan ? LESSON_SPEEDS[s.fan] : ''}</span></span><span><b>Practice fan</b><small>${LESSON_SPEEDS[s.fan]}</small></span></button>`;
 
@@ -14168,11 +17966,6 @@ const BODY = {
     ${say(s.did.slide && s.did.slideFan ? `Lamp: ${s.on ? `${s.level}%` : 'off'}. Fan: ${LESSON_SPEEDS[s.fan].toLowerCase()}. That\u2019s all there is to it.`
     : s.did.slide ? `The lamp is ${s.on ? `at ${s.level}%` : 'off'}. Now try the fan, or go on.` : s.did.slideFan ? 'The fan changes in steps. Now dim the lamp.' : 'Slide across the lamp to dim it.')}`,
   s.did.slide ? NEXT : `<button class="chip" data-act="lesson-dim">${icon('sun')}Dim it without sliding</button>`],
-  color: s => ['Change the color', `<p id="lesson-how">A light that can change color has a <b>paintbrush</b>. Tap it, then pick a color.</p>
-    <div class="lesson-stage">${lamp(s, true)}</div>
-    <div class="lesson-colors swatches" role="group" aria-label="Colors">${s.brush ? COLORS.map(([name, rgb], i) => `<button style="--c:rgb(${rgb})" data-act="lesson-color" data-v="${i}" data-key="lc-${i}" aria-label="${name}" title="${name}" aria-pressed="${s.color === i}"></button>`).join('') : ''}</div>
-    ${say(s.did.color ? `${COLORS[s.color][0]}. On a real light, the same button also opens shades of white, any color in between, and its effects, where the light has them.` : s.brush ? 'Pick any color.' : 'The paintbrush is in the corner of the tile.')}`,
-  s.did.color ? NEXT : ''],
   hold: s => ['Press and hold for more', `<p id="lesson-how"><b>Press and hold</b> a tile, and a menu opens with more you can do. Try it on the lamp: keep your finger on it until the menu opens.</p>
     <div class="lesson-stage">${lamp(s)}</div>
     ${say(s.short ? `That was a tap, so the lamp turned ${s.on ? 'on' : 'off'}. Now keep your finger down a little longer.` : 'Keep your finger still while you hold.')}`,
@@ -14396,7 +18189,7 @@ function calDaySheet(ctx, s) {
 
 /** An event's details: when, where, whose calendar, and its description. '' when it's gone (another month, or deleted). */
 function calEventSheet(ctx, s) {
-  const e = ctx.cal.events.find(x => x.key === s.key) || (ctx.events || []).find(x => x.key === s.key);
+  const e = ctx.cal.events.find(x => x.key === s.key) || (ctx.events || []).find(x => x.key === s.key) || (ctx.tickerEvents || []).find(x => x.key === s.key);
   if (!e) return '';
   const line = (ic, text) => `<div class="ce-line">${icon(ic)}<span>${text}</span></div>`;
   const day = +lastDayOf(e) === +startOfDay(e.start) ? longDay(e.start) : '';
@@ -14674,6 +18467,40 @@ function personSheet({m, now, use24, hassUrl}, id, mapState) {
     <div class="sheet-actions" style="justify-content:flex-start"><button class="btn" data-act="more" data-id="${esc(id)}">More in Home Assistant</button></div>`;
 }
 
+// \u2500\u2500 src/core/hainfo.js
+/**
+ * Settings \u2192 About's Home Assistant card: versions and where Home Assistant lives, from the Supervisor's API (admins
+ * only; it refuses anyone else) and Home Assistant's own URL settings. Installs without a Supervisor (Container, Core)
+ * answer with an error, so they show only Core and the address from the URL.
+ */
+const HA_INFO_MESSAGES = {
+  info: {type: 'supervisor/api', endpoint: '/info', method: 'get'},
+  net: {type: 'supervisor/api', endpoint: '/network/info', method: 'get'},
+  url: {type: 'network/url'},
+};
+
+/** The host part of a URL, or '' if it isn't one. */
+const hostOf = u => { try { return new URL(u).hostname; } catch { return ''; } };
+
+/** IPv4 addresses of the connected interfaces, primary first, without their prefix length. */
+function haAddresses(net) {
+  const ifs = (net?.interfaces || []).filter(i => i.enabled !== false && i.connected !== false).sort((a, b) => (b.primary ? 1 : 0) - (a.primary ? 1 : 0));
+  return [...new Set(ifs.flatMap(i => i.ipv4?.address || []).map(a => String(a).split('/')[0]).filter(Boolean))];
+}
+
+/** The rows of the card, as [label, value]. `core`: hass.config.version. `res`: answers to HA_INFO_MESSAGES, null where refused. */
+function haInfoRows(core, res = {}) {
+  const {info, net, url} = res || {}, ips = haAddresses(net), urlHost = hostOf(url?.internal);
+  return [
+    ['Core', core || info?.homeassistant || 'Unknown'],
+    ...(info?.supervisor ? [['Supervisor', info.supervisor]] : []),
+    ...(info?.operating_system ? [['Operating system', info.operating_system]] : []),
+    ...(info?.hostname ? [['Host name', info.hostname]] : []),
+    ...(ips.length ? [[ips.length > 1 ? 'IP addresses' : 'IP address', ips.join(', ')]] : urlHost ? [['Address', urlHost]] : []),
+    ...(info?.channel ? [['Update channel', info.channel[0].toUpperCase() + info.channel.slice(1)]] : []),
+  ];
+}
+
 // \u2500\u2500 src/ui/phone.js
 // The phone layout's own pieces: a Home page regrouped for one-handed use, and the More menu behind the bottom bar.
 // Everything else on a phone (service pages, panels) is the shared markup, adapted by the phone styles.
@@ -14686,7 +18513,7 @@ function personSheet({m, now, use24, hassUrl}, id, mapState) {
 
 
 const PAGE_NOTES = {rooms: 'Every room\u2019s lights and fans', climate: 'Thermostats and room temperatures', media: 'Speakers and TVs',
-  security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', vehicles: 'Fuel, range and locks', sports: 'Your teams\u2019 scores and games', covers: 'Open and close them, room by room', settings: 'Layout and look on this phone'};
+  security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', vehicles: 'Fuel, range and locks', sports: 'Your teams\u2019 scores and games', announce: 'Speak or type to your speakers', covers: 'Open and close them, room by room', settings: 'Layout and look on this phone'};
 const MAX_ATTENTION = 3;
 
 /**
@@ -14706,7 +18533,7 @@ function renderPhoneHome(ctx) {
     ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
       ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="ph-hi"><h1>${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</h1>
         <span>${bdWhen(bd, now)}${esc(now.toLocaleDateString('en-US', bd.length ? {weekday: 'short', month: 'short', day: 'numeric'} : {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
-      <div class="ph-tools">${ctx.p.navScroll ? `<button class="iconbtn" data-act="clock" data-key="ph-clock" aria-label="Open Clock Mode" title="Clock Mode">${icon('clockmode')}</button>` : ''}${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
+      <div class="ph-tools">${ctx.p.navScroll ? `<button class="iconbtn" data-act="clock" data-key="ph-clock" aria-label="Start the screen saver" title="Screen saver">${icon('clockmode')}</button>` : ''}${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
     </header>
     ${homeTimers(ctx, {button: false})}
     ${updateNotice(ctx)}
@@ -14725,7 +18552,7 @@ function moreSheet(ctx, items, view) {
   const is = ([id]) => id === 'settings';
   return `<div class="sheet-h"><div><h2>More</h2></div><span class="end"><button class="iconbtn sm" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="page-list more-list">${items.filter(i => !is(i)).map(row).join('')}
-    <button class="page-row" data-act="clock"><span class="ic">${icon('clockmode')}</span><span class="pr-t"><b>Clock Mode</b><small>A full-screen clock</small></span><span class="go">${icon('chev')}</span></button>
+    <button class="page-row" data-act="clock"><span class="ic">${icon('clockmode')}</span><span class="pr-t"><b>Screen saver</b><small>Night Clock or another</small></span><span class="go">${icon('chev')}</span></button>
     ${items.filter(is).map(row).join('')}</div>`;
 }
 
@@ -14806,6 +18633,252 @@ function createBacklight({kiosk, saverActive = () => false, local = globalThis.l
   };
 }
 
+// \u2500\u2500 src/ui/savers.js
+// PG Dash's own screen savers (3.0, item 71): Bitten Fruit, Data Broker and Pixel Saver, drawn in the same full-screen layer as
+// Night Clock, with its quick actions, tap to close and burn-in shift. Each is two parts: a background, drawn again only when what
+// it shows changes (a tone, or Pixel Saver's sky), and the face, the time and what's under it. Everything is original and drawn in
+// code: no pictures, fonts or art from anywhere else. Movement is transform and opacity only, on few, plain layers, and only while
+// the display's motion is on (styles in saver-styles.js); a still frame is the finished picture.
+
+
+
+
+
+
+
+
+
+
+const DAYFMT = {weekday: 'long', month: 'long', day: 'numeric'};
+
+/** What every saver can show, by the display's What it shows switches (the same as Night Clock's). */
+function saverFacts(ctx, max = 2) {
+  const {p, now} = ctx, c = p.clock, w = c.weather && ctx.weather?.entity;
+  const evs = c.events && hasService(p, 'calendar') ? (ctx.events || []).filter(e => e.end > now).slice(0, ctx.layout?.tiny ? 1 : max) : [];
+  return {date: c.date ? now.toLocaleDateString('en-US', DAYFMT) : '', w, alarm: clockAlarm(ctx), evs, timers: clockTimers(ctx)};
+}
+const temp = w => (w?.temperature != null ? `${Math.round(w.temperature)}\u00b0` : '');
+/** A saver's own look (Settings \u2192 its Options): the time, its face, size, strength and place, and its colors. */
+const lookOf = (ctx, kind) => cleanSaver(ctx.p.saver).looks[kind];
+const isHands = f => f === 'analog' || f === 'character';
+/** The seconds hand: asked for, on a face with hands, and only while this display's motion is on. */
+const handsSecs = (ctx, l) => isHands(l.face) && l.seconds && ctx.motion?.mode === 'on';
+/** Any saver's dial: the shared one from analog.js (Night Clock's), in the saver's colors (CSS), with Bolt for Character. */
+const svDial = (ctx, l, cls = '') => `<div class="sv-dial ${cls}" data-key="sv-dial-${l.face}-${l.dial}">${analogFace({now: ctx.now, look: l.face === 'character' ? 'character' : l.dial, seconds: handsSecs(ctx, l), label: esc(clockParts(ctx.now, ctx.use24).time)})}</div>`;
+const ampm = t => (t.ampm ? `<small>${t.ampm}</small>` : '');
+const when = (ctx, e) => esc(whenText(e, ctx.now, ctx.use24));
+
+// \u2500\u2500 Bitten Fruit: calm and minimal. Three soft fields of color drift under thin, large type, the date above it as on a phone's
+// lock screen, and one quiet line of essentials under it. The color is radial gradients on plain layers: no blur filter.
+
+const FRUIT = {
+  dawn: ['#1c1426', '#ff8f6b', '#cf5a92', '#6a4fd0'],
+  sea: ['#06141f', '#1f8fae', '#2fc0a0', '#3d5fd6'],
+  moss: ['#0e150f', '#7ba343', '#d0a940', '#2b6e5a'],
+  dusk: ['#120d1b', '#e66a5c', '#f2a64a', '#7c3c92'],
+};
+function fruitBg(tone) {
+  const [base, a, b, c] = FRUIT[tone] || FRUIT.dawn;
+  return `<div class="fr-bg" style="--fr0:${base};--fr1:${a};--fr2:${b};--fr3:${c}"><i class="fr-a"></i><i class="fr-b"></i><i class="fr-c"></i><i class="fr-v"></i></div>`;
+}
+/** One quiet line: the weather, the next event and the alarm (Bitten Fruit and Custom). */
+function quietLine(ctx, f, big) {
+  const bits = [f.w ? `<span>${icon(weatherIcon(f.w.state))}${temp(f.w)} ${esc(weatherLabel(f.w.state))}</span>` : '',
+    !big && f.evs[0] ? `<span>${icon('calendar')}${when(ctx, f.evs[0])} \u00b7 ${esc(f.evs[0].title)}</span>` : '', !big && f.alarm ? `<span>${icon('bell')}${esc(f.alarm)}</span>` : ''].filter(Boolean);
+  return bits.length ? `<div class="fr-line">${bits.join('')}</div>` : '';
+}
+/** Bitten Fruit's and Custom's face: the date above the time, as on a phone's lock screen, and the quiet line under it. */
+function calmFace(ctx, kind) {
+  const l = lookOf(ctx, kind), t = clockParts(ctx.now, ctx.use24), f = saverFacts(ctx, 1), big = l.face === 'big';
+  const time = !l.time ? '' : isHands(l.face) ? svDial(ctx, l, 'fr-dial') : big ? `<div class="fr-big num">${t.time}${ampm(t)}</div>` : `<div class="fr-time num">${t.time}${ampm(t)}</div>`;
+  return `<div class="fr ${kind === 'custom' ? 'cu' : ''}">
+    ${f.date ? `<div class="fr-date">${esc(f.date)}</div>` : ''}${time}${quietLine(ctx, f, big)}${big ? '' : f.timers}</div>`;
+}
+
+// \u2500\u2500 Data Broker: bold and friendly, in the spirit of a modern phone's home screen (not a copy of one). The hours and the minutes in
+// two colors, very large and heavy; beside them, rounded tiles: the weather in a scalloped badge that turns very slowly, the date in
+// a pill, the next event on a card and the alarm in a circle. Four color sets, each a deep ground with one warm and one cool color.
+
+const BROKER = {
+  sky: {bg: '#0d1520', s: '#1a2636', a: '#a9c8ff', b: '#dbe6ff', c: '#ffb4a2', on: '#3a0b02', t: '#2b4a7a'},
+  lime: {bg: '#10150b', s: '#1e2916', a: '#b8e470', b: '#e9f7c9', c: '#ffd166', on: '#3a2900', t: '#3a5420'},
+  coral: {bg: '#1b100e', s: '#2e1b18', a: '#ffb59c', b: '#ffdcd1', c: '#9ed4c6', on: '#002a23', t: '#6e3326'},
+  grape: {bg: '#14101b', s: '#241d30', a: '#d6bbff', b: '#f0dcff', c: '#a2e3ff', on: '#002b3a', t: '#4b3a6e'},
+};
+/** A scalloped badge: a circle with `n` soft bumps, as an SVG path in a 100 \u00d7 100 box. */
+function scallop(n = 9, depth = .075) {
+  const pts = Array.from({length: 144}, (_, i) => {
+    const a = i / 144 * Math.PI * 2, r = 46 * (1 - depth + depth * Math.cos(n * a));
+    return `${(50 + Math.sin(a) * r).toFixed(1)} ${(50 - Math.cos(a) * r).toFixed(1)}`;
+  });
+  return `M${pts.join('L')}Z`;
+}
+const BADGE = scallop(9), FLOWER = scallop(4, .16);
+const brokerVars = tone => { const k = BROKER[tone] || BROKER.sky; return `--db0:${k.bg};--dbs:${k.s};--dba:${k.a};--dbb:${k.b};--dbc:${k.c};--dbon:${k.on};--dbt:${k.t}`; };
+function brokerBg(tone) {
+  return `<div class="db-bg" style="${brokerVars(tone)}"><svg class="db-fl" viewBox="0 0 100 100" aria-hidden="true"><path d="${FLOWER}"/></svg><i class="db-dot"></i></div>`;
+}
+function brokerFace(ctx) {
+  const l = lookOf(ctx, 'broker'), t = clockParts(ctx.now, ctx.use24), [h, m] = t.time.split(':'), f = saverFacts(ctx, 1);
+  const d = ctx.now, tall = ctx.layout && ctx.layout.height > ctx.layout.width * 1.05, big = l.face === 'big', ev = f.evs[0];
+  const label = `aria-label="${esc(t.time)}${t.ampm ? ` ${t.ampm}` : ''}"`;
+  const time = !l.time ? '' : isHands(l.face) ? `<div class="db-face">${svDial(ctx, l, 'db-dial')}</div>`
+    : big ? `<div class="db-big num" ${label}><b class="db-h">${h}</b><b class="db-m">${m}</b>${ampm(t)}</div>`
+    : `<div class="db-time num" ${label}><b class="db-h">${h}</b><b class="db-m">${m}</b>${ampm(t)}</div>`;
+  const badge = f.w ? `<div class="db-badge"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="${BADGE}"/></svg><span>${icon(weatherIcon(f.w.state))}<b class="num">${temp(f.w)}</b></span></div>` : '';
+  const pill = f.date ? `<div class="db-pill"><span>${esc(d.toLocaleDateString('en-US', {weekday: 'short'}))}</span><b class="num">${d.getDate()}</b><span>${esc(d.toLocaleDateString('en-US', {month: 'short'}))}</span></div>` : '';
+  const side = big ? `<div class="db-side row">${badge}${pill}</div>` : `<div class="db-side">${badge}${pill}
+      ${ev ? `<div class="db-card"><small>${when(ctx, ev)}</small><b>${esc(ev.title)}</b></div>` : ''}
+      ${f.alarm ? `<div class="db-alarm">${icon('bell')}<b class="num">${esc(f.alarm)}</b></div>` : ''}
+      ${f.w && !ev ? `<div class="db-card"><small>Outside</small><b>${esc(weatherLabel(f.w.state))}</b></div>` : ''}</div>`;
+  return `<div class="db ${tall || big ? 'tall' : ''}" style="${brokerVars(l.tone)}">${time}${side}${big ? '' : f.timers}</div>`;
+}
+
+// \u2500\u2500 Pixel Saver: a little blocky world, 192 \u00d7 108 pixels, scaled up with crisp edges. Its sky follows the sun (Home Assistant's
+// sun.sun where there is one, else the hour): dawn, day, dusk and night each have their own colors, the sun or moon crosses the sky,
+// the house's window lights up at night and stars come out. Clouds drift and the chimney smokes while motion is on.
+
+const PX_W = 192, PX_H = 108, PX_HORIZON = 72;
+const SKY = {
+  day: ['#4fa7ea', '#66b5ee', '#7fc3f1', '#9ad1f4', '#b8e0f7', '#d4edf9'],
+  dawn: ['#3a4688', '#5f5a9e', '#9b6b9e', '#d9828a', '#f6a37f', '#ffcc94'],
+  dusk: ['#262c66', '#4b3878', '#8a4878', '#c9616a', '#ec8a5c', '#f8b46a'],
+  night: ['#080d26', '#0c1330', '#111a3c', '#162148', '#1b2852', '#22305c'],
+};
+const sv_LAND = {
+  day: {far: '#86a0c4', farHi: '#a3b8d6', hill: '#5ea85a', hillHi: '#79c26a', grass: '#4f9c3e', grassHi: '#86cf62', dirt: '#8b5d3b', dirtLo: '#6e472c', pine: '#2e6d3b', pineHi: '#3f8a4a', trunk: '#6b4428', wall: '#e2cc9f', wallLo: '#c4ad80', roof: '#b9543c', roofHi: '#d76d4f', win: '#a9d8ff', cloud: '#ffffff', cloudLo: '#d8e9f6'},
+  dawn: {far: '#7d6c9c', farHi: '#9a83b0', hill: '#56795f', hillHi: '#6c9070', grass: '#4a7a46', grassHi: '#6f9a5c', dirt: '#7a5240', dirtLo: '#5e3e30', pine: '#2c5340', pineHi: '#38664a', trunk: '#5a3a2a', wall: '#d9b99a', wallLo: '#b49579', roof: '#a8493c', roofHi: '#c66450', win: '#ffd88a', cloud: '#ffd9c4', cloudLo: '#e8a8a0'},
+  dusk: {far: '#5d4a7e', farHi: '#76608f', hill: '#47634f', hillHi: '#5a7a5c', grass: '#3f6640', grassHi: '#5a8350', dirt: '#6a4436', dirtLo: '#4f3229', pine: '#26473a', pineHi: '#305745', trunk: '#4e3226', wall: '#c9a48a', wallLo: '#a5836c', roof: '#94403a', roofHi: '#b0564a', win: '#ffcf6b', cloud: '#f7c2a6', cloudLo: '#d38f8a'},
+  night: {far: '#1a2347', farHi: '#232e58', hill: '#132a2a', hillHi: '#1a3633', grass: '#123020', grassHi: '#1b432b', dirt: '#2e2120', dirtLo: '#221817', pine: '#0b1f1a', pineHi: '#102a22', trunk: '#241a15', wall: '#4a4560', wallLo: '#3a3650', roof: '#3a2333', roofHi: '#4a2c40', win: '#ffd36b', cloud: '#2b3666', cloudLo: '#222b55'},
+};
+
+/** dawn, day, dusk or night: from sun.sun's elevation where Home Assistant has it, else from the hour. */
+function pixelPhase(states, now = new Date()) {
+  const sun = states?.['sun.sun'], el = Number(sun?.attributes?.elevation);
+  if (sun && Number.isFinite(el)) return el < -5 ? 'night' : el < 7 ? (sun.attributes.rising ? 'dawn' : 'dusk') : 'day';
+  const h = now.getHours() + now.getMinutes() / 60;
+  return h < 5.5 || h >= 20.5 ? 'night' : h < 7.5 ? 'dawn' : h < 17.5 ? 'day' : 'dusk';
+}
+
+// Pixels as one path each: "M x y h1 v1 h-1 z" per pixel, runs of a row merged, so a whole layer costs one element.
+function runs(rows, x0 = 0, y0 = 0, on = '1') {
+  let d = '';
+  rows.forEach((row, y) => { for (let x = 0; x < row.length;) { if (row[x] !== on) { x++; continue; } let w = 1; while (row[x + w] === on) w++; d += `M${x0 + x} ${y0 + y}h${w}v1h-${w}z`; x += w; } });
+  return d;
+}
+const rect = (x, y, w, h) => `M${x} ${y}h${w}v${h}h-${w}z`;
+const disc = (cx, cy, r) => { let d = ''; for (let y = -r; y <= r; y++) { const w = Math.floor(Math.sqrt(r * r - y * y + r * .8)); d += rect(cx - w, cy + y, w * 2 + 1, 1); } return d; };
+// A seeded pseudo-random stream, so the mountains and stars are the same on every display and every minute.
+const seeded = seed => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+
+// The ranges never change: computed once.
+const FAR = (() => { const r = seeded(7); let h = 22, d = '', hi = ''; for (let x = 0; x < PX_W; x += 3) { h = Math.max(8, Math.min(26, h + Math.round((r() - .5) * 8))); d += rect(x, PX_HORIZON - h, 3, h + 12); if (r() > .55) hi += rect(x, PX_HORIZON - h, 3, 1); } return {d, hi}; })();
+const PX_DITHER = Array.from({length: PX_W}, (_, x) => (x % 2 ? '.' : '1')).join('');
+const hillTop = x => { x -= x % 2; return PX_HORIZON + 4 - Math.round(9 + Math.sin(x / 23) * 5 + Math.sin(x / 9 + 1) * 2); };
+const HILL = (() => { let d = '', hi = ''; for (let x = 0; x < PX_W; x += 2) { const t = hillTop(x); d += rect(x, t, 2, 93 - t); hi += rect(x, t, 2, 1); } return {d, hi}; })();
+const sv_STARS = (() => { const r = seeded(31), a = [], b = []; for (let i = 0; i < 46; i++) (i % 3 ? a : b).push(rect(Math.floor(r() * PX_W), Math.floor(r() * (PX_HORIZON - 26)), 1, 1)); return {a: a.join(''), b: b.join('')}; })();
+const PINE = ['..1..', '.111.', '..1..', '.111.', '11111', '.111.', '11111', '..2..', '..2..'];
+const PINES = [6, 17, 28, 39, 138, 150, 163, 176].map(x => [x, hillTop(x + 2) + 3]);
+const CLOUDS = [['..1111....', '.11111111.', '1111111111', '.22222222.'], ['...111.....', '.1111111...', '11111111111', '.222222222.'], ['.111..', '111111', '.2222.']];
+
+/** The sun or moon's place on its arc: 0 at the left horizon, 1 at the right. */
+function skyArc(now, night) {
+  const h = now.getHours() + now.getMinutes() / 60;
+  const f = night ? ((h + 24 - 19) % 24) / 12 : (h - 6) / 12;
+  const t = Math.min(1, Math.max(0, f));
+  return [Math.round(16 + t * (PX_W - 32)), Math.round(PX_HORIZON - 12 - Math.sin(t * Math.PI) * 34)];
+}
+
+function pixelBg(states, now = new Date()) {
+  const ph = pixelPhase(states, now), sky = SKY[ph], L = sv_LAND[ph], night = ph === 'night';
+  const band = PX_HORIZON / sky.length;
+  // Each band, then a dithered row of the next one's color along its lower edge (every other pixel, two rows staggered), as old games blended.
+  const bands = sky.map((c, i) => `<path fill="${c}" d="${rect(0, Math.floor(i * band), PX_W, Math.ceil(band) + 1)}"/>`).join('')
+    + sky.slice(1).map((c, i) => { const y = Math.floor((i + 1) * band); return `<path fill="${c}" d="${runs([PX_DITHER, PX_DITHER.slice(1) + '.', PX_DITHER], 0, y - 3)}"/>`; }).join('');
+  const [sx, sy] = skyArc(now, night);
+  const orb = night ? `<path fill="#eef0ff" d="${disc(sx, sy, 6)}"/><path fill="${sky[1]}" d="${disc(sx + 3, sy - 2, 5)}"/>`
+    : `<path fill="${ph === 'day' ? '#fff1a8' : '#ffd38a'}" opacity=".45" d="${disc(sx, sy, 9)}"/><path fill="${ph === 'day' ? '#ffe066' : '#ffb35c'}" d="${disc(sx, sy, 6)}"/>`;
+  const stars = night ? `<path class="px-st" fill="#fff" d="${sv_STARS.a}"/><path class="px-st b" fill="#cfd8ff" d="${sv_STARS.b}"/>` : ph === 'dawn' || ph === 'dusk' ? `<path fill="#fff" opacity=".35" d="${sv_STARS.b}"/>` : '';
+  const clouds = CLOUDS.map((rows, i) => `<g class="px-cl c${i}"><path fill="${L.cloud}" d="${runs(rows, 0, [14, 26, 8][i])}"/><path fill="${L.cloudLo}" d="${runs(rows, 0, [14, 26, 8][i], '2')}"/></g>`).join('');
+  const pines = PINES.map(([x, y]) => `<path fill="${L.pine}" d="${runs(PINE, x, y - 9)}"/><path fill="${L.pineHi}" d="${rect(x + 2, y - 9, 1, 1)}${rect(x + 1, y - 6, 1, 1)}"/><path fill="${L.trunk}" d="${runs(PINE, x, y - 9, '2')}"/>`).join('');
+  // The house: walls, a stepped roof, a chimney with smoke, a door, a window (lit at night) and a path to the front.
+  const hx = 90, gy = 92;
+  const roof = Array.from({length: 7}, (_, i) => rect(hx - 2 + i, gy - 22 + i, 30 - i * 2, 1)).reverse().join('');
+  const house = `<path fill="${L.wallLo}" d="${rect(hx, gy - 15, 26, 15)}"/><path fill="${L.wall}" d="${rect(hx, gy - 15, 24, 15)}"/>
+    <path fill="${L.roof}" d="${roof}"/><path fill="${L.roofHi}" d="${rect(hx + 4, gy - 21, 18, 1)}"/>
+    <path fill="${L.wallLo}" d="${rect(hx + 19, gy - 26, 4, 7)}"/>
+    <path fill="${L.trunk}" d="${rect(hx + 4, gy - 9, 5, 9)}"/><path fill="${L.win}" d="${rect(hx + 14, gy - 11, 6, 5)}"/><path fill="${L.wallLo}" d="${rect(hx + 16, gy - 11, 1, 5)}${rect(hx + 14, gy - 9, 6, 1)}"/>
+    ${night ? `<path fill="#ffd36b" opacity=".12" d="${rect(hx + 12, gy - 13, 10, 9)}"/><path fill="#ffd36b" opacity=".22" d="${rect(hx + 3, gy, 9, 3)}"/>` : ''}
+    <g class="px-smoke"><path fill="${night ? '#5b6385' : '#e6e9ef'}" d="${rect(hx + 20, gy - 30, 2, 2)}"/><path class="s2" fill="${night ? '#4c5578' : '#d4d9e2'}" d="${rect(hx + 22, gy - 34, 3, 2)}"/></g>`;
+  const ground = `<path fill="${L.grass}" d="${rect(0, gy, PX_W, 4)}"/><path fill="${L.grassHi}" d="${runs([Array.from({length: PX_W}, (_, x) => ((x * 7) % 5 < 2 ? '1' : '.')).join('')], 0, gy)}"/>
+    <path fill="${L.dirt}" d="${rect(0, gy + 4, PX_W, PX_H - gy - 4)}"/><path fill="${L.dirtLo}" d="${runs([Array.from({length: PX_W}, (_, x) => ((x * 13) % 11 < 2 ? '1' : '.')).join(''), '', Array.from({length: PX_W}, (_, x) => ((x * 5 + 3) % 9 < 1 ? '1' : '.')).join('')], 0, gy + 6)}"/>
+    <path fill="${L.dirt}" d="${rect(hx + 4, gy, 5, 4)}${rect(hx + 3, gy + 1, 7, 3)}"/>`;
+  return `<div class="px-bg" data-phase="${ph}"><svg viewBox="0 0 ${PX_W} ${PX_H}" preserveAspectRatio="xMidYMax slice" shape-rendering="crispEdges" aria-hidden="true">
+    ${bands}${stars}${orb}${clouds}
+    <path fill="${L.far}" d="${FAR.d}"/><path fill="${L.farHi}" d="${FAR.hi}"/>
+    <path fill="${L.hill}" d="${HILL.d}"/><path fill="${L.hillHi}" d="${HILL.hi}"/>
+    ${pines}${house}${ground}</svg></div>`;
+}
+
+// A 5 \u00d7 7 pixel font for the time, our own: the digits, a colon and the letters of AM and PM.
+const GLYPHS = {
+  0: ['01110', '10001', '10011', '10101', '11001', '10001', '01110'], 1: ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
+  2: ['01110', '10001', '00001', '00110', '01000', '10000', '11111'], 3: ['11110', '00001', '00001', '01110', '00001', '00001', '11110'],
+  4: ['00010', '00110', '01010', '10010', '11111', '00010', '00010'], 5: ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
+  6: ['00110', '01000', '10000', '11110', '10001', '10001', '01110'], 7: ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
+  8: ['01110', '10001', '10001', '01110', '10001', '10001', '01110'], 9: ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
+  ':': ['0', '0', '1', '0', '1', '0', '0'], A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
+  P: ['11110', '10001', '10001', '11110', '10000', '10000', '10000'], M: ['10001', '11011', '10101', '10101', '10001', '10001', '10001'],
+};
+/** Text in the pixel font as one SVG: the letters with a one-pixel shadow down and to the right. */
+function pixelText(text, cls = '') {
+  let x = 0; const rows = Array.from({length: 7}, () => '');
+  for (const ch of String(text)) { const g = GLYPHS[ch]; if (!g) { x += 3; rows.forEach((_, i) => (rows[i] += '000')); continue; } g.forEach((r, i) => (rows[i] += `${r}0`)); x += g[0].length + 1; }
+  const w = Math.max(1, x - 1), d = runs(rows);
+  return `<svg class="px-txt ${cls}" viewBox="0 0 ${w + 1} 8" shape-rendering="crispEdges" style="aspect-ratio:${w + 1}/8" aria-hidden="true"><path class="sh" transform="translate(1 1)" d="${d}"/><path d="${d}"/></svg>`;
+}
+/** Pixel Saver's dial, its own: a 41 \u00d7 41 pixel clock face, its ring, twelve marks and two hands drawn pixel by pixel. */
+function pixelDial(now) {
+  const N = 41, C = 20, g = Array.from({length: N}, () => Array(N).fill('.')), put = (x, y, ch) => { if (x >= 0 && y >= 0 && x < N && y < N) g[y][x] = ch; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const d = Math.hypot(x - C, y - C); if (d < 19.6) g[y][x] = d >= 18.4 ? 'r' : 'b'; }
+  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; for (let r = i % 3 ? 15.5 : 14; r <= 17; r += .5) put(Math.round(C + Math.sin(a) * r), Math.round(C - Math.cos(a) * r), 'r'); }
+  const hand = (deg, len, ch, thick) => { const a = deg * Math.PI / 180; for (let r = 0; r <= len; r += .4) { const x = Math.round(C + Math.sin(a) * r), y = Math.round(C - Math.cos(a) * r); put(x, y, ch); if (thick) { put(x + 1, y, ch); put(x, y + 1, ch); } } };
+  const {h, m} = handAngles(now);
+  hand(m, 15, 'm', false); hand(h, 9, 'h', true); put(C, C, 'h');
+  const rows = g.map(r => r.join(''));
+  return `<svg class="px-dial" viewBox="0 0 ${N} ${N}" shape-rendering="crispEdges" aria-hidden="true"><path class="pd-b" d="${runs(rows, 0, 0, 'b')}"/><path class="pd-r" d="${runs(rows, 0, 0, 'r')}"/><path class="pd-m" d="${runs(rows, 0, 0, 'm')}"/><path class="pd-h" d="${runs(rows, 0, 0, 'h')}"/></svg>`;
+}
+function pixelFace(ctx) {
+  const l = lookOf(ctx, 'pixel'), t = clockParts(ctx.now, ctx.use24), f = saverFacts(ctx, 2), big = l.face === 'big';
+  const lines = [f.date ? `<b>${esc(f.date)}</b>` : '', f.w ? `<span>${icon(weatherIcon(f.w.state))}${temp(f.w)} ${esc(weatherLabel(f.w.state))}</span>` : '',
+    ...(big ? [] : f.evs.map(e => `<span>${icon('calendar')}${when(ctx, e)} \u00b7 ${esc(e.title)}</span>`)), !big && f.alarm ? `<span>${icon('bell')}${esc(f.alarm)}</span>` : ''].filter(Boolean);
+  const time = !l.time ? '' : isHands(l.face) ? `<div class="px-face">${pixelDial(ctx.now)}</div>` : `<div class="px-time ${big ? 'big' : ''}">${pixelText(t.time)}${t.ampm ? pixelText(t.ampm, 'ampm') : ''}</div>`;
+  return `<div class="px" data-phase="${pixelPhase(ctx.states, ctx.now)}" aria-label="${esc(t.time)}${t.ampm ? ` ${t.ampm}` : ''}">${time}
+    ${lines.length ? `<div class="px-box">${lines.join('')}</div>` : ''}${big ? '' : f.timers}</div>`;
+}
+
+// \u2500\u2500 Custom: your own photo (uploaded to Home Assistant, as Night Clock's is) or, without one, a deep wash of the accent color; the
+// type is white, with the accent on the date, the icons and the minute hand.
+
+const CUSTOM_COLORS = {snow: '#ffffff', amber: '#ffb54d', mint: '#6fe3b4', sky: '#7cc6ff', rose: '#ff8fae', violet: '#b8a0ff'};
+function customBg(l, hassUrl) {
+  const a = CUSTOM_COLORS[l.accent] || CUSTOM_COLORS.snow;
+  return `<div class="cu-bg" style="--cua:${a}">${l.photo ? '' : '<i class="cu-wash"></i>'}<i class="cu-shade"></i></div>`;
+}
+
+/** A saver's background now: the same string while nothing in it changes, so it's drawn again only when it does. */
+function saverBg(ctx, kind) {
+  const l = lookOf(ctx, kind);
+  return kind === 'fruit' ? fruitBg(l.tone) : kind === 'broker' ? brokerBg(l.tone) : kind === 'pixel' ? pixelBg(ctx.states, ctx.now) : kind === 'custom' ? customBg(l) : '';
+}
+/** A saver's face: the time in its chosen face and what goes with it. */
+function saverFace(ctx, kind) {
+  const html = kind === 'fruit' || kind === 'custom' ? calmFace(ctx, kind) : kind === 'broker' ? brokerFace(ctx) : kind === 'pixel' ? pixelFace(ctx) : '';
+  return kind === 'custom' ? `<div class="cu-ink" style="--cua:${CUSTOM_COLORS[lookOf(ctx, kind).accent]}">${html}</div>` : html;
+}
+/** Where its block sits, how large and how strong: the saver's own Position, Time size and Text strength. */
+const saverLook = (ctx, kind) => { const l = lookOf(ctx, kind); return {pos: l.pos, scale: TIME_SIZES[l.timeSize] || 1, opacity: l.textOpacity / 100}; };
+
 // \u2500\u2500 src/core/phone.js
 // The phone layout's navigation: which pages fit in the bottom bar, and what the phone's back button does.
 // Pure functions, so they can be tested without a browser.
@@ -14870,121 +18943,6 @@ function navIndicator({pos = 0, size = 0, all = 0, flagged = []} = {}) {
   const width = Math.max(1 / 6, size / all), start = Math.min(1 - width, Math.max(0, pos / (all - size)) * (1 - width));
   const before = flagged.some(([a, n]) => a + n <= pos + 1), after = flagged.some(([a]) => a >= pos + size - 1);
   return {start, width, flag: before && after ? 'both' : before ? 'start' : after ? 'end' : null};
-}
-
-// \u2500\u2500 src/core/statehistory.js
-// History for things that are open or closed rather than numbers: locks, garage doors, doors and windows, and smoke,
-// CO and leak sensors (Security's lists). The requests Home Assistant answers, its states as spans of time, a summary,
-// and who or what made each change. Pure functions, so they can be tested without a browser. Numbers are history.js's.
-
-/** Which of Security's kinds a device is: 'lock', 'garage', 'opening' or 'safety'; null for anything else. */
-function stateKind(e) {
-  if (!e) return null;
-  if (e.kind === 'lock') return 'lock';
-  if (e.kind === 'cover' && e.access) return 'garage';
-  if (e.kind === 'opening' || e.kind === 'safety') return e.kind;
-  return null;
-}
-
-/** One device's states over the last `hours`. A lock's attributes come too, for its `changed_by`. */
-function stateHistoryMessage(id, hours, now = Date.now(), attributes = false) {
-  return {type: 'history/history_during_period', entity_ids: [id], start_time: new Date(now - hours * 36e5).toISOString(),
-    end_time: new Date(now).toISOString(), minimal_response: !attributes, no_attributes: !attributes, significant_changes_only: false};
-}
-
-/** The logbook for one device over the last `hours`: it says which person, automation or script made each change. */
-function logbookMessage(id, hours, now = Date.now()) {
-  return {type: 'logbook/get_events', entity_ids: [id], start_time: new Date(now - hours * 36e5).toISOString(), end_time: new Date(now).toISOString()};
-}
-
-const STATE_OFF = new Set(['unavailable', 'unknown', '']);
-/**
- * Home Assistant's compressed history ({[id]: [{s, a, lc, lu}, \u2026]}, times in seconds) \u2192 [{t, s, by}], oldest first, one
- * row per change of state (an attribute-only update is not a change). The first row can predate the span: it's pinned to
- * `start`. `by` is a lock's own `changed_by` ("Keypad"), when it reports one.
- */
-function parseStateRows(res, id, start = 0) {
-  const rows = res?.[id];
-  if (!Array.isArray(rows)) return [];
-  const all = rows.map(r => ({t: Math.max(start, (r.lc ?? r.lu ?? 0) * 1000), s: String(r.s ?? r.state ?? ''), by: r.a?.changed_by || r.attributes?.changed_by || ''}))
-    .sort((a, b) => a.t - b.t), out = [];
-  for (const r of all) {
-    const last = out[out.length - 1];
-    if (last && last.s === r.s) { if (!last.by && r.by && r.t - last.t < 5e3) last.by = r.by; continue; }
-    out.push({t: r.t, s: r.s, by: r.by ? String(r.by) : ''});
-  }
-  return out;
-}
-
-/**
- * How a state reads: 'ok' (locked, closed, clear), 'bad' (unlocked, open, detected, jammed), 'warn' (an inside door
- * open, or a lock or door moving) or 'off' (offline: never shown as locked or closed).
- */
-function stateTone(kind, s, inside = false) {
-  if (STATE_OFF.has(s)) return 'off';
-  if (kind === 'lock') return s === 'locked' ? 'ok' : s === 'locking' || s === 'unlocking' ? 'warn' : 'bad';
-  if (kind === 'garage') return s === 'closed' ? 'ok' : s === 'opening' || s === 'closing' ? 'warn' : 'bad';
-  if (kind === 'opening') return s === 'on' ? (inside ? 'warn' : 'bad') : 'ok';
-  return s === 'on' ? 'bad' : 'ok';
-}
-
-/** A change in words: "Locked", "Unlocked", "Opened", "Closed", "Detected", "Cleared", "Offline". */
-function stateWord(kind, s) {
-  if (STATE_OFF.has(s)) return 'Offline';
-  if (kind === 'lock') return {locked: 'Locked', unlocked: 'Unlocked', jammed: 'Jammed', locking: 'Locking', unlocking: 'Unlocking', open: 'Opened', opening: 'Opening'}[s] || s;
-  if (kind === 'garage') return {closed: 'Closed', open: 'Opened', opening: 'Opening', closing: 'Closing'}[s] || s;
-  if (kind === 'safety') return s === 'on' ? 'Detected' : 'Cleared';
-  return s === 'on' ? 'Opened' : 'Closed';
-}
-
-/** Whether a state is the one the summary counts: unlocked or open, open, or detected (moving and offline aren't). */
-const stateActive = (kind, s) => (kind === 'lock' ? s === 'unlocked' || s === 'open' : kind === 'garage' ? s === 'open' : s === 'on');
-
-/** The rows as spans of time from `start` to `end`: [{from, to, s}]. Before the first row, nothing is known. */
-function stateSpans(rows, start, end) {
-  return rows.map((r, i) => ({from: Math.max(start, r.t), to: Math.min(end, rows[i + 1]?.t ?? end), s: r.s})).filter(x => x.to > x.from);
-}
-
-/** "3 min", "2 h 5 min", "3 days": how long something lasted. */
-function lasted(ms) {
-  const min = Math.round(ms / 6e4);
-  if (min < 1) return 'under a minute';
-  if (min < 60) return `${min} min`;
-  const h = Math.floor(min / 60), m = min % 60;
-  if (h < 24) return m ? `${h} h ${m} min` : `${h} h`;
-  const d = Math.round(h / 24);
-  return `${d} day${d === 1 ? '' : 's'}`;
-}
-
-/**
- * The line at the top: "Opened 6 times \u00b7 longest 14 min", "Unlocked once \u00b7 3 min", "Locked the whole time",
- * "Clear the whole time". The first row (the state the span started in) only counts toward how long.
- */
-function stateSummary(kind, rows, start, end) {
-  const spans = stateSpans(rows, start, end), on = spans.filter(x => stateActive(kind, x.s));
-  const times = rows.filter((r, i) => i > 0 && r.t > start && stateActive(kind, r.s)).length;
-  const verb = {lock: 'Unlocked', garage: 'Opened', opening: 'Opened', safety: 'Detected'}[kind];
-  if (!spans.length) return 'Nothing recorded';
-  if (!on.length) {
-    const quiet = spans.every(x => !STATE_OFF.has(x.s));
-    return quiet ? {lock: 'Locked the whole time', garage: 'Closed the whole time', opening: 'Closed the whole time', safety: 'Clear the whole time'}[kind] : `Not ${verb.toLowerCase()}`;
-  }
-  const longest = Math.max(...on.map(x => x.to - x.from)), n = Math.max(1, times);
-  return `${verb} ${n === 1 ? 'once' : `${n} times`} \u00b7 ${n === 1 ? '' : 'longest '}${lasted(longest)}`;
-}
-
-/**
- * Who or what made each change, from the logbook: a person's name (Home Assistant user \u2192 person entity), else the
- * automation, script or device that did it. A lock's own `changed_by` stays when the logbook names no one.
- * `events`: logbook rows [{when (s), state, context_user_id, context_name, context_entity_id_name}]; `people`: {user id: name}.
- */
-function whoDid(rows, events, people = {}) {
-  if (!Array.isArray(events) || !events.length) return rows;
-  return rows.map(r => {
-    const ev = events.find(x => x.state === r.s && Math.abs(x.when * 1000 - r.t) < 3e3);
-    const name = ev && (people[ev.context_user_id] || ev.context_name || ev.context_entity_id_name || '');
-    return name ? {...r, by: name} : r;
-  });
 }
 
 // \u2500\u2500 src/ui/statehistory.js
@@ -15226,6 +19184,25 @@ function createScene(host, moves) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
@@ -15234,7 +19211,7 @@ const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
 const CLOCK_CONTROLS_MS = 6000;      // Clock Mode's buttons stay this long after a tap
 const HOLD_AGAIN_MS = 20000;         // how often a hold on Kiosk Satellite's screensaver is renewed
-const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles, sports: renderSports, covers: renderCovers};
+const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles, sports: renderSports, covers: renderCovers, announce: renderAnnounce};
 const REFRESH_MS = 1000;
 const HEALTH_MS = 30000;             // device health is re-read at least this often (so a grace period can run out)\u2026
 const HEALTH_MIN_MS = 5000;          // \u2026and at most this often while Home Assistant's states keep changing
@@ -15318,6 +19295,7 @@ class PgDash extends HTMLElement {
     this._cal = {month: new Date(now.getFullYear(), now.getMonth(), 1), day: null, events: [], loading: false};
     this._todo = {};               // to-do list id \u2192 items, kept live by subscriptions
     this._todoSubs = new Map();
+    this._ann = {status: 'idle'};   // Announcements: HA-nnounce's info, a recording, the message being typed (src/ui/announce.js)
     this._sendLater = new Map();   // thermostat id \u2192 pending setpoint send
     this._lastTouch = Date.now();
     this._light = createBacklight({kiosk: () => window.kioskSatellite, saverActive: () => !!this._nativeSaver});
@@ -15365,7 +19343,7 @@ class PgDash extends HTMLElement {
       this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
         <div class="pg" data-skin="${esc(look.skin)}" data-theme="${look.theme}" data-accent="${esc(look.accent)}" data-tint="${look.tint}" data-palette="${look.palette}" data-phase="${look.phase}" data-motion="still">
           <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div><div class="th-wall"></div><div class="th-fx th-a"></div><div class="th-fx th-b"></div><div class="th-fx th-c"></div><div class="th-fx th-i"></div><div class="th-fx th-j"></div><div class="th-fx th-k"></div><div class="th-fx th-l"></div><div class="th-fx th-m"></div><div class="th-fx th-n"></div><div class="th-fx th-o"></div><div class="th-fx th-p"></div><div class="th-fx th-q"></div></div><div class="th-front"><div class="th-fx th-d"></div><div class="th-fx th-e"></div><div class="th-fx th-f"></div><div class="th-fx th-g"></div><div class="th-fx th-h"></div></div><style id="theme-file"></style>
-          <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home\u2026</div></div><div id="bday-root"></div></main></div>
+          <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home\u2026</div></div><div id="ticker-root"></div><div id="bday-root"></div></main></div>
           <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts"></div></div>
         </div>`;
       this._bindEvents();
@@ -15399,6 +19377,8 @@ class PgDash extends HTMLElement {
 
   disconnectedCallback() {
     this._flushSetpoints();
+    clearInterval(this._tkTimer); this._tkTimer = null;
+    clearInterval(this._carTimer); this._carTimer = null;
     this._ro?.disconnect();
     this._scene?.remove(); this._scene = null;
     for (const s of this._skies || []) s.remove();
@@ -15440,6 +19420,8 @@ class PgDash extends HTMLElement {
     this._regSubs = null;
     this._unsubProfile?.then(u => u?.());
     this._unsubProfile = null;
+    this._annSub?.then(u => u?.()); this._annSub = null;
+    if (this._ann?.rec) this._annStop(false);
     this._hass?.connection?.removeEventListener?.('ready', this._onReady);
   }
   /** Reads the registries again when Home Assistant says they changed, once the burst is over; and after a reconnect, which may have missed some. */
@@ -15491,7 +19473,7 @@ class PgDash extends HTMLElement {
     this._timers = [
       setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),   // clock, media progress, and readings nobody sees
       setInterval(() => this._tickTimers(), 1000),                  // timer countdowns
-      setInterval(() => { if (this._view === 'security' || (this._view === 'home' && this.shadowRoot.querySelector('.hcam'))) { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
+      setInterval(() => { if (this._view === 'security' || (this._view === 'home' && this.shadowRoot.querySelector('.hcam,.tt-cam'))) { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
       setInterval(() => { this._idleCheck(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) this._store.touch(); }, IDLE_CHECK_MS),   // touch: at most every 12 hours
       setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
       setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),   // no registry events: new rooms and devices the old way
@@ -15505,6 +19487,8 @@ class PgDash extends HTMLElement {
   /** Each running timer's digits, once a second, without drawing the page again. */
   _tickTimers() {
     const now = Date.now();
+    const ss = `:${String(new Date(now).getSeconds()).padStart(2, '0')}`;
+    for (const el of this.shadowRoot?.querySelectorAll('.tt-sec[data-tsec]') || []) if (el.textContent !== ss) el.textContent = ss;   // the clock tile's seconds
     for (const el of this.shadowRoot?.querySelectorAll('[data-end]:not(.hchart)') || []) { const t = leftText(Math.max(0, Math.ceil((+el.dataset.end - now) / 1000))); if (el.textContent !== t) el.textContent = t; }   // a history graph's span has a data-end too: not a timer
   }
   _stopTimers() { (this._timers || []).forEach(clearInterval); this._timers = []; }
@@ -15600,7 +19584,10 @@ class PgDash extends HTMLElement {
   async _loadEvents() {
     const start = new Date(), end = new Date(Date.now() + 7 * 864e5);
     this._loadBdayEvents();
-    this._events = await this._fetchEvents(start, end);
+    const own = this._profile?.ticker?.on ? tickerCals(this._profile.ticker, this._model?.calendars) : null;   // the ticker's own calendars, if it has any
+    const [events, tk] = await Promise.all([this._fetchEvents(start, end), own ? this._fetchEvents(start, end, own) : null]);
+    this._events = events;
+    this._tkEvents = tk;
     this._render();
   }
 
@@ -15701,16 +19688,16 @@ class PgDash extends HTMLElement {
       if (!r.ok) throw new Error(String(r.status));
       const {id: img} = await r.json();
       const photo = `/api/image/serve/${img}/original`;
-      await this._save(forClock ? {clock: {...this._profile.clock, photo}} : {flatPhoto: photo});
+      await this._save(forClock === 'custom' ? {saver: saverPatch(this._profile.saver, 'look', {saver: 'custom', k: 'photo', v: photo})} : forClock ? {clock: {...this._profile.clock, photo}} : {flatPhoto: photo});
       this._toast('Background photo set', 'check');
     } catch (err) {
       this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload photos to Home Assistant' : 'The photo didn\u2019t upload \u00b7 Home Assistant didn\u2019t take it', 'alert');
     }
   }
 
-  async _fetchEvents(start, end) {
-    const off = this._profile?.calendarsOff || [];   // calendars this display leaves out (Settings \u2192 Calendar)
-    const cals = (this._config.calendars || this._model?.calendars.map(c => c.id) || []).filter(id => !off.includes(id)).slice(0, 12);
+  async _fetchEvents(start, end, ids = null) {
+    const off = this._profile?.calendarsOff || [];   // calendars this display leaves out (Settings \u2192 Calendar); `ids`: the ticker's own choice
+    const cals = ids ? ids.slice(0, 12) : (this._config.calendars || this._model?.calendars.map(c => c.id) || []).filter(id => !off.includes(id)).slice(0, 12);
     if (!cals.length || !this._hass.callApi) return [];
     const q = `start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
     const name = id => this._hass.states[id]?.attributes?.friendly_name || id;
@@ -15772,7 +19759,7 @@ class PgDash extends HTMLElement {
   }
 
   /**
-   * Follow a helper (Settings \u2192 Layout & Default Page): when this display's page helper changes to a page's key or name, that
+   * Follow a helper (Settings \u2192 Layout & Pages): when this display's page helper changes to a page's key or name, that
    * page opens, as if someone had tapped it. Clock Mode closes. Only a change counts, so people can still leave the page, and
    * Return to Default Page brings the display back as usual. Not while setting up or in the tutorial.
    */
@@ -15858,12 +19845,15 @@ class PgDash extends HTMLElement {
   // default page, so closing Clock Mode lands wherever the display would have been without it.
 
   /** Opens Clock Mode. `tapped`: someone asked for it, so its buttons (and the way out) show at once. */
-  _openClock({tapped = false} = {}) {
-    if (this._clock || !this._model) return;
+  _openClock({tapped = false, kind = null} = {}) {
+    if (this._clock) { if (kind && kind !== this._clock.kind) this._saverKind(kind, true); return; }
+    if (!this._model) return;
     this._flushSetpoints();
     if (!tapped && history.state?.dialog && history.state.open !== false) history.back();   // a Home Assistant dialog left open would sit on top: Back closes it
-    this._clock = {tapped, openedAt: Date.now(), scheduled: !!windowStart(this._profile.clock)};
-    this.shadowRoot.getElementById('clock-root').innerHTML = '<div class="clockm" role="dialog" aria-label="Clock Mode"><div class="ck-photo"></div><div class="ck-bday"></div><div class="ck-stage"><div class="ck-block"></div></div><div class="ck-ctl"></div></div>';
+    // kind: the screen saver due now (Screen Saver's schedule), or the one asked for (a Preview), which then stays until it closes.
+    const due = saverDue(this._profile.saver);   // None as the saver due: a tap still shows Night Clock
+    this._clock = {tapped, openedAt: Date.now(), scheduled: !!windowStart(this._sched()), kind: SHOWN_SAVERS.includes(kind) ? kind : due === 'none' ? 'clock' : due, pin: SHOWN_SAVERS.includes(kind)};
+    this.shadowRoot.getElementById('clock-root').innerHTML = '<div class="clockm" role="dialog" aria-label="Screen saver"><div class="sv-bg"></div><div class="ck-photo"></div><div class="ck-bday"></div><div class="ck-stage"><div class="ck-block"></div></div><div class="ck-ctl"></div></div>';
     this._lightClock();   // before the native screensaver is stopped: while it shows, it reports its own brightness
     this._syncNative(true);
     this._render();
@@ -15878,6 +19868,14 @@ class PgDash extends HTMLElement {
     this._endClock();
     this._syncNative();
     this._render();
+  }
+
+  /** Changes the screen saver showing: when Screen Saver's schedule moves on, or a Preview of another. Everything is drawn anew. */
+  _saverKind(kind, pin = false) {
+    const c = this._clock;
+    if (!c || !SHOWN_SAVERS.includes(kind)) return;
+    Object.assign(c, {kind, pin: pin || c.pin, face: null, controls: null, at: null, bg: null});
+    this._lightClock(); this._render();
   }
 
   /** Takes the clock off the screen and stops everything it had running. */
@@ -15898,11 +19896,13 @@ class PgDash extends HTMLElement {
   }
 
   /** Is it a time for little light: the night, or Clock Mode's scheduled hours? */
-  _darkHours(now = new Date()) { return phaseOf(now.getHours()) === 'night' || !!windowStart(this._profile.clock, now); }
+  _darkHours(now = new Date()) { return phaseOf(now.getHours()) === 'night' || !!windowStart(this._sched(now), now); }
+  /** Clock Mode's start-and-close settings with Screen Saver's Schedule in them (saverClock): the window holding now, and None starting nothing. */
+  _sched(now = new Date()) { return saverClock(this._profile.clock, this._profile.saver, now); }
 
   /** The backlight for Clock Mode (Kiosk Satellite only): lowest, and brighter while the buttons show. */
   _lightClock() {
-    if (this._clock && this._profile.clock.dim) this._light.set(!this._clock.revealAt ? 'low' : this._darkHours() ? 'night' : 'full');
+    if (this._clock?.kind === 'clock' && this._profile.clock.dim) this._light.set(!this._clock.revealAt ? 'low' : this._darkHours() ? 'night' : 'full');
   }
 
   _revealClock() {
@@ -15920,9 +19920,12 @@ class PgDash extends HTMLElement {
   /** Opens Clock Mode when its schedule or screensaver time says so, and closes it when the schedule ends. */
   _clockCheck() {
     if (!this._profile || !this._model) return;
-    const clock = this._profile.clock, now = new Date();
+    const now = new Date(), clock = this._sched(now);
     this._syncNative();
     if (this._clock) {
+      const due = saverDue(this._profile.saver, now);
+      if (!this._clock.pin && !this._clock.tapped && due === 'none') return this._closeClock(false);   // a None window began: the kiosk's own takes over
+      if (!this._clock.pin && due !== 'none' && due !== this._clock.kind) this._saverKind(due);
       if (windowStart(clock, now)) this._clock.scheduled = true;
       else if (this._clock.scheduled) { this._clock.scheduled = false; if (!clock.idle) this._closeClock(false); }   // as the screensaver, it stays
       return;
@@ -15936,7 +19939,7 @@ class PgDash extends HTMLElement {
    * and runs as usual otherwise. If its own is already up it's left alone, unless Clock Mode is opening (`take`).
    */
   _syncNative(take = false) {
-    const want = !!this._profile && holdsNative(this._profile.clock, {open: !!this._clock});
+    const want = !!this._profile && holdsNative(this._sched(), {open: !!this._clock});
     if (want && this._nativeSaver && !take) return;
     // Renewed now and then: a voice assistant's page code pauses and releases it too, which would end this hold.
     if (want !== !!this._heldNativeAt || (want && Date.now() - this._heldNativeAt > HOLD_AGAIN_MS) || (want && take)) this._holdNative(want);
@@ -15952,22 +19955,35 @@ class PgDash extends HTMLElement {
     this.shadowRoot.querySelector('.pg').toggleAttribute('data-clock', true);
     root.style.setProperty('--cw', `${width / 100}px`);
     root.style.setProperty('--ch', `${height / 100}px`);
-    root.classList.toggle('dim', this._darkHours(ctx.now) && !(ctx.p.clock.dim && window.kioskSatellite?.setBrightness));   // with the backlight down, full-strength text stays readable
-    this._clockPhoto(root, ctx.p.clock, ctx.hassUrl);
-    const face = clockFace(ctx), controls = clockControls(ctx), c = this._clock;
+    const c = this._clock, night = c.kind === 'clock';   // Night Clock, or another screen saver (savers.js) in the same layer
+    if (root.dataset.saver !== c.kind) root.dataset.saver = c.kind;
+    root.classList.toggle('dim', night && this._darkHours(ctx.now) && !(ctx.p.clock.dim && window.kioskSatellite?.setBrightness));   // with the backlight down, full-strength text stays readable
+    const own = night ? null : lookOf(ctx, c.kind);
+    this._clockPhoto(root, night ? ctx.p.clock : c.kind === 'custom' ? own : {}, ctx.hassUrl);   // Night Clock's photo, or Custom's
+    const look = night ? clockLook(ctx.p.clock) : saverLook(ctx, c.kind);
+    if (root.dataset.pos !== look.pos) root.dataset.pos = look.pos;
+    root.style.setProperty('--ck-scale', look.scale);
+    root.style.setProperty('--ck-op', look.opacity);
+    const bg = night ? '' : saverBg(ctx, c.kind);
+    if (bg !== c.bg) { root.querySelector('.sv-bg').innerHTML = bg; c.bg = bg; }
+    const face = night ? clockFace(ctx) : saverFace(ctx, c.kind), controls = clockControls(ctx);
     const hb = ctx.bday.length ? `Happy Birthday, ${namesText(ctx.bday)}` : '', hbEl = root.querySelector('.ck-bday');   // top center, while a birthday is on
     if (hbEl.textContent !== hb) hbEl.textContent = hb;
-    const parts = burnInParts(ctx.p.clock), ph = root.querySelector('.ck-photo');
+    const parts = burnInParts(night ? ctx.p.clock : {...ctx.p.clock, photo: c.kind === 'custom' ? own.photo : null}), ph = root.querySelector('.ck-photo');
     const [px, py] = parts.photo ? photoShiftAt(Math.floor((Date.now() - c.openedAt) / PHOTO_SHIFT_MS)) : [0, 0];
     const pt = `translate(${px}px,${py}px)`;
     if (ph.style.transform !== pt) ph.style.transform = pt;   // a jump of a few pixels, no glide
     const step = parts.text ? Math.floor((Date.now() - c.openedAt) / 60000 + .5) : 0;
-    const at = [step, width, height, face.length].join();
-    if (face !== c.face) { morph(block, face); c.face = face; }
+    const at = [step, width, height, face.length, look.pos, look.scale].join();
+    if (face !== c.face) {
+      morph(block, face); c.face = face;
+      const sec = block.querySelector('.an-sec > g');   // a new seconds hand starts its sweep at the real second
+      if (sec && !sec.style.animationDelay) sec.style.animationDelay = secondsDelay();
+    }
     if (controls !== c.controls) { morph(root.querySelector('.ck-ctl'), controls); c.controls = controls; }
     if (at === c.at) return;   // moved already for this minute, size and content
     c.at = at;
-    const area = block.parentElement, [x, y] = shiftAt(step, shiftRange({width: area.clientWidth, height: area.clientHeight}, {width: block.offsetWidth, height: block.offsetHeight}));
+    const area = block.parentElement, [x, y] = !parts.text ? [0, 0] : shiftAt(step, shiftRange({width: area.clientWidth, height: area.clientHeight}, {width: block.offsetWidth, height: block.offsetHeight}), look.pos);
     block.style.transform = `translate(${x}px,${y}px)`;
   }
 
@@ -16123,25 +20139,104 @@ class PgDash extends HTMLElement {
 
   _haName(id) {
     if (this._model?.ptzItems?.[id]) return this._model.ptzItems[id].value;   // a PTZ position or patrol: its name in UniFi Protect
+    if (this._model?.fxItem?.(id)) return this._model.fxItem(id).haName;   // a light's effect, preset or color: the light's name and the setting's
     if (id.startsWith('area.')) return (this._registries.areas || []).find(a => a.area_id === id.slice(5))?.name || id.slice(5);
     return this._hass.states[id]?.attributes?.friendly_name || id;
   }
 
+
+  /** The blue circle with a + that grows under a finger holding empty space on Home (3.0). Only with Animation on. */
+  _spot(ev) {
+    if (this._motion().mode !== 'on') return null;
+    const pg = this.shadowRoot.querySelector('.pg'), r = pg.getBoundingClientRect(), z = this._layoutInfo?.zoom || 1, el = document.createElement('div');
+    pg.querySelectorAll('.tt-spot').forEach(x => x.remove());   // never two, and never one left from an earlier hold
+    el.className = 'tt-spot'; el.innerHTML = icon('plus');
+    el.style.left = `${(ev.clientX - r.left) / z}px`; el.style.top = `${(ev.clientY - r.top) / z}px`;
+    pg.append(el);
+    return el;
+  }
+
+  /** The hold on empty space has lasted: Add a card zooms out of the circle (Tiles), or Classic's Home menu opens with Add a card first. */
+  _addFromSpot(g) {
+    if (g.spot) { Object.assign(this._zoom ||= {}, {el: g.spot, at: Date.now(), key: null}); setTimeout(() => g.spot.remove(), 420); }
+    this._sheet = tilesOn(this._profile, this._layoutInfo) ? {type: 'tile-add', screen: g.screen || 0, q: ''} : {type: 'page', page: 'home'};
+    this._render();
+  }
+
+  /** Home's cards hidden on this display, for Classic's Add a card: [id, name, icon]. */
+  _hiddenHomeCards(ctx) {
+    const kind = homeKind(ctx.layout?.name);
+    if (!kind) return [];
+    return homeArrangement(ctx.p, kind).flat().filter(id => hasCard(ctx, id) && !showsCard(ctx.p, id)).map(id => [id, homeCardName(ctx, id), HOME_CARD_INFO[id]?.[1] || 'grid']);
+  }
+
+  /** A tile held: PG Dash's own menu for that thing, with This tile under it. `at` is "<screen>:<place>". */
+  _tileMenu(id, at) {
+    const m = this._model, c = cardOf(id, m), e = m.entities[id];
+    const can = id.startsWith('area.') || !!e || !!m.sensors?.[id] || !!m.readings?.[id];
+    const base = (c?.menu === 'light' || c?.menu === 'fan') && e?.available ? {type: e.kind, id, section: null}
+      : c?.menu === 'cover' && e?.available ? {type: 'cover', id, section: null}
+      : c?.menu === 'car-menu' ? {type: 'car-menu', id: id.slice(4), haName: (this._registries.devices || []).find(d => d.id === id.slice(4))?.name || ''}
+      : c?.menu === 'team-menu' ? {type: 'team-menu', id: id.slice(5)}
+      : c?.menu === 'source' ? {type: 'source', which: 'out'}
+      : c?.menu === 'tile-card' || !can ? {type: 'tile-card', id}
+      : {type: 'item', id, section: null, back: null, haName: this._haName(id)};
+    this._sheet = {...base, tile: at};
+    this._render();
+  }
+
+  /** A Tiles card's tap where it has a popup of its own (3.0), or the one PG Dash already has. */
+  _tilesOpen(id) {
+    const m = this._model, c = cardOf(id, m), e = m.entities[id];
+    if (!c) return;
+    if (c.id === 'reading') {
+      const s = m.sensors?.[id] || m.readings?.[id];
+      if (s?.room && m.sensors?.[id]) { this._sheet = {type: 'history', room: s.room, id, range: '24h', back: null}; this._loadHistory(); return this._render(); }
+      return this._moreInfo(id);
+    }
+    if (c.id === 'appliance') { const w = watchingNow(this._ctx(), true).find(x => x.card === id); return w ? this._moreInfo(w.id) : undefined; }
+    if (c.id === 'timers') return this._act({dataset: {act: 'timer-open'}});
+    if (c.id === 'opening' || c.id === 'lock' || c.id === 'gate') return this._act({dataset: {act: 'state-history', id}});
+    if (c.id === 'climate' && e?.kind !== 'climate') return;
+    this._sheet = {type: 'tile-pop', id};
+    this._render();
+  }
+
+  /** One edit to this size's screens (TILE_EDITS), saved as its own arrangement. */
+  _tileEdit(op, args, toast = null) {
+    const ctx = this._ctx(), now = tilesNow(ctx), before = now.screens, after = TILE_EDITS[op](before, args);
+    if (after === before) return;
+    this._haptic();
+    if (toast) this._toast(toast, 'check', () => this._save(tilesPatch(this._profile, now.cls, before)));
+    return this._save(tilesPatch(this._profile, now.cls, after));
+  }
+
+  /** Scrolls Tiles to one of its screens. */
+  _tileScreen(i, smooth = true) {
+    this._tilePage = i;
+    const box = this.shadowRoot.querySelector('[data-tt-pages]'), pg = box?.children[i];
+    if (pg) box.scrollTo({left: pg.offsetLeft - box.offsetLeft, behavior: smooth && this._motion().mode === 'on' ? 'smooth' : 'auto'});
+  }
+
   /** The shared press-and-hold menu for an item, as held in `section`. A light or fan held in a room opens its own panel. */
   _openMenu(id, section) {
+    if (section?.startsWith('tiles:')) return this._tileMenu(id, section.slice(6));
     if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; return this._render(); }   // an issue on the Alerts page
     if (id.startsWith('card.')) { this._sheet = {type: 'homecard', id: id.slice(5)}; return this._render(); }   // one of Home's own cards
     if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }   // a speaker or TV in Settings
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
-    if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }   // an open part of a page
+    if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }
+    if (id === 'pg.button') { this._sheet = {type: 'pg-menu'}; return this._render(); }   // holding the PG button (3.0.0)   // an open part of a page
     if (id === 'addbox.media') { this._sheet = {type: 'addbox'}; return this._render(); }   // Home's Add a speaker or TV box
     if (/^car-card:/.test(section || '')) { this._sheet = {type: 'car-part', id, car: section.slice(9)}; return this._render(); }   // a part of a car's card
     if (/^car-(read|ctl):/.test(section || '')) { this._sheet = {type: 'car-row', id, car: section.slice(section.indexOf(':') + 1), sec: section, back: this._sheet?.type === 'car' ? this._sheet : null}; return this._render(); }   // a row in a car's Details
+    if (section === 'ann-groups') { this._sheet = {type: 'ann-grp', id}; return this._render(); }   // a saved group on the Announce page
+    if (section?.startsWith('ann:')) { this._sheet = {type: 'ann-spk', id, section, haName: this._haName(id)}; return this._render(); }   // a speaker on the Announce page
     if (section === 'teams') { this._sheet = {type: 'team-menu', id, back: this._sheet?.type === 'team' ? this._sheet : null}; return this._render(); }   // a team on the Sports page, or its Schedule row
     if (section === 'cars') { const dev = id.slice(4); this._sheet = {type: 'car-menu', id: dev, haName: (this._registries.devices || []).find(d => d.id === dev)?.name || ''}; return this._render(); }   // a car's card on Vehicles
     const e = this._model.entities[id];
     if (e?.kind === 'cover' && e.available && section?.startsWith('room:')) { this._sheet = {type: 'cover', id, section, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render(); }
-    const back = this._sheet && ['room', 'history', 'camera'].includes(this._sheet.type) ? this._sheet : null;   // held inside a room or history panel: return there
+    const back = this._sheet && ['room', 'history', 'camera', 'light'].includes(this._sheet.type) ? this._sheet : null;   // a light's panel: its swatches, presets and effects hold (lightfx.js)   // held inside a room or history panel: return there
     const panel = e && e.available && section && section.startsWith('room:') && (e.kind === 'light' || e.kind === 'fan');
     this._sheet = panel
       ? {type: e.kind, id, section, back}
@@ -16199,6 +20294,22 @@ class PgDash extends HTMLElement {
    * Opens one of Home Assistant's own pages (Repairs, Backups) in a pop-up over PG Dash. Navigating the whole window
    * there would strand a kiosk: HA's back arrow goes to HA's settings, not back to the dashboard.
    */
+  /**
+   * Settings \u2192 About's Home Assistant card: Supervisor versions and addresses (core/hainfo.js). Admins only, read when
+   * About opens and kept for 10 minutes; a refused message (no Supervisor) just leaves its rows out.
+   */
+  async _loadHaInfo() {
+    const conn = this._hass?.connection;
+    if (!conn || !this._hass.user?.is_admin || this._haInfoBusy || Date.now() - (this._haInfoAt || 0) < 10 * 60000) return;
+    this._haInfoBusy = true;
+    try {
+      const keys = Object.keys(HA_INFO_MESSAGES), res = await Promise.all(keys.map(k => conn.sendMessagePromise(HA_INFO_MESSAGES[k]).catch(() => null)));
+      this._haInfo = Object.fromEntries(keys.map((k, i) => [k, res[i]]));
+      this._haInfoAt = Date.now();
+      this._render();
+    } finally { this._haInfoBusy = false; }
+  }
+
   _haPage(path) {
     if (!path) return;
     this._sheet = {type: 'hapage', path};
@@ -16215,10 +20326,12 @@ class PgDash extends HTMLElement {
     const same = view === this._view && !this._sheet;
     this._scrolls ||= {};
     this._scrolls[this._view] = this._view === 'settings' ? 0 : viewEl.scrollTop;   // Settings starts at the top of its overview
-    this._findQ = '';
+    this._findQ = ''; this._findBrowse = null; this._setQ = '';
     this._view = view; this._section = null; this._arrange = null; this._html = null; this._sheet = null;
     if (view === 'calendar') this._loadMonth();
+    if (view === 'announce' && this._ann.info) this._ann = {...this._ann, stale: true, result: null, mode: null};   // HA-nnounce's speakers and quiet hours, read again
     if (view === 'alerts') this._loadRepairs();
+    if (view === 'settings' && this._profile.locked) this._loadHaInfo();   // locked Settings shows About straight away
     if (view === 'media') this._selPlayer = null;
     this._render();
     const phone = this._layoutInfo?.name === 'phone';
@@ -16238,7 +20351,9 @@ class PgDash extends HTMLElement {
     const view = this.shadowRoot.getElementById('view'), was = this._section, tops = () => [view, view.firstElementChild];
     const split = settingsSplit(this._layoutInfo);
     if (id && !was) this._setTops = tops().map(x => x.scrollTop);
+    if (id === 'show') id = 'rooms';   // Pages & Rooms was split between Layout & Pages and Rooms (punch list 60)
     this._section = SETTINGS_PAGES[id] ? id : null;
+    if (this._section === 'about' || this._profile.locked) this._loadHaInfo();
     this._thOpen = null;   // the theme list's groups fold as they first did
     this._sheet = null;
     this._render();
@@ -16321,9 +20436,9 @@ class PgDash extends HTMLElement {
     this._render();
   }
 
-  // Alerts is a page this display can turn off (Settings \u2192 Pages & Rooms), but it sits apart: directly above Settings.
+  // Alerts is a page this display can turn off (Settings \u2192 Layout & Pages), but it sits apart: directly above Settings.
   // Vehicles is in the navigation only while Home Assistant has a car.
-  _tabs() { return enabledPages(this._profile).filter(([k]) => (k !== 'vehicles' || this._model?.cars?.length) && (k !== 'covers' || this._model?.shades) && (k !== 'sports' || allTeams(this._hass?.states).length > 0)); }
+  _tabs() { return enabledPages(this._profile).filter(([k]) => (k !== 'vehicles' || this._model?.cars?.length) && (k !== 'covers' || this._model?.shades) && (k !== 'sports' || allTeams(this._hass?.states, this._profile).length > 0) && (k !== 'announce' || hasAnnounce(this._hass))); }
 
   // \u2500\u2500 rendering \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 
@@ -16463,9 +20578,11 @@ class PgDash extends HTMLElement {
       return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, condition: h.condition, temperature: h.temperature};
     });
     return {
-      m, p, now, use24, arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
+      m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
-      selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
+      tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
+      selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -16479,8 +20596,9 @@ class PgDash extends HTMLElement {
 
   /** The Energy card's graph: the last hours of its sensors, loaded at most every five minutes, and only while it's on Home. */
   async _syncEnergy(ctx) {
-    if (!hasCard(ctx, 'energy') || !showsCard(ctx.p, 'energy')) return;
-    const parts = energyParts(ctx.p, ctx.energy.rates, ctx.states), key = parts.map(r => r.id).join(), now = Date.now(), h = this._energyHist;
+    const tiles = tilesOn(ctx.p, ctx.layout) && tilesNow(ctx).screens.some(s => s.items.some(x => x.card === 'energy'));
+    if (!tiles && (!hasCard(ctx, 'energy') || !showsCard(ctx.p, 'energy'))) return;
+    const parts = energyParts(tiles && !ctx.p.energy ? {...ctx.p, energy: 'auto'} : ctx.p, ctx.energy.rates, ctx.states), key = parts.map(r => r.id).join(), now = Date.now(), h = this._energyHist;
     if ((h?.key === key && now - h.at < ENERGY_REFRESH) || this._energyBusy === key) return;
     this._energyBusy = key;
     try {
@@ -16504,6 +20622,33 @@ class PgDash extends HTMLElement {
     return news;
   }
 
+  /** The ticker's events (3.0.0): Up next's, or its own calendars' while it has a choice of them; null while it's off. */
+  _tickerList() {
+    const t = this._profile?.ticker;
+    if (!t?.on) return null;
+    const own = tickerCals(t, this._model?.calendars);
+    return tickerEvents(own ? (this._tkEvents || []).filter(e => own.includes(e.calendarId)) : this._calShown(this._events || []));
+  }
+
+  /** The calendar ticker along the bottom: scrolling, or one event at a time without motion (and always on a phone or tiny Mini). */
+  _renderTicker(ctx) {
+    const root = this.shadowRoot.getElementById('ticker-root'), pg = root.closest('.pg'), list = ctx.tickerEvents;
+    this._tkCtx = ctx;
+    const L = this._layoutInfo || {}, scroll = ctx.motion.mode === 'on' && L.name !== 'phone' && !L.tiny;
+    const html = list && !this._setup && !this._lesson ? tickerHtml(list, {now: ctx.now, use24: ctx.use24, scroll}) : '';
+    pg.toggleAttribute('data-ticker', !!html);
+    const [dx, dy] = tickerShift(+ctx.now);   // burn-in: the strip shifts a few pixels every few minutes
+    root.style.setProperty('--tk-dx', `${dx}px`); root.style.setProperty('--tk-dy', `${dy}px`);
+    const stepping = !!html && !html.includes('data-mode="scroll"');
+    if (stepping && !this._tkTimer) this._tkTimer = setInterval(() => { if (this.isConnected && !this._clock) this._renderTicker({...this._tkCtx, now: new Date()}); }, TICKER_STEP);   // the last render's context: no whole redraw on a weak tablet
+    else if (!stepping && this._tkTimer) { clearInterval(this._tkTimer); this._tkTimer = null; }
+    if (root._html === html) return;
+    root._html = html;
+    root.innerHTML = html;
+    const run = root.querySelector('.tk-run');
+    if (run) run.style.setProperty('--tk-dur', `${Math.max(20, Math.round(run.scrollWidth / 2 / TICKER_SPEED))}s`);   // the same speed however many events
+  }
+
   /** Events from the calendars this display shows (a calendar switched off disappears at once, before the refetch). */
   _calShown(events) {
     const off = this._profile?.calendarsOff || [];
@@ -16514,6 +20659,8 @@ class PgDash extends HTMLElement {
     if (!this._model || !this.shadowRoot) return;
     if (this._drag) { this._dirty = true; return; }
     if (this._view === 'settings' && this._section === 'find') this._loadUsage();
+    if (this._carPending && Object.keys(this._carPending).length) this._carCheck();
+    if ((this._view === 'announce' || this._section === 'announce' || this._sheet?.type === 'alarms') && hasAnnounce(this._hass)) this._annLoad();
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
     if (this._view === 'home') this._syncEnergy(ctx);
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
@@ -16532,6 +20679,7 @@ class PgDash extends HTMLElement {
     setData(pg, 'swipe', p.coverSwipe);   // how a shade's tile is dragged: 'across' or 'updown'   // Flat only: 'kind' colors each page and kind of device (flat-styles.js)
     setData(pg, 'tint', p.tint);            // the flat theme's background color ('auto' follows the time of day)
     setData(pg, 'motion', ctx.motion.mode);
+    setData(pg, 'popups', 'new');   // popup-styles.js: 3.0's popup look, on every display
     setData(pg, 'phase', phaseOf(ctx.now.getHours()));
     // The device profile, for styles that need to target one combination of system, type and size.
     for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) setData(pg, k, v || null);
@@ -16555,7 +20703,9 @@ class PgDash extends HTMLElement {
     const n = ctx.alerts.count;
     const bell = `<button class="navbtn bell ${n ? 'alerting' : ''}${docking ? ' wiggle' : ''}" ${docking ? 'data-move="page.alerts"' : 'data-act="nav" data-v="alerts"'} ${this._view === 'alerts' ? 'aria-current="page"' : ''} aria-label="${n ? `Alerts: ${n} need${n === 1 ? 's' : ''} attention` : 'Alerts: all clear'}"><span class="pill">${icon('bell')}</span>Alerts</button>`;
     const item = t => (t[0] === 'alerts' ? bell : nav(...t)), bellLast = tabs[tabs.length - 1][0] === 'alerts';
-    let rail = `<button class="logo" ${docking ? '' : 'data-act="clock"'} aria-label="Open Clock Mode" title="Clock Mode"><b>PG</b></button>${(bellLast ? tabs.slice(0, -1) : tabs).map(item).join('')}<div class="spacer"></div>${bellLast ? bell : ''}${nav('settings', 'Settings', 'settings')}`;
+    const pga = pgAction(p.pgButton, ctx.m, tabs), pgl = pgLabel(ctx.m, p, tabs), pgAct = pga.act === 'nav' ? `data-act="nav" data-v="${pga.page}"` : pga.act === 'pg-run' ? `data-act="pg-run" data-id="${esc(pga.id)}"` : 'data-act="clock"';
+    // The PG button (3.0.0): Clock Mode, or the page or device this display chose; hold it to change that.
+    let rail = `<button class="logo" ${docking ? '' : `${pgAct} data-hold="pg.button"`} aria-label="${esc(pga.act === 'clock' ? 'Start the screen saver' : `PG button: ${pgl}`)}" title="${esc(pgl)}"><b>PG</b></button>${(bellLast ? tabs.slice(0, -1) : tabs).map(item).join('')}<div class="spacer"></div>${bellLast ? bell : ''}${nav('settings', 'Settings', 'settings')}`;
     if (phone) {
       // A phone's bar holds five: Home and the first pages, then More for the rest (Alerts and Settings included).
       const all = [...tabs, ['settings', 'Settings', 'settings']];
@@ -16574,11 +20724,14 @@ class PgDash extends HTMLElement {
     this._navScroll(railEl);
     const html = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._lesson ? renderLesson(this._lesson) : this._view === 'settings'
       ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, sync: this._syncInfo(), version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
-      : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : renderHome(ctx);
+      : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : tilesOn(p, this._layoutInfo) ? renderTiles(ctx) : renderHome(ctx);
     if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
+    this._renderTicker(ctx);
     this._renderBday(ctx);
     this._renderSheet(ctx);
     this._mountCameraStreams();
+    paintBlurs(this.shadowRoot);
+    for (const g of this.shadowRoot.querySelectorAll('.tt .an-sec > g')) if (!g.style.animationDelay) g.style.animationDelay = secondsDelay();   // a new seconds hand on the clock tile starts at the real second
     this._watchCamera();
     this._syncSkies();
     pg.toggleAttribute('data-sheet', !!this._sheet);   // the wallpaper pauses under an open panel (its blurred backdrop is costly to redraw)
@@ -16633,18 +20786,23 @@ class PgDash extends HTMLElement {
 
   _renderSheet(ctx) {
     const root = this.shadowRoot.getElementById('sheet-root'), s = this._sheet;
-    if (!s) { if (root.firstChild) root.innerHTML = ''; this._sheetHtml = null; this._mapCard = null; return; }
+    const zooms = zoomsHere(ctx.motion?.mode, ctx.layout?.name);
+    if (!s) {
+      if (root.firstChild && zooms) zoomClose(this._zoom ||= {}, root, key => key && [...this.shadowRoot.querySelectorAll('#view [data-key], .rail [data-key]')].find(x => x.dataset.key === key));
+      if (root.firstChild) root.innerHTML = '';
+      this._sheetHtml = null; this._mapCard = null; return;
+    }
     let html = '';
     if (s.type === 'light' || s.type === 'fan') {
       const e = ctx.m.entities[s.id];
       if (!e) { this._sheet = null; return this._renderSheet(ctx); }
       const inShortcuts = ctx.p.shortcuts.includes(s.id);
       const locked = ctx.p.locked, ids = ctx.p.showIds;
-      html = s.type === 'fan' ? fanSheet(e, ctx.m, s.section, {inShortcuts, locked, ids}) : lightSheet(e, ctx.m, s.section, {tab: s.tab, inShortcuts, locked, ids});
+      html = s.type === 'fan' ? fanSheet(e, ctx.m, s.section, {inShortcuts, locked, ids, skip: ctx.p.allOffSkip || []}) : lightSheet(e, ctx.m, s.section, {tab: s.tab, inShortcuts, locked, ids, skip: ctx.p.allOffSkip || []});
     } else if (s.type === 'cover') {
       const e = ctx.m.entities[s.id];
       if (e?.kind !== 'cover') { this._sheet = s.back || null; return this._renderSheet(ctx); }
-      html = coverSheet(e, ctx.m, s.section, {locked: ctx.p.locked, ids: ctx.p.showIds});
+      html = coverSheet(e, ctx.m, s.section, {locked: ctx.p.locked, ids: ctx.p.showIds, skip: ctx.p.allOffSkip || []});
     } else if (s.type === 'found' || s.type === 'room-pick' || s.type === 'room-sensor' || s.type === 'contact') {
       html = s.type === 'found' ? foundSheet(ctx, s.id) : s.type === 'room-pick' ? pickRoomSheet({...ctx, admin: !!this._hass.user?.is_admin, move: s.ask ? this._moveInfo(s.id) : null}, s) : s.type === 'room-sensor' ? roomSensorSheet(ctx, s) : contactSheet(ctx, s.id);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
@@ -16653,7 +20811,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'confirm') html = confirmSheet(s);
     else if (s.type === 'car' || s.type.startsWith('car-')) {
       // A car's popups: Details, its press-and-hold menu, the map, Climate, Tires and a reading's history. Gone from Home Assistant: back out.
-      const draw = {car: carDetailsSheet, 'car-menu': carMenuSheet, 'car-row': carRowMenuSheet, 'car-part': carPartMenuSheet, 'car-map': carMapSheet, 'car-climate': carClimateSheet, 'car-tires': carTiresSheet}[s.type];
+      const draw = {'car-start': carStartSheet, car: carDetailsSheet, 'car-menu': carMenuSheet, 'car-row': carRowMenuSheet, 'car-part': carPartMenuSheet, 'car-map': carMapSheet, 'car-climate': carClimateSheet, 'car-tires': carTiresSheet}[s.type];
       html = s.type === 'car-hist' ? carHistorySheet(ctx, s, this._hist.get(`car|${s.id}|${s.range}`)) : draw ? draw(ctx, s) : '';
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
     }
@@ -16664,6 +20822,19 @@ class PgDash extends HTMLElement {
     else if (s.type === 'import') html = importSheet(s, {m: ctx.m, p: ctx.p, plan: s.file && this._importPlan(s), skins: SKIN_INFO, layouts: LAYOUT_NAMES});
     else if (s.type === 'camera') {
       html = cameraSheet(ctx, s.id, this._camNow(ctx.m), this._ptzMoving?.until > Date.now() ? this._ptzMoving.id : null);
+      if (!html) { this._sheet = null; return this._renderSheet(ctx); }
+    }
+    else if (s.type === 'alarms') html = alarmsSheet(ctx, s);
+    else if (s.type === 'ann-grp') {
+      html = annGroupSheet(ctx, s);
+      if (!html) { this._sheet = null; return this._renderSheet(ctx); }
+    }
+    else if (s.type === 'ann-spk') {
+      html = annSpeakerSheet(ctx, s);
+      if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // hidden, or HA-nnounce no longer offers it
+    }
+    else if (s.type === 'ann-pick') {
+      html = annPickSheet(ctx, s);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }
     }
     else if (s.type === 'ptz-add') {
@@ -16683,11 +20854,22 @@ class PgDash extends HTMLElement {
     }
     else if (s.type === 'hapage') html = haPageSheet(s);
     else if (s.type === 'picker' && s.target === 'climate') html = pickerSheet(ctx.m, ctx.p.climateShortcuts, s.group, s.q, climatePicker(ctx), ctx.p.showIds);
+    else if (s.type === 'picker' && s.target === 'camera') html = pickerSheet(ctx.m, camScIds(ctx, s.cam), s.group, s.q, {title: 'Camera shortcuts', note: `${esc(itemName(ctx.m, s.cam))} \u00b7 <b>${camScIds(ctx, s.cam).length}</b> of up to ${CAM_SC_MAX} \u00b7 every display`, source: 'camera'}, ctx.p.showIds);
+    else if (s.type === 'picker' && s.target === 'pgbutton') { const pk = pgPicker(ctx, this._tabs()); html = pickerSheet(ctx.m, pk.chosen, s.group, s.q, pk, ctx.p.showIds); }
     else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p), ctx.p.showIds) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q, null, ctx.p.showIds);
     else if (s.type === 'homecard') html = homeCardSheet(ctx, s.id);
+    else if (s.type === 'tile-card') html = tileCardSheet(ctx, s);
+    else if (s.type === 'tile-add') html = tileAddSheet(ctx, s);
+    else if (s.type === 'classic-add') html = classicAddSheet(ctx, this._hiddenHomeCards(ctx));
+    else if (s.type === 'tile-pop') {
+      const e = ctx.m.entities[s.id];
+      html = tilePopSheet(ctx, s, e?.kind === 'climate' ? {thermostat: thermostatCard(e, {attrs: ''}, ctx.p.aliases?.[e.id], ctx.climateUi)} : {});
+      if (!html) { this._sheet = null; return this._renderSheet(ctx); }
+    }
     else if (s.type === 'addbox') html = addBoxSheet();
     else if (s.type === 'source') html = sourceSheet(ctx, s.which);
     else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
+    else if (s.type === 'pg-menu') html = pgMenuSheet(ctx, this._tabs());
     else if (s.type === 'team' || s.type === 'team-menu') {   // the Sports page: a game's details, or a team's press-and-hold menu
       html = s.type === 'team' ? teamSheet(ctx, s.id, s) : teamMenuSheet(ctx, s);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // TeamTracker's sensor went away while it was open
@@ -16734,7 +20916,7 @@ class PgDash extends HTMLElement {
       html = personSheet(ctx, s.id, s.map);
     }
     else if (s.type === 'item') {
-      if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id] && !ctx.m.ptzItems?.[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
+      if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id] && !ctx.m.ptzItems?.[s.id] && !ctx.m.fxItem?.(s.id)) { this._sheet = null; return this._renderSheet(ctx); }
       html = menuSheet(ctx, s);
     } else if (s.type === 'timer') html = timerSheet(ctx, s);
     else if (s.type === 'cal-day') html = calDaySheet(ctx, s);
@@ -16752,10 +20934,13 @@ class PgDash extends HTMLElement {
       if (shown.length && !shown.some(x => x.id === s.id)) { this._sheet = {...s, id: shown[0].id}; this._loadHistory(); return this._renderSheet(ctx); }
       html = historySheet(ctx, s, this._hist.get(`${s.id}|${s.range}`));
     }
-    if (!root.querySelector('.sheet')) root.innerHTML = '<div class="scrim" data-act="close-sheet"></div><div class="sheet" role="dialog"></div>';
+    if (s.tile) html = withTileGroup(html, tileGroup(ctx, s.tile));   // a tile's menu: its own rows, then This tile (3.0)
+    const fresh = !root.querySelector('.sheet');
+    if (fresh) root.innerHTML = '<div class="scrim" data-act="close-sheet"></div><div class="sheet" role="dialog"></div>';
     const sheet = root.querySelector('.sheet');
     sheet.className = `sheet s-${s.type} ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? 'wx-sheet' : s.type === 'person' || s.type === 'car-map' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' || s.type === 'car-hist' ? 'hist-sheet' : ''}`;
     if (html !== this._sheetHtml) { morph(sheet, html); this._sheetHtml = html; }
+    if (fresh && zooms) zoomOpen(this._zoom ||= {}, sheet);
     this._mountMap(sheet);
   }
 
@@ -16931,6 +21116,225 @@ class PgDash extends HTMLElement {
 
   _haptic() { try { navigator.vibrate?.(8); } catch { /* not supported */ } }
 
+  // \u2500\u2500 Announcements (3.0): HA-nnounce's interfaces, as its own card uses them (src/core/announce.js) \u2500\u2500
+
+  /** What this browser can send: 'voice', or why only text ('insecure', 'nomic'). */
+  // \u2500\u2500 Alarms (3.0, src/core/alarms.js): Home Assistant automations written by an administrator, listed for every display \u2500\u2500
+
+  _alarmOpen(draft = null, edit = null) {
+    this._sheet = draft ? {type: 'alarms', draft, edit} : {type: 'alarms'};
+    this._render();
+  }
+  _alarmDraft(id = null) {
+    const a = id ? (this._store.household().alarms || []).find(x => x.id === id) : null;
+    return a ? {...a, days: [...a.days], speakers: [...a.speakers], sats: [...a.sats], phones: [...a.phones]}
+      : {time: '07:00', name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1};
+  }
+  /** Saves an alarm: its automation first (so a failure leaves the list as it was), then the household's list. Admins only. */
+  async _alarmSave() {
+    const s = this._sheet;
+    if (!s?.draft || s.busy || !this._hass.user?.is_admin) return;
+    const a = cleanAlarm({...s.draft, id: s.edit || Date.now().toString(36), on: true});
+    if (!a || !alarmRings(a)) { this._sheet = {...s, error: 'Choose a time and at least one place for it to ring.'}; return this._render(); }
+    this._sheet = {...s, busy: true, error: null};
+    this._render();
+    try {
+      await this._hass.callApi('POST', `config/automation/config/${alarmAutoId(a)}`, alarmAutomation(a, {use24: this._use24()}));
+      const list = this._store.household().alarms || [];
+      await this._store.setAlarms(s.edit ? list.map(x => (x.id === a.id ? a : x)) : [...list, a]);
+      const ent = alarmEntity(a, this._hass.states);
+      if (ent && this._hass.states[ent].state === 'off') await this._hass.callService('automation', 'turn_on', {entity_id: ent}).catch(() => {});
+      this._toast(`Alarm set for ${alarmTime(a.time, this._use24())}`, 'bell');
+      this._sheet = {type: 'alarms'};
+    } catch (e) {
+      this._sheet = {...this._sheet, busy: false, error: `Home Assistant didn\u2019t save it: ${e?.body?.message || e?.message || e?.error || 'no answer'}`};
+    }
+    this._render();
+  }
+  /** Switches an alarm on or off for everyone: its automation, and the list. */
+  async _alarmToggle(id) {
+    const list = this._store.household().alarms || [], a = list.find(x => x.id === id);
+    if (!a || !this._hass.user?.is_admin) return;
+    const on = !alarmOn(a, this._hass.states), ent = alarmEntity(a, this._hass.states);
+    if (ent) await this._call([{domain: 'automation', service: on ? 'turn_on' : 'turn_off', data: {entity_id: ent}}]);
+    await this._store.setAlarms(list.map(x => (x.id === id ? {...x, on} : x)));
+    this._haptic();
+    this._render();
+  }
+  /** Delete asks once more (the button changes), then removes the automation and the alarm. */
+  async _alarmDelete(id) {
+    const s = this._sheet;
+    if (!this._hass.user?.is_admin) return;
+    if (!s.sure) { this._sheet = {...s, sure: true, error: 'Tap Delete again to delete this alarm on every display.'}; return this._render(); }
+    const list = this._store.household().alarms || [], a = list.find(x => x.id === id);
+    if (!a) return this._alarmOpen();
+    try { await this._hass.callApi('DELETE', `config/automation/config/${alarmAutoId(a)}`); } catch (e) {
+      if (alarmEntity(a, this._hass.states)) { this._sheet = {...s, sure: false, error: `Home Assistant didn\u2019t delete it: ${e?.body?.message || e?.message || 'no answer'}`}; return this._render(); }
+    }
+    await this._store.setAlarms(list.filter(x => x.id !== id));
+    this._toast(`${a.name || 'Alarm'} deleted`, 'trash');
+    this._alarmOpen();
+  }
+
+  _annCan() {
+    return micSupport({secure: !!window.isSecureContext, media: !!navigator.mediaDevices?.getUserMedia, recorder: typeof MediaRecorder !== 'undefined'});
+  }
+  /** HA-nnounce's speakers, defaults and quiet hours. Asked for when the page or its settings open; a failure is retried after a minute or on Try again. */
+  async _annLoad(force = false) {
+    const a = this._ann;
+    if (!force && (a.status === 'loading' || (a.info && !a.stale) || (a.status === 'error' && Date.now() - (a.at || 0) < 60000))) return;
+    this._ann = {...a, status: 'loading', stale: false};
+    try {
+      const info = readInfo(await this._hass.connection.sendMessagePromise({type: 'hannounce/info'}));
+      this._ann = info ? {...this._ann, status: 'ready', info, error: null, at: Date.now()} : {...this._ann, status: 'error', error: annError('unknown_command'), at: Date.now()};
+      if (info) this._annSubscribe();
+    } catch (e) { this._ann = {...this._ann, status: 'error', error: annError(e?.code, e?.message), at: Date.now()}; }
+    this._render();
+  }
+  /** Every announcement, from any display or automation: Play again then repeats the newest one. */
+  _annSubscribe() {
+    if (this._annSub) return;
+    this._annSub = this._hass.connection.subscribeMessage(ev => {
+      if (!this._ann.info || !ev?.id) return;
+      this._ann = {...this._ann, info: {...this._ann.info, last: ev}};
+      if (this._view === 'announce') this._render();
+    }, {type: 'hannounce/subscribe'});
+    this._annSub.catch?.(() => { this._annSub = null; });
+  }
+  /** HA-nnounce's speakers plus every other media player, as this display shows them. */
+  _annInfo() {
+    return annShown(withAllPlayers(this._ann.info, this._hass?.states, this._registries), this._profile);
+  }
+  _annTargets() {
+    const info = this._annInfo();
+    return info ? choiceTargets(this._profile.announceLast || {kind: 'pick', ids: []}, info.speakers, this._store.household().announceSets || []) : {ids: [], missing: 0, name: ''};
+  }
+  /** This message's own chime and volume, when chosen on the page; otherwise HA-nnounce's. */
+  _annOpts() {
+    const a = this._ann;
+    return {...(a.volume != null ? {volume: a.volume} : {}), ...(a.chime ? {chime: a.chime} : {})};
+  }
+  _annDone(res, clear = false) {
+    this._ann = {...this._ann, busy: null, result: res, ...(res.ok && clear ? {text: ''} : {})};
+    this._haptic();
+    this._render();
+    clearTimeout(this._annResT);
+    if (res.ok) this._annResT = setTimeout(() => { if (this._ann.result === res) { this._ann = {...this._ann, result: null}; this._render(); } }, 8000);
+  }
+  /** Typed text, read out by Home Assistant's text-to-speech. If HA-nnounce ever drops hannounce/say, its documented action still works. */
+  async _annSay(force = false) {
+    const a = this._ann, text = (a.text || '').trim(), ids = this._annTargets().ids;
+    if (!text || !ids.length || a.busy || !a.info) return;
+    this._ann = {...a, busy: 'sending', result: null};
+    this._render();
+    try {
+      const r = await this._hass.connection.sendMessagePromise({type: 'hannounce/say', message: text, targets: ids, ...this._annOpts(), ...(force ? {force: true} : {})});
+      return this._annDone({ok: true, text: annSentLine(r?.targets || ids, a.info.speakers)}, true);
+    } catch (e) {
+      if (e?.code === 'unknown_command') {
+        try { await this._hass.callService('hannounce', 'announce', {message: text, ...this._annOpts()}, {entity_id: ids}); return this._annDone({ok: true, text: annSentLine(ids, a.info.speakers)}, true); } catch (e2) { return this._annDone({ok: false, code: e2?.code, text: annError(e2?.code, e2?.message)}); }
+      }
+      return this._annDone({ok: false, code: e?.code, text: annError(e?.code, e?.message)});
+    }
+  }
+  async _annReplay() {
+    const a = this._ann, ids = this._annTargets().ids;
+    if (!ids.length || a.busy || !a.info) return;
+    this._ann = {...a, busy: 'sending', result: null};
+    this._render();
+    try {
+      const r = await this._hass.connection.sendMessagePromise({type: 'hannounce/replay', targets: ids, ...(a.volume != null ? {volume: a.volume} : {})});
+      this._annDone({ok: true, text: `Again: ${annSentLine(r?.targets || ids, a.info.speakers).replace(/^Sent/, 'sent')}`});
+    } catch (e) { this._annDone({ok: false, code: e?.code, text: e?.code === 'not_found' ? 'There\u2019s nothing to play again yet.' : annError(e?.code, e?.message)}); }
+  }
+  /** Tap to talk: records until tapped again, Cancel, or HA-nnounce's longest recording. Nothing is kept on the display. */
+  async _annRecord() {
+    const a = this._ann, info = a.info, ids = this._annTargets().ids;
+    if (!info || !ids.length || a.busy || a.rec || this._annCan() !== 'voice') return;
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); } catch (e) {
+      const denied = e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
+      this._ann = {...this._ann, denied, result: denied ? null : {ok: false, text: 'The microphone didn\u2019t start. Check that one is connected and not in use.'}};
+      return this._render();
+    }
+    const fmt = recType(t => MediaRecorder.isTypeSupported(t)), chunks = [];
+    let rec;
+    try { rec = new MediaRecorder(stream, fmt.type ? {mimeType: fmt.type} : undefined); } catch { rec = new MediaRecorder(stream); }
+    const r = {start: Date.now(), rec, stream, ids, send: false};
+    rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      stream.getTracks().forEach(x => x.stop());
+      clearInterval(r.tick);
+      if (r.send) this._annUpload(new Blob(chunks, {type: (rec.mimeType || fmt.type || 'audio/webm').split(';')[0]}), fmt.ext, r.ids);
+    };
+    const max = info.defaults.maxDuration;
+    r.tick = setInterval(() => {
+      const left = max - (Date.now() - r.start) / 1000, el = this.shadowRoot.querySelector('[data-ann-left]');
+      if (left <= 0) return this._annStop(true);
+      if (el) el.textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} left`;
+    }, 250);
+    rec.start(250);
+    this._ann = {...this._ann, rec: r, denied: false, result: null};
+    this._haptic();
+    this._render();
+  }
+  /** Ends a recording: sends it, or (Cancel, leaving the page) throws it away. */
+  _annStop(send) {
+    const r = this._ann.rec;
+    if (!r) return;
+    r.send = send;
+    this._ann = {...this._ann, rec: null, busy: send ? 'sending' : null};
+    try { if (r.rec.state !== 'inactive') r.rec.stop(); else r.rec.onstop(); } catch { r.stream.getTracks().forEach(x => x.stop()); clearInterval(r.tick); }
+    this._render();
+  }
+  async _annUpload(blob, ext, ids) {
+    const a = this._ann, body = new FormData();
+    body.append('audio', blob, `pg-dash.${ext}`);
+    body.append('targets', ids.join(','));
+    const o = this._annOpts();
+    if (o.volume != null) body.append('volume', String(o.volume));
+    if (o.chime) body.append('chime', o.chime);
+    try {
+      const r = await this._hass.fetchWithAuth('/api/hannounce/announce', {method: 'POST', body}), j = await r.json().catch(() => ({}));
+      this._annDone(r.ok ? {ok: true, text: annSentLine(j.targets || ids, a.info?.speakers || [])} : {ok: false, code: j.code, text: annError(j.code || (r.status === 404 ? 'unknown_command' : ''), j.message)});
+    } catch (e) { this._annDone({ok: false, text: annError('', e?.message)}); }
+  }
+  /** Choose speakers, or a saved set to make or change (from Settings). */
+  _annPickOpen(setEdit, id) {
+    const sets = this._store.household().announceSets || [];
+    if (!this._ann.info) return this._annLoad(true);
+    if (setEdit) {
+      const set = id ? sets.find(x => x.id === id) : null;
+      this._sheet = {type: 'ann-pick', edit: set?.id || null, create: !set, ids: set ? [...set.ids] : [], name: set?.name || '', q: ''};
+    } else this._sheet = {type: 'ann-pick', ids: [...this._annTargets().ids], name: '', q: ''};
+    this._render();
+  }
+  async _annPickDone() {
+    if (this._sheet.forAlarm) { const s = this._sheet; this._sheet = {...s.back, draft: {...s.back.draft, speakers: s.ids}}; return this._render(); }
+    const s = this._sheet, name = (this.shadowRoot.querySelector('[data-ann-setname]')?.value ?? s.name ?? '').trim().slice(0, 40), sets = this._store.household().announceSets || [];
+    if (!s.ids.length) return;
+    if ((s.edit || s.create) && !name) { this._sheet = {...s, error: 'Give the group a name.'}; return this._render(); }
+    if (s.edit || s.create || name) {
+      const sid = s.edit || `s${Date.now().toString(36)}`, set = {id: sid, name, ids: s.ids};
+      const was = s.edit && sets.find(x => x.id === sid), last = this._profile.announceLast;
+      await this._store.setAnnounceSets(s.edit ? sets.map(x => (x.id === sid ? set : x)) : [...sets, set]);
+      if (was && last?.kind === 'pick' && last.ids.length === was.ids.length && last.ids.every(x => was.ids.includes(x))) await this._save({announceLast: {kind: 'pick', ids: [...s.ids]}});   // it was ticked on the page: tick its new speakers
+      if (!s.edit && !s.create) await this._save({announceLast: {kind: 'set', id: sid}});
+      this._toast(s.edit ? `${name} saved` : `${name} saved for every display`, 'check');
+    } else await this._save({announceLast: {kind: 'pick', ids: s.ids}});
+    this._sheet = null;
+    this._render();
+  }
+  async _annSetDelete(id) {
+    const before = this._store.household().announceSets || [], set = before.find(x => x.id === id);
+    if (!set) return;
+    await this._store.setAnnounceSets(before.filter(x => x.id !== id));
+    if (this._profile.announceLast?.kind === 'set' && this._profile.announceLast.id === id) await this._save({announceLast: {kind: 'pick', ids: set.ids}});
+    this._sheet = null;
+    this._toast(`${set.name} deleted`, 'trash', async () => { await this._store.setAnnounceSets(before); this._render(); });
+    this._render();
+  }
+
   _moreInfo(id) {
     this._sheet = null;
     // Home Assistant's dialog adds its own history entry on top of ours: taking ours away now would close the dialog.
@@ -16981,6 +21385,7 @@ class PgDash extends HTMLElement {
 
   /** Opens Kiosk Satellite's own alarm list (its documented ks:// link); elsewhere, the sensor's details. */
   _openAlarms(id) {
+    if (id?.startsWith('pga:')) return this._alarmOpen();   // one of the household's Home Assistant alarms
     if (window.kioskSatellite) { window.open('ks://alarms', '_blank'); return; }
     if (id) this._moreInfo(id);
   }
@@ -16993,12 +21398,13 @@ class PgDash extends HTMLElement {
   }
 
   _toggle(e) {
+    if (e.laundry) { const a = this._model.laundry?.find(x => x.id === e.laundry); if (a) return this._moreInfo(a.status); }   // a washer's tile never switches it off mid-cycle
     if (e.kind === 'cover' && !tapCalls(e).length) return this._openCover(e);   // nothing safe to do at a tap: its panel has the buttons
     const calls = tapCalls(e);
     if (!calls.length) return;
     if (e.kind === 'cover') { this._call(calls); this._haptic(); const s = calls[0].service; if (s !== 'stop_cover') this._optimistic(e.id, {state: s === 'open_cover' ? 'opening' : 'closing'}); return; }
     this._call(calls);
-    if (['light', 'fan', 'switch', 'input_boolean'].includes(e.domain)) this._optimistic(e.id, {on: !e.on});
+    if (['light', 'fan', 'switch', 'input_boolean', 'automation'].includes(e.domain)) this._optimistic(e.id, {on: !e.on});
     this._haptic();
   }
 
@@ -17322,7 +21728,35 @@ class PgDash extends HTMLElement {
     this._render();
   }
 
-  _runSensitive(s) { this._call(s.calls); this._toast(s.done, 'check'); }
+  _runSensitive(s) {
+    this._call(s.calls);
+    const car = s.car && (this._model.cars || []).find(c => c.id === s.car);
+    if (car) return this._carWatch(car, s.what, carControls(car, this._hass.states, this._hass.services));
+    this._toast(s.done, 'check');
+  }
+  /**
+   * After Start or Stop: the button says Starting\u2026 until the car says it's running (or stopped), for up to two minutes; cars can
+   * take a while. Then Started, Didn't start, or The car didn't answer (nothing new from it at all). A car with nothing that says
+   * whether it runs only gets Sent.
+   */
+  _carWatch(car, what, c) {
+    if (c?.running === null || !c) { this._toast(`${what === 'stop' ? 'Stop' : 'Start'} sent to ${car.name} \u00b7 it may take a minute`, 'power'); return this._render(); }
+    this._carPending = {...this._carPending, [car.id]: {what, at: Date.now(), updated: car.updated}};
+    this._carTimer ||= setInterval(() => this._render(), 2000);   // only while a start or stop is on its way
+    this._render();
+  }
+  _carCheck() {
+    const now = Date.now(), left = {};
+    for (const [id, w] of Object.entries(this._carPending || {})) {
+      const car = (this._model.cars || []).find(c => c.id === id), run = car && carRunning(car, this._hass.states);
+      if (!car) continue;
+      if (w.what === 'start' ? run === true : run === false) { this._toast(w.what === 'stop' ? `${car.name} stopped` : `${car.name} started`, 'power'); continue; }
+      if (now - w.at > 120000) { this._toast(car.updated > w.updated ? `${car.name} didn\u2019t ${w.what === 'stop' ? 'stop' : 'start'}. Try again, or check it in its app.` : `${car.name} didn\u2019t answer. It may be asleep or out of signal.`, 'alert', null, 6000); continue; }
+      left[id] = w;
+    }
+    this._carPending = left;
+    if (!Object.keys(left).length) { clearInterval(this._carTimer); this._carTimer = null; }
+  }
 
   async _act(el) {
     const a = el.dataset.act, id = el.dataset.id, m = this._model, e = id && m.entities[id];
@@ -17334,8 +21768,6 @@ class PgDash extends HTMLElement {
       case 'lesson-pick': return this._setLesson({...this._lesson, picked: +el.dataset.v});
       case 'lesson-next': return this._setLesson(lessonNext(this._lesson));
       case 'lesson-dim': return this._setLesson(lessonSlide(this._lesson, 'lamp', 40));
-      case 'lesson-brush': return this._setLesson({...this._lesson, brush: !this._lesson.brush});
-      case 'lesson-color': this._haptic(); return this._setLesson(lessonColor(this._lesson, +el.dataset.v));
       case 'lesson-back': return this._setLesson(lessonBack(this._lesson) || this._lesson);
       case 'lesson-close': return this._setLesson(null);
       case 'lesson-skip':   // the same as finishing: the tutorial doesn't come back
@@ -17356,6 +21788,16 @@ class PgDash extends HTMLElement {
       case 'cover-tilt': if (e) { this._haptic(); this._call(coverTiltCalls(e, el.dataset.v)); } return;
       // Find a Device, and what it and Settings can correct.
       case 'find-open': this._sheet = {type: 'found', id}; return this._render();
+      // Browse everything (GitHub #4): only the list is redrawn, so the search box keeps its place.
+      case 'find-browse': case 'find-bgroup': case 'find-bmore': case 'find-bminor': {
+        const b = this._findBrowse || {}, v = el.dataset.v;
+        this._findBrowse = a === 'find-browse' ? (v ? {by: v, minor: b.minor} : null)
+          : a === 'find-bgroup' ? {...b, open: b.open === v ? null : v, more: 0}
+          : a === 'find-bmore' ? {...b, more: (b.more || BROWSE_PAGE) + BROWSE_PAGE} : {...b, minor: !b.minor};
+        const list = this.shadowRoot.querySelector('[data-find-list]');
+        if (list) list.innerHTML = findList(this._ctx(), this._findQ); else this._render();
+        return;
+      }
       case 'place-open': this._sheet = {type: 'room-pick', id, back: this._sheet}; return this._render();
       case 'place': {
         const room = el.dataset.room, hidden = this._profile.hidden[`room:${room}`]?.includes(id) ? hidePatch(this._profile, `room:${room}`, id, false) : null;
@@ -17402,19 +21844,31 @@ class PgDash extends HTMLElement {
       case 'nav-more': this._sheet = this._sheet?.type === 'more' ? null : {type: 'more'}; return this._render();
       case 'confirm': {
         const s = this._sheet;
-        this._sheet = null;
+        this._sheet = s?.back || null;   // asked from a camera's shortcut: back to its live view
         if (s?.calls) this._runSensitive(s);
         return this._render();
       }
       case 'open-room': this._sheet = {type: 'room', room: el.dataset.room}; return this._render();
+      // The hold menu's Don't include in All off / Include in All off (3.0.0): the menu stays open, its row flips.
+      case 'alloff-toggle': {
+        const list = (this._profile.allOffSkip || []).filter(x => m.entities[x]), out = list.includes(id), before = this._profile.allOffSkip;
+        const nm = itemName(m, id), shade = e?.kind === 'cover';
+        this._save({allOffSkip: out ? list.filter(x => x !== id) : [...list, id]});
+        this._haptic();
+        return this._toast(out ? `${nm} is back in ${shade ? 'Open all and Close all' : 'All off'}`
+          : shade ? `${nm} stays where it is when every shade in its room opens or closes` : `${nm} stays on when All off, All lights off or the screen saver\u2019s Lights off is tapped`,
+          out ? 'power' : 'hand', () => this._save({allOffSkip: before}));
+      }
+      case 'laundry-open': return this._moreInfo(id);   // a washer or dryer's row on Home: its status in Home Assistant
       case 'house-off': {
-        const rooms = shownRooms(this._profile, m).flatMap(([, , rs]) => rs), all = rooms.map(r => roomOffCalls(m, r, roomDeviceIds({m, p: this._profile}, r))).filter(r => r.count);
+        const rooms = shownRooms(this._profile, m).flatMap(([, , rs]) => rs), skip = this._profile.allOffSkip, all = rooms.map(r => roomOffCalls(m, r, roomDeviceIds({m, p: this._profile}, r), m.rooms[r], skip));
+        const kept = all.reduce((n, r) => n + r.kept, 0);
         const ids = all.flatMap(r => r.calls).filter(c => c.domain === 'light').flatMap(c => [].concat(c.data.entity_id));
-        if (!ids.length) return;
+        if (!ids.length) return kept ? this._toast(`Nothing turned off \u00b7 ${kept} left on, not in All off`, 'power') : undefined;
         this._call([{domain: 'light', service: 'turn_off', data: {entity_id: ids}}]);
         for (const id2 of ids) if (m.entities[id2]?.on) this._optimistic(id2, {on: false});
         const undo = all.flatMap(r => r.undo).filter(c => c.domain === 'light');
-        return this._toast(`Turned off ${undo.length} light${undo.length === 1 ? '' : 's'}`, 'power', () => this._call(undo));
+        return this._toast(`Turned off ${undo.length} light${undo.length === 1 ? '' : 's'}${kept ? ` \u00b7 ${kept} left on` : ''}`, 'power', () => this._call(undo));
       }
       case 'bump': {
         if (!e) return;
@@ -17432,13 +21886,27 @@ class PgDash extends HTMLElement {
       // Vehicles: a car's lock, start and climate aren't the house's, so they're read from the car (cars.js), not m.entities.
       case 'car-lock': this._call(lockCalls({id}, true)); this._toast(`Locking ${this._haName(id)}\u2026`, 'lock'); return;
       case 'car-unlock': return this._sensitive({id, domain: 'lock', fullName: this._haName(id)}, 'unlock');
-      case 'car-start': {
-        const name = this._haName(id), on = id.startsWith('switch.') && this._hass.states[id]?.state === 'on';
-        const calls = [{domain: id.split('.')[0], service: id.startsWith('button.') ? 'press' : on ? 'turn_off' : 'turn_on', data: {entity_id: id}}];
-        if (on) { this._call(calls); return this._toast(`Stopping: ${name}`, 'power'); }
-        const s = {title: `${name}?`, detail: 'Are you sure? The car will start where it\u2019s parked.', ok: 'Start', ic: 'power', calls, done: 'Starting\u2026'};
+      // Remote start (punch list 62): only what the car's integration offers. A start asks first (with the safety note) and is watched
+      // until the car says it's running; a car that starts through its integration's action asks how long and how warm.
+      case 'car-start': case 'car-stop': case 'car-extend': {
+        const car = (m.cars || []).find(c => c.id === el.dataset.v), c = car && carControls(car, this._hass.states, this._hass.services);
+        if (!c) return;
+        if (a === 'car-extend') { this._call([{domain: 'button', service: 'press', data: {entity_id: c.extend}}]); return this._toast(`Extending: ${car.name}`, 'power'); }
+        if (a === 'car-stop' || (c.running && c.stop?.kind === 'switch')) { this._call([carStartCall(c, 'stop', car)]); return this._carWatch(car, 'stop', c); }
+        if (c.opts) { const o = carStartOpts(this._profile.carStart?.[car.id], c.opts, this._hass.config?.unit_system?.temperature); this._sheet = {type: 'car-start', car: car.id, min: o.min, temp: o.temp}; return this._render(); }
+        const s = {title: `Start ${car.name}?`, detail: CAR_SAFETY, ok: 'Start', ic: 'power', calls: [carStartCall(c, 'start', car)], done: 'Starting\u2026', car: car.id, what: 'start'};
         if (this._profile.confirmSecurity) { this._sheet = {type: 'confirm', ...s}; return this._render(); }
         return this._runSensitive(s);
+      }
+      case 'car-start-opt': { const s = this._sheet, k = el.dataset.k; this._sheet = {...s, [k]: +el.dataset.v}; return this._render(); }
+      case 'car-start-go': {
+        const s = this._sheet, car = (m.cars || []).find(c => c.id === s?.car), c = car && carControls(car, this._hass.states, this._hass.services);
+        if (!c?.opts) return;
+        const o = carStartOpts({min: s.min, temp: s.temp}, c.opts, this._hass.config?.unit_system?.temperature);
+        this._sheet = null;
+        this._save({carStart: {...this._profile.carStart, [car.id]: {min: o.min, temp: o.temp}}});
+        this._call([carStartCall(c, 'start', car, o)]);
+        return this._carWatch(car, 'start', c);
       }
       case 'car-climate': {
         const s = this._hass.states[id], modes = s?.attributes?.hvac_modes || [], on = s && !['off', 'unavailable', 'unknown'].includes(s.state);
@@ -17550,6 +22018,7 @@ class PgDash extends HTMLElement {
       }
       case 'todo-clear': return this._call(todoClearCalls(id));
       case 'close-sheet':
+        if (this._sheet?.type === 'tile-add' && !this._profile.locked && (cleanTiles(this._profile.tiles).seen || []).length < CARD_REG.length) { const t = cleanTiles(this._profile.tiles); this._sheet = null; return this._save({tiles: {...t, seen: CARD_REG.map(c => c.id)}}); }   // the Add panel has been seen: nothing in it is New any more
         if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }   // a repair or backup may have been dealt with
         this._sheet = this._sheet?.back || null; return this._render();
       case 'more': return this._moreInfo(id);
@@ -17574,6 +22043,74 @@ class PgDash extends HTMLElement {
         return this._call(ptzPatrolCalls(e, e.ptz.patrol.stop));
       }
       case 'ptz-track': if (e?.ptz?.tracking) { this._haptic(); return this._call(ptzTrackCalls(e, !e.ptz.tracking.on)); } return;
+      case 'alarms-open': return this._alarmOpen();
+      case 'alarms-ks': window.open('ks://alarms', '_blank'); return;
+      case 'alarm-new': return this._alarmOpen(this._alarmDraft());
+      case 'alarm-edit': return this._alarmOpen(this._alarmDraft(id), id);
+      case 'alarm-back': return this._alarmOpen();
+      case 'alarm-on': return this._alarmToggle(id);
+      case 'alarm-save': return this._alarmSave();
+      case 'alarm-del': return this._alarmDelete(id);
+      case 'alarm-day': case 'alarm-sat': case 'alarm-phone': {
+        const s = this._sheet, k = {'alarm-day': 'days', 'alarm-sat': 'sats', 'alarm-phone': 'phones'}[el.dataset.act], v = k === 'days' ? +el.dataset.v : el.dataset.v, list = s.draft[k];
+        this._sheet = {...s, error: null, sure: false, draft: {...s.draft, [k]: list.includes(v) ? list.filter(x => x !== v) : [...list, v].sort()}};
+        return this._render();
+      }
+      case 'alarm-repeat': this._sheet = {...this._sheet, draft: {...this._sheet.draft, repeat: +el.dataset.v}}; return this._render();
+      case 'alarm-speakers': {
+        if (!this._ann.info) { this._annLoad(true); return; }
+        this._sheet = {type: 'ann-pick', forAlarm: true, back: this._sheet, ids: [...this._sheet.draft.speakers], name: '', q: ''};
+        return this._render();
+      }
+      case 'ann-load': return this._annLoad(true);
+      // The page's speaker list (one tick per speaker; a room is only a heading), its groups on top, Clear all and Save group.
+      case 'ann-sel': { const ids = this._annTargets().ids, next = ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]; this._ann = {...this._ann, result: null}; return this._save({announceLast: next.length ? {kind: 'pick', ids: next} : null}); }
+      case 'ann-group': { const g = (this._store.household().announceSets || []).find(x => x.id === id), hid = this._profile.hidden.ann || []; return g && this._save({announceLast: {kind: 'pick', ids: g.ids.filter(x => !hid.includes(x))}}); }
+      case 'ann-room': {   // a room's box: tick every speaker in it that answers, or untick them all once they all are
+        const info = this._annInfo(), ids = this._annTargets().ids;
+        const room = (info?.speakers || []).filter(x => (x.areaId || '') === el.dataset.v && x.available).map(x => x.id);
+        const all = room.length && room.every(x => ids.includes(x)), next = all ? ids.filter(x => !room.includes(x)) : [...ids, ...room.filter(x => !ids.includes(x))];
+        this._ann = {...this._ann, result: null};
+        return this._save({announceLast: next.length ? {kind: 'pick', ids: next} : null});
+      }
+      case 'ann-grp-ren': this._sheet = {type: 'ann-grp', id, renaming: true}; this._render(); return this.shadowRoot.querySelector('[data-ann-grpname]')?.select();
+      case 'ann-grp-rename': {
+        const name = (this.shadowRoot.querySelector('[data-ann-grpname]')?.value || '').trim().slice(0, 40), sets = this._store.household().announceSets || [];
+        if (!name) return this._toast('Give the group a name', 'alert');
+        await this._store.setAnnounceSets(sets.map(g => (g.id === id ? {...g, name} : g)));
+        this._sheet = null; this._toast(`Renamed to \u201c${name}\u201d`, 'check');
+        return this._render();
+      }
+      case 'ann-grp-del': {
+        if (el.dataset.sure !== '1') { this._sheet = {type: 'ann-grp', id, sure: true}; return this._render(); }   // the second tap is marked on the button
+        const sets = this._store.household().announceSets || [], g = sets.find(x => x.id === id);
+        await this._store.setAnnounceSets(sets.filter(x => x.id !== id));
+        this._sheet = null; this._toast(`${g?.name || 'Group'} deleted`, 'check', async () => { await this._store.setAnnounceSets(sets); this._render(); });
+        return this._render();
+      }
+      case 'ann-rename': this._sheet = {type: 'ann-spk', id, section: el.dataset.sec, haName: this._haName(id), renaming: true}; this._render(); return this.shadowRoot.querySelector('[data-alias-input]')?.focus();
+      case 'ann-clear': this._ann = {...this._ann, saving: false, result: null}; return this._save({announceLast: null});
+      case 'ann-group-new': this._ann = {...this._ann, saving: true, groupName: ''}; this._render(); return this.shadowRoot.querySelector('[data-ann-groupname]')?.focus();
+      case 'ann-group-cancel': this._ann = {...this._ann, saving: false}; return this._render();
+      case 'ann-group-save': {
+        const name = (this.shadowRoot.querySelector('[data-ann-groupname]')?.value ?? this._ann.groupName ?? '').trim().slice(0, 40), ids = this._annTargets().ids, sets = this._store.household().announceSets || [];
+        if (!name) return this._toast('Give the group a name', 'alert');
+        if (ids.length < 2) return;
+        await this._store.setAnnounceSets([...sets, {id: `s${Date.now().toString(36)}`, name, ids}]);
+        this._ann = {...this._ann, saving: false, groupName: ''};
+        this._toast(`${name} saved for every display`, 'check');
+        return this._render();
+      }
+      case 'ann-pick': case 'ann-set-edit': return this._annPickOpen(el.dataset.act === 'ann-set-edit', el.dataset.id || null);
+      case 'ann-tick': { const s = this._sheet, ids = s.ids.includes(id) ? s.ids.filter(x => x !== id) : [...s.ids, id]; this._sheet = {...s, ids, error: null}; return this._render(); }
+      case 'ann-pick-done': return this._annPickDone();
+      case 'ann-set-del': return this._annSetDelete(el.dataset.id);
+      case 'ann-mode': this._ann = {...this._ann, mode: el.dataset.v, result: null}; return this._render();
+      case 'ann-opt': { const k = el.dataset.k, v = el.dataset.v; this._ann = {...this._ann, [k]: v === '' ? null : k === 'volume' && v !== 'keep' ? +v : v}; return this._render(); }
+      case 'ann-rec': return this._ann.rec ? this._annStop(true) : this._annRecord();
+      case 'ann-cancel': return this._annStop(false);
+      case 'ann-say': return this._annSay(el.dataset.force === '1');
+      case 'ann-replay': return this._annReplay();
       case 'ptz-add': this._sheet = {type: 'ptz-add', cam: id, back: this._sheet?.type === 'camera' ? this._sheet : null}; return this._render();
       case 'ptz-add-save': {
         const value = this.shadowRoot.querySelector('[data-ptz-input]')?.value.trim() || '', saved = this._profile.ptzPresets[id] || [];
@@ -17591,6 +22128,21 @@ class PgDash extends HTMLElement {
         return this._render();
       }
       case 'toggle': return e && this._toggle(e);
+      case 'helper-step': case 'helper-pick': case 'helper-reset': {   // a number, choice list or counter from its Tiles card or popup
+        const {calls, patch} = helperChange(e, a.slice(7), a === 'helper-pick' ? el.dataset.v : +el.dataset.by);
+        if (!calls.length) return;
+        this._call(calls); this._haptic();
+        return patch ? this._optimistic(id, patch) : this._render();
+      }
+      case 'pg-run': {   // the PG button's device (3.0.0): a lock locks, and unlocking asks first; the rest as Home's shortcuts
+        if (!e) return;
+        this._haptic();
+        if (!e.available) return this._toast(`${e.fullName || e.name} is offline`, 'alert');
+        if (e.kind === 'lock') return e.state === 'locked' ? this._sensitive(e, 'unlock') : (this._call(lockCalls(e, true)), this._toast(`Locking ${e.fullName}\u2026`, 'lock'), this._optimistic(id, {state: 'locking'}));
+        this._toggle(e);
+        if (e.domain !== 'input_boolean' && e.kind !== 'cover') this._toast(e.domain === 'scene' ? `${e.name} on` : `${e.name}`, 'sparkle');
+        return;
+      }
       case 'run': {
         if (!e) return;
         this._toggle(e);
@@ -17723,6 +22275,13 @@ class PgDash extends HTMLElement {
       case 'cal-color':   // Settings \u2192 Calendar: a color for every display ('' = automatic)
         await this._store.setCalColor(el.dataset.id, el.dataset.v || null);
         return this._refresh();
+      case 'ticker-on': case 'ticker-cals': case 'ticker-cal': {   // Settings \u2192 Calendar \u2192 Calendar ticker
+        const t = this._profile.ticker, shown = this._model.calendars.map(c => c.id).filter(id => !(this._profile.calendarsOff || []).includes(id));
+        const next = a === 'ticker-on' ? {...t, on: el.dataset.v === 'true'} : a === 'ticker-cals' ? {...t, cals: el.dataset.v === 'choose' ? (t.cals || shown) : null}
+          : {...t, cals: (t.cals || []).includes(el.dataset.v) ? t.cals.filter(x => x !== el.dataset.v) : [...(t.cals || []), el.dataset.v]};
+        await this._save({ticker: next});
+        return this._loadEvents();
+      }
       case 'toggle-cal': {
         const off = new Set(this._profile.calendarsOff || []);
         if (off.has(el.dataset.v)) off.delete(el.dataset.v); else off.add(el.dataset.v);
@@ -17738,7 +22297,7 @@ class PgDash extends HTMLElement {
         return this._go('climate');
       case 'shades-room': {   // the shades page: open or close every shade in a room this display shows
         const r = shadeRooms(this._ctx()).find(x => x.rid === el.dataset.room), open = el.dataset.v === 'open';
-        const es = (r?.ids || []).map(x => m.entities[x]).filter(x => x?.available);
+        const skip = new Set(this._profile.allOffSkip || []), es = (r?.ids || []).filter(x => !skip.has(x)).map(x => m.entities[x]).filter(x => x?.available);
         if (!es.length) return;
         this._call([{domain: 'cover', service: open ? 'open_cover' : 'close_cover', data: {entity_id: es.map(x => x.id)}}]);
         for (const x of es) this._optimistic(x.id, {state: open ? 'opening' : 'closing'});
@@ -17746,12 +22305,12 @@ class PgDash extends HTMLElement {
       }
       case 'room-off': {
         const room = el.dataset.room || this._profile.room, shown = roomDeviceIds({m, p: this._profile}, room), R = roomOf({m, p: this._profile}, room);
-        const r = roomOffCalls(m, room, shown, R);
-        if (!r.count) return;
+        const r = roomOffCalls(m, room, shown, R, this._profile.allOffSkip);
+        if (!r.count) return r.kept ? this._toast(`Nothing turned off \u00b7 ${r.kept} left on, not in All off`, 'power') : undefined;
         this._call(r.calls);
-        for (const id2 of shown) if (m.entities[id2]?.on && ['light', 'fan'].includes(m.entities[id2].kind)) this._optimistic(id2, {on: false});
+        for (const id2 of r.calls.flatMap(c => [].concat(c.data.entity_id))) if (m.entities[id2]?.on) this._optimistic(id2, {on: false});
         this._haptic();
-        return this._toast(`Turned off ${r.count} in ${R.name}`, 'power', () => this._call(r.undo));
+        return this._toast(`Turned off ${r.count} in ${R.name}${r.kept ? ` \u00b7 ${r.kept} left on` : ''}`, 'power', () => this._call(r.undo));
       }
       case 'room-sheet': this._sheet = {type: 'room', room: el.dataset.room || null}; return this._render();
       // A room's sensor history: from a Climate row (tap or hold menu) or a room panel's temperature or humidity.
@@ -17796,14 +22355,46 @@ class PgDash extends HTMLElement {
       }
       case 'sc-arrange': this._go('home'); this._arrange = 'shortcuts'; this._html = null; return this._render();
       case 'add-sc': this._sheet = {type: 'picker', group: 'Scripts', q: ''}; return this._render();
+      case 'cam-sc-add':   // a camera popup's shortcuts (3.0): admins only, for every display
+        if (!this._hass.user?.is_admin || e?.kind !== 'camera') return;
+        this._sheet = {type: 'picker', target: 'camera', cam: id, group: 'Lights', q: '', back: this._sheet?.type === 'camera' ? this._sheet : null}; return this._render();
+      case 'cam-sc-run': {   // as on Home, through the same safety rules: unlocking asks first, a garage or gate opens its panel
+        if (!e) return;
+        const cam = this._sheet?.type === 'camera' ? this._sheet : null;
+        this._haptic();
+        if (!e.available) return this._toast(`${e.fullName || e.name} is offline`, 'alert');
+        if (e.kind === 'lock') {
+          if (e.state !== 'locked') { this._call(lockCalls(e, true)); this._toast(`Locking ${e.fullName}\u2026`, 'lock'); return this._optimistic(id, {state: 'locking'}); }
+          this._sensitive(e, 'unlock');
+          if (cam && this._sheet?.type === 'confirm') { this._sheet.back = cam; this._render(); }
+          return;
+        }
+        if (e.kind === 'cover' && e.access) { this._openCover(e); if (cam) { this._sheet.back = cam; this._render(); } return; }
+        this._toggle(e);
+        if (e.kind !== 'cover') this._toast(e.domain === 'scene' ? `${e.name} on` : `${e.name}`, 'sparkle');
+        return;
+      }
       case 'climate-sc-add': this._sheet = {type: 'picker', target: 'climate', group: 'Lights', q: ''}; return this._render();
       case 'climate-sc-arrange': this._go('climate'); this._arrange = 'climate-sc'; this._html = null; return this._render();
       case 'pgroup': this._sheet = {...this._sheet, group: el.dataset.g, q: ''}; return this._render();
       case 'pick': {
+        if (this._sheet?.target === 'pgbutton') {   // one choice: picking it sets it and closes the picker
+          const before = this._profile.pgButton, next = pgFromPick(id, PAGES.map(([k]) => k));
+          this._sheet = null; this._haptic();
+          await this._save({pgButton: next});
+          return this._toast(`PG button: ${pgLabel(this._model, this._profile, this._tabs())}`, 'check', () => this._save({pgButton: before}));
+        }
         if (this._sheet?.target === 'clock') {
           const acts = clockActionItems(this._ctx()).map(x => x.id), had = acts.includes(id);
           if (!had && acts.length >= CLOCK_MAX_ACTIONS) return this._toast(`Up to ${CLOCK_MAX_ACTIONS} quick actions \u00b7 remove one first`, 'alert');
           return this._save({clock: {...this._profile.clock, actions: had ? acts.filter(x => x !== id) : [...acts, id]}});
+        }
+        if (this._sheet?.target === 'camera') {
+          const cam = this._sheet.cam, list = camScIds(this._ctx(), cam), had = list.includes(id);
+          if (!this._hass.user?.is_admin) return;
+          if (!had && list.length >= CAM_SC_MAX) return this._toast(`Up to ${CAM_SC_MAX} on a camera \u00b7 remove one first`, 'alert');
+          await this._store.setCamShortcuts(cam, had ? list.filter(x => x !== id) : [...list, id]);
+          return this._render();
         }
         if (this._sheet?.target === 'climate') {
           const list = this._profile.climateShortcuts.filter(x => this._model.entities[x]), had = list.includes(id);
@@ -17850,6 +22441,62 @@ class PgDash extends HTMLElement {
         this._toast(`${pageName(page, this._profile)} is back to the standard layout`, 'check', () => this._save({pageLayouts: before}));
         return this._save(pageLayoutPatch(this._profile, page, this._layoutInfo.name, null));
       }
+      // Tiles (3.0): screens, tiles and Add a card.
+      case 'tiles-open': return this._tilesOpen(id);
+      case 'tiles-screen': this._tileScreen(+el.dataset.v); return this._render();
+      case 'tile-change': {   // Change camera / Change speaker or TV, from a tile's menu: the cards of its kind, and a pick swaps it in
+        const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i], c = it && cardOf(it.card, m);
+        if (!c) return;
+        this._sheet = {type: 'tile-add', screen, kind: c.kind, q: '', change: el.dataset.v, title: c.id === 'camera' ? 'Change camera' : 'Change speaker or TV'};
+        return this._render();
+      }
+      case 'tile-change-do': {
+        const s = this._sheet; if (s?.type !== 'tile-add' || !s.change || !id) return;
+        const [screen, i] = s.change.split(':').map(Number);
+        this._sheet = null; this._haptic();
+        return this._tileEdit('change', {screen, i, card: id});
+      }
+      case 'tile-size': { const [screen, i] = el.dataset.v.split(':').map(Number); return this._tileEdit('size', {screen, i, size: el.dataset.z}); }
+      case 'tile-move': { const [screen, i] = el.dataset.v.split(':').map(Number); const to = el.dataset.to != null ? +el.dataset.to : null;
+        if (this._sheet?.tile) this._sheet = to != null ? null : {...this._sheet, tile: `${screen}:${Math.max(0, i + (+el.dataset.by || 0))}`};
+        return this._tileEdit('move', {screen, i, by: +el.dataset.by || 0, to}, to != null ? `Moved to ${tilesNow(this._ctx()).screens[to]?.name}` : null); }
+      case 'tile-keep': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('keep', {screen, i, keep: !it?.keep}); }
+      case 'tile-remove': { const [screen, i] = el.dataset.v.split(':').map(Number), now = tilesNow(this._ctx()), it = now.screens[screen]?.items[i]; this._sheet = null;
+        return it ? this._tileEdit('remove', {screen, i}, `Removed ${cardName(this._ctx(), it.card)}`) : undefined; }
+      case 'tile-arrange': this._sheet = null; this._go('home'); this._arrange = 'tiles'; this._html = null; return this._render();
+      case 'tile-add': this._sheet = {type: 'tile-add', screen: +el.dataset.v || 0, q: ''}; return this._render();
+      case 'tile-add-kind': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, kind: el.dataset.v || null, q: ''}; return this._render();
+      case 'tile-add-card': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, card: id || null, size: null, swap: null}; return this._render();
+      case 'tile-add-size': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, size: el.dataset.v, swap: null}; return this._render();
+      case 'tile-add-to': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, to: el.dataset.v === 'new' ? -1 : +el.dataset.v, swap: null}; return this._render();
+      case 'tile-add-swap': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, swap: +el.dataset.v}; return this._render();
+      case 'tile-add-live': { const s = this._sheet, live = this._profile.liveCameras || [], on = el.dataset.v === '1';
+        if (s?.type !== 'tile-add') return; return this._save({liveCameras: on ? [...new Set([...live, s.card])] : live.filter(x => x !== s.card)}); }
+      case 'tile-add-do': {
+        const s = this._sheet;
+        if (s?.type !== 'tile-add' || !s.card) return;
+        const ctx = this._ctx(), now = tilesNow(ctx); let screens = now.screens, screen = s.to ?? s.screen ?? 0;
+        if (screen < 0 || screen >= screens.length) { screens = TILE_EDITS.addScreen(screens, {}); screen = screens.length - 1; }
+        const size = el.dataset.z, swap = el.dataset.swap != null ? +el.dataset.swap : null;
+        screens = TILE_EDITS.add(screens, {screen, card: s.card, size, swap, keep: true});   // a card someone adds is always shown: nothing that comes forward covers it
+        const seen = [...new Set([...(cleanTiles(this._profile.tiles).seen || []), ...CARD_REG.map(c => c.id)])];   // what the Add panel has shown here: nothing is New any more
+        this._sheet = null; this._born = s.card; this._haptic();
+        if (screen !== (this._tilePage || 0)) this._tilePage = screen;
+        const patch = tilesPatch(this._profile, now.cls, screens);
+        await this._save({tiles: {...patch.tiles, seen}});
+        requestAnimationFrame(() => { this._tileScreen(screen, false); const t = [...this.shadowRoot.querySelectorAll('.tt[data-key]')].find(x => x.dataset.key === `tt-${s.card}`); t?.classList.add('born'); });
+        return;
+      }
+      case 'tiles-set': { const k = el.dataset.k, t = cleanTiles(this._profile.tiles), v = el.dataset.v; return this._save({tiles: {...t, [k]: ['urgent', 'finished', 'clockSec'].includes(k) ? v === 'true' : v}}); }
+      case 'tiles-start': { const ctx = this._ctx(), now = tilesNow(ctx), was = now.screens, next = startScreens(ctx, el.dataset.v, now.cls, now.grid);
+        this._toast(el.dataset.v === 'one' ? 'Started from one screen' : 'Started from three screens', 'check', () => this._save(tilesPatch(this._profile, now.cls, was)));
+        this._tilePage = 0; const patch = tilesPatch(this._profile, now.cls, next); return this._save({tiles: {...patch.tiles, start: el.dataset.v}}); }
+      case 'tiles-screen-add': return this._tileEdit('addScreen', {});
+      case 'tiles-screen-remove': { const i = +el.dataset.v, n = tilesNow(this._ctx()).screens[i]?.name; this._tilePage = 0; return this._tileEdit('removeScreen', {screen: i}, `Removed ${n}`); }
+      case 'tiles-screen-move': return this._tileEdit('moveScreen', {screen: +el.dataset.v, by: +el.dataset.by});
+      case 'tiles-screen-name': return this._tileEdit('renameScreen', {screen: +el.dataset.v, name: el.dataset.name});
+      case 'watch-got': { const w = watchingNow(this._ctx()).find(x => x.key === id); if (!w) return; this._haptic(); await this._store.setWatchCleared(watchClearPatch(this._store.household(), w)); return this._render(); }
+      case 'classic-add': this._sheet = {type: 'classic-add'}; return this._render();
       case 'arrange-done': this._arrange = null; this._html = null; return this._render();
       case 'alarms': return this._openAlarms(id);
       case 'hide-item': {
@@ -17864,6 +22511,14 @@ class PgDash extends HTMLElement {
           if (next.length < 2) this._arrange = null;
           this._toast(`${name} removed from Home`, 'check', this._homePlayersUndo());
           return this._save(homePlayersPatch(this._profile, next));
+        }
+        if (sec?.startsWith('camsc:')) {
+          const cam = `camera.${sec.slice(6)}`, before = camScIds(this._ctx(), cam), next = before.filter(x => x !== id);
+          if (!this._hass.user?.is_admin) return this._render();
+          if (next.length < 2) this._arrange = null;
+          await this._store.setCamShortcuts(cam, next);
+          this._toast(`${name} removed from ${itemName(m, cam)}`, 'check', async () => { await this._store.setCamShortcuts(cam, before); this._render(); });
+          return this._render();
         }
         if (sec === 'climate-sc') {
           const before = this._profile.climateShortcuts, climateShortcuts = before.filter(x => x !== id);
@@ -17884,14 +22539,20 @@ class PgDash extends HTMLElement {
           this._toast(`${name} removed from shortcuts`, 'check', () => this._save({shortcuts: before}));
           return this._save({shortcuts});
         }
+        if (sec === 'ann') {   // a speaker hidden on the Announce page: off the page, out of what's ticked, and sent nothing from here
+          const sp = this._ann.info?.speakers.find(x => x.id === id), nm = this._profile.aliases[id] || sp?.name || name, last = this._profile.announceLast;
+          const ids = last?.kind === 'pick' ? last.ids.filter(x => x !== id) : null;
+          this._toast(`${nm} hidden from Announcements`, 'eyeoff', () => this._save(hidePatch(this._profile, sec, id, false)));
+          return this._save({...hidePatch(this._profile, sec, id, true), ...(ids ? {announceLast: ids.length ? {...last, ids} : null} : {})});
+        }
         this._toast(sec === 'players' ? `${name} is off on this display` : `${name} hidden from ${sectionLabel(m, sec)}`, 'eyeoff', () => this._save(hidePatch(this._profile, sec, id, false)));
         return this._save(hidePatch(this._profile, sec, id, true));
       }
       case 'unhide-item': return this._save(hidePatch(this._profile, el.dataset.sec, id, false));
-      case 'show-hidden': this._sheet = {type: 'hidden', section: el.dataset.sec, back: ['history', 'camera'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
+      case 'show-hidden': this._sheet = {type: 'hidden', ...(el.dataset.sec.includes(',') ? {sections: el.dataset.sec.split(',')} : {section: el.dataset.sec}), back: ['history', 'camera'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
       case 'light-sheet': this._sheet = {type: 'light', id, section: null, back: this._sheet?.back || null}; return this._render();
       case 'color': {
-        // The paintbrush: straight to the color controls. From a tile in a room panel, close back to that panel.
+        // Color & effects from a light's hold menu: straight to the color controls. From a tile in a room panel, close back to that panel.
         if (!e) return;
         const back = this._sheet?.type === 'room' ? this._sheet : this._sheet?.back || null;
         const sec = el.closest('[data-sec]')?.dataset.sec || null;
@@ -17901,6 +22562,16 @@ class PgDash extends HTMLElement {
       }
       case 'ltab': this._sheet = {...this._sheet, tab: el.dataset.v}; return this._render();
       case 'hs': return this._setColor(e, +el.dataset.h, +el.dataset.s);
+      case 'fx-run': {   // a light's effect, preset or color as a shortcut (lightfx.js)
+        const fx = m.fxItem?.(id), light = fx && m.entities[fx.light];
+        if (!light?.available) return;
+        this._toast(fx.name, 'sparkle');
+        if (fx.kind === 'color') return this._setColor(light, fx.h, fx.s);
+        this._haptic();
+        if (fx.kind === 'effect') { this._call(effectCalls(light, fx.value)); return this._optimistic(light.id, {on: true, effect: fx.value}); }
+        this._call(presetCalls(fx.sel, fx.value));
+        return this._optimistic(light.id, {on: true, presetSelect: {...light.presetSelect, current: fx.value}});
+      }
       case 'effect': this._call(effectCalls(e, el.dataset.v)); this._haptic(); return this._optimistic(id, {on: true, effect: el.dataset.v});
       case 'lpreset': {
         this._call(presetCalls(el.dataset.sel, el.dataset.v));
@@ -17921,7 +22592,7 @@ class PgDash extends HTMLElement {
       case 'shortcut-toggle': {
         // One Home Assistant hides has to be read before it can be a shortcut: it's added by hand, in no room.
         if (!e && !this._profile.placed[id] && this._hass.states[id]) await this._save({placed: {...this._profile.placed, [id]: ''}});
-        if (!this._model.entities[id]) return;
+        if (!this._model.entities[id] && !this._model.fxItem?.(id)) return;
         const before = this._profile.shortcuts, had = before.includes(id), name = itemName(this._model, id);
         if (!had && before.length >= 24) return this._toast('There\u2019s room for 24 shortcuts. Remove one first.', 'alert');
         this._toast(had ? `${name} removed from shortcuts` : `${name} added to shortcuts`, 'check', () => this._save({shortcuts: before}));
@@ -17949,6 +22620,10 @@ class PgDash extends HTMLElement {
       case 'show-reveal': if (this._sheet?.type === 'team') this._sheet = {...this._sheet, reveal: true}; return this._render();
       case 'team-menu': this._sheet = {type: 'team-menu', id: el.dataset.id}; return this._render();
       case 'team-rename': if (this._sheet?.type === 'team-menu') this._sheet = {...this._sheet, renaming: true}; return this._render();
+      case 'wr-show-card': {   // a card for one wrestling show (3.0.0), from a promotion's menu or Settings \u2192 Sports
+        const mine = this._profile.wrShows || [], k = el.dataset.v;
+        return this._save({wrShows: mine.includes(k) ? mine.filter(x => x !== k) : [...mine, k]});
+      }
       case 'sports-team': {
         const off = this._profile.sportsOff || [];
         return this._save({sportsOff: off.includes(el.dataset.v) ? off.filter(x => x !== el.dataset.v) : [...off, el.dataset.v]});
@@ -17991,12 +22666,13 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on \u00b7 turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'cameraOpen', 'sportsOpen', 'sportsLogos'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
         if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});   // the Energy card switch: 'auto', or off   // the Alarm clock switch: 'off', or back to Automatic
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' || el.dataset.k === 'carLow' ? +el.dataset.v : el.dataset.v});
-      case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
+      case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true, kind: el.dataset.v || null});   // data-v: a Preview of that saver
+      case 'saver': { const [op, i] = (el.dataset.op || '').split(':'); return this._save({saver: saverPatch(this._profile.saver, op, {kind: el.dataset.v, i: +i, saver: el.dataset.s, k: el.dataset.k, v: el.dataset.v})}); }
       case 'clock-exit': return this._closeClock();
       case 'copy-id': {   // the ID at the bottom of the press-and-hold menu
         const ok = await copyText(el.dataset.v);
@@ -18012,23 +22688,38 @@ class PgDash extends HTMLElement {
       case 'timer-start': return this._startTimer(+el.dataset.v);
       case 'timer-ctl': return this._timerCtl(id, el.dataset.src, el.dataset.v);
       case 'clock-lights-off': {
-        const room = this._profile.room, r = roomOffCalls(m, room, m.rooms[room]?.lights || []);
+        const room = this._profile.room, r = roomOffCalls(m, room, m.rooms[room]?.lights || [], m.rooms[room], this._profile.allOffSkip);
         this._haptic();
-        if (!r.count) return this._toast('The lights are already off', 'power');
+        if (!r.count) return this._toast(r.kept ? `Nothing turned off \u00b7 ${r.kept} left on, not in All off` : 'The lights are already off', 'power');
         this._call(r.calls);
         for (const id2 of r.calls.flatMap(c => c.data.entity_id)) this._optimistic(id2, {on: false});
         return this._toast(`Turned off ${r.count} light${r.count === 1 ? '' : 's'}`, 'power', () => this._call(r.undo));
       }
       case 'clock-actions': this._sheet = {type: 'picker', target: 'clock', group: 'Scripts', q: ''}; return this._render();
+      case 'pg-change': this._sheet = {type: 'picker', target: 'pgbutton', group: PG_LEAD, q: ''}; return this._render();
       case 'clock-photo-clear': { const was = this._profile.clock.photo;
         await this._save({clock: {...this._profile.clock, photo: null}});
         return this._toast('Background cleared', 'check', was ? () => this._save({clock: {...this._profile.clock, photo: was}}) : null); }
       case 'clock-set': {
-        const k = el.dataset.k, v = k === 'idle' ? +el.dataset.v : ['photoLook', 'shiftWhat'].includes(k) ? el.dataset.v : el.dataset.v === 'true';
+        const k = el.dataset.k, v = ['idle', 'textOpacity'].includes(k) ? +el.dataset.v : ['photoLook', 'shiftWhat', 'timeSize', 'pos', 'face', 'dial'].includes(k) ? el.dataset.v : el.dataset.v === 'true';
         this._save({clock: {...this._profile.clock, [k]: v, ...(k === 'tapClose' ? {tapV: 1} : {})}});
         return this._syncNative();
       }
       case 'set-open': return this._openSection(el.dataset.v || null);
+      case 'set-find': {
+        // A search result: open its section, then bring the setting into view and mark it for a moment.
+        const label = el.dataset.label;
+        this._openSection(el.dataset.v);
+        if (!label) return;
+        const view = this.shadowRoot.getElementById('view');
+        const hit = [...view.querySelectorAll('.set-row > div > b, .card-h h3')].find(b => b.textContent.replace(/\s+/g, ' ').trim() === label);
+        const row = hit?.closest('.set-row, .card-h');
+        if (!row) return;
+        row.scrollIntoView({block: 'center'});
+        row.classList.add('set-hit');
+        setTimeout(() => row.classList.remove('set-hit'), 1800);
+        return;
+      }
       // A room, a thermostat, a speaker or a list on its Settings page: the same change as in Quick Setup's review, saved right away.
       case 'show-tap': {
         const before = quickPatch(this._profile), next = quickPatch(quickTap(this._profile, m, el.dataset.k, {id, sec: el.dataset.sec}));
@@ -18144,17 +22835,20 @@ class PgDash extends HTMLElement {
         if (tap === 'reveal') return;
       }
       if (this._arrange === 'dock') { if (!ev.target.closest('.rail') || ev.target.closest('.dock-done')) { this._arrange = null; this._html = null; this._render(); } return; }   // moving the dock's icons: a tap anywhere else ends it
-      const practice = !ev.target.closest('.cbtn') && ev.target.closest('[data-lesson]');
+      if (tapEndsArrange({arrange: this._arrange, sheet: this._sheet, inView: !!ev.target.closest('#view'), onSomething: !!ev.target.closest('[data-move],[data-act],button,input,select,textarea,a,label,[role=button]')})) { this._arrange = null; this._html = null; this._haptic(); return this._render(); }   // empty space ends move mode
+      const practice = ev.target.closest('[data-lesson]');
       if (practice) return this._setLesson(lessonTap(this._lesson, practice.dataset.lesson));   // a tap on the tutorial's lamp or fan, or Enter
       const el = ev.target.closest('[data-act]');
-      if (!el || (el.closest('.tile') && !el.classList.contains('rm') && !el.classList.contains('cbtn'))) return;   // tiles handle their own taps
+      if (!el || (el.closest('.tile,.tt[data-tile]') && !el.classList.contains('rm'))) return;   // tiles handle their own taps
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
       // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
-      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'move', 'hide-item', 'tile-size', 'tile-move', 'tile-keep', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
       this._act(el);
     });
     root.addEventListener('keydown', ev => {
-      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('div[role=button][data-act],.cbtn[data-act]')) { ev.preventDefault(); this._act(ev.target); return; }
+      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches(':is(div,span)[role=button][data-act]')) { ev.preventDefault(); this._act(ev.target); return; }
+      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('.tt[data-tile]')) { ev.preventDefault(); const e = this._model.entities[ev.target.dataset.tile]; if (e) this._toggle(e); return; }
+      if (ev.key === 'ContextMenu' && ev.target.matches('.tt[data-tile],.tt[data-hold]')) { ev.preventDefault(); this._openMenu(ev.target.dataset.tile || ev.target.dataset.hold, ev.target.dataset.sec); return; }
       // A thermostat's knob steps with the arrow keys, like + and \u2212.
       const kn = ev.target.closest?.('.knob[data-knob]');
       if (kn && /^Arrow(Up|Down|Left|Right)$/.test(ev.key)) {
@@ -18172,6 +22866,7 @@ class PgDash extends HTMLElement {
         root.querySelector(`.grip[data-page="${id}"]`)?.focus();
         return;
       }
+      if (ev.key === 'Enter' && ev.target.matches('[data-ann-groupname]')) this.shadowRoot.querySelector('[data-act=ann-group-save]')?.click();
       if (ev.key === 'Enter' && ev.target.matches('[data-ptz-input]')) this.shadowRoot.querySelector('[data-act=ptz-add-save]')?.click();
       if (ev.key === 'Enter' && ev.target.matches('[data-alias-input]')) this.shadowRoot.querySelector('[data-act=alias-save]')?.click();
       if (ev.key === 'Enter' && ev.target.matches('[data-space-name]')) this.shadowRoot.querySelector('[data-act=space-name-save]')?.click();
@@ -18179,9 +22874,16 @@ class PgDash extends HTMLElement {
     root.addEventListener('contextmenu', ev => {
       // The lesson's lamp: a right-click, or the keyboard's menu key, opens its menu too (a finger's long press is timed in _down).
       if (ev.target.closest('[data-lesson]')) { ev.preventDefault(); if (!this._g?.lesson && this._lesson?.step === 'hold') this._act({dataset: {act: 'lesson-open'}}); return; }
-      if (ev.target.closest('.tile,.sc,[data-hold],[data-move]')) ev.preventDefault();
+      if (ev.target.closest('.tile,.tt,.sc,[data-hold],[data-move]')) ev.preventDefault();
+      // A right-click on an open part of Home: Add a card, as a hold does (3.0).
+      else if (this._g?.spot) ev.preventDefault();   // a finger's long press: the hold already running opens Add a card
+      else if (this._view === 'home' && !this._profile.locked && !this._arrange && !this._setup && !this._lesson && ev.target.closest('#view') && !ev.target.closest('button,input,select,textarea,a,label,[data-act]')) {
+        ev.preventDefault();
+        this._addFromSpot({spot: this._spot(ev), screen: +(ev.target.closest('[data-screen]')?.dataset.screen || this._tilePage || 0)});
+      }
     });
-    root.addEventListener('pointerdown', ev => { this._lastTouch = Date.now(); this._down(ev); });
+    root.addEventListener('pointerdown', ev => { this._lastTouch = Date.now(); zoomPress(this._zoom ||= {}, ev.target); this._down(ev); });
+    root.addEventListener('click', ev => { if (!ev.detail) zoomPress(this._zoom ||= {}, ev.target); }, true);   // Enter or Space on a focused button
     root.addEventListener('submit', ev => {
       const f = ev.target.closest('[data-todo-add]');
       if (!f) return;
@@ -18192,24 +22894,69 @@ class PgDash extends HTMLElement {
     root.addEventListener('pointermove', ev => this._move(ev));
     root.addEventListener('pointerup', ev => this._up(ev));
     root.addEventListener('pointercancel', () => this._cancel());
+    // Tiles (3.0): the screen names follow a swipe. The one in view is marked as the screens slide, without drawing the page again.
+    root.addEventListener('scroll', ev => {
+      const box = ev.target;
+      if (!box?.matches?.('[data-tt-pages]') || !box.clientWidth) return;
+      const i = Math.round(box.scrollLeft / box.clientWidth);
+      if (i === (this._tilePage || 0)) return;
+      this._tilePage = i;
+      for (const b of this.shadowRoot.querySelectorAll('.tt-tabs [data-act="tiles-screen"]')) {
+        const on = +b.dataset.v === i;
+        b.toggleAttribute('aria-current', on); b.setAttribute('aria-selected', String(on));
+      }
+    }, true);
     root.addEventListener('input', ev => {
       const t = ev.target;
       if (t.matches('[data-picker-search]')) {
         this._sheet = {...this._sheet, q: t.value};
         const tg = this._sheet.target;
+        if (tg === 'camera') { root.querySelector('[data-picker-list]').innerHTML = pickerList(this._model, camScIds(this._ctx(), this._sheet.cam), this._sheet.group, t.value, this._profile.showIds, 'camera'); return; }
+        if (tg === 'pgbutton') { const pk = pgPicker(this._ctx(), this._tabs()); root.querySelector('[data-picker-list]').innerHTML = (t.value || this._sheet.group !== pk.leadGroup ? '' : pk.lead) + pickerList(this._model, pk.chosen, this._sheet.group, t.value, this._profile.showIds, 'pgbutton'); return; }
         root.querySelector('[data-picker-list]').innerHTML = (tg === 'clock' && !t.value ? clockPicker(this._model, this._profile).lead : '') + pickerList(this._model, tg === 'clock' ? clockActions(this._profile.clock) : tg === 'climate' ? this._profile.climateShortcuts : this._profile.shortcuts, this._sheet.group, t.value, this._profile.showIds, tg === 'climate' ? 'climate' : null);
       } else if (t.matches('[data-player-search]')) {
         this._sheet = {...this._sheet, q: t.value};
         root.querySelector('[data-player-list]').innerHTML = addPlayersList(this._ctx(), t.value);
+      } else if (t.matches('[data-ann-text]')) {
+        this._ann = {...this._ann, text: t.value};   // no redraw while typing: the count and Send follow it here
+        const n = t.value.trim().length, b = root.querySelector('[data-act=ann-say]:not([data-force])'), c = t.closest('.ann-text')?.querySelector('.hint');
+        if (b) b.disabled = !n || !!this._ann.busy || !this._annTargets().ids.length;
+        if (c) c.textContent = `${t.value.length} / ${t.maxLength}`;
+      } else if (t.matches('[data-ann-search]')) {
+        this._sheet = {...this._sheet, q: t.value};
+        root.querySelector('[data-ann-list]').innerHTML = annPickList(this._ann.info?.speakers || [], new Set(this._sheet.ids), t.value.trim().toLowerCase());
+      } else if (t.matches('[data-alarm-time], [data-alarm-name], [data-alarm-person]') && this._sheet?.draft) {
+        const k = t.matches('[data-alarm-time]') ? 'time' : t.matches('[data-alarm-name]') ? 'name' : 'person';
+        this._sheet = {...this._sheet, draft: {...this._sheet.draft, [k]: k === 'person' ? t.value || null : t.value}};
+        if (k === 'time') this._render();   // Save follows the time
+      } else if (t.matches('[data-ann-vol]')) {   // the volume bar: the number follows the thumb; the choice is kept on release
+        const n = root.querySelector('[data-ann-volnum]');
+        if (n) n.textContent = `${t.value}%`;
+        this._ann = {...this._ann, volume: +t.value};
+      } else if (t.matches('[data-ann-groupname]')) {
+        this._ann = {...this._ann, groupName: t.value};
+      } else if (t.matches('[data-ann-setname]')) {
+        this._sheet = {...this._sheet, name: t.value};
       } else if (t.matches('[data-setup-name]')) {
         if (this._setup) this._setup = {...this._setup, deviceName: t.value};   // no redraw while typing: only Next follows it
         const go = root.querySelector('.setup .go');
         if (go) go.disabled = !t.value.trim();
       } else if (t.matches('[data-setup-space]')) {
         if (this._setup) this._setup = {...this._setup, spaceName: t.value};   // kept for Finish; no redraw while typing
+      } else if (t.matches('[data-tile-q]')) {
+        this._sheet = {...this._sheet, q: t.value};
+        root.querySelector('[data-tile-list]').innerHTML = tileAddList(this._ctx(), this._sheet);
       } else if (t.matches('[data-space-search]')) {
         this._sheet = {...this._sheet, q: t.value};
         root.querySelector('[data-space-list]').innerHTML = spaceAddList(this._ctx(), this._sheet);
+      } else if (t.matches('[data-set-search]')) {
+        // Settings search (GitHub #14): the index is read once per saved profile, then each key only filters it.
+        this._setQ = t.value;
+        const ctx = this._ctx(), q = t.value.trim();
+        if (q && this._setIdx?.of !== this._profile) this._setIdx = {of: this._profile, idx: settingsIndex(ctx)};
+        const res = root.querySelector('[data-set-results]'), groups = root.querySelector('[data-set-groups]');
+        res.hidden = !q; groups.hidden = !!q;
+        res.innerHTML = q ? settingsResults(ctx, this._setIdx.idx, t.value) : '';
       } else if (t.matches('[data-find-search]')) {
         this._findQ = t.value;
         root.querySelector('[data-find-list]').innerHTML = findList(this._ctx(), t.value);
@@ -18223,6 +22970,8 @@ class PgDash extends HTMLElement {
     root.addEventListener('change', ev => {
       const t = ev.target;
       if (t.matches('[data-export-id]')) { this._sheet = {...this._sheet, id: t.value}; this._render(); }
+      if (t.matches('[data-ann-vol]')) { this._ann = {...this._ann, volume: +t.value}; this._render(); }   // the volume bar let go: the quick buttons follow
+      else if (t.matches('[data-tile-name]')) this._act({dataset: {act: 'tiles-screen-name', v: t.dataset.tileName, name: t.value}});
       else if (t.matches('[data-timer-helper]') && this._sheet?.type === 'timer') this._sheet = {...this._sheet, helper: t.value};
       else if (t.matches('[data-set=room]')) this._save({room: t.value || null});   // None: a phone with no Home room
       else if (t.matches('[data-set=alarm]')) this._save({alarm: t.value || null});
@@ -18234,6 +22983,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=deviceSize]')) this._save({deviceSize: t.value});
       else if (t.matches('[data-set=defaultPage]')) this._save({defaultPage: t.value});
       else if (t.matches('[data-set=pageHelper]')) this._save({pageHelper: t.value || null});
+      else if (t.matches('[data-saver-rule]')) { const [i, k] = t.dataset.saverRule.split(':'); this._save({saver: saverPatch(this._profile.saver, 'rule', {i: +i, k, v: t.value})}); }
       else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
       else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
       else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display', deviceName: t.value.trim() || null});   // on a synced device, its own
@@ -18243,7 +22993,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-bd]')) this._save({birthdays: editBirthday(this._profile.birthdays, t.dataset.bd, t.dataset.f, t.value)});
       else if (t.matches('[data-bd-photo]')) { this._bdayPhoto(t.dataset.bdPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-flat-photo]')) { this._flatPhoto(t.files?.[0]); t.value = ''; }
-      else if (t.matches('[data-clock-photo]')) { this._flatPhoto(t.files?.[0], true); t.value = ''; }
+      else if (t.matches('[data-clock-photo]')) { this._flatPhoto(t.files?.[0], t.dataset.clockPhoto === 'custom' ? 'custom' : true); t.value = ''; }
       else if (t.matches('[data-car-photo]')) { this._carPhoto(t.dataset.carPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-set=bdayCalendar]')) { this._save({birthdays: {...normalizeBirthdays(this._profile.birthdays), calendar: t.value || null}}); this._loadBdayEvents(); }
     });
@@ -18253,6 +23003,43 @@ class PgDash extends HTMLElement {
    * What's being held sinks in a little until the finger lifts or wanders. A quick tap never gets this far, so it moves nothing.
    * An animation rather than a class, so a render in the middle of a hold doesn't undo it.
    */
+  /**
+   * A slide along a speaker's tile (3.0): left turns it down, right up (or down and up, when this display dims up and down). A slider
+   * moves from where it was, not to the finger, so starting at the edge never jumps it; it's sent as it moves, at most three times a
+   * second, and once more at the end. A player with only up and down gets one step for each 36 pixels. Returns whether it's a slide.
+   */
+  _volSlide(g, ev) {
+    const V = g.vol, ud = g.h.closest('.tiles-home')?.dataset.dim === 'up', dx = ev.clientX - g.sx, dy = ev.clientY - g.sy, along = ud ? -dy : dx, across = ud ? dx : dy;
+    if (!V.on) {
+      if (Math.abs(along) <= 8 || Math.abs(along) <= Math.abs(across)) return false;
+      V.on = g.moved = true; clearTimeout(g.hold); this._rise(g);
+      try { g.h.setPointerCapture(V.pid); } catch { /* pointer already gone */ }
+      g.h.classList.add('tt-voling'); this._drag = true;
+    }
+    const bar = g.h.querySelector('.tt-vol'), b = bar?.querySelector('b');
+    if (V.kind === 'level') {
+      V.val = clamp01(V.start + along / (ud ? V.rect.height : V.rect.width));
+      bar?.style.setProperty('--vol', V.val.toFixed(3));
+      if (b) b.textContent = `${Math.round(V.val * 100)}%`;
+      if (Date.now() - V.last > 330) { V.last = Date.now(); this._call(volumeCalls(V.e, V.val)); }
+    } else {
+      const n = Math.trunc(along / 36);
+      while (V.sent !== n) { const up = n > V.sent; V.sent += up ? 1 : -1; this._call(volumeStepCalls(V.e, up)); this._haptic(); }
+      if (b) b.textContent = n > 0 ? 'Volume up' : n < 0 ? 'Volume down' : 'Volume';
+    }
+    return true;
+  }
+  /** The slide has ended: the last level is sent, and the bar shows it a moment longer before it fades. */
+  _volDone(g) {
+    const V = g.vol;
+    this._drag = false; this._heldAt = Date.now();   // the click after a slide is not a tap
+    g.h.classList.remove('tt-voling');
+    if (V.kind === 'level' && V.val != null) { this._call([...volumeCalls(V.e, V.val), ...(V.e.muted ? muteCalls(V.e, false) : [])]); this._optimistic(V.e.id, {volume: Math.round(V.val * 100) / 100, muted: false}); }
+    this._volShow = {id: g.h.dataset.hold, step: V.kind === 'step' ? V.sent : null};
+    clearTimeout(this._volT); this._volT = setTimeout(() => { this._volShow = null; this._render(); }, 1100);
+    this._haptic(); this._render();
+  }
+
   _sink(g, el) {
     if (!el?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     g.press = setTimeout(() => {
@@ -18392,7 +23179,6 @@ class PgDash extends HTMLElement {
       this._g = g;
       return this._sink(g, nb);
     }
-    if (ev.target.closest('.cbtn')) return;   // the paintbrush is a plain button, not part of the tile's gestures
     // Arranging: drag an item (long-list rows only by their grip, so the rest of the row still scrolls).
     const mv = ev.target.closest('[data-move]');
     if (mv && !ev.target.closest('.rm') && (!mv.classList.contains('by-grip') || ev.target.closest('.grip'))) {
@@ -18407,8 +23193,8 @@ class PgDash extends HTMLElement {
       g.hold = setTimeout(() => { if (g.moved || this._lesson?.step !== 'hold') return; g.held = true; this._act({dataset: {act: 'lesson-open'}}); }, HOLD_MS);
       return this._sink(g, pl);
     }
-    const tile = ev.target.closest('.tile[data-tile]');
-    if (tile && !tile.classList.contains('unavail')) {
+    const tile = ev.target.closest('.tile[data-tile],.tt[data-tile]');
+    if (tile && !tile.classList.contains('unavail') && !(tile.matches('.tt') && ev.target.closest('button'))) {
       const e = this._model.entities[tile.dataset.tile];
       if (!e) return;
       const g = {tile, e, sx: ev.clientX, sy: ev.clientY, rect: tile.getBoundingClientRect(), pid: ev.pointerId, moved: false, drag: false, held: false};
@@ -18429,13 +23215,22 @@ class PgDash extends HTMLElement {
     // their cards and have nothing else to hold for, so they count too.
     if (!h && !this._arrange && this._view !== 'settings' && !this._setup && !this._lesson && ev.target.closest('#view') && (ev.target.closest('.month,.task') || !ev.target.closest('button,input,select,textarea,a,label,.vrow,[data-act]'))) {
       const g = {h: ev.target, sx: ev.clientX, sy: ev.clientY, moved: false, held: false};
-      g.hold = setTimeout(() => { if (g.moved) return; g.held = true; this._haptic(); this._openMenu(`page.${this._view}`); }, HOLD_MS);
+      // Home: a blue circle with a + grows under the finger (3.0), and Add a card zooms out of it. It needs Animation on; without it the menu just opens.
+      const home = this._view === 'home' && !this._profile.locked;
+      if (home) g.spot = this._spot(ev);
+      g.screen = +(ev.target.closest('[data-screen]')?.dataset.screen || this._tilePage || 0);
+      g.hold = setTimeout(() => { if (g.moved) return; g.held = true; this._haptic(); if (home) return this._addFromSpot(g); this._openMenu(`page.${this._view}`); }, HOLD_MS);
       this._g = g;
       this._sink(g, ev.target.closest('.card,.cam'));
       return;
     }
-    if (h && !(h.matches('.card:not(.a-people):not(.car)') && ev.target.closest('button,input,select')) && !ev.target.closest('.vrow')) {   // a car's card holds from any of its parts   // a card's own buttons, and volume, get tapped quickly or leaned on: never a hold. Family is nearly all photos, so holding one counts
+    if (h && !(h.matches('.card:not(.a-people):not(.car),.tt') && ev.target.closest('button,input,select')) && !ev.target.closest('.vrow')) {   // a car's card holds from any of its parts   // a card's own buttons, and volume, get tapped quickly or leaned on: never a hold. Family is nearly all photos, so holding one counts
       const g = {h, sx: ev.clientX, sy: ev.clientY, moved: false, held: false};
+      // A speaker or TV's tile (3.0): a slide along it turns the volume, its slider where it has one, else volume up and down.
+      if (h.matches('.tiles-home .tt.tt-pl.canvol') && !this._arrange && !ev.target.closest('button')) {
+        const e = this._model.entities[h.dataset.hold], v = e && volumePlayer(this._model, e), kind = v?.available ? volumeControl(v).kind : null;
+        if (kind) g.vol = {e: v, kind, start: v.volume ?? 0, rect: h.getBoundingClientRect(), pid: ev.pointerId, sent: 0, last: 0};
+      }
       g.hold = setTimeout(() => {
         if (g.moved) return;
         g.held = true;
@@ -18482,8 +23277,9 @@ class PgDash extends HTMLElement {
       return;
     }
     if (g.lesson && this._lessonDrag(g, ev)) return;
+    if (g.vol && this._volSlide(g, ev)) return;
     // A finger that wanders (a scroll, a swipe) is not a hold.
-    if (g.h) { if (Math.abs(ev.clientX - g.sx) > 10 || Math.abs(ev.clientY - g.sy) > 10) { g.moved = true; clearTimeout(g.hold); this._rise(g); } return; }
+    if (g.h) { if (Math.abs(ev.clientX - g.sx) > 10 || Math.abs(ev.clientY - g.sy) > 10) { g.moved = true; clearTimeout(g.hold); this._rise(g); g.spot?.remove(); } return; }
     if (g.vs) {
       const v = clamp01(1 - (ev.clientY - g.rect.top) / g.rect.height), pct = Math.round(v * 100);
       g.vs.style.setProperty('--v', v);
@@ -18510,7 +23306,7 @@ class PgDash extends HTMLElement {
     const dx = ev.clientX - g.sx, dy = ev.clientY - g.sy;
     // A shade's tile follows the display's swipe direction: left to right (as lights and fans) or up and down. One that can't be set
     // part way still takes a swipe: towards open (right, or up) opens it, the other way closes it.
-    const ud = g.e.kind === 'cover' && this._profile.coverSwipe === 'updown', along = ud ? dy : dx, across = ud ? dx : dy;
+    const tl = g.tile.closest('.tiles-home'), ud = tl ? tl.dataset.dim === 'up' : g.e.kind === 'cover' && this._profile.coverSwipe === 'updown', along = ud ? dy : dx, across = ud ? dx : dy;
     const flick = g.e.kind === 'cover' && !g.e.access && g.tile.classList.contains('onoff');
     if (!g.drag && flick && Math.abs(along) > 24 && Math.abs(along) > Math.abs(across)) {
       g.flick = ud ? (along < 0 ? 1 : -1) : (along > 0 ? 1 : -1);
@@ -18575,8 +23371,10 @@ class PgDash extends HTMLElement {
     if (g.knob) { if (g.moved) this._heldAt = Date.now(); return this._dialEnd(g); }
     if (g.sheet) return this._sheetDrop(g, g.dy > Math.min(120, g.sheet.offsetHeight * 0.25));
     if (g.held) this._heldAt = Date.now();   // the click that follows lifting the finger is not a tap
+    if (g.vol?.on) return this._volDone(g);
     if (g.h) {
       clearTimeout(g.hold);
+      if (g.spot && !g.held) g.spot.remove();
       if (!g.drag) return;
       this._drag = false;
       this._heldAt = Date.now();   // the click after a slide is not a tap
@@ -18707,6 +23505,7 @@ class PgDash extends HTMLElement {
     el.style.translate = '';
     if (g.across) g.scroller.style.scrollSnapType = '';
     this._drag = false;
+    this._heldAt = Date.now();   // the click after a drop isn't a tap on the empty space it ended over
     const parent = el.parentElement, section = parent.dataset.section;
     const ids = [...parent.children].filter(c => c.hasAttribute('data-move')).map(c => c.dataset.move);
     this._html = null;
@@ -18714,6 +23513,20 @@ class PgDash extends HTMLElement {
     if (section === 'shortcuts') {
       const rest = this._profile.shortcuts.filter(id => !ids.includes(id));   // ones not on screen keep their place at the end
       return this._save({shortcuts: [...ids, ...rest]});
+    }
+    if (section?.startsWith('tiles:')) {   // Tiles, arranging one screen: the order as dropped
+      const si = +section.slice(6), ctx = this._ctx(), now = tilesNow(ctx), items = now.screens[si]?.items || [];
+      const order = ids.map(at => items[+at.split(':')[1]]).filter(Boolean), rest = items.filter(x => !order.includes(x));
+      return this._save(tilesPatch(this._profile, now.cls, now.screens.map((x, k) => (k === si ? {...x, items: [...order, ...rest]} : x))));
+    }
+    if (section?.startsWith('camsc:')) {   // a camera's shortcuts, as dropped: every display
+      const cam = `camera.${section.slice(6)}`, all = camScIds(this._ctx(), cam);
+      if (!this._hass.user?.is_admin) return this._render();
+      return this._store.setCamShortcuts(cam, [...ids, ...all.filter(id => !ids.includes(id))]).then(() => this._render());
+    }
+    if (section === 'ann-groups') {   // the Announce page's saved groups, as dropped: every display
+      const sets = this._store.household().announceSets || [], by = new Map(sets.map(g => [g.id, g]));
+      return this._store.setAnnounceSets([...ids.map(x => by.get(x)).filter(Boolean), ...sets.filter(g => !ids.includes(g.id))]).then(() => this._render());
     }
     if (section === 'climate-sc') return this._save({climateShortcuts: [...ids, ...this._profile.climateShortcuts.filter(id => !ids.includes(id))]});
     if (section === 'home-media') return this._save(homePlayersPatch(this._profile, ids));
@@ -18758,6 +23571,8 @@ class PgDash extends HTMLElement {
     if (g?.sheet) return this._sheetDrop(g, false);
     if (g?.mv) return this._dropItem(g);
     if (g?.hold) clearTimeout(g.hold);
+    if (g?.vol?.on) return this._volDone(g);
+    if (g?.spot && !g.held) g.spot.remove();   // Android cancels a long touch partway: the + circle goes with it
     if (g?.h) { if (g.drag) { g.h.classList.remove('dragging'); this._drag = false; this._html = null; this._render(); } return; }
     g?.hs?.classList.remove('dragging');
     if (g?.cp || g?.vs) { this._drag = false; this._html = null; this._sheetHtml = null; this._render(); return; }

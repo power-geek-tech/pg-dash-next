@@ -2,17 +2,22 @@
 import {DEMO_CSS} from './demo-styles.js';
 import {PHONE_CSS} from './phone-styles.js';
 import {CLOCK_CSS} from './clock-styles.js';
+import {SAVER_CSS} from './saver-styles.js';
 import {NAV_CSS} from './nav-styles.js';
+import {TICKER_CSS} from './ticker.js';
 import {STARSHIP_CSS} from './starship-styles.js';
 import {SYNTHWAVE_CSS} from './synthwave-styles.js';
-import {STEAMPUNK_CSS} from './steampunk-styles.js';
 import {FLAT_CSS} from './flat-styles.js';
+import {POPUP_CSS} from './popup-styles.js';
+import {TILE_CSS} from './tile-styles.js';
 import {WXSKY_CSS} from './wxsky.js';
 import {BDAY_CSS} from './birthday.js';
 import {UPDATE_CSS} from './update.js';
 import {VEHICLES_CSS} from './vehicles.js';
 import {COVERS_CSS} from './covers.js';
 import {SPORTS_CSS} from './sports.js';
+import {ANNOUNCE_CSS} from './announce.js';
+import {ALARMS_CSS} from './alarms.js';
 
 const EXTRA_CSS = `
 .pg{background:var(--amb-base,#0b0d12)}
@@ -131,12 +136,12 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* ── shared press-and-hold: arranging any section (wiggle, drag, hide badge, grip) ── */
 .wiggle{animation:wig .32s ease-in-out infinite alternate}
 .wiggle:nth-child(2n){animation-delay:-.16s}
-/* big cards bob instead of tilting (tilted thin borders shimmer); list rows stay still and show their grip */
+/* big cards and list rows bob instead of tilting (tilted thin borders shimmer); rows dragged by their grip bob too, so everything being arranged moves */
 .cam.wiggle,.rc.wiggle{animation-name:wig-s}
 @keyframes wig-s{from{transform:translateY(-1px)}to{transform:translateY(1px)}}
 .rail .navbtn.wiggle{animation:wig-d .16s ease-in-out infinite alternate}.rail .navbtn.wiggle:nth-child(2n){animation-delay:-.08s;animation-direction:alternate-reverse}
 @keyframes wig-d{from{transform:rotate(-4deg) translateY(-1px)}to{transform:rotate(4deg) translateY(1px)}}
-.wiggle.by-grip{animation:none}
+.wiggle.by-grip{animation-name:wig-s}
 [data-move]{position:relative;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
 .pg[data-layout] [data-move]:not(.by-grip){touch-action:none}   /* a phone's own tile and button rules would let the page scroll instead */
 [data-move].by-grip{touch-action:pan-y;cursor:default}
@@ -189,8 +194,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* Appearance → Accent-colored light sliders: lights fill in the accent; the bulb's color stays on its icon and color button */
 .pg[data-sliders=accent] .lt{--tglow:var(--glow)!important}
 .pg[data-sliders=accent] .tile.lt.on .ic{color:rgb(var(--bulb))}
-.pg[data-sliders=accent] .tile.lt.on .cbtn{box-shadow:inset 0 0 0 3px var(--c)}
-.pg:not([data-layout=phone]) #sheet-root .sheet.s-camera{width:min(980px,calc(100% - 48px))}.cv{position:relative;display:block;width:100%;aspect-ratio:16/9;max-height:calc(100vh - 230px);margin-top:14px;border-radius:var(--r-lg);overflow:hidden;background:#111;border:1px solid var(--stroke)}.cv .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.cv .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.18)}.cv .nofeed svg.i{width:56px;height:56px}.cv::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 60%,rgba(0,0,0,.6));pointer-events:none}.cv .lbl{position:absolute;left:16px;bottom:14px;z-index:2;color:#fff;font-weight:600;font-size:16px}.cv[data-st=offline] .feed,.cv[data-st=offline] .cam-stream{display:none}.cv[data-st=nostream] .cam-stream,.cv[data-st=nolink] .cam-stream{visibility:hidden}.cv-st{position:absolute;z-index:2;top:12px;left:12px;display:flex;align-items:center;gap:7px;height:26px;padding:0 11px;border-radius:13px;background:rgba(0,0,0,.72);color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}.cv-st i{width:9px;height:9px;border-radius:50%;background:var(--st);box-shadow:0 0 0 2px color-mix(in srgb,var(--st) 30%,transparent)}.cv[data-st=live] .cv-st i{animation:cvpulse 1.6s ease-in-out infinite}@keyframes cvpulse{50%{opacity:.35}}[data-st=connecting]{--st:#4da3ff}[data-st=stalled]{--st:#ffb02e}[data-st=nostream]{--st:#b9a4ff}[data-st=nolink]{--st:#ff7a2e}[data-st=offline]{--st:#8d95a3}[data-st=live]{--st:#ff4d4d}.cv-ic{background:color-mix(in srgb,var(--st) 18%,transparent);color:var(--st)}.cv-word{font-weight:600;color:var(--st)}.pg[data-motion=still] .cv[data-st=live] .cv-st i{animation:none}.cv-ptz .sect-t{margin-top:18px}.pg:not([data-layout=phone]):not([data-layout=portrait]) #sheet-root .sheet.s-camera:has(.has-ptz){width:min(1180px,calc(100% - 48px))}.pg:not([data-layout=phone]):not([data-layout=portrait]) .cv-body.has-ptz{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:20px;align-items:start}.pg:not([data-layout=phone]):not([data-layout=portrait]) .has-ptz .cv-ptz>.sect-t:first-child{margin-top:14px}.cv-chips{margin-top:0;padding-top:8px}.cv-chips .chip small{font-weight:500;opacity:.7}.cv-more{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.cv-more:empty{display:none}.cv-track{margin-top:14px}.cv-err{display:flex;align-items:center;gap:6px;color:var(--warn)}.cv-err svg.i{width:16px;height:16px;flex:none}
+.pg:not([data-layout=phone]) #sheet-root .sheet.s-camera{width:min(980px,calc(100% - 48px))}.cv{position:relative;display:block;width:100%;aspect-ratio:16/9;max-height:calc(100vh - 230px);margin-top:14px;border-radius:var(--r-lg);overflow:hidden;background:#111;border:1px solid var(--stroke)}.cv .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.cv .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.18)}.cv .nofeed svg.i{width:56px;height:56px}.cv::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 60%,rgba(0,0,0,.6));pointer-events:none}.cv .lbl{position:absolute;left:16px;bottom:14px;z-index:2;color:#fff;font-weight:600;font-size:16px}.cv[data-st=offline] .feed,.cv[data-st=offline] .cam-stream{display:none}.cv[data-st=nostream] .cam-stream,.cv[data-st=nolink] .cam-stream{visibility:hidden}.cv-st{position:absolute;z-index:2;top:12px;left:12px;display:flex;align-items:center;gap:7px;height:26px;padding:0 11px;border-radius:13px;background:rgba(0,0,0,.72);color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}.cv-st i{width:9px;height:9px;border-radius:50%;background:var(--st);box-shadow:0 0 0 2px color-mix(in srgb,var(--st) 30%,transparent)}.cv[data-st=live] .cv-st i{animation:cvpulse 1.6s ease-in-out infinite}@keyframes cvpulse{50%{opacity:.35}}[data-st=connecting]{--st:#4da3ff}[data-st=stalled]{--st:#ffb02e}[data-st=nostream]{--st:#b9a4ff}[data-st=nolink]{--st:#ff7a2e}[data-st=offline]{--st:#8d95a3}[data-st=live]{--st:#ff4d4d}.cv-ic{background:color-mix(in srgb,var(--st) 18%,transparent);color:var(--st)}.cv-word{font-weight:600;color:var(--st)}.pg[data-motion=still] .cv[data-st=live] .cv-st i{animation:none}.cv-ptz .sect-t{margin-top:18px}.pg:not([data-layout=phone]):not([data-layout=portrait]) #sheet-root .sheet.s-camera:has(.has-side){width:min(1180px,calc(100% - 48px))}.pg:not([data-layout=phone]):not([data-layout=portrait]) .cv-body.has-side{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:20px;align-items:start}.pg:not([data-layout=phone]):not([data-layout=portrait]) .has-side .cv-side>:first-child>.sect-t:first-child{margin-top:14px}.cv-chips{margin-top:0;padding-top:8px}.cv-chips .chip small{font-weight:500;opacity:.7}.cv-more{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.cv-more:empty{display:none}.cv-track{margin-top:14px}.cv-sc .sect-t{margin-top:18px}.pg:not([data-layout=phone]):not([data-layout=portrait]) .has-side .cv-side .csc-list{grid-template-columns:minmax(0,1fr)}.cv-sc .csc-list{padding-top:8px}.cv-sc .sc{width:100%}.cv-side{min-width:0}.cv-err{display:flex;align-items:center;gap:6px;color:var(--warn)}.cv-err svg.i{width:16px;height:16px;flex:none}
 .cam .ts.live{display:flex;align-items:center;gap:6px;letter-spacing:.04em;top:8px;left:8px;right:auto;height:22px;padding:0 9px;border-radius:11px;background:rgba(0,0,0,.72);opacity:1}.cam[data-move] .ts.live{display:none}.cam .ts.live i{width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 2px rgba(255,77,77,.25)}
 .rename{display:flex;gap:10px}.rename .field{flex:1;min-width:0}
 .hint{color:var(--ink2);font-size:13px;margin:10px 2px 0}
@@ -200,6 +204,11 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .ct-sw{grid-template-columns:repeat(5,52px);justify-content:start}
 /* rows size to their content: never squeeze a 2-line shortcut or a tile's status line */
 .sc-card .shortcuts{grid-auto-rows:max-content}
+/* Item 57: every shortcut the same size whatever its name: a 34px icon, 8px, and two 17px lines (cut short after that) make 100px.
+   Mini and phone shortcuts are one row each: two 15px lines fit in Mini's 44px. */
+.pg:not([data-layout=mini]):not([data-layout=phone]) .sc-card .sc:not(.add){min-height:100px}
+.pg:not([data-layout=mini]):not([data-layout=phone]) .sc-card .sc>span:last-child{line-height:17px}
+.pg[data-layout=mini] .sc-card .sc>span:last-child{line-height:15px}
 .pg[data-layout=compact] .roomcard .tiles{grid-auto-rows:minmax(106px,auto)}
 .pg[data-layout=compact] .tile .ic{width:36px;height:36px}
 .pg[data-layout=wide] .roomcard .tiles{grid-auto-rows:minmax(118px,168px);flex:1;max-height:360px}
@@ -378,14 +387,22 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .csc-list{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
 .csc .sc{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:52px;padding:8px 10px 8px 8px;font-size:13.5px}
 .csc .sc .ic{width:34px;height:34px;border-radius:11px}
+/* A light's effect, preset or color as a shortcut (item 55): the light's name on one line, the setting under it, so neither cuts the other off */
+.sc>span.fx-l{display:block;min-width:0;max-width:100%}.sc .fx-l>b,.sc .fx-l>small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sc .fx-l>b{font-weight:inherit}
 .csc .sc>span:last-child{min-width:0}.csc .sc b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.csc .sc small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pg:is([data-layout=portrait],[data-layout=compact],[data-layout=mini]) .climate>.csc-side{grid-column:1/-1}
 .a-shades .tiles{grid-auto-rows:104px}
+/* Item 57: the name on one line and the status on one, so neither runs past the tile's bottom edge */
+.a-shades .tile b{margin-top:6px}
+.a-shades .tile>span:last-child{min-width:0}
+.a-shades .tile :is(b,small){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st-h .end+.fold{margin-left:2px}
 .a-shades .card-h .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* Weather & climate: outside and inside as two matching tiles. Each shows what it is and its icon, the temperature, then two lines. */
 .a-glance{grid-area:glance;flex:none}
 .pg[data-layout] .view .a-glance{padding:12px}
+/* Portrait: the card is as tall as the clock card beside it; the Outside and Inside tiles fill it instead of leaving a gap (3.0.0). */
+.pg[data-layout=portrait] .view .a-glance{display:flex;flex-direction:column}.pg[data-layout=portrait] .view .a-glance>.gtiles{flex:1}
 .gtiles{display:flex;gap:10px}
 .a-glance .alarm{margin-top:10px}
 .gt{--c:var(--cool);flex:1 1 0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l i" "t t" "d d";align-items:center;align-content:space-between;gap:0 6px;padding:13px 14px 14px;border-radius:20px;border:1px solid var(--stroke);text-align:left;color:inherit;font:inherit;background:linear-gradient(155deg,color-mix(in srgb,var(--c) 17%,transparent),transparent 70%),var(--tile)}
@@ -414,7 +431,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* the menu that chooses a tile's source */
 .src-list{display:flex;flex-direction:column;gap:8px}.src-list .sect-t{margin:10px 2px 0}
 .src-list .pick{width:100%;color:inherit;font:inherit;cursor:pointer}
-.src-acts{display:flex;gap:8px;margin:0 0 14px}.src-acts .chip{height:40px}
+.src-acts{margin:0 0 14px}
 .pg:is([data-layout=compact],[data-layout=mini]) .a-people{display:none!important}
 /* no shortcuts yet: one wide button */
 .sc.add.first{grid-column:1/-1;flex-direction:row;gap:8px;min-height:72px;font-size:16px;font-weight:650;color:var(--ink)}
@@ -459,6 +476,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg[data-layout=wide] .pgrid .tstat:not(:only-child) .dial{width:min(210px,100%)}
 .pg[data-layout=wide] .pgrid .tstat:not(:only-child) .dial .big{font-size:42px}
 .sec-hero:not(:first-child){margin-top:20px}
+.sec-hfold{margin-left:auto;flex:none;align-self:center;width:36px;height:36px;margin-right:-10px;background:none!important;border:0!important;box-shadow:none!important;color:var(--ink3)}.sec-hfold svg.i{width:16px;height:16px}   /* the lists' own chevron (.sec-fold) */
+.sec-hero:last-child{margin-bottom:0}   /* collapsed: only the shield line */
 .alerts-v .pgrid{flex:1;min-height:0}
 .hs-top{flex:none;margin-bottom:var(--gap)}
 .hcols[data-n="1"]{width:min(560px,100%);margin:0 auto}
@@ -492,7 +511,15 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* The list of sections: the whole page on narrow screens, the left side on wide ones. */
 .set-list{display:grid;grid-auto-rows:max-content;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:var(--gap);align-items:start}
 .set-group.card{padding:14px 10px 8px}
+/* The search and its results span the page; the groups are the list's own grid items, so they share its gap and columns. */
+.set-list>:is(.set-search,[data-set-results]){grid-column:1/-1}
+[data-set-results]:not([hidden]){display:grid;gap:var(--gap)}
+[data-set-groups]:not([hidden]){display:contents}
+.set-search{margin:0 0 12px}.set-hit{animation:sethit 1.8s ease-out}@keyframes sethit{0%,40%{background:rgba(var(--glow),.22)}100%{background:transparent}}
 .set-group .sect-t{margin:0 10px 6px}
+/* A "Good to know" card: a plain list, each point a bold lead-in; its links sit under the point they belong to. */
+.set-info{margin:2px 0 4px;padding-left:20px;display:grid;gap:10px;font-size:14px;line-height:1.45;color:var(--ink2)}.set-info li::marker{color:var(--ink3)}.set-info b{color:var(--ink);font-weight:600}.set-info .set-links{margin:8px 0 0}
+.set-links{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 10px}.set-links a{text-decoration:none}.set-links a.chip{color:inherit}
 .set-link{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:7px 10px;border-radius:16px;color:var(--ink);text-align:left;font:inherit}
 .set-link:active{background:var(--tile-press)}
 .set-link .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--track);color:var(--ink2)}
@@ -516,7 +543,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .set-title{margin:4px 6px 14px;font-size:22px;font-weight:650;letter-spacing:-.02em;line-height:1.1}
 .set-note{margin:10px 4px 2px;font-size:13px;line-height:1.4;color:var(--ink2)}
 .card-h+.set-note{margin:-4px 0 12px}
-.set-row.sub-row{margin-left:6px;padding-left:14px;border-left:2px solid var(--stroke)}   /* a switch's own options, shown while it's on */
+.set-row.sub-row,.hc-opts{margin-left:6px;padding-left:14px;border-left:2px solid var(--stroke)}   /* a switch's own options, shown while it's on; .hc-opts: a Home card's, in Cards on Home */
 .set-val{margin-left:auto;font-size:14.5px;font-weight:600}
 .settings-v .page-row{width:100%}
 .settings-v .card-h{flex-wrap:wrap;gap:2px 10px}.settings-v .card-h h3{white-space:nowrap}
@@ -540,6 +567,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .place-ha{margin-bottom:12px}.find-dev{margin-top:10px}.find-dev .players-pick{max-height:none;overflow:visible}
 .find-list .pick .st{background:none;color:var(--ink3)}.find-list .find-on .st{color:var(--good)}.find-list .find-add .st{color:var(--accent)}
 .find-why{margin-top:0}.find-often{margin:2px 0 4px}
+.find-by{margin:0 0 10px}.find-by>[data-v=""]{flex:0 0 44px}.find-bh{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:40px;padding:0}.find-bh .n{margin-left:auto}.find-bh svg{width:16px;height:16px;flex:none}.find-minor{margin-top:14px}
 .page-row.two .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:6px}.page-row.two .t>*{padding:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .page-row.two>b.num{flex:none;font-size:16px;font-weight:600;padding-right:6px}
 .rs-lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:8px}.rs-lines .page-row{position:relative;min-width:0}.rs-lines .page-row small{color:var(--ink2);font-size:14px}.rs-lines .page-row.lit small{color:var(--accent);font-weight:600}
@@ -552,7 +580,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .lesson h1{outline:0}.lesson .lesson-skip{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:4px 8px;margin:14px 0 0;text-align:center}.lesson-skip small{color:var(--ink3)}.lesson-menu .gn .st{margin-left:0}
 .lesson .setup-nav{flex-wrap:wrap}.lesson .card{width:min(620px,100%)}.lesson p{line-height:1.5;margin:10px 0}.lesson .eyebrow{margin-bottom:4px}
 .lesson-stage{display:grid;place-items:center;padding:10px 0}.lesson-lamp{width:min(230px,80%);touch-action:pan-y;text-align:left;font:inherit;color:inherit;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.lesson-stage.two{grid-template-columns:repeat(2,minmax(0,230px));justify-content:center;gap:12px}.lesson-stage.two .lesson-lamp{width:100%}.lesson .lesson-colors{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:4px 0 0;min-height:44px}.lesson .lesson-say{min-height:3em;text-align:center}.lesson-menu .gn{flex-wrap:wrap}.lesson-menu .gn[aria-pressed=true]{border-color:rgba(var(--glow),.6)}.lesson-menu .note{flex-basis:100%;margin:0;padding-left:46px;text-align:left;white-space:normal}
+.lesson-stage.two{grid-template-columns:repeat(2,minmax(0,230px));justify-content:center;gap:12px}.lesson-stage.two .lesson-lamp{width:100%}.lesson .lesson-say{min-height:3em;text-align:center}.lesson-menu .gn{flex-wrap:wrap}.lesson-menu .gn[aria-pressed=true]{border-color:rgba(var(--glow),.6)}.lesson-menu .note{flex-basis:100%;margin:0;padding-left:46px;text-align:left;white-space:normal}
 .lesson-art{width:min(320px,100%);height:auto;fill:var(--track);stroke:none}.lesson-art .pg0{fill:none;stroke:var(--stroke-hi);stroke-width:2}.lesson-art .cd{fill:var(--tile-press)}.lesson-art .rg{fill:rgba(var(--glow),.25)}.lesson-art .dt{fill:var(--accent)}
 .pg:is([data-layout=mini],[data-layout=phone]) .lesson p{font-size:14px;margin:6px 0}.pg[data-layout=mini] .lesson-menu{display:grid;grid-template-columns:1fr 1fr}.pg[data-layout=mini] .lesson-art{width:200px}.pg[data-layout=mini] .lesson .lesson-say{min-height:0}
 /* Theme picker: each theme drawn small, in its own colors whichever one is in use */
@@ -607,10 +635,15 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 /* picker */
 .picker-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 .picker-top .seg{flex:none}
+/* A popup's tabs over its list (device pickers, a light's White/Color/Effects, a player's browse sources): more than fit stay on one
+   line and slide sideways on their own; the list below only scrolls up and down. Popup and phone styles wrap other choice rows, not these. */
+.seg:is(.picker-tabs,.ltabs,.bsrc){display:inline-flex;flex-wrap:nowrap;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x}
+.seg:is(.picker-tabs,.ltabs,.bsrc)::-webkit-scrollbar{display:none}
+.seg:is(.picker-tabs,.ltabs,.bsrc) button{flex:none;white-space:nowrap}
 .search{flex:1;min-width:200px;display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:14px;background:var(--tile);border:1px solid var(--stroke-hi)}
 .search input{flex:1;background:none;border:0;outline:0;color:var(--ink);font:inherit;font-size:14.5px;min-width:0}
 .search svg.i{width:18px;height:18px;color:var(--ink3)}
-.picker{max-height:min(420px,calc(var(--pg-h,800px) / var(--z,1) - 260px))}
+.picker{max-height:min(420px,calc(var(--pg-h,800px) / var(--z,1) - 260px));overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
 .pick small{max-width:100%}
 
 /* sheets */
@@ -625,14 +658,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 
 /* Section 3: color, fans and the room panel */
 .tile .pct{margin-left:auto}
-.cbtn{--c:var(--stroke-hi);width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--track);color:var(--ink);margin-left:8px;box-shadow:inset 0 0 0 2px var(--c);cursor:pointer;transition:transform .3s var(--spring)}
-.cbtn:active{transform:scale(.88)}
-.cbtn svg.i{width:19px;height:19px}
-.tile.on .cbtn{background:rgba(255,255,255,.92);color:#2a2a2a}
 .sc{position:relative}
-.sc .cbtn{position:absolute;top:8px;right:8px;width:36px;height:36px}
-.sc .cbtn svg.i{width:17px;height:17px}
-[data-layout=mini] .cbtn,[data-tiny] .cbtn{width:32px;height:32px}
 .lpane{min-width:0}
 .ltabs{margin:0 0 14px}
 .ltabs button{height:38px}
@@ -668,21 +694,19 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .roomcard .tiles.many .tile .ic svg.i{width:19px;height:19px}
 .roomcard .tiles.many .tile b{margin-top:4px;font-size:14px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .roomcard .tiles.many .tile .pct{font-size:17px}
-.roomcard .tiles.many .cbtn{width:36px;height:36px}
 [data-layout=phone] .room-panel .tiles{grid-template-columns:repeat(2,1fr)!important}
 /* Home room card in portrait and landscape (Follow-up 3; very short mini screens keep their own tiles): shorter light and fan tiles, so more controls fit above the fold.
    Icon on the left; the name across the top (up to two lines); status, level and the color button below it.
-   The whole tile still takes taps, holds and sideways drags; the color button keeps a 36px target. */
-.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles,.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles.many{grid-auto-rows:max-content!important;gap:10px}
-.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"ic b b b" "ic s pct cb";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:74px;padding:10px 12px}
+   The whole tile still takes taps, holds and sideways drags.
+   Every row is 76px, whatever the text (item 57): a name of up to two 18px lines, 2px, and a 16px status line fit inside it. */
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles,.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles.many{grid-auto-rows:76px!important;gap:10px}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b b" "ic s pct";align-items:center;align-content:center;column-gap:10px;row-gap:2px;height:76px;min-height:0;padding:10px 12px}
 .pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile>.top,.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile>span:last-child{display:contents}
 .pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .ic{grid-area:ic;width:36px;height:36px}
 .pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .ic svg.i{width:20px;height:20px}
-.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile b{grid-area:b;margin:0;font-size:15px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile small{grid-area:s;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .pct{grid-area:pct;margin:0;font-size:15px;font-weight:650}
-.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .cbtn{grid-area:cb;margin:0;width:36px;height:36px}
-.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .cbtn svg.i{width:17px;height:17px}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile b{grid-area:b;margin:0;font-size:15px;line-height:18px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile small{grid-area:s;margin:0;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile .pct{grid-area:pct;margin:0;line-height:16px;font-size:15px;font-weight:650}
 /* With a level to show (a dimmed light, or any drag), the level takes the status word's place: the fill shows it too,
    and the group or effect name is still in the light's panel */
 .pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile:is(.lvl,.dragging) small{display:none}
@@ -693,15 +717,13 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pg:is([data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))!important}
 /* Room panels with Settings → Rooms → Room tiles on Short: the same short tiles as Home's room card, on every layout */
 .room-panel[data-tiles=short] .tiles{grid-auto-rows:max-content!important}
-.room-panel[data-tiles=short] .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"ic b b b" "ic s pct cb";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:68px;padding:10px 12px}
+.room-panel[data-tiles=short] .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b b" "ic s pct";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:68px;padding:10px 12px}
 .room-panel[data-tiles=short] .tile>.top,.room-panel[data-tiles=short] .tile>span:last-child{display:contents}
 .room-panel[data-tiles=short] .tile .ic{grid-area:ic;width:36px;height:36px}
 .room-panel[data-tiles=short] .tile .ic svg.i{width:20px;height:20px}
 .room-panel[data-tiles=short] .tile b{grid-area:b;margin:0;font-size:15px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .room-panel[data-tiles=short] .tile small{grid-area:s;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .room-panel[data-tiles=short] .tile .pct{grid-area:pct;margin:0;font-size:15px;font-weight:650}
-.room-panel[data-tiles=short] .tile .cbtn{grid-area:cb;margin:0;width:36px;height:36px}
-.room-panel[data-tiles=short] .tile .cbtn svg.i{width:17px;height:17px}
 .room-panel[data-tiles=short] .tile:is(.lvl,.dragging) small{display:none}
 .room-panel[data-tiles=short] .tile:is(.lvl,.dragging) .pct{grid-column:2/4;grid-row:2;justify-self:start}
 .room-panel[data-tiles=short] .tile.fan:not(.dragging) .pct{display:none}
@@ -1080,7 +1102,8 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .tm-bar{display:block;height:4px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--p),var(--track) var(--p))}
 .tm-ctl{display:flex;gap:4px}.tm-plus{font-size:13px;font-weight:700}
 .tm-new{align-self:flex-start}
-.tm-home.tm-chips{flex-direction:row;flex-wrap:wrap;margin-top:0;gap:6px}.tm-chip{height:30px;flex:none}.tm-chip .tm-left{font-size:14px;line-height:1}.tm-chip.paused{color:var(--ink2)}
+.tm-home.tm-chips{flex-direction:row;flex-wrap:wrap;margin-top:0;gap:6px}.pg:not([data-layout=mini]) .tm-home.tm-chips{margin-top:12px}.tm-chip{height:30px;flex:none}.tm-chip .tm-left{font-size:14px;line-height:1}.tm-chip.paused{color:var(--ink2)}
+.tm-wash{display:flex;flex-wrap:wrap;gap:6px}.tm-wash>.chip{padding-inline:10px;gap:6px}.tm-chip.tm-done{color:var(--good);background:color-mix(in srgb,var(--good) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--good) 45%,transparent)}.tm-chip>.num{font-weight:700;margin-left:2px}
 .tm-home.tm-sheet{margin:0 0 14px}
 .tm-name{width:100%;margin-bottom:12px}
 .tm-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}.tm-preset{justify-content:center;height:52px;font-size:16px}
@@ -1132,4 +1155,4 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
+export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + ALARMS_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them

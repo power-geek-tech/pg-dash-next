@@ -3,18 +3,19 @@
 import {icon} from './icons.js';
 import {esc, menuIdLine, menuSwitch} from './html.js';
 import {agoText, timeText} from '../core/time.js';
-import {carReading, carWhere, carLockState, tireAttrs, carDetailRows, carSections, carPartShown, carCardAdded, carPartOf, onCarCard, CAR_PARTS, carComfort, carTemps, carTires, tireFloor, readingIcon} from '../core/cars.js';
+import {carReading, carWhere, carLockState, carsLockSummary, carTireAlert, tireAttrs, carDetailRows, carSections, carPartShown, carCardAdded, carPartOf, onCarCard, CAR_PARTS, carComfort, carTemps, carTires, tireFloor, readingIcon} from '../core/cars.js';
 import {arranged, hiddenIn} from '../core/arrange.js';
 import {HISTORY_RANGES, rangeHours, summarize} from '../core/history.js';
 import {itemBits, sectionAttr} from './arrange.js';
 import {chartPaths, timeLabels} from './history.js';
 import {closeX} from './sheets.js';
+import {carControls, carStartOpts} from '../core/cars.js';
 
 // Each car's drawing gets its own color when there's no photo.
 const CAR_TINTS = ['var(--accent)', 'var(--cool)', 'var(--good)', 'var(--heat)'];
 
 /** A drawn car, side on, for one with no photo in Home Assistant. Gradients only: nothing blurred or blended, for slow tablets. */
-function carDrawing(i) {
+export function carDrawing(i) {
   const g = `cg${i}`, tint = CAR_TINTS[i % CAR_TINTS.length];
   const wheel = x => `<circle cx="${x}" cy="128" r="27" fill="#0b0d12"/><circle cx="${x}" cy="128" r="17" fill="none" stroke="#b9c0cc" stroke-opacity=".7" stroke-width="5"/><circle cx="${x}" cy="128" r="5" fill="#b9c0cc" fill-opacity=".8"/>`;
   return `<svg class="car-draw" viewBox="0 0 420 175" aria-hidden="true">
@@ -76,17 +77,19 @@ function lockStat(car, states, names) {
 function climateStat(car, states) {
   const s = car.climate && states[car.climate];
   if (!s) return null;
-  const a = s.attributes || {}, cur = a.current_temperature, on = !['off', 'unavailable', 'unknown'].includes(s.state);
-  return {ic: on ? (s.state === 'cool' ? 'snow' : 'thermo') : 'thermo', title: on ? 'Climate on' : 'Climate off', sub: cur != null ? `Cabin ${Math.round(cur)}°` : a.temperature != null ? `Set to ${Math.round(a.temperature)}°` : on ? 'Running' : 'Off', tone: on ? 'accent' : '',
-    act: `data-act="car-climate-open" data-v="${esc(car.id)}"`};
+  const act = `data-act="car-climate-open" data-v="${esc(car.id)}"`;
+  // Not answering: never "Climate off", since the car hasn't said so.
+  if (['unavailable', 'unknown'].includes(s.state)) return {ic: 'thermo', title: 'Climate unknown', sub: 'The car isn’t answering', tone: 'dim', act};
+  const a = s.attributes || {}, cur = a.current_temperature, on = s.state !== 'off';
+  return {ic: on ? (s.state === 'cool' ? 'snow' : 'thermo') : 'thermo', title: on ? 'Climate on' : 'Climate off', sub: cur != null ? `Cabin ${Math.round(cur)}°` : a.temperature != null ? `Set to ${Math.round(a.temperature)}°` : on ? 'Running' : 'Off', tone: on ? 'accent' : '', act};
 }
 
 function tireStat(car, states) {
   let vals = car.tires.map(id => carReading(states, id)).filter(r => r && typeof r.value === 'number');
   if (!vals.length) vals = tireAttrs(states, car.tireStatus);
-  const warn = (car.tireWarn && states[car.tireWarn]?.state === 'on') || (car.tireStatus && !/normal|ok|unknown|unavailable/i.test(states[car.tireStatus]?.state || 'ok'));
+  const alert = carTireAlert(car, states), warn = alert === 'warn';
   const act = `data-act="car-tires" data-v="${esc(car.id)}"`;
-  if (!vals.length) return car.tireWarn || car.tireStatus ? {ic: 'tire', title: warn ? 'Tire low' : 'Tires', sub: warn ? 'Check the pressure' : 'Pressure OK', tone: warn ? 'warn' : '', act} : null;
+  if (!vals.length) return alert ? {ic: 'tire', title: warn ? 'Tire low' : 'Tires', sub: warn ? 'Check the pressure' : alert === 'ok' ? 'Pressure OK' : 'Not reporting', tone: warn ? 'warn' : alert === 'ok' ? '' : 'dim', act} : null;
   const unit = vals[0].unit, lo = Math.min(...vals.map(r => r.value)), hi = Math.max(...vals.map(r => r.value));
   const fmt = v => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
   const bad = warn || lo < tireFloor(unit);
@@ -104,7 +107,7 @@ function readingStat(ctx, car, id) {
 }
 
 /** One car's card. `i` picks its drawing's color. Every part opens something; holding anywhere opens the car's menu. */
-function carCard(ctx, car, i) {
+export function carCard(ctx, car, i) {
   const st = ctx.states || {}, p = ctx.p || {}, names = id => entityName(st, id, car), on = carPartShown(car, p);
   const where = carWhere(st, car.where);
   const model = carModelLine(car);
@@ -118,19 +121,18 @@ function carCard(ctx, car, i) {
   ].filter(Boolean);
   const tile = t => `<button class="car-stat ${t.tone ? `t-${t.tone}` : ''}" ${t.act || ''} ${hold(t.key)}><span class="car-ic">${icon(t.ic)}</span><div><b>${esc(t.title)}</b><span class="num">${esc(t.sub)}</span></div></button>`;
   const lock = car.lock && carLockState(st, car.lock);
-  const startOn = car.start && car.start.startsWith('switch.') && st[car.start]?.state === 'on';
   const climOn = car.climate && !['off', 'unavailable', 'unknown'].includes(st[car.climate]?.state);
   const btns = [
     car.lock && (lock === 'unlocked' || lock === 'jammed' || lock === 'unknown'
       ? `<button class="chip car-btn" data-act="car-lock" data-id="${esc(car.lock)}">${icon('lock')}Lock</button>`
       : `<button class="chip car-btn" data-act="car-unlock" data-id="${esc(car.lock)}" ${lock === 'moving' ? 'disabled' : ''}>${icon('unlock')}Unlock</button>`),
-    car.start && `<button class="chip car-btn${startOn ? ' on' : ''}" data-act="car-start" data-id="${esc(car.start)}" aria-pressed="${startOn}">${icon('power')}${startOn ? 'Stop' : 'Start'}</button>`,
-    car.climate && `<button class="chip car-btn${climOn ? ' on' : ''}" data-act="car-climate" data-id="${esc(car.climate)}" aria-pressed="${climOn}">${icon('thermo')}Climate</button>`,
+    ...carStartChips(ctx, car),
+    car.climate && `<button class="chip car-btn${climOn ? ' on' : ''}" data-act="car-climate" data-id="${esc(car.climate)}" aria-pressed="${climOn}" ${['unavailable', 'unknown'].includes(st[car.climate]?.state) ? 'disabled' : ''}>${icon('thermo')}Climate</button>`,
     `<button class="chip car-btn" data-act="car-details" data-v="${esc(car.id)}">${icon('info')}Details</button>`,
   ].filter(Boolean);
   const photo = car.picture ? `<img class="car-pic" src="${esc(car.picture)}" alt="" loading="lazy" decoding="async">`
     : carDrawing(i) + (p.locked ? '' : `<label class="chip car-addpic">${icon('upload')}Add a photo<input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden></label>`);
-  const updated = !(p.carHide || []).includes('updated') && car.updated ? `Updated ${agoText(car.updated, ctx.now || new Date())}` : '';
+  const updated = !(p.carHide || []).includes('updated') && car.updated ? `${car.reported ? 'Updated' : 'Last change'} ${agoText(car.updated, ctx.now || new Date())}` : '';
   const b = itemBits(ctx, 'cars', `car.${car.id}`);   // saved as car.<device>, the shape stored sections keep
   return `<section class="card car${car.available ? '' : ' off'}${b.cls}" ${b.attrs} data-key="car-${esc(car.id)}${b.on ? '-mv' : ''}">${b.badge}
     <div class="car-h"><div><h3>${esc(car.name)}</h3>${model && model !== car.name ? `<span class="sub">${esc(model)}</span>` : ''}</div>
@@ -157,12 +159,38 @@ export function shownCars(m, p) {
   return arranged(p || {}, 'cars', cars.map(c => `car.${c.id}`)).map(id => by.get(id.slice(4)));
 }
 
+/**
+ * Start, Stop and Extend for a car (3.0, punch list 62), only what its integration offers. While a command is on its way, its button
+ * says so; when the car can't be reached, Start is grayed out.
+ */
+export function carStartChips(ctx, car) {
+  const c = carControls(car, ctx.states || {}, ctx.services), pend = ctx.carPending?.[car.id];
+  if (!c) return [];
+  const v = `data-v="${esc(car.id)}"`;
+  if (pend) return [`<button class="chip car-btn on" disabled>${icon('power')}${pend.what === 'stop' ? 'Stopping…' : 'Starting…'}</button>`];
+  if (c.running && c.stop) return [`<button class="chip car-btn on" data-act="car-stop" ${v} aria-pressed="true">${icon('power')}Stop</button>`, c.extend && ctx.states?.[c.extend]?.state !== 'unavailable' ? `<button class="chip car-btn" data-act="car-extend" ${v}>${icon('plus')}Extend</button>` : ''].filter(Boolean);
+  const start = `<button class="chip car-btn${c.running ? ' on' : ''}" data-act="car-start" ${v} ${c.offline ? 'disabled title="The car isn’t answering"' : ''}>${icon('power')}${c.running ? 'Running' : 'Start'}</button>`;
+  return [start, c.running === null && c.stop && c.stop.kind !== 'switch' ? `<button class="chip car-btn" data-act="car-stop" ${v}>${icon('power')}Stop</button>` : ''].filter(Boolean);
+}
+
+/** Start for a car that starts through its integration's action: how long, and how warm or cool. Asks with the safety note. */
+export function carStartSheet(ctx, s) {
+  const car = (ctx.m.cars || []).find(x => x.id === s.car), c = car && carControls(car, ctx.states || {}, ctx.services);
+  if (!c?.opts) return '';
+  const o = carStartOpts({min: s.min, temp: s.temp}, c.opts, ctx.tempUnit), [lo, hi] = c.opts.min, step = o.unit === '°F' ? 1 : 0.5;
+  const mins = [5, 10, 15].filter(n => n >= lo && n <= hi);
+  return `<div class="sheet-h"><span class="iconbtn" style="background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)">${icon('power')}</span><div><h2>Start ${esc(car.name)}?</h2><span>${CAR_SAFETY}</span></div><span class="end">${closeX}</span></div>
+    <div class="set-row"><div><b>Run for</b><span>The car may stop sooner on its own</span></div><div class="seg">${mins.map(n => `<button data-act="car-start-opt" data-k="min" data-v="${n}" aria-pressed="${o.min === n}">${n} min</button>`).join('')}</div></div>
+    <div class="set-row"><div><b>Climate</b><span>Heat or cool to</span></div><div class="car-temp"><button class="chip" data-act="car-start-opt" data-k="temp" data-v="${o.temp - step}" aria-label="Cooler">−</button><b class="num">${o.temp}${o.unit}</b><button class="chip" data-act="car-start-opt" data-k="temp" data-v="${o.temp + step}" aria-label="Warmer">+</button></div></div>
+    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn primary" data-act="car-start-go" data-v="${esc(car.id)}">${icon('power')}Start</button></div>`;
+}
+export const CAR_SAFETY = 'Only start a vehicle outdoors, never in a garage or enclosed space.';
+
 export function renderVehicles(ctx) {
   const all = ctx.m.cars || [], st = ctx.states || {}, cars = shownCars(ctx.m, ctx.p);
   if (!all.length) return `<div class="view" data-key="vehicles"><div class="page-h"><h1>Vehicles</h1></div><div class="empty">No cars found in Home Assistant. A car shows here once its integration is set up, or once you mark a device as a car in Find a Device.</div></div>`;
   if (!cars.length) return `<div class="view" data-key="vehicles"><div class="page-h"><h1>Vehicles</h1></div><div class="empty">Every car is hidden on this display. <button class="chip" data-act="set-open" data-v="vehicles">${icon('settings')}Vehicle settings</button></div></div>`;
-  const unlocked = cars.filter(c => c.lock && carLockState(st, c.lock) === 'unlocked').length;
-  const sub = [`${cars.length} ${cars.length === 1 ? 'vehicle' : 'vehicles'}`, unlocked ? `${unlocked} unlocked` : cars.some(c => c.lock) ? 'All locked' : ''].filter(Boolean).join(' · ');
+  const sub = [`${cars.length} ${cars.length === 1 ? 'vehicle' : 'vehicles'}`, carsLockSummary(cars, st)].filter(Boolean).join(' · ');
   return `<div class="view" data-key="vehicles"><div class="page-h"><h1>Vehicles</h1><span class="sub">${esc(sub)}</span></div>
     <div class="cars" data-n="${Math.min(cars.length, 3)}" ${sectionAttr('cars')}>${cars.map(c => carCard(ctx, c, all.indexOf(c))).join('')}</div></div>`;
 }
@@ -231,10 +259,7 @@ function controlRow(ctx, car, id) {
     return rowTag(b, ' ctl', '', key, `${lead}<b class="num">${esc(stateText(st, id))}</b>${ls === 'locked' ? `<button class="chip" data-act="car-unlock" data-id="${esc(id)}">Unlock</button>` : `<button class="chip" data-act="car-lock" data-id="${esc(id)}">Lock</button>`}`);
   }
   if (d === 'climate') return rowTag(b, '', `data-act="car-climate-open" data-v="${esc(car.id)}"`, key, `${lead}<b class="num">${s.state === 'off' ? 'Off' : 'On'}</b>${icon('chev')}`);
-  if (id === car.start) {
-    const on = d === 'switch' && s.state === 'on';
-    return rowTag(b, ' ctl', '', key, `${lead}<button class="chip${on ? ' accent' : ''}" data-act="car-start" data-id="${esc(id)}">${on ? 'Stop' : 'Start'}</button>`);
-  }
+  if (id === car.start) return rowTag(b, ' ctl', '', key, `${lead}${carStartChips(ctx, car).join('')}`);
   if (d === 'switch' || d === 'input_boolean') {
     const on = s.state === 'on';
     return rowTag(b, ' ctl', `data-act="car-toggle" data-id="${esc(id)}" role="switch" aria-checked="${on}"`, key, `${lead}<span class="switch ${on ? 'on' : ''}"><i></i></span>`);
@@ -301,7 +326,7 @@ export function carRowMenuSheet(ctx, s) {
     ${menuSwitch('car-card', 'car', 'On the car’s card', carded ? 'Shows on the Vehicles page' : 'Only here in Details', carded, `data-id="${esc(part)}" data-v="${esc(car.id)}"`)}
     ${tires ? '' : row('car-row-rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', id)}
     ${menuSwitch('car-fold', 'down', `Behind ${what}`, behind ? `Shows after a tap on ${what}` : `Shows without a tap on ${what}`, behind, `${id} data-sec="${esc(s.sec)}"`)}
-    ${row('move', 'grip', 'Move', ctl ? 'Rearrange the controls' : 'Rearrange the readings', `data-sec="${esc(s.sec)}"`)}
+    ${row('move', 'grip', 'Move', ctl ? 'In the controls' : 'In the readings', `data-sec="${esc(s.sec)}"`)}
     ${row('hide-item', 'eyeoff', 'Hide', 'From Details on this display', `data-sec="${esc(s.sec)}" ${id}`)}
   </div>${p.showIds ? menuIdLine(s.id) : ''}`;
 }
@@ -323,7 +348,7 @@ export function carMenuSheet(ctx, s) {
   const lock = car.lock && carLockState(st, car.lock), where = carWhere(st, car.where);
   const own = [
     car.lock && (lock === 'locked' || lock === 'moving' ? row('car-unlock', 'unlock', 'Unlock', asks, `data-id="${esc(car.lock)}"`) : row('car-lock', 'lock', 'Lock', '', `data-id="${esc(car.lock)}"`)),
-    car.start && row('car-start', 'power', car.start.startsWith('switch.') && st[car.start]?.state === 'on' ? 'Stop the engine' : 'Remote start', asks, `data-id="${esc(car.start)}"`),
+    ...(c => (!c ? [] : c.running && c.stop ? [row('car-stop', 'power', 'Stop the engine', '', v)] : [row('car-start', 'power', 'Remote start', asks, v), ...(c.running === null && c.stop ? [row('car-stop', 'power', 'Stop the engine', '', v)] : [])]))(carControls(car, st, ctx.services)),
     car.climate && row('car-climate-open', 'thermo', 'Climate', 'Temperature, defrost and seats', v),
     car.where && row('car-map', 'pin', 'Show on the map', where || 'Where it is', v),
     row('car-details', 'info', 'Details', 'Readings, history and controls', v),
@@ -333,7 +358,7 @@ export function carMenuSheet(ctx, s) {
   return `${head}<div class="actions-list">${own.join('')}<div class="menu-gap"></div>
     ${row('car-rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', v)}
     <label class="gn"><input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden><span class="st" style="background:var(--track)">${icon('upload')}</span>${car.picture ? 'Change photo' : 'Add a photo'}<span>On every display</span></label>
-    ${many ? row('move', 'grip', 'Move', 'Rearrange the cars', 'data-sec="cars"') : ''}
+    ${many ? row('move', 'grip', 'Move', 'In the cars', 'data-sec="cars"') : ''}
     ${row('car-hide', 'eyeoff', 'Hide', 'From Vehicles on this display', v)}
     ${row('set-open', 'settings', 'Vehicle settings', 'What each card shows', 'data-v="vehicles"')}
   </div>${p.showIds ? menuIdLine(`device:${car.id}`) : ''}`;
@@ -368,7 +393,7 @@ export function carMapSheet(ctx, s) {
   if (a.latitude == null || a.longitude == null) map = `<div class="pmap-empty">${icon('pin')}<b>No location to show</b><span>${esc(car.name)} is ${where === 'Home' ? 'home' : where === 'Away' ? 'away' : `at ${esc(where)}`}, but Home Assistant has no GPS position for it.</span></div>`;
   else if (s.map === 'failed') map = `<div class="pmap-empty">${icon('pin')}<b>The map couldn’t load here</b><span>Open the car in Home Assistant to see the map.</span></div>`;
   else map = `<div class="pmap" data-key="cmap-${esc(car.id)}" data-keep data-map="${esc(car.where)}"></div>`;
-  const facts = [a.gps_accuracy != null && ['Accuracy', `± ${Math.round(a.gps_accuracy)} m`], car.updated && ['Last report', agoText(car.updated, now)]].filter(Boolean);
+  const facts = [a.gps_accuracy != null && ['Accuracy', `± ${Math.round(a.gps_accuracy)} m`], car.updated && [car.reported ? 'Last report' : 'Last change', agoText(car.updated, now)]].filter(Boolean);
   return `${carHead(car, car.name, `${where} ${sinceTxt}`.trim(), 'pin', true)}
     ${map}
     ${facts.length ? `<div class="car-facts">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b class="num">${esc(v)}</b></div>`).join('')}</div>` : ''}
@@ -422,14 +447,14 @@ export function carTiresSheet(ctx, s) {
     return `<${tag} class="tire-c t-${k}${low ? ' low' : ''}"${t.id ? ` data-act="car-hist" data-id="${esc(t.id)}"` : ''}><span>${label}</span><b class="num">${fmt(t.value)}<small>${esc(t.unit)}</small></b><em>${low ? 'Low' : 'OK'}</em></${tag}>`;
   };
   const others = tires.filter(t => !t.corner);
-  const warn = car.tireWarn && st[car.tireWarn]?.state === 'on';
+  const alert = carTireAlert(car, st), warn = alert === 'warn';
   const body = tires.length ? `<div class="tire-map">${cell('fl', 'Front left')}${cell('fr', 'Front right')}
       <svg class="tire-car" viewBox="0 0 120 220" aria-hidden="true"><rect x="18" y="8" width="84" height="204" rx="38" fill="var(--tile)" stroke="var(--stroke)" stroke-width="2"/><path d="M30 70q30-16 60 0v36H30zM32 150h56v26q-28 12-56 0z" fill="var(--track)"/>
         ${[[10, 40], [100, 40], [10, 150], [100, 150]].map(([x, y]) => `<rect x="${x}" y="${y}" width="10" height="32" rx="4" fill="var(--ink3)"/>`).join('')}</svg>
       ${cell('rl', 'Rear left')}${cell('rr', 'Rear right')}</div>
       ${others.length ? `<div class="car-list">${others.map(t => (t.id ? readingRow(ctx, car, t.id) : '')).join('')}</div>` : ''}
       <p class="hint">Low below ${fmt(floor)} ${esc(unit)}.${warn ? ' The car reports a tire warning.' : ''}</p>`
-    : `<div class="hist-msg"><b>${warn ? 'The car reports a tire warning' : 'Pressure OK'}</b><span>${esc(car.name)} doesn’t report each tire’s pressure, only whether one is low.</span></div>`;
+    : `<div class="hist-msg"><b>${warn ? 'The car reports a tire warning' : alert === 'ok' ? 'Pressure OK' : 'Tire warning not reporting'}</b><span>${alert === 'unknown' ? `${esc(car.name)}’s tire warning isn’t answering, so PG Dash can’t say the pressure is OK.` : `${esc(car.name)} doesn’t report each tire’s pressure, only whether one is low.`}</span></div>`;
   return `${carHead(car, 'Tires', car.name, 'tire')}${body}`;
 }
 
@@ -482,6 +507,7 @@ export function carHistorySheet(ctx, s, data) {
 
 // Sizes only: every theme's colors come through the shared variables. Nothing here moves, blurs or blends.
 export const VEHICLES_CSS = `
+.car-temp{display:flex;align-items:center;gap:12px}.car-temp b{min-width:4.2ch;text-align:center;font-size:18px}
 .cars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:var(--gap);max-height:calc(100% - 58px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;padding-bottom:12px}
 .cars[data-n="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cars[data-n="1"]{grid-template-columns:minmax(0,520px)}
@@ -498,7 +524,7 @@ export const VEHICLES_CSS = `
 .car-photo{position:relative;height:clamp(96px,22vh,170px);cursor:pointer}
 .car-pic,.car-draw{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
 .car-draw{left:50%;max-width:360px;translate:-50% 0}
-.car-addpic{position:absolute;right:0;bottom:0;height:30px;padding:0 11px;font-size:12px;gap:5px;z-index:2}
+.car-addpic{position:absolute;right:0;top:0;height:30px;padding:0 11px;font-size:12px;gap:5px;z-index:2}
 .car-addpic svg{width:14px;height:14px}
 .car.off .car-photo{opacity:.45}
 .car-note{font-size:12.5px;color:var(--warn)}

@@ -91,7 +91,8 @@ test('the demo holds no outside address or network code, and its cameras are lab
   // Every file, and those in its folders (the made-up team crests in logos/, 2.48.0).
   const files = fs.readdirSync(dir, {withFileTypes: true}).flatMap(d => (d.isDirectory() ? fs.readdirSync(new URL(`${d.name}/`, dir)).map(f => `${d.name}/${f}`) : [d.name]));
   for (const f of files) {
-    const s = fs.readFileSync(new URL(f, dir), 'utf8').replaceAll('http://www.w3.org/2000/svg', '');
+    // The About page's Home Assistant card shows a made-up LAN address (3.0.0): private, never reached.
+    const s = fs.readFileSync(new URL(f, dir), 'utf8').replaceAll('http://www.w3.org/2000/svg', '').replaceAll('http://192.168.1.20:8123', '').replaceAll('192.168.1.20/24', '');
     assert.deepEqual((s.match(/(https?|wss?):\/\/[^"'`\s<>)]+/g) || []).filter(u => u !== 'https://github.com/power-geek-tech/pg-dash-next'), [], f);
     assert.doesNotMatch(s, /\bfetch\(|XMLHttpRequest|new WebSocket|\b\d{1,3}(\.\d{1,3}){3}\b/, f);
     if (f.startsWith('cam-')) assert.match(s, /SIMULATED FEED/);

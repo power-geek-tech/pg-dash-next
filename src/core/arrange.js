@@ -66,3 +66,9 @@ export function cameraSwapPatch(p, cameras, from, to) {
   const live = (p.liveCameras || []).filter(id => id !== to), hide = hidePatch({hidden: hidePatch(p, 'cameras', to, false).hidden}, 'cameras', from, true);
   return {...orderPatch(p, 'cameras', shown), ...hide, liveCameras: (p.liveCameras || []).includes(from) ? [...live, to] : live};
 }
+
+/**
+ * Whether a tap ends move mode (3.0.0, item 56): while items wiggle, a tap on the page's empty background ends it, as on a phone's home
+ * screen. Not a tap on an item, a button or a field, not in a popup, and not the dock's own move mode, which has its rule.
+ */
+export const tapEndsArrange = ({arrange, sheet, inView, onSomething}) => !!arrange && arrange !== 'dock' && !sheet && inView && !onSomething;

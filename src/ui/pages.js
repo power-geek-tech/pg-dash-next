@@ -8,7 +8,7 @@ import {hasService, pageEntry} from '../core/profiles.js';
 import {roomsBlocks} from './rooms.js';
 import {climateBlocks} from './climate.js';
 import {mediaBlocks} from './media.js';
-import {securityBlocks} from './security.js';
+import {securityBlocks, SEC_CARDS, SUMMARY} from './security.js';
 import {tasksBlocks} from './tasks.js';
 import {alertsBlocks} from './alerts.js';
 import {sportsBlocks} from './sports.js';
@@ -38,8 +38,10 @@ export function pageMenuSheet(ctx, page) {
   const row = (attrs, i, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${label}<span>${sub}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(ic)}</span><div><h2>${esc(name)}</h2><span>Page on this display</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">
+      ${page === 'home' && !ctx.p.locked ? row('data-act="classic-add"', 'plus', 'Add a card', 'Hidden cards, a camera, a speaker or TV, a shortcut') : ''}
       ${can ? row(adjustAct(page), 'grip', 'Adjust layout', 'Move things around') : ''}
       ${can && isAdjusted(ctx, page) ? row(resetAct(page), 'refresh', 'Standard layout', 'Put everything back') : ''}
+      ${page === 'security' && securityBlocks(ctx).std.flat().includes(SUMMARY) ? row(`data-act="hide-item" data-sec="${SEC_CARDS}" data-id="${SUMMARY}"`, 'eyeoff', 'Hide security status', 'Settings → Hidden Items brings it back') : ''}
       ${row(`data-act="set-open" data-v="${page}"`, 'settings', `${esc(name)} settings`, '')}
     </div>`;
 }

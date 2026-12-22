@@ -9,6 +9,7 @@ import {fanStep} from '../core/actions.js';
 import {shownClimate} from '../core/units.js';
 import {COVER} from '../core/model.js';
 import {micLabel} from '../core/voice.js';
+import {lockSettling} from '../core/issues.js';
 import {hasService, pageEntry} from '../core/profiles.js';
 import {homeKind, homeArrangement, homeMoved, homeColumns, homeAreas, homeCards} from '../core/homelayout.js';
 import {arranged, isHidden, HOME_CARDS} from '../core/arrange.js';
@@ -18,11 +19,14 @@ import {cardHold, foldButton, foldCount, foldHead, HOME_CARD_INFO} from './cards
 import {homePlayers} from '../core/players.js';
 import {MAX_HOME_PLAYERS} from '../core/profiles.js';
 import {shownGames, gameStatus} from '../core/sports.js';
+import {wrestlingMark} from '../core/wrestling.js';
 import {playerRow, addPlayerButton, homeMediaHeading} from './player.js';
 import {skyScene, skyNight} from './wxsky.js';
 import {homeSpace, roomOf, spaceKey, isSpaceId} from '../core/spaces.js';
 import {energyParts, energyNow, powerText, sparkPath, ENERGY_HOURS} from '../core/energy.js';
+import {laundryText} from '../core/laundry.js';
 import {updateNotice} from './update.js';
+import {shortcutItem, isFxId} from '../core/lightfx.js';
 
 const WX = {
   'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
@@ -37,18 +41,13 @@ const r0 = n => (n == null ? '–' : Math.round(n));
 const NO_BITS = {on: false, cls: '', attrs: '', badge: ''};
 const tileAttrs = (e, b) => `${b.on ? '' : `data-tile="${esc(e.id)}"`} ${b.attrs} data-key="${esc(e.id)}${b.on ? '-mv' : ''}"`;
 
-/** One-tap way into a color light's color controls (a paintbrush on its tile or shortcut). */
-export function colorButton(e) {
-  return `<span class="cbtn" role="button" tabindex="0" data-act="color" data-id="${esc(e.id)}" aria-label="Color for ${esc(e.name)}"${e.on ? ` style="--c:rgb(${glowOf(e)})"` : ''}>${icon('brush')}</span>`;
-}
-
 export function lightTile(e, b = NO_BITS) {
   if (!e.available) return `<button class="tile unavail${b.cls}" ${tileAttrs(e, b)}>${b.badge}<span class="top"><span class="ic">${entityIcon(e, false)}</span></span><span><b>${esc(e.name)}</b><small>Offline</small></span></button>`;
   const v = e.on ? (e.dimmable ? Math.max(.06, (e.brightness || 100) / 100) : 1) : 0;
   // `lvl`: the tile shows a brightness level (a narrow portrait tile shows it in place of the status word)
   return `<button class="tile lt ${e.on ? 'on' : ''} ${e.dimmable ? (e.on ? 'lvl' : '') : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:${glowOf(e)};--bulb:${glowOf(e)}">
     ${b.badge}<span class="fill"></span>
-    <span class="top"><span class="ic">${entityIcon(e, false)}</span><span class="pct num">${e.on && e.dimmable ? `${e.brightness || 100}%` : ''}</span>${e.hue && !b.on ? colorButton(e) : ''}</span>
+    <span class="top"><span class="ic">${entityIcon(e, false)}</span><span class="pct num">${e.on && e.dimmable ? `${e.brightness || 100}%` : ''}</span></span>
     <span><b>${esc(e.name)}</b><small>${e.on ? (e.members ? `Group · ${e.members.length} lights` : e.effect && !/^(none|solid)$/i.test(e.effect) ? esc(e.effect) : 'On') : 'Off'}</small></span></button>`;
 }
 
@@ -78,6 +77,18 @@ export function fanTile(e, b = NO_BITS) {
 export function switchTile(e, b = NO_BITS) {
   return `<button class="tile sw onoff ${!e.available ? 'unavail' : e.on ? 'on' : ''}${b.cls}" ${tileAttrs(e, b)} style="--v:${e.on ? 1 : 0}">${b.badge}<span class="fill"></span>
     <span class="top"><span class="ic">${entityIcon(e)}</span><span class="pct"></span></span><span><b>${esc(e.name)}</b><small>${!e.available ? 'Offline' : e.on ? 'On' : 'Off'}</small></span></button>`;
+}
+
+/**
+ * A washer or dryer (3.0.0): its Power switch's tile says what the cycle is doing ("Rinsing · done 8:39 AM", "Finished
+ * 7:31 AM"), since the switch alone can read Off mid-cycle. Lit while running. A tap opens the status in Home Assistant
+ * (laundry-open), never switching the power; Turn on and off stay in its hold menu.
+ */
+export function laundryTile(e, a, b = NO_BITS, use24 = false) {
+  const busy = a.phase === 'running' || a.phase === 'paused', off = !a.phase;
+  const text = laundryText(a, t => timeText(new Date(t), use24));
+  return `<button class="tile sw onoff laundry ${off ? 'unavail' : busy ? 'on' : ''}${a.phase === 'finished' ? ' done' : ''}${b.cls}" ${tileAttrs(e, b)} style="--v:${busy ? 1 : 0}">${b.badge}<span class="fill"></span>
+    <span class="top"><span class="ic">${icon(a.kind)}</span><span class="pct"></span></span><span><b>${esc(/\bpower\b/i.test(e.name) ? a.name : e.name)}</b><small>${esc(text)}</small></span></button>`;   // "Washer", not "Washer Power", unless renamed here
 }
 
 /** "Open", "40% open", "Closing…", or "Ready" for a one-way shade that never says where it is. */
@@ -133,7 +144,7 @@ export function roomDeviceIds({m, p}, roomId, all = false) {
   const byHand = id => Object.hasOwn(p.placed || {}, id), byName = (a, b) => m.entities[a].name.localeCompare(m.entities[b].name);
   // Shades and blinds come in by themselves, as lights do; switches only when added by hand (or in the room's panel).
   const covers = (R.covers || []).filter(id => byHand(id) || !m.entities[id].access).sort(byName);
-  const switches = (R.switches || []).filter(id => all || byHand(id)).sort(byName);
+  const switches = (R.switches || []).filter(id => all || byHand(id) || m.entities[id].laundry).sort(byName);   // a washer or dryer comes in by itself
   return arranged(p, `room:${roomId}`, [...lights, ...fans].map(e => e.id).concat(covers, switches));
 }
 
@@ -142,6 +153,8 @@ export function roomTiles(ctx, roomId, only = null) {
   return (only || roomDeviceIds(ctx, roomId)).map(id => {
     // A Custom Home room's devices come from any room, so they keep the room in their name ("Garage Door", not "Door").
     const e0 = ctx.m.entities[id], e = anyRoom ? {...e0, name: e0.fullName || e0.name} : e0, b = itemBits(ctx, sec, id);
+    const wash = e.laundry && ctx.m.laundry?.find(a => a.id === e.laundry);
+    if (wash) return laundryTile(e, wash, b, ctx.use24);
     return (({fan: fanTile, switch: switchTile, cover: coverTile, lock: lockTile, opening: openingTile})[e.kind] || lightTile)(e, b);
   });
 }
@@ -231,9 +244,9 @@ export function sourceSheet(ctx, which) {
   const {m, p} = ctx, out = which === 'out', fixed = !homeKind(ctx.layout?.name), chosen = out ? p.weather : p.inside;
   const row = (v, ic, name, sub, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="source" data-k="${out ? 'weather' : 'inside'}" data-v="${esc(v)}" data-key="src-${esc(v)}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span style="min-width:0"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${rowId(v.includes('.') ? v : '', p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
   const {auto, groups} = sourceChoices(ctx, which), known = groups.some(g => g.items.some(x => x.id === chosen));
-  const act = (attrs, ic, label) => `<button class="chip" ${attrs}>${icon(ic)}${label}</button>`;
+  const act = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(out ? 'cloudsun' : 'thermo')}</span><div><h2>${out ? 'Outside' : 'Inside'}</h2><span>${out ? 'The weather service this display uses' : 'The thermostat or sensor this display shows'}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${fixed ? '' : `<div class="src-acts">${act('data-act="home-arrange"', 'grip', 'Move card')}${act(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.glance"`, 'eyeoff', 'Hide card')}</div>`}
+    ${fixed ? '' : `<div class="actions-list src-acts">${act('data-act="home-arrange"', 'grip', 'Move', 'On Home')}${act(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.glance"`, 'eyeoff', 'Hide', 'Show it again in Settings → Home Page')}</div>`}
     <div class="src-list">${row('', 'sparkle', 'Automatic', auto, !known)}${groups.map(g => `${groups.length > 1 ? `<div class="sect-t">${g.title}</div>` : ''}${g.items.map(x => row(x.id, x.ic, x.name, x.sub, x.id === chosen)).join('')}`).join('')}</div>`;
 }
 
@@ -260,10 +273,21 @@ export function alertRow(i) {
 export function shortcutButton(item, ctx) {
   if (!item) return '';
   const e = {...item, name: item.fullName || item.name}, b = itemBits(ctx, 'shortcuts', e.id);
+  if (isFxId(item.id)) return fxButton(item, b);
   // Arranging: drag anywhere to move; the red badge removes it from this display's shortcuts.
   if (b.on) return `<div class="sc${b.cls}" ${b.attrs} data-key="sc-${esc(e.id)}-mv">${b.badge}<span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></div>`;
   if (!e.available) return `<button class="sc unavail" ${b.attrs} data-key="sc-${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}<small>Offline</small></span></button>`;
-  return `<button class="sc ${e.on ? (e.kind === 'light' ? 'on lit' : 'on') : ''}" data-act="run" ${b.attrs} data-id="${esc(e.id)}" data-key="sc-${esc(e.id)}">${e.kind === 'light' && e.hue ? colorButton(e) : ''}<span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></button>`;
+  return `<button class="sc ${e.on ? (e.kind === 'light' ? 'on lit' : 'on') : ''}" data-act="run" ${b.attrs} data-id="${esc(e.id)}" data-key="sc-${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></button>`;
+}
+
+/** A light's effect, preset or color as a shortcut (lightfx.js): a tap applies it to that light; lit while it's the one running. */
+function fxButton(fx, b) {
+  // Light's name, then the setting on a line of its own, so a long name is never what cuts the setting off. Renamed, just the new name.
+  const label = fx.name === fx.haName ? `<b class="fx-n">${esc(fx.haName.slice(0, -fx.value.length - 1))}</b><small class="fx-v">${esc(fx.value)}</small>` : esc(fx.name);
+  const ic = `<span class="ic"${fx.h != null ? ` style="color:hsl(${fx.h},100%,${100 - fx.s / 2}%)"` : ''}>${icon(fx.kind === 'color' ? 'brush' : 'sparkles')}</span>`;
+  if (b.on) return `<div class="sc${b.cls}" ${b.attrs} data-key="sc-${esc(fx.id)}-mv">${b.badge}${ic}<span class="fx-l">${label}</span></div>`;
+  if (!fx.available) return `<button class="sc unavail" ${b.attrs} data-key="sc-${esc(fx.id)}">${ic}<span class="fx-l">${label}<small>Offline</small></span></button>`;
+  return `<button class="sc ${fx.on ? 'on lit' : ''}" data-act="fx-run" ${b.attrs} data-id="${esc(fx.id)}" data-key="sc-${esc(fx.id)}" aria-label="${esc(fx.name)}">${ic}<span class="fx-l">${label}</span></button>`;
 }
 
 /**
@@ -424,18 +448,19 @@ export function statusCard(ctx, max = Infinity) {
   const {m, p} = ctx, open = p.statusOpen !== false, secure = hasService(p, 'security'), issues = secure ? ctx.issues : [];
   const E = Object.values(m.entities), home = m.people.filter(x => x.home).length;
   const locks = E.filter(e => e.kind === 'lock').length, garages = E.filter(e => e.kind === 'cover' && e.deviceClass === 'garage').length;
-  const summary = [locks ? 'Doors locked' : '', garages ? `garage${garages > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' · ') || 'Nothing needs attention';
+  const moving = secure ? lockSettling(m) : '', okText = moving || 'All secure';
+  const summary = [locks ? (moving ? `A lock is ${moving.toLowerCase().replace('…', '')}` : 'Doors locked') : '', garages ? `garage${garages > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' · ') || 'Nothing needs attention';
   const body = () => (issues.length ? `<div class="status">${issues.slice(0, max).map(alertRow).join('')}</div>${issues.length > max ? `<button class="chip ph-all" data-act="nav" data-v="security">${issues.length - max} more on Security${icon('chev')}</button>` : ''}`
-    : secure && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', 'All secure', summary, 'ph-ok')}</div>` : '') + houseRows(ctx);
+    : secure && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', okText, summary, 'ph-ok')}</div>` : '') + houseRows(ctx);
   // Nothing needs attention: All secure is a chip in the title line (2.15.8) unless Settings → Security asks for its own row. It opens Security.
-  const ok = secure && !issues.length && p.allSecure !== 'row' ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="All secure: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>All secure</span></button>` : '';
+  const ok = secure && !issues.length && p.allSecure !== 'row' ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="${okText}: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>${okText}</span></button>` : '';
   return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: issues.length, extra: ok})}${open ? body() : ''}</section>`;
 }
 
 /** Shortcuts. With none, one wide Add button; after that, more are added from the menu that holding the card (or a shortcut) opens, or from Add in the title row while they're being arranged (there, because the end of a long list is out of sight). */
 export function shortcutsCard(ctx) {
   const {m, p} = ctx, edit = ctx.arrange === 'shortcuts';
-  const items = p.shortcuts.map(id => m.entities[id]).filter(Boolean);
+  const items = p.shortcuts.map(id => shortcutItem(m, id)).filter(Boolean);
   const folds = items.length && !edit && homeKind(ctx.layout?.name), open = !folds || p.shortcutsOpen !== false;   // a fixed layout has nothing to give the space to
   const add = `<button class="sc add first" data-act="add-sc" data-key="sc-add" aria-label="Add shortcuts"><span>Add</span>${icon('plus')}</button>`;
   return `<section class="card sc-card a-sc${edit ? ' editing' : ''}${open ? '' : ' folded'}${items.length ? '' : ' none'}" style="flex:${open && items.length ? '1' : 'none'}" data-key="sc"${cardHold(ctx, 'sc')}>
@@ -452,12 +477,14 @@ const ENERGY_LABEL = {grid: ['Grid', 'plug'], solar: ['Solar', 'sun'], battery: 
 export function energyCard(ctx) {
   const {p, states} = ctx, parts = energyParts(p, ctx.energy?.rates, states) || [], now = energyNow(parts, states), h = ctx.energy?.hist;
   const pts = h?.key === parts.map(r => r.id).join() ? h.points : null, g = pts && sparkPath(pts, 300, 56);
-  const kinds = Object.keys(now.by).filter(k => ENERGY_LABEL[k]), main = parts.find(r => r.kind === 'grid') || parts[0];
-  const split = kinds.length > 1 ? `<div class="en-by">${kinds.map(k => `<span>${icon(ENERGY_LABEL[k][1])}${ENERGY_LABEL[k][0]} <b class="num">${powerText(now.by[k])}</b></span>`).join('')}</div>` : '';
+  const kinds = [...Object.keys(now.by), ...now.missing].filter(k => ENERGY_LABEL[k]), main = parts.find(r => r.kind === 'grid') || parts[0];
+  // A kind that isn't reporting stays in the list as "–", so the missing part is plain to see.
+  const split = kinds.length > 1 ? `<div class="en-by">${kinds.map(k => `<span>${icon(ENERGY_LABEL[k][1])}${ENERGY_LABEL[k][0]} <b class="num">${now.missing.includes(k) ? '–' : powerText(now.by[k])}</b></span>`).join('')}</div>` : '';
+  const gone = now.missing.filter(k => ENERGY_LABEL[k]).map(k => ENERGY_LABEL[k][0]);
   const [num, unit] = powerText(now.use).split(' ');
   const graph = g?.line ? `<div class="en-plot"><svg class="en-graph" viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true"><path class="en-area" d="${g.area}"/><path class="en-line" d="${g.line}"/></svg>
     <div class="en-axis"><span>${ENERGY_HOURS} h</span><span>Peak ${powerText(g.hi)}</span><span>Now</span></div></div>` : '';
-  const open = p.energyOpen !== false, sub = now.use == null ? 'Not reporting' : !open ? `${powerText(now.use)} now` : kinds.length > 1 || p.energy === 'auto' ? 'House using now' : 'Now';
+  const open = p.energyOpen !== false, sub = now.use == null ? (gone.length && gone.length < kinds.length ? `${gone.join(' and ')} not reporting` : 'Not reporting') : !open ? `${powerText(now.use)} now` : kinds.length > 1 || p.energy === 'auto' ? 'House using now' : 'Now';
   return `<section class="card a-energy${open ? '' : ' folded'}" data-key="energy"${cardHold(ctx, 'energy')}>${foldHead(p, 'energyOpen', 'Energy', {sub, keep: true})}
     ${open ? `<div class="en-body"><div class="en-left"><button class="en-now" data-act="more" data-id="${esc(main?.id || '')}" aria-label="Energy: ${esc(powerText(now.use))}. Open in Home Assistant"><b class="num">${num}</b>${unit ? `<span>${unit}</span>` : ''}</button>${split}</div>${graph}</div>` : ''}</section>`;
 }
@@ -519,7 +546,7 @@ function gameRow(g, ctx) {
   if (g.kind === 'show') {   // a wrestling promotion's next show (2.49.0): its logo and name, then when the bell rings
     const st = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24}), who = ctx.p.aliases?.[g.id] || g.team.name;
     return `<button class="sp-row wr-row${g.state === 'IN' ? ' sp-now' : ''}" data-act="team-open" data-id="${esc(g.id)}" data-key="sp-${esc(g.id)}" aria-label="${esc(`${who}: ${g.show.name}. ${st}`)}">
-    <span class="sp-line wr-line"><span class="sp-side">${teamBadge(g.team, ctx.p.sportsLogos !== false)}<b>${esc(g.show.name)}</b></span></span>
+    <span class="sp-line wr-line"><span class="sp-side">${teamBadge(wrestlingMark(g), ctx.p.sportsLogos !== false)}<b>${esc(g.show.name)}</b></span></span>
     <span class="sp-st">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc(st)}<em>${esc(who)}</em></span></button>`;
   }
   const logos = ctx.p.sportsLogos !== false, scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null;
@@ -586,21 +613,21 @@ export function addBoxSheet() {
 
 /** The menu for a Home card that was held. */
 export function homeCardSheet(ctx, id) {
-  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', energy: 'energyOpen', shades: 'shadesOpen', media: 'mediaOpen', camera: 'cameraOpen', sports: 'sportsOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
+  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => shortcutItem(ctx.m, x)).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', energy: 'energyOpen', shades: 'shadesOpen', media: 'mediaOpen', camera: 'cameraOpen', sports: 'sportsOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
   const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(HOME_CARD_INFO[id][1])}</span><div><h2>${esc(homeCardName(ctx, id))}</h2><span>Card on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">
       ${id === 'sc' ? row('data-act="add-sc"', 'plus', n ? 'Add more shortcuts' : 'Add shortcuts', 'Scripts, scenes, lights & more') : ''}
-      ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Rearrange shortcuts', 'Or remove them') : ''}
+      ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Move shortcuts', 'In the card · or remove them') : ''}
       ${space ? row('data-act="space-add"', 'plus', 'Add devices', 'Lights, locks, doors & more, from any room') : ''}
       ${space ? row('data-act="space-rename"', 'pencil', p.spaces?.[0]?.name.trim() ? 'Rename' : 'Name this card', esc(p.spaces?.[0]?.name.trim() || 'What should this be called?')) : ''}
       ${id === 'media' ? row('data-act="home-add"', 'plus', 'Choose speakers & TVs', 'Which ones this display’s Home shows') : ''}
-      ${id === 'media' && homePlayers(ctx).ids.length > 1 ? row('data-act="move" data-sec="home-media"', 'grid', 'Rearrange speakers & TVs', 'Or remove them') : ''}
+      ${id === 'media' && homePlayers(ctx).ids.length > 1 ? row('data-act="move" data-sec="home-media"', 'grid', 'Move speakers & TVs', 'In the card · or remove them') : ''}
       ${id === 'camera' ? camMenuRows(ctx, row) : ''}
       ${id === 'sports' && hasService(p, 'sports') ? row('data-act="nav" data-v="sports"', 'trophy', 'Open the Sports page', 'Every team, live scores and the schedule') : ''}
       ${id === 'sports' ? row('data-act="set-open" data-v="sports"', 'settings', 'Choose teams', 'Which TeamTracker teams show here') : ''}
       ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
-      ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'Arrange Home’s cards')}
+      ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'On Home')}
       ${foldable && !fixed ? row(`data-act="set" data-k="${foldable}" data-v="${p[foldable] === false}"`, p[foldable] === false ? 'down' : 'up', p[foldable] === false ? 'Expand' : 'Collapse', 'On this display') : ''}
       ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : 'Hide', id === 'media' ? 'They go back in the room card · show it again in Settings → Home Page' : 'Show it again in Settings → Home Page')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
@@ -614,7 +641,7 @@ function houseSection(ctx) {
   const open = ctx.p.houseOpen !== false;
   return `<section class="card roomcard a-room${open ? '' : ' folded'}" data-key="house"${cardHold(ctx, 'room')}>
         <div class="room-h st-h"><div><div class="eyebrow">Whole house</div><h2>Around the house</h2></div>${foldCount(ctx.p, 'houseOpen', hasService(ctx.p, 'security') ? ctx.issues.length : 0)}${foldButton(ctx.p, 'houseOpen', 'Around the house')}</div>
-        ${!open ? '' : houseRows(ctx) || `<div class="empty">Rooms and Media are off on this display. ${settingsLink('show', 'Pages &amp; Rooms')}</div>`}
+        ${!open ? '' : houseRows(ctx) || `<div class="empty">Rooms and Media are off on this display. ${settingsLink('navigation', 'Layout &amp; Pages')}</div>`}
         <div class="rscenes"></div>
         ${mediaApart(ctx) ? '' : homeMedia(ctx)}
       </section>`;

@@ -5,15 +5,15 @@ import {buildModel} from '../src/core/model.js';
 import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {canSuggest, countUses, frequentDevices, usageMessages, USAGE_MIN} from '../src/core/usage.js';
 import {findList, findPage} from '../src/ui/finder.js';
-import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonColor, lessonText, renderLesson} from '../src/ui/lesson.js';
+import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonText, renderLesson} from '../src/ui/lesson.js';
 
 // ── the tutorial ──
 const walk = s => { const out = [s.step]; while (s.step !== 'page') { s = lessonNext(s); out.push(s.step); } return out; };
-test('the tutorial goes tap, slide, color, hold, then the menu and the page', () => {
-  assert.deepEqual(walk(startLesson()), ['tap', 'slide', 'color', 'hold', 'menu', 'page']);
+test('the tutorial goes tap, slide, hold, then the menu and the page', () => {
+  assert.deepEqual(walk(startLesson()), ['tap', 'slide', 'hold', 'menu', 'page']);
   let s = {...startLesson(), step: 'page'}; const back = [];
   while ((s = lessonBack(s))) back.push(s.step);
-  assert.deepEqual(back, ['hold', 'color', 'slide', 'tap'], 'the menu isn’t a place to stop');
+  assert.deepEqual(back, ['hold', 'slide', 'tap'], 'the menu isn’t a place to stop');
 });
 test('the first time each step waits to be tried, with another way for anyone who can’t slide or hold', () => {
   let s = startLesson();
@@ -22,18 +22,14 @@ test('the first time each step waits to be tried, with another way for anyone wh
   s = lessonNext(s); assert.doesNotMatch(renderLesson(s), /lesson-next/); assert.match(renderLesson(s), /lesson-dim/);
   s = lessonSlide(s, 'fan', 3); assert.doesNotMatch(renderLesson(s), /lesson-next/); assert.match(renderLesson(s), /High/);
   s = lessonSlide(s, 'lamp', 40); assert.match(renderLesson(s), /lesson-next/); assert.match(renderLesson(s), /40%/);
-  s = lessonNext(lessonTap(s, 'lamp')); assert.ok(s.on, 'the color step starts with the lamp on');
-  assert.match(renderLesson(s), /lesson-brush/); assert.doesNotMatch(renderLesson(s), /data-act="lesson-(next|color)"/);
-  s = {...s, brush: true}; assert.match(renderLesson(s), /data-act="lesson-color"/);
-  s = lessonColor(s, 4); assert.match(renderLesson(s), /Blue\./); assert.match(renderLesson(s), /lesson-next/);
-  s = lessonNext(s); assert.doesNotMatch(renderLesson(s), /lesson-next|lesson-brush/); assert.match(renderLesson(s), /data-act="lesson-open"/);
+  s = lessonNext(s); assert.doesNotMatch(renderLesson(s), /lesson-next|cbtn/); assert.match(renderLesson(s), /data-act="lesson-open"/);
   assert.match(renderLesson(lessonTap(s, 'lamp')), /That was a tap/);
   assert.match(renderLesson({...s, step: 'menu', picked: 3}), /Hidden Items/); assert.match(renderLesson({...s, step: 'page'}), /Adjust layout/);
   assert.match(renderLesson(startLesson(true)), /lesson-close/);
 });
 test('the practice tiles slide like real ones, and are no real device', () => {
   assert.deepEqual([0, .5, 1].map(v => lessonAt('lamp', v)), [1, 50, 100]); assert.deepEqual([0, .34, .5, 1].map(v => lessonText('fan', lessonAt('fan', v))), ['Low', 'Medium', 'Medium', 'High']);
-  for (const step of ['tap', 'slide', 'color', 'hold', 'menu', 'page']) assert.doesNotMatch(renderLesson({...startLesson(), step, brush: true}), /data-tile|data-id/);
+  for (const step of ['tap', 'slide', 'hold', 'menu', 'page']) assert.doesNotMatch(renderLesson({...startLesson(), step}), /data-tile|data-id/);
 });
 
 // ── frequently used ──

@@ -112,7 +112,6 @@ ${SHIP} .tile.on{border-left-color:rgb(var(--tglow,var(--glow)))}
 ${SHIP} .tile .fill{background:rgba(var(--tglow,var(--glow)),.36)}
 ${SHIP} .tile.on .ic{background:var(--lc-peach);color:#000}   /* not the light's own color: black on deep blue can't be read */
 ${SHIP} .tile.on small{color:var(--ink)}
-${SHIP} .tile.on .cbtn{background:#000;color:var(--ink)}
 ${SHIP} .sc{border-left-color:var(--lc-blue)}
 ${SHIP} .sc:nth-child(3n+2){border-left-color:var(--lc-lilac)}
 ${SHIP} .sc:nth-child(3n){border-left-color:var(--lc-peach)}

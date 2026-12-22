@@ -1,4 +1,4 @@
-// The phone layout (Settings → Layout & Default Page → Phone, or Auto on a narrow upright screen). Built for the Home Assistant
+// The phone layout (Settings → Layout & Pages → Phone, or Auto on a narrow upright screen). Built for the Home Assistant
 // Companion app and phone browsers: one column, a five-button bar in thumb reach, panels that rise from the bottom,
 // and room for the notch, rounded corners and the gesture bar (safe areas). Same theme, colors and cards as the wall displays.
 // Every rule is scoped to [data-layout=phone], so the wall displays are untouched.
@@ -65,6 +65,7 @@ export const PHONE_CSS = `
 .pg[data-layout=phone] .iconbtn.sm{width:40px;height:40px}
 .pg[data-layout=phone] .card-h .chip,.pg[data-layout=phone] .sc-card .card-h .chip{height:34px!important;padding:0 14px!important}
 .pg[data-layout=phone] .seg{flex-wrap:wrap;max-width:100%}
+.pg[data-layout=phone] .seg:is(.picker-tabs,.ltabs,.bsrc){flex-wrap:nowrap}   /* a popup's tabs slide instead (styles.js) */
 .pg[data-layout=phone] .seg button{height:38px;padding:0 13px}
 .pg[data-layout=phone] .set-row>div:first-child{min-width:0;flex:1 1 100%}
 .pg[data-layout=phone] .layout-row .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
@@ -108,7 +109,6 @@ export const PHONE_CSS = `
 .phone-home .sc{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:56px;padding:8px 10px 8px 8px;font-size:13.5px;line-height:1.2}
 .phone-home .sc .ic{flex:none;width:36px;height:36px}
 .phone-home .sc>span:last-child{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.phone-home .sc .cbtn{position:static;order:3;margin:0 0 0 auto;width:34px;height:34px}   /* in the row, after the name: placed over it, it covered the words (issue 11) */
 .phone-home .sc.add.first{grid-column:1/-1;min-height:64px}
 /* this room: shorter tiles, two across */
 .phone-home .roomcard .room-h{flex-wrap:wrap;margin-bottom:12px}
@@ -117,7 +117,10 @@ export const PHONE_CSS = `
 .phone-home .roomcard .tile{min-height:94px;padding:12px;border-radius:20px}
 .phone-home .roomcard .tiles.many .tile{min-height:76px;padding:10px 12px}
 .phone-home .roomcard .tile .ic{width:36px;height:36px}
-.phone-home .roomcard .tile b{font-size:14px;margin-top:6px}
+.phone-home .roomcard .tile b{font-size:14px;margin-top:6px;line-height:17px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+/* item 57: the name up to two lines, the status one, so neither runs past the tile's bottom edge */
+.phone-home .roomcard .tile>span:last-child{min-width:0}
+.phone-home .roomcard .tile small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .phone-home .rscenes{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px}
 .phone-home .rscenes:empty{display:none}
 .phone-home .a-agenda{min-height:0!important}

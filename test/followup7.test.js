@@ -87,7 +87,7 @@ test('the clock shows only what is switched on, and follows the Calendar page', 
 });
 
 test('quick actions: Lights off by default, then the chosen ones; then the way out', () => {
-  assert.match(clockControls(ctx()), /clock-lights-off.*Lights off.*ck-hint">Tap anywhere again to exit Clock Mode/s);
+  assert.match(clockControls(ctx()), /clock-lights-off.*Lights off.*ck-hint">Tap anywhere again to close the screen saver/s);
   assert.doesNotMatch(clockControls(ctx()), /clock-exit/, 'Tap anywhere to close (the default): no Exit button');
   assert.match(clockControls(ctx({tapClose: false, tapV: 1})), /Lights off.*clock-exit/s);
   assert.doesNotMatch(clockControls(ctx({tapClose: false, tapV: 1})), /ck-hint/);
@@ -99,13 +99,14 @@ test('quick actions: Lights off by default, then the chosen ones; then the way o
   assert.match(clockControls(ctx({actions: [], tapClose: false, tapV: 1})), /^\s*<button class="ck-exit"/);
 });
 
-test('Settings explains the screensaver on Kiosk Satellite and shows times only with the schedule on', () => {
-  assert.match(clockCard(ctx({}, {kiosk: true})), /Kiosk Satellite’s own screensaver runs/);
-  assert.match(clockCard(ctx({idle: 120}, {kiosk: true})), /Opens after 2 min without a tap · Kiosk Satellite’s screensaver waits/);
+test('Settings explains the kiosk app’s own screensaver (without naming it, since 3.0) and shows times only with the schedule on', () => {
+  assert.match(clockCard(ctx({}, {kiosk: true})), /kiosk app shows its own screensaver/);
+  assert.match(clockCard(ctx({idle: 120}, {kiosk: true})), /After 2 min without a tap · this display’s kiosk app keeps its own screensaver away/);
+  assert.doesNotMatch(clockCard(ctx({}, {kiosk: true})), /Kiosk Satellite/);
   assert.doesNotMatch(clockCard(ctx()), /data-clock=/);
-  const s = clockCard(ctx({schedule: true, from: '22:10'}));
-  assert.match(s, /10:10 PM to 6:00 AM the next day/);
-  assert.match(s, /value="22:10" selected/);
+  const s = clockCard(ctx({schedule: true, from: '22:10'}));   // since 3.0 an old schedule is the Schedule's first window, for Night Clock
+  assert.match(s, /data-saver-rule="0:from"[^>]*>[\s\S]*?value="22:10" selected/);
+  assert.match(s, /data-saver-rule="0:kind"[^>]*>[\s\S]*?value="clock" selected/);
 });
 
 test('Clock Mode settings survive a reload, and back closes it first', async () => {

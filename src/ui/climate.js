@@ -76,7 +76,7 @@ export function dial(e, frame = null) {
  * `b` is itemBits(): hold the card (not its buttons) for the menu. `ui`: {wait (ids with a setpoint about to be sent), frame ({id, min, max}
  * of a dial being dragged), open (Phone and Mini: the modes and fan row are showing)}.
  */
-function thermostatCard(own, b, alias, ui = {}) {
+export function thermostatCard(own, b, alias, ui = {}) {
   const e = shownClimate(own);
   const sp = (which, label, cls) => `<div class="sp ${cls}"><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="-1" aria-label="Lower">${icon('minus')}</button>
     <div><span>${label}</span><b class="num">${tnum(e[which])}°</b></div><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="1" aria-label="Raise">${icon('plus')}</button></div>`;
@@ -182,7 +182,7 @@ export function renderClimate(ctx) {
   const scCard = climateShortcutsCard(ctx);
   const roomsCard = rooms.length ? `<section class="card scroll" style="padding-bottom:8px" data-key="roomtemps"><div class="card-h"><h3>Rooms</h3><span class="sub">${range}</span></div>
     <div class="roomtemps">${groups.map(g => `${g.name ? `<div class="rt-floor">${esc(g.name)}</div>` : ''}<div class="rt-group" ${sectionAttr(g.section)}>${g.rooms.map(r => roomRow(r, lo, hi, itemBits(ctx, g.section, `area.${r.id}`, {grip: true}), marks)).join('')}</div>`).join('')}</div></section>` : '';
-  if (!ts.length && !rooms.length && !scCard) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('show', 'Pages &amp; Rooms')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
+  if (!ts.length && !rooms.length && !scCard) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('rooms', 'Rooms settings')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
   const cols = `${ts.length ? `repeat(${Math.min(ts.length, 3)},minmax(0,1fr))` : ''}${roomsCard || scCard ? ' 320px' : ''}`;
   const ui = {...ctx.climateUi, open: !!ctx.p?.climateOpen};
   const tstat = t => thermostatCard(t, itemBits(ctx, 'thermostats', t.id), ctx.p?.aliases?.[t.id], ui);

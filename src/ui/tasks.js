@@ -22,7 +22,7 @@ function listCard(e, items, now) {
     <span class="box">${icon('check')}</span><span><span class="t">${esc(i.summary)}</span>${i.due && i.status !== 'completed' ? `<small>${esc(dueText(i.due, now))}</small>` : ''}</span></button>`;
   return `<section class="card scroll tlist" data-key="tl-${esc(e.id)}"><div class="card-h"><h3>${esc(e.fullName)}</h3><span class="sub">${items ? `${open.length} left` : ''}</span>
       ${canClear && done.length ? `<span class="end"><button class="chip ghost" data-act="todo-clear" data-id="${esc(e.id)}" style="height:30px;padding:0 12px">Clear done</button></span>` : ''}</div>
-    ${canAdd ? `<form class="tadd" data-todo-add="${esc(e.id)}"><input class="field" name="item" placeholder="Add an item" autocomplete="off" maxlength="200"><button class="iconbtn sm" aria-label="Add">${icon('plus')}</button></form>` : ''}
+    ${canAdd ? `<form class="tadd" data-todo-add="${esc(e.id)}"><input class="field" name="item" placeholder="Add an item" aria-label="${esc(`Add an item to ${e.fullName}`)}" autocomplete="off" maxlength="200"><button class="iconbtn sm" aria-label="Add">${icon('plus')}</button></form>` : ''}
     ${!items ? '<div class="empty">Loading…</div>' : !items.length ? '<div class="empty">Nothing on this list.</div>' : open.map(row).join('') + done.map(row).join('')}
   </section>`;
 }

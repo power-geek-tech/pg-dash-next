@@ -126,7 +126,7 @@ Most homes need no other configuration. If you do, see the [card options](docs/S
 | **[Arranging your dashboard](docs/CUSTOMIZE.md)** | Moving, renaming and hiding, shortcuts, layouts, Home's cards, speakers and TVs |
 | **[Phones and who's home](docs/PHONES.md)** | The phone layout, family photos, and the sensor Android phones need |
 | **[iPhone and iPad settings](docs/IPHONE-AND-IPAD.md)** | What to turn on, and an iPad on the wall |
-| **[Clock Mode and Kiosk Satellite](docs/CLOCK-AND-KIOSK.md)** | The night clock, screensaver, schedule and microphone button |
+| **[Screen Saver and Kiosk Satellite](docs/CLOCK-AND-KIOSK.md)** | Night Clock and the other screen savers, their schedule, and the microphone button |
 | **[Browsers and displays](docs/BROWSERS-AND-DISPLAYS.md)** | Versions needed, and what it's been checked on |
 | **[Questions and updating](docs/FAQ.md)** | Missing devices, wrong readings, duplicates and new versions |
 

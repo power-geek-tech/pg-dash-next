@@ -1,0 +1,252 @@
+// The Announcements page (3.0): speakers on top, a big talk button or a text box, HA-nnounce's options for this message, and Play again.
+// Its popups: Choose speakers (and Save as a set). Settings → Announcements is annSettings(). Logic in src/core/announce.js; the calls
+// to HA-nnounce in src/index.js. `ctx.ann` is the page's state: {status, info, error, rec, busy, result, text, volume, chime}.
+import {icon} from './icons.js';
+import {esc, menuIdLine} from './html.js';
+import {closeX} from './sheets.js';
+import {itemBits, sectionAttr} from './arrange.js';
+import {arranged} from '../core/arrange.js';
+import {ANN_HACS, ANN_REPO, ANN_TEXT_MAX, MIC_WHY, choiceTargets, annQuietLine, annSection, speakerAreas, speakerLabel} from '../core/announce.js';
+
+const annChimeName = c => ({none: 'No chime', ding_dong: 'Ding dong', soft: 'Soft', three_tone: '3 tones', custom: 'Your own'}[c] || c.replace(/_/g, ' '));
+const annMmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const annHead = (sub = '') => `<div class="page-h"><h1>Announcements</h1>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</div>`;
+
+/** What this display can do, in a word for Settings and the page. */
+export const annCanWord = can => (can === 'voice' ? 'Voice and text' : 'Text only');
+
+/** The speakers ticked on this display (the last ones it sent to), or none. */
+export const annChoice = ctx => ctx.p.announceLast || {kind: 'pick', ids: []};
+
+export function renderAnnounce(ctx) {
+  const a = ctx.ann || {}, info = a.info;
+  if (!ctx.annInstalled) return `<div class="view" data-key="announce">${annHead()}<div class="empty">Announcements need the <b>HA-nnounce</b> integration in Home Assistant. <button class="chip" data-act="set-open" data-v="announce">${icon('settings')}How to add it</button></div></div>`;
+  if (!info) {
+    const body = a.status === 'error' ? `${esc(a.error || 'HA-nnounce didn’t answer.')} <button class="chip" data-act="ann-load">${icon('refresh')}Try again</button>` : 'Asking HA-nnounce for its speakers…';
+    return `<div class="view" data-key="announce">${annHead()}<div class="empty">${body}</div></div>`;
+  }
+  const choice = annChoice(ctx), sets = ctx.annSets || [], t = choiceTargets(choice, info.speakers, sets);
+  const quiet = annQuietLine(info.quiet), sub = [t.ids.length ? (t.ids.length === 1 ? '1 speaker' : `${t.ids.length} speakers`) : 'No speakers chosen', quiet].filter(Boolean).join(' · ');
+  return `<div class="view" data-key="announce">${annHead(sub)}<div class="ann">${annToCard(ctx, choice, sets, t, info)}${annTalkCard(ctx, a, info, t)}</div></div>`;
+}
+
+/**
+ * Who hears it: every speaker HA-nnounce offers, under its room, each one ticked on its own (a room is only a heading: tapping it
+ * never picks the whole room). Saved groups sit on top and tick their speakers; Save group names the ones ticked now; Clear all.
+ */
+function annToCard(ctx, choice, sets, t, info) {
+  const a = ctx.ann || {}, on = new Set(t.ids), same = (x, y) => x.length === y.length && x.every(id => y.includes(id));
+  const avail = new Set(info.speakers.filter(s => s.available).map(s => s.id));
+  // Saved groups, under their own heading: a tap ticks their speakers; hold one to rename, move or delete it.
+  const groups = sets.length ? `<div class="sect-t">Groups</div><div class="ann-groups" ${sectionAttr('ann-groups')}>${sets.map(g => { const ids = g.ids.filter(id => avail.has(id)), sel = ids.length > 0 && same(ids, t.ids), b = itemBits(ctx, 'ann-groups', g.id);
+    return `<button class="chip tog ${sel ? 'on' : ''}${b.cls}" ${b.on ? '' : `data-act="ann-group" data-id="${esc(g.id)}"`} ${b.attrs} aria-pressed="${sel}">${icon('group')}${esc(g.name)}<small>${ids.length}</small></button>`; }).join('')}</div>` : '';
+  // Each speaker holds for Rename, Move (within its room) and Hide (hidden: not on this display's page, groups or sends).
+  const rows = speakerAreas(info.speakers).map(ar => { const sec = annSection(ar.id), can = ar.ids.filter(id => avail.has(id)), all = can.length > 0 && can.every(id => on.has(id)), some = !all && can.some(id => on.has(id));
+    // The room's own box ticks (or unticks) every speaker in it that answers; it's only ticked once all of them are.
+    return `<button class="sect-t ann-room${all ? ' sel' : ''}" data-act="ann-room" data-v="${esc(ar.id)}" role="checkbox" aria-checked="${all ? 'true' : some ? 'mixed' : 'false'}" ${can.length ? '' : 'disabled'}><span class="ann-box">${all ? icon('check') : some ? icon('minus') : ''}</span>${esc(ar.name)}</button><div class="ann-spk" ${sectionAttr(sec)}>${arranged(ctx.p, sec, ar.ids).map(id => info.speakers.find(x => x.id === id)).map(sp => {
+    const sel = on.has(sp.id), b = itemBits(ctx, sec, sp.id, {grip: true}), dis = !sp.available && !b.on;
+    return `<div class="ann-sp ${sel ? 'sel' : ''}${dis ? ' off' : ''}${b.cls}" ${b.on || dis ? '' : `data-act="ann-sel" data-id="${esc(sp.id)}"`} ${b.attrs} role="checkbox" tabindex="0" aria-checked="${sel}" aria-disabled="${dis}">${b.badge}<span class="ann-box">${sel ? icon('check') : ''}</span><span class="ann-nm"><b>${esc(speakerLabel(sp, info.speakers))}</b>${sp.available ? '' : '<small>Unavailable</small>'}</span>${b.on ? b.grip : icon(sp.group ? 'group' : 'speaker')}</div>`;
+  }).join('')}</div>`; }).join('');
+  const save = a.saving ? `<div class="rename ann-save"><input class="field" data-ann-groupname maxlength="40" placeholder="Group name: Upstairs" autocomplete="off" value="${esc(a.groupName || '')}"><button class="btn" data-act="ann-group-cancel">Cancel</button><button class="btn primary" data-act="ann-group-save">Save</button></div>`
+    : t.ids.length > 1 ? `<button class="chip" data-act="ann-group-new">${icon('plus')}Save group</button>` : '';
+  const note = t.missing ? `<p class="hint">${t.missing === 1 ? 'One speaker is' : `${t.missing} speakers are`} no longer offered by HA-nnounce, so ${t.missing === 1 ? 'it’s' : 'they’re'} skipped.</p>` : '';
+  // Save group sits beside Clear all in the heading; naming the group opens right under it (3.0.0).
+  const saveBtn = a.saving ? '' : save, nameRow = a.saving ? `<div class="ann-foot ann-naming">${save}</div>` : '';
+  return `<section class="card ann-to" data-key="ann-to"><div class="card-h"><h3>To</h3><span class="sub">${t.ids.length ? `${t.ids.length} chosen` : 'Tap the speakers to send to'}</span><span class="end ann-hbtns">${saveBtn}${t.ids.length ? `<button class="chip" data-act="ann-clear">${icon('x')}Clear all</button>` : ''}</span></div>
+    ${nameRow}${groups}<div class="ann-list">${rows || '<div class="empty">HA-nnounce offers no speakers. Choose which ones it may use in its options in Home Assistant.</div>'}</div>${note}</section>`;
+}
+
+/** The talk button or the text box, the message's options and what happened. */
+function annTalkCard(ctx, a, info, t) {
+  const can = ctx.annCan, voice = can === 'voice' && (a.mode || ctx.p.announceMode) === 'voice';   // a.mode: switched on the page just now
+  const none = !t.ids.length, busy = !!a.busy, rec = a.rec;
+  const modes = `<div class="seg ann-mode"><button data-act="ann-mode" data-v="voice" aria-pressed="${voice}" ${can === 'voice' ? '' : 'disabled'}>${icon('mic')}Voice</button><button data-act="ann-mode" data-v="text" aria-pressed="${!voice}">${icon('keyboard')}Text</button></div>`;
+  const why = can !== 'voice' ? `<p class="hint">${icon('micoff')} ${esc(MIC_WHY[can] || MIC_WHY.nomic)}</p>` : a.denied ? `<p class="hint cv-err">${icon('micoff')} ${esc(MIC_WHY.denied)}</p>` : '';
+  let main;
+  if (voice) {
+    const max = info.defaults.maxDuration, left = rec ? Math.max(0, max - (ctx.now - rec.start) / 1000) : max;
+    const label = busy ? 'Sending…' : rec ? 'Tap to send' : none ? 'Choose a speaker first' : 'Tap to talk';
+    main = `<div class="ann-voice"><button class="ann-talk ${rec ? 'on-air' : ''}" data-act="ann-rec" ${none || busy ? 'disabled' : ''} aria-label="${esc(label)}">${icon(rec ? 'stop' : 'mic')}</button>
+      <b class="ann-label">${esc(label)}</b><span class="ann-left" data-ann-left="${rec ? rec.start + max * 1000 : ''}">${rec ? `${annMmss(left)} left` : `Up to ${annMmss(max)}`}</span>
+      ${rec ? `<button class="btn" data-act="ann-cancel">Cancel</button>` : ''}</div>`;
+  } else {
+    const n = (a.text || '').length;
+    main = `<div class="ann-text"><textarea class="field" data-ann-text maxlength="${ANN_TEXT_MAX}" rows="3" placeholder="Dinner’s ready" ${info.tts ? '' : 'disabled'}>${esc(a.text || '')}</textarea>
+      <div class="ann-send"><span class="hint">${info.tts ? `${n} / ${ANN_TEXT_MAX}` : 'Home Assistant has no text-to-speech engine set up, so typed messages can’t be read out.'}</span>
+      <button class="btn primary" data-act="ann-say" ${none || busy || !n || !info.tts ? 'disabled' : ''}>${icon('megaphone')}${busy ? 'Sending…' : 'Send'}</button></div></div>`;
+  }
+  const r = a.result;
+  const result = r ? `<p class="ann-result ${r.ok ? 'ok' : 'bad'}" role="status">${icon(r.ok ? 'check' : 'alert')} ${esc(r.text)}${r.code === 'quiet_hours' && !voice ? ` <button class="chip" data-act="ann-say" data-force="1">Send anyway</button>` : ''}</p>` : '';
+  const again = info.last || r?.ok ? `<button class="chip" data-act="ann-replay" ${none || busy ? 'disabled' : ''}>${icon('repeat')}Play the last one again</button>` : '';
+  return `<section class="card ann-talkcard" data-key="ann-talk">${modes}${why}${main}${result}${annOptsRow(a, info)}<div class="ann-foot">${again}</div></section>`;
+}
+
+/** This message's chime and volume; Default is HA-nnounce's own setting. */
+function annOptsRow(a, info) {
+  const d = info.defaults, vol = a.volume ?? null, chime = a.chime ?? null;
+  const v = (val, name) => `<button data-act="ann-opt" data-k="volume" data-v="${val ?? ''}" aria-pressed="${vol === val}">${name}</button>`;
+  const c = (val, name) => `<button data-act="ann-opt" data-k="chime" data-v="${val ?? ''}" aria-pressed="${chime === val}">${esc(name)}</button>`;
+  return `<div class="ann-opts"><div><small>Chime</small><div class="seg">${c(null, `Default (${annChimeName(d.chime)})`)}${info.chimes.filter(x => x !== d.chime).map(x => c(x, annChimeName(x))).join('')}</div></div>
+    <div><small>Volume</small><div class="seg">${v(null, d.setVolume && d.volume != null ? `Default (${d.volume}%)` : 'Default')}${v('keep', 'As it is')}${[30, 60, 90].filter(x => x !== d.volume).map(x => v(x, `${x}%`)).join('')}</div>
+      <div class="ann-vol">${icon('vol')}<input type="range" min="5" max="100" step="5" value="${typeof vol === 'number' ? vol : d.volume ?? 60}" data-ann-vol aria-label="Volume"><b data-ann-volnum>${vol === 'keep' ? 'As it is' : `${typeof vol === 'number' ? vol : d.volume ?? 60}%`}</b></div></div></div>`;
+}
+
+/** Holding a saved group on the page: Rename, Move, Delete. Groups are for every display. */
+export function annGroupSheet(ctx, s) {
+  const g = (ctx.annSets || []).find(x => x.id === s.id);
+  if (!g) return '';
+  const names = g.ids.map(id => ctx.ann?.info?.speakers.find(x => x.id === id)?.name).filter(Boolean);
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('group')}</span><div><h2>${esc(g.name)}</h2><span>${esc(names.join(', ') || 'No speakers on this display')}</span></div><span class="end">${closeX}</span></div>`;
+  if (s.renaming) return `${head}<div class="sect-t">Group name</div>
+    <div class="rename"><input class="field" data-ann-grpname value="${esc(g.name)}" maxlength="40" autocomplete="off"><button class="btn primary" data-act="ann-grp-rename" data-id="${esc(g.id)}">Save</button></div>
+    <p class="hint">For every display in the house.</p>`;
+  if (ctx.p.locked) return `${head}<p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or deleted. Turn it off in Settings.</p>`;
+  const row = (act, i, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+  return `${head}<div class="actions-list">
+    ${row('ann-set-edit', 'speaker', 'Edit speakers', `${g.ids.length === 1 ? '1 speaker' : `${g.ids.length} speakers`} · every display`, `data-id="${esc(g.id)}"`)}
+    ${row('ann-grp-ren', 'pencil', 'Rename', 'Every display', `data-id="${esc(g.id)}"`)}
+    ${ctx.annSets.length > 1 ? row('move', 'grip', 'Move', 'In the groups · every display', 'data-sec="ann-groups"') : ''}
+    ${row('ann-grp-del', 'trash', s.sure ? 'Tap again to delete' : 'Delete group', 'Every display · the speakers stay', `data-id="${esc(g.id)}"${s.sure ? ' data-sure="1"' : ''}`)}
+  </div>`;
+}
+
+/** Holding a speaker on the page: Rename (this display), Move within its room, Hide from this display. */
+export function annSpeakerSheet(ctx, s) {
+  const sp = ctx.ann?.info?.speakers.find(x => x.id === s.id);
+  if (!sp) return '';
+  const alias = ctx.p.aliases?.[s.id], head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(sp.group ? 'group' : 'speaker')}</span><div><h2>${esc(sp.name)}</h2><span>${esc([sp.area || 'No area', alias ? `Home Assistant name: ${s.haName}` : ''].filter(Boolean).join(' · '))}</span></div>${closeX}</div>`;
+  const idLine = menuIdLine(s.id);
+  if (s.renaming) return `${head}<div class="sect-t">Name on this display</div>
+    <div class="rename"><input class="field" data-alias-input value="${esc(alias || sp.name)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off"><button class="btn primary" data-act="alias-save" data-id="${esc(s.id)}">Save</button></div>
+    <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(s.id)}">Use “${esc(s.haName)}” again</button>` : ''}</p>${idLine}`;
+  const row = (act, i, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+  if (ctx.p.locked) return `${head}<p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or hidden. Turn it off in Settings.</p>${idLine}`;
+  const many = (ctx.ann.info.speakers.filter(x => (x.areaId || '') === (sp.areaId || '')).length > 1);
+  return `${head}<div class="actions-list">
+    ${row('ann-rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', `data-id="${esc(s.id)}" data-sec="${esc(s.section)}"`)}
+    ${many ? row('move', 'grip', 'Move', `In ${sp.area || 'No area'}`, `data-sec="${esc(s.section)}"`) : ''}
+    ${row('hide-item', 'eyeoff', 'Hide', 'From Announcements on this display · it gets no announcements from here', `data-sec="ann" data-id="${esc(s.id)}"`)}
+  </div>${idLine}`;
+}
+
+/** Choose speakers: search, every speaker by area with a check, Use these, and Save as a set. */
+export function annPickSheet(ctx, s) {
+  const info = ctx.ann?.info;
+  if (!info) return '';
+  const chosen = new Set(s.ids || []), q = (s.q || '').trim().toLowerCase();
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('speaker')}</span><div><h2>${s.edit || s.create ? 'Speaker group' : 'Choose speakers'}</h2><span><b>${chosen.size}</b> chosen</span></div><span class="end">${closeX}</span></div>
+    <label class="search">${icon('search')}<input data-ann-search type="search" placeholder="Search speakers" value="${esc(s.q || '')}"></label>
+    <div class="ann-list" data-ann-list>${annPickList(info.speakers, chosen, q)}</div>
+    <div class="rename ann-save">${s.forAlarm ? '<span class="hint" style="flex:1">The alarm is read out on these, with HA-nnounce’s chime.</span>' : `<input class="field" data-ann-setname value="${esc(s.name || '')}" maxlength="40" placeholder="${s.edit || s.create ? 'Name: Upstairs' : 'Save as a set (optional): Upstairs'}" autocomplete="off">`}
+      ${s.edit ? `<button class="btn" data-act="ann-set-del" data-id="${esc(s.edit)}">${icon('trash')}Delete</button>` : ''}
+      <button class="btn primary" data-act="ann-pick-done" ${chosen.size ? '' : 'disabled'}>${s.edit || s.create ? 'Save group' : s.forAlarm ? 'Done' : 'Use these'}</button></div>
+    ${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : s.forAlarm ? '' : '<p class="hint">A named set is saved for every display in the house.</p>'}`;
+}
+
+export function annPickList(speakers, chosen, q) {
+  const match = s => !q || `${s.name} ${s.area || ''} ${s.id}`.toLowerCase().includes(q);
+  const groups = speakerAreas(speakers).map(a => [a, a.ids.map(id => speakers.find(x => x.id === id)).filter(match)]).filter(([, l]) => l.length);
+  if (!groups.length) return `<div class="empty">${q ? 'Nothing matches.' : 'HA-nnounce offers no speakers. Choose which ones it may use in its options in Home Assistant.'}</div>`;
+  return groups.map(([a, list]) => `<div class="sect-t">${esc(a.name)}</div><div class="picker">${list.map(sp => `<button class="pick ${chosen.has(sp.id) ? 'sel' : ''}" data-act="ann-tick" data-id="${esc(sp.id)}" aria-pressed="${chosen.has(sp.id)}" ${sp.available ? '' : 'disabled'}>
+    <span class="ic">${icon(sp.group ? 'group' : 'speaker')}</span><span style="min-width:0"><b>${esc(speakerLabel(sp, speakers))}</b><small>${esc(sp.available ? sp.id : 'Unavailable')}</small></span>${chosen.has(sp.id) ? `<span class="end">${icon('check')}</span>` : ''}</button>`).join('')}</div>`).join('');
+}
+
+/** Settings → Announcements: always there. Without HA-nnounce it says what's needed; with it, this display's choices and HA-nnounce's own. */
+export function annSettings(ctx, {setCard, pageCard, setRow}) {
+  const {p} = ctx, a = ctx.ann || {}, info = a.info;
+  const about = `<p class="set-note">Announcements play your voice or a typed message on your speakers, through the <b>HA-nnounce</b> integration. PG Dash installs nothing and keeps no recordings: HA-nnounce cleans up the sound, adds its chime, sets each speaker’s volume and puts it back, and follows its quiet hours.</p>`;
+  const links = `<div class="ann-links"><a class="chip" href="${ANN_REPO}" target="_blank" rel="noopener">${icon('info')}About HA-nnounce</a><a class="chip" href="${ANN_HACS}" target="_blank" rel="noopener">${icon('download')}Open in the Marketplace</a></div>`;
+  if (!ctx.annInstalled) return setCard('Announcements', `${about}<div class="empty">HA-nnounce isn’t installed in Home Assistant. Install it from the Marketplace, set it up in Settings → Devices &amp; services, choose the speakers it may use, then come back: the Announcements page shows up here.</div>
+    <div class="ann-links"><a class="btn primary" href="${ANN_HACS}" target="_blank" rel="noopener">${icon('download')}Install Integration</a><a class="chip" href="${ANN_REPO}" target="_blank" rel="noopener">${icon('info')}About HA-nnounce</a></div>`, {key: 'ann-set'});
+  const can = ctx.annCan;
+  const why = can === 'voice' ? 'This browser can record' : MIC_WHY[can] || MIC_WHY.nomic;
+  const mode = `<div class="set-row"><div><b>Start with</b><span>${can === 'voice' ? 'Which one the page opens in' : 'Voice comes back where the microphone works'}</span></div>
+    <div class="seg"><button data-act="set" data-k="announceMode" data-v="voice" aria-pressed="${p.announceMode !== 'text'}">Voice</button><button data-act="set" data-k="announceMode" data-v="text" aria-pressed="${p.announceMode === 'text'}">Text</button></div></div>`;
+  const here = setCard('On this display', `${setRow('Can send', `${annCanWord(can)} · ${why}`)}${mode}`, {key: 'ann-here'});
+  const sets = ctx.annSets || [];
+  const setList = setCard('Speaker groups', `<p class="set-note">Named groups of speakers, shown on top of the page: a tap ticks their speakers. For every display in the house. Save one on the page with <b>Save group</b>, or here.</p>
+    ${sets.map(s => `<div class="set-row inline"><div><b>${esc(s.name)}</b><span>${s.ids.length === 1 ? '1 speaker' : `${s.ids.length} speakers`}</span></div><button class="chip" data-act="ann-set-edit" data-id="${esc(s.id)}">${icon('pencil')}Change</button></div>`).join('')}
+    <div class="set-row inline"><div><b>New group</b><span>Choose speakers and give them a name</span></div><button class="chip" data-act="ann-set-edit" ${info ? '' : 'disabled'}>${icon('plus')}New group</button></div>`, {key: 'ann-sets'});
+  let theirs;
+  if (info) {
+    const d = info.defaults, q = info.quiet;
+    theirs = setRow('Volume', d.setVolume && d.volume != null ? `${d.volume}%, set on each speaker and put back after` : 'Each speaker keeps its own volume')
+      + setRow('Chime', annChimeName(d.chime)) + setRow('Longest recording', annMmss(d.maxDuration))
+      + setRow('Quiet hours', !q.enabled ? 'Off' : `${q.start && q.end ? `${q.start}–${q.end}` : 'On a schedule'} · ${q.mode === 'skip' ? 'speakers skipped' : 'volume turned down'}${q.active ? ' · now' : ''}`)
+      + setRow('Typed messages', info.tts ? 'Read out by Home Assistant’s text-to-speech' : 'No text-to-speech engine in Home Assistant')
+      + setRow('Speakers it may use', `${info.speakers.length} · chosen in its options`);
+  } else theirs = `<div class="empty">${a.status === 'error' ? esc(a.error || 'HA-nnounce didn’t answer.') : 'Asking HA-nnounce…'} <button class="chip" data-act="ann-load">${icon('refresh')}Try again</button></div>`;
+  const open = ctx.user?.is_admin ? `<button class="chip" data-act="ha-page" data-path="/config/integrations/integration/hannounce">${icon('settings')}Open HA-nnounce’s options</button>` : '<span class="hint">An administrator changes these in Home Assistant.</span>';
+  const ha = setCard('HA-nnounce’s settings', `<p class="set-note">These belong to HA-nnounce and apply to the whole house. PG Dash only shows them; a message can choose its own chime and volume on the page.</p>${theirs}<div class="ann-links">${open}</div>`, {key: 'ann-theirs'});
+  // The bottom card, a "Good to know" list as Sports and Vehicles end (3.0.0; the same markup as settings.js's infoList).
+  const good = `<ul class="set-info"><li><b>Through HA-nnounce.</b> Announcements play your voice or a typed message on your speakers through the free HA-nnounce integration.</li>
+    <li><b>PG Dash installs nothing and keeps no recordings.</b> HA-nnounce cleans up the sound, adds its chime, sets each speaker’s volume and puts it back, and follows its quiet hours.</li>
+    <li><b>Any media player can be picked.</b> “Every speaker” sends only to the ones HA-nnounce chooses by itself; TVs and other players are sent to only when you pick them.${links}</li></ul>`;
+  return pageCard(ctx, 'announce') + here + setList + ha + setCard('Good to know', good, {key: 'ann-about'});
+}
+
+export const ANNOUNCE_CSS = `
+.ann{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:var(--gap);align-items:start}
+.pg:is([data-layout=phone],[data-layout=mini],[data-layout=portrait]) .ann{grid-template-columns:minmax(0,1fr)}
+.ann-chips,.ann-groups{display:flex;flex-wrap:wrap;gap:8px}
+.ann-groups{margin:0 0 6px}.ann-to .ann-groups{margin-bottom:14px}
+.ann-room{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:0;color:var(--ink3);font:inherit;cursor:pointer;text-align:left}
+.ann-room:disabled{cursor:default;opacity:.6}.ann-room .ann-box{width:20px;height:20px;border-radius:6px}.ann-room.sel .ann-box,.ann-room[aria-checked=mixed] .ann-box{background:var(--accent);border-color:var(--accent);color:#fff}
+.ann-vol{display:flex;align-items:center;gap:10px;margin-top:10px;max-width:420px}.ann-vol input{flex:1;accent-color:var(--accent)}.ann-vol b{min-width:64px;text-align:right;font-size:14px}.ann-vol>.i{width:18px;height:18px;color:var(--ink3)}.ann-groups small{margin-left:6px;opacity:.6;font-weight:600}
+.ann-to .ann-list .sect-t{margin:14px 0 6px}.ann-to .ann-list .sect-t:first-child{margin-top:4px}
+/* Wide: the page doesn't scroll; the To card runs to the bottom of the screen and its list scrolls inside it, so every bit of
+   height shows speakers (a fixed max-height left dead space under the list). The talk card keeps its own height. */
+.pg[data-layout=wide] .view[data-key=announce]{display:flex;flex-direction:column;overflow:hidden}
+.pg[data-layout=wide] .view[data-key=announce]>.page-h{flex:none}
+.pg[data-layout=wide] .ann{flex:1;min-height:0;align-items:stretch}.pg[data-layout=wide] .ann>.ann-talkcard{align-self:start}
+.pg[data-layout=wide] .ann-to{display:flex;flex-direction:column;min-height:0}
+.pg[data-layout=wide] .ann-to .ann-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-right:-8px;padding-right:8px;scrollbar-width:thin}
+.ann-hbtns{display:flex;gap:8px}.ann-naming{margin:0 0 12px}
+.ann-spk{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}
+.ann-sp{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 12px;border-radius:14px;border:1px solid var(--stroke);background:var(--track);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ann-sp.off{opacity:.45;cursor:default}.ann-sp{position:relative;user-select:none;-webkit-user-select:none}
+.ann-sp.sel{background:rgba(var(--glow),.16);border-color:rgba(var(--glow),.5)}
+.ann-sp>.i{flex:none;width:18px;height:18px;color:var(--ink3)}
+.ann-nm{flex:1;min-width:0;display:flex;flex-direction:column}.ann-nm b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px}.ann-nm small{color:var(--ink3);font-size:12px}
+.ann-box{flex:none;width:22px;height:22px;border-radius:7px;border:2px solid var(--ink3);display:grid;place-items:center}
+.ann-sp.sel .ann-box{background:var(--accent);border-color:var(--accent);color:#fff}.ann-box .i{width:15px;height:15px}
+.ann-chips .chip .i{width:16px;height:16px}
+.ann-talkcard{display:flex;flex-direction:column;gap:14px}
+/* A tablet: the talk card holds everything in the middle, the buttons under it too; on its side, both cards fill the screen's height and the talk card spreads its parts evenly. */
+.pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard{align-items:center;text-align:center}
+.pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-opts{align-items:center;width:100%}
+.pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-opts>div{display:flex;flex-direction:column;align-items:center;width:100%}
+.pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-vol{width:100%;margin-inline:auto;padding-left:30px;box-sizing:border-box}.pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-vol b{min-width:48px;text-align:left}   /* the number's width matched on the icon's side, so the bar sits in the middle */
+.pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-text{width:100%;text-align:left}
+.pg[data-layout=wide] .ann{align-items:stretch}
+.pg[data-layout=wide] .ann-talkcard{min-height:calc(100vh - 96px);justify-content:space-evenly}
+.ann-mode{align-self:center}
+.ann-mode button .i{width:16px;height:16px;margin-right:6px;vertical-align:-3px}
+.ann-voice{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 0}
+.ann-talk{width:132px;height:132px;border-radius:50%;border:0;background:var(--accent);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 0 0 0 rgba(var(--glow),.4)}
+.ann-talk .i{width:54px;height:54px}
+.ann-talk:disabled{opacity:.4;cursor:default}
+.ann-talk.on-air{background:var(--warn)}
+.pg[data-motion=on] .ann-talk.on-air{animation:ann-pulse 1.4s ease-out infinite}
+@keyframes ann-pulse{50%{transform:scale(1.05)}}
+.pg[data-layout=mini] .ann-talk{width:104px;height:104px}.pg[data-layout=mini] .ann-talk .i{width:42px;height:42px}
+.ann-label{font-size:17px}
+.ann-left{font-size:13px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.ann-text textarea{width:100%;box-sizing:border-box;min-height:96px;resize:vertical;font:inherit;padding:12px}
+.ann-send{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}
+.ann-result{margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+.ann-result .i{width:18px;height:18px;flex:none}
+.ann-result.ok{color:var(--good,var(--accent))}.ann-result.bad{color:var(--warn)}
+.ann-opts{display:flex;flex-direction:column;gap:10px}
+.ann-opts small{display:block;color:var(--ink3);font-size:12px;margin:0 0 4px}
+.ann-opts .seg{flex-wrap:wrap}
+.ann-foot{display:flex;gap:8px;flex-wrap:wrap}
+.ann-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ann-links a{text-decoration:none}.ann-links a.chip{color:inherit}
+a.btn,a.chip{text-decoration:none}a.chip{color:inherit}
+.ann-to .ann-foot{margin-top:12px}
+.ann-save{margin-top:10px}
+#sheet-root .sheet.s-ann-pick .ann-list{max-height:min(52vh,460px);overflow-y:auto;overscroll-behavior:contain}
+.ann-list .sect-t{margin:12px 0 6px}.ann-list .sect-t:first-child{margin-top:4px}
+.ann-opts .seg{display:flex;flex-wrap:wrap;width:fit-content;max-width:100%}
+`;

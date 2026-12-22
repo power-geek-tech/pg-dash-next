@@ -102,7 +102,7 @@ export function ignoredSheet(ctx) {
     : '<div class="empty">Nothing is ignored on this display. Hold an issue on the Alerts page to ignore it.</div>'}`;
 }
 
-const HA_PAGES = {'/config/repairs': ['Repairs', 'wrench'], '/config/backup/overview': ['Backups', 'archive']};
+const HA_PAGES = {'/config': ['Home Assistant Settings', 'settings'], '/config/repairs': ['Repairs', 'wrench'], '/config/backup/overview': ['Backups', 'archive'], '/config/integrations/integration/hannounce': ['HA-nnounce', 'megaphone']};
 
 /**
  * One of Home Assistant's own pages (Repairs, Backups) in a pop-up over PG Dash, so a kiosk never strands anyone in

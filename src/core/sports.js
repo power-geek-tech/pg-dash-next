@@ -48,10 +48,17 @@ export const gameDay = (g, now) => g.state === 'IN' || (g.state === 'PRE' && !!g
 
 /**
  * Every TeamTracker sensor Home Assistant has, as games, in the order they were found (for Settings), then each wrestling
- * promotion the Wrestling Events integration follows, as a game whose `kind` is 'show' (src/core/wrestling.js, 2.49.0).
+ * promotion the Wrestling Tracker integration follows, as a game whose `kind` is 'show' (src/core/wrestling.js, 2.49.0).
  */
-export function allTeams(states) {
-  return [...Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s)), ...wrestlingTeams(states)];
+export function allTeams(states, p = {}) {
+  return [...(p.sportsTeamTracker === false ? [] : Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s))),
+    ...(p.sportsWrestling === false ? [] : wrestlingTeams(states, p))];
+}
+
+/** Which of the two integrations Home Assistant has, whatever this display shows (3.0.0: Settings → Sports switches each off). */
+export function sportsSources(states) {
+  const e = Object.entries(states || {});
+  return {teams: e.some(([id, s]) => isTeamTracker(id, s)), wrestling: wrestlingTeams(states).length > 0};
 }
 
 const SP_RANK = {IN: 0, PRE: 1, POST: 2, BYE: 3, NONE: 4};
@@ -61,8 +68,10 @@ const SP_RANK = {IN: 0, PRE: 1, POST: 2, BYE: 3, NONE: 4};
  */
 export function shownGames(states, p, now = new Date()) {
   const off = new Set(p.sportsOff || []);
-  return allTeams(states).filter(g => !off.has(g.id) && g.state !== 'NONE' && (p.sportsWhen !== 'gameday' || gameDay(g, now)))
-    .sort((a, b) => SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)));
+  const seen = new Set();   // a show that both its promotion's row and a show card would list is there once (3.0.0)
+  return allTeams(states, p).filter(g => !off.has(g.id) && g.state !== 'NONE' && (p.sportsWhen !== 'gameday' || gameDay(g, now)))
+    .sort((a, b) => SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)))
+    .filter(g => !g.show || (!seen.has(g.show.id) && seen.add(g.show.id)));
 }
 
 /** How a game stands, in a few words: the clock while it's on, when it starts, or how it ended. */
@@ -86,7 +95,7 @@ export function gameStatus(g, now, {use24 = false} = {}) {
  * the games on now first, then the next to start, then the latest results, and teams with nothing scheduled last.
  */
 export function pageTeams(states, p = {}, arrange = (sec, ids) => ids) {
-  const games = allTeams(states).sort((a, b) => SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)));
+  const games = allTeams(states, p).sort((a, b) => SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)));
   const by = new Map(games.map(g => [g.id, g]));
   return arrange('teams', games.map(g => g.id)).map(id => by.get(id)).filter(Boolean);
 }
@@ -100,7 +109,8 @@ export function scheduleGroups(games) {
 }
 
 /** The Schedule's rows: a game each, and for a wrestling promotion each of its upcoming shows (at most 6), as games of their own. */
-export const scheduleItems = games => games.flatMap(g => (g.kind === 'show' && g.shows.length ? g.shows.slice(0, 6).map(sh => showGame(g, sh)) : [g]));
+export const scheduleItems = games => { const seen = new Set();   // a show on its promotion's card and a show card is one row (3.0.0)
+  return games.flatMap(g => (g.kind === 'show' && g.shows.length ? g.shows.slice(0, 6).filter(sh => !seen.has(sh.id) && seen.add(sh.id)).map(sh => showGame(g, sh)) : [g])); };
 
 /** How long until a game starts, in a few words: "in 45 min", "in 3 h 10 min", "in 2 days". Empty once it's started or unknown. */
 export function startsIn(g, now) {
@@ -129,6 +139,6 @@ export function whenParts(g, now, use24 = false) {
 /** The page's subtitle: games on now, when the next starts, and how many teams and wrestling promotions. */
 export function sportsSummary(games, now, opts) {
   const on = games.filter(g => g.state === 'IN').length, next = games.filter(g => g.state === 'PRE' && g.at).sort((a, b) => +a.at - +b.at)[0];
-  const w = games.filter(g => g.kind === 'show').length, t = games.length - w;
-  return [on ? `${on} on now` : '', next ? `Next: ${gameStatus(next, now, opts)}` : '', t || !w ? `${t} team${t === 1 ? '' : 's'}` : '', w ? `${w} promotion${w === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+  const w = games.filter(g => g.kind === 'show' && !g.showKey).length, c = games.filter(g => g.showKey).length, t = games.length - w - c;
+  return [on ? `${on} on now` : '', next ? `Next: ${gameStatus(next, now, opts)}` : '', t || (!w && !c) ? `${t} team${t === 1 ? '' : 's'}` : '', w ? `${w} promotion${w === 1 ? '' : 's'}` : '', c ? `${c} show${c === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
 }

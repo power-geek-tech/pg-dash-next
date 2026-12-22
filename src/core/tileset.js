@@ -1,0 +1,126 @@
+// Tiles (3.0): what a display saves for its Tiles Home, and the edits made to it. No DOM here.
+// `profile.homeStyle` is 'classic' (every display until someone chooses Tiles) or 'tiles'. `profile.tiles` holds one arrangement per
+// class of size (tileClass in tiles.js: s, m, l, xl), so a tablet that turns keeps its own while a synced 4K screen has its own.
+import {tilesFit, tileGrid, tileClass, TILE_SCREENS_MAX} from './tiles.js';
+
+export const HOME_STYLES = ['classic', 'tiles'];
+export const TILE_CLASSES = ['s', 'm', 'l', 'xl'];
+export const TILE_SIZE_NAMES = {s: 'Small', w: 'Wide', l: 'Large'};
+const TILE_SPACES = ['large', 'standard', 'compact'], TILE_DIMS = ['side', 'up', 'auto'], TILE_FX = ['full', 'calm', 'off'];
+const TILE_ITEMS_MAX = 40;
+/** The clock tile's looks (3.0, item 68): two digital and four analog (Bolt is the robot from Clock Mode). */
+export const TILE_CLOCKS = ['digital', 'stacked', 'plain', 'numerals', 'minimal', 'character'];
+/** A card's id on a screen: a Home card ('clock'), an entity ('light.desk'), a room ('area.kitchen', 'pg~s1'), a car ('car.<device>'), a team ('team:sensor.x'). */
+const CARD_ID = /^[\w~:.-]{1,200}$/;
+
+const cleanItem = x => (x && typeof x === 'object' && typeof x.card === 'string' && CARD_ID.test(x.card)
+  ? {card: x.card, size: ['s', 'w', 'l'].includes(x.size) ? x.size : 's', ...(x.keep ? {keep: true} : {})} : null);
+
+function cleanScreen(s, i) {
+  if (!s || typeof s !== 'object') return null;
+  const seen = new Set(), items = (Array.isArray(s.items) ? s.items : []).map(cleanItem).filter(x => x && !seen.has(x.card) && seen.add(x.card)).slice(0, TILE_ITEMS_MAX);
+  const name = typeof s.name === 'string' && s.name.trim() ? s.name.trim().slice(0, 30) : i ? `Screen ${i + 1}` : 'Main';
+  return {id: typeof s.id === 'string' && /^[\w-]{1,20}$/.test(s.id) ? s.id : `s${i + 1}`, name, items};
+}
+
+/** A saved set of screens, or null. Ids stay unique, so a tile's menu always finds its screen. */
+function cleanSet(v) {
+  if (!Array.isArray(v) || !v.length) return null;
+  const ids = new Set(), out = [];
+  for (const [i, s] of v.slice(0, TILE_SCREENS_MAX).entries()) {
+    const c = cleanScreen(s, i);
+    if (!c) continue;
+    if (ids.has(c.id)) c.id = `s${Date.now().toString(36).slice(-4)}${i}`;
+    ids.add(c.id); out.push(c);
+  }
+  return out.length ? out : null;
+}
+
+/**
+ * `profile.tiles` as saved. `sets` has an arrangement only for the classes this display has been seen at, or arranged. `seen` lists the
+ * card kinds the Add panel has shown here, so one that's new after an update says New until it's been seen. Unknown fields are kept, for
+ * a newer PG Dash.
+ */
+export function cleanTiles(v) {
+  const t = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  const sets = {};
+  for (const k of TILE_CLASSES) { const s = cleanSet(t.sets?.[k]); if (s) sets[k] = s; }
+  return {...t, v: 1, sets,
+    space: TILE_SPACES.includes(t.space) ? t.space : 'standard',   // before the three sizes: 'auto' and 'more', both Standard now
+    dim: TILE_DIMS.includes(t.dim) ? t.dim : 'side',
+    fx: TILE_FX.includes(t.fx) ? t.fx : 'full',
+    urgent: t.urgent !== false, finished: t.finished !== false,
+    clock: TILE_CLOCKS.includes(t.clock) ? t.clock : 'digital', clockSec: t.clockSec === true,
+    start: t.start === 'one' ? 'one' : 'three',
+    seen: Array.isArray(t.seen) ? [...new Set(t.seen.filter(x => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)))].slice(0, 100) : null};
+}
+
+/** Does this display draw Tiles now? Its choice, and room for it. One that's too small (split screen, a synced phone) draws Classic and keeps its Tiles. */
+export const tilesOn = (p, layout) => p?.homeStyle === 'tiles' && !!layout && tilesFit(layout);
+
+/**
+ * The space the tiles really have, inside the page's padding and without the navigation (on any side) or the row of screen names.
+ * Sizes are the layout's own (after a high-resolution computer's enlargement), as tileGrid() wants them.
+ */
+export function tileArea(layout, dock) {
+  const flat = dock === 'top' || dock === 'bottom';
+  return flat ? [layout.width - 24, layout.height - 174] : [layout.width - 112, layout.height - 78];
+}
+
+/** The grid for this display, and which saved arrangement it uses: always from the Large grid, so changing Tile size keeps the arrangement. */
+export function tileLayout(layout, dock, space = 'standard') {
+  const [w, h] = tileArea(layout, dock);
+  return {grid: tileGrid(w, h, space), cls: tileClass(tileGrid(w, h, 'large').cells)};
+}
+
+/** The screens this class uses: its own, else the nearest smaller class's, else the nearest larger, else null (start from a starting point). */
+export function screensFor(tiles, cls) {
+  const sets = tiles?.sets || {}, i = TILE_CLASSES.indexOf(cls);
+  for (let j = i; j >= 0; j--) if (sets[TILE_CLASSES[j]]) return sets[TILE_CLASSES[j]];
+  for (let j = i + 1; j < TILE_CLASSES.length; j++) if (sets[TILE_CLASSES[j]]) return sets[TILE_CLASSES[j]];
+  return null;
+}
+
+/** The profile patch that saves `screens` as this class's own arrangement. */
+export const tilesPatch = (p, cls, screens) => ({tiles: {...cleanTiles(p.tiles), sets: {...cleanTiles(p.tiles).sets, [cls]: screens}}});
+
+const newId = screens => { let n = screens.length + 1; while (screens.some(s => s.id === `s${n}`)) n++; return `s${n}`; };
+
+/**
+ * Edits to a set of screens. Each returns a new list and leaves the old one alone. `at` is {screen, i}: the screen's index and the
+ * tile's place on it. Nothing here drops a card it doesn't know.
+ */
+export const TILE_EDITS = {
+  add: (sc, {screen, card, size, swap = null, keep = true}) => sc.map((s, i) => (i !== screen ? s : {...s, items: swap == null
+    ? [...s.items.filter(x => x.card !== card), {card, size, ...(keep ? {keep: true} : {})}]
+    : s.items.map((x, j) => (j === swap ? {card, size, ...(keep ? {keep: true} : {})} : x)).filter((x, j, a) => a.findIndex(y => y.card === x.card) === j)})),
+  /** Tile `i` shows another card of its kind (Change camera, Change speaker or TV): same place, size and Always show. */
+  change: (sc, {screen, i, card}) => sc.map((s, k) => (k !== screen || !s.items[i] || s.items.some(x => x.card === card) ? s : {...s, items: s.items.map((x, j) => (j === i ? {...x, card} : x))})),
+  remove: (sc, {screen, i}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.filter((_, j) => j !== i)})),
+  size: (sc, {screen, i, size}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j === i ? {...x, size} : x))})),
+  keep: (sc, {screen, i, keep}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : keep ? {...x, keep: true} : {card: x.card, size: x.size}))})),
+  /** Within the screen (`by` places, -1 earlier) or onto another screen's end (`to`). */
+  move: (sc, {screen, i, by = 0, to = null}) => {
+    const item = sc[screen]?.items[i];
+    if (!item) return sc;
+    if (to != null && to !== screen) return sc.map((s, k) => (k === screen ? {...s, items: s.items.filter((_, j) => j !== i)} : k === to ? {...s, items: [...s.items.filter(x => x.card !== item.card), item]} : s));
+    const j = Math.max(0, Math.min(sc[screen].items.length - 1, i + by)), items = [...sc[screen].items];
+    items.splice(i, 1); items.splice(j, 0, item);
+    return sc.map((s, k) => (k === screen ? {...s, items} : s));
+  },
+  /** Puts tile `i` where tile `j` was (dragging while arranging). */
+  place: (sc, {screen, i, j}) => {
+    const items = [...sc[screen].items], [x] = items.splice(i, 1);
+    items.splice(Math.max(0, Math.min(items.length, j)), 0, x);
+    return sc.map((s, k) => (k === screen ? {...s, items} : s));
+  },
+  addScreen: (sc, {name = ''} = {}) => (sc.length >= TILE_SCREENS_MAX ? sc : [...sc, {id: newId(sc), name: String(name).trim().slice(0, 30) || `Screen ${sc.length + 1}`, items: []}]),
+  removeScreen: (sc, {screen}) => (sc.length < 2 ? sc : sc.filter((_, k) => k !== screen)),
+  renameScreen: (sc, {screen, name}) => sc.map((s, k) => (k === screen ? {...s, name: String(name || '').trim().slice(0, 30) || s.name} : s)),
+  moveScreen: (sc, {screen, by}) => {
+    const j = screen + by;
+    if (j < 0 || j >= sc.length) return sc;
+    const out = [...sc]; [out[screen], out[j]] = [out[j], out[screen]];
+    return out;
+  },
+};

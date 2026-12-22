@@ -32,8 +32,8 @@ test('the Energy dashboard’s power sensors are found in each shape Home Assist
 
 test('what the house uses now is grid plus solar plus battery, in watts whatever the unit', () => {
   const parts = energyParts({energy: 'auto'}, rates, states);
-  assert.deepEqual(energyNow(parts, states), {use: 1600, by: {grid: 1200, solar: 500, battery: -100}});
-  assert.deepEqual(energyNow(energyParts({energy: 'sensor.plug'}, rates, states), states), {use: 40, by: {use: 40}});
+  assert.deepEqual(energyNow(parts, states), {use: 1600, by: {grid: 1200, solar: 500, battery: -100}, missing: []});
+  assert.deepEqual(energyNow(energyParts({energy: 'sensor.plug'}, rates, states), states), {use: 40, by: {use: 40}, missing: []});
   assert.equal(energyNow(parts, {...states, 'sensor.grid': s('unavailable'), 'sensor.sun': s('unknown'), 'sensor.batt': s('')}).use, null);
   assert.equal(energyParts({energy: null}, rates, states), null);
   assert.equal(energyParts({energy: 'auto'}, {grid: [], solar: [], battery: []}, states), null, 'automatic with nothing set up: no card');
@@ -41,10 +41,10 @@ test('what the house uses now is grid plus solar plus battery, in watts whatever
   assert.deepEqual([watts(s('2', 'kW')), watts(s('5', 'mW')), powerText(640.4), powerText(1240), powerText(12500), powerText(-300), powerText(null)], [2000, 0.005, '640 W', '1.24 kW', '12.5 kW', '−300 W', '–']);
 });
 
-test('the graph sums each sensor’s last reading every five minutes; before any, it’s a gap', () => {
+test('the graph sums each sensor’s last reading every five minutes; until every one has a reading, it’s a gap (3.0.0)', () => {
   const parts = [{id: 'sensor.grid', sign: 1, kind: 'grid'}, {id: 'sensor.sun', sign: 1, kind: 'solar'}];
   const t0 = 1e12, hist = {'sensor.grid': [[t0 + ENERGY_STEP, 1000], [t0 + 2 * ENERGY_STEP, 800]], 'sensor.sun': [[t0 + 2 * ENERGY_STEP, 0.25]]};
-  assert.deepEqual(energySeries(parts, hist, states, t0, t0 + 3 * ENERGY_STEP).map(p => p[1]), [null, 1000, 1050, 1050]);
+  assert.deepEqual(energySeries(parts, hist, states, t0, t0 + 3 * ENERGY_STEP).map(p => p[1]), [null, null, 1050, 1050]);
   const g = sparkPath([[0, null], [1, 0], [2, 100], [3, null], [4, 50], [5, 60]], 300, 56);
   assert.equal(g.hi, 100);
   assert.equal((g.line.match(/M/g) || []).length, 2, 'the line breaks at the gap');

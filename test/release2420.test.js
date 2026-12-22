@@ -60,7 +60,7 @@ test('Speakers & TVs: the room’s players on a card of their own, below the roo
   const shut = mediaCard(ctx({mediaOpen: false}));
   assert.match(shut, /a-media folded[\s\S]*2 playing/);
   assert.doesNotMatch(shut, /np-add|class="np /);
-  assert.match(homeCardSheet(ctx(), 'media'), /home-add[\s\S]*Rearrange speakers[\s\S]*home-arrange[\s\S]*mediaOpen[\s\S]*They go back in the room card/);
+  assert.match(homeCardSheet(ctx(), 'media'), /home-add[\s\S]*Move speakers & TVs[\s\S]*home-arrange[\s\S]*mediaOpen[\s\S]*They go back in the room card/);
   assert.deepEqual(pauseAllCalls([m.entities['media_player.den_tv'], m.entities['media_player.den_radio'], null]).map(c => c.service), ['media_pause', 'media_pause']);
 });
 
@@ -108,9 +108,13 @@ test('Sports: TeamTracker’s sensors only; on now first, then the next game, th
 
 test('Sports settings say PG Dash only reads TeamTracker, with or without it', () => {
   const page = renderSettings({...ctx(), section: 'sports', version: '9.9.9'});
-  assert.match(page, /Sports scores[\s\S]*only reads your <b>TeamTracker<\/b> and <b>Wrestling Events<\/b> sensors[\s\S]*data-act="sports-team" data-v="sensor.herons"[\s\S]*sportsWhen[\s\S]*sportsLogos/);
-  assert.match(page, /Sports card on Home[\s\S]*data-id="card.sports"/);
-  assert.match(renderSettings({...ctx(), states: {}, section: 'sports', version: '9.9.9'}), /only reads your <b>TeamTracker<\/b>[\s\S]*No TeamTracker or Wrestling Events sensors yet/);
+  // 3.0.0: the Sports scores card is only its switches; where the scores come from is said once, at the bottom.
+  assert.match(page, /Sports scores[\s\S]*sportsLogos[\s\S]*data-act="sports-team" data-v="sensor.herons"[\s\S]*sportsWhen[\s\S]*data-key="sports-about"[\s\S]*Good to know[\s\S]*PG Dash only reads them[\s\S]*ha-teamtracker[\s\S]*ha-wresting-tracker/);
+  assert.doesNotMatch(page.slice(0, page.indexOf('sports-about')), /only reads/);
+  // Home's card is switched in Home Page (punch list 60); Sports links there.
+  assert.match(page, /Sports card on Home[\s\S]*data-act="set-open" data-v="home"/);
+  assert.doesNotMatch(page, /data-id="card.sports"/);
+  assert.match(renderSettings({...ctx(), states: {}, section: 'sports', version: '9.9.9'}), /No TeamTracker or Wrestling Tracker sensors yet[\s\S]*PG Dash only reads them/);
 });
 
 test('the new settings travel in an export', () => {

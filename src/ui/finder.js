@@ -1,7 +1,7 @@
 // Settings → Find a Device, and the panels that correct what PG Dash worked out by itself: a room's sensor, and what a door sensor is on.
 import {icon, guessIcon} from './icons.js';
 import {esc, menuIdLine, rowId, menuSwitch} from './html.js';
-import {findDevices, whereIs, leftWords, PLACEABLE, SHORTCUTTABLE, kindName, CONTACT_WORDS, CONTACT_SECTIONS} from '../core/finder.js';
+import {findDevices, browseGroups, whereIs, leftWords, PLACEABLE, SHORTCUTTABLE, kindName, CONTACT_WORDS, CONTACT_SECTIONS} from '../core/finder.js';
 import {frequentDevices, USAGE_DAYS} from '../core/usage.js';
 import {floorRooms} from '../core/quick.js';
 import {reading} from './history.js';
@@ -21,18 +21,37 @@ export function findPage(ctx) {
       <div class="find-list" data-find-list>${findList(ctx, ctx.findQ)}</div></section>`;
 }
 
+/** Rows shown at a time in an opened Browse group; Show more adds as many again. */
+export const BROWSE_PAGE = 80;
+
+/** Browse everything (GitHub #4): By room or By kind, each group folded until it's opened. `b`: {by, open, more, minor}. */
+function browseList(ctx, b, row) {
+  const {groups, skipped} = browseGroups(ctx.find, b.by, {minor: b.minor});
+  const seg = `<div class="seg find-by" role="group" aria-label="Browse">${[['room', 'By room'], ['kind', 'By kind']].map(([k, n]) => `<button data-act="find-browse" data-v="${k}" aria-pressed="${b.by === k}">${n}</button>`).join('')}<button data-act="find-browse" data-v="" aria-label="Stop browsing">${icon('x')}</button></div>`;
+  const group = g => {
+    const open = b.open === g.key, n = open ? (b.more || BROWSE_PAGE) : 0;
+    const items = open ? g.ids.slice(0, n).map(id => { const s = ctx.find.states[id]; return {id, name: ctx.p.aliases?.[id] || String(s?.attributes?.friendly_name || id), kind: kindName(id.split('.')[0])}; }) : [];
+    return `<div class="find-dev find-bg" data-key="fb-${esc(g.key)}"><button class="sect-t find-bh" data-act="find-bgroup" data-v="${esc(g.key)}" aria-expanded="${open}">${esc(g.name)}<span class="n">${g.ids.length}</span>${icon(open ? 'up' : 'down')}</button>
+      ${open ? `<div class="players-pick">${items.map(row).join('')}</div>${g.ids.length > n ? `<button class="chip ph-all" data-act="find-bmore">Show ${Math.min(BROWSE_PAGE, g.ids.length - n)} more of ${g.ids.length - n}${icon('down')}</button>` : ''}` : ''}</div>`;
+  };
+  return `${seg}${groups.map(group).join('')}
+    <button class="chip find-minor" data-act="find-bminor" aria-pressed="${!!b.minor}">${b.minor ? 'Hide settings and diagnostic entities' : `Show ${skipped} settings and diagnostic entities`}</button>`;
+}
+
 /**
  * Before anything is typed: what the house uses most that isn't on this display. When history has nothing to say (the recorder is off, or
  * nothing missing is used much), the controls that aren't on this display instead.
  */
 export function findList(ctx, query) {
   const q = (query || '').trim(), usage = ctx.usage;
+  const row = i => { const w = whereIs(ctx.find, i.id); return `<button class="pick find-${w.state}${i.uses ? ' say' : ''}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} · ${esc(w.text)}${i.uses ? ` · used ${i.uses} times in ${USAGE_DAYS} days` : ''}</small></span>${rowId(i.id, ctx.p.showIds)}<span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
+  if (!q && ctx.findBrowse?.by) return browseList(ctx, ctx.findBrowse, row);
+  const browse = q ? '' : '<div class="seg find-by" role="group" aria-label="Browse everything"><button data-act="find-browse" data-v="room">Browse by room</button><button data-act="find-browse" data-v="kind">Browse by kind</button></div>';
   if (!q && usage?.status === 'loading') return '<div class="empty" role="status">Checking what’s used most in your home…</div>';
   const often = !q && usage?.status === 'ok' ? frequentDevices(ctx.find, usage.uses) : [];
   const {groups, rows, total} = often.length ? {groups: often, rows: 0, total: 0} : findDevices(ctx.find, q);
-  if (!groups.length) return `<div class="empty">${q ? `Nothing in Home Assistant matches “${esc(q)}”. If the device is new, check that it’s set up in Home Assistant first.` : 'Every light, fan, switch, shade, lock and thermostat is on this display. Search to see where something is.'}</div>`;
-  const row = i => { const w = whereIs(ctx.find, i.id); return `<button class="pick find-${w.state}${i.uses ? ' say' : ''}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} · ${esc(w.text)}${i.uses ? ` · used ${i.uses} times in ${USAGE_DAYS} days` : ''}</small></span>${rowId(i.id, ctx.p.showIds)}<span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
-  return `${q ? '' : often.length ? '<div class="sect-t">Frequently Used</div><p class="set-note find-often">Used often in your home, by anyone, a remote or an automation, and not on this display.</p>' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
+  if (!groups.length) return `${browse}<div class="empty">${q ? `Nothing in Home Assistant matches “${esc(q)}”. If the device is new, check that it’s set up in Home Assistant first.` : 'Every light, fan, switch, shade, lock and thermostat is on this display. Search to see where something is.'}</div>`;
+  return `${browse}${q ? '' : often.length ? '<div class="sect-t">Frequently Used</div><p class="set-note find-often">Used often in your home, by anyone, a remote or an automation, and not on this display.</p>' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
     ${total > rows ? `<p class="set-note">${total - rows} more. Type a little more of the name to narrow it down.</p>` : ''}`;
 }
 
@@ -46,7 +65,8 @@ export function foundSheet(ctx, id) {
   const known = !!(m.entities[id] || m.sensors?.[id] || m.readings?.[id]), can = w.state !== 'no', temp = domain === 'sensor' && ['temperature', 'humidity'].includes(cls);
   const acts = !can ? [] : [
     w.fix === 'unhide' ? row(`data-act="unhide-item" ${idA} data-sec="${esc(w.sec)}"`, 'check', 'Show it again', 'On this display') : '',
-    w.fix === 'room' || w.fix === 'page' ? row('data-act="set-open" data-v="show"', 'grid', 'Turn it on in Pages & Rooms', 'On this display') : '',
+    w.fix === 'room' ? row('data-act="set-open" data-v="rooms"', 'grid', 'Turn it on in Settings → Rooms', 'On this display') : '',
+    w.fix === 'page' ? row('data-act="set-open" data-v="navigation"', 'grid', 'Turn it on in Layout & Pages', 'On this display') : '',
     w.fix === 'security' || w.fix === 'calendar' ? row(`data-act="set-open" data-v="${w.fix}"`, 'settings', 'Open its settings', '') : '',
     domain === 'media_player' ? row('data-act="player-add-open"', 'plus', 'Choose speakers & TVs', 'The full list') : '',
     temp ? row(`data-act="reading-rooms" ${idA} data-k="${cls}"`, cls === 'humidity' ? 'droplet' : 'thermo', `Use it for a room’s ${cls}`, 'Choose the room') : '',

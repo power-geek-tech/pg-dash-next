@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import {SKINS, defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {STARSHIP_CSS} from '../src/ui/starship-styles.js';
 import {SYNTHWAVE_CSS} from '../src/ui/synthwave-styles.js';
-import {STEAMPUNK_CSS, gearImage} from '../src/ui/steampunk-styles.js';
 import {FLAT_CSS} from '../src/ui/flat-styles.js';
 import {gridLines, createScene} from '../src/ui/synthwave-scene.js';
 
@@ -23,7 +22,7 @@ test('going to Starship and back keeps Flat\'s mode, accent, background and moti
 });
 
 const rules = css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/url\("[^"]*"\)/g, 'url()').replace(/@keyframes [\w-]+\{(?:[^{}]*\{[^{}]*\})*\}/g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)];
-for (const [skin, css] of [['flat', FLAT_CSS], ['starship', STARSHIP_CSS], ['synthwave', SYNTHWAVE_CSS], ['steampunk', STEAMPUNK_CSS]]) test(`every ${skin} rule is scoped to it, and none downloads or blurs`, () => {
+for (const [skin, css] of [['flat', FLAT_CSS], ['starship', STARSHIP_CSS], ['synthwave', SYNTHWAVE_CSS]]) test(`every ${skin} rule is scoped to it, and none downloads or blurs`, () => {
   for (const [, sel] of rules(css)) {
     let depth = 0, part = '';
     const parts = [];
@@ -31,15 +30,7 @@ for (const [skin, css] of [['flat', FLAT_CSS], ['starship', STARSHIP_CSS], ['syn
     for (const s of [...parts, part]) assert.ok(s.trim().startsWith(`.pg[data-skin=${skin}]`), s);
   }
   assert.doesNotMatch(css, /url\((?!"data:)|@import|@font-face|blur\(|color-mix|undefined|NaN/);
-  if (skin !== 'steampunk') assert.doesNotMatch(css, /animation:|@keyframes/);
-});
-
-test('a gear\'s tooth points right, so the two at the bottom left mesh', () => {
-  const d = gearImage(16, 5).match(/ d='M([^Z]+)Z/)[1].split('L').map(p => p.split(' ').map(Number));
-  assert.equal(d.length, 64);
-  const tip = d.filter(([x]) => x > 8.5);
-  assert.equal(tip.length, 2);
-  assert.ok(Math.abs(tip[0][1] + tip[1][1]) < .02);
+  assert.doesNotMatch(css, /animation:|@keyframes/);
 });
 
 test('the grid\'s lines come nearer, stay on the floor and are few', () => {

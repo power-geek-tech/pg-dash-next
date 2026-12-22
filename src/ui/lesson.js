@@ -1,23 +1,23 @@
 // The Dashboard Tutorial: shown once on a new display, after setup and before the dashboard, and again from Settings. It's practice with a
 // pretend lamp and fan that exist only here, so nothing in the house can change. They answer to a finger as the real tiles do: a tap
-// switches, a sideways drag dims or sets the speed, the paintbrush opens colors, and holding opens a menu. Each step waits until it has
+// switches, a sideways drag dims or sets the speed, and holding opens a menu (with a color light's colors). Each step waits until it has
 // been tried, or done with a button by anyone who can't slide or hold (a mouse, a keyboard, a screen reader).
 import {icon} from './icons.js';
 import {esc} from './html.js';
 
 /**
- * Tutorial state: {step, on, level (1–100) and color (an index into COLORS) of the lamp, fan (its speed, 0–3), brush (the colors are open),
+ * Tutorial state: {step, on and level (1–100) of the lamp, fan (its speed, 0–3),
  * did (what has been tried), short (a tap where a hold was asked for), picked (a menu row), again (opened from Settings)}.
  */
-export const startLesson = (again = false) => ({step: 'tap', on: false, level: 100, color: 0, fan: 0, brush: false, did: {}, short: false, picked: null, again});
-const STEPS = ['tap', 'slide', 'color', 'hold', 'menu', 'page'];
-const toStep = (s, step) => ({...s, step, brush: false, short: false, picked: null});
+export const startLesson = (again = false) => ({step: 'tap', on: false, level: 100, fan: 0, did: {}, short: false, picked: null, again});
+const STEPS = ['tap', 'slide', 'hold', 'menu', 'page'];
+const toStep = (s, step) => ({...s, step, short: false, picked: null});
 /** The step before, or null from the first. The menu isn't a place to stop: back from the last step is the lamp to hold again. */
 export const lessonBack = s => (s.step === 'tap' ? null : toStep(s, s.step === 'page' ? 'hold' : STEPS[STEPS.indexOf(s.step) - 1]));
-/** The step after. The color step needs a lamp that's on to show anything. */
-export const lessonNext = s => { const step = STEPS[Math.min(STEPS.length - 1, STEPS.indexOf(s.step) + 1)]; return {...toStep(s, step), on: step === 'color' ? true : s.on}; };
+/** The step after. */
+export const lessonNext = s => toStep(s, STEPS[Math.min(STEPS.length - 1, STEPS.indexOf(s.step) + 1)]);
 
-const COLORS = [['Warm white', '255,183,98'], ['Red', '255,90,80'], ['Yellow', '255,214,70'], ['Green', '96,220,120'], ['Blue', '90,140,255'], ['Purple', '184,110,255'], ['Pink', '255,120,190']];
+const WARM = '255,183,98';   // the practice lamp's glow
 export const LESSON_SPEEDS = ['Off', 'Low', 'Medium', 'High'];
 
 /** A tap on the lamp or the fan. */
@@ -28,15 +28,14 @@ export function lessonTap(s, what) {
 /** Where a finger `v` (0–1) across the tile puts it: the lamp's brightness, or the fan's nearest speed up, as on the real tiles. */
 export const lessonAt = (what, v) => (what === 'fan' ? Math.max(1, Math.ceil(v * 3)) : Math.max(1, Math.round(v * 100)));
 export const lessonSlide = (s, what, val) => (what === 'fan' ? {...s, fan: val, did: {...s.did, slideFan: true}} : {...s, on: true, level: val, did: {...s.did, slide: true}});
-export const lessonColor = (s, i) => ({...s, on: true, color: COLORS[i] ? i : 0, did: {...s.did, color: true}});
 /** What the tile shows in its corner while it's dragged. */
 export const lessonText = (what, val) => (what === 'fan' ? LESSON_SPEEDS[val] : `${val}%`);
 
-const MENU = [['sun', 'Brightness & color', 'The lamp’s own controls come first.'], ['pencil', 'Rename', 'Gives it another name on this display. Home Assistant keeps its own.'],
+const MENU = [['sun', 'Brightness & color', 'The lamp’s own controls come first, with its colors and effects if it has them.'], ['pencil', 'Rename', 'Gives it another name on this display. Home Assistant keeps its own.'],
   ['grip', 'Move', 'Everything in the list wiggles, and you drag it into the order you like.'], ['eyeoff', 'Hide', 'Takes it off this display. Settings → Hidden Items brings it back.']];
 
-const lamp = (s, brush = false) => `<button class="tile lesson-lamp ${s.on ? 'on lvl' : ''}" data-lesson="lamp" data-key="lesson-lamp" style="--v:${s.on ? Math.max(.06, s.level / 100) : 0};--tglow:${COLORS[s.color][1]}" aria-describedby="lesson-how">
-    <span class="fill"></span><span class="top"><span class="ic">${icon('lamp')}</span><span class="pct num">${s.on ? `${s.level}%` : ''}</span>${brush ? `<span class="cbtn" role="button" tabindex="0" data-act="lesson-brush" aria-label="Color for Practice lamp" aria-expanded="${s.brush}"${s.on ? ` style="--c:rgb(${COLORS[s.color][1]})"` : ''}>${icon('brush')}</span>` : ''}</span><span><b>Practice lamp</b><small>${s.on ? 'On' : 'Off'}</small></span></button>`;
+const lamp = s => `<button class="tile lesson-lamp ${s.on ? 'on lvl' : ''}" data-lesson="lamp" data-key="lesson-lamp" style="--v:${s.on ? Math.max(.06, s.level / 100) : 0};--tglow:${WARM}" aria-describedby="lesson-how">
+    <span class="fill"></span><span class="top"><span class="ic">${icon('lamp')}</span><span class="pct num">${s.on ? `${s.level}%` : ''}</span></span><span><b>Practice lamp</b><small>${s.on ? 'On' : 'Off'}</small></span></button>`;
 const fan = s => `<button class="tile fan lesson-lamp ${s.fan ? 'on' : ''}" data-lesson="fan" data-key="lesson-fan" style="--v:${s.fan / 3};--spd:${s.fan || 1};--tglow:120,200,255" aria-describedby="lesson-how">
     <span class="fill"></span><span class="top"><span class="ic">${icon('fan')}</span><span class="pct">${s.fan ? LESSON_SPEEDS[s.fan] : ''}</span></span><span><b>Practice fan</b><small>${LESSON_SPEEDS[s.fan]}</small></span></button>`;
 
@@ -56,11 +55,6 @@ const BODY = {
     ${say(s.did.slide && s.did.slideFan ? `Lamp: ${s.on ? `${s.level}%` : 'off'}. Fan: ${LESSON_SPEEDS[s.fan].toLowerCase()}. That’s all there is to it.`
     : s.did.slide ? `The lamp is ${s.on ? `at ${s.level}%` : 'off'}. Now try the fan, or go on.` : s.did.slideFan ? 'The fan changes in steps. Now dim the lamp.' : 'Slide across the lamp to dim it.')}`,
   s.did.slide ? NEXT : `<button class="chip" data-act="lesson-dim">${icon('sun')}Dim it without sliding</button>`],
-  color: s => ['Change the color', `<p id="lesson-how">A light that can change color has a <b>paintbrush</b>. Tap it, then pick a color.</p>
-    <div class="lesson-stage">${lamp(s, true)}</div>
-    <div class="lesson-colors swatches" role="group" aria-label="Colors">${s.brush ? COLORS.map(([name, rgb], i) => `<button style="--c:rgb(${rgb})" data-act="lesson-color" data-v="${i}" data-key="lc-${i}" aria-label="${name}" title="${name}" aria-pressed="${s.color === i}"></button>`).join('') : ''}</div>
-    ${say(s.did.color ? `${COLORS[s.color][0]}. On a real light, the same button also opens shades of white, any color in between, and its effects, where the light has them.` : s.brush ? 'Pick any color.' : 'The paintbrush is in the corner of the tile.')}`,
-  s.did.color ? NEXT : ''],
   hold: s => ['Press and hold for more', `<p id="lesson-how"><b>Press and hold</b> a tile, and a menu opens with more you can do. Try it on the lamp: keep your finger on it until the menu opens.</p>
     <div class="lesson-stage">${lamp(s)}</div>
     ${say(s.short ? `That was a tap, so the lamp turned ${s.on ? 'on' : 'off'}. Now keep your finger down a little longer.` : 'Keep your finger still while you hold.')}`,

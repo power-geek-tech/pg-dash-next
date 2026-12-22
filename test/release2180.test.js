@@ -21,8 +21,8 @@ const settle = () => new Promise(r => setTimeout(r, 0));
 
 test('7C: displays saved before 2.18 keep their theme, and Christmas has its defaults', () => {
   const old = defaultProfile('d'); delete old.themeOpts;
-  const p = normalizeProfile({...old, skin: 'steampunk'});
-  assert.equal(p.skin, 'steampunk');
+  const p = normalizeProfile({...old, skin: 'starship'});
+  assert.equal(p.skin, 'starship');
   assert.deepEqual(p.themeOpts, {});
   assert.deepEqual(themeOptsOf(p.themeOpts, 'christmas'), {lights: 'twinkle', snow: 'off'});
   assert.deepEqual(themeOptsOf(p.themeOpts, 'flat'), {});

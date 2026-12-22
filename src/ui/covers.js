@@ -20,7 +20,7 @@ export function shadeRooms(ctx) {
 export function renderCovers(ctx) {
   const {m, p} = ctx, [, name, ic] = pageEntry('covers', p), rooms = shadeRooms(ctx);
   const all = rooms.flatMap(r => r.ids.map(id => m.entities[id])), open = all.filter(isOpen).length, floors = new Set(rooms.map(r => r.floor)).size;
-  if (!all.length) return `<div class="view" data-key="covers"><div class="page-h"><h1>${esc(name)}</h1></div><div class="empty">${m.shades ? `Every one is hidden, or in a room that’s off on this display. ${settingsLink('show', 'Pages &amp; Rooms')}` : 'Home Assistant has no shades, blinds or curtains yet.'}</div></div>`;
+  if (!all.length) return `<div class="view" data-key="covers"><div class="page-h"><h1>${esc(name)}</h1></div><div class="empty">${m.shades ? `Every one is hidden, or in a room that’s off on this display. ${settingsLink('rooms', 'Rooms settings')}` : 'Home Assistant has no shades, blinds or curtains yet.'}</div></div>`;
   const card = r => {
     const R = m.rooms[r.rid], es = r.ids.map(id => m.entities[id]), n = es.filter(isOpen).length, sec = `room:${r.rid}`, live = es.some(e => e.available);
     return `<section class="card shade-room" data-key="shr-${esc(r.rid)}"><div class="room-h"><div>${floors > 1 ? `<div class="eyebrow">${esc(r.floor)}</div>` : ''}<h2>${esc(R.name)}</h2>

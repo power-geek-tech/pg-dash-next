@@ -41,10 +41,10 @@ test('displays saved before 2.21: an empty schedule gets the rules, switched off
 });
 
 test('off means nothing applies, the helper included; rules can still be changed and removed, and stay removed', () => {
-  const states = {'input_select.theme': {state: 'Steampunk'}}, names = Object.fromEntries(SKINS.map(k => [k, k[0].toUpperCase() + k.slice(1)]));
+  const states = {'input_select.theme': {state: 'Starship'}}, names = Object.fromEntries(SKINS.map(k => [k, k[0].toUpperCase() + k.slice(1)]));
   const p = normalizeProfile({...defaultProfile('d'), themeSchedule: {on: false, rules: DEFAULT_THEME_RULES, helper: 'input_select.theme'}});
   assert.equal(shownSkin(p, {now: new Date(2027, 9, 10), states, names}).skin, 'flat');
-  assert.equal(shownSkin(on(p), {now: new Date(2027, 9, 10), states, names}).skin, 'steampunk');
+  assert.equal(shownSkin(on(p), {now: new Date(2027, 9, 10), states, names}).skin, 'starship');
   let s = on(p).themeSchedule;
   for (let i = 0; i < 6; i++) s = shiftRule(s, 0, 0);
   const q = normalizeProfile({...defaultProfile('d'), themeSchedule: s});

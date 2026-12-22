@@ -58,6 +58,6 @@ test('Family collapses, still says who is home, and travels in an export', () =>
 });
 
 test('no card, row or tile moves on a tap: only real buttons have a pressed look', () => {
-  const dir = new URL('../src/ui/', import.meta.url), ok = /^(\.navbtn|\.chip|\.iconbtn|\.playbtn|\.keypad button|\.ct-sw button|\.btn|\.logo|\.cbtn|\.mode)\b/;
+  const dir = new URL('../src/ui/', import.meta.url), ok = /^(\.navbtn|\.chip|\.iconbtn|\.playbtn|\.keypad button|\.ct-sw button|\.btn|\.logo|\.mode)\b/;
   for (const f of readdirSync(dir).filter(f => f.endsWith('styles.js'))) for (const [, sel] of readFileSync(new URL(f, dir), 'utf8').matchAll(/^([^\n{]*:active[^\n{]*)\{[^}]*scale/gm)) assert.match(sel, ok, `${f}: ${sel}`);
 });

@@ -37,8 +37,8 @@ test('the same phone at another address finds its display again, and asks first'
   assert.equal(normalizeProfile({id: 'x', seen: 5}).seen, null);
 });
 
-test('a light shortcut’s color button sits beside the name on a phone, not over it', () => {
-  assert.match(src('ui/phone-styles.js'), /\.phone-home \.sc \.cbtn\{position:static;/);
+test('3.0.0: a light shortcut has no paintbrush to cover its name on a phone', () => {
+  assert.doesNotMatch(src('ui/phone-styles.js'), /cbtn/);
 });
 
 test('template sensors without a device class, and weather helpers put in a room, count for the room', () => {

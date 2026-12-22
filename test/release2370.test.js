@@ -56,6 +56,6 @@ test('saved per display, cleaned, exported, and locked by the interface lock', (
 
 test('held, one can be removed from Climate or moved', () => {
   const html = menuSheet(ctx({climateShortcuts: ['fan.den_fan']}), {type: 'item', id: 'fan.den_fan', section: 'climate-sc', haName: 'Den Fan'});
-  assert.match(html, /Rearrange Climate shortcuts/);
+  assert.match(html, /In Climate shortcuts/);
   assert.match(html, /Remove from Climate/);
 });

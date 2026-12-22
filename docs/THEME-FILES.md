@@ -8,7 +8,7 @@ There's no theme marketplace. Every theme ships in PG Dash's release and shows i
 
 ## The rule
 
-- **A theme that's only styles, under about 10 KB gzipped, stays in the main file.** Starship, Synthwave and Steampunk are 12.9 KB gzipped together, about 4% of the 306 KB bundle in 2.15.5, so moving them out isn't worth it.
+- **A theme that's only styles, under about 10 KB gzipped, stays in the main file.** Starship, Synthwave and Steampunk (removed in 3.0.0) were 12.9 KB gzipped together, about 4% of the 306 KB bundle in 2.15.5, so moving them out isn't worth it.
 - **A theme with pictures, or anything bigger, goes in its own file**, `themes/<id>/` → `dist/pg-dash-theme-<id>.json`. A display fetches that file from beside the main file only when it picks the theme, and the browser's cache keeps it. A theme with WebP or detailed SVG art is 50 to 300 KB, so 15 of them in the main file would add 1 to 3 MB that every display parses on every load. Punch list item 7C builds this with the first theme that needs it.
 - **Theme files hold styles and pictures, never script.** Code inside the dashboard runs with the signed-in user's Home Assistant connection. Motion that needs code (Synthwave's canvas grid, particles for snow, leaves or confetti) stays in the core, and a theme turns it on.
 - **The core applies the motion rules.** A theme moves things only on the `.th-fx` layers the core puts in `.ambient` (`.fx` was already taken, by rows of chips), and the core's rules pause or stop them for every `data-motion` except `on`, under an open panel and in Clock Mode, as `src/ui/wxsky.js` does today.

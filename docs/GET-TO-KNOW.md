@@ -6,7 +6,7 @@ New to PG Dash? Start here. This is the plain-English tour: what's on each scree
 
 You can follow along in the [interactive demo](https://power-geek-tech.github.io/pg-dash-next/demo/) on a made-up house. Nothing you tap there leaves your browser.
 
-**On this page:** [The big idea](#the-big-idea) · [The three touches](#the-three-touches) · [Setting up a display](#setting-up-a-display) · [Home](#home) · [Rooms and lights](#rooms-and-lights) · [Climate](#climate) · [Security](#security) · [Media](#media) · [Calendar, tasks, weather and alerts](#calendar-tasks-weather-and-alerts) · [Clock Mode](#clock-mode) · [Phones](#phones) · [Making it yours](#making-it-yours) · [When something's missing](#when-somethings-missing) · [Quick answers](#quick-answers)
+**On this page:** [The big idea](#the-big-idea) · [The three touches](#the-three-touches) · [Setting up a display](#setting-up-a-display) · [Home](#home) · [Rooms and lights](#rooms-and-lights) · [Climate](#climate) · [Security](#security) · [Media](#media) · [Calendar, tasks, weather and alerts](#calendar-tasks-weather-and-alerts) · [Night Clock and the screen savers](#night-clock-and-the-screen-savers) · [Phones](#phones) · [Making it yours](#making-it-yours) · [When something's missing](#when-somethings-missing) · [Quick answers](#quick-answers)
 
 ---
 
@@ -93,7 +93,7 @@ Home is the page a display opens on. It's built around **this display's room**, 
 
 - **Tap** a light to turn it on or off.
 - **Slide** across it to dim.
-- The **paintbrush** on a color bulb opens its colors, whites, effects and saved presets.
+- **Press and hold** a color bulb, then **Color & effects**, for its colors, whites, effects and saved presets.
 
 > **Why is a light in the wrong room, or missing?** PG Dash uses the room Home Assistant gives the device (or the entity). If it's wrong there, it's wrong here. Fix it for every display by giving it the right area in Home Assistant, or for one display with **press and hold → Move to another room**. Still can't find it? [Find a Device](#when-somethings-missing) tells you why.
 
@@ -118,6 +118,8 @@ Thermostats as dials, and every room's temperature and humidity. Drag the knob a
 Cameras, locks, the garage, doors and windows, the alarm panel, and smoke, CO and leak sensors, all in one place.
 
 <img src="screenshots/security.webp" alt="Security: cameras, locks, garage and doors" width="100%">
+
+Each card's chevron collapses or expands it, Security status at the top included; each display remembers which are collapsed. To take Security status off a display altogether, press and hold the page and choose **Hide security status**. **Settings → Hidden Items** brings it back.
 
 Tap a lock, door or sensor's row (not its button) to see its history: when it was opened or unlocked, for how long, and by whom when Home Assistant knows.
 
@@ -165,17 +167,17 @@ Every speaker and TV, with artwork, progress, volume and a media browser.
 
 ---
 
-## Clock Mode
+## Night Clock and the screen savers
 
 A dim, full-screen clock for the night. Tap the **PG** logo to open it (on a phone, the clock button at the top of Home).
 
-<img src="screenshots/clock-mode.webp" alt="Clock Mode: a dim clock with the date, weather and next event" width="100%">
+<img src="screenshots/clock-mode.webp" alt="Night Clock: a dim clock with the date, weather and next event" width="100%">
 
-Set it up per display in **Settings → Clock Mode**: as a screensaver after a few minutes, or on a schedule such as 10 PM to 6 AM, with up to four quick-action buttons.
+Since 3.0 it's called **Night Clock**, one of four screen savers. Set it up per display in **Settings → Screen Saver**, where you can also pick Bitten Fruit, Data Broker or Pixel Saver, or a different one by time of day: as a screensaver after a few minutes, or on a schedule such as 10 PM to 6 AM, with up to four quick-action buttons.
 
-> **Why didn't my first tap do anything?** The first tap in Clock Mode only shows its buttons. In the dark you can't see what you're touching, so a sleepy tap never turns something on. Tap again to use a button, or tap anywhere else to close Clock Mode. If you'd rather close it only with a button, turn off **Tap anywhere to close** and an **Exit Clock Mode** button takes the hint's place.
+> **Why didn't my first tap do anything?** The first tap on the screen saver only shows its buttons. In the dark you can't see what you're touching, so a sleepy tap never turns something on. Tap again to use a button, or tap anywhere else to close it. If you'd rather close it only with a button, turn off **Tap anywhere to close** and a **Close** button takes the hint's place.
 
-> **Why did Clock Mode come back after I closed it?** On a schedule, Clock Mode returns after 5 minutes without a touch, so the bedroom goes dark again on its own.
+> **Why did the screen saver come back after I closed it?** With set times, it returns after 5 minutes without a touch, so the bedroom goes dark again on its own.
 
 > **Why does the clock move around?** That's **Reduce burn-in**: it shifts the clock a little every minute so it doesn't leave a ghost on the screen. You can turn it off.
 
@@ -197,16 +199,16 @@ On a phone, PG Dash switches to a one-handed layout: Home is a single column, th
 
 Everything in **Settings** is for **this display**. The most useful places to start:
 
-- **Pages & Rooms**: switch pages and rooms on or off for this display, and drag them into order.
-- **Layout & Default Page**: which page it opens on, and whether it goes back there after a minute or two without a touch.
+- **Layout & Pages**: switch pages on or off for this display and drag them into order, which page it opens on, and whether it goes back there after a minute or two without a touch.
+- **Rooms**: which rooms this display shows.
 - **Appearance**: themes, from calm **Flat** to seasonal ones like Christmas and Halloween, and a schedule that changes the theme by date.
 - **Home Page**: which cards Home shows, your shortcuts, the alarm and the timer.
 - **Hidden Items**: everything you've hidden, with **Show** to bring it back.
 - **Backup & Reset**: export a display's settings, copy them to another, or start that display over. Home Assistant isn't touched.
 
-> **Why does the layout change when I rotate the tablet?** PG Dash picks a layout (Wide, Compact, Mini, Portrait or Phone) from the screen's real size, so it fits whatever way you hold it. You can pin one in **Layout & Default Page**.
+> **Why does the layout change when I rotate the tablet?** PG Dash picks a layout (Wide, Compact, Mini, Portrait or Phone) from the screen's real size, so it fits whatever way you hold it. You can pin one in **Layout & Pages**.
 
-> **Why does nothing move on my old tablet?** Moving backgrounds and blur are hard work for a slow device. **Settings → This Device → Animation** off makes everything hold still, and the dashboard feels faster. A device set to reduce motion holds still on its own.
+> **Why does nothing move on my old tablet?** Moving backgrounds and blur are hard work for a slow device. **Settings → Appearance → Animation** off makes everything hold still, and the dashboard feels faster. A device set to reduce motion holds still on its own.
 
 > **Is the Interface lock a password?** No. It stops slips, like a kid dragging cards around, but anyone can turn it off in Settings. To really limit someone, sign that display in as a separate Home Assistant user with fewer permissions.
 
@@ -236,4 +238,4 @@ Everything in **Settings** is for **this display**. The most useful places to st
 
 ---
 
-**Want every detail?** [Settings and setup](SETTINGS.md) · [Arranging your dashboard](CUSTOMIZE.md) · [All features](FEATURES.md) · [Clock Mode and Kiosk Satellite](CLOCK-AND-KIOSK.md)
+**Want every detail?** [Settings and setup](SETTINGS.md) · [Arranging your dashboard](CUSTOMIZE.md) · [All features](FEATURES.md) · [Screen Saver and Kiosk Satellite](CLOCK-AND-KIOSK.md)

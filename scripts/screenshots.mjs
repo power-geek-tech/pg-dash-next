@@ -43,7 +43,6 @@ const SHOTS = {
   'theme-studio': {size: tablet, q: 'skin=studio'},
   'theme-starship': {size: tablet, q: 'skin=starship'},
   'theme-synthwave': {size: tablet, q: 'skin=synthwave'},
-  'theme-steampunk': {size: tablet, q: 'skin=steampunk'},
   'theme-christmas': {size: tablet, q: 'skin=christmas&snow=1'},
   'theme-christmas-light': {size: tablet, q: 'skin=christmas&theme=light'},
   'theme-winter': {size: tablet, q: 'skin=winter'},

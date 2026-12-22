@@ -29,8 +29,42 @@ export const CLOCK_CSS = `
 .clockm[data-photo] :is(.ck-sub,.ck-events,.ck-tm) svg.i{filter:drop-shadow(0 0 2px rgba(0,0,0,.9)) drop-shadow(0 0 8px rgba(0,0,0,.6))}
 .clockm[data-photo] .ck-tm{background:rgba(0,0,0,.28)}
 .ck-stage{flex:1;min-height:0;display:grid;place-items:center;padding:0 14px}
-.ck-block{max-width:90%;text-align:center;transition:transform 4s ease-in-out}
-.ck-time{font-size:min(300px,calc(var(--ch) * 38),calc(var(--cw) * 33));font-weight:200;letter-spacing:-.055em;line-height:1;opacity:var(--ck-hi)}
+.ck-block{max-width:90%;text-align:center;transition:transform 4s ease-in-out;opacity:var(--ck-op,1)}
+/* Position (3.0, GitHub #2): the stage's grid places the block in one of nine spots; text lines up with the side it's on. */
+.clockm[data-pos]:not([data-pos="c"]) .ck-stage{padding:calc(var(--ch) * 4) calc(var(--cw) * 5)}
+.clockm:is([data-pos="tl"],[data-pos="tc"],[data-pos="tr"]) .ck-stage{align-items:start}
+.clockm:is([data-pos="bl"],[data-pos="bc"],[data-pos="br"]) .ck-stage{align-items:end}
+.clockm:is([data-pos="tl"],[data-pos="ml"],[data-pos="bl"]) .ck-stage{justify-items:start}
+.clockm:is([data-pos="tr"],[data-pos="mr"],[data-pos="br"]) .ck-stage{justify-items:end}
+.clockm:is([data-pos="tl"],[data-pos="ml"],[data-pos="bl"]) .ck-block{text-align:left}
+.clockm:is([data-pos="tl"],[data-pos="ml"],[data-pos="bl"]) :is(.ck-sub,.ck-timers){justify-content:flex-start}
+.clockm:is([data-pos="tr"],[data-pos="mr"],[data-pos="br"]) .ck-block{text-align:right}
+.clockm:is([data-pos="tr"],[data-pos="mr"],[data-pos="br"]) :is(.ck-sub,.ck-timers){justify-content:flex-end}
+.ck-pos{display:grid;grid-template-columns:repeat(3,36px);gap:6px}
+.ck-pos button{height:28px;border-radius:8px;border:1px solid var(--line);background:var(--track);display:grid;place-items:center;cursor:pointer;padding:0}
+.ck-pos button i{width:8px;height:8px;border-radius:50%;background:var(--ink3)}
+.ck-pos button[aria-pressed="true"]{background:rgba(var(--glow),.2);border-color:var(--accent)}
+.ck-pos button[aria-pressed="true"] i{background:var(--accent)}
+.ck-time{font-size:calc(min(300px,calc(var(--ch) * 38),calc(var(--cw) * 33)) * var(--ck-scale,1));font-weight:200;letter-spacing:-.055em;line-height:1;opacity:var(--ck-hi)}
+/* The faces (3.0, item 67). Big: heavy numerals as large as the screen allows, side by side or (tall screens) stacked. */
+.ck-big{display:flex;justify-content:center;align-items:baseline;font-size:calc(min(calc(var(--ch) * 62),calc(var(--cw) * 34)) * var(--ck-scale,1));font-weight:700;letter-spacing:-.01em;line-height:.88;opacity:var(--ck-hi)}
+.ck-big i{font-style:normal;margin:0 .02em;transform:translateY(-.06em)}
+.ck-big.tall{flex-direction:column;align-items:center;font-size:calc(min(calc(var(--ch) * 38),calc(var(--cw) * 76)) * var(--ck-scale,1))}
+.clockm:is([data-pos="tl"],[data-pos="ml"],[data-pos="bl"]) .ck-big{justify-content:flex-start}
+.clockm:is([data-pos="tr"],[data-pos="mr"],[data-pos="br"]) .ck-big{justify-content:flex-end}
+.clockm:is([data-pos="tl"],[data-pos="ml"],[data-pos="bl"]) .ck-big.tall{align-items:flex-start}
+.clockm:is([data-pos="tr"],[data-pos="mr"],[data-pos="br"]) .ck-big.tall{align-items:flex-end}
+.clockm[data-photo] .ck-big{text-shadow:0 0 .012em rgba(0,0,0,.75),0 0 .05em rgba(0,0,0,.55),0 0 .14em rgba(0,0,0,.4)}
+/* Analog and Character: the dial (ui/analog.js) in the clock's color; the hands turn by SVG transform once a minute. */
+.ck-dial{display:inline-block;width:calc(min(520px,calc(var(--ch) * 52),calc(var(--cw) * 60)) * var(--ck-scale,1));aspect-ratio:1;opacity:var(--ck-hi)}
+.ck-dial .an{display:block;width:100%;height:100%;overflow:visible}
+.ck-dial .an-ring,.ck-dial .an-dots{opacity:.35}
+.ck-dial .an-character .an-ticks{opacity:.55}
+.an-bolt{opacity:.62}   /* Bolt a little fainter than his arms, so the time reads first */
+.clockm[data-photo] .ck-dial .an:not(:has(.an-sec)){filter:drop-shadow(0 0 3px rgba(0,0,0,.8))}   /* not under a sweeping hand, which would redraw the shadow every frame */
+.an-sec>g{transform-box:view-box;transform-origin:100px 100px;animation:an-sweep 60s linear infinite}
+@keyframes an-sweep{to{transform:rotate(360deg)}}
+.pg:not([data-motion=on]) .an-sec{display:none}
 .ck-timers{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 12px;margin-top:calc(var(--ch) * 1.4)}
 .ck-tm{display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);font-size:clamp(14px,calc(var(--ch) * 2.4),22px);font-weight:550}
 .ck-tm svg.i{width:1.1em;height:1.1em}.ck-tm b{font-weight:650}.ck-tm.paused{opacity:.6}

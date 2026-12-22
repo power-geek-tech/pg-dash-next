@@ -29,7 +29,7 @@
 </tr>
 <tr>
 <td><img src="screenshots/history.webp" alt="A room's temperature and humidity graphs"><br><b>Sensor history</b>: each room's temperature and humidity</td>
-<td><img src="screenshots/clock-mode.webp" alt="Clock Mode"><br><b>Clock Mode</b>: a dim clock for the night</td>
+<td><img src="screenshots/clock-mode.webp" alt="Night Clock"><br><b>Night Clock</b>: a dim clock for the night, one of four screen savers</td>
 </tr>
 </table>
 
@@ -42,19 +42,15 @@
 </tr>
 <tr>
 <td><img src="screenshots/theme-synthwave.webp" alt="Home in the Synthwave theme"><br><b>Synthwave</b></td>
-<td><img src="screenshots/theme-steampunk.webp" alt="Home in the Steampunk theme"><br><b>Steampunk</b></td>
-</tr>
-<tr>
 <td><img src="screenshots/birthday.webp" alt="Home with the birthday decorations"><br><b>Birthday decorations</b>, over any theme</td>
+</tr>
+<tr>
 <td><img src="screenshots/theme-christmas.webp" alt="Home in the Christmas theme, with snow"><br><b>Christmas</b>, with snow on</td>
-</tr>
-<tr>
 <td><img src="screenshots/theme-christmas-light.webp" alt="Home in the Christmas theme, light mode"><br><b>Christmas</b>, light mode</td>
-<td><img src="screenshots/theme-winter.webp" alt="Home in the Winter theme, at night"><br><b>Winter</b></td>
 </tr>
 <tr>
+<td><img src="screenshots/theme-winter.webp" alt="Home in the Winter theme, at night"><br><b>Winter</b></td>
 <td><img src="screenshots/theme-winter-light.webp" alt="Home in the Winter theme, light mode"><br><b>Winter</b>, light mode</td>
-<td></td>
 </tr>
 <tr>
 <td><img src="screenshots/theme-spring.webp" alt="Home in the Spring theme"><br><b>Spring</b></td>

@@ -28,7 +28,7 @@ test('pages follow it; one that is off keeps its place; Home is still where a di
 
 test('Settings lists every page in order with a grip and says what it does; the order travels in an export', () => {
   const m = buildModel({areas: [{area_id: 'den', name: 'Den'}], entities: [], states: {}});
-  const page = (p, name) => SETTINGS_PAGES.show[2]({m, p, layout: {name}});
+  const page = (p, name) => SETTINGS_PAGES.navigation[2]({m, p, layout: {name}});
   const p = prof({pageOrder: ['tasks', 'home'], services: ['rooms']}), html = page(p, 'wide');
   assert.deepEqual([...html.matchAll(/data-move="page\.(\w+)"/g)].map(x => x[1]), keys(orderedPages(p)));
   assert.match(html, /Drag [\s\S]*order you want[\s\S]*keeps its place/);

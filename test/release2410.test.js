@@ -10,7 +10,7 @@ import {isLockedAct} from '../src/core/lock.js';
 import {buildModel} from '../src/core/model.js';
 
 const m = buildModel({areas: [], entities: [], states: {}});
-const card = clock => clockCard({m, p: {...defaultProfile('d1'), clock: normalizeClock(clock)}, use24: false, layout: {name: 'wide'}});
+const card = clock => clockCard({m, p: {...defaultProfile('d1'), saver: {kind: 'clock'}, clock: normalizeClock(clock)}, use24: false, layout: {name: 'wide'}});
 const PH = '/api/image/serve/abc123/original';
 
 test('no photo until one is uploaded, and only an uploaded image’s address is kept', () => {
@@ -23,12 +23,11 @@ test('no photo until one is uploaded, and only an uploaded image’s address is 
   for (const v of ['weak', 'medium', 'strong']) assert.equal(normalizeClock({photoLook: v}).photoLook, v);
 });
 
-test('Settings offers Upload, then Clear background and the look in its place', () => {
+test('Night Clock no longer takes a new photo (Custom does, since 3.0); one set before keeps Clear background and its look', () => {
   const none = card({});
-  assert.match(none, /Upload a background photo/); assert.match(none, /data-clock-photo/);
-  assert.doesNotMatch(none, /Clear background|photoLook/);
+  assert.doesNotMatch(none, /Upload|data-clock-photo|Clear background|photoLook/);
   const set = card({photo: PH, photoLook: 'medium'});
-  assert.match(set, /data-act="clock-photo-clear"/); assert.doesNotMatch(set, /Upload a background photo/);
+  assert.match(set, /data-act="clock-photo-clear"/); assert.doesNotMatch(set, /Upload/);
   assert.match(set, /data-k="photoLook" data-v="medium" aria-pressed="true"/);
   assert.match(set, /data-k="photoLook" data-v="clear" aria-pressed="false"/);
   assert.ok(isLockedAct('clock-photo-clear'), 'the interface lock covers it');

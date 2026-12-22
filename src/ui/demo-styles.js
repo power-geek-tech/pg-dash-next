@@ -655,9 +655,11 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-tiny] .tile .top{display:contents}
 [data-tiny] .tile b{margin:0}
 [data-tiny] .tile .pct{order:3;margin-left:auto}
-[data-tiny] .tile .cbtn{order:4}
 [data-tiny] .tile .pct:empty{display:none}
 [data-tiny] .roomcard .tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))!important}
+/* item 57: one line each for the name and the status, cut short, so a long name never makes the row taller */
+[data-tiny] .tile>span:last-child{min-width:0;flex:1}
+[data-tiny] .tile :is(b,small){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [data-tiny] .hero{padding:4px 12px}
 [data-tiny] .clock{font-size:32px}
 [data-tiny] .room-h{margin-bottom:6px}

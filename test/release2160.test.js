@@ -14,7 +14,7 @@ const at = iso => new Date(iso);
 const shown = (p, iso, states = {}) => shownSkin(p, {now: at(iso), tz: TZ, states, names}).skin;
 // The example from the item: Christmas Dec 1–31, then Winter until a chosen date. Winter stands in for a theme 8b adds.
 const xmas = {skin: 'synthwave', from: {m: 12, d: 1}, to: {m: 12, d: 31}}, winter = {skin: 'studio', from: {m: 12, d: 1}, to: {m: 3, d: 20}};
-const thanks = {skin: 'steampunk', from: {m: 11, nth: 4, wd: 4}, to: {m: 11, nth: 4, wd: 4}};
+const thanks = {skin: 'starship', from: {m: 11, nth: 4, wd: 4}, to: {m: 11, nth: 4, wd: 4}};
 const prof = (rules, helper = null) => normalizeProfile({...defaultProfile('d'), themeSchedule: {rules, helper}});
 
 test('8a: displays saved before 2.16 have no schedule on and show their own theme (since 2.21: the seasonal rules, switched off)', () => {
@@ -51,7 +51,7 @@ test('8a: nth weekday of a month, for holidays like Thanksgiving', () => {
   assert.equal(endDay({m: 2, nth: 5, wd: 0}, 2027), 28, 'no fifth Sunday: the last one');
   assert.equal(endDay({m: 2, d: 31}, 2027), 28);
   const p = prof([thanks]);
-  assert.equal(shown(p, '2026-11-26T17:00:00Z'), 'steampunk');
+  assert.equal(shown(p, '2026-11-26T17:00:00Z'), 'starship');
   assert.equal(shown(p, '2026-11-27T17:00:00Z'), 'flat');
   assert.equal(ruleOn(thanks, {y: 2027, m: 11, d: 25}), true);
   assert.equal(rangeText(thanks), 'Fourth Thursday of November');
@@ -61,7 +61,7 @@ test('8a: nth weekday of a month, for holidays like Thanksgiving', () => {
 test('8a: a helper that names a theme wins; any other option leaves it to the rules', () => {
   const p = prof([xmas], 'input_select.theme');
   const st = v => ({'input_select.theme': {state: v}});
-  assert.equal(shown(p, '2026-12-10T17:00:00Z', st('Steampunk')), 'steampunk');
+  assert.equal(shown(p, '2026-12-10T17:00:00Z', st('Starship')), 'starship');
   assert.equal(shown(p, '2026-06-10T17:00:00Z', st('starship')), 'starship');
   assert.equal(shown(p, '2026-12-10T17:00:00Z', st('Automatic')), 'synthwave');
   assert.equal(shown(p, '2026-06-10T17:00:00Z', {}), 'flat', 'helper gone');

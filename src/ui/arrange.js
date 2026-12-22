@@ -7,6 +7,7 @@ import {esc, rowId} from './html.js';
 import {hiddenIn} from '../core/arrange.js';
 import {HOME_CARD_INFO} from './cards.js';
 import {PAGES} from '../core/profiles.js';
+import {wrestlingShowName, WR_SHOW_ID} from '../core/wrestling.js';
 
 /**
  * Attributes and extras for one item. `cls` goes on the item's class list, `attrs` in its tag, `badge` and
@@ -28,6 +29,7 @@ export function sectionAttr(section) { return `data-section="${esc(section)}"`; 
 /** What a section is called in menus and in Settings. */
 export function sectionLabel(m, section) {
   const [kind, arg] = section.split(':');
+  if (kind === 'ann' && arg) return 'Announcements';   // a room's speakers on the Announce page
   if (kind === 'page') return PAGES.find(([id]) => id === arg)?.[1] || 'Page';
   if (kind === 'room') return m.rooms[arg]?.name || (arg?.startsWith('pg~') ? 'This room card' : 'Room');
   if (kind === 'scenes') return `${m.rooms[arg]?.name || 'Room'} scenes`;
@@ -35,16 +37,20 @@ export function sectionLabel(m, section) {
   if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;
   if (kind === 'car-read' || kind === 'car-ctl') return `${m.cars?.find(c => c.id === arg)?.name || 'Car'} ${kind === 'car-read' ? 'readings' : 'controls'}`;
   if (kind === 'ptz' || kind === 'ptzp') return `${m.entities[`camera.${arg}`]?.name || 'Camera'} ${kind === 'ptz' ? 'positions' : 'patrols'}`;
+  if (kind === 'camsc') return `${m.entities[`camera.${arg}`]?.name || 'Camera'} shortcuts`;
   if (kind === 'climate') return `Climate · ${m.floors.find(f => f.id === arg)?.name || 'Other rooms'}`;
   return {players: 'Speakers & TVs', locks: 'Locks & garage', 'doors-out': 'Outside doors', 'doors-in': 'Inside doors',
-    cameras: 'Cameras', cars: 'Vehicles', teams: 'Sports', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'climate-sc': 'Climate shortcuts', 'home-cards': 'Home', 'home-media': 'Home speakers & TVs'}[kind] || section;
+    cameras: 'Cameras', cars: 'Vehicles', teams: 'Sports', ann: 'Announcements', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'climate-sc': 'Climate shortcuts', 'home-cards': 'Home', security: 'Security', 'home-media': 'Home speakers & TVs'}[kind] || section;
 }
 
 /** Name of anything a section can hold: an entity or a room ("area.<id>"). `states` names what the model doesn't keep (a car's readings). */
 export function itemName(m, id, states) {
+  if (id === 'card.summary') return 'Security status';   // Security's card, hidden from `security` (item 59)
   if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
   if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
-  if (m.ptzItems?.[id]) return m.ptzItems[id].name;   // a PTZ camera's position or patrol
+  if (m.ptzItems?.[id]) return m.ptzItems[id].name;
+  if (m.fxItem?.(id)) return m.fxItem(id).name;   // a light's effect, preset or color as a shortcut (lightfx.js)
+  if (id.startsWith(WR_SHOW_ID)) return wrestlingShowName(states, id);   // a card for one wrestling show (3.0.0)   // a PTZ camera's position or patrol
   const e = m.entities[id] || m.sensors?.[id] || m.readings?.[id];
   if (id.startsWith('car.')) return m.cars?.find(c => c.id === id.slice(4))?.name || 'Car';   // a car, by its device
   return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : states?.[id]?.attributes?.friendly_name || id;
@@ -54,7 +60,9 @@ export function itemName(m, id, states) {
 export function arrangeBar(ctx) {
   const s = ctx.arrange;
   if (!s || s === 'dock') return '';   // the dock's icons: no bar, a tap outside the dock ends it
-  const from = {'page:climate': 'thermostats', 'page:tasks': 'todos', 'page:sports': 'teams'}[s] || s;   // what a page's blocks are hidden from
+  if (s === 'tiles') return `<div class="arrange-bar" role="toolbar" aria-label="Arranging Home"><span>${icon('grip')}<b>Home</b><small>Drag to move · tap − to remove</small></span>
+    <button class="chip accent" data-act="arrange-done">Done</button></div>`;   // Tiles (3.0): a removed tile is gone, not hidden; Add a card brings it back
+  const from = {'page:climate': 'thermostats', 'page:tasks': 'todos', 'page:sports': 'teams', 'page:security': 'security'}[s] || s;   // what a page's blocks are hidden from
   const n = s === 'shortcuts' || s === 'home-media' ? 0 : hiddenIn(ctx.p, from).length, hides = !s.startsWith('page:') || from !== s;
   return `<div class="arrange-bar" role="toolbar" aria-label="Arranging ${esc(sectionLabel(ctx.m, s))}">
     <span>${icon('grip')}<b>${esc(sectionLabel(ctx.m, s))}</b><small>Drag to move${hides ? ` · tap − to ${s === 'shortcuts' || s === 'home-media' ? 'remove' : 'hide'}` : ''}</small></span>
@@ -72,7 +80,7 @@ export function hiddenSheet(ctx, section) {
 }
 
 export function hiddenGroup(m, s, ids, title = true, showIds = false, states) {
-  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(itemName(m, id, states))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
+  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(s === 'ann' ? states?.[id]?.attributes?.friendly_name || itemName(m, id, states) : itemName(m, id, states))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
 }
 
 /** A button that opens one of Settings' sections (SETTINGS_PAGES in settings.js), for a page that has nothing to show. */

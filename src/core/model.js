@@ -9,12 +9,16 @@ import {convertTemp, tempUnit} from './units.js';
 import {vehicleDevices} from './vehicles.js';
 import {carList} from './cars.js';
 import {attachPtz} from './ptz.js';
+import {fxResolver} from './lightfx.js';
+import {laundryDevices} from './laundry.js';
 
 const UNAVAILABLE = new Set(['unavailable', 'unknown']);
 const COLOR_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww', 'color_temp']);
 const HUE_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww']);   // full color, not only shades of white
 // fan supported_features bits.
 export const FAN = {speed: 1, oscillate: 2, direction: 4, preset: 8};
+/** Helpers that are a Tiles card of their own; toggles and buttons are shortcuts too. Timers belong to Home's timers. */
+const HELPER_DOMAINS = new Set(['input_number', 'input_select', 'counter', 'input_text', 'input_datetime']);
 const SHORTCUT_DOMAINS = {script: 'Scripts', scene: 'Scenes', input_boolean: 'Toggles', button: 'Buttons', input_button: 'Buttons'};
 const MEDIA_ACTIVE = new Set(['playing', 'paused']);
 // When one speaker/TV appears through several integrations, show the most capable one.
@@ -218,7 +222,7 @@ export function buildModel(ha, opts = {}) {
     } else if (domain === 'lock') {
       // An offline lock is *unknown*, never "locked".
       item = {...base, kind: 'lock', locked: s.state === 'locked' ? true : s.state === 'unlocked' ? false : null,
-        jammed: s.state === 'jammed'};
+        jammed: s.state === 'jammed', since: Date.parse(s.last_changed || '') || null};
       room?.locks.push(id);
     } else if (domain === 'cover') {
       item = {...base, kind: 'cover', deviceClass: a.device_class || null, position: num(a.current_position), tilt: num(a.current_tilt_position),
@@ -305,6 +309,15 @@ export function buildModel(ha, opts = {}) {
       // Every one by id, for its history graph (Climate and the room panel) and the lists to choose from.
       if (v != null || off) sensors[id] = {id, room: base.room, kind, name, fullName, left, unit: a.unit_of_measurement || (kind === 'humidity' ? '%' : '°'), from: unit, value, available: v != null};
       continue;
+    } else if (HELPER_DOMAINS.has(domain)) {
+      // A number, choice list, counter, text or date helper: only a Tiles Home card shows it (3.0), to read it and (but text and dates) change it.
+      const n = num(s.state), counter = domain === 'counter';
+      item = {...base, kind: 'helper', value: s.state, num: domain === 'input_number' || counter ? n : null, unit: a.unit_of_measurement || '', icon: a.icon || null,
+        min: num(counter ? a.minimum : a.min), max: num(counter ? a.maximum : a.max), step: num(a.step) || 1, initial: num(a.initial),
+        options: domain === 'input_select' && Array.isArray(a.options) ? a.options.map(String).slice(0, 100) : [], hasDate: !!a.has_date, hasTime: !!a.has_time};
+    } else if (domain === 'automation') {
+      // Only for a Tiles Home card that switches it on or off (3.0). No room, no shortcut, no page: nothing else lists automations.
+      item = {...base, kind: 'automation', on: s.state === 'on', icon: a.icon || null};
     } else if (SHORTCUT_DOMAINS[domain]) {
       // Buttons that belong to a device ("Restart", "Identify", "Ping") are maintenance, not shortcuts.
       const deviceButton = domain === 'button' && !!reg.device_id;
@@ -347,11 +360,20 @@ export function buildModel(ha, opts = {}) {
     const e = entities[playerOf[id] || id], v = entities[playerOf[from] || from];
     if (e?.kind === 'media' && v?.kind === 'media' && e !== v) e.volumeFrom = v.id;
   }
+  // Washers and dryers (laundry.js): their Power switch's tile shows the cycle, and comes into its room by itself.
+  const laundry = laundryDevices(ha.states || {}, registry, devices, id => entities[id]?.room || null, opts.now || Date.now());
+  for (const a of laundry) {
+    const area = devices.get(a.id)?.area_id;
+    if (!a.room && rooms[area]) a.room = area;
+    if (a.power && entities[a.power]?.kind === 'switch') entities[a.power].laundry = a.id;
+  }
 
   return {
+    laundry,   // washers and dryers (3.0.0)
     floors: floors.map(f => ({id: f.floor_id, name: f.name, rooms: Object.values(rooms).filter(r => r.floor === f.floor_id).map(r => r.id)})),
     unassignedRooms: Object.values(rooms).filter(r => !r.floor || !floors.some(f => f.floor_id === r.floor)).map(r => r.id),
     ptzItems,   // a PTZ camera's positions and patrols by item id (ptz.js)
+    fxItem: fxResolver(entities, aliases),   // a light's effect, preset or color as a shortcut, by item id (lightfx.js)
     rooms, entities, players, offlinePlayers: offline, mediaAll: mediaAll.sort((a, b) => a.name.localeCompare(b.name)),
     sensors,    // temperature and humidity sensors by id; `left` says why one isn't in its room's reading
     readings: extra,   // sensors added to a room by hand, by id

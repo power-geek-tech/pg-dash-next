@@ -37,39 +37,42 @@ test('the overview opens every section; on a wide screen the list stays beside t
 
 test('every setting has its place', () => {
   const HOMES = {
-    device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-set="deviceSize"', 'data-act="device-edit"', 'data-k="unitTemp"', 'data-k="timeFormat"', 'data-k="unitMeasure"', 'data-k="locked"', 'data-k="showIds"', 'data-k="navScroll"', 'data-k="animations"', 'lesson-open-again'],
-    find: ['data-find-search', 'data-find-list'],
-    show: ['quick-adjust', 'quick-preset', 'data-act="toggle-page" data-v="rooms"', 'data-act="toggle-page" data-v="alerts"', 'data-k="room"', 'data-k="rooms"'],
-    navigation: ['data-k="layout"', 'data-k="dock"', 'data-k="dockWide"', 'data-set="defaultPage"', 'data-k="idleHome"', 'data-set="pageHelper"'],
-    look: ['data-k="skin"', 'data-k="theme"', 'data-k="accent"', 'data-k="tint"', 'data-k="accentSliders"', 'data-act="th-preview"', 'data-act="th-group"', 'data-act="sched-on"', 'data-act="sched-add"', 'data-act="bday-add"', 'data-act="bday-preview"', 'data-act="bday-set"'],
-    clock: ['data-act="clock"', ...['idle', 'schedule', 'date', 'weather', 'events', 'tapClose', 'dim', 'shift'].map(k => `data-act="clock-set" data-k="${k}"`), 'clock-actions', 'data-clock-photo', 'data-clock="from"', 'data-clock="to"'],
+    device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-set="deviceSize"', 'data-act="device-edit"', 'data-k="unitTemp"', 'data-k="timeFormat"', 'data-k="unitMeasure"', 'data-k="locked"', 'data-k="showIds"'],
+    navigation: ['data-k="layout"', 'data-k="navScroll"', 'data-act="toggle-page" data-v="rooms"', 'data-act="toggle-page" data-v="alerts"', 'data-k="dock"', 'data-k="dockWide"', 'data-set="defaultPage"', 'data-k="idleHome"', 'data-set="pageHelper"', 'data-act="pg-change"'],
+    look: ['data-k="skin"', 'data-k="animations"', 'data-k="theme"', 'data-k="accent"', 'data-k="tint"', 'data-k="accentSliders"', 'data-act="th-preview"', 'data-act="th-group"', 'data-act="sched-on"', 'data-act="sched-add"', 'data-act="bday-add"', 'data-act="bday-preview"', 'data-act="bday-set"'],
+    clock: ['data-act="saver" data-op="kind"', ...['idle', 'date', 'weather', 'events', 'tapClose', 'dim', 'shift', 'face'].map(k => `data-act="clock-set" data-k="${k}"`), 'clock-actions', 'data-saver-rule="0:from"', 'data-saver-rule="0:to"', 'data-saver-rule="0:kind"', 'data-op="add"'],
     hidden: ['data-act="unhide-item"', 'data-act="unhide"'],
-    backup: ['refresh-page', 'export-open', 'import-open', 'reset-ask'],
-    home: ['data-k="statusCard"', 'data-k="allSecure"', 'data-k="timersOn"', 'add-sc', 'home-add', 'data-set="alarm"', 'data-set="timer"', 'data-k="energy"', 'data-set="energy"'],
-    rooms: ['data-act="toggle-page" data-v="rooms"', 'data-k="roomTiles"', 'data-key="layout-rooms"', 'data-act="set-open" data-v="show"'],
+    home: ['data-key="home-style"', 'data-k="statusCard"', 'data-k="allSecure"', 'data-k="timersOn"', 'add-sc', 'home-add', 'data-set="alarm"', 'data-set="timer"', 'data-k="energy"', 'data-set="energy"'],
+    rooms: ['data-act="toggle-page" data-v="rooms"', 'data-k="roomTiles"', 'data-key="layout-rooms"', 'quick-adjust', 'quick-preset', 'data-k="room"', 'data-k="rooms"'],
     climate: ['data-v="climate"', 'climate-sc-add', 'data-sec="thermostats"', 'data-act="reading-open"', 'data-act="clock-set" data-k="weather"', 'data-k="tempStep"'],
     covers: ['data-v="covers"', 'data-k="coversName"', 'data-k="coverSwipe"'],
     media: ['data-v="media"', 'player-add-open', 'data-sec="players"', 'data-hold="player.media_player.'],
     security: ['data-v="security"', 'data-k="confirmSecurity"', 'data-set="alarmPanel"', 'data-act="contact-open"'],
-    calendar: ['data-v="calendar"', 'data-act="toggle-cal"', 'data-act="clock-set" data-k="events"'],
+    calendar: ['data-v="calendar"', 'data-act="toggle-cal"', 'data-act="clock-set" data-k="events"', 'data-act="ticker-on"'],
     tasks: ['data-v="tasks"', 'data-sec="todos"'],
     vehicles: ['data-v="vehicles"'],
     sports: ['TeamTracker'],
+    announce: ['HA-nnounce'],
     alerts: ['data-v="alerts"', 'show-ignored'],
-    about: ['9.9.9', 'Selected in setup', 'Display ID', 'data-k="updateNotice"'],
+    find: ['data-find-search', 'data-find-list'],
+    backup: ['refresh-page', 'export-open', 'import-open', 'reset-ask'],
+    about: ['9.9.9', 'lesson-open-again', 'Selected in setup', 'Display ID', 'data-k="updateNotice"'],
   };
   assert.deepEqual(Object.keys(HOMES), Object.keys(SETTINGS_PAGES));
   // Studio is the theme with every Appearance setting (Flat has no background, so no tint or background motion).
-  const patch = {skin: 'studio', hidden: {cameras: ['camera.x']}, ignored: ['offline|d1'], clock: {schedule: true, from: '22:00', to: '06:00'}, themeSchedule: {on: true, rules: [], helper: null}};
+  const patch = {skin: 'studio', hidden: {cameras: ['camera.x']}, ignored: ['offline|d1'], clock: {schedule: true, from: '22:00', to: '06:00'}, saver: {kind: 'clock', rules: [{from: '22:00', to: '06:00', kind: 'clock'}]}, themeSchedule: {on: true, rules: [], helper: null}};
   for (const [id, wants] of Object.entries(HOMES)) for (const w of wants) assert.ok(page(id, portrait, patch, {household: {hidden: ['light.secret']}}).includes(w), `${id}: ${w}`);
   // Custom (no single room): its name and Add devices sit under the Home room choice (2.15.0, item 5).
   for (const w of ['data-set="spaceName"', 'data-act="space-add"']) assert.ok(page('device', portrait, {room: null}).includes(w), `device: ${w}`);
 });
 
 test('what is hidden shows with its feature, and all of it under Hidden Items', () => {
+  // Each page's section has one row, Hidden on this page, whose Show opens the Hidden list for its sections (punch list 60).
   const hidden = {cameras: ['camera.x'], 'room:kitchen': ['light.kitchen_ceiling'], 'room:den': ['light.den_lamp']}, ids = html => [...html.matchAll(/unhide-item" data-sec="([^"]+)"/g)].map(x => x[1]);
-  assert.deepEqual(ids(page('security', phone, {hidden})), ['cameras']);
-  assert.deepEqual(ids(page('home', phone, {hidden})), ['room:kitchen'], 'only the Home room’s');
+  const shows = html => [...html.matchAll(/show-hidden" data-sec="([^"]+)"/g)].map(x => x[1]);
+  assert.deepEqual(shows(page('security', phone, {hidden})), ['cameras']);
+  assert.deepEqual(shows(page('home', phone, {hidden})), ['room:kitchen'], 'only the Home room’s');
+  assert.deepEqual(ids(page('security', phone, {hidden})), [], 'the items themselves are listed in Hidden Items');
   assert.equal(ids(page('hidden', phone, {hidden})).length, 3);
   assert.match(page(null, phone, {hidden}), /Hidden Items<\/b><small>3 items/);
 });

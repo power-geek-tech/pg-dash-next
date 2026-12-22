@@ -36,7 +36,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
  * @param {() => number} [o.clock]  the time in ms
  * @param {(fn: () => void, ms: number) => void} [o.later]  setTimeout, replaceable in tests
  */
-export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now, later = (fn, ms) => setTimeout(fn, ms), dark = true} = {}) {
+export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now, later = (fn, ms) => setTimeout(fn, ms), dark = true, announce = false} = {}) {
   const now = new Date(clock());
   const before = new Map();    // a light's brightness or a fan's speed before it was switched off
   const queue = new Map(Object.entries(START_QUEUE).map(([id, name]) => [id, {name, at: 0}]));
@@ -193,6 +193,10 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     input_select: {select_option: (id, d) => set(id, String(d.option))},   // what an automation does to a helper (punch list 54)
     select: {select_option: (id, d) => set(id, String(d.option))},   // a PTZ camera's patrol
     input_text: {set_value: (id, d) => set(id, String(d.value ?? ''))},
+    input_number: {set_value: (id, d) => set(id, String(d.value))},
+    input_button: {press: id => set(id, new Date(clock()).toISOString())},
+    automation: onOff,
+    counter: {increment: id => set(id, String(+get(id).state + 1)), decrement: id => set(id, String(+get(id).state - 1)), reset: id => set(id, String(get(id).attributes.initial ?? 0))},
     timer: {
       start: (id, d) => { const a = get(id).attributes, left = d.duration ? durationOf(d.duration) : get(id).state === 'paused' ? durationOf(a.remaining) : durationOf(a.duration), ends = clock() + left * 1000;
         set(id, 'active', {finishes_at: new Date(ends).toISOString(), remaining: a.remaining, ...(d.duration ? {duration: d.duration} : {})}); timerEnd(id, ends); },
@@ -202,7 +206,12 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     },
     script: {turn_on: id => { set(id, 'on'); RUN[id]?.(); soon(() => set(id, 'off'), 1200); }},
     scene: {turn_on: id => { set(id, new Date(clock()).toISOString()); RUN[id]?.(); }},
-    button: {press: id => set(id, new Date(clock()).toISOString())},
+    button: {press: id => {
+      set(id, new Date(clock()).toISOString());
+      // A car's remote start answers a few seconds later, as real ones do.
+      const status = id.replace(/^button\./, 'sensor.').replace(/_(remote_start|remote_stop)$/, '_remote_start_status');
+      if (/_remote_start_status$/.test(status) && get(status)) later(() => { set(status, id.endsWith('_remote_stop') ? 'Inactive' : 'Active'); changed(); }, 3000);
+    }},
     climate: {set_hvac_mode: (id, d) => hvacMode(id, d.hvac_mode), set_fan_mode: (id, d) => set(id, null, {fan_mode: d.fan_mode}),
       set_temperature: (id, d) => runHvac(id, null, d.target_temp_low != null ? {target_temp_low: d.target_temp_low, target_temp_high: d.target_temp_high} : {temperature: d.temperature})},
     lock: {lock: id => { set(id, 'locking'); soon(() => set(id, 'locked'), 900); }, unlock: id => { set(id, 'unlocking'); soon(() => set(id, 'unlocked'), 900); }},
@@ -263,6 +272,9 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     'config/area_registry/list': () => house.areas, 'config/floor_registry/list': () => house.floors, 'config/device_registry/list': () => house.devices,
     'config/entity_registry/list_for_display': () => house.display, 'config/label_registry/list': () => house.labels || [],
     'frontend/get_user_data': () => ({value: null}), 'frontend/set_user_data': () => null,
+    'supervisor/api': msg => ({'/info': {supervisor: '2026.12.4', homeassistant: '2026.12.3', operating_system: 'Home Assistant OS 18.4', hostname: 'homeassistant', channel: 'stable'},
+      '/network/info': {interfaces: [{interface: 'eth0', enabled: true, connected: true, primary: true, ipv4: {address: ['192.168.1.20/24']}}]}})[msg.endpoint] ?? null,
+    'network/url': () => ({internal: 'http://192.168.1.20:8123', external: null, cloud: null}),
     'repairs/list_issues': () => ({issues: []}), 'auth/sign_path': msg => ({path: msg.path}),
     'history/history_during_period': history,
     // The Energy dashboard's settings: the grid's and the solar panels' power sensors (in two of the shapes Home Assistant has used).
@@ -287,20 +299,53 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       children: LIBRARY.map(x => ({title: x.title, media_content_id: x.id, media_content_type: 'playlist', media_class: x.cls, can_expand: false, can_play: true, thumbnail: x.art}))}),
   };
 
+  // HA-nnounce (announce=1): its speakers are the house's media players, by area; what's sent is only remembered (sent), nothing plays.
+  const annSubs = new Set(), sent = [];
+  const annSpeakers = () => Object.keys(house.states).filter(id => id.startsWith('media_player.')).map(id => {
+    const e = house.display.entities.find(x => x.ei === id), a = house.areas.find(x => x.area_id === (e?.ai || house.devices.find(d => d.id === e?.di)?.area_id));
+    return {entity_id: id, name: house.states[id].attributes.friendly_name || id, area: a?.name || null, area_id: a?.area_id || null, area_icon: null, group: false, platform: 'cast', available: house.states[id].state !== 'unavailable'};
+  });
+  const annSend = (source, targets, text) => {
+    const ann = {id: `a${sent.length + 1}`, targets, duration: source === 'tts' ? 2.4 : 3.1, source, created: new Date(clock()).toISOString()};
+    sent.push({...ann, text});
+    later(() => { for (const cb of annSubs) cb(ann); }, 30);
+    return ann;
+  };
+  if (announce) Object.assign(ANSWERS, {
+    'hannounce/info': () => ({speakers: annSpeakers(), defaults: {set_volume: true, volume: 60, chime: 'ding_dong', max_duration: 60, voice_enhancement: true}, chimes: ['none', 'ding_dong', 'soft', 'three_tone'],
+      quiet: {enabled: false, active: false, mode: 'cap_volume', start: '22:00', end: '07:00'}, tts: {available: true, engine: 'tts.demo'}, intercom: {enabled: false}, last: sent.at(-1) || null}),
+    'hannounce/say': msg => ({...annSend('tts', msg.targets, msg.message), targets: msg.targets}),
+    'hannounce/replay': msg => { if (!sent.length) throw Object.assign(new Error('Nothing to replay'), {code: 'not_found'}); return {...annSend(sent.at(-1).source, msg.targets || sent.at(-1).targets), targets: msg.targets || sent.at(-1).targets}; },
+  });
+  if (announce) SERVICES.hannounce = {announce: () => {}, replay: () => {}};
+
   const uploads = new Map([['demophoto', 'clock-photo.svg']]);   // ckphoto=1: Clock Mode's background photo, as if uploaded
   const hass = {
-    config: {unit_system: {temperature: '°F', length: 'mi', wind_speed: 'mph', pressure: 'psi', accumulated_precipitation: 'in'}, time_zone: 'America/New_York'},
+    config: {version: '2026.12.3', unit_system: {temperature: '°F', length: 'mi', wind_speed: 'mph', pressure: 'psi', accumulated_precipitation: 'in'}, time_zone: 'America/New_York'},
     states: house.states, themes: {darkMode: dark}, locale: {time_format: '12', language: 'en'}, language: 'en',
     user: {is_admin: true, name: 'Sam Rivera'}, callService,
     // Uploaded pictures (Settings → Birthdays) stay in this page: /api/image/serve/<id>/… is drawn from the file itself.
     hassUrl: u => (uploads.get(String(u).split('/')[4]) || u),
     fetchWithAuth: async (path, init = {}) => {
+      if (announce && path === '/api/hannounce/announce' && init.method === 'POST') {
+        const targets = String(init.body.get('targets') || '').split(',').filter(Boolean);
+        if (!init.body.get('audio')?.size) return new Response(JSON.stringify({code: 'no_audio', message: 'No audio received'}), {status: 400});
+        return new Response(JSON.stringify({...annSend('upload', targets), targets}), {status: 200, headers: {'content-type': 'application/json'}});
+      }
       if (path !== '/api/image/upload' || init.method !== 'POST') return new Response('', {status: 404});
       const id = `demo${uploads.size + 1}`, file = init.body.get('file');
       uploads.set(id, await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(file); }));   // the demo page allows data: pictures only
       return new Response(JSON.stringify({id, filesize: 1}), {status: 200, headers: {'content-type': 'application/json'}});
     },
-    callApi: async (method, path) => {
+    callApi: async (method, path, body) => {
+      // The automation editor's API (Alarms, punch list 65): saving makes the automation's entity, deleting removes it.
+      const auto = path.match(/^config\/automation\/config\/(\w+)$/);
+      if (auto) {
+        const id = auto[1], ent = Object.keys(house.states).find(e => e.startsWith('automation.') && house.states[e].attributes.id === id) || `automation.${id}`;
+        if (method === 'POST') { house.states[ent] = {state: house.states[ent]?.state || 'on', last_changed: new Date(clock()).toISOString(), last_updated: new Date(clock()).toISOString(), attributes: {id, friendly_name: body?.alias || id, demo_config: body}}; changed(); return {result: 'ok'}; }
+        if (method === 'DELETE') { delete house.states[ent]; changed(); return {result: 'ok'}; }
+        return house.states[ent]?.attributes.demo_config || null;
+      }
       const m = path.match(/^calendars\/([^?]+)\?(.*)/);
       if (!m) return [];
       const q = new URLSearchParams(m[2]), from = new Date(q.get('start')), to = new Date(q.get('end'));
@@ -314,6 +359,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       },
       subscribeMessage: async (cb, msg) => {
         if (msg.type === 'weather/subscribe_forecast') { later(() => cb({forecast: msg.forecast_type === 'daily' ? daily : hourly}), 20); return track(() => {}); }
+        if (msg.type === 'hannounce/subscribe') { annSubs.add(cb); return track(() => annSubs.delete(cb)); }
         if (msg.type !== 'todo/item/subscribe') return track(() => {});
         const subs = todoSubs.get(msg.entity_id) || todoSubs.set(msg.entity_id, new Set()).get(msg.entity_id);
         subs.add(cb);
@@ -328,7 +374,12 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     },
   };
 
-  return {hass, services: SERVICES, position,
+  // announce=1 also gives Alarms somewhere to ring besides speakers: a kitchen display's Assist satellite and two phones with the app.
+  if (announce) {
+    hass.services = {hannounce: {announce: {}, replay: {}}, notify: {mobile_app_sams_phone: {}, mobile_app_jordans_phone: {}}, assist_satellite: {announce: {}}};
+    house.states['assist_satellite.kitchen_display'] = {state: 'idle', last_changed: now.toISOString(), last_updated: now.toISOString(), attributes: {friendly_name: 'Kitchen Display Assist satellite', supported_features: 3}};
+  }
+  return {hass, services: SERVICES, position, announced: sent,
     /** Time passing: call it every second or so. `warm` also lets running thermostats move their rooms. */
     tick({warm = false} = {}) { const a = nextTracks(), b = warm && drift(); if (a || b) changed(); }};
 }
