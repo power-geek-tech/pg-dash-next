@@ -1,8 +1,8 @@
-// PG Dash (Next) v3.0.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.0.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.0.0';
+const PG_DASH_VERSION = '3.0.1';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -12510,7 +12510,37 @@ function renderAnnounce(ctx) {
   }
   const choice = annChoice(ctx), sets = ctx.annSets || [], t = choiceTargets(choice, info.speakers, sets);
   const quiet = annQuietLine(info.quiet), sub = [t.ids.length ? (t.ids.length === 1 ? '1 speaker' : `${t.ids.length} speakers`) : 'No speakers chosen', quiet].filter(Boolean).join(' \u00b7 ');
+  // A phone gets HA-nnounce's own card layout (3.0.1): groups, one row that opens the speaker picker, then the talk button, in one card.
+  if (ctx.layout?.name === 'phone') return `<div class="view" data-key="announce">${annHead(sub)}<div class="ann ann-ph">${annTalkCard(ctx, a, info, t, annToCompact(ctx, choice, sets, t, info))}</div></div>`;
   return `<div class="view" data-key="announce">${annHead(sub)}<div class="ann">${annToCard(ctx, choice, sets, t, info)}${annTalkCard(ctx, a, info, t)}</div></div>`;
+}
+
+/** Saved groups as chips: a tap ticks their speakers; hold one to rename, move or delete it. Shared by both layouts. */
+function annGroupChips(ctx, sets, t, info) {
+  if (!sets.length) return '';
+  const avail = new Set(info.speakers.filter(s => s.available).map(s => s.id)), same = (x, y) => x.length === y.length && x.every(id => y.includes(id));
+  return `<div class="ann-groups" ${sectionAttr('ann-groups')}>${sets.map(g => { const ids = g.ids.filter(id => avail.has(id)), sel = ids.length > 0 && same(ids, t.ids), b = itemBits(ctx, 'ann-groups', g.id);
+    return `<button class="chip tog ${sel ? 'on' : ''}${b.cls}" ${b.on ? '' : `data-act="ann-group" data-id="${esc(g.id)}"`} ${b.attrs} aria-pressed="${sel}">${icon('group')}${esc(g.name)}<small>${ids.length}</small></button>`; }).join('')}</div>`;
+}
+
+/** Save group (or its name box) for the speakers ticked now. */
+function annSaveBits(a, t) {
+  if (a.saving) return {btn: '', row: `<div class="ann-foot ann-naming"><div class="rename ann-save"><input class="field" data-ann-groupname maxlength="40" placeholder="Group name: Upstairs" autocomplete="off" value="${esc(a.groupName || '')}"><button class="btn" data-act="ann-group-cancel">Cancel</button><button class="btn primary" data-act="ann-group-save">Save</button></div></div>`};
+  return {btn: t.ids.length > 1 ? `<button class="chip" data-act="ann-group-new">${icon('plus')}Save group</button>` : '', row: ''};
+}
+
+/** The phone's To: the groups, then one row naming who hears it that opens the speaker picker (search, by room, ticks). */
+function annToCompact(ctx, choice, sets, t, info) {
+  const a = ctx.ann || {}, names = t.ids.map(id => info.speakers.find(x => x.id === id)).filter(Boolean).map(sp => speakerLabel(sp, info.speakers));
+  const set = choice.kind === 'set' && sets.find(g => g.id === choice.id);
+  const summary = !names.length ? 'Choose speakers' : set ? set.name : names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
+  const total = info.speakers.filter(s => s.available).length, sv = annSaveBits(a, t);
+  if (set || sets.some(g => g.ids.length === t.ids.length && g.ids.every(id => t.ids.includes(id)))) sv.btn = '';   // already a group
+  const note = t.missing ? `<p class="hint">${t.missing === 1 ? 'One speaker is' : `${t.missing} speakers are`} no longer offered by HA-nnounce, so ${t.missing === 1 ? 'it\u2019s' : 'they\u2019re'} skipped.</p>` : '';
+  const acts = sv.btn || t.ids.length ? `<div class="ann-pacts">${sv.btn}${t.ids.length ? `<button class="chip" data-act="ann-clear">${icon('x')}Clear</button>` : ''}</div>` : '';
+  return `<div class="ann-pto">${annGroupChips(ctx, sets, t, info)}
+    <button class="ann-prow${names.length ? ' sel' : ''}" data-act="ann-pick" aria-haspopup="dialog" aria-label="${esc(`Speakers: ${names.length ? names.join(', ') : 'none chosen'}`)}">${icon('speaker')}<b>${esc(summary)}</b><small class="num">${t.ids.length}/${total}</small>${icon('down')}</button>
+    ${acts}${sv.row}${note}</div>`;
 }
 
 /**
@@ -12518,11 +12548,10 @@ function renderAnnounce(ctx) {
  * never picks the whole room). Saved groups sit on top and tick their speakers; Save group names the ones ticked now; Clear all.
  */
 function annToCard(ctx, choice, sets, t, info) {
-  const a = ctx.ann || {}, on = new Set(t.ids), same = (x, y) => x.length === y.length && x.every(id => y.includes(id));
+  const a = ctx.ann || {}, on = new Set(t.ids);
   const avail = new Set(info.speakers.filter(s => s.available).map(s => s.id));
   // Saved groups, under their own heading: a tap ticks their speakers; hold one to rename, move or delete it.
-  const groups = sets.length ? `<div class="sect-t">Groups</div><div class="ann-groups" ${sectionAttr('ann-groups')}>${sets.map(g => { const ids = g.ids.filter(id => avail.has(id)), sel = ids.length > 0 && same(ids, t.ids), b = itemBits(ctx, 'ann-groups', g.id);
-    return `<button class="chip tog ${sel ? 'on' : ''}${b.cls}" ${b.on ? '' : `data-act="ann-group" data-id="${esc(g.id)}"`} ${b.attrs} aria-pressed="${sel}">${icon('group')}${esc(g.name)}<small>${ids.length}</small></button>`; }).join('')}</div>` : '';
+  const groups = sets.length ? `<div class="sect-t">Groups</div>${annGroupChips(ctx, sets, t, info)}` : '';
   // Each speaker holds for Rename, Move (within its room) and Hide (hidden: not on this display's page, groups or sends).
   const rows = speakerAreas(info.speakers).map(ar => { const sec = annSection(ar.id), can = ar.ids.filter(id => avail.has(id)), all = can.length > 0 && can.every(id => on.has(id)), some = !all && can.some(id => on.has(id));
     // The room's own box ticks (or unticks) every speaker in it that answers; it's only ticked once all of them are.
@@ -12530,17 +12559,16 @@ function annToCard(ctx, choice, sets, t, info) {
     const sel = on.has(sp.id), b = itemBits(ctx, sec, sp.id, {grip: true}), dis = !sp.available && !b.on;
     return `<div class="ann-sp ${sel ? 'sel' : ''}${dis ? ' off' : ''}${b.cls}" ${b.on || dis ? '' : `data-act="ann-sel" data-id="${esc(sp.id)}"`} ${b.attrs} role="checkbox" tabindex="0" aria-checked="${sel}" aria-disabled="${dis}">${b.badge}<span class="ann-box">${sel ? icon('check') : ''}</span><span class="ann-nm"><b>${esc(speakerLabel(sp, info.speakers))}</b>${sp.available ? '' : '<small>Unavailable</small>'}</span>${b.on ? b.grip : icon(sp.group ? 'group' : 'speaker')}</div>`;
   }).join('')}</div>`; }).join('');
-  const save = a.saving ? `<div class="rename ann-save"><input class="field" data-ann-groupname maxlength="40" placeholder="Group name: Upstairs" autocomplete="off" value="${esc(a.groupName || '')}"><button class="btn" data-act="ann-group-cancel">Cancel</button><button class="btn primary" data-act="ann-group-save">Save</button></div>`
-    : t.ids.length > 1 ? `<button class="chip" data-act="ann-group-new">${icon('plus')}Save group</button>` : '';
+  const sv = annSaveBits(a, t);
   const note = t.missing ? `<p class="hint">${t.missing === 1 ? 'One speaker is' : `${t.missing} speakers are`} no longer offered by HA-nnounce, so ${t.missing === 1 ? 'it\u2019s' : 'they\u2019re'} skipped.</p>` : '';
   // Save group sits beside Clear all in the heading; naming the group opens right under it (3.0.0).
-  const saveBtn = a.saving ? '' : save, nameRow = a.saving ? `<div class="ann-foot ann-naming">${save}</div>` : '';
+  const saveBtn = sv.btn, nameRow = sv.row;
   return `<section class="card ann-to" data-key="ann-to"><div class="card-h"><h3>To</h3><span class="sub">${t.ids.length ? `${t.ids.length} chosen` : 'Tap the speakers to send to'}</span><span class="end ann-hbtns">${saveBtn}${t.ids.length ? `<button class="chip" data-act="ann-clear">${icon('x')}Clear all</button>` : ''}</span></div>
     ${nameRow}${groups}<div class="ann-list">${rows || '<div class="empty">HA-nnounce offers no speakers. Choose which ones it may use in its options in Home Assistant.</div>'}</div>${note}</section>`;
 }
 
 /** The talk button or the text box, the message's options and what happened. */
-function annTalkCard(ctx, a, info, t) {
+function annTalkCard(ctx, a, info, t, top = '') {
   const can = ctx.annCan, voice = can === 'voice' && (a.mode || ctx.p.announceMode) === 'voice';   // a.mode: switched on the page just now
   const none = !t.ids.length, busy = !!a.busy, rec = a.rec;
   const modes = `<div class="seg ann-mode"><button data-act="ann-mode" data-v="voice" aria-pressed="${voice}" ${can === 'voice' ? '' : 'disabled'}>${icon('mic')}Voice</button><button data-act="ann-mode" data-v="text" aria-pressed="${!voice}">${icon('keyboard')}Text</button></div>`;
@@ -12561,7 +12589,7 @@ function annTalkCard(ctx, a, info, t) {
   const r = a.result;
   const result = r ? `<p class="ann-result ${r.ok ? 'ok' : 'bad'}" role="status">${icon(r.ok ? 'check' : 'alert')} ${esc(r.text)}${r.code === 'quiet_hours' && !voice ? ` <button class="chip" data-act="ann-say" data-force="1">Send anyway</button>` : ''}</p>` : '';
   const again = info.last || r?.ok ? `<button class="chip" data-act="ann-replay" ${none || busy ? 'disabled' : ''}>${icon('repeat')}Play the last one again</button>` : '';
-  return `<section class="card ann-talkcard" data-key="ann-talk">${modes}${why}${main}${result}${annOptsRow(a, info)}<div class="ann-foot">${again}</div></section>`;
+  return `<section class="card ann-talkcard" data-key="ann-talk">${top}${modes}${why}${main}${result}${annOptsRow(a, info)}<div class="ann-foot">${again}</div></section>`;
 }
 
 /** This message's chime and volume; Default is HA-nnounce's own setting. */
@@ -12620,10 +12648,10 @@ function annPickSheet(ctx, s) {
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('speaker')}</span><div><h2>${s.edit || s.create ? 'Speaker group' : 'Choose speakers'}</h2><span><b>${chosen.size}</b> chosen</span></div><span class="end">${closeX}</span></div>
     <label class="search">${icon('search')}<input data-ann-search type="search" placeholder="Search speakers" value="${esc(s.q || '')}"></label>
     <div class="ann-list" data-ann-list>${annPickList(info.speakers, chosen, q)}</div>
-    <div class="rename ann-save">${s.forAlarm ? '<span class="hint" style="flex:1">The alarm is read out on these, with HA-nnounce\u2019s chime.</span>' : `<input class="field" data-ann-setname value="${esc(s.name || '')}" maxlength="40" placeholder="${s.edit || s.create ? 'Name: Upstairs' : 'Save as a set (optional): Upstairs'}" autocomplete="off">`}
+    <div class="rename ann-save">${s.forAlarm ? '<span class="hint" style="flex:1">The alarm is read out on these, with HA-nnounce\u2019s chime.</span>' : `<input class="field" data-ann-setname value="${esc(s.name || '')}" maxlength="40" placeholder="${s.edit || s.create ? 'Name: Upstairs' : 'Save as a group (optional): Upstairs'}" autocomplete="off">`}
       ${s.edit ? `<button class="btn" data-act="ann-set-del" data-id="${esc(s.edit)}">${icon('trash')}Delete</button>` : ''}
       <button class="btn primary" data-act="ann-pick-done" ${chosen.size ? '' : 'disabled'}>${s.edit || s.create ? 'Save group' : s.forAlarm ? 'Done' : 'Use these'}</button></div>
-    ${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : s.forAlarm ? '' : '<p class="hint">A named set is saved for every display in the house.</p>'}`;
+    ${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : s.forAlarm ? '' : '<p class="hint">A named group is saved for every display in the house.</p>'}`;
 }
 
 function annPickList(speakers, chosen, q) {
@@ -12673,6 +12701,14 @@ const ANNOUNCE_CSS = `
 .pg:is([data-layout=phone],[data-layout=mini],[data-layout=portrait]) .ann{grid-template-columns:minmax(0,1fr)}
 .ann-chips,.ann-groups{display:flex;flex-wrap:wrap;gap:8px}
 .ann-groups{margin:0 0 6px}.ann-to .ann-groups{margin-bottom:14px}
+.ann-pto{display:grid;gap:10px;margin:0 0 14px;padding:0 0 14px;border-bottom:1px solid var(--stroke)}
+.ann-pto .ann-groups{flex-wrap:nowrap;overflow-x:auto;margin:0;padding-bottom:2px;scrollbar-width:none}.ann-pto .ann-groups::-webkit-scrollbar{display:none}
+.ann-pto .ann-groups>.chip{flex:none}
+.ann-prow{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:0 14px;border:1px solid var(--stroke);border-radius:14px;background:var(--tile);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.ann-prow>b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.ann-prow>small{color:var(--ink3)}.ann-prow>.i{flex:none;color:var(--ink3)}
+.ann-prow.sel>.i:first-child{color:var(--accent)}
+.ann-pacts{display:flex;gap:8px;justify-content:flex-end}.ann-pto .ann-naming{margin:0}
+.ann-ph{display:block}.ann-ph .ann-talkcard .ann-mode{margin:0 auto}
 .ann-room{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:0;color:var(--ink3);font:inherit;cursor:pointer;text-align:left}
 .ann-room:disabled{cursor:default;opacity:.6}.ann-room .ann-box{width:20px;height:20px;border-radius:6px}.ann-room.sel .ann-box,.ann-room[aria-checked=mixed] .ann-box{background:var(--accent);border-color:var(--accent);color:#fff}
 .ann-vol{display:flex;align-items:center;gap:10px;margin-top:10px;max-width:420px}.ann-vol input{flex:1;accent-color:var(--accent)}.ann-vol b{min-width:64px;text-align:right;font-size:14px}.ann-vol>.i{width:18px;height:18px;color:var(--ink3)}.ann-groups small{margin-left:6px;opacity:.6;font-weight:600}

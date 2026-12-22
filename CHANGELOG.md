@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.1 (2026-12-22)
+
+- **Announcements on a phone look like HA-nnounce's own card.** The long speaker list is gone: your saved groups sit on top as chips, then one row names who hears it and opens the speaker picker (search, every speaker by room, and a name box to save the choice as a group), with *Save group* and *Clear* under it. The talk button follows straight after. Groups work as on tablets: tap to choose, hold to rename, move or delete. Tablets keep their list.
+
 ## 3.0.0 (2026-12-22)
 
 - **Announcements reach every media player.** The page lists all of Home Assistant's media players, not only the speakers HA-nnounce picks by itself, so a TV or any other player can be chosen. *Every speaker* still means HA-nnounce's own list.
