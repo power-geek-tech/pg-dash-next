@@ -535,7 +535,7 @@ export function cameraCard(ctx) {
   const src = e.picture && e.available ? `${ctx.hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${ctx.camTick || 0}` : '';
   const sub = !e.available ? 'Offline' : live ? 'Live' : 'Snapshot';
   return `<section class="card a-camera${open ? '' : ' folded'}" data-key="camera"${cardHold(ctx, 'camera')}>${foldHead(p, 'cameraOpen', esc(itemName(m, id)), {sub, keep: true})}
-    ${open ? `<button class="cam hcam" data-act="cam-open" data-id="${esc(id)}" data-key="hcam-${esc(id)}" aria-label="${esc(itemName(m, id))}: watch live video">
+    ${open ? `<button class="cam hcam" data-act="cam-open" data-id="${esc(id)}"${ctx.arrange ? '' : ` data-hold="${esc(id)}" data-sec="home-camera"`} data-key="hcam-${esc(id)}" aria-label="${esc(itemName(m, id))}: watch live video">
       <span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
       ${live ? `<span class="cam-stream" data-camera-stream="${esc(id)}" data-keep></span><span class="ts live"><i></i>LIVE</span>` : ''}</button>` : ''}</section>`;
 }
@@ -633,7 +633,7 @@ export function homeCardSheet(ctx, id) {
       ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
       ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'On Home')}
       ${foldable && !fixed ? row(`data-act="set" data-k="${foldable}" data-v="${p[foldable] === false}"`, p[foldable] === false ? 'down' : 'up', p[foldable] === false ? 'Expand' : 'Collapse', 'On this display') : ''}
-      ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : 'Hide', id === 'media' && ctx.layout?.name !== 'phone' ? 'They go back in the room card · show it again in Settings → Home Page' : 'Show it again in Settings → Home Page')}
+      ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : id === 'camera' ? 'Hide from Home Screen' : 'Hide', id === 'media' && ctx.layout?.name !== 'phone' ? 'They go back in the room card · show it again in Settings → Home Page' : id === 'camera' ? 'It stays on Security · show it again in Settings → Home Page' : 'Show it again in Settings → Home Page')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;
 }

@@ -3,6 +3,7 @@
 ## 3.1.0 (unreleased)
 
 - **Speakers and TVs on a phone's Home:** adding one from *Add a card* now puts it on Home, in a Speakers & TVs card below the room card, with its controls. It used to be saved and never shown. A phone that never chose one looks the same as before, and the picker no longer starts with the room's player ticked, since a phone doesn't show it by itself.
+- **Holding Home's camera:** press and hold the picture for the camera's menu: watch it, Live view, Change camera, Rename, and **Hide from Home Screen**, which takes the card off Home and leaves the camera on Security. Holding the picture used to do nothing, which on a phone, where the picture fills the card, meant the card had no menu.
 
 ## 3.0.7 (2026-12-23)
 
