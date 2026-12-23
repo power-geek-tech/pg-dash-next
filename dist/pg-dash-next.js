@@ -1,8 +1,8 @@
-// PG Dash (Next) v3.0.3 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.0.4 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.0.3';
+const PG_DASH_VERSION = '3.0.4';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -21099,12 +21099,18 @@ class PgDash extends HTMLElement {
     const scr = this._screen();
     let L = this._resolve(scr);
     // The keyboard shrinking a phone's screen mustn't flip it to a landscape layout mid-word: keep the layout until it closes.
-    if (this._layoutInfo && L.name !== this._layoutInfo.name && this._typing()) L = {...L, name: this._layoutInfo.name, tiny: this._layoutInfo.tiny};
+    // Nor move the navigation bar to the side, nor resize what follows the screen's height (3.0.4): the shorter screen is the keyboard's.
+    // On a phone, the same width and a much shorter screen is the keyboard even when the focus can't be seen (inside the Home Assistant
+    // app the box's focus may land after the resize); turning the phone changes the width.
+    const shorter = scr.height < (this._layoutH || 0), sameW = Math.abs(scr.width - (this._layoutW || 0)) < 2;
+    const kb = !!this._layoutInfo && shorter && (this._typing() || (this._layoutInfo.name === 'phone' && sameW && scr.height < this._layoutH * 0.85));
+    if (this._layoutInfo && L.name !== this._layoutInfo.name && (this._typing() || kb)) L = {...L, name: this._layoutInfo.name, tiny: this._layoutInfo.tiny};
+    if (!kb) { this._layoutH = scr.height; this._layoutW = scr.width; this._layoutWide = L.width > L.height; }
     pg.toggleAttribute('data-edge-top', scr.top < 1);   // no Home Assistant header above: keep clear of the status bar and notch
-    pg.style.setProperty('--pg-h', `${Math.round(scr.height)}px`);
+    pg.style.setProperty('--pg-h', `${Math.round(kb ? this._layoutH : scr.height)}px`);
     pg.style.setProperty('--z', L.zoom);
     setData(pg, 'layout', L.name);
-    const dock = dockOf(this._profile, L.name, L.width > L.height);
+    const dock = dockOf(this._profile, L.name, kb ? this._layoutWide : L.width > L.height);
     setData(pg, 'dock', dock);
     pg.toggleAttribute('data-bar', dock === 'top' || dock === 'bottom');   // the navigation lies flat; otherwise it's a column at one side
     pg.toggleAttribute('data-tiny', L.tiny);

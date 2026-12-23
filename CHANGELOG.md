@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.4 (2026-12-22)
+
+- **The keyboard no longer moves the navigation bar on a phone:** typing in a text box keeps the bar at the bottom and the page as it was.
+
 ## 3.0.3 (2026-12-22)
 
 - **Announcements on a phone still fits after you send:** *Play the last one again* is a button beside Voice and Text, and what happened shows under the talk button.
