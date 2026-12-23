@@ -1359,6 +1359,16 @@ Recommend an approach, with limitations and dependencies, before building.
 3. Android: TTS on the alarm stream plus a notification (my pick), or the notification's alarm-channel sound only (quieter, no speech)?
 4. Should the `alarmPlaces()` name fix go in this item (my pick: yes, it's the same lookup)?
 
+**Your answers (2026-12-23):** 1 per login; 2 yes; 3 *whatever finds the phone best, on repeat, and it doesn't stop until it's stopped from the dashboard or the person dismisses the alert on the phone*; 4 yes.
+
+**Revised plan for 3 (waiting for your OK):** the Companion docs (notifications basic, critical, commands) describe no looping sound on either platform: each notification or TTS plays once. So the repeat has to come from Home Assistant, not the display (a display may close or sleep):
+- An HA script `script.pg_dash_find_device`, written once by an admin through `config/script/config` (same route as the alarms' automations). Admins get *Set up Ring device* in the popup and in Settings → Family; non-admins see *An administrator needs to set up Ring device once*. A `v` variable lets a newer PG Dash rewrite an old script when an admin opens it.
+- It runs `mode: parallel` with fields `service`, `platform`, `who`, `tag`. Each round sends the ring, then `wait_for_trigger` for ~30 s on: the phone's **Found it** button (`mobile_app_notification_action`, both platforms), the notification being swiped away (`mobile_app_notification_cleared`, Android only; iOS doesn't report a swipe, so on iPhone it's Found it or opening it), or a stop event. If nothing comes, it rings again. It ends with `clear_notification` and, on Android, `command_stop_tts`.
+- Android round: speak *"<name>'s phone is here"* on `alarm_stream_max`, plus a `channel: alarm_stream`, `priority: high`, `ttl: 0`, `persistent` + `sticky` notification with Found it. iPhone round: a critical alert at volume 1.0 with Found it.
+- **Stop** in the popup runs the same script with `action: stop`, which fires `pg_dash_ring_stop` for that tag. Any login can run a script, so it works for non-admins too. The popup shows *Ringing…* and Stop while the script is on for that device.
+- Unchanged from the first plan: device lookup, per-login default (`ringDevice` in the household), *Anyone can ring from this display* (profile `ringAnyone`, admin-only, `LOCKED_ACTS`), and the `alarmPlaces()` name fix.
+- **One question:** with no time limit, a phone that's off, or lost and dead, keeps getting a notification every 30 s until someone presses Stop. My pick is a safety stop after 1 hour, with the popup saying *Stopped after an hour*. The alternative is none, as you said.
+
 #### 88. Tap the clock for Timer, Alarm and Stopwatch (added 2026-12-23, for 3.1.0)
 
 Your words: have the clock on the home screen be a tappable item. When you tap it, a popup gives you options of timer, alarm and stopwatch; that's where you set them. If an active timer, alarm or stopwatch is going, a pill shows within the time card; if none are set, nothing is displayed. The same on mini displays; on phones some things may need to move. Move the PG button down a little and have the greeting always fill the very top of the dashboard, with a smaller font if it's too long to fit. Under that the date as it is now, and a clock: similar to the tablet's tile, modified for the space.
