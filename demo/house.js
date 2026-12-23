@@ -220,12 +220,17 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
 
   // People and their phones (the photo rings: green home, blue away)
   for (const [id, name, where, battery] of [['sam', 'Sam Rivera', 'home', 78], ['alex', 'Alex Rivera', 'Work', 54], ['mia', 'Mia Rivera', 'home', 91], ['leo', 'Leo Rivera', 'School', 63]]) {
-    add(`device_tracker.${id}s_phone`, where === 'home' ? 'home' : 'not_home', {friendly_name: `${name.split(' ')[0]}'s Phone`, source_type: 'gps', battery_level: battery}, {platform: 'mobile_app'});
+    // Each phone is a device from the Home Assistant app (Ring device finds its notify service through it): Alex has an iPhone.
+    devices.push({id: `dev_${id}s_phone`, name: `${name.split(' ')[0]}'s Phone`, area_id: null, manufacturer: id === 'alex' ? 'Apple' : 'Google', model: id === 'alex' ? 'iPhone15,2' : 'Pixel 8'});
+    add(`device_tracker.${id}s_phone`, where === 'home' ? 'home' : 'not_home', {friendly_name: `${name.split(' ')[0]}'s Phone`, source_type: 'gps', battery_level: battery}, {platform: 'mobile_app', device: `dev_${id}s_phone`});
     add(`sensor.${id}s_phone_battery_level`, String(battery), {friendly_name: `${name.split(' ')[0]}'s Phone Battery`, device_class: 'battery', unit_of_measurement: '%'});
     add(`sensor.${id}s_phone_last_update_trigger`, 'Periodic', {friendly_name: `${name.split(' ')[0]}'s Phone Last update trigger`});
     // 0°, 0° is open ocean: a position is only needed for the panel to ask for a map, which the demo draws itself.
-    add(`person.${id}`, where, {friendly_name: name, latitude: 0, longitude: 0, device_trackers: [`device_tracker.${id}s_phone`], source: `device_tracker.${id}s_phone`, user_id: `user_${id}`});
+    add(`person.${id}`, where, {friendly_name: name, latitude: 0, longitude: 0, device_trackers: [`device_tracker.${id}s_phone`, ...(id === 'mia' ? ['device_tracker.mias_tablet'] : [])], source: `device_tracker.${id}s_phone`, user_id: `user_${id}`});
   }
+  // Mia also has a tablet with the app, so Ring device asks which.
+  devices.push({id: 'dev_mias_tablet', name: 'Mia’s Tablet', area_id: null, manufacturer: 'Samsung', model: 'Galaxy Tab A9'});
+  add('device_tracker.mias_tablet', 'home', {friendly_name: 'Mia’s Tablet', source_type: 'gps'}, {platform: 'mobile_app', device: 'dev_mias_tablet'});
   add('zone.work', '1', {friendly_name: 'Work'});
   // Timer helpers: one running (the laundry), one ready to start from PG Dash.
   add('timer.laundry', 'active', {friendly_name: 'Laundry', duration: '0:45:00', remaining: '0:45:00', finishes_at: iso(23 * 60e3), editable: true});

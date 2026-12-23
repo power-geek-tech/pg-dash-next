@@ -249,6 +249,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   };
 
   async function callService(domain, service, data = {}) {
+    if (domain === 'script' && service === 'pg_dash_find_device') return ringDemo(data);
     const run = SERVICES[domain]?.[service];
     if (domain === 'unifiprotect' && service === 'ptz_goto_preset') return;   // the drawing can't turn; Home Assistant answers the same
     if (!run) throw new Error(`the demo house has no ${domain}.${service}`);
@@ -367,6 +368,14 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     },
     callApi: async (method, path, body) => {
       // The automation editor's API (Alarms, punch list 65): saving makes the automation's entity, deleting removes it.
+      const scr = path.match(/^config\/script\/config\/(\w+)$/);
+      if (scr) {
+        const ent = `script.${scr[1]}`;
+        if (method === 'POST') { house.states[ent] = {state: 'off', last_changed: new Date(clock()).toISOString(), last_updated: new Date(clock()).toISOString(), attributes: {friendly_name: body?.alias || scr[1], current: 0, demo_config: body}}; changed(); return {result: 'ok'}; }
+        if (method === 'DELETE') { delete house.states[ent]; changed(); return {result: 'ok'}; }
+        if (!house.states[ent]) throw Object.assign(new Error('Resource not found'), {status_code: 404});
+        return house.states[ent].attributes.demo_config;
+      }
       const auto = path.match(/^config\/automation\/config\/(\w+)$/);
       if (auto) {
         const id = auto[1], ent = Object.keys(house.states).find(e => e.startsWith('automation.') && house.states[e].attributes.id === id) || `automation.${id}`;
@@ -405,9 +414,26 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     },
   };
 
+  // Ring device (3.1.0): the script PG Dash writes. Saving it makes its entity; a ring keeps it on until Stop or 10 minutes.
+  const rings = new Map();
+  function ringDemo(data) {
+    const ent = 'script.pg_dash_find_device', st = house.states[ent];
+    if (!st) throw new Error('the demo house has no script.pg_dash_find_device');
+    clearTimeout(rings.get(data.tag));
+    if (data.action === 'stop') rings.delete(data.tag);
+    else { sent.push({ring: data}); rings.set(data.tag, setTimeout(() => { rings.delete(data.tag); ringSet(); }, 600e3)); }
+    ringSet();
+  }
+  function ringSet() {
+    const ent = 'script.pg_dash_find_device', st = house.states[ent];
+    if (st) house.states[ent] = {...st, state: rings.size ? 'on' : 'off', last_updated: new Date(clock()).toISOString(), attributes: {...st.attributes, current: rings.size}};
+    changed();
+  }
+  hass.services = {notify: {mobile_app_sams_phone: {}, mobile_app_alexs_phone: {}, mobile_app_mias_phone: {}, mobile_app_leos_phone: {}, mobile_app_mias_tablet: {}}, script: {pg_dash_find_device: {}}};
+
   // announce=1 also gives Alarms somewhere to ring besides speakers: a kitchen display's Assist satellite and two phones with the app.
   if (announce) {
-    hass.services = {hannounce: {announce: {}, replay: {}}, notify: {mobile_app_sams_phone: {}, mobile_app_jordans_phone: {}}, assist_satellite: {announce: {}}};
+    hass.services = {...hass.services, hannounce: {announce: {}, replay: {}}, notify: {...hass.services.notify, mobile_app_jordans_phone: {}}, assist_satellite: {announce: {}}};
     house.states['assist_satellite.kitchen_display'] = {state: 'idle', last_changed: now.toISOString(), last_updated: now.toISOString(), attributes: {friendly_name: 'Kitchen Display Assist satellite', supported_features: 3}};
   }
   return {hass, services: SERVICES, position, announced: sent,

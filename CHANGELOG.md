@@ -2,6 +2,11 @@
 
 ## 3.1.0 (unreleased)
 
+- **Ring device: find a lost phone.** Tap a person's photo on Home: their popup now has **Ring**, for a phone with the Home Assistant app. It rings every 30 seconds until someone taps **Found it** on the phone, swipes the alert away (Android), taps **Stop** on the dashboard, or 10 minutes pass. Tap Ring again to keep looking. Android speaks *Here I am!* at full volume, even on silent, then puts the volume back. An iPhone gets a critical alert, which plays through Silent and Focus once Critical Alerts are allowed for the Home Assistant app. A phone that's off can't ring.
+  - **Set up once.** An administrator taps **Set up** in the popup or in **Settings → Family → Ring device**. That adds one script to Home Assistant, *PG Dash: Ring device*, which does the repeating, so it keeps going even if the display goes to sleep.
+  - **Which phone.** PG Dash finds it from the person's own trackers in Home Assistant. With more than one (a phone and a tablet), you pick which to ring, and that choice is kept for your login.
+  - **Who sees it.** Administrators can ring anyone. Everyone else sees Ring only on their own photo. For a display signed in as a shared household login, an administrator can switch on **Anyone can ring from this display**. This only decides what PG Dash shows: Home Assistant lets every login send notifications.
+  - **Alarms name renamed phones properly.** A phone renamed in Home Assistant showed under a made-up name in the alarm's *Rings on* list. It now shows the name you gave it.
 - **Locks and garage doors, one tap sooner:**
   - **Security's Needs attention works.** A row that says *Tap to lock* or *Tap to close* now does. The others open the device's history.
   - **Lock or close from the history.** Tapping a lock or garage door opens its history as before, and now has **Lock** or **Unlock**, **Close** or **Open** at the top, so a tap that meant to lock needn't go back. Unlocking and opening still ask first.

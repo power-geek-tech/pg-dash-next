@@ -15,7 +15,7 @@ function sinceText(at, now, use24) {
   return d.toDateString() === now.toDateString() ? `since ${timeText(d, use24)}` : `since ${d.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'})}`;
 }
 
-export function personSheet({m, now, use24, hassUrl}, id, mapState) {
+export function personSheet({m, now, use24, hassUrl, ringFor}, id, mapState) {
   const x = m.people.find(q => q.id === id);
   if (!x) return `<div class="sheet-h"><div><h2>Not found</h2></div><span class="end">${personClose}</span></div>`;
   const ph = x.phone;
@@ -41,6 +41,24 @@ export function personSheet({m, now, use24, hassUrl}, id, mapState) {
       <div class="pphone ${ph.status}"><span class="ic">${icon('phone')}</span><div><b>${esc(ph.name || 'Phone')}</b><span>${esc(phoneLine)}${bits ? ` · ${esc(bits)}` : ''}</span></div></div>
     </div>
     ${ph.id && ph.status !== 'offline' && !ph.shutdownSignal ? `<div class="phint">${icon('alert')}<span>PG Dash (Next) can’t tell when this phone is switched off. On Android, turn on the Companion app’s <b>Last update trigger</b> sensor (Settings → Companion app → Manage sensors).</span></div>` : ''}
+    ${ringFor ? ringBlock(x, ringFor(id)) : ''}
     ${map}
     <div class="sheet-actions" style="justify-content:flex-start"><button class="btn" data-act="more" data-id="${esc(id)}">More in Home Assistant</button></div>`;
+}
+
+// Ring device (3.1.0, src/core/ringdevice.js): only for those allowed; the script is set up once by an admin.
+const RING_HOW = {ios: 'Rings through Silent and Focus if Critical Alerts are on for the Home Assistant app', android: 'Rings at full volume, even on silent'};
+export function ringBlock(x, r) {
+  if (!r?.can) return '';
+  const first = esc(x.name.split(' ')[0]);
+  if (!r.ready) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>${r.admin ? 'Adds a script to Home Assistant, once, so a phone keeps ringing until it’s found' : 'An administrator needs to set up Ring device once, in Settings → Family'}</span></div>${r.admin ? `<button class="chip" data-act="ring-setup">${icon('plus')}Set up</button>` : ''}</div>`;
+  if (!r.list.length) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No Home Assistant app is linked to ${first}</span></div></div>`;
+  const chips = r.list.length > 1 || !r.own ? `<div class="pring-devs" role="group" aria-label="Which device">${r.list.map(d => `<button class="chip" data-act="ring-pick" data-id="${esc(x.id)}" data-v="${esc(d.service)}" aria-pressed="${r.pick?.service === d.service}">${esc(d.name)}</button>`).join('')}</div>` : '';
+  const p = r.pick;
+  if (!p) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No phone is linked to ${first} in Home Assistant · pick the one to ring</span></div></div>${chips}`;
+  const going = r.phase === 'ringing';
+  const sub = going ? `Ringing until it’s found, Stop, or 10 minutes` : r.phase === 'timeout' ? 'Stopped after 10 minutes' : r.phase === 'ended' ? 'Stopped' : RING_HOW[p.platform];
+  const btn = going ? `<button class="btn ring-stop" data-act="ring-stop" data-id="${esc(x.id)}">${icon('x')}Stop</button>`
+    : `<button class="btn primary" data-act="ring-go" data-id="${esc(x.id)}">${icon('phone')}${r.phase ? 'Ring again' : 'Ring'}</button>`;
+  return `<div class="pring${going ? ' on' : ''}" data-key="pring-${esc(x.id)}">${icon('phone')}<div><b>${going ? `Ringing ${esc(p.name)}…` : `Ring ${esc(p.name)}`}</b><span>${esc(sub)}</span></div>${btn}</div>${chips}`;
 }

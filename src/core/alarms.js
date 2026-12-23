@@ -118,7 +118,23 @@ export function alarmAutomation(a, {use24 = false} = {}) {
   };
 }
 
-const alarmSlug = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').replace(/[\s-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+export const alarmSlug = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').replace(/[\s-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+
+/**
+ * Companion app devices by their notify service's name. The app names the service from the device's original name
+ * (`name`), which a rename in Home Assistant (`name_by_user`) doesn't change, so it's matched on `name` and shown by
+ * the name people gave it. 3.1.0: matched `name_by_user` first, so a renamed phone got a made-up name.
+ */
+export function phoneNames(devices = []) {
+  const out = new Map();
+  for (const d of devices || []) {
+    const label = d.name_by_user || d.name;
+    if (!label) continue;
+    if (d.name && !out.has(alarmSlug(d.name))) out.set(alarmSlug(d.name), {label, device: d});
+  }
+  for (const d of devices || []) if (d.name_by_user && !out.has(alarmSlug(d.name_by_user))) out.set(alarmSlug(d.name_by_user), {label: d.name_by_user, device: d});
+  return out;
+}
 
 /**
  * Where an alarm can ring, found by what's there, never by names: Kiosk Satellite tablets (and any other Assist satellite that can
@@ -128,9 +144,9 @@ export function alarmPlaces(hass, devices = []) {
   const st = hass?.states || {};
   const sats = Object.keys(st).filter(id => id.startsWith('assist_satellite.') && (st[id].attributes?.supported_features & 1) && st[id].state !== 'unavailable')
     .map(id => ({id, name: String(st[id].attributes.friendly_name || id).replace(/\s*assist satellite$/i, '')}));
-  const named = new Map(devices.map(d => [alarmSlug(d.name_by_user || d.name), d.name_by_user || d.name]));
+  const named = phoneNames(devices);
   const phones = Object.keys(hass?.services?.notify || {}).filter(s => s.startsWith('mobile_app_'))
-    .map(id => ({id, name: named.get(id.slice(11)) || id.slice(11).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}));
+    .map(id => ({id, name: named.get(id.slice(11))?.label || id.slice(11).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}));
   return {sats: sats.sort((a, b) => a.name.localeCompare(b.name)), phones: phones.sort((a, b) => a.name.localeCompare(b.name))};
 }
 

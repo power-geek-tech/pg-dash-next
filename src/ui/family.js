@@ -194,7 +194,19 @@ export function familySettings(ctx, {setCard, pageCard, listRows}) {
         <div class="set-row inline"><div><b>Chores</b><span>${admin ? 'Who does what, on which days · every display' : 'Only an administrator can change them'}</span></div>${admin ? `<button class="chip" data-act="chores-open">${icon('pencil')}Change</button>` : ''}</div>`, {key: 'fam-chores'})
     + setCard('Who’s acting', `<div class="set-row"><div><b>Names on this display</b><span>Automatic: a phone uses its own login, other displays ask with everyone’s photos</span></div>${seg('familyWho', p.familyWho, [['auto', 'Automatic'], ['login', 'This login'], ['ask', 'Always ask']])}</div>
         ${fam.login ? `<p class="set-note">This login is ${esc(fam.login.name)}.</p>` : '<p class="set-note">This login isn’t a person in Home Assistant, so this display asks.</p>'}`, {key: 'fam-who'})
+    + ringCard(ctx, setCard)
     + setCard('', `<div class="set-row inline"><div><b>Sounds</b><span>The coin’s flip and landing</span></div><button class="set-switch" data-act="set" data-k="sounds" data-v="${!p.sounds}" role="switch" aria-checked="${p.sounds}" aria-label="Sounds"><span class="switch ${p.sounds ? 'on' : ''}"><i></i></span></button></div>`, {key: 'fam-sounds'});
+}
+
+// Ring device (3.1.0): set up once, who sees it on this display, and this login's phone for each person with several.
+function ringCard(ctx, setCard) {
+  if (!ctx.ringFor || !ctx.m.people.length) return '';
+  const {p} = ctx, admin = !!ctx.user?.is_admin, info = ctx.m.people.map(x => [x, ctx.ringFor(x.id)]), any = info[0][1];
+  const setup = any.ready ? '<div class="set-row inline"><div><b>Ready</b><span>Tap a person’s photo on Home, then Ring. It rings every 30 seconds until Found it on the phone, Stop here, or 10 minutes.</span></div></div>'
+    : `<div class="set-row inline"><div><b>Not set up yet</b><span>${admin ? 'Adds the script PG Dash: Ring device to Home Assistant, once, for every display' : 'An administrator sets it up once'}</span></div>${admin ? `<button class="chip" data-act="ring-setup">${icon('plus')}Set up</button>` : ''}</div>`;
+  const anyone = admin ? `<div class="set-row inline"><div><b>Anyone can ring from this display</b><span>${p.ringAnyone ? 'Ring device on everyone’s photo, whoever is signed in' : 'Only an administrator, or the person on their own photo'} · for a display signed in as a shared login</span></div><button class="set-switch" data-act="ring-anyone" role="switch" aria-checked="${p.ringAnyone}" aria-label="Anyone can ring from this display"><span class="switch ${p.ringAnyone ? 'on' : ''}"><i></i></span></button></div>` : '';
+  const picks = info.filter(([, r]) => r.can && r.list.length > 1).map(([x, r]) => `<div class="set-row"><div><b>${esc(x.name)}</b><span>The one to ring · for this login</span></div><div class="seg">${r.list.map(d => `<button data-act="ring-pick" data-id="${esc(x.id)}" data-v="${esc(d.service)}" aria-pressed="${r.pick?.service === d.service}">${esc(d.name)}</button>`).join('')}</div></div>`).join('');
+  return setCard('Ring device', `${setup}${anyone}${picks}<p class="set-note">For a phone with the Home Assistant app: Android at full volume even on silent; iPhone through Silent and Focus once Critical Alerts are allowed for the app. A phone that’s off can’t ring. This only decides what PG Dash shows: Home Assistant lets every login send notifications.</p>`, {key: 'fam-ring'});
 }
 
 export const FAMILY_CSS = `

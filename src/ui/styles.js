@@ -879,6 +879,11 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pphone.offline .ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
 .pphone b{display:block;font-size:13.5px;font-weight:600}
 .pphone span{font-size:12.5px;color:var(--ink2)}
+.pring{flex:none;display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:8px 8px 8px 12px;border-radius:16px;background:var(--tile)}
+.pring>svg.i{width:20px;height:20px;flex:none;color:var(--ink2)}.pring.on>svg.i{color:var(--accent)}
+.pring>div{flex:1;min-width:0}.pring b{display:block;font-size:14px;font-weight:600}.pring span{font-size:12.5px;color:var(--ink2)}
+.pring .btn,.pring .chip{flex:none}.pring.on{box-shadow:inset 0 0 0 2px var(--accent)}
+.pring-devs{flex:none;display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
 .phint{flex:none;display:flex;gap:8px;align-items:flex-start;margin:-4px 0 12px;font-size:12.5px;color:var(--ink2)}
 .phint svg.i{width:15px;height:15px;flex:none;color:var(--warn);margin-top:1px}
 .phint b{color:var(--ink);font-weight:600}

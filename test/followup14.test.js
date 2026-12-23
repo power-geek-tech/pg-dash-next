@@ -83,6 +83,12 @@ test('a page that is off says so and keeps its settings in reach', () => {
   assert.match(page('tasks', phone, off), /aria-checked="false" aria-label="Family page"[\s\S]*Off on this display[\s\S]*data-sec="todos"/);
 });
 
+test('Settings → Family has Ring device, its admin switch only for admins (3.1.0 item 84)', () => {
+  const ringFor = () => ({can: true, ready: true, list: [], pick: null});
+  assert.match(page('tasks', tablet, {}, {ringFor, user: {is_admin: true}}), /data-key="fam-ring"[\s\S]*data-act="ring-anyone"/);
+  assert.doesNotMatch(page('tasks', tablet, {}, {ringFor, user: {is_admin: false}}), /ring-anyone/);
+});
+
 test('Back leaves a panel, then the section, then Settings', () => {
   const at = {view: 'settings', section: 'backup', sheet: {type: 'reset'}};
   assert.equal(backDepth(at), 3); assert.equal(backStep(at), 'close-sheet');

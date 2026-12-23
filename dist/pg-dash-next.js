@@ -4653,6 +4653,22 @@ function alarmAutomation(a, {use24 = false} = {}) {
 const alarmSlug = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').replace(/[\s-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
 
 /**
+ * Companion app devices by their notify service's name. The app names the service from the device's original name
+ * (`name`), which a rename in Home Assistant (`name_by_user`) doesn't change, so it's matched on `name` and shown by
+ * the name people gave it. 3.1.0: matched `name_by_user` first, so a renamed phone got a made-up name.
+ */
+function phoneNames(devices = []) {
+  const out = new Map();
+  for (const d of devices || []) {
+    const label = d.name_by_user || d.name;
+    if (!label) continue;
+    if (d.name && !out.has(alarmSlug(d.name))) out.set(alarmSlug(d.name), {label, device: d});
+  }
+  for (const d of devices || []) if (d.name_by_user && !out.has(alarmSlug(d.name_by_user))) out.set(alarmSlug(d.name_by_user), {label: d.name_by_user, device: d});
+  return out;
+}
+
+/**
  * Where an alarm can ring, found by what's there, never by names: Kiosk Satellite tablets (and any other Assist satellite that can
  * announce), and phones with the Home Assistant app (its notify.mobile_app_* actions, named from their device in the registry).
  */
@@ -4660,9 +4676,9 @@ function alarmPlaces(hass, devices = []) {
   const st = hass?.states || {};
   const sats = Object.keys(st).filter(id => id.startsWith('assist_satellite.') && (st[id].attributes?.supported_features & 1) && st[id].state !== 'unavailable')
     .map(id => ({id, name: String(st[id].attributes.friendly_name || id).replace(/\s*assist satellite$/i, '')}));
-  const named = new Map(devices.map(d => [alarmSlug(d.name_by_user || d.name), d.name_by_user || d.name]));
+  const named = phoneNames(devices);
   const phones = Object.keys(hass?.services?.notify || {}).filter(s => s.startsWith('mobile_app_'))
-    .map(id => ({id, name: named.get(id.slice(11)) || id.slice(11).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}));
+    .map(id => ({id, name: named.get(id.slice(11))?.label || id.slice(11).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}));
   return {sats: sats.sort((a, b) => a.name.localeCompare(b.name)), phones: phones.sort((a, b) => a.name.localeCompare(b.name))};
 }
 
@@ -5327,7 +5343,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-    navV: 6, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+    navV: 6, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -5580,6 +5596,7 @@ function normalizeProfile(p, id = p?.id) {
     choresList: p.choresList === 'off' || /^todo\.\w+$/.test(p.choresList) ? p.choresList : null,
     familyWho: ['login', 'ask'].includes(p.familyWho) ? p.familyWho : 'auto',
     sounds: p.sounds !== false,
+    ringAnyone: p.ringAnyone === true,
     // Clock Mode: screensaver, schedule, what it shows, its quick actions and burn-in reduction (see clock.js).
     clock: normalizeClock(p.clock),
     // Other devices synced with this display (Setup's Sync with another, item 50): each one's own device answers (cleanDevices).
@@ -5737,7 +5754,9 @@ function normalizeHousehold(h) {
   const announceSets = cleanSets(h?.announceSets);
   // Home Assistant alarms made in PG Dash (3.0, src/core/alarms.js): each is an automation too; this list is what every display shows.
   const alarms = cleanAlarms(h?.alarms);
-  return {hidden, carPhotos, calColors, watchCleared, camShortcuts, announceSets, alarms, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
+  // Ring device (3.1.0): this login's phone to ring for a person, when they have more than one (person \u2192 notify service).
+  const ringDevice = cleanMap(h?.ringDevice, (id, svc) => /^person\.\w+$/.test(id) && /^mobile_app_[a-z0-9_]+$/.test(svc));
+  return {hidden, carPhotos, calColors, watchCleared, camShortcuts, announceSets, alarms, ringDevice, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
 }
 
 /** How many of today's settings a saved copy has. An older PG Dash writes a copy back without the ones it doesn't know. */
@@ -5872,6 +5891,12 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
       return writeRemote();
     },
     /** The household's alarms (3.0): the whole list, after its automations were written. */
+    async setRingDevice(person, service) {
+      const {[person]: _was, ...rest} = household.ringDevice || {};
+      household = normalizeHousehold({...household, ringDevice: service ? {...rest, [person]: service} : rest, updatedAt: now()});
+      writeLocal();
+      return writeRemote();
+    },
     async setAlarms(list) {
       household = normalizeHousehold({...household, alarms: list, updatedAt: now()});
       writeLocal();
@@ -11547,7 +11572,7 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 // slips, not people: it has no PIN, and Settings always has the switch that turns it off.
 
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
-const LOCKED_ACTS = new Set(['pg-change', 'hacard-new', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
@@ -14392,7 +14417,19 @@ function familySettings(ctx, {setCard, pageCard, listRows}) {
         <div class="set-row inline"><div><b>Chores</b><span>${admin ? 'Who does what, on which days \u00b7 every display' : 'Only an administrator can change them'}</span></div>${admin ? `<button class="chip" data-act="chores-open">${icon('pencil')}Change</button>` : ''}</div>`, {key: 'fam-chores'})
     + setCard('Who\u2019s acting', `<div class="set-row"><div><b>Names on this display</b><span>Automatic: a phone uses its own login, other displays ask with everyone\u2019s photos</span></div>${seg('familyWho', p.familyWho, [['auto', 'Automatic'], ['login', 'This login'], ['ask', 'Always ask']])}</div>
         ${fam.login ? `<p class="set-note">This login is ${esc(fam.login.name)}.</p>` : '<p class="set-note">This login isn\u2019t a person in Home Assistant, so this display asks.</p>'}`, {key: 'fam-who'})
+    + ringCard(ctx, setCard)
     + setCard('', `<div class="set-row inline"><div><b>Sounds</b><span>The coin\u2019s flip and landing</span></div><button class="set-switch" data-act="set" data-k="sounds" data-v="${!p.sounds}" role="switch" aria-checked="${p.sounds}" aria-label="Sounds"><span class="switch ${p.sounds ? 'on' : ''}"><i></i></span></button></div>`, {key: 'fam-sounds'});
+}
+
+// Ring device (3.1.0): set up once, who sees it on this display, and this login's phone for each person with several.
+function ringCard(ctx, setCard) {
+  if (!ctx.ringFor || !ctx.m.people.length) return '';
+  const {p} = ctx, admin = !!ctx.user?.is_admin, info = ctx.m.people.map(x => [x, ctx.ringFor(x.id)]), any = info[0][1];
+  const setup = any.ready ? '<div class="set-row inline"><div><b>Ready</b><span>Tap a person\u2019s photo on Home, then Ring. It rings every 30 seconds until Found it on the phone, Stop here, or 10 minutes.</span></div></div>'
+    : `<div class="set-row inline"><div><b>Not set up yet</b><span>${admin ? 'Adds the script PG Dash: Ring device to Home Assistant, once, for every display' : 'An administrator sets it up once'}</span></div>${admin ? `<button class="chip" data-act="ring-setup">${icon('plus')}Set up</button>` : ''}</div>`;
+  const anyone = admin ? `<div class="set-row inline"><div><b>Anyone can ring from this display</b><span>${p.ringAnyone ? 'Ring device on everyone\u2019s photo, whoever is signed in' : 'Only an administrator, or the person on their own photo'} \u00b7 for a display signed in as a shared login</span></div><button class="set-switch" data-act="ring-anyone" role="switch" aria-checked="${p.ringAnyone}" aria-label="Anyone can ring from this display"><span class="switch ${p.ringAnyone ? 'on' : ''}"><i></i></span></button></div>` : '';
+  const picks = info.filter(([, r]) => r.can && r.list.length > 1).map(([x, r]) => `<div class="set-row"><div><b>${esc(x.name)}</b><span>The one to ring \u00b7 for this login</span></div><div class="seg">${r.list.map(d => `<button data-act="ring-pick" data-id="${esc(x.id)}" data-v="${esc(d.service)}" aria-pressed="${r.pick?.service === d.service}">${esc(d.name)}</button>`).join('')}</div></div>`).join('');
+  return setCard('Ring device', `${setup}${anyone}${picks}<p class="set-note">For a phone with the Home Assistant app: Android at full volume even on silent; iPhone through Silent and Focus once Critical Alerts are allowed for the app. A phone that\u2019s off can\u2019t ring. This only decides what PG Dash shows: Home Assistant lets every login send notifications.</p>`, {key: 'fam-ring'});
 }
 
 const FAMILY_CSS = `
@@ -15326,6 +15363,11 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pphone.offline .ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
 .pphone b{display:block;font-size:13.5px;font-weight:600}
 .pphone span{font-size:12.5px;color:var(--ink2)}
+.pring{flex:none;display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:8px 8px 8px 12px;border-radius:16px;background:var(--tile)}
+.pring>svg.i{width:20px;height:20px;flex:none;color:var(--ink2)}.pring.on>svg.i{color:var(--accent)}
+.pring>div{flex:1;min-width:0}.pring b{display:block;font-size:14px;font-weight:600}.pring span{font-size:12.5px;color:var(--ink2)}
+.pring .btn,.pring .chip{flex:none}.pring.on{box-shadow:inset 0 0 0 2px var(--accent)}
+.pring-devs{flex:none;display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
 .phint{flex:none;display:flex;gap:8px;align-items:flex-start;margin:-4px 0 12px;font-size:12.5px;color:var(--ink2)}
 .phint svg.i{width:15px;height:15px;flex:none;color:var(--warn);margin-top:1px}
 .phint b{color:var(--ink);font-weight:600}
@@ -20198,7 +20240,7 @@ function sinceText(at, now, use24) {
   return d.toDateString() === now.toDateString() ? `since ${timeText(d, use24)}` : `since ${d.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'})}`;
 }
 
-function personSheet({m, now, use24, hassUrl}, id, mapState) {
+function personSheet({m, now, use24, hassUrl, ringFor}, id, mapState) {
   const x = m.people.find(q => q.id === id);
   if (!x) return `<div class="sheet-h"><div><h2>Not found</h2></div><span class="end">${personClose}</span></div>`;
   const ph = x.phone;
@@ -20224,8 +20266,150 @@ function personSheet({m, now, use24, hassUrl}, id, mapState) {
       <div class="pphone ${ph.status}"><span class="ic">${icon('phone')}</span><div><b>${esc(ph.name || 'Phone')}</b><span>${esc(phoneLine)}${bits ? ` \u00b7 ${esc(bits)}` : ''}</span></div></div>
     </div>
     ${ph.id && ph.status !== 'offline' && !ph.shutdownSignal ? `<div class="phint">${icon('alert')}<span>PG Dash (Next) can\u2019t tell when this phone is switched off. On Android, turn on the Companion app\u2019s <b>Last update trigger</b> sensor (Settings \u2192 Companion app \u2192 Manage sensors).</span></div>` : ''}
+    ${ringFor ? ringBlock(x, ringFor(id)) : ''}
     ${map}
     <div class="sheet-actions" style="justify-content:flex-start"><button class="btn" data-act="more" data-id="${esc(id)}">More in Home Assistant</button></div>`;
+}
+
+// Ring device (3.1.0, src/core/ringdevice.js): only for those allowed; the script is set up once by an admin.
+const RING_HOW = {ios: 'Rings through Silent and Focus if Critical Alerts are on for the Home Assistant app', android: 'Rings at full volume, even on silent'};
+function ringBlock(x, r) {
+  if (!r?.can) return '';
+  const first = esc(x.name.split(' ')[0]);
+  if (!r.ready) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>${r.admin ? 'Adds a script to Home Assistant, once, so a phone keeps ringing until it\u2019s found' : 'An administrator needs to set up Ring device once, in Settings \u2192 Family'}</span></div>${r.admin ? `<button class="chip" data-act="ring-setup">${icon('plus')}Set up</button>` : ''}</div>`;
+  if (!r.list.length) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No Home Assistant app is linked to ${first}</span></div></div>`;
+  const chips = r.list.length > 1 || !r.own ? `<div class="pring-devs" role="group" aria-label="Which device">${r.list.map(d => `<button class="chip" data-act="ring-pick" data-id="${esc(x.id)}" data-v="${esc(d.service)}" aria-pressed="${r.pick?.service === d.service}">${esc(d.name)}</button>`).join('')}</div>` : '';
+  const p = r.pick;
+  if (!p) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No phone is linked to ${first} in Home Assistant \u00b7 pick the one to ring</span></div></div>${chips}`;
+  const going = r.phase === 'ringing';
+  const sub = going ? `Ringing until it\u2019s found, Stop, or 10 minutes` : r.phase === 'timeout' ? 'Stopped after 10 minutes' : r.phase === 'ended' ? 'Stopped' : RING_HOW[p.platform];
+  const btn = going ? `<button class="btn ring-stop" data-act="ring-stop" data-id="${esc(x.id)}">${icon('x')}Stop</button>`
+    : `<button class="btn primary" data-act="ring-go" data-id="${esc(x.id)}">${icon('phone')}${r.phase ? 'Ring again' : 'Ring'}</button>`;
+  return `<div class="pring${going ? ' on' : ''}" data-key="pring-${esc(x.id)}">${icon('phone')}<div><b>${going ? `Ringing ${esc(p.name)}\u2026` : `Ring ${esc(p.name)}`}</b><span>${esc(sub)}</span></div>${btn}</div>${chips}`;
+}
+
+// \u2500\u2500 src/core/ringdevice.js
+// Ring device (3.1.0): make a person's phone ring when they can't find it, through the Home Assistant app.
+// The Companion app plays a notification or spoken message once, so the repeat lives in Home Assistant: one script,
+// written once by an admin, rings every RING_ROUND_S seconds until the phone's Found it, an Android swipe, Stop on a
+// display, or RING_MAX_S. Android: speech on the alarm stream at full volume, then back, plus an alarm-channel
+// notification; iPhone: a critical alert (only if Critical Alerts are allowed for the app). Watches aren't rung.
+
+const RING_SCRIPT_ID = 'pg_dash_find_device';
+const RING_SCRIPT = `script.${RING_SCRIPT_ID}`;
+const RING_V = 1;
+const RING_ROUND_S = 30;
+const RING_MAX_S = 600;
+const SERVICE = /^mobile_app_[a-z0-9_]+$/;
+
+const ringTag = service => `pg-dash-ring-${service}`;
+const platformOf = d => (/apple/i.test(d?.manufacturer || '') || /^(iphone|ipad)/i.test(d?.model || '') ? 'ios' : 'android');
+
+/** Every phone with the Home Assistant app: [{service, name, platform}], by name. */
+function allRingDevices(services, devices = []) {
+  const named = phoneNames(devices);
+  return Object.keys(services?.notify || {}).filter(s => SERVICE.test(s)).map(service => {
+    const n = named.get(service.slice(11));
+    return {service, name: n?.label || service.slice(11).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), platform: platformOf(n?.device)};
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * A person's own phones, never by guessing names: their device trackers from the app (platform mobile_app) \u2192 each
+ * tracker's device \u2192 that device's notify service (by the device's original name, else the tracker's object id).
+ * The one Home Assistant uses for their location comes first.
+ */
+function personRingDevices(personId, {states = {}, registry = new Map(), devices = [], services = {}} = {}) {
+  const a = states[personId]?.attributes || {}, notify = services?.notify || {};
+  const trackers = (Array.isArray(a.device_trackers) ? a.device_trackers : []).filter(id => registry.get(id)?.platform === 'mobile_app');
+  if (a.source && trackers.includes(a.source)) trackers.sort((x, y) => (y === a.source) - (x === a.source));
+  const byId = new Map((devices || []).map(d => [d.id, d])), out = [];
+  for (const t of trackers) {
+    const d = byId.get(registry.get(t)?.device_id);
+    const service = [d?.name && `mobile_app_${alarmSlug(d.name)}`, `mobile_app_${t.split('.')[1]}`, d?.name_by_user && `mobile_app_${alarmSlug(d.name_by_user)}`].find(s => s && SERVICE.test(s) && notify[s]);
+    if (!service || out.some(x => x.service === service)) continue;
+    out.push({service, name: d?.name_by_user || d?.name || states[t]?.attributes?.friendly_name || service.slice(11), platform: platformOf(d), tracker: t});
+  }
+  return out;
+}
+
+/** The phone Ring device uses: this login's choice for the person if it's still there, else the first. */
+function ringDefault(list, chosen) { return list.find(x => x.service === chosen) || list[0] || null; }
+
+/**
+ * Who sees Ring device on a person: admins on everyone; anyone else only on the person who is their login, or on
+ * everyone on a display an admin opened up (`anyone`). Only what PG Dash shows: HA lets any login send notifications.
+ */
+function canRing({admin = false, userId = null, anyone = false}, personUser) {
+  return !!(admin || anyone || (userId && personUser && userId === personUser));
+}
+
+/** Is the script there? Any login can see and run it; only an admin can write it. */
+const ringScriptReady = states => !!states?.[RING_SCRIPT];
+/** A script config (admins read it back) from an older PG Dash, to be written again. */
+const ringScriptOld = config => !!config && !(+config.variables?.pg_dash_v >= RING_V);
+
+const RING_SAY = 'Here I am! {{ who }} is looking for this phone.';
+const RING_FOUND = 'PG_DASH_FOUND_{{ tag }}';
+
+/** The script Ring device writes (config/script/config/pg_dash_find_device). Only ever rings notify.mobile_app_*. */
+function ringScript() {
+  const svc = '{{ svc }}';
+  const note = {title: 'Find my phone', message: '{{ who }} is looking for this phone. Tap Found it to stop.'};
+  return {
+    alias: 'PG Dash: Ring device', icon: 'mdi:cellphone-sound', mode: 'parallel', max: 20,
+    description: 'Made by PG Dash (Next) for Ring device on a person. It rings a phone with the Home Assistant app until Found it, Stop on a display, or 10 minutes. Changing it here may stop Ring device working.',
+    fields: {
+      service: {description: 'notify.mobile_app_\u2026 service, without notify.', example: 'mobile_app_pixel_8'},
+      platform: {description: 'ios or android', example: 'android'}, who: {description: 'Who is looking', example: 'Sam'},
+      tag: {description: 'Notification tag', example: 'pg-dash-ring-mobile_app_pixel_8'}, action: {description: 'ring or stop', example: 'ring'},
+    },
+    variables: {pg_dash_v: RING_V},
+    sequence: [
+      {condition: 'template', value_template: "{{ service is defined and service is match('mobile_app_[a-z0-9_]+$') and tag is defined }}"},
+      {if: [{condition: 'template', value_template: "{{ action | default('ring') == 'stop' }}"}],
+        then: [{event: 'pg_dash_ring_stop', event_data: {tag: '{{ tag }}'}}, {stop: 'Stopped from a display'}]},
+      {variables: {svc: 'notify.{{ service }}', ends: `{{ now().timestamp() + ${RING_MAX_S} }}`}},
+      {repeat: {
+        sequence: [
+          {if: [{condition: 'template', value_template: "{{ platform | default('android') == 'ios' }}"}],
+            then: [{action: svc, data: {...note, data: {tag: '{{ tag }}', push: {sound: {name: 'default', critical: 1, volume: 1.0}, 'interruption-level': 'critical'}, actions: [{action: RING_FOUND, title: 'Found it'}]}}}],
+            else: [
+              {action: svc, data: {...note, data: {tag: '{{ tag }}', channel: 'alarm_stream', priority: 'high', ttl: 0, persistent: true, sticky: 'true', actions: [{action: RING_FOUND, title: 'Found it'}]}}},
+              {action: svc, data: {message: 'TTS', data: {tts_text: RING_SAY, media_stream: 'alarm_stream_max'}}},
+            ]},
+          {wait_for_trigger: [
+            {trigger: 'event', event_type: 'mobile_app_notification_action', event_data: {action: RING_FOUND}},
+            {trigger: 'event', event_type: 'mobile_app_notification_cleared', event_data: {tag: '{{ tag }}'}},
+            {trigger: 'event', event_type: 'pg_dash_ring_stop', event_data: {tag: '{{ tag }}'}},
+          ], timeout: {seconds: RING_ROUND_S}, continue_on_timeout: true},
+        ],
+        until: [{condition: 'template', value_template: '{{ wait.trigger is not none or now().timestamp() >= ends | float(0) }}'}],
+      }},
+      {action: svc, data: {message: 'clear_notification', data: {tag: '{{ tag }}'}}, continue_on_error: true},
+      {if: [{condition: 'template', value_template: "{{ platform | default('android') != 'ios' }}"}],
+        then: [{action: svc, data: {message: 'command_stop_tts'}, continue_on_error: true}]},
+    ],
+  };
+}
+
+/** The script call that starts or stops a ring. */
+function ringCall(dev, who, action = 'ring') {
+  return ['script', RING_SCRIPT_ID, {service: dev.service, platform: dev.platform === 'ios' ? 'ios' : 'android', who: String(who || 'Someone').slice(0, 40), tag: ringTag(dev.service), action}];
+}
+
+/**
+ * A ring this display started: 'ringing' while the script runs and it's under RING_MAX_S old; then 'timeout' (it ran
+ * the full time) or 'ended' (Found it, a swipe, or Stop); null when there's none.
+ */
+function ringPhase(rings, service, states, now = Date.now()) {
+  const r = rings?.[service];
+  if (!r) return null;
+  if (r.stopped) return 'ended';
+  if (now - r.at >= RING_MAX_S * 1000) return 'timeout';
+  // The script turns on a moment after the call; until then (or if it never shows) count it as ringing for a few seconds.
+  const on = states?.[RING_SCRIPT]?.state === 'on';
+  return on || now - r.at < 8000 ? 'ringing' : 'ended';
 }
 
 // \u2500\u2500 src/core/hainfo.js
@@ -20998,6 +21182,7 @@ function createScene(host, moves) {
 
 
 
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
@@ -21351,6 +21536,48 @@ class PgDash extends HTMLElement {
 
   /** The units this display shows (Settings \u2192 This Device \u2192 Regional formats). */
   _units() { return displayUnits(this._profile, this._hass.config); }
+
+  /** Ring device (3.1.0) for one person: who may ring, the phones, the one picked, and how a ring started here is going. */
+  _ringInfo(id) {
+    const st = this._hass.states, user = this._hass.user || {}, admin = !!user.is_admin, f = this._finder();
+    const can = canRing({admin, userId: user.id, anyone: this._profile.ringAnyone}, st[id]?.attributes?.user_id);
+    const own = personRingDevices(id, {states: st, registry: f.registry, devices: f.devices, services: this._hass.services});
+    const chosen = this._store.household().ringDevice?.[id];
+    const all = own.length || !admin ? [] : allRingDevices(this._hass.services, f.devices);
+    const list = own.length ? own : all, pick = own.length ? ringDefault(own, chosen) : all.find(x => x.service === chosen) || null;
+    return {can, admin, own: !!own.length, list, pick, ready: ringScriptReady(st), phase: pick ? ringPhase(this._rings, pick.service, st) : null};
+  }
+
+  async _ring(id, stop) {
+    const r = this._ringInfo(id);
+    if (!r.can || !r.pick || !r.ready) return;
+    this._rings ||= {};
+    if (stop) {
+      try { await this._hass.callService(...ringCall(r.pick, '', 'stop')); } catch { return this._toast('Couldn\u2019t stop it \u00b7 Home Assistant didn\u2019t answer', 'alert'); }
+      this._rings[r.pick.service] = {...this._rings[r.pick.service], stopped: true};
+      this._render();
+      return this._toast(`Stopped ringing ${r.pick.name}`, 'check');
+    }
+    if (r.admin && !this._ringChecked) {   // a script from an older PG Dash is written again first
+      this._ringChecked = true;
+      try { if (ringScriptOld(await this._hass.callApi('GET', `config/script/config/${RING_SCRIPT_ID}`))) await this._hass.callApi('POST', `config/script/config/${RING_SCRIPT_ID}`, ringScript()); } catch { /* ring with what's there */ }
+    }
+    const uid = this._hass.user?.id, me = uid && this._model.people.find(x => this._hass.states[x.id]?.attributes?.user_id === uid)?.name;   // who is looking, said on the phone
+    try { await this._hass.callService(...ringCall(r.pick, (me || this._hass.user?.name || 'Someone').split(' ')[0])); }
+    catch { return this._toast(`Couldn\u2019t ring ${r.pick.name} \u00b7 Home Assistant didn\u2019t answer`, 'alert'); }
+    this._rings[r.pick.service] = {at: Date.now()};
+    for (const ms of [9000, RING_MAX_S * 1000 + 500]) setTimeout(() => this._sheet?.type === 'person' && this._render(), ms);
+    this._render();
+    this._toast(`Ringing ${r.pick.name} \u00b7 until it\u2019s found, Stop, or 10 minutes`, 'phone');
+  }
+
+  async _ringSetup() {
+    if (!this._hass.user?.is_admin) return;
+    try { await this._hass.callApi('POST', `config/script/config/${RING_SCRIPT_ID}`, ringScript()); this._ringChecked = true; }
+    catch { return this._toast('Couldn\u2019t add the script \u00b7 Home Assistant didn\u2019t take it', 'alert'); }
+    this._toast('Ring device is ready on every display', 'check');
+    this._refresh();
+  }
 
   /** What Find a Device looks through. The lookup by entity id is kept until the registries reload. */
   _finder() {
@@ -22408,7 +22635,7 @@ class PgDash extends HTMLElement {
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
-      hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
+      hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u), ringFor: id => this._ringInfo(id),
       layout: this._layoutInfo || this._resolve(this._screen()),
       famActor: this._famPicked?.until > +now ? this._famPicked.id || null : null, coin: this._coin || null,
       motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
@@ -24507,6 +24734,11 @@ class PgDash extends HTMLElement {
       // The Home weather row's outside half: the expanded forecast. A person's photo: their panel and map.
       case 'weather': this._sheet = {type: 'weather', id}; return this._render();
       case 'person': this._sheet = {type: 'person', id}; return this._render();
+      case 'ring-go': return this._ring(id, false);
+      case 'ring-stop': return this._ring(id, true);
+      case 'ring-pick': await this._store.setRingDevice(id, el.dataset.v); return this._refresh();
+      case 'ring-setup': return this._ringSetup();
+      case 'ring-anyone': if (!this._hass.user?.is_admin) return; return this._save({ringAnyone: !this._profile.ringAnyone});
       case 'cal-color':   // Settings \u2192 Calendar: a color for every display ('' = automatic)
         await this._store.setCalColor(el.dataset.id, el.dataset.v || null);
         return this._refresh();

@@ -72,6 +72,7 @@ import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSh
 import {browserInfo} from './core/browser.js';
 import {weatherSheet, renderWeather} from './ui/weather.js';
 import {personSheet} from './ui/person.js';
+import {personRingDevices, allRingDevices, ringDefault, canRing, ringScriptReady, ringScriptOld, ringScript, ringCall, ringPhase, RING_SCRIPT_ID, RING_MAX_S} from './core/ringdevice.js';
 import {renderAlerts, issueMenuSheet, ignoredSheet, haPageSheet} from './ui/alerts.js';
 import {HA_INFO_MESSAGES, haInfoRows} from './core/hainfo.js';
 import {renderPhoneHome, moreSheet} from './ui/phone.js';
@@ -465,6 +466,48 @@ class PgDash extends HTMLElement {
 
   /** The units this display shows (Settings → This Device → Regional formats). */
   _units() { return displayUnits(this._profile, this._hass.config); }
+
+  /** Ring device (3.1.0) for one person: who may ring, the phones, the one picked, and how a ring started here is going. */
+  _ringInfo(id) {
+    const st = this._hass.states, user = this._hass.user || {}, admin = !!user.is_admin, f = this._finder();
+    const can = canRing({admin, userId: user.id, anyone: this._profile.ringAnyone}, st[id]?.attributes?.user_id);
+    const own = personRingDevices(id, {states: st, registry: f.registry, devices: f.devices, services: this._hass.services});
+    const chosen = this._store.household().ringDevice?.[id];
+    const all = own.length || !admin ? [] : allRingDevices(this._hass.services, f.devices);
+    const list = own.length ? own : all, pick = own.length ? ringDefault(own, chosen) : all.find(x => x.service === chosen) || null;
+    return {can, admin, own: !!own.length, list, pick, ready: ringScriptReady(st), phase: pick ? ringPhase(this._rings, pick.service, st) : null};
+  }
+
+  async _ring(id, stop) {
+    const r = this._ringInfo(id);
+    if (!r.can || !r.pick || !r.ready) return;
+    this._rings ||= {};
+    if (stop) {
+      try { await this._hass.callService(...ringCall(r.pick, '', 'stop')); } catch { return this._toast('Couldn’t stop it · Home Assistant didn’t answer', 'alert'); }
+      this._rings[r.pick.service] = {...this._rings[r.pick.service], stopped: true};
+      this._render();
+      return this._toast(`Stopped ringing ${r.pick.name}`, 'check');
+    }
+    if (r.admin && !this._ringChecked) {   // a script from an older PG Dash is written again first
+      this._ringChecked = true;
+      try { if (ringScriptOld(await this._hass.callApi('GET', `config/script/config/${RING_SCRIPT_ID}`))) await this._hass.callApi('POST', `config/script/config/${RING_SCRIPT_ID}`, ringScript()); } catch { /* ring with what's there */ }
+    }
+    const uid = this._hass.user?.id, me = uid && this._model.people.find(x => this._hass.states[x.id]?.attributes?.user_id === uid)?.name;   // who is looking, said on the phone
+    try { await this._hass.callService(...ringCall(r.pick, (me || this._hass.user?.name || 'Someone').split(' ')[0])); }
+    catch { return this._toast(`Couldn’t ring ${r.pick.name} · Home Assistant didn’t answer`, 'alert'); }
+    this._rings[r.pick.service] = {at: Date.now()};
+    for (const ms of [9000, RING_MAX_S * 1000 + 500]) setTimeout(() => this._sheet?.type === 'person' && this._render(), ms);
+    this._render();
+    this._toast(`Ringing ${r.pick.name} · until it’s found, Stop, or 10 minutes`, 'phone');
+  }
+
+  async _ringSetup() {
+    if (!this._hass.user?.is_admin) return;
+    try { await this._hass.callApi('POST', `config/script/config/${RING_SCRIPT_ID}`, ringScript()); this._ringChecked = true; }
+    catch { return this._toast('Couldn’t add the script · Home Assistant didn’t take it', 'alert'); }
+    this._toast('Ring device is ready on every display', 'check');
+    this._refresh();
+  }
 
   /** What Find a Device looks through. The lookup by entity id is kept until the registries reload. */
   _finder() {
@@ -1522,7 +1565,7 @@ class PgDash extends HTMLElement {
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
-      hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
+      hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u), ringFor: id => this._ringInfo(id),
       layout: this._layoutInfo || this._resolve(this._screen()),
       famActor: this._famPicked?.until > +now ? this._famPicked.id || null : null, coin: this._coin || null,
       motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
@@ -3621,6 +3664,11 @@ class PgDash extends HTMLElement {
       // The Home weather row's outside half: the expanded forecast. A person's photo: their panel and map.
       case 'weather': this._sheet = {type: 'weather', id}; return this._render();
       case 'person': this._sheet = {type: 'person', id}; return this._render();
+      case 'ring-go': return this._ring(id, false);
+      case 'ring-stop': return this._ring(id, true);
+      case 'ring-pick': await this._store.setRingDevice(id, el.dataset.v); return this._refresh();
+      case 'ring-setup': return this._ringSetup();
+      case 'ring-anyone': if (!this._hass.user?.is_admin) return; return this._save({ringAnyone: !this._profile.ringAnyone});
       case 'cal-color':   // Settings → Calendar: a color for every display ('' = automatic)
         await this._store.setCalColor(el.dataset.id, el.dataset.v || null);
         return this._refresh();
