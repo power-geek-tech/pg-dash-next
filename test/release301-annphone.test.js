@@ -70,3 +70,18 @@ test('a phone (3.0.2): short chime and volume choices in one row each, the defau
   const wide = renderAnnounce(ctx({}, 'wide'));
   assert.ok(!wide.includes('ann-opts short') && wide.includes('Default (Ding dong)'));
 });
+
+test('a phone (3.0.3): after a send the card keeps its height: the result under the talk button, replay beside Voice and Text', () => {
+  const info2 = {...info, last: {id: 'x'}}, sent = {result: {ok: true, text: 'Sent to Kitchen'}, info: info2};
+  const p = {announceLast: {kind: 'pick', ids: ['media_player.kitchen']}};
+  const h = renderAnnounce(ctx(p, 'phone', sent));
+  assert.match(h, /<div class="ann-mrow">.*class="iconbtn ann-again" data-act="ann-replay"/s);
+  assert.ok(!h.includes('Play the last one again</button>') && !h.includes('ann-foot') && !h.includes('<p class="ann-result'));
+  assert.match(h, /<span class="ann-left ann-result ok" role="status">.*Sent to Kitchen<\/span>/s);
+  assert.ok(!h.includes('Up to 1:00'));
+  const typed = renderAnnounce(ctx({...p, announceMode: 'text'}, 'phone', {...sent, mode: 'text'}));
+  assert.match(typed, /<div class="ann-send"><span class="hint ann-result ok"/);
+  const wide = renderAnnounce(ctx(p, 'wide', sent));
+  assert.match(wide, /Play the last one again<\/button>/);
+  assert.match(wide, /<p class="ann-result ok"/);
+});

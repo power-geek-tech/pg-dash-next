@@ -88,6 +88,10 @@ function annToCard(ctx, choice, sets, t, info) {
 function annTalkCard(ctx, a, info, t, top = '') {
   const can = ctx.annCan, voice = can === 'voice' && (a.mode || ctx.p.announceMode) === 'voice';   // a.mode: switched on the page just now
   const none = !t.ids.length, busy = !!a.busy, rec = a.rec;
+  // A phone (3.0.3) keeps the card one height: what happened takes the place of the small line under the talk button (or the count under the
+  // text box), and Play the last one again is a button beside Voice and Text, as on HA-nnounce's own card.
+  const phone = ctx.layout?.name === 'phone', r = a.result;
+  const resultIn = (cls) => `<span class="${cls} ann-result ${r.ok ? 'ok' : 'bad'}" role="status">${icon(r.ok ? 'check' : 'alert')} ${esc(r.text)}${r.code === 'quiet_hours' && !voice ? ` <button class="chip" data-act="ann-say" data-force="1">Send anyway</button>` : ''}</span>`;
   const modes = `<div class="seg ann-mode"><button data-act="ann-mode" data-v="voice" aria-pressed="${voice}" ${can === 'voice' ? '' : 'disabled'}>${icon('mic')}Voice</button><button data-act="ann-mode" data-v="text" aria-pressed="${!voice}">${icon('keyboard')}Text</button></div>`;
   const why = can !== 'voice' ? `<p class="hint">${icon('micoff')} ${esc(MIC_WHY[can] || MIC_WHY.nomic)}</p>` : a.denied ? `<p class="hint cv-err">${icon('micoff')} ${esc(MIC_WHY.denied)}</p>` : '';
   let main;
@@ -95,18 +99,22 @@ function annTalkCard(ctx, a, info, t, top = '') {
     const max = info.defaults.maxDuration, left = rec ? Math.max(0, max - (ctx.now - rec.start) / 1000) : max;
     const label = busy ? 'Sending…' : rec ? 'Tap to send' : none ? 'Choose a speaker first' : 'Tap to talk';
     main = `<div class="ann-voice"><button class="ann-talk ${rec ? 'on-air' : ''}" data-act="ann-rec" ${none || busy ? 'disabled' : ''} aria-label="${esc(label)}">${icon(rec ? 'stop' : 'mic')}</button>
-      <b class="ann-label">${esc(label)}</b><span class="ann-left" data-ann-left="${rec ? rec.start + max * 1000 : ''}">${rec ? `${annMmss(left)} left` : `Up to ${annMmss(max)}`}</span>
+      <b class="ann-label">${esc(label)}</b>${phone && r && !rec ? resultIn('ann-left') : `<span class="ann-left" data-ann-left="${rec ? rec.start + max * 1000 : ''}">${rec ? `${annMmss(left)} left` : `Up to ${annMmss(max)}`}</span>`}
       ${rec ? `<button class="btn" data-act="ann-cancel">Cancel</button>` : ''}</div>`;
   } else {
     const n = (a.text || '').length;
     main = `<div class="ann-text"><textarea class="field" data-ann-text maxlength="${ANN_TEXT_MAX}" rows="3" placeholder="Dinner’s ready" ${info.tts ? '' : 'disabled'}>${esc(a.text || '')}</textarea>
-      <div class="ann-send"><span class="hint">${info.tts ? `${n} / ${ANN_TEXT_MAX}` : 'Home Assistant has no text-to-speech engine set up, so typed messages can’t be read out.'}</span>
+      <div class="ann-send">${phone && r && info.tts ? resultIn('hint') : `<span class="hint">${info.tts ? `${n} / ${ANN_TEXT_MAX}` : 'Home Assistant has no text-to-speech engine set up, so typed messages can’t be read out.'}</span>`}
       <button class="btn primary" data-act="ann-say" ${none || busy || !n || !info.tts ? 'disabled' : ''}>${icon('megaphone')}${busy ? 'Sending…' : 'Send'}</button></div></div>`;
   }
-  const r = a.result;
-  const result = r ? `<p class="ann-result ${r.ok ? 'ok' : 'bad'}" role="status">${icon(r.ok ? 'check' : 'alert')} ${esc(r.text)}${r.code === 'quiet_hours' && !voice ? ` <button class="chip" data-act="ann-say" data-force="1">Send anyway</button>` : ''}</p>` : '';
-  const again = info.last || r?.ok ? `<button class="chip" data-act="ann-replay" ${none || busy ? 'disabled' : ''}>${icon('repeat')}Play the last one again</button>` : '';
-  return `<section class="card ann-talkcard" data-key="ann-talk">${top}${modes}${why}${main}${result}${annOptsRow(a, info, ctx.layout?.name === 'phone')}<div class="ann-foot">${again}</div></section>`;
+  const result = r && !phone ? `<p class="ann-result ${r.ok ? 'ok' : 'bad'}" role="status">${icon(r.ok ? 'check' : 'alert')} ${esc(r.text)}${r.code === 'quiet_hours' && !voice ? ` <button class="chip" data-act="ann-say" data-force="1">Send anyway</button>` : ''}</p>` : '';
+  const canAgain = !!(info.last || r?.ok), dis = none || busy ? 'disabled' : '';
+  if (phone) {
+    const again = canAgain ? `<button class="iconbtn ann-again" data-act="ann-replay" ${dis} aria-label="Play the last one again" title="Play the last one again">${icon('replay')}</button>` : '';
+    return `<section class="card ann-talkcard" data-key="ann-talk">${top}<div class="ann-mrow">${modes}${again}</div>${why}${main}${annOptsRow(a, info, true)}</section>`;
+  }
+  const again = canAgain ? `<button class="chip" data-act="ann-replay" ${dis}>${icon('repeat')}Play the last one again</button>` : '';
+  return `<section class="card ann-talkcard" data-key="ann-talk">${top}${modes}${why}${main}${result}${annOptsRow(a, info)}<div class="ann-foot">${again}</div></section>`;
 }
 
 /** This message's chime and volume; Default is HA-nnounce's own setting. */
@@ -245,6 +253,10 @@ export const ANNOUNCE_CSS = `
 .pg[data-layout=phone] .ann-ph .ann-voice{flex:1;justify-content:center}
 .pg[data-layout=phone] .ann-ph .ann-talk{width:var(--ann-mic);height:var(--ann-mic)}.pg[data-layout=phone] .ann-ph .ann-talk .i{width:calc(var(--ann-mic) * .41);height:calc(var(--ann-mic) * .41)}
 .pg[data-layout=phone] .ann-ph .ann-foot:empty{display:none}
+.ann-mrow{position:relative;display:flex;justify-content:center}
+.ann-mrow>.ann-again{position:absolute;right:0;top:50%;transform:translateY(-50%)}.ann-mrow>.ann-again:disabled{opacity:.4}
+.ann-ph .ann-voice>.ann-result{justify-content:center;text-align:center;font-size:13px;min-height:1.4em;max-width:100%}
+.ann-ph .ann-send>.ann-result{flex:1;min-width:0;font-size:13px;flex-wrap:nowrap;align-items:flex-start}.ann-ph .ann-send>.ann-result>.i{margin-top:1px}
 @media (max-height:800px){
   .pg[data-layout=phone] .ann-ph>.ann-talkcard{gap:8px;padding-top:12px;padding-bottom:12px}
   .pg[data-layout=phone] .ann-ph .ann-pto{margin-bottom:6px;padding-bottom:10px;gap:8px}

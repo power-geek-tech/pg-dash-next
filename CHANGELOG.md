@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.3 (2026-12-22)
+
+- **Announcements on a phone still fits after you send:** *Play the last one again* is a button beside Voice and Text, and what happened shows under the talk button.
+
 ## 3.0.2 (2026-12-22)
 
 - **The speaker picker scrolls** wherever your finger lands, as a phone list should.
