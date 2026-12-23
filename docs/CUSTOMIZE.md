@@ -46,6 +46,7 @@ On Mini, popups are sized for the small screen with the page still showing aroun
 - **Arrange:** drag tiles into order; tap − to remove one, and **Done**.
 - **Lights, fans and shades** work as on Classic: tap to switch, slide to dim, hold for their panel. **Slide to dim** can be up and down instead.
 - **Coming forward:** an open door or window (amber) and a finished washer, dryer or timer (green) take a tile on the first screen until they're dealt with. They take a tile nobody chose, never one you added or set to Always show; with no tile free they wait as pills beside the screen names.
+- A **Room** tile does more as it grows *(since 3.1.0)*: Small is the summary; Wide adds a chip for each light that's on, and a tap turns it off; Large has a chip for every light, fan and switch in the room, and a tap turns it on or off. All off and the room's scenes are there too. Tap anywhere else on the tile for the whole room.
 - Each screen size keeps its own arrangement, so a synced tablet and a monitor each look right. Tiles travel in an export.
 
 ## Arranging Home
