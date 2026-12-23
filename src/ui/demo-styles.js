@@ -409,6 +409,38 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .cm-e.timed span{overflow:hidden;text-overflow:ellipsis}
 .cm-e.past{opacity:.5}
 .cm-more{color:var(--ink2);font-size:11.5px;font-weight:650}
+.cal-h .end{gap:8px;align-items:center}
+.cal-seg{padding:3px;border-radius:13px}
+.cal-seg button{height:30px;padding:0 12px;border-radius:10px}
+.ct{flex:1;min-height:0;display:flex;flex-direction:column;padding:0;overflow:hidden}
+.ct-head,.ct-all,.ct-grid{display:grid}
+.ct-head{border-bottom:1px solid var(--stroke)}
+.ct-d{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0 7px;border-radius:0;line-height:1}
+.ct-d small{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+.ct-d b{font-size:17px;font-weight:650;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;color:var(--ink2)}
+.ct-d.today small{color:var(--accent)}
+.ct-d.today b{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.ct-all{row-gap:2px;padding:4px 0;border-bottom:1px solid var(--stroke)}
+.ct-all .cm-e,.ct-all .cm-more{margin:0 3px}
+.ct-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.ct-grid{position:relative;min-height:100%;background:linear-gradient(to bottom,var(--stroke) 0 1px,transparent 1px) 0 0/100% calc(100% / var(--hrs)) repeat-y}
+.ct-hrs{position:relative}
+.ct-hrs span{position:absolute;right:8px;transform:translateY(-50%);font-size:10.5px;font-weight:600;color:var(--ink3);white-space:nowrap}
+.ct-col{position:relative;border-left:1px solid var(--stroke);min-width:0}
+.ct-week .ct-col.today{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.ct-e{position:absolute;z-index:1;box-sizing:border-box;padding:1px 3px 0 1px;min-width:0;overflow:hidden;text-align:left}
+.ct-e::before{content:'';position:absolute;inset:1px 2px 1px 1px;border-radius:6px;background:color-mix(in srgb,var(--c) 28%,transparent);border-left:3px solid var(--c)}
+.ct-e b,.ct-e small{position:relative;display:block;padding-left:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.ct-e b{font-size:12px;font-weight:650;color:var(--ink);padding-top:2px}
+.ct-e small{font-size:11px;font-weight:550;color:var(--ink2)}
+.ct-e:not(.tall){display:flex;align-items:center;gap:5px}
+.ct-e:not(.tall) b{padding-top:0}
+.ct-e:not(.tall) small{padding-left:0;flex:none}
+.ct-day .ct-e b{font-size:13.5px}
+.ct-day .ct-e small{font-size:12px}
+.ct-e.past{opacity:.5}
+.ct-now{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:#ef4444;z-index:2;pointer-events:none}
+.ct-now::before{content:'';position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:#ef4444}
 .cal-list{height:calc(100% - 4px)}
 .cl{flex:1;min-height:0;padding:6px 16px}
 .cl-day{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--stroke)}

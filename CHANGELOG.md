@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.7 (2026-12-23)
+
+- **Day, Week and Month on the Calendar:** a switch beside *Today* changes the view. Week shows seven days side by side and Day shows one, each with all-day events across the top and the day's events by the hour, from 6 AM to 10 PM (earlier or later when something's on then). A red line marks the time now. The arrows go back or on a day, a week or a month.
+- **Each display remembers its view.** Month stays the view until you choose another.
+- **On phones and Mini,** Day and Week are lists of those days, like the month's list.
+
 ## 3.0.6 (2026-12-22)
 
 - **The PG button on phones:** the screen saver button at the top of a phone's Home is now the PG button from tablets. A tap starts the screen saver, or opens the page or device you chose; hold it to change that.

@@ -93,3 +93,74 @@ export function shortTime(d, use24 = false) {
   const h = d.getHours() % 12 || 12, m = d.getMinutes();
   return `${h}${m ? `:${String(m).padStart(2, '0')}` : ''}${d.getHours() < 12 ? 'a' : 'p'}`;
 }
+
+// Day and Week views (3.0.7): the range each view shows, how far the arrows move, the hours the timeline shows, and where each
+// timed event sits in its day's column. Bars (all day, or across days) go in the strip above the timeline, not on it.
+
+/** The Calendar page's views; Month is the default and what every display had before 3.0.7. */
+export const CAL_VIEWS = ['day', 'week', 'month'];
+export const cleanCalView = v => (CAL_VIEWS.includes(v) ? v : 'month');
+
+/** The days a view shows around `at`: {from, to}, `to` the first day after. Month is its 6-week grid. */
+export function calRange(view, at) {
+  if (view === 'day') return {from: sod(at), to: addDays(at, 1)};
+  if (view === 'week') { const from = addDays(at, -at.getDay()); return {from, to: addDays(from, 7)}; }
+  const first = new Date(at.getFullYear(), at.getMonth(), 1), from = addDays(first, -first.getDay());
+  return {from, to: addDays(from, 42)};
+}
+
+/** The day the view shows after the arrows move `d` (1 or -1): a day, a week, or the 1st of the next month. */
+export function calStep(view, at, d) {
+  if (view === 'day') return addDays(at, d);
+  if (view === 'week') return addDays(at, 7 * d);
+  return new Date(at.getFullYear(), at.getMonth() + d, 1);
+}
+
+/** Events shown on the timeline: timed, and within one day. */
+const onTimeline = e => !isBarEvent(e);
+
+/** The hours the timeline shows: 6 AM to 10 PM, widened to the whole hour around any timed event outside them. */
+export function timelineHours(events, from, to) {
+  let a = 6, b = 22;
+  for (const e of events) {
+    if (!onTimeline(e) || sod(e.start) < sod(from) || sod(e.start) >= sod(to)) continue;
+    a = Math.min(a, e.start.getHours());
+    const end = new Date(Math.max(+e.start, +e.end)), endDay = dayDiff(end, e.start) > 0;
+    b = Math.max(b, endDay ? 24 : end.getHours() + (end.getMinutes() || end.getSeconds() ? 1 : 0));
+  }
+  return {from: a, to: Math.min(24, Math.max(b, a + 1))};
+}
+
+/**
+ * One day's timed events as blocks {e, a, b, col, cols}: start and end in minutes from midnight (at least 20 minutes tall, so
+ * a short event stays tappable), and side-by-side columns where they overlap, as in Google Calendar.
+ */
+export function dayBlocks(events, day) {
+  const d0 = sod(day);
+  const blocks = events.filter(e => onTimeline(e) && +sod(e.start) === +d0).map(e => {
+    const a = (e.start - d0) / 6e4, b = Math.min(1440, Math.max(a + 20, (e.end - d0) / 6e4));
+    return {e, a, b};
+  }).sort((x, y) => (x.a - y.a) || (y.b - x.b));
+  let group = [], end = -1;
+  const close = () => {
+    const cols = [];
+    for (const g of group) { let c = 0; while (cols[c] > g.a) c++; cols[c] = g.b; g.col = c; }
+    for (const g of group) g.cols = cols.length;
+    group = [];
+  };
+  for (const g of blocks) { if (g.a >= end) { close(); end = -1; } group.push(g); end = Math.max(end, g.b); }
+  close();
+  return blocks;
+}
+
+/** The list view's days between `from` and `to` (exclusive): days with something on, and today or a single day always. */
+export function rangeDays(events, from, to, now) {
+  const days = new Map(), put = d => days.get(+d) || days.set(+d, [d, []]).get(+d);
+  const last = addDays(to, -1);
+  if (dayDiff(to, from) === 1) put(sod(from));
+  if (sod(now) >= sod(from) && sod(now) <= last) put(sod(now));
+  for (const e of events) {
+    for (let d = sod(e.start) < sod(from) ? sod(from) : sod(e.start), n = 0; d <= lastDayOf(e) && d <= last && n < 62; d = addDays(d, 1), n++) put(d)[1].push(e);
+  }
+  return [...days.values()].sort((a, b) => a[0] - b[0]).map(([d, evs]) => [d, evs.sort((a, b) => (isBarEvent(b) - isBarEvent(a)) || (a.start - b.start))]);
+}

@@ -80,7 +80,7 @@ Every other page can be rearranged too. Press and hold an open part of the page,
 | **Sports** | Each team, and the Schedule |
 | **Alerts** | Issues in rooms, Home Assistant's own, and devices with no room |
 
-The Calendar page is one month (or one list), so it has nothing to rearrange.
+The Calendar page is one view (Day, Week or Month, or a list on phones and Mini), so it has nothing to rearrange. The switch beside **Today** picks the view, and each display remembers its own.
 
 In landscape there are columns to drag between, and an empty one gives its space to the others. On an upright display or a phone, the blocks go in order from top to bottom. Each kind of layout keeps its own arrangement on that display, and **Standard layout** puts everything back.
 

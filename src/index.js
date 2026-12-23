@@ -56,7 +56,8 @@ import {renderRooms} from './ui/rooms.js';
 import {renderClimate, dial, dialFrame, dialValue, climatePicker, thermostatCard} from './ui/climate.js';
 import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet} from './ui/media.js';
 import {renderSecurity, liveCameraCard} from './ui/security.js';
-import {renderCalendar, monthGrid, calDaySheet, calEventSheet} from './ui/calendar.js';
+import {renderCalendar, calDaySheet, calEventSheet} from './ui/calendar.js';
+import {calRange, calStep, cleanCalView} from './core/calmonth.js';
 import {renderTasks} from './ui/tasks.js';
 import {renderVehicles, carDetailsSheet, carMenuSheet, carRowMenuSheet, carPartMenuSheet, carMapSheet, carClimateSheet, carTiresSheet, carHistorySheet, carStartSheet, CAR_SAFETY} from './ui/vehicles.js';
 import {renderCovers, shadeRooms} from './ui/covers.js';
@@ -194,7 +195,7 @@ class PgDash extends HTMLElement {
     this._hist = new Map();        // sensor history: "<sensor>|<span>" → {status, at, start, end, points}
     this._synced = true;
     const now = new Date();
-    this._cal = {month: new Date(now.getFullYear(), now.getMonth(), 1), day: null, events: [], loading: false};
+    this._cal = {month: new Date(now.getFullYear(), now.getMonth(), 1), at: new Date(now.getFullYear(), now.getMonth(), now.getDate()), day: null, events: [], loading: false};
     this._todo = {};               // to-do list id → items, kept live by subscriptions
     this._todoSubs = new Map();
     this._ann = {status: 'idle'};   // Announcements: HA-nnounce's info, a recording, the message being typed (src/ui/announce.js)
@@ -610,13 +611,12 @@ class PgDash extends HTMLElement {
     return lists.flat().filter(e => e.start).sort((a, b) => a.start - b.start);
   }
 
-  /** Events for the 6-week grid of the month the Calendar page shows. */
+  /** Events for what the Calendar page shows: the month's 6-week grid, the week, or the day (3.0.7). */
   async _loadMonth() {
-    const month = this._cal.month, grid = monthGrid(month);
-    const end = new Date(grid[41].getFullYear(), grid[41].getMonth(), grid[41].getDate() + 1);
+    const at = this._cal.at, view = cleanCalView(this._profile.calView), {from, to} = calRange(view, at);
     this._cal = {...this._cal, loading: true};
-    const events = await this._fetchEvents(grid[0], end);
-    if (this._cal.month !== month) return;   // the month changed while loading
+    const events = await this._fetchEvents(from, to);
+    if (this._cal.at !== at || cleanCalView(this._profile.calView) !== view) return;   // the day or view changed while loading
     this._cal = {...this._cal, events, loading: false};
     this._render();
   }
@@ -639,10 +639,11 @@ class PgDash extends HTMLElement {
     // Settings stays put so a half-made change isn't lost; any other page, an open panel or arranging ends.
     const base = startPage(this._profile), away = this._view !== base && this._view !== 'settings';
     // Calendar starts again from today: someone may have browsed to another month, or the month has changed since.
-    const {month, day} = this._cal, today = new Date();
-    const calOff = base === 'calendar' && this._view !== 'settings' && (!!day || month.getMonth() !== today.getMonth() || month.getFullYear() !== today.getFullYear());
+    const {month, day, at} = this._cal, today = new Date(), cv = cleanCalView(this._profile.calView);
+    const calOff = base === 'calendar' && this._view !== 'settings' && (!!day || month.getMonth() !== today.getMonth() || month.getFullYear() !== today.getFullYear()
+      || (cv !== 'month' && +calRange(cv, at).from !== +calRange(cv, today).from));
     if (!away && !calOff && !this._arrange && !(this._sheet && this._view === base)) return;
-    if (calOff) this._cal = {...this._cal, month: new Date(today.getFullYear(), today.getMonth(), 1), day: null, events: []};
+    if (calOff) this._cal = {...this._cal, month: new Date(today.getFullYear(), today.getMonth(), 1), at: new Date(today.getFullYear(), today.getMonth(), today.getDate()), day: null, events: []};
     if (away || calOff) { this._scrolls = {}; return this._go(base); }   // from the top, as at startup
     if (this._view === base) this._sheet = null;
     this._arrange = null; this._html = null;
@@ -1485,7 +1486,7 @@ class PgDash extends HTMLElement {
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
-      selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...(this._cal.events.length ? {events: this._calShown(this._cal.events)} : {})}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -2925,17 +2926,28 @@ class PgDash extends HTMLElement {
         if (alarmNeedsCode(e, st)) return this._moreInfo(id);   // a code is typed in Home Assistant's own keypad
         return this._sensitive(e, st, label);
       }
-      case 'cal-month': {
-        const mo = this._cal.month;
-        this._cal = {...this._cal, month: new Date(mo.getFullYear(), mo.getMonth() + +el.dataset.d, 1), day: null, events: []};
+      case 'cal-month': {   // the arrows: a day, a week or a month back or on, by the view (3.0.7)
+        const at = calStep(cleanCalView(this._profile.calView), this._cal.at, +el.dataset.d);
+        this._cal = {...this._cal, at, month: new Date(at.getFullYear(), at.getMonth(), 1), day: null, events: []};
         this._render();
         return this._loadMonth();
       }
       case 'cal-today': {
-        const n = new Date(), same = this._cal.month.getMonth() === n.getMonth() && this._cal.month.getFullYear() === n.getFullYear();
-        this._cal = {...this._cal, month: new Date(n.getFullYear(), n.getMonth(), 1), day: null, ...(same ? {} : {events: []})};
+        const n = new Date(), at = new Date(n.getFullYear(), n.getMonth(), n.getDate()), view = cleanCalView(this._profile.calView);
+        const same = +calRange(view, this._cal.at).from === +calRange(view, at).from;
+        this._cal = {...this._cal, at, month: new Date(n.getFullYear(), n.getMonth(), 1), day: null, ...(same ? {} : {events: []})};
         this._render();
         return same ? undefined : this._loadMonth();
+      }
+      case 'cal-view': {   // Day, Week or Month, saved for this display (3.0.7)
+        const view = cleanCalView(el.dataset.v), n = new Date(), m = this._cal.month;
+        if (view === cleanCalView(this._profile.calView)) return;
+        // Into Day or Week from a month: today when it's in that month, otherwise the month's 1st.
+        const at = view !== 'month' && m.getMonth() === n.getMonth() && m.getFullYear() === n.getFullYear() ? new Date(n.getFullYear(), n.getMonth(), n.getDate()) : this._cal.at;
+        this._cal = {...this._cal, at, month: new Date(at.getFullYear(), at.getMonth(), 1), day: null, events: []};
+        await this._save({calView: view});
+        this._render();
+        return this._loadMonth();
       }
       case 'cal-day': this._sheet = {type: 'cal-day', day: el.dataset.v}; return this._render();
       case 'cal-event': this._sheet = {type: 'cal-event', key: el.dataset.v, back: this._sheet?.type === 'cal-day' ? this._sheet : null}; return this._render();
