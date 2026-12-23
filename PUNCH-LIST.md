@@ -164,6 +164,20 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 61. Announcements, through HA-nnounce (3.0.0; src/core/announce.js (detection by the `hannounce` service domain, `micSupport()`, `readInfo()`, `choiceTargets()`, `cleanSets()`, `annError()`), src/ui/announce.js (page, `annPickSheet()`, `annSettings()`), index.js `_annLoad/_annSay/_annReplay/_annRecord/_annStop/_annUpload/_annPick*`. Profile `announceMode`, `announceLast`; household `announceSets`; `announce` in SERVICES (new displays on, older ones off until switched on); nav label *Announce* (Starship cut *Announcements*). Demo `announce=1`; test/release300-announce.test.js. Checked wide, phone, mini, portrait light, Starship, insecure (text only), missing (Settings explains), voice with Chromium's fake microphone and text. Not yet a real recording on the tablet. **Changed 2026-12-22, your review:** the To card is a list of every speaker under its room heading (rooms aren't tappable), ticked one by one (`ann-sel`, saved as `announceLast {kind: 'pick'}`, none by default); saved groups on top tick their speakers (`ann-group`); **Save group** with 2+ ticked (`ann-group-new/save`, household `announceSets`); **Clear all**. Each speaker holds (`annSpeakerSheet`, sections `ann:<area>`): Rename (alias), Move within its room, Hide (profile `hidden.ann`; `annShown()` drops it from the page, groups and sends; Hidden Items restores it; the menu shows the entity ID). Room boxes (`ann-room`) tick a room's answering speakers. **Groups** heading; each group holds (`annGroupSheet`: Rename `ann-grp-ren`, Move in section `ann-groups`, Delete with a second tap carried on the button as `data-sure`, Edit speakers through `ann-set-edit`; a group ticked on the page follows its edit). On wide and portrait the talk card centers its parts; on wide it fills the height (`space-evenly`). Volume bar `data-ann-vol` beside the quick buttons). Settings → Announcements and Settings → Sports (Wrestling Tracker, repo `power-geek-tech/ha-wresting-tracker`) have **Install Integration** to the Marketplace) · *Opus*
 - [x] 65. Tiles Home: + Alarm beside + Timer (3.0.0; **Alarm** chip in the Timer popup's header (Tiles' clock tile tap and Classic's clock card) and *Alarms* in the clock tile's hold menu. src/core/alarms.js (`cleanAlarm`, `alarmAutomation`, `nextRing`, `alarmPlaces`, `alarmsComing`), src/ui/alarms.js (`alarmsSheet`: list and form), index.js `_alarmSave/_alarmToggle/_alarmDelete`. Household `alarms`; each one a Home Assistant automation `pg_dash_alarm_<id>` written by an admin through `config/automation/config` (`callApi`), its on/off read from the automation; once-only alarms switch their automation off. Rings: HA-nnounce speakers (61's picker), Assist satellites with announce, `notify.mobile_app_*` (Android `channel: alarm_stream`, iOS critical). *For* a person, or everyone; the clock tile lists them by name. Kiosk Satellite: *This tablet's own alarms* → ks://alarms (its bridge can't set one; checked on .144). test/release300-alarms.test.js; demo flow checked at 1280×800 and phone. Not yet run against the real Home Assistant) · *Opus*
 
+**For 3.1.0, easiest first** (added 2026-12-23, from your issue review and feature list; details under *73 to 83* below). **Release rule for this group:** every item goes on the branch `3.1.0`, one commit per item, with no version bump of its own; `package.json` says 3.1.0 and each item adds its lines to one `## 3.1.0 (unreleased)` CHANGELOG entry. Nothing is pushed, tagged or released until you say to publish it all as 3.1.0. *Investigate first* items stop for a decision before any code.
+
+- [ ] 81. Phone Home: adding a media player card does nothing · *Sonnet*
+- [ ] 82. Phone Home: camera cards' hold menu, with *Hide from Home Screen* · *Sonnet*
+- [ ] 74. Command Center: a color for every dock item, by position · *Sonnet*
+- [ ] 73. GitHub issues and requests: review, fix, reply, update status · *Opus*
+- [ ] 75. All Media Off, and include/exclude for every All Off · *Sonnet*
+- [ ] 76. Announcements: choosing a voice (investigate HA-nnounce first) · *Sonnet*
+- [ ] 77. Security: Protect This House · *Opus*
+- [ ] 80. Climate and Weather as separate pages; the weather dock item shows the temperature · *Opus*
+- [ ] 79. Calendar Card Pro: investigate (recommendation only) · *Sonnet*
+- [ ] 83. Custom YAML cards: investigate first · *Opus*
+- [ ] 78. Family lists, chores and a coin flip: investigate first · *Opus*
+
 **The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items keep their numbers when the list is re-sorted. On 2026-12-18 it was sorted with what I marked top priority first, then quick items, then the heavier and research-first ones, with bugs before new features in each group. Then it was split by model, keeping that order. Item 14 is top priority but needs Opus, so it waits for round 2 unless I start it sooner. Items 14 to 39 came from a handoff brief on 2026-12-18 (see *Where items 14 to 39 came from* at the end). Why some items sit where they do:
 
 - **10** comes first because the light and fan popups missing their ID is a reported bug.
@@ -1172,6 +1186,76 @@ Nothing built. Each one starts with its research, then a plan for your OK, as us
 **From you (2026-12-22, after the move):** maybe keep it simple with one album. With e.g. Immich in Home Assistant, the settings ask to pick an album and open a file-manager-style browser to choose the Immich album. Basic options: time on screen per photo, swipe to the previous or next photo, seamless transitions, and fill the empty space with a blur of the same photo or with several photos at once. If it's too heavy for the dashboard, delete the whole concept. **Claude researches this before anything is built** (weight on weak tablets especially).
 
 **From you (2026-12-22, split from 71):** a Photo Album screen saver showing photos Home Assistant has through a photo integration; it's one of the savers the schedule can choose. Research is in 71's notes (media sources, signed URLs from `media_source/resolve_media`, tried on Immich). Plan sketch: choose albums or folders by browsing media sources in Settings; in order or shuffled, every 15 s to 5 min, fill or fit, optional time and date; resolve each photo just before it shows and preload the next; crossfade, slow drift only with motion on; the list refreshed hourly; an empty album says so and offers Night Clock. Check on the .144 tablet with the real Immich photos.
+
+### 73 to 83: added 2026-12-23, for 3.1.0
+
+**From you:** review the current code and the GitHub repository before changing anything. Use what's already built where possible, and fit new features into the existing design, settings and device-specific behavior. For *investigate first* items, work out what's practical and recommend an approach before committing to a complicated build. These should feel native to PG Dash without rebuilding what a good Home Assistant integration already provides. **When the group is finished:** summarize what changed, what was tested, which GitHub issues were updated, and what still needs a decision or more research (with the recommendation, dependencies and limitations for each research item).
+
+#### 73. GitHub issues and feature requests
+
+Check the repository for new and existing issues and requests.
+
+- Investigate reported bugs and fix the ones still present.
+- Review requests that may already be addressed.
+- Where someone hasn't had a response and their issue or request is addressed, reply with a helpful explanation; if there's a setting, say where it is and how to use it.
+- Update each issue's status: close completed ones, leave unresolved ones open or mark their progress.
+- Don't tell anyone an issue is fixed until the behavior is verified in the current code or by testing.
+
+**Note:** replies and closing are public. A fix made in this group isn't released until 3.1.0 is published, so show me the drafted replies first, and for fixes not yet released say *fixed in the coming 3.1.0* rather than *fixed*.
+
+#### 74. Command Center theme: dock colors
+
+Every dock item gets a color in Command Center. Colors go by **dock position**, not by page, so rearranging pages never puts two pages that shared a color side by side. Use the six hero colors: black, pink, blue, yellow, red, green. If black is too hard to see on the background, use white in its place. The colors must stay visible and the dock must still look good as pages are added, removed or reordered.
+
+#### 75. All Media Off, and exclusions for every All Off
+
+At the top of the Media page, an **All Media Off** button that turns off the relevant media players. Each media player's hold menu gets *Exclude from All Media Off* (when included) or *Include with All Media Off* (when excluded). Useful for smart photo frames and TVs that double as picture frames.
+
+Apply the same idea to the other dashboard-wide All Off actions, such as All Lights Off: each applicable device gets a hold-menu option to include or exclude it from its action, and the choices persist. (What exists: `allOffSkip` and 3.0.6's `lightsIgnored`, *Exclude from Home page monitor*; check how they relate before adding fields.)
+
+#### 76. Announcements: voice selection
+
+Investigate whether HA-nnounce (https://github.com/fabioscarparo/ha-nnounce) supports choosing a voice. If it does, add controls to PG Dash's announcement settings to pick and test a voice. If the voices depend on the TTS provider, make that clear in the settings and work within what the integration supports.
+
+#### 77. Security: Protect This House
+
+On the Security page's All Secure card, a **Protect This House** button that sends the secure command to the chosen devices: lock the selected locks, close the selected garage doors, arm the security system if one is integrated and selected, and investigate whether supported vehicle integrations expose a suitable lock command. A section in Security settings chooses which eligible devices are included.
+
+Work out the best way to identify supported devices and send the right commands. It must **only ever request a secure state** (lock, close, arm), never toggle anything into an insecure state. Account for unavailable devices and devices that can't do the action, and tell the user what happened. (The safety rules still apply: a garage never moves on a tap, so this asks first; arming asks first unless the display switched that off.)
+
+#### 78. Family lists and chores: investigate first
+
+A family section that works across all devices. Research before building. Options to review: HA Family Hub (https://github.com/JVarhol/HA-Family-Hub) and AlltagsHub (https://github.com/checkner89/alltagshub). Do either, or another Home Assistant integration, provide what's needed? Compare integrating with one against building it ourselves, and check whether either has code we could reuse under its license. A third-party integration is acceptable (like Sports and Announcements) if it's the best way to get reliable sync and these features. Explain limitations and dependencies before building.
+
+- **Lists and activity:** several shared lists (grocery, household to-dos) that sync across devices. Use Home Assistant's people, with names and photos, to show who created, changed, checked off or commented on an item, where the solution supports it. For example, Zach adds cereal and his picture shows next to it; I check it off and it shows I completed it; a child completes a chore and everyone sees who.
+- **Who's acting:** work out how to identify the person reliably on shared and personal devices. Don't assume a shared display knows who tapped; recommend a practical way to pick or identify the person when needed.
+- **Recurring chores:** weekly schedules, a chore assigned to a person on chosen days. Family members mark them done, synced across devices. Include the important configuration in PG Dash if the chosen solution supports it.
+- **Coin flip:** a small virtual coin in the family section. A tap lands it on heads or tails at random, with a nice animation, a subtle flipping sound and a landing sound. Quick and fun. (Motion rules still apply.)
+
+#### 79. Calendar Card Pro: investigate
+
+Look at Calendar Card Pro (https://github.com/alexpfau/calendar-card-pro). Could it improve PG Dash's calendar, or offer useful ideas or features? Should PG Dash integrate with it, take inspiration, reuse appropriately licensed code, or keep its own calendar? Recommend, with the tradeoffs. (PG Dash's calendar today: item 37's month and lists, 3.0.7's Day and Week.)
+
+#### 80. Climate and Weather as separate pages
+
+A user asked for Climate and Weather to be two pages, each with its own dock position.
+
+- **Weather page:** start from the existing weather popup's information and layout. Consider graphs and tasteful animations that reflect the current weather, where the data supports them (low-power and motion rules apply).
+- **Home's weather hold popup:** simplify it to the most useful basics, with a **Show More** shortcut at the bottom that opens the Weather page.
+- **Weather dock item:** instead of an icon, the current outside temperature, with *Weather* under it, so a glance at the dock gives the temperature. Works with dock customization and with 74's position colors in Command Center. Handle a missing temperature gracefully.
+- Updates never undo anyone's setup: work out how existing displays get the new page.
+
+#### 81. Phone Home: adding a media player card does nothing
+
+On a phone's Home: press and hold, choose *Add a Card*, pick a media player, and no card appears. Find and fix it. Verify the card appears, works, and stays on Home after a refresh.
+
+#### 82. Phone Home: camera hold menu
+
+Camera cards on a phone's Home have no hold popup. Give them the same relevant hold options as other camera cards, plus *Hide from Home Screen*, which takes it off Home without hiding the camera from the whole dashboard.
+
+#### 83. Custom YAML cards: investigate first
+
+Users may have integrations PG Dash doesn't support natively. Could PG Dash offer a custom card where the user enters raw Lovelace YAML to show a card from another integration or Marketplace project? Research: whether PG Dash can safely and reliably render existing Lovelace cards in its architecture; how the custom-card resources they need get installed and loaded; where these cards live and how users add and configure them; sizing, responsiveness and phone/tablet layouts; limitations and compatibility issues users would need to know. Recommend a practical approach before building. If full raw YAML isn't feasible, suggest the closest useful alternative.
 
 ## Roadmap research notes
 
