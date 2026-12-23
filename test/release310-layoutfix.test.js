@@ -32,3 +32,13 @@ test('Classic’s clock card: its pills on one line, and a smaller time on a sho
   assert.match(css, /\.a-clock \.tm-home\.tm-chips\{flex-wrap:nowrap;overflow-x:auto/);
   assert.match(css, /@media \(max-height:700px\)\{\s*\.pg\[data-layout=wide\] \.a-clock\.hero\{/);
 });
+
+test('GitHub #18: Home Assistant’s sidebar hidden on this display, the way its frontend does it; off until switched on', async () => {
+  const {normalizeProfile, defaultProfile} = await import('../src/core/profiles.js');
+  assert.equal(normalizeProfile({id: 'old'}).hideSidebar, false);
+  assert.equal(normalizeProfile({...defaultProfile('d'), hideSidebar: true}).hideSidebar, true);
+  const idx = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+  assert.match(idx, /new CustomEvent\('hass-dock-sidebar', \{detail: \{dock: want\}, bubbles: true, composed: true\}\)/);
+  assert.match(idx, /this\._profile\?\.hideSidebar \? 'always_hidden'/);
+  assert.match(idx, /return this\._sidebarSync\(!on\)/, 'switched off: docked again');
+});

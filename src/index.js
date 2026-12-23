@@ -234,6 +234,7 @@ class PgDash extends HTMLElement {
     this._hass = hass;
     if (this._mapCard) this._mapCard.hass = hass;   // the open person panel's map follows them
     for (const card of this._haEls || []) if (card.isConnected) card.hass = hass; else this._haEls.delete(card);   // Home Assistant cards on Home (3.1.0)
+    this._sidebarSync();
     if (first) this._init();
     else if (this._model) this._followPageHelper(before);
     if (!first && this._model) this._schedule(this._pendingLevel === CHANGE_NOW ? CHANGE_NOW
@@ -1681,6 +1682,19 @@ class PgDash extends HTMLElement {
   }
 
   /** Events from the calendars this display shows (a calendar switched off disappears at once, before the refetch). */
+  /**
+   * Home Assistant's sidebar (3.1.0, GitHub #18): hidden on this display when Settings → Layout & Pages says so. It's Home Assistant's own
+   * "always hidden" (its menu button at the top still opens it), set in this browser the way its frontend sets it, so nothing else changes.
+   */
+  _sidebarSync(off = false) {
+    const h = this._hass;
+    if (!h || !('dockedSidebar' in h)) return;
+    const want = off ? 'docked' : this._profile?.hideSidebar ? 'always_hidden' : null;
+    if (!want || h.dockedSidebar === want || this._sidebarAsked === `${want}|${h.dockedSidebar}`) return;
+    this._sidebarAsked = `${want}|${h.dockedSidebar}`;   // once for each change, in case Home Assistant doesn't take it
+    this.dispatchEvent(new CustomEvent('hass-dock-sidebar', {detail: {dock: want}, bubbles: true, composed: true}));
+  }
+
   _calShown(events) {
     const off = this._profile?.calendarsOff || [];
     return off.length ? events.filter(e => !off.includes(e.calendarId)) : events;
@@ -4237,6 +4251,7 @@ class PgDash extends HTMLElement {
       case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
       case 'set':
         if (el.dataset.k === 'animations') return this._save({animations: el.dataset.v === 'true'});
+        if (el.dataset.k === 'hideSidebar') { const on = el.dataset.v === 'true'; await this._save({hideSidebar: on}); this._sidebarAsked = null; return this._sidebarSync(!on); }
         if (el.dataset.k === 'statusOpen' && el.dataset.v === 'false') { const c = this._ctx(); this._attn ||= createAttention(); seenAll(this._attn, c.issues, +c.now); }
         if (el.dataset.k === 'locked') {
           const on = el.dataset.v === 'true';

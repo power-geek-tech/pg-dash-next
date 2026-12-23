@@ -362,6 +362,7 @@ function navigationPage({m, p, layout, states = {}, tabs = enabledPages(p)}) {
         ${dockRow(side, 'Navigation position, landscape', 'turned sideways')}
         ${SCALING ? `<div class="set-row"><div><b>Size</b><span>Scale everything on this screen · ${p.zoom}%</span></div><input type="range" min="70" max="140" step="5" value="${p.zoom}" data-set="zoom"></div>` : ''}
         ${pgSettingsRow({m, p}, tabs)}
+        ${layout.name === 'phone' ? '' : setToggle('hideSidebar', p.hideSidebar, 'Hide Home Assistant’s sidebar', p.hideSidebar ? 'PG Dash takes the full width · Home Assistant’s ☰ button at the top still opens the sidebar' : 'Home Assistant’s menu down the side stays as it is · on, PG Dash takes the full width')}
         ${setToggle('navScroll', p.navScroll, 'Scrolling navigation', p.navScroll ? 'On a phone, slide the page buttons sideways when they don’t all fit · a thin bar under them shows there’s more' : 'On a phone, the first four page buttons stay put and the rest are under More')}`,
   {sub: `now ${layout.width}×${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` · enlarged to ${Math.round(layout.zoom * 100)}%`}`})
     + pagesCard(p, layout)

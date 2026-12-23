@@ -2,6 +2,7 @@
 
 ## 3.1.0 (unreleased)
 
+- **Hide Home Assistant's sidebar** ([#18](https://github.com/power-geek-tech/pg-dash-next/issues/18)): *Settings → Layout & Pages → Hide Home Assistant's sidebar* gives PG Dash the full width on that display, without Home Assistant's kiosk mode. The top bar stays, and its ☰ button still opens the sidebar. It's off until you turn it on.
 - **Three layouts fixed:** on a short screen (such as 1024×600) Classic's clock card keeps its timer and laundry pills inside it, on one line, instead of over the card below. The Digital clock tile at Wide size shows the date, an alarm and a pill beside the time, where they were cut off under it. On Mini, the screen saver's *Tap anywhere again to close* line sits above the buttons, so they're centered and *Lights off* isn't cut to *Light…*.
 - **The Calendar page does more:**
   - **Add an event.** A **+** beside Day, Week and Month (an **Event** chip on phones and Mini), and **Add an event** in a day's popup, open a form: name, calendar, all day or start and end times, where and notes. It goes on any Home Assistant calendar that takes new events, such as a Local Calendar or Google Calendar. One that can't, such as a holidays calendar, isn't offered.
