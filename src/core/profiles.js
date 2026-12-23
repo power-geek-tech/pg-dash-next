@@ -157,7 +157,7 @@ export function normalizeProfile(p, id = p?.id) {
     navV: 5,
     homeV: 1,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
-    allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover)\.[\w]+$/.test(s)))],   // held out of every All off (3.0.0)
+    allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover|media_player)\.[\w]+$/.test(s)))],   // held out of every All off (3.0.0); players out of All Media Off (3.1.0)
     lightsIgnored: [...new Set((list(p.lightsIgnored) || []).filter(s => /^light\.[\w]+$/.test(s)))],   // left out of Around the house's lights on (3.0.6)
     climateShortcuts: [...new Set((list(p.climateShortcuts) || []).filter(s => /^(light|switch|fan|cover)\.[\w]+$/.test(s)))].slice(0, CLIMATE_SC_MAX),   // the Climate page's own (2.37.0)
     // Speakers and TVs on Home, in order, for each Home room this display has had (players.js). A room not in here is automatic.

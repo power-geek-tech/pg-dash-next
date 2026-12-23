@@ -37,7 +37,7 @@ Everything PG Dash does, in one list. To see it, look through the [screenshots](
 - A garage, gate or door never moves on a tap of its tile: the tile opens its controls. On Security, a tap on a row opens its history; only its Lock, Unlock, Open or Close button acts, and still asks first.
 - Unlocking a door, opening the garage, and arming or disarming the alarm ask **"Are you sure?"**. Locking and closing don't. Each display can turn this off in *Settings → Security → Confirm sensitive security actions*; Home Assistant permissions and alarm PINs still apply.
 - A tablet's own screen exposed as a light is never treated as room lighting, so *All off* can't black out the display.
-- Any light, fan or shade can be held out of *All off* (or *Open all* and *Close all*) from its hold menu: **Don't include in All off**.
+- Any light, fan or shade can be held out of *All off* (or *Open all* and *Close all*) from its hold menu: **Exclude from All off**. A speaker or TV can be held out of the Media page's **All Media Off** the same way: **Exclude from All Media Off**.
 - A washer or dryer's tile shows its cycle (*Rinsing · done 8:39 AM*) and a tap never switches it off.
 - A display's own front camera is never shown on the Security page.
 - Thermostat taps and drags are gathered and sent once, 0.9 seconds after the last one (at once if you leave the page, Clock Mode opens or the screen turns off), and heat always stays below cool, by one step of the thermostat and at least 1 °F or 0.5 °C.

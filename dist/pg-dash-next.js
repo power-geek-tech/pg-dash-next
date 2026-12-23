@@ -346,7 +346,7 @@ function presetCalls(selectId, option) { return [call('select', 'select_option',
 function fanStep(e) { return e.on && e.speeds && e.percentage != null ? Math.max(1, Math.round(e.percentage * e.speeds / 100)) : (e.on ? 1 : 0); }
 
 /**
- * What every All off button leaves alone: the ids held out with the hold menu's *Don't include in All off* (profile
+ * What every All off button leaves alone: the ids held out with the hold menu's *Exclude from All off* (profile
  * `allOffSkip`), plus the members of a held-out light group, since switching them off would switch the group off too.
  */
 function allOffSkipSet(model, skip = []) {
@@ -389,6 +389,25 @@ function roomOffCalls(model, roomId, only = null, room = model.rooms[roomId], sk
   if (fans.length) calls.push(call('fan', 'turn_off', {entity_id: fans.map(e => e.id)}));
   undo.push(...fans.map(e => fanSpeedCalls(e, fanStep(e))[0]));
   return {calls, undo, count: ids.length, kept};
+}
+
+/**
+ * All Media Off (3.1.0): every player in `players` that's on and not held out (profile `allOffSkip`) is turned off; one
+ * that can't turn off but is playing is stopped, or paused when it can't stop. Players already off, not responding or
+ * held out are left alone. Returns the calls, how many it switched (`count`) and how many on were held out (`kept`).
+ */
+function mediaOffCalls(players, skip = []) {
+  const held = new Set(skip || []), live = players.filter(e => e?.available && e.state !== 'off' && e.state !== 'standby');
+  const kept = live.filter(e => held.has(e.id)).length, off = [], stop = [], pause = [];
+  for (const e of live.filter(x => !held.has(x.id))) {
+    if (e.features & MP.off) off.push(e.id);
+    else if (e.state === 'playing' || e.state === 'buffering') (e.features & MP.stop ? stop : e.features & MP.pause ? pause : []).push(e.id);
+  }
+  const calls = [];
+  if (off.length) calls.push(call('media_player', 'turn_off', {entity_id: off}));
+  if (stop.length) calls.push(call('media_player', 'media_stop', {entity_id: stop}));
+  if (pause.length) calls.push(call('media_player', 'media_pause', {entity_id: pause}));
+  return {calls, off, count: off.length + stop.length + pause.length, kept};
 }
 
 /** The quick fix offered next to an issue ("Lock", "Close", "Turn off"). */
@@ -4905,7 +4924,7 @@ function normalizeProfile(p, id = p?.id) {
     navV: 5,
     homeV: 1,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
-    allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover)\.[\w]+$/.test(s)))],   // held out of every All off (3.0.0)
+    allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover|media_player)\.[\w]+$/.test(s)))],   // held out of every All off (3.0.0); players out of All Media Off (3.1.0)
     lightsIgnored: [...new Set((list(p.lightsIgnored) || []).filter(s => /^light\.[\w]+$/.test(s)))],   // left out of Around the house's lights on (3.0.6)
     climateShortcuts: [...new Set((list(p.climateShortcuts) || []).filter(s => /^(light|switch|fan|cover)\.[\w]+$/.test(s)))].slice(0, CLIMATE_SC_MAX),   // the Climate page's own (2.37.0)
     // Speakers and TVs on Home, in order, for each Home room this display has had (players.js). A room not in here is automatic.
@@ -11037,7 +11056,7 @@ function sharedChips(m, id, section, inShortcuts = null, locked = false, skip = 
   if (locked) return '';
   // Held out of All off (3.0.0): the same toggle as the hold menu's row, worded for what it is.
   const e = m.entities[id], shade = e?.kind === 'cover', out = skip?.includes(id);
-  const allOff = skip && e ? `<button class="chip ghost" data-act="alloff-toggle" data-id="${esc(id)}" title="${esc(shade ? 'Open every one and Close every one leave it where it is' : 'All off, All lights off and the screen saver\u2019s Lights off leave it on')}">${icon(out ? 'power' : 'hand')}${out ? (shade ? 'Include in Open all and Close all' : 'Include in All off') : (shade ? 'Don\u2019t include in Open all and Close all' : 'Don\u2019t include in All off')}</button>` : '';
+  const allOff = skip && e ? `<button class="chip ghost" data-act="alloff-toggle" data-id="${esc(id)}" title="${esc(shade ? 'Open every one and Close every one leave it where it is' : 'All off, All lights off and the screen saver\u2019s Lights off leave it on')}">${icon(out ? 'power' : 'hand')}${out ? (shade ? 'Include in Open all and Close all' : 'Include in All off') : (shade ? 'Exclude from Open all and Close all' : 'Exclude from All off')}</button>` : '';
   return `<div class="tools">${inShortcuts == null ? '' : `<button class="chip ghost" data-act="shortcut-toggle" data-id="${esc(id)}">${icon(inShortcuts ? 'check' : 'plus')}${inShortcuts ? 'In shortcuts' : 'Add to shortcuts'}</button>`}<button class="chip ghost" data-act="rename" data-id="${esc(id)}">${icon('pencil')}Rename</button>
     ${section ? `<button class="chip ghost" data-act="move" data-sec="${esc(section)}">${icon('grip')}Move</button><button class="chip ghost" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}">${icon('eyeoff')}Hide from ${esc(sectionLabel(m, section))}</button>` : ''}${allOff}</div>`;
 }
@@ -11276,12 +11295,17 @@ function menuSheet(ctx, s) {
 
 /**
  * Lights, fans and shades: hold one out of every All off button (3.0.0, profile `allOffSkip`). The row says what it does
- * now and flips to *Include in All off* once it's held out. Switches have no row: no All off button touches them.
+ * now (*Exclude from All off*) and flips to *Include in All off* once it's held out. Speakers and TVs: All Media Off (3.1.0). Switches have no row: no All off button touches them.
  */
 function allOffRow(e, p, row) {
+  if (e?.id?.startsWith('media_player.')) {   // All Media Off on the Media page (3.1.0)
+    const out = (p.allOffSkip || []).includes(e.id);
+    return row('alloff-toggle', out ? 'power' : 'hand', out ? 'Include with All Media Off' : 'Exclude from All Media Off',
+      out ? 'Now left on when All Media Off is tapped' : 'All Media Off will leave this one on', `data-id="${esc(e.id)}"`);
+  }
   if (!e?.id || !(e.kind === 'light' || e.kind === 'fan' || (e.kind === 'cover' && !e.access))) return '';
   const out = (p.allOffSkip || []).includes(e.id), shade = e.kind === 'cover';
-  const label = shade ? (out ? 'Include in Open all and Close all' : 'Don\u2019t include in Open all and Close all') : out ? 'Include in All off' : 'Don\u2019t include in All off';
+  const label = shade ? (out ? 'Include in Open all and Close all' : 'Exclude from Open all and Close all') : out ? 'Include in All off' : 'Exclude from All off';
   const sub = shade
     ? (out ? 'Now left where it is when every shade in its room opens or closes' : 'Opening or closing every shade in its room will leave this one where it is')
     : out ? `Now stays on when All off is tapped` : `All off buttons will turn off everything else and leave this ${e.kind === 'fan' ? 'fan' : 'light'} on`;
@@ -16004,7 +16028,7 @@ function renderMedia(ctx) {
         <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([m.rooms[e.room]?.name, ...(!e.available ? ["Isn't responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' \u00b7 '))}</span></div>
         ${b.on ? b.grip : e.available && !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true, m}) : ''}</div>`; }).join('')}
     </div></section>`;
-  return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing \u00b7 ${on} on \u00b7 ${list.length} speakers &amp; TVs${offline ? ` \u00b7 ${offline} offline` : ''}</span></div>
+  return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing \u00b7 ${on} on \u00b7 ${list.length} speakers &amp; TVs${offline ? ` \u00b7 ${offline} offline` : ''}</span>${mediaOffCalls(list, p.allOffSkip).count ? `<span class="end"><button class="chip" data-act="media-off">${icon('power')}All Media Off</button></span>` : ''}</div>
   ${pageGrid(ctx, 'media', mediaBlocks(ctx), 'media', ids => ids.map(id => (id === 'card.player' ? player : players)).join('')) || `<div class="media">${player}${players}</div>`}</div>`;
 }
 
@@ -22197,7 +22221,7 @@ class PgDash extends HTMLElement {
         return this._render();
       }
       case 'open-room': this._sheet = {type: 'room', room: el.dataset.room}; return this._render();
-      // The hold menu's Don't include in All off / Include in All off (3.0.0): the menu stays open, its row flips.
+      // The hold menu's Exclude from All off / Include in All off (3.0.0; speakers and TVs for All Media Off, 3.1.0): the menu stays open, its row flips.
       // Lights on (3.0.6): Around the house's lights line opens it; a tap on a light turns it off, and nothing else.
       case 'lights-on': this._sheet = {type: 'lights-on', ids: lightsOn(m, this._profile).map(x => x.id)}; return this._render();
       case 'lon-off': {
@@ -22217,12 +22241,20 @@ class PgDash extends HTMLElement {
       case 'lon-add': this._sheet = {type: 'picker', target: 'lightmon', group: 'Lights', q: ''}; return this._render();
       case 'alloff-toggle': {
         const list = (this._profile.allOffSkip || []).filter(x => m.entities[x]), out = list.includes(id), before = this._profile.allOffSkip;
-        const nm = itemName(m, id), shade = e?.kind === 'cover';
+        const nm = itemName(m, id), shade = e?.kind === 'cover', media = id.startsWith('media_player.');
         this._save({allOffSkip: out ? list.filter(x => x !== id) : [...list, id]});
         this._haptic();
-        return this._toast(out ? `${nm} is back in ${shade ? 'Open all and Close all' : 'All off'}`
-          : shade ? `${nm} stays where it is when every shade in its room opens or closes` : `${nm} stays on when All off, All lights off or the screen saver\u2019s Lights off is tapped`,
+        return this._toast(out ? `${nm} is back in ${shade ? 'Open all and Close all' : media ? 'All Media Off' : 'All off'}`
+          : shade ? `${nm} stays where it is when every shade in its room opens or closes` : media ? `${nm} stays on when All Media Off is tapped` : `${nm} stays on when All off, All lights off or the screen saver\u2019s Lights off is tapped`,
           out ? 'power' : 'hand', () => this._save({allOffSkip: before}));
+      }
+      case 'media-off': {   // All Media Off (3.1.0): the players this display's Media page lists, except those held out
+        const r = mediaOffCalls(playerOrder(m, this._profile), this._profile.allOffSkip);
+        this._haptic();
+        if (!r.count) return this._toast(r.kept ? `Nothing turned off \u00b7 ${r.kept} left on, not in All Media Off` : 'Every speaker and TV is already off', 'power');
+        this._call(r.calls);
+        for (const id2 of r.off) this._optimistic(id2, {state: 'off'});
+        return this._toast(`Turned off ${r.count} speaker${r.count === 1 ? '' : 's'} & TV${r.count === 1 ? '' : 's'}${r.kept ? ` \u00b7 ${r.kept} left on` : ''}`, 'power');
       }
       case 'laundry-open': return this._moreInfo(id);   // a washer or dryer's row on Home: its status in Home Assistant
       case 'house-off': {

@@ -9,7 +9,7 @@ import {micState, muteMicCalls} from './core/voice.js';
 import {motionState} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
 import {PAGES, createProfileStore, CLIMATE_SC_MAX, CAM_SC_MAX, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, namedPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
-import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, helperChange, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
+import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, helperChange, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, mediaOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoToggleCalls, todoAddCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
   browseSources, shuffleCalls, repeatCalls, nextRepeat, seekCalls, stopCalls, mediaPickCalls, pauseAllCalls, volumeControl, volumePlayer} from './core/actions.js';
@@ -2765,7 +2765,7 @@ class PgDash extends HTMLElement {
         return this._render();
       }
       case 'open-room': this._sheet = {type: 'room', room: el.dataset.room}; return this._render();
-      // The hold menu's Don't include in All off / Include in All off (3.0.0): the menu stays open, its row flips.
+      // The hold menu's Exclude from All off / Include in All off (3.0.0; speakers and TVs for All Media Off, 3.1.0): the menu stays open, its row flips.
       // Lights on (3.0.6): Around the house's lights line opens it; a tap on a light turns it off, and nothing else.
       case 'lights-on': this._sheet = {type: 'lights-on', ids: lightsOn(m, this._profile).map(x => x.id)}; return this._render();
       case 'lon-off': {
@@ -2785,12 +2785,20 @@ class PgDash extends HTMLElement {
       case 'lon-add': this._sheet = {type: 'picker', target: 'lightmon', group: 'Lights', q: ''}; return this._render();
       case 'alloff-toggle': {
         const list = (this._profile.allOffSkip || []).filter(x => m.entities[x]), out = list.includes(id), before = this._profile.allOffSkip;
-        const nm = itemName(m, id), shade = e?.kind === 'cover';
+        const nm = itemName(m, id), shade = e?.kind === 'cover', media = id.startsWith('media_player.');
         this._save({allOffSkip: out ? list.filter(x => x !== id) : [...list, id]});
         this._haptic();
-        return this._toast(out ? `${nm} is back in ${shade ? 'Open all and Close all' : 'All off'}`
-          : shade ? `${nm} stays where it is when every shade in its room opens or closes` : `${nm} stays on when All off, All lights off or the screen saver’s Lights off is tapped`,
+        return this._toast(out ? `${nm} is back in ${shade ? 'Open all and Close all' : media ? 'All Media Off' : 'All off'}`
+          : shade ? `${nm} stays where it is when every shade in its room opens or closes` : media ? `${nm} stays on when All Media Off is tapped` : `${nm} stays on when All off, All lights off or the screen saver’s Lights off is tapped`,
           out ? 'power' : 'hand', () => this._save({allOffSkip: before}));
+      }
+      case 'media-off': {   // All Media Off (3.1.0): the players this display's Media page lists, except those held out
+        const r = mediaOffCalls(playerOrder(m, this._profile), this._profile.allOffSkip);
+        this._haptic();
+        if (!r.count) return this._toast(r.kept ? `Nothing turned off · ${r.kept} left on, not in All Media Off` : 'Every speaker and TV is already off', 'power');
+        this._call(r.calls);
+        for (const id2 of r.off) this._optimistic(id2, {state: 'off'});
+        return this._toast(`Turned off ${r.count} speaker${r.count === 1 ? '' : 's'} & TV${r.count === 1 ? '' : 's'}${r.kept ? ` · ${r.kept} left on` : ''}`, 'power');
       }
       case 'laundry-open': return this._moreInfo(id);   // a washer or dryer's row on Home: its status in Home Assistant
       case 'house-off': {

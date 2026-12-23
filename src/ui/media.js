@@ -1,7 +1,7 @@
 // Media: the chosen speaker or TV large, with transport, volume and power; every player in a list beside it.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {mediaProgress, MP, browseSources, volumeControl} from '../core/actions.js';
+import {mediaProgress, MP, browseSources, volumeControl, mediaOffCalls} from '../core/actions.js';
 import {volumeRow, isOff, volumeChoices} from './player.js';
 import {arranged} from '../core/arrange.js';
 import {playerOn, playersOn} from '../core/players.js';
@@ -99,6 +99,6 @@ export function renderMedia(ctx) {
         <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([m.rooms[e.room]?.name, ...(!e.available ? ["Isn't responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' · '))}</span></div>
         ${b.on ? b.grip : e.available && !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true, m}) : ''}</div>`; }).join('')}
     </div></section>`;
-  return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing · ${on} on · ${list.length} speakers &amp; TVs${offline ? ` · ${offline} offline` : ''}</span></div>
+  return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing · ${on} on · ${list.length} speakers &amp; TVs${offline ? ` · ${offline} offline` : ''}</span>${mediaOffCalls(list, p.allOffSkip).count ? `<span class="end"><button class="chip" data-act="media-off">${icon('power')}All Media Off</button></span>` : ''}</div>
   ${pageGrid(ctx, 'media', mediaBlocks(ctx), 'media', ids => ids.map(id => (id === 'card.player' ? player : players)).join('')) || `<div class="media">${player}${players}</div>`}</div>`;
 }

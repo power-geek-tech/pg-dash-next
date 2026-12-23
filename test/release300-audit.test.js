@@ -125,10 +125,10 @@ test('Don’t include in All off: held-out lights, fans and a group’s held-out
 test('Don’t include in All off: the hold menu and the light panel, and the saved setting', () => {
   const ha = house(), m = buildModel(ha, {now: +AT}), id = 'light.living_room_floor_lamp';
   const ctx = p => ({...ctxOf(ha, m, p)});
-  assert.match(menuSheet(ctx(), {id, section: 'room:living_room', haName: 'x'}), /data-act="alloff-toggle"[^>]*>.*Don’t include in All off/s);
+  assert.match(menuSheet(ctx(), {id, section: 'room:living_room', haName: 'x'}), /data-act="alloff-toggle"[^>]*>.*Exclude from All off/s);
   assert.match(menuSheet(ctx({allOffSkip: [id]}), {id, section: 'room:living_room', haName: 'x'}), /Include in All off/);
-  assert.doesNotMatch(menuSheet(ctx({allOffSkip: [id]}), {id, section: 'room:living_room', haName: 'x'}), /Don’t include/);
-  assert.match(lightSheet(m.entities[id], m, 'room:living_room', {skip: []}), /Don’t include in All off/);
+  assert.doesNotMatch(menuSheet(ctx({allOffSkip: [id]}), {id, section: 'room:living_room', haName: 'x'}), /Exclude from/);
+  assert.match(lightSheet(m.entities[id], m, 'room:living_room', {skip: []}), /Exclude from All off/);
   assert.match(lightSheet(m.entities[id], m, 'room:living_room', {skip: [id]}), /Include in All off/);
   assert.doesNotMatch(lightSheet(m.entities[id], m, 'room:living_room', {skip: [id], locked: true}), /All off/, 'not with Interface lock on');
   const sw = Object.values(m.entities).find(e => e.kind === 'switch');

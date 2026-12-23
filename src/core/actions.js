@@ -73,7 +73,7 @@ export function presetCalls(selectId, option) { return [call('select', 'select_o
 export function fanStep(e) { return e.on && e.speeds && e.percentage != null ? Math.max(1, Math.round(e.percentage * e.speeds / 100)) : (e.on ? 1 : 0); }
 
 /**
- * What every All off button leaves alone: the ids held out with the hold menu's *Don't include in All off* (profile
+ * What every All off button leaves alone: the ids held out with the hold menu's *Exclude from All off* (profile
  * `allOffSkip`), plus the members of a held-out light group, since switching them off would switch the group off too.
  */
 export function allOffSkipSet(model, skip = []) {
@@ -116,6 +116,25 @@ export function roomOffCalls(model, roomId, only = null, room = model.rooms[room
   if (fans.length) calls.push(call('fan', 'turn_off', {entity_id: fans.map(e => e.id)}));
   undo.push(...fans.map(e => fanSpeedCalls(e, fanStep(e))[0]));
   return {calls, undo, count: ids.length, kept};
+}
+
+/**
+ * All Media Off (3.1.0): every player in `players` that's on and not held out (profile `allOffSkip`) is turned off; one
+ * that can't turn off but is playing is stopped, or paused when it can't stop. Players already off, not responding or
+ * held out are left alone. Returns the calls, how many it switched (`count`) and how many on were held out (`kept`).
+ */
+export function mediaOffCalls(players, skip = []) {
+  const held = new Set(skip || []), live = players.filter(e => e?.available && e.state !== 'off' && e.state !== 'standby');
+  const kept = live.filter(e => held.has(e.id)).length, off = [], stop = [], pause = [];
+  for (const e of live.filter(x => !held.has(x.id))) {
+    if (e.features & MP.off) off.push(e.id);
+    else if (e.state === 'playing' || e.state === 'buffering') (e.features & MP.stop ? stop : e.features & MP.pause ? pause : []).push(e.id);
+  }
+  const calls = [];
+  if (off.length) calls.push(call('media_player', 'turn_off', {entity_id: off}));
+  if (stop.length) calls.push(call('media_player', 'media_stop', {entity_id: stop}));
+  if (pause.length) calls.push(call('media_player', 'media_pause', {entity_id: pause}));
+  return {calls, off, count: off.length + stop.length + pause.length, kept};
 }
 
 /** The quick fix offered next to an issue ("Lock", "Close", "Turn off"). */

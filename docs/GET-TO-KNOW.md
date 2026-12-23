@@ -141,6 +141,8 @@ Every speaker and TV, with artwork, progress, volume and a media browser.
 
 <img src="screenshots/media.webp" alt="Media: every speaker and TV" width="100%">
 
+**All Media Off**, at the top of the page while something's on, turns off every speaker and TV the page lists. One that can't be turned off is stopped or paused instead. To keep one on, such as a TV that doubles as a picture frame, press and hold it and choose **Exclude from All Media Off**.
+
 > **Why does my speaker only show once?** A single speaker often reaches Home Assistant several times: through Cast, AirPlay, Music Assistant, Sonos and more. PG Dash recognizes copies of the same hardware and shows it once. If a duplicate still slips through, press and hold it and choose **Hide**.
 
 ---

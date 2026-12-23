@@ -30,7 +30,7 @@ function sharedChips(m, id, section, inShortcuts = null, locked = false, skip = 
   if (locked) return '';
   // Held out of All off (3.0.0): the same toggle as the hold menu's row, worded for what it is.
   const e = m.entities[id], shade = e?.kind === 'cover', out = skip?.includes(id);
-  const allOff = skip && e ? `<button class="chip ghost" data-act="alloff-toggle" data-id="${esc(id)}" title="${esc(shade ? 'Open every one and Close every one leave it where it is' : 'All off, All lights off and the screen saver’s Lights off leave it on')}">${icon(out ? 'power' : 'hand')}${out ? (shade ? 'Include in Open all and Close all' : 'Include in All off') : (shade ? 'Don’t include in Open all and Close all' : 'Don’t include in All off')}</button>` : '';
+  const allOff = skip && e ? `<button class="chip ghost" data-act="alloff-toggle" data-id="${esc(id)}" title="${esc(shade ? 'Open every one and Close every one leave it where it is' : 'All off, All lights off and the screen saver’s Lights off leave it on')}">${icon(out ? 'power' : 'hand')}${out ? (shade ? 'Include in Open all and Close all' : 'Include in All off') : (shade ? 'Exclude from Open all and Close all' : 'Exclude from All off')}</button>` : '';
   return `<div class="tools">${inShortcuts == null ? '' : `<button class="chip ghost" data-act="shortcut-toggle" data-id="${esc(id)}">${icon(inShortcuts ? 'check' : 'plus')}${inShortcuts ? 'In shortcuts' : 'Add to shortcuts'}</button>`}<button class="chip ghost" data-act="rename" data-id="${esc(id)}">${icon('pencil')}Rename</button>
     ${section ? `<button class="chip ghost" data-act="move" data-sec="${esc(section)}">${icon('grip')}Move</button><button class="chip ghost" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}">${icon('eyeoff')}Hide from ${esc(sectionLabel(m, section))}</button>` : ''}${allOff}</div>`;
 }
@@ -269,12 +269,17 @@ export function menuSheet(ctx, s) {
 
 /**
  * Lights, fans and shades: hold one out of every All off button (3.0.0, profile `allOffSkip`). The row says what it does
- * now and flips to *Include in All off* once it's held out. Switches have no row: no All off button touches them.
+ * now (*Exclude from All off*) and flips to *Include in All off* once it's held out. Speakers and TVs: All Media Off (3.1.0). Switches have no row: no All off button touches them.
  */
 function allOffRow(e, p, row) {
+  if (e?.id?.startsWith('media_player.')) {   // All Media Off on the Media page (3.1.0)
+    const out = (p.allOffSkip || []).includes(e.id);
+    return row('alloff-toggle', out ? 'power' : 'hand', out ? 'Include with All Media Off' : 'Exclude from All Media Off',
+      out ? 'Now left on when All Media Off is tapped' : 'All Media Off will leave this one on', `data-id="${esc(e.id)}"`);
+  }
   if (!e?.id || !(e.kind === 'light' || e.kind === 'fan' || (e.kind === 'cover' && !e.access))) return '';
   const out = (p.allOffSkip || []).includes(e.id), shade = e.kind === 'cover';
-  const label = shade ? (out ? 'Include in Open all and Close all' : 'Don’t include in Open all and Close all') : out ? 'Include in All off' : 'Don’t include in All off';
+  const label = shade ? (out ? 'Include in Open all and Close all' : 'Exclude from Open all and Close all') : out ? 'Include in All off' : 'Exclude from All off';
   const sub = shade
     ? (out ? 'Now left where it is when every shade in its room opens or closes' : 'Opening or closing every shade in its room will leave this one where it is')
     : out ? `Now stays on when All off is tapped` : `All off buttons will turn off everything else and leave this ${e.kind === 'fan' ? 'fan' : 'light'} on`;
