@@ -14,7 +14,7 @@ import {hasService, pageEntry} from '../core/profiles.js';
 import {homeKind, homeArrangement, homeMoved, homeColumns, homeAreas, homeCards} from '../core/homelayout.js';
 import {arranged, isHidden, HOME_CARDS} from '../core/arrange.js';
 import {itemBits, sectionAttr, settingsLink, itemName} from './arrange.js';
-import {houseRow, houseRows} from './house.js';
+import {houseRow, houseRows, secureOn, secureLine} from './house.js';
 import {cardHold, foldButton, foldCount, foldHead, HOME_CARD_INFO} from './cards.js';
 import {homePlayers} from '../core/players.js';
 import {MAX_HOME_PLAYERS} from '../core/profiles.js';
@@ -455,11 +455,15 @@ export function statusCard(ctx, max = Infinity) {
   const locks = E.filter(e => e.kind === 'lock').length, garages = E.filter(e => e.kind === 'cover' && e.deviceClass === 'garage').length;
   const moving = secure ? lockSettling(m) : '', okText = moving || 'All secure';
   const summary = [locks ? (moving ? `A lock is ${moving.toLowerCase().replace('…', '')}` : 'Doors locked') : '', garages ? `garage${garages > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' · ') || 'Nothing needs attention';
-  const body = () => (issues.length ? `<div class="status">${issues.slice(0, max).map(alertRow).join('')}</div>${issues.length > max ? `<button class="chip ph-all" data-act="nav" data-v="security">${issues.length - max} more on Security${icon('chev')}</button>` : ''}`
-    : secure && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', okText, summary, 'ph-ok')}</div>` : '') + houseRows(ctx);
+  // Unlocked locks and open garage doors are one Locks & garage line (3.1.0); the rest (offline, jammed, open too long, smoke…) a row each.
+  const folded = secure ? new Set(secureOn(ctx).map(e => e.id)) : new Set(), ignored = new Set(p.secureIgnored || []);
+  const rows = issues.filter(i => !((i.action === 'lock' || i.action === 'close') && (folded.has(i.entities[0]) || ignored.has(i.entities[0]))));
+  const sec = secure ? secureLine(ctx) : '';
+  const body = () => (rows.length ? `<div class="status">${rows.slice(0, max).map(alertRow).join('')}</div>${rows.length > max ? `<button class="chip ph-all" data-act="nav" data-v="security">${rows.length - max} more on Security${icon('chev')}</button>` : ''}`
+    : secure && !sec && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', okText, summary, 'ph-ok')}</div>` : '') + (sec ? `<div class="ph-rows">${sec}</div>` : '') + houseRows(ctx);
   // Nothing needs attention: All secure is a chip in the title line (2.15.8) unless Settings → Security asks for its own row. It opens Security.
-  const ok = secure && !issues.length && p.allSecure !== 'row' ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="${okText}: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>${okText}</span></button>` : '';
-  return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: issues.length, extra: ok})}${open ? body() : ''}</section>`;
+  const ok = secure && !rows.length && !sec && p.allSecure !== 'row' ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="${okText}: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>${okText}</span></button>` : '';
+  return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: rows.length + secureOn(ctx).length, extra: ok})}${open ? body() : ''}</section>`;
 }
 
 /** Shortcuts. With none, one wide Add button; after that, more are added from the menu that holding the card (or a shortcut) opens, or from Add in the title row while they're being arranged (there, because the end of a long list is out of sight). */

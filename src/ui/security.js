@@ -6,6 +6,7 @@ import {alarmModes} from '../core/actions.js';
 import {arranged, isHidden} from '../core/arrange.js';
 import {securityLists} from '../core/quick.js';
 import {lockSettling} from '../core/issues.js';
+import {stateKind} from '../core/statehistory.js';
 import {itemBits, sectionAttr} from './arrange.js';
 import {padColumns, isStacked} from '../core/pagelayout.js';
 import {pageGrid, cardRuns} from './pagegrid.js';
@@ -103,6 +104,13 @@ export function securityBlocks(ctx) {
   std: isStacked(layout?.name) ? [[...cams, ...lists]] : padColumns([cams, lists].filter(c => c.length), layout?.name === 'wide' ? 3 : 2)};
 }
 
+// Needs attention (3.1.0): a row that says Tap to lock or Tap to close does it (Home's Lock and Close chips' 'fix'); the rest open the device's history.
+function attnAct(i, m) {
+  if (i.action === 'lock' || i.action === 'close') return `data-act="fix" data-issue="${esc(i.key)}" role="button" tabindex="0"`;
+  const e = m.entities[i.entities?.[0]];
+  return e && stateKind(e) ? `data-act="state-history" data-id="${esc(e.id)}" role="button" tabindex="0"` : '';
+}
+
 export function renderSecurity(ctx) {
   const {m, issues, now} = ctx;
   const E = id => m.entities[id];
@@ -128,7 +136,7 @@ export function renderSecurity(ctx) {
   const cameras = cams.length ? `<div class="cams" data-n="${cams.length > 5 ? 'many' : cams.length}" data-key="cams" ${sectionAttr('cameras')}>${cams.map(e => camTile(e, ctx)).join('')}</div>` : '';
   const parts = {
     [SUMMARY]: !summaryShown(ctx.p) ? '' : !sumOpen ? hero : `${hero}${protect}${panelCtl}
-    ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
+    ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" ${attnAct(i, m)} data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
     'card.locks': lockRows ? `${foldTitle(ctx, 'locks', 'Locks &amp; garage', lockIds, e => !e.available || e.jammed || (e.kind === 'lock' ? !e.locked : e.state !== 'closed'))}${lockRows.trim()}` : '',
     'card.doors-out': outRows ? `${foldTitle(ctx, 'doors-out', 'Outside doors &amp; windows', outside, e => !e.available || e.open)}${outRows.trim()}` : '',
     'card.doors-in': insideShown.length ? `${foldTitle(ctx, 'doors-in', 'Inside doors', inside, e => e.available && e.open)}${secList(ctx, 'doors-in', inside, (e, b) => openingRow(e, now, b)).trim()}` : '',

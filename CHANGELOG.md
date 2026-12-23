@@ -2,6 +2,10 @@
 
 ## 3.1.0 (unreleased)
 
+- **Locks and garage doors, one tap sooner:**
+  - **Security's Needs attention works.** A row that says *Tap to lock* or *Tap to close* now does. The others open the device's history.
+  - **Lock or close from the history.** Tapping a lock or garage door opens its history as before, and now has **Lock** or **Unlock**, **Close** or **Open** at the top, so a tap that meant to lock needn't go back. Unlocking and opening still ask first.
+  - **One line on Home.** Around the house shows unlocked locks and open garage doors as one line, such as *2 locks unlocked · 1 garage open*, in place of a row for each. Tap it for a popup like Lights on: tap one to lock or close it, or **Lock and close everything** at the top. With only one lock or garage door in the house, the line locks or closes it at a tap. Hold one in the popup to **Exclude from Home page monitor**; Settings → Security lists those left out, with *Watch again*.
 - **Tap the clock for Timer, Alarm and Stopwatch:** tapping the clock on Home (the clock card, the Tiles clock, or the time on a phone) opens one popup with three tabs. The **Stopwatch** is new: Start, Lap, Pause, Resume and Reset, with the laps listed and the fastest and slowest marked. It's this display's own and keeps going through a reload.
   - **Pills, only while something's going.** The clock card now shows a pill for each running timer, the stopwatch, the next alarm, and a washer or dryer, in place of the alarm row, the timer rows and the Timer button. With nothing going, there's nothing under the date. The same on Mini, Tiles and phones, and timers and the stopwatch show in the screen saver too.
   - **A phone's Home has a new top.** The greeting runs across the whole top, in smaller type when it's long. Under it are the date and the clock (tap it for the popup), with the PG button beside the clock instead of beside the greeting. The phone's separate Timer button is gone: the clock does that now. The next alarm moved from the weather card up to the pills.

@@ -5326,7 +5326,7 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
     navV: 6, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
@@ -5409,6 +5409,7 @@ function normalizeProfile(p, id = p?.id) {
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
     allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover|media_player)\.[\w]+$/.test(s)))],   // held out of every All off (3.0.0); players out of All Media Off (3.1.0)
     lightsIgnored: [...new Set((list(p.lightsIgnored) || []).filter(s => /^light\.[\w]+$/.test(s)))],   // left out of Around the house's lights on (3.0.6)
+    secureIgnored: [...new Set((list(p.secureIgnored) || []).filter(s => /^(lock|cover)\.[\w]+$/.test(s)))],   // left out of Around the house's Locks & garage line (3.1.0)
     climateShortcuts: [...new Set((list(p.climateShortcuts) || []).filter(s => /^(light|switch|fan|cover)\.[\w]+$/.test(s)))].slice(0, CLIMATE_SC_MAX),   // the Climate page's own (2.37.0)
     // Speakers and TVs on Home, in order, for each Home room this display has had (players.js). A room not in here is automatic.
     roomPlayers: cleanRoomPlayers(p.roomPlayers, p.homePlayers, str(p.room, null)),
@@ -6879,11 +6880,13 @@ const PHONE_CSS = `
 .ph-rows{display:flex;flex-direction:column;gap:8px}
 .ph-row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 12px 8px 8px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);text-align:left;color:inherit;font:inherit}
 .ph-row.ph-ok .ic{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+.ph-row.warn .ic{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .ph-row .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--track);color:var(--ink2)}
 .status+.ph-rows,.ph-all+.ph-rows,.ph-rows+.ph-rows{margin-top:8px}
 .ph-row.lit .ic{background:rgba(var(--glow),.18);color:var(--accent)}
 .ph-row .t{flex:1;min-width:0}
 .ph-row b{display:block;font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-row.warn b{white-space:normal;line-height:1.25}
 .ph-row small{display:block;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-row .go{color:var(--ink3);display:grid}
 .ph-attn .alert{padding:8px 8px 8px 10px}
@@ -8039,7 +8042,7 @@ ${F} .sc.on .ic{background:var(--accent);color:var(--accent-ink)}
 /* what's lit is warm, not blue; and a soft glow in a corner becomes a plain colored edge */
 ${F} .rc.lit::before{display:none}
 ${F} .rc.lit{border-color:rgba(var(--lit),.4)}
-${F} :is(.rc.lit .ric,.ph-row.lit .ic,.lon-t.on .ic){background:rgba(var(--lit),.16);color:rgb(var(--lit))}
+${F} :is(.rc.lit .ric,.ph-row.lit .ic,.lon-t.on:not(.son-t) .ic){background:rgba(var(--lit),.16);color:rgb(var(--lit))}
 ${F} .sc.on.lit{background:rgba(var(--lit),.1);border-color:rgba(var(--lit),.42)}
 ${F} .sc.on.lit .ic{background:rgb(var(--lit));color:#1f1300}
 ${F}[data-theme=light] .sc.on.lit .ic{color:#fff}
@@ -10214,6 +10217,67 @@ function lightsOnMenu({m, p}, id) {
 /** Settings \u2192 Rooms \u2192 Lights' picker: every light, those left out of the count marked. */
 const lightMonPicker = p => ({title: 'Not counted on Home', note: `<b>${(p.lightsIgnored || []).length}</b> left out of Around the house\u2019s lights on`, source: 'lightmon'});
 
+// \u2500\u2500 Locks & garage (3.1.0): Around the house's one line for locks that are unlocked and garage doors that are open, in place
+// of a row for each. With one lock or garage door in the house the line is that device's button; with more it opens a popup
+// like Lights on, where a tap locks or closes one and the top button does them all. A hold leaves one out (profile.secureIgnored).
+
+/** What the line counts: Home's issues that lock or close (unlocked, open), less those left out. \u2192 entities. */
+function secureOn({m, p, issues}) {
+  const out = new Set(p.secureIgnored || []);
+  return (issues || []).filter(i => (i.action === 'lock' || i.action === 'close') && !out.has(i.entities[0])).map(i => m.entities[i.entities[0]]).filter(Boolean);
+}
+
+/** The locks and garage doors the house has, less those left out: one alone makes the line its button. */
+const secureWatched = ({m, p}) => { const out = new Set(p.secureIgnored || []); return Object.values(m.entities).filter(e => (e.kind === 'lock' || (e.kind === 'cover' && e.deviceClass === 'garage')) && !out.has(e.id)); };
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** "2 locks unlocked \u00b7 1 garage open". */
+function secureTitle(list) {
+  const locks = list.filter(e => e.kind === 'lock').length, gar = list.length - locks;
+  return [locks ? `${plural(locks, 'lock', 'locks')} unlocked` : '', gar ? `${plural(gar, 'garage', 'garages')} open` : ''].filter(Boolean).join(' \u00b7 ');
+}
+
+/** The line itself, or '' when nothing's unlocked or open. One device in the house: the line locks or closes it at a tap. */
+function secureLine(ctx) {
+  const list = secureOn(ctx);
+  if (!list.length) return '';
+  const one = secureWatched(ctx).length === 1 && list.length === 1 ? list[0] : null;
+  const names = list.map(e => e.fullName || e.name), sub = one ? (one.kind === 'lock' ? 'Tap to lock' : 'Tap to close') : `${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}`;
+  const act = one ? `data-act="${one.kind === 'lock' ? 'lock' : 'garage-close'}" data-id="${esc(one.id)}"` : 'data-act="secure-on"';
+  return `<button class="ph-row warn" ${act} data-key="ph-row-secure"><span class="ic">${icon(list.some(e => e.kind === 'lock') ? 'unlock' : 'garage')}</span><span class="t"><b>${esc(one ? `${one.fullName || one.name} ${one.kind === 'lock' ? 'unlocked' : 'open'}` : secureTitle(list)).split(' \u00b7 ').map(x => x.replace(/ /g, '&nbsp;')).join(' \u00b7 ')}</b><small>${esc(sub)}</small></span><span class="go">${icon(one ? (one.kind === 'lock' ? 'lock' : 'down') : 'chev')}</span></button>`;
+}
+
+/** The popup: what's unlocked or open now, plus what was when it opened (`s.ids`), so a door just locked stays in its place. */
+function secureOnSheet(ctx, s) {
+  const {m, p} = ctx, out = new Set(p.secureIgnored || []), now = secureOn(ctx), ids = [...new Set([...(s.ids || []), ...now.map(e => e.id)])];
+  const list = ids.map(id => m.entities[id]).filter(e => e && !out.has(e.id)).sort((a, b) => (a.fullName || a.name).localeCompare(b.fullName || b.name));
+  const todo = new Set(now.map(e => e.id)), locks = list.filter(e => e.kind === 'lock'), gars = list.filter(e => e.kind !== 'lock');
+  const tile = e => {
+    const lock = e.kind === 'lock', go = todo.has(e.id), busy = ['locking', 'closing'].includes(e.state);
+    const word = busy ? (lock ? 'Locking\u2026' : 'Closing\u2026') : !e.available ? 'Offline' : lock ? (e.locked ? 'Locked' : e.state === 'open' ? 'Open' : 'Unlocked') : e.state === 'closed' ? 'Closed' : 'Open';
+    return `<button class="lon-t son-t${go ? ' on' : ''}" ${go && !busy ? `data-act="${lock ? 'lock' : 'garage-close'}" data-id="${esc(e.id)}"` : 'aria-disabled="true"'} data-hold="${esc(e.id)}" data-sec="secure-on" data-key="son-${esc(e.id)}" aria-label="${esc(e.fullName || e.name)}: ${word}${go && !busy ? `, tap to ${lock ? 'lock' : 'close'}` : ''}"><span class="ic">${icon(lock ? (go ? 'unlock' : 'lock') : 'garage')}</span><b>${esc(e.fullName || e.name)}</b><small>${word}</small></button>`;
+  };
+  const n = now.length, allLock = now.every(e => e.kind === 'lock'), allClose = now.every(e => e.kind !== 'lock');
+  const allLabel = allLock ? (n === 1 ? 'Lock it' : 'Lock all') : allClose ? (n === 1 ? 'Close it' : 'Close all') : 'Lock and close everything';
+  const grid = (title, xs) => (xs.length ? `${locks.length && gars.length ? `<h4 class="lon-h">${title}</h4>` : ''}<div class="lon-grid">${xs.map(tile).join('')}</div>` : '');
+  return `<div class="sheet-h"><span class="iconbtn" style="background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)">${icon('shield')}</span><div><h2>Locks &amp; garage</h2><span>${n ? `${esc(secureTitle(now))} \u00b7 tap one to ${allLock ? 'lock' : allClose ? 'close' : 'lock or close'} it` : 'Everything here is locked and closed'}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${n ? `<button class="chip lon-all" data-act="son-all">${icon(allClose ? 'garage' : 'lock')}${allLabel}</button>` : ''}
+    ${list.length ? `<div class="lon">${grid('Locks', locks)}${grid('Garage doors', gars)}</div>` : '<div class="empty">Everything is locked and closed.</div>'}
+    <p class="hint lon-left">Hold one to leave it out of Home ${settingsLink('security', 'Security settings')}</p>`;
+}
+
+/** Holding a lock or garage door in that popup: its history, and leaving it out of Home's line. */
+function secureOnMenu({m, p}, id) {
+  const e = m.entities[id];
+  if (!e) return '';
+  const out = (p.secureIgnored || []).includes(id), lock = e.kind === 'lock';
+  const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(lock ? 'lock' : 'garage')}</span><div><h2>${esc(e.fullName || e.name)}</h2><span>${lock ? 'Lock' : 'Garage door'}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="actions-list">${row(`data-act="state-history" data-id="${esc(id)}"`, 'clock', 'History', 'When it was locked, opened and by whom')}
+    ${row(`data-act="son-exclude" data-id="${esc(id)}"`, out ? 'shield' : 'eyeoff', out ? 'Include in Home page monitor' : 'Exclude from Home page monitor', out ? 'Around the house counts it again' : `Around the house stops saying when it\u2019s ${lock ? 'unlocked' : 'open'}`)}</div>`;
+}
+
 // \u2500\u2500 src/core/sports.js
 // Sports scores on Home (2.42.0): your teams' games, read from the TeamTracker integration's sensors
 // (https://github.com/vasqued2/ha-teamtracker). PG Dash only reads them: it installs nothing and asks no one else for
@@ -11100,11 +11164,15 @@ function statusCard(ctx, max = Infinity) {
   const locks = E.filter(e => e.kind === 'lock').length, garages = E.filter(e => e.kind === 'cover' && e.deviceClass === 'garage').length;
   const moving = secure ? lockSettling(m) : '', okText = moving || 'All secure';
   const summary = [locks ? (moving ? `A lock is ${moving.toLowerCase().replace('\u2026', '')}` : 'Doors locked') : '', garages ? `garage${garages > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' \u00b7 ') || 'Nothing needs attention';
-  const body = () => (issues.length ? `<div class="status">${issues.slice(0, max).map(alertRow).join('')}</div>${issues.length > max ? `<button class="chip ph-all" data-act="nav" data-v="security">${issues.length - max} more on Security${icon('chev')}</button>` : ''}`
-    : secure && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', okText, summary, 'ph-ok')}</div>` : '') + houseRows(ctx);
+  // Unlocked locks and open garage doors are one Locks & garage line (3.1.0); the rest (offline, jammed, open too long, smoke\u2026) a row each.
+  const folded = secure ? new Set(secureOn(ctx).map(e => e.id)) : new Set(), ignored = new Set(p.secureIgnored || []);
+  const rows = issues.filter(i => !((i.action === 'lock' || i.action === 'close') && (folded.has(i.entities[0]) || ignored.has(i.entities[0]))));
+  const sec = secure ? secureLine(ctx) : '';
+  const body = () => (rows.length ? `<div class="status">${rows.slice(0, max).map(alertRow).join('')}</div>${rows.length > max ? `<button class="chip ph-all" data-act="nav" data-v="security">${rows.length - max} more on Security${icon('chev')}</button>` : ''}`
+    : secure && !sec && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', okText, summary, 'ph-ok')}</div>` : '') + (sec ? `<div class="ph-rows">${sec}</div>` : '') + houseRows(ctx);
   // Nothing needs attention: All secure is a chip in the title line (2.15.8) unless Settings \u2192 Security asks for its own row. It opens Security.
-  const ok = secure && !issues.length && p.allSecure !== 'row' ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="${okText}: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>${okText}</span></button>` : '';
-  return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: issues.length, extra: ok})}${open ? body() : ''}</section>`;
+  const ok = secure && !rows.length && !sec && p.allSecure !== 'row' ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="${okText}: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>${okText}</span></button>` : '';
+  return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: rows.length + secureOn(ctx).length, extra: ok})}${open ? body() : ''}</section>`;
 }
 
 /** Shortcuts. With none, one wide Add button; after that, more are added from the menu that holding the card (or a shortcut) opens, or from Add in the title row while they're being arranged (there, because the end of a long list is out of sight). */
@@ -15005,6 +15073,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .lon-t{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:8px 4px 7px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);color:inherit;font:inherit;text-align:center;cursor:pointer}
 .lon-t .ic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--track);color:var(--ink2)}
 .lon-t.on .ic{background:rgba(var(--glow),.18);color:var(--accent)}
+.son-t.on .ic{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .lon-t b{max-width:100%;font-size:12.5px;font-weight:600;line-height:1.2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .lon-t small{font-size:11px;color:var(--ink3)}
 .lon-t[aria-disabled]{opacity:.5;cursor:default}
@@ -15543,6 +15612,8 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .sh-row b{font-size:14.5px;font-weight:650}.sh-row span{font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sh-dot{width:10px;height:10px;border-radius:50%}
 .sh-foot{display:flex;justify-content:center;margin-top:12px}
+.sh-ctl{display:flex;margin:0 0 10px}.sh-ctl .btn{flex:1;justify-content:center;gap:8px}
+.status .alert[data-act]{cursor:pointer}
 .hist-msg span,.hist-empty span{max-width:440px}
 .hist-empty svg.i{width:30px;height:30px;color:var(--ink3)}
 .hist-msg .btn{margin-top:6px}
@@ -17275,6 +17346,7 @@ function renderMedia(ctx) {
 
 
 
+
 const ALARM_TEXT = {disarmed: 'Disarmed', armed_home: 'Armed home', armed_away: 'Armed away', armed_night: 'Armed night', armed_vacation: 'Armed vacation',
   arming: 'Arming\u2026', pending: 'Entry delay', triggered: 'Triggered!', disarming: 'Disarming\u2026'};
 // How long something has been open: "just now", "12 min", "2 h 5 min", "3 d".
@@ -17367,6 +17439,13 @@ function securityBlocks(ctx) {
   std: isStacked(layout?.name) ? [[...cams, ...lists]] : padColumns([cams, lists].filter(c => c.length), layout?.name === 'wide' ? 3 : 2)};
 }
 
+// Needs attention (3.1.0): a row that says Tap to lock or Tap to close does it (Home's Lock and Close chips' 'fix'); the rest open the device's history.
+function attnAct(i, m) {
+  if (i.action === 'lock' || i.action === 'close') return `data-act="fix" data-issue="${esc(i.key)}" role="button" tabindex="0"`;
+  const e = m.entities[i.entities?.[0]];
+  return e && stateKind(e) ? `data-act="state-history" data-id="${esc(e.id)}" role="button" tabindex="0"` : '';
+}
+
 function renderSecurity(ctx) {
   const {m, issues, now} = ctx;
   const E = id => m.entities[id];
@@ -17392,7 +17471,7 @@ function renderSecurity(ctx) {
   const cameras = cams.length ? `<div class="cams" data-n="${cams.length > 5 ? 'many' : cams.length}" data-key="cams" ${sectionAttr('cameras')}>${cams.map(e => camTile(e, ctx)).join('')}</div>` : '';
   const parts = {
     [SUMMARY]: !summaryShown(ctx.p) ? '' : !sumOpen ? hero : `${hero}${protect}${panelCtl}
-    ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
+    ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" ${attnAct(i, m)} data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
     'card.locks': lockRows ? `${foldTitle(ctx, 'locks', 'Locks &amp; garage', lockIds, e => !e.available || e.jammed || (e.kind === 'lock' ? !e.locked : e.state !== 'closed'))}${lockRows.trim()}` : '',
     'card.doors-out': outRows ? `${foldTitle(ctx, 'doors-out', 'Outside doors &amp; windows', outside, e => !e.available || e.open)}${outRows.trim()}` : '',
     'card.doors-in': insideShown.length ? `${foldTitle(ctx, 'doors-in', 'Inside doors', inside, e => e.available && e.open)}${secList(ctx, 'doors-in', inside, (e, b) => openingRow(e, now, b)).trim()}` : '',
@@ -18899,10 +18978,20 @@ function securityPage(ctx) {
         ${panels.length ? `<div class="set-row"><div><b>Alarm panel</b><span>${cur ? 'Arm and disarm from the Security page' : 'Hidden \u00b7 doors, locks and cameras show either way'}</span></div>
           <select class="field" data-set="alarmPanel" aria-label="Alarm panel"><option value="">Off</option>${panels.map(e => `<option value="${esc(e.id)}" ${e === cur ? 'selected' : ''}>${esc(e.fullName)}${e.available ? '' : ' (offline)'}</option>`).join('')}</select></div>` : ''}`)
     + protectCard(ctx)
+    + secureMonCard(ctx)
     + camerasCard(ctx)
     + contactsCard(ctx)
     + setCard('', `<div class="set-row inline"><div><b>Around the house on Home</b><span>Whether Home shows it, how it says All secure, and when it opens \u00b7 in Home Page</span></div><button class="chip" data-act="set-open" data-v="home">${icon('home')}Home Page</button></div>`, {key: 'sec-status-link'})
     + hiddenCard(p, ['cameras', 'locks', 'doors-out', 'doors-in', 'safety', 'security', 'ptz', 'ptzp']);
+}
+
+// Locks & garage (3.1.0): the locks and garage doors Around the house's line leaves out. Hold one in its popup to add it here.
+function secureMonCard({m, p}) {
+  const ids = (p.secureIgnored || []).filter(id => m.entities[id]);
+  if (!ids.length) return '';
+  const row = id => { const e = m.entities[id]; return `<div class="gn ign-row" data-key="smon-${esc(id)}"><span class="st" style="background:var(--track)">${icon(e.kind === 'lock' ? 'lock' : 'garage')}</span><span class="ign-t"><b>${esc(itemName(m, id))}</b><small>${esc(m.rooms[e.room]?.name || 'No room')}</small></span><button class="chip" data-act="son-exclude" data-id="${esc(id)}">Watch again</button></div>`; };
+  return setCard('Not watched on Home', `<p class="set-note">Around the house doesn\u2019t say when these are unlocked or open, and its Lock all leaves them alone. The Security page still shows them. Hold one in Around the house\u2019s Locks &amp; garage popup to add it.</p>
+    <div class="hidden-list">${ids.map(row).join('')}</div>`, {key: 'secure-mon'});
 }
 
 // Protect This House (3.1.0): what the Security page's button locks, closes and arms on this display. Car locks and the alarm are opt-in.
@@ -19173,7 +19262,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 // whether the touch lesson was done here,
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
-  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, lightsIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
+  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, lightsIgnored: aList, secureIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   protect: isObj, confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
@@ -19251,6 +19340,7 @@ function planImport(file, current, has, {fit = false, keepName = false} = {}) {
   if (s.climateShortcuts) s.climateShortcuts = keep(s.climateShortcuts, []);
   if (s.allOffSkip) s.allOffSkip = s.allOffSkip.filter(there);
   if (s.lightsIgnored) s.lightsIgnored = s.lightsIgnored.filter(there);
+  if (s.secureIgnored) s.secureIgnored = s.secureIgnored.filter(there);
   if (s.energy && s.energy !== 'auto' && !there(s.energy)) s.energy = 'auto';   // a sensor this house doesn't have
   // A file from before 2.7 has one list of Home players: it belongs to the Home room it came with.
   if (s.homePlayers) s.roomPlayers = {[(s.room === undefined ? current.room : s.room) || '']: s.homePlayers, ...s.roomPlayers};
@@ -20677,8 +20767,26 @@ function stateHistorySheet(ctx, s, data) {
       <div class="sh-key">${key}</div>
       ${changes.length ? `<ul class="sh-list">${changes.map(item).join('')}</ul>` : `<p class="hint">No changes in this time.</p>`}`;
   }
-  return `${head}<div class="hist-bar">${ranges}</div><div class="hist-body">${body}</div>
+  return `${head}${historyControl(e)}<div class="hist-bar">${ranges}</div><div class="hist-body">${body}</div>
     <div class="sh-foot"><button class="chip ghost" data-act="more" data-id="${esc(e.id)}">${icon('info')}History &amp; details in Home Assistant</button></div>${ctx.p.showIds ? menuIdLine(e.id) : ''}`;
+}
+
+/**
+ * A lock's Lock or Unlock, a garage door's Close or Open, at the top of its history (3.1.0), so a tap that meant to act needn't
+ * go back to the row. The same acts as Security's buttons: unlocking and opening still ask first, and the answer comes back here.
+ */
+function historyControl(e) {
+  if (!e.available || e.jammed) return '';
+  const btn = (act, ic, label, primary, busy) => `<div class="sh-ctl"><button class="btn${primary ? ' primary' : ''}" ${busy ? 'disabled' : `data-act="${act}" data-id="${esc(e.id)}"`}>${icon(ic)}${esc(label)}</button></div>`;
+  if (e.kind === 'lock') {
+    if (e.state === 'locking' || e.state === 'unlocking') return btn('', 'lock', e.state === 'locking' ? 'Locking\u2026' : 'Unlocking\u2026', false, true);
+    return e.locked ? btn('ask-unlock', 'unlock', 'Unlock', false) : btn('lock', 'lock', 'Lock', true);
+  }
+  if (e.kind === 'cover' && e.access) {
+    if (e.state === 'closing') return btn('', 'garage', 'Closing\u2026', false, true);
+    return e.state === 'closed' ? btn('ask-garage-open', 'garage', 'Open', false) : btn('garage-close', 'garage', 'Close', true);
+  }
+  return '';
 }
 
 // \u2500\u2500 src/ui/synthwave-scene.js
@@ -21938,7 +22046,8 @@ class PgDash extends HTMLElement {
     if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }   // a speaker or TV in Settings
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }
-    if (section === 'lights-on') { this._sheet = {type: 'lon-menu', id, back: this._sheet?.type === 'lights-on' ? this._sheet : null}; return this._render(); }   // a light in the Lights on popup (3.0.6)
+    if (section === 'lights-on') { this._sheet = {type: 'lon-menu', id, back: this._sheet?.type === 'lights-on' ? this._sheet : null}; return this._render(); }
+    if (section === 'secure-on') { this._sheet = {type: 'son-menu', id, back: this._sheet?.type === 'secure-on' ? this._sheet : null}; return this._render(); }   // a lock or garage door in the Locks & garage popup (3.1.0)   // a light in the Lights on popup (3.0.6)
     if (id === 'pg.button') { this._sheet = {type: 'pg-menu'}; return this._render(); }   // holding the PG button (3.0.0)   // an open part of a page
     if (id === 'addbox.media') { this._sheet = {type: 'addbox'}; return this._render(); }   // Home's Add a speaker or TV box
     if (/^car-card:/.test(section || '')) { this._sheet = {type: 'car-part', id, car: section.slice(9)}; return this._render(); }   // a part of a car's card
@@ -22642,6 +22751,11 @@ class PgDash extends HTMLElement {
     else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
     else if (s.type === 'pg-menu') html = pgMenuSheet(ctx, this._tabs());
     else if (s.type === 'lights-on') html = lightsOnSheet(ctx, s);
+    else if (s.type === 'secure-on') html = secureOnSheet(ctx, s);
+    else if (s.type === 'son-menu') {
+      html = secureOnMenu(ctx, s.id);
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+    }
     else if (s.type === 'lon-menu') {
       html = lightsOnMenu(ctx, s.id);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
@@ -23859,6 +23973,23 @@ class PgDash extends HTMLElement {
       // The hold menu's Exclude from All off / Include in All off (3.0.0; speakers and TVs for All Media Off, 3.1.0): the menu stays open, its row flips.
       // Lights on (3.0.6): Around the house's lights line opens it; a tap on a light turns it off, and nothing else.
       case 'lights-on': this._sheet = {type: 'lights-on', ids: lightsOn(m, this._profile).map(x => x.id)}; return this._render();
+      // Locks & garage (3.1.0): Around the house's line opens it; a tap locks or closes one (the same 'lock' and 'garage-close' as Security), the top button all.
+      case 'secure-on': this._sheet = {type: 'secure-on', ids: secureOn(this._ctx()).map(x => x.id)}; return this._render();
+      case 'son-all': {
+        const list = secureOn(this._ctx()), locks = list.filter(x => x.kind === 'lock'), gars = list.filter(x => x.kind !== 'lock');
+        if (!list.length) return this._toast('Everything is already locked and closed', 'shield');
+        this._haptic();
+        this._call([...(locks.length ? [{domain: 'lock', service: 'lock', data: {entity_id: locks.map(x => x.id)}}] : []), ...(gars.length ? [{domain: 'cover', service: 'close_cover', data: {entity_id: gars.map(x => x.id)}}] : [])]);
+        for (const x of list) this._optimistic(x.id, {state: x.kind === 'lock' ? 'locking' : 'closing'});
+        return this._toast([locks.length ? `Locking ${locks.length === 1 ? locks[0].fullName : `${locks.length} locks`}` : '', gars.length ? `closing ${gars.length === 1 ? gars[0].fullName : `${gars.length} garage doors`}` : ''].filter(Boolean).join(', ').replace(/^c/, 'C') + '\u2026', 'lock');
+      }
+      case 'son-exclude': {   // the popup's hold menu, or Settings \u2192 Security
+        const before = this._profile.secureIgnored || [], out = before.includes(id), nm = itemName(m, id);
+        await this._save({secureIgnored: out ? before.filter(x => x !== id) : [...before, id]});
+        if (this._sheet?.type === 'son-menu') this._sheet = this._sheet.back;
+        this._haptic(); this._render();
+        return this._toast(out ? `Around the house watches ${nm} again` : `Around the house no longer watches ${nm}`, out ? 'shield' : 'eyeoff', () => this._save({secureIgnored: before}));
+      }
       case 'lon-off': {
         if (!e?.on) return;
         this._haptic();
@@ -24030,11 +24161,13 @@ class PgDash extends HTMLElement {
         if (a === 'protect-arm') return PROTECT_ARM.includes(el.dataset.v) ? this._save({protect: {...cur, arm: el.dataset.v}}) : undefined;
         return this._save({protect: {...cur, ids: ids.includes(v) ? ids.filter(x => x !== v) : [...ids, v]}});
       }
-      case 'ask-unlock':
-        return this._sensitive(e, 'unlock');
+      case 'ask-unlock': case 'ask-garage-open': {   // from a history popup, Cancel or the answer comes back to it (3.1.0)
+        const from = ['state-history', 'secure-on'].includes(this._sheet?.type) ? this._sheet : null;
+        this._sensitive(e, a === 'ask-unlock' ? 'unlock' : 'open');
+        if (from && this._sheet?.type === 'confirm') { this._sheet.back = from; this._render(); }
+        return;
+      }
       case 'garage-close': this._call(coverCalls(e, false)); this._toast(`Closing ${e.fullName}\u2026`, 'garage'); return this._optimistic(id, {state: 'closing'});
-      case 'ask-garage-open':
-        return this._sensitive(e, 'open');
       case 'ask-alarm': {
         const st = el.dataset.v, label = el.textContent.trim();
         if (!e || e.state === st) return;

@@ -51,6 +51,24 @@ export function stateHistorySheet(ctx, s, data) {
       <div class="sh-key">${key}</div>
       ${changes.length ? `<ul class="sh-list">${changes.map(item).join('')}</ul>` : `<p class="hint">No changes in this time.</p>`}`;
   }
-  return `${head}<div class="hist-bar">${ranges}</div><div class="hist-body">${body}</div>
+  return `${head}${historyControl(e)}<div class="hist-bar">${ranges}</div><div class="hist-body">${body}</div>
     <div class="sh-foot"><button class="chip ghost" data-act="more" data-id="${esc(e.id)}">${icon('info')}History &amp; details in Home Assistant</button></div>${ctx.p.showIds ? menuIdLine(e.id) : ''}`;
+}
+
+/**
+ * A lock's Lock or Unlock, a garage door's Close or Open, at the top of its history (3.1.0), so a tap that meant to act needn't
+ * go back to the row. The same acts as Security's buttons: unlocking and opening still ask first, and the answer comes back here.
+ */
+export function historyControl(e) {
+  if (!e.available || e.jammed) return '';
+  const btn = (act, ic, label, primary, busy) => `<div class="sh-ctl"><button class="btn${primary ? ' primary' : ''}" ${busy ? 'disabled' : `data-act="${act}" data-id="${esc(e.id)}"`}>${icon(ic)}${esc(label)}</button></div>`;
+  if (e.kind === 'lock') {
+    if (e.state === 'locking' || e.state === 'unlocking') return btn('', 'lock', e.state === 'locking' ? 'Locking…' : 'Unlocking…', false, true);
+    return e.locked ? btn('ask-unlock', 'unlock', 'Unlock', false) : btn('lock', 'lock', 'Lock', true);
+  }
+  if (e.kind === 'cover' && e.access) {
+    if (e.state === 'closing') return btn('', 'garage', 'Closing…', false, true);
+    return e.state === 'closed' ? btn('ask-garage-open', 'garage', 'Open', false) : btn('garage-close', 'garage', 'Close', true);
+  }
+  return '';
 }

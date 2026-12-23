@@ -85,7 +85,7 @@ import {secondsDelay} from './ui/analog.js';
 import {saverBg, saverFace, saverLook, lookOf} from './ui/savers.js';
 import {SHOWN_SAVERS, saverDue, saverPatch, saverClock} from './core/saver.js';
 import {pgMenuSheet, pgPicker, pgLabel, pgButton} from './ui/pgbutton.js';
-import {lightsOn, lightsOnSheet, lightsOnMenu, lightMonPicker} from './ui/house.js';
+import {lightsOn, lightsOnSheet, lightsOnMenu, lightMonPicker, secureOn, secureOnSheet, secureOnMenu} from './ui/house.js';
 import {pgFromPick} from './core/pgbutton.js';
 import {tickerCals, tickerEvents, tickerShift, TICKER_STEP, TICKER_SPEED} from './core/ticker.js';
 import {tickerHtml} from './ui/ticker.js';
@@ -1160,7 +1160,8 @@ class PgDash extends HTMLElement {
     if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }   // a speaker or TV in Settings
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }
-    if (section === 'lights-on') { this._sheet = {type: 'lon-menu', id, back: this._sheet?.type === 'lights-on' ? this._sheet : null}; return this._render(); }   // a light in the Lights on popup (3.0.6)
+    if (section === 'lights-on') { this._sheet = {type: 'lon-menu', id, back: this._sheet?.type === 'lights-on' ? this._sheet : null}; return this._render(); }
+    if (section === 'secure-on') { this._sheet = {type: 'son-menu', id, back: this._sheet?.type === 'secure-on' ? this._sheet : null}; return this._render(); }   // a lock or garage door in the Locks & garage popup (3.1.0)   // a light in the Lights on popup (3.0.6)
     if (id === 'pg.button') { this._sheet = {type: 'pg-menu'}; return this._render(); }   // holding the PG button (3.0.0)   // an open part of a page
     if (id === 'addbox.media') { this._sheet = {type: 'addbox'}; return this._render(); }   // Home's Add a speaker or TV box
     if (/^car-card:/.test(section || '')) { this._sheet = {type: 'car-part', id, car: section.slice(9)}; return this._render(); }   // a part of a car's card
@@ -1864,6 +1865,11 @@ class PgDash extends HTMLElement {
     else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
     else if (s.type === 'pg-menu') html = pgMenuSheet(ctx, this._tabs());
     else if (s.type === 'lights-on') html = lightsOnSheet(ctx, s);
+    else if (s.type === 'secure-on') html = secureOnSheet(ctx, s);
+    else if (s.type === 'son-menu') {
+      html = secureOnMenu(ctx, s.id);
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+    }
     else if (s.type === 'lon-menu') {
       html = lightsOnMenu(ctx, s.id);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
@@ -3081,6 +3087,23 @@ class PgDash extends HTMLElement {
       // The hold menu's Exclude from All off / Include in All off (3.0.0; speakers and TVs for All Media Off, 3.1.0): the menu stays open, its row flips.
       // Lights on (3.0.6): Around the house's lights line opens it; a tap on a light turns it off, and nothing else.
       case 'lights-on': this._sheet = {type: 'lights-on', ids: lightsOn(m, this._profile).map(x => x.id)}; return this._render();
+      // Locks & garage (3.1.0): Around the house's line opens it; a tap locks or closes one (the same 'lock' and 'garage-close' as Security), the top button all.
+      case 'secure-on': this._sheet = {type: 'secure-on', ids: secureOn(this._ctx()).map(x => x.id)}; return this._render();
+      case 'son-all': {
+        const list = secureOn(this._ctx()), locks = list.filter(x => x.kind === 'lock'), gars = list.filter(x => x.kind !== 'lock');
+        if (!list.length) return this._toast('Everything is already locked and closed', 'shield');
+        this._haptic();
+        this._call([...(locks.length ? [{domain: 'lock', service: 'lock', data: {entity_id: locks.map(x => x.id)}}] : []), ...(gars.length ? [{domain: 'cover', service: 'close_cover', data: {entity_id: gars.map(x => x.id)}}] : [])]);
+        for (const x of list) this._optimistic(x.id, {state: x.kind === 'lock' ? 'locking' : 'closing'});
+        return this._toast([locks.length ? `Locking ${locks.length === 1 ? locks[0].fullName : `${locks.length} locks`}` : '', gars.length ? `closing ${gars.length === 1 ? gars[0].fullName : `${gars.length} garage doors`}` : ''].filter(Boolean).join(', ').replace(/^c/, 'C') + '…', 'lock');
+      }
+      case 'son-exclude': {   // the popup's hold menu, or Settings → Security
+        const before = this._profile.secureIgnored || [], out = before.includes(id), nm = itemName(m, id);
+        await this._save({secureIgnored: out ? before.filter(x => x !== id) : [...before, id]});
+        if (this._sheet?.type === 'son-menu') this._sheet = this._sheet.back;
+        this._haptic(); this._render();
+        return this._toast(out ? `Around the house watches ${nm} again` : `Around the house no longer watches ${nm}`, out ? 'shield' : 'eyeoff', () => this._save({secureIgnored: before}));
+      }
       case 'lon-off': {
         if (!e?.on) return;
         this._haptic();
@@ -3252,11 +3275,13 @@ class PgDash extends HTMLElement {
         if (a === 'protect-arm') return PROTECT_ARM.includes(el.dataset.v) ? this._save({protect: {...cur, arm: el.dataset.v}}) : undefined;
         return this._save({protect: {...cur, ids: ids.includes(v) ? ids.filter(x => x !== v) : [...ids, v]}});
       }
-      case 'ask-unlock':
-        return this._sensitive(e, 'unlock');
+      case 'ask-unlock': case 'ask-garage-open': {   // from a history popup, Cancel or the answer comes back to it (3.1.0)
+        const from = ['state-history', 'secure-on'].includes(this._sheet?.type) ? this._sheet : null;
+        this._sensitive(e, a === 'ask-unlock' ? 'unlock' : 'open');
+        if (from && this._sheet?.type === 'confirm') { this._sheet.back = from; this._render(); }
+        return;
+      }
       case 'garage-close': this._call(coverCalls(e, false)); this._toast(`Closing ${e.fullName}…`, 'garage'); return this._optimistic(id, {state: 'closing'});
-      case 'ask-garage-open':
-        return this._sensitive(e, 'open');
       case 'ask-alarm': {
         const st = el.dataset.v, label = el.textContent.trim();
         if (!e || e.state === st) return;

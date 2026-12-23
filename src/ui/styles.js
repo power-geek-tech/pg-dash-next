@@ -626,6 +626,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .lon-t{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:8px 4px 7px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);color:inherit;font:inherit;text-align:center;cursor:pointer}
 .lon-t .ic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--track);color:var(--ink2)}
 .lon-t.on .ic{background:rgba(var(--glow),.18);color:var(--accent)}
+.son-t.on .ic{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .lon-t b{max-width:100%;font-size:12.5px;font-weight:600;line-height:1.2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .lon-t small{font-size:11px;color:var(--ink3)}
 .lon-t[aria-disabled]{opacity:.5;cursor:default}
@@ -1164,6 +1165,8 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .sh-row b{font-size:14.5px;font-weight:650}.sh-row span{font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sh-dot{width:10px;height:10px;border-radius:50%}
 .sh-foot{display:flex;justify-content:center;margin-top:12px}
+.sh-ctl{display:flex;margin:0 0 10px}.sh-ctl .btn{flex:1;justify-content:center;gap:8px}
+.status .alert[data-act]{cursor:pointer}
 .hist-msg span,.hist-empty span{max-width:440px}
 .hist-empty svg.i{width:30px;height:30px;color:var(--ink3)}
 .hist-msg .btn{margin-top:6px}

@@ -685,10 +685,20 @@ function securityPage(ctx) {
         ${panels.length ? `<div class="set-row"><div><b>Alarm panel</b><span>${cur ? 'Arm and disarm from the Security page' : 'Hidden · doors, locks and cameras show either way'}</span></div>
           <select class="field" data-set="alarmPanel" aria-label="Alarm panel"><option value="">Off</option>${panels.map(e => `<option value="${esc(e.id)}" ${e === cur ? 'selected' : ''}>${esc(e.fullName)}${e.available ? '' : ' (offline)'}</option>`).join('')}</select></div>` : ''}`)
     + protectCard(ctx)
+    + secureMonCard(ctx)
     + camerasCard(ctx)
     + contactsCard(ctx)
     + setCard('', `<div class="set-row inline"><div><b>Around the house on Home</b><span>Whether Home shows it, how it says All secure, and when it opens · in Home Page</span></div><button class="chip" data-act="set-open" data-v="home">${icon('home')}Home Page</button></div>`, {key: 'sec-status-link'})
     + hiddenCard(p, ['cameras', 'locks', 'doors-out', 'doors-in', 'safety', 'security', 'ptz', 'ptzp']);
+}
+
+// Locks & garage (3.1.0): the locks and garage doors Around the house's line leaves out. Hold one in its popup to add it here.
+function secureMonCard({m, p}) {
+  const ids = (p.secureIgnored || []).filter(id => m.entities[id]);
+  if (!ids.length) return '';
+  const row = id => { const e = m.entities[id]; return `<div class="gn ign-row" data-key="smon-${esc(id)}"><span class="st" style="background:var(--track)">${icon(e.kind === 'lock' ? 'lock' : 'garage')}</span><span class="ign-t"><b>${esc(itemName(m, id))}</b><small>${esc(m.rooms[e.room]?.name || 'No room')}</small></span><button class="chip" data-act="son-exclude" data-id="${esc(id)}">Watch again</button></div>`; };
+  return setCard('Not watched on Home', `<p class="set-note">Around the house doesn’t say when these are unlocked or open, and its Lock all leaves them alone. The Security page still shows them. Hold one in Around the house’s Locks &amp; garage popup to add it.</p>
+    <div class="hidden-list">${ids.map(row).join('')}</div>`, {key: 'secure-mon'});
 }
 
 // Protect This House (3.1.0): what the Security page's button locks, closes and arms on this display. Car locks and the alarm are opt-in.
