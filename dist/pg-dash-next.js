@@ -4546,6 +4546,24 @@ const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const ids = (v, re, max = 60) => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && re.test(x)))].slice(0, max) : []);
 
 /** One alarm as it's kept: {id, name, time 'HH:MM', days (0 = Sunday; none = once), person, speakers, sats, phones, chime, repeat 1\u20135, on, voice}. */
+/** A typed message's longest length; a recording's longest, in seconds. */
+const ALARM_TEXT_MAX = 300, ALARM_REC_MAX = 60;
+/** A recording's file name, as PG Dash saves it in the media folder: pg-dash-alarm-<id>-<time>.<ext>. */
+const SOUND_NAME = /^pg-dash-alarm-[a-z0-9]{1,20}-[a-z0-9]{1,12}\.(webm|ogg|m4a)$/;
+const alarmSoundName = (id, ext, now = Date.now()) => `pg-dash-alarm-${id}-${now.toString(36)}.${['webm', 'ogg', 'm4a'].includes(ext) ? ext : 'webm'}`;
+/** The media-source address of a recording, for the tablets and for playing it back here. */
+const alarmSoundId = sound => `media-source://media_source/local/${sound.name}`;
+/**
+ * The folder Home Assistant keeps local media in, as a path HA-nnounce may read: Home Assistant allows its media folders for files
+ * (allowlist_external_dirs), /media on Home Assistant OS or <config>/media elsewhere. null when there's none, so there's no recording.
+ */
+function mediaDir(config) {
+  const dirs = Array.isArray(config?.allowlist_external_dirs) ? config.allowlist_external_dirs.filter(d => typeof d === 'string') : [];
+  return dirs.find(d => d === '/media') || dirs.find(d => /\/media\/?$/.test(d))?.replace(/\/$/, '') || null;
+}
+/** Is what it says ready: some text, or a recording kept or made. */
+const alarmSays = (a, hasNewRec = false) => a.say === 'time' || (a.say === 'text' ? !!a.message : !!a.sound || hasNewRec);
+
 function cleanAlarm(a) {
   if (!a || typeof a !== 'object' || typeof a.id !== 'string' || !/^[a-z0-9]{1,20}$/.test(a.id) || !TIME.test(a.time)) return null;
   return {
@@ -4556,6 +4574,11 @@ function cleanAlarm(a) {
     chime: typeof a.chime === 'string' && /^\w{1,30}$/.test(a.chime) ? a.chime : null,
     repeat: Math.max(1, Math.min(5, Math.round(+a.repeat) || 1)), on: a.on !== false,
     voice: cleanVoice(a.voice),   // the voice its speakers read it in (3.1.0); null: HA-nnounce's house voice
+    // What it says (3.1.0): 'time' (its name and the time), 'text' (typed, read out and sent to phones), or 'rec' (a recording in
+    // Home Assistant's media folder, played on speakers and tablets; phones get the time). `sound` is {name, dir} of that file.
+    say: ['text', 'rec'].includes(a.say) ? a.say : 'time',
+    message: typeof a.message === 'string' ? a.message.replace(/\s+/g, ' ').trim().slice(0, ALARM_TEXT_MAX) : '',
+    sound: a.sound && typeof a.sound === 'object' && SOUND_NAME.test(a.sound.name) && /^\/[\w./-]{1,200}$/.test(a.sound.dir) && !a.sound.dir.includes('..') ? {name: a.sound.name, dir: a.sound.dir} : null,
   };
 }
 const cleanAlarms = v => (Array.isArray(v) ? v.map(cleanAlarm).filter(Boolean).filter((a, i, all) => all.findIndex(b => b.id === a.id) === i).slice(0, ALARM_MAX) : []);
@@ -4584,7 +4607,8 @@ function alarmDays(days) {
   if (s === '0,6') return 'Weekends';
   return days.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ');
 }
-const alarmMessage = (a, use24) => `${a.name ? `${a.name}. ` : ''}It\u2019s ${alarmTime(a.time, use24)}.`;
+/** What it reads out and sends to phones: a typed message, or its name and the time. */
+const alarmMessage = (a, use24) => (a.say === 'text' && a.message ? a.message : `${a.name ? `${a.name}. ` : ''}It\u2019s ${alarmTime(a.time, use24)}.`);
 
 /** When it rings next (ms), or null when it's off. A one-time alarm rings at the next time it's on. */
 function nextRing(a, now, on = a.on) {
@@ -4603,8 +4627,9 @@ function nextRing(a, now, on = a.on) {
  */
 function alarmAutomation(a, {use24 = false} = {}) {
   const message = alarmMessage(a, use24), title = a.name || 'Alarm', ring = [];
-  if (a.speakers.length) ring.push({action: 'hannounce.announce', target: {entity_id: a.speakers}, data: {message, ...(a.chime ? {chime: a.chime} : {}), ...voiceData(a.voice)}, continue_on_error: true});
-  if (a.sats.length) ring.push({action: 'assist_satellite.announce', target: {entity_id: a.sats}, data: {message}, continue_on_error: true});
+  const rec = a.say === 'rec' && a.sound;   // a recording plays on speakers (HA-nnounce reads the file) and tablets (by its media-source address)
+  if (a.speakers.length) ring.push({action: 'hannounce.announce', target: {entity_id: a.speakers}, data: {...(rec ? {file: `${a.sound.dir}/${a.sound.name}`} : {message, ...voiceData(a.voice)}), ...(a.chime ? {chime: a.chime} : {})}, continue_on_error: true});
+  if (a.sats.length) ring.push({action: 'assist_satellite.announce', target: {entity_id: a.sats}, data: rec ? {media_id: alarmSoundId(a.sound)} : {message}, continue_on_error: true});
   for (const svc of a.phones) {
     ring.push({action: `notify.${svc}`, continue_on_error: true, data: {title, message, data: {
       tag: `pg-dash-alarm-${a.id}`, ttl: 0, priority: 'high', channel: 'alarm_stream',   // Android: rings on the alarm channel, even on silent
@@ -13737,6 +13762,7 @@ a.btn,a.chip{text-decoration:none}a.chip{color:inherit}
 
 
 
+
 const alarmPeople = states => Object.keys(states || {}).filter(id => id.startsWith('person.')).map(id => ({id, name: states[id].attributes?.friendly_name || id.slice(7)})).sort((a, b) => a.name.localeCompare(b.name));
 
 /** When it rings next, as a day: today, tomorrow, or the weekday. */
@@ -13764,7 +13790,7 @@ function alarmList(ctx) {
   const people = Object.fromEntries(alarmPeople(ctx.states).map(x => [x.id, x.name]));
   const row = a => {
     const on = alarmOn(a, ctx.states), at = nextRing(a, now, on);
-    const sub = [alarmDays(a.days), a.person ? `For ${people[a.person] || 'someone'}` : 'Everyone', alarmWhere(a, names)].join(' \u00b7 ');
+    const sub = [alarmDays(a.days), a.person ? `For ${people[a.person] || 'someone'}` : 'Everyone', alarmWhere(a, names), a.say === 'rec' && a.sound ? 'Recorded message' : a.say === 'text' && a.message ? 'Own message' : ''].filter(Boolean).join(' \u00b7 ');
     return `<div class="al-row${on ? '' : ' off'}"><button class="al-main" ${admin ? `data-act="alarm-edit" data-id="${esc(a.id)}"` : 'disabled'}>
       <b class="num">${esc(alarmTime(a.time, ctx.use24))}</b><span><b>${esc(a.name || 'Alarm')}</b><small>${esc(sub)}${at ? ` \u00b7 ${esc(ringDay(at, now))}` : ''}</small></span></button>
       ${admin ? `<button class="set-switch" data-act="alarm-on" data-id="${esc(a.id)}" role="switch" aria-checked="${on}" aria-label="${esc(a.name || 'Alarm')} ${esc(alarmTime(a.time, ctx.use24))}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button>` : ''}</div>`;
@@ -13787,20 +13813,44 @@ function alarmForm(ctx, s) {
   const sats = places.sats.length ? `<div class="al-sect"><small>Tablets</small><div class="ann-chips">${places.sats.map(x => tog('alarm-sat', x.id, d.sats.includes(x.id), x.name, 'tablet')).join('')}</div></div>` : '';
   const phones = places.phones.length ? `<div class="al-sect"><small>Phones \u00b7 through the Home Assistant app</small><div class="ann-chips">${places.phones.map(x => tog('alarm-phone', x.id, d.phones.includes(x.id), x.name, 'phone')).join('')}</div>
     <p class="hint">Android rings it on the alarm channel, even on silent. An iPhone needs Critical Alerts allowed for the Home Assistant app.</p></div>` : '';
-  const ok = alarmRings(d) && /^\d\d:\d\d$/.test(d.time);
+  const ok = alarmRings(d) && /^\d\d:\d\d$/.test(d.time) && alarmSays(d, !!s.rec?.blob);
   return `${head}<div class="al-form">
     <div class="al-top"><input class="field al-time num" type="time" data-alarm-time value="${esc(d.time)}" aria-label="Time"><input class="field" data-alarm-name maxlength="40" placeholder="Name (optional): Wake up" value="${esc(d.name)}" aria-label="Name"></div>
+    ${sayCard(ctx, s)}
     <div class="al-sect"><small>Repeat ${d.days.length ? `\u00b7 ${esc(alarmDays(d.days))}` : '\u00b7 none: rings once'}</small><div class="al-days">${days}</div></div>
     <div class="set-row"><div><b>For</b><span>Shown on this person\u2019s displays, or on every display</span></div><select class="field" data-alarm-person aria-label="For"><option value="">Everyone</option>${people.map(x => `<option value="${esc(x.id)}" ${d.person === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
     ${speakers}${voice}${sats}${phones}
     <div class="set-row"><div><b>Rings</b><span>Each time it\u2019s read out, 30 seconds apart</span></div><div class="seg">${[1, 3, 5].map(n => `<button data-act="alarm-repeat" data-v="${n}" aria-pressed="${d.repeat === n}">${n === 1 ? 'Once' : `${n} times`}</button>`).join('')}</div></div>
     ${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : ''}
     <div class="sheet-actions">${s.edit ? `<button class="btn" data-act="alarm-del" data-id="${esc(s.edit)}">${icon('trash')}Delete</button>` : ''}<button class="btn primary" data-act="alarm-save" ${ok && !s.busy ? '' : 'disabled'}>${s.busy ? 'Saving\u2026' : 'Save'}</button></div>
-    ${ok ? '' : '<p class="hint">Choose a time and at least one place for it to ring.</p>'}
+    ${ok ? '' : `<p class="hint">${!alarmSays(d, !!s.rec?.blob) ? (d.say === 'text' ? 'Type the message, or choose The time.' : 'Record the message, or choose The time.') : 'Choose a time and at least one place for it to ring.'}</p>`}
   </div>`;
 }
 
+/**
+ * What the alarm says (3.1.0): its name and the time, a typed message, or a recording. `s.rec` is the recorder:
+ * {on, left} while recording, {blob, url, ext} once there's a new one. A recording needs the microphone and Home Assistant's media folder.
+ */
+function sayCard(ctx, s) {
+  const d = s.draft, r = s.rec || {}, why = ctx.annCan !== 'voice' ? MIC_WHY[ctx.annCan] : r.denied ? MIC_WHY.denied : !ctx.mediaDir ? 'Home Assistant has no media folder PG Dash can save a recording in.' : '';
+  const seg = `<div class="seg">${[['time', 'The time'], ['text', 'Type'], ['rec', 'Record']].map(([v, n]) => `<button data-act="alarm-say" data-v="${v}" aria-pressed="${d.say === v}">${n}</button>`).join('')}</div>`;
+  let body = '';
+  if (d.say === 'time') body = `<p class="hint">It says ${d.name ? 'its name and ' : ''}the time: \u201c${esc(d.name ? `${d.name}. ` : '')}It\u2019s ${esc(alarmTime(d.time, ctx.use24))}.\u201d</p>`;
+  else if (d.say === 'text') body = `<textarea class="field al-msg" data-alarm-message maxlength="${ALARM_TEXT_MAX}" rows="2" placeholder="Good morning! Time to get up for school." aria-label="Message">${esc(d.message)}</textarea><p class="hint">Read out on the speakers and tablets, and sent to the phones.</p>`;
+  else {
+    const has = r.blob || (d.sound && !r.cleared);
+    body = why ? `<p class="hint">${icon('alert')} ${esc(why)}</p>`
+      : r.on ? `<div class="al-rec on"><button class="btn primary" data-act="alarm-rec" aria-label="Stop recording">${icon('stop')}Stop</button><span data-alarm-left class="num">${Math.ceil(r.left ?? ALARM_REC_MAX)} s left</span></div>`
+      : `<div class="al-rec">${has ? `<button class="btn" data-act="alarm-rec-play">${icon('play')}Play</button>` : ''}<button class="btn${has ? '' : ' primary'}" data-act="alarm-rec">${icon('mic')}${has ? 'Record again' : 'Record'}</button>${has ? `<button class="iconbtn" data-act="alarm-rec-clear" aria-label="Remove the recording">${icon('trash')}</button>` : ''}</div>
+        <p class="hint">Up to ${ALARM_REC_MAX} seconds. It plays on the speakers and tablets; phones show the time.${r.blob ? ' Saved with the alarm.' : ''}</p>`;
+  }
+  return `<div class="al-sect"><small>Message</small>${seg}${body}</div>`;
+}
+
 const ALARMS_CSS = `
+.al-msg{width:100%;min-height:64px;margin-top:8px;resize:vertical;font:inherit}
+.al-rec{display:flex;align-items:center;gap:10px;margin-top:8px}.al-rec.on span{color:var(--ink2)}
+.al-sect .seg{margin-top:2px}
 .al-list{display:flex;flex-direction:column;gap:8px;margin:6px 0 4px}
 .al-row{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 4px;border-radius:16px;background:var(--track)}
 .al-row.off .al-main{opacity:.55}
@@ -22138,7 +22188,7 @@ class PgDash extends HTMLElement {
     return {
       m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
-      services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
+      services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
       selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...(this._cal.events.length ? {events: this._calShown(this._cal.events)} : {})}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
@@ -22749,26 +22799,93 @@ class PgDash extends HTMLElement {
   // \u2500\u2500 Alarms (3.0, src/core/alarms.js): Home Assistant automations written by an administrator, listed for every display \u2500\u2500
 
   _alarmOpen(draft = null, edit = null) {
+    this._alarmRecStop(false);
     this._sheet = draft ? {type: 'alarms', draft, edit} : {type: 'alarms'};
     this._render();
   }
   _alarmDraft(id = null) {
     const a = id ? (this._store.household().alarms || []).find(x => x.id === id) : null;
     return a ? {...a, days: [...a.days], speakers: [...a.speakers], sats: [...a.sats], phones: [...a.phones]}
-      : {time: '07:00', name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1, voice: null};
+      : {time: '07:00', name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1, voice: null, say: 'time', message: '', sound: null};
+  }
+  /** A recording the alarm no longer plays: taken out of the media folder. A failure leaves it there, harmless. */
+  _alarmSoundGone(sound) { this._hass.connection.sendMessagePromise({type: 'media_source/local_source/remove', media_content_id: alarmSoundId(sound)}).catch(() => {}); }
+  /** Records the alarm's message (3.1.0): until Stop or ALARM_REC_MAX seconds. It's kept in the form until the alarm is saved. */
+  async _alarmRec() {
+    const s = this._sheet;
+    if (s?.type !== 'alarms' || !s.draft || s.rec?.on || this._annCan() !== 'voice') return;
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); } catch (e) {
+      this._sheet = {...this._sheet, rec: {...this._sheet.rec, denied: e?.name === 'NotAllowedError' || e?.name === 'SecurityError'}, error: e?.name === 'NotAllowedError' ? null : 'The microphone didn\u2019t start. Check that one is connected and not in use.'};
+      return this._render();
+    }
+    const fmt = recType(t => MediaRecorder.isTypeSupported(t)), chunks = [];
+    let rec;
+    try { rec = new MediaRecorder(stream, fmt.type ? {mimeType: fmt.type} : undefined); } catch { rec = new MediaRecorder(stream); }
+    const r = {start: Date.now(), rec, stream, keep: false};
+    rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      stream.getTracks().forEach(x => x.stop());
+      clearInterval(r.tick);
+      if (!r.keep || this._sheet?.type !== 'alarms' || !chunks.length) return;
+      const blob = new Blob(chunks, {type: (rec.mimeType || fmt.type || 'audio/webm').split(';')[0]});
+      if (this._sheet.rec?.url) URL.revokeObjectURL(this._sheet.rec.url);
+      this._sheet = {...this._sheet, rec: {blob, url: URL.createObjectURL(blob), ext: fmt.ext}};
+      this._render();
+    };
+    r.tick = setInterval(() => {
+      const left = ALARM_REC_MAX - (Date.now() - r.start) / 1000, el = this.shadowRoot.querySelector('[data-alarm-left]');
+      if (left <= 0 || this._sheet?.type !== 'alarms') return this._alarmRecStop(left <= 0);
+      if (el) el.textContent = `${Math.ceil(left)} s left`;
+    }, 250);
+    rec.start(250);
+    this._alarmRecorder = r;
+    this._sheet = {...this._sheet, rec: {on: true, left: ALARM_REC_MAX}, error: null};
+    this._haptic();
+    this._render();
+  }
+  _alarmRecStop(keep) {
+    const r = this._alarmRecorder;
+    if (!r) return;
+    this._alarmRecorder = null;
+    r.keep = keep;
+    if (!keep && this._sheet?.type === 'alarms' && this._sheet.rec?.on) this._sheet = {...this._sheet, rec: null};
+    try { if (r.rec.state !== 'inactive') r.rec.stop(); else r.rec.onstop(); } catch { r.stream.getTracks().forEach(x => x.stop()); clearInterval(r.tick); }
+  }
+  /** Plays the new recording here, or the saved one from Home Assistant. */
+  async _alarmRecPlay() {
+    const s = this._sheet;
+    let url = s?.rec?.url;
+    if (!url && s?.draft?.sound) { try { url = (await this._hass.connection.sendMessagePromise({type: 'media_source/resolve_media', media_content_id: alarmSoundId(s.draft.sound)})).url; url = this._hass.hassUrl ? this._hass.hassUrl(url) : url; } catch { /* it's gone */ } }
+    if (!url) return this._toast('That recording isn\u2019t there any more \u00b7 record it again', 'alert');
+    try { this._alarmAudio?.pause(); this._alarmAudio = new Audio(url); await this._alarmAudio.play(); } catch { this._toast('It didn\u2019t play on this display', 'alert'); }
   }
   /** Saves an alarm: its automation first (so a failure leaves the list as it was), then the household's list. Admins only. */
   async _alarmSave() {
     const s = this._sheet;
     if (!s?.draft || s.busy || !this._hass.user?.is_admin) return;
-    const a = cleanAlarm({...s.draft, id: s.edit || Date.now().toString(36), on: true});
+    const id = s.edit || Date.now().toString(36), rec = s.rec?.blob ? s.rec : null;
+    let a = cleanAlarm({...s.draft, id, on: true, sound: s.rec?.cleared ? null : s.draft.sound});
     if (!a || !alarmRings(a)) { this._sheet = {...s, error: 'Choose a time and at least one place for it to ring.'}; return this._render(); }
+    if (!alarmSays(a, !!rec)) { this._sheet = {...s, error: a.say === 'text' ? 'Type the message first.' : 'Record the message first.'}; return this._render(); }
     this._sheet = {...s, busy: true, error: null};
     this._render();
+    const old = (this._store.household().alarms || []).find(x => x.id === id)?.sound || null;
     try {
+      // A new recording goes into Home Assistant's media folder first, under a new name (so nothing plays an old copy).
+      if (a.say === 'rec' && rec) {
+        const dir = mediaDir(this._hass.config), name = alarmSoundName(id, rec.ext), body = new FormData();
+        if (!dir) throw new Error('Home Assistant has no media folder to keep the recording in');
+        body.append('media_content_id', 'media-source://media_source/local');
+        body.append('file', new File([rec.blob], name, {type: rec.blob.type || 'audio/webm'}));
+        const r = await this._hass.fetchWithAuth('/api/media_source/local_source/upload', {method: 'POST', body});
+        if (!r.ok) throw new Error(`the recording wasn\u2019t saved (${r.status})`);
+        a = {...a, sound: {name, dir}};
+      }
       await this._hass.callApi('POST', `config/automation/config/${alarmAutoId(a)}`, alarmAutomation(a, {use24: this._use24()}));
       const list = this._store.household().alarms || [];
       await this._store.setAlarms(s.edit ? list.map(x => (x.id === a.id ? a : x)) : [...list, a]);
+      if (old && (a.say !== 'rec' || a.sound?.name !== old.name)) this._alarmSoundGone(old);   // the recording it no longer plays
       const ent = alarmEntity(a, this._hass.states);
       if (ent && this._hass.states[ent].state === 'off') await this._hass.callService('automation', 'turn_on', {entity_id: ent}).catch(() => {});
       this._toast(`Alarm set for ${alarmTime(a.time, this._use24())}`, 'bell');
@@ -22799,6 +22916,7 @@ class PgDash extends HTMLElement {
       if (alarmEntity(a, this._hass.states)) { this._sheet = {...s, sure: false, error: `Home Assistant didn\u2019t delete it: ${e?.body?.message || e?.message || 'no answer'}`}; return this._render(); }
     }
     await this._store.setAlarms(list.filter(x => x.id !== id));
+    if (a.sound) this._alarmSoundGone(a.sound);
     this._toast(`${a.name || 'Alarm'} deleted`, 'trash');
     this._alarmOpen();
   }
@@ -23901,6 +24019,10 @@ class PgDash extends HTMLElement {
       case 'chore-save': return this._choreSave();
       case 'chore-del': return this._choreDelete(id);
       case 'fam-make-list': return this._famMakeList();
+      case 'alarm-say': this._sheet = {...this._sheet, draft: {...this._sheet.draft, say: el.dataset.v}, error: null}; return this._render();
+      case 'alarm-rec': return this._alarmRecorder ? this._alarmRecStop(true) : this._alarmRec();
+      case 'alarm-rec-play': return this._alarmRecPlay();
+      case 'alarm-rec-clear': { const r = this._sheet?.rec; if (r?.url) URL.revokeObjectURL(r.url); this._sheet = {...this._sheet, rec: {cleared: true}}; return this._render(); }
       case 'alarm-new': return this._alarmOpen(this._alarmDraft());
       case 'alarm-edit': return this._alarmOpen(this._alarmDraft(id), id);
       case 'alarm-back': return this._alarmOpen();
@@ -24853,6 +24975,10 @@ class PgDash extends HTMLElement {
         const k = t.matches('[data-chore-name]') ? 'name' : t.matches('[data-chore-time]') ? 'time' : 'who';
         this._sheet = {...this._sheet, draft: {...this._sheet.draft, [k]: t.value || (k === 'name' ? '' : null)}};
         if (k === 'name') { const b = root.querySelector('[data-act=chore-save]'); if (b) b.disabled = !t.value.trim() || !this._sheet.draft.days.length; }
+      } else if (t.matches('[data-alarm-message]') && this._sheet?.type === 'alarms' && this._sheet.draft) {
+        this._sheet = {...this._sheet, draft: {...this._sheet.draft, message: t.value}};   // no redraw while typing: Save follows here
+        const b = root.querySelector('[data-act=alarm-save]');
+        if (b) b.disabled = !t.value.trim() || !alarmRings(this._sheet.draft);
       } else if (t.matches('[data-alarm-time], [data-alarm-name], [data-alarm-person]') && this._sheet?.draft) {
         const k = t.matches('[data-alarm-time]') ? 'time' : t.matches('[data-alarm-name]') ? 'name' : 'person';
         this._sheet = {...this._sheet, draft: {...this._sheet.draft, [k]: k === 'person' ? t.value || null : t.value}};

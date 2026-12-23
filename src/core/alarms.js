@@ -14,6 +14,24 @@ const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const ids = (v, re, max = 60) => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && re.test(x)))].slice(0, max) : []);
 
 /** One alarm as it's kept: {id, name, time 'HH:MM', days (0 = Sunday; none = once), person, speakers, sats, phones, chime, repeat 1–5, on, voice}. */
+/** A typed message's longest length; a recording's longest, in seconds. */
+export const ALARM_TEXT_MAX = 300, ALARM_REC_MAX = 60;
+/** A recording's file name, as PG Dash saves it in the media folder: pg-dash-alarm-<id>-<time>.<ext>. */
+const SOUND_NAME = /^pg-dash-alarm-[a-z0-9]{1,20}-[a-z0-9]{1,12}\.(webm|ogg|m4a)$/;
+export const alarmSoundName = (id, ext, now = Date.now()) => `pg-dash-alarm-${id}-${now.toString(36)}.${['webm', 'ogg', 'm4a'].includes(ext) ? ext : 'webm'}`;
+/** The media-source address of a recording, for the tablets and for playing it back here. */
+export const alarmSoundId = sound => `media-source://media_source/local/${sound.name}`;
+/**
+ * The folder Home Assistant keeps local media in, as a path HA-nnounce may read: Home Assistant allows its media folders for files
+ * (allowlist_external_dirs), /media on Home Assistant OS or <config>/media elsewhere. null when there's none, so there's no recording.
+ */
+export function mediaDir(config) {
+  const dirs = Array.isArray(config?.allowlist_external_dirs) ? config.allowlist_external_dirs.filter(d => typeof d === 'string') : [];
+  return dirs.find(d => d === '/media') || dirs.find(d => /\/media\/?$/.test(d))?.replace(/\/$/, '') || null;
+}
+/** Is what it says ready: some text, or a recording kept or made. */
+export const alarmSays = (a, hasNewRec = false) => a.say === 'time' || (a.say === 'text' ? !!a.message : !!a.sound || hasNewRec);
+
 export function cleanAlarm(a) {
   if (!a || typeof a !== 'object' || typeof a.id !== 'string' || !/^[a-z0-9]{1,20}$/.test(a.id) || !TIME.test(a.time)) return null;
   return {
@@ -24,6 +42,11 @@ export function cleanAlarm(a) {
     chime: typeof a.chime === 'string' && /^\w{1,30}$/.test(a.chime) ? a.chime : null,
     repeat: Math.max(1, Math.min(5, Math.round(+a.repeat) || 1)), on: a.on !== false,
     voice: cleanVoice(a.voice),   // the voice its speakers read it in (3.1.0); null: HA-nnounce's house voice
+    // What it says (3.1.0): 'time' (its name and the time), 'text' (typed, read out and sent to phones), or 'rec' (a recording in
+    // Home Assistant's media folder, played on speakers and tablets; phones get the time). `sound` is {name, dir} of that file.
+    say: ['text', 'rec'].includes(a.say) ? a.say : 'time',
+    message: typeof a.message === 'string' ? a.message.replace(/\s+/g, ' ').trim().slice(0, ALARM_TEXT_MAX) : '',
+    sound: a.sound && typeof a.sound === 'object' && SOUND_NAME.test(a.sound.name) && /^\/[\w./-]{1,200}$/.test(a.sound.dir) && !a.sound.dir.includes('..') ? {name: a.sound.name, dir: a.sound.dir} : null,
   };
 }
 export const cleanAlarms = v => (Array.isArray(v) ? v.map(cleanAlarm).filter(Boolean).filter((a, i, all) => all.findIndex(b => b.id === a.id) === i).slice(0, ALARM_MAX) : []);
@@ -52,7 +75,8 @@ export function alarmDays(days) {
   if (s === '0,6') return 'Weekends';
   return days.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ');
 }
-export const alarmMessage = (a, use24) => `${a.name ? `${a.name}. ` : ''}It’s ${alarmTime(a.time, use24)}.`;
+/** What it reads out and sends to phones: a typed message, or its name and the time. */
+export const alarmMessage = (a, use24) => (a.say === 'text' && a.message ? a.message : `${a.name ? `${a.name}. ` : ''}It’s ${alarmTime(a.time, use24)}.`);
 
 /** When it rings next (ms), or null when it's off. A one-time alarm rings at the next time it's on. */
 export function nextRing(a, now, on = a.on) {
@@ -71,8 +95,9 @@ export function nextRing(a, now, on = a.on) {
  */
 export function alarmAutomation(a, {use24 = false} = {}) {
   const message = alarmMessage(a, use24), title = a.name || 'Alarm', ring = [];
-  if (a.speakers.length) ring.push({action: 'hannounce.announce', target: {entity_id: a.speakers}, data: {message, ...(a.chime ? {chime: a.chime} : {}), ...voiceData(a.voice)}, continue_on_error: true});
-  if (a.sats.length) ring.push({action: 'assist_satellite.announce', target: {entity_id: a.sats}, data: {message}, continue_on_error: true});
+  const rec = a.say === 'rec' && a.sound;   // a recording plays on speakers (HA-nnounce reads the file) and tablets (by its media-source address)
+  if (a.speakers.length) ring.push({action: 'hannounce.announce', target: {entity_id: a.speakers}, data: {...(rec ? {file: `${a.sound.dir}/${a.sound.name}`} : {message, ...voiceData(a.voice)}), ...(a.chime ? {chime: a.chime} : {})}, continue_on_error: true});
+  if (a.sats.length) ring.push({action: 'assist_satellite.announce', target: {entity_id: a.sats}, data: rec ? {media_id: alarmSoundId(a.sound)} : {message}, continue_on_error: true});
   for (const svc of a.phones) {
     ring.push({action: `notify.${svc}`, continue_on_error: true, data: {title, message, data: {
       tag: `pg-dash-alarm-${a.id}`, ttl: 0, priority: 'high', channel: 'alarm_stream',   // Android: rings on the alarm channel, even on silent

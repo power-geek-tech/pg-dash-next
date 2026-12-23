@@ -94,7 +94,7 @@ import {vehicleDevices} from './core/vehicles.js';
 import {renderSports, teamSheet, teamMenuSheet} from './ui/sports.js';
 import {renderAnnounce, annPickSheet, annPickList, annSpeakerSheet, annGroupSheet, annVoiceSheet} from './ui/announce.js';
 import {alarmsSheet} from './ui/alarms.js';
-import {cleanAlarm, alarmRings, alarmAutoId, alarmAutomation, alarmEntity, alarmOn, alarmTime, alarmPlaces} from './core/alarms.js';
+import {cleanAlarm, alarmRings, alarmAutoId, alarmAutomation, alarmEntity, alarmOn, alarmTime, alarmPlaces, alarmSays, alarmSoundName, alarmSoundId, mediaDir, ALARM_REC_MAX} from './core/alarms.js';
 import {hasAnnounce, micSupport, readInfo, recType, choiceTargets, annError, annSentLine, annShown, withAllPlayers, VOICE_SAMPLE, cleanVoice, voiceData, readEngines, readVoices, voiceSpot} from './core/announce.js';
 import {allTeams} from './core/sports.js';
 import {carDetailRows, carSections, carCardPatch, carControls, carStartCall, carStartOpts, carRunning} from './core/cars.js';
@@ -1493,7 +1493,7 @@ class PgDash extends HTMLElement {
     return {
       m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
-      services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
+      services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
       selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...(this._cal.events.length ? {events: this._calShown(this._cal.events)} : {})}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
@@ -2104,26 +2104,93 @@ class PgDash extends HTMLElement {
   // ── Alarms (3.0, src/core/alarms.js): Home Assistant automations written by an administrator, listed for every display ──
 
   _alarmOpen(draft = null, edit = null) {
+    this._alarmRecStop(false);
     this._sheet = draft ? {type: 'alarms', draft, edit} : {type: 'alarms'};
     this._render();
   }
   _alarmDraft(id = null) {
     const a = id ? (this._store.household().alarms || []).find(x => x.id === id) : null;
     return a ? {...a, days: [...a.days], speakers: [...a.speakers], sats: [...a.sats], phones: [...a.phones]}
-      : {time: '07:00', name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1, voice: null};
+      : {time: '07:00', name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1, voice: null, say: 'time', message: '', sound: null};
+  }
+  /** A recording the alarm no longer plays: taken out of the media folder. A failure leaves it there, harmless. */
+  _alarmSoundGone(sound) { this._hass.connection.sendMessagePromise({type: 'media_source/local_source/remove', media_content_id: alarmSoundId(sound)}).catch(() => {}); }
+  /** Records the alarm's message (3.1.0): until Stop or ALARM_REC_MAX seconds. It's kept in the form until the alarm is saved. */
+  async _alarmRec() {
+    const s = this._sheet;
+    if (s?.type !== 'alarms' || !s.draft || s.rec?.on || this._annCan() !== 'voice') return;
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); } catch (e) {
+      this._sheet = {...this._sheet, rec: {...this._sheet.rec, denied: e?.name === 'NotAllowedError' || e?.name === 'SecurityError'}, error: e?.name === 'NotAllowedError' ? null : 'The microphone didn’t start. Check that one is connected and not in use.'};
+      return this._render();
+    }
+    const fmt = recType(t => MediaRecorder.isTypeSupported(t)), chunks = [];
+    let rec;
+    try { rec = new MediaRecorder(stream, fmt.type ? {mimeType: fmt.type} : undefined); } catch { rec = new MediaRecorder(stream); }
+    const r = {start: Date.now(), rec, stream, keep: false};
+    rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      stream.getTracks().forEach(x => x.stop());
+      clearInterval(r.tick);
+      if (!r.keep || this._sheet?.type !== 'alarms' || !chunks.length) return;
+      const blob = new Blob(chunks, {type: (rec.mimeType || fmt.type || 'audio/webm').split(';')[0]});
+      if (this._sheet.rec?.url) URL.revokeObjectURL(this._sheet.rec.url);
+      this._sheet = {...this._sheet, rec: {blob, url: URL.createObjectURL(blob), ext: fmt.ext}};
+      this._render();
+    };
+    r.tick = setInterval(() => {
+      const left = ALARM_REC_MAX - (Date.now() - r.start) / 1000, el = this.shadowRoot.querySelector('[data-alarm-left]');
+      if (left <= 0 || this._sheet?.type !== 'alarms') return this._alarmRecStop(left <= 0);
+      if (el) el.textContent = `${Math.ceil(left)} s left`;
+    }, 250);
+    rec.start(250);
+    this._alarmRecorder = r;
+    this._sheet = {...this._sheet, rec: {on: true, left: ALARM_REC_MAX}, error: null};
+    this._haptic();
+    this._render();
+  }
+  _alarmRecStop(keep) {
+    const r = this._alarmRecorder;
+    if (!r) return;
+    this._alarmRecorder = null;
+    r.keep = keep;
+    if (!keep && this._sheet?.type === 'alarms' && this._sheet.rec?.on) this._sheet = {...this._sheet, rec: null};
+    try { if (r.rec.state !== 'inactive') r.rec.stop(); else r.rec.onstop(); } catch { r.stream.getTracks().forEach(x => x.stop()); clearInterval(r.tick); }
+  }
+  /** Plays the new recording here, or the saved one from Home Assistant. */
+  async _alarmRecPlay() {
+    const s = this._sheet;
+    let url = s?.rec?.url;
+    if (!url && s?.draft?.sound) { try { url = (await this._hass.connection.sendMessagePromise({type: 'media_source/resolve_media', media_content_id: alarmSoundId(s.draft.sound)})).url; url = this._hass.hassUrl ? this._hass.hassUrl(url) : url; } catch { /* it's gone */ } }
+    if (!url) return this._toast('That recording isn’t there any more · record it again', 'alert');
+    try { this._alarmAudio?.pause(); this._alarmAudio = new Audio(url); await this._alarmAudio.play(); } catch { this._toast('It didn’t play on this display', 'alert'); }
   }
   /** Saves an alarm: its automation first (so a failure leaves the list as it was), then the household's list. Admins only. */
   async _alarmSave() {
     const s = this._sheet;
     if (!s?.draft || s.busy || !this._hass.user?.is_admin) return;
-    const a = cleanAlarm({...s.draft, id: s.edit || Date.now().toString(36), on: true});
+    const id = s.edit || Date.now().toString(36), rec = s.rec?.blob ? s.rec : null;
+    let a = cleanAlarm({...s.draft, id, on: true, sound: s.rec?.cleared ? null : s.draft.sound});
     if (!a || !alarmRings(a)) { this._sheet = {...s, error: 'Choose a time and at least one place for it to ring.'}; return this._render(); }
+    if (!alarmSays(a, !!rec)) { this._sheet = {...s, error: a.say === 'text' ? 'Type the message first.' : 'Record the message first.'}; return this._render(); }
     this._sheet = {...s, busy: true, error: null};
     this._render();
+    const old = (this._store.household().alarms || []).find(x => x.id === id)?.sound || null;
     try {
+      // A new recording goes into Home Assistant's media folder first, under a new name (so nothing plays an old copy).
+      if (a.say === 'rec' && rec) {
+        const dir = mediaDir(this._hass.config), name = alarmSoundName(id, rec.ext), body = new FormData();
+        if (!dir) throw new Error('Home Assistant has no media folder to keep the recording in');
+        body.append('media_content_id', 'media-source://media_source/local');
+        body.append('file', new File([rec.blob], name, {type: rec.blob.type || 'audio/webm'}));
+        const r = await this._hass.fetchWithAuth('/api/media_source/local_source/upload', {method: 'POST', body});
+        if (!r.ok) throw new Error(`the recording wasn’t saved (${r.status})`);
+        a = {...a, sound: {name, dir}};
+      }
       await this._hass.callApi('POST', `config/automation/config/${alarmAutoId(a)}`, alarmAutomation(a, {use24: this._use24()}));
       const list = this._store.household().alarms || [];
       await this._store.setAlarms(s.edit ? list.map(x => (x.id === a.id ? a : x)) : [...list, a]);
+      if (old && (a.say !== 'rec' || a.sound?.name !== old.name)) this._alarmSoundGone(old);   // the recording it no longer plays
       const ent = alarmEntity(a, this._hass.states);
       if (ent && this._hass.states[ent].state === 'off') await this._hass.callService('automation', 'turn_on', {entity_id: ent}).catch(() => {});
       this._toast(`Alarm set for ${alarmTime(a.time, this._use24())}`, 'bell');
@@ -2154,6 +2221,7 @@ class PgDash extends HTMLElement {
       if (alarmEntity(a, this._hass.states)) { this._sheet = {...s, sure: false, error: `Home Assistant didn’t delete it: ${e?.body?.message || e?.message || 'no answer'}`}; return this._render(); }
     }
     await this._store.setAlarms(list.filter(x => x.id !== id));
+    if (a.sound) this._alarmSoundGone(a.sound);
     this._toast(`${a.name || 'Alarm'} deleted`, 'trash');
     this._alarmOpen();
   }
@@ -3256,6 +3324,10 @@ class PgDash extends HTMLElement {
       case 'chore-save': return this._choreSave();
       case 'chore-del': return this._choreDelete(id);
       case 'fam-make-list': return this._famMakeList();
+      case 'alarm-say': this._sheet = {...this._sheet, draft: {...this._sheet.draft, say: el.dataset.v}, error: null}; return this._render();
+      case 'alarm-rec': return this._alarmRecorder ? this._alarmRecStop(true) : this._alarmRec();
+      case 'alarm-rec-play': return this._alarmRecPlay();
+      case 'alarm-rec-clear': { const r = this._sheet?.rec; if (r?.url) URL.revokeObjectURL(r.url); this._sheet = {...this._sheet, rec: {cleared: true}}; return this._render(); }
       case 'alarm-new': return this._alarmOpen(this._alarmDraft());
       case 'alarm-edit': return this._alarmOpen(this._alarmDraft(id), id);
       case 'alarm-back': return this._alarmOpen();
@@ -4208,6 +4280,10 @@ class PgDash extends HTMLElement {
         const k = t.matches('[data-chore-name]') ? 'name' : t.matches('[data-chore-time]') ? 'time' : 'who';
         this._sheet = {...this._sheet, draft: {...this._sheet.draft, [k]: t.value || (k === 'name' ? '' : null)}};
         if (k === 'name') { const b = root.querySelector('[data-act=chore-save]'); if (b) b.disabled = !t.value.trim() || !this._sheet.draft.days.length; }
+      } else if (t.matches('[data-alarm-message]') && this._sheet?.type === 'alarms' && this._sheet.draft) {
+        this._sheet = {...this._sheet, draft: {...this._sheet.draft, message: t.value}};   // no redraw while typing: Save follows here
+        const b = root.querySelector('[data-act=alarm-save]');
+        if (b) b.disabled = !t.value.trim() || !alarmRings(this._sheet.draft);
       } else if (t.matches('[data-alarm-time], [data-alarm-name], [data-alarm-person]') && this._sheet?.draft) {
         const k = t.matches('[data-alarm-time]') ? 'time' : t.matches('[data-alarm-name]') ? 'name' : 'person';
         this._sheet = {...this._sheet, draft: {...this._sheet.draft, [k]: k === 'person' ? t.value || null : t.value}};

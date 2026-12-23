@@ -277,7 +277,10 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     return out;
   }
 
+  const media = new Map();   // name → a blob address, for alarm recordings
   const ANSWERS = {
+    'media_source/local_source/remove': msg => { media.delete(String(msg.media_content_id).split('/').pop()); return null; },
+    'media_source/resolve_media': msg => { const url = media.get(String(msg.media_content_id).split('/').pop()); if (!url) throw new Error('not found'); return {url, mime_type: 'audio/webm'}; },
     // Check now: the Marketplace's Refresh information. With update=check it "finds" the newer version (demo_next).
     'marketplace/repositories/list': () => [{id: '1', full_name: 'power-geek-tech/pg-dash-next', file_name: 'pg-dash-next.js', installed: true}],
     'marketplace/repository/refresh': () => { const id = 'update.pg_dash_next', n = get(id)?.attributes.demo_next; if (n) { set(id, 'on', {latest_version: n, demo_next: null}); changed(); } return null; },
@@ -340,7 +343,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
 
   const uploads = new Map([['demophoto', 'clock-photo.svg']]);   // ckphoto=1: Clock Mode's background photo, as if uploaded
   const hass = {
-    config: {version: '2026.12.3', unit_system: {temperature: '°F', length: 'mi', wind_speed: 'mph', pressure: 'psi', accumulated_precipitation: 'in'}, time_zone: 'America/New_York'},
+    config: {version: '2026.12.3', allowlist_external_dirs: ['/config/www', '/media'], unit_system: {temperature: '°F', length: 'mi', wind_speed: 'mph', pressure: 'psi', accumulated_precipitation: 'in'}, time_zone: 'America/New_York'},
     states: house.states, themes: {darkMode: dark}, locale: {time_format: '12', language: 'en'}, language: 'en',
     user: {id: 'user_sam', is_admin: true, name: 'Sam Rivera'}, callService,
     // Uploaded pictures (Settings → Birthdays) stay in this page: /api/image/serve/<id>/… is drawn from the file itself.
@@ -350,6 +353,12 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
         const targets = String(init.body.get('targets') || '').split(',').filter(Boolean);
         if (!init.body.get('audio')?.size) return new Response(JSON.stringify({code: 'no_audio', message: 'No audio received'}), {status: 400});
         return new Response(JSON.stringify({...annSend('upload', targets), targets}), {status: 200, headers: {'content-type': 'application/json'}});
+      }
+      // An alarm's recorded message (3.1.0) goes into Home Assistant's media folder: the demo keeps it in the page.
+      if (path === '/api/media_source/local_source/upload' && init.method === 'POST') {
+        const file = init.body.get('file');
+        media.set(file.name, URL.createObjectURL(file));
+        return new Response(JSON.stringify({media_content_id: `media-source://media_source/local/${file.name}`}), {status: 200, headers: {'content-type': 'application/json'}});
       }
       if (path !== '/api/image/upload' || init.method !== 'POST') return new Response('', {status: 404});
       const id = `demo${uploads.size + 1}`, file = init.body.get('file');

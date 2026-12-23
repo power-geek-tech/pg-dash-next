@@ -2,6 +2,7 @@
 
 ## 3.1.0 (unreleased)
 
+- **Alarms with your own message:** a new alarm (or a changed one) has a **Message** choice: **The time**, as before, **Type** a message to be read out and sent to the phones, or **Record** one of up to a minute, played on the speakers and Kiosk Satellite tablets. Phones, which can only show text, get the time. Recordings are kept in Home Assistant's media folder and removed when they're replaced or the alarm is deleted.
 - **Tasks is now the Family page:** one page for the household's lists, chores and who's home, in Tasks' place in the dock (its order and layout are kept). Settings → Tasks is now **Settings → Family**, with the same list switches plus chores, who's acting and sounds. It has:
   - **Who did what on every list.** Each item shows who added it and who finished it, with their photo, and an item opens to its notes and comments. Names are kept in the item's own note in Home Assistant, so every phone and display sees them, and so do other apps. Lists that can't keep notes (the old Shopping List) work as before, without names.
   - **Who's this?** A phone uses its own Home Assistant login. A shared display asks with everyone's photos the first time a name is needed, and remembers the pick for a minute (the name in the page's corner forgets it sooner). **Settings → Family → Names on this display** changes that.
