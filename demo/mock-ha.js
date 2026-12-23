@@ -301,6 +301,9 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
 
   // HA-nnounce (announce=1): its speakers are the house's media players, by area; what's sent is only remembered (sent), nothing plays.
   const annSubs = new Set(), sent = [];
+  const TTS_VOICES = {'tts.demo': {'en-US': [{voice_id: 'JennyNeural', name: 'Jenny'}, {voice_id: 'GuyNeural', name: 'Guy'}, {voice_id: 'AriaNeural', name: 'Aria'}], 'en-GB': [{voice_id: 'SoniaNeural', name: 'Sonia'}, {voice_id: 'RyanNeural', name: 'Ryan'}], 'de-DE': [{voice_id: 'KatjaNeural', name: 'Katja'}]},
+    'tts.piper': {'en-GB': [{voice_id: 'en_GB-alba-medium', name: 'Alba'}, {voice_id: 'en_GB-northern_english_male-medium', name: 'Northern English male'}], 'en-US': [{voice_id: 'en_US-lessac-medium', name: 'Lessac'}]},
+    'tts.google_translate_en_com': {}};
   const annSpeakers = () => Object.keys(house.states).filter(id => id.startsWith('media_player.')).map(id => {
     const e = house.display.entities.find(x => x.ei === id), a = house.areas.find(x => x.area_id === (e?.ai || house.devices.find(d => d.id === e?.di)?.area_id));
     return {entity_id: id, name: house.states[id].attributes.friendly_name || id, area: a?.name || null, area_id: a?.area_id || null, area_icon: null, group: false, platform: 'cast', available: house.states[id].state !== 'unavailable'};
@@ -314,7 +317,10 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   if (announce) Object.assign(ANSWERS, {
     'hannounce/info': () => ({speakers: annSpeakers(), defaults: {set_volume: true, volume: 60, chime: 'ding_dong', max_duration: 60, voice_enhancement: true}, chimes: ['none', 'ding_dong', 'soft', 'three_tone'],
       quiet: {enabled: false, active: false, mode: 'cap_volume', start: '22:00', end: '07:00'}, tts: {available: true, engine: 'tts.demo'}, intercom: {enabled: false}, last: sent.at(-1) || null}),
-    'hannounce/say': msg => ({...annSend('tts', msg.targets, msg.message), targets: msg.targets}),
+    'hannounce/say': msg => { if (msg.tts_entity && !TTS_VOICES[msg.tts_entity]) throw Object.assign(new Error('No such engine'), {code: 'tts_unavailable'}); return {...annSend('tts', msg.targets, msg.message), targets: msg.targets, voice: msg.tts_options?.voice || null}; },
+    // Home Assistant's text-to-speech engines and their voices (3.1.0): a made-up cloud engine, Piper, and one with no voices to pick.
+    'tts/engine/list': () => ({providers: [{engine_id: 'tts.demo', name: 'Demo Cloud', supported_languages: ['en-US', 'en-GB', 'de-DE']}, {engine_id: 'tts.piper', name: 'Piper', supported_languages: ['en-GB', 'en-US']}, {engine_id: 'tts.google_translate_en_com', name: 'Google Translate', supported_languages: ['en', 'de', 'fr']}]}),
+    'tts/engine/voices': msg => ({voices: TTS_VOICES[msg.engine_id]?.[msg.language] || null}),
     'hannounce/replay': msg => { if (!sent.length) throw Object.assign(new Error('Nothing to replay'), {code: 'not_found'}); return {...annSend(sent.at(-1).source, msg.targets || sent.at(-1).targets), targets: msg.targets || sent.at(-1).targets}; },
   });
   if (announce) SERVICES.hannounce = {announce: () => {}, replay: () => {}};

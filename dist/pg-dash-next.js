@@ -4348,6 +4348,7 @@ function readInfo(r) {
     chimes: Array.isArray(r.chimes) ? r.chimes.filter(c => typeof c === 'string') : [],
     quiet: {enabled: !!q.enabled, active: !!q.active, mode: q.mode || 'cap_volume', start: q.start || null, end: q.end || null},
     tts: !!r.tts?.available,
+    ttsEngine: typeof r.tts?.engine === 'string' ? r.tts.engine : null,   // the engine HA-nnounce reads typed messages with (the house voice's)
     last: r.last?.id ? r.last : null,
   };
 }
@@ -4477,6 +4478,58 @@ function annQuietLine(q) {
   return q.mode === 'skip' ? 'Quiet hours: some speakers are skipped' : 'Quiet hours: volume is turned down';
 }
 
+// Voices for typed messages (3.1.0). hannounce/say and the hannounce.announce action take a text-to-speech engine, a language and
+// tts_options per message; a voice there wins over HA-nnounce's own (its options' house voice), which nothing here changes. The voices
+// belong to each engine: Home Assistant lists them with tts/engine/list (engines and languages) and tts/engine/voices.
+const ENGINE_ID = /^[\w.-]{1,80}$/, LANG = /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*$/;
+const VOICE_SAMPLE = 'This is how typed announcements will sound.';
+
+/** A chosen voice: {engine, language, voice, name}, or null for the house voice. `voice` is null for an engine with no voices to pick. */
+function cleanVoice(v) {
+  if (!v || typeof v !== 'object' || typeof v.engine !== 'string' || !ENGINE_ID.test(v.engine)) return null;
+  const language = typeof v.language === 'string' && LANG.test(v.language) ? v.language : null;
+  const voice = typeof v.voice === 'string' && v.voice.length && v.voice.length <= 200 ? v.voice : null;
+  if (!language && !voice) return null;
+  return {engine: v.engine, language, voice, name: typeof v.name === 'string' ? v.name.slice(0, 80) : ''};
+}
+
+/** What a message carries for a voice: nothing for the house voice. */
+function voiceData(v) {
+  const c = cleanVoice(v);
+  if (!c) return {};
+  return {tts_entity: c.engine, ...(c.language ? {language: c.language} : {}), ...(c.voice ? {tts_options: {voice: c.voice}} : {})};
+}
+
+/** tts/engine/list as [{id, name, languages}]: deprecated ones left out; a name from its entity, or the engine's own, or its id. */
+function readEngines(r, states = {}) {
+  const list = Array.isArray(r?.providers) ? r.providers : [];
+  return list.filter(e => typeof e?.engine_id === 'string' && ENGINE_ID.test(e.engine_id) && !e.deprecated).map(e => ({
+    id: e.engine_id,
+    name: String(states[e.engine_id]?.attributes?.friendly_name || e.name || e.engine_id.replace(/^tts\./, '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())),
+    languages: (Array.isArray(e.supported_languages) ? e.supported_languages : []).filter(l => typeof l === 'string' && LANG.test(l)),
+  }));
+}
+/** tts/engine/voices as [{id, name}]; [] when the engine has none to choose. */
+const readVoices = r => (Array.isArray(r?.voices) ? r.voices.filter(v => typeof v?.voice_id === 'string' && v.voice_id).map(v => ({id: v.voice_id, name: String(v.name || v.voice_id)})) : []);
+
+/** The engine's language closest to the display's: the same one, then the same language for its country, then any of that language. */
+function pickLanguage(langs, want, country = '') {
+  if (!langs?.length) return null;
+  const norm = l => l.toLowerCase().replace('_', '-'), w = norm(want || 'en'), base = w.split('-')[0], cc = (country || '').toLowerCase();
+  return langs.find(l => norm(l) === w) || (cc && langs.find(l => norm(l) === `${base}-${cc}`)) || langs.find(l => norm(l).split('-')[0] === base) || langs[0];
+}
+
+/** A voice in words: "House voice", or the engine's voice name. */
+const voiceWord = v => (cleanVoice(v) ? v.name || v.voice || v.language : 'House voice');
+
+/** Where the voice popup is: the engine shown (the one asked for, else the house one, else the first) and its language. */
+function voiceSpot(engines, s, house, want, country) {
+  const eng = engines.find(e => e.id === s.engine) || engines.find(e => e.id === house) || engines[0] || null;
+  if (!eng) return {eng: null, lang: null, key: ''};
+  const lang = s.language && eng.languages.includes(s.language) ? s.language : pickLanguage(eng.languages, want, country);
+  return {eng, lang, key: `${eng.id}|${lang || ''}`};
+}
+
 // \u2500\u2500 src/core/alarms.js
 // Alarms (3.0, punch list 65). A web page can't set a phone's or a tablet's own alarm clock: Android allows that only to an installed app,
 // iOS not at all, and Kiosk Satellite's bridge has no way to set one (its alarms are set in its own screen, ks://alarms). So PG Dash makes
@@ -4485,13 +4538,14 @@ function annQuietLine(q) {
 // It rings on HA-nnounce speakers (61), on Kiosk Satellite tablets (assist_satellite.announce), and on phones through the Home Assistant
 // app (a notification on Android's alarm channel, a critical one on iPhone). Pure parts here; the popup is src/ui/alarms.js.
 
+
 const ALARM_MAX = 30;
 const ALARM_PREFIX = 'pg_dash_alarm_';
 const WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const ids = (v, re, max = 60) => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && re.test(x)))].slice(0, max) : []);
 
-/** One alarm as it's kept: {id, name, time 'HH:MM', days (0 = Sunday; none = once), person, speakers, sats, phones, chime, repeat 1\u20135, on}. */
+/** One alarm as it's kept: {id, name, time 'HH:MM', days (0 = Sunday; none = once), person, speakers, sats, phones, chime, repeat 1\u20135, on, voice}. */
 function cleanAlarm(a) {
   if (!a || typeof a !== 'object' || typeof a.id !== 'string' || !/^[a-z0-9]{1,20}$/.test(a.id) || !TIME.test(a.time)) return null;
   return {
@@ -4501,6 +4555,7 @@ function cleanAlarm(a) {
     speakers: ids(a.speakers, /^media_player\.\w+$/), sats: ids(a.sats, /^assist_satellite\.\w+$/), phones: ids(a.phones, /^mobile_app_\w+$/, 20),
     chime: typeof a.chime === 'string' && /^\w{1,30}$/.test(a.chime) ? a.chime : null,
     repeat: Math.max(1, Math.min(5, Math.round(+a.repeat) || 1)), on: a.on !== false,
+    voice: cleanVoice(a.voice),   // the voice its speakers read it in (3.1.0); null: HA-nnounce's house voice
   };
 }
 const cleanAlarms = v => (Array.isArray(v) ? v.map(cleanAlarm).filter(Boolean).filter((a, i, all) => all.findIndex(b => b.id === a.id) === i).slice(0, ALARM_MAX) : []);
@@ -4548,7 +4603,7 @@ function nextRing(a, now, on = a.on) {
  */
 function alarmAutomation(a, {use24 = false} = {}) {
   const message = alarmMessage(a, use24), title = a.name || 'Alarm', ring = [];
-  if (a.speakers.length) ring.push({action: 'hannounce.announce', target: {entity_id: a.speakers}, data: {message, ...(a.chime ? {chime: a.chime} : {})}, continue_on_error: true});
+  if (a.speakers.length) ring.push({action: 'hannounce.announce', target: {entity_id: a.speakers}, data: {message, ...(a.chime ? {chime: a.chime} : {}), ...voiceData(a.voice)}, continue_on_error: true});
   if (a.sats.length) ring.push({action: 'assist_satellite.announce', target: {entity_id: a.sats}, data: {message}, continue_on_error: true});
   for (const svc of a.phones) {
     ring.push({action: `notify.${svc}`, continue_on_error: true, data: {title, message, data: {
@@ -4847,7 +4902,7 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
     navV: 5, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
@@ -4996,6 +5051,8 @@ function normalizeProfile(p, id = p?.id) {
     // Announcements (3.0, src/core/announce.js): voice or text first, and the speakers last sent to, on this display.
     announceMode: p.announceMode === 'text' ? 'text' : 'voice',
     announceLast: cleanChoice(p.announceLast),
+    // The voice typed messages are read in on this display (3.1.0), until changed here; null: HA-nnounce's own (the house voice).
+    announceVoice: cleanVoice(p.announceVoice),
     // Climate on Phone and Mini: the modes and fan row under More, closed until opened (2.14.5).
     climateOpen: p.climateOpen === true,
     // Where Home's cards sit, for each kind of layout that was rearranged (see homelayout.js).
@@ -12885,14 +12942,14 @@ function annTalkCard(ctx, a, info, t, top = '') {
   const canAgain = !!(info.last || r?.ok), dis = none || busy ? 'disabled' : '';
   if (phone) {
     const again = canAgain ? `<button class="iconbtn ann-again" data-act="ann-replay" ${dis} aria-label="Play the last one again" title="Play the last one again">${icon('replay')}</button>` : '';
-    return `<section class="card ann-talkcard" data-key="ann-talk">${top}<div class="ann-mrow">${modes}${again}</div>${why}${main}${annOptsRow(a, info, true)}</section>`;
+    return `<section class="card ann-talkcard" data-key="ann-talk">${top}<div class="ann-mrow">${modes}${again}</div>${why}${main}${annOptsRow(a, info, true, voice ? undefined : ctx.p.announceVoice || null)}</section>`;
   }
   const again = canAgain ? `<button class="chip" data-act="ann-replay" ${dis}>${icon('repeat')}Play the last one again</button>` : '';
-  return `<section class="card ann-talkcard" data-key="ann-talk">${top}${modes}${why}${main}${result}${annOptsRow(a, info)}<div class="ann-foot">${again}</div></section>`;
+  return `<section class="card ann-talkcard" data-key="ann-talk">${top}${modes}${why}${main}${result}${annOptsRow(a, info, false, voice ? undefined : ctx.p.announceVoice || null)}<div class="ann-foot">${again}</div></section>`;
 }
 
-/** This message's chime and volume; Default is HA-nnounce's own setting. */
-function annOptsRow(a, info, short = false) {
+/** This message's chime and volume; Default is HA-nnounce's own setting. A typed message also shows its voice (3.1.0; `vc` undefined: a recording, none; null: the house voice). */
+function annOptsRow(a, info, short = false, vc) {
   const d = info.defaults, vol = a.volume ?? null, chime = a.chime ?? null;
   const v = (val, name) => `<button data-act="ann-opt" data-k="volume" data-v="${val ?? ''}" aria-pressed="${vol === val}">${name}</button>`;
   const c = (val, name) => `<button data-act="ann-opt" data-k="chime" data-v="${val ?? ''}" aria-pressed="${chime === val}">${esc(name)}</button>`;
@@ -12902,7 +12959,7 @@ function annOptsRow(a, info, short = false) {
   const cLab = short ? `Chime<span> \u00b7 Default: ${esc(annChimeName(d.chime))}</span>` : 'Chime', vLab = short ? `Volume${dVol ? `<span> \u00b7 Default: ${dVol}</span>` : ''}` : 'Volume';
   return `<div class="ann-opts${short ? ' short' : ''}"><div><small>${cLab}</small><div class="seg">${c(null, short ? 'Default' : `Default (${annChimeName(d.chime)})`)}${info.chimes.filter(x => x !== d.chime).map(x => c(x, cName(x))).join('')}</div></div>
     <div><small>${vLab}</small><div class="seg">${v(null, short ? 'Default' : dVol ? `Default (${dVol})` : 'Default')}${v('keep', short ? 'As is' : 'As it is')}${[30, 60, 90].filter(x => x !== d.volume).map(x => v(x, `${x}%`)).join('')}</div>
-      <div class="ann-vol">${icon('vol')}<input type="range" min="5" max="100" step="5" value="${typeof vol === 'number' ? vol : d.volume ?? 60}" data-ann-vol aria-label="Volume"><b data-ann-volnum>${vol === 'keep' ? 'As it is' : `${typeof vol === 'number' ? vol : d.volume ?? 60}%`}</b></div></div></div>`;
+      <div class="ann-vol">${icon('vol')}<input type="range" min="5" max="100" step="5" value="${typeof vol === 'number' ? vol : d.volume ?? 60}" data-ann-vol aria-label="Volume"><b data-ann-volnum>${vol === 'keep' ? 'As it is' : `${typeof vol === 'number' ? vol : d.volume ?? 60}%`}</b></div></div>${vc !== undefined && info.tts ? `<div class="ann-vpick"><small>Voice</small><button class="chip" data-act="ann-voice" aria-haspopup="dialog">${icon('megaphone')}${esc(voiceWord(vc))}${icon('down')}</button></div>` : ''}</div>`;
 }
 
 /** Holding a saved group on the page: Rename, Move, Delete. Groups are for every display. */
@@ -12969,6 +13026,51 @@ function annPickList(speakers, chosen, q, ctx = {}) {
         : `<button class="pick ${on ? 'sel' : ''}${sp.available ? '' : ' off'}" ${sp.available ? 'data-act="ann-tick"' : 'aria-disabled="true"'} data-id="${esc(sp.id)}" ${b.attrs} aria-pressed="${on}">${inner}${on ? `<span class="end">${icon('check')}</span>` : ''}</button>`; }).join('')}</div>`; }).join('');
 }
 
+// Piper names its languages en_GB; Intl wants en-GB.
+const langName = l => { try { return new Intl.DisplayNames([navigator.language || 'en'], {type: 'language'}).of(l.replace(/_/g, '-')) || l; } catch { return l; } };
+
+/**
+ * The voice typed messages are read in (3.1.0), for this display or (forAlarm) for one alarm. The house voice is HA-nnounce's own,
+ * set in its options by an administrator: nothing here changes it. The voices come from each text-to-speech engine in Home Assistant;
+ * an engine that lists none reads in its own, so another such engine can't be picked (HA-nnounce would hand it the house voice).
+ */
+function annVoiceSheet(ctx, s) {
+  const info = ctx.ann?.info;
+  if (!info) return '';
+  const tts = ctx.annTts || {}, engines = tts.engines || [], house = info.ttsEngine;
+  const cur = cleanVoice(s.forAlarm ? s.back?.draft?.voice : ctx.p.announceVoice);
+  const n = s.forAlarm ? s.back?.draft?.speakers?.length || 0 : ctx.annTargetN || 0;
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('megaphone')}</span><div><h2>Voice</h2><span>${s.forAlarm ? 'For this alarm' : 'For typed messages on this display'}</span></div><span class="end">${closeX}</span></div>`;
+  const engName = id => engines.find(e => e.id === id)?.name || id || 'Home Assistant';
+  const tkey = (e, l, v) => `${e || ''}|${l || ''}|${v || ''}`;
+  const play = (attrs, k, label) => `<button class="ann-pclear" data-act="ann-voice-test" ${attrs} ${n && !s.testing ? '' : 'disabled'} aria-label="${esc(`Hear ${label}`)}" title="Hear it">${icon(s.testing === k ? 'refresh' : 'play')}</button>`;
+  const row = (sel, attrs, k, name, sub) => `<div class="ann-prow ann-vrow${sel ? ' sel' : ''}"><button class="ann-pmain" data-act="ann-voice-pick" ${attrs} aria-pressed="${sel}">${icon(sel ? 'check' : 'megaphone')}<b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>${play(attrs, k, name)}</div>`;
+  const houseRow = row(!cur, 'data-house="1"', '|||', 'House voice', `HA-nnounce\u2019s own \u00b7 ${engName(house)}`);
+  let body;
+  if (tts.status === 'error') body = `<div class="empty">Home Assistant didn\u2019t list its text-to-speech engines. <button class="chip" data-act="ann-voice-reload">${icon('refresh')}Try again</button></div>`;
+  else if (!tts.engines) body = '<div class="empty">Asking Home Assistant for its voices\u2026</div>';
+  else {
+    const {eng, lang, key} = voiceSpot(engines, s, house, ctx.hassLang, ctx.country), voices = eng ? tts.voices?.[key] : [];
+    const chips = engines.length > 1 ? `<div class="sect-t">Engine</div><div class="ann-chips">${engines.map(e => `<button class="chip tog ${e.id === eng?.id ? 'on' : ''}" data-act="ann-voice-engine" data-v="${esc(e.id)}" aria-pressed="${e.id === eng?.id}">${esc(e.name)}${e.id === house ? '<small> \u00b7 house</small>' : ''}</button>`).join('')}</div>` : '';
+    const langs = eng && eng.languages.length > 1 ? `<div class="set-row"><div><b>Language</b><span>The voices ${esc(eng.name)} has for it</span></div><select class="field" data-ann-vlang aria-label="Language">${eng.languages.map(l => `<option value="${esc(l)}" ${l === lang ? 'selected' : ''}>${esc(langName(l))}</option>`).join('')}</select></div>` : '';
+    const at = (v, nm) => `data-engine="${esc(eng.id)}" data-lang="${esc(lang || '')}" data-voice="${esc(v || '')}" data-name="${esc(nm)}"`;
+    let list;
+    if (!eng) list = '<div class="empty">Home Assistant has no text-to-speech engine set up.</div>';
+    else if (voices === undefined || voices === 'loading') list = `<div class="empty">Asking ${esc(eng.name)} for its voices\u2026</div>`;
+    else if (voices === 'error') list = `<div class="empty">${esc(eng.name)} didn\u2019t list its voices. <button class="chip" data-act="ann-voice-reload">${icon('refresh')}Try again</button></div>`;
+    else if (!voices.length) list = eng.id === house && lang && eng.languages.length > 1
+      ? `<p class="hint">${esc(eng.name)} has no voices to choose from: it reads in its own. A language can be picked.</p>${row(!!cur && cur.engine === eng.id && cur.language === lang && !cur.voice, at('', langName(lang)), tkey(eng.id, lang, ''), langName(lang), `${eng.name} \u00b7 its own voice`)}`
+      : `<p class="hint">${esc(eng.name)} has no voices to choose from${eng.id === house ? ': the house voice is it.' : ', so it can\u2019t be picked here.'}</p>`;
+    else list = voices.map(v => row(!!cur && cur.engine === eng.id && cur.voice === v.id && (cur.language || '') === (lang || ''), at(v.id, v.name), tkey(eng.id, lang, v.id), v.name, eng.id === house ? '' : eng.name)).join('');
+    body = `${chips}${langs}<div class="sect-t">Voices</div><div class="ann-vlist">${list}</div>`;
+  }
+  const hint = !n ? `<p class="hint">${icon('info')} ${s.forAlarm ? 'Choose the alarm\u2019s speakers to hear a voice.' : 'Tick a speaker on the page to hear a voice.'}</p>` : '';
+  const res = s.result ? `<p class="ann-result ${s.result.ok ? 'ok' : 'bad'}" role="status">${icon(s.result.ok ? 'check' : 'alert')} ${esc(s.result.text)}</p>` : '';
+  return `${head}${houseRow}${body}${hint}${res}
+    <p class="hint">Voices come from each text-to-speech engine in Home Assistant, so which ones there are depends on the engines set up. ${s.forAlarm ? 'The alarm keeps this voice.' : 'This display keeps this voice until it\u2019s changed here.'} The house voice is set by an administrator in HA-nnounce\u2019s options and isn\u2019t changed here.</p>
+    <div class="sheet-actions"><button class="btn primary" data-act="ann-voice-done">Done</button></div>`;
+}
+
 /** Settings \u2192 Announcements: always there. Without HA-nnounce it says what's needed; with it, this display's choices and HA-nnounce's own. */
 function annSettings(ctx, {setCard, pageCard, setRow}) {
   const {p} = ctx, a = ctx.ann || {}, info = a.info;
@@ -12980,7 +13082,8 @@ function annSettings(ctx, {setCard, pageCard, setRow}) {
   const why = can === 'voice' ? 'This browser can record' : MIC_WHY[can] || MIC_WHY.nomic;
   const mode = `<div class="set-row"><div><b>Start with</b><span>${can === 'voice' ? 'Which one the page opens in' : 'Voice comes back where the microphone works'}</span></div>
     <div class="seg"><button data-act="set" data-k="announceMode" data-v="voice" aria-pressed="${p.announceMode !== 'text'}">Voice</button><button data-act="set" data-k="announceMode" data-v="text" aria-pressed="${p.announceMode === 'text'}">Text</button></div></div>`;
-  const here = setCard('On this display', `${setRow('Can send', `${annCanWord(can)} \u00b7 ${why}`)}${mode}`, {key: 'ann-here'});
+  const vrow = `<div class="set-row inline"><div><b>Voice for typed messages</b><span>${esc(voiceWord(p.announceVoice))} \u00b7 kept on this display until changed here</span></div><button class="chip" data-act="ann-voice" ${info?.tts ? '' : 'disabled'}>${icon('megaphone')}Change</button></div>`;
+  const here = setCard('On this display', `${setRow('Can send', `${annCanWord(can)} \u00b7 ${why}`)}${mode}${vrow}`, {key: 'ann-here'});
   const sets = ctx.annSets || [];
   const setList = setCard('Speaker groups', `<p class="set-note">Named groups of speakers, shown on top of the page: a tap ticks their speakers. For every display in the house. Save one on the page with <b>Save group</b>, or here.</p>
     ${sets.map(s => `<div class="set-row inline"><div><b>${esc(s.name)}</b><span>${s.ids.length === 1 ? '1 speaker' : `${s.ids.length} speakers`}</span></div><button class="chip" data-act="ann-set-edit" data-id="${esc(s.id)}">${icon('pencil')}Change</button></div>`).join('')}
@@ -12991,11 +13094,11 @@ function annSettings(ctx, {setCard, pageCard, setRow}) {
     theirs = setRow('Volume', d.setVolume && d.volume != null ? `${d.volume}%, set on each speaker and put back after` : 'Each speaker keeps its own volume')
       + setRow('Chime', annChimeName(d.chime)) + setRow('Longest recording', annMmss(d.maxDuration))
       + setRow('Quiet hours', !q.enabled ? 'Off' : `${q.start && q.end ? `${q.start}\u2013${q.end}` : 'On a schedule'} \u00b7 ${q.mode === 'skip' ? 'speakers skipped' : 'volume turned down'}${q.active ? ' \u00b7 now' : ''}`)
-      + setRow('Typed messages', info.tts ? 'Read out by Home Assistant\u2019s text-to-speech' : 'No text-to-speech engine in Home Assistant')
+      + setRow('Typed messages', info.tts ? `Read out by ${esc((ctx.annTts?.engines || []).find(e => e.id === info.ttsEngine)?.name || 'Home Assistant\u2019s text-to-speech')}, in the house voice set in its options` : 'No text-to-speech engine in Home Assistant')
       + setRow('Speakers it may use', `${info.speakers.length} \u00b7 chosen in its options`);
   } else theirs = `<div class="empty">${a.status === 'error' ? esc(a.error || 'HA-nnounce didn\u2019t answer.') : 'Asking HA-nnounce\u2026'} <button class="chip" data-act="ann-load">${icon('refresh')}Try again</button></div>`;
   const open = ctx.user?.is_admin ? `<button class="chip" data-act="ha-page" data-path="/config/integrations/integration/hannounce">${icon('settings')}Open HA-nnounce\u2019s options</button>` : '<span class="hint">An administrator changes these in Home Assistant.</span>';
-  const ha = setCard('HA-nnounce\u2019s settings', `<p class="set-note">These belong to HA-nnounce and apply to the whole house. PG Dash only shows them; a message can choose its own chime and volume on the page.</p>${theirs}<div class="ann-links">${open}</div>`, {key: 'ann-theirs'});
+  const ha = setCard('HA-nnounce\u2019s settings', `<p class="set-note">These belong to HA-nnounce and apply to the whole house. PG Dash only shows them; a message can choose its own chime, volume and voice on the page.</p>${theirs}<div class="ann-links">${open}</div>`, {key: 'ann-theirs'});
   // The bottom card, a "Good to know" list as Sports and Vehicles end (3.0.0; the same markup as settings.js's infoList).
   const good = `<ul class="set-info"><li><b>Through HA-nnounce.</b> Announcements play your voice or a typed message on your speakers through the free HA-nnounce integration.</li>
     <li><b>PG Dash installs nothing and keeps no recordings.</b> HA-nnounce cleans up the sound, adds its chime, sets each speaker\u2019s volume and puts it back, and follows its quiet hours.</li>
@@ -13004,6 +13107,9 @@ function annSettings(ctx, {setCard, pageCard, setRow}) {
 }
 
 const ANNOUNCE_CSS = `
+.ann-vpick{grid-column:1/-1}.ann-vpick small{display:block;margin-bottom:6px}.ann-vpick .chip{max-width:100%}
+.ann-vlist{display:grid;gap:8px}.ann-vlist+.ann-result{margin-top:12px}.ann-vrow .ann-pmain>small{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ann-vrow+.sect-t,.ann-vrow+.ann-chips{margin-top:14px}.ann-vrow .ann-pclear:disabled{opacity:.4;cursor:default}
 .ann{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:var(--gap);align-items:start}
 .pg:is([data-layout=phone],[data-layout=mini],[data-layout=portrait]) .ann{grid-template-columns:minmax(0,1fr)}
 .ann-chips,.ann-groups{display:flex;flex-wrap:wrap;gap:8px}
@@ -13121,6 +13227,7 @@ a.btn,a.chip{text-decoration:none}a.chip{color:inherit}
 
 
 
+
 const alarmPeople = states => Object.keys(states || {}).filter(id => id.startsWith('person.')).map(id => ({id, name: states[id].attributes?.friendly_name || id.slice(7)})).sort((a, b) => a.name.localeCompare(b.name));
 
 /** When it rings next, as a day: today, tomorrow, or the weekday. */
@@ -13166,6 +13273,8 @@ function alarmForm(ctx, s) {
   const days = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((n, i) => `<button class="al-day ${d.days.includes(i) ? 'on' : ''}" data-act="alarm-day" data-v="${i}" aria-pressed="${d.days.includes(i)}" aria-label="${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]}">${n}</button>`).join('');
   const speakers = ctx.annInstalled ? `<div class="set-row inline"><div><b>Speakers</b><span>${d.speakers.length ? esc(alarmWhere({...d, sats: [], phones: []}, names)) : 'None \u00b7 through HA-nnounce'}</span></div><button class="chip" data-act="alarm-speakers">${icon('speaker')}Choose</button></div>`
     : '<div class="set-row"><div><b>Speakers</b><span>Add the HA-nnounce integration to ring on speakers (Settings \u2192 Announcements)</span></div></div>';
+  // The voice its speakers read it in (3.1.0): HA-nnounce's house voice unless one is chosen for this alarm.
+  const voice = ctx.annInstalled && d.speakers.length ? `<div class="set-row inline"><div><b>Voice</b><span>${esc(voiceWord(d.voice))} \u00b7 on the speakers</span></div><button class="chip" data-act="alarm-voice">${icon('megaphone')}Choose</button></div>` : '';
   const sats = places.sats.length ? `<div class="al-sect"><small>Tablets</small><div class="ann-chips">${places.sats.map(x => tog('alarm-sat', x.id, d.sats.includes(x.id), x.name, 'tablet')).join('')}</div></div>` : '';
   const phones = places.phones.length ? `<div class="al-sect"><small>Phones \u00b7 through the Home Assistant app</small><div class="ann-chips">${places.phones.map(x => tog('alarm-phone', x.id, d.phones.includes(x.id), x.name, 'phone')).join('')}</div>
     <p class="hint">Android rings it on the alarm channel, even on silent. An iPhone needs Critical Alerts allowed for the Home Assistant app.</p></div>` : '';
@@ -13174,7 +13283,7 @@ function alarmForm(ctx, s) {
     <div class="al-top"><input class="field al-time num" type="time" data-alarm-time value="${esc(d.time)}" aria-label="Time"><input class="field" data-alarm-name maxlength="40" placeholder="Name (optional): Wake up" value="${esc(d.name)}" aria-label="Name"></div>
     <div class="al-sect"><small>Repeat ${d.days.length ? `\u00b7 ${esc(alarmDays(d.days))}` : '\u00b7 none: rings once'}</small><div class="al-days">${days}</div></div>
     <div class="set-row"><div><b>For</b><span>Shown on this person\u2019s displays, or on every display</span></div><select class="field" data-alarm-person aria-label="For"><option value="">Everyone</option>${people.map(x => `<option value="${esc(x.id)}" ${d.person === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
-    ${speakers}${sats}${phones}
+    ${speakers}${voice}${sats}${phones}
     <div class="set-row"><div><b>Rings</b><span>Each time it\u2019s read out, 30 seconds apart</span></div><div class="seg">${[1, 3, 5].map(n => `<button data-act="alarm-repeat" data-v="${n}" aria-pressed="${d.repeat === n}">${n === 1 ? 'Once' : `${n} times`}</button>`).join('')}</div></div>
     ${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : ''}
     <div class="sheet-actions">${s.edit ? `<button class="btn" data-act="alarm-del" data-id="${esc(s.edit)}">${icon('trash')}Delete</button>` : ''}<button class="btn primary" data-act="alarm-save" ${ok && !s.busy ? '' : 'disabled'}>${s.busy ? 'Saving\u2026' : 'Save'}</button></div>
@@ -17957,7 +18066,7 @@ const PORTABLE = {
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
-  announceMode: aText,
+  announceMode: aText, announceVoice: orNull(isObj),
   skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, roomTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: orNull(aFlag), tapV: orNull(aNumber), actions: orNull(aList)};
@@ -19654,6 +19763,7 @@ class PgDash extends HTMLElement {
     this._cal = {month: new Date(now.getFullYear(), now.getMonth(), 1), at: new Date(now.getFullYear(), now.getMonth(), now.getDate()), day: null, events: [], loading: false};
     this._todo = {};               // to-do list id \u2192 items, kept live by subscriptions
     this._todoSubs = new Map();
+    this._annTts = {status: null, engines: null, voices: {}};   // Home Assistant's text-to-speech engines and their voices (3.1.0), asked for by the voice popup
     this._ann = {status: 'idle'};   // Announcements: HA-nnounce's info, a recording, the message being typed (src/ui/announce.js)
     this._sendLater = new Map();   // thermostat id \u2192 pending setpoint send
     this._lastTouch = Date.now();
@@ -20940,7 +21050,7 @@ class PgDash extends HTMLElement {
     return {
       m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
-      services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
+      services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
       selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...(this._cal.events.length ? {events: this._calShown(this._cal.events)} : {})}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
@@ -21192,6 +21302,12 @@ class PgDash extends HTMLElement {
     else if (s.type === 'ann-spk') {
       html = annSpeakerSheet(ctx, s);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // hidden, or HA-nnounce no longer offers it
+    }
+    else if (s.type === 'ann-voice') {
+      html = annVoiceSheet(ctx, s);
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+      const {key, eng, lang} = voiceSpot(this._annTts.engines || [], s, this._ann.info?.ttsEngine, ctx.hassLang, ctx.country);
+      if (eng && !(key in this._annTts.voices)) queueMicrotask(() => this._annVoicesLoad(eng.id, lang));
     }
     else if (s.type === 'ann-pick') {
       html = annPickSheet(ctx, s);
@@ -21500,7 +21616,7 @@ class PgDash extends HTMLElement {
   _alarmDraft(id = null) {
     const a = id ? (this._store.household().alarms || []).find(x => x.id === id) : null;
     return a ? {...a, days: [...a.days], speakers: [...a.speakers], sats: [...a.sats], phones: [...a.phones]}
-      : {time: '07:00', name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1};
+      : {time: '07:00', name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1, voice: null};
   }
   /** Saves an alarm: its automation first (so a failure leaves the list as it was), then the household's list. Admins only. */
   async _alarmSave() {
@@ -21600,14 +21716,60 @@ class PgDash extends HTMLElement {
     this._ann = {...a, busy: 'sending', result: null};
     this._render();
     try {
-      const r = await this._hass.connection.sendMessagePromise({type: 'hannounce/say', message: text, targets: ids, ...this._annOpts(), ...(force ? {force: true} : {})});
+      const r = await this._hass.connection.sendMessagePromise({type: 'hannounce/say', message: text, targets: ids, ...this._annOpts(), ...voiceData(this._profile.announceVoice), ...(force ? {force: true} : {})});
       return this._annDone({ok: true, text: annSentLine(r?.targets || ids, a.info.speakers)});   // the text stays, so Send sends it again
     } catch (e) {
       if (e?.code === 'unknown_command') {
-        try { await this._hass.callService('hannounce', 'announce', {message: text, ...this._annOpts()}, {entity_id: ids}); return this._annDone({ok: true, text: annSentLine(ids, a.info.speakers)}); } catch (e2) { return this._annDone({ok: false, code: e2?.code, text: annError(e2?.code, e2?.message)}); }
+        try { await this._hass.callService('hannounce', 'announce', {message: text, ...this._annOpts(), ...voiceData(this._profile.announceVoice)}, {entity_id: ids}); return this._annDone({ok: true, text: annSentLine(ids, a.info.speakers)}); } catch (e2) { return this._annDone({ok: false, code: e2?.code, text: annError(e2?.code, e2?.message)}); }
       }
-      return this._annDone({ok: false, code: e?.code, text: annError(e?.code, e?.message)});
+      return this._annDone({ok: false, code: e?.code, text: this._annVoiceErr(e)});
     }
+  }
+  /** A failure to read the text out, when this display chose its own voice: say where to change it. */
+  _annVoiceErr(e) {
+    const t = annError(e?.code, e?.message);
+    return cleanVoice(this._profile.announceVoice) && /^tts_/.test(e?.code || '') ? `${t} Or choose another voice.` : t;
+  }
+  /** The display's language for picking an engine's language: Home Assistant's for this user, else the browser's. */
+  _annLang() { return this._hass?.locale?.language || this._hass?.language || navigator.language || 'en'; }
+  /** Home Assistant's text-to-speech engines, once (Try again asks again). */
+  async _annTtsLoad(force = false) {
+    const t = this._annTts;
+    if (!force && (t.status === 'loading' || t.status === 'ready')) return;
+    this._annTts = {...t, status: 'loading', ...(force ? {voices: {}} : {})};
+    try {
+      const engines = readEngines(await this._hass.connection.sendMessagePromise({type: 'tts/engine/list'}), this._hass.states);
+      this._annTts = {...this._annTts, status: 'ready', engines};
+    } catch { this._annTts = {...this._annTts, status: 'error', engines: null}; }
+    this._render();
+  }
+  /** One engine's voices for one language; [] when it has none to choose. */
+  async _annVoicesLoad(engine, lang) {
+    const key = `${engine}|${lang || ''}`;
+    if (key in this._annTts.voices) return;
+    this._annTts = {...this._annTts, voices: {...this._annTts.voices, [key]: 'loading'}};
+    let v;
+    try { v = lang ? readVoices(await this._hass.connection.sendMessagePromise({type: 'tts/engine/voices', engine_id: engine, language: lang})) : []; } catch { v = 'error'; }
+    this._annTts = {...this._annTts, voices: {...this._annTts.voices, [key]: v}};
+    this._render();
+  }
+  /** The voice a row of the voice popup stands for: null for the house voice. */
+  _annVoiceOf(el) {
+    return el.dataset.house ? null : cleanVoice({engine: el.dataset.engine, language: el.dataset.lang || null, voice: el.dataset.voice || null, name: el.dataset.name || ''});
+  }
+  /** Hear a voice: a short sample on the speakers ticked on the page (or the alarm's), with this message's chime and volume left to HA-nnounce. */
+  async _annVoiceTest(el) {
+    const s = this._sheet, v = this._annVoiceOf(el), ids = s.forAlarm ? s.back?.draft?.speakers || [] : this._annTargets().ids;
+    if (!ids.length || s.testing) return;
+    const k = v ? `${v.engine}|${v.language || ''}|${v.voice || ''}` : '|||';
+    this._sheet = {...s, testing: k, result: null};
+    this._render();
+    let result;
+    try {
+      const r = await this._hass.connection.sendMessagePromise({type: 'hannounce/say', message: VOICE_SAMPLE, targets: ids, ...voiceData(v)});
+      result = {ok: true, text: annSentLine(r?.targets || ids, this._ann.info?.speakers || [])};
+    } catch (e) { result = {ok: false, text: annError(e?.code, e?.message)}; }
+    if (this._sheet?.type === 'ann-voice') { this._sheet = {...this._sheet, testing: null, result}; this._render(); }
   }
   async _annReplay() {
     const a = this._ann, ids = this._annTargets().ids;
@@ -22472,6 +22634,24 @@ class PgDash extends HTMLElement {
         return this._render();
       }
       case 'ann-load': return this._annLoad(true);
+      // The voice for typed messages (3.1.0): this display's, or (alarm-voice) one alarm's. The house voice stays HA-nnounce's own.
+      case 'ann-voice': case 'alarm-voice': {
+        const info = this._ann.info;
+        if (!info) { this._annLoad(true); return; }
+        const forAlarm = el.dataset.act === 'alarm-voice', cur = cleanVoice(forAlarm ? this._sheet?.draft?.voice : this._profile.announceVoice);
+        this._sheet = {type: 'ann-voice', forAlarm, back: forAlarm ? this._sheet : null, engine: cur?.engine || info.ttsEngine, language: cur?.language || null};
+        this._annTtsLoad();
+        return this._render();
+      }
+      case 'ann-voice-engine': this._sheet = {...this._sheet, engine: el.dataset.v, language: null, result: null}; return this._render();
+      case 'ann-voice-reload': return this._annTtsLoad(true);
+      case 'ann-voice-test': return this._annVoiceTest(el);
+      case 'ann-voice-pick': {
+        const s = this._sheet, v = this._annVoiceOf(el);
+        if (s.forAlarm) { this._sheet = {...s, back: {...s.back, draft: {...s.back.draft, voice: v}}}; return this._render(); }
+        return this._save({announceVoice: v});
+      }
+      case 'ann-voice-done': this._sheet = this._sheet?.forAlarm ? this._sheet.back : null; return this._render();
       // The page's speaker list (one tick per speaker; a room is only a heading), its groups on top, Clear all and Save group.
       case 'ann-sel': { const ids = this._annTargets().ids, next = ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]; this._ann = {...this._ann, result: null}; return this._save({announceLast: next.length ? {kind: 'pick', ids: next} : null}); }
       case 'ann-group': { const g = (this._store.household().announceSets || []).find(x => x.id === id), hid = this._profile.hidden.ann || []; return g && this._save({announceLast: {kind: 'pick', ids: g.ids.filter(x => !hid.includes(x))}}); }
@@ -23344,6 +23524,9 @@ class PgDash extends HTMLElement {
         const k = t.matches('[data-alarm-time]') ? 'time' : t.matches('[data-alarm-name]') ? 'name' : 'person';
         this._sheet = {...this._sheet, draft: {...this._sheet.draft, [k]: k === 'person' ? t.value || null : t.value}};
         if (k === 'time') this._render();   // Save follows the time
+      } else if (t.matches('[data-ann-vlang]') && this._sheet?.type === 'ann-voice') {
+        this._sheet = {...this._sheet, language: t.value, result: null};
+        this._render();
       } else if (t.matches('[data-ann-vol]')) {   // the volume bar: the number follows the thumb; the choice is kept on release
         const n = root.querySelector('[data-ann-volnum]');
         if (n) n.textContent = `${t.value}%`;

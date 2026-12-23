@@ -5,13 +5,15 @@
 // It rings on HA-nnounce speakers (61), on Kiosk Satellite tablets (assist_satellite.announce), and on phones through the Home Assistant
 // app (a notification on Android's alarm channel, a critical one on iPhone). Pure parts here; the popup is src/ui/alarms.js.
 
+import {cleanVoice, voiceData} from './announce.js';
+
 export const ALARM_MAX = 30;
 export const ALARM_PREFIX = 'pg_dash_alarm_';
 const WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const ids = (v, re, max = 60) => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && re.test(x)))].slice(0, max) : []);
 
-/** One alarm as it's kept: {id, name, time 'HH:MM', days (0 = Sunday; none = once), person, speakers, sats, phones, chime, repeat 1–5, on}. */
+/** One alarm as it's kept: {id, name, time 'HH:MM', days (0 = Sunday; none = once), person, speakers, sats, phones, chime, repeat 1–5, on, voice}. */
 export function cleanAlarm(a) {
   if (!a || typeof a !== 'object' || typeof a.id !== 'string' || !/^[a-z0-9]{1,20}$/.test(a.id) || !TIME.test(a.time)) return null;
   return {
@@ -21,6 +23,7 @@ export function cleanAlarm(a) {
     speakers: ids(a.speakers, /^media_player\.\w+$/), sats: ids(a.sats, /^assist_satellite\.\w+$/), phones: ids(a.phones, /^mobile_app_\w+$/, 20),
     chime: typeof a.chime === 'string' && /^\w{1,30}$/.test(a.chime) ? a.chime : null,
     repeat: Math.max(1, Math.min(5, Math.round(+a.repeat) || 1)), on: a.on !== false,
+    voice: cleanVoice(a.voice),   // the voice its speakers read it in (3.1.0); null: HA-nnounce's house voice
   };
 }
 export const cleanAlarms = v => (Array.isArray(v) ? v.map(cleanAlarm).filter(Boolean).filter((a, i, all) => all.findIndex(b => b.id === a.id) === i).slice(0, ALARM_MAX) : []);
@@ -68,7 +71,7 @@ export function nextRing(a, now, on = a.on) {
  */
 export function alarmAutomation(a, {use24 = false} = {}) {
   const message = alarmMessage(a, use24), title = a.name || 'Alarm', ring = [];
-  if (a.speakers.length) ring.push({action: 'hannounce.announce', target: {entity_id: a.speakers}, data: {message, ...(a.chime ? {chime: a.chime} : {})}, continue_on_error: true});
+  if (a.speakers.length) ring.push({action: 'hannounce.announce', target: {entity_id: a.speakers}, data: {message, ...(a.chime ? {chime: a.chime} : {}), ...voiceData(a.voice)}, continue_on_error: true});
   if (a.sats.length) ring.push({action: 'assist_satellite.announce', target: {entity_id: a.sats}, data: {message}, continue_on_error: true});
   for (const svc of a.phones) {
     ring.push({action: `notify.${svc}`, continue_on_error: true, data: {title, message, data: {

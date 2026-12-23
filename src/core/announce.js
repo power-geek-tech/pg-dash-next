@@ -50,6 +50,7 @@ export function readInfo(r) {
     chimes: Array.isArray(r.chimes) ? r.chimes.filter(c => typeof c === 'string') : [],
     quiet: {enabled: !!q.enabled, active: !!q.active, mode: q.mode || 'cap_volume', start: q.start || null, end: q.end || null},
     tts: !!r.tts?.available,
+    ttsEngine: typeof r.tts?.engine === 'string' ? r.tts.engine : null,   // the engine HA-nnounce reads typed messages with (the house voice's)
     last: r.last?.id ? r.last : null,
   };
 }
@@ -177,4 +178,56 @@ export function annSentLine(ids, speakers) {
 export function annQuietLine(q) {
   if (!q?.active) return '';
   return q.mode === 'skip' ? 'Quiet hours: some speakers are skipped' : 'Quiet hours: volume is turned down';
+}
+
+// Voices for typed messages (3.1.0). hannounce/say and the hannounce.announce action take a text-to-speech engine, a language and
+// tts_options per message; a voice there wins over HA-nnounce's own (its options' house voice), which nothing here changes. The voices
+// belong to each engine: Home Assistant lists them with tts/engine/list (engines and languages) and tts/engine/voices.
+const ENGINE_ID = /^[\w.-]{1,80}$/, LANG = /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*$/;
+export const VOICE_SAMPLE = 'This is how typed announcements will sound.';
+
+/** A chosen voice: {engine, language, voice, name}, or null for the house voice. `voice` is null for an engine with no voices to pick. */
+export function cleanVoice(v) {
+  if (!v || typeof v !== 'object' || typeof v.engine !== 'string' || !ENGINE_ID.test(v.engine)) return null;
+  const language = typeof v.language === 'string' && LANG.test(v.language) ? v.language : null;
+  const voice = typeof v.voice === 'string' && v.voice.length && v.voice.length <= 200 ? v.voice : null;
+  if (!language && !voice) return null;
+  return {engine: v.engine, language, voice, name: typeof v.name === 'string' ? v.name.slice(0, 80) : ''};
+}
+
+/** What a message carries for a voice: nothing for the house voice. */
+export function voiceData(v) {
+  const c = cleanVoice(v);
+  if (!c) return {};
+  return {tts_entity: c.engine, ...(c.language ? {language: c.language} : {}), ...(c.voice ? {tts_options: {voice: c.voice}} : {})};
+}
+
+/** tts/engine/list as [{id, name, languages}]: deprecated ones left out; a name from its entity, or the engine's own, or its id. */
+export function readEngines(r, states = {}) {
+  const list = Array.isArray(r?.providers) ? r.providers : [];
+  return list.filter(e => typeof e?.engine_id === 'string' && ENGINE_ID.test(e.engine_id) && !e.deprecated).map(e => ({
+    id: e.engine_id,
+    name: String(states[e.engine_id]?.attributes?.friendly_name || e.name || e.engine_id.replace(/^tts\./, '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())),
+    languages: (Array.isArray(e.supported_languages) ? e.supported_languages : []).filter(l => typeof l === 'string' && LANG.test(l)),
+  }));
+}
+/** tts/engine/voices as [{id, name}]; [] when the engine has none to choose. */
+export const readVoices = r => (Array.isArray(r?.voices) ? r.voices.filter(v => typeof v?.voice_id === 'string' && v.voice_id).map(v => ({id: v.voice_id, name: String(v.name || v.voice_id)})) : []);
+
+/** The engine's language closest to the display's: the same one, then the same language for its country, then any of that language. */
+export function pickLanguage(langs, want, country = '') {
+  if (!langs?.length) return null;
+  const norm = l => l.toLowerCase().replace('_', '-'), w = norm(want || 'en'), base = w.split('-')[0], cc = (country || '').toLowerCase();
+  return langs.find(l => norm(l) === w) || (cc && langs.find(l => norm(l) === `${base}-${cc}`)) || langs.find(l => norm(l).split('-')[0] === base) || langs[0];
+}
+
+/** A voice in words: "House voice", or the engine's voice name. */
+export const voiceWord = v => (cleanVoice(v) ? v.name || v.voice || v.language : 'House voice');
+
+/** Where the voice popup is: the engine shown (the one asked for, else the house one, else the first) and its language. */
+export function voiceSpot(engines, s, house, want, country) {
+  const eng = engines.find(e => e.id === s.engine) || engines.find(e => e.id === house) || engines[0] || null;
+  if (!eng) return {eng: null, lang: null, key: ''};
+  const lang = s.language && eng.languages.includes(s.language) ? s.language : pickLanguage(eng.languages, want, country);
+  return {eng, lang, key: `${eng.id}|${lang || ''}`};
 }

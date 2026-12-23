@@ -87,10 +87,10 @@ import {tickerHtml} from './ui/ticker.js';
 import {phoneNav, navIndicator, backStep, backDepth, backLevel} from './core/phone.js';
 import {vehicleDevices} from './core/vehicles.js';
 import {renderSports, teamSheet, teamMenuSheet} from './ui/sports.js';
-import {renderAnnounce, annPickSheet, annPickList, annSpeakerSheet, annGroupSheet} from './ui/announce.js';
+import {renderAnnounce, annPickSheet, annPickList, annSpeakerSheet, annGroupSheet, annVoiceSheet} from './ui/announce.js';
 import {alarmsSheet} from './ui/alarms.js';
 import {cleanAlarm, alarmRings, alarmAutoId, alarmAutomation, alarmEntity, alarmOn, alarmTime, alarmPlaces} from './core/alarms.js';
-import {hasAnnounce, micSupport, readInfo, recType, choiceTargets, annError, annSentLine, annShown, withAllPlayers} from './core/announce.js';
+import {hasAnnounce, micSupport, readInfo, recType, choiceTargets, annError, annSentLine, annShown, withAllPlayers, VOICE_SAMPLE, cleanVoice, voiceData, readEngines, readVoices, voiceSpot} from './core/announce.js';
 import {allTeams} from './core/sports.js';
 import {carDetailRows, carSections, carCardPatch, carControls, carStartCall, carStartOpts, carRunning} from './core/cars.js';
 import {defaultSensor, roomSensors, hiddenRoomSensors, historyMessage, parseHistory, downsample, rangeHours, pointAt} from './core/history.js';
@@ -198,6 +198,7 @@ class PgDash extends HTMLElement {
     this._cal = {month: new Date(now.getFullYear(), now.getMonth(), 1), at: new Date(now.getFullYear(), now.getMonth(), now.getDate()), day: null, events: [], loading: false};
     this._todo = {};               // to-do list id → items, kept live by subscriptions
     this._todoSubs = new Map();
+    this._annTts = {status: null, engines: null, voices: {}};   // Home Assistant's text-to-speech engines and their voices (3.1.0), asked for by the voice popup
     this._ann = {status: 'idle'};   // Announcements: HA-nnounce's info, a recording, the message being typed (src/ui/announce.js)
     this._sendLater = new Map();   // thermostat id → pending setpoint send
     this._lastTouch = Date.now();
@@ -1484,7 +1485,7 @@ class PgDash extends HTMLElement {
     return {
       m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
-      services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
+      services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
       selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...(this._cal.events.length ? {events: this._calShown(this._cal.events)} : {})}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
@@ -1736,6 +1737,12 @@ class PgDash extends HTMLElement {
     else if (s.type === 'ann-spk') {
       html = annSpeakerSheet(ctx, s);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // hidden, or HA-nnounce no longer offers it
+    }
+    else if (s.type === 'ann-voice') {
+      html = annVoiceSheet(ctx, s);
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+      const {key, eng, lang} = voiceSpot(this._annTts.engines || [], s, this._ann.info?.ttsEngine, ctx.hassLang, ctx.country);
+      if (eng && !(key in this._annTts.voices)) queueMicrotask(() => this._annVoicesLoad(eng.id, lang));
     }
     else if (s.type === 'ann-pick') {
       html = annPickSheet(ctx, s);
@@ -2044,7 +2051,7 @@ class PgDash extends HTMLElement {
   _alarmDraft(id = null) {
     const a = id ? (this._store.household().alarms || []).find(x => x.id === id) : null;
     return a ? {...a, days: [...a.days], speakers: [...a.speakers], sats: [...a.sats], phones: [...a.phones]}
-      : {time: '07:00', name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1};
+      : {time: '07:00', name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1, voice: null};
   }
   /** Saves an alarm: its automation first (so a failure leaves the list as it was), then the household's list. Admins only. */
   async _alarmSave() {
@@ -2144,14 +2151,60 @@ class PgDash extends HTMLElement {
     this._ann = {...a, busy: 'sending', result: null};
     this._render();
     try {
-      const r = await this._hass.connection.sendMessagePromise({type: 'hannounce/say', message: text, targets: ids, ...this._annOpts(), ...(force ? {force: true} : {})});
+      const r = await this._hass.connection.sendMessagePromise({type: 'hannounce/say', message: text, targets: ids, ...this._annOpts(), ...voiceData(this._profile.announceVoice), ...(force ? {force: true} : {})});
       return this._annDone({ok: true, text: annSentLine(r?.targets || ids, a.info.speakers)});   // the text stays, so Send sends it again
     } catch (e) {
       if (e?.code === 'unknown_command') {
-        try { await this._hass.callService('hannounce', 'announce', {message: text, ...this._annOpts()}, {entity_id: ids}); return this._annDone({ok: true, text: annSentLine(ids, a.info.speakers)}); } catch (e2) { return this._annDone({ok: false, code: e2?.code, text: annError(e2?.code, e2?.message)}); }
+        try { await this._hass.callService('hannounce', 'announce', {message: text, ...this._annOpts(), ...voiceData(this._profile.announceVoice)}, {entity_id: ids}); return this._annDone({ok: true, text: annSentLine(ids, a.info.speakers)}); } catch (e2) { return this._annDone({ok: false, code: e2?.code, text: annError(e2?.code, e2?.message)}); }
       }
-      return this._annDone({ok: false, code: e?.code, text: annError(e?.code, e?.message)});
+      return this._annDone({ok: false, code: e?.code, text: this._annVoiceErr(e)});
     }
+  }
+  /** A failure to read the text out, when this display chose its own voice: say where to change it. */
+  _annVoiceErr(e) {
+    const t = annError(e?.code, e?.message);
+    return cleanVoice(this._profile.announceVoice) && /^tts_/.test(e?.code || '') ? `${t} Or choose another voice.` : t;
+  }
+  /** The display's language for picking an engine's language: Home Assistant's for this user, else the browser's. */
+  _annLang() { return this._hass?.locale?.language || this._hass?.language || navigator.language || 'en'; }
+  /** Home Assistant's text-to-speech engines, once (Try again asks again). */
+  async _annTtsLoad(force = false) {
+    const t = this._annTts;
+    if (!force && (t.status === 'loading' || t.status === 'ready')) return;
+    this._annTts = {...t, status: 'loading', ...(force ? {voices: {}} : {})};
+    try {
+      const engines = readEngines(await this._hass.connection.sendMessagePromise({type: 'tts/engine/list'}), this._hass.states);
+      this._annTts = {...this._annTts, status: 'ready', engines};
+    } catch { this._annTts = {...this._annTts, status: 'error', engines: null}; }
+    this._render();
+  }
+  /** One engine's voices for one language; [] when it has none to choose. */
+  async _annVoicesLoad(engine, lang) {
+    const key = `${engine}|${lang || ''}`;
+    if (key in this._annTts.voices) return;
+    this._annTts = {...this._annTts, voices: {...this._annTts.voices, [key]: 'loading'}};
+    let v;
+    try { v = lang ? readVoices(await this._hass.connection.sendMessagePromise({type: 'tts/engine/voices', engine_id: engine, language: lang})) : []; } catch { v = 'error'; }
+    this._annTts = {...this._annTts, voices: {...this._annTts.voices, [key]: v}};
+    this._render();
+  }
+  /** The voice a row of the voice popup stands for: null for the house voice. */
+  _annVoiceOf(el) {
+    return el.dataset.house ? null : cleanVoice({engine: el.dataset.engine, language: el.dataset.lang || null, voice: el.dataset.voice || null, name: el.dataset.name || ''});
+  }
+  /** Hear a voice: a short sample on the speakers ticked on the page (or the alarm's), with this message's chime and volume left to HA-nnounce. */
+  async _annVoiceTest(el) {
+    const s = this._sheet, v = this._annVoiceOf(el), ids = s.forAlarm ? s.back?.draft?.speakers || [] : this._annTargets().ids;
+    if (!ids.length || s.testing) return;
+    const k = v ? `${v.engine}|${v.language || ''}|${v.voice || ''}` : '|||';
+    this._sheet = {...s, testing: k, result: null};
+    this._render();
+    let result;
+    try {
+      const r = await this._hass.connection.sendMessagePromise({type: 'hannounce/say', message: VOICE_SAMPLE, targets: ids, ...voiceData(v)});
+      result = {ok: true, text: annSentLine(r?.targets || ids, this._ann.info?.speakers || [])};
+    } catch (e) { result = {ok: false, text: annError(e?.code, e?.message)}; }
+    if (this._sheet?.type === 'ann-voice') { this._sheet = {...this._sheet, testing: null, result}; this._render(); }
   }
   async _annReplay() {
     const a = this._ann, ids = this._annTargets().ids;
@@ -3016,6 +3069,24 @@ class PgDash extends HTMLElement {
         return this._render();
       }
       case 'ann-load': return this._annLoad(true);
+      // The voice for typed messages (3.1.0): this display's, or (alarm-voice) one alarm's. The house voice stays HA-nnounce's own.
+      case 'ann-voice': case 'alarm-voice': {
+        const info = this._ann.info;
+        if (!info) { this._annLoad(true); return; }
+        const forAlarm = el.dataset.act === 'alarm-voice', cur = cleanVoice(forAlarm ? this._sheet?.draft?.voice : this._profile.announceVoice);
+        this._sheet = {type: 'ann-voice', forAlarm, back: forAlarm ? this._sheet : null, engine: cur?.engine || info.ttsEngine, language: cur?.language || null};
+        this._annTtsLoad();
+        return this._render();
+      }
+      case 'ann-voice-engine': this._sheet = {...this._sheet, engine: el.dataset.v, language: null, result: null}; return this._render();
+      case 'ann-voice-reload': return this._annTtsLoad(true);
+      case 'ann-voice-test': return this._annVoiceTest(el);
+      case 'ann-voice-pick': {
+        const s = this._sheet, v = this._annVoiceOf(el);
+        if (s.forAlarm) { this._sheet = {...s, back: {...s.back, draft: {...s.back.draft, voice: v}}}; return this._render(); }
+        return this._save({announceVoice: v});
+      }
+      case 'ann-voice-done': this._sheet = this._sheet?.forAlarm ? this._sheet.back : null; return this._render();
       // The page's speaker list (one tick per speaker; a room is only a heading), its groups on top, Clear all and Save group.
       case 'ann-sel': { const ids = this._annTargets().ids, next = ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]; this._ann = {...this._ann, result: null}; return this._save({announceLast: next.length ? {kind: 'pick', ids: next} : null}); }
       case 'ann-group': { const g = (this._store.household().announceSets || []).find(x => x.id === id), hid = this._profile.hidden.ann || []; return g && this._save({announceLast: {kind: 'pick', ids: g.ids.filter(x => !hid.includes(x))}}); }
@@ -3888,6 +3959,9 @@ class PgDash extends HTMLElement {
         const k = t.matches('[data-alarm-time]') ? 'time' : t.matches('[data-alarm-name]') ? 'name' : 'person';
         this._sheet = {...this._sheet, draft: {...this._sheet.draft, [k]: k === 'person' ? t.value || null : t.value}};
         if (k === 'time') this._render();   // Save follows the time
+      } else if (t.matches('[data-ann-vlang]') && this._sheet?.type === 'ann-voice') {
+        this._sheet = {...this._sheet, language: t.value, result: null};
+        this._render();
       } else if (t.matches('[data-ann-vol]')) {   // the volume bar: the number follows the thumb; the choice is kept on release
         const n = root.querySelector('[data-ann-volnum]');
         if (n) n.textContent = `${t.value}%`;

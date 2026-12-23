@@ -4,6 +4,7 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {closeX} from './sheets.js';
 import {alarmDays, alarmOn, alarmTime, alarmWhere, alarmRings, nextRing} from '../core/alarms.js';
+import {voiceWord} from '../core/announce.js';
 
 const alarmPeople = states => Object.keys(states || {}).filter(id => id.startsWith('person.')).map(id => ({id, name: states[id].attributes?.friendly_name || id.slice(7)})).sort((a, b) => a.name.localeCompare(b.name));
 
@@ -50,6 +51,8 @@ function alarmForm(ctx, s) {
   const days = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((n, i) => `<button class="al-day ${d.days.includes(i) ? 'on' : ''}" data-act="alarm-day" data-v="${i}" aria-pressed="${d.days.includes(i)}" aria-label="${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]}">${n}</button>`).join('');
   const speakers = ctx.annInstalled ? `<div class="set-row inline"><div><b>Speakers</b><span>${d.speakers.length ? esc(alarmWhere({...d, sats: [], phones: []}, names)) : 'None · through HA-nnounce'}</span></div><button class="chip" data-act="alarm-speakers">${icon('speaker')}Choose</button></div>`
     : '<div class="set-row"><div><b>Speakers</b><span>Add the HA-nnounce integration to ring on speakers (Settings → Announcements)</span></div></div>';
+  // The voice its speakers read it in (3.1.0): HA-nnounce's house voice unless one is chosen for this alarm.
+  const voice = ctx.annInstalled && d.speakers.length ? `<div class="set-row inline"><div><b>Voice</b><span>${esc(voiceWord(d.voice))} · on the speakers</span></div><button class="chip" data-act="alarm-voice">${icon('megaphone')}Choose</button></div>` : '';
   const sats = places.sats.length ? `<div class="al-sect"><small>Tablets</small><div class="ann-chips">${places.sats.map(x => tog('alarm-sat', x.id, d.sats.includes(x.id), x.name, 'tablet')).join('')}</div></div>` : '';
   const phones = places.phones.length ? `<div class="al-sect"><small>Phones · through the Home Assistant app</small><div class="ann-chips">${places.phones.map(x => tog('alarm-phone', x.id, d.phones.includes(x.id), x.name, 'phone')).join('')}</div>
     <p class="hint">Android rings it on the alarm channel, even on silent. An iPhone needs Critical Alerts allowed for the Home Assistant app.</p></div>` : '';
@@ -58,7 +61,7 @@ function alarmForm(ctx, s) {
     <div class="al-top"><input class="field al-time num" type="time" data-alarm-time value="${esc(d.time)}" aria-label="Time"><input class="field" data-alarm-name maxlength="40" placeholder="Name (optional): Wake up" value="${esc(d.name)}" aria-label="Name"></div>
     <div class="al-sect"><small>Repeat ${d.days.length ? `· ${esc(alarmDays(d.days))}` : '· none: rings once'}</small><div class="al-days">${days}</div></div>
     <div class="set-row"><div><b>For</b><span>Shown on this person’s displays, or on every display</span></div><select class="field" data-alarm-person aria-label="For"><option value="">Everyone</option>${people.map(x => `<option value="${esc(x.id)}" ${d.person === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
-    ${speakers}${sats}${phones}
+    ${speakers}${voice}${sats}${phones}
     <div class="set-row"><div><b>Rings</b><span>Each time it’s read out, 30 seconds apart</span></div><div class="seg">${[1, 3, 5].map(n => `<button data-act="alarm-repeat" data-v="${n}" aria-pressed="${d.repeat === n}">${n === 1 ? 'Once' : `${n} times`}</button>`).join('')}</div></div>
     ${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : ''}
     <div class="sheet-actions">${s.edit ? `<button class="btn" data-act="alarm-del" data-id="${esc(s.edit)}">${icon('trash')}Delete</button>` : ''}<button class="btn primary" data-act="alarm-save" ${ok && !s.busy ? '' : 'disabled'}>${s.busy ? 'Saving…' : 'Save'}</button></div>

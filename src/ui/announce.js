@@ -6,7 +6,7 @@ import {esc, menuIdLine} from './html.js';
 import {closeX} from './sheets.js';
 import {itemBits, sectionAttr} from './arrange.js';
 import {arranged} from '../core/arrange.js';
-import {ANN_HACS, ANN_REPO, ANN_TEXT_MAX, MIC_WHY, choiceTargets, annQuietLine, annSection, speakerAreas, speakerLabel} from '../core/announce.js';
+import {ANN_HACS, ANN_REPO, ANN_TEXT_MAX, MIC_WHY, choiceTargets, annQuietLine, annSection, speakerAreas, speakerLabel, cleanVoice, voiceSpot, voiceWord} from '../core/announce.js';
 
 const annChimeName = c => ({none: 'No chime', ding_dong: 'Ding dong', soft: 'Soft', three_tone: '3 tones', custom: 'Your own'}[c] || c.replace(/_/g, ' '));
 const annMmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -111,14 +111,14 @@ function annTalkCard(ctx, a, info, t, top = '') {
   const canAgain = !!(info.last || r?.ok), dis = none || busy ? 'disabled' : '';
   if (phone) {
     const again = canAgain ? `<button class="iconbtn ann-again" data-act="ann-replay" ${dis} aria-label="Play the last one again" title="Play the last one again">${icon('replay')}</button>` : '';
-    return `<section class="card ann-talkcard" data-key="ann-talk">${top}<div class="ann-mrow">${modes}${again}</div>${why}${main}${annOptsRow(a, info, true)}</section>`;
+    return `<section class="card ann-talkcard" data-key="ann-talk">${top}<div class="ann-mrow">${modes}${again}</div>${why}${main}${annOptsRow(a, info, true, voice ? undefined : ctx.p.announceVoice || null)}</section>`;
   }
   const again = canAgain ? `<button class="chip" data-act="ann-replay" ${dis}>${icon('repeat')}Play the last one again</button>` : '';
-  return `<section class="card ann-talkcard" data-key="ann-talk">${top}${modes}${why}${main}${result}${annOptsRow(a, info)}<div class="ann-foot">${again}</div></section>`;
+  return `<section class="card ann-talkcard" data-key="ann-talk">${top}${modes}${why}${main}${result}${annOptsRow(a, info, false, voice ? undefined : ctx.p.announceVoice || null)}<div class="ann-foot">${again}</div></section>`;
 }
 
-/** This message's chime and volume; Default is HA-nnounce's own setting. */
-function annOptsRow(a, info, short = false) {
+/** This message's chime and volume; Default is HA-nnounce's own setting. A typed message also shows its voice (3.1.0; `vc` undefined: a recording, none; null: the house voice). */
+function annOptsRow(a, info, short = false, vc) {
   const d = info.defaults, vol = a.volume ?? null, chime = a.chime ?? null;
   const v = (val, name) => `<button data-act="ann-opt" data-k="volume" data-v="${val ?? ''}" aria-pressed="${vol === val}">${name}</button>`;
   const c = (val, name) => `<button data-act="ann-opt" data-k="chime" data-v="${val ?? ''}" aria-pressed="${chime === val}">${esc(name)}</button>`;
@@ -128,7 +128,7 @@ function annOptsRow(a, info, short = false) {
   const cLab = short ? `Chime<span> · Default: ${esc(annChimeName(d.chime))}</span>` : 'Chime', vLab = short ? `Volume${dVol ? `<span> · Default: ${dVol}</span>` : ''}` : 'Volume';
   return `<div class="ann-opts${short ? ' short' : ''}"><div><small>${cLab}</small><div class="seg">${c(null, short ? 'Default' : `Default (${annChimeName(d.chime)})`)}${info.chimes.filter(x => x !== d.chime).map(x => c(x, cName(x))).join('')}</div></div>
     <div><small>${vLab}</small><div class="seg">${v(null, short ? 'Default' : dVol ? `Default (${dVol})` : 'Default')}${v('keep', short ? 'As is' : 'As it is')}${[30, 60, 90].filter(x => x !== d.volume).map(x => v(x, `${x}%`)).join('')}</div>
-      <div class="ann-vol">${icon('vol')}<input type="range" min="5" max="100" step="5" value="${typeof vol === 'number' ? vol : d.volume ?? 60}" data-ann-vol aria-label="Volume"><b data-ann-volnum>${vol === 'keep' ? 'As it is' : `${typeof vol === 'number' ? vol : d.volume ?? 60}%`}</b></div></div></div>`;
+      <div class="ann-vol">${icon('vol')}<input type="range" min="5" max="100" step="5" value="${typeof vol === 'number' ? vol : d.volume ?? 60}" data-ann-vol aria-label="Volume"><b data-ann-volnum>${vol === 'keep' ? 'As it is' : `${typeof vol === 'number' ? vol : d.volume ?? 60}%`}</b></div></div>${vc !== undefined && info.tts ? `<div class="ann-vpick"><small>Voice</small><button class="chip" data-act="ann-voice" aria-haspopup="dialog">${icon('megaphone')}${esc(voiceWord(vc))}${icon('down')}</button></div>` : ''}</div>`;
 }
 
 /** Holding a saved group on the page: Rename, Move, Delete. Groups are for every display. */
@@ -195,6 +195,51 @@ export function annPickList(speakers, chosen, q, ctx = {}) {
         : `<button class="pick ${on ? 'sel' : ''}${sp.available ? '' : ' off'}" ${sp.available ? 'data-act="ann-tick"' : 'aria-disabled="true"'} data-id="${esc(sp.id)}" ${b.attrs} aria-pressed="${on}">${inner}${on ? `<span class="end">${icon('check')}</span>` : ''}</button>`; }).join('')}</div>`; }).join('');
 }
 
+// Piper names its languages en_GB; Intl wants en-GB.
+const langName = l => { try { return new Intl.DisplayNames([navigator.language || 'en'], {type: 'language'}).of(l.replace(/_/g, '-')) || l; } catch { return l; } };
+
+/**
+ * The voice typed messages are read in (3.1.0), for this display or (forAlarm) for one alarm. The house voice is HA-nnounce's own,
+ * set in its options by an administrator: nothing here changes it. The voices come from each text-to-speech engine in Home Assistant;
+ * an engine that lists none reads in its own, so another such engine can't be picked (HA-nnounce would hand it the house voice).
+ */
+export function annVoiceSheet(ctx, s) {
+  const info = ctx.ann?.info;
+  if (!info) return '';
+  const tts = ctx.annTts || {}, engines = tts.engines || [], house = info.ttsEngine;
+  const cur = cleanVoice(s.forAlarm ? s.back?.draft?.voice : ctx.p.announceVoice);
+  const n = s.forAlarm ? s.back?.draft?.speakers?.length || 0 : ctx.annTargetN || 0;
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('megaphone')}</span><div><h2>Voice</h2><span>${s.forAlarm ? 'For this alarm' : 'For typed messages on this display'}</span></div><span class="end">${closeX}</span></div>`;
+  const engName = id => engines.find(e => e.id === id)?.name || id || 'Home Assistant';
+  const tkey = (e, l, v) => `${e || ''}|${l || ''}|${v || ''}`;
+  const play = (attrs, k, label) => `<button class="ann-pclear" data-act="ann-voice-test" ${attrs} ${n && !s.testing ? '' : 'disabled'} aria-label="${esc(`Hear ${label}`)}" title="Hear it">${icon(s.testing === k ? 'refresh' : 'play')}</button>`;
+  const row = (sel, attrs, k, name, sub) => `<div class="ann-prow ann-vrow${sel ? ' sel' : ''}"><button class="ann-pmain" data-act="ann-voice-pick" ${attrs} aria-pressed="${sel}">${icon(sel ? 'check' : 'megaphone')}<b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>${play(attrs, k, name)}</div>`;
+  const houseRow = row(!cur, 'data-house="1"', '|||', 'House voice', `HA-nnounce’s own · ${engName(house)}`);
+  let body;
+  if (tts.status === 'error') body = `<div class="empty">Home Assistant didn’t list its text-to-speech engines. <button class="chip" data-act="ann-voice-reload">${icon('refresh')}Try again</button></div>`;
+  else if (!tts.engines) body = '<div class="empty">Asking Home Assistant for its voices…</div>';
+  else {
+    const {eng, lang, key} = voiceSpot(engines, s, house, ctx.hassLang, ctx.country), voices = eng ? tts.voices?.[key] : [];
+    const chips = engines.length > 1 ? `<div class="sect-t">Engine</div><div class="ann-chips">${engines.map(e => `<button class="chip tog ${e.id === eng?.id ? 'on' : ''}" data-act="ann-voice-engine" data-v="${esc(e.id)}" aria-pressed="${e.id === eng?.id}">${esc(e.name)}${e.id === house ? '<small> · house</small>' : ''}</button>`).join('')}</div>` : '';
+    const langs = eng && eng.languages.length > 1 ? `<div class="set-row"><div><b>Language</b><span>The voices ${esc(eng.name)} has for it</span></div><select class="field" data-ann-vlang aria-label="Language">${eng.languages.map(l => `<option value="${esc(l)}" ${l === lang ? 'selected' : ''}>${esc(langName(l))}</option>`).join('')}</select></div>` : '';
+    const at = (v, nm) => `data-engine="${esc(eng.id)}" data-lang="${esc(lang || '')}" data-voice="${esc(v || '')}" data-name="${esc(nm)}"`;
+    let list;
+    if (!eng) list = '<div class="empty">Home Assistant has no text-to-speech engine set up.</div>';
+    else if (voices === undefined || voices === 'loading') list = `<div class="empty">Asking ${esc(eng.name)} for its voices…</div>`;
+    else if (voices === 'error') list = `<div class="empty">${esc(eng.name)} didn’t list its voices. <button class="chip" data-act="ann-voice-reload">${icon('refresh')}Try again</button></div>`;
+    else if (!voices.length) list = eng.id === house && lang && eng.languages.length > 1
+      ? `<p class="hint">${esc(eng.name)} has no voices to choose from: it reads in its own. A language can be picked.</p>${row(!!cur && cur.engine === eng.id && cur.language === lang && !cur.voice, at('', langName(lang)), tkey(eng.id, lang, ''), langName(lang), `${eng.name} · its own voice`)}`
+      : `<p class="hint">${esc(eng.name)} has no voices to choose from${eng.id === house ? ': the house voice is it.' : ', so it can’t be picked here.'}</p>`;
+    else list = voices.map(v => row(!!cur && cur.engine === eng.id && cur.voice === v.id && (cur.language || '') === (lang || ''), at(v.id, v.name), tkey(eng.id, lang, v.id), v.name, eng.id === house ? '' : eng.name)).join('');
+    body = `${chips}${langs}<div class="sect-t">Voices</div><div class="ann-vlist">${list}</div>`;
+  }
+  const hint = !n ? `<p class="hint">${icon('info')} ${s.forAlarm ? 'Choose the alarm’s speakers to hear a voice.' : 'Tick a speaker on the page to hear a voice.'}</p>` : '';
+  const res = s.result ? `<p class="ann-result ${s.result.ok ? 'ok' : 'bad'}" role="status">${icon(s.result.ok ? 'check' : 'alert')} ${esc(s.result.text)}</p>` : '';
+  return `${head}${houseRow}${body}${hint}${res}
+    <p class="hint">Voices come from each text-to-speech engine in Home Assistant, so which ones there are depends on the engines set up. ${s.forAlarm ? 'The alarm keeps this voice.' : 'This display keeps this voice until it’s changed here.'} The house voice is set by an administrator in HA-nnounce’s options and isn’t changed here.</p>
+    <div class="sheet-actions"><button class="btn primary" data-act="ann-voice-done">Done</button></div>`;
+}
+
 /** Settings → Announcements: always there. Without HA-nnounce it says what's needed; with it, this display's choices and HA-nnounce's own. */
 export function annSettings(ctx, {setCard, pageCard, setRow}) {
   const {p} = ctx, a = ctx.ann || {}, info = a.info;
@@ -206,7 +251,8 @@ export function annSettings(ctx, {setCard, pageCard, setRow}) {
   const why = can === 'voice' ? 'This browser can record' : MIC_WHY[can] || MIC_WHY.nomic;
   const mode = `<div class="set-row"><div><b>Start with</b><span>${can === 'voice' ? 'Which one the page opens in' : 'Voice comes back where the microphone works'}</span></div>
     <div class="seg"><button data-act="set" data-k="announceMode" data-v="voice" aria-pressed="${p.announceMode !== 'text'}">Voice</button><button data-act="set" data-k="announceMode" data-v="text" aria-pressed="${p.announceMode === 'text'}">Text</button></div></div>`;
-  const here = setCard('On this display', `${setRow('Can send', `${annCanWord(can)} · ${why}`)}${mode}`, {key: 'ann-here'});
+  const vrow = `<div class="set-row inline"><div><b>Voice for typed messages</b><span>${esc(voiceWord(p.announceVoice))} · kept on this display until changed here</span></div><button class="chip" data-act="ann-voice" ${info?.tts ? '' : 'disabled'}>${icon('megaphone')}Change</button></div>`;
+  const here = setCard('On this display', `${setRow('Can send', `${annCanWord(can)} · ${why}`)}${mode}${vrow}`, {key: 'ann-here'});
   const sets = ctx.annSets || [];
   const setList = setCard('Speaker groups', `<p class="set-note">Named groups of speakers, shown on top of the page: a tap ticks their speakers. For every display in the house. Save one on the page with <b>Save group</b>, or here.</p>
     ${sets.map(s => `<div class="set-row inline"><div><b>${esc(s.name)}</b><span>${s.ids.length === 1 ? '1 speaker' : `${s.ids.length} speakers`}</span></div><button class="chip" data-act="ann-set-edit" data-id="${esc(s.id)}">${icon('pencil')}Change</button></div>`).join('')}
@@ -217,11 +263,11 @@ export function annSettings(ctx, {setCard, pageCard, setRow}) {
     theirs = setRow('Volume', d.setVolume && d.volume != null ? `${d.volume}%, set on each speaker and put back after` : 'Each speaker keeps its own volume')
       + setRow('Chime', annChimeName(d.chime)) + setRow('Longest recording', annMmss(d.maxDuration))
       + setRow('Quiet hours', !q.enabled ? 'Off' : `${q.start && q.end ? `${q.start}–${q.end}` : 'On a schedule'} · ${q.mode === 'skip' ? 'speakers skipped' : 'volume turned down'}${q.active ? ' · now' : ''}`)
-      + setRow('Typed messages', info.tts ? 'Read out by Home Assistant’s text-to-speech' : 'No text-to-speech engine in Home Assistant')
+      + setRow('Typed messages', info.tts ? `Read out by ${esc((ctx.annTts?.engines || []).find(e => e.id === info.ttsEngine)?.name || 'Home Assistant’s text-to-speech')}, in the house voice set in its options` : 'No text-to-speech engine in Home Assistant')
       + setRow('Speakers it may use', `${info.speakers.length} · chosen in its options`);
   } else theirs = `<div class="empty">${a.status === 'error' ? esc(a.error || 'HA-nnounce didn’t answer.') : 'Asking HA-nnounce…'} <button class="chip" data-act="ann-load">${icon('refresh')}Try again</button></div>`;
   const open = ctx.user?.is_admin ? `<button class="chip" data-act="ha-page" data-path="/config/integrations/integration/hannounce">${icon('settings')}Open HA-nnounce’s options</button>` : '<span class="hint">An administrator changes these in Home Assistant.</span>';
-  const ha = setCard('HA-nnounce’s settings', `<p class="set-note">These belong to HA-nnounce and apply to the whole house. PG Dash only shows them; a message can choose its own chime and volume on the page.</p>${theirs}<div class="ann-links">${open}</div>`, {key: 'ann-theirs'});
+  const ha = setCard('HA-nnounce’s settings', `<p class="set-note">These belong to HA-nnounce and apply to the whole house. PG Dash only shows them; a message can choose its own chime, volume and voice on the page.</p>${theirs}<div class="ann-links">${open}</div>`, {key: 'ann-theirs'});
   // The bottom card, a "Good to know" list as Sports and Vehicles end (3.0.0; the same markup as settings.js's infoList).
   const good = `<ul class="set-info"><li><b>Through HA-nnounce.</b> Announcements play your voice or a typed message on your speakers through the free HA-nnounce integration.</li>
     <li><b>PG Dash installs nothing and keeps no recordings.</b> HA-nnounce cleans up the sound, adds its chime, sets each speaker’s volume and puts it back, and follows its quiet hours.</li>
@@ -230,6 +276,9 @@ export function annSettings(ctx, {setCard, pageCard, setRow}) {
 }
 
 export const ANNOUNCE_CSS = `
+.ann-vpick{grid-column:1/-1}.ann-vpick small{display:block;margin-bottom:6px}.ann-vpick .chip{max-width:100%}
+.ann-vlist{display:grid;gap:8px}.ann-vlist+.ann-result{margin-top:12px}.ann-vrow .ann-pmain>small{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ann-vrow+.sect-t,.ann-vrow+.ann-chips{margin-top:14px}.ann-vrow .ann-pclear:disabled{opacity:.4;cursor:default}
 .ann{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:var(--gap);align-items:start}
 .pg:is([data-layout=phone],[data-layout=mini],[data-layout=portrait]) .ann{grid-template-columns:minmax(0,1fr)}
 .ann-chips,.ann-groups{display:flex;flex-wrap:wrap;gap:8px}
