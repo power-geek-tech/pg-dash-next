@@ -1135,11 +1135,19 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .tm-left{line-height:1.15}
 .tm-bar{display:block;height:4px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--p),var(--track) var(--p))}
 .tm-ctl{display:flex;gap:4px}.tm-plus{font-size:13px;font-weight:700}
-.tm-new{align-self:flex-start}
 .tm-home.tm-chips{flex-direction:row;flex-wrap:wrap;margin-top:0;gap:6px}.pg:not([data-layout=mini]) .tm-home.tm-chips{margin-top:12px}.tm-chip{height:30px;flex:none}.tm-chip .tm-left{font-size:14px;line-height:1}.tm-chip.paused{color:var(--ink2)}
 .tm-wash{display:flex;flex-wrap:wrap;gap:6px}.tm-wash>.chip{padding-inline:10px;gap:6px}.tm-chip.tm-done{color:var(--good);background:color-mix(in srgb,var(--good) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--good) 45%,transparent)}.tm-chip>.num{font-weight:700;margin-left:2px}
 .tm-home.tm-sheet{margin:0 0 14px}
 .tm-name{width:100%;margin-bottom:12px}
+/* The clock's popup (3.1.0): Timer, Alarm and Stopwatch tabs, and the stopwatch. */
+.ck-tabs{display:flex;margin:0 0 14px}.ck-tabs button{flex:1;justify-content:center;gap:6px}.ck-tabs button svg{width:17px;height:17px}
+.hero[data-act]{cursor:pointer}
+.sw-big{text-align:center;font-size:60px;font-weight:650;letter-spacing:-.02em;line-height:1.1;margin:8px 0 16px}
+.sw-ctl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}.sw-ctl .btn{justify-content:center;height:52px;font-size:16px}
+.sw-laps{display:flex;flex-direction:column;max-height:220px;overflow:auto;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke)}
+.sw-lap{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:baseline;padding:9px 14px;font-size:15px}.sw-lap+.sw-lap{border-top:1px solid var(--stroke)}
+.sw-lap span{color:var(--ink2)}.sw-lap small{color:var(--ink2);font-size:13px;min-width:64px;text-align:right}.sw-lap.best b{color:var(--good)}.sw-lap.worst b{color:var(--bad)}
+[data-layout=mini] .sw-big{font-size:44px;margin:2px 0 10px}[data-layout=mini] .sw-ctl .btn{height:44px}
 .tm-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}.tm-preset{justify-content:center;height:52px;font-size:16px}
 .tm-custom{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.tm-custom b{min-width:92px;text-align:center;font-size:20px}.tm-custom .btn{margin-left:auto}
 /* State history (statehistory.js): a lock, garage door, door, window or safety sensor over time. */

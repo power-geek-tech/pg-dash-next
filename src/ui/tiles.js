@@ -3,6 +3,7 @@
 // and holds are PG Dash's own: a light is a `data-tile` like every device tile, anything else names an existing action and menu.
 import {icon} from './icons.js';
 import {esc, entityIcon, glowOf, menuSwitch} from './html.js';
+import {swActive, swElapsed, swText} from '../core/stopwatch.js';
 import {clockParts, greetingFor, whenText, timeText, agoText, alarmWhen, untilText} from '../core/time.js';
 import {weatherIcon, weatherLabel, setpointText, coverStatus, fanStatus, speedLabel, avatar, primaryName, shortcutButton, thermostatName, alarmFor, roomDeviceIds} from './home.js';
 import {shownClimate} from '../core/units.js';
@@ -64,9 +65,11 @@ function dayArc(ctx) {
 const tlHour = (ctx, at) => { const hr = new Date(at).getHours(); return ctx.use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
 /** Running timers and appliances as small pills (the clock's), with a countdown that ticks by itself (data-end). */
 function watchPills(ctx, max) {
-  const run = watchingNow(ctx).filter(w => w.state === 'running' || w.state === 'paused');
+  const run = watchingNow(ctx).filter(w => w.state === 'running' || w.state === 'paused'), sw = ctx.sw;
+  // The stopwatch too (3.1.0), while it runs or holds a time: it counts up by itself (data-sw-from).
+  if (swActive(sw)) run.push({open: 'sw-open', id: '', key: 'sw', icon: 'stopwatch', name: 'Stopwatch', text: swText(swElapsed(sw, +ctx.now)), from: sw.run ? sw.run - sw.acc : 0});
   if (!run.length) return '';
-  const pill = w => `<button class="tt-pill" data-act="${w.open}" data-id="${esc(w.id)}" data-key="tp-${esc(w.key)}">${icon(w.icon)}${esc(w.name)} <b class="num"${w.endsAt && w.state === 'running' ? ` data-end="${w.endsAt}"` : ''}>${esc(w.text)}</b></button>`;
+  const pill = w => w.key === 'sw' ? `<button class="tt-pill" data-act="sw-open" data-key="tp-sw">${icon('stopwatch')}Stopwatch <b class="num"${w.from ? ` data-sw-from="${w.from}"` : ''}>${esc(w.text)}</b></button>` : `<button class="tt-pill" data-act="${w.open}" data-id="${esc(w.id)}" data-key="tp-${esc(w.key)}">${icon(w.icon)}${esc(w.name)} <b class="num"${w.endsAt && w.state === 'running' ? ` data-end="${w.endsAt}"` : ''}>${esc(w.text)}</b></button>`;
   return `<div class="tt-pills">${run.slice(0, max).map(pill).join('')}${run.length > max ? `<span class="tt-pill">+${run.length - max}</span>` : ''}</div>`;
 }
 

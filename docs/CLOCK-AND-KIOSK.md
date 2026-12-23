@@ -62,12 +62,20 @@ actions:
     data: {value: security}
 ```
 
-## Timers
+## Timer, Alarm and Stopwatch
 
-Running timers show on Home's clock card (on a phone, under the greeting) with the time left, a bar, and **Pause** or **Resume**, **+1** (one more minute) and **Cancel**, and in Clock Mode as a pill under the time. **Timer** on the clock card (the clock button on a phone) opens the Timer popup: 1, 5, 10, 15 or 30 minutes or an hour, or a length of your own with −5, −1, +1 and +5, then **Start**.
+**Tap the clock** on Home (the clock card, the Tiles clock, or the time under a phone's greeting) for one popup with three tabs: **Timer**, **Alarm** and **Stopwatch**. It opens on the tab you used last. Holding the clock card still opens its menu.
+
+While something is going, the clock card shows it as a pill: each running timer with the time left, the stopwatch, the next alarm (this display's alarm clock, else the next Home Assistant alarm for this display's person or everyone), and a washer or dryer. With nothing going, the card shows no pills at all. A pill opens what it shows: a timer's pill opens the Timer tab, with **Pause** or **Resume**, **+1** (one more minute) and **Cancel**; a ringing timer's pill is **Dismiss**. Timers and the stopwatch also show as pills in the screen saver.
+
+The **Timer** tab: 1, 5, 10, 15 or 30 minutes or an hour, or a length of your own with −5, −1, +1 and +5, then **Start**.
+
+The **Stopwatch** tab: **Start**, then **Lap** and **Pause**; stopped, **Resume** and **Reset**. Laps are listed newest first, with each lap's own time and the total; the fastest is green and the slowest red once there are three. The stopwatch belongs to the display (it's kept in its browser, not in Home Assistant), and keeps going through a reload.
+
+The **Alarm** tab is the household's Alarms list (below).
 
 - **On Kiosk Satellite**, timers are the kiosk's own: they ring on the display, can have a name ("Pasta"), and include timers set by voice. A ringing one has **Dismiss**.
-- **Everywhere else**, PG Dash starts a Home Assistant **Timer helper** (Settings → Devices & services → Helpers → Timer) that's sitting idle, and shows every helper that's running or paused. A helper doesn't ring by itself; an automation on `timer.finished` can announce it. With no helper and no kiosk, Home shows no Timer button.
+- **Everywhere else**, PG Dash starts a Home Assistant **Timer helper** (Settings → Devices & services → Helpers → Timer) that's sitting idle, and shows every helper that's running or paused. A helper doesn't ring by itself; an automation on `timer.finished` can announce it. With no helper and no kiosk, the Timer tab says how to add one.
 - **Settings → Home Page → Timer** chooses where this display starts a timer: *Automatic* (the kiosk's own timers, else the first free helper), *This display (Kiosk Satellite)*, or a particular helper. A chosen helper that's already running gives way to another free one, then to the kiosk, so a timer always starts. A kiosk that can't start timers right now gives way to a helper.
 
 ## Voice assistant button (Kiosk Satellite)

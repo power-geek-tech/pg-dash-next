@@ -2,11 +2,11 @@
 // Everything else on a phone (service pages, panels) is the shared markup, adapted by the phone styles.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {greetingFor} from '../core/time.js';
+import {greetingFor, clockParts} from '../core/time.js';
 import {bdPhotos, bdGreeting, bdWhen, bdStrip} from './birthday.js';
 import {homeArrangement} from '../core/homelayout.js';
-import {homeTimers, canStartTimer} from './timers.js';
-import {arrangeHome, shortcutsCard, agenda, peopleCard, energyCard, cameraCard, mediaCard, sportsCard, hasCard, glanceCard, nextAlarmRow, micButton, primaryName, statusCard, showsCard, emptyHome, roomSection, homeRoomId} from './home.js';
+import {homeTimers} from './timers.js';
+import {arrangeHome, shortcutsCard, agenda, peopleCard, energyCard, cameraCard, mediaCard, sportsCard, hasCard, glanceCard, alarmPill, micButton, primaryName, statusCard, showsCard, emptyHome, roomSection, homeRoomId} from './home.js';
 import {updateNotice} from './update.js';
 import {pgButton} from './pgbutton.js';
 import {haCardsHome} from './hacards.js';
@@ -26,15 +26,21 @@ const MAX_ATTENTION = 3;
 export function renderPhoneHome(ctx) {
   if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
   const {p, now} = ctx, bd = ctx.bday || [];
-  const cards = {glance: () => glanceCard(ctx, nextAlarmRow(ctx)),
+  const cards = {glance: () => glanceCard(ctx),
     status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), camera: () => cameraCard(ctx), media: () => mediaCard(ctx), sports: () => sportsCard(ctx), people: () => peopleCard(ctx)};
+  // The top (3.1.0): the greeting across the whole width, its type smaller as it gets longer (--n, its length); under it the date and
+  // the clock, which opens Timer, Alarm and Stopwatch like a tablet's clock card, with the PG button and the microphone beside it;
+  // then the pills of whatever is running. The phone's Timer button is gone: the clock does that now.
+  const c = clockParts(now, ctx.use24), hi = bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx));
   return `<div class="home phone-home view" data-key="home">
     ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
-      ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="ph-hi"><h1>${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</h1>
-        <span>${bdWhen(bd, now)}${esc(now.toLocaleDateString('en-US', bd.length ? {weekday: 'short', month: 'short', day: 'numeric'} : {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
-      <div class="ph-tools">${pgButton(ctx.m, p, ctx.tabs, {cls: 'ph-pg', still: !!ctx.arrange, key: 'ph-pg'})}${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
+      <h1 class="ph-greet" style="--n:${Math.max(8, [...hi].length)}">${esc(hi)}</h1>
+      <div class="ph-top">${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<button class="ph-hi" data-act="clock-tools" data-key="ph-clock" aria-label="${esc(`${c.time}${c.ampm ? ` ${c.ampm}` : ''}. Timer, alarm and stopwatch`)}">
+        <span>${bdWhen(bd, now)}${esc(now.toLocaleDateString('en-US', bd.length ? {weekday: 'short', month: 'short', day: 'numeric'} : {weekday: 'long', month: 'long', day: 'numeric'}))}</span>
+        <b class="ph-clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</b></button>
+      <div class="ph-tools">${pgButton(ctx.m, p, ctx.tabs, {cls: 'ph-pg', still: !!ctx.arrange, key: 'ph-pg'})}${micButton(ctx.mic)}</div></div>
+      ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
     </header>
-    ${homeTimers(ctx, {button: false})}
     ${updateNotice(ctx)}
     ${[...homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()), hasCard(ctx, 'hacards') && showsCard(p, 'hacards') ? haCardsHome(ctx) : ''].filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;

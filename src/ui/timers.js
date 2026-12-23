@@ -1,9 +1,11 @@
 // Timers on the dashboard (core/timers.js): the running ones on Home's clock card and in Clock Mode, and the Timer popup that
-// starts one. A countdown carries data-end, so a one-second tick in index.js changes its digits without drawing the page again.
+// starts one. Since 3.1.0 the clock card opens one popup with three tabs, Timer, Alarm and Stopwatch (clockTabs()), and shows only
+// pills: a running timer, the stopwatch, the next alarm, a washer or dryer. With none of those, nothing. A countdown carries data-end, so a one-second tick in index.js changes its digits without drawing the page again.
 import {icon} from './icons.js';
 import {esc} from './html.js';
 import {TIMER_PRESETS, timerLeft, leftText, timerDone, idleHelpers, timerTarget} from '../core/timers.js';
 import {watchingNow} from '../core/watching.js';
+import {swActive, swElapsed, swText, swSplits} from '../core/stopwatch.js';
 
 /** Whether this display can start a timer: on the kiosk, or on an idle timer.* helper. */
 export function canStartTimer(ctx) { return ctx.p?.timersOn !== false && !!timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart); }
@@ -21,16 +23,28 @@ function timerRow(t, now) {
     <div class="tm-ctl">${ctl}</div></div>`;
 }
 
-/** Home's clock card: the timers, if any, then a Timer button when one can be started here. `button: false` (phones): the timers only. */
-export function homeTimers(ctx, {button = true} = {}) {
-  const list = ctx.timers || [], can = button && canStartTimer(ctx), wash = washChips(ctx);
-  if (!list.length && !can && !wash) return '';
-  // Mini always, and a tablet's clock card when timers and washer/dryer chips show together (3.0.0): one row of chips, so Up next
-  // below keeps its room (a full timer row plus the chips took it all on a 1280×800 Home). A timer chip opens its controls.
-  if (ctx.layout?.name === 'mini' || (wash && list.length && ctx.layout?.name !== 'phone')) return miniTimers(ctx, list, can, wash);
-  const add = can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}${list.length ? 'Another timer' : 'Timer'}</button>` : '';
-  return `<div class="tm-home">${list.map(t => timerRow(t, ctx.now)).join('')}
-    ${wash ? `<div class="tm-wash">${wash}${add}</div>` : add}</div>`;
+/**
+ * The clock card's pills (3.1.0, every layout): washers and dryers, each timer (tap: its controls in the Timer tab; ringing: Dismiss),
+ * the stopwatch while it runs or holds a time, and `alarm`, the next alarm's pill (home.js draws it). Nothing at all with none of them.
+ */
+export function homeTimers(ctx, {alarm = ''} = {}) {
+  const list = ctx.timers || [], wash = washChips(ctx), sw = swPill(ctx);
+  if (!list.length && !wash && !sw && !alarm) return '';
+  return miniTimers(ctx, list, wash, sw, alarm);
+}
+
+/** The stopwatch's pill: its time, counting by itself (data-sw-from) while it runs. */
+function swPill(ctx) {
+  const w = ctx.sw;
+  if (!swActive(w)) return '';
+  const ms = swElapsed(w, +ctx.now);
+  return `<button class="chip tm-chip sw-pill ${w.run ? 'running' : 'paused'}" data-act="sw-open" data-key="sw-pill" aria-label="Stopwatch${w.run ? '' : ', paused'}">${icon('stopwatch')}<b class="num"${w.run ? ` data-sw-from="${w.run - w.acc}"` : ''}>${swText(ms)}</b></button>`;
+}
+
+/** The popup's tabs, under its heading: Timer (unless timers are off on this display), Alarm and Stopwatch. */
+export function clockTabs(ctx, cur) {
+  const tabs = [...(ctx.p?.timersOn === false ? [] : [['timer', 'timer-open', 'clock', 'Timer']]), ['alarm', 'alarms-open', 'bell', 'Alarm'], ['stopwatch', 'sw-open', 'stopwatch', 'Stopwatch']];
+  return `<div class="seg ck-tabs" role="tablist">${tabs.map(([id, act, ic, name]) => `<button role="tab" data-act="${act}" aria-selected="${id === cur}" aria-pressed="${id === cur}">${icon(ic)}${name}</button>`).join('')}</div>`;
 }
 
 /**
@@ -46,15 +60,12 @@ function washChips(ctx) {
   return list.map(chip).join('');
 }
 
-/**
- * Mini's clock card is one short row: each timer is a chip with its countdown, which opens the Timer popup (its controls are there),
- * and a ringing one is a Dismiss chip. With none running, the Timer chip.
- */
-function miniTimers(ctx, list, can, wash = '') {
+/** One short row of chips: each timer with its countdown, which opens the Timer popup (its controls are there); a ringing one is a Dismiss chip. */
+function miniTimers(ctx, list, wash, sw, alarm) {
   const chip = t => (t.state === 'ringing'
     ? `<button class="chip accent tm-chip ringing" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="dismiss" data-key="tmc-${esc(t.src)}-${esc(t.id)}" aria-label="${esc(`Dismiss ${t.name}`)}">${icon('bell')}Dismiss</button>`
     : `<button class="chip tm-chip ${t.state}" data-act="timer-open" data-key="tmc-${esc(t.src)}-${esc(t.id)}" aria-label="${esc(`${t.name} timer${t.state === 'paused' ? ', paused' : ''}: pause, add a minute or cancel`)}">${icon(t.state === 'paused' ? 'pause' : 'clock')}${countdown(t, ctx.now, 'tm-left')}</button>`);
-  return `<div class="tm-home tm-chips">${wash}${list.map(chip).join('')}${!list.length && can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}Timer</button>` : ''}</div>`;
+  return `<div class="tm-home tm-chips" data-key="tm-chips">${list.map(chip).join('')}${sw}${alarm}${wash}</div>`;
 }
 
 /** The running timers at the top of the Timer popup, with their controls: on Mini that's the only place they are. */
@@ -62,8 +73,8 @@ const sheetTimers = ctx => ((ctx.timers || []).length ? `<div class="tm-home tm-
 
 /** Clock Mode: each timer as a pill under the time. */
 export function clockTimers(ctx) {
-  const list = ctx.timers || [];
-  return list.length ? `<div class="ck-timers">${list.map(t => `<span class="ck-tm ${t.state}" data-key="ckt-${esc(t.id)}">${icon('clock')}<span>${esc(t.name)}</span>${countdown(t, ctx.now, 'ck-tm-left')}</span>`).join('')}</div>` : '';
+  const list = ctx.timers || [], w = ctx.sw, sw = swActive(w) ? `<span class="ck-tm" data-key="ckt-sw">${icon('stopwatch')}<span>Stopwatch</span><b class="ck-tm-left num"${w.run ? ` data-sw-from="${w.run - w.acc}"` : ''}>${swText(swElapsed(w, +ctx.now))}</b></span>` : '';
+  return list.length || sw ? `<div class="ck-timers">${list.map(t => `<span class="ck-tm ${t.state}" data-key="ckt-${esc(t.id)}">${icon('clock')}<span>${esc(t.name)}</span>${countdown(t, ctx.now, 'ck-tm-left')}</span>`).join('')}${sw}</div>` : '';
 }
 
 /**
@@ -74,7 +85,7 @@ export function clockTimers(ctx) {
 export function timerSheet(ctx, s) {
   const target = timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart), ks = target?.src === 'ks', helpers = idleHelpers(ctx.states);
   const helper = helpers.find(h => h.id === s.helper) || helpers.find(h => h.id === target?.id) || helpers[0];
-  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end"><button class="chip tm-alarm" data-act="alarms-open">${icon('bell')}Alarm</button>${tmClose}</span></div>`;
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>${clockTabs(ctx, 'timer')}`;
   if (!ks && !helper) {
     return `${head}${sheetTimers(ctx)}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings → Devices &amp; services → Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk's own.</span></div>`;
   }
@@ -87,4 +98,19 @@ export function timerSheet(ctx, s) {
     <div class="tm-presets">${TIMER_PRESETS.map(preset).join('')}</div>
     <div class="tm-custom">${step(-5, '5 minutes less')}${step(-1, 'One minute less')}<b class="num">${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60 ? `${min % 60} min` : ''}`}</b>${step(1, 'One minute more')}${step(5, '5 minutes more')}
       <button class="btn primary" data-act="timer-start" data-v="${min * 60}">Start</button></div>`;
+}
+
+/**
+ * The Stopwatch tab: big digits with tenths (index.js redraws them ten times a second while it runs and this popup is open: data-sw-big),
+ * Start or Pause, Lap while it runs, Reset once stopped, and the laps, newest first.
+ */
+export function stopwatchSheet(ctx) {
+  const w = ctx.sw, ms = swElapsed(w, +ctx.now), laps = swSplits(w);
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('stopwatch')}</span><div><h2>Stopwatch</h2><span>${w.run ? 'Running' : ms ? 'Paused' : 'On this display'}</span></div><span class="end">${tmClose}</span></div>${clockTabs(ctx, 'stopwatch')}`;
+  const best = laps.length > 2 ? Math.min(...laps.map(l => l.split)) : -1, worst = laps.length > 2 ? Math.max(...laps.map(l => l.split)) : -1;
+  return `${head}<div class="sw-big num" data-key="sw-big"${w.run ? ` data-sw-big="${w.run - w.acc}"` : ''}>${swText(ms, true)}</div>
+    <div class="sw-ctl">${w.run ? '<button class="btn" data-act="sw-lap">Lap</button>' : ms ? '<button class="btn" data-act="sw-reset">Reset</button>' : '<span></span>'}
+      <button class="btn primary" data-act="sw-go">${w.run ? `${icon('pause')}Pause` : `${icon('play')}${ms ? 'Resume' : 'Start'}`}</button></div>
+    ${laps.length ? `<div class="sw-laps">${laps.map(l => `<div class="sw-lap${l.split === best ? ' best' : l.split === worst ? ' worst' : ''}"><span>Lap ${l.n}</span><b class="num">${swText(l.split, true)}</b><small class="num">${swText(l.total, true)}</small></div>`).join('')}</div>` : ''}
+    <p class="hint">${icon('info')} The stopwatch is this display’s own; it keeps going through a reload.</p>`;
 }

@@ -139,7 +139,7 @@ test('8c: Home’s greeting, date line and photos; the phone’s strip; Settings
   assert.match(home, /<section class="card hero[^]*bd-photos[^]*Happy Birthday, Mia![^]*<b class="bd-when">Turns 8 today<\/b> · Tuesday, May 12/);
   assert.doesNotMatch(renderHome(ctx('wide', [])), /bd-|Happy Birthday/);
   const phone = renderPhoneHome(ctx('phone', bday));
-  assert.match(phone, /bd-strip[^]*ph-head[^]*bd-photos[^]*Happy Birthday, Mia![^]*Turns 8 today<\/b> · Tue, May 12/);
+  assert.match(phone, /bd-strip[^]*ph-head[^]*Happy Birthday, Mia![^]*bd-photos[^]*Turns 8 today<\/b> · Tue, May 12/);
   const p = normalizeProfile({...defaultProfile('d'), birthdays: {list: [mia, {id: 'b2', name: 'Biscuit', m: 1, d: 1}]}});
   const html = renderSettings({m, p, now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {'calendar.birthdays': {state: 'off', attributes: {friendly_name: 'Birthdays'}}}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday});
   assert.match(html, /Birthdays[^]*Mia now/);

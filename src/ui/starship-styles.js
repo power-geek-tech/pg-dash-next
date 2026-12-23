@@ -26,8 +26,9 @@ ${SHIP} :is(.scrim,.sheet,.toast,.live){backdrop-filter:none;-webkit-backdrop-fi
 ${SHIP}[data-motion] .scrim{background:var(--scrim)}
 
 /* ── capitals: titles, labels and buttons. Names of things, status lines and explanations keep their case, to stay easy to read ── */
-${SHIP} :is(.page-h h1,.set-title,.card-h h3,.room-h h2,.floor-h h2,.sheet-h h2,.sec-hero h2,.bigplayer h2,.hs-room h3,.ph-hi h1,.setup h1,.navbtn,.chip,.btn,.seg button,.sect-t,.eyebrow,.hm-h,.greet,.arrange-bar b){text-transform:uppercase;letter-spacing:.03em}
-${SHIP} :is(.page-h h1,.set-title,.card-h h3,.room-h h2,.floor-h h2,.sheet-h h2,.sec-hero h2,.bigplayer h2,.hs-room h3,.ph-hi h1,.setup h1){color:var(--lc-orange);font-weight:700}
+${SHIP} :is(.page-h h1,.set-title,.card-h h3,.room-h h2,.floor-h h2,.sheet-h h2,.sec-hero h2,.bigplayer h2,.hs-room h3,.ph-greet,.setup h1,.navbtn,.chip,.btn,.seg button,.sect-t,.eyebrow,.hm-h,.greet,.arrange-bar b){text-transform:uppercase;letter-spacing:.03em}
+${SHIP} :is(.page-h h1,.set-title,.card-h h3,.room-h h2,.floor-h h2,.sheet-h h2,.sec-hero h2,.bigplayer h2,.hs-room h3,.ph-greet,.setup h1){color:var(--lc-orange);font-weight:700}
+${SHIP} .ph-greet{--gw:.54}
 ${SHIP} :is(.sect-t,.eyebrow,.hm-h,.rt-floor,.day h4){color:var(--lc-lilac)}
 ${SHIP} .clock{color:var(--lc-peach);font-weight:400;letter-spacing:-.02em}
 /* beside a page's title, a bar of colors with round ends */

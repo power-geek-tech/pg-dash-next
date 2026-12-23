@@ -140,14 +140,14 @@ test('phone styles: safe areas, a bottom-sheet panel and no wider-than-screen gr
 });
 
 test('Alarm clock → Off is saved per display and takes the next-alarm row off Home', async () => {
-  const {alarmFor, nextAlarmRow} = await import('../src/ui/home.js');
+  const {alarmFor, alarmPill: nextAlarmRow} = await import('../src/ui/home.js');   // 3.1.0: the row is a pill
   assert.equal(normalizeProfile({...defaultProfile('d'), alarm: 'off'}).alarm, 'off');
   assert.equal(normalizeProfile({...defaultProfile('d'), alarm: 'nope'}).alarm, null);
   const at = new Date(2026, 11, 12, 6, 30).toISOString();
   const states = {...house.states, 'sensor.phone_next_alarm': {entity_id: 'sensor.phone_next_alarm', state: at, attributes: {device_class: 'timestamp', friendly_name: 'Phone Next alarm'}}};
   const ctx = {...phoneCtx(), states};
   ctx.p = {...ctx.p, alarm: 'sensor.phone_next_alarm'};
-  assert.match(nextAlarmRow(ctx), /Next alarm/);
+  assert.match(nextAlarmRow(ctx), /al-pill[^>]*aria-label="Next alarm/);
   ctx.p = {...ctx.p, alarm: 'off'};
   assert.equal(alarmFor(ctx), null);
   assert.equal(nextAlarmRow(ctx), '');

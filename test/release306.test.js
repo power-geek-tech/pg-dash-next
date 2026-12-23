@@ -18,7 +18,7 @@ const on = lightsOn(m, prof());
 test('a phone’s Home header has the PG button, with its hold menu, where the screen saver button was', () => {
   const h = renderPhoneHome(ctx());
   assert.match(h, /<button class="logo ph-pg" data-act="clock" data-hold="pg\.button" data-key="ph-pg"[^>]*><b>PG<\/b><\/button>/);
-  assert.doesNotMatch(h, /data-key="ph-clock"/);
+  assert.doesNotMatch(h, /data-key="ph-clock-mode"|data-key="ph-timer"/);   // 3.1.0: ph-clock is the clock, which opens Timer, Alarm and Stopwatch
   assert.match(renderPhoneHome(ctx({pgButton: {kind: 'page', target: 'rooms'}})), /class="logo ph-pg" data-act="nav" data-v="rooms" data-hold="pg\.button"/);
 });
 

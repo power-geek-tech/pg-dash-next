@@ -28,6 +28,7 @@ import {laundryText} from '../core/laundry.js';
 import {updateNotice} from './update.js';
 import {shortcutItem, isFxId} from '../core/lightfx.js';
 import {haCardsHome} from './hacards.js';
+import {alarmsComing} from '../core/alarms.js';
 
 const WX = {
   'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
@@ -234,7 +235,7 @@ export function weatherTiles(ctx) {
   return out || inside ? `<div class="gtiles">${out}${inside}</div>` : '';
 }
 
-/** Weather & climate on Home. A phone has no clock card, so its next alarm is here. */
+/** Weather & climate on Home. */
 export function glanceCard(ctx, alarm = '') {
   const tiles = weatherTiles(ctx);
   return tiles || alarm ? `<section class="card a-glance" data-key="glance"${cardHold(ctx, 'glance')}>${tiles}${alarm}</section>` : '';
@@ -307,34 +308,32 @@ export function alarmFor({m, p, states, kioskName}) {
   return ids.find(id => states[id] && states[id].state !== 'unavailable') || ids[0] || null;
 }
 
-/** The hero's next-alarm (or snoozed-until) row; empty with no alarm coming. */
-export function nextAlarmRow(ctx) {
-  const {now, use24} = ctx;
-  const alarmId = alarmFor(ctx), alarm = alarmId && ctx.states[alarmId];
-  const alarmAt = alarm && Date.parse(alarm.state);
-  let alarmRow = '';
-  const snoozeId = alarmId && alarmId.replace(/next_alarm$/, 'alarm_snoozed_until');
-  const snoozedTo = snoozeId && Date.parse(ctx.states[snoozeId]?.state);
-  if (snoozedTo && snoozedTo > now) {
-    alarmRow = `<button class="alarm" data-act="alarms" data-id="${esc(alarmId)}"><span class="ic">${icon('bell')}</span><div><b class="num">Snoozed until ${timeText(new Date(snoozedTo), use24)}</b><span>${untilText(new Date(snoozedTo), now)}</span></div><span class="go">${icon('chev')}</span></button>`;
-  } else if (alarmId && alarmAt && alarmAt > now) {   // with no alarm coming, the hero shows nothing here
-    alarmRow = `<button class="alarm" data-act="alarms" data-id="${esc(alarmId)}"><span class="ic">${icon('bell')}</span><div><b class="num">${alarmWhen(new Date(alarmAt), use24)}</b><span>Next alarm · ${untilText(new Date(alarmAt), now)}</span></div><span class="go">${icon('chev')}</span></button>`;
-  }
-  return alarmRow;
+/**
+ * The clock card's alarm pill (3.1.0, replacing the next-alarm row): this display's next alarm clock (or the snooze), else the next
+ * Home Assistant alarm for this display's person (or everyone). Empty with none coming. Its time is short: "7:00 AM" within a day.
+ */
+export function alarmPill(ctx) {
+  const {now, use24} = ctx, at = t => (t - now < 864e5 ? timeText(new Date(t), use24) : `${new Date(t).toLocaleDateString('en-US', {weekday: 'short'})} ${timeText(new Date(t), use24)}`);
+  const pill = (attrs, text, label) => `<button class="chip tm-chip al-pill" ${attrs} data-key="al-pill" aria-label="${esc(label)}">${icon('bell')}<b class="num">${esc(text)}</b></button>`;
+  const alarmId = ctx.p.alarm === 'off' ? null : alarmFor(ctx), alarmAt = alarmId && Date.parse(ctx.states[alarmId]?.state);
+  const snoozeId = alarmId && alarmId.replace(/next_alarm$/, 'alarm_snoozed_until'), snoozedTo = snoozeId && Date.parse(ctx.states[snoozeId]?.state);
+  if (snoozedTo && snoozedTo > now) return pill(`data-act="alarms" data-id="${esc(alarmId)}"`, `Snoozed to ${timeText(new Date(snoozedTo), use24)}`, `Alarm snoozed until ${timeText(new Date(snoozedTo), use24)}, ${untilText(new Date(snoozedTo), now)}`);
+  if (alarmAt && alarmAt > now) return pill(`data-act="alarms" data-id="${esc(alarmId)}"`, at(alarmAt), `Next alarm ${alarmWhen(new Date(alarmAt), use24)}, ${untilText(new Date(alarmAt), now)}`);
+  const ha = ctx.p.alarm === 'off' ? null : alarmsComing(ctx.alarms || [], ctx.states, +now, ctx.p.person)[0];
+  return ha ? pill('data-act="alarms-open"', at(ha.at), `${ha.a.name || 'Alarm'} ${alarmWhen(new Date(ha.at), use24)}, ${untilText(new Date(ha.at), now)}`) : '';
 }
 
 function hero(ctx, issues) {
   const {now, use24} = ctx;
   const c = clockParts(now, use24);
-  const alarmRow = nextAlarmRow(ctx);
   const bd = ctx.bday || [];   // a birthday on (core/birthday.js): the greeting, the date line's lead and the photos say so
-  return `<section class="card hero a-clock" data-key="clock"${cardHold(ctx, 'clock')}>
+  // A tap anywhere on the card that isn't one of its buttons opens Timer, Alarm and Stopwatch (3.1.0); a hold still opens its menu.
+  return `<section class="card hero a-clock" data-key="clock" data-act="clock-tools" aria-label="Clock: timer, alarm and stopwatch"${cardHold(ctx, 'clock')}>
     ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
     <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</div>
     <div class="date">${bdWhen(bd, now)}${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
     ${updateNotice(ctx)}${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
-    ${alarmRow}
-    ${homeTimers(ctx)}
+    ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
   </section>`;
 }
 

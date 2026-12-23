@@ -25,13 +25,14 @@ ${WAVE} :is(.scrim,.sheet,.toast,.live){backdrop-filter:none;-webkit-backdrop-fi
 ${WAVE}[data-motion] .scrim{background:var(--scrim)}
 
 /* ── titles: chrome letters for pages, cyan for cards ── */
-${WAVE} :is(.page-h h1,.set-title,.ph-hi h1,.setup h1,.room-h h2,.sheet-h h2,.bigplayer h2,.sec-hero h2){font-weight:800;font-style:italic;text-transform:uppercase;letter-spacing:.01em;padding-right:.12em;background:linear-gradient(180deg,#fff 8%,#ffe0f5 44%,#ff7fcb 56%,#c48bff 96%);-webkit-background-clip:text;background-clip:text;color:transparent}
+${WAVE} :is(.page-h h1,.set-title,.ph-greet,.setup h1,.room-h h2,.sheet-h h2,.bigplayer h2,.sec-hero h2){font-weight:800;font-style:italic;text-transform:uppercase;letter-spacing:.01em;padding-right:.12em;background:linear-gradient(180deg,#fff 8%,#ffe0f5 44%,#ff7fcb 56%,#c48bff 96%);-webkit-background-clip:text;background-clip:text;color:transparent}
+${WAVE} .ph-greet{--gw:.72}
 ${WAVE} :is(.card-h h3,.floor-h h2,.hs-room h3){color:var(--sw-cyan);font-weight:700;letter-spacing:.02em}
 ${WAVE} :is(.sect-t,.eyebrow,.hm-h,.rt-floor,.day h4){color:var(--sw-pink)}
 ${WAVE} .clock{color:var(--sw-cyan);font-weight:300;text-shadow:0 0 18px rgba(5,217,232,.55)}
 ${WAVE} .clock small{text-shadow:none}
 /* text straight on the scene gets a dark halo */
-${WAVE} :is(.page-h .sub,.syncnote,.floor-h,.ph-hi span,.navbtn){text-shadow:0 0 6px #12002b,0 1px 2px #12002b}
+${WAVE} :is(.page-h .sub,.syncnote,.floor-h,.ph-hi>span,.navbtn){text-shadow:0 0 6px #12002b,0 1px 2px #12002b}
 ${WAVE} .syncnote,${WAVE} .floor-h span{color:var(--ink2)}
 
 /* ── cards and panels: dark glass in a neon edge ── */

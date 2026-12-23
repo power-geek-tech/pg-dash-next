@@ -3,6 +3,7 @@
 import {icon} from './icons.js';
 import {esc} from './html.js';
 import {closeX} from './sheets.js';
+import {clockTabs} from './timers.js';
 import {alarmDays, alarmOn, alarmTime, alarmWhere, alarmRings, nextRing, alarmSays, ALARM_TEXT_MAX, ALARM_REC_MAX} from '../core/alarms.js';
 import {MIC_WHY} from '../core/announce.js';
 import {voiceWord} from '../core/announce.js';
@@ -29,7 +30,7 @@ export function alarmsSheet(ctx, s) {
 
 function alarmList(ctx) {
   const admin = !!ctx.user?.is_admin, alarms = ctx.alarms || [], names = alarmNames(ctx), now = ctx.now;
-  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('bell')}</span><div><h2>Alarms</h2><span>${alarms.length ? `${alarms.length} in the house` : 'None yet'}</span></div><span class="end">${closeX}</span></div>`;
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('bell')}</span><div><h2>Alarms</h2><span>${alarms.length ? `${alarms.length} in the house` : 'None yet'}</span></div><span class="end">${closeX}</span></div>${clockTabs(ctx, 'alarm')}`;
   const ks = ctx.kiosk ? `<button class="pick al-ks" data-act="alarms-ks"><span class="ic">${icon('tablet')}</span><span style="min-width:0"><b>This tablet’s own alarms</b><small>Set in Kiosk Satellite; they ring here even with PG Dash closed</small></span><span class="end">${icon('chev')}</span></button>` : '';
   const people = Object.fromEntries(alarmPeople(ctx.states).map(x => [x.id, x.name]));
   const row = a => {

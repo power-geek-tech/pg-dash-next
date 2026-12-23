@@ -62,7 +62,7 @@ Home is the page a display opens on. It's built around **this display's room**, 
 
 <img src="screenshots/home-energy.webp" alt="Home on a wall tablet: the clock and a timer, weather and inside temperature, up next, family, this room's lights and TV, around the house, shades, energy and shortcuts" width="100%">
 
-- **The clock card**: the time, a greeting, your next alarm and any running timers.
+- **The clock card**: the time, a greeting, and a pill for each thing going: the next alarm, a timer, the stopwatch, a washer or dryer. Tap it for Timer, Alarm and Stopwatch.
 - **Outside and Inside**: tap *Outside* for the forecast, *Inside* for Climate.
 - **This room**: the room this display is in, with its lights, fans, scenes and speakers. **All off** turns off this room's lights.
 - **Around the house**: only what needs you, such as a door left open, lights on elsewhere or something playing. When nothing does, it just says *All secure*.

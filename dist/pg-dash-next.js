@@ -6865,10 +6865,14 @@ const PHONE_CSS = `
    when the column got a set height, and the next card drew over it. */
 .pg[data-layout=phone] .phone-home>*{flex:none!important}
 .pg[data-layout=phone] .phone-home>.upd-chip{align-self:flex-start;margin:0}
-.ph-head{display:flex;align-items:center;gap:12px;padding:4px 6px 2px}
-.ph-hi{flex:1;min-width:0}
-.ph-hi h1{margin:0;font-size:25px;font-weight:650;letter-spacing:-.02em;line-height:1.15}
-.ph-hi span{display:block;margin-top:3px;color:var(--ink2);font-size:14px;font-weight:500}
+/* The top (3.1.0): the greeting fills the width, sized by its length (--n) between 18 and 32 px; a theme with wider letters sets --gw. */
+.ph-head{display:flex;flex-direction:column;gap:2px;padding:2px 6px 2px;container-type:inline-size}
+.ph-greet{margin:0;font-size:clamp(18px,calc(100cqw / (var(--n) * var(--gw,.56))),32px);font-weight:650;letter-spacing:-.02em;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-top{display:flex;align-items:center;gap:12px;margin-top:2px}
+.ph-hi{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ph-hi>span{display:block;max-width:100%;color:var(--ink2);font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-clock{font-size:34px;font-weight:650;letter-spacing:-.02em;line-height:1.1}.ph-clock small{font-size:15px;font-weight:600;margin-left:4px;color:var(--ink2)}
+.ph-head>.tm-home.tm-chips{margin-top:8px}
 .ph-tools{display:flex;align-items:center;gap:8px}
 .ph-tools .vmic{margin:0;width:44px;height:44px}
 .ph-tools .logo.logo{display:grid;place-items:center;width:44px;height:44px;margin:0;border-radius:14px;align-self:center}
@@ -7361,6 +7365,7 @@ const ICON_PATHS = {
   tasks:'<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
   settings:'<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
   clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  stopwatch:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5"/><path d="M10 2.5h4"/><path d="M12 2.5V6"/><path d="m18.2 7.3 1.6-1.6"/>',
   moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3Z"/>',
@@ -7680,8 +7685,9 @@ ${SHIP} :is(.scrim,.sheet,.toast,.live){backdrop-filter:none;-webkit-backdrop-fi
 ${SHIP}[data-motion] .scrim{background:var(--scrim)}
 
 /* \u2500\u2500 capitals: titles, labels and buttons. Names of things, status lines and explanations keep their case, to stay easy to read \u2500\u2500 */
-${SHIP} :is(.page-h h1,.set-title,.card-h h3,.room-h h2,.floor-h h2,.sheet-h h2,.sec-hero h2,.bigplayer h2,.hs-room h3,.ph-hi h1,.setup h1,.navbtn,.chip,.btn,.seg button,.sect-t,.eyebrow,.hm-h,.greet,.arrange-bar b){text-transform:uppercase;letter-spacing:.03em}
-${SHIP} :is(.page-h h1,.set-title,.card-h h3,.room-h h2,.floor-h h2,.sheet-h h2,.sec-hero h2,.bigplayer h2,.hs-room h3,.ph-hi h1,.setup h1){color:var(--lc-orange);font-weight:700}
+${SHIP} :is(.page-h h1,.set-title,.card-h h3,.room-h h2,.floor-h h2,.sheet-h h2,.sec-hero h2,.bigplayer h2,.hs-room h3,.ph-greet,.setup h1,.navbtn,.chip,.btn,.seg button,.sect-t,.eyebrow,.hm-h,.greet,.arrange-bar b){text-transform:uppercase;letter-spacing:.03em}
+${SHIP} :is(.page-h h1,.set-title,.card-h h3,.room-h h2,.floor-h h2,.sheet-h h2,.sec-hero h2,.bigplayer h2,.hs-room h3,.ph-greet,.setup h1){color:var(--lc-orange);font-weight:700}
+${SHIP} .ph-greet{--gw:.54}
 ${SHIP} :is(.sect-t,.eyebrow,.hm-h,.rt-floor,.day h4){color:var(--lc-lilac)}
 ${SHIP} .clock{color:var(--lc-peach);font-weight:400;letter-spacing:-.02em}
 /* beside a page's title, a bar of colors with round ends */
@@ -7846,13 +7852,14 @@ ${WAVE} :is(.scrim,.sheet,.toast,.live){backdrop-filter:none;-webkit-backdrop-fi
 ${WAVE}[data-motion] .scrim{background:var(--scrim)}
 
 /* \u2500\u2500 titles: chrome letters for pages, cyan for cards \u2500\u2500 */
-${WAVE} :is(.page-h h1,.set-title,.ph-hi h1,.setup h1,.room-h h2,.sheet-h h2,.bigplayer h2,.sec-hero h2){font-weight:800;font-style:italic;text-transform:uppercase;letter-spacing:.01em;padding-right:.12em;background:linear-gradient(180deg,#fff 8%,#ffe0f5 44%,#ff7fcb 56%,#c48bff 96%);-webkit-background-clip:text;background-clip:text;color:transparent}
+${WAVE} :is(.page-h h1,.set-title,.ph-greet,.setup h1,.room-h h2,.sheet-h h2,.bigplayer h2,.sec-hero h2){font-weight:800;font-style:italic;text-transform:uppercase;letter-spacing:.01em;padding-right:.12em;background:linear-gradient(180deg,#fff 8%,#ffe0f5 44%,#ff7fcb 56%,#c48bff 96%);-webkit-background-clip:text;background-clip:text;color:transparent}
+${WAVE} .ph-greet{--gw:.72}
 ${WAVE} :is(.card-h h3,.floor-h h2,.hs-room h3){color:var(--sw-cyan);font-weight:700;letter-spacing:.02em}
 ${WAVE} :is(.sect-t,.eyebrow,.hm-h,.rt-floor,.day h4){color:var(--sw-pink)}
 ${WAVE} .clock{color:var(--sw-cyan);font-weight:300;text-shadow:0 0 18px rgba(5,217,232,.55)}
 ${WAVE} .clock small{text-shadow:none}
 /* text straight on the scene gets a dark halo */
-${WAVE} :is(.page-h .sub,.syncnote,.floor-h,.ph-hi span,.navbtn){text-shadow:0 0 6px #12002b,0 1px 2px #12002b}
+${WAVE} :is(.page-h .sub,.syncnote,.floor-h,.ph-hi>span,.navbtn){text-shadow:0 0 6px #12002b,0 1px 2px #12002b}
 ${WAVE} .syncnote,${WAVE} .floor-h span{color:var(--ink2)}
 
 /* \u2500\u2500 cards and panels: dark glass in a neon edge \u2500\u2500 */
@@ -9058,12 +9065,11 @@ ${ON} .bd-bl{animation:bdBob var(--d) ease-in-out var(--dl) infinite alternate}
 .bd-strip{height:36px;margin:-8px -12px 0;overflow:hidden;position:relative;pointer-events:none}
 .bd-strip svg{position:absolute;top:0;left:0;filter:drop-shadow(0 3px 4px rgba(0,0,0,.3))}
 .bd-strip text{font-family:inherit}
-.ph-head>.bd-photos{align-self:center;margin-right:10px}
-.ph-head:has(>.bd-photos) h1{font-size:22px}
-.ph-head>.bd-photos .bd-ph{width:44px;height:44px;padding:2.5px}
-.ph-head>.bd-photos .bd-ph+.bd-ph{margin-left:-16px}
-.ph-head>.bd-photos .bd-ph b{font-size:18px}
-.ph-head>.bd-photos em{min-width:20px;height:20px;font-size:11px;line-height:16px;right:-5px;bottom:-5px}
+.ph-top>.bd-photos{align-self:center;margin-right:10px}
+.ph-top>.bd-photos .bd-ph{width:44px;height:44px;padding:2.5px}
+.ph-top>.bd-photos .bd-ph+.bd-ph{margin-left:-16px}
+.ph-top>.bd-photos .bd-ph b{font-size:18px}
+.ph-top>.bd-photos em{min-width:20px;height:20px;font-size:11px;line-height:16px;right:-5px;bottom:-5px}
 .ck-bday{position:absolute;top:calc(var(--ch,8px)*4);left:0;right:0;text-align:center;font-size:clamp(16px,calc(var(--ch,8px)*4.2),44px);font-weight:600;letter-spacing:.01em;opacity:var(--ck-lo);pointer-events:none}
 .ck-bday:empty{display:none}
 `;
@@ -9481,9 +9487,45 @@ function hiddenGroup(m, s, ids, title = true, showIds = false, states) {
 /** A button that opens one of Settings' sections (SETTINGS_PAGES in settings.js), for a page that has nothing to show. */
 const settingsLink = (section, label) => `<button class="chip" data-act="set-open" data-v="${section}">${icon('settings')}${label}</button>`;
 
+// \u2500\u2500 src/core/stopwatch.js
+// The stopwatch (3.1.0): one per display, kept in this browser (localStorage) so a reload doesn't lose it. Never in Home Assistant.
+// {run: when it last started (ms) or null while stopped, acc: the time counted before that (ms), laps: each lap's total (ms), newest last}.
+
+const SW_LAPS_MAX = 99;
+const SW_KEY = 'pg-dash-stopwatch';
+const SW_EMPTY = Object.freeze({run: null, acc: 0, laps: []});
+
+const swMs = v => (Number.isFinite(+v) && +v >= 0 ? +v : 0);
+
+function cleanStopwatch(v) {
+  if (!v || typeof v !== 'object') return {...SW_EMPTY, laps: []};
+  const run = Number.isFinite(+v.run) && +v.run > 0 ? +v.run : null;
+  return {run, acc: swMs(v.acc), laps: Array.isArray(v.laps) ? v.laps.map(swMs).slice(-SW_LAPS_MAX) : []};
+}
+
+const swElapsed = (sw, now = Date.now()) => sw.acc + (sw.run ? Math.max(0, now - sw.run) : 0);
+/** Running, or stopped part way: either way it shows on the clock. */
+const swActive = sw => !!sw && (!!sw.run || sw.acc > 0);
+const swStart = (sw, now = Date.now()) => (sw.run ? sw : {...sw, run: now});
+const swPause = (sw, now = Date.now()) => (sw.run ? {...sw, run: null, acc: swElapsed(sw, now)} : sw);
+const swToggle = (sw, now = Date.now()) => (sw.run ? swPause(sw, now) : swStart(sw, now));
+const swLap = (sw, now = Date.now()) => (sw.run ? {...sw, laps: [...sw.laps, swElapsed(sw, now)].slice(-SW_LAPS_MAX)} : sw);
+const swReset = () => ({...SW_EMPTY, laps: []});
+
+/** "4:07", "1:02:09", or with tenths "4:07.3" (the popup's big digits). */
+function swText(ms, tenths = false) {
+  const t = Math.floor(Math.max(0, ms) / 100), s = Math.floor(t / 10), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
+  return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${ss}${tenths ? `.${t % 10}` : ''}`;
+}
+
+/** Each lap's own length, newest first: [{n, split, total}]. */
+const swSplits = sw => sw.laps.map((total, i) => ({n: i + 1, split: total - (sw.laps[i - 1] || 0), total})).reverse();
+
 // \u2500\u2500 src/ui/timers.js
 // Timers on the dashboard (core/timers.js): the running ones on Home's clock card and in Clock Mode, and the Timer popup that
-// starts one. A countdown carries data-end, so a one-second tick in index.js changes its digits without drawing the page again.
+// starts one. Since 3.1.0 the clock card opens one popup with three tabs, Timer, Alarm and Stopwatch (clockTabs()), and shows only
+// pills: a running timer, the stopwatch, the next alarm, a washer or dryer. With none of those, nothing. A countdown carries data-end, so a one-second tick in index.js changes its digits without drawing the page again.
+
 
 
 
@@ -9504,16 +9546,28 @@ function timerRow(t, now) {
     <div class="tm-ctl">${ctl}</div></div>`;
 }
 
-/** Home's clock card: the timers, if any, then a Timer button when one can be started here. `button: false` (phones): the timers only. */
-function homeTimers(ctx, {button = true} = {}) {
-  const list = ctx.timers || [], can = button && canStartTimer(ctx), wash = washChips(ctx);
-  if (!list.length && !can && !wash) return '';
-  // Mini always, and a tablet's clock card when timers and washer/dryer chips show together (3.0.0): one row of chips, so Up next
-  // below keeps its room (a full timer row plus the chips took it all on a 1280\u00d7800 Home). A timer chip opens its controls.
-  if (ctx.layout?.name === 'mini' || (wash && list.length && ctx.layout?.name !== 'phone')) return miniTimers(ctx, list, can, wash);
-  const add = can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}${list.length ? 'Another timer' : 'Timer'}</button>` : '';
-  return `<div class="tm-home">${list.map(t => timerRow(t, ctx.now)).join('')}
-    ${wash ? `<div class="tm-wash">${wash}${add}</div>` : add}</div>`;
+/**
+ * The clock card's pills (3.1.0, every layout): washers and dryers, each timer (tap: its controls in the Timer tab; ringing: Dismiss),
+ * the stopwatch while it runs or holds a time, and `alarm`, the next alarm's pill (home.js draws it). Nothing at all with none of them.
+ */
+function homeTimers(ctx, {alarm = ''} = {}) {
+  const list = ctx.timers || [], wash = washChips(ctx), sw = swPill(ctx);
+  if (!list.length && !wash && !sw && !alarm) return '';
+  return miniTimers(ctx, list, wash, sw, alarm);
+}
+
+/** The stopwatch's pill: its time, counting by itself (data-sw-from) while it runs. */
+function swPill(ctx) {
+  const w = ctx.sw;
+  if (!swActive(w)) return '';
+  const ms = swElapsed(w, +ctx.now);
+  return `<button class="chip tm-chip sw-pill ${w.run ? 'running' : 'paused'}" data-act="sw-open" data-key="sw-pill" aria-label="Stopwatch${w.run ? '' : ', paused'}">${icon('stopwatch')}<b class="num"${w.run ? ` data-sw-from="${w.run - w.acc}"` : ''}>${swText(ms)}</b></button>`;
+}
+
+/** The popup's tabs, under its heading: Timer (unless timers are off on this display), Alarm and Stopwatch. */
+function clockTabs(ctx, cur) {
+  const tabs = [...(ctx.p?.timersOn === false ? [] : [['timer', 'timer-open', 'clock', 'Timer']]), ['alarm', 'alarms-open', 'bell', 'Alarm'], ['stopwatch', 'sw-open', 'stopwatch', 'Stopwatch']];
+  return `<div class="seg ck-tabs" role="tablist">${tabs.map(([id, act, ic, name]) => `<button role="tab" data-act="${act}" aria-selected="${id === cur}" aria-pressed="${id === cur}">${icon(ic)}${name}</button>`).join('')}</div>`;
 }
 
 /**
@@ -9529,15 +9583,12 @@ function washChips(ctx) {
   return list.map(chip).join('');
 }
 
-/**
- * Mini's clock card is one short row: each timer is a chip with its countdown, which opens the Timer popup (its controls are there),
- * and a ringing one is a Dismiss chip. With none running, the Timer chip.
- */
-function miniTimers(ctx, list, can, wash = '') {
+/** One short row of chips: each timer with its countdown, which opens the Timer popup (its controls are there); a ringing one is a Dismiss chip. */
+function miniTimers(ctx, list, wash, sw, alarm) {
   const chip = t => (t.state === 'ringing'
     ? `<button class="chip accent tm-chip ringing" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="dismiss" data-key="tmc-${esc(t.src)}-${esc(t.id)}" aria-label="${esc(`Dismiss ${t.name}`)}">${icon('bell')}Dismiss</button>`
     : `<button class="chip tm-chip ${t.state}" data-act="timer-open" data-key="tmc-${esc(t.src)}-${esc(t.id)}" aria-label="${esc(`${t.name} timer${t.state === 'paused' ? ', paused' : ''}: pause, add a minute or cancel`)}">${icon(t.state === 'paused' ? 'pause' : 'clock')}${countdown(t, ctx.now, 'tm-left')}</button>`);
-  return `<div class="tm-home tm-chips">${wash}${list.map(chip).join('')}${!list.length && can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}Timer</button>` : ''}</div>`;
+  return `<div class="tm-home tm-chips" data-key="tm-chips">${list.map(chip).join('')}${sw}${alarm}${wash}</div>`;
 }
 
 /** The running timers at the top of the Timer popup, with their controls: on Mini that's the only place they are. */
@@ -9545,8 +9596,8 @@ const sheetTimers = ctx => ((ctx.timers || []).length ? `<div class="tm-home tm-
 
 /** Clock Mode: each timer as a pill under the time. */
 function clockTimers(ctx) {
-  const list = ctx.timers || [];
-  return list.length ? `<div class="ck-timers">${list.map(t => `<span class="ck-tm ${t.state}" data-key="ckt-${esc(t.id)}">${icon('clock')}<span>${esc(t.name)}</span>${countdown(t, ctx.now, 'ck-tm-left')}</span>`).join('')}</div>` : '';
+  const list = ctx.timers || [], w = ctx.sw, sw = swActive(w) ? `<span class="ck-tm" data-key="ckt-sw">${icon('stopwatch')}<span>Stopwatch</span><b class="ck-tm-left num"${w.run ? ` data-sw-from="${w.run - w.acc}"` : ''}>${swText(swElapsed(w, +ctx.now))}</b></span>` : '';
+  return list.length || sw ? `<div class="ck-timers">${list.map(t => `<span class="ck-tm ${t.state}" data-key="ckt-${esc(t.id)}">${icon('clock')}<span>${esc(t.name)}</span>${countdown(t, ctx.now, 'ck-tm-left')}</span>`).join('')}${sw}</div>` : '';
 }
 
 /**
@@ -9557,7 +9608,7 @@ function clockTimers(ctx) {
 function timerSheet(ctx, s) {
   const target = timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart), ks = target?.src === 'ks', helpers = idleHelpers(ctx.states);
   const helper = helpers.find(h => h.id === s.helper) || helpers.find(h => h.id === target?.id) || helpers[0];
-  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end"><button class="chip tm-alarm" data-act="alarms-open">${icon('bell')}Alarm</button>${tmClose}</span></div>`;
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>${clockTabs(ctx, 'timer')}`;
   if (!ks && !helper) {
     return `${head}${sheetTimers(ctx)}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings \u2192 Devices &amp; services \u2192 Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk's own.</span></div>`;
   }
@@ -9570,6 +9621,21 @@ function timerSheet(ctx, s) {
     <div class="tm-presets">${TIMER_PRESETS.map(preset).join('')}</div>
     <div class="tm-custom">${step(-5, '5 minutes less')}${step(-1, 'One minute less')}<b class="num">${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60 ? `${min % 60} min` : ''}`}</b>${step(1, 'One minute more')}${step(5, '5 minutes more')}
       <button class="btn primary" data-act="timer-start" data-v="${min * 60}">Start</button></div>`;
+}
+
+/**
+ * The Stopwatch tab: big digits with tenths (index.js redraws them ten times a second while it runs and this popup is open: data-sw-big),
+ * Start or Pause, Lap while it runs, Reset once stopped, and the laps, newest first.
+ */
+function stopwatchSheet(ctx) {
+  const w = ctx.sw, ms = swElapsed(w, +ctx.now), laps = swSplits(w);
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('stopwatch')}</span><div><h2>Stopwatch</h2><span>${w.run ? 'Running' : ms ? 'Paused' : 'On this display'}</span></div><span class="end">${tmClose}</span></div>${clockTabs(ctx, 'stopwatch')}`;
+  const best = laps.length > 2 ? Math.min(...laps.map(l => l.split)) : -1, worst = laps.length > 2 ? Math.max(...laps.map(l => l.split)) : -1;
+  return `${head}<div class="sw-big num" data-key="sw-big"${w.run ? ` data-sw-big="${w.run - w.acc}"` : ''}>${swText(ms, true)}</div>
+    <div class="sw-ctl">${w.run ? '<button class="btn" data-act="sw-lap">Lap</button>' : ms ? '<button class="btn" data-act="sw-reset">Reset</button>' : '<span></span>'}
+      <button class="btn primary" data-act="sw-go">${w.run ? `${icon('pause')}Pause` : `${icon('play')}${ms ? 'Resume' : 'Start'}`}</button></div>
+    ${laps.length ? `<div class="sw-laps">${laps.map(l => `<div class="sw-lap${l.split === best ? ' best' : l.split === worst ? ' worst' : ''}"><span>Lap ${l.n}</span><b class="num">${swText(l.split, true)}</b><small class="num">${swText(l.total, true)}</small></div>`).join('')}</div>` : ''}
+    <p class="hint">${icon('info')} The stopwatch is this display\u2019s own; it keeps going through a reload.</p>`;
 }
 
 // \u2500\u2500 src/core/players.js
@@ -10608,6 +10674,7 @@ const HA_STYLES = `
 
 
 
+
 const WX = {
   'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
   lightning: ['rain', 'Storms'], 'lightning-rainy': ['rain', 'Storms'], partlycloudy: ['cloudsun', 'Partly cloudy'], pouring: ['rain', 'Pouring'],
@@ -10813,7 +10880,7 @@ function weatherTiles(ctx) {
   return out || inside ? `<div class="gtiles">${out}${inside}</div>` : '';
 }
 
-/** Weather & climate on Home. A phone has no clock card, so its next alarm is here. */
+/** Weather & climate on Home. */
 function glanceCard(ctx, alarm = '') {
   const tiles = weatherTiles(ctx);
   return tiles || alarm ? `<section class="card a-glance" data-key="glance"${cardHold(ctx, 'glance')}>${tiles}${alarm}</section>` : '';
@@ -10886,34 +10953,32 @@ function alarmFor({m, p, states, kioskName}) {
   return ids.find(id => states[id] && states[id].state !== 'unavailable') || ids[0] || null;
 }
 
-/** The hero's next-alarm (or snoozed-until) row; empty with no alarm coming. */
-function nextAlarmRow(ctx) {
-  const {now, use24} = ctx;
-  const alarmId = alarmFor(ctx), alarm = alarmId && ctx.states[alarmId];
-  const alarmAt = alarm && Date.parse(alarm.state);
-  let alarmRow = '';
-  const snoozeId = alarmId && alarmId.replace(/next_alarm$/, 'alarm_snoozed_until');
-  const snoozedTo = snoozeId && Date.parse(ctx.states[snoozeId]?.state);
-  if (snoozedTo && snoozedTo > now) {
-    alarmRow = `<button class="alarm" data-act="alarms" data-id="${esc(alarmId)}"><span class="ic">${icon('bell')}</span><div><b class="num">Snoozed until ${timeText(new Date(snoozedTo), use24)}</b><span>${untilText(new Date(snoozedTo), now)}</span></div><span class="go">${icon('chev')}</span></button>`;
-  } else if (alarmId && alarmAt && alarmAt > now) {   // with no alarm coming, the hero shows nothing here
-    alarmRow = `<button class="alarm" data-act="alarms" data-id="${esc(alarmId)}"><span class="ic">${icon('bell')}</span><div><b class="num">${alarmWhen(new Date(alarmAt), use24)}</b><span>Next alarm \u00b7 ${untilText(new Date(alarmAt), now)}</span></div><span class="go">${icon('chev')}</span></button>`;
-  }
-  return alarmRow;
+/**
+ * The clock card's alarm pill (3.1.0, replacing the next-alarm row): this display's next alarm clock (or the snooze), else the next
+ * Home Assistant alarm for this display's person (or everyone). Empty with none coming. Its time is short: "7:00 AM" within a day.
+ */
+function alarmPill(ctx) {
+  const {now, use24} = ctx, at = t => (t - now < 864e5 ? timeText(new Date(t), use24) : `${new Date(t).toLocaleDateString('en-US', {weekday: 'short'})} ${timeText(new Date(t), use24)}`);
+  const pill = (attrs, text, label) => `<button class="chip tm-chip al-pill" ${attrs} data-key="al-pill" aria-label="${esc(label)}">${icon('bell')}<b class="num">${esc(text)}</b></button>`;
+  const alarmId = ctx.p.alarm === 'off' ? null : alarmFor(ctx), alarmAt = alarmId && Date.parse(ctx.states[alarmId]?.state);
+  const snoozeId = alarmId && alarmId.replace(/next_alarm$/, 'alarm_snoozed_until'), snoozedTo = snoozeId && Date.parse(ctx.states[snoozeId]?.state);
+  if (snoozedTo && snoozedTo > now) return pill(`data-act="alarms" data-id="${esc(alarmId)}"`, `Snoozed to ${timeText(new Date(snoozedTo), use24)}`, `Alarm snoozed until ${timeText(new Date(snoozedTo), use24)}, ${untilText(new Date(snoozedTo), now)}`);
+  if (alarmAt && alarmAt > now) return pill(`data-act="alarms" data-id="${esc(alarmId)}"`, at(alarmAt), `Next alarm ${alarmWhen(new Date(alarmAt), use24)}, ${untilText(new Date(alarmAt), now)}`);
+  const ha = ctx.p.alarm === 'off' ? null : alarmsComing(ctx.alarms || [], ctx.states, +now, ctx.p.person)[0];
+  return ha ? pill('data-act="alarms-open"', at(ha.at), `${ha.a.name || 'Alarm'} ${alarmWhen(new Date(ha.at), use24)}, ${untilText(new Date(ha.at), now)}`) : '';
 }
 
 function hero(ctx, issues) {
   const {now, use24} = ctx;
   const c = clockParts(now, use24);
-  const alarmRow = nextAlarmRow(ctx);
   const bd = ctx.bday || [];   // a birthday on (core/birthday.js): the greeting, the date line's lead and the photos say so
-  return `<section class="card hero a-clock" data-key="clock"${cardHold(ctx, 'clock')}>
+  // A tap anywhere on the card that isn't one of its buttons opens Timer, Alarm and Stopwatch (3.1.0); a hold still opens its menu.
+  return `<section class="card hero a-clock" data-key="clock" data-act="clock-tools" aria-label="Clock: timer, alarm and stopwatch"${cardHold(ctx, 'clock')}>
     ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
     <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</div>
     <div class="date">${bdWhen(bd, now)}${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
     ${updateNotice(ctx)}${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
-    ${alarmRow}
-    ${homeTimers(ctx)}
+    ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
   </section>`;
 }
 
@@ -13763,6 +13828,7 @@ a.btn,a.chip{text-decoration:none}a.chip{color:inherit}
 
 
 
+
 const alarmPeople = states => Object.keys(states || {}).filter(id => id.startsWith('person.')).map(id => ({id, name: states[id].attributes?.friendly_name || id.slice(7)})).sort((a, b) => a.name.localeCompare(b.name));
 
 /** When it rings next, as a day: today, tomorrow, or the weekday. */
@@ -13785,7 +13851,7 @@ function alarmsSheet(ctx, s) {
 
 function alarmList(ctx) {
   const admin = !!ctx.user?.is_admin, alarms = ctx.alarms || [], names = alarmNames(ctx), now = ctx.now;
-  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('bell')}</span><div><h2>Alarms</h2><span>${alarms.length ? `${alarms.length} in the house` : 'None yet'}</span></div><span class="end">${closeX}</span></div>`;
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('bell')}</span><div><h2>Alarms</h2><span>${alarms.length ? `${alarms.length} in the house` : 'None yet'}</span></div><span class="end">${closeX}</span></div>${clockTabs(ctx, 'alarm')}`;
   const ks = ctx.kiosk ? `<button class="pick al-ks" data-act="alarms-ks"><span class="ic">${icon('tablet')}</span><span style="min-width:0"><b>This tablet\u2019s own alarms</b><small>Set in Kiosk Satellite; they ring here even with PG Dash closed</small></span><span class="end">${icon('chev')}</span></button>` : '';
   const people = Object.fromEntries(alarmPeople(ctx.states).map(x => [x.id, x.name]));
   const row = a => {
@@ -15448,11 +15514,19 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .tm-left{line-height:1.15}
 .tm-bar{display:block;height:4px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--p),var(--track) var(--p))}
 .tm-ctl{display:flex;gap:4px}.tm-plus{font-size:13px;font-weight:700}
-.tm-new{align-self:flex-start}
 .tm-home.tm-chips{flex-direction:row;flex-wrap:wrap;margin-top:0;gap:6px}.pg:not([data-layout=mini]) .tm-home.tm-chips{margin-top:12px}.tm-chip{height:30px;flex:none}.tm-chip .tm-left{font-size:14px;line-height:1}.tm-chip.paused{color:var(--ink2)}
 .tm-wash{display:flex;flex-wrap:wrap;gap:6px}.tm-wash>.chip{padding-inline:10px;gap:6px}.tm-chip.tm-done{color:var(--good);background:color-mix(in srgb,var(--good) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--good) 45%,transparent)}.tm-chip>.num{font-weight:700;margin-left:2px}
 .tm-home.tm-sheet{margin:0 0 14px}
 .tm-name{width:100%;margin-bottom:12px}
+/* The clock's popup (3.1.0): Timer, Alarm and Stopwatch tabs, and the stopwatch. */
+.ck-tabs{display:flex;margin:0 0 14px}.ck-tabs button{flex:1;justify-content:center;gap:6px}.ck-tabs button svg{width:17px;height:17px}
+.hero[data-act]{cursor:pointer}
+.sw-big{text-align:center;font-size:60px;font-weight:650;letter-spacing:-.02em;line-height:1.1;margin:8px 0 16px}
+.sw-ctl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}.sw-ctl .btn{justify-content:center;height:52px;font-size:16px}
+.sw-laps{display:flex;flex-direction:column;max-height:220px;overflow:auto;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke)}
+.sw-lap{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:baseline;padding:9px 14px;font-size:15px}.sw-lap+.sw-lap{border-top:1px solid var(--stroke)}
+.sw-lap span{color:var(--ink2)}.sw-lap small{color:var(--ink2);font-size:13px;min-width:64px;text-align:right}.sw-lap.best b{color:var(--good)}.sw-lap.worst b{color:var(--bad)}
+[data-layout=mini] .sw-big{font-size:44px;margin:2px 0 10px}[data-layout=mini] .sw-ctl .btn{height:44px}
 .tm-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}.tm-preset{justify-content:center;height:52px;font-size:16px}
 .tm-custom{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.tm-custom b{min-width:92px;text-align:center;font-size:20px}.tm-custom .btn{margin-left:auto}
 /* State history (statehistory.js): a lock, garage door, door, window or safety sensor over time. */
@@ -15736,7 +15810,7 @@ const shade = e => e.kind === 'cover' && !e.access, gate = e => e.kind === 'cove
  * `match(id)` says whether a card id on a screen is one of this kind's.
  */
 const CARD_REG = [
-  {id: 'clock', name: 'Clock', icon: 'clock', sizes: 'swl', kind: 'House', open: 'timer-open', menu: 'tile-card', match: id => id === 'clock', items: () => one('clock', 'Clock', 'Time, timers and what\u2019s running')},
+  {id: 'clock', name: 'Clock', icon: 'clock', sizes: 'swl', kind: 'House', open: 'clock-tools', menu: 'tile-card', match: id => id === 'clock', items: () => one('clock', 'Clock', 'Time, timers and what\u2019s running')},
   {id: 'status', name: 'Around the house', icon: 'home', sizes: 'wl', kind: 'House', open: 'alerts', menu: 'tile-card', match: id => id === 'status', items: () => one('status', 'Around the house', 'What needs attention, lights on, what\u2019s playing')},
   {id: 'sc', name: 'Shortcuts', icon: 'grid', sizes: 'wl', kind: 'House', open: 'tiles-open', menu: 'tile-card', match: id => id === 'sc', available: ({p}) => p.shortcuts.length > 0, items: () => one('sc', 'Shortcuts', 'Scripts, scenes and more')},
   {id: 'energy', name: 'Energy', icon: 'bolt', sizes: 'swl', kind: 'House', open: 'tiles-open', menu: 'tile-card', match: id => id === 'energy', available: ({p, energy, states}) => !!energyParts(p.energy ? p : {...p, energy: 'auto'}, energy?.rates, states), items: () => one('energy', 'Energy', 'Power now and the last six hours')},
@@ -16003,6 +16077,7 @@ const secondsDelay = (ms = Date.now()) => `${-((ms % 60000) / 1000).toFixed(2)}s
 
 
 
+
 const tlR = n => (n == null || !Number.isFinite(+n) ? '\u2013' : Math.round(n));
 const tlHd = (ic, t, badge = '') => `<div class="tt-hd">${icon(ic)}<span>${esc(t)}</span>${badge}</div>`;
 /** The small lit "doing" icon in a header's corner, only while something is happening. */
@@ -16040,9 +16115,11 @@ function dayArc(ctx) {
 const tlHour = (ctx, at) => { const hr = new Date(at).getHours(); return ctx.use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
 /** Running timers and appliances as small pills (the clock's), with a countdown that ticks by itself (data-end). */
 function watchPills(ctx, max) {
-  const run = watchingNow(ctx).filter(w => w.state === 'running' || w.state === 'paused');
+  const run = watchingNow(ctx).filter(w => w.state === 'running' || w.state === 'paused'), sw = ctx.sw;
+  // The stopwatch too (3.1.0), while it runs or holds a time: it counts up by itself (data-sw-from).
+  if (swActive(sw)) run.push({open: 'sw-open', id: '', key: 'sw', icon: 'stopwatch', name: 'Stopwatch', text: swText(swElapsed(sw, +ctx.now)), from: sw.run ? sw.run - sw.acc : 0});
   if (!run.length) return '';
-  const pill = w => `<button class="tt-pill" data-act="${w.open}" data-id="${esc(w.id)}" data-key="tp-${esc(w.key)}">${icon(w.icon)}${esc(w.name)} <b class="num"${w.endsAt && w.state === 'running' ? ` data-end="${w.endsAt}"` : ''}>${esc(w.text)}</b></button>`;
+  const pill = w => w.key === 'sw' ? `<button class="tt-pill" data-act="sw-open" data-key="tp-sw">${icon('stopwatch')}Stopwatch <b class="num"${w.from ? ` data-sw-from="${w.from}"` : ''}>${esc(w.text)}</b></button>` : `<button class="tt-pill" data-act="${w.open}" data-id="${esc(w.id)}" data-key="tp-${esc(w.key)}">${icon(w.icon)}${esc(w.name)} <b class="num"${w.endsAt && w.state === 'running' ? ` data-end="${w.endsAt}"` : ''}>${esc(w.text)}</b></button>`;
   return `<div class="tt-pills">${run.slice(0, max).map(pill).join('')}${run.length > max ? `<span class="tt-pill">+${run.length - max}</span>` : ''}</div>`;
 }
 
@@ -20123,15 +20200,21 @@ const MAX_ATTENTION = 3;
 function renderPhoneHome(ctx) {
   if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
   const {p, now} = ctx, bd = ctx.bday || [];
-  const cards = {glance: () => glanceCard(ctx, nextAlarmRow(ctx)),
+  const cards = {glance: () => glanceCard(ctx),
     status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), camera: () => cameraCard(ctx), media: () => mediaCard(ctx), sports: () => sportsCard(ctx), people: () => peopleCard(ctx)};
+  // The top (3.1.0): the greeting across the whole width, its type smaller as it gets longer (--n, its length); under it the date and
+  // the clock, which opens Timer, Alarm and Stopwatch like a tablet's clock card, with the PG button and the microphone beside it;
+  // then the pills of whatever is running. The phone's Timer button is gone: the clock does that now.
+  const c = clockParts(now, ctx.use24), hi = bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx));
   return `<div class="home phone-home view" data-key="home">
     ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
-      ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="ph-hi"><h1>${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</h1>
-        <span>${bdWhen(bd, now)}${esc(now.toLocaleDateString('en-US', bd.length ? {weekday: 'short', month: 'short', day: 'numeric'} : {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
-      <div class="ph-tools">${pgButton(ctx.m, p, ctx.tabs, {cls: 'ph-pg', still: !!ctx.arrange, key: 'ph-pg'})}${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
+      <h1 class="ph-greet" style="--n:${Math.max(8, [...hi].length)}">${esc(hi)}</h1>
+      <div class="ph-top">${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<button class="ph-hi" data-act="clock-tools" data-key="ph-clock" aria-label="${esc(`${c.time}${c.ampm ? ` ${c.ampm}` : ''}. Timer, alarm and stopwatch`)}">
+        <span>${bdWhen(bd, now)}${esc(now.toLocaleDateString('en-US', bd.length ? {weekday: 'short', month: 'short', day: 'numeric'} : {weekday: 'long', month: 'long', day: 'numeric'}))}</span>
+        <b class="ph-clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</b></button>
+      <div class="ph-tools">${pgButton(ctx.m, p, ctx.tabs, {cls: 'ph-pg', still: !!ctx.arrange, key: 'ph-pg'})}${micButton(ctx.mic)}</div></div>
+      ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
     </header>
-    ${homeTimers(ctx, {button: false})}
     ${updateNotice(ctx)}
     ${[...homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()), hasCard(ctx, 'hacards') && showsCard(p, 'hacards') ? haCardsHome(ctx) : ''].filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;
@@ -20806,6 +20889,7 @@ function createScene(host, moves) {
 
 
 
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
@@ -21096,8 +21180,29 @@ class PgDash extends HTMLElement {
     const ss = `:${String(new Date(now).getSeconds()).padStart(2, '0')}`;
     for (const el of this.shadowRoot?.querySelectorAll('.tt-sec[data-tsec]') || []) if (el.textContent !== ss) el.textContent = ss;   // the clock tile's seconds
     for (const el of this.shadowRoot?.querySelectorAll('[data-end]:not(.hchart)') || []) { const t = leftText(Math.max(0, Math.ceil((+el.dataset.end - now) / 1000))); if (el.textContent !== t) el.textContent = t; }   // a history graph's span has a data-end too: not a timer
+    for (const el of this.shadowRoot?.querySelectorAll('[data-sw-from]') || []) { const t = swText(now - +el.dataset.swFrom); if (el.textContent !== t) el.textContent = t; }   // the stopwatch's pills count up
   }
-  _stopTimers() { (this._timers || []).forEach(clearInterval); this._timers = []; }
+  // \u2500\u2500 The stopwatch (3.1.0, core/stopwatch.js): this display's own, kept in localStorage \u2500\u2500
+  _swGet() {
+    if (!this._sw) { let v = null; try { v = JSON.parse(localStorage.getItem(SW_KEY) || 'null'); } catch { /* blocked or damaged */ } this._sw = cleanStopwatch(v); }
+    return this._sw;
+  }
+  _swSet(sw) {
+    this._sw = cleanStopwatch(sw);
+    try { if (sw.run || sw.acc) localStorage.setItem(SW_KEY, JSON.stringify(this._sw)); else localStorage.removeItem(SW_KEY); } catch { /* blocked: it still runs until a reload */ }
+    this._render();
+  }
+  /** The Stopwatch tab's tenths: ten times a second, only while it's open and running; it stops itself otherwise. */
+  _swFast() {
+    if (this._swIv || !this._sw?.run) return;
+    this._swIv = setInterval(() => {
+      const el = this._sheet?.type === 'stopwatch' && this._sw?.run && this.shadowRoot?.querySelector('[data-sw-big]');
+      if (!el) { clearInterval(this._swIv); this._swIv = null; return; }
+      const t = swText(Date.now() - +el.dataset.swBig, true);
+      if (el.textContent !== t) el.textContent = t;
+    }, 100);
+  }
+  _stopTimers() { (this._timers || []).forEach(clearInterval); this._timers = []; clearInterval(this._swIv); this._swIv = null; }
 
   async _reloadRegistries() {
     try { this._registries = await loadRegistries(this._hass.connection); this._regAt = Date.now(); this._unlisted = unlistedIds(this._registries.entities); this._refresh(); } catch { /* keep the last good copy */ }
@@ -22187,7 +22292,7 @@ class PgDash extends HTMLElement {
     });
     return {
       m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
-      timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
+      timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
       selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...(this._cal.events.length ? {events: this._calShown(this._cal.events)} : {})}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
@@ -22590,6 +22695,7 @@ class PgDash extends HTMLElement {
       if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id] && !ctx.m.ptzItems?.[s.id] && !ctx.m.fxItem?.(s.id)) { this._sheet = null; return this._renderSheet(ctx); }
       html = menuSheet(ctx, s);
     } else if (s.type === 'timer') html = timerSheet(ctx, s);
+    else if (s.type === 'stopwatch') { html = stopwatchSheet(ctx); this._swFast(); }
     else if (s.type === 'cal-day') html = calDaySheet(ctx, s);
     else if (s.type === 'cal-event') {
       html = calEventSheet(ctx, s);
@@ -23989,7 +24095,7 @@ class PgDash extends HTMLElement {
         return this._call(ptzPatrolCalls(e, e.ptz.patrol.stop));
       }
       case 'ptz-track': if (e?.ptz?.tracking) { this._haptic(); return this._call(ptzTrackCalls(e, !e.ptz.tracking.on)); } return;
-      case 'alarms-open': return this._alarmOpen();
+      case 'alarms-open': this._clockTab = 'alarm'; return this._alarmOpen();
       case 'alarms-ks': window.open('ks://alarms', '_blank'); return;
       // Family (3.1.0)
       case 'fam-tick': return this._famTick(id, el.dataset.uid);
@@ -24720,7 +24826,16 @@ class PgDash extends HTMLElement {
         return this._toast('Couldn\u2019t copy here \u00b7 it\u2019s selected', 'alert');
       }
       // Timers (core/timers.js): the Timer popup, its custom length, starting one, and a running timer's buttons.
-      case 'timer-open': this._sheet = {type: 'timer', min: this._sheet?.type === 'timer' ? this._sheet.min : 10}; return this._render();
+      case 'timer-open': this._clockTab = 'timer'; this._sheet = {type: 'timer', min: this._sheet?.type === 'timer' ? this._sheet.min : 10}; return this._render();
+      // The clock's popup (3.1.0): a tap on the clock opens the tab used last (Timer at first), and the stopwatch's buttons.
+      case 'clock-tools': {
+        const tab = this._clockTab === 'timer' && this._profile.timersOn === false ? 'alarm' : this._clockTab || (this._profile.timersOn === false ? 'alarm' : 'timer');
+        return this._act({dataset: {act: tab === 'alarm' ? 'alarms-open' : tab === 'stopwatch' ? 'sw-open' : 'timer-open'}});
+      }
+      case 'sw-open': this._clockTab = 'stopwatch'; this._alarmRecStop(false); this._sheet = {type: 'stopwatch'}; return this._render();
+      case 'sw-go': this._haptic(); return this._swSet(swToggle(this._swGet()));
+      case 'sw-lap': this._haptic(); return this._swSet(swLap(this._swGet()));
+      case 'sw-reset': return this._swSet(swReset());
       case 'clock-timer': this._closeClock(); this._sheet = {type: 'timer', min: 10}; return this._render();
       case 'timer-min': if (this._sheet?.type === 'timer') this._sheet = {...this._sheet, min: Math.min(1439, Math.max(1, (this._sheet.min || 10) + +el.dataset.v)), name: this.shadowRoot.querySelector('[data-timer-name]')?.value || ''}; return this._render();
       case 'timer-start': return this._startTimer(+el.dataset.v);

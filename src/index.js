@@ -103,7 +103,8 @@ import {historySheet, readoutText} from './ui/history.js';
 import {stateKind, stateHistoryMessage, logbookMessage, parseStateRows, whoDid} from './core/statehistory.js';
 import {stateHistorySheet} from './ui/statehistory.js';
 import {timerList, helperCalls, helperStart, leftText, timerTarget} from './core/timers.js';
-import {timerSheet} from './ui/timers.js';
+import {timerSheet, stopwatchSheet} from './ui/timers.js';
+import {cleanStopwatch, swToggle, swLap, swReset, swText, SW_KEY} from './core/stopwatch.js';
 import {createScene} from './ui/synthwave-scene.js';
 import {createSky} from './ui/skyscape.js';
 import {createThemeFiles, FILE_SKINS, OVER_FLAT_SKINS, themeFull} from './core/themefile.js';
@@ -401,8 +402,29 @@ class PgDash extends HTMLElement {
     const ss = `:${String(new Date(now).getSeconds()).padStart(2, '0')}`;
     for (const el of this.shadowRoot?.querySelectorAll('.tt-sec[data-tsec]') || []) if (el.textContent !== ss) el.textContent = ss;   // the clock tile's seconds
     for (const el of this.shadowRoot?.querySelectorAll('[data-end]:not(.hchart)') || []) { const t = leftText(Math.max(0, Math.ceil((+el.dataset.end - now) / 1000))); if (el.textContent !== t) el.textContent = t; }   // a history graph's span has a data-end too: not a timer
+    for (const el of this.shadowRoot?.querySelectorAll('[data-sw-from]') || []) { const t = swText(now - +el.dataset.swFrom); if (el.textContent !== t) el.textContent = t; }   // the stopwatch's pills count up
   }
-  _stopTimers() { (this._timers || []).forEach(clearInterval); this._timers = []; }
+  // ── The stopwatch (3.1.0, core/stopwatch.js): this display's own, kept in localStorage ──
+  _swGet() {
+    if (!this._sw) { let v = null; try { v = JSON.parse(localStorage.getItem(SW_KEY) || 'null'); } catch { /* blocked or damaged */ } this._sw = cleanStopwatch(v); }
+    return this._sw;
+  }
+  _swSet(sw) {
+    this._sw = cleanStopwatch(sw);
+    try { if (sw.run || sw.acc) localStorage.setItem(SW_KEY, JSON.stringify(this._sw)); else localStorage.removeItem(SW_KEY); } catch { /* blocked: it still runs until a reload */ }
+    this._render();
+  }
+  /** The Stopwatch tab's tenths: ten times a second, only while it's open and running; it stops itself otherwise. */
+  _swFast() {
+    if (this._swIv || !this._sw?.run) return;
+    this._swIv = setInterval(() => {
+      const el = this._sheet?.type === 'stopwatch' && this._sw?.run && this.shadowRoot?.querySelector('[data-sw-big]');
+      if (!el) { clearInterval(this._swIv); this._swIv = null; return; }
+      const t = swText(Date.now() - +el.dataset.swBig, true);
+      if (el.textContent !== t) el.textContent = t;
+    }, 100);
+  }
+  _stopTimers() { (this._timers || []).forEach(clearInterval); this._timers = []; clearInterval(this._swIv); this._swIv = null; }
 
   async _reloadRegistries() {
     try { this._registries = await loadRegistries(this._hass.connection); this._regAt = Date.now(); this._unlisted = unlistedIds(this._registries.entities); this._refresh(); } catch { /* keep the last good copy */ }
@@ -1492,7 +1514,7 @@ class PgDash extends HTMLElement {
     });
     return {
       m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
-      timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
+      timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
       selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...(this._cal.events.length ? {events: this._calShown(this._cal.events)} : {})}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
@@ -1895,6 +1917,7 @@ class PgDash extends HTMLElement {
       if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id] && !ctx.m.ptzItems?.[s.id] && !ctx.m.fxItem?.(s.id)) { this._sheet = null; return this._renderSheet(ctx); }
       html = menuSheet(ctx, s);
     } else if (s.type === 'timer') html = timerSheet(ctx, s);
+    else if (s.type === 'stopwatch') { html = stopwatchSheet(ctx); this._swFast(); }
     else if (s.type === 'cal-day') html = calDaySheet(ctx, s);
     else if (s.type === 'cal-event') {
       html = calEventSheet(ctx, s);
@@ -3294,7 +3317,7 @@ class PgDash extends HTMLElement {
         return this._call(ptzPatrolCalls(e, e.ptz.patrol.stop));
       }
       case 'ptz-track': if (e?.ptz?.tracking) { this._haptic(); return this._call(ptzTrackCalls(e, !e.ptz.tracking.on)); } return;
-      case 'alarms-open': return this._alarmOpen();
+      case 'alarms-open': this._clockTab = 'alarm'; return this._alarmOpen();
       case 'alarms-ks': window.open('ks://alarms', '_blank'); return;
       // Family (3.1.0)
       case 'fam-tick': return this._famTick(id, el.dataset.uid);
@@ -4025,7 +4048,16 @@ class PgDash extends HTMLElement {
         return this._toast('Couldn’t copy here · it’s selected', 'alert');
       }
       // Timers (core/timers.js): the Timer popup, its custom length, starting one, and a running timer's buttons.
-      case 'timer-open': this._sheet = {type: 'timer', min: this._sheet?.type === 'timer' ? this._sheet.min : 10}; return this._render();
+      case 'timer-open': this._clockTab = 'timer'; this._sheet = {type: 'timer', min: this._sheet?.type === 'timer' ? this._sheet.min : 10}; return this._render();
+      // The clock's popup (3.1.0): a tap on the clock opens the tab used last (Timer at first), and the stopwatch's buttons.
+      case 'clock-tools': {
+        const tab = this._clockTab === 'timer' && this._profile.timersOn === false ? 'alarm' : this._clockTab || (this._profile.timersOn === false ? 'alarm' : 'timer');
+        return this._act({dataset: {act: tab === 'alarm' ? 'alarms-open' : tab === 'stopwatch' ? 'sw-open' : 'timer-open'}});
+      }
+      case 'sw-open': this._clockTab = 'stopwatch'; this._alarmRecStop(false); this._sheet = {type: 'stopwatch'}; return this._render();
+      case 'sw-go': this._haptic(); return this._swSet(swToggle(this._swGet()));
+      case 'sw-lap': this._haptic(); return this._swSet(swLap(this._swGet()));
+      case 'sw-reset': return this._swSet(swReset());
       case 'clock-timer': this._closeClock(); this._sheet = {type: 'timer', min: 10}; return this._render();
       case 'timer-min': if (this._sheet?.type === 'timer') this._sheet = {...this._sheet, min: Math.min(1439, Math.max(1, (this._sheet.min || 10) + +el.dataset.v)), name: this.shadowRoot.querySelector('[data-timer-name]')?.value || ''}; return this._render();
       case 'timer-start': return this._startTimer(+el.dataset.v);

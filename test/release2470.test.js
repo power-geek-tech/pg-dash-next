@@ -23,6 +23,6 @@ test('Mini shows timers as chips that open the Timer popup, where their controls
   const mini = homeTimers(ctx);
   assert.match(mini, /tm-chip running" data-act="timer-open"/); assert.doesNotMatch(mini, /tm-row|Another timer/);
   assert.match(homeTimers({...ctx, timers: [{...t, state: 'ringing'}]}), /data-v="dismiss"/);
-  assert.match(homeTimers({...ctx, layout: {name: 'wide'}}), /tm-row/, 'other layouts keep the row');
+  assert.doesNotMatch(homeTimers({...ctx, layout: {name: 'wide'}}), /tm-row/, 'since 3.1.0 every layout has the chips');
   assert.match(timerSheet({...ctx, ksTimers: {canStart: true}}, {}), /tm-sheet[\s\S]*data-v="pause"/);
 });
