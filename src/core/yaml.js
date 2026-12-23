@@ -212,3 +212,56 @@ export function readYaml(text) {
     return {error: String(err?.message || err), line: null};
   }
 }
+
+// Writing (3.1.0, item 86): a card's config from a dashboard, as YAML the reader above reads back the same. Block style, two spaces,
+// list items at their key's indent as Home Assistant's code editor writes them; strings quoted only when they'd read as something else.
+const YW_SAFE = /^[^\s#'"{[\]},&*!|>%@`?:-][^#]*$/;
+
+function ywScalar(v) {
+  if (v === null || v === undefined) return 'null';
+  if (typeof v === 'boolean') return String(v);
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'null';
+  const s = String(v);
+  const plain = s === s.trim() && s !== '' && YW_SAFE.test(s) && !/:\s|:$|\s#/.test(s) && yPlain(s) === s && !s.includes('\n');
+  return plain ? s : JSON.stringify(s);
+}
+
+function ywKey(k) {
+  return /^[A-Za-z_][\w.-]*$/.test(k) && yPlain(k) === k ? k : JSON.stringify(k);
+}
+
+function ywLines(v, ind) {
+  const pad = ' '.repeat(ind);
+  if (Array.isArray(v)) {
+    if (!v.length) return null;
+    return v.map(x => {
+      if (x && typeof x === 'object' && (Array.isArray(x) ? x.length : Object.keys(x).length)) {
+        const inner = ywLines(x, ind + 2);
+        return `${pad}- ${inner.slice(ind + 2)}`;
+      }
+      return `${pad}- ${ywInline(x)}`;
+    }).join('\n');
+  }
+  const keys = Object.keys(v);
+  if (!keys.length) return null;
+  return keys.map(k => {
+    const x = v[k];
+    if (x && typeof x === 'object') {
+      const inner = ywLines(x, Array.isArray(x) ? ind : ind + 2);
+      return inner == null ? `${pad}${ywKey(k)}: ${Array.isArray(x) ? '[]' : '{}'}` : `${pad}${ywKey(k)}:\n${inner}`;
+    }
+    if (typeof x === 'string' && x.includes('\n')) {
+      const body = x.replace(/\n$/, '').split('\n').map(l => (l ? `${pad}  ${l}` : '')).join('\n');
+      return /^\s/.test(x) ? `${pad}${ywKey(k)}: ${ywScalar(x)}` : `${pad}${ywKey(k)}: |${x.endsWith('\n') ? '' : '-'}\n${body}`;
+    }
+    return `${pad}${ywKey(k)}: ${ywScalar(x)}`;
+  }).join('\n');
+}
+
+const ywInline = x => (Array.isArray(x) ? '[]' : x && typeof x === 'object' ? '{}' : ywScalar(x));
+
+/** A config as YAML text, ending in a newline. */
+export function writeYaml(v) {
+  if (!v || typeof v !== 'object') return `${ywScalar(v)}\n`;
+  return `${ywLines(v, 0) ?? (Array.isArray(v) ? '[]' : '{}')}\n`;
+}

@@ -294,6 +294,21 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     'network/url': () => ({internal: 'http://192.168.1.20:8123', external: null, cloud: null}),
     'repairs/list_issues': () => ({issues: []}), 'auth/sign_path': msg => ({path: msg.path}),
     'history/history_during_period': history,
+    // Copy from a dashboard (3.1.0): two dashboards besides the default one, which Home Assistant makes itself (no config saved).
+    'lovelace/dashboards/list': () => [
+      {id: 'house', url_path: 'house-tablet', title: 'House tablet', icon: 'mdi:tablet', mode: 'storage', require_admin: false, show_in_sidebar: true},
+      {id: 'energy_yaml', url_path: 'energy-yaml', title: 'Energy (YAML)', icon: 'mdi:flash', mode: 'yaml', require_admin: false, show_in_sidebar: true}],
+    'lovelace/config': ({url_path}) => {
+      if (!url_path) { const e = new Error('No config found.'); e.code = 'config_not_found'; throw e; }
+      if (url_path === 'energy-yaml') return {strategy: {type: 'energy'}};
+      return {title: 'House tablet', views: [
+        {title: 'Home', cards: [
+          {type: 'custom:demo-lights-card', entities: ['light.living_room_ceiling', {entity: 'light.living_room_floor_lamp', name: 'Floor lamp'}]},
+          {type: 'thermostat', entity: 'climate.downstairs'},
+          {type: 'custom:pg-dash-next'},
+          {type: 'vertical-stack', cards: [{type: 'markdown', content: '## Welcome\nHave a *good* day.'}, {type: 'tile', entity: 'lock.front_door'}]}]},
+        {title: 'Outside', type: 'sections', sections: [{type: 'grid', cards: [{type: 'heading', heading: 'Yard'}, {type: 'weather-forecast', entity: 'weather.home', name: 'Forecast', show_forecast: true}]}]}]};
+    },
     // The Energy dashboard's settings: the grid's and the solar panels' power sensors (in two of the shapes Home Assistant has used).
     'energy/get_prefs': () => ({energy_sources: [{type: 'grid', flow_from: [{stat_energy_from: 'sensor.grid_energy'}], power: [{stat_rate: 'sensor.house_grid_power'}]}, {type: 'solar', stat_energy_from: 'sensor.solar_energy', stat_rate: 'sensor.solar_power'}], device_consumption: []}),
     // Who made each change to a lock or garage door: a person for most, the evening lock-up automation for some locks. A door sensor's logbook names no one.

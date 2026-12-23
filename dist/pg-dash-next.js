@@ -5188,6 +5188,59 @@ function readYaml(text) {
   }
 }
 
+// Writing (3.1.0, item 86): a card's config from a dashboard, as YAML the reader above reads back the same. Block style, two spaces,
+// list items at their key's indent as Home Assistant's code editor writes them; strings quoted only when they'd read as something else.
+const YW_SAFE = /^[^\s#'"{[\]},&*!|>%@`?:-][^#]*$/;
+
+function ywScalar(v) {
+  if (v === null || v === undefined) return 'null';
+  if (typeof v === 'boolean') return String(v);
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'null';
+  const s = String(v);
+  const plain = s === s.trim() && s !== '' && YW_SAFE.test(s) && !/:\s|:$|\s#/.test(s) && yPlain(s) === s && !s.includes('\n');
+  return plain ? s : JSON.stringify(s);
+}
+
+function ywKey(k) {
+  return /^[A-Za-z_][\w.-]*$/.test(k) && yPlain(k) === k ? k : JSON.stringify(k);
+}
+
+function ywLines(v, ind) {
+  const pad = ' '.repeat(ind);
+  if (Array.isArray(v)) {
+    if (!v.length) return null;
+    return v.map(x => {
+      if (x && typeof x === 'object' && (Array.isArray(x) ? x.length : Object.keys(x).length)) {
+        const inner = ywLines(x, ind + 2);
+        return `${pad}- ${inner.slice(ind + 2)}`;
+      }
+      return `${pad}- ${ywInline(x)}`;
+    }).join('\n');
+  }
+  const keys = Object.keys(v);
+  if (!keys.length) return null;
+  return keys.map(k => {
+    const x = v[k];
+    if (x && typeof x === 'object') {
+      const inner = ywLines(x, Array.isArray(x) ? ind : ind + 2);
+      return inner == null ? `${pad}${ywKey(k)}: ${Array.isArray(x) ? '[]' : '{}'}` : `${pad}${ywKey(k)}:\n${inner}`;
+    }
+    if (typeof x === 'string' && x.includes('\n')) {
+      const body = x.replace(/\n$/, '').split('\n').map(l => (l ? `${pad}  ${l}` : '')).join('\n');
+      return /^\s/.test(x) ? `${pad}${ywKey(k)}: ${ywScalar(x)}` : `${pad}${ywKey(k)}: |${x.endsWith('\n') ? '' : '-'}\n${body}`;
+    }
+    return `${pad}${ywKey(k)}: ${ywScalar(x)}`;
+  }).join('\n');
+}
+
+const ywInline = x => (Array.isArray(x) ? '[]' : x && typeof x === 'object' ? '{}' : ywScalar(x));
+
+/** A config as YAML text, ending in a newline. */
+function writeYaml(v) {
+  if (!v || typeof v !== 'object') return `${ywScalar(v)}\n`;
+  return `${ywLines(v, 0) ?? (Array.isArray(v) ? '[]' : '{}')}\n`;
+}
+
 // \u2500\u2500 src/core/hacards.js
 // Home Assistant cards on Home (3.1.0, item 83): a Lovelace card the user writes in YAML, from any integration or Marketplace project,
 // shown on this display's Home. Each is {id, name, yaml} in the profile's `haCards`, kept as the text the user typed so their layout and
@@ -5257,6 +5310,52 @@ const HA_THEME_VARS = [
   ['--state-icon-color', 'var(--ink2)'], ['--paper-item-icon-color', 'var(--ink2)'], ['--error-color', 'var(--bad)'], ['--warning-color', 'var(--warn)'],
   ['--success-color', 'var(--good)'], ['--info-color', 'var(--accent)'], ['--mdc-theme-primary', 'var(--accent)'],
 ].map(([k, v]) => `${k}:${v}`).join(';');
+
+// Copy from a dashboard (3.1.0, item 86): the user's Lovelace dashboards, the cards on one, and a picked card's YAML for the editor.
+
+/** `lovelace/dashboards/list`'s answer as the picker's list: the default dashboard (url_path null) first, then the rest by title. */
+function haDashboards(res) {
+  const list = (Array.isArray(res) ? res : []).filter(d => d && typeof d.url_path === 'string' && d.url_path)
+    .map(d => ({path: d.url_path, title: String(d.title || d.url_path), icon: d.icon || null, mode: d.mode || 'storage'}))
+    .sort((a, b) => a.title.localeCompare(b.title));
+  return [{path: null, title: 'Overview', icon: 'mdi:view-dashboard', mode: 'storage'}, ...list];
+}
+
+/** The `lovelace/config` message for a dashboard (no url_path for the default one). */
+const haDashMessage = path => ({type: 'lovelace/config', ...(path ? {url_path: path} : {}), force: false});
+
+/** What a card is, in a line: its entity, or how many it has, or the card it holds. */
+function haCardWhat(c) {
+  if (typeof c.entity === 'string') return c.entity;
+  if (Array.isArray(c.entities) && c.entities.length) return c.entities.length === 1 ? String(c.entities[0]?.entity || c.entities[0]) : `${c.entities.length} entities`;
+  if (Array.isArray(c.cards)) return `${c.cards.length} card${c.cards.length === 1 ? '' : 's'} inside`;
+  if (c.card && typeof c.card === 'object') return `holds a ${String(c.card.type || 'card').replace(/^custom:/, '')} card`;
+  return '';
+}
+
+/**
+ * A dashboard's cards, view by view: [{view, cards: [{n, name, type, what}]}], `n` the card's place in `all`, its config. Cards in
+ * sections count as their view's. A dashboard Home Assistant makes itself (a strategy) has no cards to copy: {strategy: true}.
+ * PG Dash's own card is left out, since it can't go inside itself.
+ */
+function haDashCards(config) {
+  if (!config || typeof config !== 'object') return {views: [], all: [], strategy: false};
+  if (config.strategy) return {views: [], all: [], strategy: true};
+  const all = [], views = [];
+  (Array.isArray(config.views) ? config.views : []).forEach((v, i) => {
+    if (!v || typeof v !== 'object') return;
+    const own = [...(Array.isArray(v.cards) ? v.cards : []), ...(Array.isArray(v.sections) ? v.sections.flatMap(s => (Array.isArray(s?.cards) ? s.cards : [])) : [])];
+    const cards = own.filter(c => c && typeof c === 'object' && typeof c.type === 'string' && c.type !== 'custom:pg-dash-next').map(c => {
+      all.push(c);
+      return {n: all.length - 1, name: haCardName({name: typeof c.name === 'string' ? c.name.trim().slice(0, 60) : ''}, c), type: c.type, what: haCardWhat(c)};
+    });
+    views.push({view: String(v.title || v.path || `View ${i + 1}`), strategy: !!v.strategy, cards});
+  });
+  return {views: views.filter(v => v.cards.length || v.strategy), all, strategy: false};
+}
+
+/** A copied card's YAML for the editor box. Section-only placement (grid_options, view_layout) stays: Home Assistant's own cards ignore it here. */
+const haCopyYaml = config => writeYaml(config).slice(0, HA_YAML_MAX);
 
 // \u2500\u2500 src/core/profiles.js
 // Display profiles: what each screen in the house shows.
@@ -7481,6 +7580,7 @@ const ICON_PATHS = {
   megaphone:'<path d="m3 11 18-5v12L3 14v-3Z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   keyboard:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   swap:'<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   back:'<path d="m15 6-6 6 6 6"/>',
   folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
   film:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
@@ -10685,7 +10785,7 @@ function haEditSheet(ctx, s) {
   const err = r?.error ? `<p class="ha-err" role="alert">${icon('alert')}${r.line ? `Line ${r.line}: ` : ''}${esc(r.error)}</p>` : '';
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${s.id ? 'Edit card' : 'A Home Assistant card'}</h2><span>Any Lovelace card, in YAML \u00b7 on this display\u2019s Home</span></div>${haCloseX}</div>
     <div class="sect-t">Name</div><input class="field ha-name" data-ha-name value="${esc(s.name || '')}" maxlength="60" placeholder="Optional" autocomplete="off" aria-label="Name">
-    <div class="sect-t">YAML</div><textarea class="field ha-yaml" data-ha-yaml spellcheck="false" autocapitalize="off" autocomplete="off" rows="10" aria-label="The card\u2019s YAML" placeholder="type: custom:mushroom-light-card&#10;entity: light.lamp">${esc(s.yaml || '')}</textarea>
+    <div class="sect-t ha-yt">YAML<button class="chip" data-act="hacard-copy">${icon('copy')}Copy from a dashboard</button></div><textarea class="field ha-yaml" data-ha-yaml spellcheck="false" autocapitalize="off" autocomplete="off" rows="10" aria-label="The card\u2019s YAML" placeholder="type: custom:mushroom-light-card&#10;entity: light.lamp">${esc(s.yaml || '')}</textarea>
     ${err}
     <p class="hint">Paste a card\u2019s YAML from its documentation, or from a dashboard: its \u22ee \u2192 Edit \u2192 Show code editor. A custom card must be installed in Home Assistant first, from Settings \u2192 Marketplace. PG Dash\u2019s safety questions don\u2019t cover these cards: a lock card unlocks without asking.</p>
     ${s.shown != null && !r?.error ? `<div class="sect-t">Preview</div><div class="ha-pv card">${haHost('draft')}</div>` : ''}
@@ -10710,6 +10810,29 @@ function haMenuRows(key, row) {
     + row(`data-act="hacard-delete" data-id="${esc(key)}"`, 'trash', 'Delete card', 'From this display \u00b7 Undo for a moment after');
 }
 
+/**
+ * Copy from a dashboard (item 86): the dashboards, then one dashboard's cards view by view; picking one fills the editor's YAML box.
+ * `s`: {dashes (null while loading, 'error', or haDashboards()), path (the open dashboard, undefined for the list), title,
+ * cards (null while loading, {error}, or haDashCards())}. Its Close goes back to the editor, as it was.
+ */
+function haCopySheet(ctx, s) {
+  const open = s.path !== undefined;
+  const head = `<div class="sheet-h">${open ? `<button class="iconbtn" data-act="hacard-copy" aria-label="All dashboards">${icon('back')}</button>` : `<span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('copy')}</span>`}<div><h2>${open ? esc(s.title) : 'Copy from a dashboard'}</h2><span>${open ? 'Pick a card \u00b7 its YAML goes in the box' : 'Your Home Assistant dashboards'}</span></div>${haCloseX}</div>`;
+  const note = t => `<p class="hint ha-cp-note">${t}</p>`;
+  const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+  if (!open) {
+    if (s.dashes == null) return `${head}${note('Loading the dashboards\u2026')}`;
+    if (s.dashes === 'error') return `${head}${note('Home Assistant didn\u2019t give the list of dashboards. Paste the YAML instead: on the dashboard, a card\u2019s \u22ee \u2192 Edit \u2192 Show code editor.')}`;
+    return `${head}<div class="actions-list">${s.dashes.map(d => row(`data-act="hacard-copy-dash" data-v="${esc(d.path ?? '')}" data-name="${esc(d.title)}"`, 'layout', d.title, d.mode === 'yaml' ? 'Written in YAML' : d.path ? `/${d.path}` : 'The default dashboard')).join('')}</div>`;
+  }
+  const c = s.cards;
+  if (c == null) return `${head}${note('Loading its cards\u2026')}`;
+  if (c.error) return `${head}${note(esc(c.error))}`;
+  if (c.strategy) return `${head}${note('Home Assistant makes this dashboard by itself, so it has no cards of its own to copy. Take control of it in Home Assistant (its \u22ee \u2192 Edit dashboard) and its cards show here.')}`;
+  if (!c.views.length) return `${head}${note('This dashboard has no cards.')}`;
+  return `${head}${c.views.map(v => `<div class="sect-t">${esc(v.view)}</div>${v.strategy && !v.cards.length ? note('Made by Home Assistant itself: no cards to copy.') : `<div class="actions-list">${v.cards.map(x => row(`data-act="hacard-copy-pick" data-v="${x.n}"`, 'layout', x.name, [x.type.replace(/^custom:/, ''), x.what].filter(Boolean).join(' \u00b7 '))).join('')}</div>`}`).join('')}`;
+}
+
 const HA_STYLES = `
 .hacards{display:flex;flex-direction:column;gap:var(--gap,14px);min-width:0}
 .hacard{padding:10px 12px 12px;min-width:0;max-height:calc(100vh - 140px);display:flex;flex-direction:column}
@@ -10729,6 +10852,9 @@ const HA_STYLES = `
 .ha-yaml{padding:12px 14px;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:180px;width:100%;resize:vertical;white-space:pre;tab-size:2;box-sizing:border-box}
 .ha-err{display:flex;gap:8px;align-items:center;color:var(--bad);font-size:13px;margin:8px 0 0}
 .ha-err svg{width:18px;height:18px;flex:none}
+.ha-yt{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ha-yt .chip{text-transform:none;letter-spacing:0}
+.ha-cp-note{margin:12px 2px}
 .ha-pv{padding:10px;max-height:50vh;overflow:auto}
 `;
 
@@ -11572,7 +11698,7 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 // slips, not people: it has no PIN, and Settings always has the switch that turns it off.
 
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
-const LOCKED_ACTS = new Set(['pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
@@ -22968,6 +23094,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'classic-add') html = classicAddSheet(ctx, this._hiddenHomeCards(ctx));
     else if (s.type === 'hacard-edit') html = haEditSheet(ctx, s);
     else if (s.type === 'hacard-menu') html = haMenuSheet(ctx, s);
+    else if (s.type === 'hacard-copy') html = haCopySheet(ctx, s);
     else if (s.type === 'tile-pop') {
       const e = ctx.m.entities[s.id];
       html = tilePopSheet(ctx, s, e?.kind === 'climate' ? {thermostat: thermostatCard(e, {attrs: ''}, ctx.p.aliases?.[e.id], ctx.climateUi)} : {});
@@ -24997,6 +25124,40 @@ class PgDash extends HTMLElement {
         this._sheet = tiles ? {...(s.back || {type: 'tile-add', screen: this._tilePage || 0, q: ''}), card: haKey(cid), size: null, swap: null} : null;
         if (!tiles) this._toast(`${haCardName(card, r.config)} added to Home`, 'check');
         return this._save({haCards, ...(tiles ? {} : hidePatch(this._profile, HOME_CARDS, 'card.hacards', false))});
+      }
+      // Copy from a dashboard (item 86): the editor as it is goes in `back`, so Close returns to it with what was typed.
+      case 'hacard-copy': {
+        const s = this._sheet;
+        if (s?.type === 'hacard-copy') { this._sheet = {...s, path: undefined, cards: null}; return this._render(); }   // its back arrow: the list again
+        if (s?.type !== 'hacard-edit') return;
+        const root = this.shadowRoot, back = {...s, yaml: root.querySelector('[data-ha-yaml]')?.value ?? s.yaml, name: root.querySelector('[data-ha-name]')?.value ?? s.name};
+        const sheet = this._sheet = {type: 'hacard-copy', dashes: null, path: undefined, cards: null, back};
+        this._render();
+        let dashes;
+        try { dashes = haDashboards(await this._hass.connection.sendMessagePromise({type: 'lovelace/dashboards/list'})); } catch { dashes = 'error'; }
+        if (this._sheet !== sheet) return;
+        this._sheet = {...sheet, dashes};
+        return this._render();
+      }
+      case 'hacard-copy-dash': {
+        const s = this._sheet;
+        if (s?.type !== 'hacard-copy') return;
+        const path = el.dataset.v || null, sheet = this._sheet = {...s, path, title: el.dataset.name || 'Dashboard', cards: null};
+        this._render();
+        let cards;
+        try { cards = haDashCards(await this._hass.connection.sendMessagePromise(haDashMessage(path))); }
+        catch (err) { cards = {error: err?.code === 'config_not_found' ? 'Home Assistant makes this dashboard by itself, so it has no cards of its own to copy. Take control of it in Home Assistant (its \u22ee \u2192 Edit dashboard) and its cards show here.' : 'Home Assistant didn\u2019t give this dashboard\u2019s cards. Try again, or paste the YAML instead.'}; }
+        if (this._sheet !== sheet) return;
+        this._sheet = {...sheet, cards};
+        return this._render();
+      }
+      case 'hacard-copy-pick': {
+        const s = this._sheet, cfg = s?.type === 'hacard-copy' && s.cards?.all?.[+el.dataset.v];
+        if (!cfg) return;
+        const yaml = haCopyYaml(cfg);
+        this._sheet = {...s.back, yaml, shown: yaml, err: null};
+        this._toast('Card copied \u00b7 check the preview, then save', 'copy');
+        return this._render();
       }
       case 'hacard-delete': {
         const before = this._profile.haCards || [], c = haCardOf(this._profile, id);

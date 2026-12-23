@@ -45,8 +45,8 @@ import {renderSetup} from './ui/setup.js';
 import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonText, renderLesson} from './ui/lesson.js';
 import {roomOf, homeSpace, spaceNamePatch, spaceTogglePatch} from './core/spaces.js';
 import {spaceAddSheet, spaceAddList, spaceNameSheet} from './ui/spaces.js';
-import {haConfig, haCustomTag, haKey, haCardOf, haCardName, newHaId, MAX_HA_CARDS} from './core/hacards.js';
-import {haEditSheet, haMenuSheet} from './ui/hacards.js';
+import {haConfig, haCustomTag, haKey, haCardOf, haCardName, newHaId, MAX_HA_CARDS, haDashboards, haDashMessage, haDashCards, haCopyYaml} from './core/hacards.js';
+import {haEditSheet, haMenuSheet, haCopySheet} from './ui/hacards.js';
 import {findList, BROWSE_PAGE, foundSheet, pickRoomSheet, roomSensorSheet, contactSheet, moveInfo} from './ui/finder.js';
 import {displayUnits, shows24, weatherIn, convertTemp, shownClimate} from './core/units.js';
 import {isLockedAct, isLockedHold} from './core/lock.js';
@@ -1898,6 +1898,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'classic-add') html = classicAddSheet(ctx, this._hiddenHomeCards(ctx));
     else if (s.type === 'hacard-edit') html = haEditSheet(ctx, s);
     else if (s.type === 'hacard-menu') html = haMenuSheet(ctx, s);
+    else if (s.type === 'hacard-copy') html = haCopySheet(ctx, s);
     else if (s.type === 'tile-pop') {
       const e = ctx.m.entities[s.id];
       html = tilePopSheet(ctx, s, e?.kind === 'climate' ? {thermostat: thermostatCard(e, {attrs: ''}, ctx.p.aliases?.[e.id], ctx.climateUi)} : {});
@@ -3927,6 +3928,40 @@ class PgDash extends HTMLElement {
         this._sheet = tiles ? {...(s.back || {type: 'tile-add', screen: this._tilePage || 0, q: ''}), card: haKey(cid), size: null, swap: null} : null;
         if (!tiles) this._toast(`${haCardName(card, r.config)} added to Home`, 'check');
         return this._save({haCards, ...(tiles ? {} : hidePatch(this._profile, HOME_CARDS, 'card.hacards', false))});
+      }
+      // Copy from a dashboard (item 86): the editor as it is goes in `back`, so Close returns to it with what was typed.
+      case 'hacard-copy': {
+        const s = this._sheet;
+        if (s?.type === 'hacard-copy') { this._sheet = {...s, path: undefined, cards: null}; return this._render(); }   // its back arrow: the list again
+        if (s?.type !== 'hacard-edit') return;
+        const root = this.shadowRoot, back = {...s, yaml: root.querySelector('[data-ha-yaml]')?.value ?? s.yaml, name: root.querySelector('[data-ha-name]')?.value ?? s.name};
+        const sheet = this._sheet = {type: 'hacard-copy', dashes: null, path: undefined, cards: null, back};
+        this._render();
+        let dashes;
+        try { dashes = haDashboards(await this._hass.connection.sendMessagePromise({type: 'lovelace/dashboards/list'})); } catch { dashes = 'error'; }
+        if (this._sheet !== sheet) return;
+        this._sheet = {...sheet, dashes};
+        return this._render();
+      }
+      case 'hacard-copy-dash': {
+        const s = this._sheet;
+        if (s?.type !== 'hacard-copy') return;
+        const path = el.dataset.v || null, sheet = this._sheet = {...s, path, title: el.dataset.name || 'Dashboard', cards: null};
+        this._render();
+        let cards;
+        try { cards = haDashCards(await this._hass.connection.sendMessagePromise(haDashMessage(path))); }
+        catch (err) { cards = {error: err?.code === 'config_not_found' ? 'Home Assistant makes this dashboard by itself, so it has no cards of its own to copy. Take control of it in Home Assistant (its ⋮ → Edit dashboard) and its cards show here.' : 'Home Assistant didn’t give this dashboard’s cards. Try again, or paste the YAML instead.'}; }
+        if (this._sheet !== sheet) return;
+        this._sheet = {...sheet, cards};
+        return this._render();
+      }
+      case 'hacard-copy-pick': {
+        const s = this._sheet, cfg = s?.type === 'hacard-copy' && s.cards?.all?.[+el.dataset.v];
+        if (!cfg) return;
+        const yaml = haCopyYaml(cfg);
+        this._sheet = {...s.back, yaml, shown: yaml, err: null};
+        this._toast('Card copied · check the preview, then save', 'copy');
+        return this._render();
       }
       case 'hacard-delete': {
         const before = this._profile.haCards || [], c = haCardOf(this._profile, id);

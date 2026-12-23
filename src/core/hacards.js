@@ -2,7 +2,7 @@
 // shown on this display's Home. Each is {id, name, yaml} in the profile's `haCards`, kept as the text the user typed so their layout and
 // comments survive an edit; it's read when the card is drawn. No DOM here: index.js `_mountHaCards()` makes the card with Home
 // Assistant's own card helpers, as the live camera and the map already are.
-import {readYaml} from './yaml.js';
+import {readYaml, writeYaml} from './yaml.js';
 
 export const MAX_HA_CARDS = 12;
 export const HA_YAML_MAX = 20000;
@@ -67,3 +67,49 @@ export const HA_THEME_VARS = [
   ['--state-icon-color', 'var(--ink2)'], ['--paper-item-icon-color', 'var(--ink2)'], ['--error-color', 'var(--bad)'], ['--warning-color', 'var(--warn)'],
   ['--success-color', 'var(--good)'], ['--info-color', 'var(--accent)'], ['--mdc-theme-primary', 'var(--accent)'],
 ].map(([k, v]) => `${k}:${v}`).join(';');
+
+// Copy from a dashboard (3.1.0, item 86): the user's Lovelace dashboards, the cards on one, and a picked card's YAML for the editor.
+
+/** `lovelace/dashboards/list`'s answer as the picker's list: the default dashboard (url_path null) first, then the rest by title. */
+export function haDashboards(res) {
+  const list = (Array.isArray(res) ? res : []).filter(d => d && typeof d.url_path === 'string' && d.url_path)
+    .map(d => ({path: d.url_path, title: String(d.title || d.url_path), icon: d.icon || null, mode: d.mode || 'storage'}))
+    .sort((a, b) => a.title.localeCompare(b.title));
+  return [{path: null, title: 'Overview', icon: 'mdi:view-dashboard', mode: 'storage'}, ...list];
+}
+
+/** The `lovelace/config` message for a dashboard (no url_path for the default one). */
+export const haDashMessage = path => ({type: 'lovelace/config', ...(path ? {url_path: path} : {}), force: false});
+
+/** What a card is, in a line: its entity, or how many it has, or the card it holds. */
+function haCardWhat(c) {
+  if (typeof c.entity === 'string') return c.entity;
+  if (Array.isArray(c.entities) && c.entities.length) return c.entities.length === 1 ? String(c.entities[0]?.entity || c.entities[0]) : `${c.entities.length} entities`;
+  if (Array.isArray(c.cards)) return `${c.cards.length} card${c.cards.length === 1 ? '' : 's'} inside`;
+  if (c.card && typeof c.card === 'object') return `holds a ${String(c.card.type || 'card').replace(/^custom:/, '')} card`;
+  return '';
+}
+
+/**
+ * A dashboard's cards, view by view: [{view, cards: [{n, name, type, what}]}], `n` the card's place in `all`, its config. Cards in
+ * sections count as their view's. A dashboard Home Assistant makes itself (a strategy) has no cards to copy: {strategy: true}.
+ * PG Dash's own card is left out, since it can't go inside itself.
+ */
+export function haDashCards(config) {
+  if (!config || typeof config !== 'object') return {views: [], all: [], strategy: false};
+  if (config.strategy) return {views: [], all: [], strategy: true};
+  const all = [], views = [];
+  (Array.isArray(config.views) ? config.views : []).forEach((v, i) => {
+    if (!v || typeof v !== 'object') return;
+    const own = [...(Array.isArray(v.cards) ? v.cards : []), ...(Array.isArray(v.sections) ? v.sections.flatMap(s => (Array.isArray(s?.cards) ? s.cards : [])) : [])];
+    const cards = own.filter(c => c && typeof c === 'object' && typeof c.type === 'string' && c.type !== 'custom:pg-dash-next').map(c => {
+      all.push(c);
+      return {n: all.length - 1, name: haCardName({name: typeof c.name === 'string' ? c.name.trim().slice(0, 60) : ''}, c), type: c.type, what: haCardWhat(c)};
+    });
+    views.push({view: String(v.title || v.path || `View ${i + 1}`), strategy: !!v.strategy, cards});
+  });
+  return {views: views.filter(v => v.cards.length || v.strategy), all, strategy: false};
+}
+
+/** A copied card's YAML for the editor box. Section-only placement (grid_options, view_layout) stays: Home Assistant's own cards ignore it here. */
+export const haCopyYaml = config => writeYaml(config).slice(0, HA_YAML_MAX);
