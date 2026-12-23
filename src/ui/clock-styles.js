@@ -89,8 +89,10 @@ export const CLOCK_CSS = `
 .ck-ctl .ck-exit{background:#ff9f5a;border-color:transparent;color:#1a0d05}
 .ck-ctl .ck-exit:active{background:#e08745}
 .ck-hint{flex-basis:100%;text-align:center;font-size:13px;color:#ff9f5a;opacity:.7}
-.pg[data-layout=mini] .ck-ctl{flex-wrap:nowrap;gap:8px;padding:4px 10px 10px}
-.pg[data-layout=mini] .ck-ctl button{height:44px;padding:0 14px;font-size:13.5px;min-width:0}
+.pg[data-layout=mini] .ck-ctl{flex-wrap:nowrap;gap:8px;padding:4px 10px 10px;position:relative}
+/* Tap anywhere to close: on Mini the hint sits just above the buttons, so they keep the whole row and their names */
+.pg[data-layout=mini] .ck-ctl .ck-hint{position:absolute;left:10px;right:10px;bottom:100%;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.pg[data-layout=mini] .ck-ctl button{height:44px;padding:0 14px;font-size:13.5px;min-width:0;flex:0 1 auto}
 .pg[data-layout=mini] .ck-ctl .ck-exit{flex:none}
 .pg[data-layout=mini] .ck-events{gap:4px}
 .pg[data-layout=mini] .ck-events>div{gap:10px}

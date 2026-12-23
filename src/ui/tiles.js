@@ -94,9 +94,9 @@ export const TILE_VIEWS = {
     const c = clockParts(ctx.now, ctx.use24), date = ctx.now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
     const alarm = z === 'l' || z === 'w' ? alarmLines(ctx, z === 'l' ? 3 : 1) : '';
     const t = cleanTiles(ctx.p.tiles), look = t.clock, secs = t.clockSec && ctx.motion?.mode === 'on', label = `${c.time}${c.ampm ? ` ${c.ampm}` : ''}, ${date}`;
-    const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? (look === 'digital' ? 2 : 1) : 0);
+    const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? 1 : 0);
     const greet = `${alarm}<div><div class="tt-greet">${esc(greetingFor(ctx.now.getHours(), primaryName(ctx)))}</div><div class="tt-s">${esc(date)}</div></div>`;
-    // Beside a dial or the stacked numbers on a wide tile, there's room for the date, one alarm and one pill.
+    // Beside a dial, the stacked numbers or the one-line time on a wide tile, there's room for the date, one alarm and one pill.
     const side = `<div class="tt-clk-side"><div class="tt-s">${esc(date)}</div>${alarm}${pills}</div>`;
     if (look !== 'digital' && look !== 'stacked') {   // a dial; Bolt is too small to read on a small tile, so it gets the plain dial there
       const lk = look === 'character' && z === 's' ? 'plain' : look;
@@ -106,8 +106,10 @@ export const TILE_VIEWS = {
     const sec = secs ? `<span class="tt-sec" data-tsec>:${String(ctx.now.getSeconds()).padStart(2, '0')}</span>` : '';
     const [hh, mm] = c.time.split(':');
     if (look === 'stacked') return {cls: 'clk tt-stk', label, body: `${dayArc(ctx)}<div class="tt-clock tt-stack num"><span>${hh}</span><span>${mm}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</span></div>${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
+    // Wide: the time beside its side column, as the stacked numbers have it. Under the time, the date, alarm and pills were cut off.
+    if (z === 'w') return {cls: 'clk tt-dw', label, body: `${dayArc(ctx)}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>${side}`};
     return {cls: 'clk', label, body: `${dayArc(ctx)}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
-      ${z === 'l' ? greet : z === 'w' ? `<div class="tt-s">${esc(date)}</div>${alarm}` : ''}
+      ${z === 'l' ? greet : ''}
       ${pills}`};
   },
   status: (ctx, id, z) => {

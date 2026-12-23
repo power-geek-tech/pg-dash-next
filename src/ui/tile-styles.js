@@ -60,6 +60,7 @@ ${TT}.clk .tt-sec{font-size:.42em;letter-spacing:-.02em;color:var(--ink2);font-w
 ${TT}.clk .tt-stack{display:flex;flex-direction:column;font-size:120px;line-height:.86}${TT}.clk.tt-s .tt-stack{font-size:50px}${TT}.clk.tt-w .tt-stack{font-size:56px}
 ${TT}.clk .tt-stack small{font-size:28px}${TT}.clk.tt-s .tt-stack small{font-size:16px;margin-left:4px}
 ${TT}.clk.tt-w.tt-stk{flex-direction:row;align-items:center;justify-content:flex-start;gap:24px}${TT}.clk.tt-w.tt-stk .tt-stack{flex:none}
+${TT}.clk.tt-w.tt-dw{flex-direction:row;align-items:center;justify-content:flex-start;gap:20px}${TT}.clk.tt-w.tt-dw .tt-clock{flex:none;font-size:clamp(52px,7.2vw,84px);white-space:nowrap}${TT}.clk.tt-w.tt-dw .tt-clock small{font-size:22px;margin-left:6px}
 ${TT}.clk .tt-dial{flex:1 1 0;min-height:0;display:flex;color:var(--ink)}${TT}.clk.tt-s .tt-dial{justify-content:center}
 ${TT}.clk .tt-dial .an{height:100%;width:auto;max-width:100%;aspect-ratio:1;display:block;overflow:visible}
 ${TT}.clk .an-ring,${TT}.clk .an-dots{opacity:.3}${TT}.clk .an-character .an-ticks{opacity:.5}

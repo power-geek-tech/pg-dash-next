@@ -1,0 +1,28 @@
+// 3.1.0: two layout fixes from Found along the way. The Digital clock tile at Wide size keeps the date, an alarm and a pill beside
+// the time (they were cut off under it), and on Mini the screen saver's Tap anywhere hint sits above the buttons, so they keep the row.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {buildModel} from '../src/core/model.js';
+import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
+import {TILE_VIEWS} from '../src/ui/tiles.js';
+
+const now = new Date(2026, 11, 22, 10, 42, 7);
+const m = buildModel({areas: [{area_id: 'den', name: 'Den'}], entities: [], states: {}});
+const ctx = (tiles = {}) => ({m, p: normalizeProfile({...defaultProfile('d'), room: 'den', homeStyle: 'tiles', tiles}), now, use24: false, states: {}, motion: {mode: 'on'}, issues: []});
+
+test('Digital at Wide: the time beside a side column with the date, as Stacked has', () => {
+  const v = TILE_VIEWS.clock(ctx(), 'clock', 'w');
+  assert.equal(v.cls, 'clk tt-dw');
+  assert.match(v.body, /class="tt-clock num">10:42<small>AM<\/small><\/div><div class="tt-clk-side"><div class="tt-s">Tuesday, December 22<\/div>/);
+  assert.doesNotMatch(TILE_VIEWS.clock(ctx(), 'clock', 'l').body, /tt-clk-side/, 'Large keeps its greeting and pills under the time');
+  assert.doesNotMatch(TILE_VIEWS.clock(ctx(), 'clock', 's').body, /tt-clk-side|tt-s/, 'Small is the time alone');
+  const css = readFileSync(new URL('../src/ui/tile-styles.js', import.meta.url), 'utf8');
+  assert.match(css, /\.clk\.tt-w\.tt-dw\{flex-direction:row/);
+});
+
+test('Mini: the Tap anywhere hint sits above the buttons instead of taking their row', () => {
+  const css = readFileSync(new URL('../src/ui/clock-styles.js', import.meta.url), 'utf8');
+  assert.match(css, /\.pg\[data-layout=mini\] \.ck-ctl \.ck-hint\{position:absolute;[^}]*bottom:100%/);
+  assert.match(css, /\.pg\[data-layout=mini\] \.ck-ctl\{[^}]*position:relative/);
+});

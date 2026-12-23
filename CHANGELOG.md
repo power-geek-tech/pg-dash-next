@@ -2,6 +2,7 @@
 
 ## 3.1.0 (unreleased)
 
+- **Two layouts fixed:** the Digital clock tile at Wide size shows the date, an alarm and a pill beside the time, where they were cut off under it. On Mini, the screen saver's *Tap anywhere again to close* line sits above the buttons, so they're centered and *Lights off* isn't cut to *Light…*.
 - **The Calendar page does more:**
   - **Add an event.** A **+** beside Day, Week and Month (an **Event** chip on phones and Mini), and **Add an event** in a day's popup, open a form: name, calendar, all day or start and end times, where and notes. It goes on any Home Assistant calendar that takes new events, such as a Local Calendar or Google Calendar. One that can't, such as a holidays calendar, isn't offered.
   - **Change or delete one.** An event's popup has **Edit** and **Delete** where its calendar allows them. Delete asks for a second tap. For a repeating event you choose **only this one** or **this and later**.

@@ -1422,9 +1422,11 @@ Things noticed while working on another item. Don't fix them unless I ask.
 - `test/demo.test.js`'s check (*the demo holds no outside address…*) fails: the Home Assistant card's mock answers in `demo/mock-ha.js:267-268` use `192.168.1.20`. Seen 2026-12-21 while finishing item 57; a made-up name such as `homeassistant.local` would pass.
 - Wide, Steampunk, 1280×800: Up next in the first column is squeezed so its event's second line is cut off. It was the same before 2.42.0; seen while checking the new Home cards **Fixed in 2.46.2:** with under one event of room (a container query on `.agenda`), the next event shows alone on one line.
 
-- 2026-12-22 (item 67): on Mini, Clock Mode's quick-action buttons sit at the left and Lights off is cut to *Light…*, while the hint takes the rest of the row (`.pg[data-layout=mini] .ck-ctl` nowrap). Seen at 800×480; not changed.
+- 2026-12-22 (item 67): on Mini, Clock Mode's quick-action buttons sit at the left and Lights off is cut to *Light…*, while the hint takes the rest of the row (`.pg[data-layout=mini] .ck-ctl` nowrap). Seen at 800×480. **Fixed in 3.1.0 (2026-12-23, you asked):** on Mini the hint sits just above the buttons (absolute, `bottom:100%`), so the buttons are centered with their whole names.
 
-- 2026-12-22 (item 68): the clock tile's existing Digital look at Wide size on a 1280×800 Standard grid: the date sits under the large time and the watching pills are cut off at the bottom (two pills plus an alarm don't fit 2×1). Same before 68; the new Stacked and dial looks use a side column with one pill instead. Not changed.
+- 2026-12-22 (item 68): the clock tile's existing Digital look at Wide size on a 1280×800 Standard grid: the date sits under the large time and the watching pills are cut off at the bottom (two pills plus an alarm don't fit 2×1). Same before 68; the new Stacked and dial looks use a side column with one pill instead. Not changed. **Fixed in 3.1.0 (2026-12-23, you asked):** Wide Digital is now the time (smaller, `clamp(52px,7.2vw,84px)`) beside the side column with the date, one alarm and one pill (`tt-dw`), as Stacked and the dials have.
+
+- 2026-12-23 (while checking the item 68 fix): Classic Home at 1024×600 (Wide layout): the clock card's timer and washer pills overflow below the card onto the weather cards. Not changed.
 
 ## Start now
 
