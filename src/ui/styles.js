@@ -18,6 +18,7 @@ import {COVERS_CSS} from './covers.js';
 import {SPORTS_CSS} from './sports.js';
 import {ANNOUNCE_CSS} from './announce.js';
 import {ALARMS_CSS} from './alarms.js';
+import {HA_STYLES} from './hacards.js';
 
 const EXTRA_CSS = `
 .pg{background:var(--amb-base,#0b0d12)}
@@ -345,7 +346,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* 2.42.0: Speakers & TVs, a camera and Sports scores, each a Home card of its own. Theme colors only; nothing moves. */
 .a-media{grid-area:media;flex:none}
 .a-media>.home-media>.np:first-child{margin-top:4px}
-.a-camera{grid-area:camera;flex:none}
+.a-camera{grid-area:camera;flex:none}.a-hacards{grid-area:hacards;flex:none}
 .a-camera .card-h{margin-bottom:10px}
 .cam.hcam{display:block;width:100%;aspect-ratio:16/9;max-height:340px;padding:0;cursor:pointer;color:inherit;font:inherit}
 .cam.hcam .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -1187,4 +1188,4 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + ALARMS_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
+export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + ALARMS_CSS + HA_STYLES + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them

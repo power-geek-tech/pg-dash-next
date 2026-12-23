@@ -7,9 +7,10 @@ import {packTiles, tileClass} from './tiles.js';
 import {homeSpace, spaceKey, roomOf} from './spaces.js';
 import {shownGames} from './sports.js';
 import {energyParts} from './energy.js';
+import {haKey, haConfig, haCardName, haCardOf} from './hacards.js';
 
 /** The groups of the Add panel, in its order. */
-export const CARD_KINDS = ['House', 'Weather & climate', 'Lights, fans, shades', 'Scenes', 'Scripts', 'Automations', 'Helpers', 'Speakers & TVs', 'Cameras', 'Doors & security', 'Vehicles', 'Appliances & plugs', 'Rooms', 'People', 'Calendar & to-dos', 'Sports'];
+export const CARD_KINDS = ['House', 'Weather & climate', 'Lights, fans, shades', 'Scenes', 'Scripts', 'Automations', 'Helpers', 'Speakers & TVs', 'Cameras', 'Doors & security', 'Vehicles', 'Appliances & plugs', 'Rooms', 'People', 'Calendar & to-dos', 'Sports', 'Other'];
 
 const ents = (m, f) => Object.values(m.entities).filter(f).sort((a, b) => a.name.localeCompare(b.name));
 const one = (id, name, sub = '') => [{id, name, sub}];
@@ -74,12 +75,16 @@ export const CARD_REG = [
   {id: 'sports', name: 'All games', icon: 'trophy', sizes: 'sw', kind: 'Sports', open: 'team-open', menu: 'tile-card', match: id => id === 'sports', available: ({p, states, now}) => hasService(p, 'sports') && shownGames(states, p, now || new Date()).length > 0, items: () => one('sports', 'All games', 'Live scores first')},
   {id: 'team', name: 'Team', icon: 'trophy', sizes: 'sw', kind: 'Sports', open: 'team-open', menu: 'team-menu', match: id => id.startsWith('team:'), available: ({p}) => hasService(p, 'sports'),
     items: ({states, p, now}) => shownGames(states, p, now || new Date()).map(g => ({id: `team:${g.id}`, name: p.aliases?.[g.id] || (g.kind === 'show' ? g.team.name : g.team.name || g.team.abbr), sub: g.kind === 'show' ? 'Wrestling' : g.league || ''}))},
+  // A Lovelace card the user wrote in YAML (3.1.0): its id is ha~<id>. A tap is the card's own; its menu has Edit (`open`). The Add
+  // panel's *New Home Assistant card* isn't one of these: tileAddList() puts it first in Other.
+  {id: 'hacard', name: 'Home Assistant card', icon: 'layout', sizes: 'swl', kind: 'Other', open: 'hacard-edit', menu: 'tile-card', match: id => id.startsWith('ha~'),
+    items: ({p}) => (p.haCards || []).map(c => ({id: haKey(c.id), name: haCardName(c, haConfig(c.yaml).config), sub: 'Home Assistant card'}))},
 ];
 /** Anything else that can be switched or read: name, state, a tap only where that's safe, and a hold for its menu. */
 export const PLAIN_CARD = {id: 'plain', name: 'Device', icon: 'power', sizes: 's', kind: 'Appliances & plugs', open: 'state-history', menu: 'item', match: () => true, items: () => []};
 
 /** The Home cards Classic has, and the Tiles card each becomes. Weather & climate is two cards here, Outside and a thermostat. */
-export const HOME_CARD_TILES = {clock: 'clock', glance: 'weather', agenda: 'agenda', people: 'people', room: 'room', status: 'status', energy: 'energy', shades: 'shade', media: 'player', camera: 'camera', sports: 'sports', sc: 'sc'};
+export const HOME_CARD_TILES = {clock: 'clock', glance: 'weather', agenda: 'agenda', people: 'people', room: 'room', status: 'status', energy: 'energy', shades: 'shade', media: 'player', camera: 'camera', sports: 'sports', sc: 'sc', hacards: 'hacard'};
 /** The pages, and the Tiles card that brings each to Home. */
 export const PAGE_TILES = {home: 'clock', rooms: 'room', climate: 'climate', weather: 'weather', covers: 'shade', media: 'player', security: 'locks', calendar: 'agenda', tasks: 'todo', vehicles: 'car', sports: 'team', announce: 'player', alerts: 'status'};   // Announcements: the speakers' card, until it has a tile of its own
 
@@ -106,6 +111,7 @@ export function cardExists(id, ctx) {
   if (c.id === 'team') return c.items(ctx).some(x => x.id === id);
   if (c.id === 'reading') return !!(ctx.m.sensors?.[id] || ctx.m.readings?.[id]);
   if (c.id === 'person') return ctx.m.people.some(x => x.id === id);
+  if (c.id === 'hacard') return !!haCardOf(ctx.p, id);
   if (isSingle(c)) return true;
   return !!ctx.m.entities[id];
 }
@@ -114,6 +120,13 @@ export function cardExists(id, ctx) {
 export function addChoices(ctx) {
   return CARD_KINDS.map(kind => ({kind, cards: CARD_REG.filter(c => c.kind === kind && kindShows(c, ctx)).flatMap(c => c.items(ctx).map(x => ({...x, card: c.id, icon: c.icon, sizes: cardSizes(c, x.id, ctx)})))}))
     .filter(g => g.cards.length);
+}
+
+/** The Add panel's groups with *New Home Assistant card* first in Other (made then if this display has none yet). */
+export function withHaNew(groups) {
+  const add = {id: 'ha~new', name: 'New Home Assistant card', sub: 'Any Lovelace card, in YAML', card: 'hacard', icon: 'layout', sizes: 'swl'};
+  const other = groups.find(g => g.kind === 'Other');
+  return other ? groups.map(g => (g === other ? {...g, cards: [add, ...g.cards]} : g)) : [...groups, {kind: 'Other', cards: [add]}];
 }
 
 /** The id of the room card that's this display's Home room (a real room, or its Custom Home room). */

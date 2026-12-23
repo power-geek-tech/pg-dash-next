@@ -18,8 +18,9 @@ import {timerLeft, leftText, TIMER_PRESETS} from '../core/timers.js';
 import {alarmsComing} from '../core/alarms.js';
 import {laundryText} from '../core/laundry.js';
 import {shortcutItem} from '../core/lightfx.js';
+import {haTileView, haMenuRows} from './hacards.js';
 import {roomOf} from '../core/spaces.js';
-import {CARD_REG, cardOf, cardSizes, cardExists, addChoices, startScreens, isSingle, HELPER_WORDS} from '../core/cardreg.js';
+import {CARD_REG, cardOf, cardSizes, cardExists, addChoices, withHaNew, startScreens, isSingle, HELPER_WORDS} from '../core/cardreg.js';
 import {tilesOn, tileLayout, screensFor, cleanTiles, TILE_SIZE_NAMES} from '../core/tileset.js';
 import {analogFace} from './analog.js';
 import {shownTiles, suggestSwap, tileFits, packTiles, dimAxis, tilesFit} from '../core/tiles.js';
@@ -354,6 +355,7 @@ export const TILE_VIEWS = {
       <div class="tt-row tt-bot"><div class="tt-grow"><div class="tt-n num"${w.endsAt && w.state === 'running' ? ` data-end="${w.endsAt}"` : ''}>${esc(w.text)}</div><div class="tt-s">${esc(w.sub || '')}</div></div>
       ${done ? `<button class="tt-rnd on" data-act="watch-got" data-id="${esc(w.key)}" aria-label="Got it, ${esc(w.name)}">${icon('check')}</button>` : ''}</div>`};
   },
+  hacard: (ctx, id) => haTileView(ctx, id),
   plain: (ctx, id) => {
     const e = ctx.m.entities[id];
     if (!e) return null;
@@ -367,7 +369,7 @@ export const TILE_VIEWS = {
 export function tileHtml(ctx, it, at, {came = false, preview = false} = {}) {
   const c = cardOf(it.card, ctx.m), arranging = ctx.arrange === 'tiles';
   if (!c || !cardExists(it.card, ctx)) return arranging ? `<div class="card tt tt-${it.size} tt-gone" data-move="${esc(at)}" data-key="tt-${esc(it.card)}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove">${icon('minus')}</span><div class="tt-s">Not available</div></div>` : '';
-  const view = (TILE_VIEWS[c.id] || TILE_VIEWS.plain)({...ctx, tileKey: it.card}, it.card, it.size);
+  const view = (TILE_VIEWS[c.id] || TILE_VIEWS.plain)({...ctx, tileKey: it.card, tileAt: at}, it.card, it.size);
   if (!view) return '';
   const key = `tt-${it.card}${preview ? '-pv' : ''}`;
   if (preview) return `<div class="card tt tt-${it.size} ${view.cls || ''}" style="${view.style || ''}" aria-hidden="true">${view.body}</div>`;
@@ -385,6 +387,7 @@ export function tileHtml(ctx, it, at, {came = false, preview = false} = {}) {
  */
 function tileTap(ctx, c, id) {
   const e = ctx.m.entities[id];
+  if (c.id === 'hacard') return '';   // its touches are the card's own
   if (c.id === 'weather') return `data-act="weather" data-id="${esc(ctx.weather?.entity?.id || '')}"`;
   if (c.id === 'lock') {
     const busy = e?.state === 'locking' || e?.state === 'unlocking', sure = !!e && e.available && !e.jammed && e.locked != null && !busy;
@@ -523,9 +526,10 @@ export function tileCardSheet(ctx, s) {
     month: row('data-act="nav" data-v="calendar"', 'calendar', 'Open the Calendar', ''),
     people: row('data-act="tiles-open" data-id="people"', 'people', 'Everyone', 'Where they are'),
     timers: row('data-act="timer-open"', 'clock', 'Start a timer', ''),
+    hacard: ctx.p.locked ? '' : haMenuRows(s.id, row),
     appliance: (a => (a?.status ? row(`data-act="state-history" data-id="${esc(a.status)}"`, 'clock', 'History', 'Its cycles, and when') + row(`data-act="more" data-id="${esc(a.status)}"`, 'settings', 'More settings', 'Home Assistant') : ''))((ctx.m.laundry || []).find(a => `wash.${a.id}` === s.id)),
   }[c?.id] || '';
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(c?.icon || 'grid')}</span><div><h2>${esc(c?.name || 'Card')}</h2><span>Card on Home</span></div>${close}</div>
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(c?.icon || 'grid')}</span><div><h2>${esc(c?.id === 'hacard' ? cardName(ctx, s.id) : c?.name || 'Card')}</h2><span>${c?.id === 'hacard' ? 'Home Assistant card on Home' : 'Card on Home'}</span></div>${close}</div>
     ${own ? `<div class="actions-list">${own}</div>` : ''}${c?.id === 'clock' && !ctx.p.locked ? `<div class="sect-t">Its look</div><div class="tt-clk-set">${clockTileRows(ctx)}</div>` : ''}`;
 }
 
@@ -554,9 +558,9 @@ export function tileAddSheet(ctx, s) {
 
 /** What's under the search box: what was found, a kind's cards, or the kinds with how many each has. Redrawn alone while typing. */
 export function tileAddList(ctx, s, now = tilesNow(ctx)) {
-  const groups = addChoices(ctx), seen = now.t.seen, q = (s.q || '').trim().toLowerCase();
+  const groups = s.change ? addChoices(ctx) : withHaNew(addChoices(ctx)), seen = now.t.seen, q = (s.q || '').trim().toLowerCase();
   const here = new Set((now.screens[s.to ?? s.screen ?? 0]?.items || []).map(x => x.card));
-  const pick = x => `<button class="pick${here.has(x.id) ? ' on' : ''}" ${here.has(x.id) ? 'disabled aria-disabled="true"' : `data-act="${s.change ? 'tile-change-do' : 'tile-add-card'}" data-id="${esc(x.id)}"`}><span class="ic">${icon(x.icon)}</span><span><b>${esc(x.name)}</b><small>${esc(here.has(x.id) ? 'Already on this screen' : x.sub || '')}</small></span></button>`;
+  const pick = x => `<button class="pick${here.has(x.id) ? ' on' : ''}" ${here.has(x.id) ? 'disabled aria-disabled="true"' : `data-act="${x.id === 'ha~new' ? 'hacard-new' : s.change ? 'tile-change-do' : 'tile-add-card'}" data-id="${esc(x.id)}"`}><span class="ic">${icon(x.icon)}</span><span><b>${esc(x.name)}</b><small>${esc(here.has(x.id) ? 'Already on this screen' : x.sub || '')}</small></span></button>`;
   if (q) {
     const hits = groups.flatMap(g => g.cards).filter(x => `${x.name} ${x.sub}`.toLowerCase().includes(q)).slice(0, 60);
     return `<div class="picker">${hits.map(pick).join('') || '<p class="hint">Nothing by that name.</p>'}</div>`;
@@ -568,7 +572,7 @@ export function tileAddList(ctx, s, now = tilesNow(ctx)) {
 }
 
 function tilePlaceSheet(ctx, s, now, close) {
-  const c = cardOf(s.card, ctx.m), sizes = cardSizes(c, s.card, ctx).split(''), size = sizes.includes(s.size) ? s.size : sizes.includes('w') && c.id !== 'light' ? sizes[0] : sizes[0];
+  const c = cardOf(s.card, ctx.m), sizes = cardSizes(c, s.card, ctx).split(''), size = sizes.includes(s.size) ? s.size : c.id === 'hacard' ? 'l' : sizes[0];
   const to = s.to ?? s.screen ?? 0, scr = now.screens[to], tiles = (scr?.items || []).filter(x => cardExists(x.card, ctx)).map(x => [x.card, x.size, !!x.keep]);
   const fits = scr ? tileFits(tiles, s.card, size, now.grid) : true, swap = fits ? null : s.swap ?? suggestSwap(tiles, s.card, size, now.grid);
   const name = addChoices(ctx).flatMap(g => g.cards).find(x => x.id === s.card)?.name || c.name;
@@ -731,6 +735,7 @@ export function classicAddSheet(ctx, hidden) {
       ${m.cameras.length ? row('data-act="home-cam-open"', 'camera', 'A camera', 'Which one Home shows') : ''}
       ${(m.mediaAll || m.players).length ? row('data-act="home-add"', 'speaker', 'A speaker or TV', 'This display’s players') : ''}
       ${row('data-act="add-sc"', 'grid', 'A shortcut', 'Scripts, scenes, lights & more')}
+      ${row('data-act="hacard-new"', 'layout', 'A Home Assistant card', 'Any Lovelace card, in YAML')}
       ${!m.rooms[p.room] ? row('data-act="space-add"', 'plus', 'A device to the Custom Home room', 'Lights, locks, doors & more') : row('data-act="set-open" data-v="find"', 'search', 'A device to the room card', 'Find a Device, then Move to another room')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;

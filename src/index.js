@@ -45,6 +45,8 @@ import {renderSetup} from './ui/setup.js';
 import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonText, renderLesson} from './ui/lesson.js';
 import {roomOf, homeSpace, spaceNamePatch, spaceTogglePatch} from './core/spaces.js';
 import {spaceAddSheet, spaceAddList, spaceNameSheet} from './ui/spaces.js';
+import {haConfig, haCustomTag, haKey, haCardOf, haCardName, newHaId, MAX_HA_CARDS} from './core/hacards.js';
+import {haEditSheet, haMenuSheet} from './ui/hacards.js';
 import {findList, BROWSE_PAGE, foundSheet, pickRoomSheet, roomSensorSheet, contactSheet, moveInfo} from './ui/finder.js';
 import {displayUnits, shows24, weatherIn, convertTemp, shownClimate} from './core/units.js';
 import {isLockedAct, isLockedHold} from './core/lock.js';
@@ -226,6 +228,7 @@ class PgDash extends HTMLElement {
     const first = !this._hass, before = this._hass?.states;
     this._hass = hass;
     if (this._mapCard) this._mapCard.hass = hass;   // the open person panel's map follows them
+    for (const card of this._haEls || []) if (card.isConnected) card.hass = hass; else this._haEls.delete(card);   // Home Assistant cards on Home (3.1.0)
     if (first) this._init();
     else if (this._model) this._followPageHelper(before);
     if (!first && this._model) this._schedule(this._pendingLevel === CHANGE_NOW ? CHANGE_NOW
@@ -1073,7 +1076,7 @@ class PgDash extends HTMLElement {
   _hiddenHomeCards(ctx) {
     const kind = homeKind(ctx.layout?.name);
     if (!kind) return [];
-    return homeArrangement(ctx.p, kind).flat().filter(id => hasCard(ctx, id) && !showsCard(ctx.p, id)).map(id => [id, homeCardName(ctx, id), HOME_CARD_INFO[id]?.[1] || 'grid']);
+    return [...homeArrangement(ctx.p, kind).flat(), 'hacards'].filter(id => hasCard(ctx, id) && !showsCard(ctx.p, id)).map(id => [id, homeCardName(ctx, id), HOME_CARD_INFO[id]?.[1] || 'grid']);
   }
 
   /** A tile held: PG Dash's own menu for that thing, with This tile under it. `at` is "<screen>:<place>". */
@@ -1129,6 +1132,7 @@ class PgDash extends HTMLElement {
     if (section?.startsWith('tiles:')) return this._tileMenu(id, section.slice(6));
     if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; return this._render(); }   // an issue on the Alerts page
     if (id.startsWith('card.')) { this._sheet = {type: 'homecard', id: id.slice(5)}; return this._render(); }   // one of Home's own cards
+    if (section === 'home-ha') { this._sheet = {type: 'hacard-menu', id}; return this._render(); }   // a Home Assistant card on Classic's or a phone's Home
     if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }   // a speaker or TV in Settings
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }
@@ -1639,6 +1643,7 @@ class PgDash extends HTMLElement {
     this._renderBday(ctx);
     this._renderSheet(ctx);
     this._mountCameraStreams();
+    this._mountHaCards();
     paintBlurs(this.shadowRoot);
     for (const g of this.shadowRoot.querySelectorAll('.tt .an-sec > g')) if (!g.style.animationDelay) g.style.animationDelay = secondsDelay();   // a new seconds hand on the clock tile starts at the real second
     this._watchCamera();
@@ -1649,6 +1654,46 @@ class PgDash extends HTMLElement {
     barEl = this.shadowRoot.getElementById('arrange-root');
     if (barEl._html !== bar) { morph(barEl, bar); barEl._html = bar; }
     this._syncBack();
+  }
+
+  /**
+   * Home Assistant cards (3.1.0, item 83): each `.ha-host` gets the card its YAML describes, made with Home Assistant's own card helpers
+   * (as the live camera and the map are). The editor's preview (`draft`) reads the popup's YAML. A host is rebuilt only when its YAML
+   * changes, or when the card asks (`ll-rebuild`, once a custom card's code has loaded). A custom type that isn't installed says so, and
+   * shows itself the moment it's defined.
+   */
+  _mountHaCards() {
+    for (const host of this.shadowRoot.querySelectorAll('.ha-host[data-hacard]')) {
+      const key = host.dataset.hacard, yaml = key === 'draft' ? (this._sheet?.type === 'hacard-edit' ? this._sheet.shown : null) : haCardOf(this._profile, key)?.yaml;
+      if (yaml == null || host._yaml === yaml) continue;
+      host._yaml = yaml;
+      this._buildHaCard(host, yaml);
+    }
+  }
+
+  async _buildHaCard(host, yaml) {
+    const say = (title, text) => { host.innerHTML = `<div class="ha-msg">${icon('alert')}<div><b>${esc(title)}</b>${esc(text)}</div></div>`; };
+    const r = haConfig(yaml);
+    if (r.error) return say('This card’s YAML can’t be read', `${r.line ? `Line ${r.line}: ` : ''}${r.error}. Edit the card to fix it.`);
+    const tag = haCustomTag(r.config);
+    if (tag && !customElements.get(tag)) {
+      say(`${r.config.type} isn’t installed`, 'Install it in Home Assistant from Settings → Marketplace, then reload this page. If it is installed, check its name in the type: line.');
+      customElements.whenDefined(tag).then(() => { if (host.isConnected && host._yaml === yaml) { host._yaml = null; this._mountHaCards(); } });
+      return;
+    }
+    try {
+      const helpers = window.loadCardHelpers ? await window.loadCardHelpers() : null;
+      if (!helpers?.createCardElement) throw new Error('Home Assistant card helpers are not available');
+      const card = await helpers.createCardElement(r.config);
+      if (!host.isConnected || host._yaml !== yaml) return;
+      card.hass = this._hass;
+      card.addEventListener('ll-rebuild', ev => { ev.stopPropagation(); if (host._yaml === yaml) { host._yaml = null; this._mountHaCards(); } });
+      host.replaceChildren(card);
+      (this._haEls ||= new Set()).add(card);
+    } catch (err) {
+      console.warn('PG Dash (Next): Home Assistant card unavailable', err);
+      if (host._yaml === yaml) say('This card couldn’t be shown', String(err?.message || err));
+    }
   }
 
   // HA's picture-entity card owns playback and releases its stream when the host is removed. (Its plain picture card
@@ -1779,6 +1824,8 @@ class PgDash extends HTMLElement {
     else if (s.type === 'tile-card') html = tileCardSheet(ctx, s);
     else if (s.type === 'tile-add') html = tileAddSheet(ctx, s);
     else if (s.type === 'classic-add') html = classicAddSheet(ctx, this._hiddenHomeCards(ctx));
+    else if (s.type === 'hacard-edit') html = haEditSheet(ctx, s);
+    else if (s.type === 'hacard-menu') html = haMenuSheet(ctx, s);
     else if (s.type === 'tile-pop') {
       const e = ctx.m.entities[s.id];
       html = tilePopSheet(ctx, s, e?.kind === 'climate' ? {thermostat: thermostatCard(e, {attrs: ''}, ctx.p.aliases?.[e.id], ctx.climateUi)} : {});
@@ -3565,6 +3612,43 @@ class PgDash extends HTMLElement {
       case 'tiles-screen-name': return this._tileEdit('renameScreen', {screen: +el.dataset.v, name: el.dataset.name});
       case 'watch-got': { const w = watchingNow(this._ctx()).find(x => x.key === id); if (!w) return; this._haptic(); await this._store.setWatchCleared(watchClearPatch(this._store.household(), w)); return this._render(); }
       case 'classic-add': this._sheet = {type: 'classic-add'}; return this._render();
+      // Home Assistant cards (3.1.0): the editor (new, from Add a card, or an existing one), its preview, saving and deleting.
+      case 'hacard-menu': return this._openMenu(id, el.dataset.sec);
+      case 'hacard-new': {
+        if ((this._profile.haCards || []).length >= MAX_HA_CARDS) return this._toast(`A display can have ${MAX_HA_CARDS} Home Assistant cards · delete one first`, 'layout', null, 4000);
+        const back = this._sheet?.type === 'tile-add' ? this._sheet : null;
+        this._sheet = {type: 'hacard-edit', id: null, name: '', yaml: 'type: ', shown: null, back};
+        return this._render();
+      }
+      case 'hacard-edit': {
+        const c = haCardOf(this._profile, id);
+        if (!c) return;
+        this._sheet = {type: 'hacard-edit', id: c.id, name: c.name, yaml: c.yaml, shown: c.yaml, back: null};
+        return this._render();
+      }
+      case 'hacard-preview':
+      case 'hacard-save': {
+        const s = this._sheet;
+        if (s?.type !== 'hacard-edit') return;
+        const root = this.shadowRoot, yaml = root.querySelector('[data-ha-yaml]')?.value ?? s.yaml, name = (root.querySelector('[data-ha-name]')?.value ?? s.name).trim().slice(0, 60);
+        const r = haConfig(yaml);
+        if (a === 'hacard-preview' || r.error) { this._sheet = {...s, yaml, name, shown: yaml}; return this._render(); }
+        const list = this._profile.haCards || [], cid = s.id || newHaId(list), card = {id: cid, name, yaml};
+        const haCards = s.id ? list.map(c => (c.id === s.id ? card : c)) : [...list, card];
+        if (s.id) { this._sheet = null; this._toast('Card saved', 'check'); return this._save({haCards}); }
+        // A new one: on Tiles, choose its size and screen next; on Classic and phones it goes last on Home (shown again if they were hidden).
+        const tiles = this._layoutInfo?.name !== 'phone' && tilesOn(this._profile, this._layoutInfo);
+        this._sheet = tiles ? {...(s.back || {type: 'tile-add', screen: this._tilePage || 0, q: ''}), card: haKey(cid), size: null, swap: null} : null;
+        if (!tiles) this._toast(`${haCardName(card, r.config)} added to Home`, 'check');
+        return this._save({haCards, ...(tiles ? {} : hidePatch(this._profile, HOME_CARDS, 'card.hacards', false))});
+      }
+      case 'hacard-delete': {
+        const before = this._profile.haCards || [], c = haCardOf(this._profile, id);
+        if (!c) return;
+        this._sheet = null;
+        this._toast(`${haCardName(c, haConfig(c.yaml).config)} deleted`, 'trash', () => this._save({haCards: before}));
+        return this._save({haCards: before.filter(x => x.id !== c.id)});
+      }
       case 'arrange-done': this._arrange = null; this._html = null; return this._render();
       case 'alarms': return this._openAlarms(id);
       case 'hide-item': {
@@ -4195,6 +4279,7 @@ class PgDash extends HTMLElement {
   }
 
   _down(ev) {
+    if (ev.target.closest?.('.ha-host')) return;   // a Home Assistant card's own touches are its own (3.1.0); its menu is on the strip above
     this._rise(this._g);   // a second finger takes over
     if (this._clock || Date.now() - (this._clockClosedAt || 0) < 350) return;   // Clock Mode has plain buttons only
     // Phone: a panel's header drags down to close it (once the panel is scrolled to its top).

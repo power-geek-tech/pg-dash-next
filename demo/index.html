@@ -66,7 +66,7 @@ dialog .end{display:flex;justify-content:flex-end}
 // PG Dash (Next), the real card, running on a made-up house (house.js) and a stand-in for Home Assistant (mock-ha.js).
 // With no options the demo opens on first-run setup, as on a new device. Any option (such as setup=0) starts from a finished display instead.
 // Query options: setup=0 layout=auto|wide|compact|mini|portrait|phone  skin=flat|studio|starship|synthwave|christmas|winter|spring|summer|fall|halloween|datarain|sakura|beach|lodge|chalet|hyperspace|command|kaiju  snow=1 (Christmas's snow; Heavy on Winter)  sched=1 (a theme schedule)  theme=dark|light  accent=blue|sky|mint|iris|coral|amber
-//                tint=auto|red|green|blue|purple|neutral  room=<area id>|none  view=<page>  tiles=large|short|photos  color=neutral|kind  update=1 (the update notice on Home)|check (up to date until Settings → About → Check now)  space=1 (a Custom Home room named Doors, with room=none)  fx=0 (Enhanced animations off)  sky=<weather condition>  nav=more (a phone's fixed bar with More)  dock=top|bottom|left|right (a phone's bar)  bar=0 (hide the demo's own bar)  wrshows=trw_thunder_hour,trw_night_raid (cards for single wrestling shows)  ticker=on (the calendar ticker)
+//                tint=auto|red|green|blue|purple|neutral  room=<area id>|none  view=<page>  tiles=large|short|photos  color=neutral|kind  update=1 (the update notice on Home)|check (up to date until Settings → About → Check now)  space=1 (a Custom Home room named Doors, with room=none)  hacard=1 (two Home Assistant cards on Home: the demo's own custom card and one that isn't installed)  fx=0 (Enhanced animations off)  sky=<weather condition>  nav=more (a phone's fixed bar with More)  dock=top|bottom|left|right (a phone's bar)  bar=0 (hide the demo's own bar)  wrshows=trw_thunder_hour,trw_night_raid (cards for single wrestling shows)  ticker=on (the calendar ticker)
 import {demoHouse} from './house.js';
 import {mockHomeAssistant} from './mock-ha.js';
 
@@ -76,8 +76,8 @@ const small = Math.min(innerWidth, innerHeight) < 560;
 document.body.classList.toggle('bare', q.get('bar') === '0');
 
 // This display's settings live in this browser. They last while the tab stays on the same address, so Refresh Dashboard keeps them.
-const options = [...q.keys()].some(k => ['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space', 'csc', 'energy', 'update', 'cams', 'nav', 'dock', 'sched', 'snow', 'wrshows', 'tclock', 'saver'].includes(k));
-const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space', 'csc', 'energy', 'nav', 'dock', 'sched', 'bday', 'snow', 'ckphoto', 'homecam', 'wrshows', 'tclock', 'tcsec', 'saver', 'svtone', 'svface', 'svdial', 'svsec', 'svpos'].map(k => q.get(k) || '').join()}` : 'new';
+const options = [...q.keys()].some(k => ['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space', 'csc', 'energy', 'update', 'cams', 'nav', 'dock', 'sched', 'snow', 'wrshows', 'tclock', 'saver', 'hacard'].includes(k));
+const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space', 'csc', 'energy', 'nav', 'dock', 'sched', 'bday', 'snow', 'ckphoto', 'homecam', 'wrshows', 'tclock', 'tcsec', 'saver', 'svtone', 'svface', 'svdial', 'svsec', 'svpos', 'hacard'].map(k => q.get(k) || '').join()}` : 'new';
 if (sessionStorage.getItem(MARK) !== mark) {
   for (const k of Object.keys(localStorage)) if (k.startsWith('pg-dash:')) localStorage.removeItem(k);
   // The finished display: what setup and Settings would have saved on this device.
@@ -95,6 +95,9 @@ if (sessionStorage.getItem(MARK) !== mark) {
       energy: q.get('energy') === '0' ? null : 'auto',
       wrShows: q.get('wrshows') ? q.get('wrshows').split(',') : [],
       climateShortcuts: q.get('csc') === '1' ? ['fan.living_room_fan', 'cover.living_room_shades', 'cover.office_blinds', 'light.living_room_reading_lamp'] : [],
+      // hacard=1: Home Assistant cards (3.1.0): a custom card the demo defines below, and one whose code isn't installed.
+      haCards: q.get('hacard') === '1' ? [{id: 'c1', name: 'Living room lights', yaml: 'type: custom:demo-lights-card\nentities:\n  - light.living_room_ceiling\n  - light.living_room_floor_lamp\n  - entity: sensor.living_room_temperature\n    name: Temperature'},
+        {id: 'c2', name: '', yaml: 'type: custom:fancy-weather-card\nentity: weather.home'}] : [],
       spaces: q.get('space') === '1' ? [{id: 's1', name: 'Doors', items: ['lock.front_door', 'lock.back_door', 'cover.garage_door', 'binary_sensor.kitchen_window', 'light.porch_light', 'cover.living_room_shades']}] : [],
       roomPlayers: q.get('room') || innerHeight < 900 ? {} : {living_room: ['media_player.living_room_tv', 'media_player.kitchen_speaker']},   // the second one where it fits
       shortcuts: ['script.good_night', 'script.movie_time', 'script.leaving_home', 'scene.dining_room_dinner', 'script.kids_bedtime', 'light.porch_light', 'input_boolean.guest_mode', 'script.wake_up'],
@@ -114,8 +117,37 @@ if (q.get('update') === '1') house.states['update.pg_dash_next'] = {state: 'on',
 const home = mockHomeAssistant(house, {dark: q.get('theme') !== 'light', announce: q.get('announce') === '1', onChange: () => { card.hass = {...home.hass}; }});
 if (q.get('sky') && home.hass.states['weather.home']) home.hass.states['weather.home'] = {...home.hass.states['weather.home'], state: q.get('sky')};   // another condition, to see its sky
 
+// A made-up custom card (3.1.0, item 83), as a Marketplace card would be: it draws in Home Assistant's theme variables, so PG Dash's
+// colors reach it, and a tap on a light toggles it through hass.
+customElements.define('demo-lights-card', class extends HTMLElement {
+  setConfig(c) { if (!Array.isArray(c.entities)) throw new Error('entities is required'); this._c = c; this._draw(); }
+  set hass(h) { this._h = h; this._draw(); }
+  getGridOptions() { return {columns: 6, rows: 3}; }
+  _draw() {
+    if (!this._c || !this._h) return;
+    const root = this.shadowRoot || this.attachShadow({mode: 'open'});
+    const rows = this._c.entities.map(x => (typeof x === 'string' ? {entity: x} : x)).map(x => {
+      const s = this._h.states[x.entity], name = x.name || s?.attributes.friendly_name || x.entity, light = x.entity.startsWith('light.');
+      const val = !s ? 'Not found' : light ? (s.state === 'on' ? 'On' : 'Off') : `${s.state} ${s.attributes.unit_of_measurement || ''}`;
+      return `<button data-e="${x.entity}" ${light ? '' : 'disabled'} class="${s?.state === 'on' ? 'on' : ''}"><span>${name}</span><b>${val}</b></button>`;
+    }).join('');
+    root.innerHTML = `<style>:host{display:block}ha-card,.c{display:block;background:var(--ha-card-background,#fff);border-radius:var(--ha-card-border-radius,12px);color:var(--primary-text-color)}
+      button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;width:100%;padding:10px 12px;margin:4px 0;border-radius:10px;background:var(--secondary-background-color);cursor:pointer;font:14px system-ui}
+      button.on{background:var(--primary-color);color:var(--text-primary-color)} button[disabled]{cursor:default} span{color:inherit} b{font-weight:600}
+      p{margin:2px 2px 6px;font:12px system-ui;color:var(--secondary-text-color)}</style><div class="c"><p>Demo lights card · a stand-in for a Marketplace card</p>${rows}</div>`;
+    root.querySelectorAll('button[data-e]:not([disabled])').forEach(b => b.onclick = () => this._h.callService('light', 'toggle', {entity_id: b.dataset.e}));
+  }
+});
+
 // Home Assistant's map card, as a drawing: the demo loads no map and has no real places.
 window.loadCardHelpers = async () => ({createCardElement: cfg => {
+  if (String(cfg.type).startsWith('custom:')) { const el = document.createElement(cfg.type.slice(7)); el.setConfig(cfg); return el; }   // a custom card, as Home Assistant makes one
+  if (cfg.type !== 'map' && cfg.type !== 'picture-entity') {   // one of Home Assistant's own cards: the demo has only a note for it
+    const el = document.createElement('div');
+    el.style.cssText = 'padding:14px;border-radius:12px;background:var(--secondary-background-color);color:var(--secondary-text-color);font:13px system-ui';
+    el.textContent = `Home Assistant’s ${cfg.type} card shows here on a real dashboard.`;
+    return el;
+  }
   if (cfg.type === 'picture-entity') {   // a live camera: its picture, as Home Assistant's card would stream it
     // A motion-JPEG stream, as Home Assistant draws one for a camera without HLS or WebRTC: its picture, playing.
     const el = document.createElement('img');

@@ -2,7 +2,7 @@
 
 [← PG Dash home](../README.md) · [All guides](../README.md#guides)
 
-Move, rename and hide things, and choose what Home shows. Jump to: [Shortcuts](#shortcuts) · [Layouts](#layouts) · [Home](#arranging-home) · [Other pages](#adjusting-any-pages-layout) · [Speakers and TVs](#speakers-and-tvs) · [Around the house](#around-the-house)
+Move, rename and hide things, and choose what Home shows. Jump to: [Shortcuts](#shortcuts) · [Layouts](#layouts) · [Home](#arranging-home) · [Other pages](#adjusting-any-pages-layout) · [Speakers and TVs](#speakers-and-tvs) · [Home Assistant cards](#home-assistant-cards) · [Around the house](#around-the-house)
 
 ## Arrange it your way
 
@@ -101,6 +101,24 @@ A display that isn't in one room, such as a hallway tablet or a phone, can have 
 - **The safety rules still apply.** A tap locks a lock, but unlocking asks first. A garage door only opens or closes from its panel, which asks. Door and window sensors only show whether they're open, and a tap shows their history.
 - **Rename it** from the card's press-and-hold menu or in Settings. Phones show it too, below *Around the house*.
 - Until it has a name or a device, Home looks the way it always did. Every other Home card is unchanged. Choosing a real room later keeps the custom card's name and devices for when you come back to it.
+
+## Home Assistant cards
+
+For an integration PG Dash doesn't show on its own, put any Lovelace card on Home: one of Home Assistant's own cards, or one from the Marketplace such as Mushroom or mini-graph-card.
+
+- **Add one:** press and hold an open part of Home and choose **Add a card**, then **A Home Assistant card** (Tiles: **Other → New Home Assistant card**). Give it a name if you want one over it, paste the card's YAML, and tap **Preview** to see the real card under it. **Add to Home** saves it. On Tiles you choose its size and screen next, like any card.
+- **Where the YAML comes from:** the card's own documentation, or a dashboard where you've already set it up: its ⋮ → **Edit** → **Show code editor**, then copy everything. JSON works too.
+- **A custom card must be installed first,** from *Settings → Marketplace* in Home Assistant. PG Dash runs inside your dashboard, so it uses whatever is installed there and nothing else needs setting up. A card that isn't installed says so on Home, and shows up as soon as it's installed and the page is reloaded.
+- **Where they go:** on Classic and phones, after Home's other cards, in the last column, one under another in the order you added them. On Tiles, wherever you put each one, at Small, Wide or Large; a taller card scrolls inside its tile. Compact and Mini keep their fixed Home and don't show them.
+- **The card is the card's own:** taps, holds and sliders inside it work as they do on a dashboard. PG Dash's menu is on the name above it, held, or through its **⋯**: **Edit card**, **Add another**, **Delete card** (with Undo) and **Hide from Home Screen** (all of them; *Add a card* brings them back). They follow your theme's colors where the card uses Home Assistant's theme colors.
+- **Each display has its own,** like everything else, and they go along in *Export Dashboard Settings*. A display can have 12. Interface lock stops adding, editing and deleting them, not using them.
+
+**Worth knowing:**
+
+- **PG Dash's safety rules don't apply inside these cards.** A lock card unlocks without asking, and a garage door card opens on a tap. Use PG Dash's own tiles for those if you want the question first.
+- **The YAML reader** handles what cards use: keys and values, lists, quotes, `[a, b]` and `{a: b}`, `|` and `>` blocks and comments. It doesn't handle anchors (`&`), aliases (`*`), tags (`!`) or several documents. Anything it can't read is shown with its line number.
+- **Some cards look different here:** ones styled with card-mod, ones that need a Sections dashboard's grid around them, and ones that hard-code their own colors. A card's *more info* opens Home Assistant's own dialog, and a *navigate* action leaves PG Dash for that page.
+- **Heavy cards slow weak tablets.** Big graphs and many cards on one screen cost more than PG Dash's own tiles.
 
 ## Speakers and TVs
 

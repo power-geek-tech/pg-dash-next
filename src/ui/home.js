@@ -27,6 +27,7 @@ import {energyParts, energyNow, powerText, sparkPath, ENERGY_HOURS} from '../cor
 import {laundryText} from '../core/laundry.js';
 import {updateNotice} from './update.js';
 import {shortcutItem, isFxId} from '../core/lightfx.js';
+import {haCardsHome} from './hacards.js';
 
 const WX = {
   'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
@@ -423,6 +424,7 @@ export function hasCard(ctx, id) {
     case 'media': if (layout?.name === 'phone') return mediaApart({m, p, layout}) && (h => !h.auto && h.ids.length > 0)(homePlayers({m, p}));
       return !!homeKind(layout?.name) && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
     case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
+    case 'hacards': return !!homeKind(layout?.name) && (p.haCards || []).length > 0;
     case 'sports': return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date()).length > 0;
     case 'room':
       if (layout?.name === 'phone') return !!homeSpace({m, p});
@@ -580,14 +582,16 @@ export function renderHome(ctx) {
   const kind = homeKind(ctx.layout?.name);
   if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
   const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
-  if (kind && !homeCards(kind).some(shows)) return emptyHome();
+  // Home Assistant cards (3.1.0) aren't part of the arrangement: they come last, in the last column, so saved layouts stay as they were.
+  const ha = kind && shows('hacards') ? haCardsHome(ctx) : '';
+  if (kind && !homeCards(kind).some(shows) && !ha) return emptyHome();
   const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), media: () => mediaCard(ctx), camera: () => cameraCard(ctx), sports: () => sportsCard(ctx), sc: () => shortcutsCard(ctx)};
   const draw = ids => ids.filter(shows).map(id => cards[id]()).join('');
-  if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind))}</div></div>`;
+  if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}${ha ? ' "hacards hacards"' : ''}'><div class="col">${draw(homeArrangement(p, kind))}${ha}</div></div>`;
   // Short landscape screens place the same cards by grid area, so the order here doesn't matter to them.
   const cols = homeArrangement(p, 'wide').map(c => c.filter(shows)), own = kind === 'wide' && (homeMoved(p, 'wide') || cols.some(c => !c.length));
   return `<div class="home view${own ? ' own' : ''}" data-key="home"${own ? ` style="grid-template-columns:${homeColumns(cols)}"` : ''}>
-    ${cols.filter(c => !own || c.length).map(c => `<div class="col">${draw(c)}</div>`).join('\n    ')}
+    ${cols.filter(c => !own || c.length).map((c, i, all) => `<div class="col">${draw(c)}${i === all.length - 1 ? ha : ''}</div>`).join('\n    ')}
   </div>`;
 }
 

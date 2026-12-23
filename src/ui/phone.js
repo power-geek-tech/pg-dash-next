@@ -9,6 +9,7 @@ import {homeTimers, canStartTimer} from './timers.js';
 import {arrangeHome, shortcutsCard, agenda, peopleCard, energyCard, cameraCard, mediaCard, sportsCard, hasCard, glanceCard, nextAlarmRow, micButton, primaryName, statusCard, showsCard, emptyHome, roomSection, homeRoomId} from './home.js';
 import {updateNotice} from './update.js';
 import {pgButton} from './pgbutton.js';
+import {haCardsHome} from './hacards.js';
 
 const PAGE_NOTES = {rooms: 'Every room’s lights and fans', climate: 'Thermostats and room temperatures', media: 'Speakers and TVs',
   security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', vehicles: 'Fuel, range and locks', sports: 'Your teams’ scores and games', announce: 'Speak or type to your speakers', covers: 'Open and close them, room by room', settings: 'Layout and look on this phone'};
@@ -35,7 +36,7 @@ export function renderPhoneHome(ctx) {
     </header>
     ${homeTimers(ctx, {button: false})}
     ${updateNotice(ctx)}
-    ${homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
+    ${[...homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()), hasCard(ctx, 'hacards') && showsCard(p, 'hacards') ? haCardsHome(ctx) : ''].filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;
 }
 

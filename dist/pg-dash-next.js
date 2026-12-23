@@ -4931,11 +4931,298 @@ function sentText(go) {
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] || '';
 }
 
+// \u2500\u2500 src/core/yaml.js
+// A small YAML reader for Lovelace card configs (3.1.0, item 83), since PG Dash has no dependencies and Home Assistant gives cards no
+// parser. It reads what card configs use: maps, lists (also at their key's indent), plain, quoted and numeric scalars, true/false/null,
+// one-line or multi-line [a, b] and {a: b}, | and > blocks, and comments. JSON works too. Anchors, aliases, tags and documents don't:
+// they give an error with the line, as anything else it can't read does.
+
+const Y_NUM = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
+const Y_KEY = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#'"{[\]},&*!|>%@`-][^#]*?|-[^\s#][^#]*?)\s*:(?:\s+|$)(.*)$/;
+
+class YamlError extends Error {
+  constructor(message, line) { super(message); this.line = line; }
+}
+
+/** A plain scalar as YAML 1.2's core schema reads it. */
+function yPlain(s) {
+  if (s === '' || s === '~' || /^(null|Null|NULL)$/.test(s)) return null;
+  if (/^(true|True|TRUE)$/.test(s)) return true;
+  if (/^(false|False|FALSE)$/.test(s)) return false;
+  if (Y_NUM.test(s)) return Number(s);
+  if (/^0x[0-9a-fA-F]+$/.test(s)) return parseInt(s, 16);
+  return s;
+}
+
+/** Cuts a comment off the end of a line: a # after a space, outside quotes. */
+function yUncomment(s) {
+  let q = null;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === '\\' && q === '"') i++; else if (c === q) q = null; continue; }
+    if ((c === '"' || c === "'") && (i === 0 || /[\s[{,:]/.test(s[i - 1]))) q = c;
+    else if (c === '#' && (i === 0 || /\s/.test(s[i - 1]))) return s.slice(0, i).trimEnd();
+  }
+  return s.trimEnd();
+}
+
+function yUnquote(s, line) {
+  if (s[0] === "'") {
+    if (!/^'(?:[^']|'')*'$/.test(s)) throw new YamlError('A quote isn\u2019t closed', line);
+    return s.slice(1, -1).replace(/''/g, "'");
+  }
+  if (!/^"(?:[^"\\]|\\.)*"$/.test(s)) throw new YamlError('A quote isn\u2019t closed', line);
+  try { return JSON.parse(s.replace(/\\(?!["\\/bfnrtu])/g, '\\\\').replace(/\t/g, '\\t')); } catch { throw new YamlError('A quoted text has a broken \\ escape', line); }
+}
+
+/** One value on a line: quoted, flow ([..] or {..}) or plain. */
+function yScalar(s, line) {
+  if (!s) return null;
+  if (/^[&*!]/.test(s)) throw new YamlError('Anchors (&), aliases (*) and tags (!) aren\u2019t supported', line);
+  if (s[0] === '"' || s[0] === "'") return yUnquote(s, line);
+  if (s[0] === '[' || s[0] === '{') return yFlow(s, line);
+  return yPlain(s);
+}
+
+/** [a, b] and {a: b, c: [d]}, nested. */
+function yFlow(src, line) {
+  let i = 0;
+  const ws = () => { while (i < src.length && /\s/.test(src[i])) i++; };
+  const fail = msg => { throw new YamlError(msg, line); };
+  const str = () => {
+    const q = src[i], start = i++;
+    for (; i < src.length; i++) {
+      if (q === '"' && src[i] === '\\') { i++; continue; }
+      if (src[i] === q) { if (q === "'" && src[i + 1] === "'") { i++; continue; } break; }
+    }
+    if (i >= src.length) fail('A quote isn\u2019t closed');
+    return yUnquote(src.slice(start, ++i), line);
+  };
+  const word = stop => { const start = i; while (i < src.length && !stop.test(src[i]) && !(src[i] === ':' && /[\s,\]}]/.test(src[i + 1] || ' '))) i++; return src.slice(start, i).trim(); };
+  const value = () => {
+    ws();
+    if (src[i] === '[') {
+      i++; const out = [];
+      for (;;) { ws(); if (src[i] === ']') { i++; return out; } out.push(value()); ws(); if (src[i] === ',') i++; else if (src[i] !== ']') fail('A list in [ ] isn\u2019t closed'); }
+    }
+    if (src[i] === '{') {
+      i++; const out = {};
+      for (;;) {
+        ws(); if (src[i] === '}') { i++; return out; }
+        const k = src[i] === '"' || src[i] === "'" ? str() : word(/[,}]/);
+        ws(); if (src[i] !== ':') fail('A map in { } needs key: value');
+        i++; out[k] = value(); ws();
+        if (src[i] === ',') i++; else if (src[i] !== '}') fail('A map in { } isn\u2019t closed');
+      }
+    }
+    if (src[i] === '"' || src[i] === "'") return str();
+    if (i >= src.length) fail('Something is missing at the end of the line');
+    return yPlain(word(/[,\]}]/));
+  };
+  const v = value(); ws();
+  if (i < src.length) fail('There\u2019s more after a closing bracket');
+  return v;
+}
+
+/** Reads YAML (or JSON) into a value; throws a YamlError with the 1-based line where it went wrong. */
+function parseYaml(text) {
+  const src = String(text ?? '').replace(/\r\n?/g, '\n');
+  const t = src.trim();
+  if (t[0] === '{' || t[0] === '[') { try { return JSON.parse(t); } catch { /* flow YAML, read below */ } }
+  const raw = src.split('\n');
+  let at = 0;
+  const lineOf = k => k + 1;
+  const indentOf = s => s.length - s.trimStart().length;
+  const blank = s => !s.trim() || s.trim()[0] === '#';
+  // The next line that holds something, as {k, ind, text}; a virtual line (the rest of a "- key: v") wins while set.
+  let virtual = null;
+  const peek = () => {
+    if (virtual) return virtual;
+    while (at < raw.length && blank(raw[at])) at++;
+    if (at >= raw.length) return null;
+    const s = raw[at];
+    if (/^\s*\t/.test(s)) throw new YamlError('Use spaces to indent, not tabs', lineOf(at));
+    if (/^(---|\.\.\.)(\s|$)/.test(s)) { if (at === 0 || raw.slice(0, at).every(blank)) { at++; return peek(); } throw new YamlError('Only one card at a time: there\u2019s a second --- document', lineOf(at)); }
+    return {k: at, ind: indentOf(s), text: yUncomment(s.trim())};
+  };
+  const take = () => { if (virtual) virtual = null; else at++; };
+  const isItem = l => l.text === '-' || l.text.startsWith('- ');
+
+  // A | or > block: every line after this one more indented than `ind`, blank ones included.
+  const blockScalar = (head, ind, k) => {
+    const m = /^([|>])([-+]?)\s*$/.exec(head);
+    if (!m) throw new YamlError('A | or > block takes nothing after it on its line', lineOf(k));
+    const lines = [];
+    while (at < raw.length && (!raw[at].trim() || indentOf(raw[at]) > ind)) lines.push(raw[at++]);
+    while (lines.length && !lines[lines.length - 1].trim() && m[2] !== '+') lines.pop();
+    const pad = Math.min(...lines.filter(s => s.trim()).map(indentOf), Infinity);
+    const body = lines.map(s => s.slice(Number.isFinite(pad) ? pad : 0));
+    const out = m[1] === '|' ? body.join('\n') : body.reduce((acc, s, n) => (n === 0 ? s : acc + (!s.trim() || !body[n - 1].trim() ? '\n' : ' ') + s), '').replace(/\n /g, '\n');
+    return m[2] === '-' ? out : `${out}\n`;
+  };
+
+  // A value after "key:" or "- ": a block scalar, a flow that may go on over the next lines, or a scalar.
+  const inline = (rest, ind, k) => {
+    if (rest[0] === '|' || rest[0] === '>') return blockScalar(rest, ind, k);
+    if ((rest[0] === '[' || rest[0] === '{') && !yBalanced(rest)) {
+      let s = rest;
+      while (at < raw.length && !yBalanced(s)) s += ` ${yUncomment(raw[at++].trim())}`;
+      return yFlow(s, lineOf(k));
+    }
+    return yScalar(rest, lineOf(k));
+  };
+
+  const block = ind => { const l = peek(); return isItem(l) ? seq(l.ind) : map(l.ind); };
+
+  // What follows "key:" with nothing after it: a deeper block, a list at the key's own indent, or nothing.
+  const under = ind => {
+    const n = peek();
+    if (n && n.ind > ind) return block(n.ind);
+    if (n && n.ind === ind && isItem(n)) return seq(ind);
+    return null;
+  };
+
+  function map(ind) {
+    const out = {};
+    for (let l = peek(); l && l.ind === ind && !isItem(l); l = peek()) {
+      if (/^[&*!]/.test(l.text)) throw new YamlError('Anchors (&), aliases (*) and tags (!) aren\u2019t supported', lineOf(l.k));
+      const m = Y_KEY.exec(l.text);
+      if (!m) throw new YamlError(l.text.includes(':') ? 'A key needs a space after its colon' : 'Expected key: value here', lineOf(l.k));
+      const key = m[1][0] === '"' || m[1][0] === "'" ? yUnquote(m[1], lineOf(l.k)) : m[1].trim();
+      take();
+      const rest = m[2].trim();
+      if (/^[&*!]/.test(rest)) throw new YamlError('Anchors (&), aliases (*) and tags (!) aren\u2019t supported', lineOf(l.k));
+      out[key] = rest ? inline(rest, ind, l.k) : under(ind);
+    }
+    const n = peek();
+    if (n && n.ind > ind) throw new YamlError('This line is indented more than the one above it', lineOf(n.k));
+    return out;
+  }
+
+  function seq(ind) {
+    const out = [];
+    for (let l = peek(); l && l.ind === ind && isItem(l); l = peek()) {
+      const rest = l.text.slice(1).trimStart(), inner = ind + (l.text.length - rest.length);
+      take();
+      if (!rest) { const n = peek(); out.push(n && n.ind > ind ? block(n.ind) : null); continue; }
+      if (isItem({text: rest}) || (Y_KEY.test(rest) && rest[0] !== '[' && rest[0] !== '{')) {
+        virtual = {k: l.k, ind: inner, text: rest};
+        out.push(isItem(virtual) ? seq(inner) : map(inner));
+        continue;
+      }
+      out.push(inline(rest, ind, l.k));
+    }
+    const n = peek();
+    if (n && n.ind > ind) throw new YamlError('This line is indented more than the one above it', lineOf(n.k));
+    return out;
+  }
+
+  const first = peek();
+  if (!first) return null;
+  if (first.ind > 0 && !isItem(first) && !Y_KEY.test(first.text)) return yScalar(first.text, lineOf(first.k));
+  const v = isItem(first) || Y_KEY.test(first.text) ? block(first.ind) : (take(), yScalar(first.text, lineOf(first.k)));
+  const left = peek();
+  if (left) throw new YamlError(left.ind < first.ind ? 'This line is indented less than the first line' : 'Expected key: value here', lineOf(left.k));
+  return v;
+}
+
+/** Are the brackets in a flow value closed (outside quotes)? */
+function yBalanced(s) {
+  let d = 0, q = null;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === '\\' && q === '"') i++; else if (c === q) q = null; continue; }
+    if (c === '"' || c === "'") q = c;
+    else if (c === '[' || c === '{') d++;
+    else if (c === ']' || c === '}') d--;
+  }
+  return d <= 0 && !q;
+}
+
+/** {value} or {error, line}: for the editor, which shows the line. */
+function readYaml(text) {
+  try { return {value: parseYaml(text)}; } catch (err) {
+    if (err instanceof YamlError) return {error: err.message, line: err.line};
+    return {error: String(err?.message || err), line: null};
+  }
+}
+
+// \u2500\u2500 src/core/hacards.js
+// Home Assistant cards on Home (3.1.0, item 83): a Lovelace card the user writes in YAML, from any integration or Marketplace project,
+// shown on this display's Home. Each is {id, name, yaml} in the profile's `haCards`, kept as the text the user typed so their layout and
+// comments survive an edit; it's read when the card is drawn. No DOM here: index.js `_mountHaCards()` makes the card with Home
+// Assistant's own card helpers, as the live camera and the map already are.
+
+const MAX_HA_CARDS = 12;
+const HA_YAML_MAX = 20000;
+/** A Home Assistant card's id on a screen (Tiles) and in menus. */
+const haKey = id => `ha~${id}`;
+const haIdOf = key => (typeof key === 'string' && key.startsWith('ha~') ? key.slice(3) : null);
+
+/** The saved list, cleaned: a short id, a name (may be empty) and the YAML text. */
+function cleanHaCards(v) {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set();
+  return v.filter(c => c && typeof c === 'object' && typeof c.id === 'string' && /^[a-z0-9]{1,12}$/.test(c.id) && typeof c.yaml === 'string' && !seen.has(c.id) && seen.add(c.id))
+    .slice(0, MAX_HA_CARDS).map(c => ({id: c.id, name: typeof c.name === 'string' ? c.name.trim().slice(0, 60) : '', yaml: c.yaml.slice(0, HA_YAML_MAX)}));
+}
+
+const haCardOf = (p, key) => (p.haCards || []).find(c => c.id === haIdOf(key)) || null;
+
+/** A new id no card on this display has. */
+function newHaId(list, rnd = Math.random) {
+  for (;;) { const id = `c${Math.floor(rnd() * 36 ** 5).toString(36)}`; if (!(list || []).some(c => c.id === id)) return id; }
+}
+
+/**
+ * What a card's YAML says: {config} to draw, or {error, line}. A card needs a `type`; `custom:x` is the custom element x, anything else
+ * Home Assistant's own hui-x-card.
+ */
+function haConfig(yaml) {
+  if (!String(yaml || '').trim()) return {error: 'Paste the card\u2019s YAML here, starting with type:', line: null};
+  const r = readYaml(yaml);
+  if (r.error) return r;
+  const v = r.value;
+  if (typeof v === 'string' && /^[\w-]+:\S/.test(v)) return {error: 'A key needs a space after its colon, as in type: entities', line: 1};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {error: 'A card is a set of key: value lines, starting with type:', line: 1};
+  if (typeof v.type !== 'string' || !v.type.trim()) return {error: 'Start with type:, the kind of card, such as type: custom:mushroom-light-card', line: null};
+  if (v.type === 'custom:pg-dash-next') return {error: 'PG Dash can\u2019t show itself inside itself', line: null};
+  return {config: v};
+}
+
+/** The custom element a card's type needs, or null for one of Home Assistant's own (loaded with the frontend). */
+function haCustomTag(config) {
+  const t = String(config?.type || '');
+  return t.startsWith('custom:') ? t.slice(7).trim() : null;
+}
+
+/** The name to show for a card: the one given, else its title, else its type in words. */
+function haCardName(c, config) {
+  if (c?.name) return c.name;
+  if (typeof config?.title === 'string' && config.title.trim()) return config.title.trim().slice(0, 60);
+  const t = (haCustomTag(config) || String(config?.type || 'card')).replace(/-card$/, '').replace(/[-_]+/g, ' ').trim();
+  return t ? t[0].toUpperCase() + t.slice(1) : 'Home Assistant card';
+}
+
+/**
+ * Home Assistant's theme variables, set from PG Dash's own on the card's host: they pass into the card's shadow DOM, so it takes the
+ * display's colors. The card's own background goes, since it sits on a PG Dash card already.
+ */
+const HA_THEME_VARS = [
+  ['--ha-card-background', 'transparent'], ['--card-background-color', 'var(--glass-solid,#1b1f27)'], ['--ha-card-box-shadow', 'none'],
+  ['--ha-card-border-width', '0'], ['--ha-card-border-radius', '14px'], ['--primary-text-color', 'var(--ink)'], ['--secondary-text-color', 'var(--ink2)'],
+  ['--disabled-text-color', 'var(--ink3)'], ['--text-primary-color', '#fff'], ['--primary-color', 'var(--accent)'], ['--accent-color', 'var(--accent)'],
+  ['--divider-color', 'var(--stroke)'], ['--secondary-background-color', 'var(--track)'], ['--primary-background-color', 'var(--glass-solid,#1b1f27)'],
+  ['--state-icon-color', 'var(--ink2)'], ['--paper-item-icon-color', 'var(--ink2)'], ['--error-color', 'var(--bad)'], ['--warning-color', 'var(--warn)'],
+  ['--success-color', 'var(--good)'], ['--info-color', 'var(--accent)'], ['--mdc-theme-primary', 'var(--accent)'],
+].map(([k, v]) => `${k}:${v}`).join(';');
+
 // \u2500\u2500 src/core/profiles.js
 // Display profiles: what each screen in the house shows.
 // Stored in Home Assistant (frontend user data, so every tablet signed in as that user can see and
 // manage them) with a local copy on the device, so a cleared cache or a dropped connection never
 // leaves a kid's tablet unconfigured. Each device remembers which profile is its own.
+
 
 
 
@@ -5015,7 +5302,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-    navV: 6, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+    navV: 6, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -5075,6 +5362,8 @@ function normalizeProfile(p, id = p?.id) {
     room: str(p.room, null),
     // The Custom Home room: a space this display names and fills (src/core/spaces.js). Home shows it only with no Home room.
     spaces: normalizeSpaces(p.spaces),
+    // Home Assistant cards on Home (3.1.0): {id, name, yaml}, the YAML as typed (src/core/hacards.js).
+    haCards: cleanHaCards(p.haCards),
     // The Quick Setup preset this display last started from. Only a label: the settings it suggested are saved on their own.
     preset: Object.keys(PRESETS).includes(p.preset) ? p.preset : null,
     // The rooms this display shows: 'all' of them except roomsOff (a new room shows until switched off), or only those listed. The Home room always counts.
@@ -9045,7 +9334,7 @@ function pointAt(points, t) {
 
 
 /** Each Home card's name and icon. The room card goes by its room where that's known (homeCardName in home.js). */
-const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], energy: ['Energy', 'bolt'], shades: ['Shades', 'shade'], media: ['Speakers & TVs', 'music'], camera: ['Camera', 'camera'], sports: ['Sports', 'trophy'], sc: ['Shortcuts', 'grid']};
+const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], energy: ['Energy', 'bolt'], shades: ['Shades', 'shade'], media: ['Speakers & TVs', 'music'], camera: ['Camera', 'camera'], sports: ['Sports', 'trophy'], sc: ['Shortcuts', 'grid'], hacards: ['Home Assistant cards', 'layout']};
 
 /**
  * Home's own cards can be held by any part that isn't a control, for a menu with Move. Not where the layout is fixed
@@ -10166,9 +10455,103 @@ function browseSheet(ctx, s) {
     <div class="bbody">${body}</div>`;
 }
 
+// \u2500\u2500 src/ui/hacards.js
+// Home Assistant cards on Home (3.1.0, item 83): the card as drawn on Classic's and a phone's Home and as a Tiles card, its editor and its
+// menu. The card itself goes in a `.ha-host` (data-keep, so a redraw leaves it alone), made and fed by index.js `_mountHaCards()`.
+// Touches inside the host belong to the card; PG Dash's menu is on the name strip above it, held or through its \u22ef button.
+
+
+
+const haCloseX = `<span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span>`;
+const haDots = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>';
+
+/** The host the card is mounted in. `draft` is the editor's preview, which reads the popup's YAML instead of a saved card's. */
+const haHost = (key, extra = '') => `<div class="ha-host" data-hacard="${esc(key)}" data-keep data-key="hah-${esc(key)}" style="${HA_THEME_VARS}"${extra}></div>`;
+
+/** The strip over the card: its name, and the \u22ef that opens PG Dash's menu (not under Interface lock, whose menu would offer nothing). */
+function haStrip(ctx, c, key, sec) {
+  const name = haCardName(c, haConfig(c.yaml).config);
+  return `<div class="ha-h"><b>${esc(name)}</b>${ctx.p.locked ? '' : `<button class="iconbtn sm ha-more" data-act="hacard-menu" data-id="${esc(key)}" data-sec="${esc(sec)}" aria-label="${esc(`${name}: options`)}">${haDots}</button>`}</div>`;
+}
+
+/** Classic's and a phone's Home: this display's cards, one under another, in the one Home card place `hacards`. */
+function haCardsHome(ctx) {
+  const list = ctx.p.haCards || [];
+  if (!list.length) return '';
+  return `<div class="a-hacards hacards" data-key="hacards">${list.map(c => {
+    const key = haKey(c.id);
+    return `<section class="card hacard" data-hold="${esc(key)}" data-sec="home-ha" data-key="hac-${esc(c.id)}">${haStrip(ctx, c, key, 'home-ha')}${haHost(key)}</section>`;
+  }).join('')}</div>`;
+}
+
+/** Its Tiles picture: the strip and the card, which scrolls inside the tile when it's taller. */
+function haTileView(ctx, key) {
+  const c = haCardOf(ctx.p, key);
+  if (!c) return null;
+  const name = haCardName(c, haConfig(c.yaml).config);
+  return {cls: 'tt-ha', label: `${name}: Home Assistant card`, body: `${haStrip(ctx, c, key, `tiles:${ctx.tileAt ?? ''}`)}${haHost(key)}`};
+}
+
+/**
+ * The editor: a name, the YAML and a preview of the real card under it. `s` is the sheet: {id (null for a new one), name, yaml,
+ * shown (the YAML the preview has), err, tile (the screen a new Tiles card goes to)}.
+ */
+function haEditSheet(ctx, s) {
+  const r = s.err ? s.err : s.shown != null ? haConfig(s.shown) : null;
+  const err = r?.error ? `<p class="ha-err" role="alert">${icon('alert')}${r.line ? `Line ${r.line}: ` : ''}${esc(r.error)}</p>` : '';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${s.id ? 'Edit card' : 'A Home Assistant card'}</h2><span>Any Lovelace card, in YAML \u00b7 on this display\u2019s Home</span></div>${haCloseX}</div>
+    <div class="sect-t">Name</div><input class="field ha-name" data-ha-name value="${esc(s.name || '')}" maxlength="60" placeholder="Optional" autocomplete="off" aria-label="Name">
+    <div class="sect-t">YAML</div><textarea class="field ha-yaml" data-ha-yaml spellcheck="false" autocapitalize="off" autocomplete="off" rows="10" aria-label="The card\u2019s YAML" placeholder="type: custom:mushroom-light-card&#10;entity: light.lamp">${esc(s.yaml || '')}</textarea>
+    ${err}
+    <p class="hint">Paste a card\u2019s YAML from its documentation, or from a dashboard: its \u22ee \u2192 Edit \u2192 Show code editor. A custom card must be installed in Home Assistant first, from Settings \u2192 Marketplace. PG Dash\u2019s safety questions don\u2019t cover these cards: a lock card unlocks without asking.</p>
+    ${s.shown != null && !r?.error ? `<div class="sect-t">Preview</div><div class="ha-pv card">${haHost('draft')}</div>` : ''}
+    <div class="sheet-actions"><button class="btn" data-act="hacard-preview">${icon('refresh')}Preview</button><button class="btn primary" data-act="hacard-save">${icon('check')}${s.id ? 'Save' : 'Add to Home'}</button></div>`;
+}
+
+/** Holding a card on Classic's or a phone's Home, or its \u22ef: edit, delete, hide them all from Home. */
+function haMenuSheet(ctx, s) {
+  const c = haCardOf(ctx.p, s.id), name = c ? haCardName(c, haConfig(c.yaml).config) : 'Home Assistant card';
+  const row = (attrs, ic, label, sub = '') => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${esc(name)}</h2><span>Home Assistant card on Home</span></div>${haCloseX}</div>
+    <div class="actions-list">${haMenuRows(s.id, row)}
+      ${row('data-act="hide-item" data-sec="home-cards" data-id="card.hacards"', 'eyeoff', 'Hide from Home Screen', 'Every Home Assistant card \u00b7 show them again from Add a card')}
+      ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
+    </div>`;
+}
+
+/** Edit, Add another and Delete: in Classic's menu and in the Tiles card's. */
+function haMenuRows(key, row) {
+  return row(`data-act="hacard-edit" data-id="${esc(key)}"`, 'pencil', 'Edit card', 'Its name and YAML')
+    + row('data-act="hacard-new"', 'plus', 'Add another', 'A Home Assistant card')
+    + row(`data-act="hacard-delete" data-id="${esc(key)}"`, 'trash', 'Delete card', 'From this display \u00b7 Undo for a moment after');
+}
+
+const HA_STYLES = `
+.hacards{display:flex;flex-direction:column;gap:var(--gap,14px);min-width:0}
+.hacard{padding:10px 12px 12px;min-width:0;max-height:calc(100vh - 140px);display:flex;flex-direction:column}
+.ha-h{display:flex;align-items:center;gap:8px;min-height:32px;flex:none}
+.ha-h b{flex:1;min-width:0;font-size:15px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ha-more{flex:none;color:var(--ink2)}
+.ha-host{display:block;min-width:0;min-height:40px;overflow:auto;overscroll-behavior:contain;color:var(--ink)}
+.hacard>.ha-host{flex:1 1 auto}
+.ha-host>*{display:block}
+.ha-msg{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:12px;background:var(--track);color:var(--ink2);font-size:13px;line-height:1.4}
+.ha-msg b{color:var(--ink);display:block}
+.ha-msg svg{flex:none;width:20px;height:20px;color:var(--warn)}
+.tt.tt-ha{display:flex;flex-direction:column;padding:6px 8px 8px;text-align:left;cursor:default}
+.tt.tt-ha>.ha-host{flex:1 1 0;min-height:0}
+.wiggle .ha-host,.tt-addp .ha-host{pointer-events:none}
+.ha-name{width:100%;box-sizing:border-box}
+.ha-yaml{padding:12px 14px;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:180px;width:100%;resize:vertical;white-space:pre;tab-size:2;box-sizing:border-box}
+.ha-err{display:flex;gap:8px;align-items:center;color:var(--bad);font-size:13px;margin:8px 0 0}
+.ha-err svg{width:18px;height:18px;flex:none}
+.ha-pv{padding:10px;max-height:50vh;overflow:auto}
+`;
+
 // \u2500\u2500 src/ui/home.js
 // The Home page: the display's own room, with the clock, weather, agenda, alerts and its shortcuts.
 // Every room uses the same layout. Returns HTML; index.js binds the events.
+
 
 
 
@@ -10591,6 +10974,7 @@ function hasCard(ctx, id) {
     case 'media': if (layout?.name === 'phone') return mediaApart({m, p, layout}) && (h => !h.auto && h.ids.length > 0)(homePlayers({m, p}));
       return !!homeKind(layout?.name) && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
     case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
+    case 'hacards': return !!homeKind(layout?.name) && (p.haCards || []).length > 0;
     case 'sports': return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date()).length > 0;
     case 'room':
       if (layout?.name === 'phone') return !!homeSpace({m, p});
@@ -10748,14 +11132,16 @@ function renderHome(ctx) {
   const kind = homeKind(ctx.layout?.name);
   if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
   const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
-  if (kind && !homeCards(kind).some(shows)) return emptyHome();
+  // Home Assistant cards (3.1.0) aren't part of the arrangement: they come last, in the last column, so saved layouts stay as they were.
+  const ha = kind && shows('hacards') ? haCardsHome(ctx) : '';
+  if (kind && !homeCards(kind).some(shows) && !ha) return emptyHome();
   const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), media: () => mediaCard(ctx), camera: () => cameraCard(ctx), sports: () => sportsCard(ctx), sc: () => shortcutsCard(ctx)};
   const draw = ids => ids.filter(shows).map(id => cards[id]()).join('');
-  if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind))}</div></div>`;
+  if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}${ha ? ' "hacards hacards"' : ''}'><div class="col">${draw(homeArrangement(p, kind))}${ha}</div></div>`;
   // Short landscape screens place the same cards by grid area, so the order here doesn't matter to them.
   const cols = homeArrangement(p, 'wide').map(c => c.filter(shows)), own = kind === 'wide' && (homeMoved(p, 'wide') || cols.some(c => !c.length));
   return `<div class="home view${own ? ' own' : ''}" data-key="home"${own ? ` style="grid-template-columns:${homeColumns(cols)}"` : ''}>
-    ${cols.filter(c => !own || c.length).map(c => `<div class="col">${draw(c)}</div>`).join('\n    ')}
+    ${cols.filter(c => !own || c.length).map((c, i, all) => `<div class="col">${draw(c)}${i === all.length - 1 ? ha : ''}</div>`).join('\n    ')}
   </div>`;
 }
 
@@ -10999,7 +11385,7 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 // slips, not people: it has no PIN, and Settings always has the switch that turns it off.
 
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
-const LOCKED_ACTS = new Set(['pg-change', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['pg-change', 'hacard-new', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
@@ -13449,6 +13835,7 @@ const ALARMS_CSS = `
 
 
 
+
 const EXTRA_CSS = `
 .pg{background:var(--amb-base,#0b0d12)}
 .pg[data-theme=light]{background:var(--amb-base,#e9e7f0)}
@@ -13775,7 +14162,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* 2.42.0: Speakers & TVs, a camera and Sports scores, each a Home card of its own. Theme colors only; nothing moves. */
 .a-media{grid-area:media;flex:none}
 .a-media>.home-media>.np:first-child{margin-top:4px}
-.a-camera{grid-area:camera;flex:none}
+.a-camera{grid-area:camera;flex:none}.a-hacards{grid-area:hacards;flex:none}
 .a-camera .card-h{margin-bottom:10px}
 .cam.hcam{display:block;width:100%;aspect-ratio:16/9;max-height:340px;padding:0;cursor:pointer;color:inherit;font:inherit}
 .cam.hcam .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -14617,7 +15004,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + ALARMS_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
+const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + ALARMS_CSS + HA_STYLES + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
 
 // \u2500\u2500 src/core/attention.js
 // When a collapsed Status card opens by itself: something needs attention that wasn't there when it was collapsed.
@@ -14828,8 +15215,9 @@ function whoDid(rows, events, people = {}) {
 
 
 
+
 /** The groups of the Add panel, in its order. */
-const CARD_KINDS = ['House', 'Weather & climate', 'Lights, fans, shades', 'Scenes', 'Scripts', 'Automations', 'Helpers', 'Speakers & TVs', 'Cameras', 'Doors & security', 'Vehicles', 'Appliances & plugs', 'Rooms', 'People', 'Calendar & to-dos', 'Sports'];
+const CARD_KINDS = ['House', 'Weather & climate', 'Lights, fans, shades', 'Scenes', 'Scripts', 'Automations', 'Helpers', 'Speakers & TVs', 'Cameras', 'Doors & security', 'Vehicles', 'Appliances & plugs', 'Rooms', 'People', 'Calendar & to-dos', 'Sports', 'Other'];
 
 const ents = (m, f) => Object.values(m.entities).filter(f).sort((a, b) => a.name.localeCompare(b.name));
 const one = (id, name, sub = '') => [{id, name, sub}];
@@ -14894,12 +15282,16 @@ const CARD_REG = [
   {id: 'sports', name: 'All games', icon: 'trophy', sizes: 'sw', kind: 'Sports', open: 'team-open', menu: 'tile-card', match: id => id === 'sports', available: ({p, states, now}) => hasService(p, 'sports') && shownGames(states, p, now || new Date()).length > 0, items: () => one('sports', 'All games', 'Live scores first')},
   {id: 'team', name: 'Team', icon: 'trophy', sizes: 'sw', kind: 'Sports', open: 'team-open', menu: 'team-menu', match: id => id.startsWith('team:'), available: ({p}) => hasService(p, 'sports'),
     items: ({states, p, now}) => shownGames(states, p, now || new Date()).map(g => ({id: `team:${g.id}`, name: p.aliases?.[g.id] || (g.kind === 'show' ? g.team.name : g.team.name || g.team.abbr), sub: g.kind === 'show' ? 'Wrestling' : g.league || ''}))},
+  // A Lovelace card the user wrote in YAML (3.1.0): its id is ha~<id>. A tap is the card's own; its menu has Edit (`open`). The Add
+  // panel's *New Home Assistant card* isn't one of these: tileAddList() puts it first in Other.
+  {id: 'hacard', name: 'Home Assistant card', icon: 'layout', sizes: 'swl', kind: 'Other', open: 'hacard-edit', menu: 'tile-card', match: id => id.startsWith('ha~'),
+    items: ({p}) => (p.haCards || []).map(c => ({id: haKey(c.id), name: haCardName(c, haConfig(c.yaml).config), sub: 'Home Assistant card'}))},
 ];
 /** Anything else that can be switched or read: name, state, a tap only where that's safe, and a hold for its menu. */
 const PLAIN_CARD = {id: 'plain', name: 'Device', icon: 'power', sizes: 's', kind: 'Appliances & plugs', open: 'state-history', menu: 'item', match: () => true, items: () => []};
 
 /** The Home cards Classic has, and the Tiles card each becomes. Weather & climate is two cards here, Outside and a thermostat. */
-const HOME_CARD_TILES = {clock: 'clock', glance: 'weather', agenda: 'agenda', people: 'people', room: 'room', status: 'status', energy: 'energy', shades: 'shade', media: 'player', camera: 'camera', sports: 'sports', sc: 'sc'};
+const HOME_CARD_TILES = {clock: 'clock', glance: 'weather', agenda: 'agenda', people: 'people', room: 'room', status: 'status', energy: 'energy', shades: 'shade', media: 'player', camera: 'camera', sports: 'sports', sc: 'sc', hacards: 'hacard'};
 /** The pages, and the Tiles card that brings each to Home. */
 const PAGE_TILES = {home: 'clock', rooms: 'room', climate: 'climate', weather: 'weather', covers: 'shade', media: 'player', security: 'locks', calendar: 'agenda', tasks: 'todo', vehicles: 'car', sports: 'team', announce: 'player', alerts: 'status'};   // Announcements: the speakers' card, until it has a tile of its own
 
@@ -14926,6 +15318,7 @@ function cardExists(id, ctx) {
   if (c.id === 'team') return c.items(ctx).some(x => x.id === id);
   if (c.id === 'reading') return !!(ctx.m.sensors?.[id] || ctx.m.readings?.[id]);
   if (c.id === 'person') return ctx.m.people.some(x => x.id === id);
+  if (c.id === 'hacard') return !!haCardOf(ctx.p, id);
   if (isSingle(c)) return true;
   return !!ctx.m.entities[id];
 }
@@ -14934,6 +15327,13 @@ function cardExists(id, ctx) {
 function addChoices(ctx) {
   return CARD_KINDS.map(kind => ({kind, cards: CARD_REG.filter(c => c.kind === kind && kindShows(c, ctx)).flatMap(c => c.items(ctx).map(x => ({...x, card: c.id, icon: c.icon, sizes: cardSizes(c, x.id, ctx)})))}))
     .filter(g => g.cards.length);
+}
+
+/** The Add panel's groups with *New Home Assistant card* first in Other (made then if this display has none yet). */
+function withHaNew(groups) {
+  const add = {id: 'ha~new', name: 'New Home Assistant card', sub: 'Any Lovelace card, in YAML', card: 'hacard', icon: 'layout', sizes: 'swl'};
+  const other = groups.find(g => g.kind === 'Other');
+  return other ? groups.map(g => (g === other ? {...g, cards: [add, ...g.cards]} : g)) : [...groups, {kind: 'Other', cards: [add]}];
 }
 
 /** The id of the room card that's this display's Home room (a real room, or its Custom Home room). */
@@ -15080,6 +15480,7 @@ const secondsDelay = (ms = Date.now()) => `${-((ms % 60000) / 1000).toFixed(2)}s
 // Tiles (3.0): the optional second Home layout. A grid of cards in three sizes on one to five screens, each card one thing at a glance.
 // The cards come from the register (src/core/cardreg.js); this file draws each kind (TILE_VIEWS) and the screen around them. Taps, slides
 // and holds are PG Dash's own: a light is a `data-tile` like every device tile, anything else names an existing action and menu.
+
 
 
 
@@ -15432,6 +15833,7 @@ const TILE_VIEWS = {
       <div class="tt-row tt-bot"><div class="tt-grow"><div class="tt-n num"${w.endsAt && w.state === 'running' ? ` data-end="${w.endsAt}"` : ''}>${esc(w.text)}</div><div class="tt-s">${esc(w.sub || '')}</div></div>
       ${done ? `<button class="tt-rnd on" data-act="watch-got" data-id="${esc(w.key)}" aria-label="Got it, ${esc(w.name)}">${icon('check')}</button>` : ''}</div>`};
   },
+  hacard: (ctx, id) => haTileView(ctx, id),
   plain: (ctx, id) => {
     const e = ctx.m.entities[id];
     if (!e) return null;
@@ -15445,7 +15847,7 @@ const TILE_VIEWS = {
 function tileHtml(ctx, it, at, {came = false, preview = false} = {}) {
   const c = cardOf(it.card, ctx.m), arranging = ctx.arrange === 'tiles';
   if (!c || !cardExists(it.card, ctx)) return arranging ? `<div class="card tt tt-${it.size} tt-gone" data-move="${esc(at)}" data-key="tt-${esc(it.card)}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove">${icon('minus')}</span><div class="tt-s">Not available</div></div>` : '';
-  const view = (TILE_VIEWS[c.id] || TILE_VIEWS.plain)({...ctx, tileKey: it.card}, it.card, it.size);
+  const view = (TILE_VIEWS[c.id] || TILE_VIEWS.plain)({...ctx, tileKey: it.card, tileAt: at}, it.card, it.size);
   if (!view) return '';
   const key = `tt-${it.card}${preview ? '-pv' : ''}`;
   if (preview) return `<div class="card tt tt-${it.size} ${view.cls || ''}" style="${view.style || ''}" aria-hidden="true">${view.body}</div>`;
@@ -15463,6 +15865,7 @@ function tileHtml(ctx, it, at, {came = false, preview = false} = {}) {
  */
 function tileTap(ctx, c, id) {
   const e = ctx.m.entities[id];
+  if (c.id === 'hacard') return '';   // its touches are the card's own
   if (c.id === 'weather') return `data-act="weather" data-id="${esc(ctx.weather?.entity?.id || '')}"`;
   if (c.id === 'lock') {
     const busy = e?.state === 'locking' || e?.state === 'unlocking', sure = !!e && e.available && !e.jammed && e.locked != null && !busy;
@@ -15601,9 +16004,10 @@ function tileCardSheet(ctx, s) {
     month: row('data-act="nav" data-v="calendar"', 'calendar', 'Open the Calendar', ''),
     people: row('data-act="tiles-open" data-id="people"', 'people', 'Everyone', 'Where they are'),
     timers: row('data-act="timer-open"', 'clock', 'Start a timer', ''),
+    hacard: ctx.p.locked ? '' : haMenuRows(s.id, row),
     appliance: (a => (a?.status ? row(`data-act="state-history" data-id="${esc(a.status)}"`, 'clock', 'History', 'Its cycles, and when') + row(`data-act="more" data-id="${esc(a.status)}"`, 'settings', 'More settings', 'Home Assistant') : ''))((ctx.m.laundry || []).find(a => `wash.${a.id}` === s.id)),
   }[c?.id] || '';
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(c?.icon || 'grid')}</span><div><h2>${esc(c?.name || 'Card')}</h2><span>Card on Home</span></div>${close}</div>
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(c?.icon || 'grid')}</span><div><h2>${esc(c?.id === 'hacard' ? cardName(ctx, s.id) : c?.name || 'Card')}</h2><span>${c?.id === 'hacard' ? 'Home Assistant card on Home' : 'Card on Home'}</span></div>${close}</div>
     ${own ? `<div class="actions-list">${own}</div>` : ''}${c?.id === 'clock' && !ctx.p.locked ? `<div class="sect-t">Its look</div><div class="tt-clk-set">${clockTileRows(ctx)}</div>` : ''}`;
 }
 
@@ -15632,9 +16036,9 @@ function tileAddSheet(ctx, s) {
 
 /** What's under the search box: what was found, a kind's cards, or the kinds with how many each has. Redrawn alone while typing. */
 function tileAddList(ctx, s, now = tilesNow(ctx)) {
-  const groups = addChoices(ctx), seen = now.t.seen, q = (s.q || '').trim().toLowerCase();
+  const groups = s.change ? addChoices(ctx) : withHaNew(addChoices(ctx)), seen = now.t.seen, q = (s.q || '').trim().toLowerCase();
   const here = new Set((now.screens[s.to ?? s.screen ?? 0]?.items || []).map(x => x.card));
-  const pick = x => `<button class="pick${here.has(x.id) ? ' on' : ''}" ${here.has(x.id) ? 'disabled aria-disabled="true"' : `data-act="${s.change ? 'tile-change-do' : 'tile-add-card'}" data-id="${esc(x.id)}"`}><span class="ic">${icon(x.icon)}</span><span><b>${esc(x.name)}</b><small>${esc(here.has(x.id) ? 'Already on this screen' : x.sub || '')}</small></span></button>`;
+  const pick = x => `<button class="pick${here.has(x.id) ? ' on' : ''}" ${here.has(x.id) ? 'disabled aria-disabled="true"' : `data-act="${x.id === 'ha~new' ? 'hacard-new' : s.change ? 'tile-change-do' : 'tile-add-card'}" data-id="${esc(x.id)}"`}><span class="ic">${icon(x.icon)}</span><span><b>${esc(x.name)}</b><small>${esc(here.has(x.id) ? 'Already on this screen' : x.sub || '')}</small></span></button>`;
   if (q) {
     const hits = groups.flatMap(g => g.cards).filter(x => `${x.name} ${x.sub}`.toLowerCase().includes(q)).slice(0, 60);
     return `<div class="picker">${hits.map(pick).join('') || '<p class="hint">Nothing by that name.</p>'}</div>`;
@@ -15646,7 +16050,7 @@ function tileAddList(ctx, s, now = tilesNow(ctx)) {
 }
 
 function tilePlaceSheet(ctx, s, now, close) {
-  const c = cardOf(s.card, ctx.m), sizes = cardSizes(c, s.card, ctx).split(''), size = sizes.includes(s.size) ? s.size : sizes.includes('w') && c.id !== 'light' ? sizes[0] : sizes[0];
+  const c = cardOf(s.card, ctx.m), sizes = cardSizes(c, s.card, ctx).split(''), size = sizes.includes(s.size) ? s.size : c.id === 'hacard' ? 'l' : sizes[0];
   const to = s.to ?? s.screen ?? 0, scr = now.screens[to], tiles = (scr?.items || []).filter(x => cardExists(x.card, ctx)).map(x => [x.card, x.size, !!x.keep]);
   const fits = scr ? tileFits(tiles, s.card, size, now.grid) : true, swap = fits ? null : s.swap ?? suggestSwap(tiles, s.card, size, now.grid);
   const name = addChoices(ctx).flatMap(g => g.cards).find(x => x.id === s.card)?.name || c.name;
@@ -15809,6 +16213,7 @@ function classicAddSheet(ctx, hidden) {
       ${m.cameras.length ? row('data-act="home-cam-open"', 'camera', 'A camera', 'Which one Home shows') : ''}
       ${(m.mediaAll || m.players).length ? row('data-act="home-add"', 'speaker', 'A speaker or TV', 'This display\u2019s players') : ''}
       ${row('data-act="add-sc"', 'grid', 'A shortcut', 'Scripts, scenes, lights & more')}
+      ${row('data-act="hacard-new"', 'layout', 'A Home Assistant card', 'Any Lovelace card, in YAML')}
       ${!m.rooms[p.room] ? row('data-act="space-add"', 'plus', 'A device to the Custom Home room', 'Lights, locks, doors & more') : row('data-act="set-open" data-v="find"', 'search', 'A device to the room card', 'Find a Device, then Move to another room')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;
@@ -18244,7 +18649,7 @@ const PORTABLE = {
   protect: isObj, confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   announceMode: aText, announceVoice: orNull(isObj),
-  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, roomTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
+  skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, roomTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, haCards: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: orNull(aFlag), tapV: orNull(aNumber), actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.
@@ -19212,6 +19617,7 @@ function haInfoRows(core, res = {}) {
 
 
 
+
 const PAGE_NOTES = {rooms: 'Every room\u2019s lights and fans', climate: 'Thermostats and room temperatures', media: 'Speakers and TVs',
   security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', vehicles: 'Fuel, range and locks', sports: 'Your teams\u2019 scores and games', announce: 'Speak or type to your speakers', covers: 'Open and close them, room by room', settings: 'Layout and look on this phone'};
 const MAX_ATTENTION = 3;
@@ -19237,7 +19643,7 @@ function renderPhoneHome(ctx) {
     </header>
     ${homeTimers(ctx, {button: false})}
     ${updateNotice(ctx)}
-    ${homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
+    ${[...homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()), hasCard(ctx, 'hacards') && showsCard(p, 'hacards') ? haCardsHome(ctx) : ''].filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;
 }
 
@@ -19906,6 +20312,8 @@ function createScene(host, moves) {
 
 
 
+
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
@@ -20025,6 +20433,7 @@ class PgDash extends HTMLElement {
     const first = !this._hass, before = this._hass?.states;
     this._hass = hass;
     if (this._mapCard) this._mapCard.hass = hass;   // the open person panel's map follows them
+    for (const card of this._haEls || []) if (card.isConnected) card.hass = hass; else this._haEls.delete(card);   // Home Assistant cards on Home (3.1.0)
     if (first) this._init();
     else if (this._model) this._followPageHelper(before);
     if (!first && this._model) this._schedule(this._pendingLevel === CHANGE_NOW ? CHANGE_NOW
@@ -20872,7 +21281,7 @@ class PgDash extends HTMLElement {
   _hiddenHomeCards(ctx) {
     const kind = homeKind(ctx.layout?.name);
     if (!kind) return [];
-    return homeArrangement(ctx.p, kind).flat().filter(id => hasCard(ctx, id) && !showsCard(ctx.p, id)).map(id => [id, homeCardName(ctx, id), HOME_CARD_INFO[id]?.[1] || 'grid']);
+    return [...homeArrangement(ctx.p, kind).flat(), 'hacards'].filter(id => hasCard(ctx, id) && !showsCard(ctx.p, id)).map(id => [id, homeCardName(ctx, id), HOME_CARD_INFO[id]?.[1] || 'grid']);
   }
 
   /** A tile held: PG Dash's own menu for that thing, with This tile under it. `at` is "<screen>:<place>". */
@@ -20928,6 +21337,7 @@ class PgDash extends HTMLElement {
     if (section?.startsWith('tiles:')) return this._tileMenu(id, section.slice(6));
     if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; return this._render(); }   // an issue on the Alerts page
     if (id.startsWith('card.')) { this._sheet = {type: 'homecard', id: id.slice(5)}; return this._render(); }   // one of Home's own cards
+    if (section === 'home-ha') { this._sheet = {type: 'hacard-menu', id}; return this._render(); }   // a Home Assistant card on Classic's or a phone's Home
     if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }   // a speaker or TV in Settings
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }
@@ -21438,6 +21848,7 @@ class PgDash extends HTMLElement {
     this._renderBday(ctx);
     this._renderSheet(ctx);
     this._mountCameraStreams();
+    this._mountHaCards();
     paintBlurs(this.shadowRoot);
     for (const g of this.shadowRoot.querySelectorAll('.tt .an-sec > g')) if (!g.style.animationDelay) g.style.animationDelay = secondsDelay();   // a new seconds hand on the clock tile starts at the real second
     this._watchCamera();
@@ -21448,6 +21859,46 @@ class PgDash extends HTMLElement {
     barEl = this.shadowRoot.getElementById('arrange-root');
     if (barEl._html !== bar) { morph(barEl, bar); barEl._html = bar; }
     this._syncBack();
+  }
+
+  /**
+   * Home Assistant cards (3.1.0, item 83): each `.ha-host` gets the card its YAML describes, made with Home Assistant's own card helpers
+   * (as the live camera and the map are). The editor's preview (`draft`) reads the popup's YAML. A host is rebuilt only when its YAML
+   * changes, or when the card asks (`ll-rebuild`, once a custom card's code has loaded). A custom type that isn't installed says so, and
+   * shows itself the moment it's defined.
+   */
+  _mountHaCards() {
+    for (const host of this.shadowRoot.querySelectorAll('.ha-host[data-hacard]')) {
+      const key = host.dataset.hacard, yaml = key === 'draft' ? (this._sheet?.type === 'hacard-edit' ? this._sheet.shown : null) : haCardOf(this._profile, key)?.yaml;
+      if (yaml == null || host._yaml === yaml) continue;
+      host._yaml = yaml;
+      this._buildHaCard(host, yaml);
+    }
+  }
+
+  async _buildHaCard(host, yaml) {
+    const say = (title, text) => { host.innerHTML = `<div class="ha-msg">${icon('alert')}<div><b>${esc(title)}</b>${esc(text)}</div></div>`; };
+    const r = haConfig(yaml);
+    if (r.error) return say('This card\u2019s YAML can\u2019t be read', `${r.line ? `Line ${r.line}: ` : ''}${r.error}. Edit the card to fix it.`);
+    const tag = haCustomTag(r.config);
+    if (tag && !customElements.get(tag)) {
+      say(`${r.config.type} isn\u2019t installed`, 'Install it in Home Assistant from Settings \u2192 Marketplace, then reload this page. If it is installed, check its name in the type: line.');
+      customElements.whenDefined(tag).then(() => { if (host.isConnected && host._yaml === yaml) { host._yaml = null; this._mountHaCards(); } });
+      return;
+    }
+    try {
+      const helpers = window.loadCardHelpers ? await window.loadCardHelpers() : null;
+      if (!helpers?.createCardElement) throw new Error('Home Assistant card helpers are not available');
+      const card = await helpers.createCardElement(r.config);
+      if (!host.isConnected || host._yaml !== yaml) return;
+      card.hass = this._hass;
+      card.addEventListener('ll-rebuild', ev => { ev.stopPropagation(); if (host._yaml === yaml) { host._yaml = null; this._mountHaCards(); } });
+      host.replaceChildren(card);
+      (this._haEls ||= new Set()).add(card);
+    } catch (err) {
+      console.warn('PG Dash (Next): Home Assistant card unavailable', err);
+      if (host._yaml === yaml) say('This card couldn\u2019t be shown', String(err?.message || err));
+    }
   }
 
   // HA's picture-entity card owns playback and releases its stream when the host is removed. (Its plain picture card
@@ -21578,6 +22029,8 @@ class PgDash extends HTMLElement {
     else if (s.type === 'tile-card') html = tileCardSheet(ctx, s);
     else if (s.type === 'tile-add') html = tileAddSheet(ctx, s);
     else if (s.type === 'classic-add') html = classicAddSheet(ctx, this._hiddenHomeCards(ctx));
+    else if (s.type === 'hacard-edit') html = haEditSheet(ctx, s);
+    else if (s.type === 'hacard-menu') html = haMenuSheet(ctx, s);
     else if (s.type === 'tile-pop') {
       const e = ctx.m.entities[s.id];
       html = tilePopSheet(ctx, s, e?.kind === 'climate' ? {thermostat: thermostatCard(e, {attrs: ''}, ctx.p.aliases?.[e.id], ctx.climateUi)} : {});
@@ -23364,6 +23817,43 @@ class PgDash extends HTMLElement {
       case 'tiles-screen-name': return this._tileEdit('renameScreen', {screen: +el.dataset.v, name: el.dataset.name});
       case 'watch-got': { const w = watchingNow(this._ctx()).find(x => x.key === id); if (!w) return; this._haptic(); await this._store.setWatchCleared(watchClearPatch(this._store.household(), w)); return this._render(); }
       case 'classic-add': this._sheet = {type: 'classic-add'}; return this._render();
+      // Home Assistant cards (3.1.0): the editor (new, from Add a card, or an existing one), its preview, saving and deleting.
+      case 'hacard-menu': return this._openMenu(id, el.dataset.sec);
+      case 'hacard-new': {
+        if ((this._profile.haCards || []).length >= MAX_HA_CARDS) return this._toast(`A display can have ${MAX_HA_CARDS} Home Assistant cards \u00b7 delete one first`, 'layout', null, 4000);
+        const back = this._sheet?.type === 'tile-add' ? this._sheet : null;
+        this._sheet = {type: 'hacard-edit', id: null, name: '', yaml: 'type: ', shown: null, back};
+        return this._render();
+      }
+      case 'hacard-edit': {
+        const c = haCardOf(this._profile, id);
+        if (!c) return;
+        this._sheet = {type: 'hacard-edit', id: c.id, name: c.name, yaml: c.yaml, shown: c.yaml, back: null};
+        return this._render();
+      }
+      case 'hacard-preview':
+      case 'hacard-save': {
+        const s = this._sheet;
+        if (s?.type !== 'hacard-edit') return;
+        const root = this.shadowRoot, yaml = root.querySelector('[data-ha-yaml]')?.value ?? s.yaml, name = (root.querySelector('[data-ha-name]')?.value ?? s.name).trim().slice(0, 60);
+        const r = haConfig(yaml);
+        if (a === 'hacard-preview' || r.error) { this._sheet = {...s, yaml, name, shown: yaml}; return this._render(); }
+        const list = this._profile.haCards || [], cid = s.id || newHaId(list), card = {id: cid, name, yaml};
+        const haCards = s.id ? list.map(c => (c.id === s.id ? card : c)) : [...list, card];
+        if (s.id) { this._sheet = null; this._toast('Card saved', 'check'); return this._save({haCards}); }
+        // A new one: on Tiles, choose its size and screen next; on Classic and phones it goes last on Home (shown again if they were hidden).
+        const tiles = this._layoutInfo?.name !== 'phone' && tilesOn(this._profile, this._layoutInfo);
+        this._sheet = tiles ? {...(s.back || {type: 'tile-add', screen: this._tilePage || 0, q: ''}), card: haKey(cid), size: null, swap: null} : null;
+        if (!tiles) this._toast(`${haCardName(card, r.config)} added to Home`, 'check');
+        return this._save({haCards, ...(tiles ? {} : hidePatch(this._profile, HOME_CARDS, 'card.hacards', false))});
+      }
+      case 'hacard-delete': {
+        const before = this._profile.haCards || [], c = haCardOf(this._profile, id);
+        if (!c) return;
+        this._sheet = null;
+        this._toast(`${haCardName(c, haConfig(c.yaml).config)} deleted`, 'trash', () => this._save({haCards: before}));
+        return this._save({haCards: before.filter(x => x.id !== c.id)});
+      }
       case 'arrange-done': this._arrange = null; this._html = null; return this._render();
       case 'alarms': return this._openAlarms(id);
       case 'hide-item': {
@@ -23994,6 +24484,7 @@ class PgDash extends HTMLElement {
   }
 
   _down(ev) {
+    if (ev.target.closest?.('.ha-host')) return;   // a Home Assistant card's own touches are its own (3.1.0); its menu is on the strip above
     this._rise(this._g);   // a second finger takes over
     if (this._clock || Date.now() - (this._clockClosedAt || 0) < 350) return;   // Clock Mode has plain buttons only
     // Phone: a panel's header drags down to close it (once the panel is scrolled to its top).
