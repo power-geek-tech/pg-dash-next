@@ -1,8 +1,8 @@
-// PG Dash (Next) v3.0.4 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.0.5 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.0.4';
+const PG_DASH_VERSION = '3.0.5';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -21311,8 +21311,8 @@ class PgDash extends HTMLElement {
     const a = this._ann;
     return {...(a.volume != null ? {volume: a.volume} : {}), ...(a.chime ? {chime: a.chime} : {})};
   }
-  _annDone(res, clear = false) {
-    this._ann = {...this._ann, busy: null, result: res, ...(res.ok && clear ? {text: ''} : {})};
+  _annDone(res) {
+    this._ann = {...this._ann, busy: null, result: res};
     this._haptic();
     this._render();
     clearTimeout(this._annResT);
@@ -21326,10 +21326,10 @@ class PgDash extends HTMLElement {
     this._render();
     try {
       const r = await this._hass.connection.sendMessagePromise({type: 'hannounce/say', message: text, targets: ids, ...this._annOpts(), ...(force ? {force: true} : {})});
-      return this._annDone({ok: true, text: annSentLine(r?.targets || ids, a.info.speakers)}, true);
+      return this._annDone({ok: true, text: annSentLine(r?.targets || ids, a.info.speakers)});   // the text stays, so Send sends it again
     } catch (e) {
       if (e?.code === 'unknown_command') {
-        try { await this._hass.callService('hannounce', 'announce', {message: text, ...this._annOpts()}, {entity_id: ids}); return this._annDone({ok: true, text: annSentLine(ids, a.info.speakers)}, true); } catch (e2) { return this._annDone({ok: false, code: e2?.code, text: annError(e2?.code, e2?.message)}); }
+        try { await this._hass.callService('hannounce', 'announce', {message: text, ...this._annOpts()}, {entity_id: ids}); return this._annDone({ok: true, text: annSentLine(ids, a.info.speakers)}); } catch (e2) { return this._annDone({ok: false, code: e2?.code, text: annError(e2?.code, e2?.message)}); }
       }
       return this._annDone({ok: false, code: e?.code, text: annError(e?.code, e?.message)});
     }

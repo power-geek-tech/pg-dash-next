@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.5 (2026-12-22)
+
+- **Send sends again:** after an announcement goes out, the text stays in the box, so tapping Send again plays it again.
+
 ## 3.0.4 (2026-12-22)
 
 - **The keyboard no longer moves the navigation bar on a phone:** typing in a text box keeps the bar at the bottom and the page as it was.
