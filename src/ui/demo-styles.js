@@ -379,9 +379,14 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 /* ───────────────────────── Calendar & tasks ───────────────────────── */
 .cal-page{display:flex;flex-direction:column;min-height:0}
 .cal-month{height:calc(100% - 4px)}
+.cal-month>.card{min-height:260px}
+[data-layout=portrait] #view>.view[data-key=calendar]{height:100%}
 .cal-h{gap:12px;flex-wrap:wrap}
 .cal-h h1{white-space:nowrap}
 .cal-leg{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+.cal-month .cal-leg{flex:1 1 0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;align-self:center}
+.cal-month .cal-leg::-webkit-scrollbar{display:none}
+.cal-month .cal-leg span{flex:none}
 .cal-leg span{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--tile);border:1px solid var(--stroke);color:var(--ink2)}
 .cal-leg i{width:8px;height:8px;border-radius:50%;background:var(--c)}
 .cm{flex:1;min-height:0;display:flex;flex-direction:column;padding:0;overflow:hidden}

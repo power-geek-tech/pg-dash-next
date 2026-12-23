@@ -104,16 +104,15 @@ function calTimeCard(ctx, events) {
     return `<div class="ct-col${dayKey(d) === today ? ' today' : ''}">${blocks}${line}</div>`;
   }).join('');
   const labels = Array.from({length: span}, (_, i) => `<span style="top:${((i / span) * 100).toFixed(3)}%">${i ? hourLabel(hrs.from + i, use24) : ''}</span>`).join('');
-  const tall = layout?.height ? Math.max(260, layout.height - (layout.name === 'portrait' ? 210 : 120) + 30) : 0;
-  return `<section class="card ct ct-${view}" data-key="cal-time-${view}"${tall ? ` style="min-height:${tall}px"` : ''}><div class="ct-head" style="${cols}"><div></div>${head}</div>
+  return `<section class="card ct ct-${view}" data-key="cal-time-${view}"><div class="ct-head" style="${cols}"><div></div>${head}</div>
     ${cap ? `<div class="ct-all" style="${cols};grid-template-rows:repeat(${cap},22px)">${bars}</div>` : ''}
     <div class="ct-body" data-key="ct-body-${dayKey(r.from)}"><div class="ct-grid" style="${cols};height:${span * hourPx}px;--hrs:${span}"><div class="ct-hrs">${labels}</div>${columns}</div></div></section>`;
 }
 
 function calMonthCard(ctx, events) {
   const {cal, layout} = ctx, weeks = monthWeeks(cal.month), cap = monthCap(layout?.height, weeks.length, layout?.name);
-  const tall = layout?.height ? Math.max(260, layout.height - (layout.name === 'portrait' ? 210 : 120) + 30) : 0;   // fills the screen where the page doesn't
-  return `<section class="card cm" data-key="cal-month"${tall ? ` style="min-height:${tall}px"` : ''}><div class="cm-dow">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<div>${x}</div>`).join('')}</div>
+  // The card fills what's left under the heading by CSS (.cal-month), however tall the heading is (GitHub #15).
+  return `<section class="card cm" data-key="cal-month"><div class="cm-dow">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<div>${x}</div>`).join('')}</div>
     <div class="cm-weeks">${weeks.map(ws => weekRow(ws, events, cap, {...ctx, month: cal.month})).join('')}</div></section>`;
 }
 
