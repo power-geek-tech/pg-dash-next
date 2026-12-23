@@ -23,7 +23,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 // whether the touch lesson was done here,
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
-  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, lightsIgnored: aList, secureIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
+  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, askFirst: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, lightsIgnored: aList, secureIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
@@ -102,6 +102,7 @@ export function planImport(file, current, has, {fit = false, keepName = false} =
   if (s.allOffSkip) s.allOffSkip = s.allOffSkip.filter(there);
   if (s.lightsIgnored) s.lightsIgnored = s.lightsIgnored.filter(there);
   if (s.secureIgnored) s.secureIgnored = s.secureIgnored.filter(there);
+  if (s.askFirst) s.askFirst = s.askFirst.filter(there);
   if (s.energy && s.energy !== 'auto' && !there(s.energy)) s.energy = 'auto';   // a sensor this house doesn't have
   // A file from before 2.7 has one list of Home players: it belongs to the Home room it came with.
   if (s.homePlayers) s.roomPlayers = {[(s.room === undefined ? current.room : s.room) || '']: s.homePlayers, ...s.roomPlayers};

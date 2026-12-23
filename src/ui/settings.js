@@ -379,7 +379,7 @@ function pageHelperRow(p, states) {
   const helpers = Object.keys(states).filter(id => /^input_(select|text)\./.test(id)).sort((a, b) => name(a).localeCompare(name(b)));
   if (!helpers.length && !p.pageHelper) return '';
   const h = p.pageHelper, gone = h && !states[h] ? `<option value="${esc(h)}" selected>${esc(h)} (missing)</option>` : '';
-  const note = h ? `When ${esc(name(h))} changes to a page’s name, such as security or Climate, this display opens it · set it to anything else in between, so the same page can be asked for again` : 'An input_select or input_text that automations set to a page’s name, such as security, to open that page here · or add ?page=security to the dashboard’s address';
+  const note = h ? `When ${esc(name(h))} changes to a page’s name, such as security or Climate, this display opens it, or to a camera’s ID, such as camera.garage, its live view · set it to anything else in between, so the same one can be asked for again` : 'An input_select or input_text that automations set to a page’s name, such as security, to open that page here, or to a camera’s ID for its live view · or add ?page=security or ?camera=camera.garage to the dashboard’s address';
   return `<div class="set-row"><div><b>Follow a helper</b><span>${note}</span></div>
           <select class="field" data-set="pageHelper" aria-label="Follow a helper"><option value="">None</option>${gone}${helpers.map(id => `<option value="${esc(id)}" ${id === h ? 'selected' : ''}>${esc(name(id))}</option>`).join('')}</select></div>`;
 }

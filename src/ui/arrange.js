@@ -43,9 +43,13 @@ export function sectionLabel(m, section) {
     cameras: 'Cameras', cars: 'Vehicles', teams: 'Sports', ann: 'Announcements', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'climate-sc': 'Climate shortcuts', 'home-cards': 'Home', security: 'Security', 'home-media': 'Home speakers & TVs'}[kind] || section;
 }
 
+/** Security's lists can be hidden whole too (3.1.0), so the cameras can have the page: kept beside its summary in `hidden.security`. */
+export const SEC_LIST_NAMES = {'card.locks': 'Locks & garage', 'card.doors_out': 'Outside doors & windows', 'card.doors_in': 'Inside doors', 'card.safety': 'Smoke, CO & leaks'};   // hidden ids: no hyphens (ITEM_ID)
+
 /** Name of anything a section can hold: an entity or a room ("area.<id>"). `states` names what the model doesn't keep (a car's readings). */
 export function itemName(m, id, states) {
   if (id === 'card.summary') return 'Security status';   // Security's card, hidden from `security` (item 59)
+  if (SEC_LIST_NAMES[id]) return SEC_LIST_NAMES[id];   // and its lists (3.1.0)
   if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
   if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
   if (m.ptzItems?.[id]) return m.ptzItems[id].name;

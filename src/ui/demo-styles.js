@@ -347,6 +347,7 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 
 /* ───────────────────────── Security ───────────────────────── */
 .security{display:grid;grid-template-columns:1.55fr 1fr;gap:var(--gap);height:calc(100% - 58px)}
+.security.onlycams{grid-template-columns:minmax(0,1fr)}   /* every list hidden: the cameras have the page (3.1.0) */
 .cams{display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:1.4fr 1fr;gap:10px;height:100%}
 .cam{position:relative;border-radius:var(--r-lg);overflow:hidden;background:#111 center/cover;border:1px solid var(--stroke);text-align:left}
 .cam:first-child{grid-column:span 2}

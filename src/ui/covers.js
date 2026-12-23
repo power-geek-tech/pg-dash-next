@@ -34,7 +34,7 @@ export function renderCovers(ctx) {
 
 export const COVERS_CSS = `
 .shades{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:var(--gap);align-items:start;padding-bottom:16px}
-.shade-room .room-h{margin-bottom:12px}
+.shade-room .room-h{margin-bottom:16px}
 .shade-room .end{display:flex;gap:6px}
 .shade-room .tiles{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));grid-auto-rows:118px}
 .pg[data-layout=phone] .shades,.pg[data-layout=mini] .shades{grid-template-columns:1fr}

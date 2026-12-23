@@ -58,7 +58,7 @@ test('item 44: live view asks Home Assistant for the card that streams', () => {
   assert.equal(c.show_state, false);
   assert.equal(c.tap_action.action, 'none');
   const src = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
-  assert.match(src, /createCardElement\(liveCameraCard\(id\)\)/);
+  assert.match(src, /createCardElement\(liveCameraCard\(id, /);   // 3.1.0: a tile's picture fills it
   assert.doesNotMatch(src, /type: 'picture', camera_image/);
   assert.match(CSS, /\.cam-stream>\*\{display:block;width:100%;height:100%/);
 });

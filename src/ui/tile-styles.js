@@ -148,11 +148,15 @@ ${TT} .tt-lines{display:grid;gap:8px}${TT} .tt-li{display:flex;align-items:cente
 /* rooms, family, calendar, to-dos, sports, cars */
 ${TT} .tt-glow{opacity:.9}
 ${TT} .tt-fam{display:flex;margin-bottom:6px}${TT} .tt-fam .av{width:56px;height:56px;margin-right:-8px}${TT} .tt-bot .av{width:56px;height:56px;flex:none}
-${TT} .tt-evs{display:grid;gap:12px}${TT} .tt-ev{display:flex;gap:14px;align-items:center;font-size:21px;font-weight:600;min-width:0}${TT} .tt-ev::before{content:"";width:5px;height:34px;border-radius:3px;background:var(--c);flex:none}
+/* As many events as fit (3.1.0): one that doesn't fit wraps into a second column, outside the tile, so no row shows cut in half. */
+${TT} .tt-evs{display:flex;flex-direction:column;flex-wrap:wrap;align-content:flex-start;row-gap:12px;column-gap:60px;flex:1;min-height:0;overflow:hidden}${TT} .tt-ev{display:flex;gap:14px;align-items:center;font-size:21px;font-weight:600;min-width:0;width:100%}${TT} .tt-ev::before{content:"";width:5px;height:34px;border-radius:3px;background:var(--c);flex:none}
 ${TT} .tt-ev span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${TT} .tt-ev em{margin-left:auto;font-style:normal;font-weight:500;color:var(--ink2);white-space:nowrap;font-size:19px}
-${TT}.tt-s .tt-ev em{display:none}
+/* Small: the when under the title, so it's never lost (3.1.0). */
+${TT}.tt-s .tt-evs{row-gap:10px}${TT}.tt-s .tt-ev{display:grid;grid-template-columns:5px minmax(0,1fr);column-gap:12px;row-gap:1px;font-size:19px}${TT}.tt-s .tt-ev::before{grid-row:span 2;height:auto;align-self:stretch}
+${TT}.tt-s .tt-ev em{margin:0;font-size:15px}
+${TT}.tt-w .tt-evs{row-gap:8px}${TT}.tt-w .tt-ev::before{height:28px}
 /* Up next: the events start under the heading, as a list reads, not at the bottom with the top half empty (3.0.0). */
-${TT}.tt-ag{justify-content:flex-start}${TT}.tt-ag .tt-evs{margin-top:16px}
+${TT}.tt-ag{justify-content:flex-start}${TT}.tt-ag .tt-evs{margin-top:16px}${TT}.tt-s.tt-ag .tt-evs{margin-top:12px}
 ${TT} .tt-wash{background:linear-gradient(100deg,color-mix(in srgb,var(--c) 22%,transparent),transparent 58%)}
 ${TT} .tt-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px 6px;text-align:center;font-size:18px}${TT} .tt-month em{font-style:normal;color:var(--ink2);font-size:16px}${TT} .tt-month i{font-style:normal;height:44px}
 ${TT} .tt-month i b{display:grid;place-items:center;width:34px;height:34px;margin:0 auto;border-radius:17px;font-weight:600}${TT} .tt-month .td b{background:var(--accent);color:#fff}${TT} .tt-month u{display:flex;justify-content:center;gap:4px;text-decoration:none;height:8px;margin-top:2px}${TT} .tt-month s{width:7px;height:7px;border-radius:4px}

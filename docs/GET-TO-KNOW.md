@@ -119,7 +119,7 @@ Cameras, locks, the garage, doors and windows, the alarm panel, and smoke, CO an
 
 <img src="screenshots/security.webp" alt="Security: cameras, locks, garage and doors" width="100%">
 
-Each card's chevron collapses or expands it, Security status at the top included; each display remembers which are collapsed. To take Security status off a display altogether, press and hold the page and choose **Hide security status**. **Settings → Hidden Items** brings it back.
+Each card's chevron collapses or expands it, Security status at the top included; each display remembers which are collapsed. To take Security status off a display altogether, press and hold the page and choose **Hide security status**. *(Since 3.1.0)* the lists can go too: press and hold the page, choose **Adjust layout**, and tap the minus on **Locks & garage**, **Outside doors & windows**, **Inside doors** or **Smoke, CO & leaks**. Hide them all and the cameras have the whole page, as a wall display that's mainly for watching might want. **Settings → Hidden Items** brings any of them back.
 
 Tap a lock, door or sensor's row (not its button) to see its history: when it was opened or unlocked, for how long, and by whom when Home Assistant knows.
 

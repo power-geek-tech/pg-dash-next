@@ -25,7 +25,8 @@ export const ago = (t, now) => {
 
 /** Home Assistant's card for a camera's live video: picture-entity with camera_view live. Name and state are off (the tile
  * shows its own), and taps reach the tile underneath. Its plain picture card ignores camera_view and draws nothing. */
-export const liveCameraCard = id => ({type: 'picture-entity', entity: id, camera_view: 'live', show_name: false, show_state: false, tap_action: {action: 'none'}, hold_action: {action: 'none'}});
+// `fill`: a tile's live picture is cropped to fill it, as its snapshot is (3.1.0), with HA's fit_mode; the popup shows all of it.
+export const liveCameraCard = (id, fill = false) => ({type: 'picture-entity', entity: id, camera_view: 'live', show_name: false, show_state: false, tap_action: {action: 'none'}, hold_action: {action: 'none'}, ...(fill ? {fit_mode: 'cover'} : {})});
 
 function camTile(e, ctx) {
   const {hassUrl, camTick} = ctx, b = itemBits(ctx, 'cameras', e.id);
@@ -98,9 +99,9 @@ const shownCameras = ({m, p}) => arranged(p, 'cameras', m.cameras.filter(id => m
 /** Security's blocks: the cameras, the summary (with the alarm panel and what needs attention), and each list that has something in it. */
 export function securityBlocks(ctx) {
   const {m, p, layout} = ctx, {locks, outside, inside, safety} = securityLists(m), cams = shownCameras(ctx).length ? [CAMS] : [];
-  const lists = [...(summaryShown(p) ? [SUMMARY] : []), ...[['locks', locks], ['doors-out', outside], ['doors-in', inside], ['safety', safety]].filter(([sec, ids]) => arranged(p, sec, ids).length).map(([sec]) => `card.${sec}`)];
-  return {items: {[CAMS]: {name: 'Cameras', icon: 'camera', weight: 1.55}, [SUMMARY]: {name: 'Security status', icon: 'shield', sec: SEC_CARDS}, 'card.locks': {name: 'Locks & garage', icon: 'lock'}, 'card.doors-out': {name: 'Outside doors & windows', icon: 'door'},
-    'card.doors-in': {name: 'Inside doors', icon: 'dooropen'}, 'card.safety': {name: 'Smoke, CO & leaks', icon: 'flame'}},
+  const lists = [...(summaryShown(p) ? [SUMMARY] : []), ...[['locks', locks], ['doors-out', outside], ['doors-in', inside], ['safety', safety]].filter(([sec, ids]) => !isHidden(p, SEC_CARDS, `card.${sec.replace('-', '_')}`) && arranged(p, sec, ids).length).map(([sec]) => `card.${sec}`)];
+  return {items: {[CAMS]: {name: 'Cameras', icon: 'camera', weight: 1.55}, [SUMMARY]: {name: 'Security status', icon: 'shield', sec: SEC_CARDS}, 'card.locks': {name: 'Locks & garage', icon: 'lock', sec: SEC_CARDS}, 'card.doors-out': {name: 'Outside doors & windows', icon: 'door', sec: SEC_CARDS, hide: 'card.doors_out'},
+    'card.doors-in': {name: 'Inside doors', icon: 'dooropen', sec: SEC_CARDS, hide: 'card.doors_in'}, 'card.safety': {name: 'Smoke, CO & leaks', icon: 'flame', sec: SEC_CARDS}},
   std: isStacked(layout?.name) ? [[...cams, ...lists]] : padColumns([cams, lists].filter(c => c.length), layout?.name === 'wide' ? 3 : 2)};
 }
 
@@ -144,9 +145,10 @@ export function renderSecurity(ctx) {
   };
   // Lists that are neighbors share one card, as they all do in the standard layout.
   const listCards = (ids, key) => { const html = ids.map(id => parts[id]).filter(Boolean); return html.length ? `<section class="card scroll" data-key="${key}">${html.join('\n    ')}</section>` : ''; };
-  const own = pageGrid(ctx, 'security', securityBlocks(ctx), 'security', ids => cardRuns(ids, id => id === CAMS).map(run => (run[0] === CAMS ? cameras : listCards(run, `sec-${run[0].slice(5)}`))).join(''));
+  const blocks = securityBlocks(ctx), shown = blocks.std.flat().filter(id => id !== CAMS);   // without what's hidden whole (3.1.0)
+  const own = pageGrid(ctx, 'security', blocks, 'security', ids => cardRuns(ids, id => id === CAMS).map(run => (run[0] === CAMS ? cameras : listCards(run, `sec-${run[0].slice(5)}`))).join(''));
   return `<div class="view" data-key="security"><div class="page-h"><h1>Security</h1><span class="sub">${real.length ? `${real.length} item${real.length > 1 ? 's need' : ' needs'} attention` : 'Everything is secure'}</span></div>
-    ${own || `<div class="security ${cams.length ? '' : 'nocams'}">${cameras}${listCards(Object.keys(parts), 'sec-list')}</div>`}</div>`;
+    ${own || `<div class="security ${cams.length ? (shown.some(id => parts[id]) ? '' : 'onlycams') : 'nocams'}">${cameras}${listCards(shown, 'sec-list')}</div>`}</div>`;
 }
 
 /**

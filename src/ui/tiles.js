@@ -318,7 +318,7 @@ export const TILE_VIEWS = {
     return {cls: '', label: `${name}: ${x.label}`, body: `${tlHd('people', name)}<div class="tt-row tt-bot">${avatar(x, ctx.hassUrl)}<div class="tt-grow"><div class="tt-n tt-clip">${esc(x.where || (x.home ? 'Home' : x.label))}</div>${x.battery != null ? `<div class="tt-s">Phone ${tlR(x.battery)}%</div>` : ''}</div></div>`};
   },
   agenda: (ctx, id, z) => {
-    const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, z === 'l' ? 5 : z === 'w' ? 2 : 1);
+    const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, 8);   // as many as the tile has room for (CSS keeps the whole rows)
     return {cls: 'tt-ag', label: evs.length ? `Up next: ${evs[0].title}, ${whenText(evs[0], ctx.now, ctx.use24)}` : 'Up next: nothing', body: `${evs[0] ? tlBg(ctx, 'tt-wash', `--c:${evs[0].color}`) : ''}${tlHd('calendar', 'Up next')}
       <div class="tt-evs">${evs.length ? evs.map(e => `<div class="tt-ev" style="--c:${esc(e.color)}"><span>${esc(e.title)}</span><em>${esc(whenText(e, ctx.now, ctx.use24))}</em></div>`).join('') : '<div class="tt-s">Nothing on the calendar this week</div>'}</div>`};
   },
@@ -567,8 +567,10 @@ export function tileAddList(ctx, s, now = tilesNow(ctx)) {
   const here = new Set((now.screens[s.to ?? s.screen ?? 0]?.items || []).map(x => x.card));
   const pick = x => `<button class="pick${here.has(x.id) ? ' on' : ''}" ${here.has(x.id) ? 'disabled aria-disabled="true"' : `data-act="${x.id === 'ha~new' ? 'hacard-new' : s.change ? 'tile-change-do' : 'tile-add-card'}" data-id="${esc(x.id)}"`}><span class="ic">${icon(x.icon)}</span><span><b>${esc(x.name)}</b><small>${esc(here.has(x.id) ? 'Already on this screen' : x.sub || '')}</small></span></button>`;
   if (q) {
-    const hits = groups.flatMap(g => g.cards).filter(x => `${x.name} ${x.sub}`.toLowerCase().includes(q)).slice(0, 60);
-    return `<div class="picker">${hits.map(pick).join('') || '<p class="hint">Nothing by that name.</p>'}</div>`;
+    // By name, room or entity ID (3.1.0): `cover.` lists the covers, `open_outer` finds script.open_outer_door; every word must match.
+    const words = q.split(/\s+/), hay = x => `${x.name} ${x.sub || ''} ${x.id}`.toLowerCase();
+    const hits = groups.flatMap(g => g.cards).filter(x => words.every(w => hay(x).includes(w))).slice(0, 80);
+    return `<div class="picker">${hits.map(pick).join('') || '<p class="hint">Nothing by that name or ID.</p>'}</div>`;
   }
   if (s.kind) return `<div class="picker">${(groups.find(x => x.kind === s.kind)?.cards || []).map(pick).join('')}</div>`;
   const isNew = kind => !!seen && CARD_REG.filter(c => c.kind === kind).some(c => !seen.includes(c.id));

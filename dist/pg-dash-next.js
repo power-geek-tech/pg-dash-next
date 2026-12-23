@@ -4088,7 +4088,9 @@ function whenText(ev, now = new Date(), use24 = false) {
   const start = ev.start, end = ev.end;
   if (start <= now && end > now) return ev.allDay ? 'All day' : 'Now';   // ongoing (multi-day all-day events too)
   const sameDay = start.toDateString() === now.toDateString();
-  const day = sameDay ? '' : start.toLocaleDateString('en-US', {weekday: 'short'});
+  // A week or more away the weekday is today's again, so the date follows it, written the US way like every date (3.1.0): "Thu 12/31"
+  const far = start - new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7) >= 0;
+  const day = sameDay ? '' : start.toLocaleDateString('en-US', far ? {weekday: 'short', month: 'numeric', day: 'numeric'} : {weekday: 'short'}).replace(',', '');
   if (ev.allDay) return day ? `${day} \u00b7 All day` : 'All day';
   return `${day ? day + ' ' : ''}${timeText(start, use24)}`;
 }
@@ -5696,7 +5698,7 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
     hideSidebar: false, navV: 6, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
@@ -5779,7 +5781,8 @@ function normalizeProfile(p, id = p?.id) {
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
     allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover|media_player)\.[\w]+$/.test(s)))],   // held out of every All off (3.0.0); players out of All Media Off (3.1.0)
     lightsIgnored: [...new Set((list(p.lightsIgnored) || []).filter(s => /^light\.[\w]+$/.test(s)))],   // left out of Around the house's lights on (3.0.6)
-    secureIgnored: [...new Set((list(p.secureIgnored) || []).filter(s => /^(lock|cover)\.[\w]+$/.test(s)))],   // left out of Around the house's Locks & garage line (3.1.0)
+    secureIgnored: [...new Set((list(p.secureIgnored) || []).filter(s => /^(lock|cover)\.[\w]+$/.test(s)))],
+    askFirst: [...new Set((list(p.askFirst) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)))].slice(0, 200),   // scripts, scenes and switches that ask before a tap runs them (3.1.0)   // left out of Around the house's Locks & garage line (3.1.0)
     climateShortcuts: [...new Set((list(p.climateShortcuts) || []).filter(s => /^(light|switch|fan|cover)\.[\w]+$/.test(s)))].slice(0, CLIMATE_SC_MAX),   // the Climate page's own (2.37.0)
     // Speakers and TVs on Home, in order, for each Home room this display has had (players.js). A room not in here is automatic.
     roomPlayers: cleanRoomPlayers(p.roomPlayers, p.homePlayers, str(p.room, null)),
@@ -6753,6 +6756,7 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 
 /* \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Security \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
 .security{display:grid;grid-template-columns:1.55fr 1fr;gap:var(--gap);height:calc(100% - 58px)}
+.security.onlycams{grid-template-columns:minmax(0,1fr)}   /* every list hidden: the cameras have the page (3.1.0) */
 .cams{display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:1.4fr 1fr;gap:10px;height:100%}
 .cam{position:relative;border-radius:var(--r-lg);overflow:hidden;background:#111 center/cover;border:1px solid var(--stroke);text-align:left}
 .cam:first-child{grid-column:span 2}
@@ -8701,11 +8705,15 @@ ${TT} .tt-lines{display:grid;gap:8px}${TT} .tt-li{display:flex;align-items:cente
 /* rooms, family, calendar, to-dos, sports, cars */
 ${TT} .tt-glow{opacity:.9}
 ${TT} .tt-fam{display:flex;margin-bottom:6px}${TT} .tt-fam .av{width:56px;height:56px;margin-right:-8px}${TT} .tt-bot .av{width:56px;height:56px;flex:none}
-${TT} .tt-evs{display:grid;gap:12px}${TT} .tt-ev{display:flex;gap:14px;align-items:center;font-size:21px;font-weight:600;min-width:0}${TT} .tt-ev::before{content:"";width:5px;height:34px;border-radius:3px;background:var(--c);flex:none}
+/* As many events as fit (3.1.0): one that doesn't fit wraps into a second column, outside the tile, so no row shows cut in half. */
+${TT} .tt-evs{display:flex;flex-direction:column;flex-wrap:wrap;align-content:flex-start;row-gap:12px;column-gap:60px;flex:1;min-height:0;overflow:hidden}${TT} .tt-ev{display:flex;gap:14px;align-items:center;font-size:21px;font-weight:600;min-width:0;width:100%}${TT} .tt-ev::before{content:"";width:5px;height:34px;border-radius:3px;background:var(--c);flex:none}
 ${TT} .tt-ev span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${TT} .tt-ev em{margin-left:auto;font-style:normal;font-weight:500;color:var(--ink2);white-space:nowrap;font-size:19px}
-${TT}.tt-s .tt-ev em{display:none}
+/* Small: the when under the title, so it's never lost (3.1.0). */
+${TT}.tt-s .tt-evs{row-gap:10px}${TT}.tt-s .tt-ev{display:grid;grid-template-columns:5px minmax(0,1fr);column-gap:12px;row-gap:1px;font-size:19px}${TT}.tt-s .tt-ev::before{grid-row:span 2;height:auto;align-self:stretch}
+${TT}.tt-s .tt-ev em{margin:0;font-size:15px}
+${TT}.tt-w .tt-evs{row-gap:8px}${TT}.tt-w .tt-ev::before{height:28px}
 /* Up next: the events start under the heading, as a list reads, not at the bottom with the top half empty (3.0.0). */
-${TT}.tt-ag{justify-content:flex-start}${TT}.tt-ag .tt-evs{margin-top:16px}
+${TT}.tt-ag{justify-content:flex-start}${TT}.tt-ag .tt-evs{margin-top:16px}${TT}.tt-s.tt-ag .tt-evs{margin-top:12px}
 ${TT} .tt-wash{background:linear-gradient(100deg,color-mix(in srgb,var(--c) 22%,transparent),transparent 58%)}
 ${TT} .tt-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px 6px;text-align:center;font-size:18px}${TT} .tt-month em{font-style:normal;color:var(--ink2);font-size:16px}${TT} .tt-month i{font-style:normal;height:44px}
 ${TT} .tt-month i b{display:grid;place-items:center;width:34px;height:34px;margin:0 auto;border-radius:17px;font-weight:600}${TT} .tt-month .td b{background:var(--accent);color:#fff}${TT} .tt-month u{display:flex;justify-content:center;gap:4px;text-decoration:none;height:8px;margin-top:2px}${TT} .tt-month s{width:7px;height:7px;border-radius:4px}
@@ -9850,9 +9858,13 @@ function sectionLabel(m, section) {
     cameras: 'Cameras', cars: 'Vehicles', teams: 'Sports', ann: 'Announcements', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'climate-sc': 'Climate shortcuts', 'home-cards': 'Home', security: 'Security', 'home-media': 'Home speakers & TVs'}[kind] || section;
 }
 
+/** Security's lists can be hidden whole too (3.1.0), so the cameras can have the page: kept beside its summary in `hidden.security`. */
+const SEC_LIST_NAMES = {'card.locks': 'Locks & garage', 'card.doors_out': 'Outside doors & windows', 'card.doors_in': 'Inside doors', 'card.safety': 'Smoke, CO & leaks'};   // hidden ids: no hyphens (ITEM_ID)
+
 /** Name of anything a section can hold: an entity or a room ("area.<id>"). `states` names what the model doesn't keep (a car's readings). */
 function itemName(m, id, states) {
   if (id === 'card.summary') return 'Security status';   // Security's card, hidden from `security` (item 59)
+  if (SEC_LIST_NAMES[id]) return SEC_LIST_NAMES[id];   // and its lists (3.1.0)
   if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
   if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
   if (m.ptzItems?.[id]) return m.ptzItems[id].name;
@@ -11994,7 +12006,7 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
 const LOCKED_ACTS = new Set(['pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'saver-video-clear', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
-  'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
+  'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'ask-first', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
 // Folding a card is part of using Home, and the lock itself has to turn off.
@@ -12375,6 +12387,8 @@ function itemActions(ctx, id, section, tile = null) {
   const asks = ctx.p.confirmSecurity === false ? '' : 'Asks first';
   if (e.kind === 'action') out.push(e.domain === 'input_boolean' ? ['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA] : ['run', 'sparkle', 'Run now', '', idA]);
   else if (e.kind === 'switch' || e.kind === 'automation') out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
+  // Ask before running (3.1.0): a script, scene, toggle or switch that shouldn't run at one tap on a wall display asks "Are you sure?" first.
+  if (['action', 'switch', 'automation'].includes(e.kind)) out.push(['ask-first', 'shield', 'Ask before running', 'Are you sure? at every tap, on this display', idA, (ctx.p.askFirst || []).includes(id)]);
   else if (e.kind === 'opening') out.push(['contact-open', 'door', 'Move to\u2026', `In ${CONTACT_SECTIONS[e.where]} now`, idA]);
   else if (e.kind === 'light') {
     if (e.hue) out.push(['color', 'brush', 'Color & effects', '', idA]);
@@ -13509,7 +13523,7 @@ function renderCovers(ctx) {
 
 const COVERS_CSS = `
 .shades{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:var(--gap);align-items:start;padding-bottom:16px}
-.shade-room .room-h{margin-bottom:12px}
+.shade-room .room-h{margin-bottom:16px}
 .shade-room .end{display:flex;gap:6px}
 .shade-room .tiles{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));grid-auto-rows:118px}
 .pg[data-layout=phone] .shades,.pg[data-layout=mini] .shades{grid-template-columns:1fr}
@@ -17350,7 +17364,7 @@ const TILE_VIEWS = {
     return {cls: '', label: `${name}: ${x.label}`, body: `${tlHd('people', name)}<div class="tt-row tt-bot">${avatar(x, ctx.hassUrl)}<div class="tt-grow"><div class="tt-n tt-clip">${esc(x.where || (x.home ? 'Home' : x.label))}</div>${x.battery != null ? `<div class="tt-s">Phone ${tlR(x.battery)}%</div>` : ''}</div></div>`};
   },
   agenda: (ctx, id, z) => {
-    const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, z === 'l' ? 5 : z === 'w' ? 2 : 1);
+    const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, 8);   // as many as the tile has room for (CSS keeps the whole rows)
     return {cls: 'tt-ag', label: evs.length ? `Up next: ${evs[0].title}, ${whenText(evs[0], ctx.now, ctx.use24)}` : 'Up next: nothing', body: `${evs[0] ? tlBg(ctx, 'tt-wash', `--c:${evs[0].color}`) : ''}${tlHd('calendar', 'Up next')}
       <div class="tt-evs">${evs.length ? evs.map(e => `<div class="tt-ev" style="--c:${esc(e.color)}"><span>${esc(e.title)}</span><em>${esc(whenText(e, ctx.now, ctx.use24))}</em></div>`).join('') : '<div class="tt-s">Nothing on the calendar this week</div>'}</div>`};
   },
@@ -17599,8 +17613,10 @@ function tileAddList(ctx, s, now = tilesNow(ctx)) {
   const here = new Set((now.screens[s.to ?? s.screen ?? 0]?.items || []).map(x => x.card));
   const pick = x => `<button class="pick${here.has(x.id) ? ' on' : ''}" ${here.has(x.id) ? 'disabled aria-disabled="true"' : `data-act="${x.id === 'ha~new' ? 'hacard-new' : s.change ? 'tile-change-do' : 'tile-add-card'}" data-id="${esc(x.id)}"`}><span class="ic">${icon(x.icon)}</span><span><b>${esc(x.name)}</b><small>${esc(here.has(x.id) ? 'Already on this screen' : x.sub || '')}</small></span></button>`;
   if (q) {
-    const hits = groups.flatMap(g => g.cards).filter(x => `${x.name} ${x.sub}`.toLowerCase().includes(q)).slice(0, 60);
-    return `<div class="picker">${hits.map(pick).join('') || '<p class="hint">Nothing by that name.</p>'}</div>`;
+    // By name, room or entity ID (3.1.0): `cover.` lists the covers, `open_outer` finds script.open_outer_door; every word must match.
+    const words = q.split(/\s+/), hay = x => `${x.name} ${x.sub || ''} ${x.id}`.toLowerCase();
+    const hits = groups.flatMap(g => g.cards).filter(x => words.every(w => hay(x).includes(w))).slice(0, 80);
+    return `<div class="picker">${hits.map(pick).join('') || '<p class="hint">Nothing by that name or ID.</p>'}</div>`;
   }
   if (s.kind) return `<div class="picker">${(groups.find(x => x.kind === s.kind)?.cards || []).map(pick).join('')}</div>`;
   const isNew = kind => !!seen && CARD_REG.filter(c => c.kind === kind).some(c => !seen.includes(c.id));
@@ -18168,7 +18184,8 @@ const ago = (t, now) => {
 
 /** Home Assistant's card for a camera's live video: picture-entity with camera_view live. Name and state are off (the tile
  * shows its own), and taps reach the tile underneath. Its plain picture card ignores camera_view and draws nothing. */
-const liveCameraCard = id => ({type: 'picture-entity', entity: id, camera_view: 'live', show_name: false, show_state: false, tap_action: {action: 'none'}, hold_action: {action: 'none'}});
+// `fill`: a tile's live picture is cropped to fill it, as its snapshot is (3.1.0), with HA's fit_mode; the popup shows all of it.
+const liveCameraCard = (id, fill = false) => ({type: 'picture-entity', entity: id, camera_view: 'live', show_name: false, show_state: false, tap_action: {action: 'none'}, hold_action: {action: 'none'}, ...(fill ? {fit_mode: 'cover'} : {})});
 
 function camTile(e, ctx) {
   const {hassUrl, camTick} = ctx, b = itemBits(ctx, 'cameras', e.id);
@@ -18241,9 +18258,9 @@ const shownCameras = ({m, p}) => arranged(p, 'cameras', m.cameras.filter(id => m
 /** Security's blocks: the cameras, the summary (with the alarm panel and what needs attention), and each list that has something in it. */
 function securityBlocks(ctx) {
   const {m, p, layout} = ctx, {locks, outside, inside, safety} = securityLists(m), cams = shownCameras(ctx).length ? [CAMS] : [];
-  const lists = [...(summaryShown(p) ? [SUMMARY] : []), ...[['locks', locks], ['doors-out', outside], ['doors-in', inside], ['safety', safety]].filter(([sec, ids]) => arranged(p, sec, ids).length).map(([sec]) => `card.${sec}`)];
-  return {items: {[CAMS]: {name: 'Cameras', icon: 'camera', weight: 1.55}, [SUMMARY]: {name: 'Security status', icon: 'shield', sec: SEC_CARDS}, 'card.locks': {name: 'Locks & garage', icon: 'lock'}, 'card.doors-out': {name: 'Outside doors & windows', icon: 'door'},
-    'card.doors-in': {name: 'Inside doors', icon: 'dooropen'}, 'card.safety': {name: 'Smoke, CO & leaks', icon: 'flame'}},
+  const lists = [...(summaryShown(p) ? [SUMMARY] : []), ...[['locks', locks], ['doors-out', outside], ['doors-in', inside], ['safety', safety]].filter(([sec, ids]) => !isHidden(p, SEC_CARDS, `card.${sec.replace('-', '_')}`) && arranged(p, sec, ids).length).map(([sec]) => `card.${sec}`)];
+  return {items: {[CAMS]: {name: 'Cameras', icon: 'camera', weight: 1.55}, [SUMMARY]: {name: 'Security status', icon: 'shield', sec: SEC_CARDS}, 'card.locks': {name: 'Locks & garage', icon: 'lock', sec: SEC_CARDS}, 'card.doors-out': {name: 'Outside doors & windows', icon: 'door', sec: SEC_CARDS, hide: 'card.doors_out'},
+    'card.doors-in': {name: 'Inside doors', icon: 'dooropen', sec: SEC_CARDS, hide: 'card.doors_in'}, 'card.safety': {name: 'Smoke, CO & leaks', icon: 'flame', sec: SEC_CARDS}},
   std: isStacked(layout?.name) ? [[...cams, ...lists]] : padColumns([cams, lists].filter(c => c.length), layout?.name === 'wide' ? 3 : 2)};
 }
 
@@ -18287,9 +18304,10 @@ function renderSecurity(ctx) {
   };
   // Lists that are neighbors share one card, as they all do in the standard layout.
   const listCards = (ids, key) => { const html = ids.map(id => parts[id]).filter(Boolean); return html.length ? `<section class="card scroll" data-key="${key}">${html.join('\n    ')}</section>` : ''; };
-  const own = pageGrid(ctx, 'security', securityBlocks(ctx), 'security', ids => cardRuns(ids, id => id === CAMS).map(run => (run[0] === CAMS ? cameras : listCards(run, `sec-${run[0].slice(5)}`))).join(''));
+  const blocks = securityBlocks(ctx), shown = blocks.std.flat().filter(id => id !== CAMS);   // without what's hidden whole (3.1.0)
+  const own = pageGrid(ctx, 'security', blocks, 'security', ids => cardRuns(ids, id => id === CAMS).map(run => (run[0] === CAMS ? cameras : listCards(run, `sec-${run[0].slice(5)}`))).join(''));
   return `<div class="view" data-key="security"><div class="page-h"><h1>Security</h1><span class="sub">${real.length ? `${real.length} item${real.length > 1 ? 's need' : ' needs'} attention` : 'Everything is secure'}</span></div>
-    ${own || `<div class="security ${cams.length ? '' : 'nocams'}">${cameras}${listCards(Object.keys(parts), 'sec-list')}</div>`}</div>`;
+    ${own || `<div class="security ${cams.length ? (shown.some(id => parts[id]) ? '' : 'onlycams') : 'nocams'}">${cameras}${listCards(shown, 'sec-list')}</div>`}</div>`;
 }
 
 /**
@@ -18455,7 +18473,7 @@ const resetAct = page => (page === 'home' ? 'data-act="home-reset"' : `data-act=
 /** A page while it's being arranged: every block the same size, in the page's columns (or one list). index.js reads the order back from here. */
 function arrangePage(ctx, page) {
   const {std, items} = pageBlocks(ctx, page), cols = arrangeBlocks(ctx.p.pageLayouts?.[page]?.[ctx.layout.name], std), name = pageInfo(page, ctx.p)[1];
-  const block = id => { const b = items[id]; return `<div class="hcard wiggle" data-move="${esc(id)}" data-key="pb-${esc(id)}">${b.sec ? `<span class="rm" data-act="hide-item" data-sec="${b.sec}" data-id="${esc(id)}" role="button" aria-label="Hide ${esc(b.name)}">${icon('minus')}</span>` : ''}<span class="ic">${icon(b.icon)}</span><b>${esc(b.name)}</b><span class="gp">${icon('grip')}</span></div>`; };
+  const block = id => { const b = items[id]; return `<div class="hcard wiggle" data-move="${esc(id)}" data-key="pb-${esc(id)}">${b.sec ? `<span class="rm" data-act="hide-item" data-sec="${b.sec}" data-id="${esc(b.hide || id)}" role="button" aria-label="Hide ${esc(b.name)}">${icon('minus')}</span>` : ''}<span class="ic">${icon(b.icon)}</span><b>${esc(b.name)}</b><span class="gp">${icon('grip')}</span></div>`; };
   return `<div class="view homearr" data-key="arr-${page}"><div class="page-h"><h1>Adjust ${esc(name)}</h1><span class="sub">${cols.length > 1 ? 'Drag to any column \u00b7 an empty one gives its space to the others' : 'Drag into order'}</span>${isAdjusted(ctx, page) ? `<span class="end"><button class="chip" ${resetAct(page)}>${icon('refresh')}Standard layout</button></span>` : ''}</div>
     <div class="hcols" data-cards data-n="${cols.length}">${cols.map((c, i) => `<div class="hcol" data-section="page:${page}" data-key="pcol-${i}">${c.map(block).join('')}</div>`).join('')}</div></div>`;
 }
@@ -19485,7 +19503,7 @@ function pageHelperRow(p, states) {
   const helpers = Object.keys(states).filter(id => /^input_(select|text)\./.test(id)).sort((a, b) => name(a).localeCompare(name(b)));
   if (!helpers.length && !p.pageHelper) return '';
   const h = p.pageHelper, gone = h && !states[h] ? `<option value="${esc(h)}" selected>${esc(h)} (missing)</option>` : '';
-  const note = h ? `When ${esc(name(h))} changes to a page\u2019s name, such as security or Climate, this display opens it \u00b7 set it to anything else in between, so the same page can be asked for again` : 'An input_select or input_text that automations set to a page\u2019s name, such as security, to open that page here \u00b7 or add ?page=security to the dashboard\u2019s address';
+  const note = h ? `When ${esc(name(h))} changes to a page\u2019s name, such as security or Climate, this display opens it, or to a camera\u2019s ID, such as camera.garage, its live view \u00b7 set it to anything else in between, so the same one can be asked for again` : 'An input_select or input_text that automations set to a page\u2019s name, such as security, to open that page here, or to a camera\u2019s ID for its live view \u00b7 or add ?page=security or ?camera=camera.garage to the dashboard\u2019s address';
   return `<div class="set-row"><div><b>Follow a helper</b><span>${note}</span></div>
           <select class="field" data-set="pageHelper" aria-label="Follow a helper"><option value="">None</option>${gone}${helpers.map(id => `<option value="${esc(id)}" ${id === h ? 'selected' : ''}>${esc(name(id))}</option>`).join('')}</select></div>`;
 }
@@ -20099,7 +20117,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 // whether the touch lesson was done here,
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
-  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, lightsIgnored: aList, secureIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
+  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, askFirst: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, lightsIgnored: aList, secureIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
@@ -20178,6 +20196,7 @@ function planImport(file, current, has, {fit = false, keepName = false} = {}) {
   if (s.allOffSkip) s.allOffSkip = s.allOffSkip.filter(there);
   if (s.lightsIgnored) s.lightsIgnored = s.lightsIgnored.filter(there);
   if (s.secureIgnored) s.secureIgnored = s.secureIgnored.filter(there);
+  if (s.askFirst) s.askFirst = s.askFirst.filter(there);
   if (s.energy && s.energy !== 'auto' && !there(s.energy)) s.energy = 'auto';   // a sensor this house doesn't have
   // A file from before 2.7 has one list of Home players: it belongs to the Home room it came with.
   if (s.homePlayers) s.roomPlayers = {[(s.room === undefined ? current.room : s.room) || '']: s.homePlayers, ...s.roomPlayers};
@@ -22042,7 +22061,7 @@ class PgDash extends HTMLElement {
 
   disconnectedCallback() {
     this._flushSetpoints();
-    clearInterval(this._tkTimer); this._tkTimer = null;
+    clearInterval(this._tkTimer); this._tkTimer = null; clearTimeout(this._shapeT);
     clearInterval(this._carTimer); this._carTimer = null;
     this._ro?.disconnect();
     this._scene?.remove(); this._scene = null;
@@ -22122,6 +22141,8 @@ class PgDash extends HTMLElement {
       this._light.set(null);   // a reload while Clock Mode had the screen dimmed: its own brightness back
       this._view = this._askedPage() || startPage(this._profile);   // this display's default page, unless an automation or the address asks for another
       this._refresh();
+      const cam = this._askedCamera();
+      if (cam) { this._sheet = {type: 'camera', id: cam}; this._render(); }
       this._startTimers();
       if (this._view === 'calendar') this._loadMonth();
       this._loadEvents();
@@ -22540,17 +22561,33 @@ class PgDash extends HTMLElement {
 
   /**
    * Follow a helper (Settings \u2192 Layout & Pages): when this display's page helper changes to a page's key or name, that
-   * page opens, as if someone had tapped it. Clock Mode closes. Only a change counts, so people can still leave the page, and
+   * page opens, as if someone had tapped it; to a camera's entity ID, its live view opens (3.1.0). Clock Mode closes. Only a change counts, so people can still leave the page, and
    * Return to Default Page brings the display back as usual. Not while setting up or in the tutorial.
    */
   _followPageHelper(before) {
     const id = this._profile?.pageHelper, now = id && this._hass.states[id];
     if (!now || now.state === before?.[id]?.state || this._setup || this._lesson) return;
     const page = namedPage(now.state, this._profile);
-    if (!page) return;
+    const cam = !page && this._namedCamera(now.state);
+    if (!page && !cam) return;
     this._closeClock();
     this._lastTouch = Date.now();   // Return to Default Page counts from now
+    if (cam) { this._arrange = null; this._sheet = {type: 'camera', id: cam}; return this._render(); }   // a camera's ID opens its live view, on any page (3.1.0)
     if (page !== this._view || this._sheet || this._arrange) this._go(page);
+  }
+
+  /** A camera Home Assistant has, by its entity ID (the page helper's value, or `?camera=`), or null. */
+  _namedCamera(v) {
+    const id = String(v ?? '').trim().toLowerCase();
+    return id.startsWith('camera.') && this._model?.cameras.includes(id) ? id : null;
+  }
+
+  /** The camera asked for as the dashboard opens: the page helper's, set in the last minute, else the address's `?camera=` (3.1.0). */
+  _askedCamera() {
+    const h = this._profile?.pageHelper && this._hass?.states?.[this._profile.pageHelper];
+    if (h && Date.now() - Date.parse(h.last_changed) < 60e3 && this._namedCamera(h.state)) return this._namedCamera(h.state);
+    let q = null; try { q = new URLSearchParams(window.location?.search || '').get('camera'); } catch { /* no address */ }
+    return this._namedCamera(q);
   }
 
   /** Notes the device this display is open on, once it's set up, so the same device at another address can find it (deviceMark). */
@@ -23522,6 +23559,7 @@ class PgDash extends HTMLElement {
     if (this._carPending && Object.keys(this._carPending).length) this._carCheck();
     if ((this._view === 'announce' || this._section === 'announce' || this._sheet?.type === 'alarms') && hasAnnounce(this._hass)) this._annLoad();
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
+    this._shape = this._homeShape(this._layoutInfo);
     if (this._sheetFirst(ctx, pg)) return;
     if (this._view === 'home') this._syncEnergy(ctx);
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
@@ -23678,7 +23716,7 @@ class PgDash extends HTMLElement {
       Promise.resolve().then(async () => {
         const helpers = window.loadCardHelpers ? await window.loadCardHelpers() : null;
         if (!helpers?.createCardElement) throw new Error('Home Assistant card helpers are not available');
-        const card = await helpers.createCardElement(liveCameraCard(id));
+        const card = await helpers.createCardElement(liveCameraCard(id, !host.closest('#sheet-root')));
         if (!host.isConnected) return;
         card.hass = this._hass;
         host.appendChild(card);
@@ -23986,6 +24024,19 @@ class PgDash extends HTMLElement {
     this._layoutInfo = L;
     if (changed) { this._scene?.sync(); for (const s of this._skies || []) s.sync(); }
     if (changed && this._view === 'settings' && this._model && !this._inLayout) { this._inLayout = true; this._render(); this._inLayout = false; }
+    // Home redraws once the window settles when its shape changes (3.1.0): Tiles \u21c4 Classic, or the tile grid. It waited for the next state change.
+    if (changed && this._view === 'home' && this._model && this._homeShape(L) !== this._shape) {
+      clearTimeout(this._shapeT);
+      this._shapeT = setTimeout(() => { if (this._view === 'home' && this._homeShape(this._layoutInfo) !== this._shape) this._render(); }, 150);
+    }
+  }
+
+  /** What Home's markup depends on in the layout: Classic, or the tile grid and its arrangement. */
+  _homeShape(L) {
+    if (!L || this._view !== 'home') return '';
+    if (L.name === 'phone' || !tilesOn(this._profile, L)) return `c:${L.name}`;
+    const {grid, cls} = tileLayout(L, dockOf(this._profile, L.name, L.width > L.height), cleanTiles(this._profile.tiles).space);
+    return `t:${grid.cols}x${grid.rows}:${cls}`;
   }
 
   // \u2500\u2500 actions \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
@@ -24572,6 +24623,12 @@ class PgDash extends HTMLElement {
     if (e.kind === 'cover' && !tapCalls(e).length) return this._openCover(e);   // nothing safe to do at a tap: its panel has the buttons
     const calls = tapCalls(e);
     if (!calls.length) return;
+    if (e.kind !== 'cover' && (this._profile.askFirst || []).includes(e.id)) {   // Ask before running (3.1.0): from its hold menu, per display
+      const verb = e.domain === 'script' || e.domain === 'scene' || e.domain === 'button' ? 'Run' : e.on ? 'Turn off' : 'Turn on', name = e.fullName || e.name;
+      const back = this._sheet && this._sheet.type !== 'menu' ? this._sheet : null;
+      this._sheet = {type: 'confirm', title: `${verb} ${name}?`, detail: 'Are you sure? This display asks first for this one.', ok: verb, ic: 'shield', calls, done: `${verb === 'Run' ? 'Running' : verb === 'Turn off' ? 'Turning off' : 'Turning on'} ${name}\u2026`, back};
+      return this._render();
+    }
     if (e.kind === 'cover') { this._call(calls); this._haptic(); const s = calls[0].service; if (s !== 'stop_cover') this._optimistic(e.id, {state: s === 'open_cover' ? 'opening' : 'closing'}); return; }
     this._call(calls);
     if (['light', 'fan', 'switch', 'input_boolean', 'automation'].includes(e.domain)) this._optimistic(e.id, {on: !e.on});
@@ -25495,6 +25552,7 @@ class PgDash extends HTMLElement {
       case 'run': {
         if (!e) return;
         this._toggle(e);
+        if (this._sheet?.type === 'confirm') return;   // it asks first: the answer says what happened
         if (e.domain !== 'input_boolean') this._toast(e.domain === 'scene' ? `${e.name} on` : `${e.name}`, 'sparkle');
         return;
       }
@@ -26029,6 +26087,12 @@ class PgDash extends HTMLElement {
       case 'fan-preset': this._call(fanPresetCalls(e, el.dataset.v)); this._haptic(); return this._optimistic(id, {on: true, preset: el.dataset.v});
       case 'fan-osc': this._call(fanOscillateCalls(e, !e.oscillating)); this._haptic(); return this._optimistic(id, {oscillating: !e.oscillating});
       case 'fan-dir': this._call(fanDirectionCalls(e, el.dataset.v)); this._haptic(); return this._optimistic(id, {direction: el.dataset.v});
+      case 'ask-first': {   // the hold menu's Ask before running (3.1.0): the menu stays open, its tick flips
+        if (!e) return;
+        const before = this._profile.askFirst || [], on = !before.includes(id);
+        await this._save({askFirst: on ? [...before, id] : before.filter(x => x !== id)});
+        return this._toast(on ? `${e.name} asks before it runs` : `${e.name} runs at a tap again`, on ? 'shield' : 'check');
+      }
       case 'shortcut-toggle': {
         // One Home Assistant hides has to be read before it can be a shortcut: it's added by hand, in no room.
         if (!e && !this._profile.placed[id] && this._hass.states[id]) await this._save({placed: {...this._profile.placed, [id]: ''}});

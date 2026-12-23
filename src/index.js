@@ -24,7 +24,7 @@ import {renderHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, color
 import {energyParts, energySeries, ENERGY_HOURS, ENERGY_REFRESH} from './core/energy.js';
 import {zoomPress, zoomOpen, zoomClose, zoomsHere, ZOOM_IN_MS, ZOOM_OUT_MS} from './ui/zoom.js';
 import {renderTiles, tilesNow, tileGroup, withTileGroup, tileCardSheet, tileAddSheet, tileAddList, tilePopSheet, classicAddSheet, cardName, paintBlurs} from './ui/tiles.js';
-import {tilesOn, TILE_EDITS, tilesPatch, cleanTiles} from './core/tileset.js';
+import {tilesOn, TILE_EDITS, tilesPatch, cleanTiles, tileLayout} from './core/tileset.js';
 import {cardOf, startScreens, CARD_REG} from './core/cardreg.js';
 import {HOME_CARD_INFO} from './ui/cards.js';
 import {watchingNow, watchClearPatch} from './core/watching.js';
@@ -306,7 +306,7 @@ class PgDash extends HTMLElement {
 
   disconnectedCallback() {
     this._flushSetpoints();
-    clearInterval(this._tkTimer); this._tkTimer = null;
+    clearInterval(this._tkTimer); this._tkTimer = null; clearTimeout(this._shapeT);
     clearInterval(this._carTimer); this._carTimer = null;
     this._ro?.disconnect();
     this._scene?.remove(); this._scene = null;
@@ -386,6 +386,8 @@ class PgDash extends HTMLElement {
       this._light.set(null);   // a reload while Clock Mode had the screen dimmed: its own brightness back
       this._view = this._askedPage() || startPage(this._profile);   // this display's default page, unless an automation or the address asks for another
       this._refresh();
+      const cam = this._askedCamera();
+      if (cam) { this._sheet = {type: 'camera', id: cam}; this._render(); }
       this._startTimers();
       if (this._view === 'calendar') this._loadMonth();
       this._loadEvents();
@@ -804,17 +806,33 @@ class PgDash extends HTMLElement {
 
   /**
    * Follow a helper (Settings → Layout & Pages): when this display's page helper changes to a page's key or name, that
-   * page opens, as if someone had tapped it. Clock Mode closes. Only a change counts, so people can still leave the page, and
+   * page opens, as if someone had tapped it; to a camera's entity ID, its live view opens (3.1.0). Clock Mode closes. Only a change counts, so people can still leave the page, and
    * Return to Default Page brings the display back as usual. Not while setting up or in the tutorial.
    */
   _followPageHelper(before) {
     const id = this._profile?.pageHelper, now = id && this._hass.states[id];
     if (!now || now.state === before?.[id]?.state || this._setup || this._lesson) return;
     const page = namedPage(now.state, this._profile);
-    if (!page) return;
+    const cam = !page && this._namedCamera(now.state);
+    if (!page && !cam) return;
     this._closeClock();
     this._lastTouch = Date.now();   // Return to Default Page counts from now
+    if (cam) { this._arrange = null; this._sheet = {type: 'camera', id: cam}; return this._render(); }   // a camera's ID opens its live view, on any page (3.1.0)
     if (page !== this._view || this._sheet || this._arrange) this._go(page);
+  }
+
+  /** A camera Home Assistant has, by its entity ID (the page helper's value, or `?camera=`), or null. */
+  _namedCamera(v) {
+    const id = String(v ?? '').trim().toLowerCase();
+    return id.startsWith('camera.') && this._model?.cameras.includes(id) ? id : null;
+  }
+
+  /** The camera asked for as the dashboard opens: the page helper's, set in the last minute, else the address's `?camera=` (3.1.0). */
+  _askedCamera() {
+    const h = this._profile?.pageHelper && this._hass?.states?.[this._profile.pageHelper];
+    if (h && Date.now() - Date.parse(h.last_changed) < 60e3 && this._namedCamera(h.state)) return this._namedCamera(h.state);
+    let q = null; try { q = new URLSearchParams(window.location?.search || '').get('camera'); } catch { /* no address */ }
+    return this._namedCamera(q);
   }
 
   /** Notes the device this display is open on, once it's set up, so the same device at another address can find it (deviceMark). */
@@ -1786,6 +1804,7 @@ class PgDash extends HTMLElement {
     if (this._carPending && Object.keys(this._carPending).length) this._carCheck();
     if ((this._view === 'announce' || this._section === 'announce' || this._sheet?.type === 'alarms') && hasAnnounce(this._hass)) this._annLoad();
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
+    this._shape = this._homeShape(this._layoutInfo);
     if (this._sheetFirst(ctx, pg)) return;
     if (this._view === 'home') this._syncEnergy(ctx);
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
@@ -1942,7 +1961,7 @@ class PgDash extends HTMLElement {
       Promise.resolve().then(async () => {
         const helpers = window.loadCardHelpers ? await window.loadCardHelpers() : null;
         if (!helpers?.createCardElement) throw new Error('Home Assistant card helpers are not available');
-        const card = await helpers.createCardElement(liveCameraCard(id));
+        const card = await helpers.createCardElement(liveCameraCard(id, !host.closest('#sheet-root')));
         if (!host.isConnected) return;
         card.hass = this._hass;
         host.appendChild(card);
@@ -2250,6 +2269,19 @@ class PgDash extends HTMLElement {
     this._layoutInfo = L;
     if (changed) { this._scene?.sync(); for (const s of this._skies || []) s.sync(); }
     if (changed && this._view === 'settings' && this._model && !this._inLayout) { this._inLayout = true; this._render(); this._inLayout = false; }
+    // Home redraws once the window settles when its shape changes (3.1.0): Tiles ⇄ Classic, or the tile grid. It waited for the next state change.
+    if (changed && this._view === 'home' && this._model && this._homeShape(L) !== this._shape) {
+      clearTimeout(this._shapeT);
+      this._shapeT = setTimeout(() => { if (this._view === 'home' && this._homeShape(this._layoutInfo) !== this._shape) this._render(); }, 150);
+    }
+  }
+
+  /** What Home's markup depends on in the layout: Classic, or the tile grid and its arrangement. */
+  _homeShape(L) {
+    if (!L || this._view !== 'home') return '';
+    if (L.name === 'phone' || !tilesOn(this._profile, L)) return `c:${L.name}`;
+    const {grid, cls} = tileLayout(L, dockOf(this._profile, L.name, L.width > L.height), cleanTiles(this._profile.tiles).space);
+    return `t:${grid.cols}x${grid.rows}:${cls}`;
   }
 
   // ── actions ───────────────────────────────────────────────────────────
@@ -2836,6 +2868,12 @@ class PgDash extends HTMLElement {
     if (e.kind === 'cover' && !tapCalls(e).length) return this._openCover(e);   // nothing safe to do at a tap: its panel has the buttons
     const calls = tapCalls(e);
     if (!calls.length) return;
+    if (e.kind !== 'cover' && (this._profile.askFirst || []).includes(e.id)) {   // Ask before running (3.1.0): from its hold menu, per display
+      const verb = e.domain === 'script' || e.domain === 'scene' || e.domain === 'button' ? 'Run' : e.on ? 'Turn off' : 'Turn on', name = e.fullName || e.name;
+      const back = this._sheet && this._sheet.type !== 'menu' ? this._sheet : null;
+      this._sheet = {type: 'confirm', title: `${verb} ${name}?`, detail: 'Are you sure? This display asks first for this one.', ok: verb, ic: 'shield', calls, done: `${verb === 'Run' ? 'Running' : verb === 'Turn off' ? 'Turning off' : 'Turning on'} ${name}…`, back};
+      return this._render();
+    }
     if (e.kind === 'cover') { this._call(calls); this._haptic(); const s = calls[0].service; if (s !== 'stop_cover') this._optimistic(e.id, {state: s === 'open_cover' ? 'opening' : 'closing'}); return; }
     this._call(calls);
     if (['light', 'fan', 'switch', 'input_boolean', 'automation'].includes(e.domain)) this._optimistic(e.id, {on: !e.on});
@@ -3759,6 +3797,7 @@ class PgDash extends HTMLElement {
       case 'run': {
         if (!e) return;
         this._toggle(e);
+        if (this._sheet?.type === 'confirm') return;   // it asks first: the answer says what happened
         if (e.domain !== 'input_boolean') this._toast(e.domain === 'scene' ? `${e.name} on` : `${e.name}`, 'sparkle');
         return;
       }
@@ -4293,6 +4332,12 @@ class PgDash extends HTMLElement {
       case 'fan-preset': this._call(fanPresetCalls(e, el.dataset.v)); this._haptic(); return this._optimistic(id, {on: true, preset: el.dataset.v});
       case 'fan-osc': this._call(fanOscillateCalls(e, !e.oscillating)); this._haptic(); return this._optimistic(id, {oscillating: !e.oscillating});
       case 'fan-dir': this._call(fanDirectionCalls(e, el.dataset.v)); this._haptic(); return this._optimistic(id, {direction: el.dataset.v});
+      case 'ask-first': {   // the hold menu's Ask before running (3.1.0): the menu stays open, its tick flips
+        if (!e) return;
+        const before = this._profile.askFirst || [], on = !before.includes(id);
+        await this._save({askFirst: on ? [...before, id] : before.filter(x => x !== id)});
+        return this._toast(on ? `${e.name} asks before it runs` : `${e.name} runs at a tap again`, on ? 'shield' : 'check');
+      }
       case 'shortcut-toggle': {
         // One Home Assistant hides has to be read before it can be a shortcut: it's added by hand, in no room.
         if (!e && !this._profile.placed[id] && this._hass.states[id]) await this._save({placed: {...this._profile.placed, [id]: ''}});

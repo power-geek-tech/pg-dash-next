@@ -21,6 +21,8 @@ Home Assistant's own names and areas are never changed, except by *Also move it 
 
 Home has a shortcuts panel for scripts, scenes, lights, switches, toggles and buttons you use every day. Tap **Add +** to pick the first ones from a searchable list. For more, press and hold the panel or any shortcut and choose **Add more shortcuts**, or hold any device and switch on **On Home's shortcuts**. **Move shortcuts** in the panel's menu lets you drag them into order, remove them or add more.
 
+**Ask before running** *(since 3.1.0)*: press and hold a script, scene, toggle or switch, wherever it is, and tick **Ask before running**. From then on a tap on that display asks *Are you sure?* first, for a panic button or a *Disable automations* script on a wall tablet. It's per display, and the interface lock keeps it from being switched off.
+
 ## Layouts
 
 The layout is chosen from the screen's size, so rotation just works. Each display can pick its own instead.
@@ -39,7 +41,7 @@ On Mini, popups are sized for the small screen with the page still showing aroun
 
 **Settings → Home Page → Home style → Tiles** swaps Home's cards for large tiles on up to five screens. Swipe between them, or tap a screen's name under them. It's there on screens whose shorter side is at least 700 pixels (most 10-inch tablets, iPads and monitors); phones, Echo Shows and smaller tablets keep Classic. Switching back to Classic, or a screen that becomes too small, keeps your tiles for next time.
 
-- **Add a card:** press and hold an open part of Home (or right-click it) and **Add a card** opens: search, or pick a kind, then the thing. Choose Small, Wide or Large and the screen, or **New screen**. When the screen is full, pick the tile it replaces.
+- **Add a card:** press and hold an open part of Home (or right-click it) and **Add a card** opens: search, or pick a kind, then the thing. The search matches names, rooms and entity IDs: `open_outer` finds `script.open_outer_door`, and `cover.` lists every cover *(since 3.1.0)*. Choose Small, Wide or Large and the screen, or **New screen**. When the screen is full, pick the tile it replaces.
 - **Change a tile:** press and hold it. The panel PG Dash shows for that thing opens, with **This tile** under it: **Size**, **Move** (earlier, later, or to another screen), **Always show** (so nothing coming forward covers it; a card you add has it on), **Arrange** and **Remove**.
 - **Arrange:** drag tiles into order; tap − to remove one, and **Done**.
 - **Lights, fans and shades** work as on Classic: tap to switch, slide to dim, hold for their panel. **Slide to dim** can be up and down instead.

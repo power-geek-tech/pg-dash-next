@@ -35,7 +35,9 @@ export function whenText(ev, now = new Date(), use24 = false) {
   const start = ev.start, end = ev.end;
   if (start <= now && end > now) return ev.allDay ? 'All day' : 'Now';   // ongoing (multi-day all-day events too)
   const sameDay = start.toDateString() === now.toDateString();
-  const day = sameDay ? '' : start.toLocaleDateString('en-US', {weekday: 'short'});
+  // A week or more away the weekday is today's again, so the date follows it, written the US way like every date (3.1.0): "Thu 12/31"
+  const far = start - new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7) >= 0;
+  const day = sameDay ? '' : start.toLocaleDateString('en-US', far ? {weekday: 'short', month: 'numeric', day: 'numeric'} : {weekday: 'short'}).replace(',', '');
   if (ev.allDay) return day ? `${day} · All day` : 'All day';
   return `${day ? day + ' ' : ''}${timeText(start, use24)}`;
 }
