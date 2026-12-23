@@ -67,6 +67,10 @@ Home is the page a display opens on. It's built around **this display's room**, 
 - **This room**: the room this display is in, with its lights, fans, scenes and speakers. **All off** turns off this room's lights.
 - **Around the house**: only what needs you, such as a door left open, lights on elsewhere or something playing. When nothing does, it just says *All secure*.
 - **Shades**, **Energy**, **Shortcuts**, **Up next** and **Family**: cards you can move, collapse or hide.
+- **Home Assistant cards**: any Lovelace card, written in YAML or copied from one of your dashboards, can sit on Home beside PG Dash's own (press and hold an empty part of Home, then **Add a card**).
+- **Tiles**: **Settings → Home Page → Home style → Tiles** swaps the cards for tiles in three sizes, on up to five screens. A bigger tile does more: a Large room tile has a button for each light, fan and switch in the room.
+
+> **Can a shortcut ask before it runs?** Yes. Press and hold a script, scene, toggle or switch and tick **Ask before running**. On that display, a tap asks *Are you sure?* first, which is handy for a panic button or a *Disable automations* script on a wall tablet.
 
 > **Why does Home only show one room's lights?** A wall tablet in the kitchen is mostly used for the kitchen. Showing every light in the house on Home would bury the ones you want. The rest of the house is one tap away on **Rooms**, and *Around the house* tells you when something elsewhere is on. Want the whole house on Home instead (on a phone, say)? Set **Settings → This Device → Home room** to *Custom (no single room)*.
 
@@ -121,7 +125,11 @@ Cameras, locks, the garage, doors and windows, the alarm panel, and smoke, CO an
 
 Each card's chevron collapses or expands it, Security status at the top included; each display remembers which are collapsed. To take Security status off a display altogether, press and hold the page and choose **Hide security status**. *(Since 3.1.0)* the lists can go too: press and hold the page, choose **Adjust layout**, and tap the minus on **Locks & garage**, **Outside doors & windows**, **Inside doors** or **Smoke, CO & leaks**. Hide them all and the cameras have the whole page, as a wall display that's mainly for watching might want. **Settings → Hidden Items** brings any of them back.
 
-Tap a lock, door or sensor's row (not its button) to see its history: when it was opened or unlocked, for how long, and by whom when Home Assistant knows.
+Tap a lock, door or sensor's row (not its button) to see its history: when it was opened or unlocked, for how long, and by whom when Home Assistant knows. The history popup has Lock / Unlock or Open / Close too. In *Needs attention*, **Tap to lock** and **Tap to close** do just that.
+
+**Protect This House**, on the status card, locks the doors, closes the garage doors and gates, and can arm the alarm and lock the cars, all at once. It shows what it will do, and what it will leave alone and why, before you confirm. It only ever locks, closes or arms. **Settings → Security** chooses what it includes on each display.
+
+> **Can an automation show a camera?** Yes. Choose a helper in **Settings → Layout & Pages → Follow a helper**, then have the automation set it to a page's name (`security`) to open that page, or to a camera's ID (`camera.garage`) to open its live view. Adding `?page=security` or `?camera=camera.garage` to the dashboard's address does the same when it loads.
 
 > **Why does it ask "Are you sure?"** Unlocking a door, opening the garage and arming or disarming the alarm are things you don't want to do by brushing the screen. They always ask first. Locking and closing don't ask, because those are the safe direction. You can turn the question off per display in **Settings → Security**.
 
@@ -160,8 +168,8 @@ Every speaker and TV, with artwork, progress, volume and a media browser.
 </tr>
 </table>
 
-- **Calendar** shows your Home Assistant calendars as a month, with the next events on Home under *Up next*.
-- **Family** shows your Home Assistant to-do lists, with who added and finished each item, today's chores by person, who's home, and a coin to flip. Check things off from the wall: a shared display asks who you are with everyone's photos.
+- **Calendar** shows your Home Assistant calendars as a month, a week or a day, with the next events on Home under *Up next*. Where a calendar allows it, **+** adds an event, and an event's popup can edit or delete it.
+- **Family** shows your Home Assistant to-do lists, with who added and finished each item, today's chores by person, who's home, and a coin to flip. Check things off from the wall: a shared display asks who you are with everyone's photos. Tap a person, then **Ring device**, to make a lost phone ring.
 - **Weather**: its page has the conditions now, a chart and the hours of the next day, and the week ahead. Its dock button shows the temperature outside. Tap *Outside* on Home for the basics, and **Show More** for the page.
 - **Alerts** collects what needs attention: doors left open, low batteries, offline devices, updates, failed backups and Home Assistant repairs, grouped by room. A red dot on the Alerts button means there's something new.
 
@@ -204,7 +212,8 @@ Everything in **Settings** is for **this display**. The most useful places to st
 - **Layout & Pages**: switch pages on or off for this display and drag them into order, which page it opens on, and whether it goes back there after a minute or two without a touch.
 - **Rooms**: which rooms this display shows.
 - **Appearance**: themes, from calm **Flat** to seasonal ones like Christmas and Halloween, and a schedule that changes the theme by date.
-- **Home Page**: which cards Home shows, your shortcuts, the alarm and the timer.
+- **Home Page**: which cards Home shows, Classic or Tiles, your shortcuts, the alarm and the timer.
+- **Layout & Pages → Hide Home Assistant's sidebar**: for a wall display that should show only PG Dash.
 - **Hidden Items**: everything you've hidden, with **Show** to bring it back.
 - **Backup & Reset**: export a display's settings, copy them to another, or start that display over. Home Assistant isn't touched.
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.1.0 (unreleased)
+## 3.1.0 (2026-12-23)
 
 - **Cameras from automations:** the page helper (**Settings → Layout & Pages → Follow a helper**) can now be set to a camera's entity ID, such as `camera.garage`, to open that camera's live view on the display, whatever page it's on. Or add `?camera=camera.garage` to the dashboard's address. So the garage camera can come up when the garage door opens, and the doorbell's when it rings.
 - **Ask before running:** press and hold a script, scene, toggle or switch and tick **Ask before running**, and a tap on that display asks *Are you sure?* first. For a panic button or a *Disable automations* script on a wall tablet. The interface lock keeps it on.
