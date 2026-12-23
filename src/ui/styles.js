@@ -21,6 +21,7 @@ import {ALARMS_CSS} from './alarms.js';
 import {FAMILY_CSS} from './family.js';
 import {HA_STYLES} from './hacards.js';
 import {CAL_EXTRA_STYLES} from './calendar.js';
+import {REMOTE_CSS} from './media.js';
 
 const EXTRA_CSS = `
 .pg{background:var(--amb-base,#0b0d12)}
@@ -928,6 +929,18 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .wdays{display:flex;flex-direction:column;gap:2px;border-radius:18px;background:var(--tile);padding:6px 14px}
 .wday{display:grid;grid-template-columns:minmax(90px,1.1fr) 26px minmax(80px,1fr) 44px 40px minmax(90px,2fr) 40px;gap:10px;align-items:center;min-height:42px;font-size:14px}
 .wday b{font-weight:600}
+button.wday{width:100%;text-align:left;border-radius:10px;padding:0 6px;margin:0 -6px;box-sizing:content-box;color:inherit;font:inherit;cursor:pointer}
+button.wday:active{background:var(--track)}
+.wxd-top{display:flex;align-items:center;gap:16px;margin:4px 0 14px}
+.wxd-top .wic svg.i{width:54px;height:54px}
+.wxd-top .wt{font-size:44px;font-weight:600;letter-spacing:-.03em;line-height:1}
+.wxd-top .wt small{font-size:22px;color:var(--ink2);font-weight:500}
+.wxd-top .wc{color:var(--ink2);font-size:15px;margin-top:4px}
+.wxd-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:6px}
+.wxd-facts>div{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--track);font-size:13.5px;min-width:0}
+.wxd-facts svg.i{width:18px;height:18px;color:var(--ink2);flex:none}
+.wxd-facts span{color:var(--ink2)}
+.wxd-facts b{margin-left:auto;font-weight:650;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wday .ic svg.i{width:22px;height:22px}
 .wday .lab{color:var(--ink2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wday .wet{color:var(--cool);font-size:12.5px;text-align:right}
@@ -1216,4 +1229,4 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
+export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them

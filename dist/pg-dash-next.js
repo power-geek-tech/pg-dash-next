@@ -1489,9 +1489,57 @@ function laundryRoomText(a, fmt) {
 /** Worth a line on Home: running, paused, finished (until it's emptied or switched off) or showing an error. */
 const laundryBusy = a => ['running', 'paused', 'finished', 'error'].includes(a.phase);
 
+// \u2500\u2500 src/core/remote.js
+// A remote for TVs and streaming boxes (3.1.0, GitHub #10): arrows, OK, Back and Home, sent the way each integration takes them.
+// Most give the TV or box a `remote` entity on the same device (Apple TV, Roku, Android TV Remote for Google TV and Android TV,
+// Samsung, Sony Bravia), which takes remote.send_command with its own key names. Android TV over ADB (Fire TV too) and LG webOS
+// have no remote entity: their media player takes androidtv.adb_command and webostv.button. No DOM here.
+
+/** Each integration's names for the keys, in the order up, down, left, right, ok, back, home. */
+const RC_KEYS = ['up', 'down', 'left', 'right', 'ok', 'back', 'home'];
+const REMOTE_KEYS = {
+  apple_tv: ['up', 'down', 'left', 'right', 'select', 'menu', 'home'],
+  roku: ['up', 'down', 'left', 'right', 'select', 'back', 'home'],
+  androidtv_remote: ['DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'DPAD_CENTER', 'BACK', 'HOME'],
+  samsungtv: ['KEY_UP', 'KEY_DOWN', 'KEY_LEFT', 'KEY_RIGHT', 'KEY_ENTER', 'KEY_RETURN', 'KEY_HOME'],
+  braviatv: ['Up', 'Down', 'Left', 'Right', 'Confirm', 'Return', 'Home'],
+  androidtv: ['UP', 'DOWN', 'LEFT', 'RIGHT', 'CENTER', 'BACK', 'HOME'],   // ADB: androidtv.adb_command
+  webostv: ['UP', 'DOWN', 'LEFT', 'RIGHT', 'ENTER', 'BACK', 'HOME'],   // webostv.button
+};
+const REMOTE_PLATFORMS = Object.keys(REMOTE_KEYS);
+
+/** Every remote on a device, once per model: device \u2192 {id, platform}. `registry` is the entity registry as a Map. */
+function remoteIndex(registry, states) {
+  const out = new Map();
+  for (const [id, r] of registry) if (id.startsWith('remote.') && r.device_id && REMOTE_KEYS[r.platform] && states[id] && !out.has(r.device_id)) out.set(r.device_id, {id, platform: r.platform});
+  return out;
+}
+
+/** The remote for a media player, or null: {id (the entity the keys go to), platform, via 'remote'|'adb'|'webos'}. `idx` from remoteIndex(). */
+function remoteFor(mediaId, registry, idx) {
+  const reg = registry.get(mediaId), own = reg?.platform;
+  if (own === 'androidtv') return {id: mediaId, platform: own, via: 'adb'};
+  if (own === 'webostv') return {id: mediaId, platform: own, via: 'webos'};
+  const r = reg?.device_id && idx.get(reg.device_id);
+  return r ? {...r, via: 'remote'} : null;
+}
+
+/** The call for a key ('up', 'down', 'left', 'right', 'ok', 'back', 'home'), or null for one the remote doesn't know. */
+function remoteCall(r, key) {
+  const i = RC_KEYS.indexOf(key), name = r && REMOTE_KEYS[r.platform]?.[i];
+  if (!name) return null;
+  if (r.via === 'adb') return {domain: 'androidtv', service: 'adb_command', data: {entity_id: r.id, command: name}};
+  if (r.via === 'webos') return {domain: 'webostv', service: 'button', data: {entity_id: r.id, button: name}};
+  return {domain: 'remote', service: 'send_command', data: {entity_id: r.id, command: name}};
+}
+
+/** What a remote is called in the popup's line: "Apple TV remote". */
+const REMOTE_NAMES = {apple_tv: 'Apple TV', roku: 'Roku', androidtv_remote: 'Android TV Remote', samsungtv: 'Samsung', braviatv: 'Sony Bravia', androidtv: 'Android TV (ADB)', webostv: 'LG webOS'};
+
 // \u2500\u2500 src/core/model.js
 // Builds PG Dash's view of the house from Home Assistant: floors \u2192 rooms (areas) \u2192 devices.
 // Pure function of HA data, so it is unit-tested without a browser or a live HA.
+
 
 
 
@@ -1851,6 +1899,9 @@ function buildModel(ha, opts = {}) {
     const e = entities[playerOf[id] || id], v = entities[playerOf[from] || from];
     if (e?.kind === 'media' && v?.kind === 'media' && e !== v) e.volumeFrom = v.id;
   }
+  // A remote for each TV or streaming box that has one (remote.js, GitHub #10): the arrows, OK, Back and Home in its popup.
+  const remotes = remoteIndex(registry, ha.states || {});
+  for (const e of Object.values(entities)) if (e.kind === 'media') e.remote = remoteFor(e.id, registry, remotes);
   // Washers and dryers (laundry.js): their Power switch's tile shows the cycle, and comes into its room by itself.
   const laundry = laundryDevices(ha.states || {}, registry, devices, id => entities[id]?.room || null, opts.now || Date.now());
   for (const a of laundry) {
@@ -7756,6 +7807,7 @@ const ICON_PATHS = {
   micoff:'<path d="M15 9.3V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.6 2.5"/><path d="M18.5 11a6.5 6.5 0 0 1-1.1 3.6M5.5 11a6.5 6.5 0 0 0 10.2 5.4M12 17.5V21"/><path d="m3 3 18 18"/>',
   bear:'<circle cx="12" cy="13.5" r="6.5"/><circle cx="6.3" cy="6.8" r="2.3"/><circle cx="17.7" cy="6.8" r="2.3"/><path d="M10 16c1.2 1 2.8 1 4 0"/><path d="M9.5 12.5h.01M14.5 12.5h.01"/>',
   bath:'<path d="M4 12h16v3a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-3Z"/><path d="M6 12V5.5A2.5 2.5 0 0 1 10.5 4"/>',
+  remote:'<rect x="7" y="2.5" width="10" height="19" rx="3"/><circle cx="12" cy="8.5" r="2.2"/><path d="M10 14h.01M14 14h.01M10 17h.01M14 17h.01"/>',
   game:'<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7 11v3M5.5 12.5h3"/><path d="M15.5 11.5h.01M17.5 13.8h.01"/>',
   search:'<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/>',
   sofa:'<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3v-5Z"/><path d="M5 18v2M19 18v2"/>',
@@ -15114,8 +15166,152 @@ const CAL_EXTRA_STYLES = `
 .ce-notes{resize:vertical;min-height:70px;font:inherit}
 `;
 
+// \u2500\u2500 src/ui/media.js
+// Media: the chosen speaker or TV large, with transport, volume and power; every player in a list beside it.
+
+
+
+
+
+
+
+
+
+
+
+
+const ACTIVITY = {playing: 0, paused: 1, on: 2, idle: 2, buffering: 0, standby: 3, off: 4, unavailable: 5, unknown: 5};
+const mmss = s => (s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
+
+/**
+ * Players in list order. Until this display has its own order: playing, paused, on, then off, by name.
+ * Once arranged, the saved order holds (so the list doesn't jump around when something starts playing).
+ */
+function playerOrder(m, p) {
+  const natural = (p ? playersOn(p, m) : m.players).map(id => m.entities[id])
+    .sort((a, b) => ((ACTIVITY[a.state] ?? 2) - (ACTIVITY[b.state] ?? 2)) || a.name.localeCompare(b.name)).map(e => e.id);
+  return (p ? arranged(p, 'players', natural) : natural).map(id => m.entities[id]);
+}
+
+/** The player to show large: the one picked, else something playing in this display's room, else anything playing. */
+function pickPlayer(m, selected, roomId, p) {
+  const list = playerOrder(m, p), picked = list.find(e => e.id === selected);
+  if (picked) return picked;
+  return list.find(e => e.room === roomId && e.state === 'playing') || list.find(e => e.state === 'playing')
+    || list.find(e => e.room === roomId && e.available && !isOff(e)) || list[0] || null;
+}
+
+function artOf(e, hassUrl, cls = 'art') {
+  if (e.picture) return `<div class="${cls}" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>`;
+  return `<div class="${cls} ph">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`;
+}
+
+/** Shuffle or Repeat: lit while it's on, with what it's set to written underneath. */
+const modeButton = (act, e, on, ic, label) => `<button class="mode ${on ? 'on' : ''}" data-act="media-${act}" data-id="${esc(e.id)}" data-key="md-${act}" aria-pressed="${on}" aria-label="${label}"><span class="iconbtn">${icon(ic)}</span><small>${label}</small></button>`;
+/** The player's input, app or sound mode, as a chip that opens the list. */
+const pickChip = (e, kind) => (e.ctl[kind] ? `<button class="chip ghost" data-act="media-pick-open" data-id="${esc(e.id)}" data-k="${kind}">${icon(kind === 'sound' ? 'speaker' : 'input')}<span class="pc">${esc(e.ctl[kind].now || (kind === 'sound' ? 'Sound mode' : 'Source'))}</span></button>` : '');
+
+/** Opens the list of speakers to play together with. Not shown when there's nothing it could group with. */
+const groupChip = (m, p, e) => (e.group.length || groupable(m, e, playerOrder(m, p)).length ? `<button class="chip ghost ${e.group.length ? 'lit' : ''}" data-act="group-open" data-id="${esc(e.id)}">${icon('group')}${e.group.length ? `${e.group.length} together` : 'Group'}</button>` : '');
+
+/** For a TV without a volume slider of its own: whose volume to show here. Once chosen, it says whose. */
+const volumeChip = (m, p, e) => (!p.locked && (e.volumeFrom || volumeControl(e).kind !== 'level') && volumeChoices(m, e).length ? `<button class="chip ghost" data-act="volume-from-open" data-id="${esc(e.id)}">${icon('vol')}<span class="pc">${esc(e.volumeFrom ? `Volume: ${m.entities[e.volumeFrom].name}` : 'Volume from')}</span></button>` : '');
+
+function bigPlayer(e, {hassUrl, now, m, p}) {
+  const room = m.rooms[e.room]?.name;
+  const head = `<div class="eyebrow">${esc([room, e.name].filter(Boolean).join(' \u00b7 '))}</div>`;
+  if (!e.available) return `${head}<div class="bp-empty">${icon('alert')}<div>${esc(e.name)} isn't responding</div></div>`;
+  if (isOff(e)) return `${head}<div class="bp-empty">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}<div>${esc(e.name)} is off</div>
+    ${e.features & MP.on ? `<button class="btn primary" data-act="mpower" data-id="${esc(e.id)}" data-v="on">${icon('power')}Turn on</button>` : ''}</div>`;
+  const prog = mediaProgress(e, now);
+  const pos = prog != null ? prog * e.duration : null;
+  const ctl = e.ctl, can = bit => !!(ctl.play.features & bit), active = ['playing', 'paused', 'buffering'].includes(e.state);
+  return `${e.picture ? `<div class="bg" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : ''}${head}
+    <div class="bp-top">${artOf(e, hassUrl)}
+      <div class="meta"><div class="eyebrow" style="color:var(--accent)">${e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On'}</div>
+        <h2>${esc(e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing'))}</h2><div class="artist">${esc(e.title ? e.artist || '' : '')}</div>
+        <div class="groups">${e.remote ? `<button class="chip ghost" data-act="remote-open" data-id="${esc(e.id)}">${icon('remote')}Remote</button>` : ''}${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div></div></div>
+    ${prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : '<div class="scrub-gap"></div>'}
+    <div class="transport">
+      ${ctl.shuffle ? modeButton('shuffle', e, ctl.shuffle.on, 'shuffle', ctl.shuffle.on ? 'Shuffle on' : 'Shuffle off') : ''}
+      <button class="iconbtn" data-act="media" data-cmd="prev" data-id="${esc(e.id)}" aria-label="Previous" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
+      <button class="playbtn" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'}>${icon(e.state === 'playing' ? 'pause' : 'play')}</button>
+      <button class="iconbtn" data-act="media" data-cmd="next" data-id="${esc(e.id)}" aria-label="Next" ${can(MP.next) ? '' : 'disabled'}>${icon('next')}</button>
+      ${ctl.repeat ? modeButton('repeat', e, ctl.repeat.mode !== 'off', ctl.repeat.mode === 'one' ? 'repeat1' : 'repeat', {off: 'Repeat off', all: 'Repeat all', one: 'Repeat one'}[ctl.repeat.mode]) : ''}</div>
+    <div class="vol">${volumeRow(e, {tapSet: true, big: true, m})}</div>`;
+}
+
+/** The full player for one speaker or TV, as a popup: opened from its card on Home or in a room. The same controls as Media's large player. */
+function playerSheet(e, ctx) {
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</span><div><h2>${esc(e.name)}</h2><span>${esc(ctx.m.rooms[e.room]?.name || 'Speakers & TVs')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="bigplayer sheet-player" data-key="sp-${esc(e.id)}">${bigPlayer(e, ctx)}</div>`;
+}
+
+/**
+ * The remote (3.1.0, GitHub #10): arrows round OK, then Back and Home, and play or pause and the volume where the player has them.
+ * Keys go to the TV's or box's own remote (core/remote.js). Big targets, so it works by thumb on a phone.
+ */
+function remoteSheet(e, ctx) {
+  const k = (key, ic, label, cls = '') => `<button class="rc-k${cls}" data-act="rc-key" data-id="${esc(e.id)}" data-k="${key}" aria-label="${label}">${ic}</button>`;
+  const arrow = deg => `<span style="display:grid;transform:rotate(${deg}deg)">${icon('chev')}</span>`;
+  const can = bit => !!(e.features & bit), play = e.ctl?.play && (e.ctl.play.features & (MP.pause | MP.play));
+  const extras = [
+    play ? `<button class="rc-b" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="Play or pause">${icon(e.state === 'playing' ? 'pause' : 'play')}</button>` : '',
+    can(MP.volume) || can(MP.step) ? `<button class="rc-b" data-act="vol-step" data-v="down" data-id="${esc(e.id)}" aria-label="Volume down">${icon('vol')}<b>\u2212</b></button><button class="rc-b" data-act="vol-step" data-v="up" data-id="${esc(e.id)}" aria-label="Volume up">${icon('vol')}<b>+</b></button>` : '',
+  ].join('');
+  return `<div class="sheet-h"><button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button><div><h2>${esc(e.name)}</h2><span>Remote \u00b7 ${esc(REMOTE_NAMES[e.remote?.platform] || 'TV')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="rc" data-key="rc-${esc(e.id)}">
+      <div class="rc-pad">${k('up', arrow(-90), 'Up', ' u')}${k('left', arrow(180), 'Left', ' l')}${k('ok', '<b>OK</b>', 'OK', ' ok')}${k('right', arrow(0), 'Right', ' r')}${k('down', arrow(90), 'Down', ' d')}</div>
+      <div class="rc-row">${k('back', `${icon('back')}<span>Back</span>`, 'Back', ' w')}${k('home', `${icon('home')}<span>Home</span>`, 'Home', ' w')}</div>
+      ${extras ? `<div class="rc-row">${extras}</div>` : ''}
+    </div>`;
+}
+
+const REMOTE_CSS = `
+.rc{display:flex;flex-direction:column;align-items:center;gap:18px;padding:6px 0 10px}
+.rc-pad{display:grid;grid-template-columns:repeat(3,76px);grid-template-rows:repeat(3,76px);gap:8px;padding:12px;border-radius:50%;background:var(--track)}
+.rc-k{display:grid;place-items:center;padding:0;line-height:1;border-radius:50%;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);touch-action:manipulation}
+.rc-k:active{background:rgba(var(--glow),.25)}
+.rc-k svg.i{width:26px;height:26px}
+.rc-k.u{grid-area:1/2}.rc-k.l{grid-area:2/1}.rc-k.ok{grid-area:2/2;background:var(--accent);color:var(--accent-ink);border-color:transparent}.rc-k.r{grid-area:2/3}.rc-k.d{grid-area:3/2}
+.rc-k.ok b{font-size:18px;font-weight:700}
+.rc-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.rc-k.w{border-radius:99px;display:flex;gap:8px;padding:0 22px;height:52px;font-size:15px;font-weight:600}
+.rc-k.w svg.i{width:20px;height:20px}
+.rc-b{display:flex;align-items:center;gap:4px;height:52px;min-width:64px;justify-content:center;padding:0 16px;border-radius:99px;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);font-size:18px}
+.rc-b svg.i{width:20px;height:20px}
+.rc-b:active{background:rgba(var(--glow),.25)}
+.pg[data-layout=mini] .rc-pad{grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px)}
+`;
+
+/** Media's blocks: the large player, and the list of speakers and TVs. */
+function mediaBlocks({layout}) {
+  const ids = ['card.player', 'card.players'];
+  return {items: {'card.player': {name: 'Large player', icon: 'music', weight: 1.35}, 'card.players': {name: 'Speakers & TVs', icon: 'speaker'}},
+    std: isStacked(layout?.name) ? [ids] : padColumns(ids.map(id => [id]), layout?.name === 'wide' ? 3 : 2)};
+}
+
+function renderMedia(ctx) {
+  const {m, p, selPlayer, hassUrl} = ctx;
+  const list = playerOrder(m, p);
+  if (!list.length) return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1></div><div class="empty">${m.players.length ? `No speakers or TVs are on for this display, or their rooms are off. ${settingsLink('media', 'Media')}` : 'No speakers or TVs found in Home Assistant.'}</div></div>`;
+  const sel = pickPlayer(m, selPlayer, p.room, p);
+  const offline = m.offlinePlayers.filter(id => playerOn(p, m, m.entities[id]) && !list.includes(m.entities[id])).length;
+  const playing = list.filter(e => e.state === 'playing').length, on = list.filter(e => e.available && !isOff(e)).length;
+  const player = `<section class="card bigplayer" data-key="bp-${esc(sel.id)}">${bigPlayer(sel, ctx)}</section>`;
+  const players = `<section class="card scroll" data-key="players"><div class="card-h"><h3>Speakers &amp; TVs</h3></div><div class="players" ${sectionAttr('players')}>
+      ${list.map(e => { const b = itemBits(ctx, 'players', e.id, {grip: true}); return `<div role="button" tabindex="0" class="player ${e.id === sel.id ? 'picked' : ''}${b.cls}" ${b.on ? '' : `data-act="sel-player" data-id="${esc(e.id)}"`} ${b.attrs} data-key="pl-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
+        ${isOff(e) || !e.available ? `<div class="art off">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>` : artOf(e, hassUrl)}
+        <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([m.rooms[e.room]?.name, ...(!e.available ? ["Isn't responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' \u00b7 '))}</span></div>
+        ${b.on ? b.grip : e.available && !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true, m}) : ''}</div>`; }).join('')}
+    </div></section>`;
+  return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing \u00b7 ${on} on \u00b7 ${list.length} speakers &amp; TVs${offline ? ` \u00b7 ${offline} offline` : ''}</span>${mediaOffCalls(list, p.allOffSkip).count ? `<span class="end"><button class="chip" data-act="media-off">${icon('power')}All Media Off</button></span>` : ''}</div>
+  ${pageGrid(ctx, 'media', mediaBlocks(ctx), 'media', ids => ids.map(id => (id === 'card.player' ? player : players)).join('')) || `<div class="media">${player}${players}</div>`}</div>`;
+}
+
 // \u2500\u2500 src/ui/styles.js
 // PG Dash additions on top of the demo styles: first run, settings controls, picker search, HA icons.
+
 
 
 
@@ -16044,6 +16240,18 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .wdays{display:flex;flex-direction:column;gap:2px;border-radius:18px;background:var(--tile);padding:6px 14px}
 .wday{display:grid;grid-template-columns:minmax(90px,1.1fr) 26px minmax(80px,1fr) 44px 40px minmax(90px,2fr) 40px;gap:10px;align-items:center;min-height:42px;font-size:14px}
 .wday b{font-weight:600}
+button.wday{width:100%;text-align:left;border-radius:10px;padding:0 6px;margin:0 -6px;box-sizing:content-box;color:inherit;font:inherit;cursor:pointer}
+button.wday:active{background:var(--track)}
+.wxd-top{display:flex;align-items:center;gap:16px;margin:4px 0 14px}
+.wxd-top .wic svg.i{width:54px;height:54px}
+.wxd-top .wt{font-size:44px;font-weight:600;letter-spacing:-.03em;line-height:1}
+.wxd-top .wt small{font-size:22px;color:var(--ink2);font-weight:500}
+.wxd-top .wc{color:var(--ink2);font-size:15px;margin-top:4px}
+.wxd-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:6px}
+.wxd-facts>div{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--track);font-size:13.5px;min-width:0}
+.wxd-facts svg.i{width:18px;height:18px;color:var(--ink2);flex:none}
+.wxd-facts span{color:var(--ink2)}
+.wxd-facts b{margin-left:auto;font-weight:650;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wday .ic svg.i{width:22px;height:22px}
 .wday .lab{color:var(--ink2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wday .wet{color:var(--cool);font-size:12.5px;text-align:right}
@@ -16332,7 +16540,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
+const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
 
 // \u2500\u2500 src/core/attention.js
 // When a collapsed Status card opens by itself: something needs attention that wasn't there when it was collapsed.
@@ -17913,111 +18121,6 @@ function renderClimate(ctx) {
   const own = pageGrid(ctx, 'climate', climateBlocks(ctx), 'climate', ids => ids.map(id => (id === 'card.rooms' ? roomsCard : id === 'card.csc' ? scCard : tstat(m.entities[id]))).join(''));
   return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1><span class="sub">${esc(sub)}</span></div>
     ${own || `<div class="climate" style="--cols:${cols}">${ts.map(tstat).join('')}${scCard ? `<div class="csc-side">${roomsCard}${scCard}</div>` : roomsCard}</div>`}</div>`;
-}
-
-// \u2500\u2500 src/ui/media.js
-// Media: the chosen speaker or TV large, with transport, volume and power; every player in a list beside it.
-
-
-
-
-
-
-
-
-
-
-
-const ACTIVITY = {playing: 0, paused: 1, on: 2, idle: 2, buffering: 0, standby: 3, off: 4, unavailable: 5, unknown: 5};
-const mmss = s => (s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
-
-/**
- * Players in list order. Until this display has its own order: playing, paused, on, then off, by name.
- * Once arranged, the saved order holds (so the list doesn't jump around when something starts playing).
- */
-function playerOrder(m, p) {
-  const natural = (p ? playersOn(p, m) : m.players).map(id => m.entities[id])
-    .sort((a, b) => ((ACTIVITY[a.state] ?? 2) - (ACTIVITY[b.state] ?? 2)) || a.name.localeCompare(b.name)).map(e => e.id);
-  return (p ? arranged(p, 'players', natural) : natural).map(id => m.entities[id]);
-}
-
-/** The player to show large: the one picked, else something playing in this display's room, else anything playing. */
-function pickPlayer(m, selected, roomId, p) {
-  const list = playerOrder(m, p), picked = list.find(e => e.id === selected);
-  if (picked) return picked;
-  return list.find(e => e.room === roomId && e.state === 'playing') || list.find(e => e.state === 'playing')
-    || list.find(e => e.room === roomId && e.available && !isOff(e)) || list[0] || null;
-}
-
-function artOf(e, hassUrl, cls = 'art') {
-  if (e.picture) return `<div class="${cls}" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>`;
-  return `<div class="${cls} ph">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`;
-}
-
-/** Shuffle or Repeat: lit while it's on, with what it's set to written underneath. */
-const modeButton = (act, e, on, ic, label) => `<button class="mode ${on ? 'on' : ''}" data-act="media-${act}" data-id="${esc(e.id)}" data-key="md-${act}" aria-pressed="${on}" aria-label="${label}"><span class="iconbtn">${icon(ic)}</span><small>${label}</small></button>`;
-/** The player's input, app or sound mode, as a chip that opens the list. */
-const pickChip = (e, kind) => (e.ctl[kind] ? `<button class="chip ghost" data-act="media-pick-open" data-id="${esc(e.id)}" data-k="${kind}">${icon(kind === 'sound' ? 'speaker' : 'input')}<span class="pc">${esc(e.ctl[kind].now || (kind === 'sound' ? 'Sound mode' : 'Source'))}</span></button>` : '');
-
-/** Opens the list of speakers to play together with. Not shown when there's nothing it could group with. */
-const groupChip = (m, p, e) => (e.group.length || groupable(m, e, playerOrder(m, p)).length ? `<button class="chip ghost ${e.group.length ? 'lit' : ''}" data-act="group-open" data-id="${esc(e.id)}">${icon('group')}${e.group.length ? `${e.group.length} together` : 'Group'}</button>` : '');
-
-/** For a TV without a volume slider of its own: whose volume to show here. Once chosen, it says whose. */
-const volumeChip = (m, p, e) => (!p.locked && (e.volumeFrom || volumeControl(e).kind !== 'level') && volumeChoices(m, e).length ? `<button class="chip ghost" data-act="volume-from-open" data-id="${esc(e.id)}">${icon('vol')}<span class="pc">${esc(e.volumeFrom ? `Volume: ${m.entities[e.volumeFrom].name}` : 'Volume from')}</span></button>` : '');
-
-function bigPlayer(e, {hassUrl, now, m, p}) {
-  const room = m.rooms[e.room]?.name;
-  const head = `<div class="eyebrow">${esc([room, e.name].filter(Boolean).join(' \u00b7 '))}</div>`;
-  if (!e.available) return `${head}<div class="bp-empty">${icon('alert')}<div>${esc(e.name)} isn't responding</div></div>`;
-  if (isOff(e)) return `${head}<div class="bp-empty">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}<div>${esc(e.name)} is off</div>
-    ${e.features & MP.on ? `<button class="btn primary" data-act="mpower" data-id="${esc(e.id)}" data-v="on">${icon('power')}Turn on</button>` : ''}</div>`;
-  const prog = mediaProgress(e, now);
-  const pos = prog != null ? prog * e.duration : null;
-  const ctl = e.ctl, can = bit => !!(ctl.play.features & bit), active = ['playing', 'paused', 'buffering'].includes(e.state);
-  return `${e.picture ? `<div class="bg" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : ''}${head}
-    <div class="bp-top">${artOf(e, hassUrl)}
-      <div class="meta"><div class="eyebrow" style="color:var(--accent)">${e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On'}</div>
-        <h2>${esc(e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing'))}</h2><div class="artist">${esc(e.title ? e.artist || '' : '')}</div>
-        <div class="groups">${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div></div></div>
-    ${prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : '<div class="scrub-gap"></div>'}
-    <div class="transport">
-      ${ctl.shuffle ? modeButton('shuffle', e, ctl.shuffle.on, 'shuffle', ctl.shuffle.on ? 'Shuffle on' : 'Shuffle off') : ''}
-      <button class="iconbtn" data-act="media" data-cmd="prev" data-id="${esc(e.id)}" aria-label="Previous" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
-      <button class="playbtn" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'}>${icon(e.state === 'playing' ? 'pause' : 'play')}</button>
-      <button class="iconbtn" data-act="media" data-cmd="next" data-id="${esc(e.id)}" aria-label="Next" ${can(MP.next) ? '' : 'disabled'}>${icon('next')}</button>
-      ${ctl.repeat ? modeButton('repeat', e, ctl.repeat.mode !== 'off', ctl.repeat.mode === 'one' ? 'repeat1' : 'repeat', {off: 'Repeat off', all: 'Repeat all', one: 'Repeat one'}[ctl.repeat.mode]) : ''}</div>
-    <div class="vol">${volumeRow(e, {tapSet: true, big: true, m})}</div>`;
-}
-
-/** The full player for one speaker or TV, as a popup: opened from its card on Home or in a room. The same controls as Media's large player. */
-function playerSheet(e, ctx) {
-  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</span><div><h2>${esc(e.name)}</h2><span>${esc(ctx.m.rooms[e.room]?.name || 'Speakers & TVs')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    <div class="bigplayer sheet-player" data-key="sp-${esc(e.id)}">${bigPlayer(e, ctx)}</div>`;
-}
-
-/** Media's blocks: the large player, and the list of speakers and TVs. */
-function mediaBlocks({layout}) {
-  const ids = ['card.player', 'card.players'];
-  return {items: {'card.player': {name: 'Large player', icon: 'music', weight: 1.35}, 'card.players': {name: 'Speakers & TVs', icon: 'speaker'}},
-    std: isStacked(layout?.name) ? [ids] : padColumns(ids.map(id => [id]), layout?.name === 'wide' ? 3 : 2)};
-}
-
-function renderMedia(ctx) {
-  const {m, p, selPlayer, hassUrl} = ctx;
-  const list = playerOrder(m, p);
-  if (!list.length) return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1></div><div class="empty">${m.players.length ? `No speakers or TVs are on for this display, or their rooms are off. ${settingsLink('media', 'Media')}` : 'No speakers or TVs found in Home Assistant.'}</div></div>`;
-  const sel = pickPlayer(m, selPlayer, p.room, p);
-  const offline = m.offlinePlayers.filter(id => playerOn(p, m, m.entities[id]) && !list.includes(m.entities[id])).length;
-  const playing = list.filter(e => e.state === 'playing').length, on = list.filter(e => e.available && !isOff(e)).length;
-  const player = `<section class="card bigplayer" data-key="bp-${esc(sel.id)}">${bigPlayer(sel, ctx)}</section>`;
-  const players = `<section class="card scroll" data-key="players"><div class="card-h"><h3>Speakers &amp; TVs</h3></div><div class="players" ${sectionAttr('players')}>
-      ${list.map(e => { const b = itemBits(ctx, 'players', e.id, {grip: true}); return `<div role="button" tabindex="0" class="player ${e.id === sel.id ? 'picked' : ''}${b.cls}" ${b.on ? '' : `data-act="sel-player" data-id="${esc(e.id)}"`} ${b.attrs} data-key="pl-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
-        ${isOff(e) || !e.available ? `<div class="art off">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>` : artOf(e, hassUrl)}
-        <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([m.rooms[e.room]?.name, ...(!e.available ? ["Isn't responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' \u00b7 '))}</span></div>
-        ${b.on ? b.grip : e.available && !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true, m}) : ''}</div>`; }).join('')}
-    </div></section>`;
-  return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing \u00b7 ${on} on \u00b7 ${list.length} speakers &amp; TVs${offline ? ` \u00b7 ${offline} offline` : ''}</span>${mediaOffCalls(list, p.allOffSkip).count ? `<span class="end"><button class="chip" data-act="media-off">${icon('power')}All Media Off</button></span>` : ''}</div>
-  ${pageGrid(ctx, 'media', mediaBlocks(ctx), 'media', ids => ids.map(id => (id === 'card.player' ? player : players)).join('')) || `<div class="media">${player}${players}</div>`}</div>`;
 }
 
 // \u2500\u2500 src/ui/security.js
@@ -20663,9 +20766,9 @@ function wxParts({states, now, use24, forecast = {}, units = null}, id, {hours: 
     const lo = Math.min(...lows, ...highs), hi = Math.max(...highs, ...lows), span = (hi - lo) || 1;
     days = `<div class="wdays">${daily.map((d, i) => {
       const l = wnum(d.templow ?? d.temperature) ?? lo, h = wnum(d.temperature) ?? l;
-      return `<div class="wday"><b>${esc(wxDayName(new Date(d.datetime), i))}</b><span class="ic">${icon(weatherIcon(d.condition))}</span><span class="lab">${esc(weatherLabel(d.condition))}</span>
+      return `<button class="wday" data-act="wx-day" data-id="${esc(id)}" data-v="${i}" aria-label="${esc(`${wxDayName(new Date(d.datetime), i)}: ${weatherLabel(d.condition)}, high ${wdeg(d.temperature)}, low ${wdeg(d.templow)} \u00b7 details`)}"><b>${esc(wxDayName(new Date(d.datetime), i))}</b><span class="ic">${icon(weatherIcon(d.condition))}</span><span class="lab">${esc(weatherLabel(d.condition))}</span>
         <span class="wet num">${esc(wetText(d, a.precipitation_unit))}</span><span class="lo num">${wdeg(d.templow)}</span>
-        <span class="range"><i style="left:${((l - lo) / span * 100).toFixed(1)}%;right:${(100 - (h - lo) / span * 100).toFixed(1)}%"></i></span><b class="hi num">${wdeg(d.temperature)}</b></div>`; }).join('')}</div>`;
+        <span class="range"><i style="left:${((l - lo) / span * 100).toFixed(1)}%;right:${(100 - (h - lo) / span * 100).toFixed(1)}%"></i></span><b class="hi num">${wdeg(d.temperature)}</b></button>`; }).join('')}</div>`;
   }
   const dateLine = now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
   const attribution = a.attribution ? `<p class="wattr">${esc(a.attribution)}</p>` : '';
@@ -20714,6 +20817,38 @@ function weatherSheet(ctx, id) {
       ${w.noForecast}${w.attribution}
       <div class="sheet-actions"${full ? ' style="justify-content:flex-start"' : ''}>${full ? `<button class="btn" data-act="more" data-id="${esc(id)}">More in Home Assistant</button>`
         : `<button class="btn primary" data-act="nav" data-v="weather">${icon('cloudsun')}Show More</button>`}</div>
+    </div>`;
+}
+
+/**
+ * One day's forecast (3.1.0, GitHub #10), from a tap on it in the popup or on the Weather page: its sky, high and low, rain, wind,
+ * humidity and UV where the source gives them, and its hours as a chart and a row when the hourly forecast reaches that day.
+ * Its back arrow returns to the popup it came from.
+ */
+function wxDaySheet(ctx, s) {
+  const st = ctx.states[s.id], d = (ctx.forecast?.daily || [])[s.i];
+  if (!st || !d) return '';
+  const a = weatherIn(st.attributes || {}, ctx.units), day = new Date(d.datetime), use24 = ctx.use24;
+  const key = day.toDateString(), name = wxDayName(day, s.i), date = day.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+  const hours = (ctx.forecast?.hourly || []).filter(h => new Date(h.datetime).toDateString() === key && Date.parse(h.datetime) + 3600e3 > +ctx.now);
+  const hourName = dt => { const hr = dt.getHours(); return use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
+  const dir = compassPoint(d.wind_bearing);
+  const facts = [
+    ['droplet', 'Rain', [wnum(d.precipitation_probability) != null ? `${Math.round(d.precipitation_probability)}% chance` : '', wnum(d.precipitation) > 0 ? wfmt(d.precipitation, a.precipitation_unit, 2) : ''].filter(Boolean).join(' \u00b7 ')],
+    ['wind', 'Wind', wnum(d.wind_speed) != null ? `${wfmt(d.wind_speed, a.wind_speed_unit)}${dir ? ` from the ${dir}` : ''}${wnum(d.wind_gust_speed) != null ? ` \u00b7 gusts ${wfmt(d.wind_gust_speed, a.wind_speed_unit)}` : ''}` : ''],
+    ['droplet', 'Humidity', wnum(d.humidity) != null ? `${Math.round(d.humidity)}%` : ''],
+    ['sun', 'UV index', wnum(d.uv_index) != null ? wfmt(d.uv_index, '', 1) : ''],
+    ['cloud', 'Clouds', wnum(d.cloud_coverage) != null ? `${Math.round(d.cloud_coverage)}%` : ''],
+    ['thermo', 'Feels like', wnum(d.apparent_temperature) != null ? wdeg(d.apparent_temperature) : ''],
+  ].filter(f => f[2]);
+  const row = hours.length ? `<div class="whours"><div class="track" style="width:${hours.length * 64}px"><div class="hrow">${hours.map(h => `<div class="hr"><time>${hourName(new Date(h.datetime))}</time>${icon(weatherIcon(h.condition))}<b class="num">${wdeg(h.temperature)}</b><small class="num">${esc(wetText(h, a.precipitation_unit))}</small></div>`).join('')}</div></div></div>` : '';
+  return `<div class="sheet-h">${s.back ? `<button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button>` : `<span class="iconbtn" style="background:rgba(var(--glow),.16);color:var(--accent)">${icon(weatherIcon(d.condition))}</span>`}
+      <div><h2>${esc(name)}</h2><span>${esc(s.i > 1 ? day.toLocaleDateString('en-US', {month: 'long', day: 'numeric'}) : date)}</span></div><span class="end">${wxClose}</span></div>
+    <div class="wbody wxd">
+      <div class="wxd-top"><span class="wic">${icon(weatherIcon(d.condition))}</span><div><div class="wt num">${wdeg(d.temperature)}<small> / ${wdeg(d.templow)}</small></div><div class="wc">${esc(weatherLabel(d.condition))}</div></div></div>
+      ${facts.length ? `<div class="wxd-facts">${facts.map(([ic, k, v]) => `<div>${icon(ic)}<span>${esc(k)}</span><b class="num">${esc(v)}</b></div>`).join('')}</div>` : ''}
+      ${hours.length ? `<div class="sect-t">Hour by hour</div>${hours.length > 1 ? wxChart(hours, hourName) : ''}${row}`
+        : `<p class="hint">${s.i === 0 ? 'The rest of today has no hourly forecast.' : 'The hourly forecast doesn\u2019t reach this day yet.'}</p>`}
     </div>`;
 }
 
@@ -21582,6 +21717,7 @@ function createScene(host, moves) {
 // \u2500\u2500 src/index.js
 // PG Dash (Next) custom card: `type: custom:pg-dash-next`, meant for a panel view on a wall display or a phone.
 // Home is this display's own room; Rooms, Climate, Media, Security, Calendar and Family are the same on every display.
+
 
 
 
@@ -23583,6 +23719,11 @@ class PgDash extends HTMLElement {
       if (e?.kind !== 'media') { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
       html = playerSheet(e, ctx);
     }
+    else if (s.type === 'remote') {
+      const e = ctx.m.entities[s.id];
+      if (!e?.remote) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+      html = remoteSheet(e, ctx);
+    }
     else if (s.type === 'players') html = playerPickerSheet(ctx, s);
     else if (s.type === 'add-players') html = addPlayersSheet(ctx, s);
     else if (s.type === 'player-info') {
@@ -23602,6 +23743,7 @@ class PgDash extends HTMLElement {
       html = browseSheet(ctx, s);
     }
     else if (s.type === 'weather') html = weatherSheet(ctx, s.id);
+    else if (s.type === 'wx-day') { html = wxDaySheet(ctx, s); if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); } }
     else if (s.type === 'person') {
       if (!ctx.m.people.some(x => x.id === s.id)) { this._sheet = null; return this._renderSheet(ctx); }
       html = personSheet(ctx, s.id, s.map);
@@ -25048,6 +25190,7 @@ class PgDash extends HTMLElement {
       }
       case 'todo-tick': return this._famTick(id, el.dataset.uid);   // Home's to-do tile too: who ticked it off goes in its note, as on the Family page
       case 'todo-clear': return this._call(todoClearCalls(id));
+      case 'wx-day': this._sheet = {type: 'wx-day', id, i: +el.dataset.v || 0, back: this._sheet?.type === 'weather' ? this._sheet : null}; return this._render();   // a day's forecast (GitHub #10)
       case 'close-sheet':
         if (this._sheet?.type === 'tile-add' && !this._profile.locked && (cleanTiles(this._profile.tiles).seen || []).length < CARD_REG.length) { const t = cleanTiles(this._profile.tiles); this._sheet = null; return this._save({tiles: {...t, seen: CARD_REG.map(c => c.id)}}); }   // the Add panel has been seen: nothing in it is New any more
         if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }   // a repair or backup may have been dealt with
@@ -25273,6 +25416,9 @@ class PgDash extends HTMLElement {
         this._haptic(); this._call(mediaPickCalls(e, k, el.dataset.v));
         return this._optimistic(id, {ctl: {...e.ctl, [k]: {...c, now: el.dataset.v}}});
       }
+      // The remote (GitHub #10): its popup from the player, and each key, sent to the TV's or box's own remote
+      case 'remote-open': if (e?.remote) { this._keepPlayer(); this._sheet = {type: 'remote', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
+      case 'rc-key': { const c = e?.remote && remoteCall(e.remote, el.dataset.k); if (c) { this._haptic(); this._call([c]); } return; }
       case 'vol-step': if (e) { this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;
       case 'mute': if (e) { this._call(muteCalls(e, !e.muted)); this._haptic(); this._optimistic(id, {muted: !e.muted}); } return;
       case 'home-add': this._sheet = {type: 'players', mode: 'add'}; return this._render();

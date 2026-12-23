@@ -95,9 +95,9 @@ function wxParts({states, now, use24, forecast = {}, units = null}, id, {hours: 
     const lo = Math.min(...lows, ...highs), hi = Math.max(...highs, ...lows), span = (hi - lo) || 1;
     days = `<div class="wdays">${daily.map((d, i) => {
       const l = wnum(d.templow ?? d.temperature) ?? lo, h = wnum(d.temperature) ?? l;
-      return `<div class="wday"><b>${esc(wxDayName(new Date(d.datetime), i))}</b><span class="ic">${icon(weatherIcon(d.condition))}</span><span class="lab">${esc(weatherLabel(d.condition))}</span>
+      return `<button class="wday" data-act="wx-day" data-id="${esc(id)}" data-v="${i}" aria-label="${esc(`${wxDayName(new Date(d.datetime), i)}: ${weatherLabel(d.condition)}, high ${wdeg(d.temperature)}, low ${wdeg(d.templow)} · details`)}"><b>${esc(wxDayName(new Date(d.datetime), i))}</b><span class="ic">${icon(weatherIcon(d.condition))}</span><span class="lab">${esc(weatherLabel(d.condition))}</span>
         <span class="wet num">${esc(wetText(d, a.precipitation_unit))}</span><span class="lo num">${wdeg(d.templow)}</span>
-        <span class="range"><i style="left:${((l - lo) / span * 100).toFixed(1)}%;right:${(100 - (h - lo) / span * 100).toFixed(1)}%"></i></span><b class="hi num">${wdeg(d.temperature)}</b></div>`; }).join('')}</div>`;
+        <span class="range"><i style="left:${((l - lo) / span * 100).toFixed(1)}%;right:${(100 - (h - lo) / span * 100).toFixed(1)}%"></i></span><b class="hi num">${wdeg(d.temperature)}</b></button>`; }).join('')}</div>`;
   }
   const dateLine = now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
   const attribution = a.attribution ? `<p class="wattr">${esc(a.attribution)}</p>` : '';
@@ -146,6 +146,38 @@ export function weatherSheet(ctx, id) {
       ${w.noForecast}${w.attribution}
       <div class="sheet-actions"${full ? ' style="justify-content:flex-start"' : ''}>${full ? `<button class="btn" data-act="more" data-id="${esc(id)}">More in Home Assistant</button>`
         : `<button class="btn primary" data-act="nav" data-v="weather">${icon('cloudsun')}Show More</button>`}</div>
+    </div>`;
+}
+
+/**
+ * One day's forecast (3.1.0, GitHub #10), from a tap on it in the popup or on the Weather page: its sky, high and low, rain, wind,
+ * humidity and UV where the source gives them, and its hours as a chart and a row when the hourly forecast reaches that day.
+ * Its back arrow returns to the popup it came from.
+ */
+export function wxDaySheet(ctx, s) {
+  const st = ctx.states[s.id], d = (ctx.forecast?.daily || [])[s.i];
+  if (!st || !d) return '';
+  const a = weatherIn(st.attributes || {}, ctx.units), day = new Date(d.datetime), use24 = ctx.use24;
+  const key = day.toDateString(), name = wxDayName(day, s.i), date = day.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+  const hours = (ctx.forecast?.hourly || []).filter(h => new Date(h.datetime).toDateString() === key && Date.parse(h.datetime) + 3600e3 > +ctx.now);
+  const hourName = dt => { const hr = dt.getHours(); return use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
+  const dir = compassPoint(d.wind_bearing);
+  const facts = [
+    ['droplet', 'Rain', [wnum(d.precipitation_probability) != null ? `${Math.round(d.precipitation_probability)}% chance` : '', wnum(d.precipitation) > 0 ? wfmt(d.precipitation, a.precipitation_unit, 2) : ''].filter(Boolean).join(' · ')],
+    ['wind', 'Wind', wnum(d.wind_speed) != null ? `${wfmt(d.wind_speed, a.wind_speed_unit)}${dir ? ` from the ${dir}` : ''}${wnum(d.wind_gust_speed) != null ? ` · gusts ${wfmt(d.wind_gust_speed, a.wind_speed_unit)}` : ''}` : ''],
+    ['droplet', 'Humidity', wnum(d.humidity) != null ? `${Math.round(d.humidity)}%` : ''],
+    ['sun', 'UV index', wnum(d.uv_index) != null ? wfmt(d.uv_index, '', 1) : ''],
+    ['cloud', 'Clouds', wnum(d.cloud_coverage) != null ? `${Math.round(d.cloud_coverage)}%` : ''],
+    ['thermo', 'Feels like', wnum(d.apparent_temperature) != null ? wdeg(d.apparent_temperature) : ''],
+  ].filter(f => f[2]);
+  const row = hours.length ? `<div class="whours"><div class="track" style="width:${hours.length * 64}px"><div class="hrow">${hours.map(h => `<div class="hr"><time>${hourName(new Date(h.datetime))}</time>${icon(weatherIcon(h.condition))}<b class="num">${wdeg(h.temperature)}</b><small class="num">${esc(wetText(h, a.precipitation_unit))}</small></div>`).join('')}</div></div></div>` : '';
+  return `<div class="sheet-h">${s.back ? `<button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button>` : `<span class="iconbtn" style="background:rgba(var(--glow),.16);color:var(--accent)">${icon(weatherIcon(d.condition))}</span>`}
+      <div><h2>${esc(name)}</h2><span>${esc(s.i > 1 ? day.toLocaleDateString('en-US', {month: 'long', day: 'numeric'}) : date)}</span></div><span class="end">${wxClose}</span></div>
+    <div class="wbody wxd">
+      <div class="wxd-top"><span class="wic">${icon(weatherIcon(d.condition))}</span><div><div class="wt num">${wdeg(d.temperature)}<small> / ${wdeg(d.templow)}</small></div><div class="wc">${esc(weatherLabel(d.condition))}</div></div></div>
+      ${facts.length ? `<div class="wxd-facts">${facts.map(([ic, k, v]) => `<div>${icon(ic)}<span>${esc(k)}</span><b class="num">${esc(v)}</b></div>`).join('')}</div>` : ''}
+      ${hours.length ? `<div class="sect-t">Hour by hour</div>${hours.length > 1 ? wxChart(hours, hourName) : ''}${row}`
+        : `<p class="hint">${s.i === 0 ? 'The rest of today has no hourly forecast.' : 'The hourly forecast doesn’t reach this day yet.'}</p>`}
     </div>`;
 }
 

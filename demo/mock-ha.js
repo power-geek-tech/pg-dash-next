@@ -190,6 +190,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     soon(() => set(id, 'off', {in_progress: false, update_percentage: null, installed_version: v}), 2200);
   }
 
+  const keys = [];   // remote keys sent, for tests
   const SERVICES = {
     update: {install: installUpdate},
     // Check now in Settings → About: with update=check the Marketplace "finds" the newer version (demo_next) a moment later.
@@ -229,6 +230,8 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     lock: {lock: id => { set(id, 'locking'); soon(() => set(id, 'locked'), 900); }, unlock: id => { set(id, 'unlocking'); soon(() => set(id, 'unlocked'), 900); }},
     cover: {open_cover: id => moveCover(id, 100), close_cover: id => moveCover(id, 0), set_cover_position: (id, d) => moveCover(id, d.position), stop_cover: stopCover,
       open_cover_tilt: id => set(id, null, {current_tilt_position: 100}), close_cover_tilt: id => set(id, null, {current_tilt_position: 0}), stop_cover_tilt: () => {}},
+    // The Living Room TV's remote (3.1.0, GitHub #10): the keys reach the box; the drawing has nothing to move.
+    remote: {send_command: (id, data) => { keys.push(data.command); }, turn_on: () => {}, turn_off: () => {}},
     media_player: {media_play: resume, media_pause: pause, media_play_pause: id => (get(id).state === 'playing' ? pause(id) : resume(id)),
       media_next_track: id => skip(id, 1), media_previous_track: id => skip(id, -1),
       volume_set: (id, d) => volume(id, d.volume_level), volume_up: id => volume(id, (get(id).attributes.volume_level || 0) + 0.05), volume_down: id => volume(id, (get(id).attributes.volume_level || 0) - 0.05),
@@ -480,7 +483,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     hass.services = {...hass.services, hannounce: {announce: {}, replay: {}}, notify: {...hass.services.notify, mobile_app_jordans_phone: {}}, assist_satellite: {announce: {}}};
     house.states['assist_satellite.kitchen_display'] = {state: 'idle', last_changed: now.toISOString(), last_updated: now.toISOString(), attributes: {friendly_name: 'Kitchen Display Assist satellite', supported_features: 3}};
   }
-  return {hass, services: SERVICES, position, announced: sent,
+  return {hass, services: SERVICES, position, announced: sent, remoteKeys: keys,
     /** Time passing: call it every second or so. `warm` also lets running thermostats move their rooms. */
     tick({warm = false} = {}) { const a = nextTracks(), b = warm && drift(); if (a || b) changed(); }};
 }

@@ -56,10 +56,11 @@ import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, 
 import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
 import {renderClimate, dial, dialFrame, dialValue, climatePicker, thermostatCard} from './ui/climate.js';
-import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet} from './ui/media.js';
+import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet, remoteSheet} from './ui/media.js';
 import {renderSecurity, liveCameraCard, protectSheet} from './ui/security.js';
 import {protectPlan, protectChosen, cleanProtect, isSecureNow, sentText, PROTECT_ARM} from './core/protect.js';
 import {renderCalendar, calDaySheet, calEventSheet, calEditSheet, keyDay} from './ui/calendar.js';
+import {remoteCall} from './core/remote.js';
 import {calWritable, calCan, calDraft, draftOf, draftProblem, calCreateMsg, calUpdateMsg, calDeleteMsg, calError, CAL_CACHE_KEY, calCacheRead, calCacheText, calCacheKey, todoEvents, calPageShown} from './core/calextras.js';
 import {calRange, calStep, cleanCalView} from './core/calmonth.js';
 import {renderTasks, famInfo, famItemSheet, famWhoSheet, choresSheet} from './ui/family.js';
@@ -71,7 +72,7 @@ import {homePlayers, homePlayersPatch, addPlayer} from './core/players.js';
 import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet, cameraPickSheet, homeCamSheet} from './ui/playerlist.js';
 import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSheet, BROWSE_LIMIT} from './ui/player.js';
 import {browserInfo} from './core/browser.js';
-import {weatherSheet, renderWeather} from './ui/weather.js';
+import {weatherSheet, renderWeather, wxDaySheet} from './ui/weather.js';
 import {personSheet} from './ui/person.js';
 import {personRingDevices, allRingDevices, ringDefault, canRing, ringScriptReady, ringScriptOld, ringScript, ringCall, ringPhase, RING_SCRIPT_ID, RING_MAX_S} from './core/ringdevice.js';
 import {renderAlerts, issueMenuSheet, ignoredSheet, haPageSheet} from './ui/alerts.js';
@@ -2005,6 +2006,11 @@ class PgDash extends HTMLElement {
       if (e?.kind !== 'media') { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
       html = playerSheet(e, ctx);
     }
+    else if (s.type === 'remote') {
+      const e = ctx.m.entities[s.id];
+      if (!e?.remote) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+      html = remoteSheet(e, ctx);
+    }
     else if (s.type === 'players') html = playerPickerSheet(ctx, s);
     else if (s.type === 'add-players') html = addPlayersSheet(ctx, s);
     else if (s.type === 'player-info') {
@@ -2024,6 +2030,7 @@ class PgDash extends HTMLElement {
       html = browseSheet(ctx, s);
     }
     else if (s.type === 'weather') html = weatherSheet(ctx, s.id);
+    else if (s.type === 'wx-day') { html = wxDaySheet(ctx, s); if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); } }
     else if (s.type === 'person') {
       if (!ctx.m.people.some(x => x.id === s.id)) { this._sheet = null; return this._renderSheet(ctx); }
       html = personSheet(ctx, s.id, s.map);
@@ -3470,6 +3477,7 @@ class PgDash extends HTMLElement {
       }
       case 'todo-tick': return this._famTick(id, el.dataset.uid);   // Home's to-do tile too: who ticked it off goes in its note, as on the Family page
       case 'todo-clear': return this._call(todoClearCalls(id));
+      case 'wx-day': this._sheet = {type: 'wx-day', id, i: +el.dataset.v || 0, back: this._sheet?.type === 'weather' ? this._sheet : null}; return this._render();   // a day's forecast (GitHub #10)
       case 'close-sheet':
         if (this._sheet?.type === 'tile-add' && !this._profile.locked && (cleanTiles(this._profile.tiles).seen || []).length < CARD_REG.length) { const t = cleanTiles(this._profile.tiles); this._sheet = null; return this._save({tiles: {...t, seen: CARD_REG.map(c => c.id)}}); }   // the Add panel has been seen: nothing in it is New any more
         if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }   // a repair or backup may have been dealt with
@@ -3695,6 +3703,9 @@ class PgDash extends HTMLElement {
         this._haptic(); this._call(mediaPickCalls(e, k, el.dataset.v));
         return this._optimistic(id, {ctl: {...e.ctl, [k]: {...c, now: el.dataset.v}}});
       }
+      // The remote (GitHub #10): its popup from the player, and each key, sent to the TV's or box's own remote
+      case 'remote-open': if (e?.remote) { this._keepPlayer(); this._sheet = {type: 'remote', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
+      case 'rc-key': { const c = e?.remote && remoteCall(e.remote, el.dataset.k); if (c) { this._haptic(); this._call([c]); } return; }
       case 'vol-step': if (e) { this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;
       case 'mute': if (e) { this._call(muteCalls(e, !e.muted)); this._haptic(); this._optimistic(id, {muted: !e.muted}); } return;
       case 'home-add': this._sheet = {type: 'players', mode: 'add'}; return this._render();

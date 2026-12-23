@@ -11,6 +11,7 @@ import {carList} from './cars.js';
 import {attachPtz} from './ptz.js';
 import {fxResolver} from './lightfx.js';
 import {laundryDevices} from './laundry.js';
+import {remoteIndex, remoteFor} from './remote.js';
 
 const UNAVAILABLE = new Set(['unavailable', 'unknown']);
 const COLOR_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww', 'color_temp']);
@@ -360,6 +361,9 @@ export function buildModel(ha, opts = {}) {
     const e = entities[playerOf[id] || id], v = entities[playerOf[from] || from];
     if (e?.kind === 'media' && v?.kind === 'media' && e !== v) e.volumeFrom = v.id;
   }
+  // A remote for each TV or streaming box that has one (remote.js, GitHub #10): the arrows, OK, Back and Home in its popup.
+  const remotes = remoteIndex(registry, ha.states || {});
+  for (const e of Object.values(entities)) if (e.kind === 'media') e.remote = remoteFor(e.id, registry, remotes);
   // Washers and dryers (laundry.js): their Power switch's tile shows the cycle, and comes into its room by itself.
   const laundry = laundryDevices(ha.states || {}, registry, devices, id => entities[id]?.room || null, opts.now || Date.now());
   for (const a of laundry) {
