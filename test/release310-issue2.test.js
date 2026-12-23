@@ -26,3 +26,15 @@ test('with a video, no accent wash covers it; clearing it is locked like the pho
   assert.match(customBg({accent: 'snow'}), /cu-wash/);
   assert.ok(isLockedAct('saver-video-clear'));
 });
+
+test('sound is off unless chosen; videos are kept short; the settings say it’s experimental', async () => {
+  const {SAVER_VIDEO_SECONDS} = await import('../src/core/saver.js');
+  assert.equal(SAVER_VIDEO_SECONDS, 60);
+  assert.equal(cleanSaver(null).looks.custom.videoSound, false);
+  assert.equal(saverPatch(cleanSaver(null), 'look', {saver: 'custom', k: 'videoSound', v: 'true'}).looks.custom.videoSound, true);
+  assert.equal(saverPatch(cleanSaver(null), 'look', {saver: 'custom', k: 'videoSound', v: 'false'}).looks.custom.videoSound, false);
+  const {readFileSync} = await import('node:fs');
+  const src = readFileSync(new URL('../src/ui/clock.js', import.meta.url), 'utf8');
+  assert.match(src, /Experimental/);
+  assert.match(src, /not recommended for older or slower tablets/);
+});

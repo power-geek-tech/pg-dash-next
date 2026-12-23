@@ -86,7 +86,7 @@ import {createBacklight} from './core/backlight.js';
 import {clockFace, clockControls, clockPicker, clockActionItems, clockLook} from './ui/clock.js';
 import {secondsDelay} from './ui/analog.js';
 import {saverBg, saverFace, saverLook, lookOf} from './ui/savers.js';
-import {SHOWN_SAVERS, saverDue, saverPatch, saverClock, SAVER_VIDEO_MAX, saverVideoName} from './core/saver.js';
+import {SHOWN_SAVERS, saverDue, saverPatch, saverClock, SAVER_VIDEO_MAX, SAVER_VIDEO_SECONDS, saverVideoName} from './core/saver.js';
 import {pgMenuSheet, pgPicker, pgLabel, pgButton} from './ui/pgbutton.js';
 import {lightsOn, lightsOnSheet, lightsOnMenu, lightMonPicker, secureOn, secureOnSheet, secureOnMenu} from './ui/house.js';
 import {pgFromPick} from './core/pgbutton.js';
@@ -184,6 +184,19 @@ async function blurPhoto(src, share) {
     }
     return out.toDataURL('image/jpeg', 0.85);
   } catch { return null; }
+}
+
+/** How long a chosen video runs, read from the file on this device; 0 when the browser can't tell (then only the size limit applies). */
+function videoSeconds(file) {
+  return new Promise(ok => {
+    const v = document.createElement('video'), url = URL.createObjectURL(file);
+    let t = 0;
+    const done = d => { if (t === null) return; clearTimeout(t); t = null; URL.revokeObjectURL(url); ok(Number.isFinite(d) ? d : 0); };
+    v.preload = 'metadata'; v.muted = true;
+    v.onloadedmetadata = () => done(v.duration); v.onerror = () => done(0);
+    t = setTimeout(() => done(0), 8000);
+    v.src = url;
+  });
 }
 
 class PgDash extends HTMLElement {
@@ -994,7 +1007,7 @@ class PgDash extends HTMLElement {
     root.classList.toggle('dim', night && this._darkHours(ctx.now) && !(ctx.p.clock.dim && window.kioskSatellite?.setBrightness));   // with the backlight down, full-strength text stays readable
     const own = night ? null : lookOf(ctx, c.kind);
     this._clockPhoto(root, night ? ctx.p.clock : c.kind === 'custom' ? own : {}, ctx.hassUrl);   // Night Clock's photo, or Custom's
-    this._clockVideo(root, c.kind === 'custom' ? own.video : null, !['static', 'off'].includes(ctx.motion?.mode));
+    this._clockVideo(root, c.kind === 'custom' ? own.video : null, !['static', 'off'].includes(ctx.motion?.mode), c.kind === 'custom' && own.videoSound);
     const look = night ? clockLook(ctx.p.clock) : saverLook(ctx, c.kind);
     if (root.dataset.pos !== look.pos) root.dataset.pos = look.pos;
     root.style.setProperty('--ck-scale', look.scale);
@@ -1045,7 +1058,7 @@ class PgDash extends HTMLElement {
    * (no signed link to run out mid-loop, nothing fetched again each time round). Muted, as a browser only plays a silent video by
    * itself. With motion off on this display, it holds on its first frame. Under the clock and the shade, over a photo.
    */
-  _clockVideo(root, id, play) {
+  _clockVideo(root, id, play, sound = false) {
     let v = root.querySelector('video.ck-video');
     if (!id) { if (v) { v.remove(); root.toggleAttribute('data-video', false); } return; }
     if (this._svVideo?.id !== id) {
@@ -1065,7 +1078,9 @@ class PgDash extends HTMLElement {
     }
     if (v.src !== url) v.src = url;
     root.toggleAttribute('data-video', true);
-    if (play && v.paused) v.play().catch(() => {});
+    // Its sound only when chosen. A browser may refuse sound nobody tapped for: then it plays silently rather than not at all.
+    if (!sound) { v.muted = true; v._soundRefused = false; } else if (!v._soundRefused) v.muted = false;
+    if (play && v.paused) v.play().catch(() => { if (!v.muted) { v.muted = true; v._soundRefused = true; v.play().catch(() => {}); } });
     else if (!play && !v.paused) v.pause();
   }
 
@@ -1074,6 +1089,8 @@ class PgDash extends HTMLElement {
     if (!file) return;
     if (this._profile.locked) return this._toast('Interface lock is on · turn it off in Settings to change this', 'lock', null, 4000);
     if (!/^video\//.test(file.type || '') && !/\.(mp4|webm|mov|m4v)$/i.test(file.name || '')) return this._toast('That isn’t a video · choose an MP4 or WebM', 'alert');
+    const secs = await videoSeconds(file);
+    if (secs > SAVER_VIDEO_SECONDS + 0.5) return this._toast(`That video is ${Math.round(secs)} seconds long · choose one of ${SAVER_VIDEO_SECONDS} seconds or less`, 'alert', null, 6000);
     if (file.size > SAVER_VIDEO_MAX) return this._toast(`That video is ${(file.size / 1048576).toFixed(0)} MB · Home Assistant takes up to 16 MB, so choose a shorter or smaller one`, 'alert', null, 6000);
     if (!this._hass.user?.is_admin) return this._toast('Only an administrator can upload to Home Assistant’s media folder', 'alert');
     if (!mediaDir(this._hass.config)) return this._toast('Home Assistant has no media folder to keep the video in', 'alert');

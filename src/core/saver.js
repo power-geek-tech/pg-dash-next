@@ -25,7 +25,7 @@ const sv_PHOTO_LOOKS = ['clear', 'weak', 'medium', 'strong'];
 /** Each saver's look until it's changed: where its time sits suits its design. */
 const LOOK_BASE = {time: true, face: 'digital', dial: 'plain', seconds: false, timeSize: 'xl', textOpacity: 100};
 export const defaultLooks = () => ({fruit: {...LOOK_BASE, pos: 'bl', tone: 'dawn'}, broker: {...LOOK_BASE, pos: 'c', tone: 'sky'}, pixel: {...LOOK_BASE, pos: 'tc'},
-  custom: {...LOOK_BASE, pos: 'bl', accent: 'snow', photo: null, photoLook: 'clear', video: null}});
+  custom: {...LOOK_BASE, pos: 'bl', accent: 'snow', photo: null, photoLook: 'clear', video: null, videoSound: false}});
 
 const svTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const svPick = (list, v, d) => (list.includes(v) ? v : d);
@@ -47,6 +47,7 @@ export function fromClock(clock) {
  * its media ID; the file is read when the saver opens (index.js).
  */
 export const SAVER_VIDEO_MAX = 16 * 1024 * 1024;   // what Home Assistant takes in one upload
+export const SAVER_VIDEO_SECONDS = 60;   // the longest loop: a short one is lighter to keep in memory and to decode
 export const isSaverVideo = v => typeof v === 'string' && /^media-source:\/\/media_source\/local\/pg-dash-saver-[\w-]{1,40}\.(mp4|webm|mov|m4v)$/.test(v);
 export const saverVideoName = (file, now = Date.now()) => `pg-dash-saver-${now.toString(36)}.${(/\.(mp4|webm|mov|m4v)$/i.exec(file?.name || '')?.[1] || (/webm/.test(file?.type || '') ? 'webm' : 'mp4')).toLowerCase()}`;
 
@@ -56,7 +57,7 @@ function cleanLook(kind, l, old) {
     seconds: v.seconds === true, timeSize: svPick(SIZES, v.timeSize, d.timeSize), textOpacity: svPick(STRENGTHS, +v.textOpacity, d.textOpacity), pos: svPick(POSES, v.pos, d.pos)};
   if (kind === 'fruit') { out.tone = svPick(FRUIT_TONES, v.tone ?? old?.tone, d.tone); if (!v.pos && old?.spot === 'middle') out.pos = 'c'; }   // 3.0 test builds: fruit {tone, spot}
   if (kind === 'broker') out.tone = svPick(BROKER_TONES, v.tone ?? old?.tone, d.tone);
-  if (kind === 'custom') Object.assign(out, {accent: svPick(CUSTOM_ACCENTS, v.accent, d.accent), photo: isUploadedPhoto(v.photo) ? v.photo : null, photoLook: svPick(sv_PHOTO_LOOKS, v.photoLook, d.photoLook), video: isSaverVideo(v.video) ? v.video : null});
+  if (kind === 'custom') Object.assign(out, {accent: svPick(CUSTOM_ACCENTS, v.accent, d.accent), photo: isUploadedPhoto(v.photo) ? v.photo : null, photoLook: svPick(sv_PHOTO_LOOKS, v.photoLook, d.photoLook), video: isSaverVideo(v.video) ? v.video : null, videoSound: v.videoSound === true});
   return out;
 }
 
@@ -114,7 +115,7 @@ export function saverPatch(saver, op, a = {}) {
     rules[a.i] = r; return cleanSaver({...s, rules});
   }
   if (op === 'look' && s.looks[a.saver]) {
-    const v = a.k === 'textOpacity' ? +a.v : a.k === 'time' || a.k === 'seconds' ? a.v === true || a.v === 'true' : a.v;
+    const v = a.k === 'textOpacity' ? +a.v : a.k === 'time' || a.k === 'seconds' || a.k === 'videoSound' ? a.v === true || a.v === 'true' : a.v;
     return cleanSaver({...s, looks: {...s.looks, [a.saver]: {...s.looks[a.saver], [a.k]: v}}});
   }
   return s;

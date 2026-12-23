@@ -4453,7 +4453,7 @@ const sv_PHOTO_LOOKS = ['clear', 'weak', 'medium', 'strong'];
 /** Each saver's look until it's changed: where its time sits suits its design. */
 const LOOK_BASE = {time: true, face: 'digital', dial: 'plain', seconds: false, timeSize: 'xl', textOpacity: 100};
 const defaultLooks = () => ({fruit: {...LOOK_BASE, pos: 'bl', tone: 'dawn'}, broker: {...LOOK_BASE, pos: 'c', tone: 'sky'}, pixel: {...LOOK_BASE, pos: 'tc'},
-  custom: {...LOOK_BASE, pos: 'bl', accent: 'snow', photo: null, photoLook: 'clear', video: null}});
+  custom: {...LOOK_BASE, pos: 'bl', accent: 'snow', photo: null, photoLook: 'clear', video: null, videoSound: false}});
 
 const svTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const svPick = (list, v, d) => (list.includes(v) ? v : d);
@@ -4475,6 +4475,7 @@ function fromClock(clock) {
  * its media ID; the file is read when the saver opens (index.js).
  */
 const SAVER_VIDEO_MAX = 16 * 1024 * 1024;   // what Home Assistant takes in one upload
+const SAVER_VIDEO_SECONDS = 60;   // the longest loop: a short one is lighter to keep in memory and to decode
 const isSaverVideo = v => typeof v === 'string' && /^media-source:\/\/media_source\/local\/pg-dash-saver-[\w-]{1,40}\.(mp4|webm|mov|m4v)$/.test(v);
 const saverVideoName = (file, now = Date.now()) => `pg-dash-saver-${now.toString(36)}.${(/\.(mp4|webm|mov|m4v)$/i.exec(file?.name || '')?.[1] || (/webm/.test(file?.type || '') ? 'webm' : 'mp4')).toLowerCase()}`;
 
@@ -4484,7 +4485,7 @@ function cleanLook(kind, l, old) {
     seconds: v.seconds === true, timeSize: svPick(SIZES, v.timeSize, d.timeSize), textOpacity: svPick(STRENGTHS, +v.textOpacity, d.textOpacity), pos: svPick(POSES, v.pos, d.pos)};
   if (kind === 'fruit') { out.tone = svPick(FRUIT_TONES, v.tone ?? old?.tone, d.tone); if (!v.pos && old?.spot === 'middle') out.pos = 'c'; }   // 3.0 test builds: fruit {tone, spot}
   if (kind === 'broker') out.tone = svPick(BROKER_TONES, v.tone ?? old?.tone, d.tone);
-  if (kind === 'custom') Object.assign(out, {accent: svPick(CUSTOM_ACCENTS, v.accent, d.accent), photo: isUploadedPhoto(v.photo) ? v.photo : null, photoLook: svPick(sv_PHOTO_LOOKS, v.photoLook, d.photoLook), video: isSaverVideo(v.video) ? v.video : null});
+  if (kind === 'custom') Object.assign(out, {accent: svPick(CUSTOM_ACCENTS, v.accent, d.accent), photo: isUploadedPhoto(v.photo) ? v.photo : null, photoLook: svPick(sv_PHOTO_LOOKS, v.photoLook, d.photoLook), video: isSaverVideo(v.video) ? v.video : null, videoSound: v.videoSound === true});
   return out;
 }
 
@@ -4542,7 +4543,7 @@ function saverPatch(saver, op, a = {}) {
     rules[a.i] = r; return cleanSaver({...s, rules});
   }
   if (op === 'look' && s.looks[a.saver]) {
-    const v = a.k === 'textOpacity' ? +a.v : a.k === 'time' || a.k === 'seconds' ? a.v === true || a.v === 'true' : a.v;
+    const v = a.k === 'textOpacity' ? +a.v : a.k === 'time' || a.k === 'seconds' || a.k === 'videoSound' ? a.v === true || a.v === 'true' : a.v;
     return cleanSaver({...s, looks: {...s.looks, [a.saver]: {...s.looks[a.saver], [a.k]: v}}});
   }
   return s;
@@ -7620,6 +7621,7 @@ ${sv_ON} .px-st{animation:px-tw 5s steps(2) infinite}${sv_ON} .px-st.b{animation
 .clockm[data-saver=custom] .ck-photo{opacity:1}
 .cu-ink .fr-date,.cu-ink .fr-line svg.i,.cu-ink small{color:var(--cua)}
 .cu-ink .an-m,.cu-ink .an-sec{color:var(--cua)}
+.sv-exp{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:650;vertical-align:2px;background:rgba(255,176,32,.16);color:#f5a524}
 .ck-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;pointer-events:none;opacity:.9;transition:opacity .6s}   /* Custom's video (GitHub #2): over the photo, under the shade */
 .clockm:not([data-video]) .ck-video{display:none}
 .clockm.dim .ck-video{opacity:.42}.clockm.dim.reveal .ck-video{opacity:.9}
@@ -18686,8 +18688,11 @@ function saverRows(ctx, k, l) {
         <div class="set-row"><div><b>Photo blur</b><span>${{clear: 'None \u00b7 the photo as it is', weak: 'A light blur', medium: 'A medium blur', strong: 'A strong blur \u00b7 only colors and shapes'}[l.photoLook]}</span></div>
           <div class="seg">${[['clear', 'None'], ['weak', 'Weak'], ['medium', 'Medium'], ['strong', 'Strong']].map(([v, n]) => `<button ${set('photoLook', v)} aria-pressed="${l.photoLook === v}">${n}</button>`).join('')}</div></div>`
       : `<div class="set-row"><div><b>Photo</b><span>None yet \u00b7 without one, a deep wash of the accent color</span></div><label class="chip">${icon('upload')}Upload a photo<input type="file" accept="image/*" data-clock-photo="custom" hidden></label></div>`}
-        ${l.video ? `<div class="set-row"><div><b>Video</b><span>Loops behind the clock, without sound${l.photo ? ' \u00b7 in place of the photo' : ''}${ctx.motion?.mode === 'static' || ctx.motion?.mode === 'off' ? ' \u00b7 holds still while motion is off' : ''}</span></div><button class="chip" data-act="saver-video-clear">Clear video</button></div>`
-      : `<div class="set-row"><div><b>Video</b><span>A short video that loops behind the clock, without sound \u00b7 MP4 or WebM, up to 16 MB \u00b7 it uses more power than a photo, so an older tablet may run warmer</span></div><label class="chip">${icon('upload')}Upload a video<input type="file" accept="video/mp4,video/webm,video/quicktime" data-saver-video hidden></label></div>`}
+        ${l.video ? `<div class="set-row"><div><b>Video <span class="sv-exp">Experimental</span></b><span>Loops behind the clock${l.photo ? ' \u00b7 in place of the photo' : ''}${ctx.motion?.mode === 'static' || ctx.motion?.mode === 'off' ? ' \u00b7 holds still while motion is off' : ''}</span></div><button class="chip" data-act="saver-video-clear">Clear video</button></div>
+        <div class="set-row"><div><b>Video sound</b><span>${l.videoSound ? 'On \u00b7 the video plays its sound' : 'Off \u00b7 the video plays silently'}</span></div>
+          <div class="seg"><button ${set('videoSound', false)} aria-pressed="${!l.videoSound}">Off</button><button ${set('videoSound', true)} aria-pressed="${l.videoSound}">On</button></div></div>`
+      : `<div class="set-row"><div><b>Video <span class="sv-exp">Experimental</span></b><span>A short video that loops behind the clock \u00b7 MP4 or WebM, up to ${SAVER_VIDEO_SECONDS} seconds and 16 MB</span></div><label class="chip">${icon('upload')}Upload a video<input type="file" accept="video/mp4,video/webm,video/quicktime" data-saver-video hidden></label></div>`}
+        <p class="set-note">The video is experimental, and not recommended for older or slower tablets: playing it all night takes much more power than a photo, and a weak tablet can run warm or stutter.</p>
         <div class="set-row"><div><b>Accent color</b><span>${TONE_NAMES[l.accent]} \u00b7 on the date, the icons and the minute hand</span></div>
           <div class="sv-swatches" role="group" aria-label="Accent color">${CUSTOM_ACCENTS.map(v => `<button ${set('accent', v)} aria-pressed="${l.accent === v}" aria-label="${TONE_NAMES[v]}" style="--sw:${ACCENT_SWATCH[v]}"><i></i></button>`).join('')}</div></div>`;
   return own + timeRows(l, SAVER_FACES[k], set, ctx.motion);
@@ -21917,6 +21922,19 @@ async function blurPhoto(src, share) {
   } catch { return null; }
 }
 
+/** How long a chosen video runs, read from the file on this device; 0 when the browser can't tell (then only the size limit applies). */
+function videoSeconds(file) {
+  return new Promise(ok => {
+    const v = document.createElement('video'), url = URL.createObjectURL(file);
+    let t = 0;
+    const done = d => { if (t === null) return; clearTimeout(t); t = null; URL.revokeObjectURL(url); ok(Number.isFinite(d) ? d : 0); };
+    v.preload = 'metadata'; v.muted = true;
+    v.onloadedmetadata = () => done(v.duration); v.onerror = () => done(0);
+    t = setTimeout(() => done(0), 8000);
+    v.src = url;
+  });
+}
+
 class PgDash extends HTMLElement {
   static version = PG_DASH_VERSION;
 
@@ -22725,7 +22743,7 @@ class PgDash extends HTMLElement {
     root.classList.toggle('dim', night && this._darkHours(ctx.now) && !(ctx.p.clock.dim && window.kioskSatellite?.setBrightness));   // with the backlight down, full-strength text stays readable
     const own = night ? null : lookOf(ctx, c.kind);
     this._clockPhoto(root, night ? ctx.p.clock : c.kind === 'custom' ? own : {}, ctx.hassUrl);   // Night Clock's photo, or Custom's
-    this._clockVideo(root, c.kind === 'custom' ? own.video : null, !['static', 'off'].includes(ctx.motion?.mode));
+    this._clockVideo(root, c.kind === 'custom' ? own.video : null, !['static', 'off'].includes(ctx.motion?.mode), c.kind === 'custom' && own.videoSound);
     const look = night ? clockLook(ctx.p.clock) : saverLook(ctx, c.kind);
     if (root.dataset.pos !== look.pos) root.dataset.pos = look.pos;
     root.style.setProperty('--ck-scale', look.scale);
@@ -22776,7 +22794,7 @@ class PgDash extends HTMLElement {
    * (no signed link to run out mid-loop, nothing fetched again each time round). Muted, as a browser only plays a silent video by
    * itself. With motion off on this display, it holds on its first frame. Under the clock and the shade, over a photo.
    */
-  _clockVideo(root, id, play) {
+  _clockVideo(root, id, play, sound = false) {
     let v = root.querySelector('video.ck-video');
     if (!id) { if (v) { v.remove(); root.toggleAttribute('data-video', false); } return; }
     if (this._svVideo?.id !== id) {
@@ -22796,7 +22814,9 @@ class PgDash extends HTMLElement {
     }
     if (v.src !== url) v.src = url;
     root.toggleAttribute('data-video', true);
-    if (play && v.paused) v.play().catch(() => {});
+    // Its sound only when chosen. A browser may refuse sound nobody tapped for: then it plays silently rather than not at all.
+    if (!sound) { v.muted = true; v._soundRefused = false; } else if (!v._soundRefused) v.muted = false;
+    if (play && v.paused) v.play().catch(() => { if (!v.muted) { v.muted = true; v._soundRefused = true; v.play().catch(() => {}); } });
     else if (!play && !v.paused) v.pause();
   }
 
@@ -22805,6 +22825,8 @@ class PgDash extends HTMLElement {
     if (!file) return;
     if (this._profile.locked) return this._toast('Interface lock is on \u00b7 turn it off in Settings to change this', 'lock', null, 4000);
     if (!/^video\//.test(file.type || '') && !/\.(mp4|webm|mov|m4v)$/i.test(file.name || '')) return this._toast('That isn\u2019t a video \u00b7 choose an MP4 or WebM', 'alert');
+    const secs = await videoSeconds(file);
+    if (secs > SAVER_VIDEO_SECONDS + 0.5) return this._toast(`That video is ${Math.round(secs)} seconds long \u00b7 choose one of ${SAVER_VIDEO_SECONDS} seconds or less`, 'alert', null, 6000);
     if (file.size > SAVER_VIDEO_MAX) return this._toast(`That video is ${(file.size / 1048576).toFixed(0)} MB \u00b7 Home Assistant takes up to 16 MB, so choose a shorter or smaller one`, 'alert', null, 6000);
     if (!this._hass.user?.is_admin) return this._toast('Only an administrator can upload to Home Assistant\u2019s media folder', 'alert');
     if (!mediaDir(this._hass.config)) return this._toast('Home Assistant has no media folder to keep the video in', 'alert');

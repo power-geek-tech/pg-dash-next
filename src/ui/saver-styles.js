@@ -126,6 +126,7 @@ ${sv_ON} .px-st{animation:px-tw 5s steps(2) infinite}${sv_ON} .px-st.b{animation
 .clockm[data-saver=custom] .ck-photo{opacity:1}
 .cu-ink .fr-date,.cu-ink .fr-line svg.i,.cu-ink small{color:var(--cua)}
 .cu-ink .an-m,.cu-ink .an-sec{color:var(--cua)}
+.sv-exp{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:650;vertical-align:2px;background:rgba(255,176,32,.16);color:#f5a524}
 .ck-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;pointer-events:none;opacity:.9;transition:opacity .6s}   /* Custom's video (GitHub #2): over the photo, under the shade */
 .clockm:not([data-video]) .ck-video{display:none}
 .clockm.dim .ck-video{opacity:.42}.clockm.dim.reveal .ck-video{opacity:.9}
