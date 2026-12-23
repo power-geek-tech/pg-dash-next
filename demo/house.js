@@ -285,7 +285,7 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('weather.home', 'partlycloudy', {friendly_name: 'Home', temperature: 61, temperature_unit: '°F', humidity: 52, pressure: 30.1, pressure_unit: 'inHg', wind_speed: 8, wind_speed_unit: 'mph',
     wind_bearing: 225, dew_point: 43, uv_index: 4, cloud_coverage: 40, supported_features: 3});
   add('sun.sun', 'above_horizon', {friendly_name: 'Sun', next_setting: iso(9 * 3600e3), next_rising: iso(22 * 3600e3)});
-  add('calendar.family', 'off', {friendly_name: 'Family'});
+  add('calendar.family', 'off', {friendly_name: 'Family', supported_features: 7});   // takes new events, changes and deletes (3.1.0); School is read only
   add('calendar.school', 'off', {friendly_name: 'School'});
   add('todo.groceries', '4', {friendly_name: 'Groceries', supported_features: 127});
   add('todo.chores', '3', {friendly_name: 'Chores', supported_features: 127});
@@ -306,7 +306,7 @@ export function demoEvents(calendarId, now = new Date()) {
     timed('Piano recital', day(-6, 17, 0), 1.5, 'Community Hall'), timed('Farmers market', day(-3, 9, 30), 1.5),
     timed('Soccer practice', day(0, 16, 30), 1.5, 'Riverside Park', 'Bring shin guards and a water bottle. Field 3.'), timed('Dinner with the Parks', day(1, 18, 30), 2, 'Their place'),
     timed('Dentist: Leo', day(2, 9, 0), 1, 'Smile Dental', 'Checkup and cleaning.'), timed('Book club', day(3, 19, 0), 2), allDay('Grandma visiting', 5, 2),
-    timed('Swim lessons', day(7, 10, 0), 1, 'Community Pool'), timed('Movie night', day(9, 19, 30), 2.5)];
+    ...[7, 14].map(d => ({...timed('Swim lessons', day(d, 10, 0), 1, 'Community Pool'), uid: 'demo-swim', recurrence_id: ymd(day(d)).replace(/-/g, ''), rrule: 'FREQ=WEEKLY'})), timed('Movie night', day(9, 19, 30), 2.5)];
   if (calendarId === 'calendar.school') return [allDay('Picture day', 1), allDay('Early dismissal', 4), timed('Science fair', day(11, 18, 0), 2, 'School gym'), allDay('School holiday', 16, 5)];
   return [];
 }

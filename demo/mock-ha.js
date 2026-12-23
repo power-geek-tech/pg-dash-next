@@ -36,7 +36,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
  * @param {() => number} [o.clock]  the time in ms
  * @param {(fn: () => void, ms: number) => void} [o.later]  setTimeout, replaceable in tests
  */
-export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now, later = (fn, ms) => setTimeout(fn, ms), dark = true, announce = false} = {}) {
+export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now, later = (fn, ms) => setTimeout(fn, ms), dark = true, announce = false, calDelay = 0} = {}) {
   const now = new Date(clock());
   const before = new Map();    // a light's brightness or a fan's speed before it was switched off
   const queue = new Map(Object.entries(START_QUEUE).map(([id, name]) => [id, {name, at: 0}]));
@@ -279,7 +279,35 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   }
 
   const media = new Map();   // name → a blob address, for alarm recordings
+  // Calendars (3.1.0): each one's events, made once so adding, changing and deleting stay until a reload. Every event has a uid.
+  const calStore = new Map();
+  const calOf = id => calStore.get(id) || calStore.set(id, demoEvents(id, now).map((e, i) => ({uid: `${id}-${i}`, ...e}))).get(id);
+  const calWhen = v => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? {date: v} : {dateTime: new Date(v).toISOString()});
+  const calEv = (ev, uid) => ({uid, summary: ev.summary, location: ev.location || '', description: ev.description || '', start: calWhen(ev.dtstart), end: calWhen(ev.dtend)});
+  const calHits = (list, {uid, recurrence_id: rid, recurrence_range: range}) => {
+    const first = rid && list.find(e => e.uid === uid && e.recurrence_id === rid), at = e => new Date(e.start.dateTime || `${e.start.date}T00:00:00`);
+    return list.filter(e => e.uid === uid && (!rid || e.recurrence_id === rid || (range === 'THISANDFUTURE' && first && at(e) >= at(first))));
+  };
+  const calCheck = id => { if (!(get(id)?.attributes.supported_features & 1)) { const e = new Error('This calendar can’t be changed'); e.code = 'not_supported'; throw e; } };
   const ANSWERS = {
+    'calendar/event/create': ({entity_id, event}) => { calCheck(entity_id); calOf(entity_id).push(calEv(event, `demo-new-${Date.now()}`)); sent.push({calendar: 'create', entity_id, event}); return null; },
+    'calendar/event/update': msg => {
+      calCheck(msg.entity_id);
+      const list = calOf(msg.entity_id), hits = calHits(list, msg);
+      if (!hits.length) throw new Error('Event not found');
+      // One event (or one of a repeating one) takes the new times; this-and-later keeps each one's own day, with the new name and notes.
+      for (const e of hits) { const n = calEv(msg.event, e.uid); Object.assign(e, hits.length > 1 ? {summary: n.summary, location: n.location, description: n.description} : n); }
+      sent.push({calendar: 'update', ...msg});
+      return null;
+    },
+    'calendar/event/delete': msg => {
+      calCheck(msg.entity_id);
+      const list = calOf(msg.entity_id), hits = new Set(calHits(list, msg));
+      if (!hits.size) throw new Error('Event not found');
+      calStore.set(msg.entity_id, list.filter(e => !hits.has(e)));
+      sent.push({calendar: 'delete', ...msg});
+      return null;
+    },
     'media_source/local_source/remove': msg => { media.delete(String(msg.media_content_id).split('/').pop()); return null; },
     'media_source/resolve_media': msg => { const url = media.get(String(msg.media_content_id).split('/').pop()); if (!url) throw new Error('not found'); return {url, mime_type: 'audio/webm'}; },
     // Check now: the Marketplace's Refresh information. With update=check it "finds" the newer version (demo_next).
@@ -403,9 +431,10 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       if (path.startsWith('config/config_entries/flow/')) return {type: 'create_entry'};
       const m = path.match(/^calendars\/([^?]+)\?(.*)/);
       if (!m) return [];
+      if (calDelay) await new Promise(ok => setTimeout(ok, calDelay));   // calslow=1: a slow Home Assistant, to see the kept events first
       const q = new URLSearchParams(m[2]), from = new Date(q.get('start')), to = new Date(q.get('end'));
       const at = t => new Date(t.dateTime || `${t.date}T00:00:00`);
-      return demoEvents(m[1], now).filter(e => at(e.end) > from && at(e.start) < to);
+      return calOf(m[1]).filter(e => at(e.end) > from && at(e.start) < to);
     },
     connection: {
       sendMessagePromise: async msg => {

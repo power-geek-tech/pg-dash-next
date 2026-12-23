@@ -284,7 +284,7 @@ export function buildModel(ha, opts = {}) {
       item = {...base, kind: 'todo', left: num(s.state), features: a.supported_features || 0};
       todos.push(id);
     } else if (domain === 'calendar') {
-      calendars.push({id, name: a.friendly_name || id});
+      calendars.push({id, name: a.friendly_name || id, features: a.supported_features || 0});
       continue;
     } else if (domain === 'sensor' && room && a.device_class === 'timestamp' && /next_alarm/.test(id)) {
       room.alarms.push(id);

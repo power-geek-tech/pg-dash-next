@@ -2,6 +2,15 @@
 
 ## 3.1.0 (unreleased)
 
+- **The Calendar page does more:**
+  - **Add an event.** A **+** beside Day, Week and Month (an **Event** chip on phones and Mini), and **Add an event** in a day's popup, open a form: name, calendar, all day or start and end times, where and notes. It goes on any Home Assistant calendar that takes new events, such as a Local Calendar or Google Calendar. One that can't, such as a holidays calendar, isn't offered.
+  - **Change or delete one.** An event's popup has **Edit** and **Delete** where its calendar allows them. Delete asks for a second tap. For a repeating event you choose **only this one** or **this and later**.
+  - **No waiting.** The last events this display loaded show the moment the page (and Home's Up next) opens, then refresh.
+  - **To-dos on their days.** Open to-dos with a due date show on their days in every view, with a box and a dashed edge. Tap one for **Mark done**.
+  - **The forecast beside each day,** as far ahead as it goes: the icon and high in Week, Day and Month, with the low in the lists.
+  - **Photos for calendars.** *Settings → Calendar → Photos* gives a calendar its person, whose photo shows in place of its color dot, on every display.
+  - **Chips that hide and show.** The chips over the page are now buttons: tap one to hide that calendar (or the to-dos) on the Calendar page only. Home's Up next keeps it. Phones have the chips too.
+  - A display set up before 3.1.0 keeps its Calendar page as it was: turn on to-dos and the forecast in *Settings → Calendar → On the Calendar page*. They're on for new displays. Interface lock stops adding, changing and deleting.
 - **Copy a Home Assistant card from a dashboard:** the Home Assistant card editor has a **Copy from a dashboard** button over its YAML box. It lists your dashboards, then the cards on the one you pick, view by view, each with its type and entity. Pick one and its YAML fills the box, with the preview under it, ready for **Add to Home**. You can set a card up in Home Assistant's visual editor and bring it over without writing YAML. A dashboard Home Assistant makes by itself (such as the default Overview, until you take control of it) has no cards of its own, and the picker says so. Closing the picker goes back to the editor with what you'd typed.
 - **Ring device: find a lost phone.** Tap a person's photo on Home: their popup now has **Ring**, for a phone with the Home Assistant app. It rings every 30 seconds until someone taps **Found it** on the phone, swipes the alert away (Android), taps **Stop** on the dashboard, or 10 minutes pass. Tap Ring again to keep looking. Android speaks *Here I am!* at full volume, even on silent, then puts the volume back. An iPhone gets a critical alert, which plays through Silent and Focus once Critical Alerts are allowed for the Home Assistant app. A phone that's off can't ring.
   - **Set up once.** An administrator taps **Set up** in the popup or in **Settings → Family → Ring device**. That adds one script to Home Assistant, *PG Dash: Ring device*, which does the repeating, so it keeps going even if the display goes to sleep.

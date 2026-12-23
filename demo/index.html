@@ -76,8 +76,8 @@ const small = Math.min(innerWidth, innerHeight) < 560;
 document.body.classList.toggle('bare', q.get('bar') === '0');
 
 // This display's settings live in this browser. They last while the tab stays on the same address, so Refresh Dashboard keeps them.
-const options = [...q.keys()].some(k => ['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space', 'csc', 'energy', 'update', 'cams', 'nav', 'dock', 'sched', 'snow', 'wrshows', 'tclock', 'saver', 'hacard'].includes(k));
-const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space', 'csc', 'energy', 'nav', 'dock', 'sched', 'bday', 'snow', 'ckphoto', 'homecam', 'wrshows', 'tclock', 'tcsec', 'saver', 'svtone', 'svface', 'svdial', 'svsec', 'svpos', 'hacard'].map(k => q.get(k) || '').join()}` : 'new';
+const options = [...q.keys()].some(k => ['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space', 'csc', 'energy', 'update', 'cams', 'nav', 'dock', 'sched', 'snow', 'wrshows', 'tclock', 'saver', 'hacard', 'calx'].includes(k));
+const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space', 'csc', 'energy', 'nav', 'dock', 'sched', 'bday', 'snow', 'ckphoto', 'homecam', 'wrshows', 'tclock', 'tcsec', 'saver', 'svtone', 'svface', 'svdial', 'svsec', 'svpos', 'hacard', 'calx'].map(k => q.get(k) || '').join()}` : 'new';
 if (sessionStorage.getItem(MARK) !== mark) {
   for (const k of Object.keys(localStorage)) if (k.startsWith('pg-dash:')) localStorage.removeItem(k);
   // The finished display: what setup and Settings would have saved on this device.
@@ -96,6 +96,8 @@ if (sessionStorage.getItem(MARK) !== mark) {
       wrShows: q.get('wrshows') ? q.get('wrshows').split(',') : [],
       climateShortcuts: q.get('csc') === '1' ? ['fan.living_room_fan', 'cover.living_room_shades', 'cover.office_blinds', 'light.living_room_reading_lamp'] : [],
       // hacard=1: Home Assistant cards (3.1.0): a custom card the demo defines below, and one whose code isn't installed.
+      // calx=0: the Calendar page without to-dos on their days and the forecast (3.1.0), as a display saved before them.
+      calExtras: q.get('calx') === '0' ? {todos: false, wx: false} : {todos: true, wx: true},
       haCards: q.get('hacard') === '1' ? [{id: 'c1', name: 'Living room lights', yaml: 'type: custom:demo-lights-card\nentities:\n  - light.living_room_ceiling\n  - light.living_room_floor_lamp\n  - entity: sensor.living_room_temperature\n    name: Temperature'},
         {id: 'c2', name: '', yaml: 'type: custom:fancy-weather-card\nentity: weather.home'}] : [],
       spaces: q.get('space') === '1' ? [{id: 's1', name: 'Doors', items: ['lock.front_door', 'lock.back_door', 'cover.garage_door', 'binary_sensor.kitchen_window', 'light.porch_light', 'cover.living_room_shades']}] : [],
@@ -114,7 +116,7 @@ if (q.get('bday')) house.states['person.mia'].attributes.entity_picture = 'mia.s
 // update=1: the Marketplace has a newer PG Dash than the one installed, so Home shows the update notice.
 if (q.get('update') === 'check') house.states['update.pg_dash_next'] = {state: 'off', last_changed: new Date().toISOString(), last_updated: new Date().toISOString(), attributes: {friendly_name: 'PG Dash (Next)', installed_version: 'v2.15.0', latest_version: 'v2.15.0', demo_next: 'v2.15.1', in_progress: false, supported_features: 23, release_url: null, demo_notes: '## What’s new\n\n- Found by **Check now**.'}};
 if (q.get('update') === '1') house.states['update.pg_dash_next'] = {state: 'on', last_changed: new Date().toISOString(), last_updated: new Date().toISOString(), attributes: {friendly_name: 'PG Dash (Next)', installed_version: 'v2.15.0', latest_version: 'v2.15.1', in_progress: false, supported_features: 23, release_url: null, demo_notes: '## What’s new\n\n- **An update notice on Home.** Administrators see when a newer PG Dash is ready, with *Update now*.\n- **What’s new** shows these notes.\n- `Later` hides it until the next version.'}};
-const home = mockHomeAssistant(house, {dark: q.get('theme') !== 'light', announce: q.get('announce') === '1', onChange: () => { card.hass = {...home.hass}; }});
+const home = mockHomeAssistant(house, {dark: q.get('theme') !== 'light', announce: q.get('announce') === '1', calDelay: q.get('calslow') === '1' ? 2500 : 0, onChange: () => { card.hass = {...home.hass}; }});
 if (q.get('sky') && home.hass.states['weather.home']) home.hass.states['weather.home'] = {...home.hass.states['weather.home'], state: q.get('sky')};   // another condition, to see its sky
 
 // A made-up custom card (3.1.0, item 83), as a Marketplace card would be: it draws in Home Assistant's theme variables, so PG Dash's

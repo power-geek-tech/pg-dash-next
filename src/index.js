@@ -59,7 +59,8 @@ import {renderClimate, dial, dialFrame, dialValue, climatePicker, thermostatCard
 import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet} from './ui/media.js';
 import {renderSecurity, liveCameraCard, protectSheet} from './ui/security.js';
 import {protectPlan, protectChosen, cleanProtect, isSecureNow, sentText, PROTECT_ARM} from './core/protect.js';
-import {renderCalendar, calDaySheet, calEventSheet} from './ui/calendar.js';
+import {renderCalendar, calDaySheet, calEventSheet, calEditSheet, keyDay} from './ui/calendar.js';
+import {calWritable, calCan, calDraft, draftOf, draftProblem, calCreateMsg, calUpdateMsg, calDeleteMsg, calError, CAL_CACHE_KEY, calCacheRead, calCacheText, calCacheKey, todoEvents, calPageShown} from './core/calextras.js';
 import {calRange, calStep, cleanCalView} from './core/calmonth.js';
 import {renderTasks, famInfo, famItemSheet, famWhoSheet, choresSheet} from './ui/family.js';
 import {coinSound} from './ui/sound.js';
@@ -561,8 +562,11 @@ class PgDash extends HTMLElement {
     const start = new Date(), end = new Date(Date.now() + 7 * 864e5);
     this._loadBdayEvents();
     const own = this._profile?.ticker?.on ? tickerCals(this._profile.ticker, this._model?.calendars) : null;   // the ticker's own calendars, if it has any
+    if (!this._events.length && !this._calKept) { const kept = this._calCacheGet().home; if (kept.length) { this._events = kept; this._render(); } }   // the last ones, until these arrive (item 85)
     const [events, tk] = await Promise.all([this._fetchEvents(start, end), own ? this._fetchEvents(start, end, own) : null]);
+    this._calKept = true;
     this._events = events;
+    this._calCachePut({home: events});
     this._tkEvents = tk;
     this._render();
   }
@@ -679,6 +683,7 @@ class PgDash extends HTMLElement {
     const name = id => this._hass.states[id]?.attributes?.friendly_name || id;
     const lists = await Promise.all(cals.map(id => this._hass.callApi('GET', `calendars/${id}?${q}`).then(evs => evs.map(e => ({
       ...eventTimes(e), key: `${id}|${e.uid || e.summary}|${JSON.stringify(e.start)}`, title: e.summary || 'Busy', where: e.location || '', description: e.description || '',
+      uid: e.uid || null, rid: e.recurrence_id || null,   // for changing or deleting it (item 85)
       calendar: name(id), calendarId: id, color: this._model?.calendars.find(c => c.id === id)?.color || colorFor(id),
     }))).catch(() => [])));
     return lists.flat().filter(e => e.start).sort((a, b) => a.start - b.start);
@@ -686,12 +691,58 @@ class PgDash extends HTMLElement {
 
   /** Events for what the Calendar page shows: the month's 6-week grid, the week, or the day (3.0.7). */
   async _loadMonth() {
-    const at = this._cal.at, view = cleanCalView(this._profile.calView), {from, to} = calRange(view, at);
-    this._cal = {...this._cal, loading: true};
+    const at = this._cal.at, view = cleanCalView(this._profile.calView), {from, to} = calRange(view, at), key = calCacheKey(view, from);
+    const kept = !this._cal.events.length && this._calCacheGet().page;   // what this range had last time, shown at once (item 85)
+    this._cal = {...this._cal, loading: true, ...(kept?.key === key && kept.events.length ? {events: kept.events} : {})};
+    if (kept?.key === key && kept.events.length) this._render();
     const events = await this._fetchEvents(from, to);
     if (this._cal.at !== at || cleanCalView(this._profile.calView) !== view) return;   // the day or view changed while loading
     this._cal = {...this._cal, events, loading: false};
+    this._calCachePut({page: {key, events}});
     this._render();
+  }
+
+  /** The last events kept in this browser (item 85): Home's week and the Calendar page's last range. Never in Home Assistant. */
+  _calCacheGet() {
+    if (!this._calCache) { let t = null; try { t = localStorage.getItem(CAL_CACHE_KEY); } catch { /* blocked */ } this._calCache = calCacheRead(t); }
+    return this._calCache;
+  }
+  _calCachePut(part) {
+    this._calCache = {...this._calCacheGet(), ...part};
+    try { localStorage.setItem(CAL_CACHE_KEY, calCacheText(this._calCache)); } catch { /* blocked or full: it loads as before */ }
+  }
+
+  /** The Calendar page's entries: the calendars on for this display, to-dos with a due date when shown (item 85), and `all` before its chips. */
+  _calPage(p) {
+    const base = this._calShown(this._cal.events), m = this._model;
+    const todos = p.calExtras?.todos ? todoEvents(this._todo, m.todos, id => m.entities[id]?.name || id) : [];
+    const all = todos.length ? [...base, ...todos].sort((a, b) => a.start - b.start) : base;
+    return {all, events: calPageShown(all, p.calPageOff)};
+  }
+
+  /** The event form's fields as typed, into the sheet's draft (before a choice redraws it). */
+  _calDraftRead() {
+    const s = this._sheet;
+    if (s?.type !== 'cal-edit') return null;
+    const d = {...s.draft};
+    for (const el of this.shadowRoot.querySelectorAll('[data-ce]')) d[el.dataset.ce] = el.value;
+    return d;
+  }
+
+  async _calSend(msg, done, what) {
+    const s = this._sheet;
+    if (s?.type === 'cal-edit') { this._sheet = {...s, busy: true}; this._render(); }
+    try {
+      await this._hass.connection.sendMessagePromise(msg);
+    } catch (err) {
+      if (this._sheet?.type === 'cal-edit') { this._sheet = {...this._sheet, busy: false, err: calError(err, what)}; return this._render(); }
+      return this._toast(calError(err, what), 'alert', null, 5000);
+    }
+    this._haptic();
+    this._sheet = null;
+    this._toast(done, 'check');
+    this._loadEvents();
+    return this._loadMonth();
   }
 
   /** Keeps one live subscription per to-do list (items arrive and change without polling). */
@@ -1561,7 +1612,7 @@ class PgDash extends HTMLElement {
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
-      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...(this._cal.events.length ? {events: this._calShown(this._cal.events)} : {})}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -1969,6 +2020,7 @@ class PgDash extends HTMLElement {
     } else if (s.type === 'timer') html = timerSheet(ctx, s);
     else if (s.type === 'stopwatch') { html = stopwatchSheet(ctx); this._swFast(); }
     else if (s.type === 'cal-day') html = calDaySheet(ctx, s);
+    else if (s.type === 'cal-edit') html = calEditSheet(ctx, s);
     else if (s.type === 'cal-event') {
       html = calEventSheet(ctx, s);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone after a refresh
@@ -3357,6 +3409,51 @@ class PgDash extends HTMLElement {
       }
       case 'cal-day': this._sheet = {type: 'cal-day', day: el.dataset.v}; return this._render();
       case 'cal-event': this._sheet = {type: 'cal-event', key: el.dataset.v, back: this._sheet?.type === 'cal-day' ? this._sheet : null}; return this._render();
+      // Adding, changing and deleting events (item 85), where the calendar allows it; Interface lock blocks them.
+      case 'cal-add': {
+        const cals = calWritable(this._model, this._profile.calendarsOff), view = cleanCalView(this._profile.calView), n = new Date();
+        if (!cals.length) return;
+        const day = el.dataset.v ? keyDay(el.dataset.v) : view === 'day' ? this._cal.at : n;
+        const off = this._profile.calPageOff || [], cal = (cals.find(c => !off.includes(c.id)) || cals[0]).id;
+        this._sheet = {type: 'cal-edit', key: null, draft: calDraft(cal, day, n), err: null, back: this._sheet?.type === 'cal-day' ? this._sheet : null};
+        return this._render();
+      }
+      case 'cal-edit': {
+        const e = this._cal.events.find(x => x.key === el.dataset.v) || this._events.find(x => x.key === el.dataset.v);
+        if (!e || !calCan(this._model, e.calendarId, 'update')) return;
+        this._sheet = {type: 'cal-edit', key: e.key, rid: !!e.rid, draft: draftOf(e), err: null, back: this._sheet};
+        return this._render();
+      }
+      case 'cal-edit-set': {
+        const d = this._calDraftRead();
+        if (!d) return;
+        const k = el.dataset.k, v = k === 'allDay' ? el.dataset.v === 'true' : el.dataset.v;
+        if (k === 'allDay' && v && d.endDate < d.date) d.endDate = d.date;
+        this._sheet = {...this._sheet, draft: {...d, [k]: v}, err: null};
+        return this._render();
+      }
+      case 'cal-edit-save': {
+        const s = this._sheet, d = this._calDraftRead();
+        if (!d || s.busy) return;
+        const bad = draftProblem(d);
+        if (bad) { this._sheet = {...s, draft: d, err: bad}; return this._render(); }
+        this._sheet = {...s, draft: d};
+        if (!s.key) return this._calSend(calCreateMsg(d), `Added to ${this._model.calendars.find(c => c.id === d.cal)?.name || 'the calendar'}`, 'added');
+        const e = this._cal.events.find(x => x.key === s.key) || this._events.find(x => x.key === s.key);
+        if (!e) { this._sheet = {...s, draft: d, err: 'This event isn’t on the calendar any more'}; return this._render(); }
+        return this._calSend(calUpdateMsg(e, d), 'Event saved', 'saved');
+      }
+      case 'cal-delete': {
+        const s = this._sheet, e = this._cal.events.find(x => x.key === el.dataset.v) || this._events.find(x => x.key === el.dataset.v);
+        if (s?.type !== 'cal-event' || !e || !calCan(this._model, e.calendarId, 'delete')) return;
+        if (el.dataset.sure !== 'go') { this._sheet = {...s, sure: el.dataset.sure}; return this._render(); }   // a second tap deletes
+        return this._calSend(calDeleteMsg(e, el.dataset.range || ''), `${e.title} deleted`, 'deleted');
+      }
+      case 'cal-todo-done': this._sheet = this._sheet?.back || null; return this._famTick(id, el.dataset.uid);   // a to-do on its day: done, as on the Family page
+      case 'cal-page-cal': {   // the page's chips: this page only (Home's Up next keeps it)
+        const off = this._profile.calPageOff || [], v = el.dataset.v;
+        return this._save({calPageOff: off.includes(v) ? off.filter(x => x !== v) : [...off, v]});
+      }
       case 'todo-tick': return this._famTick(id, el.dataset.uid);   // Home's to-do tile too: who ticked it off goes in its note, as on the Family page
       case 'todo-clear': return this._call(todoClearCalls(id));
       case 'close-sheet':
@@ -3670,6 +3767,13 @@ class PgDash extends HTMLElement {
       case 'ring-pick': await this._store.setRingDevice(id, el.dataset.v); return this._refresh();
       case 'ring-setup': return this._ringSetup();
       case 'ring-anyone': if (!this._hass.user?.is_admin) return; return this._save({ringAnyone: !this._profile.ringAnyone});
+      case 'cal-extra': {   // Settings → Calendar: to-dos and the forecast on the page (item 85)
+        const x = this._profile.calExtras || {};
+        return this._save({calExtras: {...x, [el.dataset.k]: !x[el.dataset.k]}});
+      }
+      case 'cal-person':   // Settings → Calendar → Photos: a person for every display ('' = none)
+        await this._store.setCalPerson(el.dataset.id, el.dataset.v || null);
+        return this._render();
       case 'cal-color':   // Settings → Calendar: a color for every display ('' = automatic)
         await this._store.setCalColor(el.dataset.id, el.dataset.v || null);
         return this._refresh();

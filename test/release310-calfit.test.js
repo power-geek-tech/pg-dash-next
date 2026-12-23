@@ -20,7 +20,7 @@ test('no fixed height on the month or timeline card, at any layout or view', () 
 
 test('every calendar keeps its chip in the heading', () => {
   const html = renderCalendar(ctx('wide', 'month'));
-  assert.equal((html.match(/<span style="--c:[^"]+"><i><\/i>/g) || []).length, 9);
+  assert.equal((html.match(/<button class="" style="--c:[^"]+" data-act="cal-page-cal"[^>]*><i><\/i>/g) || []).length, 9);   // tappable since item 85
 });
 
 test('the CSS fills the space under the heading and keeps the chips on one line', () => {

@@ -743,8 +743,31 @@ function calendarPage(ctx) {
       : '<div class="empty">Home Assistant has no calendars yet.</div>', {sub: m.calendars.length ? `${shown} of ${m.calendars.length} on this display` : ''})
     + (m.calendars.length ? setCard('Colors', `<p class="set-note">Each calendar’s color on the Calendar page, Up next and the screen saver, the same on every display. Automatic gives calendars different colors in order of name.</p>
         ${m.calendars.map(c => calColorRow(c, household?.calColors?.[c.id])).join('')}`, {key: 'cal-colors'}) : '')
+    + (m.calendars.length ? calPageCard(p) + calPeopleCard(ctx) : '')
     + setCard('', clockSwitch('events', p.clock.events, 'Upcoming events on the screen saver', 'From the calendars on for this display'))
     + (m.calendars.length ? tickerCard(m, p) : '');
+}
+
+// The Calendar page's extras (3.1.0, item 85): to-dos on their due days and the forecast beside each day, on this display.
+function calPageCard(p) {
+  const x = p.calExtras || {};
+  const row = (k, name, on, sub) => `<div class="set-row inline"><div><b>${name}</b><span>${sub}</span></div>
+    <button class="set-switch" data-act="cal-extra" data-k="${k}" role="switch" aria-checked="${!!on}" aria-label="${name}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
+  return setCard('On the Calendar page', row('todos', 'To-dos with a due date', x.todos, 'On their days, from the lists on this display · tap one to mark it done')
+    + row('wx', 'Forecast beside each day', x.wx, 'The icon and high, as far ahead as the forecast goes')
+    + '<p class="set-note">The chips over the page show or hide each calendar there only; Home’s Up next keeps them.</p>', {key: 'cal-page'});
+}
+
+// A person's photo for a calendar (item 85), on every display, in place of its color dot.
+function calPeopleCard(ctx) {
+  const {m, household} = ctx, who = household?.calPeople || {};
+  if (!m.people?.length) return '';
+  const rows = m.calendars.map(c => {
+    const now = who[c.id], chip = (v, label) => `<button class="chip${(now || '') === v ? ' lit' : ''}" data-act="cal-person" data-id="${esc(c.id)}" data-v="${esc(v)}" aria-pressed="${(now || '') === v}">${esc(label)}</button>`;
+    return `<div class="set-row cal-color" data-key="calp-${esc(c.id)}"><div><b><i class="cal-dot" style="--c:${c.color}"></i>${esc(c.name)}</b><span>${now ? esc(m.people.find(x => x.id === now)?.name || 'Someone') : 'Its color'}</span></div>
+      <div class="cal-sws">${chip('', 'None')}${m.people.map(x => chip(x.id, x.name)).join('')}</div></div>`;
+  }).join('');
+  return setCard('Photos', `<p class="set-note">Whose calendar it is: their photo shows in place of its color on the Calendar page, the same on every display.</p>${rows}`, {key: 'cal-people'});
 }
 
 // The calendar ticker (3.0.0): a strip along the bottom with what's coming up; Up next's calendars, or its own.

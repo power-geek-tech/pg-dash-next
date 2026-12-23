@@ -1749,7 +1749,7 @@ function buildModel(ha, opts = {}) {
       item = {...base, kind: 'todo', left: num(s.state), features: a.supported_features || 0};
       todos.push(id);
     } else if (domain === 'calendar') {
-      calendars.push({id, name: a.friendly_name || id});
+      calendars.push({id, name: a.friendly_name || id, features: a.supported_features || 0});
       continue;
     } else if (domain === 'sensor' && room && a.device_class === 'timestamp' && /next_alarm/.test(id)) {
       room.alarms.push(id);
@@ -2731,6 +2731,174 @@ function clampZoom(zoom) {
   const n = Number(zoom);
   return Number.isFinite(n) ? Math.min(140, Math.max(70, Math.round(n))) : 100;
 }
+
+// \u2500\u2500 src/core/calextras.js
+// Calendar ideas from item 79 (3.1.0, item 85), no DOM here:
+//  1. adding, changing and deleting events, through Home Assistant's calendar/event/* messages, where a calendar allows it;
+//  2. the last events kept on this display, shown the moment the page opens and refreshed after;
+//  3. to-dos with a due date, on their days;
+//  4. a person's photo for a calendar (household `calPeople`, read in src/ui/calendar.js);
+//  5. the forecast beside each day;
+//  6. showing and hiding calendars from the page itself (profile `calPageOff`).
+
+/** A calendar entity's supported_features: CalendarEntityFeature in Home Assistant. */
+const CAL_CREATE = 1, CAL_DELETE = 2, CAL_UPDATE = 4;
+const CAL_CAN = {create: CAL_CREATE, delete: CAL_DELETE, update: CAL_UPDATE};
+
+/** Can this calendar do it? `m.calendars` keeps each one's features. */
+function calCan(m, id, what) {
+  const c = (m?.calendars || []).find(x => x.id === id);
+  return !!c && ((c.features || 0) & CAL_CAN[what]) !== 0;
+}
+
+/** Calendars this display shows that take new events. */
+const calWritable = (m, off = []) => (m?.calendars || []).filter(c => !off.includes(c.id) && ((c.features || 0) & CAL_CREATE));
+
+const pad2 = n => String(n).padStart(2, '0');
+/** A date as an <input type=date>'s value, in the display's time. */
+const ymdOf = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const hmOf = d => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+const dayFrom = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+const atTime = (day, hm) => { const m = /^(\d{1,2}):(\d{2})$/.exec(hm || ''); return day && m && +m[1] < 24 && +m[2] < 60 ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), +m[1], +m[2]) : null; };
+
+/** A time with the display's offset, as Home Assistant reads one: 2026-12-23T16:30:00-05:00. */
+function isoLocal(d) {
+  const off = -d.getTimezoneOffset(), sign = off < 0 ? '-' : '+', a = Math.abs(off);
+  return `${ymdOf(d)}T${hmOf(d)}:00${sign}${pad2(Math.floor(a / 60))}:${pad2(a % 60)}`;
+}
+
+/**
+ * A new event's form: on `day` (the day looked at, or today), at the next whole hour for an hour when it's today, else 9 to 10.
+ * {cal, title, allDay, date, endDate, from, to, where, notes, range}.
+ */
+function calDraft(cal, day, now = new Date()) {
+  const d = day || now, today = ymdOf(d) === ymdOf(now);
+  const h = today ? Math.min(23, now.getHours() + 1) : 9;
+  return {cal, title: '', allDay: false, date: ymdOf(d), endDate: ymdOf(d), from: `${pad2(h)}:00`, to: h === 23 ? '23:59' : `${pad2(h + 1)}:00`, where: '', notes: '', range: ''};
+}
+
+/** The form for an event already on the calendar. An all-day event's end is the day after, in Home Assistant; the form shows its last day. */
+function draftOf(e) {
+  const last = e.allDay ? new Date(e.end.getFullYear(), e.end.getMonth(), e.end.getDate() - 1) : e.end;
+  return {cal: e.calendarId, title: e.title === 'Busy' && !e.uid ? '' : e.title, allDay: !!e.allDay, date: ymdOf(e.start), endDate: ymdOf(last < e.start ? e.start : last),
+    from: hmOf(e.start), to: hmOf(e.end), where: e.where || '', notes: e.description || '', range: ''};
+}
+
+/** What's wrong with the form, in words, or null. */
+function draftProblem(d) {
+  if (!String(d?.title || '').trim()) return 'Give the event a name';
+  if (!d.cal) return 'Choose a calendar';
+  const start = dayFrom(d.date);
+  if (!start) return 'Choose the day';
+  if (d.allDay) { const end = dayFrom(d.endDate) || start; return end < start ? 'It can\u2019t end before it starts' : null; }
+  const a = atTime(start, d.from), b = atTime(start, d.to);
+  if (!a || !b) return 'Choose the start and end times';
+  return b <= a ? 'It has to end after it starts' : null;
+}
+
+/** The event as calendar/event/create and /update take it: dtstart and dtend (an all-day end is the day after its last day). */
+function draftEvent(d) {
+  const start = dayFrom(d.date), out = {summary: String(d.title).trim().slice(0, 255)};
+  if (d.allDay) {
+    const last = dayFrom(d.endDate) || start;
+    Object.assign(out, {dtstart: ymdOf(start), dtend: ymdOf(new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1))});
+  } else Object.assign(out, {dtstart: isoLocal(atTime(start, d.from)), dtend: isoLocal(atTime(start, d.to))});
+  const where = String(d.where || '').trim(), notes = String(d.notes || '').trim();
+  if (where) out.location = where.slice(0, 255);
+  if (notes) out.description = notes.slice(0, 2000);
+  return out;
+}
+
+/** Only this one of a repeating event (its recurrence_id), or it and the ones after (THISANDFUTURE); the whole event when it doesn't repeat. */
+function calWhich(e, range) {
+  return e.rid ? {recurrence_id: e.rid, ...(range === 'THISANDFUTURE' ? {recurrence_range: 'THISANDFUTURE'} : {})} : {};
+}
+
+const calCreateMsg = d => ({type: 'calendar/event/create', entity_id: d.cal, event: draftEvent(d)});
+const calUpdateMsg = (e, d) => ({type: 'calendar/event/update', entity_id: e.calendarId, uid: e.uid, ...calWhich(e, d.range), event: draftEvent(d)});
+const calDeleteMsg = (e, range = '') => ({type: 'calendar/event/delete', entity_id: e.calendarId, uid: e.uid, ...calWhich(e, range)});
+
+/** Home Assistant's error, as a line for the toast. */
+function calError(err, what) {
+  const msg = String(err?.message || err?.code || '').trim();
+  return `The event wasn\u2019t ${what}${msg ? ` \u00b7 ${msg.slice(0, 120)}` : ''}`;
+}
+
+// \u2500\u2500 2. Kept on this display \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+const CAL_CACHE_KEY = 'pg-dash-next-cal-cache';
+const CAL_CACHE_MAX = 400;
+
+/** Events as JSON can hold them (dates as numbers), with long notes cut. */
+function calPack(events) {
+  return (events || []).slice(0, CAL_CACHE_MAX).map(e => ({...e, start: +e.start, end: +e.end, description: String(e.description || '').slice(0, 600)}));
+}
+
+/** Kept events back as the page uses them; [] for anything damaged. */
+function calUnpack(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(e => e && typeof e === 'object' && Number.isFinite(e.start) && Number.isFinite(e.end) && typeof e.key === 'string' && typeof e.calendarId === 'string')
+    .map(e => ({...e, start: new Date(e.start), end: new Date(e.end)}));
+}
+
+/** What the Calendar page loaded: the view and its first day, so only the same range is shown from it. */
+const calCacheKey = (view, from) => `${view}|${ymdOf(from)}`;
+
+/** The cache as read: {home: [events], page: {key, events}}; empty when there's none. */
+function calCacheRead(text) {
+  let v = null;
+  try { v = JSON.parse(text || 'null'); } catch { /* damaged */ }
+  return {home: calUnpack(v?.home), page: typeof v?.page?.key === 'string' ? {key: v.page.key, events: calUnpack(v.page.events)} : null};
+}
+
+const calCacheText = c => JSON.stringify({home: calPack(c.home), page: c.page ? {key: c.page.key, events: calPack(c.page.events)} : null});
+
+// \u2500\u2500 3. To-dos on their days \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+const TODO_COLOR = '#8b93a7';
+
+/**
+ * Open to-dos with a due date, as calendar entries: an all-day one for a due date, half an hour for a due time. `lists` are the to-do
+ * lists the display shows, `todo` their items (todo/item/subscribe), `name` gives a list's name.
+ */
+function todoEvents(todo, lists, name = id => id) {
+  const out = [];
+  for (const list of lists || []) {
+    for (const it of todo?.[list] || []) {
+      if (!it || it.status === 'completed' || typeof it.due !== 'string' || !it.uid) continue;
+      const day = dayFrom(it.due), at = day ? null : new Date(it.due);
+      if (!day && Number.isNaN(+at)) continue;
+      const start = day || at, end = day ? new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1) : new Date(+at + 30 * 6e4);
+      out.push({start, end, allDay: !!day, key: `todo|${list}|${it.uid}`, title: String(it.summary || 'To-do'), where: '', description: String(it.description || ''),
+        calendar: name(list), calendarId: list, color: TODO_COLOR, todo: {list, uid: it.uid}});
+    }
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+// \u2500\u2500 5. The forecast beside a day \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+/** The daily forecast's entry for this day: {condition, hi, lo}, or null when the forecast doesn't reach it. */
+function dayForecast(daily, day) {
+  const key = ymdOf(day);
+  const f = (daily || []).find(x => x?.datetime && ymdOf(new Date(x.datetime)) === key);
+  if (!f) return null;
+  const n = v => (Number.isFinite(+v) && v !== null && v !== '' ? Math.round(+v) : null);
+  return {condition: f.condition || null, hi: n(f.temperature), lo: n(f.templow)};
+}
+
+// \u2500\u2500 Profile and household fields \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+/**
+ * calExtras {todos, wx}: to-dos and the forecast on the Calendar page. A display saved before 3.1.0 has neither until it's switched on
+ * (updates never change a display's look); a new display has both.
+ */
+const CAL_EXTRAS_NEW = {todos: true, wx: true};
+function cleanCalExtras(v) {
+  return v && typeof v === 'object' && !Array.isArray(v) ? {todos: v.todos === true, wx: v.wx === true} : {todos: false, wx: false};
+}
+
+/** calPageOff: calendars hidden from the Calendar page with its chips (Home's Up next still has them). */
+const cleanCalPageOff = v => (Array.isArray(v) ? [...new Set(v.filter(s => typeof s === 'string' && /^(calendar|todo)\.\w+$/.test(s)))].slice(0, 100) : []);
+
+/** The page's events: without those hidden by its chips. */
+const calPageShown = (events, off) => (off?.length ? events.filter(e => !off.includes(e.calendarId)) : events);
 
 // \u2500\u2500 src/core/wrestling.js
 // Pro wrestling on the Sports page and Home (2.49.0), read from the Wrestling Tracker integration's sensors (named Wrestling Events before its 0.4.2)
@@ -5389,6 +5557,7 @@ const haCopyYaml = config => writeYaml(config).slice(0, HA_YAML_MAX);
 
 
 
+
 /** How many shortcuts the Climate page holds: a light, switch, fan or shade each. */
 const CLIMATE_SC_MAX = 8;
 const SERVICES = ['rooms', 'climate', 'weather', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'announce', 'alerts'];
@@ -5441,7 +5610,7 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
     navV: 6, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
@@ -5610,6 +5779,9 @@ function normalizeProfile(p, id = p?.id) {
     // Calendars this display leaves out (Calendar page and Home's Up next). New calendars show until switched off.
     calendarsOff: (list(p.calendarsOff) || []).filter(s => /^calendar\.[\w]+$/.test(s)).slice(0, 100),
     calView: cleanCalView(p.calView),   // the Calendar page's Day, Week or Month (3.0.7); Month until chosen
+    // The Calendar page's to-dos and forecast (3.1.0, item 85), off for a display saved before them; calendars hidden by its chips.
+    calExtras: cleanCalExtras(p.calExtras),
+    calPageOff: cleanCalPageOff(p.calPageOff),
     saver: cleanSaver(p.saver, normalizeClock(p.clock)),   // which screen saver, and when (3.0.0): Night Clock (Clock Mode until then) unless chosen
     ticker: cleanTicker(p.ticker),   // the calendar ticker along the bottom (3.0.0): off, or on with Up next's calendars or its own
     // Alerts this display ignores: `${type}|${deviceId}` (see health.js). Kept until restored, even while the issue is clear.
@@ -5855,7 +6027,9 @@ function normalizeHousehold(h) {
   const alarms = cleanAlarms(h?.alarms);
   // Ring device (3.1.0): this login's phone to ring for a person, when they have more than one (person \u2192 notify service).
   const ringDevice = cleanMap(h?.ringDevice, (id, svc) => /^person\.\w+$/.test(id) && /^mobile_app_[a-z0-9_]+$/.test(svc));
-  return {hidden, carPhotos, calColors, watchCleared, camShortcuts, announceSets, alarms, ringDevice, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
+  // A person's photo for a calendar (3.1.0, item 85): calendar \u2192 person, in place of its color dot.
+  const calPeople = cleanMap(h?.calPeople, (id, who) => /^calendar\.\w+$/.test(id) && /^person\.\w+$/.test(who));
+  return {hidden, carPhotos, calColors, calPeople, watchCleared, camShortcuts, announceSets, alarms, ringDevice, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
 }
 
 /** How many of today's settings a saved copy has. An older PG Dash writes a copy back without the ones it doesn't know. */
@@ -6016,6 +6190,12 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
     async setCalColor(id, color) {
       const {[id]: _was, ...rest} = household.calColors || {};
       household = normalizeHousehold({...household, calColors: color ? {...rest, [id]: color} : rest, updatedAt: now()});
+      writeLocal();
+      return writeRemote();
+    },
+    async setCalPerson(id, who) {
+      const {[id]: _was, ...rest} = household.calPeople || {};
+      household = normalizeHousehold({...household, calPeople: who ? {...rest, [id]: who} : rest, updatedAt: now()});
       writeLocal();
       return writeRemote();
     },
@@ -11698,7 +11878,7 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 // slips, not people: it has no PIN, and Settings always has the switch that turns it off.
 
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
-const LOCKED_ACTS = new Set(['pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
@@ -14608,8 +14788,284 @@ const FAMILY_CSS = `
 @keyframes coin-fade{from{opacity:0}to{opacity:1}}
 `;
 
+// \u2500\u2500 src/ui/calendar.js
+// Calendar: a month like Google Calendar's on tablets and computers (events inside each day's box), and a list by day on phones
+// and Mini. Day and Week (3.0.7) are a timeline under an all-day strip, or the list of those days on phones and Mini. A tap on a day or "+N more" lists its events; a tap on an event shows its details.
+
+
+
+
+
+
+const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+/** A calendar's person (Settings \u2192 Calendar \u2192 Photos), as a small round photo or initial; '' when it has none. */
+function calFace(ctx, id, cls = '') {
+  const who = ctx.calPeople?.[id], x = who && (ctx.m.people || []).find(p => p.id === who);
+  if (!x) return '';
+  const url = x.picture ? (ctx.hassUrl ? ctx.hassUrl(x.picture) : x.picture) : null;
+  return `<span class="fam-face cal-face${cls ? ` ${cls}` : ''}" style="--c:${colorFor(x.id)}${url ? `;background-image:url('${esc(url)}')` : ''}" title="${esc(x.name)}" aria-hidden="true">${url ? '' : esc(x.name[0] || '?')}</span>`;
+}
+
+/** The day's forecast, small: its icon and high (and low, `lo`), when Settings \u2192 Calendar has it on and the forecast reaches the day. */
+function calWx(ctx, d, lo = false) {
+  if (!ctx.p?.calExtras?.wx) return '';
+  const f = dayForecast(ctx.forecast?.daily, d);
+  if (!f || f.hi == null) return '';
+  return `<span class="cal-wx" title="${esc(`${f.condition || ''} ${f.hi}\u00b0${f.lo != null ? ` / ${f.lo}\u00b0` : ''}`.trim())}">${icon(weatherIcon(f.condition))}<span>${f.hi}\u00b0</span>${lo && f.lo != null ? `<em>${f.lo}\u00b0</em>` : ''}</span>`;
+}
+
+const todoCls = e => (e.todo ? ' todo' : '');
+
+const calClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;   // sheets.js's closeX, without the import
+
+/** The 6-week grid (Sunday first) that shows `month` (any date in it): the range the page loads events for. */
+function monthGrid(month) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const start = new Date(first); start.setDate(1 - first.getDay());
+  return Array.from({length: 42}, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+}
+
+/**
+ * Days an event covers. Home Assistant's end is the first moment after the event, for timed and all-day events alike, so one
+ * that ends at midnight isn't on the day that starts then. Without a usable end, the event is on the day it starts.
+ */
+function eventDays(e) {
+  const out = [], last = new Date(Math.max(+e.start, +e.end - 1 || 0));
+  for (let d = startOfDay(e.start); d <= last && out.length < 62; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) out.push(dayKey(d));
+  return out.length ? out : [dayKey(e.start)];
+}
+
+/** A day key ("2026-4-13", month from 0) back to its date. */
+const keyDay = k => { const [y, mo, d] = String(k).split('-').map(Number); return new Date(y, mo, d); };
+
+/** The list view on phones and Mini; the month on every other layout. */
+const calListView = layout => layout?.name === 'phone' || layout?.name === 'mini';
+
+const longDay = d => d.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+
+/** An event's time in words: "All day", "6:30 PM \u2013 8:30 PM", or its days when it runs across several. */
+function eventWhen(e, use24) {
+  const multi = +lastDayOf(e) !== +startOfDay(e.start), short = d => d.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+  if (e.allDay) return multi ? `${short(e.start)} \u2013 ${short(lastDayOf(e))}` : 'All day';
+  if (multi) return `${short(e.start)}, ${timeText(e.start, use24)} \u2013 ${short(e.end)}, ${timeText(e.end, use24)}`;
+  return `${timeText(e.start, use24)} \u2013 ${timeText(e.end, use24)}`;
+}
+
+/** One week row of the month: the day boxes behind, the events on top, and "+N more" where a day is full. */
+function weekRow(ws, events, cap, ctx) {
+  const {month, now, use24} = ctx;
+  const segs = weekSegments(events, ws), {shown, more} = weekFit(segs, cap), today = dayKey(now);
+  const days = Array.from({length: 7}, (_, i) => new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + i));
+  const cells = days.map((d, i) => {
+    const n = segs.filter(g => g.s <= i && g.l >= i).length;
+    return `<button class="cm-day${d.getMonth() !== month.getMonth() ? ' out' : ''}${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}${n ? `, ${n} event${n === 1 ? '' : 's'}` : ''}"><span class="cm-n">${d.getDate()}</span>${calWx(ctx, d)}</button>`;
+  }).join('');
+  const evs = shown.map(g => {
+    const e = g.e, pos = `grid-column:${g.s + 1}/${g.l + 2};grid-row:${g.k + 2}`, past = e.end <= now ? ' past' : '';
+    if (g.bar) return `<button class="cm-e bar${g.fromBefore ? ' from' : ''}${g.goesOn ? ' on' : ''}${past}${todoCls(e)}" style="--c:${e.color};${pos}" data-act="cal-event" data-v="${esc(e.key)}" title="${esc(e.title)}">${calFace(ctx, e.calendarId, 'xs')}${esc(e.title)}</button>`;
+    return `<button class="cm-e timed${past}${todoCls(e)}" style="--c:${e.color};${pos}" data-act="cal-event" data-v="${esc(e.key)}" title="${esc(e.title)}">${calFace(ctx, e.calendarId, 'xs') || '<i></i>'}<small>${esc(shortTime(e.start, use24))}</small><span>${esc(e.title)}</span></button>`;
+  }).join('');
+  const plus = more.map((n, i) => (n ? `<button class="cm-more" style="grid-column:${i + 1};grid-row:${cap + 1}" data-act="cal-day" data-v="${dayKey(days[i])}">+${n} more</button>` : '')).join('');
+  return `<div class="cm-wk" style="grid-template-rows:30px repeat(${cap},22px)" data-key="cw-${dayKey(ws)}"><div class="cm-bg">${cells}</div>${evs}${plus}</div>`;
+}
+
+/** An event as a card, for the list view and the day popup. */
+function eventCard(e, ctx) {
+  const {now, use24} = ctx, pct = eventProgress(e, now), bar = isBarEvent(e);
+  const sub = [eventWhen(e, use24), e.where, e.calendar].filter(Boolean).map(esc).join(' \u00b7 ');
+  return `<button class="cl-e${bar ? ' bar' : ''}${e.end <= now ? ' past' : ''}${todoCls(e)}" style="--c:${e.color}" data-act="cal-event" data-v="${esc(e.key)}" data-key="ce-${esc(e.key)}"><b>${calFace(ctx, e.calendarId, 'xs')}${esc(e.title)}</b><span>${sub}</span>${pct != null ? `<span class="cl-prog"><i style="width:${Math.round(pct * 100)}%"></i></span>` : ''}</button>`;
+}
+
+function calListCard(ctx, events) {
+  const {cal, now} = ctx, today = dayKey(now), view = cleanCalView(cal.view), r = calRange(view, cal.at || cal.month);
+  const days = view === 'month' ? listDays(events, cal.month, now) : rangeDays(events, r.from, r.to, now);
+  const rows = days.map(([d, evs]) => {
+    const isToday = dayKey(d) === today;
+    return `<div class="cl-day${isToday ? ' today' : ''}" data-key="cd-${dayKey(d)}"><div class="cl-date"><small>${isToday ? 'Today' : esc(d.toLocaleDateString('en-US', {weekday: 'short'}))}</small><b>${d.getDate()}</b>${calWx(ctx, d, true)}</div><div class="cl-evs">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : `<div class="cl-none">Nothing planned${isToday ? ' today' : ''}</div>`}</div></div>`;
+  }).join('');
+  return `<section class="card scroll cl" data-key="cal-list">${rows || `<div class="empty">Nothing else this ${view === 'week' ? 'week' : 'month'}.</div>`}</section>`;
+}
+
+const hourLabel = (h, use24) => (use24 ? `${String(h).padStart(2, '0')}:00` : `${h % 12 || 12} ${h < 12 || h === 24 ? 'AM' : 'PM'}`);
+
+/** Day and Week on tablets and computers: the days across the top, the all-day strip, then the timeline (it scrolls when it's taller). */
+function calTimeCard(ctx, events) {
+  const {cal, layout, now, use24} = ctx, view = cleanCalView(cal.view), r = calRange(view, cal.at), n = view === 'day' ? 1 : 7;
+  const days = Array.from({length: n}, (_, i) => new Date(r.from.getFullYear(), r.from.getMonth(), r.from.getDate() + i)), today = dayKey(now);
+  // The all-day strip: a week's bars in lanes as on the month, or one day's bars one under another; three rows, then "+N more".
+  const segs = n === 7 ? weekSegments(events, r.from).filter(g => g.bar)
+    : dayEvents(events, r.from).filter(isBarEvent).map((e, k) => ({e, s: 0, l: 0, k, bar: true, fromBefore: startOfDay(e.start) < r.from, goesOn: lastDayOf(e) > r.from}));
+  const rowsUsed = segs.reduce((a, g) => Math.max(a, g.k + 1), 0), cap = Math.min(3, rowsUsed), {shown, more} = cap ? weekFit(segs, cap) : {shown: [], more: []};
+  const bars = shown.map(g => `<button class="cm-e bar${g.fromBefore ? ' from' : ''}${g.goesOn ? ' on' : ''}${g.e.end <= now ? ' past' : ''}${todoCls(g.e)}" style="--c:${g.e.color};grid-column:${g.s + 2}/${g.l + 3};grid-row:${g.k + 1}" data-act="cal-event" data-v="${esc(g.e.key)}" title="${esc(g.e.title)}">${calFace(ctx, g.e.calendarId, 'xs')}${esc(g.e.title)}</button>`).join('')
+    + more.map((m, i) => (m && i < n ? `<button class="cm-more" style="grid-column:${i + 2};grid-row:${cap}" data-act="cal-day" data-v="${dayKey(days[i])}">+${m} more</button>` : '')).join('');
+  const cols = `grid-template-columns:52px repeat(${n},minmax(0,1fr))`;
+  const head = days.map(d => `<button class="ct-d${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}"><small>${esc(d.toLocaleDateString('en-US', {weekday: 'short'}))}</small><b>${d.getDate()}</b>${calWx(ctx, d, view === 'day')}</button>`).join('');
+  const hrs = timelineHours(events, r.from, r.to), span = hrs.to - hrs.from, mins = span * 60;
+  const chrome = (layout?.name === 'portrait' ? 210 : 120) + 56 + (cap ? cap * 24 + 8 : 0);
+  const hourPx = Math.max(34, Math.floor(((layout?.height || 800) - chrome) / span));
+  const pct = m => `${(((m - hrs.from * 60) / mins) * 100).toFixed(3)}%`;
+  const columns = days.map(d => {
+    const blocks = dayBlocks(events, d).filter(b => b.b > hrs.from * 60 && b.a < hrs.to * 60).map(b => {
+      const e = b.e, a = Math.max(b.a, hrs.from * 60), z = Math.min(b.b, hrs.to * 60), tall = (z - a) / 60 * hourPx >= 38;
+      return `<button class="ct-e${e.end <= now ? ' past' : ''}${tall ? ' tall' : ''}${todoCls(e)}" style="--c:${e.color};top:${pct(a)};height:${(((z - a) / mins) * 100).toFixed(3)}%;left:${((b.col / b.cols) * 100).toFixed(2)}%;width:${(100 / b.cols).toFixed(2)}%" data-act="cal-event" data-v="${esc(e.key)}" title="${esc(e.title)}"><b>${esc(e.title)}</b><small>${esc(view === 'day' ? [eventWhen(e, use24), e.where].filter(Boolean).join(' \u00b7 ') : shortTime(e.start, use24))}</small></button>`;
+    }).join('');
+    const nowM = (now - startOfDay(now)) / 6e4, line = dayKey(d) === today && nowM >= hrs.from * 60 && nowM < hrs.to * 60 ? `<i class="ct-now" style="top:${pct(nowM)}"></i>` : '';
+    return `<div class="ct-col${dayKey(d) === today ? ' today' : ''}">${blocks}${line}</div>`;
+  }).join('');
+  const labels = Array.from({length: span}, (_, i) => `<span style="top:${((i / span) * 100).toFixed(3)}%">${i ? hourLabel(hrs.from + i, use24) : ''}</span>`).join('');
+  return `<section class="card ct ct-${view}" data-key="cal-time-${view}"><div class="ct-head" style="${cols}"><div></div>${head}</div>
+    ${cap ? `<div class="ct-all" style="${cols};grid-template-rows:repeat(${cap},22px)">${bars}</div>` : ''}
+    <div class="ct-body" data-key="ct-body-${dayKey(r.from)}"><div class="ct-grid" style="${cols};height:${span * hourPx}px;--hrs:${span}"><div class="ct-hrs">${labels}</div>${columns}</div></div></section>`;
+}
+
+function calMonthCard(ctx, events) {
+  const {cal, layout} = ctx, weeks = monthWeeks(cal.month), cap = monthCap(layout?.height, weeks.length, layout?.name);
+  // The card fills what's left under the heading by CSS (.cal-month), however tall the heading is (GitHub #15).
+  return `<section class="card cm" data-key="cal-month"><div class="cm-dow">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<div>${x}</div>`).join('')}</div>
+    <div class="cm-weeks">${weeks.map(ws => weekRow(ws, events, cap, {...ctx, month: cal.month})).join('')}</div></section>`;
+}
+
+/** The heading: "December 2026", "Dec 20 \u2013 26, 2026", or "Wednesday, December 23". */
+function calTitle(view, at) {
+  if (view === 'day') return at.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric', ...(at.getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})});
+  if (view === 'week') {
+    const {from} = calRange('week', at), to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6), mo = d => d.toLocaleDateString('en-US', {month: 'short'});
+    if (from.getFullYear() !== to.getFullYear()) return `${mo(from)} ${from.getDate()}, ${from.getFullYear()} \u2013 ${mo(to)} ${to.getDate()}, ${to.getFullYear()}`;
+    return `${mo(from)} ${from.getDate()} \u2013 ${from.getMonth() === to.getMonth() ? '' : `${mo(to)} `}${to.getDate()}, ${to.getFullYear()}`;
+  }
+  return at.toLocaleDateString('en-US', {month: 'long', year: 'numeric'});
+}
+
+function renderCalendar(ctx) {
+  const {m, cal} = ctx, month = cal.month, list = calListView(ctx.layout), view = cleanCalView(cal.view), at = cal.at || month;
+  // Adding an event (item 85): a + beside the views; on phones and Mini, where that row is full, an Event chip first in the chips row.
+  const canAdd = calWritable(m, ctx.p.calendarsOff).length && !ctx.p.locked, addChip = `<button class="chip cal-add-chip" data-act="cal-add">${icon('plus')}Event</button>`;
+  const chipRow = calChips(ctx), chips = list && canAdd ? (chipRow ? chipRow.replace('aria-label="Calendars on this page">', `aria-label="Calendars on this page">${addChip}`) : `<div class="cal-leg cal-chips">${addChip}</div>`) : chipRow;
+  const body = !m.calendars.length ? '<section class="card"><div class="empty">No calendars in Home Assistant yet.</div></section>'
+    : cal.loading && !cal.events.length && list ? '<section class="card"><div class="empty">Loading\u2026</div></section>'
+    : list ? calListCard(ctx, cal.events) : view === 'month' ? calMonthCard(ctx, cal.events) : calTimeCard({...ctx, cal: {...cal, at}}, cal.events);
+  const word = {day: 'day', week: 'week', month: 'month'}[view];
+  const seg = `<div class="seg cal-seg" role="group" aria-label="Calendar view">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([v, t]) => `<button data-act="cal-view" data-v="${v}" aria-pressed="${v === view}">${t}</button>`).join('')}</div>`;
+  return `<div class="view" data-key="calendar"><div class="cal-page${list ? ' cal-list' : ' cal-month'} cal-v-${view}"><div class="page-h cal-h"><h1>${esc(calTitle(view, at))}</h1>${list ? '' : chips}
+    <div class="end">${canAdd && !list ? `<button class="iconbtn sm cal-add" data-act="cal-add" aria-label="Add an event">${icon('plus')}</button>` : ''}${seg}<button class="iconbtn sm" data-act="cal-month" data-d="-1" aria-label="Previous ${word}"><span style="display:grid;transform:scaleX(-1)">${icon('chev')}</span></button><button class="chip" data-act="cal-today">Today</button><button class="iconbtn sm" data-act="cal-month" data-d="1" aria-label="Next ${word}">${icon('chev')}</button></div></div>
+  ${list ? chips : ''}${body}</div></div>`;
+}
+
+/**
+ * The chips over the page (item 85): each calendar this display has on, and To-dos when they're shown, tapped to hide or show it on
+ * this page only (profile calPageOff). Two or more, or none. Under Interface lock they're the legend they were, of those with events.
+ */
+function calChips(ctx) {
+  const {m, p, cal} = ctx, off = p.calendarsOff || [], hid = p.calPageOff || [];
+  const used = new Set((cal.all || cal.events).map(e => e.calendarId));
+  const todoLists = p.calExtras?.todos ? (m.todos || []).filter(id => used.has(id)) : [];
+  const items = [...m.calendars.filter(c => !off.includes(c.id)).map(c => ({id: c.id, name: c.name, color: c.color || colorFor(c.id)})),
+    ...todoLists.map(id => ({id, name: m.entities?.[id]?.name || 'To-dos', color: 'var(--ink3)', todo: true}))];
+  if (p.locked) {
+    const legend = items.filter(x => used.has(x.id) && !hid.includes(x.id));
+    return legend.length > 1 ? `<div class="cal-leg">${legend.map(x => `<span style="--c:${x.color}">${calFace(ctx, x.id) || '<i></i>'}${esc(x.name)}</span>`).join('')}</div>` : '';
+  }
+  if (items.length < 2) return '';
+  return `<div class="cal-leg cal-chips" role="group" aria-label="Calendars on this page">${items.map(x => {
+    const on = !hid.includes(x.id);
+    return `<button class="${on ? '' : 'off'}${x.todo ? ' td' : ''}" style="--c:${x.color}" data-act="cal-page-cal" data-v="${esc(x.id)}" aria-pressed="${on}">${calFace(ctx, x.id) || '<i></i>'}${esc(x.name)}</button>`;
+  }).join('')}</div>`;
+}
+
+/** A day's events, from a tap on its box or its "+N more". */
+function calDaySheet(ctx, s) {
+  const d = keyDay(s.day), evs = dayEvents(ctx.cal.events, d);
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('calendar')}</span><div><h2>${esc(longDay(d))}</h2><span>${evs.length ? `${evs.length} event${evs.length === 1 ? '' : 's'}` : 'Nothing planned'}</span></div><span class="end">${calClose}</span></div>
+    <div class="cl-evs cal-day-list">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : '<div class="cl-none">Nothing on the calendar this day.</div>'}</div>
+    ${calWritable(ctx.m, ctx.p.calendarsOff).length && !ctx.p.locked ? `<div class="sheet-actions"><button class="btn primary" data-act="cal-add" data-v="${esc(s.day)}">${icon('plus')}Add an event</button></div>` : ''}`;
+}
+
+/** An event's details: when, where, whose calendar, and its description. '' when it's gone (another month, or deleted). */
+function calEventSheet(ctx, s) {
+  const e = ctx.cal.events.find(x => x.key === s.key) || (ctx.events || []).find(x => x.key === s.key) || (ctx.tickerEvents || []).find(x => x.key === s.key);
+  if (!e) return '';
+  const line = (ic, text) => `<div class="ce-line">${icon(ic)}<span>${text}</span></div>`;
+  const day = +lastDayOf(e) === +startOfDay(e.start) ? longDay(e.start) : '';
+  const head = `<div class="sheet-h ce-h" style="--c:${e.color}"><span class="ce-sw"></span><div><h2>${esc(e.title)}</h2><span>${esc([e.todo ? 'Due' : '', day, e.todo && e.allDay ? '' : eventWhen(e, ctx.use24)].filter(Boolean).join(' \u00b7 '))}</span></div><span class="end">${calClose}</span></div>`;
+  if (e.todo) {   // a to-do on its due day (item 85): its list, its note, and Done
+    return `${head}<div class="ce-body">${line('tasks', esc(e.calendar))}${e.description ? `<p class="ce-desc">${esc(e.description)}</p>` : ''}</div>
+      <div class="sheet-actions"><button class="btn primary" data-act="cal-todo-done" data-id="${esc(e.todo.list)}" data-uid="${esc(e.todo.uid)}">${icon('check')}Mark done</button></div>`;
+  }
+  const face = calFace(ctx, e.calendarId);
+  const canEdit = !ctx.p?.locked && e.uid && calCan(ctx.m, e.calendarId, 'update'), canDel = !ctx.p?.locked && e.uid && calCan(ctx.m, e.calendarId, 'delete');
+  const sure = s.sure, del = !canDel ? '' : !e.rid
+    ? `<button class="btn${sure === 'one' ? ' danger' : ''}" data-act="cal-delete" data-v="${esc(e.key)}" data-sure="${sure === 'one' ? 'go' : 'one'}">${icon('trash')}${sure === 'one' ? 'Tap again to delete' : 'Delete'}</button>`
+    : `<button class="btn${sure === 'one' ? ' danger' : ''}" data-act="cal-delete" data-v="${esc(e.key)}" data-sure="${sure === 'one' ? 'go' : 'one'}">${icon('trash')}${sure === 'one' ? 'Tap again: this one' : 'Delete this one'}</button><button class="btn${sure === 'later' ? ' danger' : ''}" data-act="cal-delete" data-v="${esc(e.key)}" data-range="THISANDFUTURE" data-sure="${sure === 'later' ? 'go' : 'later'}">${icon('trash')}${sure === 'later' ? 'Tap again: and later' : 'This and later'}</button>`;
+  return `${head}
+    <div class="ce-body">${e.where ? line('pin', esc(e.where)) : ''}${line('calendar', `${face || `<i class="cal-dot" style="--c:${e.color}"></i>`}${esc(e.calendar)}`)}${e.rid ? line('repeat', 'Repeats') : ''}
+    ${e.description ? `<p class="ce-desc">${esc(e.description)}</p>` : ''}</div>
+    ${canEdit || del ? `<div class="sheet-actions ce-acts">${del}${canEdit ? `<button class="btn primary" data-act="cal-edit" data-v="${esc(e.key)}">${icon('pencil')}Edit</button>` : ''}</div>` : ''}`;
+}
+
+/**
+ * Adding or changing an event (item 85). `s`: {key (null for a new one), draft (calDraft/draftOf), err, rid (it repeats), back}.
+ * Only calendars that take new events are offered for a new one; a changed event stays on its own calendar.
+ */
+function calEditSheet(ctx, s) {
+  const d = s.draft, cals = s.key ? ctx.m.calendars.filter(c => c.id === d.cal) : calWritable(ctx.m, ctx.p.calendarsOff);
+  const inp = (k, type, extra = '') => `<input class="field" type="${type}" data-ce="${k}" value="${esc(d[k] || '')}"${extra} aria-label="${esc({title: 'Name', date: 'Day', endDate: 'Last day', from: 'Starts', to: 'Ends', where: 'Where'}[k] || k)}">`;
+  const calPick = cals.length > 1 ? `<div class="sect-t">Calendar</div><div class="ce-cals">${cals.map(c => `<button class="chip${c.id === d.cal ? ' lit' : ''}" data-act="cal-edit-set" data-k="cal" data-v="${esc(c.id)}" aria-pressed="${c.id === d.cal}" style="--c:${c.color || colorFor(c.id)}">${calFace(ctx, c.id) || '<i class="cal-dot"></i>'}${esc(c.name)}</button>`).join('')}</div>` : '';
+  const when = d.allDay
+    ? `<div class="ce-row"><label><span>From</span>${inp('date', 'date')}</label><label><span>To</span>${inp('endDate', 'date')}</label></div>`
+    : `<div class="ce-row"><label><span>Day</span>${inp('date', 'date')}</label><label><span>Starts</span>${inp('from', 'time')}</label><label><span>Ends</span>${inp('to', 'time')}</label></div>`;
+  const range = s.rid ? `<div class="set-row inline"><div><b>Change</b><span>It repeats</span></div><div class="seg">${[['', 'Only this one'], ['THISANDFUTURE', 'This and later']].map(([v, t]) => `<button data-act="cal-edit-set" data-k="range" data-v="${v}" aria-pressed="${(d.range || '') === v}">${t}</button>`).join('')}</div></div>` : '';
+  const one = cals.length === 1 ? cals[0] : null;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('calendar')}</span><div><h2>${s.key ? 'Edit event' : 'New event'}</h2><span>${esc(one ? one.name : 'On a Home Assistant calendar')}</span></div><span class="end">${calClose}</span></div>
+    <div class="sect-t">Name</div>${inp('title', 'text', ' maxlength="255" autocomplete="off" placeholder="What\u2019s happening"')}
+    ${calPick}
+    <div class="set-row inline"><div><b>All day</b></div><button class="set-switch" data-act="cal-edit-set" data-k="allDay" data-v="${!d.allDay}" role="switch" aria-checked="${!!d.allDay}" aria-label="All day"><span class="switch ${d.allDay ? 'on' : ''}"><i></i></span></button></div>
+    ${when}
+    <div class="sect-t">Where</div>${inp('where', 'text', ' maxlength="255" autocomplete="off" placeholder="Optional"')}
+    <div class="sect-t">Notes</div><textarea class="field ce-notes" data-ce="notes" rows="3" maxlength="2000" placeholder="Optional" aria-label="Notes">${esc(d.notes || '')}</textarea>
+    ${range}
+    ${s.err ? `<p class="ha-err" role="alert">${icon('alert')}${esc(s.err)}</p>` : ''}
+    <div class="sheet-actions"><button class="btn primary" data-act="cal-edit-save"${s.busy ? ' disabled' : ''}>${icon('check')}${s.busy ? 'Saving\u2026' : s.key ? 'Save' : 'Add event'}</button></div>`;
+}
+
+const CAL_EXTRA_STYLES = `
+.cal-chips button{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--tile);border:1px solid var(--stroke);color:var(--ink2);flex:none;min-height:28px}
+.cal-chips button i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.cal-chips button.off{opacity:.45;text-decoration:line-through}
+.cal-chips button.off i{background:transparent;box-shadow:inset 0 0 0 1.5px var(--c)}
+.cal-chips button.td i{border-radius:2px}
+.cal-list>.cal-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:-4px 0 10px}
+.cal-list>.cal-chips::-webkit-scrollbar{display:none}
+.cal-chips .cal-add-chip{color:var(--accent);border-color:rgba(var(--glow),.45);gap:4px}
+.cal-chips .cal-add-chip svg.i{width:15px;height:15px}
+.cal-face{width:16px;height:16px;font-size:9px;flex:none}
+.cal-face.xs{width:14px;height:14px;font-size:8px;margin-right:4px;vertical-align:-2px}
+.ce-line .cal-face{width:20px;height:20px;font-size:10px;margin-right:8px;vertical-align:-5px}
+.cm-e.bar .cal-face{box-shadow:0 0 0 1.5px rgba(255,255,255,.7)}
+.cal-wx{display:inline-flex;align-items:center;gap:2px;font-size:11px;font-weight:600;color:var(--ink2);line-height:1}
+.cal-wx svg.i{width:14px;height:14px}
+.cal-wx em{font-style:normal;color:var(--ink3);margin-left:3px}
+.cm-day .cal-wx{position:absolute;top:6px;right:6px}
+.ct-d .cal-wx{margin-top:3px}
+.cl-date .cal-wx{flex-direction:column;gap:1px;margin-top:6px}
+.cl-date .cal-wx em{margin:0}
+.cm-e.todo.bar,.cl-e.todo.bar{background:transparent;color:var(--ink);border:1.5px dashed var(--ink3)}
+.cl-e.todo.bar b{color:var(--ink)}.cl-e.todo.bar>span{color:var(--ink2)}
+.cm-e.todo.bar::before,.cl-e.todo b::before{content:'';display:inline-block;width:9px;height:9px;border:1.5px solid currentColor;border-radius:3px;margin-right:5px;vertical-align:-1px;opacity:.8}
+.ct-e.todo{border-style:dashed}
+.ce-acts{flex-wrap:wrap}
+.cm-day{position:relative}
+.ce-cals{display:flex;gap:8px;flex-wrap:wrap}
+.ce-cals .cal-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c)}
+.ce-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.ce-row label{flex:1 1 120px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;font-weight:650;color:var(--ink2)}
+.ce-row .field,[data-ce]{width:100%;box-sizing:border-box}
+.ce-notes{resize:vertical;min-height:70px;font:inherit}
+`;
+
 // \u2500\u2500 src/ui/styles.js
 // PG Dash additions on top of the demo styles: first run, settings controls, picker search, HA icons.
+
 
 
 
@@ -15815,7 +16271,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
+const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
 
 // \u2500\u2500 src/core/attention.js
 // When a collapsed Status card opens by itself: something needs attention that wasn't there when it was collapsed.
@@ -19204,8 +19660,31 @@ function calendarPage(ctx) {
       : '<div class="empty">Home Assistant has no calendars yet.</div>', {sub: m.calendars.length ? `${shown} of ${m.calendars.length} on this display` : ''})
     + (m.calendars.length ? setCard('Colors', `<p class="set-note">Each calendar\u2019s color on the Calendar page, Up next and the screen saver, the same on every display. Automatic gives calendars different colors in order of name.</p>
         ${m.calendars.map(c => calColorRow(c, household?.calColors?.[c.id])).join('')}`, {key: 'cal-colors'}) : '')
+    + (m.calendars.length ? calPageCard(p) + calPeopleCard(ctx) : '')
     + setCard('', clockSwitch('events', p.clock.events, 'Upcoming events on the screen saver', 'From the calendars on for this display'))
     + (m.calendars.length ? tickerCard(m, p) : '');
+}
+
+// The Calendar page's extras (3.1.0, item 85): to-dos on their due days and the forecast beside each day, on this display.
+function calPageCard(p) {
+  const x = p.calExtras || {};
+  const row = (k, name, on, sub) => `<div class="set-row inline"><div><b>${name}</b><span>${sub}</span></div>
+    <button class="set-switch" data-act="cal-extra" data-k="${k}" role="switch" aria-checked="${!!on}" aria-label="${name}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
+  return setCard('On the Calendar page', row('todos', 'To-dos with a due date', x.todos, 'On their days, from the lists on this display \u00b7 tap one to mark it done')
+    + row('wx', 'Forecast beside each day', x.wx, 'The icon and high, as far ahead as the forecast goes')
+    + '<p class="set-note">The chips over the page show or hide each calendar there only; Home\u2019s Up next keeps them.</p>', {key: 'cal-page'});
+}
+
+// A person's photo for a calendar (item 85), on every display, in place of its color dot.
+function calPeopleCard(ctx) {
+  const {m, household} = ctx, who = household?.calPeople || {};
+  if (!m.people?.length) return '';
+  const rows = m.calendars.map(c => {
+    const now = who[c.id], chip = (v, label) => `<button class="chip${(now || '') === v ? ' lit' : ''}" data-act="cal-person" data-id="${esc(c.id)}" data-v="${esc(v)}" aria-pressed="${(now || '') === v}">${esc(label)}</button>`;
+    return `<div class="set-row cal-color" data-key="calp-${esc(c.id)}"><div><b><i class="cal-dot" style="--c:${c.color}"></i>${esc(c.name)}</b><span>${now ? esc(m.people.find(x => x.id === now)?.name || 'Someone') : 'Its color'}</span></div>
+      <div class="cal-sws">${chip('', 'None')}${m.people.map(x => chip(x.id, x.name)).join('')}</div></div>`;
+  }).join('');
+  return setCard('Photos', `<p class="set-note">Whose calendar it is: their photo shows in place of its color on the Calendar page, the same on every display.</p>${rows}`, {key: 'cal-people'});
 }
 
 // The calendar ticker (3.0.0): a strip along the bottom with what's coming up; Up next's calendars, or its own.
@@ -19432,7 +19911,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, lightsIgnored: aList, secureIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  protect: isObj, confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
+  protect: isObj, confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   announceMode: aText, announceVoice: orNull(isObj),
   skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, choresList: orNull(aText), familyWho: aText, sounds: aFlag, roomTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, haCards: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
@@ -19869,167 +20348,6 @@ function renderLesson(s) {
     <div class="setup-nav">${s.step === 'tap' ? '' : `<button class="chip" data-act="lesson-back">${icon('back')}${s.step === 'menu' || s.step === 'page' ? 'Try again' : 'Back'}</button>`}${s.again ? '<button class="chip" data-act="lesson-close">Close</button>' : ''}${next}</div>
     ${s.again ? '' : '<p class="lesson-skip"><button class="linkbtn" data-act="lesson-skip">Skip tutorial</button><small>It\u2019s always in Settings \u2192 This Device for later.</small></p>'}
   </section></div>`;
-}
-
-// \u2500\u2500 src/ui/calendar.js
-// Calendar: a month like Google Calendar's on tablets and computers (events inside each day's box), and a list by day on phones
-// and Mini. Day and Week (3.0.7) are a timeline under an all-day strip, or the list of those days on phones and Mini. A tap on a day or "+N more" lists its events; a tap on an event shows its details.
-
-
-
-
-
-const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const calClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;   // sheets.js's closeX, without the import
-
-/** The 6-week grid (Sunday first) that shows `month` (any date in it): the range the page loads events for. */
-function monthGrid(month) {
-  const first = new Date(month.getFullYear(), month.getMonth(), 1);
-  const start = new Date(first); start.setDate(1 - first.getDay());
-  return Array.from({length: 42}, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
-}
-
-/**
- * Days an event covers. Home Assistant's end is the first moment after the event, for timed and all-day events alike, so one
- * that ends at midnight isn't on the day that starts then. Without a usable end, the event is on the day it starts.
- */
-function eventDays(e) {
-  const out = [], last = new Date(Math.max(+e.start, +e.end - 1 || 0));
-  for (let d = startOfDay(e.start); d <= last && out.length < 62; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) out.push(dayKey(d));
-  return out.length ? out : [dayKey(e.start)];
-}
-
-/** A day key ("2026-4-13", month from 0) back to its date. */
-const keyDay = k => { const [y, mo, d] = String(k).split('-').map(Number); return new Date(y, mo, d); };
-
-/** The list view on phones and Mini; the month on every other layout. */
-const calListView = layout => layout?.name === 'phone' || layout?.name === 'mini';
-
-const longDay = d => d.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
-
-/** An event's time in words: "All day", "6:30 PM \u2013 8:30 PM", or its days when it runs across several. */
-function eventWhen(e, use24) {
-  const multi = +lastDayOf(e) !== +startOfDay(e.start), short = d => d.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
-  if (e.allDay) return multi ? `${short(e.start)} \u2013 ${short(lastDayOf(e))}` : 'All day';
-  if (multi) return `${short(e.start)}, ${timeText(e.start, use24)} \u2013 ${short(e.end)}, ${timeText(e.end, use24)}`;
-  return `${timeText(e.start, use24)} \u2013 ${timeText(e.end, use24)}`;
-}
-
-/** One week row of the month: the day boxes behind, the events on top, and "+N more" where a day is full. */
-function weekRow(ws, events, cap, {month, now, use24}) {
-  const segs = weekSegments(events, ws), {shown, more} = weekFit(segs, cap), today = dayKey(now);
-  const days = Array.from({length: 7}, (_, i) => new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + i));
-  const cells = days.map((d, i) => {
-    const n = segs.filter(g => g.s <= i && g.l >= i).length;
-    return `<button class="cm-day${d.getMonth() !== month.getMonth() ? ' out' : ''}${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}${n ? `, ${n} event${n === 1 ? '' : 's'}` : ''}"><span class="cm-n">${d.getDate()}</span></button>`;
-  }).join('');
-  const evs = shown.map(g => {
-    const e = g.e, pos = `grid-column:${g.s + 1}/${g.l + 2};grid-row:${g.k + 2}`, past = e.end <= now ? ' past' : '';
-    if (g.bar) return `<button class="cm-e bar${g.fromBefore ? ' from' : ''}${g.goesOn ? ' on' : ''}${past}" style="--c:${e.color};${pos}" data-act="cal-event" data-v="${esc(e.key)}" title="${esc(e.title)}">${esc(e.title)}</button>`;
-    return `<button class="cm-e timed${past}" style="--c:${e.color};${pos}" data-act="cal-event" data-v="${esc(e.key)}" title="${esc(e.title)}"><i></i><small>${esc(shortTime(e.start, use24))}</small><span>${esc(e.title)}</span></button>`;
-  }).join('');
-  const plus = more.map((n, i) => (n ? `<button class="cm-more" style="grid-column:${i + 1};grid-row:${cap + 1}" data-act="cal-day" data-v="${dayKey(days[i])}">+${n} more</button>` : '')).join('');
-  return `<div class="cm-wk" style="grid-template-rows:30px repeat(${cap},22px)" data-key="cw-${dayKey(ws)}"><div class="cm-bg">${cells}</div>${evs}${plus}</div>`;
-}
-
-/** An event as a card, for the list view and the day popup. */
-function eventCard(e, {now, use24}) {
-  const pct = eventProgress(e, now), bar = isBarEvent(e);
-  const sub = [eventWhen(e, use24), e.where, e.calendar].filter(Boolean).map(esc).join(' \u00b7 ');
-  return `<button class="cl-e${bar ? ' bar' : ''}${e.end <= now ? ' past' : ''}" style="--c:${e.color}" data-act="cal-event" data-v="${esc(e.key)}" data-key="ce-${esc(e.key)}"><b>${esc(e.title)}</b><span>${sub}</span>${pct != null ? `<span class="cl-prog"><i style="width:${Math.round(pct * 100)}%"></i></span>` : ''}</button>`;
-}
-
-function calListCard(ctx, events) {
-  const {cal, now} = ctx, today = dayKey(now), view = cleanCalView(cal.view), r = calRange(view, cal.at || cal.month);
-  const days = view === 'month' ? listDays(events, cal.month, now) : rangeDays(events, r.from, r.to, now);
-  const rows = days.map(([d, evs]) => {
-    const isToday = dayKey(d) === today;
-    return `<div class="cl-day${isToday ? ' today' : ''}" data-key="cd-${dayKey(d)}"><div class="cl-date"><small>${isToday ? 'Today' : esc(d.toLocaleDateString('en-US', {weekday: 'short'}))}</small><b>${d.getDate()}</b></div><div class="cl-evs">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : `<div class="cl-none">Nothing planned${isToday ? ' today' : ''}</div>`}</div></div>`;
-  }).join('');
-  return `<section class="card scroll cl" data-key="cal-list">${rows || `<div class="empty">Nothing else this ${view === 'week' ? 'week' : 'month'}.</div>`}</section>`;
-}
-
-const hourLabel = (h, use24) => (use24 ? `${String(h).padStart(2, '0')}:00` : `${h % 12 || 12} ${h < 12 || h === 24 ? 'AM' : 'PM'}`);
-
-/** Day and Week on tablets and computers: the days across the top, the all-day strip, then the timeline (it scrolls when it's taller). */
-function calTimeCard(ctx, events) {
-  const {cal, layout, now, use24} = ctx, view = cleanCalView(cal.view), r = calRange(view, cal.at), n = view === 'day' ? 1 : 7;
-  const days = Array.from({length: n}, (_, i) => new Date(r.from.getFullYear(), r.from.getMonth(), r.from.getDate() + i)), today = dayKey(now);
-  // The all-day strip: a week's bars in lanes as on the month, or one day's bars one under another; three rows, then "+N more".
-  const segs = n === 7 ? weekSegments(events, r.from).filter(g => g.bar)
-    : dayEvents(events, r.from).filter(isBarEvent).map((e, k) => ({e, s: 0, l: 0, k, bar: true, fromBefore: startOfDay(e.start) < r.from, goesOn: lastDayOf(e) > r.from}));
-  const rowsUsed = segs.reduce((a, g) => Math.max(a, g.k + 1), 0), cap = Math.min(3, rowsUsed), {shown, more} = cap ? weekFit(segs, cap) : {shown: [], more: []};
-  const bars = shown.map(g => `<button class="cm-e bar${g.fromBefore ? ' from' : ''}${g.goesOn ? ' on' : ''}${g.e.end <= now ? ' past' : ''}" style="--c:${g.e.color};grid-column:${g.s + 2}/${g.l + 3};grid-row:${g.k + 1}" data-act="cal-event" data-v="${esc(g.e.key)}" title="${esc(g.e.title)}">${esc(g.e.title)}</button>`).join('')
-    + more.map((m, i) => (m && i < n ? `<button class="cm-more" style="grid-column:${i + 2};grid-row:${cap}" data-act="cal-day" data-v="${dayKey(days[i])}">+${m} more</button>` : '')).join('');
-  const cols = `grid-template-columns:52px repeat(${n},minmax(0,1fr))`;
-  const head = days.map(d => `<button class="ct-d${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}"><small>${esc(d.toLocaleDateString('en-US', {weekday: 'short'}))}</small><b>${d.getDate()}</b></button>`).join('');
-  const hrs = timelineHours(events, r.from, r.to), span = hrs.to - hrs.from, mins = span * 60;
-  const chrome = (layout?.name === 'portrait' ? 210 : 120) + 56 + (cap ? cap * 24 + 8 : 0);
-  const hourPx = Math.max(34, Math.floor(((layout?.height || 800) - chrome) / span));
-  const pct = m => `${(((m - hrs.from * 60) / mins) * 100).toFixed(3)}%`;
-  const columns = days.map(d => {
-    const blocks = dayBlocks(events, d).filter(b => b.b > hrs.from * 60 && b.a < hrs.to * 60).map(b => {
-      const e = b.e, a = Math.max(b.a, hrs.from * 60), z = Math.min(b.b, hrs.to * 60), tall = (z - a) / 60 * hourPx >= 38;
-      return `<button class="ct-e${e.end <= now ? ' past' : ''}${tall ? ' tall' : ''}" style="--c:${e.color};top:${pct(a)};height:${(((z - a) / mins) * 100).toFixed(3)}%;left:${((b.col / b.cols) * 100).toFixed(2)}%;width:${(100 / b.cols).toFixed(2)}%" data-act="cal-event" data-v="${esc(e.key)}" title="${esc(e.title)}"><b>${esc(e.title)}</b><small>${esc(view === 'day' ? [eventWhen(e, use24), e.where].filter(Boolean).join(' \u00b7 ') : shortTime(e.start, use24))}</small></button>`;
-    }).join('');
-    const nowM = (now - startOfDay(now)) / 6e4, line = dayKey(d) === today && nowM >= hrs.from * 60 && nowM < hrs.to * 60 ? `<i class="ct-now" style="top:${pct(nowM)}"></i>` : '';
-    return `<div class="ct-col${dayKey(d) === today ? ' today' : ''}">${blocks}${line}</div>`;
-  }).join('');
-  const labels = Array.from({length: span}, (_, i) => `<span style="top:${((i / span) * 100).toFixed(3)}%">${i ? hourLabel(hrs.from + i, use24) : ''}</span>`).join('');
-  return `<section class="card ct ct-${view}" data-key="cal-time-${view}"><div class="ct-head" style="${cols}"><div></div>${head}</div>
-    ${cap ? `<div class="ct-all" style="${cols};grid-template-rows:repeat(${cap},22px)">${bars}</div>` : ''}
-    <div class="ct-body" data-key="ct-body-${dayKey(r.from)}"><div class="ct-grid" style="${cols};height:${span * hourPx}px;--hrs:${span}"><div class="ct-hrs">${labels}</div>${columns}</div></div></section>`;
-}
-
-function calMonthCard(ctx, events) {
-  const {cal, layout} = ctx, weeks = monthWeeks(cal.month), cap = monthCap(layout?.height, weeks.length, layout?.name);
-  // The card fills what's left under the heading by CSS (.cal-month), however tall the heading is (GitHub #15).
-  return `<section class="card cm" data-key="cal-month"><div class="cm-dow">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<div>${x}</div>`).join('')}</div>
-    <div class="cm-weeks">${weeks.map(ws => weekRow(ws, events, cap, {...ctx, month: cal.month})).join('')}</div></section>`;
-}
-
-/** The heading: "December 2026", "Dec 20 \u2013 26, 2026", or "Wednesday, December 23". */
-function calTitle(view, at) {
-  if (view === 'day') return at.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric', ...(at.getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})});
-  if (view === 'week') {
-    const {from} = calRange('week', at), to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6), mo = d => d.toLocaleDateString('en-US', {month: 'short'});
-    if (from.getFullYear() !== to.getFullYear()) return `${mo(from)} ${from.getDate()}, ${from.getFullYear()} \u2013 ${mo(to)} ${to.getDate()}, ${to.getFullYear()}`;
-    return `${mo(from)} ${from.getDate()} \u2013 ${from.getMonth() === to.getMonth() ? '' : `${mo(to)} `}${to.getDate()}, ${to.getFullYear()}`;
-  }
-  return at.toLocaleDateString('en-US', {month: 'long', year: 'numeric'});
-}
-
-function renderCalendar(ctx) {
-  const {m, cal} = ctx, month = cal.month, list = calListView(ctx.layout), view = cleanCalView(cal.view), at = cal.at || month;
-  const used = [...new Set(cal.events.map(e => e.calendarId))], legend = m.calendars.filter(c => used.includes(c.id));
-  const chips = legend.length > 1 ? `<div class="cal-leg">${legend.map(c => `<span style="--c:${c.color || colorFor(c.id)}"><i></i>${esc(c.name)}</span>`).join('')}</div>` : '';
-  const body = !m.calendars.length ? '<section class="card"><div class="empty">No calendars in Home Assistant yet.</div></section>'
-    : cal.loading && !cal.events.length && list ? '<section class="card"><div class="empty">Loading\u2026</div></section>'
-    : list ? calListCard(ctx, cal.events) : view === 'month' ? calMonthCard(ctx, cal.events) : calTimeCard({...ctx, cal: {...cal, at}}, cal.events);
-  const word = {day: 'day', week: 'week', month: 'month'}[view];
-  const seg = `<div class="seg cal-seg" role="group" aria-label="Calendar view">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([v, t]) => `<button data-act="cal-view" data-v="${v}" aria-pressed="${v === view}">${t}</button>`).join('')}</div>`;
-  return `<div class="view" data-key="calendar"><div class="cal-page${list ? ' cal-list' : ' cal-month'} cal-v-${view}"><div class="page-h cal-h"><h1>${esc(calTitle(view, at))}</h1>${list ? '' : chips}
-    <div class="end">${seg}<button class="iconbtn sm" data-act="cal-month" data-d="-1" aria-label="Previous ${word}"><span style="display:grid;transform:scaleX(-1)">${icon('chev')}</span></button><button class="chip" data-act="cal-today">Today</button><button class="iconbtn sm" data-act="cal-month" data-d="1" aria-label="Next ${word}">${icon('chev')}</button></div></div>
-  ${body}</div></div>`;
-}
-
-/** A day's events, from a tap on its box or its "+N more". */
-function calDaySheet(ctx, s) {
-  const d = keyDay(s.day), evs = dayEvents(ctx.cal.events, d);
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('calendar')}</span><div><h2>${esc(longDay(d))}</h2><span>${evs.length ? `${evs.length} event${evs.length === 1 ? '' : 's'}` : 'Nothing planned'}</span></div><span class="end">${calClose}</span></div>
-    <div class="cl-evs cal-day-list">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : '<div class="cl-none">Nothing on the calendar this day.</div>'}</div>`;
-}
-
-/** An event's details: when, where, whose calendar, and its description. '' when it's gone (another month, or deleted). */
-function calEventSheet(ctx, s) {
-  const e = ctx.cal.events.find(x => x.key === s.key) || (ctx.events || []).find(x => x.key === s.key) || (ctx.tickerEvents || []).find(x => x.key === s.key);
-  if (!e) return '';
-  const line = (ic, text) => `<div class="ce-line">${icon(ic)}<span>${text}</span></div>`;
-  const day = +lastDayOf(e) === +startOfDay(e.start) ? longDay(e.start) : '';
-  return `<div class="sheet-h ce-h" style="--c:${e.color}"><span class="ce-sw"></span><div><h2>${esc(e.title)}</h2><span>${esc([day, eventWhen(e, ctx.use24)].filter(Boolean).join(' \u00b7 '))}</span></div><span class="end">${calClose}</span></div>
-    <div class="ce-body">${e.where ? line('pin', esc(e.where)) : ''}${line('calendar', `<i class="cal-dot" style="--c:${e.color}"></i>${esc(e.calendar)}`)}
-    ${e.description ? `<p class="ce-desc">${esc(e.description)}</p>` : ''}</div>`;
 }
 
 // \u2500\u2500 src/ui/sound.js
@@ -21309,6 +21627,7 @@ function createScene(host, moves) {
 
 
 
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
@@ -21757,8 +22076,11 @@ class PgDash extends HTMLElement {
     const start = new Date(), end = new Date(Date.now() + 7 * 864e5);
     this._loadBdayEvents();
     const own = this._profile?.ticker?.on ? tickerCals(this._profile.ticker, this._model?.calendars) : null;   // the ticker's own calendars, if it has any
+    if (!this._events.length && !this._calKept) { const kept = this._calCacheGet().home; if (kept.length) { this._events = kept; this._render(); } }   // the last ones, until these arrive (item 85)
     const [events, tk] = await Promise.all([this._fetchEvents(start, end), own ? this._fetchEvents(start, end, own) : null]);
+    this._calKept = true;
     this._events = events;
+    this._calCachePut({home: events});
     this._tkEvents = tk;
     this._render();
   }
@@ -21875,6 +22197,7 @@ class PgDash extends HTMLElement {
     const name = id => this._hass.states[id]?.attributes?.friendly_name || id;
     const lists = await Promise.all(cals.map(id => this._hass.callApi('GET', `calendars/${id}?${q}`).then(evs => evs.map(e => ({
       ...eventTimes(e), key: `${id}|${e.uid || e.summary}|${JSON.stringify(e.start)}`, title: e.summary || 'Busy', where: e.location || '', description: e.description || '',
+      uid: e.uid || null, rid: e.recurrence_id || null,   // for changing or deleting it (item 85)
       calendar: name(id), calendarId: id, color: this._model?.calendars.find(c => c.id === id)?.color || colorFor(id),
     }))).catch(() => [])));
     return lists.flat().filter(e => e.start).sort((a, b) => a.start - b.start);
@@ -21882,12 +22205,58 @@ class PgDash extends HTMLElement {
 
   /** Events for what the Calendar page shows: the month's 6-week grid, the week, or the day (3.0.7). */
   async _loadMonth() {
-    const at = this._cal.at, view = cleanCalView(this._profile.calView), {from, to} = calRange(view, at);
-    this._cal = {...this._cal, loading: true};
+    const at = this._cal.at, view = cleanCalView(this._profile.calView), {from, to} = calRange(view, at), key = calCacheKey(view, from);
+    const kept = !this._cal.events.length && this._calCacheGet().page;   // what this range had last time, shown at once (item 85)
+    this._cal = {...this._cal, loading: true, ...(kept?.key === key && kept.events.length ? {events: kept.events} : {})};
+    if (kept?.key === key && kept.events.length) this._render();
     const events = await this._fetchEvents(from, to);
     if (this._cal.at !== at || cleanCalView(this._profile.calView) !== view) return;   // the day or view changed while loading
     this._cal = {...this._cal, events, loading: false};
+    this._calCachePut({page: {key, events}});
     this._render();
+  }
+
+  /** The last events kept in this browser (item 85): Home's week and the Calendar page's last range. Never in Home Assistant. */
+  _calCacheGet() {
+    if (!this._calCache) { let t = null; try { t = localStorage.getItem(CAL_CACHE_KEY); } catch { /* blocked */ } this._calCache = calCacheRead(t); }
+    return this._calCache;
+  }
+  _calCachePut(part) {
+    this._calCache = {...this._calCacheGet(), ...part};
+    try { localStorage.setItem(CAL_CACHE_KEY, calCacheText(this._calCache)); } catch { /* blocked or full: it loads as before */ }
+  }
+
+  /** The Calendar page's entries: the calendars on for this display, to-dos with a due date when shown (item 85), and `all` before its chips. */
+  _calPage(p) {
+    const base = this._calShown(this._cal.events), m = this._model;
+    const todos = p.calExtras?.todos ? todoEvents(this._todo, m.todos, id => m.entities[id]?.name || id) : [];
+    const all = todos.length ? [...base, ...todos].sort((a, b) => a.start - b.start) : base;
+    return {all, events: calPageShown(all, p.calPageOff)};
+  }
+
+  /** The event form's fields as typed, into the sheet's draft (before a choice redraws it). */
+  _calDraftRead() {
+    const s = this._sheet;
+    if (s?.type !== 'cal-edit') return null;
+    const d = {...s.draft};
+    for (const el of this.shadowRoot.querySelectorAll('[data-ce]')) d[el.dataset.ce] = el.value;
+    return d;
+  }
+
+  async _calSend(msg, done, what) {
+    const s = this._sheet;
+    if (s?.type === 'cal-edit') { this._sheet = {...s, busy: true}; this._render(); }
+    try {
+      await this._hass.connection.sendMessagePromise(msg);
+    } catch (err) {
+      if (this._sheet?.type === 'cal-edit') { this._sheet = {...this._sheet, busy: false, err: calError(err, what)}; return this._render(); }
+      return this._toast(calError(err, what), 'alert', null, 5000);
+    }
+    this._haptic();
+    this._sheet = null;
+    this._toast(done, 'check');
+    this._loadEvents();
+    return this._loadMonth();
   }
 
   /** Keeps one live subscription per to-do list (items arrive and change without polling). */
@@ -22757,7 +23126,7 @@ class PgDash extends HTMLElement {
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
-      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...(this._cal.events.length ? {events: this._calShown(this._cal.events)} : {})}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -23165,6 +23534,7 @@ class PgDash extends HTMLElement {
     } else if (s.type === 'timer') html = timerSheet(ctx, s);
     else if (s.type === 'stopwatch') { html = stopwatchSheet(ctx); this._swFast(); }
     else if (s.type === 'cal-day') html = calDaySheet(ctx, s);
+    else if (s.type === 'cal-edit') html = calEditSheet(ctx, s);
     else if (s.type === 'cal-event') {
       html = calEventSheet(ctx, s);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone after a refresh
@@ -24553,6 +24923,51 @@ class PgDash extends HTMLElement {
       }
       case 'cal-day': this._sheet = {type: 'cal-day', day: el.dataset.v}; return this._render();
       case 'cal-event': this._sheet = {type: 'cal-event', key: el.dataset.v, back: this._sheet?.type === 'cal-day' ? this._sheet : null}; return this._render();
+      // Adding, changing and deleting events (item 85), where the calendar allows it; Interface lock blocks them.
+      case 'cal-add': {
+        const cals = calWritable(this._model, this._profile.calendarsOff), view = cleanCalView(this._profile.calView), n = new Date();
+        if (!cals.length) return;
+        const day = el.dataset.v ? keyDay(el.dataset.v) : view === 'day' ? this._cal.at : n;
+        const off = this._profile.calPageOff || [], cal = (cals.find(c => !off.includes(c.id)) || cals[0]).id;
+        this._sheet = {type: 'cal-edit', key: null, draft: calDraft(cal, day, n), err: null, back: this._sheet?.type === 'cal-day' ? this._sheet : null};
+        return this._render();
+      }
+      case 'cal-edit': {
+        const e = this._cal.events.find(x => x.key === el.dataset.v) || this._events.find(x => x.key === el.dataset.v);
+        if (!e || !calCan(this._model, e.calendarId, 'update')) return;
+        this._sheet = {type: 'cal-edit', key: e.key, rid: !!e.rid, draft: draftOf(e), err: null, back: this._sheet};
+        return this._render();
+      }
+      case 'cal-edit-set': {
+        const d = this._calDraftRead();
+        if (!d) return;
+        const k = el.dataset.k, v = k === 'allDay' ? el.dataset.v === 'true' : el.dataset.v;
+        if (k === 'allDay' && v && d.endDate < d.date) d.endDate = d.date;
+        this._sheet = {...this._sheet, draft: {...d, [k]: v}, err: null};
+        return this._render();
+      }
+      case 'cal-edit-save': {
+        const s = this._sheet, d = this._calDraftRead();
+        if (!d || s.busy) return;
+        const bad = draftProblem(d);
+        if (bad) { this._sheet = {...s, draft: d, err: bad}; return this._render(); }
+        this._sheet = {...s, draft: d};
+        if (!s.key) return this._calSend(calCreateMsg(d), `Added to ${this._model.calendars.find(c => c.id === d.cal)?.name || 'the calendar'}`, 'added');
+        const e = this._cal.events.find(x => x.key === s.key) || this._events.find(x => x.key === s.key);
+        if (!e) { this._sheet = {...s, draft: d, err: 'This event isn\u2019t on the calendar any more'}; return this._render(); }
+        return this._calSend(calUpdateMsg(e, d), 'Event saved', 'saved');
+      }
+      case 'cal-delete': {
+        const s = this._sheet, e = this._cal.events.find(x => x.key === el.dataset.v) || this._events.find(x => x.key === el.dataset.v);
+        if (s?.type !== 'cal-event' || !e || !calCan(this._model, e.calendarId, 'delete')) return;
+        if (el.dataset.sure !== 'go') { this._sheet = {...s, sure: el.dataset.sure}; return this._render(); }   // a second tap deletes
+        return this._calSend(calDeleteMsg(e, el.dataset.range || ''), `${e.title} deleted`, 'deleted');
+      }
+      case 'cal-todo-done': this._sheet = this._sheet?.back || null; return this._famTick(id, el.dataset.uid);   // a to-do on its day: done, as on the Family page
+      case 'cal-page-cal': {   // the page's chips: this page only (Home's Up next keeps it)
+        const off = this._profile.calPageOff || [], v = el.dataset.v;
+        return this._save({calPageOff: off.includes(v) ? off.filter(x => x !== v) : [...off, v]});
+      }
       case 'todo-tick': return this._famTick(id, el.dataset.uid);   // Home's to-do tile too: who ticked it off goes in its note, as on the Family page
       case 'todo-clear': return this._call(todoClearCalls(id));
       case 'close-sheet':
@@ -24866,6 +25281,13 @@ class PgDash extends HTMLElement {
       case 'ring-pick': await this._store.setRingDevice(id, el.dataset.v); return this._refresh();
       case 'ring-setup': return this._ringSetup();
       case 'ring-anyone': if (!this._hass.user?.is_admin) return; return this._save({ringAnyone: !this._profile.ringAnyone});
+      case 'cal-extra': {   // Settings \u2192 Calendar: to-dos and the forecast on the page (item 85)
+        const x = this._profile.calExtras || {};
+        return this._save({calExtras: {...x, [el.dataset.k]: !x[el.dataset.k]}});
+      }
+      case 'cal-person':   // Settings \u2192 Calendar \u2192 Photos: a person for every display ('' = none)
+        await this._store.setCalPerson(el.dataset.id, el.dataset.v || null);
+        return this._render();
       case 'cal-color':   // Settings \u2192 Calendar: a color for every display ('' = automatic)
         await this._store.setCalColor(el.dataset.id, el.dataset.v || null);
         return this._refresh();

@@ -48,7 +48,7 @@ test('every setting has its place', () => {
     covers: ['data-v="covers"', 'data-k="coversName"', 'data-k="coverSwipe"'],
     media: ['data-v="media"', 'player-add-open', 'data-sec="players"', 'data-hold="player.media_player.'],
     security: ['data-v="security"', 'data-k="confirmSecurity"', 'data-set="alarmPanel"', 'data-act="contact-open"', 'data-act="protect-pick"'],
-    calendar: ['data-v="calendar"', 'data-act="toggle-cal"', 'data-act="clock-set" data-k="events"', 'data-act="ticker-on"'],
+    calendar: ['data-v="calendar"', 'data-act="toggle-cal"', 'data-act="clock-set" data-k="events"', 'data-act="ticker-on"', 'data-act="cal-extra" data-k="todos"', 'data-act="cal-extra" data-k="wx"', 'data-act="cal-person"'],
     tasks: ['data-v="tasks"', 'data-sec="todos"', 'data-set="choresList"', 'data-k="familyWho"', 'data-k="sounds"'],
     vehicles: ['data-v="vehicles"'],
     sports: ['TeamTracker'],

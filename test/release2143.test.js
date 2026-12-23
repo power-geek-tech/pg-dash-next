@@ -71,7 +71,7 @@ test('tablets and computers get the month; phones and Mini get the list', () => 
     assert.match(html, /<h1>May 2026<\/h1>/);
     assert.match(html, /cm-day today" data-act="cal-day" data-v="2026-4-12"/);
     assert.match(html, /cm-e bar[^"]*" style="--c:#e06c9f;grid-column:5\/8;grid-row:2" data-act="cal-event"/, 'School holiday from Thursday to Saturday');
-    assert.match(html, /class="cal-leg"/, 'several calendars: chips for each');
+    assert.match(html, /class="cal-leg cal-chips"/, 'several calendars: chips for each (tappable since 3.1.0)');
   }
   assert.match(renderCalendar(ctx('wide')), /data-act="cal-day" data-v="2026-4-12">\+2 more</);
   for (const name of ['mini', 'phone']) {
