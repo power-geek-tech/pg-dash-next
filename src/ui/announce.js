@@ -350,7 +350,7 @@ export const ANNOUNCE_CSS = `
 .ann-voice{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 0}
 .ann-talk{width:132px;height:132px;border-radius:50%;border:0;background:var(--accent);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 0 0 0 rgba(var(--glow),.4)}
 .ann-talk .i{width:54px;height:54px}
-.ann-talk:disabled{opacity:.4;cursor:default}
+.ann-talk:disabled{cursor:default;background:#6b7280;background:color-mix(in srgb,var(--accent) 40%,#6b7280);color:rgba(255,255,255,.7)}   /* solid, never see-through */
 .ann-talk.on-air{background:var(--warn)}
 .pg[data-motion=on] .ann-talk.on-air{animation:ann-pulse 1.4s ease-out infinite}
 @keyframes ann-pulse{50%{transform:scale(1.05)}}

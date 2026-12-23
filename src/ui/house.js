@@ -55,6 +55,7 @@ export function lightsOnSheet({m, p}, s) {
   const tile = e => { const lit = e.on && e.available; return `<button class="lon-t${lit ? ' on' : ''}" ${lit ? `data-act="lon-off" data-id="${esc(e.id)}"` : 'aria-disabled="true"'} data-hold="${esc(e.id)}" data-sec="lights-on" data-key="lon-${esc(e.id)}" aria-label="${esc(e.name)}: ${lit ? 'on, tap to turn off' : 'off'}"><span class="ic">${entityIcon(e)}</span><b>${esc(e.name)}</b><small>${lit ? 'On' : 'Off'}</small></button>`; };
   const n = now.length;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.18);color:var(--accent)">${icon('bulb')}</span><div><h2>Lights on</h2><span>${n ? `${n} on · tap one to turn it off` : 'All lights off'}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${n ? `<button class="chip lon-all" data-act="lon-all-off">${icon('power')}All lights off</button>` : ''}
     ${list.length ? `<div class="lon">${rooms.map(r => `<h4 class="lon-h">${esc(m.rooms[r]?.name || 'Other')}</h4><div class="lon-grid">${list.filter(e => e.room === r).map(tile).join('')}</div>`).join('')}</div>` : '<div class="empty">Every light is off.</div>'}
     ${left ? `<p class="hint lon-left">${left} more on, not counted on Home ${settingsLink('rooms', 'Lights settings')}</p>` : ''}`;
 }

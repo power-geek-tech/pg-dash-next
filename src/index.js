@@ -2849,6 +2849,14 @@ class PgDash extends HTMLElement {
         this._call([{domain: 'light', service: 'turn_off', data: {entity_id: e.id}}]);
         return this._optimistic(id, {on: false});
       }
+      case 'lon-all-off': {   // All lights off at the top of the Lights on popup (3.1.0): what it counts, less those held out of All off
+        const skip = new Set(this._profile.allOffSkip || []), lit = lightsOn(m, this._profile), ids = lit.filter(x => !skip.has(x.id)).map(x => x.id), kept = lit.length - ids.length;
+        this._haptic();
+        if (!ids.length) return this._toast(kept ? `Nothing turned off · ${kept} left on, not in All off` : 'Every light is already off', 'power');
+        this._call([{domain: 'light', service: 'turn_off', data: {entity_id: ids}}]);
+        for (const id2 of ids) this._optimistic(id2, {on: false});
+        return this._toast(`Turned off ${ids.length} light${ids.length === 1 ? '' : 's'}${kept ? ` · ${kept} left on` : ''}`, 'power', () => this._call([{domain: 'light', service: 'turn_on', data: {entity_id: ids}}]));
+      }
       case 'lon-exclude': case 'lon-include': {   // the popup's hold menu, or Settings → Rooms → Lights
         const before = this._profile.lightsIgnored || [], out = before.includes(id), nm = itemName(m, id);
         if (a === 'lon-include' && !out) return;

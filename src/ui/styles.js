@@ -618,6 +618,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .hidden-list{display:flex;flex-direction:column;gap:8px}
 .hidden-list .gn>button{margin-left:auto}
 .lon{display:flex;flex-direction:column;gap:6px}
+.lon-all{align-self:flex-start;margin:0 0 4px}
 .lon-h{margin:10px 2px 2px;font-size:13px;font-weight:600;color:var(--ink2)}
 .lon-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px}
 .lon-t{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:8px 4px 7px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);color:inherit;font:inherit;text-align:center;cursor:pointer}
