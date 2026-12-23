@@ -928,6 +928,26 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .wday .range i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,var(--cool),var(--heat))}
 .wattr{font-size:11.5px;color:var(--ink3);margin:12px 2px 0}
 .wx-sheet .sheet-actions{margin-top:12px}
+.pg.pg.pg #sheet-root .sheet.wx-sheet.wx-lite{height:auto;max-height:calc(100% - 24px);width:min(720px,calc(100% - 24px))}   /* the short popup beside a Weather page (3.1.0) */
+/* the Weather page (3.1.0) */
+.wx-page .wtopline{margin-bottom:14px}
+.wx-cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;align-items:start}
+.pg:not([data-layout=wide]) .wx-cols{grid-template-columns:minmax(0,1fr)}
+.wx-card{min-width:0}.wx-card .whours,.wx-card .wdays{background:none;padding-left:0;padding-right:0}
+.wx-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}.wx-foot .wattr{margin:0}
+.wchart{margin:2px 0 10px}
+.wchart-plot{position:relative;height:120px}
+.wchart-plot svg{display:block;width:100%;height:100%}
+.wc-line{fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.wc-area{fill:rgba(var(--glow),.14)}
+.wc-rain rect{fill:var(--cool);opacity:.45}
+.wc-base{stroke:var(--track);stroke-width:1;vector-effect:non-scaling-stroke}
+.wcm{position:absolute;transform:translate(-50%,-135%);font-size:12.5px;font-weight:650;white-space:nowrap}.wcm.lo{color:var(--ink2)}
+.wchart-x{position:relative;height:16px;font-size:11.5px;color:var(--ink3)}.wchart-x span{position:absolute;transform:translateX(-50%);white-space:nowrap}.wchart-x span:first-child{transform:translateX(-25%)}
+.wchart-key{display:flex;gap:14px;font-size:12px;color:var(--ink3);margin-top:4px}.wchart-key span{display:flex;align-items:center;gap:6px}
+.wchart-key i{width:12px;height:4px;border-radius:2px;background:var(--accent)}.wchart-key i.k-r{height:10px;width:8px;background:var(--cool);opacity:.6}
+.navbtn .pill.wx-temp{font-size:17px;font-weight:650;letter-spacing:-.02em;line-height:1}
+.pg[data-layout=phone] .navbtn .pill.wx-temp,.pg[data-layout=mini] .navbtn .pill.wx-temp{font-size:15px}
 .cal-color b{display:flex;align-items:center;gap:8px}.cal-color b .cal-dot{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}.pg .set-row.cal-color{flex-wrap:wrap;row-gap:10px}.cal-sws{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .cal-sw{width:30px;height:30px;border-radius:50%;border:0;padding:0;background:var(--c);cursor:pointer;box-shadow:inset 0 0 0 2px rgba(0,0,0,.15)}
 .cal-sw.sel{box-shadow:0 0 0 2px var(--card,#111),0 0 0 4px var(--c)}

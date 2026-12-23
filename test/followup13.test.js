@@ -23,7 +23,7 @@ const keys = p => quickGroups(p, m).map(g => g.key);
 
 test('each preset suggests its pages and rooms', () => {
   const all = Object.keys(m.rooms);
-  for (const [key, services, want] of [['house', SERVICES, all], ['bedroom', SERVICES, all], ['kid', ['climate', 'calendar', 'tasks'], ['sams_room']], ['guest', ['media'], ['sams_room']]]) {
+  for (const [key, services, want] of [['house', SERVICES, all], ['bedroom', SERVICES, all], ['kid', ['climate', 'weather', 'calendar', 'tasks'], ['sams_room']], ['guest', ['media'], ['sams_room']]]) {
     const p = normalizeProfile(proposePreset(prof('sams_room'), key, m));
     assert.deepEqual([p.preset, p.services, rooms(p)], [key, services, want], key);
   }
@@ -42,7 +42,7 @@ test('room presets offer the Home room’s shortcuts, but never replace ones alr
 
 test('Kids’ Room has Media when its room has a speaker or TV, with that room’s players only', () => {
   const p = normalizeProfile(proposePreset(prof('den'), 'kid', m)), inDen = m.players.filter(id => m.entities[id].room === 'den');
-  assert.deepEqual(p.services, ['climate', 'media', 'calendar', 'tasks']);
+  assert.deepEqual(p.services, ['climate', 'weather', 'media', 'calendar', 'tasks']);
   assert.ok(inDen.length);
   assert.deepEqual(playerOrder(m, p).map(e => e.id).sort(), [...inDen].sort());
   assert.deepEqual(quickGroups(p, m).find(g => g.key === 'players').items.map(i => i.id).sort(), [...inDen].sort());
@@ -149,7 +149,7 @@ test('a new display ends with Quick Setup; one already in use does not, and find
   assert.match(renderSetup(x, {m, p: fresh}), /Review Kids’ Room[\s\S]*Finish</);
   // Back and forward keeps what was adjusted; another preset or Home room starts a new suggestion.
   const tapped = {...x, draft: quickTap(x.draft, m, 'page', {id: 'media'})}, back = setupMove(tapped, -1);
-  assert.deepEqual(withDraft(setupPick(back, 'kid'), fresh, m).draft.services, ['climate', 'media', 'calendar', 'tasks']);
+  assert.deepEqual(withDraft(setupPick(back, 'kid'), fresh, m).draft.services, ['climate', 'weather', 'media', 'calendar', 'tasks']);
   assert.deepEqual(withDraft(setupPick(back, 'guest'), fresh, m).draft.services, ['media']);
   const moved = withDraft(setupMove(setupPick({...tapped, step: 'room'}, 'kitchen'), 1), fresh, m);
   assert.deepEqual([moved.step, rooms(moved.draft)], ['review', ['kitchen']]);
@@ -176,7 +176,7 @@ test('two displays keep different presets, after a reload and through Home Assis
   const a = await open(A); await a.save({...a.current(() => 'one'), room: 'sams_room', ...quickPatch(proposePreset(prof('sams_room'), 'kid', m))});
   const b = await open(B); await b.save({...b.current(() => 'two'), room: 'kitchen', ...quickPatch(quickTap(proposePreset(prof('kitchen'), 'house', m), m, 'room', {id: 'shed'}))});
   const [a2, b2] = [(await open(A)).current(), (await open(B)).current()];
-  assert.deepEqual([a2.id, a2.preset, a2.services, a2.rooms], ['one', 'kid', ['climate', 'calendar', 'tasks'], []]);
+  assert.deepEqual([a2.id, a2.preset, a2.services, a2.rooms], ['one', 'kid', ['climate', 'weather', 'calendar', 'tasks'], []]);
   assert.deepEqual([b2.id, b2.preset, b2.services, b2.roomsOff], ['two', 'house', SERVICES, ['shed']]);
 });
 

@@ -4964,7 +4964,7 @@ function sentText(go) {
 
 /** How many shortcuts the Climate page holds: a light, switch, fan or shade each. */
 const CLIMATE_SC_MAX = 8;
-const SERVICES = ['rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'announce', 'alerts'];
+const SERVICES = ['rooms', 'climate', 'weather', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'announce', 'alerts'];
 /** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
 /**
  * Speakers & TVs, Camera and Sports scores joined Home's cards in 2.42.0 (homeV 1). A display saved before then starts with
@@ -4981,7 +4981,7 @@ function withoutOldCards({'home-cards': cards = [], ...rest}) {
   return left.length ? {...rest, 'home-cards': left} : rest;
 }
 /** Navigation pages: [id, label, icon]. Home and Settings are always shown; the rest are SERVICES a display can turn off. */
-const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['climate', 'Climate', 'thermo'], ['covers', 'Shades', 'shade'], ['media', 'Media', 'music'],
+const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['climate', 'Climate', 'thermo'], ['weather', 'Weather', 'cloudsun'], ['covers', 'Shades', 'shade'], ['media', 'Media', 'music'],
   ['security', 'Security', 'shield'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['vehicles', 'Vehicles', 'car'], ['sports', 'Sports', 'trophy'], ['announce', 'Announce', 'megaphone'], ['alerts', 'Alerts', 'bell']];
 /** What a display calls its page of window coverings (`coversName`): its label and icon, in the navigation and everywhere else. */
 const COVER_NAMES = {shades: ['Shades', 'shade'], blinds: ['Blinds', 'blinds'], covers: ['Covers', 'covers'], drapes: ['Drapes', 'drapes']};
@@ -5009,13 +5009,13 @@ const BROWSER_KEY = 'pg-dash:browser';   // this browser, among the devices sync
 const PRESETS = {
   house:   {label: 'Whole Home', services: [...SERVICES], rooms: 'all'},
   bedroom: {label: 'Bedroom', services: [...SERVICES], rooms: 'all', roomShortcuts: true},
-  kid:     {label: 'Kids\u2019 Room', services: ['climate', 'media', 'calendar', 'tasks'], rooms: 'home', roomShortcuts: true, mediaIfAny: true},   // no Alerts: nothing there for a kid to act on
+  kid:     {label: 'Kids\u2019 Room', services: ['climate', 'weather', 'media', 'calendar', 'tasks'], rooms: 'home', roomShortcuts: true, mediaIfAny: true},   // no Alerts: nothing there for a kid to act on
   guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-    navV: 5, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+    navV: 6, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -5086,9 +5086,11 @@ function normalizeProfile(p, id = p?.id) {
       // The shades page joined in 2.27 (navV 4): on once for displays saved before then. It's only in the navigation while the house has shades.
       Array.isArray(p.services) && !(p.navV >= 4) ? ['covers'] : [],
       // The Sports page joined in 2.48.0 (navV 5): on once for displays saved before then. It's only in the navigation while Home Assistant has TeamTracker teams.
-      Array.isArray(p.services) && !(p.navV >= 5) ? ['sports'] : [])
+      Array.isArray(p.services) && !(p.navV >= 5) ? ['sports'] : [],
+      // The Weather page joined in 3.1.0 (navV 6), split from Climate: on once for displays saved before then that show Climate. It's only in the navigation while Home Assistant has a weather service.
+      Array.isArray(p.services) && !(p.navV >= 6) && p.services.includes('climate') ? ['weather'] : [])
       .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
-    navV: 5,
+    navV: 6,
     homeV: 1,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
     allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover|media_player)\.[\w]+$/.test(s)))],   // held out of every All off (3.0.0); players out of All Media Off (3.1.0)
@@ -5350,9 +5352,12 @@ function canReachRoom(profile, roomId) {
 }
 function hasService(profile, service) { return profile.services.includes(service); }
 /** A saved page order: every page once, with ones it doesn't know about last. Empty when it's the standard order. */
+const PAGE_AFTER = {weather: 'climate'};
 function cleanPageOrder(v) {
   const all = PAGES.map(([k]) => k), own = [...new Set((Array.isArray(v) ? v : []).filter(k => all.includes(k)))];
-  const order = [...own, ...all.filter(k => !own.includes(k))];
+  const order = [...own, ...all.filter(k => !own.includes(k) && !PAGE_AFTER[k])];
+  // Weather (3.1.0) was split from Climate, so an order saved before it gets it right after Climate rather than last.
+  for (const [k, after] of Object.entries(PAGE_AFTER)) if (!own.includes(k)) order.splice(order.indexOf(after) + 1, 0, k);
   return order.join() === all.join() ? [] : order;
 }
 /** Every page, on or off, in this display's order. */
@@ -7735,9 +7740,9 @@ ${F} .vslider i{background:rgba(var(--tglow,var(--glow)),.9)}
 
 /* \u2500\u2500 Color: By kind (Settings \u2192 Appearance \u2192 Color, off unless chosen). One hue per page and kind of device, only on icons, the
    current page's pill and thin edges, never as a wash, so surfaces stay flat. Proposal and screenshots: docs/roadmap/flat-color \u2500\u2500 */
-${F}[data-palette=kind]{--k-home:59,130,246;--k-rooms:245,158,11;--k-climate:249,115,22;--k-media:167,139,250;--k-security:34,197,94;--k-calendar:236,72,153;--k-tasks:20,184,166;--k-alerts:239,68,68;--k-settings:148,163,184;--k-fan:45,212,191;--k-switch:56,189,248;--k-scene:192,132,252;--k-script:129,140,248}
-${F}[data-palette=kind][data-theme=light]{--k-home:37,99,235;--k-rooms:217,119,6;--k-climate:234,88,12;--k-media:124,58,237;--k-security:22,163,74;--k-calendar:219,39,119;--k-tasks:13,148,136;--k-fan:13,148,136;--k-switch:2,132,199;--k-scene:147,51,234;--k-script:79,70,229}
-${F}[data-palette=kind] .navbtn[data-v=home]{--k:var(--k-home)}${F}[data-palette=kind] .navbtn[data-v=rooms]{--k:var(--k-rooms)}${F}[data-palette=kind] .navbtn[data-v=climate]{--k:var(--k-climate)}${F}[data-palette=kind] .navbtn[data-v=media]{--k:var(--k-media)}${F}[data-palette=kind] .navbtn[data-v=security]{--k:var(--k-security)}${F}[data-palette=kind] .navbtn[data-v=calendar]{--k:var(--k-calendar)}${F}[data-palette=kind] .navbtn[data-v=tasks]{--k:var(--k-tasks)}${F}[data-palette=kind] .navbtn[data-v=settings]{--k:var(--k-settings)}
+${F}[data-palette=kind]{--k-home:59,130,246;--k-rooms:245,158,11;--k-climate:249,115,22;--k-weather:56,189,248;--k-media:167,139,250;--k-security:34,197,94;--k-calendar:236,72,153;--k-tasks:20,184,166;--k-alerts:239,68,68;--k-settings:148,163,184;--k-fan:45,212,191;--k-switch:56,189,248;--k-scene:192,132,252;--k-script:129,140,248}
+${F}[data-palette=kind][data-theme=light]{--k-home:37,99,235;--k-rooms:217,119,6;--k-climate:234,88,12;--k-weather:2,132,199;--k-media:124,58,237;--k-security:22,163,74;--k-calendar:219,39,119;--k-tasks:13,148,136;--k-fan:13,148,136;--k-switch:2,132,199;--k-scene:147,51,234;--k-script:79,70,229}
+${F}[data-palette=kind] .navbtn[data-v=home]{--k:var(--k-home)}${F}[data-palette=kind] .navbtn[data-v=rooms]{--k:var(--k-rooms)}${F}[data-palette=kind] .navbtn[data-v=climate]{--k:var(--k-climate)}${F}[data-palette=kind] .navbtn[data-v=weather]{--k:var(--k-weather)}${F}[data-palette=kind] .navbtn[data-v=media]{--k:var(--k-media)}${F}[data-palette=kind] .navbtn[data-v=security]{--k:var(--k-security)}${F}[data-palette=kind] .navbtn[data-v=calendar]{--k:var(--k-calendar)}${F}[data-palette=kind] .navbtn[data-v=tasks]{--k:var(--k-tasks)}${F}[data-palette=kind] .navbtn[data-v=settings]{--k:var(--k-settings)}
 ${F}[data-palette=kind] .navbtn[data-v] .pill{color:rgb(var(--k,var(--k-settings)))}
 ${F}[data-palette=kind] .navbtn[data-v][aria-current=page] .pill{background:rgba(var(--k),.16);box-shadow:inset 0 0 0 1px rgba(var(--k),.4);color:rgb(var(--k))}
 ${F}[data-palette=kind] .sc[data-id^="scene."] .ic{background:rgba(var(--k-scene),.15);color:rgb(var(--k-scene))}
@@ -9808,6 +9813,7 @@ function lightsOnSheet({m, p}, s) {
   const tile = e => { const lit = e.on && e.available; return `<button class="lon-t${lit ? ' on' : ''}" ${lit ? `data-act="lon-off" data-id="${esc(e.id)}"` : 'aria-disabled="true"'} data-hold="${esc(e.id)}" data-sec="lights-on" data-key="lon-${esc(e.id)}" aria-label="${esc(e.name)}: ${lit ? 'on, tap to turn off' : 'off'}"><span class="ic">${entityIcon(e)}</span><b>${esc(e.name)}</b><small>${lit ? 'On' : 'Off'}</small></button>`; };
   const n = now.length;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.18);color:var(--accent)">${icon('bulb')}</span><div><h2>Lights on</h2><span>${n ? `${n} on \u00b7 tap one to turn it off` : 'All lights off'}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${n ? `<button class="chip lon-all" data-act="lon-all-off">${icon('power')}All lights off</button>` : ''}
     ${list.length ? `<div class="lon">${rooms.map(r => `<h4 class="lon-h">${esc(m.rooms[r]?.name || 'Other')}</h4><div class="lon-grid">${list.filter(e => e.room === r).map(tile).join('')}</div>`).join('')}</div>` : '<div class="empty">Every light is off.</div>'}
     ${left ? `<p class="hint lon-left">${left} more on, not counted on Home ${settingsLink('rooms', 'Lights settings')}</p>` : ''}`;
 }
@@ -13294,7 +13300,7 @@ const ANNOUNCE_CSS = `
 .ann-voice{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 0}
 .ann-talk{width:132px;height:132px;border-radius:50%;border:0;background:var(--accent);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 0 0 0 rgba(var(--glow),.4)}
 .ann-talk .i{width:54px;height:54px}
-.ann-talk:disabled{opacity:.4;cursor:default}
+.ann-talk:disabled{cursor:default;background:#6b7280;background:color-mix(in srgb,var(--accent) 40%,#6b7280);color:rgba(255,255,255,.7)}   /* solid, never see-through */
 .ann-talk.on-air{background:var(--warn)}
 .pg[data-motion=on] .ann-talk.on-air{animation:ann-pulse 1.4s ease-out infinite}
 @keyframes ann-pulse{50%{transform:scale(1.05)}}
@@ -14042,6 +14048,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .hidden-list{display:flex;flex-direction:column;gap:8px}
 .hidden-list .gn>button{margin-left:auto}
 .lon{display:flex;flex-direction:column;gap:6px}
+.lon-all{align-self:flex-start;margin:0 0 4px}
 .lon-h{margin:10px 2px 2px;font-size:13px;font-weight:600;color:var(--ink2)}
 .lon-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px}
 .lon-t{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:8px 4px 7px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);color:inherit;font:inherit;text-align:center;cursor:pointer}
@@ -14351,6 +14358,26 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .wday .range i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,var(--cool),var(--heat))}
 .wattr{font-size:11.5px;color:var(--ink3);margin:12px 2px 0}
 .wx-sheet .sheet-actions{margin-top:12px}
+.pg.pg.pg #sheet-root .sheet.wx-sheet.wx-lite{height:auto;max-height:calc(100% - 24px);width:min(720px,calc(100% - 24px))}   /* the short popup beside a Weather page (3.1.0) */
+/* the Weather page (3.1.0) */
+.wx-page .wtopline{margin-bottom:14px}
+.wx-cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;align-items:start}
+.pg:not([data-layout=wide]) .wx-cols{grid-template-columns:minmax(0,1fr)}
+.wx-card{min-width:0}.wx-card .whours,.wx-card .wdays{background:none;padding-left:0;padding-right:0}
+.wx-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}.wx-foot .wattr{margin:0}
+.wchart{margin:2px 0 10px}
+.wchart-plot{position:relative;height:120px}
+.wchart-plot svg{display:block;width:100%;height:100%}
+.wc-line{fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.wc-area{fill:rgba(var(--glow),.14)}
+.wc-rain rect{fill:var(--cool);opacity:.45}
+.wc-base{stroke:var(--track);stroke-width:1;vector-effect:non-scaling-stroke}
+.wcm{position:absolute;transform:translate(-50%,-135%);font-size:12.5px;font-weight:650;white-space:nowrap}.wcm.lo{color:var(--ink2)}
+.wchart-x{position:relative;height:16px;font-size:11.5px;color:var(--ink3)}.wchart-x span{position:absolute;transform:translateX(-50%);white-space:nowrap}.wchart-x span:first-child{transform:translateX(-25%)}
+.wchart-key{display:flex;gap:14px;font-size:12px;color:var(--ink3);margin-top:4px}.wchart-key span{display:flex;align-items:center;gap:6px}
+.wchart-key i{width:12px;height:4px;border-radius:2px;background:var(--accent)}.wchart-key i.k-r{height:10px;width:8px;background:var(--cool);opacity:.6}
+.navbtn .pill.wx-temp{font-size:17px;font-weight:650;letter-spacing:-.02em;line-height:1}
+.pg[data-layout=phone] .navbtn .pill.wx-temp,.pg[data-layout=mini] .navbtn .pill.wx-temp{font-size:15px}
 .cal-color b{display:flex;align-items:center;gap:8px}.cal-color b .cal-dot{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}.pg .set-row.cal-color{flex-wrap:wrap;row-gap:10px}.cal-sws{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .cal-sw{width:30px;height:30px;border-radius:50%;border:0;padding:0;background:var(--c);cursor:pointer;box-shadow:inset 0 0 0 2px rgba(0,0,0,.15)}
 .cal-sw.sel{box-shadow:0 0 0 2px var(--card,#111),0 0 0 4px var(--c)}
@@ -14874,7 +14901,7 @@ const PLAIN_CARD = {id: 'plain', name: 'Device', icon: 'power', sizes: 's', kind
 /** The Home cards Classic has, and the Tiles card each becomes. Weather & climate is two cards here, Outside and a thermostat. */
 const HOME_CARD_TILES = {clock: 'clock', glance: 'weather', agenda: 'agenda', people: 'people', room: 'room', status: 'status', energy: 'energy', shades: 'shade', media: 'player', camera: 'camera', sports: 'sports', sc: 'sc'};
 /** The pages, and the Tiles card that brings each to Home. */
-const PAGE_TILES = {home: 'clock', rooms: 'room', climate: 'climate', covers: 'shade', media: 'player', security: 'locks', calendar: 'agenda', tasks: 'todo', vehicles: 'car', sports: 'team', announce: 'player', alerts: 'status'};   // Announcements: the speakers' card, until it has a tile of its own
+const PAGE_TILES = {home: 'clock', rooms: 'room', climate: 'climate', weather: 'weather', covers: 'shade', media: 'player', security: 'locks', calendar: 'agenda', tasks: 'todo', vehicles: 'car', sports: 'team', announce: 'player', alerts: 'status'};   // Announcements: the speakers' card, until it has a tile of its own
 
 /** The kind a card id on a screen is: its register entry, the plain card for any other entity, or null for something unknown. */
 function cardOf(id, m) {
@@ -17891,7 +17918,7 @@ function climatePage(ctx) {
     + readingsCard(ctx)
     + hiddenCard(p, ['climate', 'sensors', 'climate-sc'])
     + (sourceChoices(ctx, 'in').groups.length ? setCard('Inside temperature', sourceRow(ctx, 'in', 'inside', 'Thermostat or sensor', 'For the Inside tile on Home'), {key: 'inside-card'}) : '')
-    + setCard('Weather', `${weather ? sourceRow(ctx, 'out', 'weather', 'Source', 'For Home, the forecast and the screen saver') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
+    + setCard('Weather', `${weather ? `<div class="page-list">${pageRow(p, 'weather', 'Show Weather page')}</div>` : ''}${weather ? sourceRow(ctx, 'out', 'weather', 'Source', 'For Home, the forecast and the screen saver') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
         ${clockSwitch('weather', p.clock.weather, 'Weather on the screen saver', 'The temperature and conditions outside')}`, {key: 'weather-card'});
 }
 
@@ -18938,6 +18965,7 @@ function browserInfo(ua = '', uaData = null) {
 
 
 
+
 const wxClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const wnum = v => (v == null || v === '' || !Number.isFinite(+v) ? null : +v);
@@ -18973,25 +19001,30 @@ function wxDayName(d, i) {
   return d.toLocaleDateString('en-US', {weekday: 'long'});
 }
 
-/** `forecast` is already in this display's units (index.js); the entity's own attributes are converted here. */
-function weatherSheet({states, now, use24, forecast = {}, units = null, p = null}, id) {
+/**
+ * The pieces the popup and the Weather page share. `forecast` is already in this display's units (index.js); the entity's own
+ * attributes are converted here. Null when Home Assistant no longer has the entity.
+ */
+function wxParts({states, now, use24, forecast = {}, units = null}, id, {hours: nHours = 24, days: nDays = 7, curve = true} = {}) {
   const s = states[id];
-  if (!s) return `<div class="sheet-h"><div><h2>Weather</h2><span>Not available</span></div><span class="end">${wxClose}</span></div>`;
+  if (!s) return null;
   const a = weatherIn(s.attributes || {}, units), sf = +a.supported_features || 0;   // 1 daily, 2 hourly forecasts
   const sun = states['sun.sun'], night = sun ? sun.state === 'below_horizon' : now.getHours() < 7 || now.getHours() >= 19;
   const cond = s.state === 'sunny' && night ? 'clear-night' : s.state;
-  const daily = (forecast.daily || []).slice(0, 7);
-  const hourly = (forecast.hourly || []).filter(h => Date.parse(h.datetime) + 3600e3 > +now).slice(0, 24);
+  const daily = (forecast.daily || []).slice(0, nDays);
+  const hourly = (forecast.hourly || []).filter(h => Date.parse(h.datetime) + 3600e3 > +now).slice(0, nHours);
   const today = daily[0];
   const wind = wnum(a.wind_speed), bearing = wnum(a.wind_bearing), dir = compassPoint(bearing);
   const feels = wnum(a.apparent_temperature);
 
-  const hero = `<div class="wxbig">${skyScene(s.state, night)}
+  const hero = (extra = '') => `<div class="wxbig">${skyScene(s.state, night)}
       <span class="wic">${icon(weatherIcon(cond))}</span>
       <div><div class="wt num">${wdeg(a.temperature)}</div>
       <div class="wc">${esc(weatherLabel(cond))}</div>
-      <div class="wsub num">${today ? `H ${wdeg(today.temperature)} \u00b7 L ${wdeg(today.templow)}` : ''}${feels != null ? `${today ? ' \u00b7 ' : ''}Feels like ${wdeg(feels)}` : ''}</div></div>
+      <div class="wsub num">${today ? `H ${wdeg(today.temperature)} \u00b7 L ${wdeg(today.templow)}` : ''}${feels != null ? `${today ? ' \u00b7 ' : ''}Feels like ${wdeg(feels)}` : ''}</div>${extra}</div>
     </div>`;
+  // The popup's one line of basics under the temperature: wind and humidity, when the source has them.
+  const basics = [wind != null ? `Wind ${wfmt(wind, a.wind_speed_unit)}${dir ? ` ${dir}` : ''}` : '', wnum(a.humidity) != null ? `Humidity ${Math.round(a.humidity)}%` : ''].filter(Boolean).join(' \u00b7 ');
 
   const wrow = (k, v) => (v && v !== '\u2013' ? `<div><span>${esc(k)}</span><b class="num">${esc(v)}</b></div>` : '');
   const wtile = (ic, title, value, rows = '', extra = '') => `<div class="wstat"><span class="lbl">${icon(ic)}${esc(title)}</span>${extra}<b class="big num">${esc(value)}</b>${rows ? `<div class="rows">${rows}</div>` : ''}</div>`;
@@ -19008,9 +19041,9 @@ function weatherSheet({states, now, use24, forecast = {}, units = null, p = null
 
   const wait = '<div class="empty">Waiting for the forecast from Home Assistant\u2026</div>';
   const step = 64;
-  const hours = hourly.length ? `<div class="whours"><div class="track" style="width:${hourly.length * step}px">${tempCurve(hourly.map(h => h.temperature), step)}
-      <div class="hrow">${hourly.map((h, i) => { const d = new Date(h.datetime), hr = d.getHours();
-        return `<div class="hr${i === 0 ? ' now' : ''}"><time>${i === 0 ? 'Now' : use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`}</time>${icon(weatherIcon(h.condition))}<b class="num">${wdeg(h.temperature)}</b><small class="num">${esc(wetText(h, a.precipitation_unit))}</small></div>`; }).join('')}</div></div></div>` : wait;
+  const hourName = (d, i) => { const hr = d.getHours(); return i === 0 ? 'Now' : use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
+  const hours = hourly.length ? `<div class="whours"><div class="track" style="width:${hourly.length * step}px">${curve ? tempCurve(hourly.map(h => h.temperature), step) : ''}
+      <div class="hrow">${hourly.map((h, i) => `<div class="hr${i === 0 ? ' now' : ''}"><time>${hourName(new Date(h.datetime), i)}</time>${icon(weatherIcon(h.condition))}<b class="num">${wdeg(h.temperature)}</b><small class="num">${esc(wetText(h, a.precipitation_unit))}</small></div>`).join('')}</div></div></div>` : wait;
 
   let days = wait;
   if (daily.length) {
@@ -19022,17 +19055,68 @@ function weatherSheet({states, now, use24, forecast = {}, units = null, p = null
         <span class="wet num">${esc(wetText(d, a.precipitation_unit))}</span><span class="lo num">${wdeg(d.templow)}</span>
         <span class="range"><i style="left:${((l - lo) / span * 100).toFixed(1)}%;right:${(100 - (h - lo) / span * 100).toFixed(1)}%"></i></span><b class="hi num">${wdeg(d.temperature)}</b></div>`; }).join('')}</div>`;
   }
+  const dateLine = now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+  const attribution = a.attribution ? `<p class="wattr">${esc(a.attribution)}</p>` : '';
+  const noForecast = sf & 3 ? '' : '<div class="empty">This weather source has no forecast.</div>';
+  return {a, sf, cond, hero, basics, stats, hours, days, hourly, daily, hourName, dateLine, attribution, noForecast};
+}
 
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.16);color:var(--accent)">${icon(weatherIcon(cond))}</span>
-      <div><h2>Weather</h2><span>${esc(a.friendly_name || id)} \u00b7 ${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div><span class="end">${wxClose}</span></div>
+/**
+ * The next hours as one picture (the Weather page): the temperature as a filled line, the chance of rain as bars under it when the
+ * source gives one, with the warmest and coolest marked and a time every few hours. Still: nothing in it moves.
+ */
+function wxChart(hourly, hourName) {
+  const temps = hourly.map(h => wnum(h.temperature)), ok = temps.filter(v => v != null);
+  if (ok.length < 2) return '';
+  const W = 600, H = 120, top = 14, bottom = 100, n = hourly.length, x = i => (i + .5) / n * W;
+  const min = Math.min(...ok), max = Math.max(...ok), span = (max - min) || 1, y = t => top + (1 - (t - min) / span) * (bottom - top - 22);
+  const pts = temps.map((t, i) => (t == null ? null : [x(i), y(t)])).filter(Boolean);
+  const line = pts.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`).join('');
+  const area = `${line}L${pts[pts.length - 1][0].toFixed(1)} ${bottom}L${pts[0][0].toFixed(1)} ${bottom}Z`;
+  const rain = hourly.map(h => wnum(h.precipitation_probability)), wet = rain.some(v => v > 0);
+  const bw = W / n * .56, bars = wet ? rain.map((v, i) => (v > 0 ? `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${(bottom - v / 100 * 40).toFixed(1)}" width="${bw.toFixed(1)}" height="${(v / 100 * 40).toFixed(1)}" rx="2"/>` : '')).join('') : '';
+  const hi = temps.indexOf(max), lo = temps.indexOf(min), pct = i => (x(i) / W * 100).toFixed(2);
+  const mark = (i, cls) => `<span class="wcm ${cls} num" style="left:${pct(i)}%;top:${(y(temps[i]) / H * 100).toFixed(1)}%">${wdeg(temps[i])}</span>`;
+  const every = n > 12 ? 6 : 3, ticks = hourly.map((h, i) => (i % every === 0 ? `<span style="left:${pct(i)}%">${esc(hourName(new Date(h.datetime), i))}</span>` : '')).join('');
+  return `<div class="wchart"><div class="wchart-plot"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      <g class="wc-rain">${bars}</g><path class="wc-area" d="${area}"/><path class="wc-line" d="${line}"/><path class="wc-base" d="M0 ${bottom}H${W}"/></svg>
+      ${mark(hi, 'hi')}${lo !== hi ? mark(lo, 'lo') : ''}</div>
+    <div class="wchart-x num">${ticks}</div>
+    <div class="wchart-key"><span><i class="k-t"></i>Temperature</span>${wet ? '<span><i class="k-r"></i>Chance of rain</span>' : ''}</div></div>`;
+}
+
+/**
+ * The popup from Home's weather: the basics now, the next 12 hours and the next 3 days. With the Weather page on, Show More opens it;
+ * with that page off on this display, the popup keeps everything it always had.
+ */
+function weatherSheet(ctx, id) {
+  const full = !ctx.p?.services?.includes('weather'), w = wxParts(ctx, id, full ? {} : {hours: 12, days: 3});
+  if (!w) return `<div class="sheet-h"><div><h2>Weather</h2><span>Not available</span></div><span class="end">${wxClose}</span></div>`;
+  const {a, sf, daily} = w;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.16);color:var(--accent)">${icon(weatherIcon(w.cond))}</span>
+      <div><h2>Weather</h2><span>${esc(a.friendly_name || id)} \u00b7 ${esc(w.dateLine)}</span></div><span class="end">${wxClose}</span></div>
     <div class="wbody">
-      <div class="wtopline">${hero}${stats}</div>
-      ${sf & 2 ? `<div class="sect-t">Next 24 hours</div>${hours}` : ''}
-      ${sf & 1 ? `<div class="sect-t">Next ${daily.length > 1 ? `${daily.length} days` : 'days'}</div>${days}` : ''}
-      ${sf & 3 ? '' : '<div class="empty">This weather source has no forecast.</div>'}
-      ${a.attribution ? `<p class="wattr">${esc(a.attribution)}</p>` : ''}
-      <div class="sheet-actions" style="justify-content:flex-start"><button class="btn" data-act="more" data-id="${esc(id)}">More in Home Assistant</button></div>
+      ${full ? `<div class="wtopline">${w.hero()}${w.stats}</div>` : w.hero(w.basics ? `<div class="wsub num">${esc(w.basics)}</div>` : '')}
+      ${sf & 2 ? `<div class="sect-t">Next ${full ? 24 : 12} hours</div>${w.hours}` : ''}
+      ${sf & 1 ? `<div class="sect-t">Next ${daily.length > 1 ? `${daily.length} days` : 'days'}</div>${w.days}` : ''}
+      ${w.noForecast}${w.attribution}
+      <div class="sheet-actions"${full ? ' style="justify-content:flex-start"' : ''}>${full ? `<button class="btn" data-act="more" data-id="${esc(id)}">More in Home Assistant</button>`
+        : `<button class="btn primary" data-act="nav" data-v="weather">${icon('cloudsun')}Show More</button>`}</div>
     </div>`;
+}
+
+/** The Weather page (3.1.0): the popup's full forecast with room to breathe, and the next day's hours as a chart. */
+function renderWeather(ctx) {
+  const id = ctx.weather?.entity?.id, w = id ? wxParts(ctx, id, {curve: false}) : null;   // the chart above the hours draws their curve
+  const head = sub => `<div class="page-h"><h1>Weather</h1>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</div>`;
+  if (!w) return `<div class="view" data-key="weather">${head('')}<div class="empty">No weather service is chosen for this display. ${settingsLink('climate', 'Climate & Weather settings')}</div></div>`;
+  const {a, sf, daily} = w, chart = sf & 2 ? wxChart(w.hourly, w.hourName) : '';
+  const hoursCard = sf & 2 ? `<section class="card wx-card" data-key="wx-hours"><div class="card-h"><h3>Next 24 hours</h3></div>${chart}${w.hours}</section>` : '';
+  const daysCard = sf & 1 ? `<section class="card wx-card" data-key="wx-days"><div class="card-h"><h3>Next ${daily.length > 1 ? `${daily.length} days` : 'days'}</h3></div>${w.days}</section>` : '';
+  return `<div class="view wx-page" data-key="weather">${head(`${a.friendly_name || id} \u00b7 ${w.dateLine}`)}
+    <div class="wtopline">${w.hero()}${w.stats}</div>
+    ${hoursCard || daysCard ? `<div class="wx-cols">${hoursCard}${daysCard}</div>` : w.noForecast}
+    <div class="wx-foot">${w.attribution}<button class="btn" data-act="more" data-id="${esc(id)}">More in Home Assistant</button></div></div>`;
 }
 
 // \u2500\u2500 src/ui/person.js
@@ -19831,7 +19915,7 @@ const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to 
 const PROTECT_CHECK_MS = 45000;      // Protect This House looks again this long after sending, and names what isn't secure yet
 const CLOCK_CONTROLS_MS = 6000;      // Clock Mode's buttons stay this long after a tap
 const HOLD_AGAIN_MS = 20000;         // how often a hold on Kiosk Satellite's screensaver is renewed
-const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles, sports: renderSports, covers: renderCovers, announce: renderAnnounce};
+const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, weather: renderWeather, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles, sports: renderSports, covers: renderCovers, announce: renderAnnounce};
 const REFRESH_MS = 1000;
 const HEALTH_MS = 30000;             // device health is re-read at least this often (so a grace period can run out)\u2026
 const HEALTH_MIN_MS = 5000;          // \u2026and at most this often while Home Assistant's states keep changing
@@ -21060,7 +21144,7 @@ class PgDash extends HTMLElement {
 
   // Alerts is a page this display can turn off (Settings \u2192 Layout & Pages), but it sits apart: directly above Settings.
   // Vehicles is in the navigation only while Home Assistant has a car.
-  _tabs() { return enabledPages(this._profile).filter(([k]) => (k !== 'vehicles' || this._model?.cars?.length) && (k !== 'covers' || this._model?.shades) && (k !== 'sports' || allTeams(this._hass?.states, this._profile).length > 0) && (k !== 'announce' || hasAnnounce(this._hass))); }
+  _tabs() { return enabledPages(this._profile).filter(([k]) => (k !== 'vehicles' || this._model?.cars?.length) && (k !== 'covers' || this._model?.shades) && (k !== 'weather' || this._model?.weather?.length > 0) && (k !== 'sports' || allTeams(this._hass?.states, this._profile).length > 0) && (k !== 'announce' || hasAnnounce(this._hass))); }
 
   // \u2500\u2500 rendering \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 
@@ -21320,7 +21404,10 @@ class PgDash extends HTMLElement {
     // Moving the dock's icons (hold one): the pages wiggle and drag; the logo, Settings and More stay put and do nothing.
     const docking = this._arrange === 'dock';
     const done = '<button class="navbtn dock-done" data-act="arrange-done"><span class="pill">' + icon('check') + '</span>Done</button>';
-    const nav = (v, label, ic) => docking && v === 'settings' ? done : `<button class="navbtn${docking && v !== 'settings' ? ' wiggle' : ''}" ${docking ? (v === 'settings' ? '' : `data-move="page.${v}"`) : `data-act="nav" data-v="${v}"`} ${this._view === v ? 'aria-current="page"' : ''}><span class="pill">${icon(ic)}</span>${label}${v === 'security' && alerts ? '<span class="dot"></span>' : ''}</button>`;
+    // Weather's button shows the temperature outside in place of its icon (3.1.0), and the icon while there's no temperature.
+    const wxT = ctx.weather?.entity?.temperature, outside = Number.isFinite(wxT) ? `${Math.round(wxT)}\u00b0` : '';
+    const pill = (v, ic) => (v === 'weather' && outside ? `<span class="pill wx-temp num">${outside}</span>` : `<span class="pill">${icon(ic)}</span>`);
+    const nav = (v, label, ic) => docking && v === 'settings' ? done : `<button class="navbtn${docking && v !== 'settings' ? ' wiggle' : ''}" ${docking ? (v === 'settings' ? '' : `data-move="page.${v}"`) : `data-act="nav" data-v="${v}"`} ${this._view === v ? 'aria-current="page"' : ''}${v === 'weather' && outside ? ` aria-label="Weather: ${outside} outside"` : ''}>${pill(v, ic)}${label}${v === 'security' && alerts ? '<span class="dot"></span>' : ''}</button>`;
     // Last in the order, as it starts out, the bell sits directly above Settings. It has the usual color when all is well, red while anything needs attention.
     const n = ctx.alerts.count;
     const bell = `<button class="navbtn bell ${n ? 'alerting' : ''}${docking ? ' wiggle' : ''}" ${docking ? 'data-move="page.alerts"' : 'data-act="nav" data-v="alerts"'} ${this._view === 'alerts' ? 'aria-current="page"' : ''} aria-label="${n ? `Alerts: ${n} need${n === 1 ? 's' : ''} attention` : 'Alerts: all clear'}"><span class="pill">${icon('bell')}</span>Alerts</button>`;
@@ -21573,7 +21660,7 @@ class PgDash extends HTMLElement {
     const fresh = !root.querySelector('.sheet');
     if (fresh) root.innerHTML = '<div class="scrim" data-act="close-sheet"></div><div class="sheet" role="dialog"></div>';
     const sheet = root.querySelector('.sheet');
-    sheet.className = `sheet s-${s.type} ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? 'wx-sheet' : s.type === 'person' || s.type === 'car-map' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' || s.type === 'car-hist' ? 'hist-sheet' : ''}`;
+    sheet.className = `sheet s-${s.type} ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? `wx-sheet${hasService(this._profile, 'weather') ? ' wx-lite' : ''}` : s.type === 'person' || s.type === 'car-map' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' || s.type === 'car-hist' ? 'hist-sheet' : ''}`;
     if (html !== this._sheetHtml) { morph(sheet, html); this._sheetHtml = html; }
     if (fresh && zooms) zoomOpen(this._zoom ||= {}, sheet);
     this._mountMap(sheet);
@@ -22563,6 +22650,14 @@ class PgDash extends HTMLElement {
         this._haptic();
         this._call([{domain: 'light', service: 'turn_off', data: {entity_id: e.id}}]);
         return this._optimistic(id, {on: false});
+      }
+      case 'lon-all-off': {   // All lights off at the top of the Lights on popup (3.1.0): what it counts, less those held out of All off
+        const skip = new Set(this._profile.allOffSkip || []), lit = lightsOn(m, this._profile), ids = lit.filter(x => !skip.has(x.id)).map(x => x.id), kept = lit.length - ids.length;
+        this._haptic();
+        if (!ids.length) return this._toast(kept ? `Nothing turned off \u00b7 ${kept} left on, not in All off` : 'Every light is already off', 'power');
+        this._call([{domain: 'light', service: 'turn_off', data: {entity_id: ids}}]);
+        for (const id2 of ids) this._optimistic(id2, {on: false});
+        return this._toast(`Turned off ${ids.length} light${ids.length === 1 ? '' : 's'}${kept ? ` \u00b7 ${kept} left on` : ''}`, 'power', () => this._call([{domain: 'light', service: 'turn_on', data: {entity_id: ids}}]));
       }
       case 'lon-exclude': case 'lon-include': {   // the popup's hold menu, or Settings \u2192 Rooms \u2192 Lights
         const before = this._profile.lightsIgnored || [], out = before.includes(id), nm = itemName(m, id);

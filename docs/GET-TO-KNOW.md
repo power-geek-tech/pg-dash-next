@@ -162,7 +162,7 @@ Every speaker and TV, with artwork, progress, volume and a media browser.
 
 - **Calendar** shows your Home Assistant calendars as a month, with the next events on Home under *Up next*.
 - **Tasks** shows your Home Assistant to-do lists. Check things off from the wall.
-- **Weather**: tap *Outside* on Home for today, the next 24 hours and the week.
+- **Weather**: its page has the conditions now, a chart and the hours of the next day, and the week ahead. Its dock button shows the temperature outside. Tap *Outside* on Home for the basics, and **Show More** for the page.
 - **Alerts** collects what needs attention: doors left open, low batteries, offline devices, updates, failed backups and Home Assistant repairs, grouped by room. A red dot on the Alerts button means there's something new.
 
 > **Why don't I see my calendar?** Each display picks which calendars it shows, in **Settings → Calendar**. A shared family tablet and a personal phone usually want different ones.

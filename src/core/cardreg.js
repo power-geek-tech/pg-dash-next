@@ -81,7 +81,7 @@ export const PLAIN_CARD = {id: 'plain', name: 'Device', icon: 'power', sizes: 's
 /** The Home cards Classic has, and the Tiles card each becomes. Weather & climate is two cards here, Outside and a thermostat. */
 export const HOME_CARD_TILES = {clock: 'clock', glance: 'weather', agenda: 'agenda', people: 'people', room: 'room', status: 'status', energy: 'energy', shades: 'shade', media: 'player', camera: 'camera', sports: 'sports', sc: 'sc'};
 /** The pages, and the Tiles card that brings each to Home. */
-export const PAGE_TILES = {home: 'clock', rooms: 'room', climate: 'climate', covers: 'shade', media: 'player', security: 'locks', calendar: 'agenda', tasks: 'todo', vehicles: 'car', sports: 'team', announce: 'player', alerts: 'status'};   // Announcements: the speakers' card, until it has a tile of its own
+export const PAGE_TILES = {home: 'clock', rooms: 'room', climate: 'climate', weather: 'weather', covers: 'shade', media: 'player', security: 'locks', calendar: 'agenda', tasks: 'todo', vehicles: 'car', sports: 'team', announce: 'player', alerts: 'status'};   // Announcements: the speakers' card, until it has a tile of its own
 
 /** The kind a card id on a screen is: its register entry, the plain card for any other entity, or null for something unknown. */
 export function cardOf(id, m) {
