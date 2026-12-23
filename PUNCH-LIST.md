@@ -177,6 +177,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [ ] 79. Calendar Card Pro: investigate (recommendation only) · *Sonnet*
 - [ ] 83. Custom YAML cards: investigate first · *Opus*
 - [ ] 78. Family lists, chores and a coin flip: investigate first · *Opus*
+- [ ] 84. Family: tap a person for their map and Ring device, with Settings → Family: investigate first · *Opus*
 
 **The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items keep their numbers when the list is re-sorted. On 2026-12-18 it was sorted with what I marked top priority first, then quick items, then the heavier and research-first ones, with bugs before new features in each group. Then it was split by model, keeping that order. Item 14 is top priority but needs Opus, so it waits for round 2 unless I start it sooner. Items 14 to 39 came from a handoff brief on 2026-12-18 (see *Where items 14 to 39 came from* at the end). Why some items sit where they do:
 
@@ -1187,7 +1188,7 @@ Nothing built. Each one starts with its research, then a plan for your OK, as us
 
 **From you (2026-12-22, split from 71):** a Photo Album screen saver showing photos Home Assistant has through a photo integration; it's one of the savers the schedule can choose. Research is in 71's notes (media sources, signed URLs from `media_source/resolve_media`, tried on Immich). Plan sketch: choose albums or folders by browsing media sources in Settings; in order or shuffled, every 15 s to 5 min, fill or fit, optional time and date; resolve each photo just before it shows and preload the next; crossfade, slow drift only with motion on; the list refreshed hourly; an empty album says so and offers Night Clock. Check on the .144 tablet with the real Immich photos.
 
-### 73 to 83: added 2026-12-23, for 3.1.0
+### 73 to 84: added 2026-12-23, for 3.1.0
 
 **From you:** review the current code and the GitHub repository before changing anything. Use what's already built where possible, and fit new features into the existing design, settings and device-specific behavior. For *investigate first* items, work out what's practical and recommend an approach before committing to a complicated build. These should feel native to PG Dash without rebuilding what a good Home Assistant integration already provides. **When the group is finished:** summarize what changed, what was tested, which GitHub issues were updated, and what still needs a decision or more research (with the recommendation, dependencies and limitations for each research item).
 
@@ -1256,6 +1257,19 @@ Camera cards on a phone's Home have no hold popup. Give them the same relevant h
 #### 83. Custom YAML cards: investigate first
 
 Users may have integrations PG Dash doesn't support natively. Could PG Dash offer a custom card where the user enters raw Lovelace YAML to show a card from another integration or Marketplace project? Research: whether PG Dash can safely and reliably render existing Lovelace cards in its architecture; how the custom-card resources they need get installed and loaded; where these cards live and how users add and configure them; sizing, responsiveness and phone/tablet layouts; limitations and compatibility issues users would need to know. Recommend a practical approach before building. If full raw YAML isn't feasible, suggest the closest useful alternative.
+
+#### 84. Family: tap a person for their map and Ring device (investigate first)
+
+Added 2026-12-23, for 3.1.0. Scale up the Family section on Home, starting a home for family features (chores and more come later; see 78).
+
+- **Settings → Family:** a new Settings section for family features, starting with this one.
+- **Tap a person's picture** in Home's Family section: a popup with their map, and a **Ring device** button for when they can't find their phone.
+- **Ring device** uses the Home Assistant Companion app to make the device ring at full volume, even if it's silenced, where the platform allows it. Investigate how: which Companion app notification commands do this on Android and on iOS (for example an alarm-stream TTS or a critical notification), what each platform can and can't override (Do Not Disturb, silent mode, watches), and how to stop the ring.
+- **Which device:** find the Companion app devices paired to each person's Home Assistant user (their `mobile_app` notify services and device trackers). Use a default device, and when the person has several (phone, tablet, watch), let them be chosen. Work out how that pairing is found reliably, what to do when there's none, and where the default is saved.
+- **Who sees it:** admins can ring anyone's devices. Non-admins see Ring device only on their own picture, to find their own devices. For example, Zach signs in to Home Assistant on his PC: tapping his own face offers Ring device, tapping someone else's doesn't. Check how reliably PG Dash knows the signed-in user and whether they're an admin, and what a shared display signed in as one account should do.
+- Nothing here may depend on the user's own Home Assistant setup; PG Dash is public.
+
+Recommend an approach, with limitations and dependencies, before building.
 
 ## Roadmap research notes
 
