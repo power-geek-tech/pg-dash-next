@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.2 (2026-12-22)
+
+- **The speaker picker scrolls** wherever your finger lands, as a phone list should.
+- **Hold a speaker in the picker** to rename, move or hide it, as on the tablet's list.
+- **Announcements fits your phone's screen** without sliding: the card fills the space exactly, the talk button scales with the screen, and chime and volume are one tidy row each.
+
 ## 3.0.1 (2026-12-22)
 
 - **Announcements on a phone** now look like HA-nnounce's own card: your groups, one row to choose speakers, and the talk button right there.

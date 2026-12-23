@@ -104,7 +104,7 @@ test('the page: voice where it works, text otherwise, nothing sent without a spe
 
 test('choose speakers: unavailable ones can’t be ticked; Settings explains what’s needed, and only admins get HA-nnounce’s options', () => {
   const s = annPickSheet(ctx(), {type: 'ann-pick', ids: ['media_player.kitchen'], q: ''});
-  assert.match(s, /data-id="media_player.den_2" aria-pressed="false" disabled/);
+  assert.match(s, /class="pick  off" aria-disabled="true" data-id="media_player.den_2"/);   // no ann-tick: it can't be ticked, but holds for its menu (3.0.2)
   assert.match(s, /<b>1<\/b> chosen/);
   const parts = {setCard: (t, b) => `<section>${t}${b}</section>`, pageCard: () => '<page>', setRow: (n, v) => `<row>${n}: ${v}</row>`};
   assert.match(annSettings(ctx({annInstalled: false}), parts), /hacs_repository/);

@@ -1132,7 +1132,7 @@ class PgDash extends HTMLElement {
     if (/^car-card:/.test(section || '')) { this._sheet = {type: 'car-part', id, car: section.slice(9)}; return this._render(); }   // a part of a car's card
     if (/^car-(read|ctl):/.test(section || '')) { this._sheet = {type: 'car-row', id, car: section.slice(section.indexOf(':') + 1), sec: section, back: this._sheet?.type === 'car' ? this._sheet : null}; return this._render(); }   // a row in a car's Details
     if (section === 'ann-groups') { this._sheet = {type: 'ann-grp', id}; return this._render(); }   // a saved group on the Announce page
-    if (section?.startsWith('ann:')) { this._sheet = {type: 'ann-spk', id, section, haName: this._haName(id)}; return this._render(); }   // a speaker on the Announce page
+    if (section?.startsWith('ann:')) { this._sheet = {type: 'ann-spk', id, section, haName: this._haName(id), back: this._sheet?.type === 'ann-pick' ? this._sheet : null}; return this._render(); }   // a speaker on the Announce page
     if (section === 'teams') { this._sheet = {type: 'team-menu', id, back: this._sheet?.type === 'team' ? this._sheet : null}; return this._render(); }   // a team on the Sports page, or its Schedule row
     if (section === 'cars') { const dev = id.slice(4); this._sheet = {type: 'car-menu', id: dev, haName: (this._registries.devices || []).find(d => d.id === dev)?.name || ''}; return this._render(); }   // a car's card on Vehicles
     const e = this._model.entities[id];
@@ -1637,7 +1637,8 @@ class PgDash extends HTMLElement {
     this._syncSkies();
     pg.toggleAttribute('data-sheet', !!this._sheet);   // the wallpaper pauses under an open panel (its blurred backdrop is costly to redraw)
     pg.toggleAttribute('data-arranging', !!this._arrange);   // lifts toasts above the arranging bar
-    const bar = arrangeBar(ctx), barEl = this.shadowRoot.getElementById('arrange-root');
+    const bar = this._sheet?.type === 'ann-pick' ? '' : arrangeBar(ctx),   // moving speakers in the picker: its own Done
+    barEl = this.shadowRoot.getElementById('arrange-root');
     if (barEl._html !== bar) { morph(barEl, bar); barEl._html = bar; }
     this._syncBack();
   }
@@ -2921,6 +2922,7 @@ class PgDash extends HTMLElement {
       case 'close-sheet':
         if (this._sheet?.type === 'tile-add' && !this._profile.locked && (cleanTiles(this._profile.tiles).seen || []).length < CARD_REG.length) { const t = cleanTiles(this._profile.tiles); this._sheet = null; return this._save({tiles: {...t, seen: CARD_REG.map(c => c.id)}}); }   // the Add panel has been seen: nothing in it is New any more
         if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }   // a repair or backup may have been dealt with
+        if (this._sheet?.type === 'ann-pick' && this._arrange?.startsWith('ann:')) { this._arrange = null; this._html = null; }   // moving speakers in the picker ends with it
         this._sheet = this._sheet?.back || null; return this._render();
       case 'more': return this._moreInfo(id);
       // A PTZ camera (ptz.js): go to a position, start or stop a patrol, person tracking, and adding a position by its name.
@@ -2989,7 +2991,7 @@ class PgDash extends HTMLElement {
         this._sheet = null; this._toast(`${g?.name || 'Group'} deleted`, 'check', async () => { await this._store.setAnnounceSets(sets); this._render(); });
         return this._render();
       }
-      case 'ann-rename': this._sheet = {type: 'ann-spk', id, section: el.dataset.sec, haName: this._haName(id), renaming: true}; this._render(); return this.shadowRoot.querySelector('[data-alias-input]')?.focus();
+      case 'ann-rename': this._sheet = {type: 'ann-spk', id, section: el.dataset.sec, haName: this._haName(id), renaming: true, back: this._sheet?.back || null}; this._render(); return this.shadowRoot.querySelector('[data-alias-input]')?.focus();
       case 'ann-clear': this._ann = {...this._ann, saving: false, result: null}; return this._save({announceLast: null});
       case 'ann-group-new': this._ann = {...this._ann, saving: true, groupName: ''}; this._render(); return this.shadowRoot.querySelector('[data-ann-groupname]')?.focus();
       case 'ann-group-cancel': this._ann = {...this._ann, saving: false}; return this._render();
@@ -3403,6 +3405,7 @@ class PgDash extends HTMLElement {
       case 'hide-item': {
         const sec = el.dataset.sec, name = itemName(m, id, this._hass.states);
         this._sheet = this._sheet?.type === 'hidden' ? this._sheet : this._sheet?.back || null;
+        if (sec === 'ann' && this._sheet?.type === 'ann-pick') this._sheet = {...this._sheet, ids: this._sheet.ids.filter(x => x !== id)};   // hidden from the picker: no longer ticked there
         if (sec === 'home-cards') {
           this._toast(`${homeCardName(this._ctx(), id.slice(5))} hidden from Home`, 'eyeoff', () => this._save(hidePatch(this._profile, sec, id, false)));
           return this._save(hidePatch(this._profile, sec, id, true));
@@ -3743,7 +3746,7 @@ class PgDash extends HTMLElement {
       if (!el || (el.closest('.tile,.tt[data-tile]') && !el.classList.contains('rm'))) return;   // tiles handle their own taps
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
       // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
-      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'move', 'hide-item', 'tile-size', 'tile-move', 'tile-keep', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'ann-rename', 'move', 'hide-item', 'tile-size', 'tile-move', 'tile-keep', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
       this._act(el);
     });
     root.addEventListener('keydown', ev => {
@@ -3825,7 +3828,7 @@ class PgDash extends HTMLElement {
         if (c) c.textContent = `${t.value.length} / ${t.maxLength}`;
       } else if (t.matches('[data-ann-search]')) {
         this._sheet = {...this._sheet, q: t.value};
-        root.querySelector('[data-ann-list]').innerHTML = annPickList(this._ann.info?.speakers || [], new Set(this._sheet.ids), t.value.trim().toLowerCase());
+        root.querySelector('[data-ann-list]').innerHTML = annPickList(this._ann.info ? this._annInfo().speakers : [], new Set(this._sheet.ids), t.value.trim().toLowerCase(), {p: this._profile, arrange: this._arrange});
       } else if (t.matches('[data-alarm-time], [data-alarm-name], [data-alarm-person]') && this._sheet?.draft) {
         const k = t.matches('[data-alarm-time]') ? 'time' : t.matches('[data-alarm-name]') ? 'name' : 'person';
         this._sheet = {...this._sheet, draft: {...this._sheet.draft, [k]: k === 'person' ? t.value || null : t.value}};

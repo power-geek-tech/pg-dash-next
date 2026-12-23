@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readInfo} from '../src/core/announce.js';
 import {defaultProfile} from '../src/core/profiles.js';
-import {renderAnnounce, annPickSheet} from '../src/ui/announce.js';
+import {renderAnnounce, annPickSheet, annPickList} from '../src/ui/announce.js';
 
 const sp = (id, name, area) => ({entity_id: `media_player.${id}`, name, area, area_id: area?.toLowerCase() || null, group: false, platform: 'cast', available: true});
 const info = readInfo({speakers: [sp('kitchen', 'Kitchen', 'Kitchen'), sp('den', 'Den', 'Den'), sp('office', 'Office', 'Office'), sp('garage', 'Garage', null)],
@@ -42,4 +42,31 @@ test('tablets keep the speaker list; the picker offers saving as a group', () =>
   assert.match(h, /data-act="ann-sel"/);
   assert.ok(!h.includes('ann-prow'));
   assert.match(annPickSheet(ctx(), {ids: [], q: ''}), /Save as a group \(optional\)/);
+});
+
+test('the picker (3.0.2): one list scrolls; each speaker holds for its menu; Move wiggles its room with a Done, no search', () => {
+  const h = annPickSheet(ctx(), {ids: ['media_player.kitchen'], q: ''});
+  assert.match(h, /data-act="ann-tick" data-id="media_player.den" data-hold="media_player.den" data-sec="ann:den"/);
+  assert.match(h, /<div class="picker" data-section="ann:den">/);
+  const moving = annPickSheet({...ctx(), arrange: 'ann:den'}, {ids: ['media_player.kitchen'], q: 'kit'});
+  assert.match(moving, /class="pick wiggle by-grip" data-move="media_player.den">.*class="grip"/s);
+  assert.match(moving, /data-act="arrange-done"/);
+  assert.ok(!moving.includes('data-ann-search') && !moving.includes('ann-pick-done'));
+  assert.match(moving, /data-act="ann-tick" data-id="media_player.kitchen"/);   // other rooms still tick; the search is ignored while moving
+  const p = {...defaultProfile('x'), order: {'ann:none': ['media_player.office', 'media_player.garage']}};
+  const two = readInfo({speakers: [sp('garage', 'Garage', null), sp('office', 'Office', null)], defaults: {}, chimes: [], quiet: {}, tts: {}, last: null});
+  const list = annPickList(two.speakers, new Set(), '', {p});
+  assert.ok(list.indexOf('Office') < list.indexOf('Garage'));   // the order as moved
+});
+
+test('a phone (3.0.2): short chime and volume choices in one row each, the defaults in the labels; Clear in the speaker row', () => {
+  const h = renderAnnounce(ctx({announceLast: {kind: 'pick', ids: ['media_player.kitchen', 'media_player.office']}}));
+  assert.match(h, /class="ann-opts short"/);
+  assert.match(h, /Chime<span> · Default: Ding dong<\/span>/);
+  assert.match(h, />None<\/button>/);
+  assert.match(h, />As is<\/button>/);
+  assert.match(h, /class="ann-prow sel"><button class="ann-pmain" data-act="ann-pick".*<button class="ann-pclear" data-act="ann-clear"/s);
+  assert.match(h, /data-act="ann-group-new">.*<\/button><\/div>/s);   // Save group at the end of the groups row
+  const wide = renderAnnounce(ctx({}, 'wide'));
+  assert.ok(!wide.includes('ann-opts short') && wide.includes('Default (Ding dong)'));
 });

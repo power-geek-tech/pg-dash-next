@@ -54,10 +54,10 @@ function annToCompact(ctx, choice, sets, t, info) {
   const total = info.speakers.filter(s => s.available).length, sv = annSaveBits(a, t);
   if (set || sets.some(g => g.ids.length === t.ids.length && g.ids.every(id => t.ids.includes(id)))) sv.btn = '';   // already a group
   const note = t.missing ? `<p class="hint">${t.missing === 1 ? 'One speaker is' : `${t.missing} speakers are`} no longer offered by HA-nnounce, so ${t.missing === 1 ? 'it’s' : 'they’re'} skipped.</p>` : '';
-  const acts = sv.btn || t.ids.length ? `<div class="ann-pacts">${sv.btn}${t.ids.length ? `<button class="chip" data-act="ann-clear">${icon('x')}Clear</button>` : ''}</div>` : '';
-  return `<div class="ann-pto">${annGroupChips(ctx, sets, t, info)}
-    <button class="ann-prow${names.length ? ' sel' : ''}" data-act="ann-pick" aria-haspopup="dialog" aria-label="${esc(`Speakers: ${names.length ? names.join(', ') : 'none chosen'}`)}">${icon('speaker')}<b>${esc(summary)}</b><small class="num">${t.ids.length}/${total}</small>${icon('down')}</button>
-    ${acts}${sv.row}${note}</div>`;
+  const chips = annGroupChips(ctx, sets, t, info), strip = sv.btn ? (chips ? chips.replace(/<\/div>$/, `${sv.btn}</div>`) : `<div class="ann-groups">${sv.btn}</div>`) : chips;
+  return `<div class="ann-pto">${strip}
+    <div class="ann-prow${names.length ? ' sel' : ''}"><button class="ann-pmain" data-act="ann-pick" aria-haspopup="dialog" aria-label="${esc(`Speakers: ${names.length ? names.join(', ') : 'none chosen'}`)}">${icon('speaker')}<b>${esc(summary)}</b><small class="num">${t.ids.length}/${total}</small>${icon('down')}</button>${t.ids.length ? `<button class="ann-pclear" data-act="ann-clear" aria-label="Clear the speakers">${icon('x')}</button>` : ''}</div>
+    ${sv.row}${note}</div>`;
 }
 
 /**
@@ -106,16 +106,20 @@ function annTalkCard(ctx, a, info, t, top = '') {
   const r = a.result;
   const result = r ? `<p class="ann-result ${r.ok ? 'ok' : 'bad'}" role="status">${icon(r.ok ? 'check' : 'alert')} ${esc(r.text)}${r.code === 'quiet_hours' && !voice ? ` <button class="chip" data-act="ann-say" data-force="1">Send anyway</button>` : ''}</p>` : '';
   const again = info.last || r?.ok ? `<button class="chip" data-act="ann-replay" ${none || busy ? 'disabled' : ''}>${icon('repeat')}Play the last one again</button>` : '';
-  return `<section class="card ann-talkcard" data-key="ann-talk">${top}${modes}${why}${main}${result}${annOptsRow(a, info)}<div class="ann-foot">${again}</div></section>`;
+  return `<section class="card ann-talkcard" data-key="ann-talk">${top}${modes}${why}${main}${result}${annOptsRow(a, info, ctx.layout?.name === 'phone')}<div class="ann-foot">${again}</div></section>`;
 }
 
 /** This message's chime and volume; Default is HA-nnounce's own setting. */
-function annOptsRow(a, info) {
+function annOptsRow(a, info, short = false) {
   const d = info.defaults, vol = a.volume ?? null, chime = a.chime ?? null;
   const v = (val, name) => `<button data-act="ann-opt" data-k="volume" data-v="${val ?? ''}" aria-pressed="${vol === val}">${name}</button>`;
   const c = (val, name) => `<button data-act="ann-opt" data-k="chime" data-v="${val ?? ''}" aria-pressed="${chime === val}">${esc(name)}</button>`;
-  return `<div class="ann-opts"><div><small>Chime</small><div class="seg">${c(null, `Default (${annChimeName(d.chime)})`)}${info.chimes.filter(x => x !== d.chime).map(x => c(x, annChimeName(x))).join('')}</div></div>
-    <div><small>Volume</small><div class="seg">${v(null, d.setVolume && d.volume != null ? `Default (${d.volume}%)` : 'Default')}${v('keep', 'As it is')}${[30, 60, 90].filter(x => x !== d.volume).map(x => v(x, `${x}%`)).join('')}</div>
+  // A phone (3.0.2): one row of short choices each, the default named in the label.
+  const dVol = d.setVolume && d.volume != null ? `${d.volume}%` : '';
+  const cName = x => (short && x === 'none' ? 'None' : annChimeName(x));
+  const cLab = short ? `Chime<span> · Default: ${esc(annChimeName(d.chime))}</span>` : 'Chime', vLab = short ? `Volume${dVol ? `<span> · Default: ${dVol}</span>` : ''}` : 'Volume';
+  return `<div class="ann-opts${short ? ' short' : ''}"><div><small>${cLab}</small><div class="seg">${c(null, short ? 'Default' : `Default (${annChimeName(d.chime)})`)}${info.chimes.filter(x => x !== d.chime).map(x => c(x, cName(x))).join('')}</div></div>
+    <div><small>${vLab}</small><div class="seg">${v(null, short ? 'Default' : dVol ? `Default (${dVol})` : 'Default')}${v('keep', short ? 'As is' : 'As it is')}${[30, 60, 90].filter(x => x !== d.volume).map(x => v(x, `${x}%`)).join('')}</div>
       <div class="ann-vol">${icon('vol')}<input type="range" min="5" max="100" step="5" value="${typeof vol === 'number' ? vol : d.volume ?? 60}" data-ann-vol aria-label="Volume"><b data-ann-volnum>${vol === 'keep' ? 'As it is' : `${typeof vol === 'number' ? vol : d.volume ?? 60}%`}</b></div></div></div>`;
 }
 
@@ -161,22 +165,26 @@ export function annSpeakerSheet(ctx, s) {
 export function annPickSheet(ctx, s) {
   const info = ctx.ann?.info;
   if (!info) return '';
-  const chosen = new Set(s.ids || []), q = (s.q || '').trim().toLowerCase();
+  const chosen = new Set(s.ids || []), q = (s.q || '').trim().toLowerCase(), moving = ctx.arrange?.startsWith('ann:');
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('speaker')}</span><div><h2>${s.edit || s.create ? 'Speaker group' : 'Choose speakers'}</h2><span><b>${chosen.size}</b> chosen</span></div><span class="end">${closeX}</span></div>
-    <label class="search">${icon('search')}<input data-ann-search type="search" placeholder="Search speakers" value="${esc(s.q || '')}"></label>
-    <div class="ann-list" data-ann-list>${annPickList(info.speakers, chosen, q)}</div>
-    <div class="rename ann-save">${s.forAlarm ? '<span class="hint" style="flex:1">The alarm is read out on these, with HA-nnounce’s chime.</span>' : `<input class="field" data-ann-setname value="${esc(s.name || '')}" maxlength="40" placeholder="${s.edit || s.create ? 'Name: Upstairs' : 'Save as a group (optional): Upstairs'}" autocomplete="off">`}
+    ${moving ? `<p class="hint ann-moving">${icon('grip')} Drag a speaker by its handle to move it within its room.</p>` : `<label class="search">${icon('search')}<input data-ann-search type="search" placeholder="Search speakers" value="${esc(s.q || '')}"></label>`}
+    <div class="ann-list" data-ann-list>${annPickList(info.speakers, chosen, q, ctx)}</div>
+    ${moving ? '<div class="rename ann-save"><button class="btn primary" data-act="arrange-done" style="flex:1;justify-content:center">Done</button></div>' : `<div class="rename ann-save">${s.forAlarm ? '<span class="hint" style="flex:1">The alarm is read out on these, with HA-nnounce’s chime.</span>' : `<input class="field" data-ann-setname value="${esc(s.name || '')}" maxlength="40" placeholder="${s.edit || s.create ? 'Name: Upstairs' : 'Save as a group (optional): Upstairs'}" autocomplete="off">`}
       ${s.edit ? `<button class="btn" data-act="ann-set-del" data-id="${esc(s.edit)}">${icon('trash')}Delete</button>` : ''}
-      <button class="btn primary" data-act="ann-pick-done" ${chosen.size ? '' : 'disabled'}>${s.edit || s.create ? 'Save group' : s.forAlarm ? 'Done' : 'Use these'}</button></div>
-    ${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : s.forAlarm ? '' : '<p class="hint">A named group is saved for every display in the house.</p>'}`;
+      <button class="btn primary" data-act="ann-pick-done" ${chosen.size ? '' : 'disabled'}>${s.edit || s.create ? 'Save group' : s.forAlarm ? 'Done' : 'Use these'}</button></div>`}
+    ${moving ? '' : s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : s.forAlarm ? '' : '<p class="hint">A named group is saved for every display in the house.</p>'}`;
 }
 
-export function annPickList(speakers, chosen, q) {
-  const match = s => !q || `${s.name} ${s.area || ''} ${s.id}`.toLowerCase().includes(q);
-  const groups = speakerAreas(speakers).map(a => [a, a.ids.map(id => speakers.find(x => x.id === id)).filter(match)]).filter(([, l]) => l.length);
+export function annPickList(speakers, chosen, q, ctx = {}) {
+  const moving = ctx.arrange?.startsWith('ann:'), match = s => moving || !q || `${s.name} ${s.area || ''} ${s.id}`.toLowerCase().includes(q);
+  const groups = speakerAreas(speakers).map(a => [a, (ctx.p ? arranged(ctx.p, annSection(a.id), a.ids) : a.ids).map(id => speakers.find(x => x.id === id)).filter(Boolean).filter(match)]).filter(([, l]) => l.length);
   if (!groups.length) return `<div class="empty">${q ? 'Nothing matches.' : 'HA-nnounce offers no speakers. Choose which ones it may use in its options in Home Assistant.'}</div>`;
-  return groups.map(([a, list]) => `<div class="sect-t">${esc(a.name)}</div><div class="picker">${list.map(sp => `<button class="pick ${chosen.has(sp.id) ? 'sel' : ''}" data-act="ann-tick" data-id="${esc(sp.id)}" aria-pressed="${chosen.has(sp.id)}" ${sp.available ? '' : 'disabled'}>
-    <span class="ic">${icon(sp.group ? 'group' : 'speaker')}</span><span style="min-width:0"><b>${esc(speakerLabel(sp, speakers))}</b><small>${esc(sp.available ? sp.id : 'Unavailable')}</small></span>${chosen.has(sp.id) ? `<span class="end">${icon('check')}</span>` : ''}</button>`).join('')}</div>`).join('');
+  // Each speaker holds for Rename, Move and Hide, as on the page (3.0.2); Move wiggles its room here, dragged by the grip so the list still scrolls.
+  return groups.map(([a, list]) => { const sec = annSection(a.id);
+    return `<div class="sect-t">${esc(a.name)}</div><div class="picker" ${sectionAttr(sec)}>${list.map(sp => { const on = chosen.has(sp.id), b = itemBits(ctx, sec, sp.id, {grip: true});
+      const inner = `<span class="ic">${icon(sp.group ? 'group' : 'speaker')}</span><span style="min-width:0"><b>${esc(speakerLabel(sp, speakers))}</b><small>${esc(sp.available ? sp.id : 'Unavailable')}</small></span>`;
+      return b.on ? `<div class="pick${on ? ' sel' : ''}${b.cls}" ${b.attrs}>${inner}${b.grip}</div>`
+        : `<button class="pick ${on ? 'sel' : ''}${sp.available ? '' : ' off'}" ${sp.available ? 'data-act="ann-tick"' : 'aria-disabled="true"'} data-id="${esc(sp.id)}" ${b.attrs} aria-pressed="${on}">${inner}${on ? `<span class="end">${icon('check')}</span>` : ''}</button>`; }).join('')}</div>`; }).join('');
 }
 
 /** Settings → Announcements: always there. Without HA-nnounce it says what's needed; with it, this display's choices and HA-nnounce's own. */
@@ -221,11 +229,31 @@ export const ANNOUNCE_CSS = `
 .ann-pto{display:grid;gap:10px;margin:0 0 14px;padding:0 0 14px;border-bottom:1px solid var(--stroke)}
 .ann-pto .ann-groups{flex-wrap:nowrap;overflow-x:auto;margin:0;padding-bottom:2px;scrollbar-width:none}.ann-pto .ann-groups::-webkit-scrollbar{display:none}
 .ann-pto .ann-groups>.chip{flex:none}
-.ann-prow{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:0 14px;border:1px solid var(--stroke);border-radius:14px;background:var(--tile);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
-.ann-prow>b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.ann-prow>small{color:var(--ink3)}.ann-prow>.i{flex:none;color:var(--ink3)}
-.ann-prow.sel>.i:first-child{color:var(--accent)}
+.ann-prow{display:flex;align-items:stretch;width:100%;min-height:52px;border:1px solid var(--stroke);border-radius:14px;background:var(--tile);overflow:hidden}
+.ann-pmain{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:0 14px;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.ann-pmain>b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.ann-pmain>small{color:var(--ink3)}.ann-pmain>.i{flex:none;color:var(--ink3)}
+.ann-prow.sel .ann-pmain>.i:first-child{color:var(--accent)}
+.ann-pclear{flex:none;width:48px;display:grid;place-items:center;border:0;border-left:1px solid var(--stroke);background:none;color:var(--ink2);cursor:pointer}
 .ann-pacts{display:flex;gap:8px;justify-content:flex-end}.ann-pto .ann-naming{margin:0}
-.ann-ph{display:block}.ann-ph .ann-talkcard .ann-mode{margin:0 auto}
+.ann-ph .ann-talkcard .ann-mode{margin:0 auto}
+/* A phone (3.0.2): the card fills the screen between the heading and the bar, exactly, so the page never slides a few pixels;
+   the talk button scales with the screen's height and the room left over sits around it. */
+.pg[data-layout=phone] .view[data-key=announce]{display:flex;flex-direction:column;min-height:100%;box-sizing:border-box}
+.pg[data-layout=phone] .ann-ph{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
+.pg[data-layout=phone] .ann-ph .ann-talkcard>*{min-width:0;max-width:100%}
+.pg[data-layout=phone] .ann-ph>.ann-talkcard{flex:1;display:flex;flex-direction:column;width:100%;min-width:0;box-sizing:border-box;--ann-mic:clamp(84px,calc((var(--pg-h,844px) - 560px) * .4),132px)}
+.pg[data-layout=phone] .ann-ph .ann-voice{flex:1;justify-content:center}
+.pg[data-layout=phone] .ann-ph .ann-talk{width:var(--ann-mic);height:var(--ann-mic)}.pg[data-layout=phone] .ann-ph .ann-talk .i{width:calc(var(--ann-mic) * .41);height:calc(var(--ann-mic) * .41)}
+.pg[data-layout=phone] .ann-ph .ann-foot:empty{display:none}
+@media (max-height:800px){
+  .pg[data-layout=phone] .ann-ph>.ann-talkcard{gap:8px;padding-top:12px;padding-bottom:12px}
+  .pg[data-layout=phone] .ann-ph .ann-pto{margin-bottom:6px;padding-bottom:10px;gap:8px}
+  .pg[data-layout=phone] .ann-ph .ann-voice{padding:0;gap:4px}
+  .pg[data-layout=phone] .ann-ph .ann-opts{gap:10px;padding-top:0}
+  .pg[data-layout=phone] .ann-ph .ann-opts small{margin-bottom:6px}
+  .pg[data-layout=phone] .ann-ph .ann-opts .seg>button{min-height:36px}
+  .pg[data-layout=phone] .ann-ph .ann-vol{margin-top:8px}
+}
 .ann-room{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:0;color:var(--ink3);font:inherit;cursor:pointer;text-align:left}
 .ann-room:disabled{cursor:default;opacity:.6}.ann-room .ann-box{width:20px;height:20px;border-radius:6px}.ann-room.sel .ann-box,.ann-room[aria-checked=mixed] .ann-box{background:var(--accent);border-color:var(--accent);color:#fff}
 .ann-vol{display:flex;align-items:center;gap:10px;margin-top:10px;max-width:420px}.ann-vol input{flex:1;accent-color:var(--accent)}.ann-vol b{min-width:64px;text-align:right;font-size:14px}.ann-vol>.i{width:18px;height:18px;color:var(--ink3)}.ann-groups small{margin-left:6px;opacity:.6;font-weight:600}
@@ -283,6 +311,19 @@ a.btn,a.chip{text-decoration:none}a.chip{color:inherit}
 .ann-to .ann-foot{margin-top:12px}
 .ann-save{margin-top:10px}
 #sheet-root .sheet.s-ann-pick .ann-list{max-height:min(52vh,460px);overflow-y:auto;overscroll-behavior:contain}
+#sheet-root .sheet.s-ann-pick .ann-list .picker{max-height:none;overflow:visible}   /* one list scrolls, wherever the finger lands */
+#sheet-root .sheet.s-ann-pick .pick.off{opacity:.5;cursor:default}   /* unavailable: can't be ticked, still held for its menu */
+#sheet-root .sheet.s-ann-pick .pick.wiggle{display:flex;align-items:center;gap:12px}.ann-moving{display:flex;align-items:center;gap:8px;margin:0 0 10px}
 .ann-list .sect-t{margin:12px 0 6px}.ann-list .sect-t:first-child{margin-top:4px}
 .ann-opts .seg{display:flex;flex-wrap:wrap;width:fit-content;max-width:100%}
+/* A phone: each option row an even grid of two, full width, so nothing is left alone on a line (3.0.2) */
+.pg[data-layout=phone] .ann-opts{gap:16px;padding-top:6px}
+.pg[data-layout=phone] .ann-opts small{font-size:13px;font-weight:600;margin:0 0 8px 2px}
+.pg[data-layout=phone] .ann-opts .seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;width:100%;box-sizing:border-box}
+.pg[data-layout=phone] .ann-opts.short .seg{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none}
+.pg[data-layout=phone] .ann-opts.short .seg>button:last-child:nth-child(odd){grid-column:auto}
+.ann-opts small>span{font-weight:400;color:var(--ink3)}
+.pg[data-layout=phone] .ann-opts .seg>button{min-width:0;min-height:40px;padding:0 8px;justify-content:center;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg[data-layout=phone] .ann-opts .seg>button:last-child:nth-child(odd){grid-column:1/-1}
+.pg[data-layout=phone] .ann-vol{max-width:none;margin-top:12px;padding:0 2px}
 `;
