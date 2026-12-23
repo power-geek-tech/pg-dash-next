@@ -22,7 +22,7 @@ import {createAttention, newAttention, seenAll} from './core/attention.js';
 import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
 import {renderHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds, hasCard, showsCard, homeCamId} from './ui/home.js';
 import {energyParts, energySeries, ENERGY_HOURS, ENERGY_REFRESH} from './core/energy.js';
-import {zoomPress, zoomOpen, zoomClose, zoomsHere} from './ui/zoom.js';
+import {zoomPress, zoomOpen, zoomClose, zoomsHere, ZOOM_IN_MS, ZOOM_OUT_MS} from './ui/zoom.js';
 import {renderTiles, tilesNow, tileGroup, withTileGroup, tileCardSheet, tileAddSheet, tileAddList, tilePopSheet, classicAddSheet, cardName, paintBlurs} from './ui/tiles.js';
 import {tilesOn, TILE_EDITS, tilesPatch, cleanTiles} from './core/tileset.js';
 import {cardOf, startScreens, CARD_REG} from './core/cardreg.js';
@@ -441,7 +441,9 @@ class PgDash extends HTMLElement {
     if (this._pending && this._pendingLevel <= level) return;   // one at least as soon is on its way
     clearTimeout(this._pending);
     this._pendingLevel = level;
-    this._pending = setTimeout(() => { this._pending = null; this._pendingLevel = null; this._refresh(); }, wait);
+    // A popup zooming open or closed (GitHub #17) isn't interrupted by a rebuild: a change from Home Assistant waits the moment out.
+    const zooming = Math.max(0, (this._zoomUntil || 0) - Date.now());
+    this._pending = setTimeout(() => { this._pending = null; this._pendingLevel = null; this._refresh(); }, Math.max(wait, zooming));
   }
 
   _refresh() {
@@ -1708,6 +1710,7 @@ class PgDash extends HTMLElement {
     if (this._carPending && Object.keys(this._carPending).length) this._carCheck();
     if ((this._view === 'announce' || this._section === 'announce' || this._sheet?.type === 'alarms') && hasAnnounce(this._hass)) this._annLoad();
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
+    if (this._sheetFirst(ctx, pg)) return;
     if (this._view === 'home') this._syncEnergy(ctx);
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
     const skin = ctx.skinNow.skin;
@@ -1789,6 +1792,27 @@ class PgDash extends HTMLElement {
     barEl = this.shadowRoot.getElementById('arrange-root');
     if (barEl._html !== bar) { morph(barEl, bar); barEl._html = bar; }
     this._syncBack();
+  }
+
+  /**
+   * A popup opening or closing (GitHub #17): only the popup is drawn now, so its zoom starts at once and plays without the page being
+   * rebuilt under it (on a slow tablet that rebuild took longer than a frame, before the popup moved and again as it closed). The page
+   * catches up once the zoom is over; under the popup nothing of it shows, and on the way out what the popup changed lands as it ends.
+   * Only for a page already drawn, with nothing else on screen: not the setup questions, the lesson or the screen saver.
+   */
+  _sheetFirst(ctx, pg) {
+    const open = !!this._sheet, was = this._sheetShown;
+    this._sheetShown = open;
+    if (was === undefined || open === was || this._html == null || this._clock || this._setup || this._lesson) return false;
+    if (!zoomsHere(ctx.motion?.mode, ctx.layout?.name) && !open) return false;   // nothing animates on the way out: draw it all now
+    this._renderSheet(ctx);
+    pg.toggleAttribute('data-sheet', open);
+    this._syncBack();
+    const ms = open ? ZOOM_IN_MS : ZOOM_OUT_MS;
+    this._zoomUntil = Date.now() + ms;
+    clearTimeout(this._afterZoom);
+    this._afterZoom = setTimeout(() => { this._afterZoom = null; this._render(); }, ms);
+    return true;
   }
 
   /**

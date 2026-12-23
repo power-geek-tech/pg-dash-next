@@ -92,7 +92,7 @@ export function remoteSheet(e, ctx) {
     can(MP.volume) || can(MP.step) ? `<button class="rc-b" data-act="vol-step" data-v="down" data-id="${esc(e.id)}" aria-label="Volume down">${icon('vol')}<b>−</b></button><button class="rc-b" data-act="vol-step" data-v="up" data-id="${esc(e.id)}" aria-label="Volume up">${icon('vol')}<b>+</b></button>` : '',
   ].join('');
   return `<div class="sheet-h"><button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button><div><h2>${esc(e.name)}</h2><span>Remote · ${esc(REMOTE_NAMES[e.remote?.platform] || 'TV')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    <div class="rc" data-key="rc-${esc(e.id)}">
+    <div class="rmt" data-key="rmt-${esc(e.id)}">
       <div class="rc-pad">${k('up', arrow(-90), 'Up', ' u')}${k('left', arrow(180), 'Left', ' l')}${k('ok', '<b>OK</b>', 'OK', ' ok')}${k('right', arrow(0), 'Right', ' r')}${k('down', arrow(90), 'Down', ' d')}</div>
       <div class="rc-row">${k('back', `${icon('back')}<span>Back</span>`, 'Back', ' w')}${k('home', `${icon('home')}<span>Home</span>`, 'Home', ' w')}</div>
       ${extras ? `<div class="rc-row">${extras}</div>` : ''}
@@ -100,7 +100,7 @@ export function remoteSheet(e, ctx) {
 }
 
 export const REMOTE_CSS = `
-.rc{display:flex;flex-direction:column;align-items:center;gap:18px;padding:6px 0 10px}
+.rmt{display:flex;flex-direction:column;align-items:center;gap:18px;padding:6px 0 10px}
 .rc-pad{display:grid;grid-template-columns:repeat(3,76px);grid-template-rows:repeat(3,76px);gap:8px;padding:12px;border-radius:50%;background:var(--track)}
 .rc-k{display:grid;place-items:center;padding:0;line-height:1;border-radius:50%;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);touch-action:manipulation}
 .rc-k:active{background:rgba(var(--glow),.25)}

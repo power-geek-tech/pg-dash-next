@@ -1,7 +1,8 @@
 // Popups grow out of whatever was tapped or held, and shrink back into it when they close (a tap outside or ✕ alike).
 // Only transform and opacity move. With Animation off, or a device that asks for reduced motion, popups just appear, and a phone keeps
 // its sheet from the bottom. A popup nothing on the page opened (an automation, a reminder) keeps the plain fade.
-const ZOOM_EASE = 'cubic-bezier(.2,.9,.25,1)', ZOOM_IN_MS = 380, ZOOM_OUT_MS = 260, ZOOM_FRESH_MS = 1500;
+const ZOOM_EASE = 'cubic-bezier(.2,.9,.25,1)', ZOOM_FRESH_MS = 1500;
+export const ZOOM_IN_MS = 380, ZOOM_OUT_MS = 260;
 /** What a popup can grow from, smallest first: the thing pressed itself, not the whole column around it. */
 const ZOOM_FROM = '.tile,.gt,.rc,.cam,.car,[data-hold],[data-act],[data-tile],.card';
 

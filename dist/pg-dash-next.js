@@ -15260,7 +15260,7 @@ function remoteSheet(e, ctx) {
     can(MP.volume) || can(MP.step) ? `<button class="rc-b" data-act="vol-step" data-v="down" data-id="${esc(e.id)}" aria-label="Volume down">${icon('vol')}<b>\u2212</b></button><button class="rc-b" data-act="vol-step" data-v="up" data-id="${esc(e.id)}" aria-label="Volume up">${icon('vol')}<b>+</b></button>` : '',
   ].join('');
   return `<div class="sheet-h"><button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button><div><h2>${esc(e.name)}</h2><span>Remote \u00b7 ${esc(REMOTE_NAMES[e.remote?.platform] || 'TV')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    <div class="rc" data-key="rc-${esc(e.id)}">
+    <div class="rmt" data-key="rmt-${esc(e.id)}">
       <div class="rc-pad">${k('up', arrow(-90), 'Up', ' u')}${k('left', arrow(180), 'Left', ' l')}${k('ok', '<b>OK</b>', 'OK', ' ok')}${k('right', arrow(0), 'Right', ' r')}${k('down', arrow(90), 'Down', ' d')}</div>
       <div class="rc-row">${k('back', `${icon('back')}<span>Back</span>`, 'Back', ' w')}${k('home', `${icon('home')}<span>Home</span>`, 'Home', ' w')}</div>
       ${extras ? `<div class="rc-row">${extras}</div>` : ''}
@@ -15268,7 +15268,7 @@ function remoteSheet(e, ctx) {
 }
 
 const REMOTE_CSS = `
-.rc{display:flex;flex-direction:column;align-items:center;gap:18px;padding:6px 0 10px}
+.rmt{display:flex;flex-direction:column;align-items:center;gap:18px;padding:6px 0 10px}
 .rc-pad{display:grid;grid-template-columns:repeat(3,76px);grid-template-rows:repeat(3,76px);gap:8px;padding:12px;border-radius:50%;background:var(--track)}
 .rc-k{display:grid;place-items:center;padding:0;line-height:1;border-radius:50%;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);touch-action:manipulation}
 .rc-k:active{background:rgba(var(--glow),.25)}
@@ -15451,6 +15451,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* \u2500\u2500 shared press-and-hold: arranging any section (wiggle, drag, hide badge, grip) \u2500\u2500 */
 .wiggle{animation:wig .32s ease-in-out infinite alternate}
 .wiggle:nth-child(2n){animation-delay:-.16s}
+/* what wiggles has no blur of its own, nor anything in it (GitHub #17): a blurred backdrop on something turning is redrawn every frame */
+.pg .wiggle,.pg .wiggle *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 /* big cards and list rows bob instead of tilting (tilted thin borders shimmer); rows dragged by their grip bob too, so everything being arranged moves */
 .cam.wiggle,.rc.wiggle{animation-name:wig-s}
 @keyframes wig-s{from{transform:translateY(-1px)}to{transform:translateY(1px)}}
@@ -16571,7 +16573,8 @@ function newAttention(st, issues, now) {
 // Popups grow out of whatever was tapped or held, and shrink back into it when they close (a tap outside or \u2715 alike).
 // Only transform and opacity move. With Animation off, or a device that asks for reduced motion, popups just appear, and a phone keeps
 // its sheet from the bottom. A popup nothing on the page opened (an automation, a reminder) keeps the plain fade.
-const ZOOM_EASE = 'cubic-bezier(.2,.9,.25,1)', ZOOM_IN_MS = 380, ZOOM_OUT_MS = 260, ZOOM_FRESH_MS = 1500;
+const ZOOM_EASE = 'cubic-bezier(.2,.9,.25,1)', ZOOM_FRESH_MS = 1500;
+const ZOOM_IN_MS = 380, ZOOM_OUT_MS = 260;
 /** What a popup can grow from, smallest first: the thing pressed itself, not the whole column around it. */
 const ZOOM_FROM = '.tile,.gt,.rc,.cam,.car,[data-hold],[data-act],[data-tile],.card';
 
@@ -22154,7 +22157,9 @@ class PgDash extends HTMLElement {
     if (this._pending && this._pendingLevel <= level) return;   // one at least as soon is on its way
     clearTimeout(this._pending);
     this._pendingLevel = level;
-    this._pending = setTimeout(() => { this._pending = null; this._pendingLevel = null; this._refresh(); }, wait);
+    // A popup zooming open or closed (GitHub #17) isn't interrupted by a rebuild: a change from Home Assistant waits the moment out.
+    const zooming = Math.max(0, (this._zoomUntil || 0) - Date.now());
+    this._pending = setTimeout(() => { this._pending = null; this._pendingLevel = null; this._refresh(); }, Math.max(wait, zooming));
   }
 
   _refresh() {
@@ -23421,6 +23426,7 @@ class PgDash extends HTMLElement {
     if (this._carPending && Object.keys(this._carPending).length) this._carCheck();
     if ((this._view === 'announce' || this._section === 'announce' || this._sheet?.type === 'alarms') && hasAnnounce(this._hass)) this._annLoad();
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
+    if (this._sheetFirst(ctx, pg)) return;
     if (this._view === 'home') this._syncEnergy(ctx);
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
     const skin = ctx.skinNow.skin;
@@ -23502,6 +23508,27 @@ class PgDash extends HTMLElement {
     barEl = this.shadowRoot.getElementById('arrange-root');
     if (barEl._html !== bar) { morph(barEl, bar); barEl._html = bar; }
     this._syncBack();
+  }
+
+  /**
+   * A popup opening or closing (GitHub #17): only the popup is drawn now, so its zoom starts at once and plays without the page being
+   * rebuilt under it (on a slow tablet that rebuild took longer than a frame, before the popup moved and again as it closed). The page
+   * catches up once the zoom is over; under the popup nothing of it shows, and on the way out what the popup changed lands as it ends.
+   * Only for a page already drawn, with nothing else on screen: not the setup questions, the lesson or the screen saver.
+   */
+  _sheetFirst(ctx, pg) {
+    const open = !!this._sheet, was = this._sheetShown;
+    this._sheetShown = open;
+    if (was === undefined || open === was || this._html == null || this._clock || this._setup || this._lesson) return false;
+    if (!zoomsHere(ctx.motion?.mode, ctx.layout?.name) && !open) return false;   // nothing animates on the way out: draw it all now
+    this._renderSheet(ctx);
+    pg.toggleAttribute('data-sheet', open);
+    this._syncBack();
+    const ms = open ? ZOOM_IN_MS : ZOOM_OUT_MS;
+    this._zoomUntil = Date.now() + ms;
+    clearTimeout(this._afterZoom);
+    this._afterZoom = setTimeout(() => { this._afterZoom = null; this._render(); }, ms);
+    return true;
   }
 
   /**

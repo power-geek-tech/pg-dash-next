@@ -140,6 +140,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* ── shared press-and-hold: arranging any section (wiggle, drag, hide badge, grip) ── */
 .wiggle{animation:wig .32s ease-in-out infinite alternate}
 .wiggle:nth-child(2n){animation-delay:-.16s}
+/* what wiggles has no blur of its own, nor anything in it (GitHub #17): a blurred backdrop on something turning is redrawn every frame */
+.pg .wiggle,.pg .wiggle *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 /* big cards and list rows bob instead of tilting (tilted thin borders shimmer); rows dragged by their grip bob too, so everything being arranged moves */
 .cam.wiggle,.rc.wiggle{animation-name:wig-s}
 @keyframes wig-s{from{transform:translateY(-1px)}to{transform:translateY(1px)}}
