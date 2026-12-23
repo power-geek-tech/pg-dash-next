@@ -70,9 +70,10 @@ export function resolvePlayer(m, id) {
  * The players on Home for the Home room set now, in order. Each Home room keeps its own list; until one is chosen it's automatic,
  * the room's busiest player. `auto` says which case this is. Players switched off in Settings → Media are left out.
  */
-export function homePlayers({m, p}) {
+export function homePlayers({m, p, layout}) {
   const own = (p.roomPlayers || {})[homeKey(p)];
-  if (!own) return {ids: roomPlayersOn(p, m, p.room).slice(0, 1).map(e => e.id), auto: true};
+  // A phone's Home shows only the players it chose (3.1.0), so automatic there is none: the picker starts with nothing ticked.
+  if (!own) return {ids: layout?.name === 'phone' ? [] : roomPlayersOn(p, m, p.room).slice(0, 1).map(e => e.id), auto: true};
   return {ids: [...new Set(own.map(id => resolvePlayer(m, id)).filter(id => id && playerOn(p, m, m.entities[id])))], auto: false};
 }
 

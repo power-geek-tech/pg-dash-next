@@ -1,8 +1,8 @@
-// PG Dash (Next) v3.0.7 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.1.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.0.7';
+const PG_DASH_VERSION = '3.1.0';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -2905,8 +2905,9 @@ const HOME_DEFAULTS = {
   // Around the house, and Sports scores (2.42.0) above Family (wide: above Shortcuts).
   wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc']],
   portrait: ['clock', 'glance', 'status', 'room', 'media', 'shades', 'camera', 'sc', 'agenda', 'energy', 'sports', 'people'],
-  // The phone's room card shows only a Custom Home room (item 5); phones never show a real room's devices or players on Home.
-  phone: ['glance', 'status', 'camera', 'room', 'sc', 'agenda', 'energy', 'sports', 'people'],
+  // The phone's room card shows only a Custom Home room (item 5); phones never show a real room's devices on Home. Speakers & TVs
+  // (3.1.0) shows only the players this phone chose, and only without a Custom Home room, whose card holds them as before.
+  phone: ['glance', 'status', 'camera', 'room', 'media', 'sc', 'agenda', 'energy', 'sports', 'people'],
 };
 /** The kind of arrangement a layout uses, or null when its Home is fixed. */
 const homeKind = name => (HOME_DEFAULTS[name] ? name : null);
@@ -9119,9 +9120,10 @@ function resolvePlayer(m, id) {
  * The players on Home for the Home room set now, in order. Each Home room keeps its own list; until one is chosen it's automatic,
  * the room's busiest player. `auto` says which case this is. Players switched off in Settings \u2192 Media are left out.
  */
-function homePlayers({m, p}) {
+function homePlayers({m, p, layout}) {
   const own = (p.roomPlayers || {})[homeKey(p)];
-  if (!own) return {ids: roomPlayersOn(p, m, p.room).slice(0, 1).map(e => e.id), auto: true};
+  // A phone's Home shows only the players it chose (3.1.0), so automatic there is none: the picker starts with nothing ticked.
+  if (!own) return {ids: layout?.name === 'phone' ? [] : roomPlayersOn(p, m, p.room).slice(0, 1).map(e => e.id), auto: true};
   return {ids: [...new Set(own.map(id => resolvePlayer(m, id)).filter(id => id && playerOn(p, m, m.entities[id])))], auto: false};
 }
 
@@ -9906,7 +9908,7 @@ function playerPickerSheet(ctx, s) {
   const full = !change && chosen.length >= MAX_HOME_PLAYERS;
   const replacing = change && m.entities[s.replace];
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(change ? 'swap' : 'plus')}</span>
-      <div><h2>${change ? 'Change media player' : 'Speakers & TVs on Home'}</h2><span>${replacing ? `Instead of ${esc(replacing.name)}` : home ? `For ${esc(home)} \u00b7 ${auto ? 'automatic' : `<b>${chosen.length}</b> of ${MAX_HOME_PLAYERS}`}` : `<b>${chosen.length}</b> of ${MAX_HOME_PLAYERS} on this display`}</span></div>
+      <div><h2>${change ? 'Change media player' : 'Speakers & TVs on Home'}</h2><span>${replacing ? `Instead of ${esc(replacing.name)}` : home ? `For ${esc(home)} \u00b7 ${auto && ctx.layout?.name !== 'phone' ? 'automatic' : `<b>${chosen.length}</b> of ${MAX_HOME_PLAYERS}`}` : `<b>${chosen.length}</b> of ${MAX_HOME_PLAYERS} on this display`}</span></div>
       <span class="end">${change ? closePlayerSheet : `<button class="btn primary" data-act="close-sheet" style="height:44px">Done</button>`}</span></div>
     <div class="picker players-pick">${groups.map(([title, list]) => `<div class="sect-t">${esc(title)}</div>${list.map(e => {
       const on = change ? e.id === s.replace : chosen.includes(e.id);
@@ -9914,7 +9916,7 @@ function playerPickerSheet(ctx, s) {
       return `<button class="pick ${on ? 'sel' : ''}" data-act="pick-player" data-id="${esc(e.id)}" ${!on && full ? 'disabled' : ''}><span class="ic">${icon(devIcon(e))}</span><span style="min-width:0"><b>${esc(e.name)}</b><small>${esc(state)}</small></span>${rowId(e.id, p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
     }).join('')}`).join('')}</div>
     ${full ? `<p class="hint">Home shows up to ${MAX_HOME_PLAYERS}. Remove one to add another.</p>` : ''}
-    ${change ? '' : `<div class="pick-foot">${auto || !home ? '' : `<button class="chip" data-act="home-auto">${icon('sparkle')}Back to automatic</button>`}<button class="chip ghost" data-act="set-open" data-v="media">${icon('settings')}Missing one? Choose which show in Settings</button></div>`}`;
+    ${change ? '' : `<div class="pick-foot">${auto || !home || ctx.layout?.name === 'phone' ? '' : `<button class="chip" data-act="home-auto">${icon('sparkle')}Back to automatic</button>`}<button class="chip ghost" data-act="set-open" data-v="media">${icon('settings')}Missing one? Choose which show in Settings</button></div>`}`;
 }
 
 // \u2500\u2500 Media browser \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
@@ -10357,8 +10359,11 @@ const showsStatus = p => p.statusCard !== false && ['security', 'rooms', 'media'
 const showsCard = (p, id) => (id === 'status' ? showsStatus(p) : !isHidden(p, HOME_CARDS, `card.${id}`));
 /** With no Home room, the room card has only this display's players left to show when Around the house is a card of its own. */
 const houseOnHome = ({m, p, layout}) => !m.rooms[p.room] && !homeSpace({m, p}) && !!homeKind(layout?.name) && showsStatus(p);
-/** Speakers & TVs as a card of their own (2.42.0): where Home's cards are arranged, but not on a phone, whose Home has no players. Hidden, they go back in the room card. */
-const mediaApart = ({p, layout}) => !!homeKind(layout?.name) && layout?.name !== 'phone' && showsCard(p, 'media');
+/**
+ * Speakers & TVs as a card of their own (2.42.0): where Home's cards are arranged. Hidden, they go back in the room card. A phone (3.1.0)
+ * keeps them in its Custom Home room's card, as before; without one, they're a card of their own.
+ */
+const mediaApart = ({m, p, layout}) => !!homeKind(layout?.name) && showsCard(p, 'media') && (layout?.name !== 'phone' || !homeSpace({m, p}));
 /** The camera on Home (2.42.0): the one chosen, or the first Security shows. */
 function homeCamId({m, p}) {
   if (m.entities[p.homeCamera]?.kind === 'camera') return p.homeCamera;
@@ -10375,14 +10380,15 @@ function hasCard(ctx, id) {
     case 'people': return m.people.length > 0;
     case 'glance': return m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone';
     case 'shades': return homeShadeIds({m, p, layout}).length > 0;
-    // Speakers & TVs: this display's players, or the Add box while it has none (unless that was hidden).
-    case 'media': return !!homeKind(layout?.name) && layout?.name !== 'phone' && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
+    // Speakers & TVs: this display's players, or the Add box while it has none (unless that was hidden). A phone (3.1.0): only the players it chose, no Add box.
+    case 'media': if (layout?.name === 'phone') return mediaApart({m, p, layout}) && (h => !h.auto && h.ids.length > 0)(homePlayers({m, p}));
+      return !!homeKind(layout?.name) && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
     case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
     case 'sports': return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date()).length > 0;
     case 'room':
       if (layout?.name === 'phone') return !!homeSpace({m, p});
       // With no Home room, the room card held only the players: on their own card, there's nothing left for it.
-      if (houseOnHome({m, p, layout})) return m.players.length > 0 && !mediaApart({p, layout});
+      if (houseOnHome({m, p, layout})) return m.players.length > 0 && !mediaApart({m, p, layout});
       return true;
     default: return true;
   }
@@ -10588,7 +10594,7 @@ function homeCardSheet(ctx, id) {
       ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
       ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'On Home')}
       ${foldable && !fixed ? row(`data-act="set" data-k="${foldable}" data-v="${p[foldable] === false}"`, p[foldable] === false ? 'down' : 'up', p[foldable] === false ? 'Expand' : 'Collapse', 'On this display') : ''}
-      ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : 'Hide', id === 'media' ? 'They go back in the room card \u00b7 show it again in Settings \u2192 Home Page' : 'Show it again in Settings \u2192 Home Page')}
+      ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : 'Hide', id === 'media' && ctx.layout?.name !== 'phone' ? 'They go back in the room card \u00b7 show it again in Settings \u2192 Home Page' : 'Show it again in Settings \u2192 Home Page')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;
 }
@@ -18842,7 +18848,7 @@ function renderPhoneHome(ctx) {
   if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
   const {p, now} = ctx, bd = ctx.bday || [];
   const cards = {glance: () => glanceCard(ctx, nextAlarmRow(ctx)),
-    status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), camera: () => cameraCard(ctx), sports: () => sportsCard(ctx), people: () => peopleCard(ctx)};
+    status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), camera: () => cameraCard(ctx), media: () => mediaCard(ctx), sports: () => sportsCard(ctx), people: () => peopleCard(ctx)};
   return `<div class="home phone-home view" data-key="home">
     ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
       ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="ph-hi"><h1>${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</h1>

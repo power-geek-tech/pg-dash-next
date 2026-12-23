@@ -398,8 +398,11 @@ export const showsStatus = p => p.statusCard !== false && ['security', 'rooms', 
 export const showsCard = (p, id) => (id === 'status' ? showsStatus(p) : !isHidden(p, HOME_CARDS, `card.${id}`));
 /** With no Home room, the room card has only this display's players left to show when Around the house is a card of its own. */
 const houseOnHome = ({m, p, layout}) => !m.rooms[p.room] && !homeSpace({m, p}) && !!homeKind(layout?.name) && showsStatus(p);
-/** Speakers & TVs as a card of their own (2.42.0): where Home's cards are arranged, but not on a phone, whose Home has no players. Hidden, they go back in the room card. */
-export const mediaApart = ({p, layout}) => !!homeKind(layout?.name) && layout?.name !== 'phone' && showsCard(p, 'media');
+/**
+ * Speakers & TVs as a card of their own (2.42.0): where Home's cards are arranged. Hidden, they go back in the room card. A phone (3.1.0)
+ * keeps them in its Custom Home room's card, as before; without one, they're a card of their own.
+ */
+export const mediaApart = ({m, p, layout}) => !!homeKind(layout?.name) && showsCard(p, 'media') && (layout?.name !== 'phone' || !homeSpace({m, p}));
 /** The camera on Home (2.42.0): the one chosen, or the first Security shows. */
 export function homeCamId({m, p}) {
   if (m.entities[p.homeCamera]?.kind === 'camera') return p.homeCamera;
@@ -416,14 +419,15 @@ export function hasCard(ctx, id) {
     case 'people': return m.people.length > 0;
     case 'glance': return m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone';
     case 'shades': return homeShadeIds({m, p, layout}).length > 0;
-    // Speakers & TVs: this display's players, or the Add box while it has none (unless that was hidden).
-    case 'media': return !!homeKind(layout?.name) && layout?.name !== 'phone' && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
+    // Speakers & TVs: this display's players, or the Add box while it has none (unless that was hidden). A phone (3.1.0): only the players it chose, no Add box.
+    case 'media': if (layout?.name === 'phone') return mediaApart({m, p, layout}) && (h => !h.auto && h.ids.length > 0)(homePlayers({m, p}));
+      return !!homeKind(layout?.name) && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
     case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
     case 'sports': return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date()).length > 0;
     case 'room':
       if (layout?.name === 'phone') return !!homeSpace({m, p});
       // With no Home room, the room card held only the players: on their own card, there's nothing left for it.
-      if (houseOnHome({m, p, layout})) return m.players.length > 0 && !mediaApart({p, layout});
+      if (houseOnHome({m, p, layout})) return m.players.length > 0 && !mediaApart({m, p, layout});
       return true;
     default: return true;
   }
@@ -629,7 +633,7 @@ export function homeCardSheet(ctx, id) {
       ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
       ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'On Home')}
       ${foldable && !fixed ? row(`data-act="set" data-k="${foldable}" data-v="${p[foldable] === false}"`, p[foldable] === false ? 'down' : 'up', p[foldable] === false ? 'Expand' : 'Collapse', 'On this display') : ''}
-      ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : 'Hide', id === 'media' ? 'They go back in the room card · show it again in Settings → Home Page' : 'Show it again in Settings → Home Page')}
+      ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : 'Hide', id === 'media' && ctx.layout?.name !== 'phone' ? 'They go back in the room card · show it again in Settings → Home Page' : 'Show it again in Settings → Home Page')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;
 }

@@ -56,7 +56,7 @@ test('Speakers & TVs: the room’s players on a card of their own, below the roo
   const hidden = renderHome(ctx(hidePatch(prof(), HOME_CARDS, 'card.media', true)));
   assert.match(part(hidden, 'room'), /media_player\.den_tv/);
   for (const name of ['mini', 'compact']) assert.equal(part(renderHome(ctx({}, name)), 'media'), '', `${name} keeps them in the room`);
-  assert.equal(hasCard(ctx({}, 'phone'), 'media'), false, 'a phone’s Home has no players');
+  assert.equal(hasCard(ctx({roomPlayers: {}}, 'phone'), 'media'), false, 'a phone’s Home has no players of its own choosing (3.1.0: chosen ones show)');
   const shut = mediaCard(ctx({mediaOpen: false}));
   assert.match(shut, /a-media folded[\s\S]*2 playing/);
   assert.doesNotMatch(shut, /np-add|class="np /);

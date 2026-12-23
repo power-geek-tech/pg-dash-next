@@ -166,7 +166,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 
 **For 3.1.0, easiest first** (added 2026-12-23, from your issue review and feature list; details under *73 to 83* below). **Release rule for this group:** every item goes on the branch `3.1.0`, one commit per item, with no version bump of its own; `package.json` says 3.1.0 and each item adds its lines to one `## 3.1.0 (unreleased)` CHANGELOG entry. Nothing is pushed, tagged or released until you say to publish it all as 3.1.0. *Investigate first* items stop for a decision before any code.
 
-- [ ] 81. Phone Home: adding a media player card does nothing · *Sonnet*
+- [x] 81. Phone Home: adding a media player card does nothing (3.1.0; the phone's Home had no Speakers & TVs card (`HOME_DEFAULTS.phone`, `hasCard`/`mediaApart` ruled phones out), so a pick was saved and never drawn. Now `media` sits after `room` on a phone (old saved phone layouts get it there too); it shows only players the phone chose (not automatic, no Add box, as you decided), and a Custom Home room keeps them in its card as before. `homePlayers()` on a phone: automatic = none, so the picker no longer pre-ticks the room's busiest player (tapping it removed it) and has no Back to automatic. `renderPhoneHome` draws `mediaCard`. test/release310-phonemedia.test.js; 897 pass; checked in the phone demo: Add a card → A speaker or TV → pick, the card appears, play/pause works, still there after a reload) · *Sonnet*
 - [ ] 82. Phone Home: camera cards' hold menu, with *Hide from Home Screen* · *Sonnet*
 - [ ] 74. Command Center: a color for every dock item, by position · *Sonnet*
 - [ ] 73. GitHub issues and requests: review, fix, reply, update status · *Opus*

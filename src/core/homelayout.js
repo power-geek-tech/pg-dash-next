@@ -8,8 +8,9 @@ const HOME_DEFAULTS = {
   // Around the house, and Sports scores (2.42.0) above Family (wide: above Shortcuts).
   wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc']],
   portrait: ['clock', 'glance', 'status', 'room', 'media', 'shades', 'camera', 'sc', 'agenda', 'energy', 'sports', 'people'],
-  // The phone's room card shows only a Custom Home room (item 5); phones never show a real room's devices or players on Home.
-  phone: ['glance', 'status', 'camera', 'room', 'sc', 'agenda', 'energy', 'sports', 'people'],
+  // The phone's room card shows only a Custom Home room (item 5); phones never show a real room's devices on Home. Speakers & TVs
+  // (3.1.0) shows only the players this phone chose, and only without a Custom Home room, whose card holds them as before.
+  phone: ['glance', 'status', 'camera', 'room', 'media', 'sc', 'agenda', 'energy', 'sports', 'people'],
 };
 /** The kind of arrangement a layout uses, or null when its Home is fixed. */
 export const homeKind = name => (HOME_DEFAULTS[name] ? name : null);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.0 (unreleased)
+
+- **Speakers and TVs on a phone's Home:** adding one from *Add a card* now puts it on Home, in a Speakers & TVs card below the room card, with its controls. It used to be saved and never shown. A phone that never chose one looks the same as before, and the picker no longer starts with the room's player ticked, since a phone doesn't show it by itself.
+
 ## 3.0.7 (2026-12-23)
 
 - **Day, Week and Month on the Calendar:** a switch beside *Today* changes the view. Week shows seven days side by side and Day shows one, each with all-day events across the top and the day's events by the hour, from 6 AM to 10 PM (earlier or later when something's on then). A red line marks the time now. The arrows go back or on a day, a week or a month.
