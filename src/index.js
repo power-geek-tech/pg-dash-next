@@ -16,7 +16,7 @@ import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, helperChan
 import {phaseOf, isEvening, eventTimes} from './core/time.js';
 import {CSS} from './ui/styles.js';
 import {icon} from './ui/icons.js';
-import {esc, morph, hsToRgb, setData} from './ui/html.js';
+import {esc, morph, hsToRgb, setData, numberDock} from './ui/html.js';
 import {homeKind, homeArrangement, keepHidden} from './core/homelayout.js';
 import {createAttention, newAttention, seenAll} from './core/attention.js';
 import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
@@ -1619,6 +1619,7 @@ class PgDash extends HTMLElement {
       // Scrolling navigation: every button in one sliding row, and a thin bar in the rail's own padding that shows how much of it is in view.
       rail = p.navScroll ? `<div class="navscroll" data-section="dock">${bar.map(item).join('')}</div><i class="navind" aria-hidden="true"><b><s></s></b></i>` : bar.map(item).join('') + moreBtn;
     } else this._more = [];
+    rail = numberDock(rail);
     const railEl = this.shadowRoot.querySelector('.rail');
     railEl.dataset.section = 'dock';
     if (railEl._html !== rail) { morph(railEl, rail); railEl._html = rail; }

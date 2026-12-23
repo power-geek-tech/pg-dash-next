@@ -92,3 +92,10 @@ export function rowId(id, show = true) {
 export function menuSwitch(act, ic, label, note, on, attrs = '') {
   return `<button class="gn gsw" data-act="${act}" ${attrs} role="switch" aria-checked="${on}"><span class="st" style="background:var(--track)">${icon(ic)}</span><span class="gsw-t"><b>${esc(label)}</b><small>${esc(note)}</small></span><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
 }
+
+// Numbers the dock's buttons by where they sit (data-n, 0 to 5, then again), in the order they're drawn, so a theme can color by
+// position (Command Center, 3.1.0): reordering pages never puts two of one color side by side. The PG logo isn't a navbtn, so it isn't counted.
+export function numberDock(html) {
+  let n = 0;
+  return html.replace(/<button class="navbtn/g, () => `<button data-n="${n++ % 6}" class="navbtn`);
+}

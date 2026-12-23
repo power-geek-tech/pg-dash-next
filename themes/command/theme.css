@@ -61,14 +61,14 @@
 .pg[data-season=command][data-dock=right] .ambient::after{left:auto;right:0;background:linear-gradient(270deg,rgba(5,7,26,.8) 60%,transparent)}
 .pg[data-season=command]:is([data-dock=bottom],[data-dock=top]) .ambient::after{display:none}
 
-/* the navigation (2.25.8): each button in a hero's color, in the order they stand (red, blue, yellow, pink, green, then silver for black
-   and gold for the green hero's shield), the page you're on lit in its color; the bar edged in the tube's blue */
-.pg[data-season=command] .navbtn[data-v=home]{--hc:239,59,59}.pg[data-season=command] .navbtn[data-v=rooms]{--hc:61,139,255}
-.pg[data-season=command] .navbtn[data-v=climate]{--hc:244,194,13}.pg[data-season=command] .navbtn[data-v=media]{--hc:255,95,162}
-.pg[data-season=command] .navbtn[data-v=security]{--hc:32,198,90}.pg[data-season=command] .navbtn[data-v=calendar]{--hc:200,203,224}
-.pg[data-season=command] .navbtn[data-v=tasks]{--hc:224,176,64}.pg[data-season=command] .navbtn[data-v=settings]{--hc:200,203,224}
-.pg[data-season=command] .navbtn[data-v]:not(.alerting) .pill{color:rgb(var(--hc,200,203,224))}
-.pg[data-season=command] .navbtn[data-v]:not(.alerting)[aria-current=page] .pill{background:rgba(var(--hc,200,203,224),.18);box-shadow:inset 0 0 0 1px rgba(var(--hc,200,203,224),.5),0 0 14px rgba(var(--hc,200,203,224),.35)}
+/* the navigation (2.25.8; by position since 3.1.0): each button in a hero's color by where it sits in the dock (data-n, 0 to 5, then again),
+   in the order they stand (red, blue, yellow, pink, green, then white for black, which the navy would hide), so neighbors never match;
+   the page you're on lit in its color; the bar edged in the tube's blue */
+.pg[data-season=command] .navbtn[data-n="0"]{--hc:239,59,59}.pg[data-season=command] .navbtn[data-n="1"]{--hc:61,139,255}
+.pg[data-season=command] .navbtn[data-n="2"]{--hc:244,194,13}.pg[data-season=command] .navbtn[data-n="3"]{--hc:255,95,162}
+.pg[data-season=command] .navbtn[data-n="4"]{--hc:32,198,90}.pg[data-season=command] .navbtn[data-n="5"]{--hc:236,238,252}
+.pg[data-season=command] .navbtn[data-n]:not(.alerting) .pill{color:rgb(var(--hc,200,203,224))}
+.pg[data-season=command] .navbtn[data-n]:not(.alerting)[aria-current=page] .pill{background:rgba(var(--hc,200,203,224),.18);box-shadow:inset 0 0 0 1px rgba(var(--hc,200,203,224),.5),0 0 14px rgba(var(--hc,200,203,224),.35)}
 .pg[data-season=command] .navbtn{color:#a3abcf}
 .pg[data-season=command][data-bar] .rail{border-color:rgba(61,139,255,.45);box-shadow:0 0 18px rgba(61,139,255,.25)}
 

@@ -7070,6 +7070,13 @@ function menuSwitch(act, ic, label, note, on, attrs = '') {
   return `<button class="gn gsw" data-act="${act}" ${attrs} role="switch" aria-checked="${on}"><span class="st" style="background:var(--track)">${icon(ic)}</span><span class="gsw-t"><b>${esc(label)}</b><small>${esc(note)}</small></span><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
 }
 
+// Numbers the dock's buttons by where they sit (data-n, 0 to 5, then again), in the order they're drawn, so a theme can color by
+// position (Command Center, 3.1.0): reordering pages never puts two of one color side by side. The PG logo isn't a navbtn, so it isn't counted.
+function numberDock(html) {
+  let n = 0;
+  return html.replace(/<button class="navbtn/g, () => `<button data-n="${n++ % 6}" class="navbtn`);
+}
+
 // \u2500\u2500 src/ui/ticker.js
 // The calendar ticker's strip (3.0.0; logic in core/ticker.js). It sits at the bottom of main, under the page, so it takes space of its own
 // and never covers the navigation or a control. It scrolls with transform only, or steps one event at a time (opacity only).
@@ -21040,6 +21047,7 @@ class PgDash extends HTMLElement {
       // Scrolling navigation: every button in one sliding row, and a thin bar in the rail's own padding that shows how much of it is in view.
       rail = p.navScroll ? `<div class="navscroll" data-section="dock">${bar.map(item).join('')}</div><i class="navind" aria-hidden="true"><b><s></s></b></i>` : bar.map(item).join('') + moreBtn;
     } else this._more = [];
+    rail = numberDock(rail);
     const railEl = this.shadowRoot.querySelector('.rail');
     railEl.dataset.section = 'dock';
     if (railEl._html !== rail) { morph(railEl, rail); railEl._html = rail; }

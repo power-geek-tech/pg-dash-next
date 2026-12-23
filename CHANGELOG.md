@@ -4,6 +4,7 @@
 
 - **Speakers and TVs on a phone's Home:** adding one from *Add a card* now puts it on Home, in a Speakers & TVs card below the room card, with its controls. It used to be saved and never shown. A phone that never chose one looks the same as before, and the picker no longer starts with the room's player ticked, since a phone doesn't show it by itself.
 - **Holding Home's camera:** press and hold the picture for the camera's menu: watch it, Live view, Change camera, Rename, and **Hide from Home Screen**, which takes the card off Home and leaves the camera on Security. Holding the picture used to do nothing, which on a phone, where the picture fills the card, meant the card had no menu.
+- **Command Center's dock colors go by position:** each button in the dock takes a hero's color by where it sits (red, blue, yellow, pink, green, then white, and around again), so every page has one and two neighbors never match, however you arrange them. Before, only eight pages had colors and the rest were all silver.
 
 ## 3.0.7 (2026-12-23)
 
