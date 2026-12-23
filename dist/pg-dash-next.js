@@ -1357,6 +1357,7 @@ const STATUS_WORDS = /\b(current status|run state|job state|machine state|operat
 const NOT_STATUS = /\b(remote|door|lock|error|delay|total|cycles|energy|power|water|detergent|softener|tub|wifi|signal|course|program(me)? name|spin speed|temperature)\b/i;
 const TIME_WORDS = /\b(remain(ing)?|time left|completion|finish(es)?|end time|ends?)\b/i;
 const NOT_TIME = /\b(total|delay(ed)?|initial|cycles?)\b/i;
+const LAUNDRY_CYCLE = /^(cycle_(washing|spinning|rinsing|soaking|filling)|running_(main|post)cycle|wrinkle_?(care|prevent))$/i;
 
 /** Its words: the entity's name and the end of its id, for matching. */
 const lwords = (id, s) => `${s?.attributes?.friendly_name || ''} ${id.split('.')[1].replace(/_/g, ' ')}`.toLowerCase();
@@ -1366,8 +1367,10 @@ function laundryPhase(value) {
   const v = String(value ?? '').split('.').pop().replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().toLowerCase();
   if (!v || OFF.has(v)) return null;
   if (/^(off|power ?off|inactive|sleep|disconnected|not connected)$/.test(v)) return 'off';
-  if (/\b(error|fail(ed|ure)?|fault)\b/.test(v)) return 'error';
+  if (/\b(error|fail(ed|ure)?|fault)\b|^hard stop/.test(v)) return 'error';
   if (/\bpaus/.test(v)) return 'paused';
+  // Whirlpool and Maytag (GitHub #16): states that aren't a cycle running
+  if (/^(setting|delay countdown|smart delay|door open|system initialize|demo mode|customer focus mode|life test|(service|factory) diagnostic mode)$/.test(v)) return 'idle';
   if (/^(end|ended|finish(ed)?|complete(d)?|done|cycle (complete|finished))$|\b(wash|dry(ing)?) (is )?complete\b/.test(v)) return 'finished';
   if (/^(initial|ready|standby|stop|stopped|idle|on|none|reserved|delay(ed)?( start| end)?|programmed|waiting|wait|not running)$/.test(v)) return 'idle';
   return 'running';
@@ -1375,7 +1378,10 @@ function laundryPhase(value) {
 
 const LABELS = {run: 'Running', running: 'Running', wash: 'Washing', washing: 'Washing', rinse: 'Rinsing', spin: 'Spinning', dry: 'Drying', drying: 'Drying',
   cooling: 'Cooling', 'cool down': 'Cooling', cooldown: 'Cooling', detecting: 'Detecting', soak: 'Soaking', prewash: 'Prewash', 'pre wash': 'Prewash',
-  'wrinkle care': 'Wrinkle care', 'wrinkle prevent': 'Wrinkle care', steam: 'Steaming', refreshing: 'Refreshing', end: 'Finished', finish: 'Finished', reserved: 'Delayed start'};
+  'wrinkle care': 'Wrinkle care', 'wrinkle prevent': 'Wrinkle care', steam: 'Steaming', refreshing: 'Refreshing', end: 'Finished', finish: 'Finished', reserved: 'Delayed start',
+  // Whirlpool and Maytag
+  'running maincycle': 'Running', 'running postcycle': 'Finishing', 'cycle filling': 'Filling', 'cycle rinsing': 'Rinsing', 'cycle sensing': 'Sensing',
+  'cycle soaking': 'Soaking', 'cycle spinning': 'Spinning', 'cycle washing': 'Washing', 'delay countdown': 'Delayed start', 'smart delay': 'Delayed start', 'door open': 'Door open', setting: 'Ready'};
 
 /** The status in words, as the appliance says it: "Rinsing", "Spinning". */
 function laundryLabel(value, phase) {
@@ -1427,8 +1433,12 @@ function laundryDevices(states, registry, devices, roomOf = () => null, now = Da
   const out = [];
   for (const [dev, list] of byDevice) {
     const d = devices.get(dev) || {}, dname = `${d.name_by_user || ''} ${d.name || ''} ${d.model || ''}`;
-    if (!APPLIANCE.test(dname) || NOT_APPLIANCE.test(dname)) continue;
+    if (NOT_APPLIANCE.test(dname)) continue;
     const sensors = list.filter(x => x.id.startsWith('sensor.'));
+    // Named washer or dryer, or (GitHub #16, Whirlpool's own names are the owner's) a state sensor whose choices are a laundry cycle's
+    const opts = x => (Array.isArray(x.s.attributes?.options) ? x.s.attributes.options.map(String) : []);
+    const cycleSensor = sensors.find(x => opts(x).some(o => LAUNDRY_CYCLE.test(o)) || (opts(x).some(o => /^rins(e|ing)$/i.test(o)) && opts(x).some(o => /^spin(ning)?$/i.test(o))));
+    if (!APPLIANCE.test(dname) && !cycleSensor && !sensors.some(x => /\b(washer|dryer)\b/.test(lwords(x.id, x.s)) && STATUS_WORDS.test(lwords(x.id, x.s)))) continue;
     // The status: a sensor named for it whose value means something; SmartThinQ's main sensor carries run_state.
     const statusOf = x => x.s.attributes?.run_state ?? x.s.state;
     const status = sensors.filter(x => STATUS_WORDS.test(lwords(x.id, x.s)) && !NOT_STATUS.test(lwords(x.id, x.s)) && !x.reg.entity_category)
@@ -1444,9 +1454,14 @@ function laundryDevices(states, registry, devices, roomOf = () => null, now = Da
       if (endsAt == null && rt != null) { const ms = durationMs({state: rt}); if (ms != null) endsAt = (Date.parse(status.s.last_updated) || now) + ms; }
       if (endsAt != null && endsAt < now - 6e4 && phase === 'running') endsAt = null;   // a time left that has already run out says nothing
     }
-    const kind = /\bdryer\b/i.test(dname) && !/\bwasher\b|washing/i.test(dname) ? 'dryer' : 'washer';
-    out.push({id: dev, name: d.name_by_user || d.name || 'Washer', kind, room: roomOf(power || status.id), status: status.id, time: time?.id || null, power,
-      phase, label: phase ? laundryLabel(raw, phase) : 'Not reporting', endsAt, since: Date.parse(status.s.last_changed) || null});
+    const words = `${dname} ${lwords(status.id, status.s)}`;
+    const kind = /\bdryer\b/i.test(words) && !/\bwasher\b|washing/i.test(words) ? 'dryer' : 'washer';
+    // Its door, where the appliance reports one; and when its last cycle ended, from a finish-time sensor that's in the past
+    const door = list.find(x => x.id.startsWith('binary_sensor.') && (x.s.attributes?.device_class === 'door' || /\bdoor\b|\blid\b/.test(lwords(x.id, x.s))));
+    const endT = time?.s.attributes?.device_class === 'timestamp' ? Date.parse(time.s.state) : NaN;
+    out.push({id: dev, name: d.name_by_user || d.name || (kind === 'dryer' ? 'Dryer' : 'Washer'), kind, room: roomOf(power || status.id), status: status.id, time: time?.id || null, power,
+      phase, label: phase ? laundryLabel(raw, phase) : 'Not reporting', endsAt, since: Date.parse(status.s.last_changed) || null,
+      door: door?.id || null, doorOpen: door ? door.s.state === 'on' : null, lastEnd: Number.isFinite(endT) && endT <= now ? endT : null, sensors: list.map(x => x.id)});
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -1458,6 +1473,17 @@ function laundryText(a, fmt) {
   if (a.phase === 'finished') return a.since ? `Finished ${fmt(a.since)}` : 'Finished';
   if ((a.phase === 'running' || a.phase === 'paused') && a.endsAt) return `${a.label} \u00b7 done ${fmt(a.endsAt)}`;
   return a.label;
+}
+
+/**
+ * The tile's line in a room's panel (GitHub #16): what it's doing, then its door where it has one, or when it last finished when it's
+ * idle: "Ready \u00b7 door open", "Ready \u00b7 last done Tue 3:12 PM". `fmt(ms)` writes a day and time.
+ */
+function laundryRoomText(a, fmt) {
+  const main = laundryText(a, fmt), idle = a.phase === 'idle' || a.phase === 'off';
+  const door = a.doorOpen === true && !/door open/i.test(main) ? 'door open' : '';
+  const last = idle && a.lastEnd ? `last done ${fmt(a.lastEnd)}` : '';
+  return [main, door, last].filter(Boolean).join(' \u00b7 ');
 }
 
 /** Worth a line on Home: running, paused, finished (until it's emptied or switched off) or showing an error. */
@@ -11131,11 +11157,28 @@ function switchTile(e, b = NO_BITS) {
  * 7:31 AM"), since the switch alone can read Off mid-cycle. Lit while running. A tap opens the status in Home Assistant
  * (laundry-open), never switching the power; Turn on and off stay in its hold menu.
  */
-function laundryTile(e, a, b = NO_BITS, use24 = false) {
+function laundryTile(e, a, b = NO_BITS, use24 = false, now = new Date()) {
   const busy = a.phase === 'running' || a.phase === 'paused', off = !a.phase;
-  const text = laundryText(a, t => timeText(new Date(t), use24));
+  const text = laundryRoomText(a, t => { const d = new Date(t); return `${d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`; });
   return `<button class="tile sw onoff laundry ${off ? 'unavail' : busy ? 'on' : ''}${a.phase === 'finished' ? ' done' : ''}${b.cls}" ${tileAttrs(e, b)} style="--v:${busy ? 1 : 0}">${b.badge}<span class="fill"></span>
     <span class="top"><span class="ic">${icon(a.kind)}</span><span class="pct"></span></span><span><b>${esc(/\bpower\b/i.test(e.name) ? a.name : e.name)}</b><small>${esc(text)}</small></span></button>`;   // "Washer", not "Washer Power", unless renamed here
+}
+
+/**
+ * A washer or dryer in its room's panel (GitHub #16), for one with no Power switch to show it: what it's doing, its door and when it
+ * last finished. A tap opens its cycles' history.
+ */
+function laundryRoomTile(a, use24 = false, now = new Date()) {
+  const busy = a.phase === 'running' || a.phase === 'paused', off = !a.phase;
+  const fmt = t => { const d = new Date(t), today = d.toDateString() === now.toDateString(); return `${today ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`; };
+  const text = laundryRoomText(a, fmt);
+  return `<button class="tile sw onoff laundry ${off ? 'unavail' : busy ? 'on' : ''}${a.phase === 'finished' ? ' done' : ''}" data-act="state-history" data-id="${esc(a.status)}" data-key="lr-${esc(a.id)}" aria-label="${esc(`${a.name}: ${text}`)}" style="--v:${busy ? 1 : 0}"><span class="fill"></span>
+    <span class="top"><span class="ic">${icon(a.kind)}</span><span class="pct"></span></span><span><b>${esc(a.name)}</b><small>${esc(text)}</small></span></button>`;
+}
+
+/** The washers and dryers a room's panel shows as their own tiles: in the room, or with a sensor put there by hand; not those its Power switch already shows. */
+function roomLaundry(m, R, shownIds = []) {
+  return (m.laundry || []).filter(a => (a.room === R.id || (a.sensors || []).some(id => (R.readings || []).includes(id))) && !(a.power && shownIds.includes(a.power)));
 }
 
 /** "Open", "40% open", "Closing\u2026", or "Ready" for a one-way shade that never says where it is. */
@@ -11201,7 +11244,7 @@ function roomTiles(ctx, roomId, only = null) {
     // A Custom Home room's devices come from any room, so they keep the room in their name ("Garage Door", not "Door").
     const e0 = ctx.m.entities[id], e = anyRoom ? {...e0, name: e0.fullName || e0.name} : e0, b = itemBits(ctx, sec, id);
     const wash = e.laundry && ctx.m.laundry?.find(a => a.id === e.laundry);
-    if (wash) return laundryTile(e, wash, b, ctx.use24);
+    if (wash) return laundryTile(e, wash, b, ctx.use24, ctx.now || new Date());
     return (({fan: fanTile, switch: switchTile, cover: coverTile, lock: lockTile, opening: openingTile})[e.kind] || lightTile)(e, b);
   });
 }
@@ -12383,10 +12426,12 @@ function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false} = {})
   if (!R) return '';
   const sec = `room:${roomId}`, ids = roomDeviceIds(ctx, roomId, true);
   const lights = ids.filter(id => m.entities[id].kind === 'light'), fans = ids.filter(id => m.entities[id].kind === 'fan');
-  const switches = ids.filter(id => m.entities[id].kind === 'switch'), covers = ids.filter(id => m.entities[id].kind === 'cover');
+  const allSwitches = ids.filter(id => m.entities[id].kind === 'switch'), washSw = allSwitches.filter(id => m.entities[id].laundry), switches = allSwitches.filter(id => !m.entities[id].laundry), covers = ids.filter(id => m.entities[id].kind === 'cover');
   const locks = ids.filter(id => m.entities[id].kind === 'lock'), doors = ids.filter(id => m.entities[id].kind === 'opening');
   const switchesOn = switches.filter(id => m.entities[id].on).length, coversOpen = covers.filter(id => ['open', 'opening'].includes(m.entities[id].state)).length;
-  const lines = arranged(ctx.p, sec, (R.readings || []).filter(id => m.readings[id]));
+  // Washers and dryers (GitHub #16): one tile each, and the sensors put here by hand for them fold into it
+  const wash = R.space ? [] : roomLaundry(m, {...R, id: roomId}, ids), washSensors = new Set(wash.flatMap(a => a.sensors || []));
+  const lines = arranged(ctx.p, sec, (R.readings || []).filter(id => m.readings[id] && !washSensors.has(id)));
   const real = lights.map(id => m.entities[id]).filter(e => !e.members);
   const lightsOn = real.filter(e => e.on).length, fansOn = fans.filter(id => m.entities[id].on).length;
   const players = R.space ? [] : roomPlayersOn(ctx.p, m, roomId), few = players.length > ROOM_PLAYERS + 1 && !showPlayers ? players.slice(0, ROOM_PLAYERS) : players;
@@ -12405,7 +12450,7 @@ function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false} = {})
     ${fold ? `<button class="chip ghost more-off" data-act="room-offline" aria-expanded="${showOffline}">${icon(showOffline ? 'minus' : 'plus')}${showOffline ? 'Hide' : 'Show'} ${off.length} offline</button>` : ''}</div>`;
   };
   const own = R.space ? R.items.length : R.lights.length + R.fans.length + (R.switches || []).length + (R.covers || []).filter(id => !m.entities[id].access).length;
-  const nothing = !ids.length && !lines.length ? `<div class="empty">${own ? 'Everything here is hidden on this display.' : R.space ? 'Nothing added yet. Hold the card on Home and choose Add devices.' : 'No lights, fans, switches or shades in this room.'}</div>` : '';
+  const nothing = !ids.length && !lines.length && !wash.length ? `<div class="empty">${own ? 'Everything here is hidden on this display.' : R.space ? 'Nothing added yet. Hold the card on Home and choose Add devices.' : 'No lights, fans, switches or shades in this room.'}</div>` : '';
   const status = [lightsOn ? `${lightsOn} light${lightsOn === 1 ? '' : 's'} on` : '', fansOn ? `${fansOn} fan${fansOn === 1 ? '' : 's'} on` : '', switchesOn ? `${switchesOn} switch${switchesOn === 1 ? '' : 'es'} on` : '', coversOpen ? `${coversOpen} open` : ''].filter(Boolean).join(' \u00b7 ') || 'Everything is off';
   // The room's readings sit at the right of the title line: temperature at the title's size, humidity under it.
   // Each opens that reading's history graph.
@@ -12416,6 +12461,7 @@ function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false} = {})
     <div class="room-panel" data-tiles="${short ? 'short' : 'large'}">
       ${lights.length ? group('Lights', real.length ? `${lightsOn} of ${real.length} on` : '', lights) : ''}
       ${fans.length ? group('Fans', fansOn ? `${fansOn} on` : 'Off', fans) : ''}
+      ${wash.length || washSw.length ? `<div class="rs-group" data-key="rs-laundry"><div class="sect-t">Laundry<span class="n">${esc((n => (n ? `${n} running` : 'Not running'))(wash.filter(a => a.phase === 'running').length + washSw.filter(id => m.laundry?.find(a => a.id === m.entities[id].laundry)?.phase === 'running').length))}</span></div><div class="tiles" ${washSw.length ? sectionAttr(sec) : ''} style="grid-template-columns:repeat(${cols(wash.length + washSw.length)},1fr)">${roomTiles(ctx, roomId, washSw).join('')}${wash.map(a => laundryRoomTile(a, ctx.use24, ctx.now)).join('')}</div></div>` : ''}
       ${switches.length ? group('Switches', switchesOn ? `${switchesOn} on` : 'Off', switches) : ''}
       ${covers.length ? group('Shades & covers', coversOpen ? `${coversOpen} open` : 'Closed', covers) : ''}
       ${locks.length ? group('Locks', (n => (n ? `${n} unlocked` : 'Locked'))(locks.filter(id => m.entities[id].locked !== true).length), locks) : ''}

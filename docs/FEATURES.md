@@ -39,7 +39,7 @@ Everything PG Dash does, in one list. To see it, look through the [screenshots](
 - Unlocking a door, opening the garage, and arming or disarming the alarm ask **"Are you sure?"**. Locking and closing don't. Each display can turn this off in *Settings → Security → Confirm sensitive security actions*; Home Assistant permissions and alarm PINs still apply.
 - A tablet's own screen exposed as a light is never treated as room lighting, so *All off* can't black out the display.
 - Any light, fan or shade can be held out of *All off* (or *Open all* and *Close all*) from its hold menu: **Exclude from All off**. A speaker or TV can be held out of the Media page's **All Media Off** the same way: **Exclude from All Media Off**.
-- A washer or dryer's tile shows its cycle (*Rinsing · done 8:39 AM*) and a tap never switches it off.
+- A washer or dryer's tile shows its cycle (*Rinsing · done 8:39 AM*) and a tap never switches it off. A room's panel has them together under **Laundry**, one tile each, with the door (*door open*) and when the last load finished (*Ready · last done 3:06 PM*) where the appliance reports them. PG Dash finds a washer or dryer by its name, or by the cycle its state sensor reports (as Whirlpool and Maytag do, whatever you named them), so it doesn't need a Power switch.
 - A display's own front camera is never shown on the Security page.
 - Thermostat taps and drags are gathered and sent once, 0.9 seconds after the last one (at once if you leave the page, Clock Mode opens or the screen turns off), and heat always stays below cool, by one step of the thermostat and at least 1 °F or 0.5 °C.
 

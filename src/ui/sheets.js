@@ -1,7 +1,7 @@
 // Pop-up sheets: light detail, the whole room, alerts, and the shortcut picker.
 import {icon} from './icons.js';
 import {esc, entityIcon, glowOf, rgbToHs, menuIdLine, rowId, menuSwitch} from './html.js';
-import {roomTiles, roomDeviceIds, alertRow, sceneChips, fanStatus, coverStatus, speedLabel, presetLabel, micClass, showsCard, homeCamId} from './home.js';
+import {roomTiles, roomDeviceIds, roomLaundry, laundryRoomTile, alertRow, sceneChips, fanStatus, coverStatus, speedLabel, presetLabel, micClass, showsCard, homeCamId} from './home.js';
 import {homeKind} from '../core/homelayout.js';
 import {playerRow, volumeChoices} from './player.js';
 import {homePlayers, roomPlayersOn} from '../core/players.js';
@@ -297,10 +297,12 @@ export function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false
   if (!R) return '';
   const sec = `room:${roomId}`, ids = roomDeviceIds(ctx, roomId, true);
   const lights = ids.filter(id => m.entities[id].kind === 'light'), fans = ids.filter(id => m.entities[id].kind === 'fan');
-  const switches = ids.filter(id => m.entities[id].kind === 'switch'), covers = ids.filter(id => m.entities[id].kind === 'cover');
+  const allSwitches = ids.filter(id => m.entities[id].kind === 'switch'), washSw = allSwitches.filter(id => m.entities[id].laundry), switches = allSwitches.filter(id => !m.entities[id].laundry), covers = ids.filter(id => m.entities[id].kind === 'cover');
   const locks = ids.filter(id => m.entities[id].kind === 'lock'), doors = ids.filter(id => m.entities[id].kind === 'opening');
   const switchesOn = switches.filter(id => m.entities[id].on).length, coversOpen = covers.filter(id => ['open', 'opening'].includes(m.entities[id].state)).length;
-  const lines = arranged(ctx.p, sec, (R.readings || []).filter(id => m.readings[id]));
+  // Washers and dryers (GitHub #16): one tile each, and the sensors put here by hand for them fold into it
+  const wash = R.space ? [] : roomLaundry(m, {...R, id: roomId}, ids), washSensors = new Set(wash.flatMap(a => a.sensors || []));
+  const lines = arranged(ctx.p, sec, (R.readings || []).filter(id => m.readings[id] && !washSensors.has(id)));
   const real = lights.map(id => m.entities[id]).filter(e => !e.members);
   const lightsOn = real.filter(e => e.on).length, fansOn = fans.filter(id => m.entities[id].on).length;
   const players = R.space ? [] : roomPlayersOn(ctx.p, m, roomId), few = players.length > ROOM_PLAYERS + 1 && !showPlayers ? players.slice(0, ROOM_PLAYERS) : players;
@@ -319,7 +321,7 @@ export function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false
     ${fold ? `<button class="chip ghost more-off" data-act="room-offline" aria-expanded="${showOffline}">${icon(showOffline ? 'minus' : 'plus')}${showOffline ? 'Hide' : 'Show'} ${off.length} offline</button>` : ''}</div>`;
   };
   const own = R.space ? R.items.length : R.lights.length + R.fans.length + (R.switches || []).length + (R.covers || []).filter(id => !m.entities[id].access).length;
-  const nothing = !ids.length && !lines.length ? `<div class="empty">${own ? 'Everything here is hidden on this display.' : R.space ? 'Nothing added yet. Hold the card on Home and choose Add devices.' : 'No lights, fans, switches or shades in this room.'}</div>` : '';
+  const nothing = !ids.length && !lines.length && !wash.length ? `<div class="empty">${own ? 'Everything here is hidden on this display.' : R.space ? 'Nothing added yet. Hold the card on Home and choose Add devices.' : 'No lights, fans, switches or shades in this room.'}</div>` : '';
   const status = [lightsOn ? `${lightsOn} light${lightsOn === 1 ? '' : 's'} on` : '', fansOn ? `${fansOn} fan${fansOn === 1 ? '' : 's'} on` : '', switchesOn ? `${switchesOn} switch${switchesOn === 1 ? '' : 'es'} on` : '', coversOpen ? `${coversOpen} open` : ''].filter(Boolean).join(' · ') || 'Everything is off';
   // The room's readings sit at the right of the title line: temperature at the title's size, humidity under it.
   // Each opens that reading's history graph.
@@ -330,6 +332,7 @@ export function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false
     <div class="room-panel" data-tiles="${short ? 'short' : 'large'}">
       ${lights.length ? group('Lights', real.length ? `${lightsOn} of ${real.length} on` : '', lights) : ''}
       ${fans.length ? group('Fans', fansOn ? `${fansOn} on` : 'Off', fans) : ''}
+      ${wash.length || washSw.length ? `<div class="rs-group" data-key="rs-laundry"><div class="sect-t">Laundry<span class="n">${esc((n => (n ? `${n} running` : 'Not running'))(wash.filter(a => a.phase === 'running').length + washSw.filter(id => m.laundry?.find(a => a.id === m.entities[id].laundry)?.phase === 'running').length))}</span></div><div class="tiles" ${washSw.length ? sectionAttr(sec) : ''} style="grid-template-columns:repeat(${cols(wash.length + washSw.length)},1fr)">${roomTiles(ctx, roomId, washSw).join('')}${wash.map(a => laundryRoomTile(a, ctx.use24, ctx.now)).join('')}</div></div>` : ''}
       ${switches.length ? group('Switches', switchesOn ? `${switchesOn} on` : 'Off', switches) : ''}
       ${covers.length ? group('Shades & covers', coversOpen ? `${coversOpen} open` : 'Closed', covers) : ''}
       ${locks.length ? group('Locks', (n => (n ? `${n} unlocked` : 'Locked'))(locks.filter(id => m.entities[id].locked !== true).length), locks) : ''}

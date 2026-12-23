@@ -170,7 +170,7 @@ test('7. washers and dryers: the cycle, not the Power switch', () => {
   assert.equal(laundryEnd({state: '30', attributes: {unit_of_measurement: 'min'}, last_updated: '2026-05-12T10:00:00Z'}), Date.parse('2026-05-12T10:30:00Z'));
 
   const ha = house(), m = buildModel(ha, {now: +AT});
-  const [dryer, washer] = m.laundry;
+  const dryer = m.laundry.find(a => a.id === 'dev_dryer'), washer = m.laundry.find(a => a.id === 'dev_washer');   // by id: the demo also has a Whirlpool-style one (GitHub #16)
   assert.equal(washer.name, 'Washer'); assert.equal(washer.kind, 'washer'); assert.equal(washer.room, 'garage'); assert.equal(washer.power, 'switch.washer_power');
   assert.equal(washer.phase, 'running'); assert.equal(washer.label, 'Rinsing'); assert.equal(washer.endsAt, +AT + 38 * 6e4);
   assert.equal(dryer.kind, 'dryer'); assert.equal(dryer.phase, 'finished'); assert.equal(dryer.endsAt, null);

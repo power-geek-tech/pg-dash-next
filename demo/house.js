@@ -118,6 +118,12 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('switch.dryer_power', 'off', {friendly_name: 'Dryer Power'}, {device: 'dev_dryer', platform: 'lg_thinq'});
   add('sensor.dryer_current_status', 'end', {friendly_name: 'Dryer Current status', device_class: 'enum'}, {device: 'dev_dryer', platform: 'lg_thinq', changed: -52 * 6e4});
   add('sensor.dryer_remaining_time', '0', {friendly_name: 'Dryer Remaining time', device_class: 'duration', unit_of_measurement: 'min'}, {device: 'dev_dryer', platform: 'lg_thinq'});
+  // A Whirlpool-style washer its owner named Big Load (GitHub #16): no Power switch and no washer in its name, found by its State's
+  // cycle choices. It's idle with its door open, and its End time says when the last load finished.
+  devices.push({id: 'dev_big_load', name: 'Big Load', area_id: 'garage', manufacturer: 'Whirlpool'});
+  add('sensor.big_load_state', 'standby', {friendly_name: 'Big Load State', device_class: 'enum', options: ['standby', 'setting', 'running_maincycle', 'cycle_washing', 'cycle_rinsing', 'cycle_spinning', 'complete', 'door_open', 'pause']}, {device: 'dev_big_load', platform: 'whirlpool', changed: -3 * 3600e3});
+  add('sensor.big_load_end_time', iso(-3 * 3600e3), {friendly_name: 'Big Load End time', device_class: 'timestamp'}, {device: 'dev_big_load', platform: 'whirlpool'});
+  add('binary_sensor.big_load_door', 'on', {friendly_name: 'Big Load Door', device_class: 'door'}, {device: 'dev_big_load', platform: 'whirlpool'});
   // The house's meter and solar panels, for Home's Energy card (named in the Energy dashboard's settings, mock-ha.js).
   add('sensor.house_grid_power', '1420', {friendly_name: 'Grid Power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement'});
   add('sensor.solar_power', '0.86', {friendly_name: 'Solar Power', device_class: 'power', unit_of_measurement: 'kW', state_class: 'measurement'});

@@ -24,7 +24,7 @@ import {playerRow, addPlayerButton, homeMediaHeading} from './player.js';
 import {skyScene, skyNight} from './wxsky.js';
 import {homeSpace, roomOf, spaceKey, isSpaceId} from '../core/spaces.js';
 import {energyParts, energyNow, powerText, sparkPath, ENERGY_HOURS} from '../core/energy.js';
-import {laundryText} from '../core/laundry.js';
+import {laundryRoomText} from '../core/laundry.js';
 import {updateNotice} from './update.js';
 import {shortcutItem, isFxId} from '../core/lightfx.js';
 import {haCardsHome} from './hacards.js';
@@ -86,11 +86,28 @@ export function switchTile(e, b = NO_BITS) {
  * 7:31 AM"), since the switch alone can read Off mid-cycle. Lit while running. A tap opens the status in Home Assistant
  * (laundry-open), never switching the power; Turn on and off stay in its hold menu.
  */
-export function laundryTile(e, a, b = NO_BITS, use24 = false) {
+export function laundryTile(e, a, b = NO_BITS, use24 = false, now = new Date()) {
   const busy = a.phase === 'running' || a.phase === 'paused', off = !a.phase;
-  const text = laundryText(a, t => timeText(new Date(t), use24));
+  const text = laundryRoomText(a, t => { const d = new Date(t); return `${d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`; });
   return `<button class="tile sw onoff laundry ${off ? 'unavail' : busy ? 'on' : ''}${a.phase === 'finished' ? ' done' : ''}${b.cls}" ${tileAttrs(e, b)} style="--v:${busy ? 1 : 0}">${b.badge}<span class="fill"></span>
     <span class="top"><span class="ic">${icon(a.kind)}</span><span class="pct"></span></span><span><b>${esc(/\bpower\b/i.test(e.name) ? a.name : e.name)}</b><small>${esc(text)}</small></span></button>`;   // "Washer", not "Washer Power", unless renamed here
+}
+
+/**
+ * A washer or dryer in its room's panel (GitHub #16), for one with no Power switch to show it: what it's doing, its door and when it
+ * last finished. A tap opens its cycles' history.
+ */
+export function laundryRoomTile(a, use24 = false, now = new Date()) {
+  const busy = a.phase === 'running' || a.phase === 'paused', off = !a.phase;
+  const fmt = t => { const d = new Date(t), today = d.toDateString() === now.toDateString(); return `${today ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`; };
+  const text = laundryRoomText(a, fmt);
+  return `<button class="tile sw onoff laundry ${off ? 'unavail' : busy ? 'on' : ''}${a.phase === 'finished' ? ' done' : ''}" data-act="state-history" data-id="${esc(a.status)}" data-key="lr-${esc(a.id)}" aria-label="${esc(`${a.name}: ${text}`)}" style="--v:${busy ? 1 : 0}"><span class="fill"></span>
+    <span class="top"><span class="ic">${icon(a.kind)}</span><span class="pct"></span></span><span><b>${esc(a.name)}</b><small>${esc(text)}</small></span></button>`;
+}
+
+/** The washers and dryers a room's panel shows as their own tiles: in the room, or with a sensor put there by hand; not those its Power switch already shows. */
+export function roomLaundry(m, R, shownIds = []) {
+  return (m.laundry || []).filter(a => (a.room === R.id || (a.sensors || []).some(id => (R.readings || []).includes(id))) && !(a.power && shownIds.includes(a.power)));
 }
 
 /** "Open", "40% open", "Closing…", or "Ready" for a one-way shade that never says where it is. */
@@ -156,7 +173,7 @@ export function roomTiles(ctx, roomId, only = null) {
     // A Custom Home room's devices come from any room, so they keep the room in their name ("Garage Door", not "Door").
     const e0 = ctx.m.entities[id], e = anyRoom ? {...e0, name: e0.fullName || e0.name} : e0, b = itemBits(ctx, sec, id);
     const wash = e.laundry && ctx.m.laundry?.find(a => a.id === e.laundry);
-    if (wash) return laundryTile(e, wash, b, ctx.use24);
+    if (wash) return laundryTile(e, wash, b, ctx.use24, ctx.now || new Date());
     return (({fan: fanTile, switch: switchTile, cover: coverTile, lock: lockTile, opening: openingTile})[e.kind] || lightTile)(e, b);
   });
 }

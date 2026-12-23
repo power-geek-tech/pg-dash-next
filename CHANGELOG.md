@@ -2,6 +2,7 @@
 
 ## 3.1.0 (unreleased)
 
+- **Washers and dryers in their room** ([#16](https://github.com/power-geek-tech/pg-dash-next/issues/16)): a room's panel now has a **Laundry** group with one tile for each washer and dryer, saying what it's doing, whether its door is open, and when the last load finished. A tap shows its cycles. Sensors you put in the room for them fold into the tile instead of repeating as chips. Whirlpool and Maytag appliances are found even when their name doesn't say washer or dryer, and their states read properly (*Running*, *Spinning*, *Ready*, *Delayed start*, *Door open*).
 - **Hide Home Assistant's sidebar** ([#18](https://github.com/power-geek-tech/pg-dash-next/issues/18)): *Settings → Layout & Pages → Hide Home Assistant's sidebar* gives PG Dash the full width on that display, without Home Assistant's kiosk mode. The top bar stays, and its ☰ button still opens the sidebar. It's off until you turn it on.
 - **Three layouts fixed:** on a short screen (such as 1024×600) Classic's clock card keeps its timer and laundry pills inside it, on one line, instead of over the card below. The Digital clock tile at Wide size shows the date, an alarm and a pill beside the time, where they were cut off under it. On Mini, the screen saver's *Tap anywhere again to close* line sits above the buttons, so they're centered and *Lights off* isn't cut to *Light…*.
 - **The Calendar page does more:**
