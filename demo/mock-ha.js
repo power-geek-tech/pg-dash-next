@@ -312,7 +312,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       return null;
     },
     'media_source/local_source/remove': msg => { media.delete(String(msg.media_content_id).split('/').pop()); return null; },
-    'media_source/resolve_media': msg => { const url = media.get(String(msg.media_content_id).split('/').pop()); if (!url) throw new Error('not found'); return {url, mime_type: 'audio/webm'}; },
+    'media_source/resolve_media': msg => { const name = String(msg.media_content_id).split('/').pop(), url = media.get(name); if (!url) throw new Error('not found'); return {url, mime_type: /\.(mp4|m4v|mov)$/.test(name) ? 'video/mp4' : /^pg-dash-saver-/.test(name) ? 'video/webm' : 'audio/webm'}; },
     // Check now: the Marketplace's Refresh information. With update=check it "finds" the newer version (demo_next).
     'marketplace/repositories/list': () => [{id: '1', full_name: 'power-geek-tech/pg-dash-next', file_name: 'pg-dash-next.js', installed: true}],
     'marketplace/repository/refresh': () => { const id = 'update.pg_dash_next', n = get(id)?.attributes.demo_next; if (n) { set(id, 'on', {latest_version: n, demo_next: null}); changed(); } return null; },

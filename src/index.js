@@ -86,7 +86,7 @@ import {createBacklight} from './core/backlight.js';
 import {clockFace, clockControls, clockPicker, clockActionItems, clockLook} from './ui/clock.js';
 import {secondsDelay} from './ui/analog.js';
 import {saverBg, saverFace, saverLook, lookOf} from './ui/savers.js';
-import {SHOWN_SAVERS, saverDue, saverPatch, saverClock} from './core/saver.js';
+import {SHOWN_SAVERS, saverDue, saverPatch, saverClock, SAVER_VIDEO_MAX, saverVideoName} from './core/saver.js';
 import {pgMenuSheet, pgPicker, pgLabel, pgButton} from './ui/pgbutton.js';
 import {lightsOn, lightsOnSheet, lightsOnMenu, lightMonPicker, secureOn, secureOnSheet, secureOnMenu} from './ui/house.js';
 import {pgFromPick} from './core/pgbutton.js';
@@ -912,6 +912,9 @@ class PgDash extends HTMLElement {
   /** Takes the clock off the screen and stops everything it had running. */
   _endClock() {
     clearTimeout(this._clockTimer);
+    const vid = this.shadowRoot?.querySelector('video.ck-video');   // Custom's video stops with the saver, and lets its decoder go
+    if (vid) { vid.pause(); vid.removeAttribute('src'); vid.load(); vid.remove(); }
+    this.shadowRoot?.querySelector('.clockm')?.toggleAttribute('data-video', false);
     clearTimeout(this._revealTimer);
     if (this._clock) this._light.set(null);
     this._clock = null;
@@ -991,6 +994,7 @@ class PgDash extends HTMLElement {
     root.classList.toggle('dim', night && this._darkHours(ctx.now) && !(ctx.p.clock.dim && window.kioskSatellite?.setBrightness));   // with the backlight down, full-strength text stays readable
     const own = night ? null : lookOf(ctx, c.kind);
     this._clockPhoto(root, night ? ctx.p.clock : c.kind === 'custom' ? own : {}, ctx.hassUrl);   // Night Clock's photo, or Custom's
+    this._clockVideo(root, c.kind === 'custom' ? own.video : null, !['static', 'off'].includes(ctx.motion?.mode));
     const look = night ? clockLook(ctx.p.clock) : saverLook(ctx, c.kind);
     if (root.dataset.pos !== look.pos) root.dataset.pos = look.pos;
     root.style.setProperty('--ck-scale', look.scale);
@@ -1034,6 +1038,61 @@ class PgDash extends HTMLElement {
     root._photoUrl = url || '';
     root.toggleAttribute('data-photo', !!url);
     if (url) root.style.setProperty('--ck-photo', `url("${url}")`); else root.style.removeProperty('--ck-photo');
+  }
+
+  /**
+   * Custom's looping video (3.1.0, GitHub #2): read once from Home Assistant's media folder into this page, so it loops from memory
+   * (no signed link to run out mid-loop, nothing fetched again each time round). Muted, as a browser only plays a silent video by
+   * itself. With motion off on this display, it holds on its first frame. Under the clock and the shade, over a photo.
+   */
+  _clockVideo(root, id, play) {
+    let v = root.querySelector('video.ck-video');
+    if (!id) { if (v) { v.remove(); root.toggleAttribute('data-video', false); } return; }
+    if (this._svVideo?.id !== id) {
+      if (this._svVideo?.own) URL.revokeObjectURL(this._svVideo.url);
+      const want = this._svVideo = {id, url: null};
+      this._hass.connection.sendMessagePromise({type: 'media_source/resolve_media', media_content_id: id})
+        .then(r => (/^(blob|data):/.test(r.url) ? r.url : fetch(this._hass.hassUrl ? this._hass.hassUrl(r.url) : r.url).then(f => { if (!f.ok) throw new Error(String(f.status)); return f.blob(); })))
+        .then(b => { if (this._svVideo !== want) return; want.url = typeof b === 'string' ? b : URL.createObjectURL(b); want.own = typeof b !== 'string'; if (this._clock) this._render(); })
+        .catch(() => { if (this._svVideo === want) want.failed = true; });   // gone from the media folder: the photo or the wash shows instead
+    }
+    const url = this._svVideo.url;
+    if (!url) return;
+    if (!v) {
+      v = Object.assign(document.createElement('video'), {muted: true, loop: true, playsInline: true, defaultMuted: true});
+      v.className = 'ck-video'; v.setAttribute('aria-hidden', 'true'); v.disablePictureInPicture = true;
+      root.querySelector('.ck-photo').after(v);
+    }
+    if (v.src !== url) v.src = url;
+    root.toggleAttribute('data-video', true);
+    if (play && v.paused) v.play().catch(() => {});
+    else if (!play && !v.paused) v.pause();
+  }
+
+  /** Custom's video, from this device into Home Assistant's media folder (as an alarm's recording goes). Administrators only. */
+  async _saverVideoUp(file) {
+    if (!file) return;
+    if (this._profile.locked) return this._toast('Interface lock is on · turn it off in Settings to change this', 'lock', null, 4000);
+    if (!/^video\//.test(file.type || '') && !/\.(mp4|webm|mov|m4v)$/i.test(file.name || '')) return this._toast('That isn’t a video · choose an MP4 or WebM', 'alert');
+    if (file.size > SAVER_VIDEO_MAX) return this._toast(`That video is ${(file.size / 1048576).toFixed(0)} MB · Home Assistant takes up to 16 MB, so choose a shorter or smaller one`, 'alert', null, 6000);
+    if (!this._hass.user?.is_admin) return this._toast('Only an administrator can upload to Home Assistant’s media folder', 'alert');
+    if (!mediaDir(this._hass.config)) return this._toast('Home Assistant has no media folder to keep the video in', 'alert');
+    const was = lookOf({p: this._profile}, 'custom').video, name = saverVideoName(file);
+    const busy = this._toast('Uploading the video…', 'upload', null, 60000);
+    try {
+      const body = new FormData();
+      body.append('media_content_id', 'media-source://media_source/local');
+      body.append('file', new File([file], name, {type: file.type || 'video/mp4'}));
+      const r = await this._hass.fetchWithAuth('/api/media_source/local_source/upload', {method: 'POST', body});
+      busy();
+      if (!r.ok) throw new Error(String(r.status));
+      await this._save({saver: saverPatch(this._profile.saver, 'look', {saver: 'custom', k: 'video', v: `media-source://media_source/local/${name}`})});
+      if (was) this._hass.connection.sendMessagePromise({type: 'media_source/local_source/remove', media_content_id: was}).catch(() => {});
+      this._toast('Video set · it plays behind the Custom screen saver', 'check');
+    } catch (err) {
+      busy();
+      this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload to Home Assistant’s media folder' : `The video didn’t upload · Home Assistant didn’t take it${String(err?.message) === '413' ? ' (too large)' : ''}`, 'alert');
+    }
   }
 
   /**
@@ -2264,6 +2323,7 @@ class PgDash extends HTMLElement {
     const kill = () => { t.classList.add('out'); setTimeout(() => t.remove(), 300); };
     if (undo) t.querySelector('button').onclick = () => { undo(); kill(); };
     setTimeout(kill, ms || (undo ? 4500 : 2600));
+    return kill;   // to take it away sooner (an upload that's finished)
   }
 
   _haptic() { try { navigator.vibrate?.(8); } catch { /* not supported */ } }
@@ -4301,6 +4361,10 @@ class PgDash extends HTMLElement {
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' || el.dataset.k === 'carLow' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true, kind: el.dataset.v || null});   // data-v: a Preview of that saver
       case 'saver': { const [op, i] = (el.dataset.op || '').split(':'); return this._save({saver: saverPatch(this._profile.saver, op, {kind: el.dataset.v, i: +i, saver: el.dataset.s, k: el.dataset.k, v: el.dataset.v})}); }
+      case 'saver-video-clear': { const was = lookOf({p: this._profile}, 'custom').video;
+        await this._save({saver: saverPatch(this._profile.saver, 'look', {saver: 'custom', k: 'video', v: null})});
+        if (was) this._hass.connection.sendMessagePromise({type: 'media_source/local_source/remove', media_content_id: was}).catch(() => {});   // the file goes too
+        return; }
       case 'clock-exit': return this._closeClock();
       case 'copy-id': {   // the ID at the bottom of the press-and-hold menu
         const ok = await copyText(el.dataset.v);
@@ -4650,6 +4714,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-bd]')) this._save({birthdays: editBirthday(this._profile.birthdays, t.dataset.bd, t.dataset.f, t.value)});
       else if (t.matches('[data-bd-photo]')) { this._bdayPhoto(t.dataset.bdPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-flat-photo]')) { this._flatPhoto(t.files?.[0]); t.value = ''; }
+      else if (t.matches('[data-saver-video]')) { this._saverVideoUp(t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-clock-photo]')) { this._flatPhoto(t.files?.[0], t.dataset.clockPhoto === 'custom' ? 'custom' : true); t.value = ''; }
       else if (t.matches('[data-car-photo]')) { this._carPhoto(t.dataset.carPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-set=bdayCalendar]')) { this._save({birthdays: {...normalizeBirthdays(this._profile.birthdays), calendar: t.value || null}}); this._loadBdayEvents(); }

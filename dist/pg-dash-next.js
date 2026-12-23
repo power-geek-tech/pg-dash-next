@@ -4453,7 +4453,7 @@ const sv_PHOTO_LOOKS = ['clear', 'weak', 'medium', 'strong'];
 /** Each saver's look until it's changed: where its time sits suits its design. */
 const LOOK_BASE = {time: true, face: 'digital', dial: 'plain', seconds: false, timeSize: 'xl', textOpacity: 100};
 const defaultLooks = () => ({fruit: {...LOOK_BASE, pos: 'bl', tone: 'dawn'}, broker: {...LOOK_BASE, pos: 'c', tone: 'sky'}, pixel: {...LOOK_BASE, pos: 'tc'},
-  custom: {...LOOK_BASE, pos: 'bl', accent: 'snow', photo: null, photoLook: 'clear'}});
+  custom: {...LOOK_BASE, pos: 'bl', accent: 'snow', photo: null, photoLook: 'clear', video: null}});
 
 const svTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const svPick = (list, v, d) => (list.includes(v) ? v : d);
@@ -4470,13 +4470,21 @@ function fromClock(clock) {
   return {v: 2, kind: 'clock', rules, looks: defaultLooks()};
 }
 
+/**
+ * Custom's looping video (3.1.0, GitHub #2): one this display put in Home Assistant's media folder, named for PG Dash. It's kept by
+ * its media ID; the file is read when the saver opens (index.js).
+ */
+const SAVER_VIDEO_MAX = 16 * 1024 * 1024;   // what Home Assistant takes in one upload
+const isSaverVideo = v => typeof v === 'string' && /^media-source:\/\/media_source\/local\/pg-dash-saver-[\w-]{1,40}\.(mp4|webm|mov|m4v)$/.test(v);
+const saverVideoName = (file, now = Date.now()) => `pg-dash-saver-${now.toString(36)}.${(/\.(mp4|webm|mov|m4v)$/i.exec(file?.name || '')?.[1] || (/webm/.test(file?.type || '') ? 'webm' : 'mp4')).toLowerCase()}`;
+
 function cleanLook(kind, l, old) {
   const d = defaultLooks()[kind], v = l && typeof l === 'object' ? l : {};
   const out = {time: typeof v.time === 'boolean' ? v.time : d.time, face: svPick(SAVER_FACES[kind], v.face, d.face), dial: svPick(DIALS, v.dial, d.dial),
     seconds: v.seconds === true, timeSize: svPick(SIZES, v.timeSize, d.timeSize), textOpacity: svPick(STRENGTHS, +v.textOpacity, d.textOpacity), pos: svPick(POSES, v.pos, d.pos)};
   if (kind === 'fruit') { out.tone = svPick(FRUIT_TONES, v.tone ?? old?.tone, d.tone); if (!v.pos && old?.spot === 'middle') out.pos = 'c'; }   // 3.0 test builds: fruit {tone, spot}
   if (kind === 'broker') out.tone = svPick(BROKER_TONES, v.tone ?? old?.tone, d.tone);
-  if (kind === 'custom') Object.assign(out, {accent: svPick(CUSTOM_ACCENTS, v.accent, d.accent), photo: isUploadedPhoto(v.photo) ? v.photo : null, photoLook: svPick(sv_PHOTO_LOOKS, v.photoLook, d.photoLook)});
+  if (kind === 'custom') Object.assign(out, {accent: svPick(CUSTOM_ACCENTS, v.accent, d.accent), photo: isUploadedPhoto(v.photo) ? v.photo : null, photoLook: svPick(sv_PHOTO_LOOKS, v.photoLook, d.photoLook), video: isSaverVideo(v.video) ? v.video : null});
   return out;
 }
 
@@ -7612,6 +7620,11 @@ ${sv_ON} .px-st{animation:px-tw 5s steps(2) infinite}${sv_ON} .px-st.b{animation
 .clockm[data-saver=custom] .ck-photo{opacity:1}
 .cu-ink .fr-date,.cu-ink .fr-line svg.i,.cu-ink small{color:var(--cua)}
 .cu-ink .an-m,.cu-ink .an-sec{color:var(--cua)}
+.ck-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;pointer-events:none;opacity:.9;transition:opacity .6s}   /* Custom's video (GitHub #2): over the photo, under the shade */
+.clockm:not([data-video]) .ck-video{display:none}
+.clockm.dim .ck-video{opacity:.42}.clockm.dim.reveal .ck-video{opacity:.9}
+.clockm[data-video]{--ck-hi:1;--ck-lo:.94}
+.clockm[data-saver=custom][data-video] .cu-ink{text-shadow:0 0 2px rgba(0,0,0,.7),0 0 10px rgba(0,0,0,.5),0 0 28px rgba(0,0,0,.35)}
 .clockm[data-saver=custom][data-photo] .cu-ink{text-shadow:0 0 2px rgba(0,0,0,.7),0 0 10px rgba(0,0,0,.5),0 0 28px rgba(0,0,0,.35)}
 .clockm[data-saver=custom] .ck-stage{padding:calc(var(--ch) * 7) calc(var(--cw) * 6)}
 
@@ -11978,7 +11991,7 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 // slips, not people: it has no PIN, and Settings always has the switch that turns it off.
 
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
-const LOCKED_ACTS = new Set(['pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'saver-video-clear', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
@@ -18673,6 +18686,8 @@ function saverRows(ctx, k, l) {
         <div class="set-row"><div><b>Photo blur</b><span>${{clear: 'None \u00b7 the photo as it is', weak: 'A light blur', medium: 'A medium blur', strong: 'A strong blur \u00b7 only colors and shapes'}[l.photoLook]}</span></div>
           <div class="seg">${[['clear', 'None'], ['weak', 'Weak'], ['medium', 'Medium'], ['strong', 'Strong']].map(([v, n]) => `<button ${set('photoLook', v)} aria-pressed="${l.photoLook === v}">${n}</button>`).join('')}</div></div>`
       : `<div class="set-row"><div><b>Photo</b><span>None yet \u00b7 without one, a deep wash of the accent color</span></div><label class="chip">${icon('upload')}Upload a photo<input type="file" accept="image/*" data-clock-photo="custom" hidden></label></div>`}
+        ${l.video ? `<div class="set-row"><div><b>Video</b><span>Loops behind the clock, without sound${l.photo ? ' \u00b7 in place of the photo' : ''}${ctx.motion?.mode === 'static' || ctx.motion?.mode === 'off' ? ' \u00b7 holds still while motion is off' : ''}</span></div><button class="chip" data-act="saver-video-clear">Clear video</button></div>`
+      : `<div class="set-row"><div><b>Video</b><span>A short video that loops behind the clock, without sound \u00b7 MP4 or WebM, up to 16 MB \u00b7 it uses more power than a photo, so an older tablet may run warmer</span></div><label class="chip">${icon('upload')}Upload a video<input type="file" accept="video/mp4,video/webm,video/quicktime" data-saver-video hidden></label></div>`}
         <div class="set-row"><div><b>Accent color</b><span>${TONE_NAMES[l.accent]} \u00b7 on the date, the icons and the minute hand</span></div>
           <div class="sv-swatches" role="group" aria-label="Accent color">${CUSTOM_ACCENTS.map(v => `<button ${set('accent', v)} aria-pressed="${l.accent === v}" aria-label="${TONE_NAMES[v]}" style="--sw:${ACCENT_SWATCH[v]}"><i></i></button>`).join('')}</div></div>`;
   return own + timeRows(l, SAVER_FACES[k], set, ctx.motion);
@@ -21462,7 +21477,7 @@ function pixelFace(ctx) {
 const CUSTOM_COLORS = {snow: '#ffffff', amber: '#ffb54d', mint: '#6fe3b4', sky: '#7cc6ff', rose: '#ff8fae', violet: '#b8a0ff'};
 function customBg(l, hassUrl) {
   const a = CUSTOM_COLORS[l.accent] || CUSTOM_COLORS.snow;
-  return `<div class="cu-bg" style="--cua:${a}">${l.photo ? '' : '<i class="cu-wash"></i>'}<i class="cu-shade"></i></div>`;
+  return `<div class="cu-bg" style="--cua:${a}">${l.photo || l.video ? '' : '<i class="cu-wash"></i>'}<i class="cu-shade"></i></div>`;
 }
 
 /** A saver's background now: the same string while nothing in it changes, so it's drawn again only when it does. */
@@ -22628,6 +22643,9 @@ class PgDash extends HTMLElement {
   /** Takes the clock off the screen and stops everything it had running. */
   _endClock() {
     clearTimeout(this._clockTimer);
+    const vid = this.shadowRoot?.querySelector('video.ck-video');   // Custom's video stops with the saver, and lets its decoder go
+    if (vid) { vid.pause(); vid.removeAttribute('src'); vid.load(); vid.remove(); }
+    this.shadowRoot?.querySelector('.clockm')?.toggleAttribute('data-video', false);
     clearTimeout(this._revealTimer);
     if (this._clock) this._light.set(null);
     this._clock = null;
@@ -22707,6 +22725,7 @@ class PgDash extends HTMLElement {
     root.classList.toggle('dim', night && this._darkHours(ctx.now) && !(ctx.p.clock.dim && window.kioskSatellite?.setBrightness));   // with the backlight down, full-strength text stays readable
     const own = night ? null : lookOf(ctx, c.kind);
     this._clockPhoto(root, night ? ctx.p.clock : c.kind === 'custom' ? own : {}, ctx.hassUrl);   // Night Clock's photo, or Custom's
+    this._clockVideo(root, c.kind === 'custom' ? own.video : null, !['static', 'off'].includes(ctx.motion?.mode));
     const look = night ? clockLook(ctx.p.clock) : saverLook(ctx, c.kind);
     if (root.dataset.pos !== look.pos) root.dataset.pos = look.pos;
     root.style.setProperty('--ck-scale', look.scale);
@@ -22750,6 +22769,61 @@ class PgDash extends HTMLElement {
     root._photoUrl = url || '';
     root.toggleAttribute('data-photo', !!url);
     if (url) root.style.setProperty('--ck-photo', `url("${url}")`); else root.style.removeProperty('--ck-photo');
+  }
+
+  /**
+   * Custom's looping video (3.1.0, GitHub #2): read once from Home Assistant's media folder into this page, so it loops from memory
+   * (no signed link to run out mid-loop, nothing fetched again each time round). Muted, as a browser only plays a silent video by
+   * itself. With motion off on this display, it holds on its first frame. Under the clock and the shade, over a photo.
+   */
+  _clockVideo(root, id, play) {
+    let v = root.querySelector('video.ck-video');
+    if (!id) { if (v) { v.remove(); root.toggleAttribute('data-video', false); } return; }
+    if (this._svVideo?.id !== id) {
+      if (this._svVideo?.own) URL.revokeObjectURL(this._svVideo.url);
+      const want = this._svVideo = {id, url: null};
+      this._hass.connection.sendMessagePromise({type: 'media_source/resolve_media', media_content_id: id})
+        .then(r => (/^(blob|data):/.test(r.url) ? r.url : fetch(this._hass.hassUrl ? this._hass.hassUrl(r.url) : r.url).then(f => { if (!f.ok) throw new Error(String(f.status)); return f.blob(); })))
+        .then(b => { if (this._svVideo !== want) return; want.url = typeof b === 'string' ? b : URL.createObjectURL(b); want.own = typeof b !== 'string'; if (this._clock) this._render(); })
+        .catch(() => { if (this._svVideo === want) want.failed = true; });   // gone from the media folder: the photo or the wash shows instead
+    }
+    const url = this._svVideo.url;
+    if (!url) return;
+    if (!v) {
+      v = Object.assign(document.createElement('video'), {muted: true, loop: true, playsInline: true, defaultMuted: true});
+      v.className = 'ck-video'; v.setAttribute('aria-hidden', 'true'); v.disablePictureInPicture = true;
+      root.querySelector('.ck-photo').after(v);
+    }
+    if (v.src !== url) v.src = url;
+    root.toggleAttribute('data-video', true);
+    if (play && v.paused) v.play().catch(() => {});
+    else if (!play && !v.paused) v.pause();
+  }
+
+  /** Custom's video, from this device into Home Assistant's media folder (as an alarm's recording goes). Administrators only. */
+  async _saverVideoUp(file) {
+    if (!file) return;
+    if (this._profile.locked) return this._toast('Interface lock is on \u00b7 turn it off in Settings to change this', 'lock', null, 4000);
+    if (!/^video\//.test(file.type || '') && !/\.(mp4|webm|mov|m4v)$/i.test(file.name || '')) return this._toast('That isn\u2019t a video \u00b7 choose an MP4 or WebM', 'alert');
+    if (file.size > SAVER_VIDEO_MAX) return this._toast(`That video is ${(file.size / 1048576).toFixed(0)} MB \u00b7 Home Assistant takes up to 16 MB, so choose a shorter or smaller one`, 'alert', null, 6000);
+    if (!this._hass.user?.is_admin) return this._toast('Only an administrator can upload to Home Assistant\u2019s media folder', 'alert');
+    if (!mediaDir(this._hass.config)) return this._toast('Home Assistant has no media folder to keep the video in', 'alert');
+    const was = lookOf({p: this._profile}, 'custom').video, name = saverVideoName(file);
+    const busy = this._toast('Uploading the video\u2026', 'upload', null, 60000);
+    try {
+      const body = new FormData();
+      body.append('media_content_id', 'media-source://media_source/local');
+      body.append('file', new File([file], name, {type: file.type || 'video/mp4'}));
+      const r = await this._hass.fetchWithAuth('/api/media_source/local_source/upload', {method: 'POST', body});
+      busy();
+      if (!r.ok) throw new Error(String(r.status));
+      await this._save({saver: saverPatch(this._profile.saver, 'look', {saver: 'custom', k: 'video', v: `media-source://media_source/local/${name}`})});
+      if (was) this._hass.connection.sendMessagePromise({type: 'media_source/local_source/remove', media_content_id: was}).catch(() => {});
+      this._toast('Video set \u00b7 it plays behind the Custom screen saver', 'check');
+    } catch (err) {
+      busy();
+      this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload to Home Assistant\u2019s media folder' : `The video didn\u2019t upload \u00b7 Home Assistant didn\u2019t take it${String(err?.message) === '413' ? ' (too large)' : ''}`, 'alert');
+    }
   }
 
   /**
@@ -23980,6 +24054,7 @@ class PgDash extends HTMLElement {
     const kill = () => { t.classList.add('out'); setTimeout(() => t.remove(), 300); };
     if (undo) t.querySelector('button').onclick = () => { undo(); kill(); };
     setTimeout(kill, ms || (undo ? 4500 : 2600));
+    return kill;   // to take it away sooner (an upload that's finished)
   }
 
   _haptic() { try { navigator.vibrate?.(8); } catch { /* not supported */ } }
@@ -26017,6 +26092,10 @@ class PgDash extends HTMLElement {
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' || el.dataset.k === 'carLow' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true, kind: el.dataset.v || null});   // data-v: a Preview of that saver
       case 'saver': { const [op, i] = (el.dataset.op || '').split(':'); return this._save({saver: saverPatch(this._profile.saver, op, {kind: el.dataset.v, i: +i, saver: el.dataset.s, k: el.dataset.k, v: el.dataset.v})}); }
+      case 'saver-video-clear': { const was = lookOf({p: this._profile}, 'custom').video;
+        await this._save({saver: saverPatch(this._profile.saver, 'look', {saver: 'custom', k: 'video', v: null})});
+        if (was) this._hass.connection.sendMessagePromise({type: 'media_source/local_source/remove', media_content_id: was}).catch(() => {});   // the file goes too
+        return; }
       case 'clock-exit': return this._closeClock();
       case 'copy-id': {   // the ID at the bottom of the press-and-hold menu
         const ok = await copyText(el.dataset.v);
@@ -26366,6 +26445,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-bd]')) this._save({birthdays: editBirthday(this._profile.birthdays, t.dataset.bd, t.dataset.f, t.value)});
       else if (t.matches('[data-bd-photo]')) { this._bdayPhoto(t.dataset.bdPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-flat-photo]')) { this._flatPhoto(t.files?.[0]); t.value = ''; }
+      else if (t.matches('[data-saver-video]')) { this._saverVideoUp(t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-clock-photo]')) { this._flatPhoto(t.files?.[0], t.dataset.clockPhoto === 'custom' ? 'custom' : true); t.value = ''; }
       else if (t.matches('[data-car-photo]')) { this._carPhoto(t.dataset.carPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-set=bdayCalendar]')) { this._save({birthdays: {...normalizeBirthdays(this._profile.birthdays), calendar: t.value || null}}); this._loadBdayEvents(); }

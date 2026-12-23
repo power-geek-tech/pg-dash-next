@@ -228,7 +228,7 @@ function pixelFace(ctx) {
 export const CUSTOM_COLORS = {snow: '#ffffff', amber: '#ffb54d', mint: '#6fe3b4', sky: '#7cc6ff', rose: '#ff8fae', violet: '#b8a0ff'};
 export function customBg(l, hassUrl) {
   const a = CUSTOM_COLORS[l.accent] || CUSTOM_COLORS.snow;
-  return `<div class="cu-bg" style="--cua:${a}">${l.photo ? '' : '<i class="cu-wash"></i>'}<i class="cu-shade"></i></div>`;
+  return `<div class="cu-bg" style="--cua:${a}">${l.photo || l.video ? '' : '<i class="cu-wash"></i>'}<i class="cu-shade"></i></div>`;
 }
 
 /** A saver's background now: the same string while nothing in it changes, so it's drawn again only when it does. */

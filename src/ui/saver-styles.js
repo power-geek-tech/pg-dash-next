@@ -126,6 +126,11 @@ ${sv_ON} .px-st{animation:px-tw 5s steps(2) infinite}${sv_ON} .px-st.b{animation
 .clockm[data-saver=custom] .ck-photo{opacity:1}
 .cu-ink .fr-date,.cu-ink .fr-line svg.i,.cu-ink small{color:var(--cua)}
 .cu-ink .an-m,.cu-ink .an-sec{color:var(--cua)}
+.ck-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;pointer-events:none;opacity:.9;transition:opacity .6s}   /* Custom's video (GitHub #2): over the photo, under the shade */
+.clockm:not([data-video]) .ck-video{display:none}
+.clockm.dim .ck-video{opacity:.42}.clockm.dim.reveal .ck-video{opacity:.9}
+.clockm[data-video]{--ck-hi:1;--ck-lo:.94}
+.clockm[data-saver=custom][data-video] .cu-ink{text-shadow:0 0 2px rgba(0,0,0,.7),0 0 10px rgba(0,0,0,.5),0 0 28px rgba(0,0,0,.35)}
 .clockm[data-saver=custom][data-photo] .cu-ink{text-shadow:0 0 2px rgba(0,0,0,.7),0 0 10px rgba(0,0,0,.5),0 0 28px rgba(0,0,0,.35)}
 .clockm[data-saver=custom] .ck-stage{padding:calc(var(--ch) * 7) calc(var(--cw) * 6)}
 
