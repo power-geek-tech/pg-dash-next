@@ -9,7 +9,7 @@ import {roomsBlocks} from './rooms.js';
 import {climateBlocks} from './climate.js';
 import {mediaBlocks} from './media.js';
 import {securityBlocks, SEC_CARDS, SUMMARY} from './security.js';
-import {tasksBlocks} from './tasks.js';
+import {tasksBlocks} from './family.js';
 import {alertsBlocks} from './alerts.js';
 import {sportsBlocks} from './sports.js';
 

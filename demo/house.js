@@ -282,8 +282,8 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('sun.sun', 'above_horizon', {friendly_name: 'Sun', next_setting: iso(9 * 3600e3), next_rising: iso(22 * 3600e3)});
   add('calendar.family', 'off', {friendly_name: 'Family'});
   add('calendar.school', 'off', {friendly_name: 'School'});
-  add('todo.groceries', '4', {friendly_name: 'Groceries', supported_features: 15});
-  add('todo.chores', '3', {friendly_name: 'Chores', supported_features: 15});
+  add('todo.groceries', '4', {friendly_name: 'Groceries', supported_features: 127});
+  add('todo.chores', '3', {friendly_name: 'Chores', supported_features: 127});
 
   return {
     states,
@@ -308,6 +308,7 @@ export function demoEvents(calendarId, now = new Date()) {
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export const DEMO_TODO = {
-  'todo.groceries': [['Milk'], ['Eggs'], ['Coffee beans'], ['Avocados'], ['Pasta', true]],
-  'todo.chores': [['Take out recycling', false, 0], ['Feed the cat'], ['Water the plants', false, 1], ['Laundry', true]],
+  // [name, done, due in days, description]: the Family page (3.1.0) reads who did what from the description.
+  'todo.groceries': [['Milk', false, null, 'Added by Mia'], ['Eggs', false, null, 'Leo: the brown ones\nAdded by Leo'], ['Coffee beans', false, null, 'Added by Sam'], ['Avocados'], ['Pasta', true, null, 'Added by Alex · Done by Sam']],
+  'todo.chores': [['Take out recycling', false, 0, 'For Leo'], ['Feed the cat', true, 0, 'For Mia\nDone by Mia'], ['Unload the dishwasher', false, 0, 'For Mia'], ['Vacuum the stairs', false, -1, 'For Leo'], ['Water the plants', false, 1], ['Wipe the counters', false, 0]],
 };

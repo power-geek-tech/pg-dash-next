@@ -97,7 +97,7 @@ export function whereIs(ctx, id) {
   if (domain === 'climate') return listed('thermostats', 'climate', 'Climate');
   if (domain === 'camera') return e.available ? listed('cameras', 'security', 'Security') : off('Offline', 'Security shows a camera only while it’s working.', null);
   if (domain === 'alarm_control_panel') return p.alarmPanel === id ? page('security', 'Security') || on('Security') : off('Not chosen', 'Choose the alarm panel in Settings → Security.', 'security');
-  if (domain === 'todo') return listed('todos', 'tasks', 'Tasks');
+  if (domain === 'todo') return listed('todos', 'tasks', 'Family');
   if (PLACEABLE.has(domain)) {
     const sec = domain === 'scene' ? `scenes:${e.room}` : `room:${e.room}`, R = m.rooms[e.room];
     const inRoom = R && (R.lights.includes(id) || R.fans.includes(id) || R.switches.includes(id) || R.scenes.includes(id) || (R.covers.includes(id) && (byHand || !e.access)));

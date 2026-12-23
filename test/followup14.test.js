@@ -8,7 +8,7 @@ import {resolveLayout} from '../src/core/layout.js';
 import {backDepth, backStep} from '../src/core/phone.js';
 import {renderSettings, settingsSplit, SETTINGS_PAGES} from '../src/ui/settings.js';
 
-const states = {...house.states, 'sensor.meter_power': {state: '900', attributes: {friendly_name: 'Meter', device_class: 'power', unit_of_measurement: 'W'}}, 'calendar.family': {state: 'off', attributes: {friendly_name: 'Family'}}, 'todo.chores': {state: '1', attributes: {friendly_name: 'Chores'}},
+const states = {...house.states, 'sensor.meter_power': {state: '900', attributes: {friendly_name: 'Meter', device_class: 'power', unit_of_measurement: 'W'}}, 'calendar.family': {state: 'off', attributes: {friendly_name: 'Family'}}, 'todo.chores': {state: '1', attributes: {friendly_name: 'Chores'}}, 'todo.groceries': {state: '2', attributes: {friendly_name: 'Groceries'}},
   'person.sam': {state: 'home', attributes: {friendly_name: 'Sam'}}, 'sensor.den_next_alarm': {state: 'unavailable', attributes: {device_class: 'timestamp'}}, 'timer.egg': {state: 'idle', attributes: {friendly_name: 'Egg'}}, 'input_text.tablet_page': {state: '', attributes: {friendly_name: 'Tablet page'}},
   'binary_sensor.kitchen_back_door': {state: 'off', attributes: {friendly_name: 'Back Door', device_class: 'door'}},
   'alarm_control_panel.home': {state: 'disarmed', attributes: {friendly_name: 'Alarm', supported_features: 3}}};
@@ -49,7 +49,7 @@ test('every setting has its place', () => {
     media: ['data-v="media"', 'player-add-open', 'data-sec="players"', 'data-hold="player.media_player.'],
     security: ['data-v="security"', 'data-k="confirmSecurity"', 'data-set="alarmPanel"', 'data-act="contact-open"', 'data-act="protect-pick"'],
     calendar: ['data-v="calendar"', 'data-act="toggle-cal"', 'data-act="clock-set" data-k="events"', 'data-act="ticker-on"'],
-    tasks: ['data-v="tasks"', 'data-sec="todos"'],
+    tasks: ['data-v="tasks"', 'data-sec="todos"', 'data-set="choresList"', 'data-k="familyWho"', 'data-k="sounds"'],
     vehicles: ['data-v="vehicles"'],
     sports: ['TeamTracker'],
     announce: ['HA-nnounce'],
@@ -80,7 +80,7 @@ test('what is hidden shows with its feature, and all of it under Hidden Items', 
 test('a page that is off says so and keeps its settings in reach', () => {
   const off = {services: ['rooms']};
   assert.match(page(null, phone, off), /Media<\/b><small>Page off/);
-  assert.match(page('tasks', phone, off), /aria-checked="false" aria-label="Tasks page"[\s\S]*Off on this display[\s\S]*data-sec="todos"/);
+  assert.match(page('tasks', phone, off), /aria-checked="false" aria-label="Family page"[\s\S]*Off on this display[\s\S]*data-sec="todos"/);
 });
 
 test('Back leaves a panel, then the section, then Settings', () => {

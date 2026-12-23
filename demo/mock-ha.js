@@ -148,8 +148,18 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   };
 
   // ── to-do lists ──
-  const todo = Object.fromEntries(Object.entries(DEMO_TODO).map(([id, items]) => [id, items.map(([summary, done, dueIn], i) => ({uid: `${id}-${i}`, summary, status: done ? 'completed' : 'needs_action',
-    ...(dueIn != null ? {due: new Date(+now + dueIn * 864e5).toISOString().slice(0, 10)} : {})}))]));
+  const todo = Object.fromEntries(Object.entries(DEMO_TODO).map(([id, items]) => [id, items.map(([summary, done, dueIn, description], i) => ({uid: `${id}-${i}`, summary, status: done ? 'completed' : 'needs_action',
+    ...(dueIn != null ? {due: localDay(new Date(+now + dueIn * 864e5))} : {}), ...(description ? {description} : {})}))]));
+  function localDay(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+  // The chores automation (Family page, 3.1.0): PG Dash writes it; the demo keeps one ready, and Run adds today's chores as Home Assistant would.
+  const demoChores = [{id: 'c1', name: 'Take out recycling', who: 'person.leo', days: [1, 4], time: null}, {id: 'c2', name: 'Feed the cat', who: 'person.mia', days: [0, 1, 2, 3, 4, 5, 6], time: '08:00'},
+    {id: 'c3', name: 'Unload the dishwasher', who: 'person.mia', days: [1, 2, 3, 4, 5], time: null}, {id: 'c4', name: 'Wipe the counters', who: null, days: [0, 1, 2, 3, 4, 5, 6], time: '20:00'}];
+  function runChores(cfg) {
+    const v = cfg?.variables || {}, list = v.pg_list, today = localDay(new Date(clock()));
+    if (!todo[list]) return;
+    const have = todo[list], adds = (v.pg_days?.[String(new Date(clock()).getDay())] || []).filter(c => !have.some(x => x.summary === c.name && String(x.due || '').startsWith(today)));
+    saveTodo(list, [...have, ...adds.map((c, i) => ({uid: `${list}-${clock()}-${i}`, summary: c.name, status: 'needs_action', due: c.at ? `${today}T${c.at}` : today, ...(c.note ? {description: c.note} : {})}))]);
+  }
   function saveTodo(id, items) {
     todo[id] = items;
     set(id, String(items.filter(x => x.status !== 'completed').length));
@@ -195,7 +205,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     input_text: {set_value: (id, d) => set(id, String(d.value ?? ''))},
     input_number: {set_value: (id, d) => set(id, String(d.value))},
     input_button: {press: id => set(id, new Date(clock()).toISOString())},
-    automation: onOff,
+    automation: {...onOff, trigger: id => runChores(get(id)?.attributes?.demo_config)},
     counter: {increment: id => set(id, String(+get(id).state + 1)), decrement: id => set(id, String(+get(id).state - 1)), reset: id => set(id, String(get(id).attributes.initial ?? 0))},
     timer: {
       start: (id, d) => { const a = get(id).attributes, left = d.duration ? durationOf(d.duration) : get(id).state === 'paused' ? durationOf(a.remaining) : durationOf(a.duration), ends = clock() + left * 1000;
@@ -232,8 +242,9 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       select_source: (id, d) => set(id, null, {source: d.source}),
       turn_on: id => set(id, 'idle', {volume_level: get(id).attributes.volume_level ?? 0.25, is_volume_muted: false}), turn_off: mediaOff,
       play_media: (id, d) => play(id, QUEUES[d.media_content_id] ? d.media_content_id : undefined)},
-    todo: {update_item: (id, d) => saveTodo(id, todo[id].map(x => (x.uid === d.item || x.summary === d.item ? {...x, ...(d.status ? {status: d.status} : {}), ...(d.rename ? {summary: d.rename} : {})} : x))),
-      add_item: (id, d) => saveTodo(id, [...todo[id], {uid: `${id}-${clock()}-${todo[id].length}`, summary: d.item, status: 'needs_action'}]),
+    todo: {update_item: (id, d) => saveTodo(id, todo[id].map(x => (x.uid === d.item || x.summary === d.item ? {...x, ...(d.status ? {status: d.status} : {}), ...(d.rename ? {summary: d.rename} : {}), ...('description' in d ? {description: d.description} : {})} : x))),
+      add_item: (id, d) => saveTodo(id, [...todo[id], {uid: `${id}-${clock()}-${todo[id].length}`, summary: d.item, status: 'needs_action', ...(d.description ? {description: d.description} : {}), ...(d.due_date || d.due_datetime ? {due: d.due_date || String(d.due_datetime).replace(' ', 'T')} : {})}]),
+      remove_item: (id, d) => saveTodo(id, todo[id].filter(x => ![].concat(d.item).includes(x.uid))),
       remove_completed_items: id => saveTodo(id, todo[id].filter(x => x.status !== 'completed'))},
   };
 
@@ -331,7 +342,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   const hass = {
     config: {version: '2026.12.3', unit_system: {temperature: '°F', length: 'mi', wind_speed: 'mph', pressure: 'psi', accumulated_precipitation: 'in'}, time_zone: 'America/New_York'},
     states: house.states, themes: {darkMode: dark}, locale: {time_format: '12', language: 'en'}, language: 'en',
-    user: {is_admin: true, name: 'Sam Rivera'}, callService,
+    user: {id: 'user_sam', is_admin: true, name: 'Sam Rivera'}, callService,
     // Uploaded pictures (Settings → Birthdays) stay in this page: /api/image/serve/<id>/… is drawn from the file itself.
     hassUrl: u => (uploads.get(String(u).split('/')[4]) || u),
     fetchWithAuth: async (path, init = {}) => {
@@ -352,8 +363,11 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
         const id = auto[1], ent = Object.keys(house.states).find(e => e.startsWith('automation.') && house.states[e].attributes.id === id) || `automation.${id}`;
         if (method === 'POST') { house.states[ent] = {state: house.states[ent]?.state || 'on', last_changed: new Date(clock()).toISOString(), last_updated: new Date(clock()).toISOString(), attributes: {id, friendly_name: body?.alias || id, demo_config: body}}; changed(); return {result: 'ok'}; }
         if (method === 'DELETE') { delete house.states[ent]; changed(); return {result: 'ok'}; }
+        if (id === 'pg_dash_chores' && !house.states[ent]) return {variables: {pg_dash: {v: 1, list: 'todo.chores', chores: demoChores}}};
         return house.states[ent]?.attributes.demo_config || null;
       }
+      if (path === 'config/config_entries/flow') return {flow_id: 'demo-flow', type: 'form', step_id: 'user'};   // Make the Chores list: the demo has one already
+      if (path.startsWith('config/config_entries/flow/')) return {type: 'create_entry'};
       const m = path.match(/^calendars\/([^?]+)\?(.*)/);
       if (!m) return [];
       const q = new URLSearchParams(m[2]), from = new Date(q.get('start')), to = new Date(q.get('end'));

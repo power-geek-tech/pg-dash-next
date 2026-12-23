@@ -1,5 +1,5 @@
 // PG Dash (Next) custom card: `type: custom:pg-dash-next`, meant for a panel view on a wall display or a phone.
-// Home is this display's own room; Rooms, Climate, Media, Security, Calendar and Tasks are the same on every display.
+// Home is this display's own room; Rooms, Climate, Media, Security, Calendar and Family are the same on every display.
 import {buildModel} from './core/model.js';
 import {loadRegistries} from './core/hass.js';
 import {changeUrgency, changeWait, unlistedIds, CHANGE_NOW, REGISTRY_EVENTS, REGISTRY_SETTLE_MS, REGISTRY_FALLBACK_MS} from './core/churn.js';
@@ -10,7 +10,7 @@ import {motionState} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
 import {PAGES, createProfileStore, CLIMATE_SC_MAX, CAM_SC_MAX, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, namedPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, helperChange, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, mediaOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
-  fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoToggleCalls, todoAddCalls, todoClearCalls,
+  fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
   browseSources, shuffleCalls, repeatCalls, nextRepeat, seekCalls, stopCalls, mediaPickCalls, pauseAllCalls, volumeControl, volumePlayer} from './core/actions.js';
 import {phaseOf, isEvening, eventTimes} from './core/time.js';
@@ -61,7 +61,9 @@ import {renderSecurity, liveCameraCard, protectSheet} from './ui/security.js';
 import {protectPlan, protectChosen, cleanProtect, isSecureNow, sentText, PROTECT_ARM} from './core/protect.js';
 import {renderCalendar, calDaySheet, calEventSheet} from './ui/calendar.js';
 import {calRange, calStep, cleanCalView} from './core/calmonth.js';
-import {renderTasks} from './ui/tasks.js';
+import {renderTasks, famInfo, famItemSheet, famWhoSheet, choresSheet} from './ui/family.js';
+import {coinSound} from './ui/sound.js';
+import {TODO_NOTE, TODO_DUE_TIME, CHORES_AUTO_ID, ACTOR_MS, actorNow, cleanChore, cleanChores, choresAutomation, choresFrom, familyAddCalls, familyTickCalls, familyCommentCalls, familyRemoveCalls, coinSide} from './core/family.js';
 import {renderVehicles, carDetailsSheet, carMenuSheet, carRowMenuSheet, carPartMenuSheet, carMapSheet, carClimateSheet, carTiresSheet, carHistorySheet, carStartSheet, CAR_SAFETY} from './ui/vehicles.js';
 import {renderCovers, shadeRooms} from './ui/covers.js';
 import {homePlayers, homePlayersPatch, addPlayer} from './core/players.js';
@@ -1499,6 +1501,7 @@ class PgDash extends HTMLElement {
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
       hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
       layout: this._layoutInfo || this._resolve(this._screen()),
+      famActor: this._famPicked?.until > +now ? this._famPicked.id || null : null, coin: this._coin || null,
       motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
       energy: {rates: this._registries.energy || null, hist: this._energyHist || null},
       climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
@@ -1781,6 +1784,9 @@ class PgDash extends HTMLElement {
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }
     }
     else if (s.type === 'alarms') html = alarmsSheet(ctx, s);
+    else if (s.type === 'fam-item') html = famItemSheet(ctx, s);
+    else if (s.type === 'fam-who') html = famWhoSheet(ctx);
+    else if (s.type === 'chores') html = choresSheet(ctx, s);
     else if (s.type === 'ann-grp') {
       html = annGroupSheet(ctx, s);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }
@@ -2150,6 +2156,97 @@ class PgDash extends HTMLElement {
     await this._store.setAlarms(list.filter(x => x.id !== id));
     this._toast(`${a.name || 'Alarm'} deleted`, 'trash');
     this._alarmOpen();
+  }
+
+  // ── Family (3.1.0, src/core/family.js): who did what goes in each to-do item's description; chores are one automation ──
+
+  /** Runs `go(person)` with who's acting, asking Who's this? first on a shared display. A list without notes records no name, so it never asks. */
+  _famAs(list, go) {
+    if (!(this._model.entities[list]?.features & TODO_NOTE)) return go(null, false);
+    const people = famInfo(this._ctx()).people;
+    const who = actorNow({mode: this._profile.familyWho, phone: this._layoutInfo?.name === 'phone', people, userId: this._hass.user?.id, picked: this._famPicked});
+    if (who !== undefined) { if (this._famPicked?.until > Date.now()) this._famPicked = {...this._famPicked, until: Date.now() + ACTOR_MS}; return go(who, true); }
+    this._sheet = {type: 'fam-who', go, back: this._sheet};
+    this._render();
+  }
+  _famItem(list, uid) { return (this._todo[list] || []).find(i => i.uid === uid) || null; }
+  _famTick(list, uid) {
+    const item = this._famItem(list, uid);
+    if (!item) return;
+    this._famAs(list, (who, note) => {
+      this._haptic();
+      this._call(familyTickCalls(list, item, {who, note}));
+      this._todo = {...this._todo, [list]: this._todo[list].map(i => (i === item ? {...i, status: i.status === 'completed' ? 'needs_action' : 'completed'} : i))};
+      this._render();
+    });
+  }
+  /** The chores editor: its chores are read back from the automation, so any administrator's display has the same list. */
+  async _choresOpen() {
+    this._sheet = {type: 'chores', chores: this._sheet?.type === 'chores' ? this._sheet.chores : null, loading: true};
+    this._render();
+    if (!this._hass.user?.is_admin) return;
+    let chores = [];
+    try { chores = choresFrom(await this._hass.callApi('GET', `config/automation/config/${CHORES_AUTO_ID}`)); } catch { /* none yet */ }
+    if (this._sheet?.type === 'chores') { this._sheet = {type: 'chores', chores}; this._render(); }
+  }
+  async _choresWrite(chores, after) {
+    const s = this._sheet, info = famInfo(this._ctx()), list = info.chores;
+    if (!list || !this._hass.user?.is_admin) return;
+    this._sheet = {...s, busy: true, error: null};
+    this._render();
+    try {
+      if (chores.length) {
+        await this._hass.callApi('POST', `config/automation/config/${CHORES_AUTO_ID}`, choresAutomation(chores, {list, people: info.people, timed: !!(this._model.entities[list]?.features & TODO_DUE_TIME)}));
+        // Today's chores go on the list now: the automation runs once (it skips any already there). Its entity can take a moment to appear.
+        for (let i = 0; i < 10; i++) {
+          const ent = Object.keys(this._hass.states).find(k => k.startsWith('automation.') && this._hass.states[k].attributes?.id === CHORES_AUTO_ID);
+          if (ent) { if (this._hass.states[ent].state === 'off') await this._hass.callService('automation', 'turn_on', {entity_id: ent}).catch(() => {}); await this._hass.callService('automation', 'trigger', {entity_id: ent, skip_condition: true}).catch(() => {}); break; }
+          await new Promise(ok => setTimeout(ok, 500));
+        }
+      } else await this._hass.callApi('DELETE', `config/automation/config/${CHORES_AUTO_ID}`).catch(() => {});
+      this._toast(after, 'check');
+      this._sheet = {type: 'chores', chores};
+    } catch (e) {
+      this._sheet = {...this._sheet, busy: false, error: `Home Assistant didn’t save it: ${e?.body?.message || e?.message || e?.error || 'no answer'}`};
+    }
+    this._render();
+  }
+  _choreSave() {
+    const s = this._sheet, c = cleanChore({...s.draft, id: s.edit || Date.now().toString(36)});
+    if (!c) { this._sheet = {...s, error: 'Give it a name and at least one day.'}; return this._render(); }
+    const list = cleanChores(s.chores || []);
+    return this._choresWrite(s.edit ? list.map(x => (x.id === c.id ? c : x)) : [...list, c], s.edit ? `${c.name} changed` : `${c.name} added`);
+  }
+  _choreDelete(id) {
+    const s = this._sheet;
+    if (!s.sure) { this._sheet = {...s, sure: true}; return this._render(); }
+    const c = (s.chores || []).find(x => x.id === id);
+    return this._choresWrite(cleanChores(s.chores).filter(x => x.id !== id), `${c?.name || 'Chore'} deleted`);
+  }
+  /** Makes a Local To-do list called Chores (administrators), through Home Assistant's integration setup. */
+  async _famMakeList() {
+    const s = this._sheet;
+    if (!this._hass.user?.is_admin || s?.busy) return;
+    this._sheet = {...s, busy: true, error: null};
+    this._render();
+    try {
+      const flow = await this._hass.callApi('POST', 'config/config_entries/flow', {handler: 'local_todo', show_advanced_options: false});
+      const done = await this._hass.callApi('POST', `config/config_entries/flow/${flow.flow_id}`, {todo_list_name: 'Chores'});
+      if (done?.type !== 'create_entry') throw new Error(done?.errors ? Object.values(done.errors).join(', ') : 'it wasn’t made');
+      this._toast('Chores list made', 'check');
+      for (let i = 0; i < 10 && !famInfo(this._ctx()).chores; i++) await new Promise(ok => setTimeout(ok, 500));
+      return this._choresOpen();
+    } catch (e) {
+      this._sheet = {...this._sheet, busy: false, error: `Home Assistant didn’t make it: ${e?.body?.message || e?.message || 'no answer'}`};
+      this._render();
+    }
+  }
+  _coinFlip() {
+    const side = coinSide(), still = this._motion() !== 'on';
+    this._coin = {side, n: (this._coin?.n || 0) + 1};
+    this._haptic();
+    if (this._profile.sounds) coinSound(still ? 0.25 : 1.05);
+    this._render();
   }
 
   _annCan() {
@@ -3100,14 +3197,7 @@ class PgDash extends HTMLElement {
       }
       case 'cal-day': this._sheet = {type: 'cal-day', day: el.dataset.v}; return this._render();
       case 'cal-event': this._sheet = {type: 'cal-event', key: el.dataset.v, back: this._sheet?.type === 'cal-day' ? this._sheet : null}; return this._render();
-      case 'todo-tick': {
-        const item = (this._todo[id] || []).find(i => i.uid === el.dataset.uid);
-        if (!item) return;
-        this._call(todoToggleCalls(id, item));
-        this._todo = {...this._todo, [id]: this._todo[id].map(i => (i === item ? {...i, status: i.status === 'completed' ? 'needs_action' : 'completed'} : i))};
-        this._haptic();
-        return this._render();
-      }
+      case 'todo-tick': return this._famTick(id, el.dataset.uid);   // Home's to-do tile too: who ticked it off goes in its note, as on the Family page
       case 'todo-clear': return this._call(todoClearCalls(id));
       case 'close-sheet':
         if (this._sheet?.type === 'tile-add' && !this._profile.locked && (cleanTiles(this._profile.tiles).seen || []).length < CARD_REG.length) { const t = cleanTiles(this._profile.tiles); this._sheet = null; return this._save({tiles: {...t, seen: CARD_REG.map(c => c.id)}}); }   // the Add panel has been seen: nothing in it is New any more
@@ -3138,6 +3228,34 @@ class PgDash extends HTMLElement {
       case 'ptz-track': if (e?.ptz?.tracking) { this._haptic(); return this._call(ptzTrackCalls(e, !e.ptz.tracking.on)); } return;
       case 'alarms-open': return this._alarmOpen();
       case 'alarms-ks': window.open('ks://alarms', '_blank'); return;
+      // Family (3.1.0)
+      case 'fam-tick': return this._famTick(id, el.dataset.uid);
+      case 'fam-item': this._sheet = {type: 'fam-item', id, uid: el.dataset.uid}; return this._render();
+      case 'fam-del': {
+        const s = this._sheet, item = this._famItem(id, el.dataset.uid);
+        if (!item) return;
+        if (!s?.sure) { this._sheet = {...s, sure: true}; return this._render(); }
+        this._call(familyRemoveCalls(id, item));
+        this._sheet = null;
+        return this._toast(`${item.summary} deleted`, 'trash');
+      }
+      case 'fam-who-pick': {
+        const s = this._sheet, people = famInfo(this._ctx()).people, who = people.find(x => x.id === id) || null;
+        if (s?.type !== 'fam-who') return;
+        this._famPicked = {id: who?.id || null, until: Date.now() + ACTOR_MS};
+        this._sheet = s.back || null;
+        s.go(who, true);
+        return this._render();
+      }
+      case 'fam-who-forget': this._famPicked = null; return this._render();
+      case 'coin-flip': return this._coinFlip();
+      case 'chores-open': return this._choresOpen();
+      case 'chore-new': this._sheet = {...this._sheet, draft: {name: '', who: null, days: [0, 1, 2, 3, 4, 5, 6], time: null}, edit: null, sure: false, error: null}; return this._render();
+      case 'chore-edit': { const c = (this._sheet?.chores || []).find(x => x.id === id); if (c) this._sheet = {...this._sheet, draft: {...c, days: [...c.days]}, edit: id, sure: false, error: null}; return this._render(); }
+      case 'chore-day': { const d = this._sheet.draft, v = +el.dataset.v; this._sheet = {...this._sheet, draft: {...d, days: d.days.includes(v) ? d.days.filter(x => x !== v) : [...d.days, v].sort()}}; return this._render(); }
+      case 'chore-save': return this._choreSave();
+      case 'chore-del': return this._choreDelete(id);
+      case 'fam-make-list': return this._famMakeList();
       case 'alarm-new': return this._alarmOpen(this._alarmDraft());
       case 'alarm-edit': return this._alarmOpen(this._alarmDraft(id), id);
       case 'alarm-back': return this._alarmOpen();
@@ -3819,7 +3937,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on · turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
         if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});   // the Energy card switch: 'auto', or off   // the Alarm clock switch: 'off', or back to Automatic
@@ -4038,11 +4156,18 @@ class PgDash extends HTMLElement {
     root.addEventListener('pointerdown', ev => { this._lastTouch = Date.now(); zoomPress(this._zoom ||= {}, ev.target); this._down(ev); });
     root.addEventListener('click', ev => { if (!ev.detail) zoomPress(this._zoom ||= {}, ev.target); }, true);   // Enter or Space on a focused button
     root.addEventListener('submit', ev => {
-      const f = ev.target.closest('[data-todo-add]');
-      if (!f) return;
-      ev.preventDefault();
-      const input = f.querySelector('input'), calls = todoAddCalls(f.dataset.todoAdd, input.value);
-      if (calls.length) { this._call(calls); input.value = ''; this._haptic(); }
+      const fa = ev.target.closest('[data-fam-add]'), fc = ev.target.closest('[data-fam-comment]');
+      if (fa || fc) {
+        ev.preventDefault();
+        const input = (fa || fc).querySelector('input'), text = input.value, list = (fa || fc).dataset[fa ? 'famAdd' : 'famComment'];
+        if (!text.trim()) return;
+        input.value = '';
+        return this._famAs(list, (who, note) => {
+          const item = fc && this._famItem(list, fc.dataset.uid);
+          const calls = fa ? familyAddCalls(list, text, {who, note}) : item ? familyCommentCalls(list, item, text, who) : [];
+          if (calls.length) { this._call(calls); this._haptic(); }
+        });
+      }
     });
     root.addEventListener('pointermove', ev => this._move(ev));
     root.addEventListener('pointerup', ev => this._up(ev));
@@ -4079,6 +4204,10 @@ class PgDash extends HTMLElement {
       } else if (t.matches('[data-ann-search]')) {
         this._sheet = {...this._sheet, q: t.value};
         root.querySelector('[data-ann-list]').innerHTML = annPickList(this._ann.info ? this._annInfo().speakers : [], new Set(this._sheet.ids), t.value.trim().toLowerCase(), {p: this._profile, arrange: this._arrange});
+      } else if (t.matches('[data-chore-name], [data-chore-time], [data-chore-who]') && this._sheet?.type === 'chores' && this._sheet.draft) {
+        const k = t.matches('[data-chore-name]') ? 'name' : t.matches('[data-chore-time]') ? 'time' : 'who';
+        this._sheet = {...this._sheet, draft: {...this._sheet.draft, [k]: t.value || (k === 'name' ? '' : null)}};
+        if (k === 'name') { const b = root.querySelector('[data-act=chore-save]'); if (b) b.disabled = !t.value.trim() || !this._sheet.draft.days.length; }
       } else if (t.matches('[data-alarm-time], [data-alarm-name], [data-alarm-person]') && this._sheet?.draft) {
         const k = t.matches('[data-alarm-time]') ? 'time' : t.matches('[data-alarm-name]') ? 'name' : 'person';
         this._sheet = {...this._sheet, draft: {...this._sheet.draft, [k]: k === 'person' ? t.value || null : t.value}};
@@ -4137,6 +4266,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=timer]')) this._save({timer: t.value || null});
       else if (t.matches('[data-set=weather],[data-set=inside]')) this._setSource(t.dataset.set, t.value);
       else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});
+      else if (t.matches('[data-set=choresList]')) this._save({choresList: t.value || null});
       else if (t.matches('[data-set=deviceSize]')) this._save({deviceSize: t.value});
       else if (t.matches('[data-set=defaultPage]')) this._save({defaultPage: t.value});
       else if (t.matches('[data-set=pageHelper]')) this._save({pageHelper: t.value || null});

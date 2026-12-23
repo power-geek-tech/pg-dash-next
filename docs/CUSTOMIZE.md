@@ -76,7 +76,7 @@ Every other page can be rearranged too. Press and hold an open part of the page,
 | **Climate** | Each thermostat, the list of rooms, and its shortcuts once it has some |
 | **Media** | The large player, and the list of speakers and TVs |
 | **Security** | The cameras, the summary, and each list of locks, doors and sensors |
-| **Tasks** | Each to-do list |
+| **Family** | Who's home, Chores, each to-do list, Coin flip |
 | **Sports** | Each team, and the Schedule |
 | **Alerts** | Issues in rooms, Home Assistant's own, and devices with no room |
 

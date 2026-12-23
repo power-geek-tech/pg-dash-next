@@ -9,7 +9,7 @@ import {floorRooms, roomHasPlayers, roomOn, quickGroups, quickShortcuts} from '.
 const PRESET_INFO = {
   house: ['home', () => 'Every page and every room'],
   bedroom: ['bed', room => `Every page and every room, with ${room ? `${room}’s` : 'the room’s'} own shortcuts`],
-  kid: ['bear', (room, media) => `Climate, ${media ? 'Media, ' : ''}Calendar and Tasks, for ${room || 'the Home room'} only`],
+  kid: ['bear', (room, media) => `Climate, ${media ? 'Media, ' : ''}Calendar and Family, for ${room || 'the Home room'} only`],
   guest: ['sofa', room => `Media, for ${room || 'the Home room'} only`],
 };
 export const pageName = (k, p) => pageEntry(k, p)[1];

@@ -3,6 +3,8 @@
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
 import {tilesSettings} from './tiles.js';
 import {annSettings, annCanWord} from './announce.js';
+import {familySettings} from './family.js';
+import {familyListIds, choresListId} from '../core/family.js';
 import {SAVER_NAMES} from '../core/saver.js';
 import {compareVersions} from '../core/selfupdate.js';
 import {CAL_PALETTE, CAL_COLOR_NAMES} from '../core/calcolors.js';
@@ -750,11 +752,11 @@ function tickerCard(m, p) {
   return setCard('', sw + choice + rows + '<p class="set-note">It scrolls slowly, or shows one event at a time with Animations off, reduced motion, or on a phone. Tap an event for its details.</p>', {key: 'ticker'});
 }
 
+// Family (3.1.0, was Tasks): its lists are Tasks' switches (section todos), with chores, who's acting and sounds (src/ui/family.js).
 function tasksPage(ctx) {
   const {m, p} = ctx;
-  const items = featureItems(m, p, 'todos');
-  return pageCard(ctx, 'tasks')
-    + setCard('To-do lists', items.length ? `<div class="page-list cols">${items.map(i => itemRow(i, itemName(m, i.id))).join('')}</div>` : '<div class="empty">Home Assistant has no to-do lists yet.</div>', {sub: items.length ? `${onOf(items)} on this display` : ''});
+  const listRows = ids => { const items = featureItems(m, p, 'todos').filter(i => ids.includes(i.id)); return {html: items.map(i => itemRow(i, itemName(m, i.id))).join(''), sub: items.length ? `${onOf(items)} on this display` : ''}; };
+  return familySettings(ctx, {setCard, pageCard, listRows});
 }
 
 // The shades page: what it's called (the navigation's name and icon follow), and which way a shade's tile is dragged.
@@ -831,7 +833,7 @@ export const SETTINGS_PAGES = {
   media: ['Media', 'music', mediaPage, ifOn('media', ({m, p}) => `${featureItems(m, p, 'players').filter(i => i.on).length} speakers & TVs`)],
   security: ['Security', 'shield', securityPage, ifOn('security', ({p}) => (p.confirmSecurity ? 'Asks before unlocking' : 'Doesn’t ask before unlocking'))],
   calendar: ['Calendar', 'calendar', calendarPage, ifOn('calendar', ({m, p}) => some(m.calendars.filter(c => !(p.calendarsOff || []).includes(c.id)).length, 'calendar'))],
-  tasks: ['Tasks', 'tasks', tasksPage, ifOn('tasks', ({m, p}) => some(featureItems(m, p, 'todos').filter(i => i.on).length, 'list'))],
+  tasks: ['Family', 'people', tasksPage, ifOn('tasks', ({m, p}) => [some(familyListIds(m, p).length, 'list'), choresListId(m, p) ? 'chores' : ''].filter(Boolean).join(' · '))],
   vehicles: ['Vehicles', 'car', vehiclesPage, ifOn('vehicles', ({m}) => (m.cars?.length ? some(m.cars.length, 'car') : 'No cars found'))],
   sports: ['Sports', 'trophy', sportsSettings, ({p, states}) => { const t = allTeams(states, p), s = sportsSources(states); return !t.length ? (s.teams || s.wrestling ? 'Off on this display' : 'Needs TeamTracker or Wrestling Tracker') : `${some(t.filter(g => !(p.sportsOff || []).includes(g.id)).length, 'team')}${showsCard(p, 'sports') ? '' : ' · off on Home'}`; }],
   announce: ['Announcements', 'megaphone', ctx => annSettings(ctx, {setCard, pageCard, setRow: infoRow}), ({p, annInstalled, annCan}) => (!annInstalled ? 'Needs HA-nnounce' : hasService(p, 'announce') ? annCanWord(annCan) : 'Page off')],

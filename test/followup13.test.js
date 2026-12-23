@@ -9,7 +9,7 @@ import {proposePreset, quickPatch, quickTap, quickGroups, quickShortcuts, roomSh
 import {exportSettings, readSettings, planImport} from '../src/core/transfer.js';
 import {playerOrder, renderMedia} from '../src/ui/media.js';
 import {renderClimate} from '../src/ui/climate.js';
-import {renderTasks} from '../src/ui/tasks.js';
+import {renderTasks} from '../src/ui/family.js';
 import {renderSetup} from '../src/ui/setup.js';
 import {allSettings} from './settings-pages.js';
 
@@ -111,7 +111,8 @@ test('rooms apply to Rooms, Climate and Media alike', () => {
 test('thermostats and to-do lists can be hidden', () => {
   let p = quickTap(prof('kitchen'), m, 'item', {sec: 'thermostats', id: 'climate.upstairs'});
   assert.doesNotMatch(renderClimate({m, p, weather: null, arrange: null}), /data-key="ts-/);
-  const tasks = x => renderTasks({m, p: x, now: new Date(), todo: {}});
+  // Family (3.1.0, was Tasks): a list called Chores is the chores card, so here it's turned off to stay an ordinary list.
+  const tasks = x => renderTasks({m, p: {...x, choresList: 'off'}, now: new Date(), todo: {}, states: {}});
   p = quickTap(p, m, 'item', {sec: 'todos', id: 'todo.groceries'});
   assert.match(tasks(p), /Chores/); assert.doesNotMatch(tasks(p), /Groceries/);
   assert.match(tasks(quickTap(p, m, 'item', {sec: 'todos', id: 'todo.chores'})), /No to-do lists are on for this display/);
@@ -143,7 +144,7 @@ test('a new display ends with Quick Setup; one already in use does not, and find
   let x = ['android', 'tablet', 'medium', 'sams_room'].reduce(setupPick, {...startSetup(fresh, {rooms: m.rooms}), deviceName: 'Sam’s tablet', step: 'os'});
   assert.equal(x.step, 'preset');
   assert.equal(setupMove(x, 1), x, 'a preset is needed');
-  assert.match(renderSetup(x, {m, p: fresh}), /Whole Home[\s\S]*Bedroom[\s\S]*Kids’ Room[\s\S]*Climate, Calendar and Tasks, for Sam.{1,6}s Room only[\s\S]*Guest/);
+  assert.match(renderSetup(x, {m, p: fresh}), /Whole Home[\s\S]*Bedroom[\s\S]*Kids’ Room[\s\S]*Climate, Calendar and Family, for Sam.{1,6}s Room only[\s\S]*Guest/);
   x = withDraft(setupPick(x, 'kid'), fresh, m);
   assert.ok(setupIsLast(x) && setupDone(x));
   assert.match(renderSetup(x, {m, p: fresh}), /Review Kids’ Room[\s\S]*Finish</);

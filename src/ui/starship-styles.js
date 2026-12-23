@@ -38,8 +38,8 @@ ${SHIP} .page-h :is(.end,.syncnote){order:2;margin-left:0}
 
 /* ── cards and panels: an elbow of color round the top left ── */
 ${SHIP} .card{border:0 solid var(--lc-lilac);border-top-width:7px;border-left-width:12px;border-radius:26px 0 0 6px}
-${SHIP} :is(.col,.pcol,.grid,.set-col,.climate,.media,.security,.cal,.tasks,.phone-home)>.card:nth-child(3n+2){border-color:var(--lc-blue)}
-${SHIP} :is(.col,.pcol,.grid,.set-col,.climate,.media,.security,.cal,.tasks,.phone-home)>.card:nth-child(3n){border-color:var(--lc-peach)}
+${SHIP} :is(.col,.pcol,.grid,.set-col,.climate,.media,.security,.cal,.tasks,.fam,.phone-home)>.card:nth-child(3n+2){border-color:var(--lc-blue)}
+${SHIP} :is(.col,.pcol,.grid,.set-col,.climate,.media,.security,.cal,.tasks,.fam,.phone-home)>.card:nth-child(3n){border-color:var(--lc-peach)}
 ${SHIP} .card.roomcard{border-color:var(--lc-orange)}
 /* a thermostat's elbow says what the equipment is doing */
 ${SHIP} .card.tstat{border-color:var(--lc-blue)}
