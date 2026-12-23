@@ -26,3 +26,9 @@ test('Mini: the Tap anywhere hint sits above the buttons instead of taking their
   assert.match(css, /\.pg\[data-layout=mini\] \.ck-ctl \.ck-hint\{position:absolute;[^}]*bottom:100%/);
   assert.match(css, /\.pg\[data-layout=mini\] \.ck-ctl\{[^}]*position:relative/);
 });
+
+test('Classic’s clock card: its pills on one line, and a smaller time on a short screen, so they stay in the card', () => {
+  const css = readFileSync(new URL('../src/ui/styles.js', import.meta.url), 'utf8');
+  assert.match(css, /\.a-clock \.tm-home\.tm-chips\{flex-wrap:nowrap;overflow-x:auto/);
+  assert.match(css, /@media \(max-height:700px\)\{\s*\.pg\[data-layout=wide\] \.a-clock\.hero\{/);
+});

@@ -1145,6 +1145,16 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .tm-home.tm-chips{flex-direction:row;flex-wrap:wrap;margin-top:0;gap:6px}.pg:not([data-layout=mini]) .tm-home.tm-chips{margin-top:12px}.tm-chip{height:30px;flex:none}.tm-chip .tm-left{font-size:14px;line-height:1}.tm-chip.paused{color:var(--ink2)}
 .tm-wash{display:flex;flex-wrap:wrap;gap:6px}.tm-wash>.chip{padding-inline:10px;gap:6px}.tm-chip.tm-done{color:var(--good);background:color-mix(in srgb,var(--good) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--good) 45%,transparent)}.tm-chip>.num{font-weight:700;margin-left:2px}
 .tm-home.tm-sheet{margin:0 0 14px}
+/* Classic's clock card has a fixed height: its pills stay on one line (sideways if there are many), and on a short screen the time
+   and greeting are smaller, so the pills fit inside the card instead of running over the card below (1024x600) */
+.pg:not([data-layout=phone]):not([data-layout=mini]) .a-clock .tm-home.tm-chips{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+.pg .a-clock .tm-home.tm-chips::-webkit-scrollbar{display:none}
+@media (max-height:700px){
+  .pg[data-layout=wide] .a-clock.hero{padding:16px 18px 12px}
+  .pg[data-layout=wide] .a-clock .clock{font-size:64px}
+  .pg[data-layout=wide] .a-clock .greet{font-size:16px;margin-top:4px}
+  .pg[data-layout=wide] .a-clock .tm-home.tm-chips{margin-top:8px}
+}
 .tm-name{width:100%;margin-bottom:12px}
 /* The clock's popup (3.1.0): Timer, Alarm and Stopwatch tabs, and the stopwatch. */
 .ck-tabs{display:flex;margin:0 0 14px}.ck-tabs button{flex:1;justify-content:center;gap:6px}.ck-tabs button svg{width:17px;height:17px}

@@ -1426,7 +1426,7 @@ Things noticed while working on another item. Don't fix them unless I ask.
 
 - 2026-12-22 (item 68): the clock tile's existing Digital look at Wide size on a 1280×800 Standard grid: the date sits under the large time and the watching pills are cut off at the bottom (two pills plus an alarm don't fit 2×1). Same before 68; the new Stacked and dial looks use a side column with one pill instead. Not changed. **Fixed in 3.1.0 (2026-12-23, you asked):** Wide Digital is now the time (smaller, `clamp(52px,7.2vw,84px)`) beside the side column with the date, one alarm and one pill (`tt-dw`), as Stacked and the dials have.
 
-- 2026-12-23 (while checking the item 68 fix): Classic Home at 1024×600 (Wide layout): the clock card's timer and washer pills overflow below the card onto the weather cards. Not changed.
+- 2026-12-23 (while checking the item 68 fix): Classic Home at 1024×600 (Wide layout): the clock card's timer and washer pills overflow below the card onto the weather cards. **Fixed in 3.1.0 (2026-12-23, you asked):** the card's pills stay on one line (sideways when there are many), and under 700 px tall the Wide clock card's time, greeting and padding are smaller. (Wide on a 1024-wide screen is wider than the screen anyway; Auto picks Compact there.)
 
 ## Start now
 
