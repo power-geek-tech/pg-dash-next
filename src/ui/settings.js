@@ -358,7 +358,7 @@ function navigationPage({m, p, layout, states = {}, tabs = enabledPages(p)}) {
         ${dockRow(up, 'Navigation position, upright', 'upright')}
         ${dockRow(side, 'Navigation position, landscape', 'turned sideways')}
         ${SCALING ? `<div class="set-row"><div><b>Size</b><span>Scale everything on this screen · ${p.zoom}%</span></div><input type="range" min="70" max="140" step="5" value="${p.zoom}" data-set="zoom"></div>` : ''}
-        ${layout.name === 'phone' ? '' : pgSettingsRow({m, p}, tabs)}
+        ${pgSettingsRow({m, p}, tabs)}
         ${setToggle('navScroll', p.navScroll, 'Scrolling navigation', p.navScroll ? 'On a phone, slide the page buttons sideways when they don’t all fit · a thin bar under them shows there’s more' : 'On a phone, the first four page buttons stay put and the rest are under More')}`,
   {sub: `now ${layout.width}×${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` · enlarged to ${Math.round(layout.zoom * 100)}%`}`})
     + pagesCard(p, layout)
@@ -596,7 +596,16 @@ function roomsPage(ctx) {
   return pageCard(ctx, 'rooms')
     + setCard('', `<div class="set-row"><div><b>Room tiles</b><span>${ROOM_TILE_NOTES[p.roomTiles]}</span></div>${seg('roomTiles', p.roomTiles, [['large', 'Large'], ['short', 'Short'], ['photos', 'Photos']])}</div>`)
     + roomChoice(ctx)
+    + lightMonCard(ctx)
     + hiddenCard(p, ['rooms']);
+}
+
+// Lights (3.0.6): the lights Around the house leaves out of its lights on, and its popup. Hold a light there to add it here.
+function lightMonCard({m, p}) {
+  const ids = (p.lightsIgnored || []).filter(id => m.entities[id]);
+  const row = id => { const e = m.entities[id]; return `<div class="gn ign-row" data-key="lmon-${esc(id)}"><span class="st" style="background:var(--track)">${icon('bulb')}</span><span class="ign-t"><b>${esc(itemName(m, id))}</b><small>${esc(m.rooms[e.room]?.name || 'No room')}${e.on ? ' · on now' : ''}</small></span><button class="chip" data-act="lon-include" data-id="${esc(id)}">Count again</button></div>`; };
+  return setCard('Lights', `<div class="set-row inline" data-key="light-monitor"><div><b>Not counted on Home</b><span>${ids.length ? `${ids.length} light${ids.length === 1 ? '' : 's'} left out of Around the house’s lights on and its popup` : 'None · hold a light in Around the house’s Lights on popup to leave it out'}</span></div><button class="chip" data-act="lon-add">${icon('plus')}Add</button></div>
+    ${ids.length ? `<div class="hidden-list">${ids.map(row).join('')}</div>` : ''}`, {key: 'lights-card'});
 }
 
 // Where one of Home's two tiles gets its reading (the same choice as holding the tile).

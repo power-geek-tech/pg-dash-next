@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.6 (2026-12-22)
+
+- **The PG button on phones:** the screen saver button at the top of a phone's Home is now the PG button from tablets. A tap starts the screen saver, or opens the page or device you chose; hold it to change that.
+- **See which lights are on:** tap *lights on* in Around the house for a list of every light that's on, room by room. Tap a light to turn it off.
+- **Leave a light out of the count:** hold a light in that list and choose *Exclude from Home page monitor*. Settings → Rooms → Lights lists those lights, and you can add or remove them there.
+
 ## 3.0.5 (2026-12-22)
 
 - **Send sends again:** after an announcement goes out, the text stays in the box, so tapping Send again plays it again.

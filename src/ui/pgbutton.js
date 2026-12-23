@@ -15,6 +15,13 @@ export function pgLabel(m, p, tabs) {
   return 'Screen saver';
 }
 
+/** The PG button itself, as the rail and a phone's Home header draw it: a tap does the display's choice, a hold opens its menu. */
+export function pgButton(m, p, tabs, {cls = '', still = false, key = ''} = {}) {
+  const a = pgAction(p.pgButton, m, tabs), label = pgLabel(m, p, tabs);
+  const act = a.act === 'nav' ? `data-act="nav" data-v="${a.page}"` : a.act === 'pg-run' ? `data-act="pg-run" data-id="${esc(a.id)}"` : 'data-act="clock"';
+  return `<button class="logo${cls ? ` ${cls}` : ''}" ${still ? '' : `${act} data-hold="pg.button"`}${key ? ` data-key="${key}"` : ''} aria-label="${esc(a.act === 'clock' ? 'Start the screen saver' : `PG button: ${label}`)}" title="${esc(label)}"><b>PG</b></button>`;
+}
+
 /** Said when the choice is away for now, so the button opens Clock Mode until it's back; else ''. */
 function pgAway(m, p, tabs) {
   const c = p.pgButton;
@@ -43,7 +50,7 @@ export function pgPicker({m, p}, tabs) {
   return {title: 'PG button', note: `A tap: <b>${esc(pgLabel(m, p, tabs))}</b>`, lead, leadGroup: PG_LEAD, leadCount: tabs.length + 1, chosen: [chosen], source: 'pgbutton'};
 }
 
-/** Settings → Layout & Pages. Only where there's a PG button: never on the phone layout. */
+/** Settings → Layout & Pages: the rail's button, or on a phone the one in Home's header (3.0.6). */
 export function pgSettingsRow({m, p}, tabs) {
   const away = pgAway(m, p, tabs);
   return `<div class="set-row inline" data-key="pg-button"><div><b>PG button</b><span>A tap: ${esc(pgLabel(m, p, tabs))}${away ? ` · ${esc(away)}` : ''} · or hold the button</span></div><button class="chip" data-act="pg-change">Change</button></div>`;

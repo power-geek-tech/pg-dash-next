@@ -110,7 +110,7 @@ ${F} .sc.on .ic{background:var(--accent);color:var(--accent-ink)}
 /* what's lit is warm, not blue; and a soft glow in a corner becomes a plain colored edge */
 ${F} .rc.lit::before{display:none}
 ${F} .rc.lit{border-color:rgba(var(--lit),.4)}
-${F} :is(.rc.lit .ric,.ph-row.lit .ic){background:rgba(var(--lit),.16);color:rgb(var(--lit))}
+${F} :is(.rc.lit .ric,.ph-row.lit .ic,.lon-t.on .ic){background:rgba(var(--lit),.16);color:rgb(var(--lit))}
 ${F} .sc.on.lit{background:rgba(var(--lit),.1);border-color:rgba(var(--lit),.42)}
 ${F} .sc.on.lit .ic{background:rgb(var(--lit));color:#1f1300}
 ${F}[data-theme=light] .sc.on.lit .ic{color:#fff}

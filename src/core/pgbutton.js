@@ -1,5 +1,5 @@
 // The rail's PG button (punch list 63, 3.0.0): a hidden bonus shortcut, chosen per display. Clock Mode unless the display picks
-// a page or a device. Phones have no PG button, so they never use it.
+// a page or a device. Since 3.0.6 a phone has one too, in Home's header.
 
 /** What a PG button may control: what Home's shortcuts can run, plus locks (a tap locks, and unlocking asks first). */
 export const PG_DOMAINS = ['light', 'fan', 'switch', 'input_boolean', 'automation', 'script', 'scene', 'button', 'input_button', 'cover', 'lock'];

@@ -63,10 +63,10 @@ test('the hold menu, and the Interface lock', () => {
   assert.ok(!isLocked('pg-run') && !isLocked('clock'), 'the tap still works while locked');
 });
 
-test('Settings → Layout & Pages has the row, except on a phone, which has no PG button', () => {
+test('Settings → Layout & Pages has the row, a phone too (its PG button is in Home’s header since 3.0.6)', () => {
   const set = (size, layout = 'auto') => renderSettings({m, p: prof({layout}), section: 'navigation', layout: resolveLayout(size), household: {hidden: []}, states: house.states, synced: true, version: '9.9.9'});
   assert.match(set({width: 1280, height: 800}), /data-key="pg-button"[^]*data-act="pg-change"/);
-  assert.doesNotMatch(set({width: 412, height: 915}, 'phone'), /pg-change/);
+  assert.match(set({width: 412, height: 915}, 'phone'), /pg-change/);
 });
 
 test('it exports with the display, and the tap reuses the usual safety paths', () => {
@@ -75,7 +75,9 @@ test('it exports with the display, and the tap reuses the usual safety paths', (
   const src = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8'), run = src.slice(src.indexOf("case 'pg-run'"), src.indexOf("case 'run'"));
   assert.match(run, /this\._sensitive\(e, 'unlock'\)/, 'unlocking asks first');
   assert.match(run, /this\._toggle\(e\)/, 'the rest as Home’s shortcuts: a garage, gate or door opens its panel');
-  assert.match(src, /class="logo" \$\{docking \? '' : `\$\{pgAct\} data-hold="pg\.button"`\}/);
+  assert.match(src, /pgButton\(ctx\.m, p, tabs, \{still: docking\}\)/);
+  const ui = readFileSync(new URL('../src/ui/pgbutton.js', import.meta.url), 'utf8');
+  assert.match(ui, /class="logo\$\{cls \? ` \$\{cls\}` : ''\}" \$\{still \? '' : `\$\{act\} data-hold="pg\.button"`\}/);
 });
 
 test('a picker with more tabs than fit: the tabs slide sideways on their own, the list only scrolls up and down', () => {

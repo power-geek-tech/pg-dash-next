@@ -20,13 +20,13 @@ test('Around the house is one card on every kind of Home: secure, lights, music'
   for (const name of ['wide', 'portrait', 'phone']) for (const room of ['den', null]) {
     const h = draw({room}, name);
     assert.equal(times(h, 'Around the house</h'), 1, `${name} ${room}`);
-    for (const k of ['rooms', 'media']) assert.equal(times(h, `data-key="ph-row-${k}"`), 1, `${name} ${room} ${k}`);
+    for (const k of ['lights', 'media']) assert.equal(times(h, `data-key="ph-row-${k}"`), 1, `${name} ${room} ${k}`);
     assert.equal(times(h, 'data-key="st-ok"'), 1, `${name} ${room}: All secure in the title line (2.15.8)`);
     assert.doesNotMatch(h, /<h3>Status/);
   }
   const issues = [1, 2, 3, 4, 5].map(i => ({key: `lock.${i}`, title: `Door ${i}`, detail: 'Unlocked', severity: 'warn'}));
   assert.match(draw({}, 'phone', {issues}), /2 more on Security/);
-  assert.match(draw({}, 'wide', {issues}), /Door 5[\s\S]*ph-row-rooms/);
+  assert.match(draw({}, 'wide', {issues}), /Door 5[\s\S]*ph-row-lights/);
 });
 
 test('with no Home room the room card keeps the players; fixed layouts and a hidden card keep the house lines in it', () => {
@@ -36,7 +36,7 @@ test('with no Home room the room card keeps the players; fixed layouts and a hid
   assert.match(draw({room: null}, 'wide'), /a-media[\s\S]*<h3>Speakers &amp; TVs<\/h3>/);
   assert.doesNotMatch(draw({room: null}, 'wide'), /data-key="house"/, 'the room card had only the players left');
   assert.equal(homeCardName(ctx({room: null, statusCard: false}), 'room'), 'Around the house');
-  for (const h of [draw({room: null}, 'mini'), draw({room: null, statusCard: false}, 'wide')]) assert.match(h, /data-key="house"[\s\S]*ph-row-rooms/);
+  for (const h of [draw({room: null}, 'mini'), draw({room: null, statusCard: false}, 'wide')]) assert.match(h, /data-key="house"[\s\S]*ph-row-lights/);
 });
 
 test('a phone’s old separate card is dropped from what was saved', () => {

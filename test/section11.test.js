@@ -88,11 +88,11 @@ test('phone Home: greeting, Around the house, shortcuts, agenda; no room devices
   assert.match(html, /Good Morning/i);
   assert.ok(at('ph-head') < at('st-ok'), 'greeting above the status line');
   assert.ok(at('st-ok') < at('sc-card'), 'all-secure line above shortcuts');
-  assert.ok(at('st-ok') < at('ph-row-rooms') && at('ph-row-media') < at('sc-card'), 'the house lines are in the same card');
+  assert.ok(at('st-ok') < at('ph-row-lights') && at('ph-row-media') < at('sc-card'), 'the house lines are in the same card');
   assert.ok(!html.includes('a-agenda') && !html.includes('a-people'), 'no calendar and no people here: neither card');
   assert.match(html, /Movie Time/);
   assert.match(html, /1 light on[\s\S]*Den/);
-  assert.match(html, /data-act="nav" data-v="rooms"/);
+  assert.match(html, /data-act="lights-on" data-key="ph-row-lights"/, "the lights line opens Lights on (3.0.6)");
   assert.match(html, /Nothing playing/);
   for (const gone of ['roomcard', 'data-tile=', 'home-media', 'np-add', 'class="clock']) assert.ok(!html.includes(gone), gone);
 });

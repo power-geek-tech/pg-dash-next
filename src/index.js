@@ -78,8 +78,9 @@ import {clockFace, clockControls, clockPicker, clockActionItems, clockLook} from
 import {secondsDelay} from './ui/analog.js';
 import {saverBg, saverFace, saverLook, lookOf} from './ui/savers.js';
 import {SHOWN_SAVERS, saverDue, saverPatch, saverClock} from './core/saver.js';
-import {pgMenuSheet, pgPicker, pgLabel} from './ui/pgbutton.js';
-import {pgAction, pgFromPick} from './core/pgbutton.js';
+import {pgMenuSheet, pgPicker, pgLabel, pgButton} from './ui/pgbutton.js';
+import {lightsOn, lightsOnSheet, lightsOnMenu, lightMonPicker} from './ui/house.js';
+import {pgFromPick} from './core/pgbutton.js';
 import {tickerCals, tickerEvents, tickerShift, TICKER_STEP, TICKER_SPEED} from './core/ticker.js';
 import {tickerHtml} from './ui/ticker.js';
 import {phoneNav, navIndicator, backStep, backDepth, backLevel} from './core/phone.js';
@@ -1127,6 +1128,7 @@ class PgDash extends HTMLElement {
     if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }   // a speaker or TV in Settings
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }
+    if (section === 'lights-on') { this._sheet = {type: 'lon-menu', id, back: this._sheet?.type === 'lights-on' ? this._sheet : null}; return this._render(); }   // a light in the Lights on popup (3.0.6)
     if (id === 'pg.button') { this._sheet = {type: 'pg-menu'}; return this._render(); }   // holding the PG button (3.0.0)   // an open part of a page
     if (id === 'addbox.media') { this._sheet = {type: 'addbox'}; return this._render(); }   // Home's Add a speaker or TV box
     if (/^car-card:/.test(section || '')) { this._sheet = {type: 'car-part', id, car: section.slice(9)}; return this._render(); }   // a part of a car's card
@@ -1604,9 +1606,7 @@ class PgDash extends HTMLElement {
     const n = ctx.alerts.count;
     const bell = `<button class="navbtn bell ${n ? 'alerting' : ''}${docking ? ' wiggle' : ''}" ${docking ? 'data-move="page.alerts"' : 'data-act="nav" data-v="alerts"'} ${this._view === 'alerts' ? 'aria-current="page"' : ''} aria-label="${n ? `Alerts: ${n} need${n === 1 ? 's' : ''} attention` : 'Alerts: all clear'}"><span class="pill">${icon('bell')}</span>Alerts</button>`;
     const item = t => (t[0] === 'alerts' ? bell : nav(...t)), bellLast = tabs[tabs.length - 1][0] === 'alerts';
-    const pga = pgAction(p.pgButton, ctx.m, tabs), pgl = pgLabel(ctx.m, p, tabs), pgAct = pga.act === 'nav' ? `data-act="nav" data-v="${pga.page}"` : pga.act === 'pg-run' ? `data-act="pg-run" data-id="${esc(pga.id)}"` : 'data-act="clock"';
-    // The PG button (3.0.0): Clock Mode, or the page or device this display chose; hold it to change that.
-    let rail = `<button class="logo" ${docking ? '' : `${pgAct} data-hold="pg.button"`} aria-label="${esc(pga.act === 'clock' ? 'Start the screen saver' : `PG button: ${pgl}`)}" title="${esc(pgl)}"><b>PG</b></button>${(bellLast ? tabs.slice(0, -1) : tabs).map(item).join('')}<div class="spacer"></div>${bellLast ? bell : ''}${nav('settings', 'Settings', 'settings')}`;
+    let rail = `${pgButton(ctx.m, p, tabs, {still: docking})}${(bellLast ? tabs.slice(0, -1) : tabs).map(item).join('')}<div class="spacer"></div>${bellLast ? bell : ''}${nav('settings', 'Settings', 'settings')}`;
     if (phone) {
       // A phone's bar holds five: Home and the first pages, then More for the rest (Alerts and Settings included).
       const all = [...tabs, ['settings', 'Settings', 'settings']];
@@ -1757,6 +1757,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'hapage') html = haPageSheet(s);
     else if (s.type === 'picker' && s.target === 'climate') html = pickerSheet(ctx.m, ctx.p.climateShortcuts, s.group, s.q, climatePicker(ctx), ctx.p.showIds);
     else if (s.type === 'picker' && s.target === 'camera') html = pickerSheet(ctx.m, camScIds(ctx, s.cam), s.group, s.q, {title: 'Camera shortcuts', note: `${esc(itemName(ctx.m, s.cam))} · <b>${camScIds(ctx, s.cam).length}</b> of up to ${CAM_SC_MAX} · every display`, source: 'camera'}, ctx.p.showIds);
+    else if (s.type === 'picker' && s.target === 'lightmon') html = pickerSheet(ctx.m, ctx.p.lightsIgnored, s.group, s.q, lightMonPicker(ctx.p), ctx.p.showIds);
     else if (s.type === 'picker' && s.target === 'pgbutton') { const pk = pgPicker(ctx, this._tabs()); html = pickerSheet(ctx.m, pk.chosen, s.group, s.q, pk, ctx.p.showIds); }
     else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p), ctx.p.showIds) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q, null, ctx.p.showIds);
     else if (s.type === 'homecard') html = homeCardSheet(ctx, s.id);
@@ -1772,6 +1773,11 @@ class PgDash extends HTMLElement {
     else if (s.type === 'source') html = sourceSheet(ctx, s.which);
     else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
     else if (s.type === 'pg-menu') html = pgMenuSheet(ctx, this._tabs());
+    else if (s.type === 'lights-on') html = lightsOnSheet(ctx, s);
+    else if (s.type === 'lon-menu') {
+      html = lightsOnMenu(ctx, s.id);
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
+    }
     else if (s.type === 'team' || s.type === 'team-menu') {   // the Sports page: a game's details, or a team's press-and-hold menu
       html = s.type === 'team' ? teamSheet(ctx, s.id, s) : teamMenuSheet(ctx, s);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // TeamTracker's sensor went away while it was open
@@ -2758,6 +2764,23 @@ class PgDash extends HTMLElement {
       }
       case 'open-room': this._sheet = {type: 'room', room: el.dataset.room}; return this._render();
       // The hold menu's Don't include in All off / Include in All off (3.0.0): the menu stays open, its row flips.
+      // Lights on (3.0.6): Around the house's lights line opens it; a tap on a light turns it off, and nothing else.
+      case 'lights-on': this._sheet = {type: 'lights-on', ids: lightsOn(m, this._profile).map(x => x.id)}; return this._render();
+      case 'lon-off': {
+        if (!e?.on) return;
+        this._haptic();
+        this._call([{domain: 'light', service: 'turn_off', data: {entity_id: e.id}}]);
+        return this._optimistic(id, {on: false});
+      }
+      case 'lon-exclude': case 'lon-include': {   // the popup's hold menu, or Settings → Rooms → Lights
+        const before = this._profile.lightsIgnored || [], out = before.includes(id), nm = itemName(m, id);
+        if (a === 'lon-include' && !out) return;
+        await this._save({lightsIgnored: out ? before.filter(x => x !== id) : [...before, id]});
+        if (this._sheet?.type === 'lon-menu') this._sheet = this._sheet.back;
+        this._haptic(); this._render();
+        return this._toast(out ? `${nm} counts again in Around the house` : `${nm} isn’t counted in Around the house`, out ? 'bulb' : 'eyeoff', () => this._save({lightsIgnored: before}));
+      }
+      case 'lon-add': this._sheet = {type: 'picker', target: 'lightmon', group: 'Lights', q: ''}; return this._render();
       case 'alloff-toggle': {
         const list = (this._profile.allOffSkip || []).filter(x => m.entities[x]), out = list.includes(id), before = this._profile.allOffSkip;
         const nm = itemName(m, id), shade = e?.kind === 'cover';
@@ -3293,6 +3316,10 @@ class PgDash extends HTMLElement {
           await this._save({pgButton: next});
           return this._toast(`PG button: ${pgLabel(this._model, this._profile, this._tabs())}`, 'check', () => this._save({pgButton: before}));
         }
+        if (this._sheet?.target === 'lightmon') {
+          const list = (this._profile.lightsIgnored || []).filter(x => this._model.entities[x]);
+          return this._save({lightsIgnored: list.includes(id) ? list.filter(x => x !== id) : [...list, id]});
+        }
         if (this._sheet?.target === 'clock') {
           const acts = clockActionItems(this._ctx()).map(x => x.id), had = acts.includes(id);
           if (!had && acts.length >= CLOCK_MAX_ACTIONS) return this._toast(`Up to ${CLOCK_MAX_ACTIONS} quick actions · remove one first`, 'alert');
@@ -3822,6 +3849,7 @@ class PgDash extends HTMLElement {
         this._sheet = {...this._sheet, q: t.value};
         const tg = this._sheet.target;
         if (tg === 'camera') { root.querySelector('[data-picker-list]').innerHTML = pickerList(this._model, camScIds(this._ctx(), this._sheet.cam), this._sheet.group, t.value, this._profile.showIds, 'camera'); return; }
+        if (tg === 'lightmon') { root.querySelector('[data-picker-list]').innerHTML = pickerList(this._model, this._profile.lightsIgnored, this._sheet.group, t.value, this._profile.showIds, 'lightmon'); return; }
         if (tg === 'pgbutton') { const pk = pgPicker(this._ctx(), this._tabs()); root.querySelector('[data-picker-list]').innerHTML = (t.value || this._sheet.group !== pk.leadGroup ? '' : pk.lead) + pickerList(this._model, pk.chosen, this._sheet.group, t.value, this._profile.showIds, 'pgbutton'); return; }
         root.querySelector('[data-picker-list]').innerHTML = (tg === 'clock' && !t.value ? clockPicker(this._model, this._profile).lead : '') + pickerList(this._model, tg === 'clock' ? clockActions(this._profile.clock) : tg === 'climate' ? this._profile.climateShortcuts : this._profile.shortcuts, this._sheet.group, t.value, this._profile.showIds, tg === 'climate' ? 'climate' : null);
       } else if (t.matches('[data-player-search]')) {

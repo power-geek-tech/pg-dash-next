@@ -34,6 +34,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [-] 15. Review someone else's version of PG Dash (dropped 2026-12-18: not needed)
 - [-] 16. Climate: the bottom of the thermostat cards is cut off (folded into item 4 on 2026-12-18)
 - [-] 28. iOS: a Wyze camera's thumbnail doesn't show its snapshot (dropped 2026-12-18: Wyze cameras don't provide a snapshot in Home Assistant, so there's nothing for PG Dash to show)
+- [x] The PG button on a phone's Home, and Around the house's Lights on popup with *Exclude from Home page monitor* (3.0.6, made outside this list; `pgButton()` in src/ui/pgbutton.js, `lightsOnSheet()` in src/ui/house.js, `profile.lightsIgnored` in Settings → Rooms → Lights; checked in the demo only)
 
 **Models.** Each open item names the model to use. Open items are now in one list, easiest first (sorted 2026-12-19); the rounds below are kept only for the items already done. At the start of a session, if the session's model doesn't match the next item's, say so in one line before starting. Use the session's model in the commit's `Co-Authored-By` line.
 

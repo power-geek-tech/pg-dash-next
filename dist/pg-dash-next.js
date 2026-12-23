@@ -1,8 +1,8 @@
-// PG Dash (Next) v3.0.5 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.0.6 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.0.5';
+const PG_DASH_VERSION = '3.0.6';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -4086,7 +4086,7 @@ function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}}) {
 
 // \u2500\u2500 src/core/pgbutton.js
 // The rail's PG button (punch list 63, 3.0.0): a hidden bonus shortcut, chosen per display. Clock Mode unless the display picks
-// a page or a device. Phones have no PG button, so they never use it.
+// a page or a device. Since 3.0.6 a phone has one too, in Home's header.
 
 /** What a PG button may control: what Home's shortcuts can run, plus locks (a tap locks, and unlocking asks first). */
 const PG_DOMAINS = ['light', 'fan', 'switch', 'input_boolean', 'automation', 'script', 'scene', 'button', 'input_button', 'cover', 'lock'];
@@ -4658,7 +4658,7 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
     navV: 5, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
@@ -4736,6 +4736,7 @@ function normalizeProfile(p, id = p?.id) {
     homeV: 1,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
     allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover)\.[\w]+$/.test(s)))],   // held out of every All off (3.0.0)
+    lightsIgnored: [...new Set((list(p.lightsIgnored) || []).filter(s => /^light\.[\w]+$/.test(s)))],   // left out of Around the house's lights on (3.0.6)
     climateShortcuts: [...new Set((list(p.climateShortcuts) || []).filter(s => /^(light|switch|fan|cover)\.[\w]+$/.test(s)))].slice(0, CLIMATE_SC_MAX),   // the Climate page's own (2.37.0)
     // Speakers and TVs on Home, in order, for each Home room this display has had (players.js). A room not in here is automatic.
     roomPlayers: cleanRoomPlayers(p.roomPlayers, p.homePlayers, str(p.room, null)),
@@ -6150,6 +6151,7 @@ const PHONE_CSS = `
 .ph-hi span{display:block;margin-top:3px;color:var(--ink2);font-size:14px;font-weight:500}
 .ph-tools{display:flex;align-items:center;gap:8px}
 .ph-tools .vmic{margin:0;width:44px;height:44px}
+.ph-tools .logo.logo{display:grid;place-items:center;width:44px;height:44px;margin:0;border-radius:14px;align-self:center}
 .ph-rows{display:flex;flex-direction:column;gap:8px}
 .ph-row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 12px 8px 8px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);text-align:left;color:inherit;font:inherit}
 .ph-row.ph-ok .ic{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
@@ -7303,7 +7305,7 @@ ${F} .sc.on .ic{background:var(--accent);color:var(--accent-ink)}
 /* what's lit is warm, not blue; and a soft glow in a corner becomes a plain colored edge */
 ${F} .rc.lit::before{display:none}
 ${F} .rc.lit{border-color:rgba(var(--lit),.4)}
-${F} :is(.rc.lit .ric,.ph-row.lit .ic){background:rgba(var(--lit),.16);color:rgb(var(--lit))}
+${F} :is(.rc.lit .ric,.ph-row.lit .ic,.lon-t.on .ic){background:rgba(var(--lit),.16);color:rgb(var(--lit))}
 ${F} .sc.on.lit{background:rgba(var(--lit),.1);border-color:rgba(var(--lit),.42)}
 ${F} .sc.on.lit .ic{background:rgb(var(--lit));color:#1f1300}
 ${F}[data-theme=light] .sc.on.lit .ic{color:#fff}
@@ -8928,6 +8930,422 @@ function homePlayersPatch(p, ids) {
   return {roomPlayers};
 }
 
+// \u2500\u2500 src/core/device.js
+// The device profile: which operating system a display runs, what kind of device it is and, for tablets, its model or
+// size class (for computers, the class of its screen's resolution). Chosen in first-run setup, editable in Settings, and saved as three separate fields of the display's
+// profile (`os`, `deviceType`, `deviceSize`). Pure functions: no DOM.
+//
+// Targeting a device later: use isDevice(profile, {os: 'ios', deviceType: 'tablet', deviceSize: 'ipad-mini'}) in code,
+// or the card root's data-os / data-device / data-size attributes in styles.
+//
+// Where the size ranges come from: docs/DEVICE-SIZES.md.
+
+const OS_NAMES = {ios: 'iOS / iPadOS', android: 'Android', computer: 'Computer'};
+const TYPE_NAMES = {phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop or laptop'};
+
+/** Tablet sizes: `inches` is the representative diagonal and `ratio` the screen's shape (both only draw the icon). */
+const APPLE_SIZES = [
+  {id: 'ipad-mini', label: 'iPad mini', range: 'About 8\u2033', note: 'Every iPad mini', inches: 8.3, ratio: 1.5},
+  {id: 'ipad', label: 'iPad', range: 'About 10\u201311\u2033', note: 'iPad, 11\u2033 iPad Air', inches: 10.9, ratio: 1.44},
+  {id: 'ipad-pro-11', label: 'iPad Pro 11\u2033', range: 'About 11\u2033', note: 'Also the 10.5\u2033 iPad Pro', inches: 11, ratio: 1.45},
+  {id: 'ipad-pro-13', label: 'iPad Pro 13\u2033', range: 'About 13\u2033', note: '12.9\u2033 and 13\u2033 iPad Pro, 13\u2033 iPad Air', inches: 13, ratio: 1.33},
+];
+const CLASS_SIZES = [
+  {id: 'mini', label: 'Mini', range: 'Under 7\u2033', note: 'Echo Show 5', inches: 5.5, ratio: 2},
+  {id: 'small', label: 'Small', range: '7\u20139\u2033', note: 'Fire 7, Fire HD 8, Galaxy Tab A9, Echo Show 8', inches: 8, ratio: 1.6},
+  {id: 'medium', label: 'Medium', range: '10\u201311\u2033', note: 'Fire HD 10, Fire Max 11, Galaxy Tab A9+, Pixel Tablet', inches: 10.1, ratio: 1.6},
+  {id: 'large', label: 'Large', range: '12\u2033 and up', note: 'Galaxy Tab S10+ and Ultra, Echo Show 15', inches: 13.5, ratio: 1.6},
+];
+/** Computer screens by native resolution: `px` is the fewest pixels in the class, so ultrawide and upright monitors land sensibly too. */
+const PC_SIZES = [
+  {id: 'pc-small', label: 'Small', range: 'Below 1080p', note: '1366\u00a0\u00d7\u00a0768, 1440\u00a0\u00d7\u00a0900, 1600\u00a0\u00d7\u00a0900', tag: 'HD', inches: 9, px: 0, laptop: true},
+  {id: 'pc-medium', label: 'Medium', range: 'About 1080p', note: '1920\u00a0\u00d7\u00a01080, 1920\u00a0\u00d7\u00a01200', tag: '1080p', inches: 9.6, px: 1.9e6},
+  {id: 'pc-large', label: 'Large', range: 'About 1440p (2K)', note: '2560\u00a0\u00d7\u00a01440, 2560\u00a0\u00d7\u00a01600, 3440\u00a0\u00d7\u00a01440, most MacBooks', tag: '1440p', inches: 11.8, px: 3e6},
+  {id: 'pc-4k', label: 'Extra large', range: '4K and up', note: '3840\u00a0\u00d7\u00a02160, 5K, iMac', tag: '4K', inches: 14, px: 8e6},
+];
+
+const typesFor = os => DEVICE_TYPES[os] || [];
+const sizesFor = os => ({ios: APPLE_SIZES, android: CLASS_SIZES, computer: PC_SIZES}[os] || []);
+const sizeInfo = (os, id) => sizesFor(os).find(s => s.id === id) || null;
+
+/** Is the size asked for this type? Phones don't need one. */
+const isSized = type => type === 'tablet' || type === 'desktop';
+
+/** Every question answered? Displays set up before 1.5 have no answers yet. */
+function hasDevice({os, deviceType, deviceSize}) {
+  return !!os && !!deviceType && (!isSized(deviceType) || !!deviceSize);
+}
+
+/** Does this display match every field given? isDevice(p, {os: 'android', deviceSize: 'mini'}) */
+function isDevice(profile, want) {
+  return Object.entries(want).every(([k, v]) => profile[k] === v);
+}
+
+/** The system this browser reports, only used as a hint in setup and in About. iPads report a Mac with a touchscreen. */
+function detectOs(ua = '', touchPoints = 0) {
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)) return 'ios';
+  if (/Android/.test(ua)) return 'android';
+  return /Windows|Macintosh|Linux|CrOS/.test(ua) ? 'computer' : null;
+}
+
+// Model names and codes (Android's Build.MODEL, or the codename a converted display reports) \u2192 size class. Amazon's own table
+// for Fire and Alexa tablets; docs/DEVICE-SIZES.md has the sources. An unlisted model gets no suggestion.
+const MODEL_SIZES = [
+  [/\bEcho Show 5\b|\b(checkers|cronos)\b/i, 'mini'], [/\bEcho Show 8\b|\b(crown|athena)\b/i, 'small'],
+  [/\bEcho Show 1[01]\b/i, 'medium'], [/\bEcho Show (15|21)\b/i, 'large'],
+  [/\bKFARWI\b/, 'mini'],
+  [/\b(KF(RAP|RAS|RA|ON|KA|DO|GI|ME|AS|SO|JW|QU|MU|AU|FO|SA|AP|TH)W[AI]|KFJW[AI]|KFTT|KFOT|ATROU?WI)\b/, 'small'],
+  [/\b(KF(TU|SN|TR|TRP|MA|SU|TB)WI|ATTQUWI)\b/, 'medium'], [/\bATSPU?WI\b/, 'large'],
+  [/\bSM-X11[05]/, 'small'], [/\bSM-X21[06]/, 'medium'], [/\bPixel Tablet\b/, 'medium'],
+];
+// iPads don't name their model, but each size has its own screen in points (short \u00d7 long side). 768 \u00d7 1024 is left out: it's
+// both the older iPad minis and the 9.7\u2033 iPads.
+const IPAD_SCREENS = {'744x1133': 'ipad-mini', '756x1158': 'ipad-mini', '810x1080': 'ipad', '820x1180': 'ipad', '834x1112': 'ipad-pro-11', '834x1194': 'ipad-pro-11',
+  '834x1210': 'ipad-pro-11', '1024x1366': 'ipad-pro-13', '1032x1376': 'ipad-pro-13'};
+
+// Resolutions screens are commonly sold with (docs/DEVICE-SIZES.md), to tell a zoomed page from a sharper screen.
+const PC_SCREENS = [[1280, 720], [1280, 800], [1280, 1024], [1366, 768], [1440, 900], [1600, 900], [1680, 1050], [1920, 1080], [1920, 1200], [2560, 1080], [2256, 1504],
+  [2560, 1440], [2560, 1600], [2880, 1800], [3000, 2000], [3440, 1440], [3200, 1800], [3200, 2000], [3840, 1080], [3840, 1600], [3840, 2160], [3840, 2400],
+  [4480, 2520], [5120, 1440], [5120, 2160], [5120, 2880]];
+const ZOOMS = [1, 1.1, 0.9, 1.25, 0.8, 0.75, 1.5, 0.67, 1.75, 2, 0.5];
+
+/**
+ * A computer screen's own resolution [long, short]: CSS pixels \u00d7 pixel ratio, which undoes the system's display scaling. Chromium
+ * also counts the page's zoom in the ratio, so a result that isn't a real resolution is tried again without each zoom step.
+ */
+function screenPixels(width, height, ratio = 1) {
+  const long = Math.round(Math.max(width, height) * ratio), short = Math.round(Math.min(width, height) * ratio);
+  const near = (a, b) => Math.abs(a - b) <= b * 0.006;
+  for (const z of ZOOMS) { const hit = PC_SCREENS.find(([a, b]) => near(long / z, a) && near(short / z, b)); if (hit) return [...hit]; }
+  return [long, short];
+}
+
+/**
+ * What this device looks like, for the "Detected" tags in setup: {os, deviceType, deviceSize}, each null when it can't be told.
+ * Only ever a suggestion. A tablet's size comes from a recognized model, never from the pixel count: a browser's pixels don't give
+ * inches (a 10.1\u2033 display can report the same viewport as an 8\u2033 one), and a wrong tag would be worse than none.
+ * A computer is sized by resolution, which the browser does report.
+ * @param {object} d  ua, touchPoints, width/height (screen, CSS px), ratio,
+ *   landscape (the screen is wider than tall when unrotated), kiosk (running in Kiosk Satellite), model (any names the device gives)
+ */
+function detectDevice({ua = '', touchPoints = 0, width = 0, height = 0, ratio = 1, landscape = false, kiosk = false, model = ''} = {}) {
+  const os = detectOs(ua, touchPoints), short = Math.min(width, height), long = Math.max(width, height);
+  if (os === 'ios') {
+    if (/iPhone|iPod/.test(ua)) return {os, deviceType: 'phone', deviceSize: null};
+    return {os, deviceType: 'tablet', deviceSize: IPAD_SCREENS[`${Math.round(short)}x${Math.round(long)}`] || null};
+  }
+  if (os === 'android') {
+    const names = `${ua} ${model}`;
+    let size = MODEL_SIZES.find(([re]) => re.test(names))?.[1] || null;
+    // Google's smart display board: the 10.1\u2033 Lenovo has 1920 \u00d7 1200 pixels, the 8\u2033 one 1280 \u00d7 800.
+    if (!size && /msm8x53_som/.test(names)) size = long * ratio > 1600 ? 'medium' : 'small';
+    // Android browsers say "Mobile" on small screens, which includes small smart displays: those are landscape by nature or run a kiosk app.
+    const phone = !size && !kiosk && !landscape && /\bMobile\b/.test(ua);
+    return {os, deviceType: phone ? 'phone' : 'tablet', deviceSize: size};
+  }
+  if (os !== 'computer') return {os, deviceType: null, deviceSize: null};
+  const [a, b] = screenPixels(width, height, ratio);
+  return {os, deviceType: 'desktop', deviceSize: a * b ? PC_SIZES.filter(z => a * b >= z.px).pop().id : null};
+}
+
+// The most each computer size enlarges text and controls.
+const MAX_SCALE = {'pc-large': 1.25, 'pc-4k': 1.75};
+
+/**
+ * How much to enlarge everything on a high-resolution computer screen (1 = not at all), in steps of 5%. The chosen size sets the
+ * limit. The screen's own size in CSS pixels decides how much of it applies, so a display the system already enlarges (4K at
+ * 150%, a MacBook) gets less or nothing, and resizing the window doesn't change the text. A small window is never enlarged
+ * into a tighter layout than it would have had.
+ * @param {object} profile  @param {{width: number, height: number}} area the card's  @param {{width: number, height: number}} scr the screen's
+ */
+function uiScale({deviceType, deviceSize} = {}, area, scr) {
+  const max = deviceType === 'desktop' && MAX_SCALE[deviceSize];
+  if (!max || !area || !(scr?.width > 0 && scr?.height > 0)) return 1;
+  const long = o => Math.max(o.width, o.height), short = o => Math.min(o.width, o.height);
+  const s = Math.min(max, long(scr) / 2048, short(scr) / 1152, long(area) / 1100, short(area) / 700);
+  return Math.max(1, Math.floor(s * 20 + 1e-6) / 20);
+}
+
+/**
+ * The default spacing for a device: 'tight' on physically small tablets and low-resolution computers (thinner margins, so the
+ * controls get the room), 'roomy' on the largest ones, otherwise 'standard'. The real screen has the last word: roomy needs the space, and only the
+ * layouts with room to spare vary at all. Worked out on every render and never saved, so changing the profile changes
+ * nothing else the display has saved.
+ */
+function densityFor({deviceType, deviceSize}, {name, width, height}) {
+  if (!isSized(deviceType) || !['wide', 'compact', 'portrait'].includes(name)) return 'standard';
+  if (['mini', 'small', 'ipad-mini', 'pc-small'].includes(deviceSize)) return 'tight';
+  if (['large', 'ipad-pro-13', 'pc-large', 'pc-4k'].includes(deviceSize) && name !== 'compact' && Math.min(width, height) >= 860 && Math.max(width, height) >= 1200) return 'roomy';
+  return 'standard';
+}
+
+// \u2500\u2500 the setup questions \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+// State: {edit, upgrade, quick, step, os, deviceType, deviceSize, room, preset, draft}. `room` is undefined until answered and '' for None.
+// A new display ends with Quick Setup: a preset, then a review of `draft`, the profile it suggests (quick.js). `quick` is Quick Setup
+// alone, from Settings: 'preset' (choose one, then review) or 'adjust' (review the display's devices as they are).
+// `edit` changes the device from Settings (the Home room has its own setting there); `upgrade` is a display that already
+// has settings of its own.
+
+/** Has anything on this display been set up or customized? Only its own id, name and dates don't count. */
+function isConfigured(profile) {
+  const bare = p => JSON.stringify({...normalizeProfile(p), id: '', name: '', updatedAt: 0});
+  return bare(profile) !== bare(defaultProfile('x'));
+}
+
+/**
+ * What tells this device apart at any address: its browser with the version numbers left out, and its screen. A browser keeps
+ * what a site stores apart for each address, so a phone that opens Home Assistant at home and then away (a Nabu Casa or other
+ * outside address) is a stranger to itself; Home Assistant keeps the profiles for its user, so this finds it again.
+ */
+function deviceMark({ua = globalThis.navigator?.userAgent, scr = globalThis.screen, dpr = globalThis.devicePixelRatio} = {}) {
+  if (!ua || !(scr?.width > 0)) return null;
+  return `${String(ua).replace(/[\d._]+/g, '#').slice(0, 500)}|${scr.width}x${scr.height}@${+(dpr || 1).toFixed(2)}`;
+}
+
+/** The set-up displays opened before on what looks like this device, other than this one. Newest first. */
+function twinsOf(displays, id, mark) {
+  if (!mark) return [];
+  const seenOn = p => p.seen === mark || Object.values(p.devices || {}).some(e => !e.gone && e.seen === mark);   // or one of its synced devices
+  return Object.values(displays || {}).filter(p => p && p.id !== id && seenOn(p) && hasDevice(p)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+/** What a display is on, in a few words: "Android tablet", "iPhone", "Computer". */
+function deviceLabel(p) {
+  if (p?.os === 'computer') return 'Computer';
+  const type = p?.deviceType ? TYPE_NAMES[p.deviceType].toLowerCase() : '';
+  return p?.os === 'ios' ? (p.deviceType === 'tablet' ? 'iPad' : p.deviceType === 'phone' ? 'iPhone' : 'iPhone or iPad') : p?.os ? `Android ${type}`.trim() : '';
+}
+
+/** "today", "yesterday", "3 days ago", "5 weeks ago", "8 months ago", or '' with no date. */
+function agoWords(at, now = Date.now()) {
+  if (!(+at > 0)) return '';
+  const days = Math.floor((now - at) / 864e5);
+  return days < 1 ? 'today' : days < 2 ? 'yesterday' : days < 14 ? `${days} days ago` : days < 61 ? `${Math.round(days / 7)} weeks ago` : `${Math.round(days / 30.4)} months ago`;
+}
+
+/**
+ * The displays a new one can sync with (Setup's first step): the set-up ones other than `id`, newest first, those that look like
+ * this device (twinsOf) on top. A display this browser is already a synced device of (`bid`) isn't offered.
+ * \u2192 [{id, name, words, room, at, used, twin}]: `room` is its Home room's id, `at` when it last changed and `used` when any of its
+ * devices last had it open (null before 2.35.1), so an old copy can be told apart.
+ */
+function syncChoices(displays, id, mark, bid = null) {
+  const twins = new Set(twinsOf(displays, id, mark).map(p => p.id)), mine = p => !!bid && !!p.devices?.[bid] && !p.devices[bid].gone;
+  return Object.values(displays || {}).filter(p => p && p.id !== id && hasDevice(p) && !mine(p))
+    .sort((a, b) => twins.has(b.id) - twins.has(a.id) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 12)
+    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), room: p.room || null, at: +p.updatedAt || 0, used: Math.max(+p.usedAt || 0, ...Object.values(p.devices || {}).map(e => (!e.gone && +e.usedAt) || 0)) || null, twin: twins.has(p.id)}));
+}
+
+/**
+ * Settings saved before for this device (issue 12): set-up displays it was seen on, other than `id`, that no other device
+ * syncs with, so Sync with another can offer to delete them. \u2192 [{id, name, words, at, used}]
+ */
+function leftovers(displays, id, mark) {
+  return twinsOf(displays, id, mark).filter(p => Object.values(p.devices || {}).every(e => e.gone))
+    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), at: +p.updatedAt || null, used: +p.usedAt || null}));
+}
+/** The leftovers Sync with another asks about: not the display it syncs with. */
+const leftoversFor = s => (s.mine || []).filter(o => o.id !== s.syncWith);
+
+/** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
+function startSetup(profile, {rooms = {}, edit = false, phone = false, others = []} = {}) {
+  const upgrade = !edit && isConfigured(profile);
+  // A phone without a Home room already chose None; on any other display it's an open question.
+  const room = profile.room && rooms[profile.room] ? profile.room : upgrade && phone && !profile.room ? '' : undefined;
+  // `others` (syncChoices): with any, a new display is asked first whether it's new or synced with one of them (`start`, `syncWith`).
+  const ask = !edit && !upgrade && others.length > 0;
+  return {edit, upgrade, step: ask ? 'start' : !edit && !upgrade ? 'name' : 'os', others: ask ? others : [], start: ask ? null : 'new', syncWith: null, deviceName: profile.deviceName || '', os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
+}
+/** Quick Setup from Settings. Adjusting starts from the display's own settings; nothing is suggested over them. */
+function startQuick(profile, quick = 'preset') {
+  return {edit: true, upgrade: false, quick, step: quick === 'adjust' ? 'review' : 'preset', preset: profile.preset, draft: null};
+}
+
+function setupSteps(s) {
+  if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
+  const named = s.upgrade || (s.edit && s.start !== 'sync') ? [] : ['name'];   // a new display, or syncing from Settings, is named first
+  const first = !s.others?.length ? named : s.edit ? [...named, 'syncWith'] : ['start', ...named, ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];   // from Settings (edit): straight to the list
+  if (s.start === 'sync') return [...first, ...device, ...(leftoversFor(s).length ? ['leftover'] : [])];   // the rest is the display it syncs with
+  return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
+}
+const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : step === 'name' ? !!s.deviceName?.trim() : !!s[step]);
+const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
+const setupIsLast = s => setupSteps(s).indexOf(s.step) === setupSteps(s).length - 1;
+
+/** Moves one question forward or back; forward only once the current one is answered. */
+function setupMove(s, by) {
+  const steps = setupSteps(s), i = steps.indexOf(s.step);
+  if (by > 0 && !setupAnswered(s, s.step)) return s;
+  return {...s, step: steps[Math.min(steps.length - 1, Math.max(0, i + by))]};
+}
+
+/** Answers the current question and moves on. Later answers that no longer fit are cleared, so they're asked again. */
+function setupPick(s, value) {
+  if (s.step === 'review') return s;
+  const next = {...s, [s.step]: value};
+  if (['room', 'preset', 'deviceType', 'os'].includes(s.step) && value !== s[s.step]) next.draft = null;   // the suggestions depend on these
+  if (s.quick) return setupMove(next, 1);
+  const types = typesFor(next.os);
+  if (!types.includes(next.deviceType)) next.deviceType = types.length === 1 ? types[0] : null;   // only one kind: not asked
+  if (!isSized(next.deviceType) || !sizeInfo(next.os, next.deviceSize)) next.deviceSize = null;
+  return setupMove(next, 1);
+}
+
+/** What finishing saves: only the answers. Everything else in the display's profile is left alone. */
+function setupPatch(s) {
+  const deviceName = s.deviceName?.trim() || null;
+  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null, ...(deviceName ? {deviceName, name: deviceName} : {})})};
+}
+
+// \u2500\u2500 src/core/quick.js
+// Quick Setup: presets, and the review where each page, room and device can be switched on or off before anything is saved.
+// The draft under review is a whole profile, changed only through the visibility settings the dashboard already has (pages,
+// rooms, hidden items, calendars, shortcuts). These choose what a display shows; they aren't permissions.
+
+
+
+
+const MAX_SHORTCUTS = 24, MAX_SUGGESTED = 8;
+/** What Quick Setup saves. Everything else in the display's profile is left alone. */
+const QUICK_FIELDS = ['preset', 'services', 'rooms', 'roomsOff', 'hidden', 'calendarsOff', 'shortcuts'];
+const quickPatch = draft => Object.fromEntries(QUICK_FIELDS.map(k => [k, draft[k]]));
+
+/** Security's lists, each in its natural order: garage doors then locks, outside doors and windows, inside doors, smoke/CO/leak sensors. */
+function securityLists(m) {
+  const all = Object.values(m.entities), ops = m.openings.map(id => m.entities[id]).filter(Boolean);
+  const locks = all.filter(e => e.kind === 'lock').sort((a, b) => a.fullName.localeCompare(b.fullName));
+  const garages = all.filter(e => e.kind === 'cover' && e.access);
+  return {locks: [...garages, ...locks].map(e => e.id), outside: ops.filter(o => o.where !== 'inside').map(o => o.id),
+    inside: ops.filter(o => o.where === 'inside').map(o => o.id), safety: m.safety.filter(id => m.entities[id])};
+}
+
+/** [floor id, floor name, room ids] for every floor with rooms, then the rooms on no floor ("other"). */
+function floorRooms(m) {
+  return [...m.floors.map(f => [f.id, f.name, f.rooms]), ['other', 'Other', m.unassignedRooms]].filter(([, , rs]) => rs.length);
+}
+const floorOf = (m, roomId) => (floorRooms(m).find(([, , rs]) => rs.includes(roomId)) || ['other'])[0];
+
+/** Is this room on here: one of the display's rooms, and not hidden from its Rooms page by hand? */
+function roomOn(p, m, roomId) { return canReachRoom(p, roomId) && !isHidden(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`); }
+
+/**
+ * Scripts, scenes and toggles that belong to a room: placed in its area, or named after it. A personal room ("Sam's Room")
+ * also matches the person's name ("Sam Sleep Mode").
+ */
+function roomShortcuts(m, roomId) {
+  const R = m.rooms[roomId];
+  if (!R) return [];
+  const plain = t => ` ${String(t).toLowerCase().replace(/['\u2019]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  const owner = /^(.+)['\u2019]s\s/i.exec(R.name)?.[1], keys = [plain(R.name), ...(owner ? [plain(owner), plain(`${owner}s`)] : [])];
+  return m.shortcuts.filter(id => { const e = m.entities[id]; return e?.available && (e.room === roomId || keys.some(k => plain(e.fullName).includes(k))); });
+}
+
+/** Does this room have a speaker or TV? One that's offline right now counts: it may only be unplugged. */
+function roomHasPlayers(m, roomId) { return !!roomId && [...m.players, ...m.offlinePlayers].some(id => m.entities[id]?.room === roomId); }
+
+/**
+ * What a preset suggests for this display. It sets the pages and rooms. Names, order, items hidden by hand, calendars and
+ * shortcuts stay as they are, except that a display with no shortcuts is offered its room's (Bedroom and Kids' Room).
+ */
+function proposePreset(p, key, m) {
+  let next = applyPreset(p, key);
+  if (PRESETS[key]?.mediaIfAny && !roomHasPlayers(m, p.room)) next = setPage(next, 'media', false);
+  if (!PRESETS[key]?.roomShortcuts || next.shortcuts.length) return next;
+  // Scenes are left for the person to add: the Home room's card already shows them.
+  return {...next, shortcuts: roomShortcuts(m, p.room).filter(id => m.entities[id].domain !== 'scene').slice(0, MAX_SUGGESTED)};
+}
+
+/**
+ * Setup's state with a draft to review: the chosen preset's suggestions, or the display as it is (Adjust). One already being
+ * reviewed is kept. `open` is the groups showing their items; `offered` the shortcuts it began with, so one switched off stays listed.
+ */
+function withDraft(s, profile, m) {
+  if (!s || s.step !== 'review' || s.draft) return s;
+  const draft = s.quick === 'adjust' ? profile : proposePreset(s.quick ? profile : {...profile, ...setupPatch(s)}, s.preset, m);
+  return {...s, draft, open: quickGroups(draft, m).slice(0, 1).map(g => g.key), offered: [...draft.shortcuts]};
+}
+
+/**
+ * The devices to review, in groups: [{key, title, items: [{sec, id, on}]}]. Only those the draft's pages and rooms can show.
+ * `sec` is the section an item is hidden in (arrange.js), or 'calendars' / 'shortcuts', which have their own lists.
+ */
+function quickGroups(p, m) {
+  const out = [], E = id => m.entities[id];
+  const add = (key, title, lists) => {
+    const items = lists.flatMap(([sec, ids]) => ids.filter(Boolean).map(id => ({sec, id, on: itemOn(p, sec, id, m)})));
+    if (items.length) out.push({key, title, items});
+  };
+  const wall = p.deviceType !== 'phone' && p.layout !== 'phone';   // a phone's Home shows no room's devices
+  const rooms = floorRooms(m).flatMap(([, , rs]) => rs).filter(id => hasService(p, 'rooms') && roomOn(p, m, id) && id !== p.room);
+  if (m.rooms[p.room] && (wall || hasService(p, 'rooms'))) rooms.unshift(p.room);
+  for (const id of rooms) add(`room:${id}`, m.rooms[id].name, [[`room:${id}`, [...m.rooms[id].lights, ...m.rooms[id].fans, ...(m.rooms[id].switches || []), ...(m.rooms[id].covers || []).filter(x => !E(x).access || Object.hasOwn(p.placed || {}, x))]], [`scenes:${id}`, m.rooms[id].scenes]]);
+  if (hasService(p, 'climate')) add('thermostats', 'Thermostats', [['thermostats', m.climates]]);
+  if (hasService(p, 'media')) add('players', 'Speakers & TVs', [['players', listedPlayers(p, m)]]);
+  if (hasService(p, 'security')) {
+    const s = securityLists(m);
+    add('cameras', 'Cameras', [['cameras', m.cameras]]);
+    add('locks', 'Locks & garage', [['locks', s.locks]]);
+    add('doors-out', 'Outside doors & windows', [['doors-out', s.outside]]);
+    add('doors-in', 'Inside doors', [['doors-in', s.inside]]);
+    add('safety', 'Smoke, CO & leaks', [['safety', s.safety]]);
+  }
+  if (hasService(p, 'calendar')) add('calendars', 'Calendars', [['calendars', m.calendars.map(c => c.id)]]);
+  if (hasService(p, 'tasks')) add('todos', 'To-do lists', [['todos', m.todos]]);
+  return out;
+}
+
+/** The shortcuts to review: the ones chosen, then the rest of the Home room's. `offered`: see withDraft. */
+function quickShortcuts(p, m, offered = []) {
+  return [...new Set([...offered, ...p.shortcuts, ...roomShortcuts(m, p.room)])].filter(id => m.entities[id]).map(id => ({sec: 'shortcuts', id, on: p.shortcuts.includes(id)}));
+}
+
+function itemOn(p, sec, id, m) {
+  return sec === 'players' ? playerOn(p, m, m.entities[id]) : sec === 'calendars' ? !p.calendarsOff.includes(id) : sec === 'shortcuts' ? p.shortcuts.includes(id) : !isHidden(p, sec, id);
+}
+
+/** The draft with one item switched on or off. */
+function setItem(p, sec, id, on, m) {
+  if (itemOn(p, sec, id, m) === on) return p;
+  if (sec === 'players') return {...p, ...switchPlayer(p, m, id, on)};
+  if (sec === 'calendars') return {...p, calendarsOff: on ? p.calendarsOff.filter(x => x !== id) : [...p.calendarsOff, id]};
+  if (sec === 'shortcuts') return on && p.shortcuts.length >= MAX_SHORTCUTS ? p : {...p, shortcuts: on ? [...p.shortcuts, id] : p.shortcuts.filter(x => x !== id)};
+  return {...p, ...hidePatch(p, sec, id, !on)};
+}
+
+function setPage(p, page, on) { return {...p, services: togglePage(p, page, on)}; }
+
+/**
+ * The draft with one room switched on or off. A display that shows every room remembers the ones switched off, so a room added to
+ * Home Assistant later shows up by itself; one limited to some rooms remembers those. The Home room always stays one of them.
+ */
+function setRoom(p, m, roomId, on) {
+  const without = list => list.filter(x => x !== roomId);
+  let next = p;
+  if (on && isHidden(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`)) next = {...p, ...hidePatch(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`, false)};
+  if (roomId === p.room) return next;
+  if (p.rooms === 'all') return {...next, roomsOff: on ? without(p.roomsOff) : [...without(p.roomsOff), roomId]};
+  return {...next, rooms: on ? [...without(p.rooms), roomId] : without(p.rooms)};
+}
+
+/** One tap in the review: `kind` is 'page', 'room', 'item', or 'rooms' / 'group' for everything in a list at once. */
+function quickTap(p, m, kind, {id, sec} = {}) {
+  if (kind === 'page') return SERVICES.includes(id) ? setPage(p, id, !hasService(p, id)) : p;
+  if (kind === 'room') return m.rooms[id] ? setRoom(p, m, id, !roomOn(p, m, id)) : p;
+  if (kind === 'item') return setItem(p, sec, id, !itemOn(p, sec, id, m), m);
+  if (kind === 'rooms') {
+    const ids = Object.keys(m.rooms), on = !ids.every(r => roomOn(p, m, r));
+    return ids.reduce((d, r) => setRoom(d, m, r, on), p);
+  }
+  const items = quickGroups(p, m).find(g => g.key === id)?.items || [], on = !items.every(i => i.on);
+  return items.reduce((d, i) => setItem(d, i.sec, i.id, on, m), p);
+}
+
+/** The rooms the Rooms page shows, by floor, in this display's order: [floor id, name, room ids]. */
+function shownRooms(p, m) {
+  return floorRooms(m).map(([id, name, rs]) => [id, name, arranged(p, `rooms:${id}`, rs.filter(r => canReachRoom(p, r)).map(r => `area.${r}`)).map(a => a.slice(5))])
+    .filter(([, , rs]) => rs.length);
+}
+
 // \u2500\u2500 src/ui/house.js
 // Around the house: the lines of the whole-house summary on Home. The card itself is statusCard in home.js.
 
@@ -8936,17 +9354,19 @@ function homePlayersPatch(p, ids) {
 
 
 
+
+
 /**
- * Around the house: one line each for the lights and what's playing, each opening its page (Rooms, Media).
+ * Around the house: one line each for the lights and what's playing. Lights opens the Lights on popup (3.0.6), Media its page.
  * Lines for pages this display doesn't show are left out.
  */
 function houseRows(ctx) {
   const {m, p} = ctx, rows = [];
   if (hasService(p, 'rooms')) {
-    const on = Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members && e.room && e.available && canReachRoom(p, e.room));
+    const on = lightsOn(m, p);
     const rooms = [...new Set(on.map(e => e.room))].map(r => m.rooms[r]?.name).filter(Boolean);
     const where = rooms.length > 2 ? `${rooms.slice(0, 2).join(', ')} +${rooms.length - 2}` : rooms.join(' and ');
-    rows.push(houseRow('rooms', 'bulb', on.length ? `${on.length} light${on.length === 1 ? '' : 's'} on` : 'All lights off', on.length ? where : 'Every room', on.length ? 'lit' : ''));
+    rows.push(houseRow('lights', 'bulb', on.length ? `${on.length} light${on.length === 1 ? '' : 's'} on` : 'All lights off', on.length ? where : 'Every room', on.length ? 'lit' : ''));
   }
   if (hasService(p, 'media')) {
     const playing = playersOn(p, m).map(id => m.entities[id]).filter(e => e.available && e.state === 'playing');
@@ -8962,7 +9382,42 @@ function houseRows(ctx) {
   return rows.length ? `<div class="ph-rows">${rows.join('')}</div>` : '';
 }
 
-const houseRow = (page, ic, title, sub, cls) => `<button class="ph-row ${cls}" data-act="nav" data-v="${page}" data-key="ph-row-${page}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${icon('chev')}</span></button>`;
+const houseRow = (page, ic, title, sub, cls) => `<button class="ph-row ${cls}" ${page === 'lights' ? 'data-act="lights-on"' : `data-act="nav" data-v="${page}"`} data-key="ph-row-${page}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${icon('chev')}</span></button>`;
+
+// \u2500\u2500 Lights on (3.0.6): Around the house's lights line opens a popup of the lights that are on, room by room. A tap turns one
+// off, and that's all it does; a hold offers to leave it out of the count (profile.lightsIgnored, Settings \u2192 Rooms \u2192 Lights).
+
+/** The lights Around the house counts: on, answering, in a room this display reaches, not a group, not left out. */
+function lightsOn(m, p, ignored = true) {
+  const out = new Set(p.lightsIgnored || []);
+  return Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members && e.room && e.available && canReachRoom(p, e.room) && !(ignored && out.has(e.id)));
+}
+
+/** The popup's lights: those on now, plus those that were on when it opened (`s.ids`), so a tile turned off stays where it was. */
+function lightsOnSheet({m, p}, s) {
+  const out = new Set(p.lightsIgnored || []), now = lightsOn(m, p), ids = new Set([...(s.ids || []), ...now.map(e => e.id)]);
+  const order = floorRooms(m).flatMap(([, , rs]) => rs), rank = r => { const i = order.indexOf(r); return i < 0 ? order.length : i; };
+  const list = [...ids].map(id => m.entities[id]).filter(e => e?.kind === 'light' && !out.has(e.id))
+    .sort((a, b) => rank(a.room) - rank(b.room) || (m.rooms[a.room]?.name || '').localeCompare(m.rooms[b.room]?.name || '') || a.name.localeCompare(b.name));
+  const rooms = [...new Set(list.map(e => e.room))], left = lightsOn(m, p, false).filter(e => out.has(e.id)).length;
+  const tile = e => { const lit = e.on && e.available; return `<button class="lon-t${lit ? ' on' : ''}" ${lit ? `data-act="lon-off" data-id="${esc(e.id)}"` : 'aria-disabled="true"'} data-hold="${esc(e.id)}" data-sec="lights-on" data-key="lon-${esc(e.id)}" aria-label="${esc(e.name)}: ${lit ? 'on, tap to turn off' : 'off'}"><span class="ic">${entityIcon(e)}</span><b>${esc(e.name)}</b><small>${lit ? 'On' : 'Off'}</small></button>`; };
+  const n = now.length;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.18);color:var(--accent)">${icon('bulb')}</span><div><h2>Lights on</h2><span>${n ? `${n} on \u00b7 tap one to turn it off` : 'All lights off'}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${list.length ? `<div class="lon">${rooms.map(r => `<h4 class="lon-h">${esc(m.rooms[r]?.name || 'Other')}</h4><div class="lon-grid">${list.filter(e => e.room === r).map(tile).join('')}</div>`).join('')}</div>` : '<div class="empty">Every light is off.</div>'}
+    ${left ? `<p class="hint lon-left">${left} more on, not counted on Home ${settingsLink('rooms', 'Lights settings')}</p>` : ''}`;
+}
+
+/** Holding a light in the Lights on popup: its one choice. */
+function lightsOnMenu({m, p}, id) {
+  const e = m.entities[id];
+  if (!e) return '';
+  const out = (p.lightsIgnored || []).includes(id);
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${entityIcon(e)}</span><div><h2>${esc(e.name)}</h2><span>${esc(m.rooms[e.room]?.name || 'Light')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="actions-list"><button class="gn" data-act="lon-exclude" data-id="${esc(id)}"><span class="st" style="background:var(--track)">${icon(out ? 'bulb' : 'eyeoff')}</span>${out ? 'Include in Home page monitor' : 'Exclude from Home page monitor'}<span>${out ? 'Counted again in Around the house' : 'Around the house stops counting it as on'}</span></button></div>`;
+}
+
+/** Settings \u2192 Rooms \u2192 Lights' picker: every light, those left out of the count marked. */
+const lightMonPicker = p => ({title: 'Not counted on Home', note: `<b>${(p.lightsIgnored || []).length}</b> left out of Around the house\u2019s lights on`, source: 'lightmon'});
 
 // \u2500\u2500 src/core/sports.js
 // Sports scores on Home (2.42.0): your teams' games, read from the TeamTracker integration's sensors
@@ -9988,422 +10443,6 @@ function homeMedia(ctx, heading = true) {
   return `${arranging || !heading ? '' : homeMediaHeading(ids.length)}<div class="home-media ${arranging ? 'arranging' : ''} ${ids.length ? '' : 'none'}" ${sectionAttr(sec)}>${rows}${arranging ? '' : addPlayerButton(ids.length)}</div>`;
 }
 
-// \u2500\u2500 src/core/device.js
-// The device profile: which operating system a display runs, what kind of device it is and, for tablets, its model or
-// size class (for computers, the class of its screen's resolution). Chosen in first-run setup, editable in Settings, and saved as three separate fields of the display's
-// profile (`os`, `deviceType`, `deviceSize`). Pure functions: no DOM.
-//
-// Targeting a device later: use isDevice(profile, {os: 'ios', deviceType: 'tablet', deviceSize: 'ipad-mini'}) in code,
-// or the card root's data-os / data-device / data-size attributes in styles.
-//
-// Where the size ranges come from: docs/DEVICE-SIZES.md.
-
-const OS_NAMES = {ios: 'iOS / iPadOS', android: 'Android', computer: 'Computer'};
-const TYPE_NAMES = {phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop or laptop'};
-
-/** Tablet sizes: `inches` is the representative diagonal and `ratio` the screen's shape (both only draw the icon). */
-const APPLE_SIZES = [
-  {id: 'ipad-mini', label: 'iPad mini', range: 'About 8\u2033', note: 'Every iPad mini', inches: 8.3, ratio: 1.5},
-  {id: 'ipad', label: 'iPad', range: 'About 10\u201311\u2033', note: 'iPad, 11\u2033 iPad Air', inches: 10.9, ratio: 1.44},
-  {id: 'ipad-pro-11', label: 'iPad Pro 11\u2033', range: 'About 11\u2033', note: 'Also the 10.5\u2033 iPad Pro', inches: 11, ratio: 1.45},
-  {id: 'ipad-pro-13', label: 'iPad Pro 13\u2033', range: 'About 13\u2033', note: '12.9\u2033 and 13\u2033 iPad Pro, 13\u2033 iPad Air', inches: 13, ratio: 1.33},
-];
-const CLASS_SIZES = [
-  {id: 'mini', label: 'Mini', range: 'Under 7\u2033', note: 'Echo Show 5', inches: 5.5, ratio: 2},
-  {id: 'small', label: 'Small', range: '7\u20139\u2033', note: 'Fire 7, Fire HD 8, Galaxy Tab A9, Echo Show 8', inches: 8, ratio: 1.6},
-  {id: 'medium', label: 'Medium', range: '10\u201311\u2033', note: 'Fire HD 10, Fire Max 11, Galaxy Tab A9+, Pixel Tablet', inches: 10.1, ratio: 1.6},
-  {id: 'large', label: 'Large', range: '12\u2033 and up', note: 'Galaxy Tab S10+ and Ultra, Echo Show 15', inches: 13.5, ratio: 1.6},
-];
-/** Computer screens by native resolution: `px` is the fewest pixels in the class, so ultrawide and upright monitors land sensibly too. */
-const PC_SIZES = [
-  {id: 'pc-small', label: 'Small', range: 'Below 1080p', note: '1366\u00a0\u00d7\u00a0768, 1440\u00a0\u00d7\u00a0900, 1600\u00a0\u00d7\u00a0900', tag: 'HD', inches: 9, px: 0, laptop: true},
-  {id: 'pc-medium', label: 'Medium', range: 'About 1080p', note: '1920\u00a0\u00d7\u00a01080, 1920\u00a0\u00d7\u00a01200', tag: '1080p', inches: 9.6, px: 1.9e6},
-  {id: 'pc-large', label: 'Large', range: 'About 1440p (2K)', note: '2560\u00a0\u00d7\u00a01440, 2560\u00a0\u00d7\u00a01600, 3440\u00a0\u00d7\u00a01440, most MacBooks', tag: '1440p', inches: 11.8, px: 3e6},
-  {id: 'pc-4k', label: 'Extra large', range: '4K and up', note: '3840\u00a0\u00d7\u00a02160, 5K, iMac', tag: '4K', inches: 14, px: 8e6},
-];
-
-const typesFor = os => DEVICE_TYPES[os] || [];
-const sizesFor = os => ({ios: APPLE_SIZES, android: CLASS_SIZES, computer: PC_SIZES}[os] || []);
-const sizeInfo = (os, id) => sizesFor(os).find(s => s.id === id) || null;
-
-/** Is the size asked for this type? Phones don't need one. */
-const isSized = type => type === 'tablet' || type === 'desktop';
-
-/** Every question answered? Displays set up before 1.5 have no answers yet. */
-function hasDevice({os, deviceType, deviceSize}) {
-  return !!os && !!deviceType && (!isSized(deviceType) || !!deviceSize);
-}
-
-/** Does this display match every field given? isDevice(p, {os: 'android', deviceSize: 'mini'}) */
-function isDevice(profile, want) {
-  return Object.entries(want).every(([k, v]) => profile[k] === v);
-}
-
-/** The system this browser reports, only used as a hint in setup and in About. iPads report a Mac with a touchscreen. */
-function detectOs(ua = '', touchPoints = 0) {
-  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)) return 'ios';
-  if (/Android/.test(ua)) return 'android';
-  return /Windows|Macintosh|Linux|CrOS/.test(ua) ? 'computer' : null;
-}
-
-// Model names and codes (Android's Build.MODEL, or the codename a converted display reports) \u2192 size class. Amazon's own table
-// for Fire and Alexa tablets; docs/DEVICE-SIZES.md has the sources. An unlisted model gets no suggestion.
-const MODEL_SIZES = [
-  [/\bEcho Show 5\b|\b(checkers|cronos)\b/i, 'mini'], [/\bEcho Show 8\b|\b(crown|athena)\b/i, 'small'],
-  [/\bEcho Show 1[01]\b/i, 'medium'], [/\bEcho Show (15|21)\b/i, 'large'],
-  [/\bKFARWI\b/, 'mini'],
-  [/\b(KF(RAP|RAS|RA|ON|KA|DO|GI|ME|AS|SO|JW|QU|MU|AU|FO|SA|AP|TH)W[AI]|KFJW[AI]|KFTT|KFOT|ATROU?WI)\b/, 'small'],
-  [/\b(KF(TU|SN|TR|TRP|MA|SU|TB)WI|ATTQUWI)\b/, 'medium'], [/\bATSPU?WI\b/, 'large'],
-  [/\bSM-X11[05]/, 'small'], [/\bSM-X21[06]/, 'medium'], [/\bPixel Tablet\b/, 'medium'],
-];
-// iPads don't name their model, but each size has its own screen in points (short \u00d7 long side). 768 \u00d7 1024 is left out: it's
-// both the older iPad minis and the 9.7\u2033 iPads.
-const IPAD_SCREENS = {'744x1133': 'ipad-mini', '756x1158': 'ipad-mini', '810x1080': 'ipad', '820x1180': 'ipad', '834x1112': 'ipad-pro-11', '834x1194': 'ipad-pro-11',
-  '834x1210': 'ipad-pro-11', '1024x1366': 'ipad-pro-13', '1032x1376': 'ipad-pro-13'};
-
-// Resolutions screens are commonly sold with (docs/DEVICE-SIZES.md), to tell a zoomed page from a sharper screen.
-const PC_SCREENS = [[1280, 720], [1280, 800], [1280, 1024], [1366, 768], [1440, 900], [1600, 900], [1680, 1050], [1920, 1080], [1920, 1200], [2560, 1080], [2256, 1504],
-  [2560, 1440], [2560, 1600], [2880, 1800], [3000, 2000], [3440, 1440], [3200, 1800], [3200, 2000], [3840, 1080], [3840, 1600], [3840, 2160], [3840, 2400],
-  [4480, 2520], [5120, 1440], [5120, 2160], [5120, 2880]];
-const ZOOMS = [1, 1.1, 0.9, 1.25, 0.8, 0.75, 1.5, 0.67, 1.75, 2, 0.5];
-
-/**
- * A computer screen's own resolution [long, short]: CSS pixels \u00d7 pixel ratio, which undoes the system's display scaling. Chromium
- * also counts the page's zoom in the ratio, so a result that isn't a real resolution is tried again without each zoom step.
- */
-function screenPixels(width, height, ratio = 1) {
-  const long = Math.round(Math.max(width, height) * ratio), short = Math.round(Math.min(width, height) * ratio);
-  const near = (a, b) => Math.abs(a - b) <= b * 0.006;
-  for (const z of ZOOMS) { const hit = PC_SCREENS.find(([a, b]) => near(long / z, a) && near(short / z, b)); if (hit) return [...hit]; }
-  return [long, short];
-}
-
-/**
- * What this device looks like, for the "Detected" tags in setup: {os, deviceType, deviceSize}, each null when it can't be told.
- * Only ever a suggestion. A tablet's size comes from a recognized model, never from the pixel count: a browser's pixels don't give
- * inches (a 10.1\u2033 display can report the same viewport as an 8\u2033 one), and a wrong tag would be worse than none.
- * A computer is sized by resolution, which the browser does report.
- * @param {object} d  ua, touchPoints, width/height (screen, CSS px), ratio,
- *   landscape (the screen is wider than tall when unrotated), kiosk (running in Kiosk Satellite), model (any names the device gives)
- */
-function detectDevice({ua = '', touchPoints = 0, width = 0, height = 0, ratio = 1, landscape = false, kiosk = false, model = ''} = {}) {
-  const os = detectOs(ua, touchPoints), short = Math.min(width, height), long = Math.max(width, height);
-  if (os === 'ios') {
-    if (/iPhone|iPod/.test(ua)) return {os, deviceType: 'phone', deviceSize: null};
-    return {os, deviceType: 'tablet', deviceSize: IPAD_SCREENS[`${Math.round(short)}x${Math.round(long)}`] || null};
-  }
-  if (os === 'android') {
-    const names = `${ua} ${model}`;
-    let size = MODEL_SIZES.find(([re]) => re.test(names))?.[1] || null;
-    // Google's smart display board: the 10.1\u2033 Lenovo has 1920 \u00d7 1200 pixels, the 8\u2033 one 1280 \u00d7 800.
-    if (!size && /msm8x53_som/.test(names)) size = long * ratio > 1600 ? 'medium' : 'small';
-    // Android browsers say "Mobile" on small screens, which includes small smart displays: those are landscape by nature or run a kiosk app.
-    const phone = !size && !kiosk && !landscape && /\bMobile\b/.test(ua);
-    return {os, deviceType: phone ? 'phone' : 'tablet', deviceSize: size};
-  }
-  if (os !== 'computer') return {os, deviceType: null, deviceSize: null};
-  const [a, b] = screenPixels(width, height, ratio);
-  return {os, deviceType: 'desktop', deviceSize: a * b ? PC_SIZES.filter(z => a * b >= z.px).pop().id : null};
-}
-
-// The most each computer size enlarges text and controls.
-const MAX_SCALE = {'pc-large': 1.25, 'pc-4k': 1.75};
-
-/**
- * How much to enlarge everything on a high-resolution computer screen (1 = not at all), in steps of 5%. The chosen size sets the
- * limit. The screen's own size in CSS pixels decides how much of it applies, so a display the system already enlarges (4K at
- * 150%, a MacBook) gets less or nothing, and resizing the window doesn't change the text. A small window is never enlarged
- * into a tighter layout than it would have had.
- * @param {object} profile  @param {{width: number, height: number}} area the card's  @param {{width: number, height: number}} scr the screen's
- */
-function uiScale({deviceType, deviceSize} = {}, area, scr) {
-  const max = deviceType === 'desktop' && MAX_SCALE[deviceSize];
-  if (!max || !area || !(scr?.width > 0 && scr?.height > 0)) return 1;
-  const long = o => Math.max(o.width, o.height), short = o => Math.min(o.width, o.height);
-  const s = Math.min(max, long(scr) / 2048, short(scr) / 1152, long(area) / 1100, short(area) / 700);
-  return Math.max(1, Math.floor(s * 20 + 1e-6) / 20);
-}
-
-/**
- * The default spacing for a device: 'tight' on physically small tablets and low-resolution computers (thinner margins, so the
- * controls get the room), 'roomy' on the largest ones, otherwise 'standard'. The real screen has the last word: roomy needs the space, and only the
- * layouts with room to spare vary at all. Worked out on every render and never saved, so changing the profile changes
- * nothing else the display has saved.
- */
-function densityFor({deviceType, deviceSize}, {name, width, height}) {
-  if (!isSized(deviceType) || !['wide', 'compact', 'portrait'].includes(name)) return 'standard';
-  if (['mini', 'small', 'ipad-mini', 'pc-small'].includes(deviceSize)) return 'tight';
-  if (['large', 'ipad-pro-13', 'pc-large', 'pc-4k'].includes(deviceSize) && name !== 'compact' && Math.min(width, height) >= 860 && Math.max(width, height) >= 1200) return 'roomy';
-  return 'standard';
-}
-
-// \u2500\u2500 the setup questions \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-// State: {edit, upgrade, quick, step, os, deviceType, deviceSize, room, preset, draft}. `room` is undefined until answered and '' for None.
-// A new display ends with Quick Setup: a preset, then a review of `draft`, the profile it suggests (quick.js). `quick` is Quick Setup
-// alone, from Settings: 'preset' (choose one, then review) or 'adjust' (review the display's devices as they are).
-// `edit` changes the device from Settings (the Home room has its own setting there); `upgrade` is a display that already
-// has settings of its own.
-
-/** Has anything on this display been set up or customized? Only its own id, name and dates don't count. */
-function isConfigured(profile) {
-  const bare = p => JSON.stringify({...normalizeProfile(p), id: '', name: '', updatedAt: 0});
-  return bare(profile) !== bare(defaultProfile('x'));
-}
-
-/**
- * What tells this device apart at any address: its browser with the version numbers left out, and its screen. A browser keeps
- * what a site stores apart for each address, so a phone that opens Home Assistant at home and then away (a Nabu Casa or other
- * outside address) is a stranger to itself; Home Assistant keeps the profiles for its user, so this finds it again.
- */
-function deviceMark({ua = globalThis.navigator?.userAgent, scr = globalThis.screen, dpr = globalThis.devicePixelRatio} = {}) {
-  if (!ua || !(scr?.width > 0)) return null;
-  return `${String(ua).replace(/[\d._]+/g, '#').slice(0, 500)}|${scr.width}x${scr.height}@${+(dpr || 1).toFixed(2)}`;
-}
-
-/** The set-up displays opened before on what looks like this device, other than this one. Newest first. */
-function twinsOf(displays, id, mark) {
-  if (!mark) return [];
-  const seenOn = p => p.seen === mark || Object.values(p.devices || {}).some(e => !e.gone && e.seen === mark);   // or one of its synced devices
-  return Object.values(displays || {}).filter(p => p && p.id !== id && seenOn(p) && hasDevice(p)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-}
-
-/** What a display is on, in a few words: "Android tablet", "iPhone", "Computer". */
-function deviceLabel(p) {
-  if (p?.os === 'computer') return 'Computer';
-  const type = p?.deviceType ? TYPE_NAMES[p.deviceType].toLowerCase() : '';
-  return p?.os === 'ios' ? (p.deviceType === 'tablet' ? 'iPad' : p.deviceType === 'phone' ? 'iPhone' : 'iPhone or iPad') : p?.os ? `Android ${type}`.trim() : '';
-}
-
-/** "today", "yesterday", "3 days ago", "5 weeks ago", "8 months ago", or '' with no date. */
-function agoWords(at, now = Date.now()) {
-  if (!(+at > 0)) return '';
-  const days = Math.floor((now - at) / 864e5);
-  return days < 1 ? 'today' : days < 2 ? 'yesterday' : days < 14 ? `${days} days ago` : days < 61 ? `${Math.round(days / 7)} weeks ago` : `${Math.round(days / 30.4)} months ago`;
-}
-
-/**
- * The displays a new one can sync with (Setup's first step): the set-up ones other than `id`, newest first, those that look like
- * this device (twinsOf) on top. A display this browser is already a synced device of (`bid`) isn't offered.
- * \u2192 [{id, name, words, room, at, used, twin}]: `room` is its Home room's id, `at` when it last changed and `used` when any of its
- * devices last had it open (null before 2.35.1), so an old copy can be told apart.
- */
-function syncChoices(displays, id, mark, bid = null) {
-  const twins = new Set(twinsOf(displays, id, mark).map(p => p.id)), mine = p => !!bid && !!p.devices?.[bid] && !p.devices[bid].gone;
-  return Object.values(displays || {}).filter(p => p && p.id !== id && hasDevice(p) && !mine(p))
-    .sort((a, b) => twins.has(b.id) - twins.has(a.id) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 12)
-    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), room: p.room || null, at: +p.updatedAt || 0, used: Math.max(+p.usedAt || 0, ...Object.values(p.devices || {}).map(e => (!e.gone && +e.usedAt) || 0)) || null, twin: twins.has(p.id)}));
-}
-
-/**
- * Settings saved before for this device (issue 12): set-up displays it was seen on, other than `id`, that no other device
- * syncs with, so Sync with another can offer to delete them. \u2192 [{id, name, words, at, used}]
- */
-function leftovers(displays, id, mark) {
-  return twinsOf(displays, id, mark).filter(p => Object.values(p.devices || {}).every(e => e.gone))
-    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), at: +p.updatedAt || null, used: +p.usedAt || null}));
-}
-/** The leftovers Sync with another asks about: not the display it syncs with. */
-const leftoversFor = s => (s.mine || []).filter(o => o.id !== s.syncWith);
-
-/** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
-function startSetup(profile, {rooms = {}, edit = false, phone = false, others = []} = {}) {
-  const upgrade = !edit && isConfigured(profile);
-  // A phone without a Home room already chose None; on any other display it's an open question.
-  const room = profile.room && rooms[profile.room] ? profile.room : upgrade && phone && !profile.room ? '' : undefined;
-  // `others` (syncChoices): with any, a new display is asked first whether it's new or synced with one of them (`start`, `syncWith`).
-  const ask = !edit && !upgrade && others.length > 0;
-  return {edit, upgrade, step: ask ? 'start' : !edit && !upgrade ? 'name' : 'os', others: ask ? others : [], start: ask ? null : 'new', syncWith: null, deviceName: profile.deviceName || '', os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
-}
-/** Quick Setup from Settings. Adjusting starts from the display's own settings; nothing is suggested over them. */
-function startQuick(profile, quick = 'preset') {
-  return {edit: true, upgrade: false, quick, step: quick === 'adjust' ? 'review' : 'preset', preset: profile.preset, draft: null};
-}
-
-function setupSteps(s) {
-  if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
-  const named = s.upgrade || (s.edit && s.start !== 'sync') ? [] : ['name'];   // a new display, or syncing from Settings, is named first
-  const first = !s.others?.length ? named : s.edit ? [...named, 'syncWith'] : ['start', ...named, ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];   // from Settings (edit): straight to the list
-  if (s.start === 'sync') return [...first, ...device, ...(leftoversFor(s).length ? ['leftover'] : [])];   // the rest is the display it syncs with
-  return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
-}
-const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : step === 'name' ? !!s.deviceName?.trim() : !!s[step]);
-const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
-const setupIsLast = s => setupSteps(s).indexOf(s.step) === setupSteps(s).length - 1;
-
-/** Moves one question forward or back; forward only once the current one is answered. */
-function setupMove(s, by) {
-  const steps = setupSteps(s), i = steps.indexOf(s.step);
-  if (by > 0 && !setupAnswered(s, s.step)) return s;
-  return {...s, step: steps[Math.min(steps.length - 1, Math.max(0, i + by))]};
-}
-
-/** Answers the current question and moves on. Later answers that no longer fit are cleared, so they're asked again. */
-function setupPick(s, value) {
-  if (s.step === 'review') return s;
-  const next = {...s, [s.step]: value};
-  if (['room', 'preset', 'deviceType', 'os'].includes(s.step) && value !== s[s.step]) next.draft = null;   // the suggestions depend on these
-  if (s.quick) return setupMove(next, 1);
-  const types = typesFor(next.os);
-  if (!types.includes(next.deviceType)) next.deviceType = types.length === 1 ? types[0] : null;   // only one kind: not asked
-  if (!isSized(next.deviceType) || !sizeInfo(next.os, next.deviceSize)) next.deviceSize = null;
-  return setupMove(next, 1);
-}
-
-/** What finishing saves: only the answers. Everything else in the display's profile is left alone. */
-function setupPatch(s) {
-  const deviceName = s.deviceName?.trim() || null;
-  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null, ...(deviceName ? {deviceName, name: deviceName} : {})})};
-}
-
-// \u2500\u2500 src/core/quick.js
-// Quick Setup: presets, and the review where each page, room and device can be switched on or off before anything is saved.
-// The draft under review is a whole profile, changed only through the visibility settings the dashboard already has (pages,
-// rooms, hidden items, calendars, shortcuts). These choose what a display shows; they aren't permissions.
-
-
-
-
-const MAX_SHORTCUTS = 24, MAX_SUGGESTED = 8;
-/** What Quick Setup saves. Everything else in the display's profile is left alone. */
-const QUICK_FIELDS = ['preset', 'services', 'rooms', 'roomsOff', 'hidden', 'calendarsOff', 'shortcuts'];
-const quickPatch = draft => Object.fromEntries(QUICK_FIELDS.map(k => [k, draft[k]]));
-
-/** Security's lists, each in its natural order: garage doors then locks, outside doors and windows, inside doors, smoke/CO/leak sensors. */
-function securityLists(m) {
-  const all = Object.values(m.entities), ops = m.openings.map(id => m.entities[id]).filter(Boolean);
-  const locks = all.filter(e => e.kind === 'lock').sort((a, b) => a.fullName.localeCompare(b.fullName));
-  const garages = all.filter(e => e.kind === 'cover' && e.access);
-  return {locks: [...garages, ...locks].map(e => e.id), outside: ops.filter(o => o.where !== 'inside').map(o => o.id),
-    inside: ops.filter(o => o.where === 'inside').map(o => o.id), safety: m.safety.filter(id => m.entities[id])};
-}
-
-/** [floor id, floor name, room ids] for every floor with rooms, then the rooms on no floor ("other"). */
-function floorRooms(m) {
-  return [...m.floors.map(f => [f.id, f.name, f.rooms]), ['other', 'Other', m.unassignedRooms]].filter(([, , rs]) => rs.length);
-}
-const floorOf = (m, roomId) => (floorRooms(m).find(([, , rs]) => rs.includes(roomId)) || ['other'])[0];
-
-/** Is this room on here: one of the display's rooms, and not hidden from its Rooms page by hand? */
-function roomOn(p, m, roomId) { return canReachRoom(p, roomId) && !isHidden(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`); }
-
-/**
- * Scripts, scenes and toggles that belong to a room: placed in its area, or named after it. A personal room ("Sam's Room")
- * also matches the person's name ("Sam Sleep Mode").
- */
-function roomShortcuts(m, roomId) {
-  const R = m.rooms[roomId];
-  if (!R) return [];
-  const plain = t => ` ${String(t).toLowerCase().replace(/['\u2019]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
-  const owner = /^(.+)['\u2019]s\s/i.exec(R.name)?.[1], keys = [plain(R.name), ...(owner ? [plain(owner), plain(`${owner}s`)] : [])];
-  return m.shortcuts.filter(id => { const e = m.entities[id]; return e?.available && (e.room === roomId || keys.some(k => plain(e.fullName).includes(k))); });
-}
-
-/** Does this room have a speaker or TV? One that's offline right now counts: it may only be unplugged. */
-function roomHasPlayers(m, roomId) { return !!roomId && [...m.players, ...m.offlinePlayers].some(id => m.entities[id]?.room === roomId); }
-
-/**
- * What a preset suggests for this display. It sets the pages and rooms. Names, order, items hidden by hand, calendars and
- * shortcuts stay as they are, except that a display with no shortcuts is offered its room's (Bedroom and Kids' Room).
- */
-function proposePreset(p, key, m) {
-  let next = applyPreset(p, key);
-  if (PRESETS[key]?.mediaIfAny && !roomHasPlayers(m, p.room)) next = setPage(next, 'media', false);
-  if (!PRESETS[key]?.roomShortcuts || next.shortcuts.length) return next;
-  // Scenes are left for the person to add: the Home room's card already shows them.
-  return {...next, shortcuts: roomShortcuts(m, p.room).filter(id => m.entities[id].domain !== 'scene').slice(0, MAX_SUGGESTED)};
-}
-
-/**
- * Setup's state with a draft to review: the chosen preset's suggestions, or the display as it is (Adjust). One already being
- * reviewed is kept. `open` is the groups showing their items; `offered` the shortcuts it began with, so one switched off stays listed.
- */
-function withDraft(s, profile, m) {
-  if (!s || s.step !== 'review' || s.draft) return s;
-  const draft = s.quick === 'adjust' ? profile : proposePreset(s.quick ? profile : {...profile, ...setupPatch(s)}, s.preset, m);
-  return {...s, draft, open: quickGroups(draft, m).slice(0, 1).map(g => g.key), offered: [...draft.shortcuts]};
-}
-
-/**
- * The devices to review, in groups: [{key, title, items: [{sec, id, on}]}]. Only those the draft's pages and rooms can show.
- * `sec` is the section an item is hidden in (arrange.js), or 'calendars' / 'shortcuts', which have their own lists.
- */
-function quickGroups(p, m) {
-  const out = [], E = id => m.entities[id];
-  const add = (key, title, lists) => {
-    const items = lists.flatMap(([sec, ids]) => ids.filter(Boolean).map(id => ({sec, id, on: itemOn(p, sec, id, m)})));
-    if (items.length) out.push({key, title, items});
-  };
-  const wall = p.deviceType !== 'phone' && p.layout !== 'phone';   // a phone's Home shows no room's devices
-  const rooms = floorRooms(m).flatMap(([, , rs]) => rs).filter(id => hasService(p, 'rooms') && roomOn(p, m, id) && id !== p.room);
-  if (m.rooms[p.room] && (wall || hasService(p, 'rooms'))) rooms.unshift(p.room);
-  for (const id of rooms) add(`room:${id}`, m.rooms[id].name, [[`room:${id}`, [...m.rooms[id].lights, ...m.rooms[id].fans, ...(m.rooms[id].switches || []), ...(m.rooms[id].covers || []).filter(x => !E(x).access || Object.hasOwn(p.placed || {}, x))]], [`scenes:${id}`, m.rooms[id].scenes]]);
-  if (hasService(p, 'climate')) add('thermostats', 'Thermostats', [['thermostats', m.climates]]);
-  if (hasService(p, 'media')) add('players', 'Speakers & TVs', [['players', listedPlayers(p, m)]]);
-  if (hasService(p, 'security')) {
-    const s = securityLists(m);
-    add('cameras', 'Cameras', [['cameras', m.cameras]]);
-    add('locks', 'Locks & garage', [['locks', s.locks]]);
-    add('doors-out', 'Outside doors & windows', [['doors-out', s.outside]]);
-    add('doors-in', 'Inside doors', [['doors-in', s.inside]]);
-    add('safety', 'Smoke, CO & leaks', [['safety', s.safety]]);
-  }
-  if (hasService(p, 'calendar')) add('calendars', 'Calendars', [['calendars', m.calendars.map(c => c.id)]]);
-  if (hasService(p, 'tasks')) add('todos', 'To-do lists', [['todos', m.todos]]);
-  return out;
-}
-
-/** The shortcuts to review: the ones chosen, then the rest of the Home room's. `offered`: see withDraft. */
-function quickShortcuts(p, m, offered = []) {
-  return [...new Set([...offered, ...p.shortcuts, ...roomShortcuts(m, p.room)])].filter(id => m.entities[id]).map(id => ({sec: 'shortcuts', id, on: p.shortcuts.includes(id)}));
-}
-
-function itemOn(p, sec, id, m) {
-  return sec === 'players' ? playerOn(p, m, m.entities[id]) : sec === 'calendars' ? !p.calendarsOff.includes(id) : sec === 'shortcuts' ? p.shortcuts.includes(id) : !isHidden(p, sec, id);
-}
-
-/** The draft with one item switched on or off. */
-function setItem(p, sec, id, on, m) {
-  if (itemOn(p, sec, id, m) === on) return p;
-  if (sec === 'players') return {...p, ...switchPlayer(p, m, id, on)};
-  if (sec === 'calendars') return {...p, calendarsOff: on ? p.calendarsOff.filter(x => x !== id) : [...p.calendarsOff, id]};
-  if (sec === 'shortcuts') return on && p.shortcuts.length >= MAX_SHORTCUTS ? p : {...p, shortcuts: on ? [...p.shortcuts, id] : p.shortcuts.filter(x => x !== id)};
-  return {...p, ...hidePatch(p, sec, id, !on)};
-}
-
-function setPage(p, page, on) { return {...p, services: togglePage(p, page, on)}; }
-
-/**
- * The draft with one room switched on or off. A display that shows every room remembers the ones switched off, so a room added to
- * Home Assistant later shows up by itself; one limited to some rooms remembers those. The Home room always stays one of them.
- */
-function setRoom(p, m, roomId, on) {
-  const without = list => list.filter(x => x !== roomId);
-  let next = p;
-  if (on && isHidden(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`)) next = {...p, ...hidePatch(p, `rooms:${floorOf(m, roomId)}`, `area.${roomId}`, false)};
-  if (roomId === p.room) return next;
-  if (p.rooms === 'all') return {...next, roomsOff: on ? without(p.roomsOff) : [...without(p.roomsOff), roomId]};
-  return {...next, rooms: on ? [...without(p.rooms), roomId] : without(p.rooms)};
-}
-
-/** One tap in the review: `kind` is 'page', 'room', 'item', or 'rooms' / 'group' for everything in a list at once. */
-function quickTap(p, m, kind, {id, sec} = {}) {
-  if (kind === 'page') return SERVICES.includes(id) ? setPage(p, id, !hasService(p, id)) : p;
-  if (kind === 'room') return m.rooms[id] ? setRoom(p, m, id, !roomOn(p, m, id)) : p;
-  if (kind === 'item') return setItem(p, sec, id, !itemOn(p, sec, id, m), m);
-  if (kind === 'rooms') {
-    const ids = Object.keys(m.rooms), on = !ids.every(r => roomOn(p, m, r));
-    return ids.reduce((d, r) => setRoom(d, m, r, on), p);
-  }
-  const items = quickGroups(p, m).find(g => g.key === id)?.items || [], on = !items.every(i => i.on);
-  return items.reduce((d, i) => setItem(d, i.sec, i.id, on, m), p);
-}
-
-/** The rooms the Rooms page shows, by floor, in this display's order: [floor id, name, room ids]. */
-function shownRooms(p, m) {
-  return floorRooms(m).map(([id, name, rs]) => [id, name, arranged(p, `rooms:${id}`, rs.filter(r => canReachRoom(p, r)).map(r => `area.${r}`)).map(a => a.slice(5))])
-    .filter(([, , rs]) => rs.length);
-}
-
 // \u2500\u2500 src/ui/pagegrid.js
 // A page drawn in this display's own arrangement (core/pagelayout.js). Each page describes its blocks:
 //   {std: the standard columns, items: {id: {name, icon, sec, weight, px, half, empty}}}
@@ -11112,7 +11151,7 @@ const PICKER_GROUPS = ['Scripts', 'Scenes', 'Toggles', 'Lights', 'Switches', 'Bu
  * list (Clock Mode's quick actions): its title, its count and an entry of its own to put first.
  */
 function pickerSheet(m, chosen, group, query, pick = null, ids = false) {
-  const src = pick?.source || null, GROUPS = src === 'climate' ? CLIMATE_PICKS : src === 'camera' ? CAM_PICKS : src === 'pgbutton' ? PG_PICKS : PICKER_GROUPS;
+  const src = pick?.source || null, GROUPS = src === 'climate' ? CLIMATE_PICKS : src === 'camera' ? CAM_PICKS : src === 'pgbutton' ? PG_PICKS : src === 'lightmon' ? ['Lights'] : PICKER_GROUPS;
   const counts = Object.fromEntries(GROUPS.map(g => [g, g === pick?.leadGroup ? pick.leadCount : pickerItems(m, g, '', src).length]));
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('plus')}</span><div><h2>${pick ? esc(pick.title) : 'Add shortcuts'}</h2><span>${pick ? pick.note : `<b>${chosen.length}</b> on this display`}</span></div><span class="end"><button class="btn primary" data-act="close-sheet" style="height:44px">Done</button></span></div>
     <div class="picker-top"><div class="seg picker-tabs" style="margin:0">${GROUPS.filter(g => counts[g]).map(g => `<button data-act="pgroup" data-g="${esc(g)}" aria-pressed="${g === group}">${esc(g === 'Device buttons' ? 'More' : g)} <span style="opacity:.5">${counts[g]}</span></button>`).join('')}</div>
@@ -11151,6 +11190,11 @@ function pickerItems(m, group, query, source = null) {
     const acts = m.shortcuts.map(id => m.entities[id]).filter(e => e && ['scene', 'script'].includes(e.id.split('.')[0])).map(e => ({...e, name: e.fullName || e.name}));
     return [...own, ...acts].filter(e => (!group || e.group === group) && (!q || `${m.rooms[e.room]?.name || ''} ${e.name}`.toLowerCase().includes(q) || e.id.includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  if (source === 'lightmon') {   // Settings \u2192 Rooms \u2192 Lights (3.0.6): the lights Around the house can count, groups aside
+    return Object.values(m.entities).filter(e => e.kind === 'light' && !e.members && e.room).map(e => ({...e, group: 'Lights'}))
+      .filter(e => !q || `${m.rooms[e.room]?.name || ''} ${e.name}`.toLowerCase().includes(q) || e.id.includes(q))
+      .sort((a, b) => (m.rooms[a.room]?.name || '').localeCompare(m.rooms[b.room]?.name || '') || a.name.localeCompare(b.name));
   }
   if (source === 'pgbutton') {
     const locks = Object.values(m.entities).filter(e => e.kind === 'lock').map(e => ({...e, name: e.fullName || e.name, group: 'Locks'})).sort((a, b) => a.name.localeCompare(b.name));
@@ -13528,6 +13572,16 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .set-row>div:first-child{min-width:180px;flex:1}
 .hidden-list{display:flex;flex-direction:column;gap:8px}
 .hidden-list .gn>button{margin-left:auto}
+.lon{display:flex;flex-direction:column;gap:6px}
+.lon-h{margin:10px 2px 2px;font-size:13px;font-weight:600;color:var(--ink2)}
+.lon-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px}
+.lon-t{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:8px 4px 7px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);color:inherit;font:inherit;text-align:center;cursor:pointer}
+.lon-t .ic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--track);color:var(--ink2)}
+.lon-t.on .ic{background:rgba(var(--glow),.18);color:var(--accent)}
+.lon-t b{max-width:100%;font-size:12.5px;font-weight:600;line-height:1.2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.lon-t small{font-size:11px;color:var(--ink3)}
+.lon-t[aria-disabled]{opacity:.5;cursor:default}
+.lon-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .set-col{display:flex;flex-direction:column;gap:var(--gap);min-width:0}
 .page-list{display:flex;flex-direction:column;gap:6px;margin-top:4px}
 .page-row{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 10px 6px 8px;border-radius:16px;background:var(--tile);text-align:left;color:var(--ink);font:inherit}
@@ -16433,6 +16487,13 @@ function pgLabel(m, p, tabs) {
   return 'Screen saver';
 }
 
+/** The PG button itself, as the rail and a phone's Home header draw it: a tap does the display's choice, a hold opens its menu. */
+function pgButton(m, p, tabs, {cls = '', still = false, key = ''} = {}) {
+  const a = pgAction(p.pgButton, m, tabs), label = pgLabel(m, p, tabs);
+  const act = a.act === 'nav' ? `data-act="nav" data-v="${a.page}"` : a.act === 'pg-run' ? `data-act="pg-run" data-id="${esc(a.id)}"` : 'data-act="clock"';
+  return `<button class="logo${cls ? ` ${cls}` : ''}" ${still ? '' : `${act} data-hold="pg.button"`}${key ? ` data-key="${key}"` : ''} aria-label="${esc(a.act === 'clock' ? 'Start the screen saver' : `PG button: ${label}`)}" title="${esc(label)}"><b>PG</b></button>`;
+}
+
 /** Said when the choice is away for now, so the button opens Clock Mode until it's back; else ''. */
 function pgAway(m, p, tabs) {
   const c = p.pgButton;
@@ -16461,7 +16522,7 @@ function pgPicker({m, p}, tabs) {
   return {title: 'PG button', note: `A tap: <b>${esc(pgLabel(m, p, tabs))}</b>`, lead, leadGroup: PG_LEAD, leadCount: tabs.length + 1, chosen: [chosen], source: 'pgbutton'};
 }
 
-/** Settings \u2192 Layout & Pages. Only where there's a PG button: never on the phone layout. */
+/** Settings \u2192 Layout & Pages: the rail's button, or on a phone the one in Home's header (3.0.6). */
 function pgSettingsRow({m, p}, tabs) {
   const away = pgAway(m, p, tabs);
   return `<div class="set-row inline" data-key="pg-button"><div><b>PG button</b><span>A tap: ${esc(pgLabel(m, p, tabs))}${away ? ` \u00b7 ${esc(away)}` : ''} \u00b7 or hold the button</span></div><button class="chip" data-act="pg-change">Change</button></div>`;
@@ -17062,7 +17123,7 @@ function navigationPage({m, p, layout, states = {}, tabs = enabledPages(p)}) {
         ${dockRow(up, 'Navigation position, upright', 'upright')}
         ${dockRow(side, 'Navigation position, landscape', 'turned sideways')}
         ${SCALING ? `<div class="set-row"><div><b>Size</b><span>Scale everything on this screen \u00b7 ${p.zoom}%</span></div><input type="range" min="70" max="140" step="5" value="${p.zoom}" data-set="zoom"></div>` : ''}
-        ${layout.name === 'phone' ? '' : pgSettingsRow({m, p}, tabs)}
+        ${pgSettingsRow({m, p}, tabs)}
         ${setToggle('navScroll', p.navScroll, 'Scrolling navigation', p.navScroll ? 'On a phone, slide the page buttons sideways when they don\u2019t all fit \u00b7 a thin bar under them shows there\u2019s more' : 'On a phone, the first four page buttons stay put and the rest are under More')}`,
   {sub: `now ${layout.width}\u00d7${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` \u00b7 enlarged to ${Math.round(layout.zoom * 100)}%`}`})
     + pagesCard(p, layout)
@@ -17300,7 +17361,16 @@ function roomsPage(ctx) {
   return pageCard(ctx, 'rooms')
     + setCard('', `<div class="set-row"><div><b>Room tiles</b><span>${ROOM_TILE_NOTES[p.roomTiles]}</span></div>${seg('roomTiles', p.roomTiles, [['large', 'Large'], ['short', 'Short'], ['photos', 'Photos']])}</div>`)
     + roomChoice(ctx)
+    + lightMonCard(ctx)
     + hiddenCard(p, ['rooms']);
+}
+
+// Lights (3.0.6): the lights Around the house leaves out of its lights on, and its popup. Hold a light there to add it here.
+function lightMonCard({m, p}) {
+  const ids = (p.lightsIgnored || []).filter(id => m.entities[id]);
+  const row = id => { const e = m.entities[id]; return `<div class="gn ign-row" data-key="lmon-${esc(id)}"><span class="st" style="background:var(--track)">${icon('bulb')}</span><span class="ign-t"><b>${esc(itemName(m, id))}</b><small>${esc(m.rooms[e.room]?.name || 'No room')}${e.on ? ' \u00b7 on now' : ''}</small></span><button class="chip" data-act="lon-include" data-id="${esc(id)}">Count again</button></div>`; };
+  return setCard('Lights', `<div class="set-row inline" data-key="light-monitor"><div><b>Not counted on Home</b><span>${ids.length ? `${ids.length} light${ids.length === 1 ? '' : 's'} left out of Around the house\u2019s lights on and its popup` : 'None \u00b7 hold a light in Around the house\u2019s Lights on popup to leave it out'}</span></div><button class="chip" data-act="lon-add">${icon('plus')}Add</button></div>
+    ${ids.length ? `<div class="hidden-list">${ids.map(row).join('')}</div>` : ''}`, {key: 'lights-card'});
 }
 
 // Where one of Home's two tiles gets its reading (the same choice as holding the tile).
@@ -17637,7 +17707,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 // whether the touch lesson was done here,
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
-  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
+  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, lightsIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
@@ -17714,6 +17784,7 @@ function planImport(file, current, has, {fit = false, keepName = false} = {}) {
   if (s.shortcuts) s.shortcuts = keep(s.shortcuts, []);
   if (s.climateShortcuts) s.climateShortcuts = keep(s.climateShortcuts, []);
   if (s.allOffSkip) s.allOffSkip = s.allOffSkip.filter(there);
+  if (s.lightsIgnored) s.lightsIgnored = s.lightsIgnored.filter(there);
   if (s.energy && s.energy !== 'auto' && !there(s.energy)) s.energy = 'auto';   // a sensor this house doesn't have
   // A file from before 2.7 has one list of Home players: it belongs to the Home room it came with.
   if (s.homePlayers) s.roomPlayers = {[(s.room === undefined ? current.room : s.room) || '']: s.homePlayers, ...s.roomPlayers};
@@ -18602,6 +18673,7 @@ function haInfoRows(core, res = {}) {
 
 
 
+
 const PAGE_NOTES = {rooms: 'Every room\u2019s lights and fans', climate: 'Thermostats and room temperatures', media: 'Speakers and TVs',
   security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', vehicles: 'Fuel, range and locks', sports: 'Your teams\u2019 scores and games', announce: 'Speak or type to your speakers', covers: 'Open and close them, room by room', settings: 'Layout and look on this phone'};
 const MAX_ATTENTION = 3;
@@ -18623,7 +18695,7 @@ function renderPhoneHome(ctx) {
     ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
       ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="ph-hi"><h1>${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</h1>
         <span>${bdWhen(bd, now)}${esc(now.toLocaleDateString('en-US', bd.length ? {weekday: 'short', month: 'short', day: 'numeric'} : {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
-      <div class="ph-tools">${ctx.p.navScroll ? `<button class="iconbtn" data-act="clock" data-key="ph-clock" aria-label="Start the screen saver" title="Screen saver">${icon('clockmode')}</button>` : ''}${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
+      <div class="ph-tools">${pgButton(ctx.m, p, ctx.tabs, {cls: 'ph-pg', still: !!ctx.arrange, key: 'ph-pg'})}${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
     </header>
     ${homeTimers(ctx, {button: false})}
     ${updateNotice(ctx)}
@@ -19193,6 +19265,7 @@ function createScene(host, moves) {
 // \u2500\u2500 src/index.js
 // PG Dash (Next) custom card: `type: custom:pg-dash-next`, meant for a panel view on a wall display or a phone.
 // Home is this display's own room; Rooms, Climate, Media, Security, Calendar and Tasks are the same on every display.
+
 
 
 
@@ -20316,6 +20389,7 @@ class PgDash extends HTMLElement {
     if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }   // a speaker or TV in Settings
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }
+    if (section === 'lights-on') { this._sheet = {type: 'lon-menu', id, back: this._sheet?.type === 'lights-on' ? this._sheet : null}; return this._render(); }   // a light in the Lights on popup (3.0.6)
     if (id === 'pg.button') { this._sheet = {type: 'pg-menu'}; return this._render(); }   // holding the PG button (3.0.0)   // an open part of a page
     if (id === 'addbox.media') { this._sheet = {type: 'addbox'}; return this._render(); }   // Home's Add a speaker or TV box
     if (/^car-card:/.test(section || '')) { this._sheet = {type: 'car-part', id, car: section.slice(9)}; return this._render(); }   // a part of a car's card
@@ -20793,9 +20867,7 @@ class PgDash extends HTMLElement {
     const n = ctx.alerts.count;
     const bell = `<button class="navbtn bell ${n ? 'alerting' : ''}${docking ? ' wiggle' : ''}" ${docking ? 'data-move="page.alerts"' : 'data-act="nav" data-v="alerts"'} ${this._view === 'alerts' ? 'aria-current="page"' : ''} aria-label="${n ? `Alerts: ${n} need${n === 1 ? 's' : ''} attention` : 'Alerts: all clear'}"><span class="pill">${icon('bell')}</span>Alerts</button>`;
     const item = t => (t[0] === 'alerts' ? bell : nav(...t)), bellLast = tabs[tabs.length - 1][0] === 'alerts';
-    const pga = pgAction(p.pgButton, ctx.m, tabs), pgl = pgLabel(ctx.m, p, tabs), pgAct = pga.act === 'nav' ? `data-act="nav" data-v="${pga.page}"` : pga.act === 'pg-run' ? `data-act="pg-run" data-id="${esc(pga.id)}"` : 'data-act="clock"';
-    // The PG button (3.0.0): Clock Mode, or the page or device this display chose; hold it to change that.
-    let rail = `<button class="logo" ${docking ? '' : `${pgAct} data-hold="pg.button"`} aria-label="${esc(pga.act === 'clock' ? 'Start the screen saver' : `PG button: ${pgl}`)}" title="${esc(pgl)}"><b>PG</b></button>${(bellLast ? tabs.slice(0, -1) : tabs).map(item).join('')}<div class="spacer"></div>${bellLast ? bell : ''}${nav('settings', 'Settings', 'settings')}`;
+    let rail = `${pgButton(ctx.m, p, tabs, {still: docking})}${(bellLast ? tabs.slice(0, -1) : tabs).map(item).join('')}<div class="spacer"></div>${bellLast ? bell : ''}${nav('settings', 'Settings', 'settings')}`;
     if (phone) {
       // A phone's bar holds five: Home and the first pages, then More for the rest (Alerts and Settings included).
       const all = [...tabs, ['settings', 'Settings', 'settings']];
@@ -20946,6 +21018,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'hapage') html = haPageSheet(s);
     else if (s.type === 'picker' && s.target === 'climate') html = pickerSheet(ctx.m, ctx.p.climateShortcuts, s.group, s.q, climatePicker(ctx), ctx.p.showIds);
     else if (s.type === 'picker' && s.target === 'camera') html = pickerSheet(ctx.m, camScIds(ctx, s.cam), s.group, s.q, {title: 'Camera shortcuts', note: `${esc(itemName(ctx.m, s.cam))} \u00b7 <b>${camScIds(ctx, s.cam).length}</b> of up to ${CAM_SC_MAX} \u00b7 every display`, source: 'camera'}, ctx.p.showIds);
+    else if (s.type === 'picker' && s.target === 'lightmon') html = pickerSheet(ctx.m, ctx.p.lightsIgnored, s.group, s.q, lightMonPicker(ctx.p), ctx.p.showIds);
     else if (s.type === 'picker' && s.target === 'pgbutton') { const pk = pgPicker(ctx, this._tabs()); html = pickerSheet(ctx.m, pk.chosen, s.group, s.q, pk, ctx.p.showIds); }
     else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p), ctx.p.showIds) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q, null, ctx.p.showIds);
     else if (s.type === 'homecard') html = homeCardSheet(ctx, s.id);
@@ -20961,6 +21034,11 @@ class PgDash extends HTMLElement {
     else if (s.type === 'source') html = sourceSheet(ctx, s.which);
     else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
     else if (s.type === 'pg-menu') html = pgMenuSheet(ctx, this._tabs());
+    else if (s.type === 'lights-on') html = lightsOnSheet(ctx, s);
+    else if (s.type === 'lon-menu') {
+      html = lightsOnMenu(ctx, s.id);
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
+    }
     else if (s.type === 'team' || s.type === 'team-menu') {   // the Sports page: a game's details, or a team's press-and-hold menu
       html = s.type === 'team' ? teamSheet(ctx, s.id, s) : teamMenuSheet(ctx, s);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // TeamTracker's sensor went away while it was open
@@ -21947,6 +22025,23 @@ class PgDash extends HTMLElement {
       }
       case 'open-room': this._sheet = {type: 'room', room: el.dataset.room}; return this._render();
       // The hold menu's Don't include in All off / Include in All off (3.0.0): the menu stays open, its row flips.
+      // Lights on (3.0.6): Around the house's lights line opens it; a tap on a light turns it off, and nothing else.
+      case 'lights-on': this._sheet = {type: 'lights-on', ids: lightsOn(m, this._profile).map(x => x.id)}; return this._render();
+      case 'lon-off': {
+        if (!e?.on) return;
+        this._haptic();
+        this._call([{domain: 'light', service: 'turn_off', data: {entity_id: e.id}}]);
+        return this._optimistic(id, {on: false});
+      }
+      case 'lon-exclude': case 'lon-include': {   // the popup's hold menu, or Settings \u2192 Rooms \u2192 Lights
+        const before = this._profile.lightsIgnored || [], out = before.includes(id), nm = itemName(m, id);
+        if (a === 'lon-include' && !out) return;
+        await this._save({lightsIgnored: out ? before.filter(x => x !== id) : [...before, id]});
+        if (this._sheet?.type === 'lon-menu') this._sheet = this._sheet.back;
+        this._haptic(); this._render();
+        return this._toast(out ? `${nm} counts again in Around the house` : `${nm} isn\u2019t counted in Around the house`, out ? 'bulb' : 'eyeoff', () => this._save({lightsIgnored: before}));
+      }
+      case 'lon-add': this._sheet = {type: 'picker', target: 'lightmon', group: 'Lights', q: ''}; return this._render();
       case 'alloff-toggle': {
         const list = (this._profile.allOffSkip || []).filter(x => m.entities[x]), out = list.includes(id), before = this._profile.allOffSkip;
         const nm = itemName(m, id), shade = e?.kind === 'cover';
@@ -22482,6 +22577,10 @@ class PgDash extends HTMLElement {
           await this._save({pgButton: next});
           return this._toast(`PG button: ${pgLabel(this._model, this._profile, this._tabs())}`, 'check', () => this._save({pgButton: before}));
         }
+        if (this._sheet?.target === 'lightmon') {
+          const list = (this._profile.lightsIgnored || []).filter(x => this._model.entities[x]);
+          return this._save({lightsIgnored: list.includes(id) ? list.filter(x => x !== id) : [...list, id]});
+        }
         if (this._sheet?.target === 'clock') {
           const acts = clockActionItems(this._ctx()).map(x => x.id), had = acts.includes(id);
           if (!had && acts.length >= CLOCK_MAX_ACTIONS) return this._toast(`Up to ${CLOCK_MAX_ACTIONS} quick actions \u00b7 remove one first`, 'alert');
@@ -23011,6 +23110,7 @@ class PgDash extends HTMLElement {
         this._sheet = {...this._sheet, q: t.value};
         const tg = this._sheet.target;
         if (tg === 'camera') { root.querySelector('[data-picker-list]').innerHTML = pickerList(this._model, camScIds(this._ctx(), this._sheet.cam), this._sheet.group, t.value, this._profile.showIds, 'camera'); return; }
+        if (tg === 'lightmon') { root.querySelector('[data-picker-list]').innerHTML = pickerList(this._model, this._profile.lightsIgnored, this._sheet.group, t.value, this._profile.showIds, 'lightmon'); return; }
         if (tg === 'pgbutton') { const pk = pgPicker(this._ctx(), this._tabs()); root.querySelector('[data-picker-list]').innerHTML = (t.value || this._sheet.group !== pk.leadGroup ? '' : pk.lead) + pickerList(this._model, pk.chosen, this._sheet.group, t.value, this._profile.showIds, 'pgbutton'); return; }
         root.querySelector('[data-picker-list]').innerHTML = (tg === 'clock' && !t.value ? clockPicker(this._model, this._profile).lead : '') + pickerList(this._model, tg === 'clock' ? clockActions(this._profile.clock) : tg === 'climate' ? this._profile.climateShortcuts : this._profile.shortcuts, this._sheet.group, t.value, this._profile.showIds, tg === 'climate' ? 'climate' : null);
       } else if (t.matches('[data-player-search]')) {

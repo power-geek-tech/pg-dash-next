@@ -1,22 +1,24 @@
 // Around the house: the lines of the whole-house summary on Home. The card itself is statusCard in home.js.
 import {icon} from './icons.js';
-import {esc} from './html.js';
+import {esc, entityIcon} from './html.js';
+import {floorRooms} from '../core/quick.js';
+import {settingsLink} from './arrange.js';
 import {hasService, canReachRoom} from '../core/profiles.js';
 import {playersOn} from '../core/players.js';
 import {laundryBusy} from '../core/laundry.js';
 import {timeText} from '../core/time.js';
 
 /**
- * Around the house: one line each for the lights and what's playing, each opening its page (Rooms, Media).
+ * Around the house: one line each for the lights and what's playing. Lights opens the Lights on popup (3.0.6), Media its page.
  * Lines for pages this display doesn't show are left out.
  */
 export function houseRows(ctx) {
   const {m, p} = ctx, rows = [];
   if (hasService(p, 'rooms')) {
-    const on = Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members && e.room && e.available && canReachRoom(p, e.room));
+    const on = lightsOn(m, p);
     const rooms = [...new Set(on.map(e => e.room))].map(r => m.rooms[r]?.name).filter(Boolean);
     const where = rooms.length > 2 ? `${rooms.slice(0, 2).join(', ')} +${rooms.length - 2}` : rooms.join(' and ');
-    rows.push(houseRow('rooms', 'bulb', on.length ? `${on.length} light${on.length === 1 ? '' : 's'} on` : 'All lights off', on.length ? where : 'Every room', on.length ? 'lit' : ''));
+    rows.push(houseRow('lights', 'bulb', on.length ? `${on.length} light${on.length === 1 ? '' : 's'} on` : 'All lights off', on.length ? where : 'Every room', on.length ? 'lit' : ''));
   }
   if (hasService(p, 'media')) {
     const playing = playersOn(p, m).map(id => m.entities[id]).filter(e => e.available && e.state === 'playing');
@@ -32,4 +34,39 @@ export function houseRows(ctx) {
   return rows.length ? `<div class="ph-rows">${rows.join('')}</div>` : '';
 }
 
-export const houseRow = (page, ic, title, sub, cls) => `<button class="ph-row ${cls}" data-act="nav" data-v="${page}" data-key="ph-row-${page}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${icon('chev')}</span></button>`;
+export const houseRow = (page, ic, title, sub, cls) => `<button class="ph-row ${cls}" ${page === 'lights' ? 'data-act="lights-on"' : `data-act="nav" data-v="${page}"`} data-key="ph-row-${page}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${icon('chev')}</span></button>`;
+
+// ── Lights on (3.0.6): Around the house's lights line opens a popup of the lights that are on, room by room. A tap turns one
+// off, and that's all it does; a hold offers to leave it out of the count (profile.lightsIgnored, Settings → Rooms → Lights).
+
+/** The lights Around the house counts: on, answering, in a room this display reaches, not a group, not left out. */
+export function lightsOn(m, p, ignored = true) {
+  const out = new Set(p.lightsIgnored || []);
+  return Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members && e.room && e.available && canReachRoom(p, e.room) && !(ignored && out.has(e.id)));
+}
+
+/** The popup's lights: those on now, plus those that were on when it opened (`s.ids`), so a tile turned off stays where it was. */
+export function lightsOnSheet({m, p}, s) {
+  const out = new Set(p.lightsIgnored || []), now = lightsOn(m, p), ids = new Set([...(s.ids || []), ...now.map(e => e.id)]);
+  const order = floorRooms(m).flatMap(([, , rs]) => rs), rank = r => { const i = order.indexOf(r); return i < 0 ? order.length : i; };
+  const list = [...ids].map(id => m.entities[id]).filter(e => e?.kind === 'light' && !out.has(e.id))
+    .sort((a, b) => rank(a.room) - rank(b.room) || (m.rooms[a.room]?.name || '').localeCompare(m.rooms[b.room]?.name || '') || a.name.localeCompare(b.name));
+  const rooms = [...new Set(list.map(e => e.room))], left = lightsOn(m, p, false).filter(e => out.has(e.id)).length;
+  const tile = e => { const lit = e.on && e.available; return `<button class="lon-t${lit ? ' on' : ''}" ${lit ? `data-act="lon-off" data-id="${esc(e.id)}"` : 'aria-disabled="true"'} data-hold="${esc(e.id)}" data-sec="lights-on" data-key="lon-${esc(e.id)}" aria-label="${esc(e.name)}: ${lit ? 'on, tap to turn off' : 'off'}"><span class="ic">${entityIcon(e)}</span><b>${esc(e.name)}</b><small>${lit ? 'On' : 'Off'}</small></button>`; };
+  const n = now.length;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.18);color:var(--accent)">${icon('bulb')}</span><div><h2>Lights on</h2><span>${n ? `${n} on · tap one to turn it off` : 'All lights off'}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${list.length ? `<div class="lon">${rooms.map(r => `<h4 class="lon-h">${esc(m.rooms[r]?.name || 'Other')}</h4><div class="lon-grid">${list.filter(e => e.room === r).map(tile).join('')}</div>`).join('')}</div>` : '<div class="empty">Every light is off.</div>'}
+    ${left ? `<p class="hint lon-left">${left} more on, not counted on Home ${settingsLink('rooms', 'Lights settings')}</p>` : ''}`;
+}
+
+/** Holding a light in the Lights on popup: its one choice. */
+export function lightsOnMenu({m, p}, id) {
+  const e = m.entities[id];
+  if (!e) return '';
+  const out = (p.lightsIgnored || []).includes(id);
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${entityIcon(e)}</span><div><h2>${esc(e.name)}</h2><span>${esc(m.rooms[e.room]?.name || 'Light')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="actions-list"><button class="gn" data-act="lon-exclude" data-id="${esc(id)}"><span class="st" style="background:var(--track)">${icon(out ? 'bulb' : 'eyeoff')}</span>${out ? 'Include in Home page monitor' : 'Exclude from Home page monitor'}<span>${out ? 'Counted again in Around the house' : 'Around the house stops counting it as on'}</span></button></div>`;
+}
+
+/** Settings → Rooms → Lights' picker: every light, those left out of the count marked. */
+export const lightMonPicker = p => ({title: 'Not counted on Home', note: `<b>${(p.lightsIgnored || []).length}</b> left out of Around the house’s lights on`, source: 'lightmon'});
