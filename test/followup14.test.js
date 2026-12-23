@@ -47,7 +47,7 @@ test('every setting has its place', () => {
     climate: ['data-v="climate"', 'climate-sc-add', 'data-sec="thermostats"', 'data-act="reading-open"', 'data-act="clock-set" data-k="weather"', 'data-k="tempStep"'],
     covers: ['data-v="covers"', 'data-k="coversName"', 'data-k="coverSwipe"'],
     media: ['data-v="media"', 'player-add-open', 'data-sec="players"', 'data-hold="player.media_player.'],
-    security: ['data-v="security"', 'data-k="confirmSecurity"', 'data-set="alarmPanel"', 'data-act="contact-open"'],
+    security: ['data-v="security"', 'data-k="confirmSecurity"', 'data-set="alarmPanel"', 'data-act="contact-open"', 'data-act="protect-pick"'],
     calendar: ['data-v="calendar"', 'data-act="toggle-cal"', 'data-act="clock-set" data-k="events"', 'data-act="ticker-on"'],
     tasks: ['data-v="tasks"', 'data-sec="todos"'],
     vehicles: ['data-v="vehicles"'],

@@ -198,6 +198,7 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('lock.front_door', 'locked', {friendly_name: 'Front Door'}, {area: 'entry'});
   add('lock.back_door', 'locked', {friendly_name: 'Back Door'}, {area: 'kitchen', device: 'dev_back_lock'});
   add('sensor.back_door_lock_battery', '9', {friendly_name: 'Back Door Lock Battery', device_class: 'battery', unit_of_measurement: '%'}, {area: 'kitchen', device: 'dev_back_lock'});
+  add('alarm_control_panel.house_alarm', 'disarmed', {friendly_name: 'House Alarm', supported_features: 3, code_arm_required: false}, {area: 'entry'});
   add('cover.garage_door', 'closed', {friendly_name: 'Garage Door', device_class: 'garage', supported_features: 3}, {area: 'garage'});
   for (const [id, name, area, open] of [['front_door', 'Front Door', 'entry', false], ['back_door', 'Back Door', 'kitchen', false], ['patio_door', 'Patio Door', 'dining_room', true],
     ['garage_entry_door', 'Garage Entry Door', 'garage', false], ['mias_room_door', "Mia's Room Door", 'mias_room', false], ['leos_room_door', "Leo's Room Door", 'leos_room', true]])

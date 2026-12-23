@@ -214,6 +214,8 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     }},
     climate: {set_hvac_mode: (id, d) => hvacMode(id, d.hvac_mode), set_fan_mode: (id, d) => set(id, null, {fan_mode: d.fan_mode}),
       set_temperature: (id, d) => runHvac(id, null, d.target_temp_low != null ? {target_temp_low: d.target_temp_low, target_temp_high: d.target_temp_high} : {temperature: d.temperature})},
+    // An alarm panel: arming takes a moment, as real ones do (no exit delay worth waiting for in a demo).
+    alarm_control_panel: Object.fromEntries([...['home', 'away', 'night', 'vacation'].map(k => [`alarm_arm_${k}`, id => { set(id, 'arming'); soon(() => set(id, `armed_${k}`), 1500); }]), ['alarm_disarm', id => set(id, 'disarmed')]]),
     lock: {lock: id => { set(id, 'locking'); soon(() => set(id, 'locked'), 900); }, unlock: id => { set(id, 'unlocking'); soon(() => set(id, 'unlocked'), 900); }},
     cover: {open_cover: id => moveCover(id, 100), close_cover: id => moveCover(id, 0), set_cover_position: (id, d) => moveCover(id, d.position), stop_cover: stopCover,
       open_cover_tilt: id => set(id, null, {current_tilt_position: 100}), close_cover_tilt: id => set(id, null, {current_tilt_position: 0}), stop_cover_tilt: () => {}},

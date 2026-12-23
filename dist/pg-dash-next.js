@@ -4820,11 +4820,123 @@ function rangeDays(events, from, to, now) {
   return [...days.values()].sort((a, b) => a[0] - b[0]).map(([d, evs]) => [d, evs.sort((a, b) => (isBarEvent(b) - isBarEvent(a)) || (a.start - b.start))]);
 }
 
+// \u2500\u2500 src/core/protect.js
+// Protect This House (3.1.0): one button on Security that locks the chosen locks, closes the chosen garage doors and gates,
+// and arms the chosen alarm. It only ever asks for a secure state: lock.lock, cover.close_cover and alarm_arm_*, nothing else.
+// Each display chooses what's included (profile.protect); by default every house lock and garage door or gate, and not the
+// alarm or the cars until ticked. A car is included through its lock entity (lock.lock), never an integration's own action.
+
+
+/** The modes Protect This House can arm in, the panel's own order of preference when the chosen one isn't offered. */
+const PROTECT_ARM = ['armed_away', 'armed_home', 'armed_night', 'armed_vacation'];
+const PROTECT_MAX = 48;
+const PROTECT_ID = /^(lock|cover|alarm_control_panel)\.[\w]+$/;
+
+/** The saved choice, cleaned: ids null means "the house locks, garage doors and gates" (the default). */
+function cleanProtect(v) {
+  const o = v && typeof v === 'object' ? v : {};
+  const ids = Array.isArray(o.ids) ? [...new Set(o.ids.filter(id => typeof id === 'string' && PROTECT_ID.test(id)))].slice(0, PROTECT_MAX) : null;
+  return {ids, arm: PROTECT_ARM.includes(o.arm) ? o.arm : 'armed_away'};
+}
+
+const ALARM_BIT = Object.fromEntries(ALARM_MODES.map(([st, , bit]) => [st, bit]));
+/** The arm modes this panel offers, in PROTECT_ARM's order. */
+const armModes = e => PROTECT_ARM.filter(st => e.features & ALARM_BIT[st]);
+/** The mode it arms in: the chosen one, else the first the panel has. */
+const armMode = (e, arm) => (armModes(e).includes(arm) ? arm : armModes(e)[0] || null);
+
+/**
+ * Everything this display could include, by group: {locks, garages, alarm, cars}. Each item is {id, name, kind, group}.
+ * Cars come from the Vehicles page (their locks aren't the house's, so they're not in m.entities); the alarm only when
+ * this display chose a panel in Settings \u2192 Security and it can arm.
+ */
+function protectTargets(m, p) {
+  const all = Object.values(m.entities), byName = (a, b) => a.name.localeCompare(b.name);
+  const locks = all.filter(e => e.kind === 'lock').map(e => ({id: e.id, name: e.fullName, kind: 'lock', group: 'locks'})).sort(byName);
+  const garages = all.filter(e => e.kind === 'cover' && e.access).map(e => ({id: e.id, name: e.fullName, kind: 'cover', group: 'garages'})).sort(byName);
+  const panel = p.alarmPanel && m.alarmPanels.includes(p.alarmPanel) ? m.entities[p.alarmPanel] : null;
+  const alarm = panel && armModes(panel).length ? [{id: panel.id, name: panel.fullName, kind: 'alarm', group: 'alarm'}] : [];
+  const cars = (m.cars || []).filter(c => c.lock && !m.entities[c.lock]).map(c => ({id: c.lock, name: c.name, kind: 'carlock', group: 'cars'}));
+  return {locks, garages, alarm, cars};
+}
+
+/** The ids included on this display. */
+function protectChosen(m, p) {
+  const t = protectTargets(m, p), all = [...t.locks, ...t.garages, ...t.alarm, ...t.cars], {ids} = cleanProtect(p.protect);
+  return ids ? all.filter(x => ids.includes(x.id)) : [...t.locks, ...t.garages];
+}
+
+const PROTECT_OFF = new Set(['unavailable', 'unknown']);
+// Why one chosen item is left alone, or null when it gets its call. `s` is its Home Assistant state.
+function skipWhy(x, s, e, arm) {
+  const st = s?.state;
+  if (!s || PROTECT_OFF.has(st)) return 'offline';
+  if (x.kind === 'lock' || x.kind === 'carlock') {
+    if (st === 'locked') return 'already';
+    if (st === 'locking') return 'moving';
+    if (st === 'jammed') return 'jammed';
+    return null;
+  }
+  if (x.kind === 'cover') {
+    if (st === 'closed') return 'already';
+    if (st === 'closing') return 'moving';
+    if (!((e?.features ?? COVER.close) & COVER.close)) return 'cant';
+    return null;
+  }
+  // The alarm: any armed mode is secure already; arming is on its way; an entry delay or a triggered alarm is left to its owner.
+  if (st.startsWith('armed_')) return 'already';
+  if (st === 'arming') return 'moving';
+  if (st === 'pending' || st === 'triggered') return 'alarm';
+  if (st !== 'disarmed') return 'alarm';
+  if (e?.needsCode) return 'code';
+  if (!armMode(e, arm)) return 'cant';
+  return null;
+}
+
+const SKIP_TEXT = {offline: 'not answering', already: 'already secure', moving: 'already on its way', jammed: 'jammed', cant: 'can\u2019t do this from here',
+  code: 'needs its PIN \u00b7 arm it on the Security page', alarm: 'the alarm is going off or counting down'};
+
+/**
+ * What a press would do: {go: [{...item, call}], skip: [{...item, why}]}. Calls are only lock.lock, cover.close_cover and
+ * alarm_control_panel.alarm_arm_*. `states` are Home Assistant's (cars' locks aren't in the model).
+ */
+function protectPlan(m, p, states) {
+  const {arm} = cleanProtect(p.protect), go = [], skip = [];
+  for (const x of protectChosen(m, p)) {
+    const e = m.entities[x.id], why = skipWhy(x, states?.[x.id], e, arm);
+    if (why) { skip.push({...x, why}); continue; }
+    const mode = x.kind === 'alarm' ? armMode(e, arm) : null;
+    const call = x.kind === 'cover' ? {domain: 'cover', service: 'close_cover', data: {entity_id: x.id}}
+      : x.kind === 'alarm' ? {domain: 'alarm_control_panel', service: ALARM_MODES.find(a => a[0] === mode)[3], data: {entity_id: x.id}}
+      : {domain: 'lock', service: 'lock', data: {entity_id: x.id}};
+    go.push({...x, call, ...(mode ? {mode} : {})});
+  }
+  return {go, skip};
+}
+
+/** Is this item secure now? Locked, closed, or armed in any mode. */
+function isSecureNow(x, s) {
+  const st = s?.state;
+  return x.kind === 'cover' ? st === 'closed' : x.kind === 'alarm' ? !!st?.startsWith('armed_') : st === 'locked';
+}
+
+const VERB = {lock: 'Lock', carlock: 'Lock', cover: 'Close', alarm: 'Arm'};
+const MODE_NAME = Object.fromEntries(ALARM_MODES.map(([st, label]) => [st, label]));
+/** One line of the question: "Lock Front Door", "Close Garage Door", "Arm House Alarm (Away)". */
+const planLine = x => `${VERB[x.kind]} ${x.name}${x.mode ? ` (${MODE_NAME[x.mode]})` : ''}`;
+/** "2 locks, 1 garage door and the alarm": what was sent, for the toast. */
+function sentText(go) {
+  const n = k => go.filter(x => x.kind === k || (k === 'lock' && x.kind === 'carlock')).length;
+  const parts = [n('lock') && `${n('lock')} lock${n('lock') === 1 ? '' : 's'}`, n('cover') && `${n('cover')} door${n('cover') === 1 ? '' : 's'} closing`, n('alarm') && 'the alarm'].filter(Boolean);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] || '';
+}
+
 // \u2500\u2500 src/core/profiles.js
 // Display profiles: what each screen in the house shows.
 // Stored in Home Assistant (frontend user data, so every tablet signed in as that user can see and
 // manage them) with a local copy on the device, so a cleared cache or a dropped connection never
 // leaves a kid's tablet unconfigured. Each device remembers which profile is its own.
+
 
 
 
@@ -4902,7 +5014,7 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
     navV: 5, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
@@ -5019,6 +5131,7 @@ function normalizeProfile(p, id = p?.id) {
     // installs have an alarm_control_panel that isn't a real alarm system.
     alarmPanel: typeof p.alarmPanel === 'string' && /^alarm_control_panel\.[\w]+$/.test(p.alarmPanel) ? p.alarmPanel : null,
     // Ask "Are you sure?" before unlocking, opening the garage, or arming or disarming the alarm. On unless switched off.
+    protect: cleanProtect(p.protect),   // Protect This House (3.1.0): ids null = the house locks, garage doors and gates
     confirmSecurity: p.confirmSecurity !== false,
     // The entity ID at the bottom of the press-and-hold menu (2.12.3). On unless switched off.
     showIds: p.showIds !== false,
@@ -10880,7 +10993,7 @@ function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 // slips, not people: it has no PIN, and Settings always has the switch that turns it off.
 
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
-const LOCKED_ACTS = new Set(['pg-change', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['pg-change', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
@@ -13788,6 +13901,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg[data-layout=wide] .pgrid .tstat:not(:only-child) .dial .big{font-size:42px}
 .sec-hero:not(:first-child){margin-top:20px}
 .sec-hfold{margin-left:auto;flex:none;align-self:center;width:36px;height:36px;margin-right:-10px;background:none!important;border:0!important;box-shadow:none!important;color:var(--ink3)}.sec-hfold svg.i{width:16px;height:16px}   /* the lists' own chevron (.sec-fold) */
+.sec-protect{width:100%;justify-content:center;margin:0 0 14px}.sec-protect svg.i{width:18px;height:18px}   /* Protect This House (3.1.0) */
 .sec-hero:last-child{margin-bottom:0}   /* collapsed: only the shield line */
 .alerts-v .pgrid{flex:1;min-height:0}
 .hs-top{flex:none;margin-bottom:var(--gap)}
@@ -16153,6 +16267,7 @@ function renderMedia(ctx) {
 
 
 
+
 const ALARM_TEXT = {disarmed: 'Disarmed', armed_home: 'Armed home', armed_away: 'Armed away', armed_night: 'Armed night', armed_vacation: 'Armed vacation',
   arming: 'Arming\u2026', pending: 'Entry delay', triggered: 'Triggered!', disarming: 'Disarming\u2026'};
 // How long something has been open: "just now", "12 min", "2 h 5 min", "3 d".
@@ -16264,9 +16379,12 @@ function renderSecurity(ctx) {
     <button class="iconbtn sec-hfold" data-act="sec-fold" data-v="summary" aria-expanded="${sumOpen}" aria-label="${sumOpen ? 'Collapse' : 'Expand'} security status">${icon(sumOpen ? 'up' : 'down')}</button></div>`;
   const panelCtl = panel && panel.available && modes.length > 1
     ? `<div class="seg alarmseg">${modes.map(([st, label]) => `<button data-act="ask-alarm" data-id="${esc(panel.id)}" data-v="${st}" aria-pressed="${panel.state === st}">${esc(label)}</button>`).join('')}</div>` : '';
+  // Protect This House (3.1.0): only while something this display chose would lock, close or arm. Always asks first.
+  const todo = ctx.states ? protectPlan(m, ctx.p, ctx.states).go.length : 0;
+  const protect = todo ? `<button class="btn primary sec-protect" data-act="protect-ask" data-key="sec-protect">${icon('shield')}Protect This House</button>` : '';
   const cameras = cams.length ? `<div class="cams" data-n="${cams.length > 5 ? 'many' : cams.length}" data-key="cams" ${sectionAttr('cameras')}>${cams.map(e => camTile(e, ctx)).join('')}</div>` : '';
   const parts = {
-    [SUMMARY]: !summaryShown(ctx.p) ? '' : !sumOpen ? hero : `${hero}${panelCtl}
+    [SUMMARY]: !summaryShown(ctx.p) ? '' : !sumOpen ? hero : `${hero}${protect}${panelCtl}
     ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
     'card.locks': lockRows ? `${foldTitle(ctx, 'locks', 'Locks &amp; garage', lockIds, e => !e.available || e.jammed || (e.kind === 'lock' ? !e.locked : e.state !== 'closed'))}${lockRows.trim()}` : '',
     'card.doors-out': outRows ? `${foldTitle(ctx, 'doors-out', 'Outside doors &amp; windows', outside, e => !e.available || e.open)}${outRows.trim()}` : '',
@@ -16278,6 +16396,23 @@ function renderSecurity(ctx) {
   const own = pageGrid(ctx, 'security', securityBlocks(ctx), 'security', ids => cardRuns(ids, id => id === CAMS).map(run => (run[0] === CAMS ? cameras : listCards(run, `sec-${run[0].slice(5)}`))).join(''));
   return `<div class="view" data-key="security"><div class="page-h"><h1>Security</h1><span class="sub">${real.length ? `${real.length} item${real.length > 1 ? 's need' : ' needs'} attention` : 'Everything is secure'}</span></div>
     ${own || `<div class="security ${cams.length ? '' : 'nocams'}">${cameras}${listCards(Object.keys(parts), 'sec-list')}</div>`}</div>`;
+}
+
+/**
+ * Protect This House's question (3.1.0): what it will lock, close and arm, and what it leaves alone and why. It always asks,
+ * since it moves garage doors and can arm the alarm; drawn from the states now, so a door closed meanwhile drops off the list.
+ */
+function protectSheet(ctx) {
+  const {go, skip} = protectPlan(ctx.m, ctx.p, ctx.states);
+  const row = (ic, cls, text, sub = '') => `<div class="lockrow ${cls}"><span class="ic">${icon(ic)}</span><div><b>${esc(text)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div></div>`;
+  const ic = x => (x.kind === 'cover' ? 'garage' : x.kind === 'alarm' ? 'shield' : x.kind === 'carlock' ? 'car' : 'lock');
+  const garage = go.some(x => x.kind === 'cover');
+  return `<div class="sheet-h"><span class="iconbtn" style="background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)">${icon('shield')}</span><div><h2>Protect This House?</h2>
+      <span>${go.length ? `Are you sure?${garage ? ' Make sure nothing is under the garage door.' : ''}` : 'Everything chosen is already secure.'}</span></div>
+      <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${go.length ? `<div class="locks protect-list">${go.map(x => row(ic(x), 'ok', planLine(x))).join('')}</div>` : ''}
+    ${skip.length ? `<div class="sect-t">Left alone</div><div class="locks protect-list">${skip.map(x => row(ic(x), x.why === 'already' || x.why === 'moving' ? '' : 'bad', x.name, SKIP_TEXT[x.why])).join('')}</div>` : ''}
+    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button>${go.length ? `<button class="btn primary" data-act="protect-go">${icon('shield')}Protect</button>` : ''}</div>`;
 }
 
 // \u2500\u2500 src/ui/tasks.js
@@ -17158,6 +17293,7 @@ function contactSheet({m, p}, id) {
 
 
 
+
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
 const ACCENTS = {
@@ -17801,10 +17937,24 @@ function securityPage(ctx) {
     + setCard('', `${setToggle('confirmSecurity', p.confirmSecurity, 'Confirm sensitive security actions', p.confirmSecurity ? 'Asks \u201cAre you sure?\u201d before unlocking a door, opening the garage, or arming or disarming the alarm' : 'Off \u00b7 one tap unlocks, opens, arms or disarms. Home Assistant permissions and alarm PINs still apply')}
         ${panels.length ? `<div class="set-row"><div><b>Alarm panel</b><span>${cur ? 'Arm and disarm from the Security page' : 'Hidden \u00b7 doors, locks and cameras show either way'}</span></div>
           <select class="field" data-set="alarmPanel" aria-label="Alarm panel"><option value="">Off</option>${panels.map(e => `<option value="${esc(e.id)}" ${e === cur ? 'selected' : ''}>${esc(e.fullName)}${e.available ? '' : ' (offline)'}</option>`).join('')}</select></div>` : ''}`)
+    + protectCard(ctx)
     + camerasCard(ctx)
     + contactsCard(ctx)
     + setCard('', `<div class="set-row inline"><div><b>Around the house on Home</b><span>Whether Home shows it, how it says All secure, and when it opens \u00b7 in Home Page</span></div><button class="chip" data-act="set-open" data-v="home">${icon('home')}Home Page</button></div>`, {key: 'sec-status-link'})
     + hiddenCard(p, ['cameras', 'locks', 'doors-out', 'doors-in', 'safety', 'security', 'ptz', 'ptzp']);
+}
+
+// Protect This House (3.1.0): what the Security page's button locks, closes and arms on this display. Car locks and the alarm are opt-in.
+function protectCard({m, p}) {
+  const t = protectTargets(m, p), chosen = new Set(protectChosen(m, p).map(x => x.id)), all = [...t.locks, ...t.garages, ...t.alarm, ...t.cars];
+  if (!all.length) return '';
+  const group = (title, xs, ic) => (xs.length ? `<div class="sect-t">${title}</div><div class="page-list cols">${xs.map(x => showRow(`data-act="protect-pick" data-id="${esc(x.id)}" data-key="prot-${esc(x.id)}"`, chosen.has(x.id), x.name, {ic, label: `Protect This House: ${x.name}`})).join('')}</div>` : '');
+  const panel = t.alarm[0] && m.entities[t.alarm[0].id], arm = cleanProtect(p.protect).arm, modes = panel ? armModes(panel) : [], cur = panel ? armMode(panel, arm) : null;
+  const armRow = panel && chosen.has(panel.id) && modes.length > 1 ? `<div class="set-row"><div><b>Arm as</b><span>How Protect This House arms ${esc(panel.fullName)}</span></div>
+      <div class="seg">${modes.map(st => `<button data-act="protect-arm" data-v="${st}" aria-pressed="${st === cur}">${esc(ALARM_MODES.find(x => x[0] === st)[1])}</button>`).join('')}</div></div>` : '';
+  return setCard('Protect This House', `<p class="set-note">One button on the Security page locks, closes and arms what\u2019s ticked here. It only ever locks, closes or arms, always asks first, and leaves alone anything offline, jammed or needing a PIN, then says so.${t.alarm.length ? '' : ' To include the alarm, choose an alarm panel above.'}</p>
+      ${group('Locks', t.locks, 'lock')}${group('Garage doors &amp; gates', t.garages, 'garage')}${group('Alarm', t.alarm, 'shield')}${armRow}${group('Vehicles', t.cars, 'car')}`,
+  {sub: `${chosen.size} of ${all.length} included`, key: 'protect-card'});
 }
 
 // Live view or a snapshot, for each camera on the Security page (the same switch as in its press-and-hold menu).
@@ -18064,7 +18214,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, lightsIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
+  protect: isObj, confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   announceMode: aText, announceVoice: orNull(isObj),
   skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, roomTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
@@ -19671,12 +19821,14 @@ function createScene(host, moves) {
 
 
 
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
 const HOLD_MS = 480;
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
+const PROTECT_CHECK_MS = 45000;      // Protect This House looks again this long after sending, and names what isn't secure yet
 const CLOCK_CONTROLS_MS = 6000;      // Clock Mode's buttons stay this long after a tap
 const HOLD_AGAIN_MS = 20000;         // how often a hold on Kiosk Satellite's screensaver is renewed
 const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles, sports: renderSports, covers: renderCovers, announce: renderAnnounce};
@@ -21279,6 +21431,7 @@ class PgDash extends HTMLElement {
     } else if (s.type === 'room') html = roomSheet(ctx, s.room || ctx.p.room, s);
     else if (s.type === 'hidden') html = hiddenSheet(ctx, s.sections || s.section);
     else if (s.type === 'confirm') html = confirmSheet(s);
+    else if (s.type === 'protect') html = protectSheet(ctx);
     else if (s.type === 'car' || s.type.startsWith('car-')) {
       // A car's popups: Details, its press-and-hold menu, the map, Climate, Tires and a reading's history. Gone from Home Assistant: back out.
       const draw = {'car-start': carStartSheet, car: carDetailsSheet, 'car-menu': carMenuSheet, 'car-row': carRowMenuSheet, 'car-part': carPartMenuSheet, 'car-map': carMapSheet, 'car-climate': carClimateSheet, 'car-tires': carTiresSheet}[s.type];
@@ -22262,6 +22415,25 @@ class PgDash extends HTMLElement {
     this._render();
   }
 
+  /**
+   * Protect This House: sends only lock.lock, cover.close_cover and alarm_arm_* for what's not secure yet, then looks again
+   * after 45 seconds and names anything that still isn't locked, closed or armed.
+   */
+  _protect() {
+    const {go, skip} = protectPlan(this._model, this._profile, this._hass.states);
+    if (!go.length) { this._render(); return this._toast('Everything chosen is already secure', 'shield'); }
+    this._call(go.map(x => x.call));
+    for (const x of go) if (this._model.entities[x.id] && x.kind !== 'alarm') this._optimistic(x.id, {state: x.kind === 'cover' ? 'closing' : 'locking'});
+    const left = skip.filter(x => x.why !== 'already' && x.why !== 'moving').length;
+    this._toast(`Protecting the house: ${sentText(go)}${left ? ` \u00b7 ${left} left alone` : ''}`, 'shield');
+    clearTimeout(this._protectTimer);
+    this._protectTimer = setTimeout(() => {
+      this._protectTimer = null;
+      const missed = go.filter(x => !isSecureNow(x, this._hass?.states?.[x.id]));
+      this._toast(missed.length ? `Not secure yet: ${missed.map(x => x.name).join(', ')}` : 'The house is protected', missed.length ? 'alert' : 'shield', null, missed.length ? 8000 : undefined);
+    }, PROTECT_CHECK_MS);
+  }
+
   _runSensitive(s) {
     this._call(s.calls);
     const car = s.car && (this._model.cars || []).find(c => c.id === s.car);
@@ -22542,6 +22714,13 @@ class PgDash extends HTMLElement {
       case 'car-photo-reset': { const dev = el.dataset.v, was = this._store.household().carPhotos?.[dev];
         await this._store.setCarPhoto(dev, null); this._refresh();
         return this._toast('Back to the car\u2019s own picture', 'check', was ? async () => { await this._store.setCarPhoto(dev, was); this._refresh(); } : null); }
+      case 'protect-ask': this._sheet = {type: 'protect'}; return this._render();   // always asks: it moves garage doors
+      case 'protect-go': this._sheet = null; return this._protect();
+      case 'protect-pick': case 'protect-arm': {   // Settings \u2192 Security \u2192 Protect This House
+        const cur = cleanProtect(this._profile.protect), ids = protectChosen(this._model, this._profile).map(x => x.id), v = el.dataset.id;
+        if (a === 'protect-arm') return PROTECT_ARM.includes(el.dataset.v) ? this._save({protect: {...cur, arm: el.dataset.v}}) : undefined;
+        return this._save({protect: {...cur, ids: ids.includes(v) ? ids.filter(x => x !== v) : [...ids, v]}});
+      }
       case 'ask-unlock':
         return this._sensitive(e, 'unlock');
       case 'garage-close': this._call(coverCalls(e, false)); this._toast(`Closing ${e.fullName}\u2026`, 'garage'); return this._optimistic(id, {state: 'closing'});

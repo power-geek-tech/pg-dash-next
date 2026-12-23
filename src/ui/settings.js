@@ -30,7 +30,8 @@ import {colorFor} from './home.js';
 import {clockCard, clockSwitch, clockHeadAction} from './clock.js';
 import {quickCard, pageName} from './quick.js';
 import {pgSettingsRow} from './pgbutton.js';
-import {alarmModes} from '../core/actions.js';
+import {alarmModes, ALARM_MODES} from '../core/actions.js';
+import {protectTargets, protectChosen, cleanProtect, armModes, armMode} from '../core/protect.js';
 import {SCALING} from '../core/layout.js';
 import {reading} from './history.js';
 import {findPage} from './finder.js';
@@ -681,10 +682,24 @@ function securityPage(ctx) {
     + setCard('', `${setToggle('confirmSecurity', p.confirmSecurity, 'Confirm sensitive security actions', p.confirmSecurity ? 'Asks “Are you sure?” before unlocking a door, opening the garage, or arming or disarming the alarm' : 'Off · one tap unlocks, opens, arms or disarms. Home Assistant permissions and alarm PINs still apply')}
         ${panels.length ? `<div class="set-row"><div><b>Alarm panel</b><span>${cur ? 'Arm and disarm from the Security page' : 'Hidden · doors, locks and cameras show either way'}</span></div>
           <select class="field" data-set="alarmPanel" aria-label="Alarm panel"><option value="">Off</option>${panels.map(e => `<option value="${esc(e.id)}" ${e === cur ? 'selected' : ''}>${esc(e.fullName)}${e.available ? '' : ' (offline)'}</option>`).join('')}</select></div>` : ''}`)
+    + protectCard(ctx)
     + camerasCard(ctx)
     + contactsCard(ctx)
     + setCard('', `<div class="set-row inline"><div><b>Around the house on Home</b><span>Whether Home shows it, how it says All secure, and when it opens · in Home Page</span></div><button class="chip" data-act="set-open" data-v="home">${icon('home')}Home Page</button></div>`, {key: 'sec-status-link'})
     + hiddenCard(p, ['cameras', 'locks', 'doors-out', 'doors-in', 'safety', 'security', 'ptz', 'ptzp']);
+}
+
+// Protect This House (3.1.0): what the Security page's button locks, closes and arms on this display. Car locks and the alarm are opt-in.
+function protectCard({m, p}) {
+  const t = protectTargets(m, p), chosen = new Set(protectChosen(m, p).map(x => x.id)), all = [...t.locks, ...t.garages, ...t.alarm, ...t.cars];
+  if (!all.length) return '';
+  const group = (title, xs, ic) => (xs.length ? `<div class="sect-t">${title}</div><div class="page-list cols">${xs.map(x => showRow(`data-act="protect-pick" data-id="${esc(x.id)}" data-key="prot-${esc(x.id)}"`, chosen.has(x.id), x.name, {ic, label: `Protect This House: ${x.name}`})).join('')}</div>` : '');
+  const panel = t.alarm[0] && m.entities[t.alarm[0].id], arm = cleanProtect(p.protect).arm, modes = panel ? armModes(panel) : [], cur = panel ? armMode(panel, arm) : null;
+  const armRow = panel && chosen.has(panel.id) && modes.length > 1 ? `<div class="set-row"><div><b>Arm as</b><span>How Protect This House arms ${esc(panel.fullName)}</span></div>
+      <div class="seg">${modes.map(st => `<button data-act="protect-arm" data-v="${st}" aria-pressed="${st === cur}">${esc(ALARM_MODES.find(x => x[0] === st)[1])}</button>`).join('')}</div></div>` : '';
+  return setCard('Protect This House', `<p class="set-note">One button on the Security page locks, closes and arms what’s ticked here. It only ever locks, closes or arms, always asks first, and leaves alone anything offline, jammed or needing a PIN, then says so.${t.alarm.length ? '' : ' To include the alarm, choose an alarm panel above.'}</p>
+      ${group('Locks', t.locks, 'lock')}${group('Garage doors &amp; gates', t.garages, 'garage')}${group('Alarm', t.alarm, 'shield')}${armRow}${group('Vehicles', t.cars, 'car')}`,
+  {sub: `${chosen.size} of ${all.length} included`, key: 'protect-card'});
 }
 
 // Live view or a snapshot, for each camera on the Security page (the same switch as in its press-and-hold menu).

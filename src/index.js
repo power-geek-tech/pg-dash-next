@@ -55,7 +55,8 @@ import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
 import {renderClimate, dial, dialFrame, dialValue, climatePicker, thermostatCard} from './ui/climate.js';
 import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet} from './ui/media.js';
-import {renderSecurity, liveCameraCard} from './ui/security.js';
+import {renderSecurity, liveCameraCard, protectSheet} from './ui/security.js';
+import {protectPlan, protectChosen, cleanProtect, isSecureNow, sentText, PROTECT_ARM} from './core/protect.js';
 import {renderCalendar, calDaySheet, calEventSheet} from './ui/calendar.js';
 import {calRange, calStep, cleanCalView} from './core/calmonth.js';
 import {renderTasks} from './ui/tasks.js';
@@ -112,6 +113,7 @@ const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'a
 const HOLD_MS = 480;
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
+const PROTECT_CHECK_MS = 45000;      // Protect This House looks again this long after sending, and names what isn't secure yet
 const CLOCK_CONTROLS_MS = 6000;      // Clock Mode's buttons stay this long after a tap
 const HOLD_AGAIN_MS = 20000;         // how often a hold on Kiosk Satellite's screensaver is renewed
 const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles, sports: renderSports, covers: renderCovers, announce: renderAnnounce};
@@ -1714,6 +1716,7 @@ class PgDash extends HTMLElement {
     } else if (s.type === 'room') html = roomSheet(ctx, s.room || ctx.p.room, s);
     else if (s.type === 'hidden') html = hiddenSheet(ctx, s.sections || s.section);
     else if (s.type === 'confirm') html = confirmSheet(s);
+    else if (s.type === 'protect') html = protectSheet(ctx);
     else if (s.type === 'car' || s.type.startsWith('car-')) {
       // A car's popups: Details, its press-and-hold menu, the map, Climate, Tires and a reading's history. Gone from Home Assistant: back out.
       const draw = {'car-start': carStartSheet, car: carDetailsSheet, 'car-menu': carMenuSheet, 'car-row': carRowMenuSheet, 'car-part': carPartMenuSheet, 'car-map': carMapSheet, 'car-climate': carClimateSheet, 'car-tires': carTiresSheet}[s.type];
@@ -2697,6 +2700,25 @@ class PgDash extends HTMLElement {
     this._render();
   }
 
+  /**
+   * Protect This House: sends only lock.lock, cover.close_cover and alarm_arm_* for what's not secure yet, then looks again
+   * after 45 seconds and names anything that still isn't locked, closed or armed.
+   */
+  _protect() {
+    const {go, skip} = protectPlan(this._model, this._profile, this._hass.states);
+    if (!go.length) { this._render(); return this._toast('Everything chosen is already secure', 'shield'); }
+    this._call(go.map(x => x.call));
+    for (const x of go) if (this._model.entities[x.id] && x.kind !== 'alarm') this._optimistic(x.id, {state: x.kind === 'cover' ? 'closing' : 'locking'});
+    const left = skip.filter(x => x.why !== 'already' && x.why !== 'moving').length;
+    this._toast(`Protecting the house: ${sentText(go)}${left ? ` · ${left} left alone` : ''}`, 'shield');
+    clearTimeout(this._protectTimer);
+    this._protectTimer = setTimeout(() => {
+      this._protectTimer = null;
+      const missed = go.filter(x => !isSecureNow(x, this._hass?.states?.[x.id]));
+      this._toast(missed.length ? `Not secure yet: ${missed.map(x => x.name).join(', ')}` : 'The house is protected', missed.length ? 'alert' : 'shield', null, missed.length ? 8000 : undefined);
+    }, PROTECT_CHECK_MS);
+  }
+
   _runSensitive(s) {
     this._call(s.calls);
     const car = s.car && (this._model.cars || []).find(c => c.id === s.car);
@@ -2977,6 +2999,13 @@ class PgDash extends HTMLElement {
       case 'car-photo-reset': { const dev = el.dataset.v, was = this._store.household().carPhotos?.[dev];
         await this._store.setCarPhoto(dev, null); this._refresh();
         return this._toast('Back to the car’s own picture', 'check', was ? async () => { await this._store.setCarPhoto(dev, was); this._refresh(); } : null); }
+      case 'protect-ask': this._sheet = {type: 'protect'}; return this._render();   // always asks: it moves garage doors
+      case 'protect-go': this._sheet = null; return this._protect();
+      case 'protect-pick': case 'protect-arm': {   // Settings → Security → Protect This House
+        const cur = cleanProtect(this._profile.protect), ids = protectChosen(this._model, this._profile).map(x => x.id), v = el.dataset.id;
+        if (a === 'protect-arm') return PROTECT_ARM.includes(el.dataset.v) ? this._save({protect: {...cur, arm: el.dataset.v}}) : undefined;
+        return this._save({protect: {...cur, ids: ids.includes(v) ? ids.filter(x => x !== v) : [...ids, v]}});
+      }
       case 'ask-unlock':
         return this._sensitive(e, 'unlock');
       case 'garage-close': this._call(coverCalls(e, false)); this._toast(`Closing ${e.fullName}…`, 'garage'); return this._optimistic(id, {state: 'closing'});
