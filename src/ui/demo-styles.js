@@ -270,6 +270,7 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .rc.short small{grid-area:s;margin:0;font-size:12px;line-height:1.3}
 .rc.photo{grid-row:span 2;color:#fff;isolation:isolate}
 .rc.photo .rc-ph{position:absolute;inset:0;z-index:-1;background:#333 center/cover no-repeat}
+.rooms[data-gray] .rc.photo.unlit .rc-ph{filter:grayscale(1) brightness(.8)}
 .rc.photo .rc-ph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.3),rgba(0,0,0,0) 40%,rgba(0,0,0,.72))}
 .rc.photo.lit::before{display:none}
 .pg .rooms .rc.photo .ric{background:rgba(0,0,0,.45);color:#fff;box-shadow:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}.pg .rooms .rc.photo.lit .ric{background:var(--accent);color:#fff}
