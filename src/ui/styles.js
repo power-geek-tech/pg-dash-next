@@ -458,6 +458,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* 2.42.0: with more cards, a standard wide column scrolls too once it's full, instead of drawing one card over another. Shortcuts and the room still give up their space first. */
 .pg[data-layout=wide] .home:not(.own) .col{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;margin:-12px;padding:12px}
 .pg[data-layout=wide] .home .col>.a-status{flex-shrink:0}
+/* Classic's chores and to-do cards (3.2.0): at most 360px each, scrolling inside; the room card keeps its full height beside them, and the column scrolls */
+.pg[data-layout=wide] .home .col:has(>.h-fam)>:not(.h-fam){flex-shrink:0}.pg[data-layout=wide] .home .col:has(>.h-fam)>.a-room{flex:1 0 auto}.pg[data-layout=wide] .home .col>.h-fam{flex:0 0 auto;max-height:360px}
 .home.own .roomcard:not(.folded){min-height:330px}
 .home.own .a-agenda:not(.folded){min-height:220px}
 .home.own .a-sc:not(.folded,.none){min-height:230px}

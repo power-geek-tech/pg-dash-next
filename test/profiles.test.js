@@ -121,7 +121,7 @@ test('sections: order, hide and restore are per display and per section', async 
   assert.deepEqual(arranged(p, 'room:den', ids), ['light.c', 'light.b']);
   assert.deepEqual(arranged(p, 'shortcuts-elsewhere', ids), ids, 'hidden in one section only');
   p = {...p, ...hidePatch(p, 'room:den', 'light.a', false)};
-  assert.deepEqual(p.hidden, {});
+  assert.deepEqual(p.hidden, {'home-cards': ['card.chores', 'card.todo']}, 'only 3.2.0’s new Home cards, hidden until added');
   // survives a save/load round trip, and junk is dropped
   const back = normalizeProfile(JSON.parse(JSON.stringify({...p, hidden: {'room:den': ['light.b', 'bad id'], 'BAD KEY': ['light.x']}, aliases: {'area.den': 'Study'}})));
   assert.deepEqual(back.hidden, {'room:den': ['light.b']});

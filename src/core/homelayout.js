@@ -7,11 +7,12 @@ const HOME_DEFAULTS = {
   // Speakers & TVs (2.42.0) is this display's players, under the room they used to be part of; Camera (2.42.0) sits below
   // Around the house, and Sports scores (2.42.0) above Family (wide: above Shortcuts).
   // Home Assistant cards (3.1.2, GitHub #23) are one card that moves like the rest; it starts last, where 3.1.0 drew them.
-  wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc', 'hacards']],
-  portrait: ['clock', 'glance', 'status', 'room', 'media', 'shades', 'camera', 'sc', 'agenda', 'energy', 'sports', 'people', 'hacards'],
+  // Today's chores and a to-do list (3.2.0) sit below Family (wide: below Speakers & TVs, as the first column is full), hidden until added (profiles.js, homeV 2).
+  wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media', 'chores', 'todo'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc', 'hacards']],
+  portrait: ['clock', 'glance', 'status', 'room', 'media', 'shades', 'camera', 'sc', 'agenda', 'energy', 'sports', 'people', 'chores', 'todo', 'hacards'],
   // The phone's room card shows only a Custom Home room (item 5); phones never show a real room's devices on Home. Speakers & TVs
   // (3.1.0) shows only the players this phone chose, and only without a Custom Home room, whose card holds them as before.
-  phone: ['glance', 'status', 'camera', 'room', 'media', 'sc', 'agenda', 'energy', 'sports', 'people', 'hacards'],
+  phone: ['glance', 'status', 'camera', 'room', 'media', 'sc', 'agenda', 'energy', 'sports', 'people', 'chores', 'todo', 'hacards'],
 };
 /** The kind of arrangement a layout uses, or null when its Home is fixed. */
 export const homeKind = name => (HOME_DEFAULTS[name] ? name : null);
@@ -29,6 +30,8 @@ function cleanArrangement(kind, v) {
   // 2.42.0's cards: Speakers & TVs below the room, Camera below Around the house, Sports scores above Family (wide: above Shortcuts).
   for (const [id, card] of [['room', 'media'], ['status', 'camera']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card) && v.flat().includes(id)) v = after(v, id, card);
   for (const [card, id] of [['sports', kind === 'wide' ? 'sc' : 'people']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card) && v.flat().includes(id)) v = before(v, id, card);
+  // 3.2.0's chores and to-do cards: below Family, wherever it was moved.
+  for (const [id, card] of [[kind === 'wide' ? 'media' : 'people', 'chores'], ['chores', 'todo']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card) && v.flat().includes(id)) v = after(v, id, card);
   const take = list => (Array.isArray(list) ? list : []).filter(x => all.includes(x) && !seen.has(x) && seen.add(x));
   if (kind !== 'wide') { const out = take(v); return [...out, ...all.filter(x => !seen.has(x))]; }
   const cols = base.map((_, i) => take(Array.isArray(v) ? v[i] : null));

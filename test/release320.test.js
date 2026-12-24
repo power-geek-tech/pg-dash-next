@@ -147,3 +147,25 @@ test('95 follow-up: a speaker or TV can be moved to another room on this display
   assert.deepEqual(normalizeProfile({...defaultProfile('x'), placed: {'media_player.den_tv': 'kitchen'}}).placed, {'media_player.den_tv': 'kitchen'}, 'kept when saved');
   assert.match(readFileSync(new URL('../src/ui/sheets.js', import.meta.url), 'utf8'), /id\.startsWith\('media_player\.'\)\) \? row\('place-open'/);
 });
+
+import {normalizeHomeLayout, homeArrangement} from '../src/core/homelayout.js';
+import {findSheet} from '../src/ui/family.js';
+
+test('99 Classic: Today’s chores and a to-do list start hidden everywhere, below Family (wide: below Speakers & TVs)', () => {
+  assert.deepEqual(defaultProfile('x').hidden['home-cards'], ['card.camera', 'card.chores', 'card.todo']);
+  const old = normalizeProfile({id: 'o', homeV: 1, hidden: {'home-cards': ['card.sc']}});
+  assert.deepEqual(old.hidden['home-cards'], ['card.sc', 'card.chores', 'card.todo'], 'a display from before 3.2.0 gets them hidden, once');
+  const shown = normalizeProfile({...old, hidden: {'home-cards': []}});
+  assert.deepEqual(shown.hidden['home-cards'] || [], [], 'after that, its choice stands');
+  assert.deepEqual(homeArrangement(defaultProfile('x'), 'wide')[1], ['room', 'media', 'chores', 'todo']);
+  assert.deepEqual(normalizeHomeLayout({portrait: ['people', 'clock']}).portrait.slice(2, 5), ['people', 'chores', 'todo']);
+});
+
+test('99 Classic: the Family card’s Find opens every person this login may ring', () => {
+  const x = {id: 'person.mia', name: 'Mia Rivera'}, y = {id: 'person.leo', name: 'Leo Rivera'}, phone = {service: 'mobile_app_mia', name: 'Mia’s Phone', platform: 'android'};
+  const ringFor = id => (id === 'person.mia' ? {can: true, ready: true, own: true, list: [phone], pick: phone, phase: null} : {can: true, ready: true, own: true, list: [], pick: null});
+  const html = findSheet({m: {people: [x, y]}, ringFor, hassUrl: u => u});
+  assert.match(html, /Mia Rivera[\s\S]*data-act="ring-go" data-id="person.mia"/);
+  assert.doesNotMatch(html, /Leo Rivera/, 'no phone, not listed');
+  assert.match(readFileSync(new URL('../src/ui/home.js', import.meta.url), 'utf8'), /data-act="ring-find-open"/);
+});

@@ -63,7 +63,7 @@ import {renderCalendar, calDaySheet, calEventSheet, calEditSheet, keyDay} from '
 import {remoteCall} from './core/remote.js';
 import {calWritable, calCan, calDraft, draftOf, draftProblem, calCreateMsg, calUpdateMsg, calDeleteMsg, calError, CAL_CACHE_KEY, calCacheRead, calCacheText, calCacheKey, todoEvents, calPageShown} from './core/calextras.js';
 import {calRange, calStep, cleanCalView} from './core/calmonth.js';
-import {renderTasks, famInfo, famItemSheet, famWhoSheet, choresSheet} from './ui/family.js';
+import {renderTasks, famInfo, famItemSheet, famWhoSheet, choresSheet, homeFamCard, findSheet} from './ui/family.js';
 import {coinSound} from './ui/sound.js';
 import {TODO_NOTE, TODO_DUE_TIME, CHORES_AUTO_ID, ACTOR_MS, actorNow, cleanChore, cleanChores, choresAutomation, choresFrom, familyAddCalls, familyTickCalls, familyCommentCalls, familyRemoveCalls, coinSide} from './core/family.js';
 import {renderVehicles, carDetailsSheet, carMenuSheet, carRowMenuSheet, carPartMenuSheet, carMapSheet, carClimateSheet, carTiresSheet, carHistorySheet, carStartSheet, CAR_SAFETY} from './ui/vehicles.js';
@@ -537,7 +537,7 @@ class PgDash extends HTMLElement {
       return this._toast(`Couldn’t ring ${r.pick.name} · Home Assistant didn’t answer`, 'alert');
     } finally { clearTimeout(wait); }
     this._rings[svc] = {at: Date.now()};
-    for (const ms of [9000, RING_MAX_S * 1000 + 500]) setTimeout(() => (this._sheet?.type === 'person' || this._view === 'home') && this._render(), ms);
+    for (const ms of [9000, RING_MAX_S * 1000 + 500]) setTimeout(() => (['person', 'ring-find'].includes(this._sheet?.type) || this._view === 'home') && this._render(), ms);
     this._render();
     this._toast(`Now ringing ${r.pick.name} · until it’s found, Stop, or 10 minutes`, 'phone');
   }
@@ -1744,7 +1744,7 @@ class PgDash extends HTMLElement {
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
-      hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u), ringFor: (id, svc) => this._ringInfo(id, svc),
+      hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u), ringFor: (id, svc) => this._ringInfo(id, svc), homeFam: homeFamCard,
       layout: this._layoutInfo || this._resolve(this._screen()),
       famActor: this._famPicked?.until > +now ? this._famPicked.id || null : null, coin: this._coin || null,
       motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
@@ -2180,6 +2180,7 @@ class PgDash extends HTMLElement {
     }
     else if (s.type === 'weather') html = weatherSheet(ctx, s.id);
     else if (s.type === 'wx-day') { html = wxDaySheet(ctx, s); if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); } }
+    else if (s.type === 'ring-find') html = findSheet(ctx);
     else if (s.type === 'person') {
       if (!ctx.m.people.some(x => x.id === s.id)) { this._sheet = null; return this._renderSheet(ctx); }
       html = personSheet(ctx, s.id, s.map);
@@ -3956,6 +3957,7 @@ class PgDash extends HTMLElement {
       // The Home weather row's outside half: the expanded forecast. A person's photo: their panel and map.
       case 'weather': this._sheet = {type: 'weather', id}; return this._render();
       case 'person': this._sheet = {type: 'person', id}; return this._render();
+      case 'ring-find-open': this._sheet = {type: 'ring-find'}; return this._render();
       case 'ring-go': return this._ring(id, false, el.dataset.v || null);
       case 'ring-stop': return this._ring(id, true, el.dataset.v || null);
       case 'ring-pick': await this._store.setRingDevice(id, el.dataset.v); return this._refresh();

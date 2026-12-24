@@ -2260,9 +2260,9 @@ return days <= 1 ? `${w} tomorrow` : days < 60 ? `${w} in ${days} days` : `${w} 
 }
 // \u2500\u2500 src/core/homelayout.js
 const HOME_DEFAULTS = {
-wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc', 'hacards']],
-portrait: ['clock', 'glance', 'status', 'room', 'media', 'shades', 'camera', 'sc', 'agenda', 'energy', 'sports', 'people', 'hacards'],
-phone: ['glance', 'status', 'camera', 'room', 'media', 'sc', 'agenda', 'energy', 'sports', 'people', 'hacards'],
+wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media', 'chores', 'todo'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc', 'hacards']],
+portrait: ['clock', 'glance', 'status', 'room', 'media', 'shades', 'camera', 'sc', 'agenda', 'energy', 'sports', 'people', 'chores', 'todo', 'hacards'],
+phone: ['glance', 'status', 'camera', 'room', 'media', 'sc', 'agenda', 'energy', 'sports', 'people', 'chores', 'todo', 'hacards'],
 };
 const homeKind = name => (HOME_DEFAULTS[name] ? name : null);
 function cleanArrangement(kind, v) {
@@ -2274,6 +2274,7 @@ for (const [card, id] of [['shades', 'sc'], kind === 'wide' ? ['energy', 'sc'] :
 if (Array.isArray(v) && all.includes('shades') && !v.flat().includes('shades')) v = after(v, 'room', 'shades');
 for (const [id, card] of [['room', 'media'], ['status', 'camera']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card) && v.flat().includes(id)) v = after(v, id, card);
 for (const [card, id] of [['sports', kind === 'wide' ? 'sc' : 'people']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card) && v.flat().includes(id)) v = before(v, id, card);
+for (const [id, card] of [[kind === 'wide' ? 'media' : 'people', 'chores'], ['chores', 'todo']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card) && v.flat().includes(id)) v = after(v, id, card);
 const take = list => (Array.isArray(list) ? list : []).filter(x => all.includes(x) && !seen.has(x) && seen.add(x));
 if (kind !== 'wide') { const out = take(v); return [...out, ...all.filter(x => !seen.has(x))]; }
 const cols = base.map((_, i) => take(Array.isArray(v) ? v[i] : null));
@@ -3914,9 +3915,9 @@ const haCopyYaml = config => writeYaml(config).slice(0, HA_YAML_MAX);
 const CLIMATE_SC_MAX = 8;
 const SERVICES = ['rooms', 'climate', 'weather', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'announce', 'alerts'];
 function withNewCards(hidden, v) {
-if (v >= 1) return hidden;
+if (v >= 2) return hidden;
 const cards = hidden['home-cards'] || [];
-return {...hidden, 'home-cards': [...new Set([...cards, 'card.media', 'card.camera', 'card.sports'])]};
+return {...hidden, 'home-cards': [...new Set([...cards, ...(v >= 1 ? [] : ['card.media', 'card.camera', 'card.sports']), 'card.chores', 'card.todo'])]};
 }
 function withoutOldCards({'home-cards': cards = [], ...rest}) {
 const left = cards.filter(id => id !== 'card.house');
@@ -3947,8 +3948,8 @@ kid:     {label: 'Kids\u2019 Room', services: ['climate', 'weather', 'media', 'c
 guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
-return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-hideSidebar: false, navV: 6, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
+hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
@@ -3998,7 +3999,7 @@ Array.isArray(p.services) && !(p.navV >= 5) ? ['sports'] : [],
 Array.isArray(p.services) && !(p.navV >= 6) && p.services.includes('climate') ? ['weather'] : [])
 .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
 navV: 6,
-homeV: 1,
+homeV: 2,
 shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
 allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover|media_player)\.[\w]+$/.test(s)))],
 lightsIgnored: [...new Set((list(p.lightsIgnored) || []).filter(s => /^light\.[\w]+$/.test(s)))],
@@ -7506,7 +7507,7 @@ for (const p of points) if (p[1] != null && (!best || Math.abs(p[0] - t) < Math.
 return best;
 }
 // \u2500\u2500 src/ui/cards.js
-const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], energy: ['Energy', 'bolt'], shades: ['Shades', 'shade'], media: ['Speakers & TVs', 'music'], camera: ['Camera', 'camera'], sports: ['Sports', 'trophy'], sc: ['Shortcuts', 'grid'], hacards: ['Home Assistant cards', 'layout']};
+const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], energy: ['Energy', 'bolt'], shades: ['Shades', 'shade'], media: ['Speakers & TVs', 'music'], camera: ['Camera', 'camera'], sports: ['Sports', 'trophy'], sc: ['Shortcuts', 'grid'], hacards: ['Home Assistant cards', 'layout'], chores: ['Today\u2019s chores', 'tasks'], todo: ['To-do list', 'tasks']};
 const cardHold = (ctx, id) => ((homeKind(ctx.layout?.name) || id === 'sc' || id === 'room') && !ctx.arrange ? ` data-hold="card.${id}"` : '');
 const needAttention = n => `${n} need${n === 1 ? 's' : ''} attention`;
 function foldCount(p, k, count, counted = needAttention) {
@@ -7678,6 +7679,144 @@ return `${head}<div class="sw-big num" data-key="sw-big"${w.run ? ` data-sw-big=
       <button class="btn primary" data-act="sw-go">${w.run ? `${icon('pause')}Pause` : `${icon('play')}${ms ? 'Resume' : 'Start'}`}</button></div>
     ${laps.length ? `<div class="sw-laps">${laps.map(l => `<div class="sw-lap${l.split === best ? ' best' : l.split === worst ? ' worst' : ''}"><span>Lap ${l.n}</span><b class="num">${swText(l.split, true)}</b><small class="num">${swText(l.total, true)}</small></div>`).join('')}</div>` : ''}
     <p class="hint">${icon('info')} The stopwatch is this display\u2019s own; it keeps going through a reload.</p>`;
+}
+// \u2500\u2500 src/core/family.js
+const TODO_DUE_DATE = 16, TODO_DUE_TIME = 32, TODO_NOTE = 64;
+const CHORES_AUTO_ID = 'pg_dash_chores';
+const MAX_CHORES = 60;
+const ACTOR_MS = 60000;
+const VERBS = ['Added', 'Changed', 'Done'];
+const META_RE = /^(?:Added|Changed|Done) by [^\u00b7\n]+(?: \u00b7 (?:Added|Changed|Done) by [^\u00b7\n]+)*$/;
+const FOR_RE = /^For (.{1,60})$/;
+const FAM_WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const noteLines = d => String(d || '').replace(/\r/g, '').split('\n');
+const famClip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+function familyPeople(states) {
+const all = Object.keys(states || {}).filter(id => id.startsWith('person.')).map(id => ({id, name: String(states[id].attributes?.friendly_name || id.slice(7)), user: states[id].attributes?.user_id || null, picture: states[id].attributes?.entity_picture || null}));
+const first = x => x.name.split(/\s+/)[0];
+return all.map(x => ({...x, short: all.filter(y => first(y).toLowerCase() === first(x).toLowerCase()).length > 1 ? x.name : first(x)}))
+.sort((a, b) => a.name.localeCompare(b.name));
+}
+function personNamed(name, people) {
+const n = String(name || '').trim().toLowerCase();
+return n ? people.find(x => x.short.toLowerCase() === n || x.name.toLowerCase() === n) || null : null;
+}
+function readNote(desc, people = []) {
+const ls = noteLines(desc).map(l => l.trimEnd());
+while (ls.length && !ls[ls.length - 1]) ls.pop();
+const out = {added: null, changed: null, done: null, for: null, comments: [], notes: []};
+if (ls.length && META_RE.test(ls[ls.length - 1])) {
+for (const part of ls.pop().split(' \u00b7 ')) { const [verb, ...rest] = part.split(' by '); out[verb.toLowerCase()] = rest.join(' by ').trim(); }
+}
+for (const l of ls) {
+const f = !out.for && l.match(FOR_RE), c = l.match(/^([^:]{1,40}): (.+)$/);
+if (f) out.for = f[1].trim();
+else if (c && personNamed(c[1], people)) out.comments.push({who: c[1].trim(), text: c[2]});
+else if (l.trim()) out.notes.push(l);
+}
+return out;
+}
+function withMeta(desc, patch) {
+const ls = noteLines(desc);
+while (ls.length && !ls[ls.length - 1].trim()) ls.pop();
+const had = ls.length && META_RE.test(ls[ls.length - 1].trimEnd()) ? readNote(ls.pop()) : {};
+const meta = VERBS.map(v => [v, v.toLowerCase() in patch ? patch[v.toLowerCase()] : had[v.toLowerCase()]]).filter(([, n]) => n).map(([v, n]) => `${v} by ${famClip(n, 40).replace(/\u00b7/g, '-')}`).join(' \u00b7 ');
+return [...ls, ...(meta ? [meta] : [])].join('\n');
+}
+function withComment(desc, who, text) {
+const t = famClip(text, 200);
+if (!t) return String(desc || '');
+const ls = noteLines(desc);
+while (ls.length && !ls[ls.length - 1].trim()) ls.pop();
+const meta = ls.length && META_RE.test(ls[ls.length - 1].trimEnd()) ? [ls.pop()] : [];
+return [...ls.filter((l, i) => l.trim() || i), who ? `${famClip(who, 40).replace(/:/g, '')}: ${t}` : t, ...meta].join('\n');
+}
+function loginPerson(people, userId) { return userId ? people.find(x => x.user === userId) || null : null; }
+function actorNow({mode = 'auto', phone = false, people = [], userId = null, picked = null, now = Date.now()}) {
+const own = loginPerson(people, userId);
+if (own && (mode === 'login' || (mode === 'auto' && phone))) return own;
+if (picked && picked.until > now) return picked.id ? people.find(x => x.id === picked.id) || null : null;
+return undefined;
+}
+function choresListId(m, p) {
+if (p.choresList === 'off') return null;
+if (p.choresList && m.todos.includes(p.choresList)) return p.choresList;
+return m.todos.find(id => /^chores?$/i.test(String(m.entities[id]?.name || '').trim())) || (m.todos.includes('todo.chores') ? 'todo.chores' : null);
+}
+function familyListIds(m, p) {
+const chores = choresListId(m, p);
+return arranged(p || {}, 'todos', m.todos).filter(id => id !== chores && m.entities[id]);
+}
+const CHORE_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+function cleanChore(c) {
+if (!c || typeof c !== 'object') return null;
+const name = famClip(c.name, 60), days = [...new Set((Array.isArray(c.days) ? c.days : []).map(Number).filter(d => Number.isInteger(d) && d >= 0 && d < 7))].sort();
+if (!name || !days.length) return null;
+return {id: /^[\w-]{1,24}$/.test(c.id) ? c.id : Math.random().toString(36).slice(2, 10), name, who: /^person\.\w+$/.test(c.who) ? c.who : null, days, time: CHORE_TIME_RE.test(c.time) ? c.time : null};
+}
+const cleanChores = list => (Array.isArray(list) ? list : []).map(cleanChore).filter(Boolean).slice(0, MAX_CHORES);
+function choreDays(days) {
+const d = [...days].sort().join();
+return d === '0,1,2,3,4,5,6' ? 'Every day' : d === '1,2,3,4,5' ? 'Weekdays' : d === '0,6' ? 'Weekends' : days.map(i => FAM_WD[i][0].toUpperCase() + FAM_WD[i].slice(1)).join(', ');
+}
+function choresAutomation(chores, {list, people = [], timed = false}) {
+const name = id => people.find(x => x.id === id)?.short || null;
+const byday = Object.fromEntries(FAM_WD.map((_, d) => [String(d), chores.filter(c => c.days.includes(d)).map(c => ({name: c.name, note: c.who && name(c.who) ? `For ${name(c.who)}` : '', at: timed && c.time ? `${c.time}:00` : ''}))]));
+const add = due => ({action: 'todo.add_item', target: {entity_id: '{{ pg_list }}'}, data: {item: '{{ repeat.item.name }}', description: '{{ repeat.item.note }}', ...due}});
+return {
+alias: 'PG Dash chores',
+description: 'Made by PG Dash. Adds each day\u2019s chores to the to-do list. Change the chores in PG Dash (Family page, or Settings \u2192 Family), so every display keeps the same list.',
+mode: 'queued',
+triggers: [{trigger: 'time', at: '00:01:00', id: 'day'}, {trigger: 'homeassistant', event: 'start', id: 'start'}],
+conditions: [],
+variables: {pg_dash: {v: 1, list, chores}, pg_list: list, pg_days: byday},
+actions: [
+{if: [{condition: 'trigger', id: 'day'}], then: [{action: 'todo.remove_completed_items', target: {entity_id: '{{ pg_list }}'}, continue_on_error: true}]},
+{action: 'todo.get_items', target: {entity_id: '{{ pg_list }}'}, data: {status: ['needs_action', 'completed']}, response_variable: 'have'},
+{variables: {today: "{{ now().strftime('%Y-%m-%d') }}"}},
+{repeat: {for_each: '{{ pg_days[(now().isoweekday() % 7) | string] }}', sequence: [{if: [{condition: 'template',
+value_template: "{{ have[pg_list]['items'] | selectattr('summary', 'eq', repeat.item.name) | selectattr('due', 'defined') | map(attribute='due') | select('match', today) | list | count == 0 }}"}],
+then: [{if: [{condition: 'template', value_template: '{{ repeat.item.at != "" }}'}], then: [add({due_datetime: "{{ today ~ ' ' ~ repeat.item.at }}"})], else: [add({due_date: '{{ today }}'})]}]}]}},
+],
+};
+}
+const choresFrom = config => cleanChores(config?.variables?.pg_dash?.chores);
+const famDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function choreBoard(items, now, people) {
+const today = famDay(now), groups = new Map();
+for (const i of items || []) {
+const due = typeof i.due === 'string' ? i.due : '', day = due.slice(0, 10), done = i.status === 'completed', note = readNote(i.description, people);
+if (day && day > today) continue;
+const who = personNamed(note.for, people), key = who?.id || '';
+const at = due.length > 10 ? new Date(due) : null;
+const row = {uid: i.uid, summary: i.summary, done, day, at: at && !Number.isNaN(+at) ? at : null, late: !done && !!day && day < today, by: personNamed(note.done, people), byName: note.done, note};
+if (!groups.has(key)) groups.set(key, {person: who, rows: []});
+groups.get(key).rows.push(row);
+}
+const order = g => (g.person ? people.indexOf(g.person) : people.length);
+const sortRows = rows => rows.sort((a, b) => a.done - b.done || b.late - a.late || (a.at || 0) - (b.at || 0) || a.summary.localeCompare(b.summary));
+return [...groups.values()].sort((a, b) => order(a) - order(b)).map(g => ({...g, rows: sortRows(g.rows)}));
+}
+const famCall = (domain, service, data) => ({domain, service, data});
+function familyAddCalls(list, text, {who = null, note = false} = {}) {
+const t = famClip(text, 200);
+return t ? [famCall('todo', 'add_item', {entity_id: list, item: t, ...(note && who ? {description: `Added by ${who.short}`} : {})})] : [];
+}
+function familyTickCalls(list, item, {who = null, note = false} = {}) {
+const done = item.status !== 'completed';
+return [famCall('todo', 'update_item', {entity_id: list, item: item.uid, status: done ? 'completed' : 'needs_action',
+...(note && (who || readNote(item.description).done) ? {description: withMeta(item.description, {done: done && who ? who.short : null})} : {})})];
+}
+function familyCommentCalls(list, item, text, who = null) {
+const d = withComment(item.description, who?.short || null, text);
+return d === String(item.description || '') ? [] : [famCall('todo', 'update_item', {entity_id: list, item: item.uid, description: d})];
+}
+const familyRemoveCalls = (list, item) => [famCall('todo', 'remove_item', {entity_id: list, item: item.uid})];
+function coinSide(rand = null) {
+if (rand) return rand() < 0.5 ? 'heads' : 'tails';
+const c = globalThis.crypto;
+if (c?.getRandomValues) { const a = new Uint8Array(1); c.getRandomValues(a); return a[0] & 1 ? 'tails' : 'heads'; }
+return Math.random() < 0.5 ? 'heads' : 'tails';
 }
 // \u2500\u2500 src/core/players.js
 const hiddenPlayers = p => (p.hidden || {}).players || [];
@@ -8667,7 +8806,8 @@ return `<section class="card a-agenda${open ? '' : ' folded'}" style="flex:${ope
 }
 function peopleCard(ctx) {
 const {p, m} = ctx, open = p.peopleOpen !== false, n = m.people.length;
-return `<section class="card a-people${open ? '' : ' folded'}" data-key="people"${cardHold(ctx, 'people')}>${foldHead(p, 'peopleOpen', 'Family', {sub: `${m.people.filter(x => x.home).length} of ${n} home`, keep: true})}${open ? `<div class="people" style="--n:${n}">${m.people.map(x => avatar(x, ctx.hassUrl, 'person')).join('')}</div>` : ''}</section>`;
+const find = ctx.ringFor && m.people.some(x => (r => r?.can && r.ready && r.list.length)(ctx.ringFor(x.id))) ? `<button class="chip ghost fam-find" data-act="ring-find-open" aria-label="Find a phone">${icon('phone')}Find</button>` : '';
+return `<section class="card a-people${open ? '' : ' folded'}" data-key="people"${cardHold(ctx, 'people')}>${foldHead(p, 'peopleOpen', 'Family', {sub: `${m.people.filter(x => x.home).length} of ${n} home`, keep: true, extra: find})}${open ? `<div class="people" style="--n:${n}">${m.people.map(x => avatar(x, ctx.hassUrl, 'person')).join('')}</div>` : ''}</section>`;
 }
 function avatar(x, hassUrl, act = null, cls = '') {
 const place = x.state === 'home' ? 'home' : x.where ? 'away' : 'none';
@@ -8700,6 +8840,8 @@ case 'media': if (layout?.name === 'phone') return mediaApart({m, p, layout}) &&
 return !!homeKind(layout?.name) && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
 case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
 case 'hacards': return !!homeKind(layout?.name) && (p.haCards || []).length > 0;
+case 'chores': return !!homeKind(layout?.name) && hasService(p, 'tasks') && !!choresListId(m, p);
+case 'todo': return !!homeKind(layout?.name) && hasService(p, 'tasks') && familyListIds(m, p).length > 0;
 case 'sports': return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date()).length > 0;
 case 'room':
 if (layout?.name === 'phone') return !!homeSpace({m, p});
@@ -8818,7 +8960,7 @@ const kind = homeKind(ctx.layout?.name);
 if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
 const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
 if (kind && !homeCards(kind).some(shows)) return emptyHome();
-const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), media: () => mediaCard(ctx), camera: () => cameraCard(ctx), sports: () => sportsCard(ctx), sc: () => shortcutsCard(ctx), hacards: () => haCardsHome(ctx)};
+const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), media: () => mediaCard(ctx), camera: () => cameraCard(ctx), sports: () => sportsCard(ctx), chores: () => ctx.homeFam?.(ctx, 'chores') || '', todo: () => ctx.homeFam?.(ctx, 'todo') || '', sc: () => shortcutsCard(ctx), hacards: () => haCardsHome(ctx)};
 const draw = ids => ids.filter(shows).map(id => cards[id]()).join('');
 if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind))}</div></div>`;
 const cols = homeArrangement(p, 'wide').map(c => c.filter(shows)), own = kind === 'wide' && (homeMoved(p, 'wide') || cols.some(c => !c.length));
@@ -11008,143 +11150,59 @@ const ALARMS_CSS = `
 .al-day.on{background:rgba(var(--glow),.2);border-color:rgba(var(--glow),.55);color:var(--accent)}
 .al-form select.field{max-width:50%}
 `;
-// \u2500\u2500 src/core/family.js
-const TODO_DUE_DATE = 16, TODO_DUE_TIME = 32, TODO_NOTE = 64;
-const CHORES_AUTO_ID = 'pg_dash_chores';
-const MAX_CHORES = 60;
-const ACTOR_MS = 60000;
-const VERBS = ['Added', 'Changed', 'Done'];
-const META_RE = /^(?:Added|Changed|Done) by [^\u00b7\n]+(?: \u00b7 (?:Added|Changed|Done) by [^\u00b7\n]+)*$/;
-const FOR_RE = /^For (.{1,60})$/;
-const FAM_WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-const noteLines = d => String(d || '').replace(/\r/g, '').split('\n');
-const famClip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
-function familyPeople(states) {
-const all = Object.keys(states || {}).filter(id => id.startsWith('person.')).map(id => ({id, name: String(states[id].attributes?.friendly_name || id.slice(7)), user: states[id].attributes?.user_id || null, picture: states[id].attributes?.entity_picture || null}));
-const first = x => x.name.split(/\s+/)[0];
-return all.map(x => ({...x, short: all.filter(y => first(y).toLowerCase() === first(x).toLowerCase()).length > 1 ? x.name : first(x)}))
-.sort((a, b) => a.name.localeCompare(b.name));
+// \u2500\u2500 src/ui/person.js
+const personClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
+const RING_TEXT = {home: 'Home', away: 'Away', offline: 'Phone offline', unknown: 'Status unknown'};
+function sinceText(at, now, use24) {
+if (!at) return '';
+const d = new Date(at);
+return d.toDateString() === now.toDateString() ? `since ${timeText(d, use24)}` : `since ${usDate(d, {weekday: 'short', month: 'short', day: 'numeric'})}`;
 }
-function personNamed(name, people) {
-const n = String(name || '').trim().toLowerCase();
-return n ? people.find(x => x.short.toLowerCase() === n || x.name.toLowerCase() === n) || null : null;
+function personSheet({m, now, use24, hassUrl, ringFor}, id, mapState) {
+const x = m.people.find(q => q.id === id);
+if (!x) return `<div class="sheet-h"><div><h2>Not found</h2></div><span class="end">${personClose}</span></div>`;
+const ph = x.phone;
+const phoneLine = !ph.id ? 'No phone linked in Home Assistant'
+: ph.status === 'offline' ? ph.reason
+: ph.status === 'unknown' ? ph.reason
+: 'Reporting normally';
+const bits = [ph.battery != null ? `${Math.round(ph.battery)}%${ph.charging ? ' \u00b7 charging' : ''}` : '', ph.seen ? `last update ${agoText(new Date(ph.seen), now)}` : ''].filter(Boolean).join(' \u00b7 ');
+const placeLine = x.where ? `${x.where} ${sinceText(x.changed, now, use24)}`.trim() : 'Location unknown';
+const stale = ph.status === 'offline' && x.where ? ' \u00b7 last known' : '';
+let map;
+if (!x.location) {
+map = `<div class="pmap-empty">${icon('pin')}<b>No location to show</b><span>${esc(x.name)}${x.where ? ` is ${x.state === 'home' ? 'home' : `at ${x.where}`}, but` : ''} Home Assistant has no GPS position for them${ph.id ? '' : ' (no phone or tracker is linked)'}.</span></div>`;
+} else if (mapState === 'failed') {
+map = `<div class="pmap-empty">${icon('pin')}<b>The map couldn\u2019t load here</b><span>Open ${esc(x.name)} in Home Assistant to see the map.</span></div>`;
+} else {
+map = `<div class="pmap${ph.status === 'offline' ? ' last' : ''}" data-key="pmap-${esc(id)}" data-keep data-map="${esc(id)}"></div>`;
 }
-function readNote(desc, people = []) {
-const ls = noteLines(desc).map(l => l.trimEnd());
-while (ls.length && !ls[ls.length - 1]) ls.pop();
-const out = {added: null, changed: null, done: null, for: null, comments: [], notes: []};
-if (ls.length && META_RE.test(ls[ls.length - 1])) {
-for (const part of ls.pop().split(' \u00b7 ')) { const [verb, ...rest] = part.split(' by '); out[verb.toLowerCase()] = rest.join(' by ').trim(); }
+return `<div class="sheet-h">${avatar(x, hassUrl, null, 'big')}
+      <div><h2>${esc(x.name)}</h2><span>${esc(placeLine)}${stale}</span></div><span class="end">${personClose}</span></div>
+    <div class="pstatus">
+      <div class="pchip ring-${x.ring}"><i></i><b>${ph.guess ? 'Phone may be off' : RING_TEXT[x.ring]}</b></div>
+      <div class="pphone ${ph.status}"><span class="ic">${icon('phone')}</span><div><b>${esc(ph.name || 'Phone')}</b><span>${esc(phoneLine)}${bits ? ` \u00b7 ${esc(bits)}` : ''}</span></div></div>
+    </div>
+    ${ph.id && ph.status !== 'offline' && !ph.shutdownSignal ? `<div class="phint">${icon('alert')}<span>PG Dash (Next) can\u2019t tell when this phone is switched off. On Android, turn on the Companion app\u2019s <b>Last update trigger</b> sensor (Settings \u2192 Companion app \u2192 Manage sensors).</span></div>` : ''}
+    ${ringFor ? ringBlock(x, ringFor(id)) : ''}
+    ${map}
+    <div class="sheet-actions" style="justify-content:flex-start"><button class="btn" data-act="more" data-id="${esc(id)}">More in Home Assistant</button></div>`;
 }
-for (const l of ls) {
-const f = !out.for && l.match(FOR_RE), c = l.match(/^([^:]{1,40}): (.+)$/);
-if (f) out.for = f[1].trim();
-else if (c && personNamed(c[1], people)) out.comments.push({who: c[1].trim(), text: c[2]});
-else if (l.trim()) out.notes.push(l);
-}
-return out;
-}
-function withMeta(desc, patch) {
-const ls = noteLines(desc);
-while (ls.length && !ls[ls.length - 1].trim()) ls.pop();
-const had = ls.length && META_RE.test(ls[ls.length - 1].trimEnd()) ? readNote(ls.pop()) : {};
-const meta = VERBS.map(v => [v, v.toLowerCase() in patch ? patch[v.toLowerCase()] : had[v.toLowerCase()]]).filter(([, n]) => n).map(([v, n]) => `${v} by ${famClip(n, 40).replace(/\u00b7/g, '-')}`).join(' \u00b7 ');
-return [...ls, ...(meta ? [meta] : [])].join('\n');
-}
-function withComment(desc, who, text) {
-const t = famClip(text, 200);
-if (!t) return String(desc || '');
-const ls = noteLines(desc);
-while (ls.length && !ls[ls.length - 1].trim()) ls.pop();
-const meta = ls.length && META_RE.test(ls[ls.length - 1].trimEnd()) ? [ls.pop()] : [];
-return [...ls.filter((l, i) => l.trim() || i), who ? `${famClip(who, 40).replace(/:/g, '')}: ${t}` : t, ...meta].join('\n');
-}
-function loginPerson(people, userId) { return userId ? people.find(x => x.user === userId) || null : null; }
-function actorNow({mode = 'auto', phone = false, people = [], userId = null, picked = null, now = Date.now()}) {
-const own = loginPerson(people, userId);
-if (own && (mode === 'login' || (mode === 'auto' && phone))) return own;
-if (picked && picked.until > now) return picked.id ? people.find(x => x.id === picked.id) || null : null;
-return undefined;
-}
-function choresListId(m, p) {
-if (p.choresList === 'off') return null;
-if (p.choresList && m.todos.includes(p.choresList)) return p.choresList;
-return m.todos.find(id => /^chores?$/i.test(String(m.entities[id]?.name || '').trim())) || (m.todos.includes('todo.chores') ? 'todo.chores' : null);
-}
-function familyListIds(m, p) {
-const chores = choresListId(m, p);
-return arranged(p || {}, 'todos', m.todos).filter(id => id !== chores && m.entities[id]);
-}
-const CHORE_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-function cleanChore(c) {
-if (!c || typeof c !== 'object') return null;
-const name = famClip(c.name, 60), days = [...new Set((Array.isArray(c.days) ? c.days : []).map(Number).filter(d => Number.isInteger(d) && d >= 0 && d < 7))].sort();
-if (!name || !days.length) return null;
-return {id: /^[\w-]{1,24}$/.test(c.id) ? c.id : Math.random().toString(36).slice(2, 10), name, who: /^person\.\w+$/.test(c.who) ? c.who : null, days, time: CHORE_TIME_RE.test(c.time) ? c.time : null};
-}
-const cleanChores = list => (Array.isArray(list) ? list : []).map(cleanChore).filter(Boolean).slice(0, MAX_CHORES);
-function choreDays(days) {
-const d = [...days].sort().join();
-return d === '0,1,2,3,4,5,6' ? 'Every day' : d === '1,2,3,4,5' ? 'Weekdays' : d === '0,6' ? 'Weekends' : days.map(i => FAM_WD[i][0].toUpperCase() + FAM_WD[i].slice(1)).join(', ');
-}
-function choresAutomation(chores, {list, people = [], timed = false}) {
-const name = id => people.find(x => x.id === id)?.short || null;
-const byday = Object.fromEntries(FAM_WD.map((_, d) => [String(d), chores.filter(c => c.days.includes(d)).map(c => ({name: c.name, note: c.who && name(c.who) ? `For ${name(c.who)}` : '', at: timed && c.time ? `${c.time}:00` : ''}))]));
-const add = due => ({action: 'todo.add_item', target: {entity_id: '{{ pg_list }}'}, data: {item: '{{ repeat.item.name }}', description: '{{ repeat.item.note }}', ...due}});
-return {
-alias: 'PG Dash chores',
-description: 'Made by PG Dash. Adds each day\u2019s chores to the to-do list. Change the chores in PG Dash (Family page, or Settings \u2192 Family), so every display keeps the same list.',
-mode: 'queued',
-triggers: [{trigger: 'time', at: '00:01:00', id: 'day'}, {trigger: 'homeassistant', event: 'start', id: 'start'}],
-conditions: [],
-variables: {pg_dash: {v: 1, list, chores}, pg_list: list, pg_days: byday},
-actions: [
-{if: [{condition: 'trigger', id: 'day'}], then: [{action: 'todo.remove_completed_items', target: {entity_id: '{{ pg_list }}'}, continue_on_error: true}]},
-{action: 'todo.get_items', target: {entity_id: '{{ pg_list }}'}, data: {status: ['needs_action', 'completed']}, response_variable: 'have'},
-{variables: {today: "{{ now().strftime('%Y-%m-%d') }}"}},
-{repeat: {for_each: '{{ pg_days[(now().isoweekday() % 7) | string] }}', sequence: [{if: [{condition: 'template',
-value_template: "{{ have[pg_list]['items'] | selectattr('summary', 'eq', repeat.item.name) | selectattr('due', 'defined') | map(attribute='due') | select('match', today) | list | count == 0 }}"}],
-then: [{if: [{condition: 'template', value_template: '{{ repeat.item.at != "" }}'}], then: [add({due_datetime: "{{ today ~ ' ' ~ repeat.item.at }}"})], else: [add({due_date: '{{ today }}'})]}]}]}},
-],
-};
-}
-const choresFrom = config => cleanChores(config?.variables?.pg_dash?.chores);
-const famDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-function choreBoard(items, now, people) {
-const today = famDay(now), groups = new Map();
-for (const i of items || []) {
-const due = typeof i.due === 'string' ? i.due : '', day = due.slice(0, 10), done = i.status === 'completed', note = readNote(i.description, people);
-if (day && day > today) continue;
-const who = personNamed(note.for, people), key = who?.id || '';
-const at = due.length > 10 ? new Date(due) : null;
-const row = {uid: i.uid, summary: i.summary, done, day, at: at && !Number.isNaN(+at) ? at : null, late: !done && !!day && day < today, by: personNamed(note.done, people), byName: note.done, note};
-if (!groups.has(key)) groups.set(key, {person: who, rows: []});
-groups.get(key).rows.push(row);
-}
-const order = g => (g.person ? people.indexOf(g.person) : people.length);
-const sortRows = rows => rows.sort((a, b) => a.done - b.done || b.late - a.late || (a.at || 0) - (b.at || 0) || a.summary.localeCompare(b.summary));
-return [...groups.values()].sort((a, b) => order(a) - order(b)).map(g => ({...g, rows: sortRows(g.rows)}));
-}
-const famCall = (domain, service, data) => ({domain, service, data});
-function familyAddCalls(list, text, {who = null, note = false} = {}) {
-const t = famClip(text, 200);
-return t ? [famCall('todo', 'add_item', {entity_id: list, item: t, ...(note && who ? {description: `Added by ${who.short}`} : {})})] : [];
-}
-function familyTickCalls(list, item, {who = null, note = false} = {}) {
-const done = item.status !== 'completed';
-return [famCall('todo', 'update_item', {entity_id: list, item: item.uid, status: done ? 'completed' : 'needs_action',
-...(note && (who || readNote(item.description).done) ? {description: withMeta(item.description, {done: done && who ? who.short : null})} : {})})];
-}
-function familyCommentCalls(list, item, text, who = null) {
-const d = withComment(item.description, who?.short || null, text);
-return d === String(item.description || '') ? [] : [famCall('todo', 'update_item', {entity_id: list, item: item.uid, description: d})];
-}
-const familyRemoveCalls = (list, item) => [famCall('todo', 'remove_item', {entity_id: list, item: item.uid})];
-function coinSide(rand = null) {
-if (rand) return rand() < 0.5 ? 'heads' : 'tails';
-const c = globalThis.crypto;
-if (c?.getRandomValues) { const a = new Uint8Array(1); c.getRandomValues(a); return a[0] & 1 ? 'tails' : 'heads'; }
-return Math.random() < 0.5 ? 'heads' : 'tails';
+const RING_HOW = {ios: 'Rings through Silent and Focus if Critical Alerts are on for the Home Assistant app', android: 'Rings at full volume, even on silent'};
+function ringBlock(x, r) {
+if (!r?.can) return '';
+const first = esc(x.name.split(' ')[0]);
+if (!r.ready) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>${r.admin ? 'Adds a script to Home Assistant, once, so a phone keeps ringing until it\u2019s found' : 'An administrator needs to set up Ring device once, in Settings \u2192 Family'}</span></div>${r.admin ? `<button class="chip" data-act="ring-setup">${icon('plus')}Set up</button>` : ''}</div>`;
+if (!r.list.length) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No phone with the Home Assistant app is in ${first}\u2019s <i>Track device</i> list${r.admin ? ' \u00b7 add it in Home Assistant, Settings \u2192 People' : ''}</span></div></div>`;
+const chips = r.list.length > 1 || !r.own ? `<div class="pring-devs" role="group" aria-label="Which device">${r.list.map(d => `<button class="chip" data-act="ring-pick" data-id="${esc(x.id)}" data-v="${esc(d.service)}" aria-pressed="${r.pick?.service === d.service}">${esc(d.name)}</button>`).join('')}</div>` : '';
+const p = r.pick;
+if (!p) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No phone is linked to ${first} in Home Assistant \u00b7 pick the one to ring</span></div></div>${chips}`;
+if (r.phase === 'calling') return `<div class="pring on" data-key="pring-${esc(x.id)}">${icon('phone')}<div><b>Reaching ${esc(p.name)}\u2026</b><span>Asking Home Assistant to ring it</span></div><button class="btn" disabled aria-busy="true"><i class="ring-spin" aria-hidden="true"></i>Ringing</button></div>${chips}`;
+const going = r.phase === 'ringing';
+const sub = going ? `Ringing until it\u2019s found, Stop, or 10 minutes` : r.phase === 'timeout' ? 'Stopped after 10 minutes' : r.phase === 'ended' ? 'Stopped' : RING_HOW[p.platform];
+const btn = going ? `<button class="btn ring-stop" data-act="ring-stop" data-id="${esc(x.id)}">${icon('x')}Stop</button>`
+: `<button class="btn primary" data-act="ring-go" data-id="${esc(x.id)}">${icon('phone')}${r.phase ? 'Ring again' : 'Ring'}</button>`;
+return `<div class="pring${going ? ' on' : ''}" data-key="pring-${esc(x.id)}">${icon('phone')}<div><b>${going ? `Now ringing ${esc(p.name)}` : `Ring ${esc(p.name)}`}</b><span>${esc(sub)}</span></div>${btn}</div>${chips}`;
 }
 // \u2500\u2500 src/ui/family.js
 const FAM_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -11201,6 +11259,15 @@ return `<section class="card fam-list scroll" data-key="fam-l-${esc(id)}"><div c
     ${canAdd ? `<form class="tadd" data-fam-add="${esc(id)}"><input class="field" name="item" placeholder="Add to ${esc(e.fullName)}" aria-label="${esc(`Add to ${e.fullName}`)}" autocomplete="off" maxlength="200"><button class="iconbtn sm" aria-label="Add">${icon('plus')}</button></form>` : ''}
     ${!items ? '<div class="empty">Loading\u2026</div>' : !items.length ? '<div class="empty">Nothing on this list.</div>' : [...open, ...done].map(i => row(ctx, id, i, {who: whoOf(i), sub: sub(i)})).join('')}
   </section>`;
+}
+function homeFamCard(ctx, id) {
+const fam = ctx.fam || famInfo(ctx), html = id === 'chores' ? choresCard(ctx, fam) : fam.lists[0] ? famListCard(ctx, fam, fam.lists[0]) : '';
+return html.replace(/^<section class="card ([^"]*)" data-key="([^"]*)"/, (_, cls, key) => `<section class="card ${cls} h-fam" data-key="home-${key}"${cardHold(ctx, id)}`);
+}
+function findSheet(ctx) {
+const rows = ctx.m.people.map(x => [x, ctx.ringFor(x.id)]).filter(([, r]) => r?.can && r.ready && r.list.length);
+return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('phone')}</span><div><h2>Find a phone</h2><span>Rings until it\u2019s found, Stop, or 10 minutes</span></div><span class="end">${closeX}</span></div>
+    <div class="find-list">${rows.map(([x, r]) => `<div class="find-who">${face(x, ctx.hassUrl, 'lg')}<b>${esc(x.name)}</b></div>${ringBlock(x, r)}`).join('') || '<div class="empty">Nobody here has a phone to ring.</div>'}</div>`;
 }
 function coinCard(ctx) {
 const c = ctx.coin || {side: 'heads', n: 0}, go = c.n > 0;
@@ -11314,6 +11381,7 @@ const picks = info.filter(([, r]) => r.can && r.list.length > 1).map(([x, r]) =>
 return setCard('Ring device', `${setup}${anyone}${picks}<p class="set-note">For a phone with the Home Assistant app: Android at full volume even on silent; iPhone through Silent and Focus once Critical Alerts are allowed for the app. A phone that\u2019s off can\u2019t ring. This only decides what PG Dash shows: Home Assistant lets every login send notifications.</p>`, {key: 'fam-ring'});
 }
 const FAMILY_CSS = `
+.fam-find{height:30px;padding:0 12px;margin-left:auto;margin-right:6px}.find-who{display:flex;align-items:center;gap:10px;margin:4px 0 8px}.find-who b{font-size:15px}.find-list .pring+.find-who,.find-list .pring-devs+.find-who{margin-top:14px}
 .fam{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:var(--gap,16px);align-items:start}
 .fam>*{min-width:0}
 .fam-home,.fam-coin{grid-column:1/-1}
@@ -12127,6 +12195,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* 2.42.0: with more cards, a standard wide column scrolls too once it's full, instead of drawing one card over another. Shortcuts and the room still give up their space first. */
 .pg[data-layout=wide] .home:not(.own) .col{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;margin:-12px;padding:12px}
 .pg[data-layout=wide] .home .col>.a-status{flex-shrink:0}
+/* Classic's chores and to-do cards (3.2.0): at most 360px each, scrolling inside; the room card keeps its full height beside them, and the column scrolls */
+.pg[data-layout=wide] .home .col:has(>.h-fam)>:not(.h-fam){flex-shrink:0}.pg[data-layout=wide] .home .col:has(>.h-fam)>.a-room{flex:1 0 auto}.pg[data-layout=wide] .home .col>.h-fam{flex:0 0 auto;max-height:360px}
 .home.own .roomcard:not(.folded){min-height:330px}
 .home.own .a-agenda:not(.folded){min-height:220px}
 .home.own .a-sc:not(.folded,.none){min-height:230px}
@@ -13103,7 +13173,7 @@ items: ({states, p, now}) => shownGames(states, p, now || new Date()).map(g => (
 items: ({p}) => (p.haCards || []).map(c => ({id: haKey(c.id), name: haCardName(c, haConfig(c.yaml).config), sub: 'Home Assistant card'}))},
 ];
 const PLAIN_CARD = {id: 'plain', name: 'Device', icon: 'power', sizes: 's', kind: 'Appliances & plugs', open: 'state-history', menu: 'item', match: () => true, items: () => []};
-const HOME_CARD_TILES = {clock: 'clock', glance: 'weather', agenda: 'agenda', people: 'people', room: 'room', status: 'status', energy: 'energy', shades: 'shade', media: 'player', camera: 'camera', sports: 'sports', sc: 'sc', hacards: 'hacard'};
+const HOME_CARD_TILES = {clock: 'clock', glance: 'weather', agenda: 'agenda', people: 'people', room: 'room', status: 'status', energy: 'energy', shades: 'shade', media: 'player', camera: 'camera', sports: 'sports', sc: 'sc', hacards: 'hacard', chores: 'chores', todo: 'todo'};
 const PAGE_TILES = {home: 'clock', rooms: 'room', climate: 'climate', weather: 'weather', covers: 'shade', media: 'player', security: 'locks', calendar: 'agenda', tasks: 'todo', vehicles: 'car', sports: 'team', announce: 'player', alerts: 'status'};
 function cardOf(id, m) {
 return CARD_REG.find(c => c.match(id, m)) || (m?.entities?.[id] ? PLAIN_CARD : null);
@@ -16229,60 +16299,6 @@ return `<div class="view wx-page" data-key="weather">${head(`${a.friendly_name |
     ${hoursCard || daysCard ? `<div class="wx-cols">${hoursCard}${daysCard}</div>` : w.noForecast}
     <div class="wx-foot">${w.attribution}<button class="btn" data-act="more" data-id="${esc(id)}">More in Home Assistant</button></div></div>`;
 }
-// \u2500\u2500 src/ui/person.js
-const personClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
-const RING_TEXT = {home: 'Home', away: 'Away', offline: 'Phone offline', unknown: 'Status unknown'};
-function sinceText(at, now, use24) {
-if (!at) return '';
-const d = new Date(at);
-return d.toDateString() === now.toDateString() ? `since ${timeText(d, use24)}` : `since ${usDate(d, {weekday: 'short', month: 'short', day: 'numeric'})}`;
-}
-function personSheet({m, now, use24, hassUrl, ringFor}, id, mapState) {
-const x = m.people.find(q => q.id === id);
-if (!x) return `<div class="sheet-h"><div><h2>Not found</h2></div><span class="end">${personClose}</span></div>`;
-const ph = x.phone;
-const phoneLine = !ph.id ? 'No phone linked in Home Assistant'
-: ph.status === 'offline' ? ph.reason
-: ph.status === 'unknown' ? ph.reason
-: 'Reporting normally';
-const bits = [ph.battery != null ? `${Math.round(ph.battery)}%${ph.charging ? ' \u00b7 charging' : ''}` : '', ph.seen ? `last update ${agoText(new Date(ph.seen), now)}` : ''].filter(Boolean).join(' \u00b7 ');
-const placeLine = x.where ? `${x.where} ${sinceText(x.changed, now, use24)}`.trim() : 'Location unknown';
-const stale = ph.status === 'offline' && x.where ? ' \u00b7 last known' : '';
-let map;
-if (!x.location) {
-map = `<div class="pmap-empty">${icon('pin')}<b>No location to show</b><span>${esc(x.name)}${x.where ? ` is ${x.state === 'home' ? 'home' : `at ${x.where}`}, but` : ''} Home Assistant has no GPS position for them${ph.id ? '' : ' (no phone or tracker is linked)'}.</span></div>`;
-} else if (mapState === 'failed') {
-map = `<div class="pmap-empty">${icon('pin')}<b>The map couldn\u2019t load here</b><span>Open ${esc(x.name)} in Home Assistant to see the map.</span></div>`;
-} else {
-map = `<div class="pmap${ph.status === 'offline' ? ' last' : ''}" data-key="pmap-${esc(id)}" data-keep data-map="${esc(id)}"></div>`;
-}
-return `<div class="sheet-h">${avatar(x, hassUrl, null, 'big')}
-      <div><h2>${esc(x.name)}</h2><span>${esc(placeLine)}${stale}</span></div><span class="end">${personClose}</span></div>
-    <div class="pstatus">
-      <div class="pchip ring-${x.ring}"><i></i><b>${ph.guess ? 'Phone may be off' : RING_TEXT[x.ring]}</b></div>
-      <div class="pphone ${ph.status}"><span class="ic">${icon('phone')}</span><div><b>${esc(ph.name || 'Phone')}</b><span>${esc(phoneLine)}${bits ? ` \u00b7 ${esc(bits)}` : ''}</span></div></div>
-    </div>
-    ${ph.id && ph.status !== 'offline' && !ph.shutdownSignal ? `<div class="phint">${icon('alert')}<span>PG Dash (Next) can\u2019t tell when this phone is switched off. On Android, turn on the Companion app\u2019s <b>Last update trigger</b> sensor (Settings \u2192 Companion app \u2192 Manage sensors).</span></div>` : ''}
-    ${ringFor ? ringBlock(x, ringFor(id)) : ''}
-    ${map}
-    <div class="sheet-actions" style="justify-content:flex-start"><button class="btn" data-act="more" data-id="${esc(id)}">More in Home Assistant</button></div>`;
-}
-const RING_HOW = {ios: 'Rings through Silent and Focus if Critical Alerts are on for the Home Assistant app', android: 'Rings at full volume, even on silent'};
-function ringBlock(x, r) {
-if (!r?.can) return '';
-const first = esc(x.name.split(' ')[0]);
-if (!r.ready) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>${r.admin ? 'Adds a script to Home Assistant, once, so a phone keeps ringing until it\u2019s found' : 'An administrator needs to set up Ring device once, in Settings \u2192 Family'}</span></div>${r.admin ? `<button class="chip" data-act="ring-setup">${icon('plus')}Set up</button>` : ''}</div>`;
-if (!r.list.length) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No phone with the Home Assistant app is in ${first}\u2019s <i>Track device</i> list${r.admin ? ' \u00b7 add it in Home Assistant, Settings \u2192 People' : ''}</span></div></div>`;
-const chips = r.list.length > 1 || !r.own ? `<div class="pring-devs" role="group" aria-label="Which device">${r.list.map(d => `<button class="chip" data-act="ring-pick" data-id="${esc(x.id)}" data-v="${esc(d.service)}" aria-pressed="${r.pick?.service === d.service}">${esc(d.name)}</button>`).join('')}</div>` : '';
-const p = r.pick;
-if (!p) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No phone is linked to ${first} in Home Assistant \u00b7 pick the one to ring</span></div></div>${chips}`;
-if (r.phase === 'calling') return `<div class="pring on" data-key="pring-${esc(x.id)}">${icon('phone')}<div><b>Reaching ${esc(p.name)}\u2026</b><span>Asking Home Assistant to ring it</span></div><button class="btn" disabled aria-busy="true"><i class="ring-spin" aria-hidden="true"></i>Ringing</button></div>${chips}`;
-const going = r.phase === 'ringing';
-const sub = going ? `Ringing until it\u2019s found, Stop, or 10 minutes` : r.phase === 'timeout' ? 'Stopped after 10 minutes' : r.phase === 'ended' ? 'Stopped' : RING_HOW[p.platform];
-const btn = going ? `<button class="btn ring-stop" data-act="ring-stop" data-id="${esc(x.id)}">${icon('x')}Stop</button>`
-: `<button class="btn primary" data-act="ring-go" data-id="${esc(x.id)}">${icon('phone')}${r.phase ? 'Ring again' : 'Ring'}</button>`;
-return `<div class="pring${going ? ' on' : ''}" data-key="pring-${esc(x.id)}">${icon('phone')}<div><b>${going ? `Now ringing ${esc(p.name)}` : `Ring ${esc(p.name)}`}</b><span>${esc(sub)}</span></div>${btn}</div>${chips}`;
-}
 // \u2500\u2500 src/core/ringdevice.js
 const RING_SCRIPT_ID = 'pg_dash_find_device';
 const RING_SCRIPT = `script.${RING_SCRIPT_ID}`;
@@ -17205,7 +17221,7 @@ this._render();
 return this._toast(`Couldn\u2019t ring ${r.pick.name} \u00b7 Home Assistant didn\u2019t answer`, 'alert');
 } finally { clearTimeout(wait); }
 this._rings[svc] = {at: Date.now()};
-for (const ms of [9000, RING_MAX_S * 1000 + 500]) setTimeout(() => (this._sheet?.type === 'person' || this._view === 'home') && this._render(), ms);
+for (const ms of [9000, RING_MAX_S * 1000 + 500]) setTimeout(() => (['person', 'ring-find'].includes(this._sheet?.type) || this._view === 'home') && this._render(), ms);
 this._render();
 this._toast(`Now ringing ${r.pick.name} \u00b7 until it\u2019s found, Stop, or 10 minutes`, 'phone');
 }
@@ -18139,7 +18155,7 @@ selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), .
 weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
 issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
 mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
-hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u), ringFor: (id, svc) => this._ringInfo(id, svc),
+hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u), ringFor: (id, svc) => this._ringInfo(id, svc), homeFam: homeFamCard,
 layout: this._layoutInfo || this._resolve(this._screen()),
 famActor: this._famPicked?.until > +now ? this._famPicked.id || null : null, coin: this._coin || null,
 motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
@@ -18527,6 +18543,7 @@ html = browseSheet(ctx, s);
 }
 else if (s.type === 'weather') html = weatherSheet(ctx, s.id);
 else if (s.type === 'wx-day') { html = wxDaySheet(ctx, s); if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); } }
+else if (s.type === 'ring-find') html = findSheet(ctx);
 else if (s.type === 'person') {
 if (!ctx.m.people.some(x => x.id === s.id)) { this._sheet = null; return this._renderSheet(ctx); }
 html = personSheet(ctx, s.id, s.map);
@@ -20116,6 +20133,7 @@ return this._render();
 }
 case 'weather': this._sheet = {type: 'weather', id}; return this._render();
 case 'person': this._sheet = {type: 'person', id}; return this._render();
+case 'ring-find-open': this._sheet = {type: 'ring-find'}; return this._render();
 case 'ring-go': return this._ring(id, false, el.dataset.v || null);
 case 'ring-stop': return this._ring(id, true, el.dataset.v || null);
 case 'ring-pick': await this._store.setRingDevice(id, el.dataset.v); return this._refresh();

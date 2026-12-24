@@ -104,7 +104,7 @@ test('Classic: the cards start last, in the last column, and move as one card (3
   assert.match(html, /<section class="card hacard" data-hold="ha~c1" data-sec="home-ha"/);
   assert.match(html, /class="ha-host" data-hacard="ha~c1" data-keep/);
   assert.equal(homeArrangement(prof(two), 'wide')[2].at(-1), 'hacards', 'last in the last column');
-  assert.deepEqual(normalizeHomeLayout({wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media', 'hacards'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc']]}).wide[1], ['room', 'media', 'hacards'], 'moved to the middle column (GitHub #23)');
+  assert.deepEqual(normalizeHomeLayout({wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media', 'hacards'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc']]}).wide[1], ['room', 'media', 'chores', 'todo', 'hacards'], 'moved to the middle column (GitHub #23)');
   assert.doesNotMatch(renderHome(ctx(prof({}))), /hacards/, 'none: nothing drawn');
   assert.doesNotMatch(renderHome(ctx(prof({...two, hidden: {'home-cards': ['card.hacards']}}))), /data-hacard/);
   assert.match(renderHome(ctx(prof(two), 'portrait')), /"hacards hacards"'[^]*a-hacards/, 'portrait gives them their grid row');

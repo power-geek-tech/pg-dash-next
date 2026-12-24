@@ -37,7 +37,7 @@ test('door sections keep their order and hidden items when the profile is saved'
   const p1 = {...p0, ...hidePatch(p0, 'doors-out', 'binary_sensor.patio_door', true)};
   const p2 = {...p1, ...orderPatch(p1, 'doors-in', ['binary_sensor.den_door', 'binary_sensor.closet_door'])};
   const saved = normalizeProfile(JSON.parse(JSON.stringify(p2)));
-  assert.deepEqual(saved.hidden, {'doors-out': ['binary_sensor.patio_door'], 'home-cards': ['card.camera']}, 'a new display hides the camera card until one is chosen');
+  assert.deepEqual(saved.hidden, {'doors-out': ['binary_sensor.patio_door'], 'home-cards': ['card.camera', 'card.chores', 'card.todo']}, 'a new display hides the camera card until one is chosen, and 3.2.0’s chores and to-do cards until added');
   assert.deepEqual(saved.order['doors-in'], ['binary_sensor.den_door', 'binary_sensor.closet_door']);
   assert.deepEqual(cleanSections({'home-media': ['media_player.x'], 'bad--': ['light.a'], 'room:kitchen': ['light.k']}),
     {'home-media': ['media_player.x'], 'room:kitchen': ['light.k']});

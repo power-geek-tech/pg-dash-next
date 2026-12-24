@@ -51,7 +51,7 @@ test('a shade hidden from the room stays hidden; a room with none has no card', 
 
 test('a layout saved before puts Shades above Shortcuts wherever they were moved', () => {
   assert.deepEqual(normalizeHomeLayout({wide: [['sc', 'clock'], ['room'], ['status', 'agenda', 'people']]}).wide[0], ['shades', 'energy', 'sports', 'sc', 'clock', 'glance']);
-  assert.deepEqual(normalizeHomeLayout({portrait: ['room', 'clock', 'glance', 'status', 'sc', 'agenda', 'people']}).portrait, ['room', 'media', 'clock', 'glance', 'status', 'camera', 'shades', 'sc', 'agenda', 'energy', 'sports', 'people', 'hacards']);
+  assert.deepEqual(normalizeHomeLayout({portrait: ['room', 'clock', 'glance', 'status', 'sc', 'agenda', 'people']}).portrait, ['room', 'media', 'clock', 'glance', 'status', 'camera', 'shades', 'sc', 'agenda', 'energy', 'sports', 'people', 'chores', 'todo', 'hacards']);
   assert.deepEqual(normalizeHomeLayout({wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'sc']]}), {}, 'the old standard one is still standard');
 });
 

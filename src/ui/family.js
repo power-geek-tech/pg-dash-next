@@ -11,6 +11,8 @@ import {dealBlocks, padColumns, isStacked} from '../core/pagelayout.js';
 import {pageGrid} from './pagegrid.js';
 import {TODO_NOTE, readNote, choreBoard, choreDays, choresListId, familyListIds, familyPeople, loginPerson} from '../core/family.js';
 import {usDate} from '../core/time.js';
+import {cardHold} from './cards.js';
+import {ringBlock} from './person.js';
 
 const FAM_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -78,6 +80,22 @@ function famListCard(ctx, fam, id) {
 }
 
 /** The coin: it spins and lands (transform only), or fades to its side with motion off. `ctx.coin` is {side, n}. */
+/**
+ * Classic Home's Today's chores and To-do list cards (3.2.0): the Family page's own cards, held like any Home card. The to-do card is
+ * the first list on this display's Family page.
+ */
+export function homeFamCard(ctx, id) {
+  const fam = ctx.fam || famInfo(ctx), html = id === 'chores' ? choresCard(ctx, fam) : fam.lists[0] ? famListCard(ctx, fam, fam.lists[0]) : '';
+  return html.replace(/^<section class="card ([^"]*)" data-key="([^"]*)"/, (_, cls, key) => `<section class="card ${cls} h-fam" data-key="home-${key}"${cardHold(ctx, id)}`);
+}
+
+/** Find a phone (3.2.0), from Classic's Family card: each person this login may ring, with their Ring button. */
+export function findSheet(ctx) {
+  const rows = ctx.m.people.map(x => [x, ctx.ringFor(x.id)]).filter(([, r]) => r?.can && r.ready && r.list.length);
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('phone')}</span><div><h2>Find a phone</h2><span>Rings until it’s found, Stop, or 10 minutes</span></div><span class="end">${closeX}</span></div>
+    <div class="find-list">${rows.map(([x, r]) => `<div class="find-who">${face(x, ctx.hassUrl, 'lg')}<b>${esc(x.name)}</b></div>${ringBlock(x, r)}`).join('') || '<div class="empty">Nobody here has a phone to ring.</div>'}</div>`;
+}
+
 export function coinCard(ctx) {
   const c = ctx.coin || {side: 'heads', n: 0}, go = c.n > 0;
   return `<section class="card fam-coin" data-key="fam-coin"><div class="card-h"><h3>Coin flip</h3></div>
@@ -211,6 +229,7 @@ function ringCard(ctx, setCard) {
 }
 
 export const FAMILY_CSS = `
+.fam-find{height:30px;padding:0 12px;margin-left:auto;margin-right:6px}.find-who{display:flex;align-items:center;gap:10px;margin:4px 0 8px}.find-who b{font-size:15px}.find-list .pring+.find-who,.find-list .pring-devs+.find-who{margin-top:14px}
 .fam{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:var(--gap,16px);align-items:start}
 .fam>*{min-width:0}
 .fam-home,.fam-coin{grid-column:1/-1}

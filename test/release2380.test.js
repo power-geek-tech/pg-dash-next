@@ -81,7 +81,7 @@ test('placed above Shortcuts on wide screens and above Family elsewhere; never o
   const phone = homeArrangement(ctx().p, 'phone');
   assert.equal(phone[phone.indexOf('people') - 2], 'energy');
   for (const name of ['compact', 'mini']) assert.doesNotMatch(renderHome(ctx({}, name)), /a-energy/, name);
-  assert.deepEqual(normalizeHomeLayout({phone: ['people', 'agenda']}).phone.slice(0, 4), ['energy', 'sports', 'people', 'agenda'], 'an old arrangement gets it above Family');
+  assert.deepEqual(normalizeHomeLayout({phone: ['people', 'agenda']}).phone.filter(x => !['chores', 'todo'].includes(x)).slice(0, 4), ['energy', 'sports', 'people', 'agenda'], 'an old arrangement gets it above Family');
 });
 
 test('loaded with the registries, exported, and a sensor this house lacks falls back to Automatic', async () => {

@@ -36,11 +36,11 @@ const part = (html, key) => html.split(`data-key="${key}"`)[1]?.split('</section
 
 test('a display saved before 2.42.0 keeps its Home: all three cards start hidden, once; a new one hides only the camera', () => {
   const old = normalizeProfile({id: 'a', room: 'den', hidden: {'home-cards': ['card.sc']}});
-  assert.deepEqual(old.hidden['home-cards'], ['card.sc', 'card.media', 'card.camera', 'card.sports']);
-  assert.equal(old.homeV, 1);
+  assert.deepEqual(old.hidden['home-cards'], ['card.sc', 'card.media', 'card.camera', 'card.sports', 'card.chores', 'card.todo']);
+  assert.equal(old.homeV, 2);
   const shown = normalizeProfile({...old, ...hidePatch(old, HOME_CARDS, 'card.media', false)});
   assert.ok(!shown.hidden['home-cards'].includes('card.media'), 'after that, their choice stands');
-  assert.deepEqual(prof().hidden, {'home-cards': ['card.camera']});
+  assert.deepEqual(prof().hidden, {'home-cards': ['card.camera', 'card.chores', 'card.todo']});
   const html = renderHome({...ctx(), p: normalizeProfile({...old, roomPlayers: {den: ['media_player.den_tv']}})});
   assert.match(part(html, 'room'), /media_player\.den_tv/, 'the players stay in the room card');
   assert.equal(part(html, 'media'), '');
@@ -51,7 +51,7 @@ test('Speakers & TVs: the room’s players on a card of their own, below the roo
   assert.match(part(html, 'media'), /media_player\.den_tv[\s\S]*media_player\.den_radio/);
   assert.doesNotMatch(part(html, 'room'), /media_player\./);
   assert.match(part(html, 'room'), /light\.den_lamp/);
-  assert.deepEqual(homeArrangement(prof(), 'wide')[1], ['room', 'media']);
+  assert.deepEqual(homeArrangement(prof(), 'wide')[1], ['room', 'media', 'chores', 'todo']);
   assert.match(part(html, 'media'), /2 playing[\s\S]*data-act="media-pause-all"/, 'two playing: Pause all');
   const hidden = renderHome(ctx(hidePatch(prof(), HOME_CARDS, 'card.media', true)));
   assert.match(part(hidden, 'room'), /media_player\.den_tv/);

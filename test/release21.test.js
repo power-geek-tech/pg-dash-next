@@ -78,7 +78,7 @@ test('collapsed: Around the house says how many need attention, Up next keeps th
 test('Home’s layout is cleaned, kept per kind of screen, and drawn', () => {
   assert.deepEqual(normalizeHomeLayout({wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'shades', 'energy', 'sc']]}), {}, 'the standard one isn’t saved');
   const L = normalizeHomeLayout({wide: [['room', 'room', 'x'], [], ['clock']], phone: ['agenda'], compact: ['room'], portrait: 'no'});
-  assert.deepEqual(L, {wide: [['room', 'media', 'shades', 'agenda', 'people'], [], ['clock', 'glance', 'status', 'camera', 'energy', 'sports', 'sc', 'hacards']], phone: ['agenda', 'energy', 'sports', 'people', 'glance', 'status', 'camera', 'room', 'media', 'sc', 'hacards']});
+  assert.deepEqual(L, {wide: [['room', 'media', 'chores', 'todo', 'shades', 'agenda', 'people'], [], ['clock', 'glance', 'status', 'camera', 'energy', 'sports', 'sc', 'hacards']], phone: ['agenda', 'energy', 'sports', 'people', 'chores', 'todo', 'glance', 'status', 'camera', 'room', 'media', 'sc', 'hacards']});
   for (const bad of [null, [], 'x', 3]) assert.deepEqual(normalizeHomeLayout(bad), {});
   assert.equal(homeColumns(L.wide), 'minmax(420px,1.5fr) minmax(300px,1fr)', 'an empty column gives its space away');
   assert.equal(homeAreas(['sc', 'agenda', 'room', 'clock']), '"sc agenda" "room room" "clock clock"');

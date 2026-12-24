@@ -86,7 +86,7 @@ test('a collapsed Up next shows no event at all, only how many there are; open, 
 test('any Home card can be hidden, keeps its place, and travels in an export', () => {
   const sec = 'home-cards', hide = (p, ...cards) => cards.reduce((q, c) => ({...q, ...hidePatch(q, sec, `card.${c}`, true)}), normalizeProfile({...defaultProfile('d'), ...p}));
   const p = hide({}, 'sc', 'status');
-  assert.deepEqual([p.statusCard, p.hidden[sec], hiddenIn(p, sec)], [false, ['card.camera', 'card.sc'], ['card.camera', 'card.sc', 'card.status']]);
+  assert.deepEqual([p.statusCard, p.hidden[sec], hiddenIn(p, sec)], [false, ['card.camera', 'card.chores', 'card.todo', 'card.sc'], ['card.camera', 'card.chores', 'card.todo', 'card.sc', 'card.status']]);
   assert.equal(hidePatch(p, sec, 'card.status', false).statusCard, true);
   const html = renderHome(ctx(p));
   assert.doesNotMatch(html, /a-sc|a-status/);
