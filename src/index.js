@@ -74,7 +74,7 @@ import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSh
 import {browserInfo} from './core/browser.js';
 import {weatherSheet, renderWeather, wxDaySheet} from './ui/weather.js';
 import {personSheet} from './ui/person.js';
-import {personRingDevices, allRingDevices, ringDefault, canRing, ringScriptReady, ringScriptOld, ringScript, ringCall, ringPhase, RING_SCRIPT_ID, RING_MAX_S, RING_WAIT_MS} from './core/ringdevice.js';
+import {personRingDevices, ringDefault, canRing, ringScriptReady, ringScriptOld, ringScript, ringCall, ringPhase, RING_SCRIPT_ID, RING_MAX_S, RING_WAIT_MS} from './core/ringdevice.js';
 import {renderAlerts, issueMenuSheet, ignoredSheet, haPageSheet} from './ui/alerts.js';
 import {HA_INFO_MESSAGES, haInfoRows} from './core/hainfo.js';
 import {renderPhoneHome, moreSheet} from './ui/phone.js';
@@ -503,10 +503,9 @@ class PgDash extends HTMLElement {
     const st = this._hass.states, user = this._hass.user || {}, admin = !!user.is_admin, f = this._finder();
     const can = canRing({admin, userId: user.id, anyone: this._profile.ringAnyone}, st[id]?.attributes?.user_id);
     const own = personRingDevices(id, {states: st, registry: f.registry, devices: f.devices, services: this._hass.services});
-    const chosen = this._store.household().ringDevice?.[id];
-    const all = own.length || !admin ? [] : allRingDevices(this._hass.services, f.devices);
-    const list = own.length ? own : all, pick = own.length ? ringDefault(own, chosen) : all.find(x => x.service === chosen) || null;
-    return {can, admin, own: !!own.length, list, pick, ready: ringScriptReady(st), phase: pick ? ringPhase(this._rings, pick.service, st) : null};
+    // Only the person's own phones (3.2.0): before, an admin saw every phone with the app for someone with none linked.
+    const list = own, pick = ringDefault(own, this._store.household().ringDevice?.[id]);
+    return {can, admin, own: true, list, pick, ready: ringScriptReady(st), phase: pick ? ringPhase(this._rings, pick.service, st) : null};
   }
 
   async _ring(id, stop) {

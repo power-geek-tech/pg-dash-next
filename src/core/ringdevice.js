@@ -24,6 +24,9 @@ export function allRingDevices(services, devices = []) {
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** A watch with the app (Wear OS, Apple Watch) isn't rung: it's on the wrist, and it can't play the alarm sound. */
+const isWatch = d => /watch|wear ?os/i.test(`${d?.model || ''} ${d?.name || ''} ${d?.name_by_user || ''}`);
+
 /**
  * A person's own phones, never by guessing names: their device trackers from the app (platform mobile_app) → each
  * tracker's device → that device's notify service (by the device's original name, else the tracker's object id).
@@ -33,11 +36,14 @@ export function personRingDevices(personId, {states = {}, registry = new Map(), 
   const a = states[personId]?.attributes || {}, notify = services?.notify || {};
   const trackers = (Array.isArray(a.device_trackers) ? a.device_trackers : []).filter(id => registry.get(id)?.platform === 'mobile_app');
   if (a.source && trackers.includes(a.source)) trackers.sort((x, y) => (y === a.source) - (x === a.source));
-  const byId = new Map((devices || []).map(d => [d.id, d])), out = [];
+  const byId = new Map((devices || []).map(d => [d.id, d])), out = [], names = new Map();
+  for (const d of devices || []) if (d.name) names.set(alarmSlug(d.name), (names.get(alarmSlug(d.name)) || 0) + 1);
   for (const t of trackers) {
-    const d = byId.get(registry.get(t)?.device_id);
-    const service = [d?.name && `mobile_app_${alarmSlug(d.name)}`, `mobile_app_${t.split('.')[1]}`, d?.name_by_user && `mobile_app_${alarmSlug(d.name_by_user)}`].find(s => s && SERVICE.test(s) && notify[s]);
-    if (!service || out.some(x => x.service === service)) continue;
+    const d = byId.get(registry.get(t)?.device_id), byName = d?.name && `mobile_app_${alarmSlug(d.name)}`, byTracker = `mobile_app_${t.split('.')[1]}`;
+    // Two devices with one name (two "Pixel 8"s) share that name's service, which may be the other one's: the tracker's own id goes first then (3.2.0).
+    const shared = d?.name && names.get(alarmSlug(d.name)) > 1;
+    const service = [shared ? byTracker : byName, shared ? null : byTracker, d?.name_by_user && `mobile_app_${alarmSlug(d.name_by_user)}`].find(s => s && SERVICE.test(s) && notify[s]);
+    if (!service || out.some(x => x.service === service) || isWatch(d)) continue;
     out.push({service, name: d?.name_by_user || d?.name || states[t]?.attributes?.friendly_name || service.slice(11), platform: platformOf(d), tracker: t});
   }
   return out;

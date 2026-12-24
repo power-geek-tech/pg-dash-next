@@ -95,7 +95,7 @@ test('the popup’s Ring device: nothing when not allowed, set up, pick, ring, s
   assert.equal(ringBlock(x, {...base, can: false}), '');
   assert.match(ringBlock(x, {...base, ready: false}), /An administrator needs to set up/);
   assert.match(ringBlock(x, {...base, ready: false, admin: true}), /data-act="ring-setup"/);
-  assert.match(ringBlock(x, {...base, list: [], pick: null}), /No Home Assistant app is linked to Mia/);
+  assert.match(ringBlock(x, {...base, list: [], pick: null}), /No phone with the Home Assistant app is in Mia’s <i>Track device<\/i> list/);
   const one = ringBlock(x, base);
   assert.match(one, /data-act="ring-go" data-id="person.mia"/);
   assert.match(one, /full volume, even on silent/);

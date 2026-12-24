@@ -52,7 +52,7 @@ export function ringBlock(x, r) {
   if (!r?.can) return '';
   const first = esc(x.name.split(' ')[0]);
   if (!r.ready) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>${r.admin ? 'Adds a script to Home Assistant, once, so a phone keeps ringing until it’s found' : 'An administrator needs to set up Ring device once, in Settings → Family'}</span></div>${r.admin ? `<button class="chip" data-act="ring-setup">${icon('plus')}Set up</button>` : ''}</div>`;
-  if (!r.list.length) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No Home Assistant app is linked to ${first}</span></div></div>`;
+  if (!r.list.length) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No phone with the Home Assistant app is in ${first}’s <i>Track device</i> list${r.admin ? ' · add it in Home Assistant, Settings → People' : ''}</span></div></div>`;
   const chips = r.list.length > 1 || !r.own ? `<div class="pring-devs" role="group" aria-label="Which device">${r.list.map(d => `<button class="chip" data-act="ring-pick" data-id="${esc(x.id)}" data-v="${esc(d.service)}" aria-pressed="${r.pick?.service === d.service}">${esc(d.name)}</button>`).join('')}</div>` : '';
   const p = r.pick;
   if (!p) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No phone is linked to ${first} in Home Assistant · pick the one to ring</span></div></div>${chips}`;

@@ -16228,7 +16228,7 @@ function ringBlock(x, r) {
 if (!r?.can) return '';
 const first = esc(x.name.split(' ')[0]);
 if (!r.ready) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>${r.admin ? 'Adds a script to Home Assistant, once, so a phone keeps ringing until it\u2019s found' : 'An administrator needs to set up Ring device once, in Settings \u2192 Family'}</span></div>${r.admin ? `<button class="chip" data-act="ring-setup">${icon('plus')}Set up</button>` : ''}</div>`;
-if (!r.list.length) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No Home Assistant app is linked to ${first}</span></div></div>`;
+if (!r.list.length) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No phone with the Home Assistant app is in ${first}\u2019s <i>Track device</i> list${r.admin ? ' \u00b7 add it in Home Assistant, Settings \u2192 People' : ''}</span></div></div>`;
 const chips = r.list.length > 1 || !r.own ? `<div class="pring-devs" role="group" aria-label="Which device">${r.list.map(d => `<button class="chip" data-act="ring-pick" data-id="${esc(x.id)}" data-v="${esc(d.service)}" aria-pressed="${r.pick?.service === d.service}">${esc(d.name)}</button>`).join('')}</div>` : '';
 const p = r.pick;
 if (!p) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No phone is linked to ${first} in Home Assistant \u00b7 pick the one to ring</span></div></div>${chips}`;
@@ -16255,15 +16255,18 @@ const n = named.get(service.slice(11));
 return {service, name: n?.label || service.slice(11).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), platform: platformOf(n?.device)};
 }).sort((a, b) => a.name.localeCompare(b.name));
 }
+const isWatch = d => /watch|wear ?os/i.test(`${d?.model || ''} ${d?.name || ''} ${d?.name_by_user || ''}`);
 function personRingDevices(personId, {states = {}, registry = new Map(), devices = [], services = {}} = {}) {
 const a = states[personId]?.attributes || {}, notify = services?.notify || {};
 const trackers = (Array.isArray(a.device_trackers) ? a.device_trackers : []).filter(id => registry.get(id)?.platform === 'mobile_app');
 if (a.source && trackers.includes(a.source)) trackers.sort((x, y) => (y === a.source) - (x === a.source));
-const byId = new Map((devices || []).map(d => [d.id, d])), out = [];
+const byId = new Map((devices || []).map(d => [d.id, d])), out = [], names = new Map();
+for (const d of devices || []) if (d.name) names.set(alarmSlug(d.name), (names.get(alarmSlug(d.name)) || 0) + 1);
 for (const t of trackers) {
-const d = byId.get(registry.get(t)?.device_id);
-const service = [d?.name && `mobile_app_${alarmSlug(d.name)}`, `mobile_app_${t.split('.')[1]}`, d?.name_by_user && `mobile_app_${alarmSlug(d.name_by_user)}`].find(s => s && SERVICE.test(s) && notify[s]);
-if (!service || out.some(x => x.service === service)) continue;
+const d = byId.get(registry.get(t)?.device_id), byName = d?.name && `mobile_app_${alarmSlug(d.name)}`, byTracker = `mobile_app_${t.split('.')[1]}`;
+const shared = d?.name && names.get(alarmSlug(d.name)) > 1;
+const service = [shared ? byTracker : byName, shared ? null : byTracker, d?.name_by_user && `mobile_app_${alarmSlug(d.name_by_user)}`].find(s => s && SERVICE.test(s) && notify[s]);
+if (!service || out.some(x => x.service === service) || isWatch(d)) continue;
 out.push({service, name: d?.name_by_user || d?.name || states[t]?.attributes?.friendly_name || service.slice(11), platform: platformOf(d), tracker: t});
 }
 return out;
@@ -17126,10 +17129,8 @@ _ringInfo(id) {
 const st = this._hass.states, user = this._hass.user || {}, admin = !!user.is_admin, f = this._finder();
 const can = canRing({admin, userId: user.id, anyone: this._profile.ringAnyone}, st[id]?.attributes?.user_id);
 const own = personRingDevices(id, {states: st, registry: f.registry, devices: f.devices, services: this._hass.services});
-const chosen = this._store.household().ringDevice?.[id];
-const all = own.length || !admin ? [] : allRingDevices(this._hass.services, f.devices);
-const list = own.length ? own : all, pick = own.length ? ringDefault(own, chosen) : all.find(x => x.service === chosen) || null;
-return {can, admin, own: !!own.length, list, pick, ready: ringScriptReady(st), phase: pick ? ringPhase(this._rings, pick.service, st) : null};
+const list = own, pick = ringDefault(own, this._store.household().ringDevice?.[id]);
+return {can, admin, own: true, list, pick, ready: ringScriptReady(st), phase: pick ? ringPhase(this._rings, pick.service, st) : null};
 }
 async _ring(id, stop) {
 const r = this._ringInfo(id);

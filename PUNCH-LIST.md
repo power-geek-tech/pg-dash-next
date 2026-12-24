@@ -196,7 +196,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 94. Find my phone: a spinner while it rings up, then *Now ringing* · *Sonnet*
 - [x] 95. Media page: group players by room (new setting, on by default, existing displays too) · *Sonnet*
 - [x] 96. Rooms page: a room with a photo drops its icon; an open door shows instead · *Sonnet*
-- [ ] 97. Person popup: only that person's own devices, and why Bert shows yours (*investigate first*) · *Opus*
+- [x] 97. Person popup: only that person's own devices, and why Bert shows yours (*investigate first*) · *Opus*
 - [ ] 98. Tile Home: an Announcements tile with speaker-group shortcuts and Announce · *Sonnet*
 - [ ] 99. Family on Home: find-a-person, call a device, a person's location, to-do and chores, plus ideas (*stop for a decision* on the suggestions) · *Opus*
 - [ ] 100. Gesture navigation still sends a hold (Pixel pill), on every device · *Opus*
@@ -1429,6 +1429,8 @@ When *Use Home Assistant photo for room* is on and the room has a photo, hide th
 #### 97. Person popup: only their own devices (investigate first)
 
 The popup from tapping a person's photo lists several devices for some people. It should list only the devices assigned to that person in Home Assistant (the person's *Track device* list), and only those that support the action. Bert's popup shows devices that aren't his, including your phone. Two parts: **1.** find out on your Home Assistant why (read only) and tell me; **2.** fix the matching in PG Dash. Keep the fix generic, nothing built around one house.
+
+**Done (3.2.0 branch, 2026-12-24).** Part 1 wasn't checked live: reading your Home Assistant from this session was refused by the permission check, so it still needs your OK. From the code, the popup's device chips are Ring device's (`ringBlock()`), and two things put other people's phones there: **(a)** for a person with no Companion app tracker in their *Track device* list (a router or GPS-only tracker, or none), `_ringInfo()` fell back to every `notify.mobile_app_*` phone for an admin (3.1.0's "pick the one to ring"), which is most likely Bert's case; **(b)** `personRingDevices()` matched a tracker's device to its notify service by the device's name first, so two devices with one name (two "Pixel 8"s) could both get the first one's service. Fixed: no fallback (the popup says to add a phone to the person's Track device list), a name shared by several devices goes by the tracker's object id instead, and watches (model or name *watch*/*Wear OS*) are left out. To confirm on your HA: look at `person.bert`'s `device_trackers` and each one's registry `platform`.
 
 #### 98. Tile Home: Announcements tile
 
