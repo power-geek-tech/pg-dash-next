@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Announcements start fresh:** after 15 minutes without a tap, the speakers ticked on the Announcements page clear, with any typed message, so the next person starts blank. Save a speaker group for speakers you use again and again. **Settings → Announcements → Start fresh** chooses 5, 15 or 30 minutes, 1 hour, or **Never** to keep today's behavior. This is on for displays set up before too.
+- **A default group per display:** hold a speaker group and turn on **Default group**, and that display ticks the group again each time it starts fresh instead of leaving none ticked.
+
 ## 3.2.1 (2026-12-24)
 
 - **No more menus from the phone's home swipe:** on Android phones, especially in the Home Assistant app, swiping up from the bottom edge to go home, switch apps or open the recent apps could still open the hold menu of whatever was under your finger, such as a shortcut showing through below the dock. 3.1.3 caught this only when Android said it had taken the touch, and in the Home Assistant app it doesn't always say so. Now a hold that starts at the screen's bottom edge, or below a dock at the bottom, opens nothing, on every device. A tap there still works. A hold also no longer opens a menu if PG Dash has stopped being the app in front by the time it would open.

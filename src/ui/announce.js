@@ -2,11 +2,11 @@
 // Its popups: Choose speakers (and Save as a set). Settings → Announcements is annSettings(). Logic in src/core/announce.js; the calls
 // to HA-nnounce in src/index.js. `ctx.ann` is the page's state: {status, info, error, rec, busy, result, text, volume, chime}.
 import {icon} from './icons.js';
-import {esc, menuIdLine} from './html.js';
+import {esc, menuIdLine, menuSwitch} from './html.js';
 import {closeX} from './sheets.js';
 import {itemBits, sectionAttr} from './arrange.js';
 import {arranged} from '../core/arrange.js';
-import {ANN_HACS, ANN_REPO, ANN_TEXT_MAX, MIC_WHY, choiceTargets, annQuietLine, annSection, speakerAreas, speakerLabel, cleanVoice, voiceSpot, voiceWord} from '../core/announce.js';
+import {ANN_HACS, ANN_REPO, ANN_TEXT_MAX, MIC_WHY, choiceTargets, annQuietLine, annSection, speakerAreas, speakerLabel, cleanVoice, voiceSpot, voiceWord, ANN_CLEAR_CHOICES, annClearLabel} from '../core/announce.js';
 
 const annChimeName = c => ({none: 'No chime', ding_dong: 'Ding dong', soft: 'Soft', three_tone: '3 tones', custom: 'Your own'}[c] || c.replace(/_/g, ' '));
 const annMmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -142,7 +142,9 @@ export function annGroupSheet(ctx, s) {
     <p class="hint">For every display in the house.</p>`;
   if (ctx.p.locked) return `${head}<p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or deleted. Turn it off in Settings.</p>`;
   const row = (act, i, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+  const def = ctx.p.announceDefault === g.id, mins = ctx.p.announceClear;
   return `${head}<div class="actions-list">
+    ${menuSwitch('ann-default', 'check', 'Default group', mins ? `This display ticks it again after ${annClearLabel(mins)} untouched` : 'Used once Start fresh is on in Settings → Announcements', def, `data-id="${esc(g.id)}"`)}
     ${row('ann-set-edit', 'speaker', 'Edit speakers', `${g.ids.length === 1 ? '1 speaker' : `${g.ids.length} speakers`} · every display`, `data-id="${esc(g.id)}"`)}
     ${row('ann-grp-ren', 'pencil', 'Rename', 'Every display', `data-id="${esc(g.id)}"`)}
     ${ctx.annSets.length > 1 ? row('move', 'grip', 'Reorder', 'In the groups · every display', 'data-sec="ann-groups"') : ''}
@@ -252,10 +254,14 @@ export function annSettings(ctx, {setCard, pageCard, setRow}) {
   const mode = `<div class="set-row"><div><b>Start with</b><span>${can === 'voice' ? 'Which one the page opens in' : 'Voice comes back where the microphone works'}</span></div>
     <div class="seg"><button data-act="set" data-k="announceMode" data-v="voice" aria-pressed="${p.announceMode !== 'text'}">Voice</button><button data-act="set" data-k="announceMode" data-v="text" aria-pressed="${p.announceMode === 'text'}">Text</button></div></div>`;
   const vrow = `<div class="set-row inline"><div><b>Voice for typed messages</b><span>${esc(voiceWord(p.announceVoice))} · kept on this display until changed here</span></div><button class="chip" data-act="ann-voice" ${info?.tts ? '' : 'disabled'}>${icon('megaphone')}Change</button></div>`;
-  const here = setCard('On this display', `${setRow('Can send', `${annCanWord(can)} · ${why}`)}${mode}${vrow}`, {key: 'ann-here'});
-  const sets = ctx.annSets || [];
+  const sets = ctx.annSets || [], defG = sets.find(g => g.id === p.announceDefault), mins = p.announceClear;
+  // Start fresh (3.3.0): the ticked speakers clear, or go back to the default group, once the display is left alone.
+  const fresh = `<div class="set-row"><div><b>Start fresh</b><span>${mins ? `After ${annClearLabel(mins)} without a tap, ${defG ? `the speakers go back to ${esc(defG.name)}` : 'the ticked speakers and a typed message clear'}` : 'The ticked speakers stay until changed'}</span></div>
+    <div class="seg">${ANN_CLEAR_CHOICES.map(v => `<button data-act="set" data-k="announceClear" data-v="${v}" aria-pressed="${mins === v}">${annClearLabel(v)}</button>`).join('')}</div></div>
+    <div class="set-row inline"><div><b>Default group</b><span>${defG ? `${esc(defG.name)} · ticked again each time it starts fresh` : sets.length ? 'None · hold a group on the page and choose Default group' : 'None · save a speaker group first, then hold it on the page'}</span></div>${defG ? `<button class="chip" data-act="ann-default" data-id="${esc(defG.id)}">${icon('trash')}Remove</button>` : ''}</div>`;
+  const here = setCard('On this display', `${setRow('Can send', `${annCanWord(can)} · ${why}`)}${mode}${vrow}${fresh}`, {key: 'ann-here'});
   const setList = setCard('Speaker groups', `<p class="set-note">Named groups of speakers, shown on top of the page: a tap ticks their speakers. For every display in the house. Save one on the page with <b>Save group</b>, or here.</p>
-    ${sets.map(s => `<div class="set-row inline"><div><b>${esc(s.name)}</b><span>${s.ids.length === 1 ? '1 speaker' : `${s.ids.length} speakers`}</span></div><button class="chip" data-act="ann-set-edit" data-id="${esc(s.id)}">${icon('pencil')}Change</button></div>`).join('')}
+    ${sets.map(s => `<div class="set-row inline"><div><b>${esc(s.name)}</b><span>${s.ids.length === 1 ? '1 speaker' : `${s.ids.length} speakers`}${s.id === p.announceDefault ? ' · default on this display' : ''}</span></div><button class="chip" data-act="ann-set-edit" data-id="${esc(s.id)}">${icon('pencil')}Change</button></div>`).join('')}
     <div class="set-row inline"><div><b>New group</b><span>Choose speakers and give them a name</span></div><button class="chip" data-act="ann-set-edit" ${info ? '' : 'disabled'}>${icon('plus')}New group</button></div>`, {key: 'ann-sets'});
   let theirs;
   if (info) {

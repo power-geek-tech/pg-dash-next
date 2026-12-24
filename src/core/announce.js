@@ -231,3 +231,25 @@ export function voiceSpot(engines, s, house, want, country) {
   const lang = s.language && eng.languages.includes(s.language) ? s.language : pickLanguage(eng.languages, want, country);
   return {eng, lang, key: `${eng.id}|${lang || ''}`};
 }
+
+/**
+ * Starting fresh (3.3.0): after this many minutes with nobody touching the display (profile `announceClear`, 0 = never), the speakers ticked
+ * on the page are cleared, or set back to this display's default group (profile `announceDefault`, a household group's id).
+ * New and existing displays start at 15 minutes (asked for, 2026-12-24).
+ */
+export const ANN_CLEAR_CHOICES = [0, 5, 15, 30, 60];
+export const ANN_CLEAR_DEFAULT = 15;
+export const cleanAnnClear = v => (v != null && ANN_CLEAR_CHOICES.includes(+v) ? +v : ANN_CLEAR_DEFAULT);
+export const annClearLabel = m => (!m ? 'Never' : m === 60 ? '1 hour' : `${m} min`);
+
+/**
+ * What the page's speakers go back to once the display has been left alone: the default group's speakers (without the ones hidden here),
+ * or nothing. `undefined` when they're already that, so nothing is saved. A default group that was deleted counts as none.
+ */
+export function annIdleChoice(last, def, sets, hidden = []) {
+  const g = def ? sets.find(x => x.id === def) : null, ids = g ? g.ids.filter(x => !hidden.includes(x)) : [];
+  const want = ids.length ? {kind: 'pick', ids} : null;
+  if (!want) return last ? null : undefined;
+  const now = last?.kind === 'pick' ? last.ids : null;
+  return now && now.length === ids.length && ids.every(x => now.includes(x)) ? undefined : want;
+}

@@ -3302,6 +3302,17 @@ if (!eng) return {eng: null, lang: null, key: ''};
 const lang = s.language && eng.languages.includes(s.language) ? s.language : pickLanguage(eng.languages, want, country);
 return {eng, lang, key: `${eng.id}|${lang || ''}`};
 }
+const ANN_CLEAR_CHOICES = [0, 5, 15, 30, 60];
+const ANN_CLEAR_DEFAULT = 15;
+const cleanAnnClear = v => (v != null && ANN_CLEAR_CHOICES.includes(+v) ? +v : ANN_CLEAR_DEFAULT);
+const annClearLabel = m => (!m ? 'Never' : m === 60 ? '1 hour' : `${m} min`);
+function annIdleChoice(last, def, sets, hidden = []) {
+const g = def ? sets.find(x => x.id === def) : null, ids = g ? g.ids.filter(x => !hidden.includes(x)) : [];
+const want = ids.length ? {kind: 'pick', ids} : null;
+if (!want) return last ? null : undefined;
+const now = last?.kind === 'pick' ? last.ids : null;
+return now && now.length === ids.length && ids.every(x => now.includes(x)) ? undefined : want;
+}
 // \u2500\u2500 src/core/alarms.js
 const ALARM_MAX = 30;
 const ALARM_PREFIX = 'pg_dash_alarm_';
@@ -3948,7 +3959,7 @@ kid:     {label: 'Kids\u2019 Room', services: ['climate', 'weather', 'media', 'c
 guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
-return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
+return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
 hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -4053,6 +4064,8 @@ sportsWrestling: p.sportsWrestling !== false,
 announceMode: p.announceMode === 'text' ? 'text' : 'voice',
 announceLast: cleanChoice(p.announceLast),
 announceVoice: cleanVoice(p.announceVoice),
+announceClear: cleanAnnClear(p.announceClear),
+announceDefault: typeof p.announceDefault === 'string' && /^[\w-]{1,40}$/.test(p.announceDefault) ? p.announceDefault : null,
 climateOpen: p.climateOpen === true,
 homeLayout: normalizeHomeLayout(p.homeLayout),
 pageLayouts: normalizePageLayouts(p.pageLayouts),
@@ -9148,7 +9161,7 @@ return `<button class="rc ${c.on ? 'lit' : ''}${tile === 'large' ? '' : ` ${tile
     <b>${esc(R.name)}</b>${line ? `<small class="rc-line">${line}</small>` : ''}</button>`;
 }
 // \u2500\u2500 src/core/lock.js
-const LOCKED_ACTS = new Set(['pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'saver-video-clear', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'saver-video-clear', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
 'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'ask-first', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
 'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
 'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
@@ -10836,7 +10849,9 @@ if (s.renaming) return `${head}<div class="sect-t">Group name</div>
     <p class="hint">For every display in the house.</p>`;
 if (ctx.p.locked) return `${head}<p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or deleted. Turn it off in Settings.</p>`;
 const row = (act, i, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+const def = ctx.p.announceDefault === g.id, mins = ctx.p.announceClear;
 return `${head}<div class="actions-list">
+    ${menuSwitch('ann-default', 'check', 'Default group', mins ? `This display ticks it again after ${annClearLabel(mins)} untouched` : 'Used once Start fresh is on in Settings \u2192 Announcements', def, `data-id="${esc(g.id)}"`)}
     ${row('ann-set-edit', 'speaker', 'Edit speakers', `${g.ids.length === 1 ? '1 speaker' : `${g.ids.length} speakers`} \u00b7 every display`, `data-id="${esc(g.id)}"`)}
     ${row('ann-grp-ren', 'pencil', 'Rename', 'Every display', `data-id="${esc(g.id)}"`)}
     ${ctx.annSets.length > 1 ? row('move', 'grip', 'Reorder', 'In the groups \u00b7 every display', 'data-sec="ann-groups"') : ''}
@@ -10930,10 +10945,13 @@ const why = can === 'voice' ? 'This browser can record' : MIC_WHY[can] || MIC_WH
 const mode = `<div class="set-row"><div><b>Start with</b><span>${can === 'voice' ? 'Which one the page opens in' : 'Voice comes back where the microphone works'}</span></div>
     <div class="seg"><button data-act="set" data-k="announceMode" data-v="voice" aria-pressed="${p.announceMode !== 'text'}">Voice</button><button data-act="set" data-k="announceMode" data-v="text" aria-pressed="${p.announceMode === 'text'}">Text</button></div></div>`;
 const vrow = `<div class="set-row inline"><div><b>Voice for typed messages</b><span>${esc(voiceWord(p.announceVoice))} \u00b7 kept on this display until changed here</span></div><button class="chip" data-act="ann-voice" ${info?.tts ? '' : 'disabled'}>${icon('megaphone')}Change</button></div>`;
-const here = setCard('On this display', `${setRow('Can send', `${annCanWord(can)} \u00b7 ${why}`)}${mode}${vrow}`, {key: 'ann-here'});
-const sets = ctx.annSets || [];
+const sets = ctx.annSets || [], defG = sets.find(g => g.id === p.announceDefault), mins = p.announceClear;
+const fresh = `<div class="set-row"><div><b>Start fresh</b><span>${mins ? `After ${annClearLabel(mins)} without a tap, ${defG ? `the speakers go back to ${esc(defG.name)}` : 'the ticked speakers and a typed message clear'}` : 'The ticked speakers stay until changed'}</span></div>
+    <div class="seg">${ANN_CLEAR_CHOICES.map(v => `<button data-act="set" data-k="announceClear" data-v="${v}" aria-pressed="${mins === v}">${annClearLabel(v)}</button>`).join('')}</div></div>
+    <div class="set-row inline"><div><b>Default group</b><span>${defG ? `${esc(defG.name)} \u00b7 ticked again each time it starts fresh` : sets.length ? 'None \u00b7 hold a group on the page and choose Default group' : 'None \u00b7 save a speaker group first, then hold it on the page'}</span></div>${defG ? `<button class="chip" data-act="ann-default" data-id="${esc(defG.id)}">${icon('trash')}Remove</button>` : ''}</div>`;
+const here = setCard('On this display', `${setRow('Can send', `${annCanWord(can)} \u00b7 ${why}`)}${mode}${vrow}${fresh}`, {key: 'ann-here'});
 const setList = setCard('Speaker groups', `<p class="set-note">Named groups of speakers, shown on top of the page: a tap ticks their speakers. For every display in the house. Save one on the page with <b>Save group</b>, or here.</p>
-    ${sets.map(s => `<div class="set-row inline"><div><b>${esc(s.name)}</b><span>${s.ids.length === 1 ? '1 speaker' : `${s.ids.length} speakers`}</span></div><button class="chip" data-act="ann-set-edit" data-id="${esc(s.id)}">${icon('pencil')}Change</button></div>`).join('')}
+    ${sets.map(s => `<div class="set-row inline"><div><b>${esc(s.name)}</b><span>${s.ids.length === 1 ? '1 speaker' : `${s.ids.length} speakers`}${s.id === p.announceDefault ? ' \u00b7 default on this display' : ''}</span></div><button class="chip" data-act="ann-set-edit" data-id="${esc(s.id)}">${icon('pencil')}Change</button></div>`).join('')}
     <div class="set-row inline"><div><b>New group</b><span>Choose speakers and give them a name</span></div><button class="chip" data-act="ann-set-edit" ${info ? '' : 'disabled'}>${icon('plus')}New group</button></div>`, {key: 'ann-sets'});
 let theirs;
 if (info) {
@@ -15784,7 +15802,7 @@ name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all'
 aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
 protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, mediaByRoom: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, camCols: aText, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
 unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
-announceMode: aText, announceVoice: orNull(isObj),
+announceMode: aText, announceVoice: orNull(isObj), announceClear: aNumber, announceDefault: orNull(aText),
 skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, choresList: orNull(aText), familyWho: aText, sounds: aFlag, roomTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, haCards: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: orNull(aFlag), tapV: orNull(aNumber), actions: orNull(aList)};
@@ -17197,7 +17215,7 @@ this._timers = [
 setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),
 setInterval(() => this._tickTimers(), 1000),
 setInterval(() => { if (this._view === 'security' || (this._view === 'home' && this.shadowRoot.querySelector('.hcam,.tt-cam'))) { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
-setInterval(() => { this._idleCheck(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) this._store.touch(); }, IDLE_CHECK_MS),
+setInterval(() => { this._idleCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) this._store.touch(); }, IDLE_CHECK_MS),
 setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
 setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),
 setInterval(() => this._loadRepairs(), 10 * 60000),
@@ -17541,6 +17559,15 @@ if (this._todoSubs.has(id)) continue;
 this._todoSubs.set(id, this._hass.connection.subscribeMessage(ev => { this._todo = {...this._todo, [id]: ev.items || []}; this._render(); },
 {type: 'todo/item/subscribe', entity_id: id}).catch(() => { this._todo = {...this._todo, [id]: []}; return null; }));
 }
+}
+_annIdle() {
+const p = this._profile, mins = p?.announceClear;
+if (!mins || this._ann.rec || this._ann.busy || Date.now() - this._lastTouch < mins * 60000) return;
+const next = annIdleChoice(p.announceLast, p.announceDefault, this._store.household().announceSets || [], p.hidden.ann || []);
+const a = this._ann, typed = a.text || a.volume != null || a.chime != null || a.result;
+if (next === undefined && !typed) return;
+this._ann = {...a, text: '', volume: null, chime: null, result: null};
+if (next !== undefined) this._save({announceLast: next}); else this._render();
 }
 _idleCheck(now = false) {
 const secs = this._profile?.idleHome;
@@ -20048,6 +20075,11 @@ const all = room.length && room.every(x => ids.includes(x)), next = all ? ids.fi
 this._ann = {...this._ann, result: null};
 return this._save({announceLast: next.length ? {kind: 'pick', ids: next} : null});
 }
+case 'ann-default': {
+const on = this._profile.announceDefault !== id;
+await this._save({announceDefault: on ? id : null});
+return this._toast(on ? (this._profile.announceClear ? 'Default group: ticked again whenever this display is left alone' : 'Default group set \u00b7 turn on Start fresh in Settings \u2192 Announcements to use it') : 'No default group', 'check');
+}
 case 'ann-grp-ren': this._sheet = {type: 'ann-grp', id, renaming: true}; this._render(); return this.shadowRoot.querySelector('[data-ann-grpname]')?.select();
 case 'ann-grp-rename': {
 const name = (this.shadowRoot.querySelector('[data-ann-grpname]')?.value || '').trim().slice(0, 40), sets = this._store.household().announceSets || [];
@@ -20727,7 +20759,7 @@ if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentS
 if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
 if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
 if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});
-return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' || el.dataset.k === 'carLow' ? +el.dataset.v : el.dataset.v});
+return this._save({[el.dataset.k]: ['idleHome', 'carLow', 'announceClear'].includes(el.dataset.k) ? +el.dataset.v : el.dataset.v});
 case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true, kind: el.dataset.v || null});
 case 'saver': { const [op, i] = (el.dataset.op || '').split(':'); return this._save({saver: saverPatch(this._profile.saver, op, {kind: el.dataset.v, i: +i, saver: el.dataset.s, k: el.dataset.k, v: el.dataset.v})}); }
 case 'saver-video-clear': { const was = lookOf({p: this._profile}, 'custom').video;

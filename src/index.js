@@ -99,7 +99,7 @@ import {renderSports, teamSheet, teamMenuSheet} from './ui/sports.js';
 import {renderAnnounce, annPickSheet, annPickList, annSpeakerSheet, annGroupSheet, annVoiceSheet} from './ui/announce.js';
 import {alarmsSheet} from './ui/alarms.js';
 import {cleanAlarm, alarmRings, alarmAutoId, alarmAutomation, alarmEntity, alarmOn, alarmTime, alarmPlaces, alarmSays, alarmSoundName, alarmSoundId, mediaDir, ALARM_REC_MAX} from './core/alarms.js';
-import {hasAnnounce, micSupport, readInfo, recType, choiceTargets, annError, annSentLine, annShown, withAllPlayers, VOICE_SAMPLE, cleanVoice, voiceData, readEngines, readVoices, voiceSpot} from './core/announce.js';
+import {hasAnnounce, micSupport, readInfo, recType, choiceTargets, annError, annSentLine, annShown, withAllPlayers, VOICE_SAMPLE, cleanVoice, voiceData, readEngines, readVoices, voiceSpot, annIdleChoice} from './core/announce.js';
 import {allTeams} from './core/sports.js';
 import {carDetailRows, carSections, carCardPatch, carControls, carStartCall, carStartOpts, carRunning} from './core/cars.js';
 import {defaultSensor, roomSensors, hiddenRoomSensors, historyMessage, parseHistory, downsample, rangeHours, pointAt} from './core/history.js';
@@ -418,7 +418,7 @@ class PgDash extends HTMLElement {
       setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),   // clock, media progress, and readings nobody sees
       setInterval(() => this._tickTimers(), 1000),                  // timer countdowns
       setInterval(() => { if (this._view === 'security' || (this._view === 'home' && this.shadowRoot.querySelector('.hcam,.tt-cam'))) { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
-      setInterval(() => { this._idleCheck(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) this._store.touch(); }, IDLE_CHECK_MS),   // touch: at most every 12 hours
+      setInterval(() => { this._idleCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) this._store.touch(); }, IDLE_CHECK_MS),   // touch: at most every 12 hours
       setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
       setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),   // no registry events: new rooms and devices the old way
       setInterval(() => this._loadRepairs(), 10 * 60000),          // Home Assistant's repairs (admins)
@@ -834,6 +834,20 @@ class PgDash extends HTMLElement {
       this._todoSubs.set(id, this._hass.connection.subscribeMessage(ev => { this._todo = {...this._todo, [id]: ev.items || []}; this._render(); },
         {type: 'todo/item/subscribe', entity_id: id}).catch(() => { this._todo = {...this._todo, [id]: []}; return null; }));
     }
+  }
+
+  /**
+   * Announcements start fresh (3.3.0): once nobody has touched the display for `announceClear` minutes, the ticked speakers are cleared,
+   * or set back to the display's default group, and a typed message and this message's chime and volume go too. Never mid-recording or sending.
+   */
+  _annIdle() {
+    const p = this._profile, mins = p?.announceClear;
+    if (!mins || this._ann.rec || this._ann.busy || Date.now() - this._lastTouch < mins * 60000) return;
+    const next = annIdleChoice(p.announceLast, p.announceDefault, this._store.household().announceSets || [], p.hidden.ann || []);
+    const a = this._ann, typed = a.text || a.volume != null || a.chime != null || a.result;
+    if (next === undefined && !typed) return;
+    this._ann = {...a, text: '', volume: null, chime: null, result: null};
+    if (next !== undefined) this._save({announceLast: next}); else this._render();
   }
 
   /** Back to this display's default page once nobody has touched the display for this profile's idle time (or right away when the screensaver ends). */
@@ -3795,6 +3809,11 @@ class PgDash extends HTMLElement {
         this._ann = {...this._ann, result: null};
         return this._save({announceLast: next.length ? {kind: 'pick', ids: next} : null});
       }
+      case 'ann-default': {   // the group's hold menu: this display's default group, ticked again after announceClear minutes (3.3.0)
+        const on = this._profile.announceDefault !== id;
+        await this._save({announceDefault: on ? id : null});
+        return this._toast(on ? (this._profile.announceClear ? 'Default group: ticked again whenever this display is left alone' : 'Default group set · turn on Start fresh in Settings → Announcements to use it') : 'No default group', 'check');
+      }
       case 'ann-grp-ren': this._sheet = {type: 'ann-grp', id, renaming: true}; this._render(); return this.shadowRoot.querySelector('[data-ann-grpname]')?.select();
       case 'ann-grp-rename': {
         const name = (this.shadowRoot.querySelector('[data-ann-grpname]')?.value || '').trim().slice(0, 40), sets = this._store.household().announceSets || [];
@@ -4494,7 +4513,7 @@ class PgDash extends HTMLElement {
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
         if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});   // the Energy card switch: 'auto', or off   // the Alarm clock switch: 'off', or back to Automatic
-        return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' || el.dataset.k === 'carLow' ? +el.dataset.v : el.dataset.v});
+        return this._save({[el.dataset.k]: ['idleHome', 'carLow', 'announceClear'].includes(el.dataset.k) ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true, kind: el.dataset.v || null});   // data-v: a Preview of that saver
       case 'saver': { const [op, i] = (el.dataset.op || '').split(':'); return this._save({saver: saverPatch(this._profile.saver, op, {kind: el.dataset.v, i: +i, saver: el.dataset.s, k: el.dataset.k, v: el.dataset.v})}); }
       case 'saver-video-clear': { const was = lookOf({p: this._profile}, 'custom').video;
