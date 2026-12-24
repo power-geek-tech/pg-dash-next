@@ -6,8 +6,6 @@
 
 **A room-aware Home Assistant dashboard for wall tablets, smart displays and phones.**
 
-[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/powergeektech) [![Become a Patron](https://img.shields.io/badge/Patreon-Join-F96854?logo=patreon&logoColor=white)](https://www.patreon.com/c/powergeektech)
-
 Install one card and get a complete, touch-first home control panel. It reads your rooms, floors and devices from Home Assistant: no YAML per room, no entity lists to keep up to date.
 
 ### [▶ Try the interactive demo](https://power-geek-tech.github.io/pg-dash-next/demo/)
@@ -25,6 +23,8 @@ New here? The plain-English tour of every page, the three touches, and why PG Da
 [![Version](https://img.shields.io/github/v/release/power-geek-tech/pg-dash-next?label=version)](https://github.com/power-geek-tech/pg-dash-next/releases)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.4%2B-18BCF2.svg)](https://www.home-assistant.io/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/powergeektech)
+[![Become a Patron](https://img.shields.io/badge/Patreon-Join-F96854?logo=patreon&logoColor=white)](https://www.patreon.com/c/powergeektech)
 
 <a href="https://power-geek-tech.github.io/pg-dash-next/demo/"><img src="docs/screenshots/home-dark.webp" alt="PG Dash (Next) on a wall tablet: the clock, weather, this room's lights, now playing, shortcuts and the family" width="100%"></a>
 
