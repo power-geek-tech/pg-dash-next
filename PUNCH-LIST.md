@@ -191,6 +191,16 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 92. Efficiency and leak audit (3.1.1, 2026-12-23, you asked for an audit; branch `audit-3.1.1`, not pushed. Measured in the demo with 3,600 extra entities: a Home redraw 12.2 → 1.1 ms, Climate/Security/Media about 9× faster, a rebuild 27.7 → 12.5 ms. Whole-house searches kept per `states` object in a WeakMap (`pgDashUpdate`, `allTeams`/`sportsSources`, `wrestlingTeams`/`wrestlingStatus`, `timerList`, `alarmPlaces`), `usDate()` in src/core/time.js for every date (one formatter per options), `dateIn()`'s formatter per time zone, `displayName()` memoized, `_haUse24()` per language. A removed card stops an alarm recording and its playback and frees the saver video; leaving Custom frees it too. Leaks: none found (8-minute soak flat, 50 remounts leave no subscriptions, 240 popup openings return to the same DOM). `test/release311.test.js`)
 - [x] 93. Menu and settings wording, scaling removed, a smaller file, theme files capped (3.1.1, 2026-12-23, **published** as v3.1.1 with items 92 and 93 when you said do all of it: you said decide and build it, remove scaling, do the stylesheet and the bundle. Built: every proposal in item 93 below except 9's choice, which you made: scaling removed (`SCALING`, `clampZoom`, the slider and its handler, profile `zoom` now in `RETIRED`). The bundle: `scripts/lean.mjs` strips comments, indentation and blank lines (2,155 → 1,753 KB, 648 → 500 KB gzipped; checked by running every test against stripped sources: only six tests that read the source's comments or indentation differ). Theme files: `createThemeFiles().keep()` holds the theme on screen and the one before it. **Not built, measured instead:** the stylesheet split. The built-in themes are only about 36 KB of the 355 KB; rules for other themes and layouts are 944 of 3,828, and leaving them out made a full restyle 6.6 → 5.8 ms on a desktop, within the noise, for a refactor that risks a flash on every theme change. Decided against; see item 92)
 
+**After 3.1.3, easiest first** (added and sorted 2026-12-24, from your list; details under *94 to 100* below. Normal rules: one item at a time, plan first, nothing pushed or released until you say)
+
+- [ ] 94. Find my phone: a spinner while it rings up, then *Now ringing* · *Sonnet*
+- [ ] 95. Media page: group players by room (new setting, on by default, existing displays too) · *Sonnet*
+- [ ] 96. Rooms page: a room with a photo drops its icon; an open door shows instead · *Sonnet*
+- [ ] 97. Person popup: only that person's own devices, and why Bert shows yours (*investigate first*) · *Opus*
+- [ ] 98. Tile Home: an Announcements tile with speaker-group shortcuts and Announce · *Sonnet*
+- [ ] 99. Family on Home: find-a-person, call a device, a person's location, to-do and chores, plus ideas (*stop for a decision* on the suggestions) · *Opus*
+- [ ] 100. Gesture navigation still sends a hold (Pixel pill), on every device · *Opus*
+
 **The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items keep their numbers when the list is re-sorted. On 2026-12-18 it was sorted with what I marked top priority first, then quick items, then the heavier and research-first ones, with bugs before new features in each group. Then it was split by model, keeping that order. Item 14 is top priority but needs Opus, so it waits for round 2 unless I start it sooner. Items 14 to 39 came from a handoff brief on 2026-12-18 (see *Where items 14 to 39 came from* at the end). Why some items sit where they do:
 
 - **10** comes first because the light and fan popups missing their ID is a reported bug.
@@ -1401,6 +1411,41 @@ Found in 92 by reading every Settings section and every press-and-hold menu in t
 9. **To consider removing:** the hidden *Size* (dashboard scaling) control: `SCALING` is off in src/ui/settings.js and its handler in src/index.js still runs for a control nobody sees. Keep it only if its redesign is planned.
 
 **How it was built (3.1.1):** Reorder is the row and chip that change an item's place in a list (`data-act="move"`); **Move** stays where it opens a page's layout (Home's cards, thermostats, Sports), since nothing there moves to another room. Proper names stay in title case: Quick Setup, Dashboard Tutorial, Night Clock, Find a Device, Protect This House, and the Settings sections. The room menu's *Turn off lights and fans* stays: it says what it does.
+
+### 94 to 100: added 2026-12-24
+
+#### 94. Find my phone: spinner, then *Now ringing*
+
+On the family locator's find button: after a press, show a spinning wheel while PG Dash reaches the device, and *Now ringing* once it answers. Check first what "answers" can mean: a Companion app notification call completes when Home Assistant hands it on, not when the phone rings, so the honest signal may be the service call resolving (or an error). Say which in the plan. Keep the spinner light (weak tablets: transform only) and stopped under reduced motion.
+
+#### 95. Media page: group by room
+
+A setting in Settings (the Media section) to group media players by room. **On by default, on new and existing installs** (you asked for this, an explicit exception to *updates never undo anyone's setup*; existing displays get it on once). On: players under room headings (by area; players with no room in a last group). Off: today's single list. Respect hidden players, player order and rooms switched off.
+
+#### 96. Rooms page: photo rooms drop the icon, show an open door
+
+When *Use Home Assistant photo for room* is on and the room has a photo, hide the room's icon. If that room has a door and it's open, show an open-door icon in the top-left corner instead; when it's closed, nothing shows. A room with no photo keeps its icon as today. Decide in the plan which doors count (outside and inside doors per `openingKind()`/`contactKinds`; not windows) and what shows for several doors.
+
+#### 97. Person popup: only their own devices (investigate first)
+
+The popup from tapping a person's photo lists several devices for some people. It should list only the devices assigned to that person in Home Assistant (the person's *Track device* list), and only those that support the action. Bert's popup shows devices that aren't his, including your phone. Two parts: **1.** find out on your Home Assistant why (read only) and tell me; **2.** fix the matching in PG Dash. Keep the fix generic, nothing built around one house.
+
+#### 98. Tile Home: Announcements tile
+
+Let the tile Home add an Announcements tile: quick recalls for speaker groups and an Announce button, so announcing is one simple tap. Reuse item 76's announcements and the existing speaker groups.
+
+#### 99. Family on Home
+
+Expanded Home capabilities for family, on both Homes where it fits:
+- a dedicated find button for a specific person;
+- the to-do list, the chores list and similar lists;
+- on the tile Home: a tile to call a specific device, and a tile that always shows a person's location.
+
+**Also:** suggest other additions to either Home from the Family tile. **Stop for a decision** on the suggestions before building them.
+
+#### 100. Gesture navigation still sends a hold
+
+Still happens on your Pixel after 3.1.3: swiping the gesture pill sends a hold to whatever item is under it. Investigate the cause, then fix it on every device. Ideas you gave: on a phone with the dock at the bottom, ignore touches under the dock; reserve the bottom strip of any phone screen for the system gesture. Check why 3.1.3's fix missed it first. Best done with you present (Pixel over wireless adb, as in item 6).
 
 ## Roadmap research notes
 
