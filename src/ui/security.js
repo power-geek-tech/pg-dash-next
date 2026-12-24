@@ -148,7 +148,11 @@ export function renderSecurity(ctx) {
   const only = !!cams.length && !shown.some(id => parts[id]), grid = camGrid(ctx, cams.length, only);
   const cameras = cams.length ? `<div class="cams" data-n="${cams.length > 5 ? 'many' : cams.length}"${grid ? ` data-cols="${grid.cols}" style="--cc:${grid.cols};--cr:${grid.rows}"` : ''} data-key="cams" ${sectionAttr('cameras')}>${cams.map(e => camTile(e, ctx)).join('')}</div>` : '';
   const own = pageGrid(ctx, 'security', blocks, 'security', ids => cardRuns(ids, id => id === CAMS).map(run => (run[0] === CAMS ? cameras : listCards(run, `sec-${run[0].slice(5)}`))).join(''));
-  return `<div class="view" data-key="security"><div class="page-h"><h1>Security</h1><span class="sub">${real.length ? `${real.length} item${real.length > 1 ? 's need' : ' needs'} attention` : 'Everything is secure'}</span></div>
+  // GitHub #27: with Security status hidden, the header counts only what the lists left on the page show, so a warning is never one the page can't show.
+  const listIds = {'card.locks': ['locks', lockIds], 'card.doors-out': ['doors-out', outside], 'card.doors-in': ['doors-in', inside], 'card.safety': ['safety', safety]};
+  const seen = summaryShown(ctx.p) ? null : new Set(shown.flatMap(id => (listIds[id] ? arranged(ctx.p, ...listIds[id]) : [])));
+  const said = seen ? real.filter(i => (i.entities || []).some(id => seen.has(id))) : real;
+  return `<div class="view" data-key="security"><div class="page-h"><h1>Security</h1><span class="sub">${said.length ? `${said.length} item${said.length > 1 ? 's need' : ' needs'} attention` : seen && real.length ? '' : 'Everything is secure'}</span></div>
     ${own || `<div class="security ${cams.length ? (only ? 'onlycams' : '') : 'nocams'}">${cameras}${listCards(shown, 'sec-list')}</div>`}</div>`;
 }
 

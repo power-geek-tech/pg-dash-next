@@ -14454,7 +14454,10 @@ const blocks = securityBlocks(ctx), shown = blocks.std.flat().filter(id => id !=
 const only = !!cams.length && !shown.some(id => parts[id]), grid = camGrid(ctx, cams.length, only);
 const cameras = cams.length ? `<div class="cams" data-n="${cams.length > 5 ? 'many' : cams.length}"${grid ? ` data-cols="${grid.cols}" style="--cc:${grid.cols};--cr:${grid.rows}"` : ''} data-key="cams" ${sectionAttr('cameras')}>${cams.map(e => camTile(e, ctx)).join('')}</div>` : '';
 const own = pageGrid(ctx, 'security', blocks, 'security', ids => cardRuns(ids, id => id === CAMS).map(run => (run[0] === CAMS ? cameras : listCards(run, `sec-${run[0].slice(5)}`))).join(''));
-return `<div class="view" data-key="security"><div class="page-h"><h1>Security</h1><span class="sub">${real.length ? `${real.length} item${real.length > 1 ? 's need' : ' needs'} attention` : 'Everything is secure'}</span></div>
+const listIds = {'card.locks': ['locks', lockIds], 'card.doors-out': ['doors-out', outside], 'card.doors-in': ['doors-in', inside], 'card.safety': ['safety', safety]};
+const seen = summaryShown(ctx.p) ? null : new Set(shown.flatMap(id => (listIds[id] ? arranged(ctx.p, ...listIds[id]) : [])));
+const said = seen ? real.filter(i => (i.entities || []).some(id => seen.has(id))) : real;
+return `<div class="view" data-key="security"><div class="page-h"><h1>Security</h1><span class="sub">${said.length ? `${said.length} item${said.length > 1 ? 's need' : ' needs'} attention` : seen && real.length ? '' : 'Everything is secure'}</span></div>
     ${own || `<div class="security ${cams.length ? (only ? 'onlycams' : '') : 'nocams'}">${cameras}${listCards(shown, 'sec-list')}</div>`}</div>`;
 }
 function protectSheet(ctx) {
@@ -14590,7 +14593,9 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
 }
 function pageLayoutRow(ctx, page, why = 'There\u2019s only one thing on this page, so there\u2019s nothing to move') {
 const can = canAdjust(ctx, page), moved = can && isAdjusted(ctx, page);
-return `<div class="set-row inline" data-key="layout-${page}"><div><b>Page layout</b><span>${can ? `${moved ? 'Your own arrangement' : 'Standard'} \u00b7 or hold an open part of the page` : why}</span></div>${can ? `<span class="row-end">${moved ? `<button class="chip ghost" ${resetAct(page)}>Reset</button>` : ''}<button class="chip" ${adjustAct(page)}>${icon('grip')}Adjust</button></span>` : ''}</div>`;
+const gone = page === 'security' ? ((ctx.p.hidden || {})[SEC_CARDS] || []).length : 0;
+const show = gone ? `<button class="chip" data-act="show-hidden" data-sec="${SEC_CARDS}">${icon('eyeoff')}Show hidden (${gone})</button>` : '';
+return `<div class="set-row inline" data-key="layout-${page}"><div><b>Page layout</b><span>${can ? `${moved ? 'Your own arrangement' : 'Standard'} \u00b7 or hold an open part of the page` : gone ? `${gone === 1 ? 'A part' : `${gone} parts`} of the page hidden here` : why}</span></div>${can || gone ? `<span class="row-end">${show}${moved ? `<button class="chip ghost" ${resetAct(page)}>Reset</button>` : ''}${can ? `<button class="chip" ${adjustAct(page)}>${icon('grip')}Adjust</button>` : ''}</span>` : ''}</div>`;
 }
 // \u2500\u2500 src/ui/calmark.js
 function calendarShortName(name) {
