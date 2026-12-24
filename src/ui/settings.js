@@ -662,6 +662,7 @@ function mediaPage(ctx) {
   const {m, p} = ctx, items = featureItems(m, p, 'players');
   const label = i => { const name = itemName(m, i.id), room = m.rooms[m.entities[i.id]?.room]?.name; return room && !name.toLowerCase().includes(room.toLowerCase()) ? `${room} · ${name}` : name; };
   return pageCard(ctx, 'media')
+    + (m.mediaAll.length ? setCard('', setToggle('mediaByRoom', p.mediaByRoom, 'Group by room', p.mediaByRoom ? 'The Media page lists speakers and TVs under their rooms, with those in no room last' : 'Off · one list of every speaker and TV'), {key: 'media-byroom'}) : '')
     + (m.mediaAll.length ? setCard('Speakers & TVs', `<p class="set-note">The Media page, Home and the rooms show only the ones that are on. Press and hold a name for its entity ID.</p>
         ${items.length ? `<div class="page-list cols">${items.map(i => [i, label(i)]).sort((a, b) => a[1].localeCompare(b[1])).map(([i, name]) => itemRow(i, name, `data-hold="player.${esc(i.id)}"`)).join('')}</div>` : '<div class="empty">None yet. Add one from the full list.</div>'}`,
       {sub: `${onOf(items)} on this display`, key: 'players-card', end: `<button class="chip" data-act="player-add-open">${icon('plus')}Add</button>`}) : '');

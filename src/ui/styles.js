@@ -895,6 +895,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pring>div{flex:1;min-width:0}.pring b{display:block;font-size:14px;font-weight:600}.pring span{font-size:12.5px;color:var(--ink2)}
 .pring .btn,.pring .chip{flex:none}.pring.on{box-shadow:inset 0 0 0 2px var(--accent)}
 .pring-devs{flex:none;display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
+.players.by-room .pl-room{margin:8px 2px -2px}.players.by-room .pl-room:first-child{margin-top:0}
 .ring-spin{display:inline-block;width:16px;height:16px;flex:none;border-radius:50%;border:2.5px solid currentColor;border-right-color:transparent;opacity:.8;animation:ringspin .8s linear infinite}@keyframes ringspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.ring-spin{animation:none;border-right-color:currentColor;opacity:.5}}
 .phint{flex:none;display:flex;gap:8px;align-items:flex-start;margin:-4px 0 12px;font-size:12.5px;color:var(--ink2)}

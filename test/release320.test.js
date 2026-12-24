@@ -31,3 +31,24 @@ test('94: the spinner only turns (transform) and stops under reduced motion', ()
   assert.match(css, /@keyframes ringspin\{to\{transform:rotate\(360deg\)\}\}/);
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.ring-spin\{animation:none/);
 });
+
+import {playersByRoom} from '../src/ui/media.js';
+import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
+
+test('95: group by room is on for new and existing displays, and can be turned off', () => {
+  assert.equal(defaultProfile('x').mediaByRoom, true);
+  const old = normalizeProfile({...defaultProfile('x')});
+  delete old.mediaByRoom;
+  assert.equal(normalizeProfile(old).mediaByRoom, true, 'a display saved before 3.2.0 gets it on');
+  assert.equal(normalizeProfile({...defaultProfile('x'), mediaByRoom: false}).mediaByRoom, false);
+});
+
+test('95: players under their rooms, in the list’s order, no room last', () => {
+  const m = {rooms: {den: {name: 'Den'}, kitchen: {name: 'Kitchen'}}, floors: [], unassignedRooms: ['kitchen', 'den'], entities: {}};
+  const p = {...defaultProfile('x')};
+  const list = [{id: 'a', room: 'kitchen'}, {id: 'b', room: null}, {id: 'c', room: 'den'}, {id: 'd', room: 'kitchen'}];
+  const g = playersByRoom(m, p, list);
+  assert.deepEqual(g.map(([id, , es]) => [id, es.map(e => e.id)]), [['kitchen', ['a', 'd']], ['den', ['c']], ['none', ['b']]], 'the Rooms page’s order');
+  assert.equal(g.at(-1)[1], 'No room');
+  assert.equal(playersByRoom(m, p, [{id: 'b', room: null}]), null, 'nothing to group');
+});

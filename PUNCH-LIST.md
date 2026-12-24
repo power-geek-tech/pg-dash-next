@@ -194,7 +194,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 **After 3.1.3, easiest first** (added and sorted 2026-12-24, from your list; details under *94 to 100* below. Normal rules: one item at a time, plan first, nothing pushed or released until you say). **2026-12-24, you said push through 94 to 99 without stopping and leave 100 (the Pixel) for later:** all on the branch `3.2.0`, one commit per item, one `## 3.2.0 (unreleased)` CHANGELOG entry, `package.json` 3.2.0, test `test/release320.test.js`. Nothing pushed.
 
 - [x] 94. Find my phone: a spinner while it rings up, then *Now ringing* · *Sonnet*
-- [ ] 95. Media page: group players by room (new setting, on by default, existing displays too) · *Sonnet*
+- [x] 95. Media page: group players by room (new setting, on by default, existing displays too) · *Sonnet*
 - [ ] 96. Rooms page: a room with a photo drops its icon; an open door shows instead · *Sonnet*
 - [ ] 97. Person popup: only that person's own devices, and why Bert shows yours (*investigate first*) · *Opus*
 - [ ] 98. Tile Home: an Announcements tile with speaker-group shortcuts and Announce · *Sonnet*
@@ -1497,8 +1497,6 @@ Things noticed while working on another item. Don't fix them unless I ask.
 - 2026-12-22 (item 67): on Mini, Clock Mode's quick-action buttons sit at the left and Lights off is cut to *Light…*, while the hint takes the rest of the row (`.pg[data-layout=mini] .ck-ctl` nowrap). Seen at 800×480. **Fixed in 3.1.0 (2026-12-23, you asked):** on Mini the hint sits just above the buttons (absolute, `bottom:100%`), so the buttons are centered with their whole names.
 
 - 2026-12-22 (item 68): the clock tile's existing Digital look at Wide size on a 1280×800 Standard grid: the date sits under the large time and the watching pills are cut off at the bottom (two pills plus an alarm don't fit 2×1). Same before 68; the new Stacked and dial looks use a side column with one pill instead. Not changed. **Fixed in 3.1.0 (2026-12-23, you asked):** Wide Digital is now the time (smaller, `clamp(52px,7.2vw,84px)`) beside the side column with the date, one alarm and one pill (`tt-dw`), as Stacked and the dials have.
-
-- 2026-12-24 (item 94): `@keyframes spin` is only in `src/ui/demo-styles.js`, not the card's styles, so `.iconbtn.fanic.on svg` and `.spin` (styles.js) don't turn on a real dashboard. Not changed.
 
 - 2026-12-23 (while checking the item 68 fix): Classic Home at 1024×600 (Wide layout): the clock card's timer and washer pills overflow below the card onto the weather cards. **Fixed in 3.1.0 (2026-12-23, you asked):** the card's pills stay on one line (sideways when there are many), and under 700 px tall the Wide clock card's time, greeting and padding are smaller. (Wide on a 1024-wide screen is wider than the screen anyway; Auto picks Compact there.)
 
