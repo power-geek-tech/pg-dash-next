@@ -158,7 +158,7 @@ export function buildModel(ha, opts = {}) {
   for (const [id, s] of Object.entries(ha.states || {})) {
     const reg = registry.get(id) || {};
     const unlisted = !!(reg.hidden || reg.entity_category), domain = id.split('.')[0], a = s.attributes || {};
-    const byHand = Object.hasOwn(placed, id) && domain !== 'media_player';
+    const byHand = Object.hasOwn(placed, id);   // speakers and TVs too, since 3.2.0 (Move to another room in their hold menu)
     if (exclude.has(id) || (unlisted && domain !== 'media_player' && !byHand && !keep.has(id))) continue;
     const device = devices.get(reg.device_id);
     const roomId = (byHand && rooms[placed[id]] ? placed[id] : null) || reg.area_id || device?.area_id || null;

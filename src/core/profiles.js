@@ -174,7 +174,7 @@ export function normalizeProfile(p, id = p?.id) {
     // Players added by hand in Settings → Media: ones PG Dash wouldn't show by itself, or folds into another.
     mediaAdded: cleanPlayers(p.mediaAdded, MAX_ADDED_PLAYERS),
     // Devices added by hand in Settings → Find a Device, each with the room it goes in on this display ('' for none).
-    placed: cleanMap(p.placed, (id, room) => ITEM_ID.test(id) && !id.startsWith('media_player.') && /^[\w-]*$/.test(room)),
+    placed: cleanMap(p.placed, (id, room) => ITEM_ID.test(id) && /^[\w-]*$/.test(room)),
     // The sensor chosen for a room's temperature or humidity, and what a door or window sensor was set to. Anything not in here is automatic.
     roomSensors: cleanMap(p.roomSensors, (key, id) => /^[\w-]+\|(temperature|humidity)$/.test(key) && /^sensor\.\w+$/.test(id)),
     contactKinds: cleanMap(p.contactKinds, (id, kind) => /^binary_sensor\.\w+$/.test(id) && CONTACT_KINDS.includes(kind)),

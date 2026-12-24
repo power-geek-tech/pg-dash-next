@@ -136,3 +136,14 @@ test('99: Today’s chores tile and a wide person tile', () => {
   assert.match(w.body, /Since /);
   assert.match(w.body, /Phone 80%/);
 });
+
+import {buildModel} from '../src/core/model.js';
+
+test('95 follow-up: a speaker or TV can be moved to another room on this display', () => {
+  const ha = {states: {'media_player.den_tv': {state: 'off', attributes: {friendly_name: 'Den TV'}}}, areas: [{area_id: 'den', name: 'Den'}, {area_id: 'kitchen', name: 'Kitchen'}],
+    entities: [{entity_id: 'media_player.den_tv', area_id: 'den'}], devices: []};
+  assert.equal(buildModel(ha).entities['media_player.den_tv'].room, 'den');
+  assert.equal(buildModel(ha, {placed: {'media_player.den_tv': 'kitchen'}}).entities['media_player.den_tv'].room, 'kitchen');
+  assert.deepEqual(normalizeProfile({...defaultProfile('x'), placed: {'media_player.den_tv': 'kitchen'}}).placed, {'media_player.den_tv': 'kitchen'}, 'kept when saved');
+  assert.match(readFileSync(new URL('../src/ui/sheets.js', import.meta.url), 'utf8'), /id\.startsWith\('media_player\.'\)\) \? row\('place-open'/);
+});
