@@ -88,3 +88,23 @@ test('97: a person’s popup lists only their own phones, never a watch, never s
   const src = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /allRingDevices\(/, 'the popup no longer falls back to every phone');
 });
+
+import {cardById, cardExists} from '../src/core/cardreg.js';
+import {TILE_VIEWS} from '../src/ui/tiles.js';
+
+test('98: the Announcements tile: offered with HA-nnounce and the page on, groups recall, Announce opens the page', () => {
+  const c = cardById('announce'), p = {...defaultProfile('x')}, m = {entities: {}, rooms: {}, people: []};
+  assert.equal(c.sizes, 'swl');
+  assert.equal(cardExists('announce', {m, p, annInstalled: false}), false, 'not without HA-nnounce');
+  assert.equal(cardExists('announce', {m, p: {...p, services: p.services.filter(s => s !== 'announce')}, annInstalled: true}), false, 'not with the page off');
+  assert.equal(cardExists('announce', {m, p, annInstalled: true}), true);
+  const annSets = [{id: 'g1', name: 'Downstairs', ids: ['media_player.a', 'media_player.b']}, {id: 'g2', name: 'Kids', ids: ['media_player.c']}];
+  const w = TILE_VIEWS.announce({m, p: {...p, announceLast: {kind: 'pick', ids: ['media_player.b', 'media_player.a']}}, annSets}, 'announce', 'w');
+  assert.match(w.body, /data-act="ann-group" data-id="g1" aria-pressed="true"/, 'the group whose speakers are picked is lit');
+  assert.match(w.body, /data-act="ann-group" data-id="g2" aria-pressed="false"/);
+  assert.match(w.body, /data-act="nav" data-v="announce"/);
+  assert.match(w.label, /Downstairs/);
+  const s = TILE_VIEWS.announce({m, p, annSets: []}, 'announce', 's');
+  assert.match(s.body, /Choose speakers/);
+  assert.match(TILE_VIEWS.announce({m, p, annSets: []}, 'announce', 'w').body, /Save a speaker group/);
+});

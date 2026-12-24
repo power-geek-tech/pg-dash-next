@@ -6674,6 +6674,7 @@ ${TT}.tt-l .tt-carpic{position:relative!important;width:min(300px,62%);margin:-8
 ${TT} .tt-bar{height:12px;border-radius:6px;background:var(--track);overflow:hidden;margin-bottom:10px}${TT} .tt-bar i{display:block;height:100%;width:var(--p);background:var(--accent);border-radius:6px}
 ${TT} .tt-charge b{position:absolute;inset:0;width:var(--p);background:linear-gradient(90deg,color-mix(in srgb,var(--good) 14%,transparent),color-mix(in srgb,var(--good) 38%,transparent))}
 ${TT} .tt-wave b{position:absolute;left:0;right:0;bottom:0;height:var(--p);background:color-mix(in srgb,var(--accent) 22%,transparent)}
+${TT}.tt-ann{display:flex;flex-direction:column}${TT} .tt-ann-g{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 10px;overflow:hidden;align-content:flex-start;flex:1;min-height:0}${TT} .tt-ann-g .chip{font-size:14.5px;min-height:40px;padding:0 14px;gap:7px}${TT} .btn.tt-ann-go{margin-top:auto;align-self:stretch;justify-content:center;font-size:16px;min-height:48px;gap:8px}${TT}.tt-ann-s .tt-s{margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 ${TT} .tt-scg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}${TT}.tt-l .tt-scg{grid-template-columns:repeat(2,minmax(0,1fr))}${TT} .tt-scg .sc{min-height:0;height:62px}
 ${TT} .tt-chart{position:absolute!important;left:0;right:0;bottom:0;width:100%;height:58%;opacity:.5}${TT} .tt-chart .a{fill:color-mix(in srgb,var(--accent) 22%,transparent)}${TT} .tt-chart .l{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
 ${TT}.tt-gone{display:grid;place-items:center;border:2px dashed var(--stroke);background:none!important}
@@ -13053,6 +13054,7 @@ const CARD_REG = [
 {id: 'status', name: 'Around the house', icon: 'home', sizes: 'wl', kind: 'House', open: 'alerts', menu: 'tile-card', match: id => id === 'status', items: () => one('status', 'Around the house', 'What needs attention, lights on, what\u2019s playing')},
 {id: 'sc', name: 'Shortcuts', icon: 'grid', sizes: 'wl', kind: 'House', open: 'tiles-open', menu: 'tile-card', match: id => id === 'sc', available: ({p}) => p.shortcuts.length > 0, items: () => one('sc', 'Shortcuts', 'Scripts, scenes and more')},
 {id: 'energy', name: 'Energy', icon: 'bolt', sizes: 'swl', kind: 'House', open: 'tiles-open', menu: 'tile-card', match: id => id === 'energy', available: ({p, energy, states}) => !!energyParts(p.energy ? p : {...p, energy: 'auto'}, energy?.rates, states), items: () => one('energy', 'Energy', 'Power now and the last six hours')},
+{id: 'announce', name: 'Announcements', icon: 'megaphone', sizes: 'swl', kind: 'House', open: 'nav', page: 'announce', menu: 'tile-card', match: id => id === 'announce', available: ({p, annInstalled}) => !!annInstalled && hasService(p, 'announce'), items: () => one('announce', 'Announcements', 'Speaker groups and Announce')},
 {id: 'timers', name: 'Timers', icon: 'clock', sizes: 'sw', kind: 'House', open: 'timer-open', menu: 'tile-card', match: id => id === 'timers', items: () => one('timers', 'Timers', 'Start one with a tap')},
 {id: 'weather', name: 'Outside', icon: 'cloudsun', sizes: 'swl', kind: 'Weather & climate', open: 'weather', menu: 'source', match: id => id === 'weather', available: ({m}) => m.weather.length > 0, items: () => one('weather', 'Outside', 'Temperature, high and low')},
 {id: 'climate', name: 'Thermostat', icon: 'thermo', sizes: 'sw', kind: 'Weather & climate', open: 'tiles-open', menu: 'item', match: id => id.startsWith('climate.'), items: ({m}) => ents(m, ofKind('climate')).map(thing(m))},
@@ -13294,6 +13296,16 @@ const lines = [...iss.slice(0, z === 'l' ? 4 : 2).map(i => [i.severity === 'bad'
 ...(lights ? [['bulb', `${lights} light${lights === 1 ? '' : 's'} on`, '']] : []), ...playing.slice(0, 1).map(e => ['music', `${e.title || 'Playing'} \u00b7 ${e.name}`, ''])];
 return {cls: iss.length ? 'tt-attn' : '', label: `Around the house: ${iss.length ? `${iss.length} need attention` : 'all clear'}`,
 body: `${tlHd('home', 'Around the house')}<div class="tt-lines">${(lines.length ? lines : [['check', 'All clear', 'good']]).slice(0, z === 'l' ? 6 : 3).map(([ic, t, sev]) => `<div class="tt-li ${sev}">${icon(ic)}<span>${esc(t)}</span></div>`).join('')}</div>`};
+},
+announce: (ctx, id, z) => {
+const sets = ctx.annSets || [], last = ctx.p.announceLast, hid = ctx.p.hidden?.ann || [];
+const picked = g => { const ids = g.ids.filter(x => !hid.includes(x)); return !!last && (last.kind === 'set' ? last.id === g.id : ids.length > 0 && ids.length === (last.ids || []).length && ids.every(x => last.ids.includes(x))); };
+const now = sets.find(picked), n = last?.kind === 'pick' ? (last.ids || []).length : 0;
+const who = now ? now.name : n ? (n === 1 ? '1 speaker' : `${n} speakers`) : 'Choose speakers';
+const go = `<button class="btn primary tt-ann-go" data-act="nav" data-v="announce">${icon('megaphone')}Announce</button>`;
+if (z === 's') return {cls: 'tt-ann tt-ann-s', label: `Announcements: ${who}`, body: `${tlHd('megaphone', 'Announce')}<div class="tt-s">${esc(who)}</div>${go}`};
+const chips = sets.slice(0, z === 'l' ? 8 : 3).map(g => `<button class="chip tog ${picked(g) ? 'on' : ''}" data-act="ann-group" data-id="${esc(g.id)}" aria-pressed="${picked(g)}">${icon('group')}${esc(g.name)}</button>`).join('');
+return {cls: 'tt-ann', label: `Announcements: ${who}`, body: `${tlHd('megaphone', 'Announcements')}<div class="tt-ann-g">${chips || '<div class="tt-s">Save a speaker group on the Announcements page to recall it here</div>'}</div>${go}`};
 },
 sc: (ctx, id, z) => {
 const items = ctx.p.shortcuts.map(x => shortcutItem(ctx.m, x)).filter(Boolean).slice(0, z === 'l' ? 8 : 4);

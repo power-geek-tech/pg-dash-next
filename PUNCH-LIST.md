@@ -197,7 +197,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 95. Media page: group players by room (new setting, on by default, existing displays too) · *Sonnet*
 - [x] 96. Rooms page: a room with a photo drops its icon; an open door shows instead · *Sonnet*
 - [x] 97. Person popup: only that person's own devices, and why Bert shows yours (*investigate first*) · *Opus*
-- [ ] 98. Tile Home: an Announcements tile with speaker-group shortcuts and Announce · *Sonnet*
+- [x] 98. Tile Home: an Announcements tile with speaker-group shortcuts and Announce · *Sonnet*
 - [ ] 99. Family on Home: find-a-person, call a device, a person's location, to-do and chores, plus ideas (*stop for a decision* on the suggestions) · *Opus*
 - [ ] 100. Gesture navigation still sends a hold (Pixel pill), on every device · *Opus*
 
