@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.3.0 (2026-12-24)
 
 - **Announcements start fresh:** after 15 minutes without a tap, the speakers ticked on the Announcements page clear, with any typed message, so the next person starts blank. Save a speaker group for speakers you use again and again. **Settings → Announcements → Start fresh** chooses 5, 15 or 30 minutes, 1 hour, or **Never** to keep today's behavior. This is on for displays set up before too.
 - **A default group per display:** hold a speaker group and turn on **Default group**, and that display ticks the group again each time it starts fresh instead of leaving none ticked.

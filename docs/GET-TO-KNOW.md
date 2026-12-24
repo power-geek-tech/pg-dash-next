@@ -153,6 +153,8 @@ Every speaker and TV, with artwork, progress, volume and a media browser, groupe
 
 **All media off**, at the top of the page while something's on, turns off every speaker and TV the page lists. One that can't be turned off is stopped or paused instead. To keep one on, such as a TV that doubles as a picture frame, press and hold it and choose **Exclude from All media off**.
 
+**Announcements** *(with HA-nnounce)* plays your voice or a typed message on the speakers you tick. Save speakers you use often as a group. After 15 minutes without a tap the ticks clear, so the next person starts fresh; press and hold a group and turn on **Default group** to have that display tick it again instead *(3.3.0; Settings → Announcements → Start fresh, or Never)*.
+
 > **Why does my speaker only show once?** A single speaker often reaches Home Assistant several times: through Cast, AirPlay, Music Assistant, Sonos and more. PG Dash recognizes copies of the same hardware and shows it once. If a duplicate still slips through, press and hold it and choose **Hide**.
 
 ---
@@ -170,7 +172,7 @@ Every speaker and TV, with artwork, progress, volume and a media browser, groupe
 </tr>
 </table>
 
-- **Calendar** shows your Home Assistant calendars as a month, a week or a day, with the next events on Home under *Up next*. Where a calendar allows it, **+** adds an event, and an event's popup can edit or delete it.
+- **Calendar** shows your Home Assistant calendars as a month, a week or a day, with the next events on Home under *Up next* (with the date after the weekday if you like, *3.3.0*: Settings → Calendar → Date in Up next). Where a calendar allows it, **+** adds an event, and an event's popup can edit or delete it.
 - **Family** shows your Home Assistant to-do lists, with who added and finished each item, today's chores by person, who's home, and a coin to flip. Check things off from the wall: a shared display asks who you are with everyone's photos. Tap a person, then **Ring device**, to make a lost phone ring: a wheel turns while Home Assistant starts it, then it says **Now ringing**.
 - **Weather**: its page has the conditions now, a chart and the hours of the next day, and the week ahead. Its dock button shows the temperature outside. Tap *Outside* on Home for the basics, and **Show More** for the page.
 - **Alerts** collects what needs attention: doors left open, low batteries, offline devices, updates, failed backups and Home Assistant repairs, grouped by room. A red dot on the Alerts button means there's something new.

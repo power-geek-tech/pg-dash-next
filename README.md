@@ -94,6 +94,14 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.3.0
+
+- 📣 **Announcements start fresh**: after 15 minutes untouched, the ticked speakers clear (or go back to a **Default group** you choose by holding it). **Settings → Announcements → Start fresh** sets the time, or Never.
+- 💡 **Lights on matches the Rooms page**: second copies of a lamp hidden from their room no longer count.
+- 📅 **Date in Up next** (Settings → Calendar) and 🩶 **gray photos for rooms with the lights off** (Settings → Rooms), both optional.
+- 👨‍👩‍👧 **Family tile**: tap a face to open that person; Wide shows where each person is.
+- 🧩 Fixes for Room tile chips, long shade names, short Announcements and Weather windows, Security's hidden parts and the Vehicles cards' heights.
+
 ## What's new in 3.2.1
 
 - 👆 **No more menus from the phone's home swipe**: swiping up from the bottom edge, in the Home Assistant app on Android too, no longer opens the hold menu of whatever was under your finger.
