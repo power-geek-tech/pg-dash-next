@@ -1,0 +1,33 @@
+// 3.2.0: items 94 to 99 of the punch list.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {ringCall, ringPhase, RING_SCRIPT, RING_WAIT_MS} from '../src/core/ringdevice.js';
+import {ringBlock} from '../src/ui/person.js';
+
+const css = readFileSync(new URL('../src/ui/styles.js', import.meta.url), 'utf8');
+
+test('94: a ring starts through script.turn_on, so Home Assistant answers once it is ringing', () => {
+  const [d, s, data] = ringCall({service: 'mobile_app_x', platform: 'android'}, 'Sam');
+  assert.equal(`${d}.${s}`, 'script.turn_on');
+  assert.equal(data.entity_id, RING_SCRIPT);
+  assert.equal(data.variables.action, 'ring');
+  assert.deepEqual(ringCall({service: 'mobile_app_x'}, '', 'stop').slice(0, 2), ['script', 'pg_dash_find_device'], 'Stop stays the quick direct call');
+  assert.ok(RING_WAIT_MS >= 10000);
+});
+
+test('94: spinner while asking, then Now ringing', () => {
+  assert.equal(ringPhase({mobile_app_x: {calling: true}}, 'mobile_app_x', {}), 'calling');
+  const x = {id: 'person.mia', name: 'Mia Rivera'}, phone = {service: 'mobile_app_mias_phone', name: 'Mia’s Phone', platform: 'android'};
+  const base = {can: true, admin: false, own: true, list: [phone], pick: phone, ready: true};
+  const calling = ringBlock(x, {...base, phase: 'calling'});
+  assert.match(calling, /class="ring-spin"/);
+  assert.match(calling, /aria-busy="true"/);
+  assert.doesNotMatch(calling, /data-act="ring-go"/, 'no second ring while the first is asked');
+  assert.match(ringBlock(x, {...base, phase: 'ringing'}), /Now ringing Mia’s Phone/);
+});
+
+test('94: the spinner only turns (transform) and stops under reduced motion', () => {
+  assert.match(css, /@keyframes ringspin\{to\{transform:rotate\(360deg\)\}\}/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\.ring-spin\{animation:none/);
+});

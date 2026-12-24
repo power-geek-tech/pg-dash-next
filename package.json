@@ -1,6 +1,6 @@
 {
   "name": "pg-dash-next",
-  "version": "3.1.3",
+  "version": "3.2.0",
   "description": "PG Dash (Next): a room-aware Home Assistant dashboard for wall tablets, smart displays and phones.",
   "repository": "github:power-geek-tech/pg-dash-next",
   "homepage": "https://github.com/power-geek-tech/pg-dash-next",

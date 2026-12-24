@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.2.0 (unreleased)
+
+- **Ring device shows it's working:** after **Ring** on a person, a wheel turns on the button while Home Assistant starts the ring, then the popup says **Now ringing** with Stop. Before, the popup could wait without a sign until the ring was over, because PG Dash asked Home Assistant to run the whole ring and answer at the end; now Home Assistant answers once the first ring has gone to the phone. If it doesn't answer in 15 seconds, PG Dash says so. The phone can't tell a display that it's ringing, so **Now ringing** means Home Assistant has sent it. The wheel stays still with reduced motion.
+
 ## 3.1.3 (2026-12-24)
 
 - **No more menus after Android's system gestures:** on Android phones, swiping up on the home pill to go to another app and coming back, or swiping in from the edge to go back to Home, could open a menu nobody held for: a card's hold menu, or the page's own menu. Android starts those gestures as a touch on the page and doesn't always say when it takes the touch away, so PG Dash's long-press timer ran on. A long press now opens nothing once the app is in the background or loses focus, the page changes, Back is pressed, or the timer comes back late. This covers every long press: cards and rows, device tiles, open parts of a page, the dock's page buttons and the tutorial's lamp.

@@ -253,6 +253,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
 
   async function callService(domain, service, data = {}) {
     if (domain === 'script' && service === 'pg_dash_find_device') return ringDemo(data);
+    if (domain === 'script' && service === 'turn_on' && data.entity_id === 'script.pg_dash_find_device') { await new Promise(go => setTimeout(go, 1200)); return ringDemo(data.variables || {}); }   // a moment, like a real ring starting
     const run = SERVICES[domain]?.[service];
     if (domain === 'unifiprotect' && service === 'ptz_goto_preset') return;   // the drawing can't turn; Home Assistant answers the same
     if (!run) throw new Error(`the demo house has no ${domain}.${service}`);

@@ -74,7 +74,7 @@ import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSh
 import {browserInfo} from './core/browser.js';
 import {weatherSheet, renderWeather, wxDaySheet} from './ui/weather.js';
 import {personSheet} from './ui/person.js';
-import {personRingDevices, allRingDevices, ringDefault, canRing, ringScriptReady, ringScriptOld, ringScript, ringCall, ringPhase, RING_SCRIPT_ID, RING_MAX_S} from './core/ringdevice.js';
+import {personRingDevices, allRingDevices, ringDefault, canRing, ringScriptReady, ringScriptOld, ringScript, ringCall, ringPhase, RING_SCRIPT_ID, RING_MAX_S, RING_WAIT_MS} from './core/ringdevice.js';
 import {renderAlerts, issueMenuSheet, ignoredSheet, haPageSheet} from './ui/alerts.js';
 import {HA_INFO_MESSAGES, haInfoRows} from './core/hainfo.js';
 import {renderPhoneHome, moreSheet} from './ui/phone.js';
@@ -524,12 +524,23 @@ class PgDash extends HTMLElement {
       try { if (ringScriptOld(await this._hass.callApi('GET', `config/script/config/${RING_SCRIPT_ID}`))) await this._hass.callApi('POST', `config/script/config/${RING_SCRIPT_ID}`, ringScript()); } catch { /* ring with what's there */ }
     }
     const uid = this._hass.user?.id, me = uid && this._model.people.find(x => this._hass.states[x.id]?.attributes?.user_id === uid)?.name;   // who is looking, said on the phone
-    try { await this._hass.callService(...ringCall(r.pick, (me || this._hass.user?.name || 'Someone').split(' ')[0])); }
-    catch { return this._toast(`Couldn’t ring ${r.pick.name} · Home Assistant didn’t answer`, 'alert'); }
-    this._rings[r.pick.service] = {at: Date.now()};
+    const svc = r.pick.service;
+    if (this._rings[svc]?.calling) return;
+    this._rings[svc] = {calling: true};   // a spinner until Home Assistant has started the ring
+    this._render();
+    let wait;
+    try {
+      await Promise.race([this._hass.callService(...ringCall(r.pick, (me || this._hass.user?.name || 'Someone').split(' ')[0])),
+        new Promise((_, no) => { wait = setTimeout(() => no(new Error('timeout')), RING_WAIT_MS); })]);
+    } catch {
+      delete this._rings[svc];
+      this._render();
+      return this._toast(`Couldn’t ring ${r.pick.name} · Home Assistant didn’t answer`, 'alert');
+    } finally { clearTimeout(wait); }
+    this._rings[svc] = {at: Date.now()};
     for (const ms of [9000, RING_MAX_S * 1000 + 500]) setTimeout(() => this._sheet?.type === 'person' && this._render(), ms);
     this._render();
-    this._toast(`Ringing ${r.pick.name} · until it’s found, Stop, or 10 minutes`, 'phone');
+    this._toast(`Now ringing ${r.pick.name} · until it’s found, Stop, or 10 minutes`, 'phone');
   }
 
   async _ringSetup() {

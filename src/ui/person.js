@@ -56,9 +56,10 @@ export function ringBlock(x, r) {
   const chips = r.list.length > 1 || !r.own ? `<div class="pring-devs" role="group" aria-label="Which device">${r.list.map(d => `<button class="chip" data-act="ring-pick" data-id="${esc(x.id)}" data-v="${esc(d.service)}" aria-pressed="${r.pick?.service === d.service}">${esc(d.name)}</button>`).join('')}</div>` : '';
   const p = r.pick;
   if (!p) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No phone is linked to ${first} in Home Assistant · pick the one to ring</span></div></div>${chips}`;
+  if (r.phase === 'calling') return `<div class="pring on" data-key="pring-${esc(x.id)}">${icon('phone')}<div><b>Reaching ${esc(p.name)}…</b><span>Asking Home Assistant to ring it</span></div><button class="btn" disabled aria-busy="true"><i class="ring-spin" aria-hidden="true"></i>Ringing</button></div>${chips}`;
   const going = r.phase === 'ringing';
   const sub = going ? `Ringing until it’s found, Stop, or 10 minutes` : r.phase === 'timeout' ? 'Stopped after 10 minutes' : r.phase === 'ended' ? 'Stopped' : RING_HOW[p.platform];
   const btn = going ? `<button class="btn ring-stop" data-act="ring-stop" data-id="${esc(x.id)}">${icon('x')}Stop</button>`
     : `<button class="btn primary" data-act="ring-go" data-id="${esc(x.id)}">${icon('phone')}${r.phase ? 'Ring again' : 'Ring'}</button>`;
-  return `<div class="pring${going ? ' on' : ''}" data-key="pring-${esc(x.id)}">${icon('phone')}<div><b>${going ? `Ringing ${esc(p.name)}…` : `Ring ${esc(p.name)}`}</b><span>${esc(sub)}</span></div>${btn}</div>${chips}`;
+  return `<div class="pring${going ? ' on' : ''}" data-key="pring-${esc(x.id)}">${icon('phone')}<div><b>${going ? `Now ringing ${esc(p.name)}` : `Ring ${esc(p.name)}`}</b><span>${esc(sub)}</span></div>${btn}</div>${chips}`;
 }

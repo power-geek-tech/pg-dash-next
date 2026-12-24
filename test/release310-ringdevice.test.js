@@ -78,7 +78,7 @@ test('the script only rings notify.mobile_app_*, repeats every 30 s, and stops o
 
 test('a ring call and how it’s going', () => {
   const dev = {service: 'mobile_app_pixel_8', platform: 'android'};
-  assert.deepEqual(ringCall(dev, 'Sam'), ['script', 'pg_dash_find_device', {service: 'mobile_app_pixel_8', platform: 'android', who: 'Sam', tag: ringTag('mobile_app_pixel_8'), action: 'ring'}]);
+  assert.deepEqual(ringCall(dev, 'Sam'), ['script', 'turn_on', {entity_id: 'script.pg_dash_find_device', variables: {service: 'mobile_app_pixel_8', platform: 'android', who: 'Sam', tag: ringTag('mobile_app_pixel_8'), action: 'ring'}}]);
   assert.equal(ringCall({service: 'mobile_app_x', platform: 'ios'}, 'x'.repeat(99), 'stop')[2].who.length, 40);
   const on = {'script.pg_dash_find_device': {state: 'on'}}, off = {'script.pg_dash_find_device': {state: 'off'}}, t = 1e9;
   assert.equal(ringPhase({}, 'mobile_app_x', on, t), null);
@@ -103,7 +103,7 @@ test('the popup’s Ring device: nothing when not allowed, set up, pick, ring, s
   assert.match(ringBlock(x, {...base, list: [phone, tab]}), /data-act="ring-pick"[^>]*data-v="mobile_app_mias_phone" aria-pressed="true"/);
   assert.match(ringBlock(x, {...base, pick: {...phone, platform: 'ios'}}), /Critical Alerts/);
   const going = ringBlock(x, {...base, phase: 'ringing'});
-  assert.match(going, /Ringing Mia’s Phone…/);
+  assert.match(going, /Now ringing Mia’s Phone/);
   assert.match(going, /data-act="ring-stop"/);
   assert.match(ringBlock(x, {...base, phase: 'timeout'}), /Stopped after 10 minutes[\s\S]*Ring again/);
   assert.match(ringBlock(x, {...base, own: false, list: [phone, tab], pick: null}), /pick the one to ring[\s\S]*ring-pick/);

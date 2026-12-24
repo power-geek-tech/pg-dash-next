@@ -169,7 +169,7 @@ Every speaker and TV, with artwork, progress, volume and a media browser.
 </table>
 
 - **Calendar** shows your Home Assistant calendars as a month, a week or a day, with the next events on Home under *Up next*. Where a calendar allows it, **+** adds an event, and an event's popup can edit or delete it.
-- **Family** shows your Home Assistant to-do lists, with who added and finished each item, today's chores by person, who's home, and a coin to flip. Check things off from the wall: a shared display asks who you are with everyone's photos. Tap a person, then **Ring device**, to make a lost phone ring.
+- **Family** shows your Home Assistant to-do lists, with who added and finished each item, today's chores by person, who's home, and a coin to flip. Check things off from the wall: a shared display asks who you are with everyone's photos. Tap a person, then **Ring device**, to make a lost phone ring: a wheel turns while Home Assistant starts it, then it says **Now ringing**.
 - **Weather**: its page has the conditions now, a chart and the hours of the next day, and the week ahead. Its dock button shows the temperature outside. Tap *Outside* on Home for the basics, and **Show More** for the page.
 - **Alerts** collects what needs attention: doors left open, low batteries, offline devices, updates, failed backups and Home Assistant repairs, grouped by room. A red dot on the Alerts button means there's something new.
 

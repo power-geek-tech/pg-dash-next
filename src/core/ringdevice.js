@@ -103,18 +103,28 @@ export function ringScript() {
   };
 }
 
-/** The script call that starts or stops a ring. */
+/**
+ * The script call that starts or stops a ring. A ring goes through script.turn_on (3.2.0), which Home Assistant answers
+ * as soon as the script is running and has sent its first ring; calling script.<id> itself waits until the ring ends.
+ * Stop is quick either way. Nothing tells a display when the phone itself rings, so "Now ringing" means Home Assistant
+ * started the ring.
+ */
 export function ringCall(dev, who, action = 'ring') {
-  return ['script', RING_SCRIPT_ID, {service: dev.service, platform: dev.platform === 'ios' ? 'ios' : 'android', who: String(who || 'Someone').slice(0, 40), tag: ringTag(dev.service), action}];
+  const v = {service: dev.service, platform: dev.platform === 'ios' ? 'ios' : 'android', who: String(who || 'Someone').slice(0, 40), tag: ringTag(dev.service), action};
+  return action === 'stop' ? ['script', RING_SCRIPT_ID, v] : ['script', 'turn_on', {entity_id: RING_SCRIPT, variables: v}];
 }
 
+/** How long a display waits for Home Assistant to start a ring before saying it didn't answer. */
+export const RING_WAIT_MS = 15000;
+
 /**
- * A ring this display started: 'ringing' while the script runs and it's under RING_MAX_S old; then 'timeout' (it ran
+ * A ring this display started: 'calling' while Home Assistant is asked (3.2.0); 'ringing' while the script runs and it's under RING_MAX_S old; then 'timeout' (it ran
  * the full time) or 'ended' (Found it, a swipe, or Stop); null when there's none.
  */
 export function ringPhase(rings, service, states, now = Date.now()) {
   const r = rings?.[service];
   if (!r) return null;
+  if (r.calling) return 'calling';
   if (r.stopped) return 'ended';
   if (now - r.at >= RING_MAX_S * 1000) return 'timeout';
   // The script turns on a moment after the call; until then (or if it never shows) count it as ringing for a few seconds.

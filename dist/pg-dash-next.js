@@ -1,8 +1,8 @@
-// PG Dash (Next) v3.1.3 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.2.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.1.3';
+const PG_DASH_VERSION = '3.2.0';
 // \u2500\u2500 src/core/names.js
 const SEPARATORS = /\s+(?:Dimmer|Switch|Relay|Plug)\s+(?=\S)/i;
 function stripArea(label, areaName) {
@@ -12544,6 +12544,8 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pring>div{flex:1;min-width:0}.pring b{display:block;font-size:14px;font-weight:600}.pring span{font-size:12.5px;color:var(--ink2)}
 .pring .btn,.pring .chip{flex:none}.pring.on{box-shadow:inset 0 0 0 2px var(--accent)}
 .pring-devs{flex:none;display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
+.ring-spin{display:inline-block;width:16px;height:16px;flex:none;border-radius:50%;border:2.5px solid currentColor;border-right-color:transparent;opacity:.8;animation:ringspin .8s linear infinite}@keyframes ringspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ring-spin{animation:none;border-right-color:currentColor;opacity:.5}}
 .phint{flex:none;display:flex;gap:8px;align-items:flex-start;margin:-4px 0 12px;font-size:12.5px;color:var(--ink2)}
 .phint svg.i{width:15px;height:15px;flex:none;color:var(--warn);margin-top:1px}
 .phint b{color:var(--ink);font-weight:600}
@@ -16211,11 +16213,12 @@ if (!r.list.length) return `<div class="pring">${icon('phone')}<div><b>Ring devi
 const chips = r.list.length > 1 || !r.own ? `<div class="pring-devs" role="group" aria-label="Which device">${r.list.map(d => `<button class="chip" data-act="ring-pick" data-id="${esc(x.id)}" data-v="${esc(d.service)}" aria-pressed="${r.pick?.service === d.service}">${esc(d.name)}</button>`).join('')}</div>` : '';
 const p = r.pick;
 if (!p) return `<div class="pring">${icon('phone')}<div><b>Ring device</b><span>No phone is linked to ${first} in Home Assistant \u00b7 pick the one to ring</span></div></div>${chips}`;
+if (r.phase === 'calling') return `<div class="pring on" data-key="pring-${esc(x.id)}">${icon('phone')}<div><b>Reaching ${esc(p.name)}\u2026</b><span>Asking Home Assistant to ring it</span></div><button class="btn" disabled aria-busy="true"><i class="ring-spin" aria-hidden="true"></i>Ringing</button></div>${chips}`;
 const going = r.phase === 'ringing';
 const sub = going ? `Ringing until it\u2019s found, Stop, or 10 minutes` : r.phase === 'timeout' ? 'Stopped after 10 minutes' : r.phase === 'ended' ? 'Stopped' : RING_HOW[p.platform];
 const btn = going ? `<button class="btn ring-stop" data-act="ring-stop" data-id="${esc(x.id)}">${icon('x')}Stop</button>`
 : `<button class="btn primary" data-act="ring-go" data-id="${esc(x.id)}">${icon('phone')}${r.phase ? 'Ring again' : 'Ring'}</button>`;
-return `<div class="pring${going ? ' on' : ''}" data-key="pring-${esc(x.id)}">${icon('phone')}<div><b>${going ? `Ringing ${esc(p.name)}\u2026` : `Ring ${esc(p.name)}`}</b><span>${esc(sub)}</span></div>${btn}</div>${chips}`;
+return `<div class="pring${going ? ' on' : ''}" data-key="pring-${esc(x.id)}">${icon('phone')}<div><b>${going ? `Now ringing ${esc(p.name)}` : `Ring ${esc(p.name)}`}</b><span>${esc(sub)}</span></div>${btn}</div>${chips}`;
 }
 // \u2500\u2500 src/core/ringdevice.js
 const RING_SCRIPT_ID = 'pg_dash_find_device';
@@ -16294,11 +16297,14 @@ then: [{action: svc, data: {message: 'command_stop_tts'}, continue_on_error: tru
 };
 }
 function ringCall(dev, who, action = 'ring') {
-return ['script', RING_SCRIPT_ID, {service: dev.service, platform: dev.platform === 'ios' ? 'ios' : 'android', who: String(who || 'Someone').slice(0, 40), tag: ringTag(dev.service), action}];
+const v = {service: dev.service, platform: dev.platform === 'ios' ? 'ios' : 'android', who: String(who || 'Someone').slice(0, 40), tag: ringTag(dev.service), action};
+return action === 'stop' ? ['script', RING_SCRIPT_ID, v] : ['script', 'turn_on', {entity_id: RING_SCRIPT, variables: v}];
 }
+const RING_WAIT_MS = 15000;
 function ringPhase(rings, service, states, now = Date.now()) {
 const r = rings?.[service];
 if (!r) return null;
+if (r.calling) return 'calling';
 if (r.stopped) return 'ended';
 if (now - r.at >= RING_MAX_S * 1000) return 'timeout';
 const on = states?.[RING_SCRIPT]?.state === 'on';
@@ -17121,12 +17127,23 @@ this._ringChecked = true;
 try { if (ringScriptOld(await this._hass.callApi('GET', `config/script/config/${RING_SCRIPT_ID}`))) await this._hass.callApi('POST', `config/script/config/${RING_SCRIPT_ID}`, ringScript()); } catch { }
 }
 const uid = this._hass.user?.id, me = uid && this._model.people.find(x => this._hass.states[x.id]?.attributes?.user_id === uid)?.name;
-try { await this._hass.callService(...ringCall(r.pick, (me || this._hass.user?.name || 'Someone').split(' ')[0])); }
-catch { return this._toast(`Couldn\u2019t ring ${r.pick.name} \u00b7 Home Assistant didn\u2019t answer`, 'alert'); }
-this._rings[r.pick.service] = {at: Date.now()};
+const svc = r.pick.service;
+if (this._rings[svc]?.calling) return;
+this._rings[svc] = {calling: true};
+this._render();
+let wait;
+try {
+await Promise.race([this._hass.callService(...ringCall(r.pick, (me || this._hass.user?.name || 'Someone').split(' ')[0])),
+new Promise((_, no) => { wait = setTimeout(() => no(new Error('timeout')), RING_WAIT_MS); })]);
+} catch {
+delete this._rings[svc];
+this._render();
+return this._toast(`Couldn\u2019t ring ${r.pick.name} \u00b7 Home Assistant didn\u2019t answer`, 'alert');
+} finally { clearTimeout(wait); }
+this._rings[svc] = {at: Date.now()};
 for (const ms of [9000, RING_MAX_S * 1000 + 500]) setTimeout(() => this._sheet?.type === 'person' && this._render(), ms);
 this._render();
-this._toast(`Ringing ${r.pick.name} \u00b7 until it\u2019s found, Stop, or 10 minutes`, 'phone');
+this._toast(`Now ringing ${r.pick.name} \u00b7 until it\u2019s found, Stop, or 10 minutes`, 'phone');
 }
 async _ringSetup() {
 if (!this._hass.user?.is_admin) return;
