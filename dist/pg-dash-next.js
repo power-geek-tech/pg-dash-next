@@ -10387,6 +10387,7 @@ const COVERS_CSS = `
 .shade-room .room-h{margin-bottom:16px}
 .shade-room .end{display:flex;gap:6px}
 .shade-room .tiles{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));grid-auto-rows:118px}
+.shade-room .tile>span:last-child{min-width:0}.shade-room .tile b,.shade-room .tile small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pg[data-layout=phone] .shades,.pg[data-layout=mini] .shades{grid-template-columns:1fr}
 .pg[data-layout=mini] .shade-room .tiles{grid-auto-rows:96px}
 .pg[data-swipe=updown] .tile.cover .fill{transform-origin:bottom;transform:scaleY(var(--v))}
