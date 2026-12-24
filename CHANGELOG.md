@@ -4,6 +4,16 @@
 
 - **Announcements start fresh:** after 15 minutes without a tap, the speakers ticked on the Announcements page clear, with any typed message, so the next person starts blank. Save a speaker group for speakers you use again and again. **Settings → Announcements → Start fresh** chooses 5, 15 or 30 minutes, 1 hour, or **Never** to keep today's behavior. This is on for displays set up before too.
 - **A default group per display:** hold a speaker group and turn on **Default group**, and that display ticks the group again each time it starts fresh instead of leaving none ticked.
+- **Lights on counts what the Rooms page counts** ([#33](https://github.com/power-geek-tech/pg-dash-next/issues/33), [#31](https://github.com/power-geek-tech/pg-dash-next/issues/31)): a light hidden from its room, such as a second copy of a lamp from another integration, no longer counts on the Lights on tile, Around the house or their popups.
+- **A Wide Room tile's chips scroll sideways** ([#31](https://github.com/power-geek-tech/pg-dash-next/issues/31)) instead of a second row being cut in half, and a long name ends in "…".
+- **Shades keep their state in view** ([#32](https://github.com/power-geek-tech/pg-dash-next/issues/32)): a long name ends in "…" on the Shades page.
+- **Announcements scroll on short windows** ([#29](https://github.com/power-geek-tech/pg-dash-next/issues/29)), so Chime, Volume and Voice can always be reached.
+- **Next days fit narrow cards** ([#25](https://github.com/power-geek-tech/pg-dash-next/issues/25)): the high always shows; the condition's word, then the rain amount, give way first.
+- **Security** ([#27](https://github.com/power-geek-tech/pg-dash-next/issues/27)): with Security status hidden, the header counts only what the page still shows; **Settings → Security → Page layout** has **Show hidden** to bring hidden parts back.
+- **Date in Up next** ([#24](https://github.com/power-geek-tech/pg-dash-next/issues/24)): **Settings → Calendar** can put the date after the weekday, as 12/27 or 27/12. Off by default.
+- **Gray when the lights are off** ([#26](https://github.com/power-geek-tech/pg-dash-next/issues/26)): with photo room tiles, **Settings → Rooms** can show a room's photo in gray while its lights are all off. Off by default.
+- **Vehicles line up** ([#28](https://github.com/power-geek-tech/pg-dash-next/issues/28)): cars side by side are one height, with their buttons at the bottom.
+- **Family tile** ([#30](https://github.com/power-geek-tech/pg-dash-next/issues/30)): tap a face to open that person; Wide shows each person with where they are.
 
 ## 3.2.1 (2026-12-24)
 

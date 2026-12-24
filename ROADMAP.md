@@ -18,7 +18,7 @@ Add or check off an item on your phone, and everyone sees it. A summary sits on 
 
 ### Better family location
 
-We're looking at a richer family map built into PG Dash, using your existing Home Assistant connection and nothing extra to install. The idea is a list of people beside a large map: pick someone to see them on the map, and each person's home or away status and battery are clear at a glance. What's included depends on what we find.
+We're looking at a richer family map built into PG Dash, using your existing Home Assistant connection and nothing extra to install. The idea is a list of people beside a large map: pick someone to see them on the map, and each person's home or away status and battery are clear at a glance. What's included depends on what we find. A **mini map on the large Family tile**, with each person as a pin, is part of it ([issue 30](https://github.com/power-geek-tech/pg-dash-next/issues/30)).
 
 ## Next up
 
