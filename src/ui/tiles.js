@@ -29,6 +29,8 @@ import {dockOf} from '../core/profiles.js';
 import {watchingNow} from '../core/watching.js';
 import {choreBoard, choresListId, familyPeople} from '../core/family.js';
 import {comingsText} from '../core/comings.js';
+import {lightsOn} from './house.js';
+import {isHidden} from '../core/arrange.js';
 
 const tlR = n => (n == null || !Number.isFinite(+n) ? '–' : Math.round(n));
 const tlHd = (ic, t, badge = '') => `<div class="tt-hd">${icon(ic)}<span>${esc(t)}</span>${badge}</div>`;
@@ -115,7 +117,7 @@ export const TILE_VIEWS = {
       ${pills}`};
   },
   status: (ctx, id, z) => {
-    const iss = ctx.issues || [], lights = Object.values(ctx.m.entities).filter(e => e.kind === 'light' && e.on && !e.members).length;
+    const iss = ctx.issues || [], lights = lightsOn(ctx.m, ctx.p).length;
     const playing = ctx.m.players.map(x => ctx.m.entities[x]).filter(e => e?.state === 'playing');
     const lines = [...iss.slice(0, z === 'l' ? 4 : 2).map(i => [i.severity === 'bad' ? 'alert' : 'alert', i.title, i.severity]),
       ...(lights ? [['bulb', `${lights} light${lights === 1 ? '' : 's'} on`, '']] : []), ...playing.slice(0, 1).map(e => ['music', `${e.title || 'Playing'} · ${e.name}`, ''])];
@@ -198,7 +200,7 @@ export const TILE_VIEWS = {
       body: `<span class="fill"></span><div class="tt-row"><span class="tt-ic">${entityIcon(e)}</span><span class="pct num"></span></div><div><div class="tt-n">${esc(name)}</div><div class="tt-s">${esc(coverStatus(e))}</div></div>`};
   },
   'lights-on': ctx => {
-    const all = Object.values(ctx.m.entities).filter(e => e.kind === 'light' && !e.members), on = all.filter(e => e.on), rooms = new Set(on.map(e => e.room).filter(Boolean)).size;
+    const on = lightsOn(ctx.m, ctx.p), lit = new Set(on.map(e => e.id)), all = [...on, ...Object.values(ctx.m.entities).filter(e => e.kind === 'light' && !e.members && !lit.has(e.id) && !isHidden(ctx.p, `room:${e.room}`, e.id))], rooms = new Set(on.map(e => e.room).filter(Boolean)).size;
     return {cls: '', label: `Lights on: ${on.length}`, body: `${tlHd('bulb', 'Lights on')}<div><div class="tt-v num">${on.length}</div><div class="tt-s">${on.length ? `${rooms || 1} room${rooms === 1 ? '' : 's'}` : 'All off'}</div></div>
       ${tlFx(ctx, `<span class="tt-bulbs" aria-hidden="true">${all.slice(0, 12).map(e => `<i class="${e.on ? 'on' : ''}" style="--c:${glowOf(e)}"></i>`).join('')}</span>`)}`};
   },
@@ -317,12 +319,13 @@ export const TILE_VIEWS = {
     const t = R.temperature, hum = R.humidity, scenes = (R.scenes || []).filter(x => ctx.m.entities[x]).slice(0, z === 'l' ? 4 : 2);
     const off = lit ? `<button class="tt-pill" data-act="room-off" data-room="${esc(rid)}">${icon('power')}All off</button>` : '';
     // A bigger tile does more (GitHub #19, 3.1.0): Wide adds a chip for each light that's on (a tap turns it off), Large one for every
-    // light, fan and switch in the room (a tap toggles it). Chips that don't fit wrap out of sight, whole.
+    // light, fan and switch in the room (a tap toggles it). Wide keeps them on one row that scrolls sideways (GitHub #31: a second
+    // row was cut in half); Large wraps them, and a long name ends in an ellipsis.
     const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && !e.members && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
-    const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}${esc(e.name)}</button>`;
+    const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}<span class="tt-pt">${esc(e.name)}</span></button>`;
     return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}°` : ''}`, body: `${roomGlow(ctx, ids)}${tlHd('sofa', name)}
       <div>${t != null ? `<div class="tt-v num">${tlR(t)}°${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
-      ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}">${esc(ctx.m.entities[x].name)}</button>`).join('')}</div>` : ''}</div>`};
+      ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}"><span class="tt-pt">${esc(ctx.m.entities[x].name)}</span></button>`).join('')}</div>` : ''}</div>`};
   },
   people: (ctx, id, z) => {
     const ps = ctx.m.people, home = ps.filter(x => x.home).length;
@@ -709,7 +712,7 @@ export function tilePopSheet(ctx, s, extra = {}) {
   const li = (attrs, ic, t, sub, end = '') => `<div class="tt-li2" ${attrs}><span class="st">${ic}</span><div><b>${esc(t)}</b><small>${esc(sub)}</small></div>${end}</div>`;
   const {m} = ctx, id = s.id;
   if (id === 'lights-on') {
-    const on = Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members).sort((a, b) => a.fullName.localeCompare(b.fullName));
+    const on = lightsOn(m, ctx.p).sort((a, b) => a.fullName.localeCompare(b.fullName));
     return `${head('bulb', 'Lights on', on.length ? `${on.length} on` : 'All off')}${on.length ? `<div class="sheet-actions" style="justify-content:flex-start;margin:0 0 14px"><button class="btn primary" data-act="house-off">${icon('power')}All off</button></div>` : ''}
       <div class="tt-list">${on.map(e => `<button class="gn" data-act="toggle" data-id="${esc(e.id)}"><span class="st" style="background:rgba(${glowOf(e)},.3);color:rgb(${glowOf(e)})">${entityIcon(e, false)}</span>${esc(e.fullName || e.name)}<span>${e.dimmable ? `${e.brightness || 100}%` : 'On'}</span></button>`).join('') || '<p class="hint">Every light is off.</p>'}</div>`;
   }

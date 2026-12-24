@@ -6558,7 +6558,7 @@ ${TT} .tt-rnd svg.i{width:28px;height:28px}${TT} .tt-rnd.on{background:var(--ink
 ${TT} .tt-pill,${TT} .tt-chips .tt-pill{display:inline-flex;align-items:center;gap:10px;height:52px;padding:0 22px;border-radius:26px;background:var(--track);color:var(--ink);font-size:19px;font-weight:600;white-space:nowrap}
 ${TT} .tt-pill svg.i{width:24px;height:24px}
 ${TT} .tt-pills,${TT} .tt-chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;overflow:hidden;max-height:114px}
-${TT}.tt-room .tt-pill.on{background:color-mix(in srgb,var(--accent) 34%,var(--track))}${TT}.tt-room.tt-l.tt-ctl .tt-chips{max-height:238px}   /* GitHub #19: Large holds four rows of the room's devices */
+${TT}.tt-room .tt-pill.on{background:color-mix(in srgb,var(--accent) 34%,var(--track))}${TT}.tt-room.tt-l.tt-ctl .tt-chips{max-height:238px}${TT}.tt-room .tt-pill{max-width:100%;min-width:0;flex:none}${TT}.tt-room .tt-pt{overflow:hidden;text-overflow:ellipsis}${TT}.tt-room.tt-w .tt-chips{flex-wrap:nowrap;max-height:none;overflow-x:auto;scrollbar-width:none;touch-action:pan-x;margin-right:-4px}${TT}.tt-room.tt-w .tt-chips::-webkit-scrollbar{display:none}   /* GitHub #19: Large holds four rows of the room's devices */
 ${TT} .tt-do{margin-left:auto;flex:none;width:38px;height:38px;border-radius:19px;display:flex;align-items:center;justify-content:center;gap:3px;background:var(--track);color:var(--ink)}
 ${TT} .tt-do svg.i{width:22px;height:22px}${TT} .tt-do.heat{background:var(--heat);color:#fff}${TT} .tt-do.cool{background:var(--cool);color:#fff}${TT} .tt-do.good{background:var(--good);color:#fff}${TT} .tt-do.sunny{background:#f5b301;color:#3a2600}
 ${TT} .tt-do b{width:4px;height:17px;border-radius:2px;background:currentColor;transform:scaleY(.4);transform-origin:50% 100%}${TT} .tt-do b:nth-child(2){transform:scaleY(1)}${TT} .tt-do b:nth-child(3){transform:scaleY(.65)}
@@ -8164,7 +8164,7 @@ return rows.length ? `<div class="ph-rows">${rows.join('')}</div>` : '';
 const houseRow = (page, ic, title, sub, cls) => `<button class="ph-row ${cls}" ${page === 'lights' ? 'data-act="lights-on"' : `data-act="nav" data-v="${page}"`} data-key="ph-row-${page}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${icon('chev')}</span></button>`;
 function lightsOn(m, p, ignored = true) {
 const out = new Set(p.lightsIgnored || []);
-return Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members && e.room && e.available && canReachRoom(p, e.room) && !(ignored && out.has(e.id)));
+return Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members && e.room && e.available && canReachRoom(p, e.room) && !isHidden(p, `room:${e.room}`, e.id) && !(ignored && out.has(e.id)));
 }
 function lightsOnSheet({m, p}, s) {
 const out = new Set(p.lightsIgnored || []), now = lightsOn(m, p), ids = new Set([...(s.ids || []), ...now.map(e => e.id)]);
@@ -13422,7 +13422,7 @@ return {cls: 'clk', label, body: `${dayArc(ctx)}<div class="tt-clock num">${c.ti
       ${pills}`};
 },
 status: (ctx, id, z) => {
-const iss = ctx.issues || [], lights = Object.values(ctx.m.entities).filter(e => e.kind === 'light' && e.on && !e.members).length;
+const iss = ctx.issues || [], lights = lightsOn(ctx.m, ctx.p).length;
 const playing = ctx.m.players.map(x => ctx.m.entities[x]).filter(e => e?.state === 'playing');
 const lines = [...iss.slice(0, z === 'l' ? 4 : 2).map(i => [i.severity === 'bad' ? 'alert' : 'alert', i.title, i.severity]),
 ...(lights ? [['bulb', `${lights} light${lights === 1 ? '' : 's'} on`, '']] : []), ...playing.slice(0, 1).map(e => ['music', `${e.title || 'Playing'} \u00b7 ${e.name}`, ''])];
@@ -13504,7 +13504,7 @@ return {tile: true, cls: `tt-shade${open ? ' on' : ''}${e.available ? '' : ' una
 body: `<span class="fill"></span><div class="tt-row"><span class="tt-ic">${entityIcon(e)}</span><span class="pct num"></span></div><div><div class="tt-n">${esc(name)}</div><div class="tt-s">${esc(coverStatus(e))}</div></div>`};
 },
 'lights-on': ctx => {
-const all = Object.values(ctx.m.entities).filter(e => e.kind === 'light' && !e.members), on = all.filter(e => e.on), rooms = new Set(on.map(e => e.room).filter(Boolean)).size;
+const on = lightsOn(ctx.m, ctx.p), lit = new Set(on.map(e => e.id)), all = [...on, ...Object.values(ctx.m.entities).filter(e => e.kind === 'light' && !e.members && !lit.has(e.id) && !isHidden(ctx.p, `room:${e.room}`, e.id))], rooms = new Set(on.map(e => e.room).filter(Boolean)).size;
 return {cls: '', label: `Lights on: ${on.length}`, body: `${tlHd('bulb', 'Lights on')}<div><div class="tt-v num">${on.length}</div><div class="tt-s">${on.length ? `${rooms || 1} room${rooms === 1 ? '' : 's'}` : 'All off'}</div></div>
       ${tlFx(ctx, `<span class="tt-bulbs" aria-hidden="true">${all.slice(0, 12).map(e => `<i class="${e.on ? 'on' : ''}" style="--c:${glowOf(e)}"></i>`).join('')}</span>`)}`};
 },
@@ -13620,10 +13620,10 @@ const ids = roomDeviceIds(ctx, rid), lit = ids.filter(x => ctx.m.entities[x]?.ki
 const t = R.temperature, hum = R.humidity, scenes = (R.scenes || []).filter(x => ctx.m.entities[x]).slice(0, z === 'l' ? 4 : 2);
 const off = lit ? `<button class="tt-pill" data-act="room-off" data-room="${esc(rid)}">${icon('power')}All off</button>` : '';
 const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && !e.members && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
-const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}${esc(e.name)}</button>`;
+const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}<span class="tt-pt">${esc(e.name)}</span></button>`;
 return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}\u00b0` : ''}`, body: `${roomGlow(ctx, ids)}${tlHd('sofa', name)}
       <div>${t != null ? `<div class="tt-v num">${tlR(t)}\u00b0${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
-      ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}">${esc(ctx.m.entities[x].name)}</button>`).join('')}</div>` : ''}</div>`};
+      ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}"><span class="tt-pt">${esc(ctx.m.entities[x].name)}</span></button>`).join('')}</div>` : ''}</div>`};
 },
 people: (ctx, id, z) => {
 const ps = ctx.m.people, home = ps.filter(x => x.home).length;
@@ -13963,7 +13963,7 @@ const head = (ic, t, sub) => `<div class="sheet-h"><span class="iconbtn" style="
 const li = (attrs, ic, t, sub, end = '') => `<div class="tt-li2" ${attrs}><span class="st">${ic}</span><div><b>${esc(t)}</b><small>${esc(sub)}</small></div>${end}</div>`;
 const {m} = ctx, id = s.id;
 if (id === 'lights-on') {
-const on = Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members).sort((a, b) => a.fullName.localeCompare(b.fullName));
+const on = lightsOn(m, ctx.p).sort((a, b) => a.fullName.localeCompare(b.fullName));
 return `${head('bulb', 'Lights on', on.length ? `${on.length} on` : 'All off')}${on.length ? `<div class="sheet-actions" style="justify-content:flex-start;margin:0 0 14px"><button class="btn primary" data-act="house-off">${icon('power')}All off</button></div>` : ''}
       <div class="tt-list">${on.map(e => `<button class="gn" data-act="toggle" data-id="${esc(e.id)}"><span class="st" style="background:rgba(${glowOf(e)},.3);color:rgb(${glowOf(e)})">${entityIcon(e, false)}</span>${esc(e.fullName || e.name)}<span>${e.dimmable ? `${e.brightness || 100}%` : 'On'}</span></button>`).join('') || '<p class="hint">Every light is off.</p>'}</div>`;
 }

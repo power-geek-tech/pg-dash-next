@@ -4,6 +4,7 @@ import {esc, entityIcon} from './html.js';
 import {floorRooms} from '../core/quick.js';
 import {settingsLink} from './arrange.js';
 import {hasService, canReachRoom} from '../core/profiles.js';
+import {isHidden} from '../core/arrange.js';
 import {playersOn} from '../core/players.js';
 import {laundryBusy} from '../core/laundry.js';
 import {timeText} from '../core/time.js';
@@ -39,10 +40,11 @@ export const houseRow = (page, ic, title, sub, cls) => `<button class="ph-row ${
 // ── Lights on (3.0.6): Around the house's lights line opens a popup of the lights that are on, room by room. A tap turns one
 // off, and that's all it does; a hold offers to leave it out of the count (profile.lightsIgnored, Settings → Rooms → Lights).
 
-/** The lights Around the house counts: on, answering, in a room this display reaches, not a group, not left out. */
+/** The lights Around the house and the Lights on tile count: on, answering, in a room this display reaches, not a group, not hidden from
+ * its room (a second copy of a lamp, GitHub #33: the Rooms page doesn't count those either), not left out. */
 export function lightsOn(m, p, ignored = true) {
   const out = new Set(p.lightsIgnored || []);
-  return Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members && e.room && e.available && canReachRoom(p, e.room) && !(ignored && out.has(e.id)));
+  return Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members && e.room && e.available && canReachRoom(p, e.room) && !isHidden(p, `room:${e.room}`, e.id) && !(ignored && out.has(e.id)));
 }
 
 /** The popup's lights: those on now, plus those that were on when it opened (`s.ids`), so a tile turned off stays where it was. */
