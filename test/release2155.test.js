@@ -44,12 +44,12 @@ test('item 45: labels come from the display registry and the label registry', ()
   assert.deepEqual(out.map(e => e.labels), [['outside_door'], []]);
 });
 
-test('item 45: the menu says Move to… and names the section; the picker says where each choice puts it', () => {
+test('item 45: the menu says Change type and what it is now; the picker says where each choice puts it', () => {
   const m = buildModel(house({'binary_sensor.kit_door': ['outside_door']}));
   const p = defaultProfile('d', 'hall'), ctx = {m, p, now: new Date(), use24: false, layout: {name: 'wide'}};
   const menu = menuSheet(ctx, {type: 'item', id: 'binary_sensor.front_door', section: 'doors-out', haName: 'Front Door'});
-  assert.match(menu, /Move to…/);
-  assert.match(menu, /In Outside doors &amp; windows now|In Outside doors & windows now/);
+  assert.match(menu, /Change type/);
+  assert.match(menu, /Now: Outside door/);   // 3.1.1: Change type says what it is now
   assert.doesNotMatch(menu, /What is it on\?/);
   const pick = contactSheet(ctx, 'binary_sensor.kit_door');
   assert.match(pick, /Outside door, from its label in Home Assistant/);

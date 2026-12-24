@@ -89,10 +89,10 @@ export function historySheet(ctx, s, data) {
   const picker = `<div class="hist-sensors" role="group" aria-label="Sensor" ${sectionAttr(sec)}>${list.map(chip).join('')}${showHidden}</div>`;
   const hours = rangeHours(s.range);
   const ranges = `<div class="seg hist-range" role="group" aria-label="Time span">${HISTORY_RANGES.map(([id, label]) => `<button data-act="hist-range" data-v="${id}" aria-pressed="${id === (s.range || '24h')}">${label}</button>`).join('')}</div>`;
-  const note = sel.available ? '' : `<p class="hint hist-note">${icon('alert')}This sensor isn't reporting right now. Its earlier readings are shown.</p>`;
+  const note = sel.available ? '' : `<p class="hint hist-note">${icon('alert')}This sensor isn’t reporting right now. Its earlier readings are shown.</p>`;
   let body;
   if (!data || data.status === 'loading') body = `<div class="hist-msg"><span class="spin"></span>Loading history…</div>`;
-  else if (data.status === 'error') body = `<div class="hist-msg"><b>History isn't available</b><span>Home Assistant didn't return this sensor's history. The recorder may be off or set to skip it.</span><button class="btn" data-act="hist-retry">Try again</button></div>`;
+  else if (data.status === 'error') body = `<div class="hist-msg"><b>History isn’t available</b><span>Home Assistant didn’t return this sensor’s history. The recorder may be off or set to skip it.</span><button class="btn" data-act="hist-retry">Try again</button></div>`;
   else {
     const g = chartPaths(data.points, data.start, data.end), st = summarize(data.points, data.end);
     if (!g || !st) body = `<div class="hist-msg"><b>No readings in the last ${esc(HISTORY_RANGES.find(r => r[2] === hours)[1])}</b><span>Home Assistant has nothing recorded for ${esc(sel.name)} in this time.</span></div>`;

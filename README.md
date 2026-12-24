@@ -106,7 +106,7 @@ Most homes need no other configuration. If you do, see the [card options](docs/S
 **Control and convenience**
 - 📷 **Cameras from automations**: set the page helper to a camera's ID, or add `?camera=camera.garage` to the address, to open that camera's live view.
 - ✋ **Ask before running**: any script, scene, toggle or switch can ask "Are you sure?" before a tap runs it.
-- 🔇 **All Media Off** on the Media page, and every *All off* can leave out what you choose.
+- 🔇 **All media off** on the Media page, and every *All off* can leave out what you choose.
 - 🔒 **Locks and garage doors, one tap sooner**: *Tap to lock* works on Security, and the history popup has Lock / Unlock and Open / Close.
 - 📺 **A day's forecast** when you tap a day, and **a remote pad** for TVs and streaming boxes.
 - 🧺 **Washers and dryers** show as one tile each in their room, found by their cycle.
@@ -173,7 +173,7 @@ PG Dash shows its version and your browser's in **Settings → About**. See [Bro
 
 ## Updating
 
-New versions appear in Home Assistant under **Settings → Updates**, and your settings are kept. Afterward, choose **Settings → Backup & Reset → Refresh Dashboard** on each display. If a release isn't showing yet, see [Updating](docs/FAQ.md#updating). The [changelog](CHANGELOG.md) has what's new.
+New versions appear in Home Assistant under **Settings → Updates**, and your settings are kept. Afterward, choose **Settings → Backup & Reset → Refresh the dashboard** on each display. If a release isn't showing yet, see [Updating](docs/FAQ.md#updating). The [changelog](CHANGELOG.md) has what's new.
 
 ## Roadmap
 

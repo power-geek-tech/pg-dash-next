@@ -89,3 +89,54 @@ test('a removed card stops an alarm recording and a sound, and frees the screen 
   const vid = INDEX.slice(INDEX.indexOf('  _clockVideo(root, id'), INDEX.indexOf('  _clockVideo(root, id') + 900);
   assert.match(vid, /if \(!id\) \{[\s\S]*v\.removeAttribute\('src'\); v\.load\(\)[\s\S]*URL\.revokeObjectURL\(this\._svVideo\.url\)[\s\S]*this\._svVideo = null/);
 });
+
+test('theme files: only the one on screen and the one before it stay in memory', async () => {
+  const {createThemeFiles} = await import('../src/core/themefile.js');
+  const V = '3.1.1', fetch = async url => ({ok: true, json: async () => ({id: url.match(/theme-(\w+)\.json/)[1], version: V, css: `.x{color:red}`})});
+  const f = createThemeFiles({fetch, scriptUrl: 'https://ha.local/hacsfiles/pg-dash-next/pg-dash-next.js', version: V});
+  const show = async id => { f.keep(id); f.load(id); await new Promise(r => setTimeout(r, 0)); };
+  for (const id of ['winter', 'beach', 'lodge', 'kaiju']) await show(id);   // tried four
+  assert.deepEqual(['winter', 'beach', 'lodge', 'kaiju'].map(id => f.state(id)), [undefined, undefined, 'ready', 'ready']);
+  await show('lodge');   // back to the one before: still there, nothing fetched
+  assert.equal(f.state('lodge'), 'ready');
+  await show('winter');   // one that went comes back
+  assert.equal(f.state('winter'), 'ready');
+  assert.equal(f.state('kaiju'), undefined);
+});
+
+test('the bundle loses its comments, indentation and blank lines, and nothing else', async () => {
+  const {leanCode} = await import('../scripts/lean.mjs');
+  const src = [
+    '// a comment',
+    '/**',
+    ' * a block',
+    ' */',
+    'let a = 6 / 2 / 1;   // division',
+    '  const re = /\\/\\*[^*/]*\\*\\//g, s = "it\'s // not a comment", t = \'/* nor this */\';',
+    'const css = `.x{color:red}   /* kept: it is the stylesheet */',
+    '    .y{margin:0}',
+    '',
+    '  ${[1, 2].map(n => `<i>${n / 2}</i>`).join(\'\')}`;',
+    'function f(x) {',
+    '',
+    '  return /^a/.test(x) ? x.split(/,/) : (x) / 2;',
+    '}',
+    'const o = {a: 1}, b = a++ / 2;   /* one line */ const c = typeof /x/;',
+  ].join('\n');
+  const lean = leanCode(src);
+  assert.equal(lean, [
+    'let a = 6 / 2 / 1;',
+    'const re = /\\/\\*[^*/]*\\*\\//g, s = "it\'s // not a comment", t = \'/* nor this */\';',
+    'const css = `.x{color:red}   /* kept: it is the stylesheet */',
+    '    .y{margin:0}',
+    '',
+    '  ${[1, 2].map(n => `<i>${n / 2}</i>`).join(\'\')}`;',
+    'function f(x) {',
+    'return /^a/.test(x) ? x.split(/,/) : (x) / 2;',
+    '}',
+    'const o = {a: 1}, b = a++ / 2; const c = typeof /x/;',
+  ].join('\n'));
+  // The same code: what it computes doesn't change.
+  const run = code => new Function(`${code}; return [a, re.source, s, t, css, f('a,b'), f(8), b, c];`)();
+  assert.deepEqual(run(lean), run(src));
+});

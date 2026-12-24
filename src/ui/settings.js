@@ -34,7 +34,6 @@ import {quickCard, pageName} from './quick.js';
 import {pgSettingsRow} from './pgbutton.js';
 import {alarmModes, ALARM_MODES} from '../core/actions.js';
 import {protectTargets, protectChosen, cleanProtect, armModes, armMode} from '../core/protect.js';
-import {SCALING} from '../core/layout.js';
 import {reading} from './history.js';
 import {findPage} from './finder.js';
 import {contactList, CONTACT_WORDS} from '../core/finder.js';
@@ -212,7 +211,7 @@ function aboutCard(ctx) {
   const [os, type, size] = deviceWords(p), kv = rows => `<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join('')}</div>`;
   return `${updateCard(ctx)}<section class="card about" data-key="about">
         <div class="card-h"><h3>Support information</h3><span class="sub">Screenshot this card when asking for help</span></div>
-        ${kv([['Version', `PG Dash (Next) ${version}`], ['Active layout', `${LAYOUT_NAMES[layout.name]}${layout.tiny ? ' (short screen)' : ''} · ${p.layout === 'auto' ? 'chosen automatically' : 'set in Settings'}`]])}
+        ${kv([['Version', `PG Dash (Next) ${version}`], ['Active layout', `${LAYOUT_NAMES[layout.name]}${layout.tiny ? ' (short screen)' : ''} · ${p.layout === 'auto' ? 'chosen automatically' : 'set in Layout & Pages'}`]])}
         <div class="sect-t">Selected in setup</div>
         ${kv([['System', os || 'Not answered'], ['Device type', type || 'Not answered'], [p.os === 'computer' ? 'Resolution' : 'Model or size', size || (p.deviceType === 'phone' ? 'Not asked for phones' : 'Not answered')]])}
         <div class="sect-t">Detected on this device</div>
@@ -348,7 +347,7 @@ function roomChoice({m, p}) {
     : showRow(`data-act="show-tap" data-k="room" data-id="${esc(id)}" data-key="show-room-${esc(id)}"`, roomOn(p, m, id), m.rooms[id].name));
   return (rooms.length ? setCard('Rooms on this display', `<p class="set-note">Shown on Rooms, Climate and Media. ${p.rooms === 'all' ? 'Rooms you add to Home Assistant later show up too.' : 'Rooms you add to Home Assistant later stay off.'}</p>
         ${floorRooms(m).map(([fid, name, rs]) => `<div data-key="sf-${esc(fid)}"><div class="sect-t">${esc(name)}</div><div class="page-list cols">${rs.map(roomRow).join('')}</div></div>`).join('')}`,
-      {sub: `${on} of ${rooms.length} on this display`, key: 'rooms-card', end: `<button class="chip" data-act="show-tap" data-k="rooms">${on === rooms.length ? 'Turn all off' : 'Turn all on'}</button>`}) : '')
+      {sub: `${on} of ${rooms.length} on this display`, key: 'rooms-card', end: `<button class="chip" data-act="show-tap" data-k="rooms">${on === rooms.length ? 'Hide all' : 'Show all'}</button>`}) : '')
     + quickCard(m, p);
 }
 
@@ -360,15 +359,14 @@ function navigationPage({m, p, layout, states = {}, tabs = enabledPages(p)}) {
   return setCard('Layout', `<div class="set-row layout-row"><div><b>Layout</b><span>${p.layout === 'phone' ? 'Phone · one column, five page buttons and back-button support · on this device only' : 'Auto adapts to size and rotation · Phone suits the Home Assistant app'}</span></div>${seg('layout', p.layout, LAYOUT_CHOICES)}</div>
         ${dockRow(up, 'Navigation position, upright', 'upright')}
         ${dockRow(side, 'Navigation position, landscape', 'turned sideways')}
-        ${SCALING ? `<div class="set-row"><div><b>Size</b><span>Scale everything on this screen · ${p.zoom}%</span></div><input type="range" min="70" max="140" step="5" value="${p.zoom}" data-set="zoom"></div>` : ''}
         ${pgSettingsRow({m, p}, tabs)}
         ${layout.name === 'phone' ? '' : setToggle('hideSidebar', p.hideSidebar, 'Hide Home Assistant’s sidebar', p.hideSidebar ? 'PG Dash takes the full width · Home Assistant’s ☰ button at the top still opens the sidebar' : 'Home Assistant’s menu down the side stays as it is · on, PG Dash takes the full width')}
         ${setToggle('navScroll', p.navScroll, 'Scrolling navigation', p.navScroll ? 'On a phone, slide the page buttons sideways when they don’t all fit · a thin bar under them shows there’s more' : 'On a phone, the first four page buttons stay put and the rest are under More')}`,
   {sub: `now ${layout.width}×${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` · enlarged to ${Math.round(layout.zoom * 100)}%`}`})
     + pagesCard(p, layout)
-    + setCard('Default Page', `<div class="set-row"><div><b>Default Page</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage, p)} is off on this display, so ${pageName(start, p)} opens until it’s back on`}</span></div>
-          <select class="field" data-set="defaultPage" aria-label="Default Page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-        <div class="set-row"><div><b>Return to Default Page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start, p)}` : 'Stays on the last page'} · the screensaver is set separately</span></div>
+    + setCard('Default page', `<div class="set-row"><div><b>Opens on</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage, p)} is off on this display, so ${pageName(start, p)} opens until it’s back on`}</span></div>
+          <select class="field" data-set="defaultPage" aria-label="Default page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+        <div class="set-row"><div><b>Return to the default page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start, p)}` : 'Stays on the last page'} · the screen saver is set separately</span></div>
           ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>
         ${pageHelperRow(p, states)}`);
 }
@@ -545,7 +543,7 @@ const sportsAbout = () => setCard('Good to know', infoList([
   ['TeamTracker:', 'live scores, schedules and results from ESPN, one sensor per team.', `<div class="set-links">${extLink(TT_REPO, 'info', 'TeamTracker on GitHub')}${extLink(TT_INSTALL, 'download', 'Open in the Marketplace')}</div>`],
   ['Wrestling Tracker:', 'upcoming shows, match cards and results for the wrestling promotions you follow.', `<div class="set-links">${extLink(WR_REPO, 'info', 'Wrestling Tracker on GitHub')}${extLink(WR_INSTALL, 'download', 'Open in the Marketplace')}</div>`],
 ]), {key: 'sports-about'});
-const wrInstallRow = `<div class="set-row inline"><div><b>Wrestling Tracker</b><span>Not installed · shows from WWE, AEW and more, on the Sports page and Home</span></div><a class="btn primary set-install" href="${WR_INSTALL}" target="_blank" rel="noopener">${icon('download')}Install Integration</a></div>`;
+const wrInstallRow = `<div class="set-row inline"><div><b>Wrestling Tracker</b><span>Not installed · shows from WWE, AEW and more, on the Sports page and Home</span></div><a class="btn primary set-install" href="${WR_INSTALL}" target="_blank" rel="noopener">${icon('download')}Install the integration</a></div>`;
 
 function sportsSettings(ctx) {
   const {p, layout, states} = ctx, teams = allTeams(states, p), page = pageCard(ctx, 'sports');
@@ -554,7 +552,7 @@ function sportsSettings(ctx) {
     + (src.wrestling ? setToggle('sportsWrestling', p.sportsWrestling !== false, 'Show Wrestling Tracker', p.sportsWrestling !== false ? 'Your promotions’ shows, on the Sports page and Home' : 'Off · no wrestling on this display') : '')
     + (src.wrestling ? '' : src.teams ? wrInstallRow : '');
   if (!teams.length && srcRows) return page + setCard('Sports scores', `${srcRows}<div class="empty">Both are off on this display, so there’s no Sports page or card. Switch one on to bring them back.</div>`, {key: 'sports-set'}) + sportsAbout();
-  if (!teams.length) return page + setCard('Sports scores', `${src.wrestling ? '' : wrInstallRow}<div class="empty">No TeamTracker or Wrestling Tracker sensors yet. Add TeamTracker (one sensor per team) or Wrestling Tracker (your wrestling promotions) in Home Assistant, from the Home Assistant Marketplace, and the Sports page and Home's Sports card appear.</div>`, {key: 'sports-set'}) + sportsAbout();
+  if (!teams.length) return page + setCard('Sports scores', `${src.wrestling ? '' : wrInstallRow}<div class="empty">No TeamTracker or Wrestling Tracker sensors yet. Add TeamTracker (one sensor per team) or Wrestling Tracker (your wrestling promotions) in Home Assistant, from the Home Assistant Marketplace, and the Sports page and Home’s Sports card appear.</div>`, {key: 'sports-set'}) + sportsAbout();
   // The Sports page (2.48.0) hides teams in its own section, by holding a card; Home's card has the switches below.
   const hid = (p.hidden?.teams || []).filter(id => teams.some(g => g.id === id)).length;
   const pageRow = hasService(p, 'sports') ? `<div class="set-row"><div><b>On the Sports page</b><span>${hid ? `${teams.length - hid} of ${teams.length} teams` : 'Every team'} · hold a card to rename, move or hide it</span></div></div>` : '';
@@ -646,7 +644,7 @@ function climatePage(ctx) {
 // Shortcuts on the Climate page (2.37.0): a light, switch, fan or shade, for a fan by the thermostat or the shades on a sunny window.
 function climateScSetting(m, p) {
   const n = p.climateShortcuts.filter(id => m.entities[id]).length;
-  return setCard('Shortcuts', `<div class="set-row inline"><div><b>On the Climate page</b><span>${n ? `${n} of up to ${CLIMATE_SC_MAX}` : 'A light, switch, fan or shade, one tap away'}</span></div><span class="row-end">${n > 1 ? `<button class="chip" data-act="climate-sc-arrange">${icon('grip')}Arrange</button>` : ''}<button class="chip" data-act="climate-sc-add">${icon('plus')}${n ? 'Choose' : 'Add Shortcut'}</button></span></div>`, {key: 'climate-sc-card'});
+  return setCard('Shortcuts', `<div class="set-row inline"><div><b>On the Climate page</b><span>${n ? `${n} of up to ${CLIMATE_SC_MAX}` : 'A light, switch, fan or shade, one tap away'}</span></div><span class="row-end">${n > 1 ? `<button class="chip" data-act="climate-sc-arrange">${icon('grip')}Arrange</button>` : ''}<button class="chip" data-act="climate-sc-add">${icon('plus')}${n ? 'Choose' : 'Add a shortcut'}</button></span></div>`, {key: 'climate-sc-card'});
 }
 
 // Temperature steps: how thermostats show their temperature and setting, and how far a tap or drag moves it. Half degrees can't go
@@ -812,9 +810,9 @@ function vehiclesPage(ctx) {
   const statRow = ([k, name]) => { const on = !p.carHide.includes(k); return showRow(`data-act="car-stat" data-v="${k}"`, on, name); };
   return pageCard(ctx, 'vehicles')
     + setCard('Cars', cars.length ? cars.map(carRow).join('')
-      + (shown > 1 ? `<div class="set-row inline"><div><b>Order</b><span>Drag the cards into the order you like · or hold a car and choose Move</span></div><button class="chip" data-act="car-arrange">${icon('grip')}Arrange</button></div>` : '')
+      + (shown > 1 ? `<div class="set-row inline"><div><b>Order</b><span>Drag the cards into the order you like · or hold a car and choose Reorder</span></div><button class="chip" data-act="car-arrange">${icon('grip')}Arrange</button></div>` : '')
       + '<p class="set-note">Hold a car’s card to rename it or change its photo. Something missing, or a device that isn’t a car? Find it in <b>Find a Device</b> and say what it is.</p>'
-      : '<div class="empty">No cars found in Home Assistant. A car shows up once its integration is set up, or when you mark a device as part of a car in Find a Device.</div>', {sub: cars.length ? `${shown} of ${cars.length} shown` : ''})
+      : '<div class="empty">No cars found in Home Assistant. A car shows up once its integration is set up, or when you mark a device as part of a car in Find a Device.</div>', {sub: cars.length ? `${shown} of ${cars.length} on this display` : ''})
     + (cars.length ? setCard('On each card', `<div class="page-list">${CAR_STATS.map(statRow).join('')}</div>
       <div class="set-row"><div><b>Low fuel or battery</b><span>Below ${p.carLow}% the level turns red</span></div>${seg('carLow', p.carLow, [10, 15, 20, 25].map(v => [v, `${v}%`]))}</div>`) : '')
     + vehiclesAbout(p);
@@ -945,7 +943,7 @@ function lockedSettings(ctx) {
     <div class="set-col">${setCard('', `<div class="lock-on"><span class="ic">${icon('lock')}</span><div><b>Interface lock is on</b><span>${LOCK_NOTE}</span></div></div>
         <button class="btn primary" data-act="set" data-k="locked" data-v="false">${icon('unlock')}Turn off Interface lock</button>`, {key: 'locked-card'})}
       ${setCard('', `<div class="set-row inline"><div><b>Dashboard Tutorial</b><span>How to tap, slide, change colors and hold</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>
-        <div class="set-row inline"><div><b>Refresh Dashboard</b><span>Loads the page again</span></div><button class="chip" data-act="refresh-page">${icon('refresh')}Refresh</button></div>`, {key: 'locked-more'})}
+        <div class="set-row inline"><div><b>Refresh the dashboard</b><span>Loads the page again</span></div><button class="chip" data-act="refresh-page">${icon('refresh')}Refresh</button></div>`, {key: 'locked-more'})}
       ${aboutCard(ctx)}</div></div>`;
 }
 

@@ -32,4 +32,4 @@ The Marketplace installed only `pg-dash-next.js`, the file attached to the relea
 
 ## The loader (2.18.0)
 
-Built with the Christmas theme. A display tries the file beside the main file first (a manual install that copies `dist/`, and the demo), then jsDelivr at `@v<version>`; it checks the file's id and version, and refuses CSS with `@import` or a `url()` that isn't `data:`. The file is fetched once per page load and left to the browser's cache. How to add one: `docs/DEVELOPMENT.md` → Themes.
+Built with the Christmas theme. A display tries the file beside the main file first (a manual install that copies `dist/`, and the demo), then jsDelivr at `@v<version>`; it checks the file's id and version, and refuses CSS with `@import` or a `url()` that isn't `data:`. The file is fetched when the theme shows and left to the browser's cache; nothing is stored by PG Dash itself. The page keeps only the theme on screen and the one before it (3.1.1), so trying every theme doesn't fill a tablet's memory, and one chosen again comes back from the browser's cache. How to add one: `docs/DEVELOPMENT.md` → Themes.

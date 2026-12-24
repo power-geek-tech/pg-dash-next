@@ -15,10 +15,10 @@ export function backupCard() {
         <div class="card-h"><h3>${title}</h3></div>
         <div class="actions-list backup-list">${rows}</div>
       </section>`;
-  return card('Refresh', row('refresh-page', 'refresh', 'Refresh Dashboard', 'Reloads the page with the latest version · keeps your settings'))
-    + card('Backup', row('export-open', 'download', 'Export Dashboard Settings', 'Saves this display’s settings to a file')
-      + row('import-open', 'upload', 'Import Dashboard Settings', 'Replaces this display’s settings with a saved file'))
-    + card('Reset', row('reset-ask', 'alert', 'Reset Dashboard to Factory Settings', 'Erases this display’s settings and starts setup again', 'danger'));
+  return card('Refresh', row('refresh-page', 'refresh', 'Refresh the dashboard', 'Reloads the page with the latest version · keeps your settings'))
+    + card('Backup', row('export-open', 'download', 'Export settings', 'Saves this display’s settings to a file')
+      + row('import-open', 'upload', 'Import settings', 'Replaces this display’s settings with a saved file'))
+    + card('Reset', row('reset-ask', 'alert', 'Reset to factory settings', 'Erases this display’s settings and starts setup again', 'danger'));
 }
 
 /** The two reset prompts. They never depend on Settings → Security → Confirm sensitive security actions. */
@@ -28,14 +28,14 @@ export function resetSheet(s) {
     <p class="fix">This permanently erases this device’s PG Dash customizations, including its theme, shortcuts, names, order and hidden items. It can’t be undone, and you’ll need to go through first-run setup again. Home Assistant and your other displays aren’t changed.</p>
     <div class="sheet-actions" data-key="reset-2"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn danger" data-act="reset-do" ${s.busy ? 'disabled' : ''}>${s.busy ? 'Resetting…' : 'Reset Dashboard'}</button></div>`
     : `${backupHead('alert', 'Are you sure?', 'This resets PG Dash on this device to its factory settings.', true)}
-    <p class="fix">To keep a copy of how it’s set up now, cancel and choose Export Dashboard Settings first.</p>
+    <p class="fix">To keep a copy of how it’s set up now, cancel and choose Export settings first.</p>
     <div class="sheet-actions" data-key="reset-1"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn primary" data-act="reset-next">Continue</button></div>`;
 }
 
 /** `can`: {save, share} says what this browser can do with a file. */
 export function exportSheet(s, {displays, own, can}) {
   const list = Object.values(displays).sort((a, b) => (b.id === own) - (a.id === own) || a.name.localeCompare(b.name));
-  return `${backupHead('download', 'Export Dashboard Settings', 'Theme, rooms, names, order, hidden items, shortcuts and pages')}
+  return `${backupHead('download', 'Export settings', 'Theme, rooms, names, order, hidden items, shortcuts and pages')}
     ${list.length > 1 ? `<div class="set-row"><div><b>Display</b><span>Any display that uses this Home Assistant account</span></div><select class="field" data-export-id aria-label="Display to export">${list.map(p => `<option value="${esc(p.id)}" ${p.id === s.id ? 'selected' : ''}>${esc(p.name)}${p.id === own ? ' (this one)' : ''}</option>`).join('')}</select></div>` : ''}
     <p class="fix">The file lists names of your rooms, devices and people. It has no passwords, PINs or sign-in details.</p>
     ${can.save ? '' : `<p class="fix"><b>This display’s kiosk app can’t save files from a page.</b> Open PG Dash on a phone or computer with the same Home Assistant account, and export this display from there. Or copy the settings as text here.</p>`}
@@ -46,7 +46,7 @@ const SETTING_WORDS = {dock: 'navigation position (upright)', dockWide: 'navigat
 
 /** Choosing a file, then what it would change. `plan` is planImport()'s answer for the file in `s.file`; `skins` and `layouts` name the themes and layouts. */
 export function importSheet(s, {m, p, plan, skins, layouts}) {
-  if (!s.file) return `${backupHead('upload', 'Import Dashboard Settings', 'From a file exported on this or another device')}
+  if (!s.file) return `${backupHead('upload', 'Import settings', 'From a file exported on this or another device')}
     <p class="fix">Importing <b>replaces this display’s own customization</b>. You’ll see what’s in the file before anything changes.</p>
     <p class="fix">If this device can’t open the file, open it on another device, copy its text, and choose <b>Paste text</b>.</p>
     ${s.error ? `<div class="alert bad import-error" role="alert"><span class="ic">${icon('alert')}</span><div><b>${esc(s.error)}</b><span>Your current settings haven’t changed.</span></div></div>` : ''}

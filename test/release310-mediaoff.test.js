@@ -1,4 +1,4 @@
-// 3.1.0, item 75: All Media Off on the Media page, and Exclude from All Media Off in a player's hold menu (profile allOffSkip).
+// 3.1.0, item 75: All media off on the Media page, and Exclude from All media off in a player's hold menu (profile allOffSkip).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildModel} from '../src/core/model.js';
@@ -23,7 +23,7 @@ const ctx = (p = {}) => ({m, p: prof(p), layout: {name: 'wide', width: 1280, hei
 const ents = ids => ids.map(id => m.entities[id]);
 const players = ents(['media_player.den_tv', 'media_player.den_radio', 'media_player.den_frame', 'media_player.den_box', 'media_player.den_old']);
 
-test('All Media Off turns off what can turn off, stops what can only stop, and leaves off and held-out players alone', () => {
+test('All media off turns off what can turn off, stops what can only stop, and leaves off and held-out players alone', () => {
   let r = mediaOffCalls(players);
   assert.deepEqual(r.calls, [{domain: 'media_player', service: 'turn_off', data: {entity_id: ['media_player.den_tv', 'media_player.den_radio', 'media_player.den_frame']}},
     {domain: 'media_player', service: 'media_stop', data: {entity_id: ['media_player.den_box']}}]);
@@ -39,16 +39,16 @@ test('All Media Off turns off what can turn off, stops what can only stop, and l
 });
 
 test('the Media page shows the button only while something it would switch is on', () => {
-  assert.match(renderMedia(ctx()), /data-act="media-off"[^>]*>.*All Media Off/);
+  assert.match(renderMedia(ctx()), /data-act="media-off"[^>]*>.*All media off/);
   const all = players.map(e => e.id);
   assert.doesNotMatch(renderMedia(ctx({allOffSkip: all})), /media-off/);
 });
 
-test('a player’s hold menu: Exclude from All Media Off, then Include with All Media Off; the setting is kept', () => {
+test('a player’s hold menu: Exclude from All media off, then Include in All media off; the setting is kept', () => {
   const id = 'media_player.den_frame', menu = p => menuSheet(ctx(p), {id, section: 'players', haName: 'x'});
-  assert.match(menu(), /data-act="alloff-toggle" data-id="media_player\.den_frame"|Exclude from All Media Off/);
-  assert.match(menu(), /Exclude from All Media Off/);
-  assert.match(menu({allOffSkip: [id]}), /Include with All Media Off/);
+  assert.match(menu(), /data-act="alloff-toggle" data-id="media_player\.den_frame"|Exclude from All media off/);
+  assert.match(menu(), /Exclude from All media off/);
+  assert.match(menu({allOffSkip: [id]}), /Include in All media off/);
   assert.deepEqual(prof({allOffSkip: [id, 'light.den_lamp', 'switch.x', 'nope']}).allOffSkip, [id, 'light.den_lamp']);
 });
 

@@ -135,7 +135,7 @@ test('switching presets changes pages and rooms only, and nothing until it is sa
 test('hiding the Default Page falls back to Home, the review says so, and the choice returns with the page', () => {
   const mine = prof('kitchen', {defaultPage: 'security'}), draft = proposePreset(mine, 'guest', m);
   assert.deepEqual([startPage(mine), startPage(draft), draft.defaultPage], ['security', 'home', 'security']);
-  assert.match(renderSetup(withDraft({...startQuick(mine), step: 'review', preset: 'guest'}, mine, m), {m, p: mine}), /Security is this display’s Default Page\. While it’s off, Home opens instead/);
+  assert.match(renderSetup(withDraft({...startQuick(mine), step: 'review', preset: 'guest'}, mine, m), {m, p: mine}), /Security is this display’s default page\. While it’s off, Home opens instead/);
   assert.equal(startPage(proposePreset(draft, 'house', m)), 'security');
 });
 

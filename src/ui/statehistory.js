@@ -32,7 +32,7 @@ export function stateHistorySheet(ctx, s, data) {
   const hours = rangeHours(s.range);
   let body;
   if (!data || data.status === 'loading') body = '<div class="hist-msg"><span class="spin"></span>Loading history…</div>';
-  else if (data.status === 'error') body = `<div class="hist-msg"><b>History isn't available</b><span>Home Assistant didn't return this device's history. The recorder may be off or set to skip it.</span><button class="btn" data-act="sh-retry">Try again</button></div>`;
+  else if (data.status === 'error') body = `<div class="hist-msg"><b>History isn’t available</b><span>Home Assistant didn’t return this device’s history. The recorder may be off or set to skip it.</span><button class="btn" data-act="sh-retry">Try again</button></div>`;
   else if (!data.rows.length) body = `<div class="hist-msg"><b>Nothing recorded in the last ${esc(HISTORY_RANGES.find(r => r[2] === hours)[1])}</b><span>Home Assistant has no history for ${esc(name)} in this time.</span></div>`;
   else {
     const {rows, start, end} = data, span = end - start;

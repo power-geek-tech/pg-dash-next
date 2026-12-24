@@ -32,7 +32,7 @@ function sharedChips(m, id, section, inShortcuts = null, locked = false, skip = 
   const e = m.entities[id], shade = e?.kind === 'cover', out = skip?.includes(id);
   const allOff = skip && e ? `<button class="chip ghost" data-act="alloff-toggle" data-id="${esc(id)}" title="${esc(shade ? 'Open every one and Close every one leave it where it is' : 'All off, All lights off and the screen saver’s Lights off leave it on')}">${icon(out ? 'power' : 'hand')}${out ? (shade ? 'Include in Open all and Close all' : 'Include in All off') : (shade ? 'Exclude from Open all and Close all' : 'Exclude from All off')}</button>` : '';
   return `<div class="tools">${inShortcuts == null ? '' : `<button class="chip ghost" data-act="shortcut-toggle" data-id="${esc(id)}">${icon(inShortcuts ? 'check' : 'plus')}${inShortcuts ? 'In shortcuts' : 'Add to shortcuts'}</button>`}<button class="chip ghost" data-act="rename" data-id="${esc(id)}">${icon('pencil')}Rename</button>
-    ${section ? `<button class="chip ghost" data-act="move" data-sec="${esc(section)}">${icon('grip')}Move</button><button class="chip ghost" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}">${icon('eyeoff')}Hide from ${esc(sectionLabel(m, section))}</button>` : ''}${allOff}</div>`;
+    ${section ? `<button class="chip ghost" data-act="move" data-sec="${esc(section)}">${icon('grip')}Reorder</button><button class="chip ghost" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}">${icon('eyeoff')}Hide from ${esc(sectionLabel(m, section))}</button>` : ''}${allOff}</div>`;
 }
 
 /** The panes a light's panel offers: White (shades of white), Color, and Effects (its effects and saved presets). */
@@ -180,8 +180,8 @@ function itemActions(ctx, id, section, tile = null) {
   if (e.kind === 'action') out.push(e.domain === 'input_boolean' ? ['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA] : ['run', 'sparkle', 'Run now', '', idA]);
   else if (e.kind === 'switch' || e.kind === 'automation') out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
   // Ask before running (3.1.0): a script, scene, toggle or switch that shouldn't run at one tap on a wall display asks "Are you sure?" first.
-  if (['action', 'switch', 'automation'].includes(e.kind)) out.push(['ask-first', 'shield', 'Ask before running', 'Are you sure? at every tap, on this display', idA, (ctx.p.askFirst || []).includes(id)]);
-  else if (e.kind === 'opening') out.push(['contact-open', 'door', 'Move to…', `In ${CONTACT_SECTIONS[e.where]} now`, idA]);
+  if (['action', 'switch', 'automation'].includes(e.kind)) out.push(['ask-first', 'shield', e.kind === 'switch' || e.domain === 'input_boolean' ? 'Ask before switching' : 'Ask before running', 'Are you sure? at every tap, on this display', idA, (ctx.p.askFirst || []).includes(id)]);
+  else if (e.kind === 'opening') out.push(['contact-open', 'door', 'Change type', `Now: ${CONTACT_WORDS[e.where]?.[0] || 'Outside door'}`, idA]);
   else if (e.kind === 'light') {
     if (e.hue) out.push(['color', 'brush', 'Color & effects', '', idA]);
     if (e.dimmable || e.color) out.push(['light-sheet', 'sun', e.hue ? 'Brightness' : 'Brightness & white', '', idA]);
@@ -247,7 +247,7 @@ export function menuSheet(ctx, s) {
     return `${head}<div class="sect-t">Name on this display</div>
       <div class="rename"><input class="field" data-alias-input value="${esc(alias || name)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off">
         <button class="btn primary" data-act="alias-save" data-id="${esc(id)}">Save</button></div>
-      <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(id)}">Use “${esc(s.haName)}” again</button>` : ''}</p>`;
+      <p class="hint">Only this display uses this name. Home Assistant isn’t changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(id)}">Use “${esc(s.haName)}” again</button>` : ''}</p>`;
   }
   // An item's own row: an action, or with a sixth part (on or off) a setting with a switch.
   const row = (act, i, label, sub, attrs = '', on) => (on == null ? `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>` : menuSwitch(act, i, label, sub, on, attrs));
@@ -257,11 +257,10 @@ export function menuSheet(ctx, s) {
   // Interface lock: what the thing can do, and nothing that changes the dashboard.
   if (p.locked) return `${head}<div class="actions-list">${own.map(a => row(...a)).join('')}${details}</div><p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
   return `${head}<div class="actions-list">
-    ${own.map(a => row(...a)).join('')}${own.length ? '<div class="menu-gap"></div>' : ''}
+    ${own.map(a => row(...a)).join('')}${allOffRow(e, p, row)}${own.length || allOffRow(e, p, row) ? '<div class="menu-gap"></div>' : ''}
     ${row('rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', `data-id="${esc(id)}"`)}
     ${!isArea && PLACEABLE.has(id.split('.')[0]) ? row('place-open', 'home', 'Move to another room', roomName ? `Now in ${roomName}` : 'Choose its room', `data-id="${esc(id)}"`) : ''}
-    ${allOffRow(e, p, row)}
-    ${camSc ? (ctx.admin ? `${camScIds(ctx, `camera.${sec.slice(6)}`).length > 1 ? row('move', 'grip', 'Move', 'In this camera’s shortcuts · every display', `data-sec="${esc(sec)}"`) : ''}${row('hide-item', 'eyeoff', 'Remove from this camera', 'On every display · an admin can add it again', `data-sec="${esc(sec)}" data-id="${esc(id)}"`)}` : '') : sec === 'thermostats' ? row('page-arrange', 'grip', 'Move', 'On the Climate page', 'data-v="climate"') : homeCam ? row('hide-item', 'eyeoff', 'Hide from Home Screen', 'It stays on Security · show it again in Settings → Home Page', `data-sec="${HOME_CARDS}" data-id="card.camera"`) : sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Move', `In ${shortcut ? 'the shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
+    ${camSc ? (ctx.admin ? `${camScIds(ctx, `camera.${sec.slice(6)}`).length > 1 ? row('move', 'grip', 'Reorder', 'In this camera’s shortcuts · every display', `data-sec="${esc(sec)}"`) : ''}${row('hide-item', 'eyeoff', 'Remove from this camera', 'On every display · an admin can add it again', `data-sec="${esc(sec)}" data-id="${esc(id)}"`)}` : '') : sec === 'thermostats' ? row('page-arrange', 'grip', 'Move', 'On the Climate page', 'data-v="climate"') : homeCam ? row('hide-item', 'eyeoff', 'Hide from Home Screen', 'It stays on Security · show it again in Settings → Home Page', `data-sec="${HOME_CARDS}" data-id="card.camera"`) : sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Reorder', `In ${shortcut ? 'the shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
     ${shortcut ? row('add-sc', 'plus', 'Add more shortcuts', 'Scripts, scenes, lights & more') : ''}
     ${pz && pz.kind === 'preset' && !pz.home ? row('hide-item', 'trash', 'Remove position', 'Only from this display · add it again any time', `data-id="${esc(id)}" data-sec="${esc(sec)}"`) : ''}
     ${sec && !camSc && !homeCam && !(pz && pz.kind === 'preset' && !pz.home) ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : climateSc ? 'Remove from Climate' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia || climateSc ? shortcut || climateSc ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room’s reading' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
@@ -274,10 +273,10 @@ export function menuSheet(ctx, s) {
  * now (*Exclude from All off*) and flips to *Include in All off* once it's held out. Speakers and TVs: All Media Off (3.1.0). Switches have no row: no All off button touches them.
  */
 function allOffRow(e, p, row) {
-  if (e?.id?.startsWith('media_player.')) {   // All Media Off on the Media page (3.1.0)
+  if (e?.id?.startsWith('media_player.')) {   // All media off on the Media page (3.1.0)
     const out = (p.allOffSkip || []).includes(e.id);
-    return row('alloff-toggle', out ? 'power' : 'hand', out ? 'Include with All Media Off' : 'Exclude from All Media Off',
-      out ? 'Now left on when All Media Off is tapped' : 'All Media Off will leave this one on', `data-id="${esc(e.id)}"`);
+    return row('alloff-toggle', out ? 'power' : 'hand', out ? 'Include in All media off' : 'Exclude from All media off',
+      out ? 'Now left on when All media off is tapped' : 'All media off will leave this one on', `data-id="${esc(e.id)}"`);
   }
   if (!e?.id || !(e.kind === 'light' || e.kind === 'fan' || (e.kind === 'cover' && !e.access))) return '';
   const out = (p.allOffSkip || []).includes(e.id), shade = e.kind === 'cover';

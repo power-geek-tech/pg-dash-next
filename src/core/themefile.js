@@ -1,7 +1,8 @@
 // Themes in their own file (item 7C). A theme with pictures lives in themes/<id>/ and the build turns it into
 // dist/pg-dash-theme-<id>.json: {id, version, css}. Only styles and pictures (as data: addresses), never script.
 // A display fetches the file when the theme shows, first from beside the main file, then from jsDelivr at this release's tag
-// (the Marketplace installs only the main file: docs/THEME-FILES.md). The browser's cache keeps it; nothing is installed.
+// (the Marketplace installs only the main file: docs/THEME-FILES.md). The browser's cache keeps it; nothing is installed, and the
+// page keeps only the theme on screen and the one before it.
 
 /** Themes whose styles come from their own file. */
 export const FILE_SKINS = ['christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'datarain', 'sakura', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju'];
@@ -71,6 +72,7 @@ export function themeFileCss(data, id, version) {
  */
 export function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}}) {
   const files = new Map();
+  let recent = [];   // the themes shown last, newest first
   async function get(id) {
     for (const url of themeFileUrls(id, scriptUrl, version)) {
       try {
@@ -89,6 +91,13 @@ export function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}
   return {
     load,
     retry: id => { if (files.get(id)?.state === 'failed') files.delete(id); load(id); },
+    // Only the theme on screen and the one before it stay in memory (3.1.1), so trying every theme doesn't keep them all, and the
+    // end of a preview is instant. One that goes comes back from the browser's cache if it's chosen again. One still loading, or
+    // that failed (so it isn't asked for again by itself), is kept.
+    keep: id => {
+      if (id && recent[0] !== id) recent = [id, ...recent.filter(k => k !== id)].slice(0, 2);
+      for (const [k, f] of files) if (!recent.includes(k) && f.state === 'ready') files.delete(k);
+    },
     state: id => files.get(id)?.state,
     css: id => files.get(id)?.css || '',
   };

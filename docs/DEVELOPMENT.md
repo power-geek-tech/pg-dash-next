@@ -28,6 +28,8 @@ Commit `dist/pg-dash-next.js` with the sources: the demo uses it, the Marketplac
 - no import cycles;
 - every top-level name is unique across all modules (the build checks this).
 
+The built file has no comments, indentation or blank lines (`scripts/lean.mjs`, since 3.1.1): about a fifth smaller, so each display downloads less and keeps less source in memory. Strings, templates and regular expressions are copied exactly and every line break between statements stays. Each module's name stays above it (`// ── src/…`), to find code in the built file; read and change the sources. A regular expression can't follow a closing parenthesis (`if (x) /re/…`): the tokenizer would take its slash for a division.
+
 ## Principles
 
 - **Redraws stay cheap on a large home.** Home Assistant sends a new `states` object with every change, and a page can be drawn many times between changes. Anything that searches every entity (`Object.entries(states)`) on a redraw keeps its answer in a `WeakMap` keyed by that `states` object, as `pgDashUpdate()`, `allTeams()`, `wrestlingTeams()`, `timerList()` and `alarmPlaces()` do (3.1.1). Write dates with `usDate(d, options)` from `src/core/time.js`, never `toLocaleDateString()` or its time and date-and-time versions: those make a new formatter at every call. Measure with `scripts/soak.mjs`, or a CPU profile of a few hundred `_render()` calls with a few thousand extra entities in the states.

@@ -151,10 +151,10 @@ test('Settings → Screen Saver: the savers, then (Name) Options, the Schedule a
   const card = clockCard(ctx({kind: 'fruit', rules: [{from: '21:00', to: '07:00', kind: 'clock'}]}));
   for (const k of SAVERS) assert.match(card, new RegExp(`data-op="kind" data-v="${k}"`));
   assert.match(card, /data-v="fruit" aria-pressed="true"/);
-  const order = ['Bitten Fruit Options', '<h3>Schedule</h3>', '<h3>General Settings</h3>'].map(t => card.indexOf(t));
+  const order = ['Bitten Fruit options', '<h3>Schedule</h3>', '<h3>General settings</h3>'].map(t => card.indexOf(t));
   assert.ok(order.every((x, i) => x > 0 && (!i || x > order[i - 1])), String(order));
-  assert.doesNotMatch(card, /Night Clock Options|saver-edit/);   // only the chosen saver's Options, though the Schedule uses Night Clock too
-  assert.match(clockCard(ctx({kind: 'clock'})), /Night Clock Options[\s\S]*data-k="face"/);
+  assert.doesNotMatch(card, /Night Clock options|saver-edit/);   // only the chosen saver's Options, though the Schedule uses Night Clock too
+  assert.match(clockCard(ctx({kind: 'clock'})), /Night Clock options[\s\S]*data-k="face"/);
   assert.doesNotMatch(clockCard(ctx({kind: 'clock'})), /Upload|data-clock-photo/);   // only Custom takes a photo
   assert.match(card, /data-v="character"[^>]*>Bolt</);
   assert.match(card, /data-saver-rule="0:from"/);
@@ -162,8 +162,8 @@ test('Settings → Screen Saver: the savers, then (Name) Options, the Schedule a
   assert.doesNotMatch(card, /data-act="clock"/);   // the one Preview is the page's
   assert.match(clockHeadAction(ctx({kind: 'fruit'})), /data-act="clock" data-v="fruit"[^>]*>[\s\S]*Preview/);
   assert.equal(clockHeadAction(ctx({kind: 'none'})), '');
-  assert.match(clockCard(ctx({kind: 'custom'})), /Custom Options[\s\S]*data-clock-photo="custom"[\s\S]*data-k="accent"/);
-  assert.doesNotMatch(clockCard(ctx({kind: 'none'})), /Options<\/h3>/);
+  assert.match(clockCard(ctx({kind: 'custom'})), /Custom options[\s\S]*data-clock-photo="custom"[\s\S]*data-k="accent"/);
+  assert.doesNotMatch(clockCard(ctx({kind: 'none'})), /options<\/h3>/);
   const c = ctx(), idx = settingsIndex(c);
   assert.equal(searchSettings(idx, 'clock mode', c.p)[0].sec, 'clock');
   assert.equal(pgLabel(c.m, c.p, ['home']), 'Screen saver');

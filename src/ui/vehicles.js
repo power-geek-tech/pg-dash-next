@@ -310,7 +310,7 @@ export function carRowMenuSheet(ctx, s) {
     return `${head}<div class="sect-t">Name on this display</div>
       <div class="rename"><input class="field" data-alias-input value="${esc(name)}" maxlength="60" placeholder="${esc(ha)}" autocomplete="off">
         <button class="btn primary" data-act="alias-save" data-id="${esc(s.id)}">Save</button></div>
-      <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(s.id)}">Use “${esc(ha)}” again</button>` : ''}</p>`;
+      <p class="hint">Only this display uses this name. Home Assistant isn’t changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(s.id)}">Use “${esc(ha)}” again</button>` : ''}</p>`;
   }
   const row = (act, ic, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`;
   const d = s.id.split('.')[0], id = `data-id="${esc(s.id)}"`, v = `data-v="${esc(car.id)}"`;
@@ -326,7 +326,7 @@ export function carRowMenuSheet(ctx, s) {
     ${menuSwitch('car-card', 'car', 'On the car’s card', carded ? 'Shows on the Vehicles page' : 'Only here in Details', carded, `data-id="${esc(part)}" data-v="${esc(car.id)}"`)}
     ${tires ? '' : row('car-row-rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', id)}
     ${menuSwitch('car-fold', 'down', `Behind ${what}`, behind ? `Shows after a tap on ${what}` : `Shows without a tap on ${what}`, behind, `${id} data-sec="${esc(s.sec)}"`)}
-    ${row('move', 'grip', 'Move', ctl ? 'In the controls' : 'In the readings', `data-sec="${esc(s.sec)}"`)}
+    ${row('move', 'grip', 'Reorder', ctl ? 'In the controls' : 'In the readings', `data-sec="${esc(s.sec)}"`)}
     ${row('hide-item', 'eyeoff', 'Hide', 'From Details on this display', `data-sec="${esc(s.sec)}" ${id}`)}
   </div>${p.showIds ? menuIdLine(s.id) : ''}`;
 }
@@ -341,7 +341,7 @@ export function carMenuSheet(ctx, s) {
     return `${head}<div class="sect-t">Name on this display</div>
       <div class="rename"><input class="field" data-alias-input value="${esc(car.name)}" maxlength="60" placeholder="${esc(s.haName || '')}" autocomplete="off">
         <button class="btn primary" data-act="car-alias-save" data-v="${esc(car.id)}">Save</button></div>
-      <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="car-alias-reset" data-v="${esc(car.id)}">Use “${esc(s.haName || '')}” again</button>` : ''}</p>`;
+      <p class="hint">Only this display uses this name. Home Assistant isn’t changed.${alias ? ` <button class="linkbtn" data-act="car-alias-reset" data-v="${esc(car.id)}">Use “${esc(s.haName || '')}” again</button>` : ''}</p>`;
   }
   const row = (act, ic, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`;
   const v = `data-v="${esc(car.id)}"`, asks = p.confirmSecurity === false ? '' : 'Asks first';
@@ -358,7 +358,7 @@ export function carMenuSheet(ctx, s) {
   return `${head}<div class="actions-list">${own.join('')}<div class="menu-gap"></div>
     ${row('car-rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', v)}
     <label class="gn"><input type="file" accept="image/*" data-car-photo="${esc(car.id)}" hidden><span class="st" style="background:var(--track)">${icon('upload')}</span>${car.picture ? 'Change photo' : 'Add a photo'}<span>On every display</span></label>
-    ${many ? row('move', 'grip', 'Move', 'In the cars', 'data-sec="cars"') : ''}
+    ${many ? row('move', 'grip', 'Reorder', 'In the cars', 'data-sec="cars"') : ''}
     ${row('car-hide', 'eyeoff', 'Hide', 'From Vehicles on this display', v)}
     ${row('set-open', 'settings', 'Vehicle settings', 'What each card shows', 'data-v="vehicles"')}
   </div>${p.showIds ? menuIdLine(`device:${car.id}`) : ''}`;
@@ -477,7 +477,7 @@ export function carHistorySheet(ctx, s, data) {
   const now = `<div class="car-now"><span>Now</span><b class="num">${esc(stateText(st, s.id))}</b></div>`;
   let body;
   if (!data || data.status === 'loading') body = '<div class="hist-msg"><span class="spin"></span>Loading history…</div>';
-  else if (data.status === 'error') body = `<div class="hist-msg"><b>History isn't available</b><span>Home Assistant didn't return this reading's history. The recorder may be off or set to skip it.</span><button class="btn" data-act="ch-retry">Try again</button></div>`;
+  else if (data.status === 'error') body = `<div class="hist-msg"><b>History isn’t available</b><span>Home Assistant didn’t return this reading’s history. The recorder may be off or set to skip it.</span><button class="btn" data-act="ch-retry">Try again</button></div>`;
   else if (data.points) {
     const g = chartPaths(data.points, data.start, data.end), sum = summarize(data.points, data.end);
     const fmt = v => `${Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : +v.toFixed(1)}${unit ? `${unit === '%' ? '' : ' '}${unit}` : ''}`;

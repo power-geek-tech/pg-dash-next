@@ -401,7 +401,7 @@ class PgDash extends HTMLElement {
       this._loadRepairs();
       this._versionCheck(true);
     } catch (err) {
-      this.shadowRoot.getElementById('view').innerHTML = `<div class="empty" style="padding:30px">PG Dash (Next) couldn't read Home Assistant: ${esc(err?.message || err)}</div>`;
+      this.shadowRoot.getElementById('view').innerHTML = `<div class="empty" style="padding:30px">PG Dash (Next) couldn’t read Home Assistant: ${esc(err?.message || err)}</div>`;
     }
   }
 
@@ -822,7 +822,7 @@ class PgDash extends HTMLElement {
     const cam = !page && this._namedCamera(now.state);
     if (!page && !cam) return;
     this._closeClock();
-    this._lastTouch = Date.now();   // Return to Default Page counts from now
+    this._lastTouch = Date.now();   // Return to the default page counts from now
     if (cam) { this._arrange = null; this._sheet = {type: 'camera', id: cam}; return this._render(); }   // a camera's ID opens its live view, on any page (3.1.0)
     if (page !== this._view || this._sheet || this._arrange) this._go(page);
   }
@@ -1253,7 +1253,7 @@ class PgDash extends HTMLElement {
     const words = `${leftText(sec)}${name ? ` · ${name}` : ''}`;
     if (ks) {
       const ok = await window.kioskSatellite.startTimer({hours: Math.floor(sec / 3600), minutes: Math.floor(sec / 60) % 60, seconds: sec % 60, name});
-      return ok ? this._toast(`Timer started · ${words}`, 'clock') : this._toast("The timer didn't start · Home Assistant didn't answer", 'alert');
+      return ok ? this._toast(`Timer started · ${words}`, 'clock') : this._toast("The timer didn’t start · Home Assistant didn’t answer", 'alert');
     }
     if (!helper) return this._toast('No timer helper to start', 'alert');
     this._call(helperStart(helper, sec));
@@ -1699,6 +1699,7 @@ class PgDash extends HTMLElement {
       this._render();
     }});
     const file = FILE_SKINS.includes(skin);
+    if (file) this._themeFiles.keep(skin);
     if (file) this._themeFiles.load(skin);
     const ready = file && this._themeFiles.state(skin) === 'ready', css = ready ? this._themeFiles.css(skin) : '';
     const style = this.shadowRoot.getElementById('theme-file');
@@ -2254,7 +2255,7 @@ class PgDash extends HTMLElement {
 
   _resolve(scr) {
     const p = this._profile;
-    return resolveLayout({...scr, layout: p.layout, zoom: p.zoom, deviceType: p.deviceType, scale: uiScale(p, scr, screen)});
+    return resolveLayout({...scr, layout: p.layout, deviceType: p.deviceType, scale: uiScale(p, scr, screen)});
   }
 
   _layout() {
@@ -2983,7 +2984,7 @@ class PgDash extends HTMLElement {
   /** Opens the media browser on a player, through its first library (more than one shows as tabs). */
   _openBrowse(id) {
     const e = this._model.entities[id], sources = browseSources(e);
-    if (!sources.length) return this._toast(`${e?.name || 'This player'} can't browse media`, 'alert');
+    if (!sources.length) return this._toast(`${e?.name || 'This player'} can’t browse media`, 'alert');
     const back = this._sheet?.type === 'room' ? this._sheet : null;
     this._sheet = {type: 'browse', id, via: sources[0].id, stack: [], node: null, thumbs: {}, back};
     return this._browseFetch();
@@ -2998,7 +2999,7 @@ class PgDash extends HTMLElement {
     try {
       node = await this._hass.connection.sendMessagePromise({type: 'media_player/browse_media', entity_id: s.via,
         ...(top ? {media_content_id: top.id, media_content_type: top.type} : {})});
-    } catch (err) { error = `Couldn't open this: ${err?.message || err?.code || err}`; }
+    } catch (err) { error = `Couldn’t open this: ${err?.message || err?.code || err}`; }
     if (this._sheet?.type !== 'browse' || this._sheet.req !== req) return;
     this._sheet = {...this._sheet, node, error, loading: false};
     this._render();
@@ -3098,7 +3099,6 @@ class PgDash extends HTMLElement {
     const {ok, profile: saved, synced} = await this._store.replace(profile);
     if (!ok) return false;
     this._replaced = (this._replaced || 0) + 1;
-    clearTimeout(this._zoomSave);
     Object.assign(this, {_profile: saved, _synced: synced, _sheet: null, _arrange: null, _selPlayer: null, _setupLater: false, _lesson: null, _scrolls: {}, _html: null});
     this._refresh();
     this._loadEvents();
@@ -3402,14 +3402,14 @@ class PgDash extends HTMLElement {
         const nm = itemName(m, id), shade = e?.kind === 'cover', media = id.startsWith('media_player.');
         this._save({allOffSkip: out ? list.filter(x => x !== id) : [...list, id]});
         this._haptic();
-        return this._toast(out ? `${nm} is back in ${shade ? 'Open all and Close all' : media ? 'All Media Off' : 'All off'}`
-          : shade ? `${nm} stays where it is when every shade in its room opens or closes` : media ? `${nm} stays on when All Media Off is tapped` : `${nm} stays on when All off, All lights off or the screen saver’s Lights off is tapped`,
+        return this._toast(out ? `${nm} is back in ${shade ? 'Open all and Close all' : media ? 'All media off' : 'All off'}`
+          : shade ? `${nm} stays where it is when every shade in its room opens or closes` : media ? `${nm} stays on when All media off is tapped` : `${nm} stays on when All off, All lights off or the screen saver’s Lights off is tapped`,
           out ? 'power' : 'hand', () => this._save({allOffSkip: before}));
       }
-      case 'media-off': {   // All Media Off (3.1.0): the players this display's Media page lists, except those held out
+      case 'media-off': {   // All media off (3.1.0): the players this display's Media page lists, except those held out
         const r = mediaOffCalls(playerOrder(m, this._profile), this._profile.allOffSkip);
         this._haptic();
-        if (!r.count) return this._toast(r.kept ? `Nothing turned off · ${r.kept} left on, not in All Media Off` : 'Every speaker and TV is already off', 'power');
+        if (!r.count) return this._toast(r.kept ? `Nothing turned off · ${r.kept} left on, not in All media off` : 'Every speaker and TV is already off', 'power');
         this._call(r.calls);
         for (const id2 of r.off) this._optimistic(id2, {state: 'off'});
         return this._toast(`Turned off ${r.count} speaker${r.count === 1 ? '' : 's'} & TV${r.count === 1 ? '' : 's'}${r.kept ? ` · ${r.kept} left on` : ''}`, 'power');
@@ -4756,11 +4756,6 @@ class PgDash extends HTMLElement {
       } else if (t.matches('[data-find-search]')) {
         this._findQ = t.value;
         root.querySelector('[data-find-list]').innerHTML = findList(this._ctx(), t.value);
-      } else if (t.matches('[data-set=zoom]')) {
-        this._profile = {...this._profile, zoom: +t.value};
-        this._layout();
-        clearTimeout(this._zoomSave);
-        this._zoomSave = setTimeout(() => this._save({zoom: +t.value}), 400);
       }
     });
     root.addEventListener('change', ev => {

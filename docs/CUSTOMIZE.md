@@ -10,7 +10,7 @@ Press and hold any tile, shortcut, room, player, thermostat, lock, door or camer
 
 - its own actions (toggle, run, unlock, watch the camera's live video);
 - its on/off settings for this display, each a row with a switch like the ones in Settings: **On Home's shortcuts** (lights, fans, switches, scenes and scripts), **Show on Home** (speakers and TVs) and **Live view** (a camera on Security). The menu stays open, so you see the switch change;
-- **Rename**, **Move** and **Hide**, saved for this display and this section only;
+- **Rename**, **Reorder** and **Hide**, saved for this display and this section only;
 - **Move to another room** (lights, switches, fans, shades, scenes and sensors), the same room picker as *Find a Device → Change its room*. It moves it on this display only. A Home Assistant administrator also sees **Also move it in Home Assistant**: with it on, PG Dash asks first, then changes the room in Home Assistant itself, so every dashboard, automation and voice assistant that uses rooms sees it. If the device has other entities, you choose between *the whole device* (they move too, and they're named) and *just this one*. If Home Assistant refuses, nothing changes;
 - **More settings**, which opens Home Assistant's own panel for it;
 - at the very bottom, in small faint text, its Home Assistant entity ID (such as `light.kitchen_island`, or `area: kitchen` for a room), for telling devices apart when troubleshooting. Tap it to copy it. The light, fan and shade popups end with it too. Lists of devices to choose from (a room's sensor, *Volume from*, *Play together*, speakers and TVs, shortcuts, Find a Device, the Outside and Inside sources, hidden items) show each row's ID at its right end, or under its name on small screens. **Settings → This Device → Lock & IDs → Show entity IDs in menus** turns all of them off.
@@ -21,7 +21,7 @@ Home Assistant's own names and areas are never changed, except by *Also move it 
 
 Home has a shortcuts panel for scripts, scenes, lights, switches, toggles and buttons you use every day. Tap **Add +** to pick the first ones from a searchable list. For more, press and hold the panel or any shortcut and choose **Add more shortcuts**, or hold any device and switch on **On Home's shortcuts**. **Move shortcuts** in the panel's menu lets you drag them into order, remove them or add more.
 
-**Ask before running** *(since 3.1.0)*: press and hold a script, scene, toggle or switch, wherever it is, and tick **Ask before running**. From then on a tap on that display asks *Are you sure?* first, for a panic button or a *Disable automations* script on a wall tablet. It's per display, and the interface lock keeps it from being switched off.
+**Ask before running** *(since 3.1.0)*: press and hold a script, scene, toggle or switch, wherever it is, and tick **Ask before running** (**Ask before switching** on a toggle or switch). From then on a tap on that display asks *Are you sure?* first, for a panic button or a *Disable automations* script on a wall tablet. It's per display, and the interface lock keeps it from being switched off.
 
 ## Layouts
 
@@ -114,7 +114,7 @@ For an integration PG Dash doesn't show on its own, put any Lovelace card on Hom
 - **A custom card must be installed first,** from *Settings → Marketplace* in Home Assistant. PG Dash runs inside your dashboard, so it uses whatever is installed there and nothing else needs setting up. A card that isn't installed says so on Home, and shows up as soon as it's installed and the page is reloaded.
 - **Where they go:** on Classic and phones, after Home's other cards, in the last column, one under another in the order you added them. On Tiles, wherever you put each one, at Small, Wide or Large; a taller card scrolls inside its tile. Compact and Mini keep their fixed Home and don't show them.
 - **The card is the card's own:** taps, holds and sliders inside it work as they do on a dashboard. PG Dash's menu is on the name above it, held, or through its **⋯**: **Edit card**, **Add another**, **Delete card** (with Undo) and **Hide from Home Screen** (all of them; *Add a card* brings them back). They follow your theme's colors where the card uses Home Assistant's theme colors.
-- **Each display has its own,** like everything else, and they go along in *Export Dashboard Settings*. A display can have 12. Interface lock stops adding, editing and deleting them, not using them.
+- **Each display has its own,** like everything else, and they go along in *Export settings*. A display can have 12. Interface lock stops adding, editing and deleting them, not using them.
 
 **Worth knowing:**
 

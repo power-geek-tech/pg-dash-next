@@ -49,7 +49,7 @@ export function healPlan({running, installed, resources = [], last = null, now =
   const tried = !!last && last.to === installed && now - (last.at || 0) < HEAL_GAP;
   if (old && tried) {
     issues.push({domain: 'pg_dash', issue_id: 'old_copy', severity: 'error', page: '/config/lovelace/resources',
-      title: `This display runs PG Dash ${cleanVersion(running)}`, detail: `Home Assistant has ${installed}. Refreshing didn't help, so an older copy is still being loaded.`});
+      title: `This display runs PG Dash ${cleanVersion(running)}`, detail: `Home Assistant has ${installed}. Refreshing didn’t help, so an older copy is still being loaded.`});
   }
   return {reload: old && !tried, issues};
 }

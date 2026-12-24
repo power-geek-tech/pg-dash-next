@@ -70,7 +70,7 @@ Home is the page a display opens on. It's built around **this display's room**, 
 - **Home Assistant cards**: any Lovelace card, written in YAML or copied from one of your dashboards, can sit on Home beside PG Dash's own (press and hold an empty part of Home, then **Add a card**).
 - **Tiles**: **Settings → Home Page → Home style → Tiles** swaps the cards for tiles in three sizes, on up to five screens. A bigger tile does more: a Large room tile has a button for each light, fan and switch in the room.
 
-> **Can a shortcut ask before it runs?** Yes. Press and hold a script, scene, toggle or switch and tick **Ask before running**. On that display, a tap asks *Are you sure?* first, which is handy for a panic button or a *Disable automations* script on a wall tablet.
+> **Can a shortcut ask before it runs?** Yes. Press and hold a script, scene, toggle or switch and tick **Ask before running** (**Ask before switching** on a toggle or switch). On that display, a tap asks *Are you sure?* first, which is handy for a panic button or a *Disable automations* script on a wall tablet.
 
 > **Why does Home only show one room's lights?** A wall tablet in the kitchen is mostly used for the kitchen. Showing every light in the house on Home would bury the ones you want. The rest of the house is one tap away on **Rooms**, and *Around the house* tells you when something elsewhere is on. Want the whole house on Home instead (on a phone, say)? Set **Settings → This Device → Home room** to *Custom (no single room)*.
 
@@ -137,7 +137,7 @@ Tap a lock, door or sensor's row (not its button) to see its history: when it wa
 
 > **Why does a lock say "unconfirmed"?** When a lock isn't answering, PG Dash can't know it's locked, so it never says it is. *Unconfirmed* means "check this one".
 
-> **Why is a door in the wrong list?** PG Dash guesses outside door, inside door or window from the sensor's name. Press and hold it and choose **Move to…**, or give the sensor a label in Home Assistant (**Outside door**, **Inside door**, **Window** or **Not a door**) to fix it on every display.
+> **Why is a door in the wrong list?** PG Dash guesses outside door, inside door or window from the sensor's name. Press and hold it and choose **Change type**, or give the sensor a label in Home Assistant (**Outside door**, **Inside door**, **Window** or **Not a door**) to fix it on every display.
 
 > **Why doesn't my tablet's own camera show up?** A display's own front camera is never shown on Security. Nobody needs a live view of themselves looking at the tablet.
 
@@ -149,7 +149,7 @@ Every speaker and TV, with artwork, progress, volume and a media browser.
 
 <img src="screenshots/media.webp" alt="Media: every speaker and TV" width="100%">
 
-**All Media Off**, at the top of the page while something's on, turns off every speaker and TV the page lists. One that can't be turned off is stopped or paused instead. To keep one on, such as a TV that doubles as a picture frame, press and hold it and choose **Exclude from All Media Off**.
+**All media off**, at the top of the page while something's on, turns off every speaker and TV the page lists. One that can't be turned off is stopped or paused instead. To keep one on, such as a TV that doubles as a picture frame, press and hold it and choose **Exclude from All media off**.
 
 > **Why does my speaker only show once?** A single speaker often reaches Home Assistant several times: through Cast, AirPlay, Music Assistant, Sonos and more. PG Dash recognizes copies of the same hardware and shows it once. If a duplicate still slips through, press and hold it and choose **Hide**.
 
@@ -239,7 +239,7 @@ Everything in **Settings** is for **this display**. The most useful places to st
 
 **Is my data sent anywhere?** No. PG Dash runs in your browser and talks only to your Home Assistant. No cloud, accounts or tracking. (A few pictures, such as some themes' artwork and some services' album art, load from the internet when you use them.)
 
-**How do I update?** Home Assistant shows new versions under **Settings → Updates**, and administrators see a *PG Dash … is ready* chip on Home. After updating, use **Settings → Backup & Reset → Refresh Dashboard** on each display. Your settings stay as they were.
+**How do I update?** Home Assistant shows new versions under **Settings → Updates**, and administrators see a *PG Dash … is ready* chip on Home. After updating, use **Settings → Backup & Reset → Refresh the dashboard** on each display. Your settings stay as they were.
 
 **I changed something and want it back.** Hidden things are in **Settings → Hidden Items**. A moved card goes back with **Reset** in Home's layout. To start a display over, **Settings → Backup & Reset**.
 

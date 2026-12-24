@@ -261,19 +261,21 @@ export function teamMenuSheet(ctx, s) {
     return `${head}<div class="sect-t">Name on this display</div>
       <div class="rename"><input class="field" data-alias-input value="${esc(name)}" maxlength="60" placeholder="${esc(haName)}" autocomplete="off">
         <button class="btn primary" data-act="alias-save" data-id="${esc(g.id)}">Save</button></div>
-      <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(g.id)}">Use “${esc(haName)}” again</button>` : ''}</p>`;
+      <p class="hint">Only this display uses this name. Home Assistant isn’t changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(g.id)}">Use “${esc(haName)}” again</button>` : ''}</p>`;
   }
   const row = (act, ic, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`;
   const id = `data-id="${esc(g.id)}"`, st = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24});
-  const own = row('team-open', 'trophy', g.kind === 'show' ? 'Show details' : g.state === 'IN' ? 'Watch the score' : 'Game details', g.kind === 'show' ? (g.show ? `${g.show.name} · ${st}` : st) : st, id) + row('more', 'settings', 'More settings', 'Home Assistant', `data-id="${esc(g.entity || g.id)}"`);
+  const own = row('team-open', 'trophy', g.kind === 'show' ? 'Show details' : g.state === 'IN' ? 'Watch the score' : 'Game details', g.kind === 'show' ? (g.show ? `${g.show.name} · ${st}` : st) : st, id);
+  const more = row('more', 'settings', 'More settings', 'Home Assistant', `data-id="${esc(g.entity || g.id)}"`);
   const foot = p.showIds ? menuIdLine(g.entity || g.id) : '';
-  if (p.locked) return `${head}<div class="actions-list">${own}</div><p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
+  if (p.locked) return `${head}<div class="actions-list">${own}${more}</div><p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
   const many = sportsGames(ctx).length > 1, off = (p.sportsOff || []).includes(g.id), onHome = homeKind(ctx.layout?.name) && showsCard(p, 'sports');
   return `${head}<div class="actions-list">${own}<div class="menu-gap"></div>
     ${row('team-rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', id)}
     ${many ? row('page-arrange', 'grip', 'Move', 'On the Sports page', 'data-v="sports"') : ''}
     ${onHome ? menuSwitch('sports-team', 'home', 'On Home’s Sports card', off ? 'Not on Home' : 'Shows on Home', !off, `data-v="${esc(g.id)}"`) : ''}
     ${row('hide-item', 'eyeoff', 'Hide', 'From Sports on this display', `${id} data-sec="teams"`)}
+    ${more}
     ${row('set-open', 'settings', 'Sports settings', 'Teams, logos and Home’s card', 'data-v="sports"')}
   </div>${wrShowSwitches(ctx, g)}${foot}`;
 }

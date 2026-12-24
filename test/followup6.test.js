@@ -43,7 +43,7 @@ test('Settings lists only the pages that are on, and names the page it returns t
   const html = settings(p);
   assert.deepEqual([...menu(html).matchAll(/value="(\w+)"/g)].map(x => x[1]), ['home', 'rooms', 'calendar']);
   assert.match(menu(html), /value="calendar" selected/);
-  assert.match(html, /<b>Return to Default Page<\/b><span>After 2 min without a tap, other pages go back to Calendar/);
+  assert.match(html, /<b>Return to the default page<\/b><span>After 2 min without a tap, other pages go back to Calendar/);
   assert.doesNotMatch(html, /Return to Home/);
   const off = settings({...p, services: ['rooms']});
   assert.match(menu(off), /value="home" selected/);

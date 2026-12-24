@@ -34,13 +34,13 @@ export function micState({kiosk, kioskName, kioskChecked, devices, entities, sta
   // Displays without Kiosk Satellite (a browser, the Companion app) can't have it: the button isn't shown there.
   if (!kiosk) return {status: 'none', entity: null, why: '', fix: ''};
   if (!kioskName) return kioskChecked
-    ? off("Kiosk Satellite didn't say which device this is.", 'Update Kiosk Satellite to a version that reports its device name, then reload this page.')
+    ? off("Kiosk Satellite didn’t say which device this is.", 'Update Kiosk Satellite to a version that reports its device name, then reload this page.')
     : {status: 'none', entity: null, why: '', fix: ''};   // still asking the app; nothing shows yet
   const entity = findMuteSwitch({kioskName, devices, entities, states});
   if (!entity) return off(`Home Assistant has no voice mute switch for “${kioskName}”.`,
-    `Add this display to Home Assistant (Settings → Devices & services → ESPHome; Kiosk Satellite joins as an ESPHome device) and turn on its voice assistant in Kiosk Satellite. Its “VS Mute” switch must be enabled, and the device's name in Home Assistant should match “${kioskName}”.`);
+    `Add this display to Home Assistant (Settings → Devices & services → ESPHome; Kiosk Satellite joins as an ESPHome device) and turn on its voice assistant in Kiosk Satellite. Its “VS Mute” switch must be enabled, and the device’s name in Home Assistant should match “${kioskName}”.`);
   const st = states[entity]?.state;
-  if (st !== 'on' && st !== 'off') return {...off(`${kioskName} isn't connected to Home Assistant right now.`,
+  if (st !== 'on' && st !== 'off') return {...off(`${kioskName} isn’t connected to Home Assistant right now.`,
     'Check that Kiosk Satellite is running and on the network. The button comes back when Home Assistant can reach it again.'), entity};
   // A tap shows its result at once; HA's own state wins once it moves or after a few seconds.
   const muted = pending && pending.until > Date.now() && pending.stamp === states[entity].last_updated ? pending.muted : st === 'on';

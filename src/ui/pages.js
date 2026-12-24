@@ -33,6 +33,9 @@ export function arrangePage(ctx, page) {
 }
 
 /** The menu for holding an open part of a page. */
+/** A page's settings link names the section it opens, where that isn't the page's own name. */
+const PAGE_SECTIONS = {home: 'Home Page', climate: 'Climate & Weather', weather: 'Climate & Weather', announce: 'Announcements'};
+
 export function pageMenuSheet(ctx, page) {
   const [, name, ic] = pageInfo(page, ctx.p), can = canAdjust(ctx, page);
   const row = (attrs, i, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${label}<span>${sub}</span></button>`;
@@ -42,7 +45,7 @@ export function pageMenuSheet(ctx, page) {
       ${can ? row(adjustAct(page), 'grip', 'Adjust layout', 'Move things around') : ''}
       ${can && isAdjusted(ctx, page) ? row(resetAct(page), 'refresh', 'Standard layout', 'Put everything back') : ''}
       ${page === 'security' && securityBlocks(ctx).std.flat().includes(SUMMARY) ? row(`data-act="hide-item" data-sec="${SEC_CARDS}" data-id="${SUMMARY}"`, 'eyeoff', 'Hide security status', 'Settings → Hidden Items brings it back') : ''}
-      ${row(`data-act="set-open" data-v="${page}"`, 'settings', `${esc(name)} settings`, '')}
+      ${row(`data-act="set-open" data-v="${page}"`, 'settings', `${esc(PAGE_SECTIONS[page] || name)} settings`, '')}
     </div>`;
 }
 

@@ -25,7 +25,7 @@ const device = async (h, local = h.disk()) => { const s = createProfileStore({co
 async function kitchen(h) {
   const a = await device(h);
   const p = a.current();
-  await a.save({...p, name: 'Kitchen display', os: 'android', deviceType: 'tablet', deviceSize: 'medium', zoom: 120, accent: 'mint', learned: true, seen: 'tablet-mark'});
+  await a.save({...p, name: 'Kitchen display', os: 'android', deviceType: 'tablet', deviceSize: 'medium', layout: 'compact', accent: 'mint', learned: true, seen: 'tablet-mark'});
   return a;
 }
 
@@ -66,31 +66,31 @@ test('a device of another kind keeps its own device answers and shares everythin
   assert.equal(pb.id, id);
   assert.equal(b.linked(), true);
   assert.equal(a.linked(), false, 'the first device is the display itself');
-  assert.deepEqual([pb.os, pb.deviceType, pb.deviceSize, pb.zoom, pb.learned, pb.seen], ['computer', 'desktop', 'pc-large', 100, false, 'mac-mark']);
+  assert.deepEqual([pb.os, pb.deviceType, pb.deviceSize, pb.layout, pb.learned, pb.seen], ['computer', 'desktop', 'pc-large', 'auto', false, 'mac-mark']);
   assert.equal(pb.accent, 'mint', 'the settings are the display’s');
   // A change on the Mac shows on the tablet, and the tablet's own answers stay as they were.
-  await b.save({...pb, accent: 'rose', zoom: 90, learned: true});
+  await b.save({...pb, accent: 'rose', layout: 'wide', learned: true});
   const pa = heard.at(-1);
   assert.equal(pa.accent, 'rose');
-  assert.deepEqual([pa.os, pa.deviceSize, pa.zoom, pa.learned], ['android', 'medium', 120, true]);
-  // And back: the tablet's change reaches the Mac, whose zoom stays its own.
+  assert.deepEqual([pa.os, pa.deviceSize, pa.layout, pa.learned], ['android', 'medium', 'compact', true]);
+  // And back: the tablet's change reaches the Mac, whose layout stays its own.
   const heardB = [];
   b.subscribe(p => heardB.push(p));
   await a.save({...a.current(), skin: 'studio'});
   pb = heardB.at(-1);
-  assert.deepEqual([pb.skin, pb.zoom, pb.os, pb.learned], ['studio', 90, 'computer', true]);
+  assert.deepEqual([pb.skin, pb.layout, pb.os, pb.learned], ['studio', 'wide', 'computer', true]);
 });
 
-test('a reload keeps a synced device synced, and a device of the same kind shares its zoom', async () => {
+test('a reload keeps a synced device synced, and a device of the same kind shares its layout', async () => {
   const h = house(), a = await kitchen(h), id = a.current().id, disk = h.disk();
   const b = await device(h, disk);
   await b.link(id, {os: 'android', deviceType: 'tablet', deviceSize: 'medium', seen: 'other-tablet'});
   const again = await device(h, disk), p = again.current();
   assert.equal(p.id, id);
-  assert.equal(p.zoom, 120, 'same kind: shared');
+  assert.equal(p.layout, 'compact', 'same kind: shared');
   assert.equal(p.seen, 'other-tablet', 'but where it was opened is its own');
-  await again.save({...p, zoom: 130});
-  assert.equal((await device(h)).all()[id].zoom, 130);
+  await again.save({...p, layout: 'portrait'});
+  assert.equal((await device(h)).all()[id].layout, 'portrait');
 });
 
 test('stop syncing keeps a copy, the display goes on without it, and a merge doesn’t bring it back', async () => {

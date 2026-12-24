@@ -84,7 +84,7 @@ export const PRESETS = {
 
 export function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-    hideSidebar: false, navV: 6, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+    hideSidebar: false, navV: 6, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -124,7 +124,7 @@ function cleanRoomPlayers(v, old, room) {
   return out;
 }
 
-const RETIRED = ['pin', 'homePlayers'];   // fields older versions saved and nothing reads anymore (homePlayers became roomPlayers)
+const RETIRED = ['pin', 'homePlayers', 'zoom'];   // fields older versions saved and nothing reads anymore (homePlayers became roomPlayers; zoom was the dashboard scaling, removed in 3.1.1)
 /** Fields a newer PG Dash saved and this one doesn't know. They're kept as they are, so going through this version doesn't undo them. */
 function unknownFields(p, d) {
   return Object.fromEntries(Object.entries(p).filter(([k, v]) => !Object.hasOwn(d, k) && !RETIRED.includes(k) && k !== '__proto__' && v !== undefined && JSON.stringify(v).length < 20000).slice(0, 60));
@@ -276,7 +276,6 @@ export function normalizeProfile(p, id = p?.id) {
     // An input_select or input_text an automation sets to a page's name, so this display opens it (punch list 54).
     pageHelper: typeof p.pageHelper === 'string' && /^input_(select|text)\.\w+$/.test(p.pageHelper) ? p.pageHelper : null,
     idleHome: IDLE_CHOICES.includes(+p.idleHome) ? +p.idleHome : DEFAULT_IDLE_HOME,
-    zoom: Number.isFinite(+p.zoom) ? Math.min(140, Math.max(70, Math.round(+p.zoom))) : 100,
     // Regional formats (units.js). 'auto' follows Home Assistant.
     unitTemp: TEMP_UNITS.includes(p.unitTemp) ? p.unitTemp : 'auto',
     timeFormat: TIME_FORMATS.includes(p.timeFormat) ? p.timeFormat : 'auto',
@@ -360,7 +359,7 @@ export function normalizeProfile(p, id = p?.id) {
 // then on they share one profile in Home Assistant. Each linked browser has an entry in `profile.devices`, under its own random
 // id (BROWSER_KEY), with what belongs to that device alone. The first device keeps its answers at the top of the profile.
 /** A device of another kind (system, type or size) keeps these of its own; one of the same kind shares them with the display. */
-export const KIND_FIELDS = ['os', 'deviceType', 'deviceSize', 'zoom', 'layout', 'dock', 'dockWide', 'dockPhone', 'dockPhoneWide'];
+export const KIND_FIELDS = ['os', 'deviceType', 'deviceSize', 'layout', 'dock', 'dockWide', 'dockPhone', 'dockPhoneWide'];
 /** Always each device's own: where it was last opened (deviceMark), when (usedAt), whether it has had the Dashboard Tutorial, and its name (so each one is told apart). */
 export const OWN_FIELDS = ['seen', 'usedAt', 'learned', 'deviceName', 'name'];
 const kindOf = p => `${p?.os}|${p?.deviceType}|${p?.deviceSize}`;
@@ -396,7 +395,7 @@ export function syncView(p, bid) {
 }
 /**
  * What to keep for `view`, this browser's edit of a display, when `stored` is the display as last known. A synced device keeps
- * its own answers in its entry and leaves the first device's alone; a device of the same kind shares zoom, layout and the
+ * its own answers in its entry and leaves the first device's alone; a device of the same kind shares layout and the
  * navigation's place. When the first device changes its kind, the devices that shared it keep what they had.
  */
 export function syncSplit(stored, view, bid, at) {

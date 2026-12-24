@@ -34,7 +34,7 @@ test('state follows the switch: on is muted, off is listening, anything else is 
   assert.equal(micState(tablet({mute: 'off'})).status, 'live');
   const down = micState(tablet({mute: 'unavailable'}));
   assert.equal(down.status, 'unavailable');
-  assert.match(down.why, /isn't connected/);
+  assert.match(down.why, /isn’t connected/);
   assert.equal(down.entity, 'switch.wall_tablet_vs_mute');
 });
 

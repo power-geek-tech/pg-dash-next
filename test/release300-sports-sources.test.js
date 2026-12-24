@@ -50,11 +50,11 @@ test('0.5.0: the show popup has where to watch and Attending in person', () => {
   assert.ok(!html.includes('javascript:'));
 });
 
-test('Settings → Sports: Install Integration while Wrestling Tracker is missing, gone once it’s there', async () => {
+test('Settings → Sports: Install the integration while Wrestling Tracker is missing, gone once it’s there', async () => {
   const {SETTINGS_PAGES} = await import('../src/ui/settings.js');
   const page = st => SETTINGS_PAGES.sports[2]({p: normalizeProfile({}), layout: {name: 'wide', width: 1280, height: 800}, states: st, m: {rooms: {}, entities: {}}});
   const teamsOnly = page({'sensor.team_bills': states['sensor.team_bills']});
-  assert.match(teamsOnly, /hacs_repository\/\?owner=power-geek-tech&repository=ha-wresting-tracker&category=integration[^>]*>[\s\S]*?Install Integration/);
-  assert.match(page({}), /Install Integration/);
-  assert.ok(!page(states).includes('Install Integration'));
+  assert.match(teamsOnly, /hacs_repository\/\?owner=power-geek-tech&repository=ha-wresting-tracker&category=integration[^>]*>[\s\S]*?Install the integration/);
+  assert.match(page({}), /Install the integration/);
+  assert.ok(!page(states).includes('Install the integration'));
 });

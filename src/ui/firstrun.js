@@ -68,7 +68,7 @@ function boardPrompt(win, send, dashboards) {
       await boardMark(send, 'created').catch(() => {});
       win.location.assign(`/${path}`);
     } catch (e) {
-      err.textContent = `That didn't work: ${e?.message || e}. You can still set it up by hand, as the README shows.`;
+      err.textContent = `That didn’t work: ${e?.message || e}. You can still set it up by hand, as the README shows.`;
       err.hidden = false;
       no.disabled = yes.disabled = false;
       yes.textContent = 'Try again';

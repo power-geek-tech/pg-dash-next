@@ -22,13 +22,13 @@ export function presetChoices(s, m, roomId, current = null) {
 }
 
 const toggle = (kind, id, on, label, {sec = '', ic = ''} = {}) => `<button class="chip qt" data-act="quick-tap" data-k="${kind}" data-id="${esc(id)}"${sec ? ` data-sec="${esc(sec)}"` : ''} aria-pressed="${on}" data-key="q-${esc(sec || kind)}-${esc(id)}">${ic ? icon(ic) : ''}<span>${esc(label)}</span>${icon(on ? 'check' : 'plus')}</button>`;
-const allButton = (kind, id, items) => `<button class="chip ghost qall" data-act="quick-tap" data-k="${kind}" data-id="${esc(id)}">${items.every(Boolean) ? 'Turn all off' : 'Turn all on'}</button>`;
+const allButton = (kind, id, items) => `<button class="chip ghost qall" data-act="quick-tap" data-k="${kind}" data-id="${esc(id)}">${items.every(Boolean) ? 'Hide all' : 'Show all'}</button>`;
 const heading = (title, sub, end = '') => `<div class="q-h"><h2>${title}</h2><span>${esc(sub)}</span>${end}</div>`;
 
 /** The review: pages, rooms, then devices by room and kind. Groups open one tap at a time, so a big house stays a short list. */
 export function quickReview(s, m) {
   const p = s.draft, start = startPage(p), pages = PAGES.filter(([k]) => k !== 'home');
-  const off = start !== p.defaultPage ? `<div class="q-note">${icon('alert')}<span>${pageName(p.defaultPage, p)} is this display’s Default Page. While it’s off, ${pageName(start, p)} opens instead.</span></div>` : '';
+  const off = start !== p.defaultPage ? `<div class="q-note">${icon('alert')}<span>${pageName(p.defaultPage, p)} is this display’s default page. While it’s off, ${pageName(start, p)} opens instead.</span></div>` : '';
   const rooms = Object.keys(m.rooms), roomStates = rooms.map(id => roomOn(p, m, id)), using = ['rooms', 'climate', 'media'].filter(k => hasService(p, k)).map(k => pageName(k, p));
   const roomNote = !using.length ? 'Rooms, Climate and Media are off, so these don’t show anywhere yet.'
     : `Shown on ${using.length > 1 ? `${using.slice(0, -1).join(', ')} and ${using[using.length - 1]}` : using[0]}. ${p.rooms === 'all' ? 'Rooms you add to Home Assistant later show up too.' : 'Rooms you add to Home Assistant later stay off.'}`;

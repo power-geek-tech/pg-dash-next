@@ -136,7 +136,7 @@ test('every part of a car card opens something, and the card holds for its menu'
   const ha = house(), m = buildModel(ha), ctx = ctxOf(ha, m), html = renderVehicles(ctx);
   for (const re of [/data-act="car-map" data-v="dev_car_suv"/, /data-act="car-hist" data-id="sensor.family_suv_fuel_level"/, /data-act="car-hist" data-id="sensor.family_suv_odometer"/,
     /data-act="car-tires" data-v="dev_car_suv"/, /data-act="car-climate-open" data-v="dev_car_ev"/, /data-hold="car.dev_car_suv" data-sec="cars"/]) assert.match(html, re);
-  assert.match(carMenuSheet(ctx, {id: 'dev_car_ev'}), /Unlock[\s\S]*Climate[\s\S]*Show on the map[\s\S]*Rename[\s\S]*Move[\s\S]*Hide/);
+  assert.match(carMenuSheet(ctx, {id: 'dev_car_ev'}), /Unlock[\s\S]*Climate[\s\S]*Show on the map[\s\S]*Rename[\s\S]*Reorder[\s\S]*Hide/);
   const clim = carClimateSheet(ctx, {id: 'dev_car_ev'});
   assert.match(clim, /Steering wheel heater/);
   assert.match(clim, /data-act="car-temp" data-id="climate.commuter_climate" data-v="1"/);

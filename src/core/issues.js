@@ -36,7 +36,7 @@ export function findIssues(model, {commonRooms = [], evening = false, now = Date
     .filter(e => e.kind === 'opening' && e.available && !e.open).map(e => e.name.toLowerCase()));
   for (const e of Object.values(model.entities)) {
     if (e.kind === 'lock') {
-      if (!e.available) out.push({key: `offline:${e.id}`, severity: 'bad', title: `${e.name} offline`, detail: "Can't confirm it's locked", entities: [e.id]});
+      if (!e.available) out.push({key: `offline:${e.id}`, severity: 'bad', title: `${e.name} offline`, detail: "Can’t confirm it’s locked", entities: [e.id]});
       else if (e.jammed) out.push({key: `jammed:${e.id}`, severity: 'bad', title: `${e.name} jammed`, detail: 'Check the door', entities: [e.id]});
       else if (e.locked === false) out.push({key: `unlocked:${e.id}`, severity: 'warn', title: `${e.name} unlocked`, detail: 'Tap to lock', action: 'lock', entities: [e.id]});
       else if (e.locked == null && !settling(e, now)) {
@@ -44,7 +44,7 @@ export function findIssues(model, {commonRooms = [], evening = false, now = Date
         const stuck = MOVING.has(e.state) && e.state !== 'opening';
         out.push(e.state === 'open' || e.state === 'opening'
           ? {key: `unconfirmed:${e.id}`, severity: 'warn', title: `${e.name} open`, detail: 'Tap to lock', action: 'lock', entities: [e.id]}
-          : {key: `unconfirmed:${e.id}`, severity: 'warn', title: `${e.name} not confirmed`, detail: stuck ? `Still ${e.state} after 2 min` : "Can't confirm it's locked", entities: [e.id]});
+          : {key: `unconfirmed:${e.id}`, severity: 'warn', title: `${e.name} not confirmed`, detail: stuck ? `Still ${e.state} after 2 min` : "Can’t confirm it’s locked", entities: [e.id]});
       }
     } else if (e.kind === 'safety' && e.alarm) {
       const what = {smoke: 'Smoke', carbon_monoxide: 'Carbon monoxide', gas: 'Gas', moisture: 'Water leak'}[e.deviceClass] || 'Alarm';
@@ -55,7 +55,7 @@ export function findIssues(model, {commonRooms = [], evening = false, now = Date
       out.push({key: `garage:${e.id}`, severity: 'warn', title: `${e.fullName} open`, detail: 'Tap to close', action: 'close', entities: [e.id]});
     } else if (e.kind === 'cover' && e.deviceClass === 'garage' && !e.available && !closedByContact.has(e.fullName.toLowerCase())) {
       // Like a lock: an opener that isn't answering can't be called closed, so Home never says "All secure · garage closed".
-      out.push({key: `garage-offline:${e.id}`, severity: 'warn', title: `${e.fullName} offline`, detail: "Can't confirm it's closed", entities: [e.id]});
+      out.push({key: `garage-offline:${e.id}`, severity: 'warn', title: `${e.fullName} offline`, detail: "Can’t confirm it’s closed", entities: [e.id]});
     }
   }
   if (evening && commonRooms.length) {

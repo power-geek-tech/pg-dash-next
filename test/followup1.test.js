@@ -101,12 +101,12 @@ test('history panel: sensor choice, spans, loading, failure, nothing recorded, a
   assert.equal((loading.match(/data-act="hist-sensor"/g) || []).length, 5);
   assert.match(loading, /data-id="sensor.den_a" data-hold="sensor.den_a" data-sec="sensors:den" aria-pressed="true"/);
   assert.match(loading, /data-v="7d" aria-pressed="false">7 days/);
-  assert.match(historySheet(c, sh, {status: 'error'}), /History isn't available[\s\S]*hist-retry/);
+  assert.match(historySheet(c, sh, {status: 'error'}), /History isn’t available[\s\S]*hist-retry/);
   assert.match(historySheet(c, sh, {status: 'ok', points: [], start: 0, end: 1}), /No readings in the last 24 hours/);
   const ok = historySheet(c, sh, {status: 'ok', points: [[0, 69], [500, 71]], start: 0, end: 1000});
   assert.match(ok, /class="hchart temperature"/);
   assert.match(ok, /Low<\/span><b class="num">69.0°/);
-  assert.match(historySheet(c, {...sh, id: 'sensor.den_old'}, {status: 'loading'}), /isn't reporting right now/);
+  assert.match(historySheet(c, {...sh, id: 'sensor.den_old'}, {status: 'loading'}), /isn’t reporting right now/);
   assert.match(historySheet(c, {room: 'shed', id: null, range: '24h'}), /No sensors to show/);
 });
 

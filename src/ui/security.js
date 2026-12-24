@@ -45,7 +45,7 @@ const rowOpen = (cls, e, b, key) => `<div class="lockrow ${cls}${b.cls}" ${b.on 
 const rowEnd = (b, buttons) => `${b.on ? b.grip : buttons}</div>`;
 
 function lockRow(e, b) {
-  if (!e.available) return `${rowOpen('bad', e, b, 'lr')}<span class="ic">${icon('shieldalert')}</span><div><b>${esc(e.fullName)}</b><span>Offline · can't confirm it's locked</span></div>${rowEnd(b, `<button class="chip" data-act="more" data-id="${esc(e.id)}">View</button>`)}`;
+  if (!e.available) return `${rowOpen('bad', e, b, 'lr')}<span class="ic">${icon('shieldalert')}</span><div><b>${esc(e.fullName)}</b><span>Offline · can’t confirm it’s locked</span></div>${rowEnd(b, `<button class="chip" data-act="more" data-id="${esc(e.id)}">View</button>`)}`;
   if (e.jammed) return `${rowOpen('bad', e, b, 'lr')}<span class="ic">${icon('shieldalert')}</span><div><b>${esc(e.fullName)}</b><span>Jammed · check the door</span></div>${rowEnd(b, `<button class="chip" data-act="more" data-id="${esc(e.id)}">View</button>`)}`;
   const busy = e.state === 'locking' || e.state === 'unlocking';
   return `${rowOpen(`${e.locked ? 'ok' : 'bad'} ${busy ? 'busy' : ''}`, e, b, 'lr')}<span class="ic">${icon(e.locked ? 'lock' : 'unlock')}</span>
@@ -54,7 +54,7 @@ function lockRow(e, b) {
 }
 
 function garageRow(e, b) {
-  if (!e.available) return `${rowOpen('bad', e, b, 'gr')}<span class="ic">${icon('garage')}</span><div><b>${esc(e.fullName)}</b><span>Offline · can't confirm it's closed</span></div>${rowEnd(b, '')}`;
+  if (!e.available) return `${rowOpen('bad', e, b, 'gr')}<span class="ic">${icon('garage')}</span><div><b>${esc(e.fullName)}</b><span>Offline · can’t confirm it’s closed</span></div>${rowEnd(b, '')}`;
   const open = e.state !== 'closed', moving = e.state === 'opening' || e.state === 'closing';
   return `${rowOpen(`${open ? 'bad' : 'ok'} ${moving ? 'busy' : ''}`, e, b, 'gr')}<span class="ic">${icon('garage')}</span>
     <div><b>${esc(e.fullName)}</b><span>${moving ? (e.state === 'opening' ? 'Opening…' : 'Closing…') : open ? 'Open' : 'Closed'}</span></div>
@@ -67,7 +67,7 @@ export function openingRow(e, now, b) {
   const inside = e.where === 'inside', open = e.available && e.open;
   const cls = !e.available ? `unknown${inside ? '' : ' bad'}` : open ? `open${inside ? '' : ' bad'}` : 'ok';
   const ic = e.where === 'window' ? 'window' : open ? 'dooropen' : 'door';
-  const state = !e.available ? "Offline · can't confirm it's closed" : open ? 'Open' : 'Closed';
+  const state = !e.available ? "Offline · can’t confirm it’s closed" : open ? 'Open' : 'Closed';
   const since = open && e.since ? `<span class="open-for" title="Open for ${ago(e.since, now)}">${ago(e.since, now)}</span>` : '';
   return `${rowOpen(`opening ${cls}${inside ? ' inside' : ''}`, e, b, 'op')}<span class="ic">${icon(ic)}</span>
     <div><b>${esc(e.name)}</b><span>${state}</span></div>${rowEnd(b, since)}`;

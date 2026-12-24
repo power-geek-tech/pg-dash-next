@@ -53,7 +53,7 @@ export function playerRow(e, ctx, {hold = '', cls = '', badge = '', multi = fals
   const open = badge ? '' : ` data-act="player-open" data-id="${id}" role="button" tabindex="0" aria-label="${esc(e.name)}: all controls"`;
   const art = e.picture && !off && !out ? `<div class="art"${open} style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : `<div class="art ph"${open}>${icon(devIcon(e))}</div>`;
   const prog = !off && !out ? mediaProgress(e, now) : null;
-  const line = out ? "Isn't responding" : off ? 'Off' : e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing');
+  const line = out ? "Isn’t responding" : off ? 'Off' : e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing');
   const sub = out || off ? (away ? '' : ctx.m.rooms[e.room]?.name || '') : e.title ? e.artist || '' : e.state === 'paused' ? 'Paused' : '';
   const browse = !out && browseSources(e).length;
   const ctl = out ? '' : off
@@ -113,7 +113,7 @@ export function groupSheet(m, e, list, ids = false) {
 
 /** "+ Add a speaker or TV" for Home: a full row when there are none yet (otherwise the Media heading's "+ Add"). */
 export function addPlayerButton(count) {
-  if (!count) return `<button class="np-add first" data-act="home-add" data-hold="addbox.media" data-key="np-add">${icon('plus')}<span><b>Add a speaker or TV</b><small>Show its controls on this display's Home</small></span></button>`;
+  if (!count) return `<button class="np-add first" data-act="home-add" data-hold="addbox.media" data-key="np-add">${icon('plus')}<span><b>Add a speaker or TV</b><small>Show its controls on this display’s Home</small></span></button>`;
   return '';
 }
 /** The slim heading over Home's players, with "+ Add" while there's room for another. */

@@ -63,7 +63,7 @@ test('2. an offline garage opener is never “closed”: Home doesn’t say All 
     m = buildModel(ha, {now: +AT});
     const issues = findIssues(m, {now: +AT}), it = issues.find(i => i.key === 'garage-offline:cover.garage_door');
     assert.ok(it, s);
-    assert.equal(it.detail, "Can't confirm it's closed");
+    assert.equal(it.detail, "Can’t confirm it’s closed");
     const card = statusCard({...ctxOf(ha, m, {allSecure: 'row'}), issues});
     assert.doesNotMatch(card, /All secure/, s);
   }

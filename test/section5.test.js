@@ -62,7 +62,7 @@ test('open and closed doors look different and show how long they have been open
   assert.notEqual(front.match(/<svg[\s\S]*?<\/svg>/)[0], patio.match(/<svg[\s\S]*?<\/svg>/)[0], 'open and closed icons differ');
   const porch = row('binary_sensor.porch_door');
   assert.match(porch, /opening unknown bad/);
-  assert.match(porch, /can't confirm it's closed/);
+  assert.match(porch, /can’t confirm it’s closed/);
   assert.equal(ago(NOW - 30e3, NOW), 'just now');
   assert.equal(ago(NOW - 60 * 6e4, NOW), '1 h');
   assert.equal(ago(NOW - 3 * 1440 * 6e4, NOW), '3 d');

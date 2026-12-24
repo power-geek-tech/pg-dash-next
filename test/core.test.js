@@ -82,7 +82,7 @@ test('layout follows the shape of the screen', () => {
   assert.equal(autoLayout(960, 480), 'mini');
   assert.equal(autoLayout(800, 1280), 'portrait');
   assert.equal(autoLayout(390, 844), 'phone');
-  assert.equal(resolveLayout({width: 1280, height: 800, zoom: 130, scaling: true}).name, 'compact', 'zooming in gives a denser layout');
+  assert.equal(resolveLayout({width: 1280, height: 800, scale: 1.3}).name, 'compact', 'a computer enlarged by its scale gets a denser layout');
   assert.equal(resolveLayout({width: 640, height: 320}).tiny, true);
   assert.equal(resolveLayout({width: 1280, height: 800, layout: 'portrait'}).name, 'portrait');
 });

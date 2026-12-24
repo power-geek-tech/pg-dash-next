@@ -122,7 +122,7 @@ export function clockCard(ctx) {
         ${picks}
       </section>
       ${edit ? `<section class="card" data-key="saver-opts">
-        <div class="card-h"><h3>${esc(SAVER_NAMES[edit])} Options</h3></div>
+        <div class="card-h"><h3>${esc(SAVER_NAMES[edit])} options</h3></div>
         ${edit === 'clock' ? nightClockRows(ctx) : saverRows(ctx, edit, sv.looks[edit])}
       </section>` : ''}
       <section class="card" data-key="saver-rules">
@@ -132,7 +132,7 @@ export function clockCard(ctx) {
         ${sv.rules.length ? '<p class="set-note">If you close it early, it comes back after 5 minutes without a tap.</p>' : ''}
       </section>
       <section class="card">
-        <div class="card-h"><h3>General Settings</h3></div>
+        <div class="card-h"><h3>General settings</h3></div>
         <p class="set-note">For every screen saver.</p>
         <div class="set-row"><div><b>Start by itself</b><span>${idle}</span></div>
           <div class="seg">${CLOCK_IDLE.map(v => `<button data-act="clock-set" data-k="idle" data-v="${v}" aria-pressed="${c.idle === v}">${idleWords(v)}</button>`).join('')}</div></div>

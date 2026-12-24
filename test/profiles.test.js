@@ -21,7 +21,7 @@ test('normalize drops junk and clamps values', () => {
   assert.deepEqual(p.services, ['rooms', 'covers', 'sports', 'alerts']);   // saved before Alerts, the shades page and Sports existed: switched on once
   assert.deepEqual(normalizeProfile({id: 'x', services: ['rooms'], navV: 5}).services, ['rooms']);   // after that, the display's choice stands
   assert.deepEqual(p.shortcuts, ['script.ok']);
-  assert.equal(p.zoom, 140);
+  assert.equal('zoom' in p, false);   // dashboard scaling, removed in 3.1.1
   assert.equal('pin' in p, false);   // the PIN planned before the interface lock was never used
   assert.equal(p.layout, 'auto');
   assert.equal(p.extra, 1);   // from a newer PG Dash: kept, not used (updates.test.js)

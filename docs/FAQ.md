@@ -4,11 +4,11 @@
 
 ## Updating
 
-New versions appear in Home Assistant under **Settings → Updates**. The Marketplace checks projects added from a link every 48 hours, and only while your GitHub account is connected, so a release can take a couple of days to show. To look for one sooner, open PG Dash in the Marketplace and try **⋮ → Install another version**. After updating, choose **Settings → Backup & Reset → Refresh Dashboard** on each display (if the Companion app keeps the old version, clear its frontend cache in the app's Companion app settings). See the [changelog](../CHANGELOG.md) for what's new.
+New versions appear in Home Assistant under **Settings → Updates**. The Marketplace checks projects added from a link every 48 hours, and only while your GitHub account is connected, so a release can take a couple of days to show. To look for one sooner, open PG Dash in the Marketplace and try **⋮ → Install another version**. After updating, choose **Settings → Backup & Reset → Refresh the dashboard** on each display (if the Companion app keeps the old version, clear its frontend cache in the app's Companion app settings). See the [changelog](../CHANGELOG.md) for what's new.
 
 **Or update from the dashboard.** When a newer version is ready, administrators see a chip in Home's clock card (under the greeting on phones): *PG Dash 2.15.1 is ready*. Tap it for what's new, then **Update now** installs it after asking once (the chip says *Installing…* meanwhile), and every display reloads onto it at a quiet moment. **Later** hides the chip on that display until the next version. People who aren't administrators don't see it, and *Settings → About → Update notice on Home* turns it off for a display.
 
-**Updates keep your settings.** Names, order, hidden items, shortcuts, layouts, added devices and everything else you set on a display stay as you left them. Since 2.8, a display also keeps them if it briefly loads an older PG Dash, such as a cached copy. Use one installation of PG Dash, not both the Marketplace and a manual copy. For a copy of your own, use **Settings → Backup & Reset → Export Dashboard Settings**.
+**Updates keep your settings.** Names, order, hidden items, shortcuts, layouts, added devices and everything else you set on a display stay as you left them. Since 2.8, a display also keeps them if it briefly loads an older PG Dash, such as a cached copy. Use one installation of PG Dash, not both the Marketplace and a manual copy. For a copy of your own, use **Settings → Backup & Reset → Export settings**.
 
 ## Questions
 
@@ -19,7 +19,7 @@ Search for it in **Settings → Find a Device**. It says why it isn't there, and
 Open **Settings → Climate & Weather → Room readings** and tap the room. Sensors that were left out say why, and you can choose one.
 
 ### A door is in the wrong section, or raises alerts it shouldn't.
-PG Dash goes by the sensor's name. On one display, press and hold the door on Security and choose **Move to…** (or use **Settings → Security → Doors & windows**). For every display at once, give the sensor a label in Home Assistant (*Settings → Entities*, the sensor, *Labels*) named **Outside door**, **Inside door**, **Window** or **Not a door**. A display's own choice still wins over the label. Smoke, CO and leak sensors are one list, chosen by their *Show as* in Home Assistant.
+PG Dash goes by the sensor's name. On one display, press and hold the door on Security and choose **Change type** (or use **Settings → Security → Doors & windows**). For every display at once, give the sensor a label in Home Assistant (*Settings → Entities*, the sensor, *Labels*) named **Outside door**, **Inside door**, **Window** or **Not a door**. A display's own choice still wins over the label. Smoke, CO and leak sensors are one list, chosen by their *Show as* in Home Assistant.
 
 Hiding a sensor in the room's history panel also leaves it out of the room's reading. Choosing it in *Room readings* shows it again.
 
