@@ -2,7 +2,7 @@
 // moves and closes it. The other screen savers are drawn in savers.js, in the same layer.
 import {icon} from './icons.js';
 import {esc, entityIcon} from './html.js';
-import {clockParts, timeText, whenText} from '../core/time.js';
+import {clockParts, timeText, whenText, usDate} from '../core/time.js';
 import {TIME_SIZES, TEXT_OPACITY, CLOCK_POS, CLOCK_IDLE, CLOCK_MAX_ACTIONS, LIGHTS_OFF, TIMER_ACTION, clockActions, tapCloses, isDial, secondsShown} from '../core/clock.js';
 import {analogFace} from './analog.js';
 import {clockTimers} from './timers.js';
@@ -26,7 +26,7 @@ export function clockFace(ctx) {
   const {p, now, use24, weather} = ctx, c = p.clock, w = c.weather && weather?.entity;
   const alarm = clockAlarm(ctx);
   const sub = [
-    c.date ? `<span>${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span>` : '',
+    c.date ? `<span>${esc(usDate(now, {weekday: 'long', month: 'long', day: 'numeric'}))}</span>` : '',
     w ? `<span>${icon(weatherIcon(w.state))}${w.temperature != null ? `<b class="num">${whole(w.temperature)}°</b>` : ''}${esc(weatherLabel(w.state))}</span>` : '',
     alarm ? `<span aria-label="Next alarm ${esc(alarm)}">${icon('bell')}<b class="num">${esc(alarm)}</b></span>` : '',
   ].join('');

@@ -1,4 +1,4 @@
-import {timeText} from './time.js';
+import {timeText, usDate} from './time.js';
 import {wrestlingTeams, showGame} from './wrestling.js';
 
 // Sports scores on Home (2.42.0): your teams' games, read from the TeamTracker integration's sensors
@@ -50,15 +50,22 @@ export const gameDay = (g, now) => g.state === 'IN' || (g.state === 'PRE' && !!g
  * Every TeamTracker sensor Home Assistant has, as games, in the order they were found (for Settings), then each wrestling
  * promotion the Wrestling Tracker integration follows, as a game whose `kind` is 'show' (src/core/wrestling.js, 2.49.0).
  */
+const ttSeen = new WeakMap();   // states → its TeamTracker sensors (3.1.1): looked for several times on every redraw, among thousands of entities
+const ttFound = states => {
+  if (!states) return [];
+  let v = ttSeen.get(states);
+  if (!v) ttSeen.set(states, v = Object.entries(states).filter(([id, s]) => isTeamTracker(id, s)));
+  return v;
+};
+
 export function allTeams(states, p = {}) {
-  return [...(p.sportsTeamTracker === false ? [] : Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s))),
+  return [...(p.sportsTeamTracker === false ? [] : ttFound(states).map(([id, s]) => readGame(id, s))),
     ...(p.sportsWrestling === false ? [] : wrestlingTeams(states, p))];
 }
 
 /** Which of the two integrations Home Assistant has, whatever this display shows (3.0.0: Settings → Sports switches each off). */
 export function sportsSources(states) {
-  const e = Object.entries(states || {});
-  return {teams: e.some(([id, s]) => isTeamTracker(id, s)), wrestling: wrestlingTeams(states).length > 0};
+  return {teams: ttFound(states).length > 0, wrestling: wrestlingTeams(states).length > 0};
 }
 
 const SP_RANK = {IN: 0, PRE: 1, POST: 2, BYE: 3, NONE: 4};
@@ -86,7 +93,7 @@ export function gameStatus(g, now, {use24 = false} = {}) {
   if (!g.at) return 'Coming up';
   const time = g.allDay ? 'time TBA' : timeText(g.at, use24);
   const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
-  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 && days < 7 ? g.at.toLocaleDateString('en-US', {weekday: 'long'}) : g.at.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'});
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 && days < 7 ? usDate(g.at, {weekday: 'long'}) : usDate(g.at, {weekday: 'short', month: 'short', day: 'numeric'});
   return `${day} · ${time}`;
 }
 
@@ -132,8 +139,8 @@ export const startWord = g => SP_START_WORDS[String(g.sport || '').toLowerCase()
 export function whenParts(g, now, use24 = false) {
   if (!g.at) return {day: 'Soon', date: '', time: ''};
   const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
-  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : g.at.toLocaleDateString('en-US', {weekday: 'long'});
-  return {day, date: days > 6 || days < -1 ? g.at.toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '', time: g.allDay ? 'Time TBA' : timeText(g.at, use24)};
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : usDate(g.at, {weekday: 'long'});
+  return {day, date: days > 6 || days < -1 ? usDate(g.at, {month: 'short', day: 'numeric'}) : '', time: g.allDay ? 'Time TBA' : timeText(g.at, use24)};
 }
 
 /** The page's subtitle: games on now, when the next starts, and how many teams and wrestling promotions. */

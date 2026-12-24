@@ -4,7 +4,7 @@
 // attributes and Home Assistant's forecast subscription (daily and hourly), plus sun.sun when present.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {timeText} from '../core/time.js';
+import {timeText, usDate} from '../core/time.js';
 import {weatherIn} from '../core/units.js';
 import {weatherIcon, weatherLabel} from './home.js';
 import {skyScene} from './wxsky.js';
@@ -42,7 +42,7 @@ export function tempCurve(temps, step = 64, h = 56) {
 function wxDayName(d, i) {
   if (i === 0) return 'Today';
   if (i === 1) return 'Tomorrow';
-  return d.toLocaleDateString('en-US', {weekday: 'long'});
+  return usDate(d, {weekday: 'long'});
 }
 
 /**
@@ -99,7 +99,7 @@ function wxParts({states, now, use24, forecast = {}, units = null}, id, {hours: 
         <span class="wet num">${esc(wetText(d, a.precipitation_unit))}</span><span class="lo num">${wdeg(d.templow)}</span>
         <span class="range"><i style="left:${((l - lo) / span * 100).toFixed(1)}%;right:${(100 - (h - lo) / span * 100).toFixed(1)}%"></i></span><b class="hi num">${wdeg(d.temperature)}</b></button>`; }).join('')}</div>`;
   }
-  const dateLine = now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+  const dateLine = usDate(now, {weekday: 'long', month: 'long', day: 'numeric'});
   const attribution = a.attribution ? `<p class="wattr">${esc(a.attribution)}</p>` : '';
   const noForecast = sf & 3 ? '' : '<div class="empty">This weather source has no forecast.</div>';
   return {a, sf, cond, hero, basics, stats, hours, days, hourly, daily, hourName, dateLine, attribution, noForecast};
@@ -158,7 +158,7 @@ export function wxDaySheet(ctx, s) {
   const st = ctx.states[s.id], d = (ctx.forecast?.daily || [])[s.i];
   if (!st || !d) return '';
   const a = weatherIn(st.attributes || {}, ctx.units), day = new Date(d.datetime), use24 = ctx.use24;
-  const key = day.toDateString(), name = wxDayName(day, s.i), date = day.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+  const key = day.toDateString(), name = wxDayName(day, s.i), date = usDate(day, {weekday: 'long', month: 'long', day: 'numeric'});
   const hours = (ctx.forecast?.hourly || []).filter(h => new Date(h.datetime).toDateString() === key && Date.parse(h.datetime) + 3600e3 > +ctx.now);
   const hourName = dt => { const hr = dt.getHours(); return use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
   const dir = compassPoint(d.wind_bearing);
@@ -172,7 +172,7 @@ export function wxDaySheet(ctx, s) {
   ].filter(f => f[2]);
   const row = hours.length ? `<div class="whours"><div class="track" style="width:${hours.length * 64}px"><div class="hrow">${hours.map(h => `<div class="hr"><time>${hourName(new Date(h.datetime))}</time>${icon(weatherIcon(h.condition))}<b class="num">${wdeg(h.temperature)}</b><small class="num">${esc(wetText(h, a.precipitation_unit))}</small></div>`).join('')}</div></div></div>` : '';
   return `<div class="sheet-h">${s.back ? `<button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button>` : `<span class="iconbtn" style="background:rgba(var(--glow),.16);color:var(--accent)">${icon(weatherIcon(d.condition))}</span>`}
-      <div><h2>${esc(name)}</h2><span>${esc(s.i > 1 ? day.toLocaleDateString('en-US', {month: 'long', day: 'numeric'}) : date)}</span></div><span class="end">${wxClose}</span></div>
+      <div><h2>${esc(name)}</h2><span>${esc(s.i > 1 ? usDate(day, {month: 'long', day: 'numeric'}) : date)}</span></div><span class="end">${wxClose}</span></div>
     <div class="wbody wxd">
       <div class="wxd-top"><span class="wic">${icon(weatherIcon(d.condition))}</span><div><div class="wt num">${wdeg(d.temperature)}<small> / ${wdeg(d.templow)}</small></div><div class="wc">${esc(weatherLabel(d.condition))}</div></div></div>
       ${facts.length ? `<div class="wxd-facts">${facts.map(([ic, k, v]) => `<div>${icon(ic)}<span>${esc(k)}</span><b class="num">${esc(v)}</b></div>`).join('')}</div>` : ''}

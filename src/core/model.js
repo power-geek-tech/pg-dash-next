@@ -12,6 +12,7 @@ import {attachPtz} from './ptz.js';
 import {fxResolver} from './lightfx.js';
 import {laundryDevices} from './laundry.js';
 import {remoteIndex, remoteFor} from './remote.js';
+import {usDate} from './time.js';
 
 const UNAVAILABLE = new Set(['unavailable', 'unknown']);
 const COLOR_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww', 'color_temp']);
@@ -482,7 +483,7 @@ export function readingText(s, units = {}) {
   return {text: cleanState(s.state, a.device_class), lit: false};
 }
 const cleanState = (v, cls) => {
-  if (cls === 'timestamp' && Date.parse(v)) return new Date(v).toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'});
+  if (cls === 'timestamp' && Date.parse(v)) return usDate(new Date(v), {weekday: 'short', month: 'short', day: 'numeric'});
   return String(v).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase()).slice(0, 80);
 };
 

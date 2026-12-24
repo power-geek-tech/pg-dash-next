@@ -4,7 +4,7 @@ import {homeTimers} from './timers.js';
 import {icon} from './icons.js';
 import {esc, entityIcon, glowOf, rowId, menuSwitch} from './html.js';
 import {bdPhotos, bdGreeting, bdWhen} from './birthday.js';
-import {greetingFor, clockParts, whenText, timeText, alarmWhen, untilText} from '../core/time.js';
+import {greetingFor, clockParts, whenText, timeText, alarmWhen, untilText, usDate} from '../core/time.js';
 import {fanStep} from '../core/actions.js';
 import {shownClimate} from '../core/units.js';
 import {COVER} from '../core/model.js';
@@ -88,7 +88,7 @@ export function switchTile(e, b = NO_BITS) {
  */
 export function laundryTile(e, a, b = NO_BITS, use24 = false, now = new Date()) {
   const busy = a.phase === 'running' || a.phase === 'paused', off = !a.phase;
-  const text = laundryRoomText(a, t => { const d = new Date(t); return `${d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`; });
+  const text = laundryRoomText(a, t => { const d = new Date(t); return `${d.toDateString() === now.toDateString() ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`; });
   return `<button class="tile sw onoff laundry ${off ? 'unavail' : busy ? 'on' : ''}${a.phase === 'finished' ? ' done' : ''}${b.cls}" ${tileAttrs(e, b)} style="--v:${busy ? 1 : 0}">${b.badge}<span class="fill"></span>
     <span class="top"><span class="ic">${icon(a.kind)}</span><span class="pct"></span></span><span><b>${esc(/\bpower\b/i.test(e.name) ? a.name : e.name)}</b><small>${esc(text)}</small></span></button>`;   // "Washer", not "Washer Power", unless renamed here
 }
@@ -99,7 +99,7 @@ export function laundryTile(e, a, b = NO_BITS, use24 = false, now = new Date()) 
  */
 export function laundryRoomTile(a, use24 = false, now = new Date()) {
   const busy = a.phase === 'running' || a.phase === 'paused', off = !a.phase;
-  const fmt = t => { const d = new Date(t), today = d.toDateString() === now.toDateString(); return `${today ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`; };
+  const fmt = t => { const d = new Date(t), today = d.toDateString() === now.toDateString(); return `${today ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`; };
   const text = laundryRoomText(a, fmt);
   return `<button class="tile sw onoff laundry ${off ? 'unavail' : busy ? 'on' : ''}${a.phase === 'finished' ? ' done' : ''}" data-act="state-history" data-id="${esc(a.status)}" data-key="lr-${esc(a.id)}" aria-label="${esc(`${a.name}: ${text}`)}" style="--v:${busy ? 1 : 0}"><span class="fill"></span>
     <span class="top"><span class="ic">${icon(a.kind)}</span><span class="pct"></span></span><span><b>${esc(a.name)}</b><small>${esc(text)}</small></span></button>`;
@@ -330,7 +330,7 @@ export function alarmFor({m, p, states, kioskName}) {
  * Home Assistant alarm for this display's person (or everyone). Empty with none coming. Its time is short: "7:00 AM" within a day.
  */
 export function alarmPill(ctx) {
-  const {now, use24} = ctx, at = t => (t - now < 864e5 ? timeText(new Date(t), use24) : `${new Date(t).toLocaleDateString('en-US', {weekday: 'short'})} ${timeText(new Date(t), use24)}`);
+  const {now, use24} = ctx, at = t => (t - now < 864e5 ? timeText(new Date(t), use24) : `${usDate(new Date(t), {weekday: 'short'})} ${timeText(new Date(t), use24)}`);
   const pill = (attrs, text, label) => `<button class="chip tm-chip al-pill" ${attrs} data-key="al-pill" aria-label="${esc(label)}">${icon('bell')}<b class="num">${esc(text)}</b></button>`;
   const alarmId = ctx.p.alarm === 'off' ? null : alarmFor(ctx), alarmAt = alarmId && Date.parse(ctx.states[alarmId]?.state);
   const snoozeId = alarmId && alarmId.replace(/next_alarm$/, 'alarm_snoozed_until'), snoozedTo = snoozeId && Date.parse(ctx.states[snoozeId]?.state);
@@ -348,7 +348,7 @@ function hero(ctx, issues) {
   return `<section class="card hero a-clock" data-key="clock" data-act="clock-tools" aria-label="Clock: timer, alarm and stopwatch"${cardHold(ctx, 'clock')}>
     ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
     <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</div>
-    <div class="date">${bdWhen(bd, now)}${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
+    <div class="date">${bdWhen(bd, now)}${usDate(now, {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
     ${updateNotice(ctx)}${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
     ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
   </section>`;

@@ -33,8 +33,18 @@ export function stripArea(label, areaName) {
  * @param {string} [p.override]  user-chosen alias — always wins
  * @param {string|string[]} [p.area] area name(s) — current name, original id-derived name, aliases — removed from the label
  */
+const namesMade = new Map();   // the same names are worked out again at every rebuild (3.1.1), each with its own patterns: kept, up to a limit
 export function displayName({friendly = '', entityName = '', override = '', area = ''}) {
   if (override) return override;
+  const key = `${friendly}\u0001${entityName}\u0001${Array.isArray(area) ? area.join('\u0002') : area}`;
+  if (namesMade.has(key)) return namesMade.get(key);
+  if (namesMade.size >= 20000) namesMade.clear();
+  const out = madeName(friendly, entityName, area);
+  namesMade.set(key, out);
+  return out;
+}
+
+function madeName(friendly, entityName, area) {
   let name = entityName || friendly;
   if (!entityName) {
     const parts = friendly.split(SEPARATORS);

@@ -1,8 +1,8 @@
-// PG Dash (Next) v3.1.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.1.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.1.0';
+const PG_DASH_VERSION = '3.1.1';
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -39,8 +39,18 @@ function stripArea(label, areaName) {
  * @param {string} [p.override]  user-chosen alias \u2014 always wins
  * @param {string|string[]} [p.area] area name(s) \u2014 current name, original id-derived name, aliases \u2014 removed from the label
  */
+const namesMade = new Map();   // the same names are worked out again at every rebuild (3.1.1), each with its own patterns: kept, up to a limit
 function displayName({friendly = '', entityName = '', override = '', area = ''}) {
   if (override) return override;
+  const key = `${friendly}\u0001${entityName}\u0001${Array.isArray(area) ? area.join('\u0002') : area}`;
+  if (namesMade.has(key)) return namesMade.get(key);
+  if (namesMade.size >= 20000) namesMade.clear();
+  const out = madeName(friendly, entityName, area);
+  namesMade.set(key, out);
+  return out;
+}
+
+function madeName(friendly, entityName, area) {
   let name = entityName || friendly;
   if (!entityName) {
     const parts = friendly.split(SEPARATORS);
@@ -1536,9 +1546,97 @@ function remoteCall(r, key) {
 /** What a remote is called in the popup's line: "Apple TV remote". */
 const REMOTE_NAMES = {apple_tv: 'Apple TV', roku: 'Roku', androidtv_remote: 'Android TV Remote', samsungtv: 'Samsung', braviatv: 'Sony Bravia', androidtv: 'Android TV (ADB)', webostv: 'LG webOS'};
 
+// \u2500\u2500 src/core/time.js
+// Time-of-day helpers: wallpaper phase, greeting, clock and agenda formatting.
+
+function phaseOf(hour) { return hour < 6 || hour >= 21 ? 'night' : hour < 9 ? 'dawn' : hour < 17 ? 'day' : 'dusk'; }
+function greetingOf(hour) { return hour < 5 ? 'Good Night' : hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : hour < 21 ? 'Good Evening' : 'Good Night'; }
+/** "Good Afternoon, Sam!", or "Good Afternoon!" with nobody named. */
+function greetingFor(hour, name) {
+  const first = String(name || '').trim().split(/\s+/)[0];
+  return `${greetingOf(hour)}${first ? `, ${first}` : ''}!`;
+}
+function isEvening(hour) { return hour >= 18 || hour < 5; }
+
+/** {time: '10:05', ampm: 'AM'} or {time: '22:05', ampm: ''} \u2014 follows the HA user's 12/24 h setting. */
+function clockParts(d, use24 = false, locale) {
+  if (use24) return {time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, ampm: ''};
+  const h = d.getHours() % 12 || 12;
+  return {time: `${h}:${String(d.getMinutes()).padStart(2, '0')}`, ampm: d.getHours() < 12 ? 'AM' : 'PM', locale};
+}
+
+function timeText(d, use24 = false) { const c = clockParts(d, use24); return c.ampm ? `${c.time} ${c.ampm}` : c.time; }
+
+// One formatter for each set of options (3.1.1): making one is slow, and toLocaleDateString makes a new one at every call, so a
+// month of days on the Calendar page made dozens on every redraw. Made again after the browser's time zone changes (a phone that
+// traveled), checked at most once a minute.
+const US_FORMATS = new Map();
+let usZone = '', usZoneAt = 0;
+/** The same text as `d.toLocaleDateString('en-US', opts)` (or the time and date-and-time versions, with those options). */
+function usDate(d, opts) {
+  if (!(d instanceof Date) || Number.isNaN(+d)) return new Date(d).toLocaleDateString('en-US', opts);   // 'Invalid Date', as before
+  const now = Date.now();
+  if (now - usZoneAt > 60e3) {
+    usZoneAt = now;
+    const y = new Date(now).getFullYear(), zone = `${new Date(y, 0, 1).getTimezoneOffset()}|${new Date(y, 6, 1).getTimezoneOffset()}`;
+    if (zone !== usZone) { usZone = zone; US_FORMATS.clear(); }
+  }
+  const key = JSON.stringify(opts);
+  let f = US_FORMATS.get(key);
+  if (!f) US_FORMATS.set(key, f = new Intl.DateTimeFormat('en-US', opts));
+  return f.format(d);
+}
+
+/**
+ * A Home Assistant calendar event's start, end and whether it's all day. {date} is a whole day here, {dateTime} a moment.
+ * null without a usable start; without a usable end, an all-day event lasts the day and a timed one is just its start.
+ */
+function eventTimes(e) {
+  const when = t => { const d = t?.dateTime ? new Date(t.dateTime) : t?.date ? new Date(`${t.date}T00:00:00`) : null; return d && !Number.isNaN(+d) ? d : null; };
+  const start = when(e?.start), allDay = !e?.start?.dateTime;
+  if (!start) return null;
+  const end = when(e.end);
+  return {start, allDay, end: end && end > start ? end : allDay ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) : start};
+}
+
+/** "Now", "3:30 PM", "Tue 9:00 AM", "All day", "Tue \u00b7 All day". */
+function whenText(ev, now = new Date(), use24 = false) {
+  const start = ev.start, end = ev.end;
+  if (start <= now && end > now) return ev.allDay ? 'All day' : 'Now';   // ongoing (multi-day all-day events too)
+  const sameDay = start.toDateString() === now.toDateString();
+  // A week or more away the weekday is today's again, so the date follows it, written the US way like every date (3.1.0): "Thu 12/31"
+  const far = start - new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7) >= 0;
+  const day = sameDay ? '' : usDate(start, far ? {weekday: 'short', month: 'numeric', day: 'numeric'} : {weekday: 'short'}).replace(',', '');
+  if (ev.allDay) return day ? `${day} \u00b7 All day` : 'All day';
+  return `${day ? day + ' ' : ''}${timeText(start, use24)}`;
+}
+
+/** "Saturday 6:30 AM" \u2014 the weekday, never a date (an alarm is always within the week). */
+function alarmWhen(at, use24 = false) {
+  return `${usDate(at, {weekday: 'long'})} ${timeText(at, use24)}`;
+}
+
+/** "in 45 min", "in 7 h 5 min", "in 2 days". */
+function untilText(at, now = new Date()) {
+  const mins = Math.max(0, Math.round((at - now) / 6e4));
+  if (mins < 60) return `in ${mins} min`;
+  if (mins < 48 * 60) return `in ${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}`;
+  return `in ${Math.round(mins / 1440)} days`;
+}
+
+/** "just now", "12 min ago", "3 h ago", "2 days ago". */
+function agoText(at, now = new Date()) {
+  const mins = Math.max(0, Math.round((now - at) / 6e4));
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  if (mins < 48 * 60) return `${Math.floor(mins / 60)} h ago`;
+  return `${Math.round(mins / 1440)} days ago`;
+}
+
 // \u2500\u2500 src/core/model.js
 // Builds PG Dash's view of the house from Home Assistant: floors \u2192 rooms (areas) \u2192 devices.
 // Pure function of HA data, so it is unit-tested without a browser or a live HA.
+
 
 
 
@@ -2020,7 +2118,7 @@ function readingText(s, units = {}) {
   return {text: cleanState(s.state, a.device_class), lit: false};
 }
 const cleanState = (v, cls) => {
-  if (cls === 'timestamp' && Date.parse(v)) return new Date(v).toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'});
+  if (cls === 'timestamp' && Date.parse(v)) return usDate(new Date(v), {weekday: 'short', month: 'short', day: 'numeric'});
   return String(v).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase()).slice(0, 80);
 };
 
@@ -2995,6 +3093,18 @@ const WR_KINDS = {weekly: 'Weekly TV', tour: 'Tour', special: 'Major event'};
 const isWrestling = (id, s) => id.startsWith('sensor.') && Number.isInteger(s?.attributes?.wrestling_events_schema) && typeof s.attributes.role === 'string';
 
 const wrText = (v, n = 160) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : '');
+const wrSeen = new WeakMap();   // states \u2192 what Wrestling Tracker has in them (3.1.1): read several times on every redraw, from thousands of entities
+/** Wrestling Tracker's sensors and pictures in these states, found once for each set of states. */
+function wrFound(states) {
+  if (!states) return {img: wrImages([]), sensors: []};
+  let v = wrSeen.get(states);
+  if (!v) {
+    const entries = Object.entries(states);
+    wrSeen.set(states, v = {img: wrImages(entries), sensors: entries.filter(([id, s]) => isWrestling(id, s))});
+  }
+  return v;
+}
+
 /** A picture is only drawn from a web address, never anything that could run. */
 const wrUrl = v => (typeof v === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(v) ? v : null);
 /** A logo bundled with the integration, served by Home Assistant itself (show_logo_local). */
@@ -3093,8 +3203,8 @@ const wrSoonest = list => [...new Map(list.map(x => [x.id, x])).values()].sort((
  * only that show's episodes, from the promotion's list and `next_by_show` (a series' next episode when the capped list skips it).
  */
 function wrestlingTeams(states, p = {}) {
-  const entries = Object.entries(states || {}), img = wrImages(entries);
-  const all = entries.filter(([id, s]) => isWrestling(id, s) && s.attributes.wrestling_events_schema >= WR_SCHEMA);
+  const {img, sensors} = wrFound(states);
+  const all = sensors.filter(([, s]) => s.attributes.wrestling_events_schema >= WR_SCHEMA);
   const next = all.filter(([, s]) => s.attributes.role === 'next_show'), scoped = next.filter(([, s]) => s.attributes.scope !== 'all');
   const lists = new Map(all.filter(([, s]) => s.attributes.role === 'upcoming_shows').map(([, s]) => [s.attributes.scope, s.attributes]));
   const promos = (scoped.length ? scoped : next).map(([id, s]) => {
@@ -3132,7 +3242,7 @@ function wrestlingShowName(states, id, p = {}) {
 
 /** The integration's data status (role "status"): ok, loading, rate_limited, error or invalid_key, with its last error. Null without one. */
 function wrestlingStatus(states) {
-  const e = Object.entries(states || {}).find(([id, s]) => isWrestling(id, s) && s.attributes.role === 'status');
+  const e = wrFound(states).sensors.find(([, s]) => s.attributes.role === 'status');
   return e ? {state: String(e[1].state), error: wrText(e[1].attributes.last_error, 200)} : null;
 }
 
@@ -3769,6 +3879,13 @@ function hms(sec) {
  * left (seconds, when not running), duration (seconds), canEdit}. Kiosk timers first (the ringing ones lead), then the
  * helpers that are active or paused. `ks` is getTimers()'s result ({timers: [...]}) or null.
  */
+const timersSeen = new WeakMap();   // states \u2192 its timer helpers (3.1.1): the list is made on every redraw, from thousands of entities
+const timersIn = states => {
+  let v = timersSeen.get(states);
+  if (!v) timersSeen.set(states, v = Object.entries(states).filter(([id]) => id.startsWith('timer.')));
+  return v;
+};
+
 function timerList(states = {}, ks = null, now = Date.now()) {
   const out = [];
   for (const t of ks?.timers || []) {
@@ -3777,8 +3894,8 @@ function timerList(states = {}, ks = null, now = Date.now()) {
     out.push({id: String(t.id), src: 'ks', name: t.name || 'Timer', state, endsAt: state === 'running' ? +t.endsAt : null,
       left: state === 'running' ? null : Math.max(0, +t.remaining || 0), duration: +t.duration || 0, canEdit: !!t.canEdit, origin: t.origin || ''});
   }
-  for (const [id, s] of Object.entries(states)) {
-    if (!id.startsWith('timer.') || (s.state !== 'active' && s.state !== 'paused')) continue;
+  for (const [id, s] of timersIn(states)) {
+    if (s.state !== 'active' && s.state !== 'paused') continue;
     const a = s.attributes || {}, ends = Date.parse(a.finishes_at);
     const running = s.state === 'active' && Number.isFinite(ends);
     out.push({id, src: 'ha', name: a.friendly_name || id.slice(6), state: running ? 'running' : 'paused', endsAt: running ? ends : null,
@@ -3934,11 +4051,14 @@ function normalizeSchedule(s, skins) {
   return {on: false, rules: defaultRules().filter(r => !skins || skins.includes(r.skin)), helper};
 }
 
+const zoneDays = new Map();   // one formatter per time zone (3.1.1): it's asked several times on every redraw
 /** Today's year, month and day where the house is (`tz`, Home Assistant's time zone); the browser's own if that's missing or unknown. */
 function dateIn(now, tz) {
   if (tz) {
     try {
-      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric'}).formatToParts(now).map(x => [x.type, x.value]));
+      let f = zoneDays.get(tz);
+      if (!f) zoneDays.set(tz, f = new Intl.DateTimeFormat('en-US', {timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric'}));
+      const parts = Object.fromEntries(f.formatToParts(now).map(x => [x.type, x.value]));
       return {y: +parts.year, m: +parts.month, d: +parts.day};
     } catch { /* not a time zone this browser knows */ }
   }
@@ -4048,73 +4168,6 @@ function modeNow(theme, states, haDark) {
   if (sun === 'above_horizon') return 'light';
   if (sun === 'below_horizon') return 'dark';
   return haDark === false ? 'light' : 'dark';
-}
-
-// \u2500\u2500 src/core/time.js
-// Time-of-day helpers: wallpaper phase, greeting, clock and agenda formatting.
-
-function phaseOf(hour) { return hour < 6 || hour >= 21 ? 'night' : hour < 9 ? 'dawn' : hour < 17 ? 'day' : 'dusk'; }
-function greetingOf(hour) { return hour < 5 ? 'Good Night' : hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : hour < 21 ? 'Good Evening' : 'Good Night'; }
-/** "Good Afternoon, Sam!", or "Good Afternoon!" with nobody named. */
-function greetingFor(hour, name) {
-  const first = String(name || '').trim().split(/\s+/)[0];
-  return `${greetingOf(hour)}${first ? `, ${first}` : ''}!`;
-}
-function isEvening(hour) { return hour >= 18 || hour < 5; }
-
-/** {time: '10:05', ampm: 'AM'} or {time: '22:05', ampm: ''} \u2014 follows the HA user's 12/24 h setting. */
-function clockParts(d, use24 = false, locale) {
-  if (use24) return {time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, ampm: ''};
-  const h = d.getHours() % 12 || 12;
-  return {time: `${h}:${String(d.getMinutes()).padStart(2, '0')}`, ampm: d.getHours() < 12 ? 'AM' : 'PM', locale};
-}
-
-function timeText(d, use24 = false) { const c = clockParts(d, use24); return c.ampm ? `${c.time} ${c.ampm}` : c.time; }
-
-/**
- * A Home Assistant calendar event's start, end and whether it's all day. {date} is a whole day here, {dateTime} a moment.
- * null without a usable start; without a usable end, an all-day event lasts the day and a timed one is just its start.
- */
-function eventTimes(e) {
-  const when = t => { const d = t?.dateTime ? new Date(t.dateTime) : t?.date ? new Date(`${t.date}T00:00:00`) : null; return d && !Number.isNaN(+d) ? d : null; };
-  const start = when(e?.start), allDay = !e?.start?.dateTime;
-  if (!start) return null;
-  const end = when(e.end);
-  return {start, allDay, end: end && end > start ? end : allDay ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) : start};
-}
-
-/** "Now", "3:30 PM", "Tue 9:00 AM", "All day", "Tue \u00b7 All day". */
-function whenText(ev, now = new Date(), use24 = false) {
-  const start = ev.start, end = ev.end;
-  if (start <= now && end > now) return ev.allDay ? 'All day' : 'Now';   // ongoing (multi-day all-day events too)
-  const sameDay = start.toDateString() === now.toDateString();
-  // A week or more away the weekday is today's again, so the date follows it, written the US way like every date (3.1.0): "Thu 12/31"
-  const far = start - new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7) >= 0;
-  const day = sameDay ? '' : start.toLocaleDateString('en-US', far ? {weekday: 'short', month: 'numeric', day: 'numeric'} : {weekday: 'short'}).replace(',', '');
-  if (ev.allDay) return day ? `${day} \u00b7 All day` : 'All day';
-  return `${day ? day + ' ' : ''}${timeText(start, use24)}`;
-}
-
-/** "Saturday 6:30 AM" \u2014 the weekday, never a date (an alarm is always within the week). */
-function alarmWhen(at, use24 = false) {
-  return `${at.toLocaleDateString('en-US', {weekday: 'long'})} ${timeText(at, use24)}`;
-}
-
-/** "in 45 min", "in 7 h 5 min", "in 2 days". */
-function untilText(at, now = new Date()) {
-  const mins = Math.max(0, Math.round((at - now) / 6e4));
-  if (mins < 60) return `in ${mins} min`;
-  if (mins < 48 * 60) return `in ${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}`;
-  return `in ${Math.round(mins / 1440)} days`;
-}
-
-/** "just now", "12 min ago", "3 h ago", "2 days ago". */
-function agoText(at, now = new Date()) {
-  const mins = Math.max(0, Math.round((now - at) / 6e4));
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins} min ago`;
-  if (mins < 48 * 60) return `${Math.floor(mins / 60)} h ago`;
-  return `${Math.round(mins / 1440)} days ago`;
 }
 
 // \u2500\u2500 src/core/birthday.js
@@ -4419,7 +4472,7 @@ function tickerEvents(events, now = new Date()) {
 function tickerDay(e, now = new Date()) {
   if (e.start <= now && (e.end || e.start) > now) return e.allDay ? 'Today' : 'Now';
   const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()), diff = Math.round((day(e.start) - day(now)) / 864e5);
-  return diff <= 0 ? 'Today' : diff === 1 ? 'Tomorrow' : e.start.toLocaleDateString('en-US', {weekday: 'short'});
+  return diff <= 0 ? 'Today' : diff === 1 ? 'Tomorrow' : usDate(e.start, {weekday: 'short'});
 }
 
 /** The burn-in offset in px for this moment. */
@@ -4928,9 +4981,16 @@ function phoneNames(devices = []) {
  * Where an alarm can ring, found by what's there, never by names: Kiosk Satellite tablets (and any other Assist satellite that can
  * announce), and phones with the Home Assistant app (its notify.mobile_app_* actions, named from their device in the registry).
  */
+const satsSeen = new WeakMap();   // states \u2192 its voice satellites (3.1.1): asked on every redraw, among thousands of entities
+const satellitesIn = st => {
+  let v = satsSeen.get(st);
+  if (!v) satsSeen.set(st, v = Object.keys(st).filter(id => id.startsWith('assist_satellite.')));
+  return v;
+};
+
 function alarmPlaces(hass, devices = []) {
   const st = hass?.states || {};
-  const sats = Object.keys(st).filter(id => id.startsWith('assist_satellite.') && (st[id].attributes?.supported_features & 1) && st[id].state !== 'unavailable')
+  const sats = satellitesIn(st).filter(id => (st[id].attributes?.supported_features & 1) && st[id].state !== 'unavailable')
     .map(id => ({id, name: String(st[id].attributes.friendly_name || id).replace(/\s*assist satellite$/i, '')}));
   const named = phoneNames(devices);
   const phones = Object.keys(hass?.services?.notify || {}).filter(s => s.startsWith('mobile_app_'))
@@ -9556,12 +9616,19 @@ function healUrls(resources, running, origin) {
 
 const UPDATE_INSTALL = 1, UPDATE_NOTES = 16;   // UpdateEntityFeature: INSTALL, RELEASE_NOTES
 
+const updateFound = new WeakMap();   // states \u2192 its answer (3.1.1): asked three times on every redraw, and a large home has thousands of entities
+
 /** PG Dash's own update entity (the Marketplace's), as [id, state] or null. */
 function pgDashUpdate(states) {
-  for (const [id, s] of Object.entries(states || {})) {
-    if (id.startsWith('update.') && PG_DASH.test(`${id} ${s?.attributes?.title || ''} ${s?.attributes?.friendly_name || ''}`)) return [id, s];
+  if (!states) return null;
+  if (updateFound.has(states)) return updateFound.get(states);
+  let found = null;
+  for (const id in states) {
+    const s = states[id];
+    if (id.startsWith('update.') && PG_DASH.test(`${id} ${s?.attributes?.title || ''} ${s?.attributes?.friendly_name || ''}`)) { found = [id, s]; break; }
   }
-  return null;
+  updateFound.set(states, found);
+  return found;
 }
 
 /**
@@ -10744,15 +10811,22 @@ const gameDay = (g, now) => g.state === 'IN' || (g.state === 'PRE' && !!g.at && 
  * Every TeamTracker sensor Home Assistant has, as games, in the order they were found (for Settings), then each wrestling
  * promotion the Wrestling Tracker integration follows, as a game whose `kind` is 'show' (src/core/wrestling.js, 2.49.0).
  */
+const ttSeen = new WeakMap();   // states \u2192 its TeamTracker sensors (3.1.1): looked for several times on every redraw, among thousands of entities
+const ttFound = states => {
+  if (!states) return [];
+  let v = ttSeen.get(states);
+  if (!v) ttSeen.set(states, v = Object.entries(states).filter(([id, s]) => isTeamTracker(id, s)));
+  return v;
+};
+
 function allTeams(states, p = {}) {
-  return [...(p.sportsTeamTracker === false ? [] : Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s))),
+  return [...(p.sportsTeamTracker === false ? [] : ttFound(states).map(([id, s]) => readGame(id, s))),
     ...(p.sportsWrestling === false ? [] : wrestlingTeams(states, p))];
 }
 
 /** Which of the two integrations Home Assistant has, whatever this display shows (3.0.0: Settings \u2192 Sports switches each off). */
 function sportsSources(states) {
-  const e = Object.entries(states || {});
-  return {teams: e.some(([id, s]) => isTeamTracker(id, s)), wrestling: wrestlingTeams(states).length > 0};
+  return {teams: ttFound(states).length > 0, wrestling: wrestlingTeams(states).length > 0};
 }
 
 const SP_RANK = {IN: 0, PRE: 1, POST: 2, BYE: 3, NONE: 4};
@@ -10780,7 +10854,7 @@ function gameStatus(g, now, {use24 = false} = {}) {
   if (!g.at) return 'Coming up';
   const time = g.allDay ? 'time TBA' : timeText(g.at, use24);
   const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
-  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 && days < 7 ? g.at.toLocaleDateString('en-US', {weekday: 'long'}) : g.at.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'});
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 && days < 7 ? usDate(g.at, {weekday: 'long'}) : usDate(g.at, {weekday: 'short', month: 'short', day: 'numeric'});
   return `${day} \u00b7 ${time}`;
 }
 
@@ -10826,8 +10900,8 @@ const startWord = g => SP_START_WORDS[String(g.sport || '').toLowerCase().replac
 function whenParts(g, now, use24 = false) {
   if (!g.at) return {day: 'Soon', date: '', time: ''};
   const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
-  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : g.at.toLocaleDateString('en-US', {weekday: 'long'});
-  return {day, date: days > 6 || days < -1 ? g.at.toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '', time: g.allDay ? 'Time TBA' : timeText(g.at, use24)};
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : usDate(g.at, {weekday: 'long'});
+  return {day, date: days > 6 || days < -1 ? usDate(g.at, {month: 'short', day: 'numeric'}) : '', time: g.allDay ? 'Time TBA' : timeText(g.at, use24)};
 }
 
 /** The page's subtitle: games on now, when the next starts, and how many teams and wrestling promotions. */
@@ -11239,7 +11313,7 @@ function switchTile(e, b = NO_BITS) {
  */
 function laundryTile(e, a, b = NO_BITS, use24 = false, now = new Date()) {
   const busy = a.phase === 'running' || a.phase === 'paused', off = !a.phase;
-  const text = laundryRoomText(a, t => { const d = new Date(t); return `${d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`; });
+  const text = laundryRoomText(a, t => { const d = new Date(t); return `${d.toDateString() === now.toDateString() ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`; });
   return `<button class="tile sw onoff laundry ${off ? 'unavail' : busy ? 'on' : ''}${a.phase === 'finished' ? ' done' : ''}${b.cls}" ${tileAttrs(e, b)} style="--v:${busy ? 1 : 0}">${b.badge}<span class="fill"></span>
     <span class="top"><span class="ic">${icon(a.kind)}</span><span class="pct"></span></span><span><b>${esc(/\bpower\b/i.test(e.name) ? a.name : e.name)}</b><small>${esc(text)}</small></span></button>`;   // "Washer", not "Washer Power", unless renamed here
 }
@@ -11250,7 +11324,7 @@ function laundryTile(e, a, b = NO_BITS, use24 = false, now = new Date()) {
  */
 function laundryRoomTile(a, use24 = false, now = new Date()) {
   const busy = a.phase === 'running' || a.phase === 'paused', off = !a.phase;
-  const fmt = t => { const d = new Date(t), today = d.toDateString() === now.toDateString(); return `${today ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`; };
+  const fmt = t => { const d = new Date(t), today = d.toDateString() === now.toDateString(); return `${today ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`; };
   const text = laundryRoomText(a, fmt);
   return `<button class="tile sw onoff laundry ${off ? 'unavail' : busy ? 'on' : ''}${a.phase === 'finished' ? ' done' : ''}" data-act="state-history" data-id="${esc(a.status)}" data-key="lr-${esc(a.id)}" aria-label="${esc(`${a.name}: ${text}`)}" style="--v:${busy ? 1 : 0}"><span class="fill"></span>
     <span class="top"><span class="ic">${icon(a.kind)}</span><span class="pct"></span></span><span><b>${esc(a.name)}</b><small>${esc(text)}</small></span></button>`;
@@ -11481,7 +11555,7 @@ function alarmFor({m, p, states, kioskName}) {
  * Home Assistant alarm for this display's person (or everyone). Empty with none coming. Its time is short: "7:00 AM" within a day.
  */
 function alarmPill(ctx) {
-  const {now, use24} = ctx, at = t => (t - now < 864e5 ? timeText(new Date(t), use24) : `${new Date(t).toLocaleDateString('en-US', {weekday: 'short'})} ${timeText(new Date(t), use24)}`);
+  const {now, use24} = ctx, at = t => (t - now < 864e5 ? timeText(new Date(t), use24) : `${usDate(new Date(t), {weekday: 'short'})} ${timeText(new Date(t), use24)}`);
   const pill = (attrs, text, label) => `<button class="chip tm-chip al-pill" ${attrs} data-key="al-pill" aria-label="${esc(label)}">${icon('bell')}<b class="num">${esc(text)}</b></button>`;
   const alarmId = ctx.p.alarm === 'off' ? null : alarmFor(ctx), alarmAt = alarmId && Date.parse(ctx.states[alarmId]?.state);
   const snoozeId = alarmId && alarmId.replace(/next_alarm$/, 'alarm_snoozed_until'), snoozedTo = snoozeId && Date.parse(ctx.states[snoozeId]?.state);
@@ -11499,7 +11573,7 @@ function hero(ctx, issues) {
   return `<section class="card hero a-clock" data-key="clock" data-act="clock-tools" aria-label="Clock: timer, alarm and stopwatch"${cardHold(ctx, 'clock')}>
     ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
     <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</div>
-    <div class="date">${bdWhen(bd, now)}${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
+    <div class="date">${bdWhen(bd, now)}${usDate(now, {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
     ${updateNotice(ctx)}${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
     ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
   </section>`;
@@ -12760,7 +12834,7 @@ function timeLabels(start, end, hours, use24 = false) {
     d.setHours(24);
     for (; d.getTime() <= end; d.setDate(d.getDate() + 1)) {
       const f = (d.getTime() - start) / span;
-      if (f > 0.03 && f < 0.97) out.push([f, d.toLocaleDateString('en-US', {weekday: 'short'})]);
+      if (f > 0.03 && f < 0.97) out.push([f, usDate(d, {weekday: 'short'})]);
     }
   }
   return out;
@@ -12849,7 +12923,7 @@ function historySheet(ctx, s, data) {
 /** The readout while a finger is on the graph: "71.4\u00b0 \u00b7 Tue 3:20 PM". */
 function readoutText(p, kind, now = new Date(), use24 = false) {
   const d = new Date(p[0]);
-  const day = d.toDateString() === now.toDateString() ? 'Today' : d.toLocaleDateString('en-US', {weekday: 'short'});
+  const day = d.toDateString() === now.toDateString() ? 'Today' : usDate(d, {weekday: 'short'});
   return `${reading(p[1], kind)} \u00b7 ${day} ${timeText(d, use24)}`;
 }
 
@@ -13243,7 +13317,7 @@ function carMapSheet(ctx, s) {
   if (!car || !car.where) return '';
   const t = st[car.where], a = t?.attributes || {}, where = carWhere(st, car.where) || 'Unknown';
   const since = t?.last_changed ? new Date(t.last_changed) : null, now = ctx.now || new Date();
-  const sinceTxt = since && Number.isFinite(+since) ? (since.toDateString() === now.toDateString() ? `since ${timeText(since, ctx.use24)}` : `since ${since.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'})}`) : '';
+  const sinceTxt = since && Number.isFinite(+since) ? (since.toDateString() === now.toDateString() ? `since ${timeText(since, ctx.use24)}` : `since ${usDate(since, {weekday: 'short', month: 'short', day: 'numeric'})}`) : '';
   let map;
   if (a.latitude == null || a.longitude == null) map = `<div class="pmap-empty">${icon('pin')}<b>No location to show</b><span>${esc(car.name)} is ${where === 'Home' ? 'home' : where === 'Away' ? 'away' : `at ${esc(where)}`}, but Home Assistant has no GPS position for it.</span></div>`;
   else if (s.map === 'failed') map = `<div class="pmap-empty">${icon('pin')}<b>The map couldn\u2019t load here</b><span>Open the car in Home Assistant to see the map.</span></div>`;
@@ -13316,7 +13390,7 @@ function carTiresSheet(ctx, s) {
 /** "7:42 PM" today, "Tue 7:42 PM" earlier. */
 function carWhen(t, now, use24) {
   const d = new Date(t);
-  return `${d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`;
+  return `${d.toDateString() === now.toDateString() ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`;
 }
 
 /**
@@ -13546,6 +13620,7 @@ const COVERS_CSS = `
 
 
 
+
 /** This display's name for a team: the one typed here, or TeamTracker's. */
 const sportsName = (p, g) => p?.aliases?.[g.id] || g.label || g.team.name || g.team.abbr;   // label: a show card's "WWE RAW" (3.0.0)
 /** The promotion's name on a wrestling card, beside its badge: a show card keeps its company's name unless renamed. */
@@ -13610,7 +13685,7 @@ function sportsFoot(ctx, g) {
   else if (g.state === 'IN') { head = g.down || (g.period ? `Period ${g.period}` : 'On now'); left = [g.venue]; right = [['sp-tv', g.tv]]; }
   else if (g.state === 'POST') {
     const res = g.team.winner ? 'Won' : g.opp.winner ? 'Lost' : g.team.score != null && g.team.score === g.opp.score ? 'Tied' : 'Final';
-    head = `<b class="sp-res-${res.toLowerCase()}">${res}</b>`; right = [['', g.at ? g.at.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'}) : '']];
+    head = `<b class="sp-res-${res.toLowerCase()}">${res}</b>`; right = [['', g.at ? usDate(g.at, {weekday: 'short', month: 'short', day: 'numeric'}) : '']];
   } else head = g.state === 'BYE' ? 'Off this week' : 'Nothing scheduled';
   const headHtml = g.state === 'POST' ? head : esc(head);
   return `<div class="sp-foot"><div class="sp-l"><b class="sp-next">${headHtml}</b>${left.map(t => line('', t)).join('')}</div>
@@ -13685,7 +13760,7 @@ function sportsRow(ctx, g) {
   const hold = ctx.arrange ? '' : ` data-hold="${esc(g.id)}" data-sec="teams"`;
   const res = g.state === 'POST' ? (g.team.winner ? '<em class="w">W</em>' : g.opp.winner ? '<em class="l">L</em>' : '') : '';
   return `<button class="sp-srow s-${g.state.toLowerCase()}" data-act="team-open" data-id="${esc(g.id)}"${hold} data-key="sps-${esc(g.id)}" style="${sportsColors(g)}">
-    <span class="sp-when">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc([st, g.state === 'POST' && g.at ? g.at.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'}) : '', g.league].filter(Boolean).join(' \u00b7 '))}</span>
+    <span class="sp-when">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc([st, g.state === 'POST' && g.at ? usDate(g.at, {weekday: 'short', month: 'short', day: 'numeric'}) : '', g.league].filter(Boolean).join(' \u00b7 '))}</span>
     <span class="sp-who">${sportsBadge(g.team, logos, ' sm')}<b>${esc(g.team.abbr)}</b><i>${g.state === 'BYE' || g.state === 'NONE' ? '' : g.home ? 'vs' : 'at'}</i>${g.state === 'BYE' || g.state === 'NONE' ? `<span class="sp-none">${g.state === 'BYE' ? 'Bye week' : 'Nothing scheduled'}</span>` : `${sportsBadge(g.opp, logos, ' sm')}<b>${esc(g.opp.abbr)}</b>`}</span>
     <span class="sp-res num">${sc ? `${g.team.score}\u2013${g.opp.score}` : g.state === 'PRE' && g.tv ? `<small>${esc(g.tv)}</small>` : ''}${res}</span></button>`;
 }
@@ -13725,7 +13800,7 @@ function showSheet(ctx, g, s) {
   const p = ctx.p, name = wrPromoName(p, g), now = ctx.now || new Date();
   const sh = (s?.show && g.shows.find(x => x.id === s.show)) || g.show, x = sh ? showGame(g, sh) : g;
   const fact = (ic, k, v) => (v ? `<div class="sp-fact">${icon(ic)}<span>${esc(k)}</span><b>${esc(v)}</b></div>` : '');
-  const when = sh?.at ? (sh.allDay ? `${sh.at.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})} \u00b7 time TBA` : sh.at.toLocaleString('en-US', {weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: !ctx.use24})) : '';
+  const when = sh?.at ? (sh.allDay ? `${usDate(sh.at, {weekday: 'long', month: 'long', day: 'numeric'})} \u00b7 time TBA` : usDate(sh.at, {weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: !ctx.use24})) : '';
   const facts = sh ? [fact('calendar', sh.airs ? 'Airs' : 'When', when), x.state === 'PRE' ? fact('clock', sh.airs ? 'Countdown' : 'Bell', bellText(x, now)) : '',
     fact('tv', 'Channels', sh.channels.join(' \u00b7 ')), !sh.airs ? fact('tv', 'Usually', sh.watchSchedule) : '', fact('pin', 'Where', [sh.venue, sh.city, sh.country].filter(Boolean).join(', ')),
     fact('trophy', 'Show', [WR_KINDS[sh.kind], sh.series && sh.series !== sh.name ? sh.series : ''].filter(Boolean).join(' \u00b7 '))].join('') : '';
@@ -13733,7 +13808,7 @@ function showSheet(ctx, g, s) {
   const link = (u, ic, t) => (u ? `<a class="chip" href="${esc(u)}" target="_blank" rel="noopener">${icon(ic)}${esc(t)}</a>` : '');
   const watch = sh && (sh.watchUrl || sh.airSource) ? `<div class="sect-t">Where to watch</div><div class="wr-links">${link(sh.watchUrl, 'tv', sh.watch === 'WWE viewing guide' || !sh.watch ? sh.watch || 'Viewing guide' : `Watch guide \u00b7 ${sh.watch}`)}${link(sh.airSource, 'clock', /^https:\/\/(www\.)?tvmaze\.com\//.test(sh.airSource) ? 'Airtime \u00b7 TVmaze' : 'Airtime \u00b7 TheSportsDB')}</div>` : '';
   // With the venue on hold (0.5.1) the old event time and the tickets are left out, as Wrestling Tracker's own card does.
-  const hold = venueOnHold(sh), bell = hold ? '' : sh?.venueTime || (sh?.airs && sh.bellAt ? sh.bellAt.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', hour12: !ctx.use24}) : '');
+  const hold = venueOnHold(sh), bell = hold ? '' : sh?.venueTime || (sh?.airs && sh.bellAt ? usDate(sh.bellAt, {hour: 'numeric', minute: '2-digit', hour12: !ctx.use24}) : '');
   const attend = sh && (bell || sh.venueStatus || (sh.tickets && !hold) || sh.venueSource) ? `<div class="sect-t">Attending in person</div><div class="sp-facts">${fact('clock', 'Event time', bell)}${fact('alert', 'Arena', sh.venueStatus ? sh.venueStatus[0].toUpperCase() + sh.venueStatus.slice(1) : '')}</div>
     ${(sh.tickets && !hold) || sh.venueSource ? `<div class="wr-links">${hold ? '' : link(sh.tickets, 'calendar', 'Tickets')}${link(sh.venueSource, 'pin', 'Organizer listing')}</div>` : ''}` : '';
   const res = sh && !g.spoilers && (sh.result || sh.video || sh.cardHidden) ? (s?.reveal ? `${sh.result || sh.video ? '<div class="sect-t">Results</div>' : ''}${sh.result ? `<p class="wr-notes all">${esc(sh.result)}</p>` : ''}${sh.video ? `<a class="chip" href="${esc(sh.video)}" target="_blank" rel="noopener">${icon('play')}Highlights</a>` : ''}`
@@ -13757,7 +13832,7 @@ function teamSheet(ctx, id, s = null) {
   if (!g) return '';
   if (g.kind === 'show') return showSheet(ctx, g, s);
   const now = ctx.now || new Date(), name = sportsName(p, g);
-  const when = g.at ? g.at.toLocaleString('en-US', {weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: !ctx.use24}) : '';
+  const when = g.at ? usDate(g.at, {weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: !ctx.use24}) : '';
   const fact = (ic, k, v) => (v ? `<div class="sp-fact">${icon(ic)}<span>${esc(k)}</span><b>${esc(v)}</b></div>` : '');
   const facts = [fact('calendar', g.state === 'POST' ? 'Played' : 'Starts', when), g.state === 'PRE' ? fact('clock', 'Kickoff', startsIn(g, now)) : '',
     fact('pin', 'Where', [g.venue, g.location].filter(Boolean).join(', ')), fact('tv', 'On', g.tv), g.state === 'IN' ? fact('sparkle', 'Down', g.down) : '',
@@ -14361,12 +14436,13 @@ a.btn,a.chip{text-decoration:none}a.chip{color:inherit}
 
 
 
+
 const alarmPeople = states => Object.keys(states || {}).filter(id => id.startsWith('person.')).map(id => ({id, name: states[id].attributes?.friendly_name || id.slice(7)})).sort((a, b) => a.name.localeCompare(b.name));
 
 /** When it rings next, as a day: today, tomorrow, or the weekday. */
 function ringDay(at, now) {
   const d = new Date(at), n = new Date(now), days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5);
-  return days === 0 ? 'today' : days === 1 ? 'tomorrow' : d.toLocaleDateString('en-US', {weekday: 'long'});
+  return days === 0 ? 'today' : days === 1 ? 'tomorrow' : usDate(d, {weekday: 'long'});
 }
 
 /** Every name an alarm's places go by: speakers (from HA-nnounce), tablets and phones. */
@@ -14673,6 +14749,7 @@ function coinSide(rand = null) {
 
 
 
+
 const FAM_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /** A small round photo (or initial) for a person in a list; null shows nothing. */
@@ -14688,9 +14765,9 @@ function famDue(due, now) {
   const d = new Date(due.length <= 10 ? `${due}T00:00:00` : due);
   if (Number.isNaN(+d)) return '';
   const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
-  return days < 0 ? 'Overdue' : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due ${d.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'})}`;
+  return days < 0 ? 'Overdue' : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due ${usDate(d, {weekday: 'short', month: 'short', day: 'numeric'})}`;
 }
-const famTime = (d, use24) => d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', hourCycle: use24 ? 'h23' : 'h12'}).replace(':00 ', ' ');
+const famTime = (d, use24) => usDate(d, {hour: 'numeric', minute: '2-digit', hourCycle: use24 ? 'h23' : 'h12'}).replace(':00 ', ' ');
 
 /** What the Family page draws: ctx.fam is built in src/index.js (people, the chores list, the lists, who's acting). */
 function famInfo(ctx) {
@@ -14975,11 +15052,11 @@ const keyDay = k => { const [y, mo, d] = String(k).split('-').map(Number); retur
 /** The list view on phones and Mini; the month on every other layout. */
 const calListView = layout => layout?.name === 'phone' || layout?.name === 'mini';
 
-const longDay = d => d.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+const longDay = d => usDate(d, {weekday: 'long', month: 'long', day: 'numeric'});
 
 /** An event's time in words: "All day", "6:30 PM \u2013 8:30 PM", or its days when it runs across several. */
 function eventWhen(e, use24) {
-  const multi = +lastDayOf(e) !== +startOfDay(e.start), short = d => d.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+  const multi = +lastDayOf(e) !== +startOfDay(e.start), short = d => usDate(d, {month: 'short', day: 'numeric'});
   if (e.allDay) return multi ? `${short(e.start)} \u2013 ${short(lastDayOf(e))}` : 'All day';
   if (multi) return `${short(e.start)}, ${timeText(e.start, use24)} \u2013 ${short(e.end)}, ${timeText(e.end, use24)}`;
   return `${timeText(e.start, use24)} \u2013 ${timeText(e.end, use24)}`;
@@ -15015,7 +15092,7 @@ function calListCard(ctx, events) {
   const days = view === 'month' ? listDays(events, cal.month, now) : rangeDays(events, r.from, r.to, now);
   const rows = days.map(([d, evs]) => {
     const isToday = dayKey(d) === today;
-    return `<div class="cl-day${isToday ? ' today' : ''}" data-key="cd-${dayKey(d)}"><div class="cl-date"><small>${isToday ? 'Today' : esc(d.toLocaleDateString('en-US', {weekday: 'short'}))}</small><b>${d.getDate()}</b>${calWx(ctx, d, true)}</div><div class="cl-evs">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : `<div class="cl-none">Nothing planned${isToday ? ' today' : ''}</div>`}</div></div>`;
+    return `<div class="cl-day${isToday ? ' today' : ''}" data-key="cd-${dayKey(d)}"><div class="cl-date"><small>${isToday ? 'Today' : esc(usDate(d, {weekday: 'short'}))}</small><b>${d.getDate()}</b>${calWx(ctx, d, true)}</div><div class="cl-evs">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : `<div class="cl-none">Nothing planned${isToday ? ' today' : ''}</div>`}</div></div>`;
   }).join('');
   return `<section class="card scroll cl" data-key="cal-list">${rows || `<div class="empty">Nothing else this ${view === 'week' ? 'week' : 'month'}.</div>`}</section>`;
 }
@@ -15033,7 +15110,7 @@ function calTimeCard(ctx, events) {
   const bars = shown.map(g => `<button class="cm-e bar${g.fromBefore ? ' from' : ''}${g.goesOn ? ' on' : ''}${g.e.end <= now ? ' past' : ''}${todoCls(g.e)}" style="--c:${g.e.color};grid-column:${g.s + 2}/${g.l + 3};grid-row:${g.k + 1}" data-act="cal-event" data-v="${esc(g.e.key)}" title="${esc(g.e.title)}">${calFace(ctx, g.e.calendarId, 'xs')}${esc(g.e.title)}</button>`).join('')
     + more.map((m, i) => (m && i < n ? `<button class="cm-more" style="grid-column:${i + 2};grid-row:${cap}" data-act="cal-day" data-v="${dayKey(days[i])}">+${m} more</button>` : '')).join('');
   const cols = `grid-template-columns:52px repeat(${n},minmax(0,1fr))`;
-  const head = days.map(d => `<button class="ct-d${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}"><small>${esc(d.toLocaleDateString('en-US', {weekday: 'short'}))}</small><b>${d.getDate()}</b>${calWx(ctx, d, view === 'day')}</button>`).join('');
+  const head = days.map(d => `<button class="ct-d${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}"><small>${esc(usDate(d, {weekday: 'short'}))}</small><b>${d.getDate()}</b>${calWx(ctx, d, view === 'day')}</button>`).join('');
   const hrs = timelineHours(events, r.from, r.to), span = hrs.to - hrs.from, mins = span * 60;
   const chrome = (layout?.name === 'portrait' ? 210 : 120) + 56 + (cap ? cap * 24 + 8 : 0);
   const hourPx = Math.max(34, Math.floor(((layout?.height || 800) - chrome) / span));
@@ -15061,13 +15138,13 @@ function calMonthCard(ctx, events) {
 
 /** The heading: "December 2026", "Dec 20 \u2013 26, 2026", or "Wednesday, December 23". */
 function calTitle(view, at) {
-  if (view === 'day') return at.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric', ...(at.getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})});
+  if (view === 'day') return usDate(at, {weekday: 'long', month: 'long', day: 'numeric', ...(at.getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})});
   if (view === 'week') {
-    const {from} = calRange('week', at), to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6), mo = d => d.toLocaleDateString('en-US', {month: 'short'});
+    const {from} = calRange('week', at), to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6), mo = d => usDate(d, {month: 'short'});
     if (from.getFullYear() !== to.getFullYear()) return `${mo(from)} ${from.getDate()}, ${from.getFullYear()} \u2013 ${mo(to)} ${to.getDate()}, ${to.getFullYear()}`;
     return `${mo(from)} ${from.getDate()} \u2013 ${from.getMonth() === to.getMonth() ? '' : `${mo(to)} `}${to.getDate()}, ${to.getFullYear()}`;
   }
-  return at.toLocaleDateString('en-US', {month: 'long', year: 'numeric'});
+  return usDate(at, {month: 'long', year: 'numeric'});
 }
 
 function renderCalendar(ctx) {
@@ -17138,7 +17215,7 @@ function carLevel(ctx, car) {
  */
 const TILE_VIEWS = {
   clock: (ctx, id, z) => {
-    const c = clockParts(ctx.now, ctx.use24), date = ctx.now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+    const c = clockParts(ctx.now, ctx.use24), date = usDate(ctx.now, {weekday: 'long', month: 'long', day: 'numeric'});
     const alarm = z === 'l' || z === 'w' ? alarmLines(ctx, z === 'l' ? 3 : 1) : '';
     const t = cleanTiles(ctx.p.tiles), look = t.clock, secs = t.clockSec && ctx.motion?.mode === 'on', label = `${c.time}${c.ampm ? ` ${c.ampm}` : ''}, ${date}`;
     const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? 1 : 0);
@@ -17377,7 +17454,7 @@ const TILE_VIEWS = {
     const d = ctx.now, y = d.getFullYear(), mo = d.getMonth(), lead = new Date(y, mo, 1).getDay(), len = new Date(y, mo + 1, 0).getDate();
     const dots = day => [...new Set((ctx.events || []).filter(e => { const s = new Date(e.start); return s.getFullYear() === y && s.getMonth() === mo && s.getDate() === day; }).map(e => e.color))].slice(0, 3);
     const cells = [...Array(lead).fill('<i></i>'), ...Array.from({length: len}, (_, i) => `<i class="${i + 1 === d.getDate() ? 'td' : ''}"><b>${i + 1}</b><u>${dots(i + 1).map(c => `<s style="background:${esc(c)}"></s>`).join('')}</u></i>`)];
-    return {cls: 'tt-mon', label: `Calendar: ${d.toLocaleDateString('en-US', {month: 'long'})}`, body: `${tlHd('calendar', d.toLocaleDateString('en-US', {month: 'long', year: 'numeric'}))}<div class="tt-month">${'SMTWTFS'.split('').map(x => `<em>${x}</em>`).join('')}${cells.join('')}</div>`};
+    return {cls: 'tt-mon', label: `Calendar: ${usDate(d, {month: 'long'})}`, body: `${tlHd('calendar', usDate(d, {month: 'long', year: 'numeric'}))}<div class="tt-month">${'SMTWTFS'.split('').map(x => `<em>${x}</em>`).join('')}${cells.join('')}</div>`};
   },
   todo: (ctx, id, z) => {
     const e = ctx.m.entities[id];
@@ -17666,7 +17743,7 @@ function helperText(ctx, e) {
   if (e.num != null) return String(e.num);
   if (e.domain === 'input_datetime' && e.value) {
     const [d, t] = e.hasDate ? e.value.split(' ') : [null, e.value], [y, mo, da] = (d || '').split('-').map(Number), [h, mi] = (t || '').split(':').map(Number);
-    const day = d && y ? new Date(y, mo - 1, da).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '';
+    const day = d && y ? usDate(new Date(y, mo - 1, da), {month: 'short', day: 'numeric'}) : '';
     const time = e.hasTime && t ? (ctx.use24 ? `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}` : `${h % 12 || 12}:${String(mi).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`) : '';
     return [day, time].filter(Boolean).join(', ') || e.value;
   }
@@ -17855,9 +17932,10 @@ function probeStream(host, last) {
 
 
 
+
 const backupClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const backupHead = (ic, title, sub, warn = false) => `<div class="sheet-h"><span class="iconbtn" style="${warn ? 'background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)' : 'background:rgba(var(--glow),.2);color:var(--accent)'}">${icon(ic)}</span><div><h2>${title}</h2>${sub ? `<span>${sub}</span>` : ''}</div><span class="end">${backupClose}</span></div>`;
-const fileDate = t => (t ? new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'}) : '');
+const fileDate = t => (t ? usDate(new Date(t), {month: 'short', day: 'numeric', year: 'numeric'}) : '');
 const counted = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function backupCard() {
@@ -18554,7 +18632,7 @@ function clockFace(ctx) {
   const {p, now, use24, weather} = ctx, c = p.clock, w = c.weather && weather?.entity;
   const alarm = clockAlarm(ctx);
   const sub = [
-    c.date ? `<span>${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span>` : '',
+    c.date ? `<span>${esc(usDate(now, {weekday: 'long', month: 'long', day: 'numeric'}))}</span>` : '',
     w ? `<span>${icon(weatherIcon(w.state))}${w.temperature != null ? `<b class="num">${whole(w.temperature)}\u00b0</b>` : ''}${esc(weatherLabel(w.state))}</span>` : '',
     alarm ? `<span aria-label="Next alarm ${esc(alarm)}">${icon('bell')}<b class="num">${esc(alarm)}</b></span>` : '',
   ].join('');
@@ -20760,7 +20838,7 @@ function tempCurve(temps, step = 64, h = 56) {
 function wxDayName(d, i) {
   if (i === 0) return 'Today';
   if (i === 1) return 'Tomorrow';
-  return d.toLocaleDateString('en-US', {weekday: 'long'});
+  return usDate(d, {weekday: 'long'});
 }
 
 /**
@@ -20817,7 +20895,7 @@ function wxParts({states, now, use24, forecast = {}, units = null}, id, {hours: 
         <span class="wet num">${esc(wetText(d, a.precipitation_unit))}</span><span class="lo num">${wdeg(d.templow)}</span>
         <span class="range"><i style="left:${((l - lo) / span * 100).toFixed(1)}%;right:${(100 - (h - lo) / span * 100).toFixed(1)}%"></i></span><b class="hi num">${wdeg(d.temperature)}</b></button>`; }).join('')}</div>`;
   }
-  const dateLine = now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+  const dateLine = usDate(now, {weekday: 'long', month: 'long', day: 'numeric'});
   const attribution = a.attribution ? `<p class="wattr">${esc(a.attribution)}</p>` : '';
   const noForecast = sf & 3 ? '' : '<div class="empty">This weather source has no forecast.</div>';
   return {a, sf, cond, hero, basics, stats, hours, days, hourly, daily, hourName, dateLine, attribution, noForecast};
@@ -20876,7 +20954,7 @@ function wxDaySheet(ctx, s) {
   const st = ctx.states[s.id], d = (ctx.forecast?.daily || [])[s.i];
   if (!st || !d) return '';
   const a = weatherIn(st.attributes || {}, ctx.units), day = new Date(d.datetime), use24 = ctx.use24;
-  const key = day.toDateString(), name = wxDayName(day, s.i), date = day.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+  const key = day.toDateString(), name = wxDayName(day, s.i), date = usDate(day, {weekday: 'long', month: 'long', day: 'numeric'});
   const hours = (ctx.forecast?.hourly || []).filter(h => new Date(h.datetime).toDateString() === key && Date.parse(h.datetime) + 3600e3 > +ctx.now);
   const hourName = dt => { const hr = dt.getHours(); return use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
   const dir = compassPoint(d.wind_bearing);
@@ -20890,7 +20968,7 @@ function wxDaySheet(ctx, s) {
   ].filter(f => f[2]);
   const row = hours.length ? `<div class="whours"><div class="track" style="width:${hours.length * 64}px"><div class="hrow">${hours.map(h => `<div class="hr"><time>${hourName(new Date(h.datetime))}</time>${icon(weatherIcon(h.condition))}<b class="num">${wdeg(h.temperature)}</b><small class="num">${esc(wetText(h, a.precipitation_unit))}</small></div>`).join('')}</div></div></div>` : '';
   return `<div class="sheet-h">${s.back ? `<button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button>` : `<span class="iconbtn" style="background:rgba(var(--glow),.16);color:var(--accent)">${icon(weatherIcon(d.condition))}</span>`}
-      <div><h2>${esc(name)}</h2><span>${esc(s.i > 1 ? day.toLocaleDateString('en-US', {month: 'long', day: 'numeric'}) : date)}</span></div><span class="end">${wxClose}</span></div>
+      <div><h2>${esc(name)}</h2><span>${esc(s.i > 1 ? usDate(day, {month: 'long', day: 'numeric'}) : date)}</span></div><span class="end">${wxClose}</span></div>
     <div class="wbody wxd">
       <div class="wxd-top"><span class="wic">${icon(weatherIcon(d.condition))}</span><div><div class="wt num">${wdeg(d.temperature)}<small> / ${wdeg(d.templow)}</small></div><div class="wc">${esc(weatherLabel(d.condition))}</div></div></div>
       ${facts.length ? `<div class="wxd-facts">${facts.map(([ic, k, v]) => `<div>${icon(ic)}<span>${esc(k)}</span><b class="num">${esc(v)}</b></div>`).join('')}</div>` : ''}
@@ -20927,7 +21005,7 @@ const RING_TEXT = {home: 'Home', away: 'Away', offline: 'Phone offline', unknown
 function sinceText(at, now, use24) {
   if (!at) return '';
   const d = new Date(at);
-  return d.toDateString() === now.toDateString() ? `since ${timeText(d, use24)}` : `since ${d.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'})}`;
+  return d.toDateString() === now.toDateString() ? `since ${timeText(d, use24)}` : `since ${usDate(d, {weekday: 'short', month: 'short', day: 'numeric'})}`;
 }
 
 function personSheet({m, now, use24, hassUrl, ringFor}, id, mapState) {
@@ -21174,7 +21252,7 @@ function renderPhoneHome(ctx) {
     ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
       <h1 class="ph-greet" style="--n:${Math.max(8, [...hi].length)}">${esc(hi)}</h1>
       <div class="ph-top">${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<button class="ph-hi" data-act="clock-tools" data-key="ph-clock" aria-label="${esc(`${c.time}${c.ampm ? ` ${c.ampm}` : ''}. Timer, alarm and stopwatch`)}">
-        <span>${bdWhen(bd, now)}${esc(now.toLocaleDateString('en-US', bd.length ? {weekday: 'short', month: 'short', day: 'numeric'} : {weekday: 'long', month: 'long', day: 'numeric'}))}</span>
+        <span>${bdWhen(bd, now)}${esc(usDate(now, bd.length ? {weekday: 'short', month: 'short', day: 'numeric'} : {weekday: 'long', month: 'long', day: 'numeric'}))}</span>
         <b class="ph-clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</b></button>
       <div class="ph-tools">${pgButton(ctx.m, p, ctx.tabs, {cls: 'ph-pg', still: !!ctx.arrange, key: 'ph-pg'})}${micButton(ctx.mic)}</div></div>
       ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
@@ -21298,7 +21376,7 @@ const DAYFMT = {weekday: 'long', month: 'long', day: 'numeric'};
 function saverFacts(ctx, max = 2) {
   const {p, now} = ctx, c = p.clock, w = c.weather && ctx.weather?.entity;
   const evs = c.events && hasService(p, 'calendar') ? (ctx.events || []).filter(e => e.end > now).slice(0, ctx.layout?.tiny ? 1 : max) : [];
-  return {date: c.date ? now.toLocaleDateString('en-US', DAYFMT) : '', w, alarm: clockAlarm(ctx), evs, timers: clockTimers(ctx)};
+  return {date: c.date ? usDate(now, DAYFMT) : '', w, alarm: clockAlarm(ctx), evs, timers: clockTimers(ctx)};
 }
 const temp = w => (w?.temperature != null ? `${Math.round(w.temperature)}\u00b0` : '');
 /** A saver's own look (Settings \u2192 its Options): the time, its face, size, strength and place, and its colors. */
@@ -21369,7 +21447,7 @@ function brokerFace(ctx) {
     : big ? `<div class="db-big num" ${label}><b class="db-h">${h}</b><b class="db-m">${m}</b>${ampm(t)}</div>`
     : `<div class="db-time num" ${label}><b class="db-h">${h}</b><b class="db-m">${m}</b>${ampm(t)}</div>`;
   const badge = f.w ? `<div class="db-badge"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="${BADGE}"/></svg><span>${icon(weatherIcon(f.w.state))}<b class="num">${temp(f.w)}</b></span></div>` : '';
-  const pill = f.date ? `<div class="db-pill"><span>${esc(d.toLocaleDateString('en-US', {weekday: 'short'}))}</span><b class="num">${d.getDate()}</b><span>${esc(d.toLocaleDateString('en-US', {month: 'short'}))}</span></div>` : '';
+  const pill = f.date ? `<div class="db-pill"><span>${esc(usDate(d, {weekday: 'short'}))}</span><b class="num">${d.getDate()}</b><span>${esc(usDate(d, {month: 'short'}))}</span></div>` : '';
   const side = big ? `<div class="db-side row">${badge}${pill}</div>` : `<div class="db-side">${badge}${pill}
       ${ev ? `<div class="db-card"><small>${when(ctx, ev)}</small><b>${esc(ev.title)}</b></div>` : ''}
       ${f.alarm ? `<div class="db-alarm">${icon('bell')}<b class="num">${esc(f.alarm)}</b></div>` : ''}
@@ -21606,7 +21684,7 @@ const SH_KEY = {lock: [['ok', 'Locked'], ['bad', 'Unlocked'], ['off', 'Offline']
 /** "7:42 PM" today, "Tue 7:42 PM" earlier. */
 function whenShort(t, now, use24) {
   const d = new Date(t);
-  return `${d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`;
+  return `${d.toDateString() === now.toDateString() ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`;
 }
 
 /**
@@ -22088,6 +22166,12 @@ class PgDash extends HTMLElement {
     this._have = undefined;   // entries left behind are adopted (and taken away) when the card connects again
     this._stopTimers();
     this._unwatch();
+    // A removed card lets go of what only it could stop (3.1.1): an alarm recording's microphone, a sound playing, and the screen
+    // saver's video, read into memory, which nothing else frees until the page reloads.
+    if (this._alarmRecorder) this._alarmRecStop(false);
+    this._alarmAudio?.pause(); this._alarmAudio = null;
+    if (this._svVideo?.own) URL.revokeObjectURL(this._svVideo.url);
+    this._svVideo = null;
   }
 
   /** The live subscriptions: forecasts, to-do lists and registry changes. Started again when the card comes back. */
@@ -22838,7 +22922,13 @@ class PgDash extends HTMLElement {
    */
   _clockVideo(root, id, play, sound = false) {
     let v = root.querySelector('video.ck-video');
-    if (!id) { if (v) { v.remove(); root.toggleAttribute('data-video', false); } return; }
+    if (!id) {
+      // No video now (another screen saver, or it was cleared): its decoder stops, and the copy in memory goes (3.1.1).
+      if (v) { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); root.toggleAttribute('data-video', false); }
+      if (this._svVideo?.own) URL.revokeObjectURL(this._svVideo.url);
+      this._svVideo = null;
+      return;
+    }
     if (this._svVideo?.id !== id) {
       if (this._svVideo?.own) URL.revokeObjectURL(this._svVideo.url);
       const want = this._svVideo = {id, url: null};
@@ -23335,7 +23425,9 @@ class PgDash extends HTMLElement {
     const tf = this._hass.locale?.time_format;
     if (tf === '24') return true;
     if (tf === '12') return false;
-    try { return !new Intl.DateTimeFormat(this._hass.locale?.language, {hour: 'numeric'}).resolvedOptions().hour12; } catch { return false; }
+    const lang = this._hass.locale?.language;   // the language's own habit, worked out once (it's asked on every redraw)
+    if (this._h24?.lang !== lang) { let v = false; try { v = !new Intl.DateTimeFormat(lang, {hour: 'numeric'}).resolvedOptions().hour12; } catch { /* not a language this browser knows */ } this._h24 = {lang, v}; }
+    return this._h24.v;
   }
 
   /**

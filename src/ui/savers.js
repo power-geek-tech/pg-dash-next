@@ -5,7 +5,7 @@
 // the display's motion is on (styles in saver-styles.js); a still frame is the finished picture.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {clockParts, whenText} from '../core/time.js';
+import {clockParts, whenText, usDate} from '../core/time.js';
 import {hasService} from '../core/profiles.js';
 import {cleanSaver} from '../core/saver.js';
 import {handAngles, TIME_SIZES} from '../core/clock.js';
@@ -20,7 +20,7 @@ const DAYFMT = {weekday: 'long', month: 'long', day: 'numeric'};
 function saverFacts(ctx, max = 2) {
   const {p, now} = ctx, c = p.clock, w = c.weather && ctx.weather?.entity;
   const evs = c.events && hasService(p, 'calendar') ? (ctx.events || []).filter(e => e.end > now).slice(0, ctx.layout?.tiny ? 1 : max) : [];
-  return {date: c.date ? now.toLocaleDateString('en-US', DAYFMT) : '', w, alarm: clockAlarm(ctx), evs, timers: clockTimers(ctx)};
+  return {date: c.date ? usDate(now, DAYFMT) : '', w, alarm: clockAlarm(ctx), evs, timers: clockTimers(ctx)};
 }
 const temp = w => (w?.temperature != null ? `${Math.round(w.temperature)}°` : '');
 /** A saver's own look (Settings → its Options): the time, its face, size, strength and place, and its colors. */
@@ -91,7 +91,7 @@ function brokerFace(ctx) {
     : big ? `<div class="db-big num" ${label}><b class="db-h">${h}</b><b class="db-m">${m}</b>${ampm(t)}</div>`
     : `<div class="db-time num" ${label}><b class="db-h">${h}</b><b class="db-m">${m}</b>${ampm(t)}</div>`;
   const badge = f.w ? `<div class="db-badge"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="${BADGE}"/></svg><span>${icon(weatherIcon(f.w.state))}<b class="num">${temp(f.w)}</b></span></div>` : '';
-  const pill = f.date ? `<div class="db-pill"><span>${esc(d.toLocaleDateString('en-US', {weekday: 'short'}))}</span><b class="num">${d.getDate()}</b><span>${esc(d.toLocaleDateString('en-US', {month: 'short'}))}</span></div>` : '';
+  const pill = f.date ? `<div class="db-pill"><span>${esc(usDate(d, {weekday: 'short'}))}</span><b class="num">${d.getDate()}</b><span>${esc(usDate(d, {month: 'short'}))}</span></div>` : '';
   const side = big ? `<div class="db-side row">${badge}${pill}</div>` : `<div class="db-side">${badge}${pill}
       ${ev ? `<div class="db-card"><small>${when(ctx, ev)}</small><b>${esc(ev.title)}</b></div>` : ''}
       ${f.alarm ? `<div class="db-alarm">${icon('bell')}<b class="num">${esc(f.alarm)}</b></div>` : ''}

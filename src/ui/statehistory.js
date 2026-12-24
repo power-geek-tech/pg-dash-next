@@ -5,7 +5,7 @@ import {icon} from './icons.js';
 import {esc, menuIdLine} from './html.js';
 import {HISTORY_RANGES, rangeHours} from '../core/history.js';
 import {stateKind, stateTone, stateWord, stateSpans, stateSummary, lasted} from '../core/statehistory.js';
-import {timeText} from '../core/time.js';
+import {timeText, usDate} from '../core/time.js';
 import {timeLabels} from './history.js';
 import {closeX} from './sheets.js';
 
@@ -16,7 +16,7 @@ const SH_KEY = {lock: [['ok', 'Locked'], ['bad', 'Unlocked'], ['off', 'Offline']
 /** "7:42 PM" today, "Tue 7:42 PM" earlier. */
 function whenShort(t, now, use24) {
   const d = new Date(t);
-  return `${d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`;
+  return `${d.toDateString() === now.toDateString() ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`;
 }
 
 /**

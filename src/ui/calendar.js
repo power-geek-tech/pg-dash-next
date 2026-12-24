@@ -2,7 +2,7 @@
 // and Mini. Day and Week (3.0.7) are a timeline under an all-day strip, or the list of those days on phones and Mini. A tap on a day or "+N more" lists its events; a tap on an event shows its details.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {timeText} from '../core/time.js';
+import {timeText, usDate} from '../core/time.js';
 import {colorFor, weatherIcon} from './home.js';
 import {calCan, calWritable, dayForecast} from '../core/calextras.js';
 import {monthWeeks, weekSegments, weekFit, monthCap, dayEvents, listDays, eventProgress, shortTime, lastDayOf, isBarEvent, calRange, timelineHours, dayBlocks, rangeDays, cleanCalView} from '../core/calmonth.js';
@@ -52,11 +52,11 @@ export const keyDay = k => { const [y, mo, d] = String(k).split('-').map(Number)
 /** The list view on phones and Mini; the month on every other layout. */
 export const calListView = layout => layout?.name === 'phone' || layout?.name === 'mini';
 
-const longDay = d => d.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+const longDay = d => usDate(d, {weekday: 'long', month: 'long', day: 'numeric'});
 
 /** An event's time in words: "All day", "6:30 PM – 8:30 PM", or its days when it runs across several. */
 export function eventWhen(e, use24) {
-  const multi = +lastDayOf(e) !== +startOfDay(e.start), short = d => d.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+  const multi = +lastDayOf(e) !== +startOfDay(e.start), short = d => usDate(d, {month: 'short', day: 'numeric'});
   if (e.allDay) return multi ? `${short(e.start)} – ${short(lastDayOf(e))}` : 'All day';
   if (multi) return `${short(e.start)}, ${timeText(e.start, use24)} – ${short(e.end)}, ${timeText(e.end, use24)}`;
   return `${timeText(e.start, use24)} – ${timeText(e.end, use24)}`;
@@ -92,7 +92,7 @@ function calListCard(ctx, events) {
   const days = view === 'month' ? listDays(events, cal.month, now) : rangeDays(events, r.from, r.to, now);
   const rows = days.map(([d, evs]) => {
     const isToday = dayKey(d) === today;
-    return `<div class="cl-day${isToday ? ' today' : ''}" data-key="cd-${dayKey(d)}"><div class="cl-date"><small>${isToday ? 'Today' : esc(d.toLocaleDateString('en-US', {weekday: 'short'}))}</small><b>${d.getDate()}</b>${calWx(ctx, d, true)}</div><div class="cl-evs">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : `<div class="cl-none">Nothing planned${isToday ? ' today' : ''}</div>`}</div></div>`;
+    return `<div class="cl-day${isToday ? ' today' : ''}" data-key="cd-${dayKey(d)}"><div class="cl-date"><small>${isToday ? 'Today' : esc(usDate(d, {weekday: 'short'}))}</small><b>${d.getDate()}</b>${calWx(ctx, d, true)}</div><div class="cl-evs">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : `<div class="cl-none">Nothing planned${isToday ? ' today' : ''}</div>`}</div></div>`;
   }).join('');
   return `<section class="card scroll cl" data-key="cal-list">${rows || `<div class="empty">Nothing else this ${view === 'week' ? 'week' : 'month'}.</div>`}</section>`;
 }
@@ -110,7 +110,7 @@ function calTimeCard(ctx, events) {
   const bars = shown.map(g => `<button class="cm-e bar${g.fromBefore ? ' from' : ''}${g.goesOn ? ' on' : ''}${g.e.end <= now ? ' past' : ''}${todoCls(g.e)}" style="--c:${g.e.color};grid-column:${g.s + 2}/${g.l + 3};grid-row:${g.k + 1}" data-act="cal-event" data-v="${esc(g.e.key)}" title="${esc(g.e.title)}">${calFace(ctx, g.e.calendarId, 'xs')}${esc(g.e.title)}</button>`).join('')
     + more.map((m, i) => (m && i < n ? `<button class="cm-more" style="grid-column:${i + 2};grid-row:${cap}" data-act="cal-day" data-v="${dayKey(days[i])}">+${m} more</button>` : '')).join('');
   const cols = `grid-template-columns:52px repeat(${n},minmax(0,1fr))`;
-  const head = days.map(d => `<button class="ct-d${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}"><small>${esc(d.toLocaleDateString('en-US', {weekday: 'short'}))}</small><b>${d.getDate()}</b>${calWx(ctx, d, view === 'day')}</button>`).join('');
+  const head = days.map(d => `<button class="ct-d${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}"><small>${esc(usDate(d, {weekday: 'short'}))}</small><b>${d.getDate()}</b>${calWx(ctx, d, view === 'day')}</button>`).join('');
   const hrs = timelineHours(events, r.from, r.to), span = hrs.to - hrs.from, mins = span * 60;
   const chrome = (layout?.name === 'portrait' ? 210 : 120) + 56 + (cap ? cap * 24 + 8 : 0);
   const hourPx = Math.max(34, Math.floor(((layout?.height || 800) - chrome) / span));
@@ -138,13 +138,13 @@ function calMonthCard(ctx, events) {
 
 /** The heading: "December 2026", "Dec 20 – 26, 2026", or "Wednesday, December 23". */
 export function calTitle(view, at) {
-  if (view === 'day') return at.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric', ...(at.getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})});
+  if (view === 'day') return usDate(at, {weekday: 'long', month: 'long', day: 'numeric', ...(at.getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})});
   if (view === 'week') {
-    const {from} = calRange('week', at), to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6), mo = d => d.toLocaleDateString('en-US', {month: 'short'});
+    const {from} = calRange('week', at), to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6), mo = d => usDate(d, {month: 'short'});
     if (from.getFullYear() !== to.getFullYear()) return `${mo(from)} ${from.getDate()}, ${from.getFullYear()} – ${mo(to)} ${to.getDate()}, ${to.getFullYear()}`;
     return `${mo(from)} ${from.getDate()} – ${from.getMonth() === to.getMonth() ? '' : `${mo(to)} `}${to.getDate()}, ${to.getFullYear()}`;
   }
-  return at.toLocaleDateString('en-US', {month: 'long', year: 'numeric'});
+  return usDate(at, {month: 'long', year: 'numeric'});
 }
 
 export function renderCalendar(ctx) {

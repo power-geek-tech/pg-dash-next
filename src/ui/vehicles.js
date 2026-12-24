@@ -2,7 +2,7 @@
 // then its fuel or battery and range, the odometer and locks, and its controls. Details lists everything else it reports.
 import {icon} from './icons.js';
 import {esc, menuIdLine, menuSwitch} from './html.js';
-import {agoText, timeText} from '../core/time.js';
+import {agoText, timeText, usDate} from '../core/time.js';
 import {carReading, carWhere, carLockState, carsLockSummary, carTireAlert, tireAttrs, carDetailRows, carSections, carPartShown, carCardAdded, carPartOf, onCarCard, CAR_PARTS, carComfort, carTemps, carTires, tireFloor, readingIcon} from '../core/cars.js';
 import {arranged, hiddenIn} from '../core/arrange.js';
 import {HISTORY_RANGES, rangeHours, summarize} from '../core/history.js';
@@ -388,7 +388,7 @@ export function carMapSheet(ctx, s) {
   if (!car || !car.where) return '';
   const t = st[car.where], a = t?.attributes || {}, where = carWhere(st, car.where) || 'Unknown';
   const since = t?.last_changed ? new Date(t.last_changed) : null, now = ctx.now || new Date();
-  const sinceTxt = since && Number.isFinite(+since) ? (since.toDateString() === now.toDateString() ? `since ${timeText(since, ctx.use24)}` : `since ${since.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'})}`) : '';
+  const sinceTxt = since && Number.isFinite(+since) ? (since.toDateString() === now.toDateString() ? `since ${timeText(since, ctx.use24)}` : `since ${usDate(since, {weekday: 'short', month: 'short', day: 'numeric'})}`) : '';
   let map;
   if (a.latitude == null || a.longitude == null) map = `<div class="pmap-empty">${icon('pin')}<b>No location to show</b><span>${esc(car.name)} is ${where === 'Home' ? 'home' : where === 'Away' ? 'away' : `at ${esc(where)}`}, but Home Assistant has no GPS position for it.</span></div>`;
   else if (s.map === 'failed') map = `<div class="pmap-empty">${icon('pin')}<b>The map couldn’t load here</b><span>Open the car in Home Assistant to see the map.</span></div>`;
@@ -461,7 +461,7 @@ export function carTiresSheet(ctx, s) {
 /** "7:42 PM" today, "Tue 7:42 PM" earlier. */
 function carWhen(t, now, use24) {
   const d = new Date(t);
-  return `${d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`;
+  return `${d.toDateString() === now.toDateString() ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`;
 }
 
 /**

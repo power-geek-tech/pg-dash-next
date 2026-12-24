@@ -64,12 +64,19 @@ export function healUrls(resources, running, origin) {
 
 const UPDATE_INSTALL = 1, UPDATE_NOTES = 16;   // UpdateEntityFeature: INSTALL, RELEASE_NOTES
 
+const updateFound = new WeakMap();   // states → its answer (3.1.1): asked three times on every redraw, and a large home has thousands of entities
+
 /** PG Dash's own update entity (the Marketplace's), as [id, state] or null. */
 export function pgDashUpdate(states) {
-  for (const [id, s] of Object.entries(states || {})) {
-    if (id.startsWith('update.') && PG_DASH.test(`${id} ${s?.attributes?.title || ''} ${s?.attributes?.friendly_name || ''}`)) return [id, s];
+  if (!states) return null;
+  if (updateFound.has(states)) return updateFound.get(states);
+  let found = null;
+  for (const id in states) {
+    const s = states[id];
+    if (id.startsWith('update.') && PG_DASH.test(`${id} ${s?.attributes?.title || ''} ${s?.attributes?.friendly_name || ''}`)) { found = [id, s]; break; }
   }
-  return null;
+  updateFound.set(states, found);
+  return found;
 }
 
 /**

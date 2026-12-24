@@ -15,6 +15,18 @@ export const WR_KINDS = {weekly: 'Weekly TV', tour: 'Tour', special: 'Major even
 export const isWrestling = (id, s) => id.startsWith('sensor.') && Number.isInteger(s?.attributes?.wrestling_events_schema) && typeof s.attributes.role === 'string';
 
 const wrText = (v, n = 160) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : '');
+const wrSeen = new WeakMap();   // states → what Wrestling Tracker has in them (3.1.1): read several times on every redraw, from thousands of entities
+/** Wrestling Tracker's sensors and pictures in these states, found once for each set of states. */
+function wrFound(states) {
+  if (!states) return {img: wrImages([]), sensors: []};
+  let v = wrSeen.get(states);
+  if (!v) {
+    const entries = Object.entries(states);
+    wrSeen.set(states, v = {img: wrImages(entries), sensors: entries.filter(([id, s]) => isWrestling(id, s))});
+  }
+  return v;
+}
+
 /** A picture is only drawn from a web address, never anything that could run. */
 const wrUrl = v => (typeof v === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(v) ? v : null);
 /** A logo bundled with the integration, served by Home Assistant itself (show_logo_local). */
@@ -113,8 +125,8 @@ const wrSoonest = list => [...new Map(list.map(x => [x.id, x])).values()].sort((
  * only that show's episodes, from the promotion's list and `next_by_show` (a series' next episode when the capped list skips it).
  */
 export function wrestlingTeams(states, p = {}) {
-  const entries = Object.entries(states || {}), img = wrImages(entries);
-  const all = entries.filter(([id, s]) => isWrestling(id, s) && s.attributes.wrestling_events_schema >= WR_SCHEMA);
+  const {img, sensors} = wrFound(states);
+  const all = sensors.filter(([, s]) => s.attributes.wrestling_events_schema >= WR_SCHEMA);
   const next = all.filter(([, s]) => s.attributes.role === 'next_show'), scoped = next.filter(([, s]) => s.attributes.scope !== 'all');
   const lists = new Map(all.filter(([, s]) => s.attributes.role === 'upcoming_shows').map(([, s]) => [s.attributes.scope, s.attributes]));
   const promos = (scoped.length ? scoped : next).map(([id, s]) => {
@@ -152,7 +164,7 @@ export function wrestlingShowName(states, id, p = {}) {
 
 /** The integration's data status (role "status"): ok, loading, rate_limited, error or invalid_key, with its last error. Null without one. */
 export function wrestlingStatus(states) {
-  const e = Object.entries(states || {}).find(([id, s]) => isWrestling(id, s) && s.attributes.role === 'status');
+  const e = wrFound(states).sensors.find(([, s]) => s.attributes.role === 'status');
   return e ? {state: String(e[1].state), error: wrText(e[1].attributes.last_error, 200)} : null;
 }
 

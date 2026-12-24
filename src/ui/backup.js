@@ -2,10 +2,11 @@
 import {icon} from './icons.js';
 import {esc} from './html.js';
 import {OS_NAMES, TYPE_NAMES, sizeInfo} from '../core/device.js';
+import {usDate} from '../core/time.js';
 
 const backupClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const backupHead = (ic, title, sub, warn = false) => `<div class="sheet-h"><span class="iconbtn" style="${warn ? 'background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)' : 'background:rgba(var(--glow),.2);color:var(--accent)'}">${icon(ic)}</span><div><h2>${title}</h2>${sub ? `<span>${sub}</span>` : ''}</div><span class="end">${backupClose}</span></div>`;
-const fileDate = t => (t ? new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'}) : '');
+const fileDate = t => (t ? usDate(new Date(t), {month: 'short', day: 'numeric', year: 'numeric'}) : '');
 const counted = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function backupCard() {

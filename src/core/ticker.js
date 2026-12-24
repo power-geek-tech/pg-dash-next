@@ -27,7 +27,7 @@ export function tickerEvents(events, now = new Date()) {
 export function tickerDay(e, now = new Date()) {
   if (e.start <= now && (e.end || e.start) > now) return e.allDay ? 'Today' : 'Now';
   const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()), diff = Math.round((day(e.start) - day(now)) / 864e5);
-  return diff <= 0 ? 'Today' : diff === 1 ? 'Tomorrow' : e.start.toLocaleDateString('en-US', {weekday: 'short'});
+  return diff <= 0 ? 'Today' : diff === 1 ? 'Tomorrow' : usDate(e.start, {weekday: 'short'});
 }
 
 /** The burn-in offset in px for this moment. */
@@ -35,3 +35,5 @@ export const tickerShift = (now = Date.now()) => SHIFT[Math.floor(+now / TICKER_
 
 /** Which event a stepping ticker shows now. */
 export const tickerIndex = (n, now = Date.now()) => (n ? Math.floor(+now / TICKER_STEP) % n : 0);
+import {usDate} from './time.js';
+

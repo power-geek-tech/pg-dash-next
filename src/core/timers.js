@@ -23,6 +23,13 @@ export function hms(sec) {
  * left (seconds, when not running), duration (seconds), canEdit}. Kiosk timers first (the ringing ones lead), then the
  * helpers that are active or paused. `ks` is getTimers()'s result ({timers: [...]}) or null.
  */
+const timersSeen = new WeakMap();   // states → its timer helpers (3.1.1): the list is made on every redraw, from thousands of entities
+const timersIn = states => {
+  let v = timersSeen.get(states);
+  if (!v) timersSeen.set(states, v = Object.entries(states).filter(([id]) => id.startsWith('timer.')));
+  return v;
+};
+
 export function timerList(states = {}, ks = null, now = Date.now()) {
   const out = [];
   for (const t of ks?.timers || []) {
@@ -31,8 +38,8 @@ export function timerList(states = {}, ks = null, now = Date.now()) {
     out.push({id: String(t.id), src: 'ks', name: t.name || 'Timer', state, endsAt: state === 'running' ? +t.endsAt : null,
       left: state === 'running' ? null : Math.max(0, +t.remaining || 0), duration: +t.duration || 0, canEdit: !!t.canEdit, origin: t.origin || ''});
   }
-  for (const [id, s] of Object.entries(states)) {
-    if (!id.startsWith('timer.') || (s.state !== 'active' && s.state !== 'paused')) continue;
+  for (const [id, s] of timersIn(states)) {
+    if (s.state !== 'active' && s.state !== 'paused') continue;
     const a = s.attributes || {}, ends = Date.parse(a.finishes_at);
     const running = s.state === 'active' && Number.isFinite(ends);
     out.push({id, src: 'ha', name: a.friendly_name || id.slice(6), state: running ? 'running' : 'paused', endsAt: running ? ends : null,

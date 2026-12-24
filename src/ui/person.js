@@ -3,7 +3,7 @@
 // (index.js mounts it into the `.pmap` placeholder, which the DOM morph leaves alone).
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {agoText, timeText} from '../core/time.js';
+import {agoText, timeText, usDate} from '../core/time.js';
 import {avatar} from './home.js';
 
 const personClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
@@ -12,7 +12,7 @@ const RING_TEXT = {home: 'Home', away: 'Away', offline: 'Phone offline', unknown
 function sinceText(at, now, use24) {
   if (!at) return '';
   const d = new Date(at);
-  return d.toDateString() === now.toDateString() ? `since ${timeText(d, use24)}` : `since ${d.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'})}`;
+  return d.toDateString() === now.toDateString() ? `since ${timeText(d, use24)}` : `since ${usDate(d, {weekday: 'short', month: 'short', day: 'numeric'})}`;
 }
 
 export function personSheet({m, now, use24, hassUrl, ringFor}, id, mapState) {

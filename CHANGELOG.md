@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.1 (2026-12-23)
+
+- **Faster on large homes and slower tablets:** in a home with about 3,700 entities, drawing a page now takes about a tenth of the time it did (Home 12.2 ms → 1.1 ms on a desktop, Climate, Security and Media about 9 times faster), and rebuilding after a change about half. Every redraw used to search all of Home Assistant's entities several times over, for sports sensors, PG Dash's own update, timers and voice satellites, even on pages that show none of them. Now each search is done once for each change in Home Assistant. Dates share their formatters instead of making new ones (a month on the Calendar page made dozens on every redraw), and each device's name is worked out once instead of at every rebuild. Nothing looks or works differently.
+- **A removed dashboard lets go:** a dashboard taken off the screen (another dashboard opened, say) stops an alarm recording that was still using the microphone, stops a recording being played back, and frees the Custom screen saver's video from memory. Leaving the Custom screen saver for another (on a schedule, say) or clearing its video frees it too, and stops its decoder; it's read again the next time it's needed.
+
 ## 3.1.0 (2026-12-23)
 
 - **Cameras from automations:** the page helper (**Settings → Layout & Pages → Follow a helper**) can now be set to a camera's entity ID, such as `camera.garage`, to open that camera's live view on the display, whatever page it's on. Or add `?camera=camera.garage` to the dashboard's address. So the garage camera can come up when the garage door opens, and the doorbell's when it rings.

@@ -46,11 +46,14 @@ export function normalizeSchedule(s, skins) {
   return {on: false, rules: defaultRules().filter(r => !skins || skins.includes(r.skin)), helper};
 }
 
+const zoneDays = new Map();   // one formatter per time zone (3.1.1): it's asked several times on every redraw
 /** Today's year, month and day where the house is (`tz`, Home Assistant's time zone); the browser's own if that's missing or unknown. */
 export function dateIn(now, tz) {
   if (tz) {
     try {
-      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric'}).formatToParts(now).map(x => [x.type, x.value]));
+      let f = zoneDays.get(tz);
+      if (!f) zoneDays.set(tz, f = new Intl.DateTimeFormat('en-US', {timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric'}));
+      const parts = Object.fromEntries(f.formatToParts(now).map(x => [x.type, x.value]));
       return {y: +parts.year, m: +parts.month, d: +parts.day};
     } catch { /* not a time zone this browser knows */ }
   }

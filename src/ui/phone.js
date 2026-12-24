@@ -2,7 +2,7 @@
 // Everything else on a phone (service pages, panels) is the shared markup, adapted by the phone styles.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {greetingFor, clockParts} from '../core/time.js';
+import {greetingFor, clockParts, usDate} from '../core/time.js';
 import {bdPhotos, bdGreeting, bdWhen, bdStrip} from './birthday.js';
 import {homeArrangement} from '../core/homelayout.js';
 import {homeTimers} from './timers.js';
@@ -36,7 +36,7 @@ export function renderPhoneHome(ctx) {
     ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
       <h1 class="ph-greet" style="--n:${Math.max(8, [...hi].length)}">${esc(hi)}</h1>
       <div class="ph-top">${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<button class="ph-hi" data-act="clock-tools" data-key="ph-clock" aria-label="${esc(`${c.time}${c.ampm ? ` ${c.ampm}` : ''}. Timer, alarm and stopwatch`)}">
-        <span>${bdWhen(bd, now)}${esc(now.toLocaleDateString('en-US', bd.length ? {weekday: 'short', month: 'short', day: 'numeric'} : {weekday: 'long', month: 'long', day: 'numeric'}))}</span>
+        <span>${bdWhen(bd, now)}${esc(usDate(now, bd.length ? {weekday: 'short', month: 'short', day: 'numeric'} : {weekday: 'long', month: 'long', day: 'numeric'}))}</span>
         <b class="ph-clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</b></button>
       <div class="ph-tools">${pgButton(ctx.m, p, ctx.tabs, {cls: 'ph-pg', still: !!ctx.arrange, key: 'ph-pg'})}${micButton(ctx.mic)}</div></div>
       ${homeTimers(ctx, {alarm: alarmPill(ctx)})}

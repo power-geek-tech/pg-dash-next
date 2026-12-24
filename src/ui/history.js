@@ -5,7 +5,7 @@ import {icon} from './icons.js';
 import {esc, menuIdLine} from './html.js';
 import {HISTORY_RANGES, rangeHours, roomSensors, sensorSection, summarize, niceTicks} from '../core/history.js';
 import {itemBits, sectionAttr} from './arrange.js';
-import {timeText} from '../core/time.js';
+import {timeText, usDate} from '../core/time.js';
 import {closeX} from './sheets.js';
 
 /** "71.2°" or "45%": temperature to a tenth, humidity whole. */
@@ -30,7 +30,7 @@ export function timeLabels(start, end, hours, use24 = false) {
     d.setHours(24);
     for (; d.getTime() <= end; d.setDate(d.getDate() + 1)) {
       const f = (d.getTime() - start) / span;
-      if (f > 0.03 && f < 0.97) out.push([f, d.toLocaleDateString('en-US', {weekday: 'short'})]);
+      if (f > 0.03 && f < 0.97) out.push([f, usDate(d, {weekday: 'short'})]);
     }
   }
   return out;
@@ -119,6 +119,6 @@ export function historySheet(ctx, s, data) {
 /** The readout while a finger is on the graph: "71.4° · Tue 3:20 PM". */
 export function readoutText(p, kind, now = new Date(), use24 = false) {
   const d = new Date(p[0]);
-  const day = d.toDateString() === now.toDateString() ? 'Today' : d.toLocaleDateString('en-US', {weekday: 'short'});
+  const day = d.toDateString() === now.toDateString() ? 'Today' : usDate(d, {weekday: 'short'});
   return `${reading(p[1], kind)} · ${day} ${timeText(d, use24)}`;
 }

@@ -140,9 +140,16 @@ export function phoneNames(devices = []) {
  * Where an alarm can ring, found by what's there, never by names: Kiosk Satellite tablets (and any other Assist satellite that can
  * announce), and phones with the Home Assistant app (its notify.mobile_app_* actions, named from their device in the registry).
  */
+const satsSeen = new WeakMap();   // states → its voice satellites (3.1.1): asked on every redraw, among thousands of entities
+const satellitesIn = st => {
+  let v = satsSeen.get(st);
+  if (!v) satsSeen.set(st, v = Object.keys(st).filter(id => id.startsWith('assist_satellite.')));
+  return v;
+};
+
 export function alarmPlaces(hass, devices = []) {
   const st = hass?.states || {};
-  const sats = Object.keys(st).filter(id => id.startsWith('assist_satellite.') && (st[id].attributes?.supported_features & 1) && st[id].state !== 'unavailable')
+  const sats = satellitesIn(st).filter(id => (st[id].attributes?.supported_features & 1) && st[id].state !== 'unavailable')
     .map(id => ({id, name: String(st[id].attributes.friendly_name || id).replace(/\s*assist satellite$/i, '')}));
   const named = phoneNames(devices);
   const phones = Object.keys(hass?.services?.notify || {}).filter(s => s.startsWith('mobile_app_'))

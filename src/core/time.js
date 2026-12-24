@@ -18,6 +18,26 @@ export function clockParts(d, use24 = false, locale) {
 
 export function timeText(d, use24 = false) { const c = clockParts(d, use24); return c.ampm ? `${c.time} ${c.ampm}` : c.time; }
 
+// One formatter for each set of options (3.1.1): making one is slow, and toLocaleDateString makes a new one at every call, so a
+// month of days on the Calendar page made dozens on every redraw. Made again after the browser's time zone changes (a phone that
+// traveled), checked at most once a minute.
+const US_FORMATS = new Map();
+let usZone = '', usZoneAt = 0;
+/** The same text as `d.toLocaleDateString('en-US', opts)` (or the time and date-and-time versions, with those options). */
+export function usDate(d, opts) {
+  if (!(d instanceof Date) || Number.isNaN(+d)) return new Date(d).toLocaleDateString('en-US', opts);   // 'Invalid Date', as before
+  const now = Date.now();
+  if (now - usZoneAt > 60e3) {
+    usZoneAt = now;
+    const y = new Date(now).getFullYear(), zone = `${new Date(y, 0, 1).getTimezoneOffset()}|${new Date(y, 6, 1).getTimezoneOffset()}`;
+    if (zone !== usZone) { usZone = zone; US_FORMATS.clear(); }
+  }
+  const key = JSON.stringify(opts);
+  let f = US_FORMATS.get(key);
+  if (!f) US_FORMATS.set(key, f = new Intl.DateTimeFormat('en-US', opts));
+  return f.format(d);
+}
+
 /**
  * A Home Assistant calendar event's start, end and whether it's all day. {date} is a whole day here, {dateTime} a moment.
  * null without a usable start; without a usable end, an all-day event lasts the day and a timed one is just its start.
@@ -37,14 +57,14 @@ export function whenText(ev, now = new Date(), use24 = false) {
   const sameDay = start.toDateString() === now.toDateString();
   // A week or more away the weekday is today's again, so the date follows it, written the US way like every date (3.1.0): "Thu 12/31"
   const far = start - new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7) >= 0;
-  const day = sameDay ? '' : start.toLocaleDateString('en-US', far ? {weekday: 'short', month: 'numeric', day: 'numeric'} : {weekday: 'short'}).replace(',', '');
+  const day = sameDay ? '' : usDate(start, far ? {weekday: 'short', month: 'numeric', day: 'numeric'} : {weekday: 'short'}).replace(',', '');
   if (ev.allDay) return day ? `${day} · All day` : 'All day';
   return `${day ? day + ' ' : ''}${timeText(start, use24)}`;
 }
 
 /** "Saturday 6:30 AM" — the weekday, never a date (an alarm is always within the week). */
 export function alarmWhen(at, use24 = false) {
-  return `${at.toLocaleDateString('en-US', {weekday: 'long'})} ${timeText(at, use24)}`;
+  return `${usDate(at, {weekday: 'long'})} ${timeText(at, use24)}`;
 }
 
 /** "in 45 min", "in 7 h 5 min", "in 2 days". */

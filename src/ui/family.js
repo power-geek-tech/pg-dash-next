@@ -10,6 +10,7 @@ import {TODO} from '../core/actions.js';
 import {dealBlocks, padColumns, isStacked} from '../core/pagelayout.js';
 import {pageGrid} from './pagegrid.js';
 import {TODO_NOTE, readNote, choreBoard, choreDays, choresListId, familyListIds, familyPeople, loginPerson} from '../core/family.js';
+import {usDate} from '../core/time.js';
 
 const FAM_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -26,9 +27,9 @@ function famDue(due, now) {
   const d = new Date(due.length <= 10 ? `${due}T00:00:00` : due);
   if (Number.isNaN(+d)) return '';
   const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
-  return days < 0 ? 'Overdue' : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due ${d.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'})}`;
+  return days < 0 ? 'Overdue' : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due ${usDate(d, {weekday: 'short', month: 'short', day: 'numeric'})}`;
 }
-const famTime = (d, use24) => d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', hourCycle: use24 ? 'h23' : 'h12'}).replace(':00 ', ' ');
+const famTime = (d, use24) => usDate(d, {hour: 'numeric', minute: '2-digit', hourCycle: use24 ? 'h23' : 'h12'}).replace(':00 ', ' ');
 
 /** What the Family page draws: ctx.fam is built in src/index.js (people, the chores list, the lists, who's acting). */
 export function famInfo(ctx) {

@@ -328,6 +328,12 @@ class PgDash extends HTMLElement {
     this._have = undefined;   // entries left behind are adopted (and taken away) when the card connects again
     this._stopTimers();
     this._unwatch();
+    // A removed card lets go of what only it could stop (3.1.1): an alarm recording's microphone, a sound playing, and the screen
+    // saver's video, read into memory, which nothing else frees until the page reloads.
+    if (this._alarmRecorder) this._alarmRecStop(false);
+    this._alarmAudio?.pause(); this._alarmAudio = null;
+    if (this._svVideo?.own) URL.revokeObjectURL(this._svVideo.url);
+    this._svVideo = null;
   }
 
   /** The live subscriptions: forecasts, to-do lists and registry changes. Started again when the card comes back. */
@@ -1078,7 +1084,13 @@ class PgDash extends HTMLElement {
    */
   _clockVideo(root, id, play, sound = false) {
     let v = root.querySelector('video.ck-video');
-    if (!id) { if (v) { v.remove(); root.toggleAttribute('data-video', false); } return; }
+    if (!id) {
+      // No video now (another screen saver, or it was cleared): its decoder stops, and the copy in memory goes (3.1.1).
+      if (v) { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); root.toggleAttribute('data-video', false); }
+      if (this._svVideo?.own) URL.revokeObjectURL(this._svVideo.url);
+      this._svVideo = null;
+      return;
+    }
     if (this._svVideo?.id !== id) {
       if (this._svVideo?.own) URL.revokeObjectURL(this._svVideo.url);
       const want = this._svVideo = {id, url: null};
@@ -1575,7 +1587,9 @@ class PgDash extends HTMLElement {
     const tf = this._hass.locale?.time_format;
     if (tf === '24') return true;
     if (tf === '12') return false;
-    try { return !new Intl.DateTimeFormat(this._hass.locale?.language, {hour: 'numeric'}).resolvedOptions().hour12; } catch { return false; }
+    const lang = this._hass.locale?.language;   // the language's own habit, worked out once (it's asked on every redraw)
+    if (this._h24?.lang !== lang) { let v = false; try { v = !new Intl.DateTimeFormat(lang, {hour: 'numeric'}).resolvedOptions().hour12; } catch { /* not a language this browser knows */ } this._h24 = {lang, v}; }
+    return this._h24.v;
   }
 
   /**

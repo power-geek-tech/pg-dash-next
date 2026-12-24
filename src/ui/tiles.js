@@ -4,7 +4,7 @@
 import {icon} from './icons.js';
 import {esc, entityIcon, glowOf, menuSwitch} from './html.js';
 import {swActive, swElapsed, swText} from '../core/stopwatch.js';
-import {clockParts, greetingFor, whenText, timeText, agoText, alarmWhen, untilText} from '../core/time.js';
+import {clockParts, greetingFor, whenText, timeText, agoText, alarmWhen, untilText, usDate} from '../core/time.js';
 import {weatherIcon, weatherLabel, setpointText, coverStatus, fanStatus, speedLabel, avatar, primaryName, shortcutButton, thermostatName, alarmFor, roomDeviceIds} from './home.js';
 import {shownClimate} from '../core/units.js';
 import {fanStep, helperChange, alarmModes, volumeControl, volumePlayer} from '../core/actions.js';
@@ -91,7 +91,7 @@ function carLevel(ctx, car) {
  */
 export const TILE_VIEWS = {
   clock: (ctx, id, z) => {
-    const c = clockParts(ctx.now, ctx.use24), date = ctx.now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+    const c = clockParts(ctx.now, ctx.use24), date = usDate(ctx.now, {weekday: 'long', month: 'long', day: 'numeric'});
     const alarm = z === 'l' || z === 'w' ? alarmLines(ctx, z === 'l' ? 3 : 1) : '';
     const t = cleanTiles(ctx.p.tiles), look = t.clock, secs = t.clockSec && ctx.motion?.mode === 'on', label = `${c.time}${c.ampm ? ` ${c.ampm}` : ''}, ${date}`;
     const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? 1 : 0);
@@ -330,7 +330,7 @@ export const TILE_VIEWS = {
     const d = ctx.now, y = d.getFullYear(), mo = d.getMonth(), lead = new Date(y, mo, 1).getDay(), len = new Date(y, mo + 1, 0).getDate();
     const dots = day => [...new Set((ctx.events || []).filter(e => { const s = new Date(e.start); return s.getFullYear() === y && s.getMonth() === mo && s.getDate() === day; }).map(e => e.color))].slice(0, 3);
     const cells = [...Array(lead).fill('<i></i>'), ...Array.from({length: len}, (_, i) => `<i class="${i + 1 === d.getDate() ? 'td' : ''}"><b>${i + 1}</b><u>${dots(i + 1).map(c => `<s style="background:${esc(c)}"></s>`).join('')}</u></i>`)];
-    return {cls: 'tt-mon', label: `Calendar: ${d.toLocaleDateString('en-US', {month: 'long'})}`, body: `${tlHd('calendar', d.toLocaleDateString('en-US', {month: 'long', year: 'numeric'}))}<div class="tt-month">${'SMTWTFS'.split('').map(x => `<em>${x}</em>`).join('')}${cells.join('')}</div>`};
+    return {cls: 'tt-mon', label: `Calendar: ${usDate(d, {month: 'long'})}`, body: `${tlHd('calendar', usDate(d, {month: 'long', year: 'numeric'}))}<div class="tt-month">${'SMTWTFS'.split('').map(x => `<em>${x}</em>`).join('')}${cells.join('')}</div>`};
   },
   todo: (ctx, id, z) => {
     const e = ctx.m.entities[id];
@@ -619,7 +619,7 @@ export function helperText(ctx, e) {
   if (e.num != null) return String(e.num);
   if (e.domain === 'input_datetime' && e.value) {
     const [d, t] = e.hasDate ? e.value.split(' ') : [null, e.value], [y, mo, da] = (d || '').split('-').map(Number), [h, mi] = (t || '').split(':').map(Number);
-    const day = d && y ? new Date(y, mo - 1, da).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '';
+    const day = d && y ? usDate(new Date(y, mo - 1, da), {month: 'short', day: 'numeric'}) : '';
     const time = e.hasTime && t ? (ctx.use24 ? `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}` : `${h % 12 || 12}:${String(mi).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`) : '';
     return [day, time].filter(Boolean).join(', ') || e.value;
   }
