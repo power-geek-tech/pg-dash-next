@@ -92,6 +92,15 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.1.1
+
+- ⚡ **Faster on large homes and slower tablets**: in a home with thousands of entities, drawing a page takes about a tenth of the time it did.
+- 📦 **A fifth smaller file** to download after each update (500 KB compressed, from 650 KB), and less kept in memory.
+- 🎨 **Trying themes no longer fills memory**: a display keeps only the theme on screen and the one before it.
+- 🧹 **A removed dashboard lets go** of its microphone, sound and screen saver video.
+- 📝 **Menus and settings say things the same way**: **Reorder** for a place in a list, **Change type** for a door sensor, **Ask before switching** for toggles and switches, and labels written alike everywhere (*All media off*, *Default page*, *Export settings*…).
+- ✂️ **Dashboard scaling is gone**: the size slider, switched off since 2.0.2, is removed.
+
 ## What's new in 3.1.0
 
 **New pages and big additions**

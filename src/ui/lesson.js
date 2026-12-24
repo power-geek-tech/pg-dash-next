@@ -32,7 +32,7 @@ export const lessonSlide = (s, what, val) => (what === 'fan' ? {...s, fan: val, 
 export const lessonText = (what, val) => (what === 'fan' ? LESSON_SPEEDS[val] : `${val}%`);
 
 const MENU = [['sun', 'Brightness & color', 'The lamp’s own controls come first, with its colors and effects if it has them.'], ['pencil', 'Rename', 'Gives it another name on this display. Home Assistant keeps its own.'],
-  ['grip', 'Move', 'Everything in the list wiggles, and you drag it into the order you like.'], ['eyeoff', 'Hide', 'Takes it off this display. Settings → Hidden Items brings it back.']];
+  ['grip', 'Reorder', 'Everything in the list wiggles, and you drag it into the order you like.'], ['eyeoff', 'Hide', 'Takes it off this display. Settings → Hidden Items brings it back.']];
 
 const lamp = s => `<button class="tile lesson-lamp ${s.on ? 'on lvl' : ''}" data-lesson="lamp" data-key="lesson-lamp" style="--v:${s.on ? Math.max(.06, s.level / 100) : 0};--tglow:${WARM}" aria-describedby="lesson-how">
     <span class="fill"></span><span class="top"><span class="ic">${icon('lamp')}</span><span class="pct num">${s.on ? `${s.level}%` : ''}</span></span><span><b>Practice lamp</b><small>${s.on ? 'On' : 'Off'}</small></span></button>`;

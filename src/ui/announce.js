@@ -145,7 +145,7 @@ export function annGroupSheet(ctx, s) {
   return `${head}<div class="actions-list">
     ${row('ann-set-edit', 'speaker', 'Edit speakers', `${g.ids.length === 1 ? '1 speaker' : `${g.ids.length} speakers`} · every display`, `data-id="${esc(g.id)}"`)}
     ${row('ann-grp-ren', 'pencil', 'Rename', 'Every display', `data-id="${esc(g.id)}"`)}
-    ${ctx.annSets.length > 1 ? row('move', 'grip', 'Move', 'In the groups · every display', 'data-sec="ann-groups"') : ''}
+    ${ctx.annSets.length > 1 ? row('move', 'grip', 'Reorder', 'In the groups · every display', 'data-sec="ann-groups"') : ''}
     ${row('ann-grp-del', 'trash', s.sure ? 'Tap again to delete' : 'Delete group', 'Every display · the speakers stay', `data-id="${esc(g.id)}"${s.sure ? ' data-sure="1"' : ''}`)}
   </div>`;
 }
@@ -164,7 +164,7 @@ export function annSpeakerSheet(ctx, s) {
   const many = (ctx.ann.info.speakers.filter(x => (x.areaId || '') === (sp.areaId || '')).length > 1);
   return `${head}<div class="actions-list">
     ${row('ann-rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', `data-id="${esc(s.id)}" data-sec="${esc(s.section)}"`)}
-    ${many ? row('move', 'grip', 'Move', `In ${sp.area || 'No area'}`, `data-sec="${esc(s.section)}"`) : ''}
+    ${many ? row('move', 'grip', 'Reorder', `In ${sp.area || 'No area'}`, `data-sec="${esc(s.section)}"`) : ''}
     ${row('hide-item', 'eyeoff', 'Hide', 'From Announcements on this display · it gets no announcements from here', `data-sec="ann" data-id="${esc(s.id)}"`)}
   </div>${idLine}`;
 }

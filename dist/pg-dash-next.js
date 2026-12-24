@@ -10672,7 +10672,7 @@ const row = (act, i, label, sub, attrs = '') => `<button class="gn" data-act="${
 return `${head}<div class="actions-list">
     ${row('ann-set-edit', 'speaker', 'Edit speakers', `${g.ids.length === 1 ? '1 speaker' : `${g.ids.length} speakers`} \u00b7 every display`, `data-id="${esc(g.id)}"`)}
     ${row('ann-grp-ren', 'pencil', 'Rename', 'Every display', `data-id="${esc(g.id)}"`)}
-    ${ctx.annSets.length > 1 ? row('move', 'grip', 'Move', 'In the groups \u00b7 every display', 'data-sec="ann-groups"') : ''}
+    ${ctx.annSets.length > 1 ? row('move', 'grip', 'Reorder', 'In the groups \u00b7 every display', 'data-sec="ann-groups"') : ''}
     ${row('ann-grp-del', 'trash', s.sure ? 'Tap again to delete' : 'Delete group', 'Every display \u00b7 the speakers stay', `data-id="${esc(g.id)}"${s.sure ? ' data-sure="1"' : ''}`)}
   </div>`;
 }
@@ -10689,7 +10689,7 @@ if (ctx.p.locked) return `${head}<p class="hint">${icon('lock')} Interface lock 
 const many = (ctx.ann.info.speakers.filter(x => (x.areaId || '') === (sp.areaId || '')).length > 1);
 return `${head}<div class="actions-list">
     ${row('ann-rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', `data-id="${esc(s.id)}" data-sec="${esc(s.section)}"`)}
-    ${many ? row('move', 'grip', 'Move', `In ${sp.area || 'No area'}`, `data-sec="${esc(s.section)}"`) : ''}
+    ${many ? row('move', 'grip', 'Reorder', `In ${sp.area || 'No area'}`, `data-sec="${esc(s.section)}"`) : ''}
     ${row('hide-item', 'eyeoff', 'Hide', 'From Announcements on this display \u00b7 it gets no announcements from here', `data-sec="ann" data-id="${esc(s.id)}"`)}
   </div>${idLine}`;
 }
@@ -15827,7 +15827,7 @@ const lessonAt = (what, v) => (what === 'fan' ? Math.max(1, Math.ceil(v * 3)) : 
 const lessonSlide = (s, what, val) => (what === 'fan' ? {...s, fan: val, did: {...s.did, slideFan: true}} : {...s, on: true, level: val, did: {...s.did, slide: true}});
 const lessonText = (what, val) => (what === 'fan' ? LESSON_SPEEDS[val] : `${val}%`);
 const MENU = [['sun', 'Brightness & color', 'The lamp\u2019s own controls come first, with its colors and effects if it has them.'], ['pencil', 'Rename', 'Gives it another name on this display. Home Assistant keeps its own.'],
-['grip', 'Move', 'Everything in the list wiggles, and you drag it into the order you like.'], ['eyeoff', 'Hide', 'Takes it off this display. Settings \u2192 Hidden Items brings it back.']];
+['grip', 'Reorder', 'Everything in the list wiggles, and you drag it into the order you like.'], ['eyeoff', 'Hide', 'Takes it off this display. Settings \u2192 Hidden Items brings it back.']];
 const lamp = s => `<button class="tile lesson-lamp ${s.on ? 'on lvl' : ''}" data-lesson="lamp" data-key="lesson-lamp" style="--v:${s.on ? Math.max(.06, s.level / 100) : 0};--tglow:${WARM}" aria-describedby="lesson-how">
     <span class="fill"></span><span class="top"><span class="ic">${icon('lamp')}</span><span class="pct num">${s.on ? `${s.level}%` : ''}</span></span><span><b>Practice lamp</b><small>${s.on ? 'On' : 'Off'}</small></span></button>`;
 const fan = s => `<button class="tile fan lesson-lamp ${s.fan ? 'on' : ''}" data-lesson="fan" data-key="lesson-fan" style="--v:${s.fan / 3};--spd:${s.fan || 1};--tglow:120,200,255" aria-describedby="lesson-how">
