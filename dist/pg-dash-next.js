@@ -1,8 +1,8 @@
-// PG Dash (Next) v3.1.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.1.2 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.1.1';
+const PG_DASH_VERSION = '3.1.2';
 // \u2500\u2500 src/core/names.js
 const SEPARATORS = /\s+(?:Dimmer|Switch|Relay|Plug)\s+(?=\S)/i;
 function stripArea(label, areaName) {
@@ -1146,6 +1146,8 @@ const eq = typeof a.equipment_running === 'string' ? a.equipment_running : '';
 const heat = /heatpump|auxheat|emergency|heat_?\d|furnace/i.test(eq), cool = /compcool|cool_?\d|compressor_?cool/i.test(eq);
 return heat === cool ? null : heat ? 'heat' : 'cool';
 }
+const AIR_CLASSES = new Set(['carbon_dioxide', 'pm25', 'pm10', 'pm1', 'volatile_organic_compounds', 'volatile_organic_compounds_parts', 'aqi', 'nitrogen_dioxide', 'ozone']);
+const AIR_SHORT = {carbon_dioxide: 'CO\u2082', pm25: 'PM2.5', pm10: 'PM10', pm1: 'PM1', volatile_organic_compounds: 'VOC', volatile_organic_compounds_parts: 'VOC', aqi: 'AQI', nitrogen_dioxide: 'NO\u2082', ozone: 'O\u2083'};
 const NOT_ROOM_SENSOR = /fridge|freezer|refrigerator|cooler|oven|cpu|battery|processor|chip|probe|water|pool|soil|aquarium|tank|nozzle|extruder|hotend|_bed_temp|target_temp|box_temp|body_temp/i;
 const OUTDOOR_SENSOR = /outdoor|outside|weather/i;
 function climateClass(id, a) {
@@ -1196,7 +1198,7 @@ for (const a of ha.areas || []) rooms[a.area_id] = {
 id: a.area_id, name: a.name, floor: a.floor_id || null, icon: a.icon || null,
 picture: typeof a.picture === 'string' && a.picture ? a.picture : null,
 names: [...new Set([a.name, idToName(a.area_id), ...(a.aliases || [])])],
-lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {},
+lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {}, air: [],
 };
 const entities = {}, shortcuts = [], deviceButtons = [], media = [], groups = [], mediaAll = [];
 const people = [], weather = [], calendars = [], readings = {}, sensors = {};
@@ -1220,9 +1222,14 @@ const stateless = domain === 'scene' || domain === 'button' || domain === 'input
 const fullName = aliases[id] || displayName({friendly: a.friendly_name || id, entityName: reg.has_entity_name ? (reg.name || '') : ''});
 const base = {id, domain, name, fullName, room: room ? roomId : null, state: s.state, available: stateless ? s.state !== 'unavailable' : !UNAVAILABLE.has(s.state),
 platform: reg.platform || null, device: reg.device_id || null};
-if (byHand && room && (domain === 'sensor' || domain === 'binary_sensor')) {
+const air = domain === 'sensor' && AIR_CLASSES.has(a.device_class) && !unlisted && !cars.has(reg.device_id);
+if ((byHand || air) && room && (domain === 'sensor' || domain === 'binary_sensor')) {
 extra[id] = {...base, kind: 'reading', deviceClass: a.device_class || null, ...readingText(s, units), icon: a.icon || null};
 room.readings.push(id);
+}
+if (air && room) {
+const v = num(s.state), off = v == null && UNAVAILABLE.has(s.state);
+if (v != null || off) { sensors[id] = {id, room: roomId, kind: `u:${a.unit_of_measurement || ''}`, air: a.device_class, name, fullName, left: null, unit: a.unit_of_measurement || '', value: v, available: v != null}; room.air.push(id); }
 }
 const car = cars.has(reg.device_id);
 if (car && !byHand && (['climate', 'lock', 'cover'].includes(domain) || (domain === 'binary_sensor' && (HOUSE_CONTACTS.has(a.device_class) || SAFETY_CLASSES.has(a.device_class))))) {
@@ -2253,9 +2260,9 @@ return days <= 1 ? `${w} tomorrow` : days < 60 ? `${w} in ${days} days` : `${w} 
 }
 // \u2500\u2500 src/core/homelayout.js
 const HOME_DEFAULTS = {
-wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc']],
-portrait: ['clock', 'glance', 'status', 'room', 'media', 'shades', 'camera', 'sc', 'agenda', 'energy', 'sports', 'people'],
-phone: ['glance', 'status', 'camera', 'room', 'media', 'sc', 'agenda', 'energy', 'sports', 'people'],
+wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc', 'hacards']],
+portrait: ['clock', 'glance', 'status', 'room', 'media', 'shades', 'camera', 'sc', 'agenda', 'energy', 'sports', 'people', 'hacards'],
+phone: ['glance', 'status', 'camera', 'room', 'media', 'sc', 'agenda', 'energy', 'sports', 'people', 'hacards'],
 };
 const homeKind = name => (HOME_DEFAULTS[name] ? name : null);
 function cleanArrangement(kind, v) {
@@ -3940,7 +3947,7 @@ kid:     {label: 'Kids\u2019 Room', services: ['climate', 'weather', 'media', 'c
 guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
-return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
+return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
 hideSidebar: false, navV: 6, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -4015,6 +4022,7 @@ timersOn: p.timersOn !== false,
 timer: p.timer === 'kiosk' || (typeof p.timer === 'string' && /^timer\.[\w]+$/.test(p.timer)) ? p.timer : null,
 weather: typeof p.weather === 'string' && /^weather\.[\w]+$/.test(p.weather) ? p.weather : null,
 inside: typeof p.inside === 'string' && /^(climate|sensor)\.[\w]+$/.test(p.inside) ? p.inside : null,
+camCols: ['2', '3', '4'].includes(String(p.camCols)) ? String(p.camCols) : 'auto',
 liveCameras: (list(p.liveCameras) || []).filter(id => /^camera\.\w+$/.test(id)).slice(0, 300),
 ptzPresets: cleanPresets(p.ptzPresets),
 alarmPanel: typeof p.alarmPanel === 'string' && /^alarm_control_panel\.[\w]+$/.test(p.alarmPanel) ? p.alarmPanel : null,
@@ -7427,6 +7435,7 @@ const ids = [];
 for (const kind of ['temperature', 'humidity']) {
 for (const id of [...(R.sources?.[kind] || []), ...(R.offline?.[kind] || []), ...(R.aside?.[kind] || [])]) if (m.sensors?.[id]) ids.push(id);
 }
+for (const id of R.air || []) if (m.sensors?.[id]) ids.push(id);
 return (p ? arranged(p, sensorSection(roomId), ids) : ids).map(id => m.sensors[id]);
 }
 function defaultSensor(m, roomId, kind = 'temperature', p = null) {
@@ -8341,6 +8350,7 @@ const c = haCardOf(ctx.p, s.id), name = c ? haCardName(c, haConfig(c.yaml).confi
 const row = (attrs, ic, label, sub = '') => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
 return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${esc(name)}</h2><span>Home Assistant card on Home</span></div>${haCloseX}</div>
     <div class="actions-list">${haMenuRows(s.id, row)}
+      ${row('data-act="home-arrange"', 'grip', 'Move', 'Every Home Assistant card, as one card \u00b7 on Home')}
       ${row('data-act="hide-item" data-sec="home-cards" data-id="card.hacards"', 'eyeoff', 'Hide from Home Screen', 'Every Home Assistant card \u00b7 show them again from Add a card')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;
@@ -8802,14 +8812,13 @@ const issues = hasService(p, 'security') ? ctx.issues : [];
 const kind = homeKind(ctx.layout?.name);
 if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
 const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
-const ha = kind && shows('hacards') ? haCardsHome(ctx) : '';
-if (kind && !homeCards(kind).some(shows) && !ha) return emptyHome();
-const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), media: () => mediaCard(ctx), camera: () => cameraCard(ctx), sports: () => sportsCard(ctx), sc: () => shortcutsCard(ctx)};
+if (kind && !homeCards(kind).some(shows)) return emptyHome();
+const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), media: () => mediaCard(ctx), camera: () => cameraCard(ctx), sports: () => sportsCard(ctx), sc: () => shortcutsCard(ctx), hacards: () => haCardsHome(ctx)};
 const draw = ids => ids.filter(shows).map(id => cards[id]()).join('');
-if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}${ha ? ' "hacards hacards"' : ''}'><div class="col">${draw(homeArrangement(p, kind))}${ha}</div></div>`;
+if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind))}</div></div>`;
 const cols = homeArrangement(p, 'wide').map(c => c.filter(shows)), own = kind === 'wide' && (homeMoved(p, 'wide') || cols.some(c => !c.length));
 return `<div class="home view${own ? ' own' : ''}" data-key="home"${own ? ` style="grid-template-columns:${homeColumns(cols)}"` : ''}>
-    ${cols.filter(c => !own || c.length).map((c, i, all) => `<div class="col">${draw(c)}${i === all.length - 1 ? ha : ''}</div>`).join('\n    ')}
+    ${cols.filter(c => !own || c.length).map(c => `<div class="col">${draw(c)}</div>`).join('\n    ')}
   </div>`;
 }
 function homeCardName({m, p, layout}, id) { return id === 'shades' ? pageEntry('covers', p)[1] : id === 'camera' ? (c => (c ? itemName(m, c) : 'Camera'))(homeCamId({m, p})) : id === 'room' ? m.rooms[p.room]?.name || (homeSpace({m, p}) ? roomOf({m, p}, homeRoomId({m, p})).name : '') || (houseOnHome({m, p, layout}) ? 'Speakers & TVs' : 'Around the house') : HOME_CARD_INFO[id][0]; }
@@ -9540,6 +9549,7 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
     <p class="hint">Save the position in the UniFi Protect app first, then type its name exactly as it\u2019s spelled there: Home Assistant can move the camera to it but can\u2019t list them. The button is added on this display only. Tap it to check it works.</p>`;
 }
 // \u2500\u2500 src/ui/history.js
+const sensorIcon = kind => (kind === 'humidity' ? 'droplet' : kind?.startsWith('u:') ? 'gauge' : 'thermo');
 function reading(v, kind) {
 if (v == null) return '\u2013';
 if (kind?.startsWith('u:')) { const u = kind.slice(2); return `${Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : +(+v).toFixed(1)}${u ? `${u === '%' ? '' : ' '}${u}` : ''}`; }
@@ -9590,18 +9600,18 @@ const {m} = ctx, R = m.rooms[s.room], sec = sensorSection(s.room);
 const all = roomSensors(m, s.room), list = roomSensors(m, s.room, ctx.p), hiddenN = all.length - list.length;
 const sel = list.find(x => x.id === s.id) || null;
 const kind = sel?.kind || 'temperature';
-const head = `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(kind === 'humidity' ? 'droplet' : 'thermo')}</span>
+const head = `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(sensorIcon(kind))}</span>
     <div><h2>${esc(R?.name || 'Room')}</h2><span>Sensor history</span></div><span class="end">${closeX}</span></div>`;
 const showHidden = hiddenN ? `<button class="chip ghost hs-hidden" data-act="show-hidden" data-sec="${esc(sec)}">${icon('eyeoff')}Hidden (${hiddenN})</button>` : '';
 if (!all.length) {
-return `${head}<div class="hist-empty">${icon('thermo')}<b>No sensors to show</b><span>${esc(R?.name || 'This room')} has no temperature or humidity sensors in Home Assistant. Assign one to this area to see its history here.</span></div>`;
+return `${head}<div class="hist-empty">${icon('thermo')}<b>No sensors to show</b><span>${esc(R?.name || 'This room')} has no temperature, humidity or air-quality sensors in Home Assistant. Assign one to this area to see its history here.</span></div>`;
 }
 if (!sel) {
 return `${head}<div class="hist-empty">${icon('eyeoff')}<b>Every sensor here is hidden</b><span>${esc(R?.name || 'This room')}'s sensors are hidden from this panel on this display.</span>${showHidden}</div>`;
 }
 const chip = x => {
 const b = itemBits(ctx, sec, x.id);
-return `<button class="chip hs-pick ${x.kind === 'humidity' ? 'hum' : ''}${x.available ? '' : ' off'}${b.cls}" ${b.on ? '' : `data-act="hist-sensor" data-id="${esc(x.id)}"`} ${b.attrs} aria-pressed="${x.id === sel.id}" data-key="hs-${esc(x.id)}${b.on ? '-mv' : ''}">${b.badge}${icon(x.kind === 'humidity' ? 'droplet' : 'thermo')}<span class="nm">${esc(x.name)}</span><b class="num">${x.available ? reading(x.value, x.kind) : 'Offline'}</b></button>`;
+return `<button class="chip hs-pick ${x.kind === 'humidity' ? 'hum' : ''}${x.available ? '' : ' off'}${b.cls}" ${b.on ? '' : `data-act="hist-sensor" data-id="${esc(x.id)}"`} ${b.attrs} aria-pressed="${x.id === sel.id}" data-key="hs-${esc(x.id)}${b.on ? '-mv' : ''}">${b.badge}${icon(sensorIcon(x.kind))}<span class="nm">${esc(x.name)}</span><b class="num">${x.available ? reading(x.value, x.kind) : 'Offline'}</b></button>`;
 };
 const picker = `<div class="hist-sensors" role="group" aria-label="Sensor" ${sectionAttr(sec)}>${list.map(chip).join('')}${showHidden}</div>`;
 const hours = rangeHours(s.range);
@@ -9617,7 +9627,7 @@ else {
 const stats = [['Now', sel.available ? reading(sel.value, kind) : 'Offline'], ['Low', reading(st.low, kind)], ['High', reading(st.high, kind)], ['Average', reading(st.avg, kind)]]
 .map(([k, v]) => `<div class="hstat"><span>${k}</span><b class="num">${v}</b></div>`).join('');
 const grid = g.ticks.map(v => `M0 ${((g.hi - v) / (g.hi - g.lo) * 300).toFixed(1)}H1000`).join('');
-const ylab = g.ticks.map(v => `<span style="top:${((g.hi - v) / (g.hi - g.lo) * 100).toFixed(2)}%">${kind === 'humidity' ? `${v}%` : `${v}\u00b0`}</span>`).join('');
+const ylab = g.ticks.map(v => `<span style="top:${((g.hi - v) / (g.hi - g.lo) * 100).toFixed(2)}%">${kind === 'humidity' ? `${v}%` : kind.startsWith('u:') ? v : `${v}\u00b0`}</span>`).join('');
 const xlab = timeLabels(data.start, data.end, hours, ctx.use24).map(([f, t]) => `<span style="left:${(f * 100).toFixed(2)}%">${esc(t)}</span>`).join('');
 body = `<div class="hstats">${stats}</div>
         <div class="hchart ${kind}" data-hc="${esc(`${sel.id}|${s.range || '24h'}`)}" data-kind="${kind}" data-start="${data.start}" data-end="${data.end}" data-lo="${g.lo}" data-hi="${g.hi}">
@@ -11734,6 +11744,13 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .cams[data-n=many]{grid-template-rows:none;grid-auto-rows:minmax(150px,1fr);height:auto;min-height:100%}.cams[data-n=many] .cam:first-child{grid-column:auto}
 /* Wide pages are the screen's height and each card scrolls inside itself: so do the cameras, when more than fit (GitHub issue #3). */
 .pg[data-layout=wide] .security>.cams[data-n=many]{height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+/* A set number of columns (3.1.2, GitHub #21): tiles at the camera's 16:9, as many rows as it takes. With the page to itself on a wide
+   screen, the tiles are as big as fit both ways (--cc columns, --cr rows), so 9 cameras make a 3\u00d73 that needs no scrolling. */
+.cams[data-cols]{grid-template-columns:repeat(var(--cc),minmax(0,1fr));grid-template-rows:none;grid-auto-rows:auto;height:auto;min-height:0;align-content:start}
+.cams[data-cols] .cam{grid-column:auto!important;aspect-ratio:16/9;min-height:0;height:auto}
+.pg[data-layout=wide] .security>.cams[data-cols]{height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.pg[data-layout=wide] .security.onlycams{container-type:size}
+.pg[data-layout=wide] .security.onlycams>.cams[data-cols]{--cw:min(calc((100cqw - (var(--cc) - 1) * 10px) / var(--cc)),calc((100cqh - (var(--cr) - 1) * 10px) / var(--cr) * 16 / 9));grid-template-columns:repeat(var(--cc),var(--cw));justify-content:center;align-content:center;overflow:hidden}
 /* Mini: one column that scrolls. Two cameras side by side across the top, the rest three to a row under them (in this display's order),
    then the locks and the doors and windows. One camera alone is a wide picture of a set height; three are three across. */
 .pg[data-layout=mini] .view[data-key=security]{overflow-y:auto;scrollbar-width:none}
@@ -13295,7 +13312,7 @@ return {cls: act ? `tt-${act}` : '', label: `${name}: ${tlR(c.current)}\u00b0, $
       <div><div class="tt-v num">${tlR(c.current)}\u00b0</div><div class="tt-s">${esc(say)}${z === 'w' && c.humidity != null ? ` \u00b7 ${tlR(c.humidity)}% humidity` : ''}</div></div>`};
 },
 reading: (ctx, id, z) => {
-const s = ctx.m.sensors?.[id] || ctx.m.readings?.[id];
+const s = (ctx.m.sensors?.[id]?.air && ctx.m.readings?.[id]) || ctx.m.sensors?.[id] || ctx.m.readings?.[id];
 if (!s) return null;
 const v = s.kind === 'reading' ? s.text : s.value != null ? `${tlR(s.value)}${s.kind === 'humidity' ? '%' : '\u00b0'}` : '\u2013', name = tlName(ctx, id, s.name);
 return {cls: '', label: `${name}: ${v}`, body: `${tlHd(s.kind === 'humidity' ? 'droplet' : 'thermo', name)}<div><div class="tt-v num">${esc(v ?? '\u2013')}</div><div class="tt-s">${esc(ctx.m.rooms[s.room]?.name || (s.available === false ? 'Offline' : ''))}</div></div>`};
@@ -13994,7 +14011,7 @@ const cur = e.current != null ? pt(ang(e.current)) : null;
 const act = !e.available ? ['Offline', 'var(--ink3)'] : e.mode === 'off' ? ACTION_INFO.off
 : ACTION_INFO[e.action] || ACTION_INFO[{heat: 'heating', cool: 'cooling'}[e.activity]] || ['', 'var(--ink2)'];
 const lbl = !e.available ? 'Not responding' : isRange(e) ? `Keep ${tnum(e.low)}\u2013${tnum(e.high)}\u00b0` : e.mode === 'heat' ? `Heat to ${tnum(e.target)}\u00b0`
-: e.mode === 'cool' ? `Cool to ${tnum(e.target)}\u00b0` : e.mode === 'off' ? 'System off' : (MODE_INFO[e.mode]?.[0] || e.mode);
+: e.mode === 'cool' ? `Cool to ${tnum(e.target)}\u00b0` : e.mode === 'off' ? offSetpoint(e) : (MODE_INFO[e.mode]?.[0] || e.mode);
 return `<div class="dial"><svg viewBox="0 0 300 300"><defs><linearGradient id="${gid}" x1="0" x2="1"><stop offset="0" stop-color="var(--heat)"/><stop offset="1" stop-color="var(--cool)"/></linearGradient></defs>
     <g style="color:var(--ink)">${ticks}</g><path d="${arc(a0, a0 + sweep)}" stroke="var(--track)" stroke-width="14" fill="none" stroke-linecap="round"/>
     ${seg}${knobs}${cur ? `<circle cx="${cur[0].toFixed(1)}" cy="${cur[1].toFixed(1)}" r="5" fill="var(--ink)"/>` : ''}</svg>
@@ -14022,7 +14039,7 @@ return `<section class="card tstat${act ? ` running-${act}` : ''}${ui.wait?.has(
   </section>`;
 }
 function roomGroups(m, p = {}) {
-const shown = r => r.temperature != null || r.humidity != null || r.offline?.temperature?.length || r.offline?.humidity?.length || r.aside?.temperature?.length || r.aside?.humidity?.length;
+const shown = r => r.temperature != null || r.humidity != null || r.offline?.temperature?.length || r.offline?.humidity?.length || r.aside?.temperature?.length || r.aside?.humidity?.length || r.air?.length;
 const byName = (a, b) => a.name.localeCompare(b.name);
 const pick = (sec, ids) => arranged(p, sec, ids.map(id => m.rooms[id]).filter(r => r && shown(r) && canReachRoom(p, r.id)).sort(byName).map(r => `area.${r.id}`))
 .map(a => m.rooms[a.slice(5)]);
@@ -14033,8 +14050,12 @@ const out = groups.filter(g => g.rooms.length);
 if (out.length === 1 && out[0].id === 'other') out[0].name = '';
 return out;
 }
-function roomRow(r, lo, hi, b, marks) {
-const hum = r.humidity != null ? `${Math.round(r.humidity)}% humidity` : '';
+function airText(m, r) {
+return (r.air || []).map(id => m.sensors?.[id]).filter(s => s?.available).slice(0, 2)
+.map(s => `${AIR_SHORT[s.air] || ''} ${Math.round(s.value * 10) / 10}${s.unit ? ` ${s.unit}` : ''}`.trim()).join(' \u00b7 ');
+}
+function roomRow(m, r, lo, hi, b, marks) {
+const hum = [r.humidity != null ? `${Math.round(r.humidity)}% humidity` : '', airText(m, r)].filter(Boolean).join(' \u00b7 ');
 const tap = b.on ? '' : ` data-act="sensor-history" data-room="${esc(r.id)}" role="button" aria-label="${esc(r.name)}: sensor history"`;
 const open = cls => `<div class="rt${cls}${b.cls}" ${b.attrs}${tap} data-key="rt-${esc(r.id)}${b.on ? '-mv' : ''}">${b.badge}`;
 const end = text => (b.on ? b.grip : `<b class="num">${text}</b>`);
@@ -14081,7 +14102,7 @@ const marks = tempMarks(ctx.units?.temp), lo = Math.floor(Math.min(...temps, mar
 const range = temps.length ? `${Math.round(Math.min(...temps))}\u00b0\u2013${Math.round(Math.max(...temps))}\u00b0` : '';
 const scCard = climateShortcutsCard(ctx);
 const roomsCard = rooms.length ? `<section class="card scroll" style="padding-bottom:8px" data-key="roomtemps"><div class="card-h"><h3>Rooms</h3><span class="sub">${range}</span></div>
-    <div class="roomtemps">${groups.map(g => `${g.name ? `<div class="rt-floor">${esc(g.name)}</div>` : ''}<div class="rt-group" ${sectionAttr(g.section)}>${g.rooms.map(r => roomRow(r, lo, hi, itemBits(ctx, g.section, `area.${r.id}`, {grip: true}), marks)).join('')}</div>`).join('')}</div></section>` : '';
+    <div class="roomtemps">${groups.map(g => `${g.name ? `<div class="rt-floor">${esc(g.name)}</div>` : ''}<div class="rt-group" ${sectionAttr(g.section)}>${g.rooms.map(r => roomRow(m, r, lo, hi, itemBits(ctx, g.section, `area.${r.id}`, {grip: true}), marks)).join('')}</div>`).join('')}</div></section>` : '';
 if (!ts.length && !rooms.length && !scCard) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('rooms', 'Rooms settings')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
 const cols = `${ts.length ? `repeat(${Math.min(ts.length, 3)},minmax(0,1fr))` : ''}${roomsCard || scCard ? ' 320px' : ''}`;
 const ui = {...ctx.climateUi, open: !!ctx.p?.climateOpen};
@@ -14089,6 +14110,10 @@ const tstat = t => thermostatCard(t, itemBits(ctx, 'thermostats', t.id), ctx.p?.
 const own = pageGrid(ctx, 'climate', climateBlocks(ctx), 'climate', ids => ids.map(id => (id === 'card.rooms' ? roomsCard : id === 'card.csc' ? scCard : tstat(m.entities[id]))).join(''));
 return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1><span class="sub">${esc(sub)}</span></div>
     ${own || `<div class="climate" style="--cols:${cols}">${ts.map(tstat).join('')}${scCard ? `<div class="csc-side">${roomsCard}${scCard}</div>` : roomsCard}</div>`}</div>`;
+}
+function offSetpoint(e) {
+if (e.low != null && e.high != null) return `Set to ${tnum(e.low)}\u2013${tnum(e.high)}\u00b0`;
+return e.target != null ? `Set to ${tnum(e.target)}\u00b0` : 'System off';
 }
 // \u2500\u2500 src/ui/security.js
 const ALARM_TEXT = {disarmed: 'Disarmed', armed_home: 'Armed home', armed_away: 'Armed away', armed_night: 'Armed night', armed_vacation: 'Armed vacation',
@@ -14183,7 +14208,6 @@ const panelCtl = panel && panel.available && modes.length > 1
 ? `<div class="seg alarmseg">${modes.map(([st, label]) => `<button data-act="ask-alarm" data-id="${esc(panel.id)}" data-v="${st}" aria-pressed="${panel.state === st}">${esc(label)}</button>`).join('')}</div>` : '';
 const todo = ctx.states ? protectPlan(m, ctx.p, ctx.states).go.length : 0;
 const protect = todo ? `<button class="btn primary sec-protect" data-act="protect-ask" data-key="sec-protect">${icon('shield')}Protect This House</button>` : '';
-const cameras = cams.length ? `<div class="cams" data-n="${cams.length > 5 ? 'many' : cams.length}" data-key="cams" ${sectionAttr('cameras')}>${cams.map(e => camTile(e, ctx)).join('')}</div>` : '';
 const parts = {
 [SUMMARY]: !summaryShown(ctx.p) ? '' : !sumOpen ? hero : `${hero}${protect}${panelCtl}
     ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" ${attnAct(i, m)} data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
@@ -14194,9 +14218,11 @@ const parts = {
 };
 const listCards = (ids, key) => { const html = ids.map(id => parts[id]).filter(Boolean); return html.length ? `<section class="card scroll" data-key="${key}">${html.join('\n    ')}</section>` : ''; };
 const blocks = securityBlocks(ctx), shown = blocks.std.flat().filter(id => id !== CAMS);
+const only = !!cams.length && !shown.some(id => parts[id]), grid = camGrid(ctx, cams.length, only);
+const cameras = cams.length ? `<div class="cams" data-n="${cams.length > 5 ? 'many' : cams.length}"${grid ? ` data-cols="${grid.cols}" style="--cc:${grid.cols};--cr:${grid.rows}"` : ''} data-key="cams" ${sectionAttr('cameras')}>${cams.map(e => camTile(e, ctx)).join('')}</div>` : '';
 const own = pageGrid(ctx, 'security', blocks, 'security', ids => cardRuns(ids, id => id === CAMS).map(run => (run[0] === CAMS ? cameras : listCards(run, `sec-${run[0].slice(5)}`))).join(''));
 return `<div class="view" data-key="security"><div class="page-h"><h1>Security</h1><span class="sub">${real.length ? `${real.length} item${real.length > 1 ? 's need' : ' needs'} attention` : 'Everything is secure'}</span></div>
-    ${own || `<div class="security ${cams.length ? (shown.some(id => parts[id]) ? '' : 'onlycams') : 'nocams'}">${cameras}${listCards(shown, 'sec-list')}</div>`}</div>`;
+    ${own || `<div class="security ${cams.length ? (only ? 'onlycams' : '') : 'nocams'}">${cameras}${listCards(shown, 'sec-list')}</div>`}</div>`;
 }
 function protectSheet(ctx) {
 const {go, skip} = protectPlan(ctx.m, ctx.p, ctx.states);
@@ -14209,6 +14235,19 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:color-mix(i
     ${go.length ? `<div class="locks protect-list">${go.map(x => row(ic(x), 'ok', planLine(x))).join('')}</div>` : ''}
     ${skip.length ? `<div class="sect-t">Left alone</div><div class="locks protect-list">${skip.map(x => row(ic(x), x.why === 'already' || x.why === 'moving' ? '' : 'bad', x.name, SKIP_TEXT[x.why])).join('')}</div>` : ''}
     <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button>${go.length ? `<button class="btn primary" data-act="protect-go">${icon('shield')}Protect</button>` : ''}</div>`;
+}
+function autoCamCols(n, portrait = false) {
+if (n <= 1) return 1;
+if (portrait) return 2;
+return n <= 4 ? 2 : n <= 9 ? 3 : 4;
+}
+function camGrid(ctx, n, only) {
+const name = ctx.layout?.name;
+if (!n || !['wide', 'compact', 'portrait'].includes(name)) return null;
+const set = ctx.p.camCols && ctx.p.camCols !== 'auto' ? +ctx.p.camCols : null;
+if (!set && !only) return null;
+const cols = Math.min(n, set || autoCamCols(n, name === 'portrait'));
+return {cols, rows: Math.ceil(n / cols)};
 }
 // \u2500\u2500 src/ui/alerts.js
 const alertsCloseX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
@@ -15236,7 +15275,7 @@ const {groups} = sourceChoices(ctx, which), cur = ctx.p[k], opt = x => `<option 
 return `<div class="set-row"><div><b>${title}</b><span>${note}</span></div><select class="field" data-set="${k}" aria-label="${title}"><option value="">Automatic</option>${groups.length > 1 ? groups.map(g => `<optgroup label="${g.title}">${g.items.map(opt).join('')}</optgroup>`).join('') : groups.flatMap(g => g.items).map(opt).join('')}</select></div>`;
 }
 function readingsCard({m, p}) {
-const rooms = floorRooms(m).flatMap(([, , rs]) => rs), all = Object.values(m.sensors || {});
+const rooms = floorRooms(m).flatMap(([, , rs]) => rs), all = Object.values(m.sensors || {}).filter(s => !s.air);
 if (!all.length) return '';
 const row = id => {
 const R = m.rooms[id], src = R.picked.temperature || R.sources.temperature[Math.floor((R.sources.temperature.length - 1) / 2)], skipped = all.filter(s => s.room === id && s.left && s.id !== R.picked.humidity).length;
@@ -15317,6 +15356,7 @@ function camerasCard({m, p}) {
 const ids = arranged(p, 'cameras', m.cameras.filter(id => m.entities[id])), live = p.liveCameras || [];
 if (!ids.length) return '';
 return setCard('Cameras', `<p class="set-note">On: a moving picture on the Security page. Off: a snapshot that refreshes every 10 seconds, lighter on slower displays and the network. Either way, a tap opens the live video.</p>
+        <div class="set-row" data-key="cam-cols"><div><b>Camera columns</b><span>On the Security page \u00b7 Automatic fits them to the screen once the cameras have the page to themselves</span></div>${seg('camCols', p.camCols || 'auto', [['auto', 'Automatic'], ['2', '2'], ['3', '3'], ['4', '4']])}</div>
         <div class="page-list cols">${ids.map(id => showRow(`data-act="cam-live" data-id="${esc(id)}" data-key="scl-${esc(id)}"`, live.includes(id), itemName(m, id), {ic: 'camera', label: `Live view: ${itemName(m, id)}`})).join('')}</div>`,
 {sub: `${ids.filter(id => live.includes(id)).length} of ${ids.length} in live view`, key: 'cameras-card'});
 }
@@ -15533,7 +15573,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
 name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, askFirst: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, lightsIgnored: aList, secureIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
 aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
+protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, camCols: aText, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
 unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
 announceMode: aText, announceVoice: orNull(isObj),
 skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, choresList: orNull(aText), familyWho: aText, sounds: aFlag, roomTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, haCards: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
@@ -16294,7 +16334,7 @@ function renderPhoneHome(ctx) {
 if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
 const {p, now} = ctx, bd = ctx.bday || [];
 const cards = {glance: () => glanceCard(ctx),
-status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), camera: () => cameraCard(ctx), media: () => mediaCard(ctx), sports: () => sportsCard(ctx), people: () => peopleCard(ctx)};
+status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), camera: () => cameraCard(ctx), media: () => mediaCard(ctx), sports: () => sportsCard(ctx), people: () => peopleCard(ctx), hacards: () => haCardsHome(ctx)};
 const c = clockParts(now, ctx.use24), hi = bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx));
 return `<div class="home phone-home view" data-key="home">
     ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
@@ -16306,7 +16346,7 @@ return `<div class="home phone-home view" data-key="home">
       ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
     </header>
     ${updateNotice(ctx)}
-    ${[...homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()), hasCard(ctx, 'hacards') && showsCard(p, 'hacards') ? haCardsHome(ctx) : ''].filter(Boolean).join('\n    ') || emptyHome()}
+    ${homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;
 }
 function moreSheet(ctx, items, view) {
@@ -17699,7 +17739,7 @@ this._render();
 _hiddenHomeCards(ctx) {
 const kind = homeKind(ctx.layout?.name);
 if (!kind) return [];
-return [...homeArrangement(ctx.p, kind).flat(), 'hacards'].filter(id => hasCard(ctx, id) && !showsCard(ctx.p, id)).map(id => [id, homeCardName(ctx, id), HOME_CARD_INFO[id]?.[1] || 'grid']);
+return homeArrangement(ctx.p, kind).flat().filter(id => hasCard(ctx, id) && !showsCard(ctx.p, id)).map(id => [id, homeCardName(ctx, id), HOME_CARD_INFO[id]?.[1] || 'grid']);
 }
 _tileMenu(id, at) {
 const m = this._model, c = cardOf(id, m), e = m.entities[id];
@@ -18994,9 +19034,8 @@ this._synced = synced;
 if (MODEL_SETTINGS.some(k => k in patch)) this._refresh(); else this._render();
 }
 _setAlias(id, name) {
-const haName = this._haName(id).trim();
 const aliases = {...this._profile.aliases};
-if (!name || name === haName) delete aliases[id]; else aliases[id] = name;
+if (!name) delete aliases[id]; else aliases[id] = name;
 this._sheet = this._sheet?.back || null;
 this._toast(aliases[id] ? `Renamed to \u201c${aliases[id]}\u201d on this display` : 'Using the Home Assistant name', 'check');
 return this._save({aliases});
@@ -20648,7 +20687,7 @@ if (practice) return this._setLesson(lessonTap(this._lesson, practice.dataset.le
 const el = ev.target.closest('[data-act]');
 if (!el || (el.closest('.tile,.tt[data-tile]') && !el.classList.contains('rm'))) return;
 if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;
-if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'ann-rename', 'move', 'hide-item', 'tile-size', 'tile-move', 'tile-keep', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'ann-rename', 'move', 'hide-item', 'tile-size', 'tile-move', 'tile-keep', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open', 'hacard-copy-dash', 'hacard-copy-pick'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
 this._act(el);
 });
 root.addEventListener('keydown', ev => {

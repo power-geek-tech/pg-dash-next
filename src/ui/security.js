@@ -134,7 +134,6 @@ export function renderSecurity(ctx) {
   // Protect This House (3.1.0): only while something this display chose would lock, close or arm. Always asks first.
   const todo = ctx.states ? protectPlan(m, ctx.p, ctx.states).go.length : 0;
   const protect = todo ? `<button class="btn primary sec-protect" data-act="protect-ask" data-key="sec-protect">${icon('shield')}Protect This House</button>` : '';
-  const cameras = cams.length ? `<div class="cams" data-n="${cams.length > 5 ? 'many' : cams.length}" data-key="cams" ${sectionAttr('cameras')}>${cams.map(e => camTile(e, ctx)).join('')}</div>` : '';
   const parts = {
     [SUMMARY]: !summaryShown(ctx.p) ? '' : !sumOpen ? hero : `${hero}${protect}${panelCtl}
     ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" ${attnAct(i, m)} data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
@@ -146,9 +145,11 @@ export function renderSecurity(ctx) {
   // Lists that are neighbors share one card, as they all do in the standard layout.
   const listCards = (ids, key) => { const html = ids.map(id => parts[id]).filter(Boolean); return html.length ? `<section class="card scroll" data-key="${key}">${html.join('\n    ')}</section>` : ''; };
   const blocks = securityBlocks(ctx), shown = blocks.std.flat().filter(id => id !== CAMS);   // without what's hidden whole (3.1.0)
+  const only = !!cams.length && !shown.some(id => parts[id]), grid = camGrid(ctx, cams.length, only);
+  const cameras = cams.length ? `<div class="cams" data-n="${cams.length > 5 ? 'many' : cams.length}"${grid ? ` data-cols="${grid.cols}" style="--cc:${grid.cols};--cr:${grid.rows}"` : ''} data-key="cams" ${sectionAttr('cameras')}>${cams.map(e => camTile(e, ctx)).join('')}</div>` : '';
   const own = pageGrid(ctx, 'security', blocks, 'security', ids => cardRuns(ids, id => id === CAMS).map(run => (run[0] === CAMS ? cameras : listCards(run, `sec-${run[0].slice(5)}`))).join(''));
   return `<div class="view" data-key="security"><div class="page-h"><h1>Security</h1><span class="sub">${real.length ? `${real.length} item${real.length > 1 ? 's need' : ' needs'} attention` : 'Everything is secure'}</span></div>
-    ${own || `<div class="security ${cams.length ? (shown.some(id => parts[id]) ? '' : 'onlycams') : 'nocams'}">${cameras}${listCards(shown, 'sec-list')}</div>`}</div>`;
+    ${own || `<div class="security ${cams.length ? (only ? 'onlycams' : '') : 'nocams'}">${cameras}${listCards(shown, 'sec-list')}</div>`}</div>`;
 }
 
 /**
@@ -166,4 +167,23 @@ export function protectSheet(ctx) {
     ${go.length ? `<div class="locks protect-list">${go.map(x => row(ic(x), 'ok', planLine(x))).join('')}</div>` : ''}
     ${skip.length ? `<div class="sect-t">Left alone</div><div class="locks protect-list">${skip.map(x => row(ic(x), x.why === 'already' || x.why === 'moving' ? '' : 'bad', x.name, SKIP_TEXT[x.why])).join('')}</div>` : ''}
     <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button>${go.length ? `<button class="btn primary" data-act="protect-go">${icon('shield')}Protect</button>` : ''}</div>`;
+}
+
+/** Columns for 'auto' with the cameras alone on the page (GitHub #21): 4 → 2×2, 6 → 3×2, 9 → 3×3; a portrait screen, two across. */
+export function autoCamCols(n, portrait = false) {
+  if (n <= 1) return 1;
+  if (portrait) return 2;
+  return n <= 4 ? 2 : n <= 9 ? 3 : 4;
+}
+/**
+ * The camera grid, when it isn't the standard one: {cols, rows}. A chosen number of columns on any tablet or desktop layout; Automatic
+ * only once the cameras have the page to themselves. The tiles keep the camera's 16:9. Mini and phones keep their own grid.
+ */
+export function camGrid(ctx, n, only) {
+  const name = ctx.layout?.name;
+  if (!n || !['wide', 'compact', 'portrait'].includes(name)) return null;
+  const set = ctx.p.camCols && ctx.p.camCols !== 'auto' ? +ctx.p.camCols : null;
+  if (!set && !only) return null;
+  const cols = Math.min(n, set || autoCamCols(n, name === 'portrait'));
+  return {cols, rows: Math.ceil(n / cols)};
 }

@@ -157,7 +157,7 @@ export const TILE_VIEWS = {
       <div><div class="tt-v num">${tlR(c.current)}°</div><div class="tt-s">${esc(say)}${z === 'w' && c.humidity != null ? ` · ${tlR(c.humidity)}% humidity` : ''}</div></div>`};
   },
   reading: (ctx, id, z) => {
-    const s = ctx.m.sensors?.[id] || ctx.m.readings?.[id];
+    const s = (ctx.m.sensors?.[id]?.air && ctx.m.readings?.[id]) || ctx.m.sensors?.[id] || ctx.m.readings?.[id];   // an air reading: its text, in its unit
     if (!s) return null;
     const v = s.kind === 'reading' ? s.text : s.value != null ? `${tlR(s.value)}${s.kind === 'humidity' ? '%' : '°'}` : '–', name = tlName(ctx, id, s.name);
     return {cls: '', label: `${name}: ${v}`, body: `${tlHd(s.kind === 'humidity' ? 'droplet' : 'thermo', name)}<div><div class="tt-v num">${esc(v ?? '–')}</div><div class="tt-s">${esc(ctx.m.rooms[s.room]?.name || (s.available === false ? 'Offline' : ''))}</div></div>`};

@@ -95,6 +95,13 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .cams[data-n=many]{grid-template-rows:none;grid-auto-rows:minmax(150px,1fr);height:auto;min-height:100%}.cams[data-n=many] .cam:first-child{grid-column:auto}
 /* Wide pages are the screen's height and each card scrolls inside itself: so do the cameras, when more than fit (GitHub issue #3). */
 .pg[data-layout=wide] .security>.cams[data-n=many]{height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+/* A set number of columns (3.1.2, GitHub #21): tiles at the camera's 16:9, as many rows as it takes. With the page to itself on a wide
+   screen, the tiles are as big as fit both ways (--cc columns, --cr rows), so 9 cameras make a 3×3 that needs no scrolling. */
+.cams[data-cols]{grid-template-columns:repeat(var(--cc),minmax(0,1fr));grid-template-rows:none;grid-auto-rows:auto;height:auto;min-height:0;align-content:start}
+.cams[data-cols] .cam{grid-column:auto!important;aspect-ratio:16/9;min-height:0;height:auto}
+.pg[data-layout=wide] .security>.cams[data-cols]{height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.pg[data-layout=wide] .security.onlycams{container-type:size}
+.pg[data-layout=wide] .security.onlycams>.cams[data-cols]{--cw:min(calc((100cqw - (var(--cc) - 1) * 10px) / var(--cc)),calc((100cqh - (var(--cr) - 1) * 10px) / var(--cr) * 16 / 9));grid-template-columns:repeat(var(--cc),var(--cw));justify-content:center;align-content:center;overflow:hidden}
 /* Mini: one column that scrolls. Two cameras side by side across the top, the rest three to a row under them (in this display's order),
    then the locks and the doors and windows. One camera alone is a wide picture of a set height; three are three across. */
 .pg[data-layout=mini] .view[data-key=security]{overflow-y:auto;scrollbar-width:none}

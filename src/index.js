@@ -1304,7 +1304,7 @@ class PgDash extends HTMLElement {
   _hiddenHomeCards(ctx) {
     const kind = homeKind(ctx.layout?.name);
     if (!kind) return [];
-    return [...homeArrangement(ctx.p, kind).flat(), 'hacards'].filter(id => hasCard(ctx, id) && !showsCard(ctx.p, id)).map(id => [id, homeCardName(ctx, id), HOME_CARD_INFO[id]?.[1] || 'grid']);
+    return homeArrangement(ctx.p, kind).flat().filter(id => hasCard(ctx, id) && !showsCard(ctx.p, id)).map(id => [id, homeCardName(ctx, id), HOME_CARD_INFO[id]?.[1] || 'grid']);
   }
 
   /** A tile held: PG Dash's own menu for that thing, with This tile under it. `at` is "<screen>:<place>". */
@@ -2838,9 +2838,9 @@ class PgDash extends HTMLElement {
   }
 
   _setAlias(id, name) {
-    const haName = this._haName(id).trim();
     const aliases = {...this._profile.aliases};
-    if (!name || name === haName) delete aliases[id]; else aliases[id] = name;
+    // A name typed here is kept as written, even the Home Assistant name itself: PG Dash may show that one with the room taken out (GitHub #23)
+    if (!name) delete aliases[id]; else aliases[id] = name;
     this._sheet = this._sheet?.back || null;
     this._toast(aliases[id] ? `Renamed to “${aliases[id]}” on this display` : 'Using the Home Assistant name', 'check');
     return this._save({aliases});
@@ -4619,7 +4619,7 @@ class PgDash extends HTMLElement {
       if (!el || (el.closest('.tile,.tt[data-tile]') && !el.classList.contains('rm'))) return;   // tiles handle their own taps
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
       // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
-      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'ann-rename', 'move', 'hide-item', 'tile-size', 'tile-move', 'tile-keep', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'ann-rename', 'move', 'hide-item', 'tile-size', 'tile-move', 'tile-keep', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open', 'hacard-copy-dash', 'hacard-copy-pick'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
       this._act(el);
     });
     root.addEventListener('keydown', ev => {

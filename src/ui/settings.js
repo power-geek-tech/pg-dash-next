@@ -618,7 +618,7 @@ function sourceRow(ctx, which, k, title, note) {
 
 // Each room's temperature and where it comes from. A tap chooses the sensor (or leaves it automatic).
 function readingsCard({m, p}) {
-  const rooms = floorRooms(m).flatMap(([, , rs]) => rs), all = Object.values(m.sensors || {});
+  const rooms = floorRooms(m).flatMap(([, , rs]) => rs), all = Object.values(m.sensors || {}).filter(s => !s.air);
   if (!all.length) return '';
   const row = id => {
     const R = m.rooms[id], src = R.picked.temperature || R.sources.temperature[Math.floor((R.sources.temperature.length - 1) / 2)], skipped = all.filter(s => s.room === id && s.left && s.id !== R.picked.humidity).length;
@@ -718,6 +718,7 @@ function camerasCard({m, p}) {
   const ids = arranged(p, 'cameras', m.cameras.filter(id => m.entities[id])), live = p.liveCameras || [];
   if (!ids.length) return '';
   return setCard('Cameras', `<p class="set-note">On: a moving picture on the Security page. Off: a snapshot that refreshes every 10 seconds, lighter on slower displays and the network. Either way, a tap opens the live video.</p>
+        <div class="set-row" data-key="cam-cols"><div><b>Camera columns</b><span>On the Security page · Automatic fits them to the screen once the cameras have the page to themselves</span></div>${seg('camCols', p.camCols || 'auto', [['auto', 'Automatic'], ['2', '2'], ['3', '3'], ['4', '4']])}</div>
         <div class="page-list cols">${ids.map(id => showRow(`data-act="cam-live" data-id="${esc(id)}" data-key="scl-${esc(id)}"`, live.includes(id), itemName(m, id), {ic: 'camera', label: `Live view: ${itemName(m, id)}`})).join('')}</div>`,
   {sub: `${ids.filter(id => live.includes(id)).length} of ${ids.length} in live view`, key: 'cameras-card'});
 }

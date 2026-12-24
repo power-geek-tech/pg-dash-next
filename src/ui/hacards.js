@@ -57,6 +57,7 @@ export function haMenuSheet(ctx, s) {
   const row = (attrs, ic, label, sub = '') => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${esc(name)}</h2><span>Home Assistant card on Home</span></div>${haCloseX}</div>
     <div class="actions-list">${haMenuRows(s.id, row)}
+      ${row('data-act="home-arrange"', 'grip', 'Move', 'Every Home Assistant card, as one card · on Home')}
       ${row('data-act="hide-item" data-sec="home-cards" data-id="card.hacards"', 'eyeoff', 'Hide from Home Screen', 'Every Home Assistant card · show them again from Add a card')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;

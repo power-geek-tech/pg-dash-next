@@ -27,7 +27,7 @@ export function renderPhoneHome(ctx) {
   if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
   const {p, now} = ctx, bd = ctx.bday || [];
   const cards = {glance: () => glanceCard(ctx),
-    status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), camera: () => cameraCard(ctx), media: () => mediaCard(ctx), sports: () => sportsCard(ctx), people: () => peopleCard(ctx)};
+    status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), camera: () => cameraCard(ctx), media: () => mediaCard(ctx), sports: () => sportsCard(ctx), people: () => peopleCard(ctx), hacards: () => haCardsHome(ctx)};
   // The top (3.1.0): the greeting across the whole width, its type smaller as it gets longer (--n, its length); under it the date and
   // the clock, which opens Timer, Alarm and Stopwatch like a tablet's clock card, with the PG button and the microphone beside it;
   // then the pills of whatever is running. The phone's Timer button is gone: the clock does that now.
@@ -42,7 +42,7 @@ export function renderPhoneHome(ctx) {
       ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
     </header>
     ${updateNotice(ctx)}
-    ${[...homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()), hasCard(ctx, 'hacards') && showsCard(p, 'hacards') ? haCardsHome(ctx) : ''].filter(Boolean).join('\n    ') || emptyHome()}
+    ${homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;
 }
 

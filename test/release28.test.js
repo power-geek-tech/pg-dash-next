@@ -156,7 +156,7 @@ test('every status says what it is and what puts it right', () => {
   assert.match(is('vacuum.robo', 'no', null).why, /no controls/);
   assert.match(is('light.den', 'no', null, prof(), {exclude: ['light.den']}).why, /exclude/);
   assert.match(is('sensor.den_freezer', 'add', 'reading').why, /appliance/);
-  is('sensor.co2', 'add', 'place'); is('binary_sensor.cabinet', 'add', 'contact');
+  is('sensor.co2', 'on', null);   // a room's air-quality sensor is a line in its panel by itself (3.1.2) is('binary_sensor.cabinet', 'add', 'contact');
   assert.match(whereIs({...find(), states: {...house.states, 'switch.coffee': s('unavailable', {friendly_name: 'Coffee Maker'})}}, 'switch.coffee').text, /offline/);
   assert.equal(whereIs(find(), 'light.never_was').state, 'no');
 });

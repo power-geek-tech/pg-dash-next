@@ -14,7 +14,7 @@ import {renderHome, hasCard} from '../src/ui/home.js';
 import {renderPhoneHome} from '../src/ui/phone.js';
 import {tileHtml, classicAddSheet, tileCardSheet} from '../src/ui/tiles.js';
 import {haEditSheet, haMenuSheet, haCardsHome} from '../src/ui/hacards.js';
-import {homeArrangement} from '../src/core/homelayout.js';
+import {homeArrangement, normalizeHomeLayout} from '../src/core/homelayout.js';
 
 const INDEX = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
 const st = (state, attributes = {}) => ({state, attributes});
@@ -96,14 +96,15 @@ test('kept per display, cleaned, and carried in an export', () => {
   assert.deepEqual(back.profile.haCards, two.haCards, 'an import brings them');
 });
 
-test('Classic: the cards come last, in the last column, outside the saved arrangement; hidden all at once', () => {
+test('Classic: the cards start last, in the last column, and move as one card (3.1.2); hidden all at once', () => {
   const html = renderHome(ctx(prof(two)));
   const cols = html.split('<div class="col">');
   assert.match(cols[cols.length - 1], /class="a-hacards hacards"/, 'in the last column');
   assert.ok(html.indexOf('data-hacard="ha~c1"') < html.indexOf('data-hacard="ha~c2"'), 'in their saved order');
   assert.match(html, /<section class="card hacard" data-hold="ha~c1" data-sec="home-ha"/);
   assert.match(html, /class="ha-host" data-hacard="ha~c1" data-keep/);
-  assert.ok(!homeArrangement(prof(two), 'wide').flat().includes('hacards'), 'saved layouts are untouched');
+  assert.equal(homeArrangement(prof(two), 'wide')[2].at(-1), 'hacards', 'last in the last column');
+  assert.deepEqual(normalizeHomeLayout({wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media', 'hacards'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc']]}).wide[1], ['room', 'media', 'hacards'], 'moved to the middle column (GitHub #23)');
   assert.doesNotMatch(renderHome(ctx(prof({}))), /hacards/, 'none: nothing drawn');
   assert.doesNotMatch(renderHome(ctx(prof({...two, hidden: {'home-cards': ['card.hacards']}}))), /data-hacard/);
   assert.match(renderHome(ctx(prof(two), 'portrait')), /"hacards hacards"'[^]*a-hacards/, 'portrait gives them their grid row');

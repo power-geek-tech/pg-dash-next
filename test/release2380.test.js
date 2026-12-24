@@ -72,7 +72,7 @@ test('the card: the number, what each part gives, and the graph once it has load
 });
 
 test('placed above Shortcuts on wide screens and above Family elsewhere; never on Compact or Mini', () => {
-  assert.deepEqual(homeArrangement(ctx().p, 'wide')[2], ['status', 'camera', 'shades', 'energy', 'sports', 'sc']);
+  assert.deepEqual(homeArrangement(ctx().p, 'wide')[2], ['status', 'camera', 'shades', 'energy', 'sports', 'sc', 'hacards']);
   const portrait = homeArrangement(ctx().p, 'portrait');
   assert.equal(portrait[portrait.indexOf('people') - 2], 'energy');
   const w = renderHome(ctx()), ph = renderPhoneHome(ctx({}, 'phone'));

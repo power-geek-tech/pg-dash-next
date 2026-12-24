@@ -105,7 +105,7 @@ Home is the page a display opens on. It's built around **this display's room**, 
 
 ## Climate
 
-Thermostats as dials, and every room's temperature and humidity. Drag the knob around the dial, or use **+** and **−**. Tap a room for a history graph.
+Thermostats as dials, and every room's temperature and humidity, and *(since 3.1.2)* its air quality (CO₂, PM2.5 and the like) where it has a sensor. Drag the knob around the dial, or use **+** and **−**; a thermostat that's off still shows what it's set to. Tap a room for a history graph.
 
 <img src="screenshots/climate.webp" alt="Climate: thermostat dials and every room's temperature and humidity" width="100%">
 
@@ -123,7 +123,7 @@ Cameras, locks, the garage, doors and windows, the alarm panel, and smoke, CO an
 
 <img src="screenshots/security.webp" alt="Security: cameras, locks, garage and doors" width="100%">
 
-Each card's chevron collapses or expands it, Security status at the top included; each display remembers which are collapsed. To take Security status off a display altogether, press and hold the page and choose **Hide security status**. *(Since 3.1.0)* the lists can go too: press and hold the page, choose **Adjust layout**, and tap the minus on **Locks & garage**, **Outside doors & windows**, **Inside doors** or **Smoke, CO & leaks**. Hide them all and the cameras have the whole page, as a wall display that's mainly for watching might want. **Settings → Hidden Items** brings any of them back.
+Each card's chevron collapses or expands it, Security status at the top included; each display remembers which are collapsed. To take Security status off a display altogether, press and hold the page and choose **Hide security status**. *(Since 3.1.0)* the lists can go too: press and hold the page, choose **Adjust layout**, and tap the minus on **Locks & garage**, **Outside doors & windows**, **Inside doors** or **Smoke, CO & leaks**. Hide them all and the cameras have the whole page, as a wall display that's mainly for watching might want. **Settings → Hidden Items** brings any of them back. *(Since 3.1.2)* **Settings → Security → Cameras → Camera columns** chooses 2, 3 or 4 columns, the tiles at the camera's 16:9; on **Automatic**, cameras that have the page to themselves fit the screen (9 make a 3×3).
 
 Tap a lock, door or sensor's row (not its button) to see its history: when it was opened or unlocked, for how long, and by whom when Home Assistant knows. The history popup has Lock / Unlock or Open / Close too. In *Needs attention*, **Tap to lock** and **Tap to close** do just that.
 

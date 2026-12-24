@@ -8,6 +8,7 @@ import {pageGrid} from './pagegrid.js';
 import {shownClimate, tempMarks} from '../core/units.js';
 import {CLIMATE_SC_MAX} from '../core/profiles.js';
 import {esc, entityIcon} from './html.js';
+import {AIR_SHORT} from '../core/model.js';
 
 const MODE_INFO = {heat_cool: ['Auto', 'sparkle'], auto: ['Auto', 'sparkle'], heat: ['Heat', 'flame'], cool: ['Cool', 'snow'],
   off: ['Off', 'power'], fan_only: ['Fan', 'fan'], dry: ['Dry', 'droplet']};
@@ -65,7 +66,7 @@ export function dial(e, frame = null) {
   const act = !e.available ? ['Offline', 'var(--ink3)'] : e.mode === 'off' ? ACTION_INFO.off
     : ACTION_INFO[e.action] || ACTION_INFO[{heat: 'heating', cool: 'cooling'}[e.activity]] || ['', 'var(--ink2)'];
   const lbl = !e.available ? 'Not responding' : isRange(e) ? `Keep ${tnum(e.low)}–${tnum(e.high)}°` : e.mode === 'heat' ? `Heat to ${tnum(e.target)}°`
-    : e.mode === 'cool' ? `Cool to ${tnum(e.target)}°` : e.mode === 'off' ? 'System off' : (MODE_INFO[e.mode]?.[0] || e.mode);
+    : e.mode === 'cool' ? `Cool to ${tnum(e.target)}°` : e.mode === 'off' ? offSetpoint(e) : (MODE_INFO[e.mode]?.[0] || e.mode);
   return `<div class="dial"><svg viewBox="0 0 300 300"><defs><linearGradient id="${gid}" x1="0" x2="1"><stop offset="0" stop-color="var(--heat)"/><stop offset="1" stop-color="var(--cool)"/></linearGradient></defs>
     <g style="color:var(--ink)">${ticks}</g><path d="${arc(a0, a0 + sweep)}" stroke="var(--track)" stroke-width="14" fill="none" stroke-linecap="round"/>
     ${seg}${knobs}${cur ? `<circle cx="${cur[0].toFixed(1)}" cy="${cur[1].toFixed(1)}" r="5" fill="var(--ink)"/>` : ''}</svg>
@@ -107,7 +108,7 @@ export function thermostatCard(own, b, alias, ui = {}) {
  * "climate:other"): name order until this display reorders it, minus the rooms it hides.
  */
 export function roomGroups(m, p = {}) {
-  const shown = r => r.temperature != null || r.humidity != null || r.offline?.temperature?.length || r.offline?.humidity?.length || r.aside?.temperature?.length || r.aside?.humidity?.length;
+  const shown = r => r.temperature != null || r.humidity != null || r.offline?.temperature?.length || r.offline?.humidity?.length || r.aside?.temperature?.length || r.aside?.humidity?.length || r.air?.length;
   const byName = (a, b) => a.name.localeCompare(b.name);
   const pick = (sec, ids) => arranged(p, sec, ids.map(id => m.rooms[id]).filter(r => r && shown(r) && canReachRoom(p, r.id)).sort(byName).map(r => `area.${r.id}`))
     .map(a => m.rooms[a.slice(5)]);
@@ -119,8 +120,14 @@ export function roomGroups(m, p = {}) {
   return out;
 }
 
-function roomRow(r, lo, hi, b, marks) {
-  const hum = r.humidity != null ? `${Math.round(r.humidity)}% humidity` : '';
+/** A room's air quality in a few words (3.1.2, GitHub #23): its first two sensors that are reporting, "CO₂ 620 ppm · PM2.5 8 µg/m³". */
+export function airText(m, r) {
+  return (r.air || []).map(id => m.sensors?.[id]).filter(s => s?.available).slice(0, 2)
+    .map(s => `${AIR_SHORT[s.air] || ''} ${Math.round(s.value * 10) / 10}${s.unit ? ` ${s.unit}` : ''}`.trim()).join(' · ');
+}
+
+function roomRow(m, r, lo, hi, b, marks) {
+  const hum = [r.humidity != null ? `${Math.round(r.humidity)}% humidity` : '', airText(m, r)].filter(Boolean).join(' · ');
   // A tap opens the room's sensor history (hold: the menu, which offers it too). Arranging: no tap action.
   const tap = b.on ? '' : ` data-act="sensor-history" data-room="${esc(r.id)}" role="button" aria-label="${esc(r.name)}: sensor history"`;
   const open = cls => `<div class="rt${cls}${b.cls}" ${b.attrs}${tap} data-key="rt-${esc(r.id)}${b.on ? '-mv' : ''}">${b.badge}`;
@@ -181,7 +188,7 @@ export function renderClimate(ctx) {
   const range = temps.length ? `${Math.round(Math.min(...temps))}°–${Math.round(Math.max(...temps))}°` : '';
   const scCard = climateShortcutsCard(ctx);
   const roomsCard = rooms.length ? `<section class="card scroll" style="padding-bottom:8px" data-key="roomtemps"><div class="card-h"><h3>Rooms</h3><span class="sub">${range}</span></div>
-    <div class="roomtemps">${groups.map(g => `${g.name ? `<div class="rt-floor">${esc(g.name)}</div>` : ''}<div class="rt-group" ${sectionAttr(g.section)}>${g.rooms.map(r => roomRow(r, lo, hi, itemBits(ctx, g.section, `area.${r.id}`, {grip: true}), marks)).join('')}</div>`).join('')}</div></section>` : '';
+    <div class="roomtemps">${groups.map(g => `${g.name ? `<div class="rt-floor">${esc(g.name)}</div>` : ''}<div class="rt-group" ${sectionAttr(g.section)}>${g.rooms.map(r => roomRow(m, r, lo, hi, itemBits(ctx, g.section, `area.${r.id}`, {grip: true}), marks)).join('')}</div>`).join('')}</div></section>` : '';
   if (!ts.length && !rooms.length && !scCard) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('rooms', 'Rooms settings')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
   const cols = `${ts.length ? `repeat(${Math.min(ts.length, 3)},minmax(0,1fr))` : ''}${roomsCard || scCard ? ' 320px' : ''}`;
   const ui = {...ctx.climateUi, open: !!ctx.p?.climateOpen};
@@ -189,4 +196,10 @@ export function renderClimate(ctx) {
   const own = pageGrid(ctx, 'climate', climateBlocks(ctx), 'climate', ids => ids.map(id => (id === 'card.rooms' ? roomsCard : id === 'card.csc' ? scCard : tstat(m.entities[id]))).join(''));
   return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1><span class="sub">${esc(sub)}</span></div>
     ${own || `<div class="climate" style="--cols:${cols}">${ts.map(tstat).join('')}${scCard ? `<div class="csc-side">${roomsCard}${scCard}</div>` : roomsCard}</div>`}</div>`;
+}
+
+/** Off, the dial still says what it's set to, when the thermostat keeps a setpoint while off (GitHub #23); many report none. */
+export function offSetpoint(e) {
+  if (e.low != null && e.high != null) return `Set to ${tnum(e.low)}–${tnum(e.high)}°`;
+  return e.target != null ? `Set to ${tnum(e.target)}°` : 'System off';
 }

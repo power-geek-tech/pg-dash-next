@@ -92,6 +92,14 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.1.2
+
+- 📹 **Camera columns**: choose Automatic, 2, 3 or 4 for the Security page's cameras. The tiles keep their 16:9 picture, and with the page to themselves 9 cameras make a 3×3 that fits the screen.
+- 🌡️ **The setpoint stays when a thermostat is off**: *Set to 21°* instead of *System off*.
+- 🌬️ **Air quality in rooms**: CO₂, PM2.5, VOC and other air sensors appear in the room's panel and sensor history, and on the Climate page.
+- ✏️ **A name you type is kept exactly as written**, even when it contains the room's name.
+- 🧩 **Home Assistant cards move on Classic Home**, in Arrange Home, and **Copy from a dashboard** lists a dashboard's cards again.
+
 ## What's new in 3.1.1
 
 - ⚡ **Faster on large homes and slower tablets**: in a home with thousands of entities, drawing a page takes about a tenth of the time it did.

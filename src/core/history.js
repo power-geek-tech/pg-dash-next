@@ -24,6 +24,7 @@ export function roomSensors(m, roomId, p = null) {
   for (const kind of ['temperature', 'humidity']) {
     for (const id of [...(R.sources?.[kind] || []), ...(R.offline?.[kind] || []), ...(R.aside?.[kind] || [])]) if (m.sensors?.[id]) ids.push(id);
   }
+  for (const id of R.air || []) if (m.sensors?.[id]) ids.push(id);   // air quality (3.1.2)
   return (p ? arranged(p, sensorSection(roomId), ids) : ids).map(id => m.sensors[id]);
 }
 

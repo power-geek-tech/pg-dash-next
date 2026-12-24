@@ -6,11 +6,12 @@ const HOME_DEFAULTS = {
   // except on a wide screen, whose first column is full: there it's above Shortcuts, which scroll to make room.
   // Speakers & TVs (2.42.0) is this display's players, under the room they used to be part of; Camera (2.42.0) sits below
   // Around the house, and Sports scores (2.42.0) above Family (wide: above Shortcuts).
-  wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc']],
-  portrait: ['clock', 'glance', 'status', 'room', 'media', 'shades', 'camera', 'sc', 'agenda', 'energy', 'sports', 'people'],
+  // Home Assistant cards (3.1.2, GitHub #23) are one card that moves like the rest; it starts last, where 3.1.0 drew them.
+  wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc', 'hacards']],
+  portrait: ['clock', 'glance', 'status', 'room', 'media', 'shades', 'camera', 'sc', 'agenda', 'energy', 'sports', 'people', 'hacards'],
   // The phone's room card shows only a Custom Home room (item 5); phones never show a real room's devices on Home. Speakers & TVs
   // (3.1.0) shows only the players this phone chose, and only without a Custom Home room, whose card holds them as before.
-  phone: ['glance', 'status', 'camera', 'room', 'media', 'sc', 'agenda', 'energy', 'sports', 'people'],
+  phone: ['glance', 'status', 'camera', 'room', 'media', 'sc', 'agenda', 'energy', 'sports', 'people', 'hacards'],
 };
 /** The kind of arrangement a layout uses, or null when its Home is fixed. */
 export const homeKind = name => (HOME_DEFAULTS[name] ? name : null);

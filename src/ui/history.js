@@ -8,6 +8,8 @@ import {itemBits, sectionAttr} from './arrange.js';
 import {timeText, usDate} from '../core/time.js';
 import {closeX} from './sheets.js';
 
+const sensorIcon = kind => (kind === 'humidity' ? 'droplet' : kind?.startsWith('u:') ? 'gauge' : 'thermo');
+
 /** "71.2°" or "45%": temperature to a tenth, humidity whole. */
 export function reading(v, kind) {
   if (v == null) return '–';
@@ -73,18 +75,18 @@ export function historySheet(ctx, s, data) {
   const all = roomSensors(m, s.room), list = roomSensors(m, s.room, ctx.p), hiddenN = all.length - list.length;
   const sel = list.find(x => x.id === s.id) || null;
   const kind = sel?.kind || 'temperature';
-  const head = `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(kind === 'humidity' ? 'droplet' : 'thermo')}</span>
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(sensorIcon(kind))}</span>
     <div><h2>${esc(R?.name || 'Room')}</h2><span>Sensor history</span></div><span class="end">${closeX}</span></div>`;
   const showHidden = hiddenN ? `<button class="chip ghost hs-hidden" data-act="show-hidden" data-sec="${esc(sec)}">${icon('eyeoff')}Hidden (${hiddenN})</button>` : '';
   if (!all.length) {
-    return `${head}<div class="hist-empty">${icon('thermo')}<b>No sensors to show</b><span>${esc(R?.name || 'This room')} has no temperature or humidity sensors in Home Assistant. Assign one to this area to see its history here.</span></div>`;
+    return `${head}<div class="hist-empty">${icon('thermo')}<b>No sensors to show</b><span>${esc(R?.name || 'This room')} has no temperature, humidity or air-quality sensors in Home Assistant. Assign one to this area to see its history here.</span></div>`;
   }
   if (!sel) {
     return `${head}<div class="hist-empty">${icon('eyeoff')}<b>Every sensor here is hidden</b><span>${esc(R?.name || 'This room')}'s sensors are hidden from this panel on this display.</span>${showHidden}</div>`;
   }
   const chip = x => {
     const b = itemBits(ctx, sec, x.id);
-    return `<button class="chip hs-pick ${x.kind === 'humidity' ? 'hum' : ''}${x.available ? '' : ' off'}${b.cls}" ${b.on ? '' : `data-act="hist-sensor" data-id="${esc(x.id)}"`} ${b.attrs} aria-pressed="${x.id === sel.id}" data-key="hs-${esc(x.id)}${b.on ? '-mv' : ''}">${b.badge}${icon(x.kind === 'humidity' ? 'droplet' : 'thermo')}<span class="nm">${esc(x.name)}</span><b class="num">${x.available ? reading(x.value, x.kind) : 'Offline'}</b></button>`;
+    return `<button class="chip hs-pick ${x.kind === 'humidity' ? 'hum' : ''}${x.available ? '' : ' off'}${b.cls}" ${b.on ? '' : `data-act="hist-sensor" data-id="${esc(x.id)}"`} ${b.attrs} aria-pressed="${x.id === sel.id}" data-key="hs-${esc(x.id)}${b.on ? '-mv' : ''}">${b.badge}${icon(sensorIcon(x.kind))}<span class="nm">${esc(x.name)}</span><b class="num">${x.available ? reading(x.value, x.kind) : 'Offline'}</b></button>`;
   };
   const picker = `<div class="hist-sensors" role="group" aria-label="Sensor" ${sectionAttr(sec)}>${list.map(chip).join('')}${showHidden}</div>`;
   const hours = rangeHours(s.range);
@@ -100,7 +102,7 @@ export function historySheet(ctx, s, data) {
       const stats = [['Now', sel.available ? reading(sel.value, kind) : 'Offline'], ['Low', reading(st.low, kind)], ['High', reading(st.high, kind)], ['Average', reading(st.avg, kind)]]
         .map(([k, v]) => `<div class="hstat"><span>${k}</span><b class="num">${v}</b></div>`).join('');
       const grid = g.ticks.map(v => `M0 ${((g.hi - v) / (g.hi - g.lo) * 300).toFixed(1)}H1000`).join('');
-      const ylab = g.ticks.map(v => `<span style="top:${((g.hi - v) / (g.hi - g.lo) * 100).toFixed(2)}%">${kind === 'humidity' ? `${v}%` : `${v}°`}</span>`).join('');
+      const ylab = g.ticks.map(v => `<span style="top:${((g.hi - v) / (g.hi - g.lo) * 100).toFixed(2)}%">${kind === 'humidity' ? `${v}%` : kind.startsWith('u:') ? v : `${v}°`}</span>`).join('');
       const xlab = timeLabels(data.start, data.end, hours, ctx.use24).map(([f, t]) => `<span style="left:${(f * 100).toFixed(2)}%">${esc(t)}</span>`).join('');
       body = `<div class="hstats">${stats}</div>
         <div class="hchart ${kind}" data-hc="${esc(`${sel.id}|${s.range || '24h'}`)}" data-kind="${kind}" data-start="${data.start}" data-end="${data.end}" data-lo="${g.lo}" data-hi="${g.hi}">
