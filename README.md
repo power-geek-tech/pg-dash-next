@@ -94,6 +94,10 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.1.3
+
+- 📱 **No stray menus on Android**: going to another app with the home pill, or swiping back to Home, no longer opens a card's or a page's menu when you return.
+
 ## What's new in 3.1.2
 
 - 📹 **Camera columns**: choose Automatic, 2, 3 or 4 for the Security page's cameras. The tiles keep their 16:9 picture, and with the page to themselves 9 cameras make a 3×3 that fits the screen.

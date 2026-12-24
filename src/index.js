@@ -293,14 +293,18 @@ class PgDash extends HTMLElement {
     for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
     this._onKey = ev => { if (this._clock) { if (ev.key === 'Escape') this._closeClock(); else this._revealClock(); } };
     addEventListener('keydown', this._onKey);
-    this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); else this._flushSetpoints(); };
+    this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); else { this._dropTouch(); this._flushSetpoints(); } };
     document.addEventListener('visibilitychange', this._onVisible);
-    this._onLeave = () => { this._flushSetpoints(); this._light.leave(); this._holdNative(false); };
+    this._onLeave = () => { this._dropTouch(); this._flushSetpoints(); this._light.leave(); this._holdNative(false); };
     addEventListener('pagehide', this._onLeave);
     // Phones: the on-screen keyboard and the browser's toolbars change the visible height without always resizing the window.
     window.visualViewport?.addEventListener('resize', this._onResize);
-    this._onPop = ev => this._onPopState(ev);
+    this._onPop = ev => { this._dropTouch(); this._onPopState(ev); };
     addEventListener('popstate', this._onPop);
+    // Android's system gestures (the home pill, a back swipe) start as a touch on the page and often end without a pointercancel:
+    // a hold still running would open a menu behind them, or on the next page. Leaving the app ends the touch.
+    this._onBlur = () => this._dropTouch();
+    addEventListener('blur', this._onBlur);
     if (this._model) { this._startTimers(); this._watch(); this._render(); }
   }
 
@@ -325,6 +329,7 @@ class PgDash extends HTMLElement {
     this._holdNative(false);
     window.visualViewport?.removeEventListener('resize', this._onResize);
     removeEventListener('popstate', this._onPop);
+    removeEventListener('blur', this._onBlur);
     this._have = undefined;   // entries left behind are adopted (and taken away) when the card connects again
     this._stopTimers();
     this._unwatch();
@@ -4963,13 +4968,13 @@ class PgDash extends HTMLElement {
     const nb = !this._arrange && !this._profile.locked && !this._setup && !this._lesson && ev.target.closest('.rail .navbtn[data-act=nav]:not([data-v=settings])');
     if (nb) {
       const g = {h: nb, sx: ev.clientX, sy: ev.clientY, moved: false, held: false}, id = `page.${nb.dataset.v}`;
-      g.hold = setTimeout(() => {
+      this._holdAfter(g, () => {
         if (g.moved) return;
         g.held = true; this._haptic(); this._arrange = 'dock'; this._sheet = null; this._render();
         // The same finger can go straight on to drag the icon it held.
         const mv = [...this.shadowRoot.querySelectorAll('.rail [data-move]')].find(x => x.dataset.move === id);
         if (mv && this._g === g) { this._rise(g); this._heldAt = Date.now(); this._g = {mv, sx: g.sx, sy: g.sy, pid: ev.pointerId}; }
-      }, HOLD_MS);
+      });
       this._g = g;
       return this._sink(g, nb);
     }
@@ -4984,7 +4989,7 @@ class PgDash extends HTMLElement {
     if (pl) {
       if (ev.button > 0) return;   // a right-click opens the menu by itself (contextmenu)
       const g = this._g = {h: pl, lesson: pl.dataset.lesson, rect: pl.getBoundingClientRect(), pid: ev.pointerId, sx: ev.clientX, sy: ev.clientY, moved: false, held: false};
-      g.hold = setTimeout(() => { if (g.moved || this._lesson?.step !== 'hold') return; g.held = true; this._act({dataset: {act: 'lesson-open'}}); }, HOLD_MS);
+      this._holdAfter(g, () => { if (g.moved || this._lesson?.step !== 'hold') return; g.held = true; this._act({dataset: {act: 'lesson-open'}}); });
       return this._sink(g, pl);
     }
     const tile = ev.target.closest('.tile[data-tile],.tt[data-tile]');
@@ -4992,12 +4997,12 @@ class PgDash extends HTMLElement {
       const e = this._model.entities[tile.dataset.tile];
       if (!e) return;
       const g = {tile, e, sx: ev.clientX, sy: ev.clientY, rect: tile.getBoundingClientRect(), pid: ev.pointerId, moved: false, drag: false, held: false};
-      g.hold = setTimeout(() => {
+      this._holdAfter(g, () => {
         if (g.moved) return;
         g.held = true;
         this._haptic();
         this._openMenu(e.id, tile.dataset.sec);
-      }, HOLD_MS);
+      });
       this._g = g;
       this._sink(g, tile);
       return;
@@ -5013,7 +5018,7 @@ class PgDash extends HTMLElement {
       const home = this._view === 'home' && !this._profile.locked;
       if (home) g.spot = this._spot(ev);
       g.screen = +(ev.target.closest('[data-screen]')?.dataset.screen || this._tilePage || 0);
-      g.hold = setTimeout(() => { if (g.moved) return; g.held = true; this._haptic(); if (home) return this._addFromSpot(g); this._openMenu(`page.${this._view}`); }, HOLD_MS);
+      this._holdAfter(g, () => { if (g.moved) return; g.held = true; this._haptic(); if (home) return this._addFromSpot(g); this._openMenu(`page.${this._view}`); });
       this._g = g;
       this._sink(g, ev.target.closest('.card,.cam'));
       return;
@@ -5025,12 +5030,12 @@ class PgDash extends HTMLElement {
         const e = this._model.entities[h.dataset.hold], v = e && volumePlayer(this._model, e), kind = v?.available ? volumeControl(v).kind : null;
         if (kind) g.vol = {e: v, kind, start: v.volume ?? 0, rect: h.getBoundingClientRect(), pid: ev.pointerId, sent: 0, last: 0};
       }
-      g.hold = setTimeout(() => {
+      this._holdAfter(g, () => {
         if (g.moved) return;
         g.held = true;
         this._haptic();
         this._openMenu(h.dataset.hold, h.dataset.sec);
-      }, HOLD_MS);
+      });
       this._g = g;
       const inner = ev.target.closest('button');
       if ((!inner || inner === h || !h.contains(inner) || h.matches('.card')) && !h.matches('.car-row,.car-stat,.car-energy')) this._sink(g, h);   // Details rows and a car card's parts stay still   // a row's own button shows its own press
@@ -5356,6 +5361,19 @@ class PgDash extends HTMLElement {
     g.sheet.style.transform = '';
     setTimeout(() => g.sheet.classList.remove('settle'), 260);
   }
+
+  // A long press's timer. It opens nothing once the touch has ended or been replaced, the page has changed, the app is in the
+  // background, or the timer comes back late (Android holds timers while another app is open, and lets them run on return).
+  _holdAfter(g, fn) {
+    const view = this._view, at = Date.now();
+    g.hold = setTimeout(() => {
+      if (this._g !== g || this._view !== view || document.hidden || Date.now() - at > HOLD_MS + 1000) { if (this._g === g) this._dropTouch(); return; }
+      fn();
+    }, HOLD_MS);
+  }
+
+  // Ends a touch the system took over without telling the page.
+  _dropTouch() { if (this._g && !this._g.held) this._cancel(); }
 
   _cancel() {
     const g = this._g;

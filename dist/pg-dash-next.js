@@ -1,8 +1,8 @@
-// PG Dash (Next) v3.1.2 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.1.3 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.1.2';
+const PG_DASH_VERSION = '3.1.3';
 // \u2500\u2500 src/core/names.js
 const SEPARATORS = /\s+(?:Dimmer|Switch|Relay|Plug)\s+(?=\S)/i;
 function stripArea(label, areaName) {
@@ -16922,13 +16922,15 @@ this._onTouch = () => { this._lastTouch = this._touchedAt = Date.now(); };
 for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
 this._onKey = ev => { if (this._clock) { if (ev.key === 'Escape') this._closeClock(); else this._revealClock(); } };
 addEventListener('keydown', this._onKey);
-this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); else this._flushSetpoints(); };
+this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); else { this._dropTouch(); this._flushSetpoints(); } };
 document.addEventListener('visibilitychange', this._onVisible);
-this._onLeave = () => { this._flushSetpoints(); this._light.leave(); this._holdNative(false); };
+this._onLeave = () => { this._dropTouch(); this._flushSetpoints(); this._light.leave(); this._holdNative(false); };
 addEventListener('pagehide', this._onLeave);
 window.visualViewport?.addEventListener('resize', this._onResize);
-this._onPop = ev => this._onPopState(ev);
+this._onPop = ev => { this._dropTouch(); this._onPopState(ev); };
 addEventListener('popstate', this._onPop);
+this._onBlur = () => this._dropTouch();
+addEventListener('blur', this._onBlur);
 if (this._model) { this._startTimers(); this._watch(); this._render(); }
 }
 disconnectedCallback() {
@@ -16952,6 +16954,7 @@ this._endClock();
 this._holdNative(false);
 window.visualViewport?.removeEventListener('resize', this._onResize);
 removeEventListener('popstate', this._onPop);
+removeEventListener('blur', this._onBlur);
 this._have = undefined;
 this._stopTimers();
 this._unwatch();
@@ -20994,12 +20997,12 @@ return this._move(ev);
 const nb = !this._arrange && !this._profile.locked && !this._setup && !this._lesson && ev.target.closest('.rail .navbtn[data-act=nav]:not([data-v=settings])');
 if (nb) {
 const g = {h: nb, sx: ev.clientX, sy: ev.clientY, moved: false, held: false}, id = `page.${nb.dataset.v}`;
-g.hold = setTimeout(() => {
+this._holdAfter(g, () => {
 if (g.moved) return;
 g.held = true; this._haptic(); this._arrange = 'dock'; this._sheet = null; this._render();
 const mv = [...this.shadowRoot.querySelectorAll('.rail [data-move]')].find(x => x.dataset.move === id);
 if (mv && this._g === g) { this._rise(g); this._heldAt = Date.now(); this._g = {mv, sx: g.sx, sy: g.sy, pid: ev.pointerId}; }
-}, HOLD_MS);
+});
 this._g = g;
 return this._sink(g, nb);
 }
@@ -21012,7 +21015,7 @@ const pl = ev.target.closest('[data-lesson]');
 if (pl) {
 if (ev.button > 0) return;
 const g = this._g = {h: pl, lesson: pl.dataset.lesson, rect: pl.getBoundingClientRect(), pid: ev.pointerId, sx: ev.clientX, sy: ev.clientY, moved: false, held: false};
-g.hold = setTimeout(() => { if (g.moved || this._lesson?.step !== 'hold') return; g.held = true; this._act({dataset: {act: 'lesson-open'}}); }, HOLD_MS);
+this._holdAfter(g, () => { if (g.moved || this._lesson?.step !== 'hold') return; g.held = true; this._act({dataset: {act: 'lesson-open'}}); });
 return this._sink(g, pl);
 }
 const tile = ev.target.closest('.tile[data-tile],.tt[data-tile]');
@@ -21020,12 +21023,12 @@ if (tile && !tile.classList.contains('unavail') && !(tile.matches('.tt') && ev.t
 const e = this._model.entities[tile.dataset.tile];
 if (!e) return;
 const g = {tile, e, sx: ev.clientX, sy: ev.clientY, rect: tile.getBoundingClientRect(), pid: ev.pointerId, moved: false, drag: false, held: false};
-g.hold = setTimeout(() => {
+this._holdAfter(g, () => {
 if (g.moved) return;
 g.held = true;
 this._haptic();
 this._openMenu(e.id, tile.dataset.sec);
-}, HOLD_MS);
+});
 this._g = g;
 this._sink(g, tile);
 return;
@@ -21037,7 +21040,7 @@ const g = {h: ev.target, sx: ev.clientX, sy: ev.clientY, moved: false, held: fal
 const home = this._view === 'home' && !this._profile.locked;
 if (home) g.spot = this._spot(ev);
 g.screen = +(ev.target.closest('[data-screen]')?.dataset.screen || this._tilePage || 0);
-g.hold = setTimeout(() => { if (g.moved) return; g.held = true; this._haptic(); if (home) return this._addFromSpot(g); this._openMenu(`page.${this._view}`); }, HOLD_MS);
+this._holdAfter(g, () => { if (g.moved) return; g.held = true; this._haptic(); if (home) return this._addFromSpot(g); this._openMenu(`page.${this._view}`); });
 this._g = g;
 this._sink(g, ev.target.closest('.card,.cam'));
 return;
@@ -21048,12 +21051,12 @@ if (h.matches('.tiles-home .tt.tt-pl.canvol') && !this._arrange && !ev.target.cl
 const e = this._model.entities[h.dataset.hold], v = e && volumePlayer(this._model, e), kind = v?.available ? volumeControl(v).kind : null;
 if (kind) g.vol = {e: v, kind, start: v.volume ?? 0, rect: h.getBoundingClientRect(), pid: ev.pointerId, sent: 0, last: 0};
 }
-g.hold = setTimeout(() => {
+this._holdAfter(g, () => {
 if (g.moved) return;
 g.held = true;
 this._haptic();
 this._openMenu(h.dataset.hold, h.dataset.sec);
-}, HOLD_MS);
+});
 this._g = g;
 const inner = ev.target.closest('button');
 if ((!inner || inner === h || !h.contains(inner) || h.matches('.card')) && !h.matches('.car-row,.car-stat,.car-energy')) this._sink(g, h);
@@ -21353,6 +21356,14 @@ g.sheet.classList.add('settle');
 g.sheet.style.transform = '';
 setTimeout(() => g.sheet.classList.remove('settle'), 260);
 }
+_holdAfter(g, fn) {
+const view = this._view, at = Date.now();
+g.hold = setTimeout(() => {
+if (this._g !== g || this._view !== view || document.hidden || Date.now() - at > HOLD_MS + 1000) { if (this._g === g) this._dropTouch(); return; }
+fn();
+}, HOLD_MS);
+}
+_dropTouch() { if (this._g && !this._g.held) this._cancel(); }
 _cancel() {
 const g = this._g;
 this._g = null;

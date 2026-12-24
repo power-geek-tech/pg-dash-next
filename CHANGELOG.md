@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.3 (2026-12-24)
+
+- **No more menus after Android's system gestures:** on Android phones, swiping up on the home pill to go to another app and coming back, or swiping in from the edge to go back to Home, could open a menu nobody held for: a card's hold menu, or the page's own menu. Android starts those gestures as a touch on the page and doesn't always say when it takes the touch away, so PG Dash's long-press timer ran on. A long press now opens nothing once the app is in the background or loses focus, the page changes, Back is pressed, or the timer comes back late. This covers every long press: cards and rows, device tiles, open parts of a page, the dock's page buttons and the tutorial's lamp.
+
 ## 3.1.2 (2026-12-24)
 
 - **Camera columns on the Security page** ([#21](https://github.com/power-geek-tech/pg-dash-next/issues/21)): **Settings → Security → Cameras → Camera columns** sets the grid to **Automatic**, **2**, **3** or **4** columns, and the tiles keep the camera's 16:9 picture instead of stretching into wide, cropped strips. With every other section hidden, **Automatic** fits the cameras to the screen: 4 make a 2×2, 6 a 3×2, 9 a 3×3, with nothing below the fold on a landscape tablet. Beside the lists, **Automatic** keeps the grid as it was. Mini and phones keep their own.
