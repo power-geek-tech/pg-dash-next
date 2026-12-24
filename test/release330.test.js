@@ -33,3 +33,13 @@ test('Choosing a default group is locked with the interface lock', () => {
   assert.ok(isLockedAct('ann-default'));
   assert.ok(isLockedAct('set', 'announceClear'));
 });
+
+test('Up next can show the date after the weekday (GitHub #24)', async () => {
+  const {whenText} = await import('../src/core/time.js');
+  const now = new Date(2026, 11, 24, 9), ev = {start: new Date(2026, 11, 27), end: new Date(2026, 11, 28), allDay: true};
+  assert.equal(whenText(ev, now), 'Sun · All day');
+  assert.equal(whenText(ev, now, false, 'md'), 'Sun 12/27 · All day');
+  assert.equal(whenText(ev, now, false, 'dm'), 'Sun 27/12 · All day');
+  const today = {start: new Date(2026, 11, 24, 15), end: new Date(2026, 11, 24, 16), allDay: false};
+  assert.equal(whenText(today, now, false, 'dm'), '3:00 PM');
+});

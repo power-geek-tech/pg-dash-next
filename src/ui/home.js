@@ -378,9 +378,9 @@ export function primaryName({m, p, states, user, layout}) {
 
 /** What's coming up on the calendars. Collapsed, no event shows at all, only how many there are. */
 export function agenda(ctx, limit = 12) {
-  const {p, events, now, use24} = ctx, open = p.agendaOpen !== false;
+  const {p, events, now, use24} = ctx, open = p.agendaOpen !== false, when = e => whenText(e, now, use24, p.upNextDate);
   const evs = (events || []).filter(e => e.end > now).slice(0, limit);
-  const line = e => `<div class="ev" style="--c:${e.color}" data-key="ev-${esc(e.key)}"><span class="bar"></span><div><b>${esc(e.title)}</b><span>${esc(e.where || e.calendar)}</span></div><div class="when ${whenText(e, now, use24) === 'Now' ? 'now' : ''}">${esc(whenText(e, now, use24))}</div></div>`;
+  const line = e => `<div class="ev" style="--c:${e.color}" data-key="ev-${esc(e.key)}"><span class="bar"></span><div><b>${esc(e.title)}</b><span>${esc(e.where || e.calendar)}</span></div><div class="when ${when(e) === 'Now' ? 'now' : ''}">${esc(when(e))}</div></div>`;
   return `<section class="card a-agenda${open ? '' : ' folded'}" style="flex:${open ? '1' : 'none'};display:flex;flex-direction:column" data-key="agenda"${cardHold(ctx, 'agenda')}>
     ${foldHead(p, 'agendaOpen', 'Up next', {count: evs.length, counted: n => `${n} event${n === 1 ? '' : 's'}`})}
     ${open ? `<div class="agenda">${evs.length ? evs.map(line).join('') : '<div class="empty">Nothing on the calendar this week.</div>'}</div>` : ''}

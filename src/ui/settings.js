@@ -745,6 +745,8 @@ function calendarPage(ctx) {
     + (m.calendars.length ? setCard('Colors', `<p class="set-note">Each calendar’s color on the Calendar page, Up next and the screen saver, the same on every display. Automatic gives calendars different colors in order of name.</p>
         ${m.calendars.map(c => calColorRow(c, household?.calColors?.[c.id])).join('')}`, {key: 'cal-colors'}) : '')
     + (m.calendars.length ? calPageCard(p) + calPeopleCard(ctx) : '')
+    + (m.calendars.length ? setCard('', `<div class="set-row"><div><b>Date in Up next</b><span>${p.upNextDate === 'off' ? 'The weekday alone within the week, as Sun · All day' : `After the weekday, as Sun ${p.upNextDate === 'md' ? '12/27' : '27/12'} · All day`} · Home and its tile</span></div>
+        ${seg('upNextDate', p.upNextDate, [['off', 'Off'], ['md', '12/27'], ['dm', '27/12']])}</div>`, {key: 'cal-upnext'}) : '')
     + setCard('', clockSwitch('events', p.clock.events, 'Upcoming events on the screen saver', 'From the calendars on for this display'))
     + (m.calendars.length ? tickerCard(m, p) : '');
 }

@@ -50,14 +50,16 @@ export function eventTimes(e) {
   return {start, allDay, end: end && end > start ? end : allDay ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) : start};
 }
 
-/** "Now", "3:30 PM", "Tue 9:00 AM", "All day", "Tue · All day". */
-export function whenText(ev, now = new Date(), use24 = false) {
+/** "Now", "3:30 PM", "Tue 9:00 AM", "All day", "Tue · All day". `date` (GitHub #24, profile `upNextDate`): 'md' or 'dm' puts the date
+ * after the weekday on every day but today ("Sun 12/27", "Sun 27/12"). */
+export function whenText(ev, now = new Date(), use24 = false, date = 'off') {
   const start = ev.start, end = ev.end;
   if (start <= now && end > now) return ev.allDay ? 'All day' : 'Now';   // ongoing (multi-day all-day events too)
   const sameDay = start.toDateString() === now.toDateString();
   // A week or more away the weekday is today's again, so the date follows it, written the US way like every date (3.1.0): "Thu 12/31"
   const far = start - new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7) >= 0;
-  const day = sameDay ? '' : usDate(start, far ? {weekday: 'short', month: 'numeric', day: 'numeric'} : {weekday: 'short'}).replace(',', '');
+  const md = date === 'md' || date === 'dm' ? (date === 'md' ? `${start.getMonth() + 1}/${start.getDate()}` : `${start.getDate()}/${start.getMonth() + 1}`) : null;
+  const day = sameDay ? '' : md ? `${usDate(start, {weekday: 'short'})} ${md}` : usDate(start, far ? {weekday: 'short', month: 'numeric', day: 'numeric'} : {weekday: 'short'}).replace(',', '');
   if (ev.allDay) return day ? `${day} · All day` : 'All day';
   return `${day ? day + ' ' : ''}${timeText(start, use24)}`;
 }
