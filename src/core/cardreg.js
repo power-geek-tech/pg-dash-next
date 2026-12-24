@@ -3,6 +3,7 @@
 // picture is drawn by TILE_VIEWS in src/ui/tiles.js, under the same id. test/tiles-cards.test.js fails the build when a page, a Home card or
 // a device domain has no card, when a kind has no picture for one of its sizes, or when it names a popup or an action that doesn't exist.
 import {hasService} from './profiles.js';
+import {choresListId} from './family.js';
 import {packTiles, tileClass} from './tiles.js';
 import {homeSpace, spaceKey, roomOf} from './spaces.js';
 import {shownGames} from './sports.js';
@@ -70,7 +71,12 @@ export const CARD_REG = [
   {id: 'room', name: 'Room', icon: 'sofa', sizes: (id, ctx) => (id === homeRoomCard(ctx) ? 'wl' : 'sw'), kind: 'Rooms', open: 'open-room', menu: 'item', match: id => id.startsWith('area.') || id.startsWith('pg~'),
     items: ctx => { const s = homeSpace(ctx); return [...(s ? [{id: spaceKey(s), name: roomOf(ctx, spaceKey(s)).name, sub: 'Custom Home room'}] : []), ...Object.values(ctx.m.rooms).sort((a, b) => a.name.localeCompare(b.name)).map(r => ({id: `area.${r.id}`, name: r.name, sub: r.id === ctx.p.room ? 'Home room' : ''}))]; }},
   {id: 'people', name: 'Family', icon: 'people', sizes: 'sw', kind: 'People', open: 'tiles-open', menu: 'tile-card', match: id => id === 'people', available: ({m}) => m.people.length > 0, items: () => one('people', 'Family', 'Who’s home')},
-  {id: 'person', name: 'Person', icon: 'people', sizes: 's', kind: 'People', open: 'person', menu: 'item', match: id => id.startsWith('person.'), items: ({m}) => m.people.map(x => ({id: x.id, name: x.name, sub: x.label || ''}))},
+  // Family on Home (3.2.0): Find rings a person's phone at a tap (Ring device), or one particular phone of theirs; chores is today's board.
+  {id: 'find', name: 'Find a phone', icon: 'phone', sizes: 'sw', kind: 'People', open: 'ring-go', menu: 'tile-card', match: id => id.startsWith('find~'), available: ({m, ringFor}) => !!ringFor && m.people.length > 0,
+    items: ({m, ringFor}) => m.people.flatMap(x => { const r = ringFor(x.id), first = x.name.split(' ')[0]; if (!r?.can || !r.list.length) return [];
+      return [{id: `find~${x.id}`, name: `Find ${first}`, sub: `Rings ${r.pick?.name || 'their phone'}`}, ...(r.list.length > 1 ? r.list.map(d => ({id: `find~${x.id}~${d.service}`, name: `Ring ${d.name}`, sub: x.name})) : [])]; })},
+  {id: 'chores', name: 'Today’s chores', icon: 'tasks', sizes: 'wl', kind: 'Calendar & to-dos', open: 'nav', page: 'tasks', menu: 'tile-card', match: id => id === 'chores', available: ({m, p}) => hasService(p, 'tasks') && !!choresListId(m, p), items: () => one('chores', 'Today’s chores', 'Who does what today, ticked off here')},
+  {id: 'person', name: 'Person', icon: 'people', sizes: 'sw', kind: 'People', open: 'person', menu: 'item', match: id => id.startsWith('person.'), items: ({m}) => m.people.map(x => ({id: x.id, name: x.name, sub: x.label || ''}))},
   {id: 'agenda', name: 'Up next', icon: 'calendar', sizes: 'swl', kind: 'Calendar & to-dos', open: 'tiles-open', menu: 'tile-card', match: id => id === 'agenda', available: ({m, p}) => hasService(p, 'calendar') && m.calendars.length > 0, items: () => one('agenda', 'Up next', 'The next events')},
   {id: 'month', name: 'Month', icon: 'calendar', sizes: 'l', kind: 'Calendar & to-dos', open: 'nav', page: 'calendar', menu: 'tile-card', match: id => id === 'month', available: ({m, p}) => hasService(p, 'calendar') && m.calendars.length > 0, items: () => one('month', 'Month', 'This month, with its events')},
   {id: 'todo', name: 'To-do list', icon: 'tasks', sizes: 'swl', kind: 'Calendar & to-dos', open: 'nav', page: 'tasks', menu: 'item', match: id => id.startsWith('todo.'), available: ({p}) => hasService(p, 'tasks'), items: ({m}) => ents(m, ofKind('todo')).map(thing(m))},
@@ -113,6 +119,7 @@ export function cardExists(id, ctx) {
   if (c.id === 'team') return c.items(ctx).some(x => x.id === id);
   if (c.id === 'reading') return !!(ctx.m.sensors?.[id] || ctx.m.readings?.[id]);
   if (c.id === 'person') return ctx.m.people.some(x => x.id === id);
+  if (c.id === 'find') { const [, pid, svc] = id.split('~'), r = ctx.m.people.some(x => x.id === pid) && ctx.ringFor?.(pid); return !!r && (!svc || r.list.some(d => d.service === svc)); }
   if (c.id === 'hacard') return !!haCardOf(ctx.p, id);
   if (isSingle(c)) return true;
   return !!ctx.m.entities[id];

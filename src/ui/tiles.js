@@ -27,6 +27,7 @@ import {analogFace} from './analog.js';
 import {shownTiles, suggestSwap, tileFits, packTiles, dimAxis, tilesFit} from '../core/tiles.js';
 import {dockOf} from '../core/profiles.js';
 import {watchingNow} from '../core/watching.js';
+import {choreBoard, choresListId, familyPeople} from '../core/family.js';
 
 const tlR = n => (n == null || !Number.isFinite(+n) ? '–' : Math.round(n));
 const tlHd = (ic, t, badge = '') => `<div class="tt-hd">${icon(ic)}<span>${esc(t)}</span>${badge}</div>`;
@@ -326,11 +327,32 @@ export const TILE_VIEWS = {
     const ps = ctx.m.people, home = ps.filter(x => x.home).length;
     return {cls: '', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family')}<div><div class="tt-fam">${ps.slice(0, 5).map(x => avatar(x, ctx.hassUrl)).join('')}</div><div class="tt-s">${home} of ${ps.length} home</div></div>`};
   },
-  person: (ctx, id) => {
+  person: (ctx, id, z) => {
     const x = ctx.m.people.find(y => y.id === id);
     if (!x) return null;
-    const name = tlName(ctx, id, x.name);
-    return {cls: '', label: `${name}: ${x.label}`, body: `${tlHd('people', name)}<div class="tt-row tt-bot">${avatar(x, ctx.hassUrl)}<div class="tt-grow"><div class="tt-n tt-clip">${esc(x.where || (x.home ? 'Home' : x.label))}</div>${x.battery != null ? `<div class="tt-s">Phone ${tlR(x.battery)}%</div>` : ''}</div></div>`};
+    const name = tlName(ctx, id, x.name), where = x.where || (x.home ? 'Home' : x.label);
+    // Wide (3.2.0): where they are, since when, and whether their phone is still reporting, always on screen.
+    const since = z === 'w' && x.changed ? `Since ${timeText(new Date(x.changed), ctx.use24)}` : '';
+    const phone = [x.battery != null ? `Phone ${tlR(x.battery)}%` : '', z === 'w' && x.phone?.status === 'offline' ? 'Phone off' : ''].filter(Boolean).join(' · ');
+    return {cls: z === 'w' ? 'tt-pw' : '', label: `${name}: ${where}`, body: `${tlHd('people', name)}<div class="tt-row tt-bot">${avatar(x, ctx.hassUrl)}<div class="tt-grow"><div class="tt-n tt-clip">${esc(where)}</div>${since ? `<div class="tt-s">${esc(since)}</div>` : ''}${phone ? `<div class="tt-s">${esc(phone)}</div>` : ''}</div></div>`};
+  },
+  find: (ctx, id, z) => {
+    const [, pid, svc] = id.split('~'), x = ctx.m.people.find(y => y.id === pid), r = x && ctx.ringFor?.(pid, svc);
+    if (!x || !r) return null;
+    const first = x.name.split(' ')[0], dev = r.pick, title = tlName(ctx, id, svc && dev ? `Ring ${dev.name}` : `Find ${first}`);
+    const line = !r.can ? 'Only an administrator or the person can ring' : !r.ready ? 'Set up Ring device in Settings → Family' : !dev ? 'No phone linked' : r.phase === 'calling' ? `Reaching ${dev.name}…`
+      : r.phase === 'ringing' ? (z === 's' ? 'Tap to stop' : 'Ringing · tap to stop') : r.phase === 'timeout' ? (z === 's' ? 'Tap to ring' : 'Stopped after 10 minutes · tap to ring') : z === 's' || svc ? 'Tap to ring' : `Tap to ring ${dev.name}`;
+    const mark = r.phase === 'calling' ? '<i class="ring-spin" aria-hidden="true"></i>' : icon(r.phase === 'ringing' ? 'x' : 'phone');
+    return {cls: `tt-find${r.phase === 'ringing' || r.phase === 'calling' ? ' on' : ''}`, label: `${title}: ${line}`, body: `${tlHd('phone', title)}<div class="tt-row tt-bot">${avatar(x, ctx.hassUrl)}<div class="tt-grow"><div class="tt-s">${esc(line)}</div></div><span class="tt-find-b">${mark}</span></div>`};
+  },
+  chores: (ctx, id, z) => {
+    const people = familyPeople(ctx.states || {}), list = choresListId(ctx.m, ctx.p), items = list ? ctx.todo?.[list] : null;
+    const e = list && ctx.m.entities[list], can = !!e && !!(e.features & 4);
+    const rows = choreBoard(items || [], ctx.now, people).flatMap(g => g.rows.map(r => ({...r, who: g.person}))).sort((a, b) => a.done - b.done);
+    const left = rows.filter(r => !r.done).length;
+    const row = r => `<button class="tt-tk${r.done ? ' done' : ''}" ${can ? `data-act="fam-tick" data-id="${esc(list)}" data-uid="${esc(r.uid)}"` : 'disabled'} aria-pressed="${r.done}"><i>${icon('check')}</i><span>${esc(r.summary)}</span>${r.who ? `<em>${esc(r.who.short)}</em>` : ''}</button>`;
+    return {cls: 'tt-chores', label: `Today’s chores: ${rows.length ? `${left} of ${rows.length} left` : 'none'}`, body: `${tlHd('tasks', 'Today’s chores', rows.length ? `<small class="tt-badge">${rows.length - left}/${rows.length}</small>` : '')}
+      <div class="tt-tasks">${!items ? '<div class="tt-s">Loading…</div>' : rows.length ? rows.slice(0, z === 'l' ? 7 : 3).map(row).join('') : '<div class="tt-s">Nothing to do today</div>'}</div>`};
   },
   agenda: (ctx, id, z) => {
     const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, 8);   // as many as the tile has room for (CSS keeps the whole rows)
@@ -409,6 +431,11 @@ function tileTap(ctx, c, id) {
   const e = ctx.m.entities[id];
   if (c.id === 'hacard') return '';   // its touches are the card's own
   if (c.id === 'weather') return `data-act="weather" data-id="${esc(ctx.weather?.entity?.id || '')}"`;
+  if (c.id === 'find') {   // rings (or stops) at a tap; with nothing to ring, the person's popup says why
+    const [, pid, svc] = id.split('~'), r = ctx.ringFor?.(pid, svc), d = svc || r?.pick?.service || '';
+    if (!r?.can || !r.ready || !r.pick) return `data-act="person" data-id="${esc(pid)}"`;
+    return r.phase === 'calling' ? 'aria-busy="true"' : `data-act="${r.phase === 'ringing' ? 'ring-stop' : 'ring-go'}" data-id="${esc(pid)}" data-v="${esc(d)}"`;
+  }
   if (c.id === 'lock') {
     const busy = e?.state === 'locking' || e?.state === 'unlocking', sure = !!e && e.available && !e.jammed && e.locked != null && !busy;
     return sure ? `data-act="${e.locked ? 'ask-unlock' : 'lock'}" data-id="${esc(id)}"` : `data-act="state-history" data-id="${esc(id)}"`;

@@ -108,3 +108,31 @@ test('98: the Announcements tile: offered with HA-nnounce and the page on, group
   assert.match(s.body, /Choose speakers/);
   assert.match(TILE_VIEWS.announce({m, p, annSets: []}, 'announce', 'w').body, /Save a speaker group/);
 });
+
+test('99: a Find tile rings that person’s phone, or one phone of theirs, and stops at a second tap', () => {
+  const x = {id: 'person.mia', name: 'Mia Rivera', home: true}, phone = {service: 'mobile_app_mia', name: 'Mia’s Phone'}, tab = {service: 'mobile_app_tab', name: 'Mia’s Tablet'};
+  const info = (phase = null, svc) => ({can: true, ready: true, list: [phone, tab], pick: svc === tab.service ? tab : phone, phase});
+  const ctx = (phase, cards) => ({m: {people: [x], entities: {}, rooms: {}}, p: {...defaultProfile('x')}, hassUrl: u => u, ringFor: (id, svc) => info(phase, svc), cards});
+  const c = cardById('find');
+  assert.deepEqual(c.items(ctx()).map(i => i.id), ['find~person.mia', 'find~person.mia~mobile_app_mia', 'find~person.mia~mobile_app_tab']);
+  assert.equal(cardExists('find~person.mia~mobile_app_tab', ctx()), true);
+  assert.equal(cardExists('find~person.gone', ctx()), false);
+  assert.match(TILE_VIEWS.find(ctx(), 'find~person.mia', 'w').body, /Find Mia/);
+  assert.match(TILE_VIEWS.find(ctx(), 'find~person.mia~mobile_app_tab', 's').body, /Ring Mia’s Tablet/);
+  assert.match(TILE_VIEWS.find(ctx('calling'), 'find~person.mia', 'w').body, /ring-spin/);
+  assert.match(TILE_VIEWS.find(ctx('ringing'), 'find~person.mia', 'w').cls, /on/);
+  const idx = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+  assert.match(idx, /case 'ring-go': return this\._ring\(id, false, el\.dataset\.v \|\| null\);/);
+});
+
+test('99: Today’s chores tile and a wide person tile', () => {
+  assert.equal(cardById('chores').sizes, 'wl');
+  assert.equal(cardById('person').sizes, 'sw');
+  const p = {...defaultProfile('x')}, m = {entities: {'todo.chores': {id: 'todo.chores', name: 'Chores', kind: 'todo', features: 4}}, rooms: {}, people: [], todos: ['todo.chores']};
+  const v = TILE_VIEWS.chores({m, p, states: {}, now: new Date(), todo: {'todo.chores': []}}, 'chores', 'w');
+  assert.match(v.body, /Today’s chores/);
+  const w = TILE_VIEWS.person({m: {people: [{id: 'person.mia', name: 'Mia', where: 'School', changed: Date.now(), battery: 80}]}, p, hassUrl: u => u, use24: true}, 'person.mia', 'w');
+  assert.match(w.body, /School/);
+  assert.match(w.body, /Since /);
+  assert.match(w.body, /Phone 80%/);
+});

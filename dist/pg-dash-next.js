@@ -6658,6 +6658,8 @@ ${TT} .tt-wash{background:linear-gradient(100deg,color-mix(in srgb,var(--c) 22%,
 ${TT} .tt-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px 6px;text-align:center;font-size:18px}${TT} .tt-month em{font-style:normal;color:var(--ink2);font-size:16px}${TT} .tt-month i{font-style:normal;height:44px}
 ${TT} .tt-month i b{display:grid;place-items:center;width:34px;height:34px;margin:0 auto;border-radius:17px;font-weight:600}${TT} .tt-month .td b{background:var(--accent);color:#fff}${TT} .tt-month u{display:flex;justify-content:center;gap:4px;text-decoration:none;height:8px;margin-top:2px}${TT} .tt-month s{width:7px;height:7px;border-radius:4px}
 ${TT} .tt-tasks{display:grid;gap:10px}${TT} .tt-tk{display:flex;align-items:center;gap:14px;font-size:21px;font-weight:600;text-align:left;color:var(--ink);min-width:0}${TT} .tt-tk span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${TT}.tt-chores .tt-tk em{margin-left:auto;font-style:normal;font-size:14px;font-weight:600;color:var(--ink3);flex:none}${TT}.tt-chores .tt-tk.done{opacity:.55}${TT}.tt-chores .tt-tk.done span{text-decoration:line-through}${TT}.tt-chores .tt-tk.done i{background:var(--good,#2fb36b);border-color:transparent;color:#fff}${TT} .tt-badge{margin-left:auto;font-size:13px;color:var(--ink3)}${TT}.tt-chores .tt-tasks{gap:8px;margin-top:10px}${TT}.tt-chores .tt-tk{font-size:17px}
+${TT} .tt-find-b{width:48px;height:48px;border-radius:24px;display:grid;place-items:center;background:var(--accent);color:#fff;flex:none}${TT}.tt-find.on .tt-find-b{background:var(--bad,#e5484d)}${TT}.tt-find.on{box-shadow:inset 0 0 0 2px var(--accent)}${TT} .tt-find-b .ring-spin{width:20px;height:20px}
 ${TT} .tt-tk i{width:30px;height:30px;border-radius:15px;border:2px solid var(--ink3);display:grid;place-items:center;color:transparent;flex:none}${TT} .tt-tk svg.i{width:18px;height:18px}
 ${TT} .tt-score{display:flex;align-items:center;justify-content:space-between;gap:6px}${TT} .tt-score b{font-size:38px;letter-spacing:-.04em;line-height:1}${TT} .tt-score b.dim{color:var(--ink2)}${TT} .tt-vs{color:var(--ink2);font-size:20px}
 ${TT} .tt-logo{width:42px;height:42px;object-fit:contain;flex:none}${TT} .tt-logo.none{display:block;border-radius:21px;background:var(--c)}
@@ -13086,7 +13088,11 @@ items: ({m}) => ents(m, ofKind('helper')).map(e => runItem(m, `${HELPER_WORDS[e.
 {id: 'room', name: 'Room', icon: 'sofa', sizes: (id, ctx) => (id === homeRoomCard(ctx) ? 'wl' : 'sw'), kind: 'Rooms', open: 'open-room', menu: 'item', match: id => id.startsWith('area.') || id.startsWith('pg~'),
 items: ctx => { const s = homeSpace(ctx); return [...(s ? [{id: spaceKey(s), name: roomOf(ctx, spaceKey(s)).name, sub: 'Custom Home room'}] : []), ...Object.values(ctx.m.rooms).sort((a, b) => a.name.localeCompare(b.name)).map(r => ({id: `area.${r.id}`, name: r.name, sub: r.id === ctx.p.room ? 'Home room' : ''}))]; }},
 {id: 'people', name: 'Family', icon: 'people', sizes: 'sw', kind: 'People', open: 'tiles-open', menu: 'tile-card', match: id => id === 'people', available: ({m}) => m.people.length > 0, items: () => one('people', 'Family', 'Who\u2019s home')},
-{id: 'person', name: 'Person', icon: 'people', sizes: 's', kind: 'People', open: 'person', menu: 'item', match: id => id.startsWith('person.'), items: ({m}) => m.people.map(x => ({id: x.id, name: x.name, sub: x.label || ''}))},
+{id: 'find', name: 'Find a phone', icon: 'phone', sizes: 'sw', kind: 'People', open: 'ring-go', menu: 'tile-card', match: id => id.startsWith('find~'), available: ({m, ringFor}) => !!ringFor && m.people.length > 0,
+items: ({m, ringFor}) => m.people.flatMap(x => { const r = ringFor(x.id), first = x.name.split(' ')[0]; if (!r?.can || !r.list.length) return [];
+return [{id: `find~${x.id}`, name: `Find ${first}`, sub: `Rings ${r.pick?.name || 'their phone'}`}, ...(r.list.length > 1 ? r.list.map(d => ({id: `find~${x.id}~${d.service}`, name: `Ring ${d.name}`, sub: x.name})) : [])]; })},
+{id: 'chores', name: 'Today\u2019s chores', icon: 'tasks', sizes: 'wl', kind: 'Calendar & to-dos', open: 'nav', page: 'tasks', menu: 'tile-card', match: id => id === 'chores', available: ({m, p}) => hasService(p, 'tasks') && !!choresListId(m, p), items: () => one('chores', 'Today\u2019s chores', 'Who does what today, ticked off here')},
+{id: 'person', name: 'Person', icon: 'people', sizes: 'sw', kind: 'People', open: 'person', menu: 'item', match: id => id.startsWith('person.'), items: ({m}) => m.people.map(x => ({id: x.id, name: x.name, sub: x.label || ''}))},
 {id: 'agenda', name: 'Up next', icon: 'calendar', sizes: 'swl', kind: 'Calendar & to-dos', open: 'tiles-open', menu: 'tile-card', match: id => id === 'agenda', available: ({m, p}) => hasService(p, 'calendar') && m.calendars.length > 0, items: () => one('agenda', 'Up next', 'The next events')},
 {id: 'month', name: 'Month', icon: 'calendar', sizes: 'l', kind: 'Calendar & to-dos', open: 'nav', page: 'calendar', menu: 'tile-card', match: id => id === 'month', available: ({m, p}) => hasService(p, 'calendar') && m.calendars.length > 0, items: () => one('month', 'Month', 'This month, with its events')},
 {id: 'todo', name: 'To-do list', icon: 'tasks', sizes: 'swl', kind: 'Calendar & to-dos', open: 'nav', page: 'tasks', menu: 'item', match: id => id.startsWith('todo.'), available: ({p}) => hasService(p, 'tasks'), items: ({m}) => ents(m, ofKind('todo')).map(thing(m))},
@@ -13116,6 +13122,7 @@ if (c.id === 'appliance') return (ctx.m.laundry || []).some(a => `wash.${a.id}` 
 if (c.id === 'team') return c.items(ctx).some(x => x.id === id);
 if (c.id === 'reading') return !!(ctx.m.sensors?.[id] || ctx.m.readings?.[id]);
 if (c.id === 'person') return ctx.m.people.some(x => x.id === id);
+if (c.id === 'find') { const [, pid, svc] = id.split('~'), r = ctx.m.people.some(x => x.id === pid) && ctx.ringFor?.(pid); return !!r && (!svc || r.list.some(d => d.service === svc)); }
 if (c.id === 'hacard') return !!haCardOf(ctx.p, id);
 if (isSingle(c)) return true;
 return !!ctx.m.entities[id];
@@ -13497,11 +13504,31 @@ people: ctx => {
 const ps = ctx.m.people, home = ps.filter(x => x.home).length;
 return {cls: '', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family')}<div><div class="tt-fam">${ps.slice(0, 5).map(x => avatar(x, ctx.hassUrl)).join('')}</div><div class="tt-s">${home} of ${ps.length} home</div></div>`};
 },
-person: (ctx, id) => {
+person: (ctx, id, z) => {
 const x = ctx.m.people.find(y => y.id === id);
 if (!x) return null;
-const name = tlName(ctx, id, x.name);
-return {cls: '', label: `${name}: ${x.label}`, body: `${tlHd('people', name)}<div class="tt-row tt-bot">${avatar(x, ctx.hassUrl)}<div class="tt-grow"><div class="tt-n tt-clip">${esc(x.where || (x.home ? 'Home' : x.label))}</div>${x.battery != null ? `<div class="tt-s">Phone ${tlR(x.battery)}%</div>` : ''}</div></div>`};
+const name = tlName(ctx, id, x.name), where = x.where || (x.home ? 'Home' : x.label);
+const since = z === 'w' && x.changed ? `Since ${timeText(new Date(x.changed), ctx.use24)}` : '';
+const phone = [x.battery != null ? `Phone ${tlR(x.battery)}%` : '', z === 'w' && x.phone?.status === 'offline' ? 'Phone off' : ''].filter(Boolean).join(' \u00b7 ');
+return {cls: z === 'w' ? 'tt-pw' : '', label: `${name}: ${where}`, body: `${tlHd('people', name)}<div class="tt-row tt-bot">${avatar(x, ctx.hassUrl)}<div class="tt-grow"><div class="tt-n tt-clip">${esc(where)}</div>${since ? `<div class="tt-s">${esc(since)}</div>` : ''}${phone ? `<div class="tt-s">${esc(phone)}</div>` : ''}</div></div>`};
+},
+find: (ctx, id, z) => {
+const [, pid, svc] = id.split('~'), x = ctx.m.people.find(y => y.id === pid), r = x && ctx.ringFor?.(pid, svc);
+if (!x || !r) return null;
+const first = x.name.split(' ')[0], dev = r.pick, title = tlName(ctx, id, svc && dev ? `Ring ${dev.name}` : `Find ${first}`);
+const line = !r.can ? 'Only an administrator or the person can ring' : !r.ready ? 'Set up Ring device in Settings \u2192 Family' : !dev ? 'No phone linked' : r.phase === 'calling' ? `Reaching ${dev.name}\u2026`
+: r.phase === 'ringing' ? (z === 's' ? 'Tap to stop' : 'Ringing \u00b7 tap to stop') : r.phase === 'timeout' ? (z === 's' ? 'Tap to ring' : 'Stopped after 10 minutes \u00b7 tap to ring') : z === 's' || svc ? 'Tap to ring' : `Tap to ring ${dev.name}`;
+const mark = r.phase === 'calling' ? '<i class="ring-spin" aria-hidden="true"></i>' : icon(r.phase === 'ringing' ? 'x' : 'phone');
+return {cls: `tt-find${r.phase === 'ringing' || r.phase === 'calling' ? ' on' : ''}`, label: `${title}: ${line}`, body: `${tlHd('phone', title)}<div class="tt-row tt-bot">${avatar(x, ctx.hassUrl)}<div class="tt-grow"><div class="tt-s">${esc(line)}</div></div><span class="tt-find-b">${mark}</span></div>`};
+},
+chores: (ctx, id, z) => {
+const people = familyPeople(ctx.states || {}), list = choresListId(ctx.m, ctx.p), items = list ? ctx.todo?.[list] : null;
+const e = list && ctx.m.entities[list], can = !!e && !!(e.features & 4);
+const rows = choreBoard(items || [], ctx.now, people).flatMap(g => g.rows.map(r => ({...r, who: g.person}))).sort((a, b) => a.done - b.done);
+const left = rows.filter(r => !r.done).length;
+const row = r => `<button class="tt-tk${r.done ? ' done' : ''}" ${can ? `data-act="fam-tick" data-id="${esc(list)}" data-uid="${esc(r.uid)}"` : 'disabled'} aria-pressed="${r.done}"><i>${icon('check')}</i><span>${esc(r.summary)}</span>${r.who ? `<em>${esc(r.who.short)}</em>` : ''}</button>`;
+return {cls: 'tt-chores', label: `Today\u2019s chores: ${rows.length ? `${left} of ${rows.length} left` : 'none'}`, body: `${tlHd('tasks', 'Today\u2019s chores', rows.length ? `<small class="tt-badge">${rows.length - left}/${rows.length}</small>` : '')}
+      <div class="tt-tasks">${!items ? '<div class="tt-s">Loading\u2026</div>' : rows.length ? rows.slice(0, z === 'l' ? 7 : 3).map(row).join('') : '<div class="tt-s">Nothing to do today</div>'}</div>`};
 },
 agenda: (ctx, id, z) => {
 const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, 8);
@@ -13572,6 +13599,11 @@ function tileTap(ctx, c, id) {
 const e = ctx.m.entities[id];
 if (c.id === 'hacard') return '';
 if (c.id === 'weather') return `data-act="weather" data-id="${esc(ctx.weather?.entity?.id || '')}"`;
+if (c.id === 'find') {
+const [, pid, svc] = id.split('~'), r = ctx.ringFor?.(pid, svc), d = svc || r?.pick?.service || '';
+if (!r?.can || !r.ready || !r.pick) return `data-act="person" data-id="${esc(pid)}"`;
+return r.phase === 'calling' ? 'aria-busy="true"' : `data-act="${r.phase === 'ringing' ? 'ring-stop' : 'ring-go'}" data-id="${esc(pid)}" data-v="${esc(d)}"`;
+}
 if (c.id === 'lock') {
 const busy = e?.state === 'locking' || e?.state === 'unlocking', sure = !!e && e.available && !e.jammed && e.locked != null && !busy;
 return sure ? `data-act="${e.locked ? 'ask-unlock' : 'lock'}" data-id="${esc(id)}"` : `data-act="state-history" data-id="${esc(id)}"`;
@@ -17137,15 +17169,15 @@ if (this.isConnected) { if (m.weather.length) this._subscribeWeather(); this._sy
 this._render();
 }
 _units() { return displayUnits(this._profile, this._hass.config); }
-_ringInfo(id) {
+_ringInfo(id, service = null) {
 const st = this._hass.states, user = this._hass.user || {}, admin = !!user.is_admin, f = this._finder();
 const can = canRing({admin, userId: user.id, anyone: this._profile.ringAnyone}, st[id]?.attributes?.user_id);
 const own = personRingDevices(id, {states: st, registry: f.registry, devices: f.devices, services: this._hass.services});
-const list = own, pick = ringDefault(own, this._store.household().ringDevice?.[id]);
+const list = own, pick = (service && own.find(x => x.service === service)) || ringDefault(own, this._store.household().ringDevice?.[id]);
 return {can, admin, own: true, list, pick, ready: ringScriptReady(st), phase: pick ? ringPhase(this._rings, pick.service, st) : null};
 }
-async _ring(id, stop) {
-const r = this._ringInfo(id);
+async _ring(id, stop, service = null) {
+const r = this._ringInfo(id, service);
 if (!r.can || !r.pick || !r.ready) return;
 this._rings ||= {};
 if (stop) {
@@ -17173,7 +17205,7 @@ this._render();
 return this._toast(`Couldn\u2019t ring ${r.pick.name} \u00b7 Home Assistant didn\u2019t answer`, 'alert');
 } finally { clearTimeout(wait); }
 this._rings[svc] = {at: Date.now()};
-for (const ms of [9000, RING_MAX_S * 1000 + 500]) setTimeout(() => this._sheet?.type === 'person' && this._render(), ms);
+for (const ms of [9000, RING_MAX_S * 1000 + 500]) setTimeout(() => (this._sheet?.type === 'person' || this._view === 'home') && this._render(), ms);
 this._render();
 this._toast(`Now ringing ${r.pick.name} \u00b7 until it\u2019s found, Stop, or 10 minutes`, 'phone');
 }
@@ -18107,7 +18139,7 @@ selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), .
 weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
 issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
 mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
-hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u), ringFor: id => this._ringInfo(id),
+hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u), ringFor: (id, svc) => this._ringInfo(id, svc),
 layout: this._layoutInfo || this._resolve(this._screen()),
 famActor: this._famPicked?.until > +now ? this._famPicked.id || null : null, coin: this._coin || null,
 motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
@@ -20084,8 +20116,8 @@ return this._render();
 }
 case 'weather': this._sheet = {type: 'weather', id}; return this._render();
 case 'person': this._sheet = {type: 'person', id}; return this._render();
-case 'ring-go': return this._ring(id, false);
-case 'ring-stop': return this._ring(id, true);
+case 'ring-go': return this._ring(id, false, el.dataset.v || null);
+case 'ring-stop': return this._ring(id, true, el.dataset.v || null);
 case 'ring-pick': await this._store.setRingDevice(id, el.dataset.v); return this._refresh();
 case 'ring-setup': return this._ringSetup();
 case 'ring-anyone': if (!this._hass.user?.is_admin) return; return this._save({ringAnyone: !this._profile.ringAnyone});

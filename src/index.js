@@ -499,17 +499,17 @@ class PgDash extends HTMLElement {
   _units() { return displayUnits(this._profile, this._hass.config); }
 
   /** Ring device (3.1.0) for one person: who may ring, the phones, the one picked, and how a ring started here is going. */
-  _ringInfo(id) {
+  _ringInfo(id, service = null) {
     const st = this._hass.states, user = this._hass.user || {}, admin = !!user.is_admin, f = this._finder();
     const can = canRing({admin, userId: user.id, anyone: this._profile.ringAnyone}, st[id]?.attributes?.user_id);
     const own = personRingDevices(id, {states: st, registry: f.registry, devices: f.devices, services: this._hass.services});
     // Only the person's own phones (3.2.0): before, an admin saw every phone with the app for someone with none linked.
-    const list = own, pick = ringDefault(own, this._store.household().ringDevice?.[id]);
+    const list = own, pick = (service && own.find(x => x.service === service)) || ringDefault(own, this._store.household().ringDevice?.[id]);   // a Find tile may name one phone (3.2.0)
     return {can, admin, own: true, list, pick, ready: ringScriptReady(st), phase: pick ? ringPhase(this._rings, pick.service, st) : null};
   }
 
-  async _ring(id, stop) {
-    const r = this._ringInfo(id);
+  async _ring(id, stop, service = null) {
+    const r = this._ringInfo(id, service);
     if (!r.can || !r.pick || !r.ready) return;
     this._rings ||= {};
     if (stop) {
@@ -537,7 +537,7 @@ class PgDash extends HTMLElement {
       return this._toast(`Couldn’t ring ${r.pick.name} · Home Assistant didn’t answer`, 'alert');
     } finally { clearTimeout(wait); }
     this._rings[svc] = {at: Date.now()};
-    for (const ms of [9000, RING_MAX_S * 1000 + 500]) setTimeout(() => this._sheet?.type === 'person' && this._render(), ms);
+    for (const ms of [9000, RING_MAX_S * 1000 + 500]) setTimeout(() => (this._sheet?.type === 'person' || this._view === 'home') && this._render(), ms);
     this._render();
     this._toast(`Now ringing ${r.pick.name} · until it’s found, Stop, or 10 minutes`, 'phone');
   }
@@ -1744,7 +1744,7 @@ class PgDash extends HTMLElement {
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
-      hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u), ringFor: id => this._ringInfo(id),
+      hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u), ringFor: (id, svc) => this._ringInfo(id, svc),
       layout: this._layoutInfo || this._resolve(this._screen()),
       famActor: this._famPicked?.until > +now ? this._famPicked.id || null : null, coin: this._coin || null,
       motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
@@ -3956,8 +3956,8 @@ class PgDash extends HTMLElement {
       // The Home weather row's outside half: the expanded forecast. A person's photo: their panel and map.
       case 'weather': this._sheet = {type: 'weather', id}; return this._render();
       case 'person': this._sheet = {type: 'person', id}; return this._render();
-      case 'ring-go': return this._ring(id, false);
-      case 'ring-stop': return this._ring(id, true);
+      case 'ring-go': return this._ring(id, false, el.dataset.v || null);
+      case 'ring-stop': return this._ring(id, true, el.dataset.v || null);
       case 'ring-pick': await this._store.setRingDevice(id, el.dataset.v); return this._refresh();
       case 'ring-setup': return this._ringSetup();
       case 'ring-anyone': if (!this._hass.user?.is_admin) return; return this._save({ringAnyone: !this._profile.ringAnyone});
