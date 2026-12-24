@@ -195,7 +195,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 
 - [x] 94. Find my phone: a spinner while it rings up, then *Now ringing* · *Sonnet*
 - [x] 95. Media page: group players by room (new setting, on by default, existing displays too) · *Sonnet*
-- [ ] 96. Rooms page: a room with a photo drops its icon; an open door shows instead · *Sonnet*
+- [x] 96. Rooms page: a room with a photo drops its icon; an open door shows instead · *Sonnet*
 - [ ] 97. Person popup: only that person's own devices, and why Bert shows yours (*investigate first*) · *Opus*
 - [ ] 98. Tile Home: an Announcements tile with speaker-group shortcuts and Announce · *Sonnet*
 - [ ] 99. Family on Home: find-a-person, call a device, a person's location, to-do and chores, plus ideas (*stop for a decision* on the suggestions) · *Opus*

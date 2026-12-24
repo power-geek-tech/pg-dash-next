@@ -95,10 +95,21 @@ export function roomTile(p, R) {
   return p.roomTiles === 'short' ? 'short' : 'large';
 }
 
+/**
+ * A photo tile has no room icon (3.2.0): its top-left corner shows an open door instead, while one of the room's doors
+ * is open (outside and inside doors, as the tile's own line counts them; not windows or garage doors, which the line
+ * still names), in Security's colors, with how many when it's more than one. Nothing while they're closed.
+ */
+export function photoDoor(c) {
+  if (!c.doorsOpen) return '';
+  const say = c.doorsOpen === 1 ? 'Door open' : `${c.doorsOpen} doors open`;
+  return `<span class="ric rc-door ${c.doorOut ? 'bad' : 'warn'}" role="img" aria-label="${say}">${icon('dooropen')}${c.doorsOpen > 1 ? `<i class="num">${c.doorsOpen}</i>` : ''}</span>`;
+}
+
 function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
   const bg = tile === 'photo' ? `<span class="rc-ph" style="background-image:url('${esc(hassUrl(R.picture))}')"></span>` : '';
   const line = roomLine(c).map(x => (x.tone ? `<span class="rc-open ${x.tone}">${icon(x.ic)}${esc(x.text)}</span>` : `<span>${esc(x.text)}</span>`)).join('<i> · </i>');
   return `<button class="rc ${c.on ? 'lit' : ''}${tile === 'large' ? '' : ` ${tile}`}${b.cls}" ${b.on ? '' : `data-act="open-room" data-room="${esc(R.id)}"`} ${b.attrs} data-key="rc-${esc(R.id)}${b.on ? '-mv' : ''}">
-    ${bg}${b.badge}<span class="row"><span class="ric">${icon(roomIcon(R.name))}</span>${R.temperature != null ? `<span class="temp num">${Math.round(R.temperature)}°</span>` : ''}</span>
+    ${bg}${b.badge}<span class="row">${tile === 'photo' ? photoDoor(c) : `<span class="ric">${icon(roomIcon(R.name))}</span>`}${R.temperature != null ? `<span class="temp num">${Math.round(R.temperature)}°</span>` : ''}</span>
     <b>${esc(R.name)}</b>${line ? `<small class="rc-line">${line}</small>` : ''}</button>`;
 }

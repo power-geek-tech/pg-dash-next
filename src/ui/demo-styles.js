@@ -273,6 +273,7 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .rc.photo .rc-ph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.3),rgba(0,0,0,0) 40%,rgba(0,0,0,.72))}
 .rc.photo.lit::before{display:none}
 .pg .rooms .rc.photo .ric{background:rgba(0,0,0,.45);color:#fff;box-shadow:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}.pg .rooms .rc.photo.lit .ric{background:var(--accent);color:#fff}
+.rc.photo .temp{margin-left:auto}.pg .rooms .rc.photo .rc-door{width:auto;min-width:40px;padding:0 9px;gap:4px;grid-auto-flow:column;color:#fff}.pg .rooms .rc.photo .rc-door.bad{background:rgba(214,48,49,.88)}.pg .rooms .rc.photo .rc-door.warn{background:rgba(196,122,10,.9)}.rc-door i{font-style:normal;font-weight:700;font-size:14px}
 .rc.photo :is(.temp,small,b){color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .rc.photo .rc-open.bad{color:#ff8a80}.rc.photo .rc-open.warn{color:#ffd180}
 .pg[data-layout=mini] .rc.photo{display:flex;align-items:stretch;min-height:0;padding:12px 14px}

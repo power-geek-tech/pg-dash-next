@@ -4719,6 +4719,7 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .rc.photo .rc-ph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.3),rgba(0,0,0,0) 40%,rgba(0,0,0,.72))}
 .rc.photo.lit::before{display:none}
 .pg .rooms .rc.photo .ric{background:rgba(0,0,0,.45);color:#fff;box-shadow:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}.pg .rooms .rc.photo.lit .ric{background:var(--accent);color:#fff}
+.rc.photo .temp{margin-left:auto}.pg .rooms .rc.photo .rc-door{width:auto;min-width:40px;padding:0 9px;gap:4px;grid-auto-flow:column;color:#fff}.pg .rooms .rc.photo .rc-door.bad{background:rgba(214,48,49,.88)}.pg .rooms .rc.photo .rc-door.warn{background:rgba(196,122,10,.9)}.rc-door i{font-style:normal;font-weight:700;font-size:14px}
 .rc.photo :is(.temp,small,b){color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .rc.photo .rc-open.bad{color:#ff8a80}.rc.photo .rc-open.warn{color:#ffd180}
 .pg[data-layout=mini] .rc.photo{display:flex;align-items:stretch;min-height:0;padding:12px 14px}
@@ -8984,11 +8985,16 @@ function roomTile(p, R) {
 if (p.roomTiles === 'photos') return R.picture ? 'photo' : 'short';
 return p.roomTiles === 'short' ? 'short' : 'large';
 }
+function photoDoor(c) {
+if (!c.doorsOpen) return '';
+const say = c.doorsOpen === 1 ? 'Door open' : `${c.doorsOpen} doors open`;
+return `<span class="ric rc-door ${c.doorOut ? 'bad' : 'warn'}" role="img" aria-label="${say}">${icon('dooropen')}${c.doorsOpen > 1 ? `<i class="num">${c.doorsOpen}</i>` : ''}</span>`;
+}
 function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
 const bg = tile === 'photo' ? `<span class="rc-ph" style="background-image:url('${esc(hassUrl(R.picture))}')"></span>` : '';
 const line = roomLine(c).map(x => (x.tone ? `<span class="rc-open ${x.tone}">${icon(x.ic)}${esc(x.text)}</span>` : `<span>${esc(x.text)}</span>`)).join('<i> \u00b7 </i>');
 return `<button class="rc ${c.on ? 'lit' : ''}${tile === 'large' ? '' : ` ${tile}`}${b.cls}" ${b.on ? '' : `data-act="open-room" data-room="${esc(R.id)}"`} ${b.attrs} data-key="rc-${esc(R.id)}${b.on ? '-mv' : ''}">
-    ${bg}${b.badge}<span class="row"><span class="ric">${icon(roomIcon(R.name))}</span>${R.temperature != null ? `<span class="temp num">${Math.round(R.temperature)}\u00b0</span>` : ''}</span>
+    ${bg}${b.badge}<span class="row">${tile === 'photo' ? photoDoor(c) : `<span class="ric">${icon(roomIcon(R.name))}</span>`}${R.temperature != null ? `<span class="temp num">${Math.round(R.temperature)}\u00b0</span>` : ''}</span>
     <b>${esc(R.name)}</b>${line ? `<small class="rc-line">${line}</small>` : ''}</button>`;
 }
 // \u2500\u2500 src/core/lock.js
