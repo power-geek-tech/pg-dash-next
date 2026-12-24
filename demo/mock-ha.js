@@ -253,6 +253,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
 
   async function callService(domain, service, data = {}) {
     if (domain === 'script' && service === 'pg_dash_find_device') return ringDemo(data);
+    if (domain === 'notify' && hass.services.notify[service]) { sent.push({notify: service, ...data}); return; }   // a message to a phone: kept, nothing is sent
     if (domain === 'script' && service === 'turn_on' && data.entity_id === 'script.pg_dash_find_device') { await new Promise(go => setTimeout(go, 1200)); return ringDemo(data.variables || {}); }   // a moment, like a real ring starting
     const run = SERVICES[domain]?.[service];
     if (domain === 'unifiprotect' && service === 'ptz_goto_preset') return;   // the drawing can't turn; Home Assistant answers the same
@@ -268,10 +269,16 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     temperature: [66, 70, 58, 62, 68, 71, 69][i], templow: [48, 51, 47, 45, 49, 52, 50][i], precipitation_probability: [10, 0, 80, 20, 0, 0, 10][i]}));
 
   /** A believable past for a sensor: a daily swing that ends at its reading now. */
+  function trips(id, s, from, to) {
+    const sum = [...id].reduce((x, ch) => x + ch.charCodeAt(0), 0), now = s?.state || 'home', h = 36e5, shift = (sum % 7) * .35 * h, at = t => Math.max(from, to - t - shift) / 1000, n = sum % 3;
+    const day = [[['home', 20 * h], ['not_home', 9 * h], ['Work', 8.6 * h], ['not_home', 1.2 * h]], [['home', 20 * h], ['not_home', 7.5 * h], ['School', 7.2 * h], ['not_home', .8 * h]], [['home', 20 * h], ['not_home', 3 * h], ['home', 1.4 * h]]][n];
+    return [...day.map(([st, t]) => ({s: st, lu: at(t)})), {s: now, lu: at(n === 2 ? 1.4 * h : .5 * h)}];
+  }
   function history({entity_ids: list, start_time, end_time}) {
     const from = Date.parse(start_time), to = Date.parse(end_time), out = {};
     for (const id of list) {
       const s = get(id);
+      if (id.startsWith('person.')) { out[id] = trips(id, s, from, to); continue; }   // Who came and went (3.2.0): a made-up day
       if (USED_AT[id]) { out[id] = usedWeek(USED_AT[id], from, to); continue; }
       if (AT_REST[id.split('.')[0]] && isNaN(Number(s?.state))) { out[id] = openedWeek(id, s, from, to); continue; }
       const v = Number(s?.state), power = s?.attributes.device_class === 'power', size = s?.attributes.device_class === 'humidity' ? 4 : power ? Math.abs(v) * 0.45 : 2;

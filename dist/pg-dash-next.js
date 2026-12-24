@@ -5867,6 +5867,7 @@ bolt:'<path d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12Z"/>',
 brush:'<path d="M14.5 4.5 19.5 9.5 11 18l-5-5 8.5-8.5Z"/><path d="M6 13c-2 0-3 1.5-3 3.5V20h3.5c2 0 3.5-1 3.5-3"/>',
 swing:'<path d="M4 12a8 8 0 0 1 16 0"/><path d="m17 9 3 3 3-3M7 9l-3 3-3-3"/><circle cx="12" cy="15" r="2"/>',
 rotate:'<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>',
+send:'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
 talk:'<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1-4.6A8 8 0 1 1 21 12Z"/>',
 volOff:'<path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4v-5Z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
 shuffle:'<path d="M3 7h3.2c5.2 0 5.4 10 10.6 10H21M3 17h3.2c1.7 0 2.9-1.1 3.8-2.6M13.4 9.6C14.2 8.1 15.2 7 16.8 7H21"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/>',
@@ -6660,6 +6661,10 @@ ${TT} .tt-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4
 ${TT} .tt-month i b{display:grid;place-items:center;width:34px;height:34px;margin:0 auto;border-radius:17px;font-weight:600}${TT} .tt-month .td b{background:var(--accent);color:#fff}${TT} .tt-month u{display:flex;justify-content:center;gap:4px;text-decoration:none;height:8px;margin-top:2px}${TT} .tt-month s{width:7px;height:7px;border-radius:4px}
 ${TT} .tt-tasks{display:grid;gap:10px}${TT} .tt-tk{display:flex;align-items:center;gap:14px;font-size:21px;font-weight:600;text-align:left;color:var(--ink);min-width:0}${TT} .tt-tk span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 ${TT}.tt-chores .tt-tk em{margin-left:auto;font-style:normal;font-size:14px;font-weight:600;color:var(--ink3);flex:none}${TT}.tt-chores .tt-tk.done{opacity:.55}${TT}.tt-chores .tt-tk.done span{text-decoration:line-through}${TT}.tt-chores .tt-tk.done i{background:var(--good,#2fb36b);border-color:transparent;color:#fff}${TT} .tt-badge{margin-left:auto;font-size:13px;color:var(--ink3)}${TT}.tt-chores .tt-tasks{gap:8px;margin-top:10px}${TT}.tt-chores .tt-tk{font-size:17px}
+${TT} .tt-cws{display:grid;gap:8px;margin-top:10px}${TT} .tt-cw{display:flex;align-items:center;gap:10px;font-size:16px;min-width:0}${TT} .tt-cw .av{width:32px;height:32px;font-size:12px;flex:none}${TT} .tt-cw span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${TT} .tt-cw em{font-style:normal;color:var(--ink3);font-size:14px;flex:none}${TT} .tt-cw.home b{color:var(--good,#2fb36b)}
+${TT} .tt-qa-f{display:flex;gap:8px;margin:12px 0 8px}${TT} .tt-qa-f .field{flex:1;min-width:0}${TT} .tt-qa-last{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${TT}.tt-msg .tt-chips{margin-top:10px}${TT}:is(.tt-msg,.tt-fam-l) .tt-pill.on{background:var(--accent);color:#fff}
+${TT} .tt-fl{display:grid;gap:8px;margin-top:10px}${TT} .tt-fp{display:flex;align-items:center;gap:10px;min-width:0}${TT} .tt-fp .av{width:40px;height:40px;font-size:14px;flex:none}${TT} .tt-fp b{display:block;font-size:16px}${TT} .tt-fp span{display:block;font-size:13px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${TT} .tt-fp .tt-pill{flex:none}${TT} .tt-fp .tt-pill .ring-spin{width:14px;height:14px}
+${TT}.tt-today .tt-evs{margin-top:10px}
 ${TT} .tt-find-b{width:48px;height:48px;border-radius:24px;display:grid;place-items:center;background:var(--accent);color:#fff;flex:none}${TT}.tt-find.on .tt-find-b{background:var(--bad,#e5484d)}${TT}.tt-find.on{box-shadow:inset 0 0 0 2px var(--accent)}${TT} .tt-find-b .ring-spin{width:20px;height:20px}
 ${TT} .tt-tk i{width:30px;height:30px;border-radius:15px;border:2px solid var(--ink3);display:grid;place-items:center;color:transparent;flex:none}${TT} .tt-tk svg.i{width:18px;height:18px}
 ${TT} .tt-score{display:flex;align-items:center;justify-content:space-between;gap:6px}${TT} .tt-score b{font-size:38px;letter-spacing:-.04em;line-height:1}${TT} .tt-score b.dim{color:var(--ink2)}${TT} .tt-vs{color:var(--ink2);font-size:20px}
@@ -13157,14 +13162,18 @@ items: ({m}) => ents(m, ofKind('helper')).map(e => runItem(m, `${HELPER_WORDS[e.
 {id: 'switch', name: 'Switch or plug', icon: 'plug', sizes: 's', kind: 'Appliances & plugs', open: 'toggle', menu: 'item', match: (id, m) => m?.entities[id]?.kind === 'switch', items: ({m}) => ents(m, ofKind('switch')).map(thing(m))},
 {id: 'room', name: 'Room', icon: 'sofa', sizes: (id, ctx) => (id === homeRoomCard(ctx) ? 'wl' : 'sw'), kind: 'Rooms', open: 'open-room', menu: 'item', match: id => id.startsWith('area.') || id.startsWith('pg~'),
 items: ctx => { const s = homeSpace(ctx); return [...(s ? [{id: spaceKey(s), name: roomOf(ctx, spaceKey(s)).name, sub: 'Custom Home room'}] : []), ...Object.values(ctx.m.rooms).sort((a, b) => a.name.localeCompare(b.name)).map(r => ({id: `area.${r.id}`, name: r.name, sub: r.id === ctx.p.room ? 'Home room' : ''}))]; }},
-{id: 'people', name: 'Family', icon: 'people', sizes: 'sw', kind: 'People', open: 'tiles-open', menu: 'tile-card', match: id => id === 'people', available: ({m}) => m.people.length > 0, items: () => one('people', 'Family', 'Who\u2019s home')},
+{id: 'people', name: 'Family', icon: 'people', sizes: 'swl', kind: 'People', open: 'tiles-open', menu: 'tile-card', match: id => id === 'people', available: ({m}) => m.people.length > 0, items: () => one('people', 'Family', 'Who\u2019s home')},
 {id: 'find', name: 'Find a phone', icon: 'phone', sizes: 'sw', kind: 'People', open: 'ring-go', menu: 'tile-card', match: id => id.startsWith('find~'), available: ({m, ringFor}) => !!ringFor && m.people.length > 0,
 items: ({m, ringFor}) => m.people.flatMap(x => { const r = ringFor(x.id), first = x.name.split(' ')[0]; if (!r?.can || !r.list.length) return [];
 return [{id: `find~${x.id}`, name: `Find ${first}`, sub: `Rings ${r.pick?.name || 'their phone'}`}, ...(r.list.length > 1 ? r.list.map(d => ({id: `find~${x.id}~${d.service}`, name: `Ring ${d.name}`, sub: x.name})) : [])]; })},
 {id: 'chores', name: 'Today\u2019s chores', icon: 'tasks', sizes: 'wl', kind: 'Calendar & to-dos', open: 'nav', page: 'tasks', menu: 'tile-card', match: id => id === 'chores', available: ({m, p}) => hasService(p, 'tasks') && !!choresListId(m, p), items: () => one('chores', 'Today\u2019s chores', 'Who does what today, ticked off here')},
+{id: 'comings', name: 'Who came and went', icon: 'people', sizes: 'wl', kind: 'People', open: 'nav', page: 'tasks', menu: 'tile-card', match: id => id === 'comings', available: ({m}) => m.people.length > 0, items: () => one('comings', 'Who came and went', 'Arrivals and departures today')},
+{id: 'message', name: 'Message the family', icon: 'talk', sizes: 'wl', kind: 'People', open: 'nav', page: 'tasks', menu: 'tile-card', match: id => id === 'message', available: ({m, ringFor}) => !!ringFor && m.people.some(x => (r => r?.can && r.list.length)(ringFor(x.id))), items: () => one('message', 'Message the family', 'A note to their phones')},
+{id: 'today', name: 'Today for one person', icon: 'calendar', sizes: 'wl', kind: 'People', open: 'person', menu: 'tile-card', match: id => id.startsWith('today~'), items: ({m}) => m.people.map(x => ({id: `today~${x.id}`, name: `Today for ${x.name.split(' ')[0]}`, sub: 'Their events and chores'}))},
 {id: 'person', name: 'Person', icon: 'people', sizes: 'sw', kind: 'People', open: 'person', menu: 'item', match: id => id.startsWith('person.'), items: ({m}) => m.people.map(x => ({id: x.id, name: x.name, sub: x.label || ''}))},
 {id: 'agenda', name: 'Up next', icon: 'calendar', sizes: 'swl', kind: 'Calendar & to-dos', open: 'tiles-open', menu: 'tile-card', match: id => id === 'agenda', available: ({m, p}) => hasService(p, 'calendar') && m.calendars.length > 0, items: () => one('agenda', 'Up next', 'The next events')},
 {id: 'month', name: 'Month', icon: 'calendar', sizes: 'l', kind: 'Calendar & to-dos', open: 'nav', page: 'calendar', menu: 'tile-card', match: id => id === 'month', available: ({m, p}) => hasService(p, 'calendar') && m.calendars.length > 0, items: () => one('month', 'Month', 'This month, with its events')},
+{id: 'quickadd', name: 'Quick add to a list', icon: 'plus', sizes: 'wl', kind: 'Calendar & to-dos', open: 'nav', page: 'tasks', menu: 'tile-card', match: id => id.startsWith('add~'), available: ({p}) => hasService(p, 'tasks'), items: ({m}) => ents(m, e => e.kind === 'todo' && e.features & 1).map(e => ({id: `add~${e.id}`, name: `Add to ${e.fullName || e.name}`, sub: 'Type and add, in one step'}))},
 {id: 'todo', name: 'To-do list', icon: 'tasks', sizes: 'swl', kind: 'Calendar & to-dos', open: 'nav', page: 'tasks', menu: 'item', match: id => id.startsWith('todo.'), available: ({p}) => hasService(p, 'tasks'), items: ({m}) => ents(m, ofKind('todo')).map(thing(m))},
 {id: 'sports', name: 'All games', icon: 'trophy', sizes: 'sw', kind: 'Sports', open: 'team-open', menu: 'tile-card', match: id => id === 'sports', available: ({p, states, now}) => hasService(p, 'sports') && shownGames(states, p, now || new Date()).length > 0, items: () => one('sports', 'All games', 'Live scores first')},
 {id: 'team', name: 'Team', icon: 'trophy', sizes: 'sw', kind: 'Sports', open: 'team-open', menu: 'team-menu', match: id => id.startsWith('team:'), available: ({p}) => hasService(p, 'sports'),
@@ -13192,6 +13201,8 @@ if (c.id === 'appliance') return (ctx.m.laundry || []).some(a => `wash.${a.id}` 
 if (c.id === 'team') return c.items(ctx).some(x => x.id === id);
 if (c.id === 'reading') return !!(ctx.m.sensors?.[id] || ctx.m.readings?.[id]);
 if (c.id === 'person') return ctx.m.people.some(x => x.id === id);
+if (c.id === 'today') return ctx.m.people.some(x => `today~${x.id}` === id);
+if (c.id === 'quickadd') return !!ctx.m.entities[id.slice(4)];
 if (c.id === 'find') { const [, pid, svc] = id.split('~'), r = ctx.m.people.some(x => x.id === pid) && ctx.ringFor?.(pid); return !!r && (!svc || r.list.some(d => d.service === svc)); }
 if (c.id === 'hacard') return !!haCardOf(ctx.p, id);
 if (isSingle(c)) return true;
@@ -13305,6 +13316,32 @@ return `<svg class="an an-${lk}" viewBox="0 0 200 200" role="img" aria-label="${
   </svg>`;
 }
 const secondsDelay = (ms = Date.now()) => `${-((ms % 60000) / 1000).toFixed(2)}s`;
+// \u2500\u2500 src/core/comings.js
+const COMINGS_HOURS = 24;
+const COMINGS_SKIP = new Set(['unknown', 'unavailable', '', null, undefined]);
+function comingsMessage(ids, now = Date.now()) {
+return {type: 'history/history_during_period', entity_ids: ids, start_time: new Date(now - COMINGS_HOURS * 36e5).toISOString(),
+end_time: new Date(now).toISOString(), minimal_response: true, no_attributes: true};
+}
+function comingsFrom(result, ids, max = 12) {
+const out = [];
+for (const id of ids) {
+let was = null;
+for (const r of result?.[id] || []) {
+const s = r?.s, at = (r.lc ?? r.lu) * 1000;
+if (COMINGS_SKIP.has(s) || !Number.isFinite(at)) continue;
+if (was !== null && s !== was) {
+if (s === 'home') out.push({id, kind: 'home', where: 'Home', at});
+else if (was === 'home') out.push({id, kind: 'left', where: s === 'not_home' ? '' : s, at});
+else if (s !== 'not_home') out.push({id, kind: 'zone', where: s, at});
+}
+was = s;
+}
+}
+return out.sort((a, b) => b.at - a.at).slice(0, max);
+}
+const comingsText = c => (c.kind === 'home' ? 'got home' : c.kind === 'left' ? 'left home' : `got to ${c.where}`);
+const comingsKey = (ids, states) => ids.map(id => `${id}=${states?.[id]?.state}`).join();
 // \u2500\u2500 src/ui/tiles.js
 const tlR = n => (n == null || !Number.isFinite(+n) ? '\u2013' : Math.round(n));
 const tlHd = (ic, t, badge = '') => `<div class="tt-hd">${icon(ic)}<span>${esc(t)}</span>${badge}</div>`;
@@ -13570,8 +13607,12 @@ return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}`, label: `${name}: ${lit ? 
       <div>${t != null ? `<div class="tt-v num">${tlR(t)}\u00b0${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
       ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}">${esc(ctx.m.entities[x].name)}</button>`).join('')}</div>` : ''}</div>`};
 },
-people: ctx => {
+people: (ctx, id, z) => {
 const ps = ctx.m.people, home = ps.filter(x => x.home).length;
+if (z === 'l') return {cls: 'tt-fam-l', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family', `<small class="tt-badge">${home} of ${ps.length} home</small>`)}<div class="tt-fl">${ps.slice(0, 6).map(x => {
+const r = ctx.ringFor?.(x.id), can = r?.can && r.ready && r.pick, on = r?.phase === 'ringing' || r?.phase === 'calling';
+const find = can ? `<button class="tt-pill${on ? ' on' : ''}" data-act="${r.phase === 'ringing' ? 'ring-stop' : 'ring-go'}" data-id="${esc(x.id)}"${r.phase === 'calling' ? ' disabled' : ''}>${r.phase === 'calling' ? '<i class="ring-spin" aria-hidden="true"></i>' : icon(r.phase === 'ringing' ? 'x' : 'phone')}${r.phase === 'ringing' ? 'Stop' : 'Find'}</button>` : '';
+return `<div class="tt-fp">${avatar(x, ctx.hassUrl, 'person')}<div class="tt-grow"><b>${esc(x.name.split(' ')[0])}</b><span>${esc(x.where || (x.home ? 'Home' : x.label))}</span></div>${find}</div>`; }).join('')}</div>`};
 return {cls: '', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family')}<div><div class="tt-fam">${ps.slice(0, 5).map(x => avatar(x, ctx.hassUrl)).join('')}</div><div class="tt-s">${home} of ${ps.length} home</div></div>`};
 },
 person: (ctx, id, z) => {
@@ -13599,6 +13640,37 @@ const left = rows.filter(r => !r.done).length;
 const row = r => `<button class="tt-tk${r.done ? ' done' : ''}" ${can ? `data-act="fam-tick" data-id="${esc(list)}" data-uid="${esc(r.uid)}"` : 'disabled'} aria-pressed="${r.done}"><i>${icon('check')}</i><span>${esc(r.summary)}</span>${r.who ? `<em>${esc(r.who.short)}</em>` : ''}</button>`;
 return {cls: 'tt-chores', label: `Today\u2019s chores: ${rows.length ? `${left} of ${rows.length} left` : 'none'}`, body: `${tlHd('tasks', 'Today\u2019s chores', rows.length ? `<small class="tt-badge">${rows.length - left}/${rows.length}</small>` : '')}
       <div class="tt-tasks">${!items ? '<div class="tt-s">Loading\u2026</div>' : rows.length ? rows.slice(0, z === 'l' ? 7 : 3).map(row).join('') : '<div class="tt-s">Nothing to do today</div>'}</div>`};
+},
+comings: (ctx, id, z) => {
+const list = ctx.comings, who = c => ctx.m.people.find(x => x.id === c.id);
+const rows = (list || []).filter(who).slice(0, z === 'l' ? 7 : 3).map(c => `<div class="tt-cw ${c.kind}">${avatar(who(c), ctx.hassUrl)}<span><b>${esc(who(c).name.split(' ')[0])}</b> ${esc(comingsText(c))}</span><em>${esc(timeText(new Date(c.at), ctx.use24))}</em></div>`).join('');
+return {cls: 'tt-comings', label: `Who came and went: ${list?.length ? `${who(list[0])?.name || ''} ${comingsText(list[0])}` : 'nothing today'}`, body: `${tlHd('people', 'Who came and went')}<div class="tt-cws">${list == null ? '<div class="tt-s">Asking Home Assistant\u2026</div>' : rows || '<div class="tt-s">Nobody has come or gone today</div>'}</div>`};
+},
+quickadd: (ctx, id, z) => {
+const list = id.slice(4), e = ctx.m.entities[list];
+if (!e) return null;
+const name = e.fullName || e.name, open = (ctx.todo?.[list] || []).filter(i => i.status !== 'completed');
+return {cls: 'tt-qa', label: `Add to ${name}: ${open.length} on it`, body: `${tlHd('plus', `Add to ${name}`, `<small class="tt-badge">${open.length} on it</small>`)}
+      <form class="tadd tt-qa-f" data-fam-add="${esc(list)}"><input class="field" name="item" placeholder="${esc(`Add to ${name}`)}" aria-label="${esc(`Add to ${name}`)}" autocomplete="off" maxlength="200" data-key="qa-${esc(list)}"><button class="iconbtn sm" aria-label="Add">${icon('plus')}</button></form>
+      <div class="tt-s tt-qa-last">${esc(open.slice(-(z === 'l' ? 5 : 2)).reverse().map(i => i.summary).join(' \u00b7 '))}</div>`};
+},
+message: (ctx, id, z) => {
+const to = ctx.msg?.to || [], people = ctx.m.people.filter(x => (r => r?.can && r.list.length)(ctx.ringFor?.(x.id)));
+const chips = people.map(x => `<button class="tt-pill${to.includes(x.id) ? ' on' : ''}" data-act="msg-to" data-id="${esc(x.id)}" aria-pressed="${to.includes(x.id)}">${esc(x.name.split(' ')[0])}</button>`).join('');
+return {cls: 'tt-msg', label: 'Message the family', body: `${tlHd('talk', 'Message the family')}<div class="tt-chips">${chips}</div>
+      <form class="tadd tt-qa-f" data-msg-form><input class="field" data-msg-text placeholder="${to.length ? 'Your message' : 'Choose who gets it'}" aria-label="Message" autocomplete="off" maxlength="300" data-key="msg-text"><button class="iconbtn sm" aria-label="Send"${to.length ? '' : ' disabled'}>${icon('send')}</button></form>`};
+},
+today: (ctx, id, z) => {
+const pid = id.slice(6), x = ctx.m.people.find(y => y.id === pid);
+if (!x) return null;
+const end = new Date(ctx.now); end.setHours(24, 0, 0, 0);
+const evs = (ctx.events || []).filter(e => ctx.calPeople?.[e.calendarId] === pid && e.end > ctx.now && e.start < end);
+const list = choresListId(ctx.m, ctx.p), items = list ? ctx.todo?.[list] : null, can = !!(list && ctx.m.entities[list]?.features & 4);
+const mine = choreBoard(items || [], ctx.now, familyPeople(ctx.states || {})).find(g => g.person?.id === pid)?.rows || [];
+const n = z === 'l' ? 7 : 3, first = x.name.split(' ')[0];
+const lines = [...evs.map(e => `<div class="tt-ev" style="--c:${esc(e.color)}"><span>${esc(e.title)}</span><em>${esc(whenText(e, ctx.now, ctx.use24))}</em></div>`),
+...mine.map(r => `<button class="tt-tk${r.done ? ' done' : ''}" ${can ? `data-act="fam-tick" data-id="${esc(list)}" data-uid="${esc(r.uid)}"` : 'disabled'} aria-pressed="${r.done}"><i>${icon('check')}</i><span>${esc(r.summary)}</span></button>`)].slice(0, n);
+return {cls: 'tt-today tt-chores', label: `Today for ${first}: ${evs.length} events, ${mine.filter(r => !r.done).length} chores left`, body: `${tlHd('calendar', `Today for ${first}`)}<div class="tt-tasks tt-evs">${lines.join('') || `<div class="tt-s">Nothing for ${esc(first)} today</div>`}</div>`};
 },
 agenda: (ctx, id, z) => {
 const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, 8);
@@ -13668,6 +13740,8 @@ return `<div class="${cls}" role="button" tabindex="0" ${tap} data-hold="${esc(i
 function tileTap(ctx, c, id) {
 const e = ctx.m.entities[id];
 if (c.id === 'hacard') return '';
+if (c.id === 'quickadd' || c.id === 'message') return 'data-act="tile-focus"';
+if (c.id === 'today') return `data-act="person" data-id="${esc(id.slice(6))}"`;
 if (c.id === 'weather') return `data-act="weather" data-id="${esc(ctx.weather?.entity?.id || '')}"`;
 if (c.id === 'find') {
 const [, pid, svc] = id.split('~'), r = ctx.ringFor?.(pid, svc), d = svc || r?.pick?.service || '';
@@ -17225,12 +17299,40 @@ for (const ms of [9000, RING_MAX_S * 1000 + 500]) setTimeout(() => (['person', '
 this._render();
 this._toast(`Now ringing ${r.pick.name} \u00b7 until it\u2019s found, Stop, or 10 minutes`, 'phone');
 }
+async _msgSend(el) {
+const input = el.closest('.tt')?.querySelector('[data-msg-text]'), text = String(input?.value || '').trim().slice(0, 300);
+const to = (this._msg?.to || []).map(id => [id, this._ringInfo(id)]).filter(([, r]) => r.can && r.pick);
+if (!to.length) return this._toast('Choose who gets it', 'alert');
+if (!text) return input?.focus();
+const uid = this._hass.user?.id, me = (uid && this._model.people.find(x => this._hass.states[x.id]?.attributes?.user_id === uid)?.name) || this._hass.user?.name || this._profile.name;
+const sent = [];
+for (const [id, r] of to) {
+try { await this._hass.callService('notify', r.pick.service, {title: `From ${String(me || 'home').split(' ')[0]}`, message: text}); sent.push(this._model.people.find(x => x.id === id)?.name.split(' ')[0]); }
+catch { this._toast(`Couldn\u2019t send to ${r.pick.name} \u00b7 Home Assistant didn\u2019t answer`, 'alert'); }
+}
+if (!sent.length) return;
+if (input) input.value = '';
+this._haptic();
+this._toast(`Sent to ${sent.length > 1 ? `${sent.slice(0, -1).join(', ')} and ${sent.at(-1)}` : sent[0]}`, 'check');
+}
 async _ringSetup() {
 if (!this._hass.user?.is_admin) return;
 try { await this._hass.callApi('POST', `config/script/config/${RING_SCRIPT_ID}`, ringScript()); this._ringChecked = true; }
 catch { return this._toast('Couldn\u2019t add the script \u00b7 Home Assistant didn\u2019t take it', 'alert'); }
 this._toast('Ring device is ready on every display', 'check');
 this._refresh();
+}
+async _comingsCheck() {
+const t = this._profile.tiles, wants = !!t?.sets && Object.values(t.sets).some(screens => (screens || []).some(s => (s.items || []).some(x => x.card === 'comings')));
+if (!wants || !this._model.people.length) return;
+const ids = this._model.people.map(x => x.id), key = comingsKey(ids, this._hass.states), had = this._comings, now = Date.now();
+if (had && (had.loading || (had.key === key && now - had.at < (had.ok ? 300e3 : 60e3)))) return;
+this._comings = {...(had || {}), loading: true};
+let next;
+try { next = {ok: true, key, at: Date.now(), list: comingsFrom(await this._hass.connection.sendMessagePromise(comingsMessage(ids, now)), ids)}; }
+catch { next = {ok: false, key, at: Date.now(), list: had?.list || null}; }
+this._comings = next;
+if (this._view === 'home') this._render();
 }
 _finder() {
 if (this._regMap?.of !== this._registries) this._regMap = {of: this._registries, map: new Map((this._registries.entities || []).map(e => [e.entity_id, e]))};
@@ -18159,7 +18261,7 @@ hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u), ringFor: (id, sv
 layout: this._layoutInfo || this._resolve(this._screen()),
 famActor: this._famPicked?.until > +now ? this._famPicked.id || null : null, coin: this._coin || null,
 motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
-energy: {rates: this._registries.energy || null, hist: this._energyHist || null},
+energy: {rates: this._registries.energy || null, hist: this._energyHist || null}, comings: this._comings?.list || null, msg: this._msg || null,
 climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
 };
 }
@@ -18227,6 +18329,7 @@ if (!this._model || !this.shadowRoot) return;
 if (this._drag) { this._dirty = true; return; }
 if (this._view === 'settings' && this._section === 'find') this._loadUsage();
 if (this._carPending && Object.keys(this._carPending).length) this._carCheck();
+if (this._view === 'home') this._comingsCheck();
 if ((this._view === 'announce' || this._section === 'announce' || this._sheet?.type === 'alarms') && hasAnnounce(this._hass)) this._annLoad();
 const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
 this._shape = this._homeShape(this._layoutInfo);
@@ -20134,6 +20237,8 @@ return this._render();
 case 'weather': this._sheet = {type: 'weather', id}; return this._render();
 case 'person': this._sheet = {type: 'person', id}; return this._render();
 case 'ring-find-open': this._sheet = {type: 'ring-find'}; return this._render();
+case 'msg-to': { const to = this._msg?.to || []; this._msg = {...this._msg, to: to.includes(id) ? to.filter(x => x !== id) : [...to, id]}; return this._render(); }
+case 'tile-focus': return el.querySelector('input')?.focus();
 case 'ring-go': return this._ring(id, false, el.dataset.v || null);
 case 'ring-stop': return this._ring(id, true, el.dataset.v || null);
 case 'ring-pick': await this._store.setRingDevice(id, el.dataset.v); return this._refresh();
@@ -20828,6 +20933,8 @@ this._addFromSpot({spot: this._spot(ev), screen: +(ev.target.closest('[data-scre
 root.addEventListener('pointerdown', ev => { this._lastTouch = Date.now(); zoomPress(this._zoom ||= {}, ev.target); this._down(ev); });
 root.addEventListener('click', ev => { if (!ev.detail) zoomPress(this._zoom ||= {}, ev.target); }, true);
 root.addEventListener('submit', ev => {
+const mf = ev.target.closest('[data-msg-form]');
+if (mf) { ev.preventDefault(); return this._msgSend(mf); }
 const fa = ev.target.closest('[data-fam-add]'), fc = ev.target.closest('[data-fam-comment]');
 if (fa || fc) {
 ev.preventDefault();

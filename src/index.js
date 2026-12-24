@@ -74,6 +74,7 @@ import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSh
 import {browserInfo} from './core/browser.js';
 import {weatherSheet, renderWeather, wxDaySheet} from './ui/weather.js';
 import {personSheet} from './ui/person.js';
+import {comingsMessage, comingsFrom, comingsKey} from './core/comings.js';
 import {personRingDevices, ringDefault, canRing, ringScriptReady, ringScriptOld, ringScript, ringCall, ringPhase, RING_SCRIPT_ID, RING_MAX_S, RING_WAIT_MS} from './core/ringdevice.js';
 import {renderAlerts, issueMenuSheet, ignoredSheet, haPageSheet} from './ui/alerts.js';
 import {HA_INFO_MESSAGES, haInfoRows} from './core/hainfo.js';
@@ -542,12 +543,50 @@ class PgDash extends HTMLElement {
     this._toast(`Now ringing ${r.pick.name} · until it’s found, Stop, or 10 minutes`, 'phone');
   }
 
+  /**
+   * Message the family (3.2.0): a short note to each chosen person's phone, the one Ring device would ring, through the Home
+   * Assistant app. Only people this login may ring, by the same rule.
+   */
+  async _msgSend(el) {
+    const input = el.closest('.tt')?.querySelector('[data-msg-text]'), text = String(input?.value || '').trim().slice(0, 300);
+    const to = (this._msg?.to || []).map(id => [id, this._ringInfo(id)]).filter(([, r]) => r.can && r.pick);
+    if (!to.length) return this._toast('Choose who gets it', 'alert');
+    if (!text) return input?.focus();
+    const uid = this._hass.user?.id, me = (uid && this._model.people.find(x => this._hass.states[x.id]?.attributes?.user_id === uid)?.name) || this._hass.user?.name || this._profile.name;
+    const sent = [];
+    for (const [id, r] of to) {
+      try { await this._hass.callService('notify', r.pick.service, {title: `From ${String(me || 'home').split(' ')[0]}`, message: text}); sent.push(this._model.people.find(x => x.id === id)?.name.split(' ')[0]); }
+      catch { this._toast(`Couldn’t send to ${r.pick.name} · Home Assistant didn’t answer`, 'alert'); }
+    }
+    if (!sent.length) return;
+    if (input) input.value = '';
+    this._haptic();
+    this._toast(`Sent to ${sent.length > 1 ? `${sent.slice(0, -1).join(', ')} and ${sent.at(-1)}` : sent[0]}`, 'check');
+  }
+
   async _ringSetup() {
     if (!this._hass.user?.is_admin) return;
     try { await this._hass.callApi('POST', `config/script/config/${RING_SCRIPT_ID}`, ringScript()); this._ringChecked = true; }
     catch { return this._toast('Couldn’t add the script · Home Assistant didn’t take it', 'alert'); }
     this._toast('Ring device is ready on every display', 'check');
     this._refresh();
+  }
+
+  /**
+   * Who came and went (3.2.0): the people's history for the last day, asked only while a tile on this display shows it, again
+   * when someone's state changes and at least every 5 minutes (1 after a failure).
+   */
+  async _comingsCheck() {
+    const t = this._profile.tiles, wants = !!t?.sets && Object.values(t.sets).some(screens => (screens || []).some(s => (s.items || []).some(x => x.card === 'comings')));
+    if (!wants || !this._model.people.length) return;
+    const ids = this._model.people.map(x => x.id), key = comingsKey(ids, this._hass.states), had = this._comings, now = Date.now();
+    if (had && (had.loading || (had.key === key && now - had.at < (had.ok ? 300e3 : 60e3)))) return;
+    this._comings = {...(had || {}), loading: true};
+    let next;
+    try { next = {ok: true, key, at: Date.now(), list: comingsFrom(await this._hass.connection.sendMessagePromise(comingsMessage(ids, now)), ids)}; }
+    catch { next = {ok: false, key, at: Date.now(), list: had?.list || null}; }
+    this._comings = next;
+    if (this._view === 'home') this._render();
   }
 
   /** What Find a Device looks through. The lookup by entity id is kept until the registries reload. */
@@ -1748,7 +1787,7 @@ class PgDash extends HTMLElement {
       layout: this._layoutInfo || this._resolve(this._screen()),
       famActor: this._famPicked?.until > +now ? this._famPicked.id || null : null, coin: this._coin || null,
       motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
-      energy: {rates: this._registries.energy || null, hist: this._energyHist || null},
+      energy: {rates: this._registries.energy || null, hist: this._energyHist || null}, comings: this._comings?.list || null, msg: this._msg || null,
       climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
     };
   }
@@ -1832,6 +1871,7 @@ class PgDash extends HTMLElement {
     if (this._drag) { this._dirty = true; return; }
     if (this._view === 'settings' && this._section === 'find') this._loadUsage();
     if (this._carPending && Object.keys(this._carPending).length) this._carCheck();
+    if (this._view === 'home') this._comingsCheck();
     if ((this._view === 'announce' || this._section === 'announce' || this._sheet?.type === 'alarms') && hasAnnounce(this._hass)) this._annLoad();
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
     this._shape = this._homeShape(this._layoutInfo);
@@ -3958,6 +3998,8 @@ class PgDash extends HTMLElement {
       case 'weather': this._sheet = {type: 'weather', id}; return this._render();
       case 'person': this._sheet = {type: 'person', id}; return this._render();
       case 'ring-find-open': this._sheet = {type: 'ring-find'}; return this._render();
+      case 'msg-to': { const to = this._msg?.to || []; this._msg = {...this._msg, to: to.includes(id) ? to.filter(x => x !== id) : [...to, id]}; return this._render(); }
+      case 'tile-focus': return el.querySelector('input')?.focus();
       case 'ring-go': return this._ring(id, false, el.dataset.v || null);
       case 'ring-stop': return this._ring(id, true, el.dataset.v || null);
       case 'ring-pick': await this._store.setRingDevice(id, el.dataset.v); return this._refresh();
@@ -4679,6 +4721,8 @@ class PgDash extends HTMLElement {
     root.addEventListener('pointerdown', ev => { this._lastTouch = Date.now(); zoomPress(this._zoom ||= {}, ev.target); this._down(ev); });
     root.addEventListener('click', ev => { if (!ev.detail) zoomPress(this._zoom ||= {}, ev.target); }, true);   // Enter or Space on a focused button
     root.addEventListener('submit', ev => {
+      const mf = ev.target.closest('[data-msg-form]');
+      if (mf) { ev.preventDefault(); return this._msgSend(mf); }
       const fa = ev.target.closest('[data-fam-add]'), fc = ev.target.closest('[data-fam-comment]');
       if (fa || fc) {
         ev.preventDefault();

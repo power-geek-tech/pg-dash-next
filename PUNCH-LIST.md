@@ -198,7 +198,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 96. Rooms page: a room with a photo drops its icon; an open door shows instead · *Sonnet*
 - [x] 97. Person popup: only that person's own devices, and why Bert shows yours (*investigate first*) · *Opus*
 - [x] 98. Tile Home: an Announcements tile with speaker-group shortcuts and Announce · *Sonnet*
-- [~] 99. Family on Home: find-a-person, call a device, a person's location, to-do and chores, plus ideas (*stop for a decision* on the suggestions) · *Opus*
+- [x] 99. Family on Home: find-a-person, call a device, a person's location, to-do and chores, plus ideas (*stop for a decision* on the suggestions) · *Opus*
 - [ ] 100. Gesture navigation still sends a hold (Pixel pill), on every device · *Opus*
 
 **The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items keep their numbers when the list is re-sorted. On 2026-12-18 it was sorted with what I marked top priority first, then quick items, then the heavier and research-first ones, with bugs before new features in each group. Then it was split by model, keeping that order. Item 14 is top priority but needs Opus, so it waits for round 2 unless I start it sooner. Items 14 to 39 came from a handoff brief on 2026-12-18 (see *Where items 14 to 39 came from* at the end). Why some items sit where they do:
@@ -1445,7 +1445,7 @@ Expanded Home capabilities for family, on both Homes where it fits:
 
 **Also:** suggest other additions to either Home from the Family tile. **Stop for a decision** on the suggestions before building them.
 
-**Built (3.2.0 branch, 2026-12-24), tile Home only:** `find~<person>` tiles (Find Mia: the person's Ring device phone; `find~<person>~<service>`: one phone of theirs), Small or Wide, tap rings and a second tap stops (`ring-go`/`ring-stop` now take `data-v`, the phone); the `person` tile in Wide (where, since, phone battery); `chores` tile (Wide/Large, today's board, `fam-tick`). To-do lists were already a tile (`todo`). **Not built, waiting for your decision:**
+**Built (3.2.0 branch, 2026-12-24), tile Home only:** `find~<person>` tiles (Find Mia: the person's Ring device phone; `find~<person>~<service>`: one phone of theirs), Small or Wide, tap rings and a second tap stops (`ring-go`/`ring-stop` now take `data-v`, the phone); the `person` tile in Wide (where, since, phone battery); `chores` tile (Wide/Large, today's board, `fam-tick`). To-do lists were already a tile (`todo`). **2026-12-24, you said build them all, and they're built** (Classic: `card.chores` and `card.todo`, hidden on every display until added (`homeV` 2), wide in the middle column, and Find in the Family card (`ring-find-open`, sheet `ring-find`); tiles `comings` (`src/core/comings.js`), `add~<todo>`, `message` (`_msgSend`, notify to each person's Ring device phone), `today~<person>`, and `people` in Large). Left out: the Assist mic on Quick add. What they were:
 
 - **Classic Home:** a *Today's chores* card and a *To-do list* card, both hidden until added through Add a card (new Classic cards must not appear on existing displays), and a small phone button on each face in Classic's Family card for Find. Today Classic reaches Find through a tap on the face, then Ring.
 - **Who came and went:** a tile with the last few arrivals and departures (Mia got home 3:42 PM), from the person entities' history.

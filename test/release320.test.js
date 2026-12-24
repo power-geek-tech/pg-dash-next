@@ -90,7 +90,7 @@ test('97: a person’s popup lists only their own phones, never a watch, never s
 });
 
 import {cardById, cardExists} from '../src/core/cardreg.js';
-import {TILE_VIEWS} from '../src/ui/tiles.js';
+import {TILE_VIEWS, tileHtml} from '../src/ui/tiles.js';
 
 test('98: the Announcements tile: offered with HA-nnounce and the page on, groups recall, Announce opens the page', () => {
   const c = cardById('announce'), p = {...defaultProfile('x')}, m = {entities: {}, rooms: {}, people: []};
@@ -168,4 +168,32 @@ test('99 Classic: the Family card’s Find opens every person this login may rin
   assert.match(html, /Mia Rivera[\s\S]*data-act="ring-go" data-id="person.mia"/);
   assert.doesNotMatch(html, /Leo Rivera/, 'no phone, not listed');
   assert.match(readFileSync(new URL('../src/ui/home.js', import.meta.url), 'utf8'), /data-act="ring-find-open"/);
+});
+
+import {comingsFrom, comingsText, comingsMessage} from '../src/core/comings.js';
+
+test('99: who came and went, from the people’s history, newest first, skipping drop-outs', () => {
+  const r = {'person.mia': [{s: 'home', lu: 100}, {s: 'not_home', lu: 200}, {s: 'unavailable', lu: 250}, {s: 'not_home', lu: 260}, {s: 'School', lu: 300}, {s: 'home', lu: 400}],
+    'person.leo': [{s: 'Work', lu: 50}, {s: 'not_home', lu: 350}]};
+  const c = comingsFrom(r, ['person.mia', 'person.leo']);
+  assert.deepEqual(c.map(x => [x.id, x.kind, x.where, x.at]), [['person.mia', 'home', 'Home', 400e3], ['person.mia', 'zone', 'School', 300e3], ['person.mia', 'left', '', 200e3]], 'Work → away is no trip of its own');
+  assert.equal(comingsText(c[1]), 'got to School');
+  assert.equal(comingsMessage(['person.mia'], 864e5).no_attributes, true);
+});
+
+test('99: quick add, message, today for one person, and the Large Family tile with Find', () => {
+  const x = {id: 'person.mia', name: 'Mia Rivera', home: true, where: 'Home'}, phone = {service: 'mobile_app_mia', name: 'Mia’s Phone'};
+  const ringFor = () => ({can: true, ready: true, list: [phone], pick: phone, phase: null});
+  const m = {people: [x], entities: {'todo.shop': {id: 'todo.shop', name: 'Groceries', kind: 'todo', features: 1}}, rooms: {}, todos: ['todo.shop']};
+  const ctx = {m, p: {...defaultProfile('x')}, hassUrl: u => u, ringFor, todo: {'todo.shop': [{uid: 'a', summary: 'Milk', status: 'needs_action'}]}, now: new Date(), states: {}, events: [], calPeople: {}};
+  assert.deepEqual(cardById('quickadd').items(ctx).map(i => i.id), ['add~todo.shop']);
+  assert.match(TILE_VIEWS.quickadd(ctx, 'add~todo.shop', 'w').body, /<form class="tadd tt-qa-f" data-fam-add="todo.shop">/);
+  assert.match(tileHtml(ctx, {card: 'add~todo.shop', size: 'w'}, '0:0'), /data-act="tile-focus"/, 'a tap never leaves the page while typing');
+  const msg = TILE_VIEWS.message({...ctx, msg: {to: ['person.mia']}}, 'message', 'w').body;
+  assert.match(msg, /data-act="msg-to" data-id="person.mia" aria-pressed="true"/);
+  assert.match(msg, /data-msg-form/);
+  assert.match(TILE_VIEWS.today(ctx, 'today~person.mia', 'w').body, /Nothing for Mia today/);
+  const big = TILE_VIEWS.people(ctx, 'people', 'l').body;
+  assert.match(big, /data-act="ring-go" data-id="person.mia"/);
+  assert.equal(cardById('people').sizes, 'swl');
 });

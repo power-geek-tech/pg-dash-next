@@ -28,6 +28,7 @@ import {shownTiles, suggestSwap, tileFits, packTiles, dimAxis, tilesFit} from '.
 import {dockOf} from '../core/profiles.js';
 import {watchingNow} from '../core/watching.js';
 import {choreBoard, choresListId, familyPeople} from '../core/family.js';
+import {comingsText} from '../core/comings.js';
 
 const tlR = n => (n == null || !Number.isFinite(+n) ? '–' : Math.round(n));
 const tlHd = (ic, t, badge = '') => `<div class="tt-hd">${icon(ic)}<span>${esc(t)}</span>${badge}</div>`;
@@ -323,8 +324,13 @@ export const TILE_VIEWS = {
       <div>${t != null ? `<div class="tt-v num">${tlR(t)}°${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
       ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}">${esc(ctx.m.entities[x].name)}</button>`).join('')}</div>` : ''}</div>`};
   },
-  people: ctx => {
+  people: (ctx, id, z) => {
     const ps = ctx.m.people, home = ps.filter(x => x.home).length;
+    // Large (3.2.0): each person with where they are and Find, when this login may ring them.
+    if (z === 'l') return {cls: 'tt-fam-l', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family', `<small class="tt-badge">${home} of ${ps.length} home</small>`)}<div class="tt-fl">${ps.slice(0, 6).map(x => {
+      const r = ctx.ringFor?.(x.id), can = r?.can && r.ready && r.pick, on = r?.phase === 'ringing' || r?.phase === 'calling';
+      const find = can ? `<button class="tt-pill${on ? ' on' : ''}" data-act="${r.phase === 'ringing' ? 'ring-stop' : 'ring-go'}" data-id="${esc(x.id)}"${r.phase === 'calling' ? ' disabled' : ''}>${r.phase === 'calling' ? '<i class="ring-spin" aria-hidden="true"></i>' : icon(r.phase === 'ringing' ? 'x' : 'phone')}${r.phase === 'ringing' ? 'Stop' : 'Find'}</button>` : '';
+      return `<div class="tt-fp">${avatar(x, ctx.hassUrl, 'person')}<div class="tt-grow"><b>${esc(x.name.split(' ')[0])}</b><span>${esc(x.where || (x.home ? 'Home' : x.label))}</span></div>${find}</div>`; }).join('')}</div>`};
     return {cls: '', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family')}<div><div class="tt-fam">${ps.slice(0, 5).map(x => avatar(x, ctx.hassUrl)).join('')}</div><div class="tt-s">${home} of ${ps.length} home</div></div>`};
   },
   person: (ctx, id, z) => {
@@ -353,6 +359,37 @@ export const TILE_VIEWS = {
     const row = r => `<button class="tt-tk${r.done ? ' done' : ''}" ${can ? `data-act="fam-tick" data-id="${esc(list)}" data-uid="${esc(r.uid)}"` : 'disabled'} aria-pressed="${r.done}"><i>${icon('check')}</i><span>${esc(r.summary)}</span>${r.who ? `<em>${esc(r.who.short)}</em>` : ''}</button>`;
     return {cls: 'tt-chores', label: `Today’s chores: ${rows.length ? `${left} of ${rows.length} left` : 'none'}`, body: `${tlHd('tasks', 'Today’s chores', rows.length ? `<small class="tt-badge">${rows.length - left}/${rows.length}</small>` : '')}
       <div class="tt-tasks">${!items ? '<div class="tt-s">Loading…</div>' : rows.length ? rows.slice(0, z === 'l' ? 7 : 3).map(row).join('') : '<div class="tt-s">Nothing to do today</div>'}</div>`};
+  },
+  comings: (ctx, id, z) => {
+    const list = ctx.comings, who = c => ctx.m.people.find(x => x.id === c.id);
+    const rows = (list || []).filter(who).slice(0, z === 'l' ? 7 : 3).map(c => `<div class="tt-cw ${c.kind}">${avatar(who(c), ctx.hassUrl)}<span><b>${esc(who(c).name.split(' ')[0])}</b> ${esc(comingsText(c))}</span><em>${esc(timeText(new Date(c.at), ctx.use24))}</em></div>`).join('');
+    return {cls: 'tt-comings', label: `Who came and went: ${list?.length ? `${who(list[0])?.name || ''} ${comingsText(list[0])}` : 'nothing today'}`, body: `${tlHd('people', 'Who came and went')}<div class="tt-cws">${list == null ? '<div class="tt-s">Asking Home Assistant…</div>' : rows || '<div class="tt-s">Nobody has come or gone today</div>'}</div>`};
+  },
+  quickadd: (ctx, id, z) => {
+    const list = id.slice(4), e = ctx.m.entities[list];
+    if (!e) return null;
+    const name = e.fullName || e.name, open = (ctx.todo?.[list] || []).filter(i => i.status !== 'completed');
+    return {cls: 'tt-qa', label: `Add to ${name}: ${open.length} on it`, body: `${tlHd('plus', `Add to ${name}`, `<small class="tt-badge">${open.length} on it</small>`)}
+      <form class="tadd tt-qa-f" data-fam-add="${esc(list)}"><input class="field" name="item" placeholder="${esc(`Add to ${name}`)}" aria-label="${esc(`Add to ${name}`)}" autocomplete="off" maxlength="200" data-key="qa-${esc(list)}"><button class="iconbtn sm" aria-label="Add">${icon('plus')}</button></form>
+      <div class="tt-s tt-qa-last">${esc(open.slice(-(z === 'l' ? 5 : 2)).reverse().map(i => i.summary).join(' · '))}</div>`};
+  },
+  message: (ctx, id, z) => {
+    const to = ctx.msg?.to || [], people = ctx.m.people.filter(x => (r => r?.can && r.list.length)(ctx.ringFor?.(x.id)));
+    const chips = people.map(x => `<button class="tt-pill${to.includes(x.id) ? ' on' : ''}" data-act="msg-to" data-id="${esc(x.id)}" aria-pressed="${to.includes(x.id)}">${esc(x.name.split(' ')[0])}</button>`).join('');
+    return {cls: 'tt-msg', label: 'Message the family', body: `${tlHd('talk', 'Message the family')}<div class="tt-chips">${chips}</div>
+      <form class="tadd tt-qa-f" data-msg-form><input class="field" data-msg-text placeholder="${to.length ? 'Your message' : 'Choose who gets it'}" aria-label="Message" autocomplete="off" maxlength="300" data-key="msg-text"><button class="iconbtn sm" aria-label="Send"${to.length ? '' : ' disabled'}>${icon('send')}</button></form>`};
+  },
+  today: (ctx, id, z) => {
+    const pid = id.slice(6), x = ctx.m.people.find(y => y.id === pid);
+    if (!x) return null;
+    const end = new Date(ctx.now); end.setHours(24, 0, 0, 0);
+    const evs = (ctx.events || []).filter(e => ctx.calPeople?.[e.calendarId] === pid && e.end > ctx.now && e.start < end);
+    const list = choresListId(ctx.m, ctx.p), items = list ? ctx.todo?.[list] : null, can = !!(list && ctx.m.entities[list]?.features & 4);
+    const mine = choreBoard(items || [], ctx.now, familyPeople(ctx.states || {})).find(g => g.person?.id === pid)?.rows || [];
+    const n = z === 'l' ? 7 : 3, first = x.name.split(' ')[0];
+    const lines = [...evs.map(e => `<div class="tt-ev" style="--c:${esc(e.color)}"><span>${esc(e.title)}</span><em>${esc(whenText(e, ctx.now, ctx.use24))}</em></div>`),
+      ...mine.map(r => `<button class="tt-tk${r.done ? ' done' : ''}" ${can ? `data-act="fam-tick" data-id="${esc(list)}" data-uid="${esc(r.uid)}"` : 'disabled'} aria-pressed="${r.done}"><i>${icon('check')}</i><span>${esc(r.summary)}</span></button>`)].slice(0, n);
+    return {cls: 'tt-today tt-chores', label: `Today for ${first}: ${evs.length} events, ${mine.filter(r => !r.done).length} chores left`, body: `${tlHd('calendar', `Today for ${first}`)}<div class="tt-tasks tt-evs">${lines.join('') || `<div class="tt-s">Nothing for ${esc(first)} today</div>`}</div>`};
   },
   agenda: (ctx, id, z) => {
     const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, 8);   // as many as the tile has room for (CSS keeps the whole rows)
@@ -430,6 +467,8 @@ export function tileHtml(ctx, it, at, {came = false, preview = false} = {}) {
 function tileTap(ctx, c, id) {
   const e = ctx.m.entities[id];
   if (c.id === 'hacard') return '';   // its touches are the card's own
+  if (c.id === 'quickadd' || c.id === 'message') return 'data-act="tile-focus"';   // a tile with a text box: a tap puts the cursor in it, never moves away while typing
+  if (c.id === 'today') return `data-act="person" data-id="${esc(id.slice(6))}"`;
   if (c.id === 'weather') return `data-act="weather" data-id="${esc(ctx.weather?.entity?.id || '')}"`;
   if (c.id === 'find') {   // rings (or stops) at a tap; with nothing to ring, the person's popup says why
     const [, pid, svc] = id.split('~'), r = ctx.ringFor?.(pid, svc), d = svc || r?.pick?.service || '';
