@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.2.0 (unreleased)
+## 3.2.0 (2026-12-24)
 
 - **Ring device shows it's working:** after **Ring** on a person, a wheel turns on the button while Home Assistant starts the ring, then the popup says **Now ringing** with Stop. Before, the popup could wait without a sign until the ring was over, because PG Dash asked Home Assistant to run the whole ring and answer at the end; now Home Assistant answers once the first ring has gone to the phone. If it doesn't answer in 15 seconds, PG Dash says so. The phone can't tell a display that it's ringing, so **Now ringing** means Home Assistant has sent it. The wheel stays still with reduced motion.
 - **Speakers and TVs by room:** the Media page lists them under their rooms' names, in the order of the Rooms page, with any in no room under **No room** at the end. It's on for every display, including those set up before, because grouping makes a long list easier to find your way in. **Settings → Media → Group by room** turns it off for one display. Hidden players, rooms switched off and the order you've given the players still count, and moving players shows the one list as before. A speaker or TV's hold menu now has **Move to another room** too, as lights and switches have: on this display only, or in Home Assistant itself for an administrator.

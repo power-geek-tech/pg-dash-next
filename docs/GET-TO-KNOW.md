@@ -68,7 +68,7 @@ Home is the page a display opens on. It's built around **this display's room**, 
 - **Around the house**: only what needs you, such as a door left open, lights on elsewhere or something playing. When nothing does, it just says *All secure*.
 - **Shades**, **Energy**, **Shortcuts**, **Up next** and **Family**: cards you can move, collapse or hide.
 - **Home Assistant cards**: any Lovelace card, written in YAML or copied from one of your dashboards, can sit on Home beside PG Dash's own (press and hold an empty part of Home, then **Add a card**).
-- **Tiles**: **Settings → Home Page → Home style → Tiles** swaps the cards for tiles in three sizes, on up to five screens. A bigger tile does more: a Large room tile has a button for each light, fan and switch in the room.
+- **Tiles**: **Settings → Home Page → Home style → Tiles** swaps the cards for tiles in three sizes, on up to five screens. A bigger tile does more: a Large room tile has a button for each light, fan and switch in the room. Family tiles *(3.2.0)* find a person's phone in one tap, show who came and went, today's chores, one person's day, and add to a list or message the family; an Announcements tile has your speaker groups and Announce.
 
 > **Can a shortcut ask before it runs?** Yes. Press and hold a script, scene, toggle or switch and tick **Ask before running** (**Ask before switching** on a toggle or switch). On that display, a tap asks *Are you sure?* first, which is handy for a panic button or a *Disable automations* script on a wall tablet.
 
@@ -82,7 +82,7 @@ Home is the page a display opens on. It's built around **this display's room**, 
 
 ## Rooms and lights
 
-**Rooms** shows every room, grouped by floor, with what's on in each. Tap one to open it.
+**Rooms** shows every room, grouped by floor, with what's on in each. Tap one to open it. With photo tiles, an open door shows in the corner of a room whose door is open.
 
 <table>
 <tr>
@@ -145,7 +145,7 @@ Tap a lock, door or sensor's row (not its button) to see its history: when it wa
 
 ## Media
 
-Every speaker and TV, with artwork, progress, volume and a media browser.
+Every speaker and TV, with artwork, progress, volume and a media browser, grouped by room *(3.2.0; Settings → Media → Group by room)*. Press and hold one for its menu, including **Move to another room**.
 
 <img src="screenshots/media.webp" alt="Media: every speaker and TV" width="100%">
 

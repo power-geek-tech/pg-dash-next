@@ -94,6 +94,14 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.2.0
+
+- 📱 **Ring device shows it's working**: a wheel turns while Home Assistant starts the ring, then *Now ringing*. A person's popup lists only their own phones.
+- 🔊 **Speakers and TVs by room** on the Media page, and **Move to another room** in a player's hold menu.
+- 🚪 **Photo room tiles show the photo**: no icon over it, and an open door in the corner while a door is open.
+- 📣 **Announcements tile**: your speaker groups and Announce, on the tile Home.
+- 👨‍👩‍👧 **Family on Home**: Find a person's phone in one tap, who came and went, today's chores, quick add to a list, message the family, today for one person, and a Large Family tile. Classic Home gets chores and to-do cards (added when you want them) and Find in the Family card.
+
 ## What's new in 3.1.3
 
 - 📱 **No stray menus on Android**: going to another app with the home pill, or swiping back to Home, no longer opens a card's or a page's menu when you return.
