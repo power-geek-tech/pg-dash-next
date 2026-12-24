@@ -6663,6 +6663,7 @@ ${TT}.tt-attn .tt-hd svg.i{color:var(--warn)}
 ${TT} .tt-lines{display:grid;gap:8px}${TT} .tt-li{display:flex;align-items:center;gap:12px;font-size:19px;font-weight:600;min-width:0}${TT} .tt-li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${TT} .tt-li svg.i{width:22px;height:22px;flex:none;color:var(--ink2)}${TT} .tt-li.warn svg.i{color:var(--warn)}${TT} .tt-li.bad svg.i{color:var(--bad)}${TT} .tt-li.good svg.i{color:var(--good)}
 /* rooms, family, calendar, to-dos, sports, cars */
 ${TT} .tt-glow{opacity:.9}
+${TT} .tt-av{display:block;padding:0;border:0;background:none;border-radius:50%;flex:none;cursor:pointer}${TT} .tt-fw{display:flex;gap:12px;margin-top:auto;min-width:0}${TT} .tt-fwp{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px}${TT} .tt-fwp .av{width:64px;height:64px}${TT} .tt-fwp b{font-size:15px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${TT} .tt-fwp span{font-size:12.5px;color:var(--ink2);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${TT}.tt-fam-w{display:flex;flex-direction:column}
 ${TT} .tt-fam{display:flex;margin-bottom:6px}${TT} .tt-fam .av{width:56px;height:56px;margin-right:-8px}${TT} .tt-bot .av{width:56px;height:56px;flex:none}
 /* As many events as fit (3.1.0): one that doesn't fit wraps into a second column, outside the tile, so no row shows cut in half. */
 ${TT} .tt-evs{display:flex;flex-direction:column;flex-wrap:wrap;align-content:flex-start;row-gap:12px;column-gap:60px;flex:1;min-height:0;overflow:hidden}${TT} .tt-ev{display:flex;gap:14px;align-items:center;font-size:21px;font-weight:600;min-width:0;width:100%}${TT} .tt-ev::before{content:"";width:5px;height:34px;border-radius:3px;background:var(--c);flex:none}
@@ -13639,12 +13640,14 @@ return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}`, label: `${name}: ${lit ? 
       ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}"><span class="tt-pt">${esc(ctx.m.entities[x].name)}</span></button>`).join('')}</div>` : ''}</div>`};
 },
 people: (ctx, id, z) => {
+const favBtn = (x, face) => `<button class="tt-av" data-act="person" data-id="${esc(x.id)}" aria-label="${esc(x.name)}">${face}</button>`;
 const ps = ctx.m.people, home = ps.filter(x => x.home).length;
 if (z === 'l') return {cls: 'tt-fam-l', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family', `<small class="tt-badge">${home} of ${ps.length} home</small>`)}<div class="tt-fl">${ps.slice(0, 6).map(x => {
 const r = ctx.ringFor?.(x.id), can = r?.can && r.ready && r.pick, on = r?.phase === 'ringing' || r?.phase === 'calling';
 const find = can ? `<button class="tt-pill${on ? ' on' : ''}" data-act="${r.phase === 'ringing' ? 'ring-stop' : 'ring-go'}" data-id="${esc(x.id)}"${r.phase === 'calling' ? ' disabled' : ''}>${r.phase === 'calling' ? '<i class="ring-spin" aria-hidden="true"></i>' : icon(r.phase === 'ringing' ? 'x' : 'phone')}${r.phase === 'ringing' ? 'Stop' : 'Find'}</button>` : '';
-return `<div class="tt-fp">${avatar(x, ctx.hassUrl, 'person')}<div class="tt-grow"><b>${esc(x.name.split(' ')[0])}</b><span>${esc(x.where || (x.home ? 'Home' : x.label))}</span></div>${find}</div>`; }).join('')}</div>`};
-return {cls: '', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family')}<div><div class="tt-fam">${ps.slice(0, 5).map(x => avatar(x, ctx.hassUrl)).join('')}</div><div class="tt-s">${home} of ${ps.length} home</div></div>`};
+return `<div class="tt-fp">${favBtn(x, avatar(x, ctx.hassUrl, 'person'))}<div class="tt-grow"><b>${esc(x.name.split(' ')[0])}</b><span>${esc(x.where || (x.home ? 'Home' : x.label))}</span></div>${find}</div>`; }).join('')}</div>`};
+if (z === 'w') return {cls: 'tt-fam-w', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family', `<small class="tt-badge">${home} of ${ps.length} home</small>`)}<div class="tt-fw">${ps.slice(0, 4).map(x => `<div class="tt-fwp">${favBtn(x, avatar(x, ctx.hassUrl))}<b>${esc(x.name.split(' ')[0])}</b><span>${esc(x.where || (x.home ? 'Home' : x.label))}</span></div>`).join('')}</div>`};
+return {cls: '', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family')}<div><div class="tt-fam">${ps.slice(0, 5).map(x => favBtn(x, avatar(x, ctx.hassUrl))).join('')}</div><div class="tt-s">${home} of ${ps.length} home</div></div>`};
 },
 person: (ctx, id, z) => {
 const x = ctx.m.people.find(y => y.id === id);

@@ -328,13 +328,16 @@ export const TILE_VIEWS = {
       ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}"><span class="tt-pt">${esc(ctx.m.entities[x].name)}</span></button>`).join('')}</div>` : ''}</div>`};
   },
   people: (ctx, id, z) => {
+    const favBtn = (x, face) => `<button class="tt-av" data-act="person" data-id="${esc(x.id)}" aria-label="${esc(x.name)}">${face}</button>`;
     const ps = ctx.m.people, home = ps.filter(x => x.home).length;
     // Large (3.2.0): each person with where they are and Find, when this login may ring them.
     if (z === 'l') return {cls: 'tt-fam-l', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family', `<small class="tt-badge">${home} of ${ps.length} home</small>`)}<div class="tt-fl">${ps.slice(0, 6).map(x => {
       const r = ctx.ringFor?.(x.id), can = r?.can && r.ready && r.pick, on = r?.phase === 'ringing' || r?.phase === 'calling';
       const find = can ? `<button class="tt-pill${on ? ' on' : ''}" data-act="${r.phase === 'ringing' ? 'ring-stop' : 'ring-go'}" data-id="${esc(x.id)}"${r.phase === 'calling' ? ' disabled' : ''}>${r.phase === 'calling' ? '<i class="ring-spin" aria-hidden="true"></i>' : icon(r.phase === 'ringing' ? 'x' : 'phone')}${r.phase === 'ringing' ? 'Stop' : 'Find'}</button>` : '';
-      return `<div class="tt-fp">${avatar(x, ctx.hassUrl, 'person')}<div class="tt-grow"><b>${esc(x.name.split(' ')[0])}</b><span>${esc(x.where || (x.home ? 'Home' : x.label))}</span></div>${find}</div>`; }).join('')}</div>`};
-    return {cls: '', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family')}<div><div class="tt-fam">${ps.slice(0, 5).map(x => avatar(x, ctx.hassUrl)).join('')}</div><div class="tt-s">${home} of ${ps.length} home</div></div>`};
+      return `<div class="tt-fp">${favBtn(x, avatar(x, ctx.hassUrl, 'person'))}<div class="tt-grow"><b>${esc(x.name.split(' ')[0])}</b><span>${esc(x.where || (x.home ? 'Home' : x.label))}</span></div>${find}</div>`; }).join('')}</div>`};
+    // GitHub #30: Wide gives each person a column with their name and where they are; on every size a face opens that person's popup.
+    if (z === 'w') return {cls: 'tt-fam-w', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family', `<small class="tt-badge">${home} of ${ps.length} home</small>`)}<div class="tt-fw">${ps.slice(0, 4).map(x => `<div class="tt-fwp">${favBtn(x, avatar(x, ctx.hassUrl))}<b>${esc(x.name.split(' ')[0])}</b><span>${esc(x.where || (x.home ? 'Home' : x.label))}</span></div>`).join('')}</div>`};
+    return {cls: '', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family')}<div><div class="tt-fam">${ps.slice(0, 5).map(x => favBtn(x, avatar(x, ctx.hassUrl))).join('')}</div><div class="tt-s">${home} of ${ps.length} home</div></div>`};
   },
   person: (ctx, id, z) => {
     const x = ctx.m.people.find(y => y.id === id);
