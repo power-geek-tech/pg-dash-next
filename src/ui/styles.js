@@ -940,8 +940,8 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .hr b{font-size:14px;color:var(--ink);font-weight:600}
 .hr small{font-size:11.5px;color:var(--cool);min-height:14px}
 .hr.now time{color:var(--accent);font-weight:650}
-.wdays{display:flex;flex-direction:column;gap:2px;border-radius:18px;background:var(--tile);padding:6px 14px}
-.wday{display:grid;grid-template-columns:minmax(90px,1.1fr) 26px minmax(80px,1fr) 44px 40px minmax(90px,2fr) 40px;gap:10px;align-items:center;min-height:42px;font-size:14px}
+.wdays{display:flex;flex-direction:column;gap:2px;border-radius:18px;background:var(--tile);padding:6px 14px;container-type:inline-size}
+.wday{display:grid;grid-template-columns:minmax(64px,1.1fr) 26px minmax(0,1fr) 48px 40px minmax(40px,2fr) 40px;gap:10px;align-items:center;min-height:42px;font-size:14px}
 .wday b{font-weight:600}
 button.wday{width:100%;text-align:left;border-radius:10px;padding:0 6px;margin:0 -6px;box-sizing:content-box;color:inherit;font:inherit;cursor:pointer}
 button.wday:active{background:var(--track)}
@@ -957,7 +957,10 @@ button.wday:active{background:var(--track)}
 .wxd-facts b{margin-left:auto;font-weight:650;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wday .ic svg.i{width:22px;height:22px}
 .wday .lab{color:var(--ink2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wday .wet{color:var(--cool);font-size:12.5px;text-align:right}
+.wday .wet{color:var(--cool);font-size:12.5px;text-align:right;white-space:nowrap}
+/* GitHub #25: a narrow card drops the condition's word, then the rain amount, so the high always shows (the icon and the popup keep both). */
+@container (max-width:460px){.wday{grid-template-columns:minmax(64px,1fr) 26px 48px 36px minmax(40px,2fr) 36px;gap:8px}.wday .lab{display:none}}
+@container (max-width:320px){.wday{grid-template-columns:minmax(56px,1fr) 24px 34px minmax(30px,2fr) 34px}.wday .wet{display:none}}
 .wday .lo{color:var(--ink3);text-align:right}
 .wday .hi{text-align:right}
 .wday .range{position:relative;height:6px;border-radius:3px;background:var(--track)}
