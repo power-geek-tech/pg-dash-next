@@ -38,6 +38,8 @@ Everything in PG Dash works with three touches. Learn these and you know the who
 
 > **Why press and hold?** On a wall tablet there's no mouse to hover with and no room for little gear icons on every tile. Hiding the extras behind a hold keeps the screen clean and the buttons big, and means a quick tap never renames or hides something by accident.
 
+> **Why won't something at the very bottom of my phone hold?** The bottom edge of a phone's screen belongs to its own swipes (the home pill, switching apps). So a hold that starts in the last finger's width of the screen, or below a dock at the bottom, opens nothing. A tap there still works, and anything you'd hold is a scroll away.
+
 > **Why does Rename say "On this display only"?** Changes you make in PG Dash are saved for **that display**. Your Home Assistant names, areas and automations are never changed, so nothing else in your home breaks. The one exception is *Move to another room → Also move it in Home Assistant*, which asks first and is only for administrators.
 
 ---

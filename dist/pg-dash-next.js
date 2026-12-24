@@ -1,8 +1,8 @@
-// PG Dash (Next) v3.2.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.2.1 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.2.0';
+const PG_DASH_VERSION = '3.2.1';
 // \u2500\u2500 src/core/names.js
 const SEPARATORS = /\s+(?:Dimmer|Switch|Relay|Plug)\s+(?=\S)/i;
 function stripArea(label, areaName) {
@@ -16928,6 +16928,13 @@ if (!raf && moves()) raf = requestAnimationFrame(frame);
 remove() { cancelAnimationFrame(raf); raf = 0; pic.remove(); grid.remove(); },
 };
 }
+// \u2500\u2500 src/core/gesture.js
+const GESTURE_STRIP = 24;
+function inGestureStrip({y, height, touch = true, dockBottom = null}) {
+if (!touch || !(height > 0)) return false;
+if (y >= height - GESTURE_STRIP) return true;
+return dockBottom != null && y > dockBottom;
+}
 // \u2500\u2500 src/index.js
 const SCRIPT_URL = scriptUrlOf(new Error().stack);
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
@@ -20922,6 +20929,7 @@ if (ev.key === 'Enter' && ev.target.matches('[data-alias-input]')) this.shadowRo
 if (ev.key === 'Enter' && ev.target.matches('[data-space-name]')) this.shadowRoot.querySelector('[data-act=space-name-save]')?.click();
 });
 root.addEventListener('contextmenu', ev => {
+if (this._edgeDown && Date.now() - (this._lastTouch || 0) < 3000) return ev.preventDefault();
 if (ev.target.closest('[data-lesson]')) { ev.preventDefault(); if (!this._g?.lesson && this._lesson?.step === 'hold') this._act({dataset: {act: 'lesson-open'}}); return; }
 if (ev.target.closest('.tile,.tt,.sc,[data-hold],[data-move]')) ev.preventDefault();
 else if (this._g?.spot) ev.preventDefault();
@@ -21162,6 +21170,7 @@ this._render();
 }
 _down(ev) {
 if (ev.target.closest?.('.ha-host')) return;
+this._edgeDown = ev.pointerType === 'touch' && inGestureStrip({y: ev.clientY, height: innerHeight, dockBottom: this._dockBottom(ev)});
 this._rise(this._g);
 if (this._clock || Date.now() - (this._clockClosedAt || 0) < 350) return;
 const sh = this._layoutInfo?.name === 'phone' && ev.target.closest('#sheet-root .sheet');
@@ -21563,11 +21572,19 @@ g.sheet.style.transform = '';
 setTimeout(() => g.sheet.classList.remove('settle'), 260);
 }
 _holdAfter(g, fn) {
+if (this._edgeDown) return;
 const view = this._view, at = Date.now();
 g.hold = setTimeout(() => {
-if (this._g !== g || this._view !== view || document.hidden || Date.now() - at > HOLD_MS + 1000) { if (this._g === g) this._dropTouch(); return; }
+if (this._g !== g || this._view !== view || document.hidden || document.hasFocus?.() === false || Date.now() - at > HOLD_MS + 1000) { if (this._g === g) this._dropTouch(); return; }
 fn();
 }, HOLD_MS);
+}
+_dockBottom(ev) {
+if (ev.target.closest?.('#sheet-root')) return null;
+const pg = this.shadowRoot.querySelector('.pg');
+if (pg?.dataset.dock !== 'bottom') return null;
+const r = this.shadowRoot.querySelector('.rail')?.getBoundingClientRect();
+return r?.height ? r.bottom : null;
 }
 _dropTouch() { if (this._g && !this._g.held) this._cancel(); }
 _cancel() {

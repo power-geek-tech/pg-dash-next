@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.2.1 (unreleased)
+
+- **No more menus from the phone's home swipe:** on Android phones, especially in the Home Assistant app, swiping up from the bottom edge to go home, switch apps or open the recent apps could still open the hold menu of whatever was under your finger, such as a shortcut showing through below the dock. 3.1.3 caught this only when Android said it had taken the touch, and in the Home Assistant app it doesn't always say so. Now a hold that starts at the screen's bottom edge, or below a dock at the bottom, opens nothing, on every device. A tap there still works. A hold also no longer opens a menu if PG Dash has stopped being the app in front by the time it would open.
+
 ## 3.2.0 (2026-12-24)
 
 - **Ring device shows it's working:** after **Ring** on a person, a wheel turns on the button while Home Assistant starts the ring, then the popup says **Now ringing** with Stop. Before, the popup could wait without a sign until the ring was over, because PG Dash asked Home Assistant to run the whole ring and answer at the end; now Home Assistant answers once the first ring has gone to the phone. If it doesn't answer in 15 seconds, PG Dash says so. The phone can't tell a display that it's ringing, so **Now ringing** means Home Assistant has sent it. The wheel stays still with reduced motion.

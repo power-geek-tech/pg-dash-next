@@ -114,6 +114,7 @@ import {createSky} from './ui/skyscape.js';
 import {createThemeFiles, FILE_SKINS, OVER_FLAT_SKINS, themeFull} from './core/themefile.js';
 import {shownSkin, holdFor, newRule, editRule, shiftRule, normalizeSchedule, defaultRules, modeNow} from './core/schedule.js';
 import {birthdaysNow, normalizeBirthdays, newBirthday, editBirthday, namesText, PREVIEW_MS} from './core/birthday.js';
+import {inGestureStrip} from './core/gesture.js';
 import {bdDecor, bdConfetti} from './ui/birthday.js';
 
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
@@ -4708,6 +4709,7 @@ class PgDash extends HTMLElement {
       if (ev.key === 'Enter' && ev.target.matches('[data-space-name]')) this.shadowRoot.querySelector('[data-act=space-name-save]')?.click();
     });
     root.addEventListener('contextmenu', ev => {
+      if (this._edgeDown && Date.now() - (this._lastTouch || 0) < 3000) return ev.preventDefault();   // a system swipe's press (item 100)
       // The lesson's lamp: a right-click, or the keyboard's menu key, opens its menu too (a finger's long press is timed in _down).
       if (ev.target.closest('[data-lesson]')) { ev.preventDefault(); if (!this._g?.lesson && this._lesson?.step === 'hold') this._act({dataset: {act: 'lesson-open'}}); return; }
       if (ev.target.closest('.tile,.tt,.sc,[data-hold],[data-move]')) ev.preventDefault();
@@ -4977,6 +4979,7 @@ class PgDash extends HTMLElement {
 
   _down(ev) {
     if (ev.target.closest?.('.ha-host')) return;   // a Home Assistant card's own touches are its own (3.1.0); its menu is on the strip above
+    this._edgeDown = ev.pointerType === 'touch' && inGestureStrip({y: ev.clientY, height: innerHeight, dockBottom: this._dockBottom(ev)});   // the system's swipes start here (item 100)
     this._rise(this._g);   // a second finger takes over
     if (this._clock || Date.now() - (this._clockClosedAt || 0) < 350) return;   // Clock Mode has plain buttons only
     // Phone: a panel's header drags down to close it (once the panel is scrolled to its top).
@@ -5420,12 +5423,24 @@ class PgDash extends HTMLElement {
 
   // A long press's timer. It opens nothing once the touch has ended or been replaced, the page has changed, the app is in the
   // background, or the timer comes back late (Android holds timers while another app is open, and lets them run on return).
+  // A press where the system's swipes start (the screen's bottom strip, or under a bottom dock) holds for nothing (item 100), and a
+  // timer that runs out after the window lost its focus (Recents, the notification shade) opens nothing either.
   _holdAfter(g, fn) {
+    if (this._edgeDown) return;
     const view = this._view, at = Date.now();
     g.hold = setTimeout(() => {
-      if (this._g !== g || this._view !== view || document.hidden || Date.now() - at > HOLD_MS + 1000) { if (this._g === g) this._dropTouch(); return; }
+      if (this._g !== g || this._view !== view || document.hidden || document.hasFocus?.() === false || Date.now() - at > HOLD_MS + 1000) { if (this._g === g) this._dropTouch(); return; }
       fn();
     }, HOLD_MS);
+  }
+
+  // The bottom edge of a dock that lies along the screen's bottom, for a press on the page (a popup's own rows don't count).
+  _dockBottom(ev) {
+    if (ev.target.closest?.('#sheet-root')) return null;
+    const pg = this.shadowRoot.querySelector('.pg');
+    if (pg?.dataset.dock !== 'bottom') return null;
+    const r = this.shadowRoot.querySelector('.rail')?.getBoundingClientRect();
+    return r?.height ? r.bottom : null;
   }
 
   // Ends a touch the system took over without telling the page.
