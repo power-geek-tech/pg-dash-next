@@ -94,6 +94,10 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.2.1
+
+- 👆 **No more menus from the phone's home swipe**: swiping up from the bottom edge, in the Home Assistant app on Android too, no longer opens the hold menu of whatever was under your finger.
+
 ## What's new in 3.2.0
 
 - 📱 **Ring device shows it's working**: a wheel turns while Home Assistant starts the ring, then *Now ringing*. A person's popup lists only their own phones.

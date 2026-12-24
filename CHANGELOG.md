@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.2.1 (unreleased)
+## 3.2.1 (2026-12-24)
 
 - **No more menus from the phone's home swipe:** on Android phones, especially in the Home Assistant app, swiping up from the bottom edge to go home, switch apps or open the recent apps could still open the hold menu of whatever was under your finger, such as a shortcut showing through below the dock. 3.1.3 caught this only when Android said it had taken the touch, and in the Home Assistant app it doesn't always say so. Now a hold that starts at the screen's bottom edge, or below a dock at the bottom, opens nothing, on every device. A tap there still works. A hold also no longer opens a menu if PG Dash has stopped being the app in front by the time it would open.
 
