@@ -350,7 +350,10 @@ export const ANNOUNCE_CSS = `
 .pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-vol{width:100%;margin-inline:auto;padding-left:30px;box-sizing:border-box}.pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-vol b{min-width:48px;text-align:left}   /* the number's width matched on the icon's side, so the bar sits in the middle */
 .pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-text{width:100%;text-align:left}
 .pg[data-layout=wide] .ann{align-items:stretch}
-.pg[data-layout=wide] .ann-talkcard{min-height:calc(100vh - 96px);justify-content:space-evenly}
+.pg[data-layout=wide] .ann-talkcard{min-height:min(calc(100vh - 96px),100%);justify-content:space-evenly}
+/* GitHub #29: on a short window the talk card scrolls inside itself (Wide), or the page scrolls (the other layouts), so Voice stays reachable. */
+.pg[data-layout=wide] .ann>.ann-talkcard{max-height:100%;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.pg:not([data-layout=wide]) #view>.view[data-key=announce]{overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
 .ann-mode{align-self:center}
 .ann-mode button .i{width:16px;height:16px;margin-right:6px;vertical-align:-3px}
 .ann-voice{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 0}
