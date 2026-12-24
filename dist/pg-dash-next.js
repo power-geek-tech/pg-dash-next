@@ -10283,7 +10283,9 @@ const VEHICLES_CSS = `
 .car-stat.t-bad .car-ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
 .car-stat.t-dim{opacity:.6}
 .car-upd{font-size:12px;color:var(--ink3)}
-.car-btns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.car-btns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;margin-top:auto}
+/* GitHub #28: cars side by side are one height, their buttons on one line at the bottom. */
+.pg:not([data-layout=phone]) .cars{align-items:stretch}
 .car-btn{height:40px;justify-content:center;padding:0 6px;font-size:13px;gap:5px;min-width:0;overflow:hidden}
 .car-btn svg{width:16px;height:16px;flex:none}
 .car-btn.on{background:rgba(var(--glow),.18);border-color:transparent;color:var(--accent)}
