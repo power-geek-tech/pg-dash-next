@@ -175,8 +175,16 @@ ${TT} .tt-fl{display:grid;gap:8px;margin-top:10px}${TT} .tt-fp{display:flex;alig
 ${TT}.tt-today .tt-evs{margin-top:10px}
 ${TT} .tt-find-b{width:48px;height:48px;border-radius:24px;display:grid;place-items:center;background:var(--accent);color:#fff;flex:none}${TT}.tt-find.on .tt-find-b{background:var(--bad,#e5484d)}${TT}.tt-find.on{box-shadow:inset 0 0 0 2px var(--accent)}${TT} .tt-find-b .ring-spin{width:20px;height:20px}
 ${TT} .tt-tk i{width:30px;height:30px;border-radius:15px;border:2px solid var(--ink3);display:grid;place-items:center;color:transparent;flex:none}${TT} .tt-tk svg.i{width:18px;height:18px}
-${TT} .tt-score{display:flex;align-items:center;justify-content:space-between;gap:6px}${TT} .tt-score b{font-size:38px;letter-spacing:-.04em;line-height:1}${TT} .tt-score b.dim{color:var(--ink2)}${TT} .tt-vs{color:var(--ink2);font-size:20px}
-${TT} .tt-logo{width:42px;height:42px;object-fit:contain;flex:none}${TT} .tt-logo.none{display:block;border-radius:21px;background:var(--c)}
+${TT} .tt-score{display:flex;align-items:center;justify-content:space-between;gap:6px}${TT} .tt-score>b{font-size:38px;letter-spacing:-.04em;line-height:1}${TT} .tt-score>b.dim{color:var(--ink2)}${TT} .tt-vs{color:var(--ink2);font-size:20px}
+/* a sports tile's crests (3.7.0): a logo, or the short name on a disc in the team's color; the logos large and faint behind, else the sport's icon */
+${TT} .tt-logo{width:42px;height:42px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--c,var(--track));box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+${TT} .tt-logo b{font-size:12px;font-weight:800;letter-spacing:.02em;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+${TT} .tt-logo.has-logo{background:none;box-shadow:none;border-radius:0}${TT} .tt-logo.has-logo b{display:none}${TT} .tt-logo img{width:100%;height:100%;object-fit:contain}
+${TT}.tt-l .tt-logo{width:76px;height:76px}${TT}.tt-l .tt-logo b{font-size:19px}${TT}.tt-l .tt-score>b{font-size:64px}
+${TT} .tt-crest{position:absolute!important;inset:0;pointer-events:none;overflow:hidden}
+${TT} .tt-crest img{position:absolute;top:6%;height:80%;width:62%;object-fit:contain;opacity:.2}
+${TT} .tt-crest .g0{left:-14%;object-position:left center}${TT} .tt-crest .g1{right:-14%;object-position:right center}${TT} .tt-crest.one img{left:auto;right:-6%;top:12%;height:60%;width:96%;object-position:right center;opacity:.24}
+${TT} .tt-crest:has(img)~.tt-spic{display:none}${TT} .tt-spic{top:14%;bottom:auto;right:-8%;width:56%;opacity:.13}${TT}.tt-w .tt-spic{width:30%;top:-12%}
 ${TT}.tt-game{background:linear-gradient(105deg,color-mix(in srgb,var(--ta) 46%,var(--glass-solid)) 0 46%,color-mix(in srgb,var(--tb) 44%,var(--glass-solid)) 54% 100%)!important;border-color:color-mix(in srgb,var(--ta) 50%,transparent)}
 ${TT}.tt-show{background:linear-gradient(155deg,color-mix(in srgb,var(--ta) 58%,var(--glass-solid)),color-mix(in srgb,var(--ta) 22%,var(--glass-solid)))!important;border-color:color-mix(in srgb,var(--ta) 60%,transparent)}
 ${TT}:is(.tt-game,.tt-show) :is(.tt-hd,.tt-s){color:var(--ink)}

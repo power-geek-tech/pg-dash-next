@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.7.0 (not released yet)
+
+- **Sports tiles with a picture:** on Tiles, a team's tile and the Sports tile show both teams' logos large and faint behind the score, and the logos get bigger on a Large tile. A wrestling show's tile has the show's logo behind its name and beside it. With logos off, a team without a logo, or one that doesn't load, the side shows the team's short name on a disc in its color (no more plain dot or gap), and the sport's icon (football, basketball, baseball, hockey or soccer, else a trophy) goes behind. The heading shows the sport's icon too. A bye week no longer shows *vs* and an empty opponent.
+
 ## 3.6.0 (2026-12-25)
 
 - **Select several in Find a Device** ([#39](https://github.com/power-geek-tech/pg-dash-next/issues/39)): **Settings → Find a Device → Select several**, tick what you want (search again to pick from other devices, and the ticks stay), then **Add to a room** puts them all in one room on this display, with one Undo. Moving them in Home Assistant itself is still one at a time, from each one's own page.

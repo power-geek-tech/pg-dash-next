@@ -1,9 +1,9 @@
-// PG Dash (Next) v3.6.0 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.7.0 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // "PG Dash" and "Power Geek Technologies" are names of Power Geek Technologies. Copies must keep this notice and the license; forks must use a different name.
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.6.0';
+const PG_DASH_VERSION = '3.7.0';
 // \u2500\u2500 src/core/names.js
 const SEPARATORS = /\s+(?:Dimmer|Switch|Relay|Plug)\s+(?=\S)/i;
 function stripArea(label, areaName) {
@@ -6008,6 +6008,11 @@ input:'<path d="M3 12h11M10.5 8l4 4-4 4"/><path d="M13 4.5h5A2.5 2.5 0 0 1 20.5 
 library:'<path d="M5 4v16M9 4v16"/><path d="m13 4.8 3.9-1 4 15.5-3.9 1Z"/>',
 updown:'<path d="M8 20V4L4.5 7.5M8 4l3.5 3.5M16 4v16l-3.5-3.5M16 20l3.5-3.5"/>',
 trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M9.5 17h5"/>',
+football:'<ellipse cx="12" cy="12" rx="9.5" ry="5.5" transform="rotate(-45 12 12)"/><path d="m9.5 14.5 5-5M10 12l2 2M12 10l2 2"/>',
+basketball:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5v17M6.2 5.8a9 9 0 0 1 0 12.4M17.8 5.8a9 9 0 0 0 0 12.4"/>',
+baseball:'<circle cx="12" cy="12" r="8.5"/><path d="M7 5.2a9 9 0 0 1 0 13.6M17 5.2a9 9 0 0 0 0 13.6"/>',
+hockey:'<path d="M8 3l5.2 13a2 2 0 0 0 1.9 1.3H20"/><ellipse cx="6.5" cy="18.5" rx="3.5" ry="1.6"/>',
+soccer:'<circle cx="12" cy="12" r="8.5"/><path d="m12 8.2 3.2 2.3-1.2 3.7h-4l-1.2-3.7Z"/><path d="M12 8.2V3.5M15.2 10.5l4.4-1.4M14 14.2l2.7 3.7M10 14.2l-2.7 3.7M8.8 10.5 4.4 9.1"/>',
 megaphone:'<path d="m3 11 18-5v12L3 14v-3Z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
 keyboard:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
 swap:'<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>',
@@ -6803,8 +6808,16 @@ ${TT} .tt-fl{display:grid;gap:8px;margin-top:10px}${TT} .tt-fp{display:flex;alig
 ${TT}.tt-today .tt-evs{margin-top:10px}
 ${TT} .tt-find-b{width:48px;height:48px;border-radius:24px;display:grid;place-items:center;background:var(--accent);color:#fff;flex:none}${TT}.tt-find.on .tt-find-b{background:var(--bad,#e5484d)}${TT}.tt-find.on{box-shadow:inset 0 0 0 2px var(--accent)}${TT} .tt-find-b .ring-spin{width:20px;height:20px}
 ${TT} .tt-tk i{width:30px;height:30px;border-radius:15px;border:2px solid var(--ink3);display:grid;place-items:center;color:transparent;flex:none}${TT} .tt-tk svg.i{width:18px;height:18px}
-${TT} .tt-score{display:flex;align-items:center;justify-content:space-between;gap:6px}${TT} .tt-score b{font-size:38px;letter-spacing:-.04em;line-height:1}${TT} .tt-score b.dim{color:var(--ink2)}${TT} .tt-vs{color:var(--ink2);font-size:20px}
-${TT} .tt-logo{width:42px;height:42px;object-fit:contain;flex:none}${TT} .tt-logo.none{display:block;border-radius:21px;background:var(--c)}
+${TT} .tt-score{display:flex;align-items:center;justify-content:space-between;gap:6px}${TT} .tt-score>b{font-size:38px;letter-spacing:-.04em;line-height:1}${TT} .tt-score>b.dim{color:var(--ink2)}${TT} .tt-vs{color:var(--ink2);font-size:20px}
+/* a sports tile's crests (3.7.0): a logo, or the short name on a disc in the team's color; the logos large and faint behind, else the sport's icon */
+${TT} .tt-logo{width:42px;height:42px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--c,var(--track));box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+${TT} .tt-logo b{font-size:12px;font-weight:800;letter-spacing:.02em;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+${TT} .tt-logo.has-logo{background:none;box-shadow:none;border-radius:0}${TT} .tt-logo.has-logo b{display:none}${TT} .tt-logo img{width:100%;height:100%;object-fit:contain}
+${TT}.tt-l .tt-logo{width:76px;height:76px}${TT}.tt-l .tt-logo b{font-size:19px}${TT}.tt-l .tt-score>b{font-size:64px}
+${TT} .tt-crest{position:absolute!important;inset:0;pointer-events:none;overflow:hidden}
+${TT} .tt-crest img{position:absolute;top:6%;height:80%;width:62%;object-fit:contain;opacity:.2}
+${TT} .tt-crest .g0{left:-14%;object-position:left center}${TT} .tt-crest .g1{right:-14%;object-position:right center}${TT} .tt-crest.one img{left:auto;right:-6%;top:12%;height:60%;width:96%;object-position:right center;opacity:.24}
+${TT} .tt-crest:has(img)~.tt-spic{display:none}${TT} .tt-spic{top:14%;bottom:auto;right:-8%;width:56%;opacity:.13}${TT}.tt-w .tt-spic{width:30%;top:-12%}
 ${TT}.tt-game{background:linear-gradient(105deg,color-mix(in srgb,var(--ta) 46%,var(--glass-solid)) 0 46%,color-mix(in srgb,var(--tb) 44%,var(--glass-solid)) 54% 100%)!important;border-color:color-mix(in srgb,var(--ta) 50%,transparent)}
 ${TT}.tt-show{background:linear-gradient(155deg,color-mix(in srgb,var(--ta) 58%,var(--glass-solid)),color-mix(in srgb,var(--ta) 22%,var(--glass-solid)))!important;border-color:color-mix(in srgb,var(--ta) 60%,transparent)}
 ${TT}:is(.tt-game,.tt-show) :is(.tt-hd,.tt-s){color:var(--ink)}
@@ -8444,6 +8457,8 @@ const days = Math.round(min / 1440);
 return days < 14 ? `in ${days} days` : days < 60 ? `in ${Math.round(days / 7)} weeks` : `in ${Math.round(days / 30.4)} months`;
 }
 const SP_START_WORDS = {hockey: 'Puck drop', basketball: 'Tipoff', football: 'Kickoff', soccer: 'Kickoff', rugby: 'Kickoff', australian_football: 'Bounce', baseball: 'First pitch', softball: 'First pitch', volleyball: 'First serve', tennis: 'First serve', golf: 'Tee off', racing: 'Green flag', mma: 'Fight', wrestling: 'Bell', cricket: 'First ball'};
+const SPORT_ICONS = {football: 'football', american_football: 'football', basketball: 'basketball', baseball: 'baseball', softball: 'baseball', hockey: 'hockey', ice_hockey: 'hockey', soccer: 'soccer'};
+const sportIcon = g => (g?.kind === 'show' ? 'trophy' : SPORT_ICONS[String(g?.sport || '').toLowerCase().replace(/[\s-]+/g, '_')] || 'trophy');
 const startWord = g => SP_START_WORDS[String(g.sport || '').toLowerCase().replace(/[\s-]+/g, '_')] || 'Starts';
 function whenParts(g, now, use24 = false) {
 if (!g.at) return {day: 'Soon', date: '', time: ''};
@@ -13502,6 +13517,10 @@ const tlHd = (ic, t, badge = '') => `<div class="tt-hd">${icon(ic)}<span>${esc(t
 const tlDoing = (ic, c = '') => `<i class="tt-do ${c}">${ic === 'eq' ? '<b></b><b></b><b></b>' : icon(ic)}</i>`;
 const tlFx = (ctx, html) => (ctx.tileFx === 'off' ? '' : html);
 const tlBg = (ctx, cls, css = '', inner = '') => tlFx(ctx, `<i class="tt-bg ${cls}" style="${css}" aria-hidden="true">${inner}</i>`);
+const tlBadge = (t, logos) => (logos && t?.logo
+? `<span class="tt-logo has-logo"><img src="${esc(t.logo)}" alt="" loading="lazy" onerror="this.parentNode.classList.remove('has-logo');this.remove()"><b>${esc(String(t.abbr || '').slice(0, 4))}</b></span>`
+: `<span class="tt-logo" style="--c:${esc(t?.color || 'var(--track)')}"><b>${esc(String(t?.abbr || '').slice(0, 4))}</b></span>`);
+const tlCrest = (logos, ic, one = false) => `<span class="tt-crest${one ? ' one' : ''}" aria-hidden="true">${logos.map((l, i) => (l ? `<img class="g${i}" src="${esc(l)}" alt="" loading="lazy" onerror="this.remove()">` : '')).join('')}</span><span class="tt-bgic tt-spic" aria-hidden="true">${icon(ic)}</span>`;
 const tlName = (ctx, id, fallback) => ctx.p.aliases?.[id] || fallback;
 const tlDev = (ctx, e) => ctx.p.aliases?.[e.id] || (ctx.screenName && ctx.m.rooms[e.room]?.name === ctx.screenName ? e.name : e.fullName || e.name);
 function tilesNow(ctx) {
@@ -13848,19 +13867,22 @@ return {cls: '', label: `${name}: ${items.length} left`, body: `${tlHd('tasks', 
 },
 sports: (ctx, id, z) => {
 const games = shownGames(ctx.states, ctx.p, ctx.now), g = games[0];
-if (!g) return {cls: '', label: 'Sports: no games', body: `${tlHd('trophy', 'Sports')}<div class="tt-s">No games</div>`};
+if (!g) return {cls: 'tt-nogame', label: 'Sports: no games', body: `${tlCrest([], 'trophy')}${tlHd('trophy', 'Sports')}<div class="tt-s">No games</div>`};
 return TILE_VIEWS.team(ctx, `team:${g.id}`, z, games.filter(x => x.state === 'IN').length > 0 ? 'Game on now' : 'Sports');
 },
 team: (ctx, id, z, head = null) => {
 const g = shownGames(ctx.states, ctx.p, ctx.now).find(x => `team:${x.id}` === id);
 if (!g) return null;
-const st = gameStatus(g, ctx.now, {use24: ctx.use24}), logos = ctx.p.sportsLogos !== false;
-const badge = t => (logos && t?.logo ? `<img class="tt-logo" src="${esc(t.logo)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<span class="tt-logo none" style="--c:${esc(t?.color || 'var(--track)')}"></span>`);
-if (g.kind === 'show') return {cls: 'tt-show', style: `--ta:${esc(wrestlingMark(g).color || g.team.color || 'var(--accent)')}`, label: `${g.team.name}: ${g.show.name}, ${st}`, body: `${tlHd('trophy', head || tlName(ctx, g.id, g.team.name))}<div><div class="tt-n tt-clip">${esc(g.show.name)}</div><div class="tt-s">${g.state === 'IN' ? '<i class="tt-dot"></i>' : ''}${esc(st)}</div></div>`};
-const scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null;
-return {cls: `tt-game${g.state === 'IN' ? ' tt-live' : ''}`, style: `--ta:${esc(g.team.color || '#2962c4')};--tb:${esc(g.opp.color || '#8c582a')}`, label: `${g.team.name || g.team.abbr}${scored ? ` ${g.team.score}, ${g.opp.name || g.opp.abbr} ${g.opp.score}` : ` ${g.home ? 'vs' : 'at'} ${g.opp.name || g.opp.abbr}`}. ${st}`,
-body: `${tlHd('trophy', head || tlName(ctx, g.id, g.team.name || g.team.abbr))}
-      <div><div class="tt-score">${badge(g.team)}${scored ? `<b class="num">${g.team.score}</b><b class="num dim">${g.opp.score}</b>` : `<span class="tt-vs">${g.home ? 'vs' : 'at'}</span>`}${badge(g.opp)}</div>
+const st = gameStatus(g, ctx.now, {use24: ctx.use24}), logos = ctx.p.sportsLogos !== false, ic = sportIcon(g);
+if (g.kind === 'show') {
+const mark = wrestlingMark(g);
+return {cls: 'tt-show', style: `--ta:${esc(mark.color || g.team.color || 'var(--accent)')}`, label: `${g.team.name}: ${g.show.name}, ${st}`, body: `${tlCrest(logos ? [mark.logo] : [], ic, true)}${tlHd(ic, head || tlName(ctx, g.id, g.team.name))}
+      <div class="tt-row tt-bot">${tlBadge(mark, logos)}<div class="tt-grow"><div class="tt-n tt-clip">${esc(g.show.name)}</div><div class="tt-s">${g.state === 'IN' ? '<i class="tt-dot"></i>' : ''}${esc(st)}</div></div></div>`};
+}
+const scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null, alone = g.state === 'BYE' || g.state === 'NONE';
+return {cls: `tt-game${g.state === 'IN' ? ' tt-live' : ''}`, style: `--ta:${esc(g.team.color || '#2962c4')};--tb:${esc(g.opp.color || '#8c582a')}`, label: `${g.team.name || g.team.abbr}${scored ? ` ${g.team.score}, ${g.opp.name || g.opp.abbr} ${g.opp.score}` : alone ? '' : ` ${g.home ? 'vs' : 'at'} ${g.opp.name || g.opp.abbr}`}. ${st}`,
+body: `${tlCrest(logos ? [g.team.logo, alone ? null : g.opp.logo] : [], ic)}${tlHd(ic, head || tlName(ctx, g.id, g.team.name || g.team.abbr))}
+      <div><div class="tt-score">${tlBadge(g.team, logos)}${scored ? `<b class="num">${g.team.score}</b><b class="num dim">${g.opp.score}</b>` : alone ? '' : `<span class="tt-vs">${g.home ? 'vs' : 'at'}</span>`}${alone ? '' : tlBadge(g.opp, logos)}</div>
       <div class="tt-s">${g.state === 'IN' ? '<i class="tt-dot"></i>' : ''}${esc(st)}</div></div>`};
 },
 appliance: (ctx, id, z) => {

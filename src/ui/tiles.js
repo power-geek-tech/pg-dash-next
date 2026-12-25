@@ -10,7 +10,7 @@ import {shownClimate} from '../core/units.js';
 import {fanStep, helperChange, alarmModes, volumeControl, volumePlayer} from '../core/actions.js';
 import {skyScene, skyNight} from './wxsky.js';
 import {energyParts, energyNow, powerText, sparkPath} from '../core/energy.js';
-import {shownGames, gameStatus} from '../core/sports.js';
+import {shownGames, gameStatus, sportIcon} from '../core/sports.js';
 import {carReading, carWhere, carLockState} from '../core/cars.js';
 import {carDrawing, carCard} from './vehicles.js';
 import {wrestlingMark} from '../core/wrestling.js';
@@ -39,6 +39,15 @@ const tlHd = (ic, t, badge = '') => `<div class="tt-hd">${icon(ic)}<span>${esc(t
 const tlDoing = (ic, c = '') => `<i class="tt-do ${c}">${ic === 'eq' ? '<b></b><b></b><b></b>' : icon(ic)}</i>`;
 const tlFx = (ctx, html) => (ctx.tileFx === 'off' ? '' : html);
 const tlBg = (ctx, cls, css = '', inner = '') => tlFx(ctx, `<i class="tt-bg ${cls}" style="${css}" aria-hidden="true">${inner}</i>`);
+/**
+ * A team's crest on a sports tile (3.7.0): its logo, or (logos off, none, or it doesn't load) its short name on a disc in its color,
+ * as on the Sports page. A logo is only ever a web address (`spLogo()`).
+ */
+const tlBadge = (t, logos) => (logos && t?.logo
+  ? `<span class="tt-logo has-logo"><img src="${esc(t.logo)}" alt="" loading="lazy" onerror="this.parentNode.classList.remove('has-logo');this.remove()"><b>${esc(String(t.abbr || '').slice(0, 4))}</b></span>`
+  : `<span class="tt-logo" style="--c:${esc(t?.color || 'var(--track)')}"><b>${esc(String(t?.abbr || '').slice(0, 4))}</b></span>`);
+/** The tile's picture (3.7.0): the logos large and faint behind it, drawn once and never moving; with none, or none loading, the sport's icon. */
+const tlCrest = (logos, ic, one = false) => `<span class="tt-crest${one ? ' one' : ''}" aria-hidden="true">${logos.map((l, i) => (l ? `<img class="g${i}" src="${esc(l)}" alt="" loading="lazy" onerror="this.remove()">` : '')).join('')}</span><span class="tt-bgic tt-spic" aria-hidden="true">${icon(ic)}</span>`;
 const tlName = (ctx, id, fallback) => ctx.p.aliases?.[id] || fallback;
 /** A device's name: its short name on a screen named for its room ("Ceiling" on Living Room), else with the room ("Living Room Ceiling"). */
 const tlDev = (ctx, e) => ctx.p.aliases?.[e.id] || (ctx.screenName && ctx.m.rooms[e.room]?.name === ctx.screenName ? e.name : e.fullName || e.name);
@@ -418,19 +427,22 @@ export const TILE_VIEWS = {
   },
   sports: (ctx, id, z) => {
     const games = shownGames(ctx.states, ctx.p, ctx.now), g = games[0];
-    if (!g) return {cls: '', label: 'Sports: no games', body: `${tlHd('trophy', 'Sports')}<div class="tt-s">No games</div>`};
+    if (!g) return {cls: 'tt-nogame', label: 'Sports: no games', body: `${tlCrest([], 'trophy')}${tlHd('trophy', 'Sports')}<div class="tt-s">No games</div>`};
     return TILE_VIEWS.team(ctx, `team:${g.id}`, z, games.filter(x => x.state === 'IN').length > 0 ? 'Game on now' : 'Sports');
   },
   team: (ctx, id, z, head = null) => {
     const g = shownGames(ctx.states, ctx.p, ctx.now).find(x => `team:${x.id}` === id);
     if (!g) return null;
-    const st = gameStatus(g, ctx.now, {use24: ctx.use24}), logos = ctx.p.sportsLogos !== false;
-    const badge = t => (logos && t?.logo ? `<img class="tt-logo" src="${esc(t.logo)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<span class="tt-logo none" style="--c:${esc(t?.color || 'var(--track)')}"></span>`);
-    if (g.kind === 'show') return {cls: 'tt-show', style: `--ta:${esc(wrestlingMark(g).color || g.team.color || 'var(--accent)')}`, label: `${g.team.name}: ${g.show.name}, ${st}`, body: `${tlHd('trophy', head || tlName(ctx, g.id, g.team.name))}<div><div class="tt-n tt-clip">${esc(g.show.name)}</div><div class="tt-s">${g.state === 'IN' ? '<i class="tt-dot"></i>' : ''}${esc(st)}</div></div>`};
-    const scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null;
-    return {cls: `tt-game${g.state === 'IN' ? ' tt-live' : ''}`, style: `--ta:${esc(g.team.color || '#2962c4')};--tb:${esc(g.opp.color || '#8c582a')}`, label: `${g.team.name || g.team.abbr}${scored ? ` ${g.team.score}, ${g.opp.name || g.opp.abbr} ${g.opp.score}` : ` ${g.home ? 'vs' : 'at'} ${g.opp.name || g.opp.abbr}`}. ${st}`,
-      body: `${tlHd('trophy', head || tlName(ctx, g.id, g.team.name || g.team.abbr))}
-      <div><div class="tt-score">${badge(g.team)}${scored ? `<b class="num">${g.team.score}</b><b class="num dim">${g.opp.score}</b>` : `<span class="tt-vs">${g.home ? 'vs' : 'at'}</span>`}${badge(g.opp)}</div>
+    const st = gameStatus(g, ctx.now, {use24: ctx.use24}), logos = ctx.p.sportsLogos !== false, ic = sportIcon(g);
+    if (g.kind === 'show') {
+      const mark = wrestlingMark(g);
+      return {cls: 'tt-show', style: `--ta:${esc(mark.color || g.team.color || 'var(--accent)')}`, label: `${g.team.name}: ${g.show.name}, ${st}`, body: `${tlCrest(logos ? [mark.logo] : [], ic, true)}${tlHd(ic, head || tlName(ctx, g.id, g.team.name))}
+      <div class="tt-row tt-bot">${tlBadge(mark, logos)}<div class="tt-grow"><div class="tt-n tt-clip">${esc(g.show.name)}</div><div class="tt-s">${g.state === 'IN' ? '<i class="tt-dot"></i>' : ''}${esc(st)}</div></div></div>`};
+    }
+    const scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null, alone = g.state === 'BYE' || g.state === 'NONE';
+    return {cls: `tt-game${g.state === 'IN' ? ' tt-live' : ''}`, style: `--ta:${esc(g.team.color || '#2962c4')};--tb:${esc(g.opp.color || '#8c582a')}`, label: `${g.team.name || g.team.abbr}${scored ? ` ${g.team.score}, ${g.opp.name || g.opp.abbr} ${g.opp.score}` : alone ? '' : ` ${g.home ? 'vs' : 'at'} ${g.opp.name || g.opp.abbr}`}. ${st}`,
+      body: `${tlCrest(logos ? [g.team.logo, alone ? null : g.opp.logo] : [], ic)}${tlHd(ic, head || tlName(ctx, g.id, g.team.name || g.team.abbr))}
+      <div><div class="tt-score">${tlBadge(g.team, logos)}${scored ? `<b class="num">${g.team.score}</b><b class="num dim">${g.opp.score}</b>` : alone ? '' : `<span class="tt-vs">${g.home ? 'vs' : 'at'}</span>`}${alone ? '' : tlBadge(g.opp, logos)}</div>
       <div class="tt-s">${g.state === 'IN' ? '<i class="tt-dot"></i>' : ''}${esc(st)}</div></div>`};
   },
   appliance: (ctx, id, z) => {

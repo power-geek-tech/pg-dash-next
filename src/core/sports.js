@@ -133,6 +133,9 @@ export function startsIn(g, now) {
 }
 
 const SP_START_WORDS = {hockey: 'Puck drop', basketball: 'Tipoff', football: 'Kickoff', soccer: 'Kickoff', rugby: 'Kickoff', australian_football: 'Bounce', baseball: 'First pitch', softball: 'First pitch', volleyball: 'First serve', tennis: 'First serve', golf: 'Tee off', racing: 'Green flag', mma: 'Fight', wrestling: 'Bell', cricket: 'First ball'};
+/** The line icon for a game's sport (TeamTracker's `sport`), or the trophy for any other sport and for shows (3.7.0). */
+const SPORT_ICONS = {football: 'football', american_football: 'football', basketball: 'basketball', baseball: 'baseball', softball: 'baseball', hockey: 'hockey', ice_hockey: 'hockey', soccer: 'soccer'};
+export const sportIcon = g => (g?.kind === 'show' ? 'trophy' : SPORT_ICONS[String(g?.sport || '').toLowerCase().replace(/[\s-]+/g, '_')] || 'trophy');
 /** What a game's start is called in its sport: Puck drop, Tipoff, Kickoff, First pitch… or Starts. */
 export const startWord = g => SP_START_WORDS[String(g.sport || '').toLowerCase().replace(/[\s-]+/g, '_')] || 'Starts';
 

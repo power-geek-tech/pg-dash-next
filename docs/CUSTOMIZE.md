@@ -145,6 +145,7 @@ For homes with [TeamTracker](https://github.com/vasqued2/ha-teamtracker), the **
 - **Tap** a team's card or its Schedule row for the game's details, with a switch for Home's Sports card and the sensor in Home Assistant.
 - **Press and hold** it for **Rename** (this display only), **Move**, **On Home's Sports card**, **Hide** and **Sports settings**. Hidden teams come back from **Hidden** in the bar while adjusting the page, or from **Settings → Sports**.
 - The page is in the navigation only while Home Assistant has TeamTracker sensors. **Settings → Sports** turns it off and has the layout, logos and Home's card.
+- **On Tiles,** a team's tile (or the Sports tile) has both teams' logos large and faint behind the score, or a show's logo behind its name. With logos off, or a team that has none, each side is its short name on a disc in its color, and the sport's icon sits behind instead.
 
 ## A car's Details
 
