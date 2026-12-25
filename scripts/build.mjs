@@ -36,7 +36,7 @@ for (const {file, code} of order) for (const [, name] of code.matchAll(DECL)) {
 // Each module without its comments, indentation and blank lines (3.1.1, scripts/lean.mjs); its name stays, to find it in the file.
 const body = order.map(({file, code}) =>
   `// ── ${path.relative(root, file)}\n` + leanCode(code.replace(IMPORT, '').replace(/^export\s+/gm, '')).trim()).join('\n');
-const banner = `// PG Dash (Next) v${pkg.version} · MIT license · https://github.com/power-geek-tech/pg-dash-next\n// Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.\n`;
+const banner = `// PG Dash (Next) v${pkg.version} · Copyright (c) 2026 Power Geek Technologies · MIT license · https://github.com/power-geek-tech/pg-dash-next\n// "PG Dash" and "Power Geek Technologies" are names of Power Geek Technologies. Copies must keep this notice and the license; forks must use a different name.\n// Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.\n`;
 // ASCII-only output: non-ASCII characters (°, ·, “…”) become \u escapes, so the file is correct whatever charset it's served with.
 const ascii = s => s.replace(/[^\x00-\x7f]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const out = ascii(`${banner}(() => {\n'use strict';\nconst PG_DASH_VERSION = '${pkg.version}';\n${body}\n})();\n`);

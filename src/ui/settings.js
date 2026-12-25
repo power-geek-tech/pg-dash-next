@@ -219,7 +219,7 @@ function aboutCard(ctx) {
         ${kv([...(d ? [['System', OS_NAMES[d.os] || 'Unknown'], ...(d.screen ? [['Screen', d.screen.join(' × ')]] : []), ['Viewport', `${d.width} × ${d.height} at ${d.ratio}×`]] : []), ['Dashboard area', `${layout.width} × ${layout.height}${layout.zoom === 1 ? '' : ` at ${Math.round(layout.zoom * 100)}%`}`],
           ...(d ? [['Orientation', d.width > d.height ? 'Landscape' : 'Portrait']] : []), ['Browser', browser ? `${browser.name}${browser.version ? ` ${browser.version}` : ''}` : 'Unknown']])}
         <div class="sect-t">This dashboard</div>
-        ${kv([['Display ID', p.id], ['Found', `${Object.keys(m.rooms).length} rooms · ${Object.values(m.entities).filter(e => e.kind === 'light').length} lights · ${m.players.length} players · ${m.shortcuts.length} shortcuts`]])}
+        ${kv([['Display ID', p.id], ['Found', `${Object.keys(m.rooms).length} rooms · ${Object.values(m.entities).filter(e => e.kind === 'light').length} lights · ${m.players.length} players · ${m.shortcuts.length} shortcuts`], ['Made by', '© 2026 Power Geek Technologies · MIT license']])}
       </section>${haCard(ctx)}`;
 }
 

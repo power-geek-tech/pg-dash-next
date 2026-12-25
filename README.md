@@ -240,3 +240,9 @@ Bug reports and ideas are welcome in [Issues](https://github.com/power-geek-tech
 ## License
 
 [MIT](LICENSE) © 2026 Power Geek Technologies
+
+PG Dash is free and open source. You can use it, change it and share it under the MIT license, as long as every copy keeps the copyright notice and the license text.
+
+**The name is not part of the license.** "PG Dash", "PG Dash (Next)" and "Power Geek Technologies", and their logos, are names of Power Geek Technologies. Forks are welcome, but please give yours its own name and logo, and say it's based on PG Dash with a link back here. A fork must not suggest it is the official PG Dash or made by Power Geek Technologies.
+
+The official home of PG Dash is https://github.com/power-geek-tech/pg-dash-next.
