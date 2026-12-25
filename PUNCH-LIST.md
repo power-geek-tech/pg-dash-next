@@ -217,6 +217,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [ ] 106. Rooms page, Photos tiles: hide a room's name on its photo tile · *Sonnet*
 - [ ] 107. Weather: a short summary of the day, and warnings, in a day's popup · *Sonnet*
 - [ ] 108. Tile Home: the clock tile follows the real daylight outside · *Sonnet*
+- [ ] 112. GitHub #40: Tile Home room tiles can show the room's picture from Home Assistant (Plain / Photo) · *Sonnet* (added 2026-12-25; before 109, which reuses its picture loading and scrim)
 - [ ] 109. Tile Home: room photos on thermostat and room temperature tiles, and a room readings tile · *Opus*
 - [ ] 110. Custom photos on scene, script and automation shortcuts · *Opus* (*stop for a decision* on where photos are stored)
 - [ ] 111. Photos for lights, switches, fans and shades, and a Large / Small / Photo size for device tiles · *Opus* (after 110, reuses its photos)
@@ -1523,6 +1524,10 @@ Sorted by how much new code each needs: 105 to 108 change one tile or popup each
 **111. Photos and sizes for device tiles.** Lights, switches, fans and shades can get a photo; an admin can have all displays show it. It shows wherever that one device has its own tile, anywhere on the dashboard. Also a size choice like Rooms' tiles: Large, Small or Photo (Photo with no photo stays Large). Why: on your tablet a room's light, fan, shade and switch cards are large, need scrolling and leave a lot of dead space.
 
 **My view, as you asked:** not a bad idea, but the size choice is worth more than the photos and should come first in the item: Small alone fixes the scrolling and dead space for everyone, with no setup. Photos per device take an admin real time to set up, so keep them optional, and use the same picker and storage as 110. Also worth including: Small as the default on Mini and phones in room popups, decided in the plan.
+
+### 112. GitHub #40: room pictures on Tile Home's room tiles (added 2026-12-25)
+
+From your issue #40 (split out from #39). On a Tiles Home a room tile is plain black while nothing in the room is on. Add a setting like the Rooms page's *Room tiles*, for room tiles on a Tiles Home: **Plain** (default, as now, so updates change nothing) or **Photo**: a room with a picture in Home Assistant's area settings shows it behind the tile; rooms without one stay plain. The photo follows *Gray when the lights are off* (#26, profile `roomsGray`) like the Rooms page. No upload in PG Dash: the picture comes only from the area's Picture in Home Assistant. Text and chips get a fixed dark gradient scrim (no blend mode or filter, for weak tablets); load the picture at the tile's size and keep it cached across screens; a missing or broken picture falls back to plain. Sits before 109, which puts room photos on temperature tiles and should reuse this item's loading and scrim. Answer and close #40 when it's released.
 
 ## Roadmap research notes
 
