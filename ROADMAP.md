@@ -23,7 +23,11 @@ We're looking at a richer family map built into PG Dash, using your existing Hom
 ## Next up
 
 - **Doorbell popup.** When someone rings, their picture appears over whatever is on the display, with buttons to talk back and unlock the door. It isn't built yet. On Kiosk Satellite displays, its own UniFi Protect support covers this for UniFi doorbells in the meantime.
-- **More languages, starting with Italian.** PG Dash's own text in Italian, with the aim of following the language set in your Home Assistant profile. It's in American English today; units and the clock format can already be set for each display. Other languages can follow the same way. Requested in [issue 9](https://github.com/power-geek-tech/pg-dash-next/issues/9). **Norwegian** is planned next, asked for in [issue 22](https://github.com/power-geek-tech/pg-dash-next/issues/22). **Dutch** too, asked for in [issue 37](https://github.com/power-geek-tech/pg-dash-next/issues/37).
+- **Localization: PG Dash in your language.** PG Dash's own text is in American English today. This project makes it ready for any language, then adds languages one at a time:
+  - **Ready for translation first.** All of PG Dash's text moves into one list that can be translated, with plurals and word order handled properly. English stays exactly as it is.
+  - **Dates and times in your language.** Day and month names and the way dates are written follow the language. Units, the clock format and the time zone can still be set for each display.
+  - **Follows your Home Assistant profile.** PG Dash uses the language set in your Home Assistant profile, with a choice for each display, and falls back to English for a language it doesn't have yet.
+  - **The first languages: Italian, Norwegian and Dutch,** asked for in [issue 9](https://github.com/power-geek-tech/pg-dash-next/issues/9), [issue 22](https://github.com/power-geek-tech/pg-dash-next/issues/22) and [issue 37](https://github.com/power-geek-tech/pg-dash-next/issues/37). Each one will be checked by people who speak it before it ships. More can follow the same way, and help with translations is welcome.
 
 ## Later
 
