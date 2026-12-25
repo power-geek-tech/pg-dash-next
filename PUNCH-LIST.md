@@ -211,6 +211,16 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] GitHub #39 (3.6.0, made outside this list, released 2026-12-25 from main): Find a Device's *Select several* (`_findSel`, acts `find-select`/`find-pick`/`find-sel-clear`/`place-open-many`, `_placeMany()` in src/index.js, `pickRoomManySheet()` in src/ui/finder.js; on this display only) and `number`/`input_number` as room readings (`READING_KINDS` in src/core/finder.js). Phones: the Add button is also beside the search box, since `.settings-v` doesn't scroll there and the sticky bar can't stick. test/issue39.test.js. Checked in the demo at wide and phone. #39 closed; its room-picture request is #40, open: Plain or Photo (the area's picture in Home Assistant), no upload in PG Dash.
 - [ ] 104. GitHub #9, #22 and #37: interface languages (Italian, Norwegian, Dutch). Roadmap-sized: a string table and a language setting first, then one language at a time. #37's author offered to test · *Opus* (*stop for a decision* on scope before any code)
 
+**After 3.6.0, easiest first** (added and sorted 2026-12-25, from your list; details under *105 to 111* below. Normal rules: one item at a time, plan first, nothing pushed or released until you say)
+
+- [ ] 105. Tile Home: the sports tile shows a logo or icon, not just a color · *Sonnet*
+- [ ] 106. Rooms page, Photos tiles: hide a room's name on its photo tile · *Sonnet*
+- [ ] 107. Weather: a short summary of the day, and warnings, in a day's popup · *Sonnet*
+- [ ] 108. Tile Home: the clock tile follows the real daylight outside · *Sonnet*
+- [ ] 109. Tile Home: room photos on thermostat and room temperature tiles, and a room readings tile · *Opus*
+- [ ] 110. Custom photos on scene, script and automation shortcuts · *Opus* (*stop for a decision* on where photos are stored)
+- [ ] 111. Photos for lights, switches, fans and shades, and a Large / Small / Photo size for device tiles · *Opus* (after 110, reuses its photos)
+
 **The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items keep their numbers when the list is re-sorted. On 2026-12-18 it was sorted with what I marked top priority first, then quick items, then the heavier and research-first ones, with bugs before new features in each group. Then it was split by model, keeping that order. Item 14 is top priority but needs Opus, so it waits for round 2 unless I start it sooner. Items 14 to 39 came from a handoff brief on 2026-12-18 (see *Where items 14 to 39 came from* at the end). Why some items sit where they do:
 
 - **10** comes first because the light and fan popups missing their ID is a reported bug.
@@ -1493,6 +1503,26 @@ Today about 270 places in 30 files read the browser's local time (`getHours()`, 
 - **Setting:** profile `timeZone`: `auto` (follow the HA user profile's *Time zone* choice, `hass.locale.time_zone`: *server* → Home Assistant's, *local* → this device), `device` or `ha`. In Settings beside the clock format; exported; demo `tz=`.
 - **Tests:** `test/release350.test.js`, run with the process in New York and Home Assistant in Chicago, including both DST changes and the midnight between them. 3.5.0 on branch `103-time-zone`.
 - **Question:** default `auto` or `device`? `auto` only changes anything for someone whose HA profile already says *server* and whose device sits in another zone, which is the reporter's case; `device` is the strict "updates change nothing" reading.
+
+### 105 to 111: added 2026-12-25
+
+Sorted by how much new code each needs: 105 to 108 change one tile or popup each; 109 adds a tile; 110 needs a way to upload and keep photos that doesn't exist yet; 111 reuses 110's photos across every device tile, so it comes last.
+
+**105. Sports tile logo.** On Home's tile view, the sports card shouldn't be just a color: show a graphic. Note: TeamTracker's team logos already show inside the tile's game rows (`badge()` in src/ui/tiles.js, `sportsLogos`); check what's drawn when there's no game or no logo, and give it the team's logo, the league's, or a sport icon.
+
+**106. Hide the room name on photo tiles.** Rooms page, only while Room tiles is *Photos*, and only for a room with a photo: an option to hide its name on the tile (hold menu or Settings; per room or the whole house, your choice in the plan). If the photo is removed in Home Assistant, the tile goes back to a large tile with its name. There must always be some way to tell which room it is (for example the name on press-and-hold, or a small label).
+
+**107. Weather day summary.** Tapping a day on the Weather page: add a brief summary such as *Sunny in the morning, clear skies in the afternoon*, plus anything important the user should know, like an emergency or a tornado warning. Check what Home Assistant gives: weather entities have no text summary, so it may be built from the hourly forecast; warnings need an alerts integration (NWS alerts, Meteoalarm and others), found automatically, with nothing shown when there isn't one.
+
+**108. Clock tile daylight.** Tile Home's clock tile has a sun and its path to sunrise and sunset. Instead, the tile itself shows simulated daytime or nighttime following the real light outside (`sun.sun`): bright when it's light out, dark when it's dark, but clearly about outside and not just a black tile (a moon, stars, something creative). Keep it cheap on weak tablets: transform and opacity only, no blending.
+
+**109. Room photos on temperature tiles.** On Tile Home, the thermostat and room temperature tiles show the room's photo when Home Assistant has one (your downstairs thermostat would show the family room, since that's its area). Text must stay readable on any photo. A new room temperature tile shows the room's photo, temperature and its other readings (humidity and so on); a tap opens the history and details; its hold menu has switches to show or hide each reading.
+
+**110. Custom photos on shortcuts.** Shortcut tiles for automations, scripts, scenes and the like can get an uploaded photo. An admin can turn a photo on for all displays; for anyone else it stays on their own display, and two synced displays share it. Plan must settle where photos are kept (Home Assistant's own image upload, or the household data) and their size limits.
+
+**111. Photos and sizes for device tiles.** Lights, switches, fans and shades can get a photo; an admin can have all displays show it. It shows wherever that one device has its own tile, anywhere on the dashboard. Also a size choice like Rooms' tiles: Large, Small or Photo (Photo with no photo stays Large). Why: on your tablet a room's light, fan, shade and switch cards are large, need scrolling and leave a lot of dead space.
+
+**My view, as you asked:** not a bad idea, but the size choice is worth more than the photos and should come first in the item: Small alone fixes the scrolling and dead space for everyone, with no setup. Photos per device take an admin real time to set up, so keep them optional, and use the same picker and storage as 110. Also worth including: Small as the default on Mini and phones in room popups, decided in the plan.
 
 ## Roadmap research notes
 
