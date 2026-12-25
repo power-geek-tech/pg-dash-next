@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.4.0 (2026-12-24)
 
 - **Tiles stay where you put them** ([#35](https://github.com/power-geek-tech/pg-dash-next/issues/35)): while arranging, only the tile you drag moves. A placeholder shows where it will land, and only the tiles it covers make way, each to the place it left or the nearest free one; nothing changes size. Where there's no room, the placeholder turns amber and dropping there changes nothing. Removing, adding or resizing a tile leaves the others where they are, and a gap you leave stays a gap.
 - **No more "Main is full" beside empty space** ([#35](https://github.com/power-geek-tech/pg-dash-next/issues/35)): a card goes wherever it has room. In **Add a card**, tap a free place in the screen's picture to choose where it goes. When the chosen size doesn't fit, it says what's free (*A large tile needs 2×2; the most room free on Main is 1×1*) and offers the size that does.

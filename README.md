@@ -94,6 +94,13 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.4.0
+
+- 🧩 **Tiles stay where you put them**: drag one and only the tiles it covers make way, with a placeholder showing where it lands. Removing, adding or resizing a tile leaves the others alone.
+- ➕ **No more "Main is full" beside empty space**: a card goes wherever it fits, and **Add a card** lets you tap the free place you want.
+- ⚪ **Screen indicator** (Settings → Home Page): names, small dots, or nothing, so the tiles get the room.
+- ⌨️ Renaming a screen on a landscape tablet no longer loses the box when the keyboard opens.
+
 ## What's new in 3.3.0
 
 - 📣 **Announcements start fresh**: after 15 minutes untouched, the ticked speakers clear (or go back to a **Default group** you choose by holding it). **Settings → Announcements → Start fresh** sets the time, or Never.
