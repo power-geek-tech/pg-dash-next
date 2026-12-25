@@ -3,6 +3,7 @@
 // and holds are PG Dash's own: a light is a `data-tile` like every device tile, anything else names an existing action and menu.
 import {icon} from './icons.js';
 import {esc, entityIcon, glowOf, menuSwitch} from './html.js';
+import {RR, RR_TEMP, RR_HUM, roomReadings, rrSection} from '../core/roomclimate.js';
 import {swActive, swElapsed, swText} from '../core/stopwatch.js';
 import {clockParts, greetingFor, whenText, timeText, agoText, alarmWhen, untilText, usDate} from '../core/time.js';
 import {weatherIcon, weatherLabel, setpointText, coverStatus, fanStatus, speedLabel, avatar, primaryName, shortcutButton, thermostatName, alarmFor, roomDeviceIds} from './home.js';
@@ -87,6 +88,17 @@ export function roomPicLayer(ctx, R) {
   // A picture that failed once isn't asked for again on every redraw (until the page reloads; a new picture has a new address).
   if (!src || globalThis.pgDashBadPics?.has(src)) return '';
   return `<i class="tt-rph" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="(window.pgDashBadPics=window.pgDashBadPics||new Set).add(this.getAttribute('src'));var t=this.closest('.tt');if(t)t.classList.remove('tt-pic');this.parentNode.remove()"></i>`;
+}
+
+/**
+ * A room's picture behind a tile (item 109): the room tile, a thermostat's or reading's room with Room photos on, and Room climate
+ * always (`always`). Gray, as on the Rooms page, while the room has lights and none is on. {pic, cls}, both empty with no picture.
+ */
+function roomPhoto(ctx, rid, always = false) {
+  const R = rid ? roomOf(ctx, rid) : null, pic = R && (always || ctx.p.tiles?.roomPhoto === 'photo') ? roomPicLayer(ctx, R) : '';
+  if (!pic) return {pic: '', cls: ''};
+  const ls = roomDeviceIds(ctx, rid).map(x => ctx.m.entities[x]).filter(e => e?.kind === 'light');
+  return {pic, cls: ` tt-pic${ctx.p.roomsGray && ls.length && !ls.some(e => e.on && !e.members) ? ' tt-gray' : ''}`};
 }
 
 /** Stars for the night sky, as one background each (static) and a few that twinkle: positions are fixed, so every display agrees. */
@@ -209,14 +221,30 @@ export const TILE_VIEWS = {
     const c = shownClimate(e0), act = runningOf(c), name = tlName(ctx, id, thermostatName(c));
     const lo = c.low ?? c.target, hi = c.high ?? c.target, say = !c.available ? 'Offline' : act === 'heat' ? `Heating to ${tlR(c.low ?? c.target)}°` : act === 'cool' ? `Cooling to ${tlR(c.high ?? c.target)}°`
       : c.mode === 'off' ? 'Off' : c.low != null && c.high != null ? `Keep ${tlR(lo)}–${tlR(hi)}°` : setpointText(c);
-    return {cls: act ? `tt-${act}` : '', label: `${name}: ${tlR(c.current)}°, ${say}`, body: `${act ? tlBg(ctx, 'tt-breath') : ''}${tlHd('thermo', name, act ? tlDoing(act === 'heat' ? 'flame' : 'snow', act) : '')}
+    const ph = roomPhoto(ctx, e0.room);   // item 109: its room's picture, with Room photos on; the tint's breath stays over it
+    return {cls: `${act ? `tt-${act}` : ''}${ph.cls}`, label: `${name}: ${tlR(c.current)}°, ${say}`, body: `${ph.pic}${act ? tlBg(ctx, 'tt-breath') : ''}${tlHd('thermo', name, act ? tlDoing(act === 'heat' ? 'flame' : 'snow', act) : '')}
       <div><div class="tt-v num">${tlR(c.current)}°</div><div class="tt-s">${esc(say)}${z === 'w' && c.humidity != null ? ` · ${tlR(c.humidity)}% humidity` : ''}</div></div>`};
   },
   reading: (ctx, id, z) => {
     const s = (ctx.m.sensors?.[id]?.air && ctx.m.readings?.[id]) || ctx.m.sensors?.[id] || ctx.m.readings?.[id];   // an air reading: its text, in its unit
     if (!s) return null;
     const v = s.kind === 'reading' ? s.text : s.value != null ? `${tlR(s.value)}${s.kind === 'humidity' ? '%' : '°'}` : '–', name = tlName(ctx, id, s.name);
-    return {cls: '', label: `${name}: ${v}`, body: `${tlHd(s.kind === 'humidity' ? 'droplet' : 'thermo', name)}<div><div class="tt-v num">${esc(v ?? '–')}</div><div class="tt-s">${esc(ctx.m.rooms[s.room]?.name || (s.available === false ? 'Offline' : ''))}</div></div>`};
+    const ph = roomPhoto(ctx, s.room);
+    return {cls: ph.cls.trim(), label: `${name}: ${v}`, body: `${ph.pic}${tlHd(s.kind === 'humidity' ? 'droplet' : 'thermo', name)}<div><div class="tt-v num">${esc(v ?? '–')}</div><div class="tt-s">${esc(ctx.m.rooms[s.room]?.name || (s.available === false ? 'Offline' : ''))}</div></div>`};
+  },
+  // Room climate (item 109): the room's picture (whenever it has one), its first reading large and the rest beside it; a tap opens their history.
+  roomclimate: (ctx, id, z) => {
+    const rid = id.slice(RR.length), R = ctx.m.rooms[rid];
+    if (!R) return null;
+    const all = roomReadings(ctx.m, rid), rs = roomReadings(ctx.m, rid, ctx.p), name = tlName(ctx, id, R.name), ph = roomPhoto(ctx, rid, true);
+    if (!all.length) return null;
+    const txt = x => (x.kind === 'reading' || x.value == null ? x.text : `${tlR(x.value)}${x.kind === 'humidity' ? '%' : '°'}`), [top, ...rest] = rs;
+    const ic = x => (x.kind === 'humidity' ? 'droplet' : x.kind === 'temperature' ? 'thermo' : 'gauge');
+    const more = z === 's' ? `<div class="tt-s">${esc(rest.slice(0, 2).map(x => (x.kind === 'humidity' ? `${txt(x)} humidity` : `${x.name} ${txt(x)}`)).join(' · ') || (top ? '' : 'Every reading is hidden'))}</div>`
+      : z === 'l' ? `${top ? '' : '<div class="tt-s">Every reading is hidden</div>'}<div class="tt-rrl">${rest.map(x => `<span>${icon(ic(x))}<span class="tt-pt">${esc(x.name)}</span><b class="num">${esc(txt(x))}</b></span>`).join('')}</div>`
+      : `${top ? '' : '<div class="tt-s">Every reading is hidden</div>'}<div class="tt-chips tt-rr">${rest.map(x => `<span class="tt-pill">${icon(ic(x))}<span class="tt-pt">${esc(x.kind === 'humidity' && x.key === RR_HUM ? txt(x) : `${x.name} ${txt(x)}`)}</span></span>`).join('')}</div>`;
+    return {cls: `tt-rclim${ph.cls}`, label: `${name}: ${rs.map(x => `${x.name} ${txt(x)}`).join(', ') || 'every reading hidden'}`, body: `${ph.pic}${tlHd(top ? ic(top) : 'thermo', name)}
+      <div>${top ? `<div class="tt-v num">${esc(txt(top))}</div>${top.key === RR_TEMP ? '' : `<div class="tt-s">${esc(top.name)}</div>`}` : ''}${more}</div>`};
   },
   light: (ctx, id, z) => {
     const e = ctx.m.entities[id];
@@ -363,9 +391,9 @@ export const TILE_VIEWS = {
     // light, fan and switch in the room (a tap toggles it). Wide keeps them on one row that scrolls sideways (GitHub #31: a second
     // row was cut in half); Large wraps them, and a long name ends in an ellipsis.
     const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && !e.members && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
-    const pic = ctx.p.tiles?.roomPhoto === 'photo' ? roomPicLayer(ctx, R) : '', gray = pic && ctx.p.roomsGray && !lit && ids.some(x => ctx.m.entities[x]?.kind === 'light') ? ' tt-gray' : '';
+    const {pic, cls: picCls} = roomPhoto(ctx, rid);
     const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}<span class="tt-pt">${esc(e.name)}</span></button>`;
-    return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${pic ? ` tt-pic${gray}` : ''}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}°` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', name)}
+    return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${picCls}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}°` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', name)}
       <div>${t != null ? `<div class="tt-v num">${tlR(t)}°${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
       ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}"><span class="tt-pt">${esc(ctx.m.entities[x].name)}</span></button>`).join('')}</div>` : ''}</div>`};
   },
@@ -690,10 +718,18 @@ export function tileCardSheet(ctx, s) {
     people: row('data-act="tiles-open" data-id="people"', 'people', 'Everyone', 'Where they are'),
     timers: row('data-act="timer-open"', 'clock', 'Start a timer', ''),
     hacard: ctx.p.locked ? '' : haMenuRows(s.id, row),
+    roomclimate: row(`data-act="tiles-open" data-id="${esc(s.id)}"`, 'clock', 'History', 'Each reading over time') + row(`data-act="open-room" data-room="${esc(s.id.slice(RR.length))}"`, 'sofa', 'Open the room', ''),
     appliance: (a => (a?.status ? row(`data-act="state-history" data-id="${esc(a.status)}"`, 'clock', 'History', 'Its cycles, and when') + row(`data-act="more" data-id="${esc(a.status)}"`, 'settings', 'More settings', 'Home Assistant') : ''))((ctx.m.laundry || []).find(a => `wash.${a.id}` === s.id)),
   }[c?.id] || '';
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(c?.icon || 'grid')}</span><div><h2>${esc(c?.id === 'hacard' ? cardName(ctx, s.id) : c?.name || 'Card')}</h2><span>${c?.id === 'hacard' ? 'Home Assistant card on Home' : 'Card on Home'}</span></div>${close}</div>
-    ${own ? `<div class="actions-list">${own}</div>` : ''}${c?.id === 'clock' && !ctx.p.locked ? `<div class="sect-t">Its look</div><div class="tt-clk-set">${clockTileRows(ctx)}</div>` : ''}`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(c?.icon || 'grid')}</span><div><h2>${esc(c?.id === 'hacard' ? cardName(ctx, s.id) : c?.id === 'roomclimate' ? tlName(ctx, s.id, ctx.m.rooms[s.id.slice(RR.length)]?.name || 'Room') : c?.name || 'Card')}</h2><span>${c?.id === 'hacard' ? 'Home Assistant card on Home' : c?.id === 'roomclimate' ? 'Room climate on Home' : 'Card on Home'}</span></div>${close}</div>
+    ${own ? `<div class="actions-list">${own}</div>` : ''}${c?.id === 'clock' && !ctx.p.locked ? `<div class="sect-t">Its look</div><div class="tt-clk-set">${clockTileRows(ctx)}</div>` : ''}${c?.id === 'roomclimate' && !ctx.p.locked ? rrSwitches(ctx, s.id.slice(RR.length)) : ''}`;
+}
+
+/** Room climate's hold menu (item 109): a switch for each of the room's readings, shown or hidden on this display. */
+function rrSwitches(ctx, rid) {
+  const all = roomReadings(ctx.m, rid), shown = new Set(roomReadings(ctx.m, rid, ctx.p).map(x => x.key));
+  const ic = x => (x.kind === 'humidity' ? 'droplet' : x.kind === 'temperature' ? 'thermo' : 'gauge');
+  return all.length ? `<div class="sect-t">Readings</div><div class="actions-list">${all.map(x => menuSwitch('rr-show', ic(x), x.name, x.text, shown.has(x.key), `data-room="${esc(rid)}" data-id="${esc(x.key)}"`)).join('')}</div>` : '';
 }
 
 /** Puts the This tile group into a menu's popup, above the ID line at its foot (or at its end). */
@@ -892,7 +928,7 @@ export function tilesSettings(ctx) {
     <div class="set-row"><div><b>Tile size</b><span>${({large: 'Large · the fewest, biggest tiles, readable from across the room', standard: 'Standard', compact: 'Compact · the most tiles, for a screen you stand close to'})[t.space]} · ${now.grid.cols} × ${now.grid.rows} here</span></div>${tlSeg('space', t.space, [['large', 'Large'], ['standard', 'Standard'], ['compact', 'Compact']])}</div>
     <div class="set-row"><div><b>Add a card</b><span>Or press and hold any empty space on Home</span></div><button class="chip" data-act="tile-add" data-v="0">${icon('plus')}Add a card</button></div>
     <div class="set-row"><div><b>Start from</b><span>Replaces this size’s screens with a starting point built from the house</span></div><div class="seg"><button data-act="tiles-start" data-v="one">One screen</button><button data-act="tiles-start" data-v="three">Three screens</button></div></div>
-    <div class="set-row"><div><b>Room tiles</b><span>${t.roomPhoto === 'photo' ? 'Photo: a room with a picture in Home Assistant’s area settings shows it · the rest stay plain' : 'Plain · or the room’s picture from Home Assistant'}</span></div>${tlSeg('roomPhoto', t.roomPhoto, [['plain', 'Plain'], ['photo', 'Photo']])}</div>
+    <div class="set-row"><div><b>Room photos</b><span>${t.roomPhoto === 'photo' ? 'Photo: rooms, thermostats and room readings show their room’s picture from Home Assistant’s area settings · rooms without one stay plain' : 'Plain · or rooms, thermostats and room readings with their room’s picture from Home Assistant'}</span></div>${tlSeg('roomPhoto', t.roomPhoto, [['plain', 'Plain'], ['photo', 'Photo']])}</div>
     ${t.roomPhoto === 'photo' ? `<div class="set-row inline sub-row"><div><b>Gray when the lights are off</b><span>${p.roomsGray ? 'A room’s picture is in gray while all its lights are off · on the Rooms page too' : 'Off · every picture in color · on the Rooms page too'}</span></div><button class="set-switch" data-act="set" data-k="roomsGray" data-v="${!p.roomsGray}" role="switch" aria-checked="${p.roomsGray}" aria-label="Gray when the lights are off"><span class="switch ${p.roomsGray ? 'on' : ''}"><i></i></span></button></div>` : ''}
     <div class="set-row"><div><b>Tile effects</b><span>${t.fx === 'full' ? 'Color, and movement where something is happening' : t.fx === 'calm' ? 'Color only' : 'Plain tiles'}</span></div>${tlSeg('fx', t.fx, [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']])}</div>
     <div class="set-row"><div><b>Slide to dim</b><span>${t.dim === 'auto' ? 'Up and down once there’s more than one screen' : t.dim === 'up' ? 'Up and down; sideways changes screens' : 'Sideways, as everywhere in PG Dash'}</span></div>${tlSeg('dim', t.dim, [['side', 'Sideways'], ['up', 'Up and down'], ['auto', 'Automatic']])}</div>

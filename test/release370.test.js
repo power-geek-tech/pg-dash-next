@@ -225,3 +225,80 @@ test('112: Settings has Room tiles: Plain / Photo, and Gray when the lights are 
   assert.match(on, /data-k="roomPhoto" data-v="photo" aria-pressed="true"/);
   assert.match(on, /data-act="set" data-k="roomsGray" data-v="true"/);
 });
+
+// 109: room photos on thermostat and reading tiles, and a Room climate tile.
+import {tileCardSheet} from '../src/ui/tiles.js';
+import {roomReadings, RR_TEMP, RR_HUM} from '../src/core/roomclimate.js';
+import {cardOf, cardExists, addChoices} from '../src/core/cardreg.js';
+import {hidePatch} from '../src/core/arrange.js';
+
+test('109: a thermostat and a room reading show their room’s picture only with Room photos: Photo', async () => {
+  const plain = withPic(await ctx(), 'living_room', HA_PIC);
+  assert.doesNotMatch(TILE_VIEWS.climate(plain, 'climate.downstairs', 's').body, /tt-rph/);
+  assert.doesNotMatch(TILE_VIEWS.reading(plain, 'sensor.living_room_temperature', 's').body, /tt-rph/);
+  const c = withPic(await ctx({tiles: {roomPhoto: 'photo'}}), 'living_room', HA_PIC);
+  for (const v of [TILE_VIEWS.climate(c, 'climate.downstairs', 'w'), TILE_VIEWS.reading(c, 'sensor.living_room_temperature', 's')]) {
+    assert.match(v.cls, /\btt-pic\b/); assert.match(v.body, /^<i class="tt-rph"[^>]*><img src="\/api\/image\/serve\/abc123\/512x512"/);
+  }
+  const up = TILE_VIEWS.climate(c, 'climate.upstairs', 'w');   // the Primary Bedroom has no picture
+  assert.doesNotMatch(up.cls, /tt-pic/); assert.doesNotMatch(up.body, /tt-rph/);
+});
+
+test('109: a heating thermostat keeps its tint class and breath over the picture', async () => {
+  const c = withPic(await ctx({tiles: {roomPhoto: 'photo'}}), 'living_room', HA_PIC);
+  const e = c.m.entities['climate.downstairs']; c.m.entities['climate.downstairs'] = {...e, available: true, mode: 'heat', activity: 'heat', hvacAction: 'heating'};
+  const v = TILE_VIEWS.climate(c, 'climate.downstairs', 's');
+  assert.match(v.cls, /^tt-heat tt-pic$/); assert.ok(v.body.indexOf('tt-rph') >= 0 && v.body.indexOf('tt-rph') < v.body.indexOf('tt-breath'), 'the breath sits over the picture');
+});
+
+test('109: roomReadings lists temperature, humidity, then air quality, and leaves out what this display hides', async () => {
+  const c = await ctx();
+  assert.deepEqual(roomReadings(c.m, 'office').map(x => x.key), [RR_TEMP, RR_HUM, 'sensor.office_air_quality']);
+  assert.equal(roomReadings(c.m, 'office')[0].sensor, 'sensor.office_temperature');
+  const p = {...c.p, ...hidePatch(c.p, 'rr:office', RR_HUM, true)};
+  assert.deepEqual(roomReadings(c.m, 'office', p).map(x => x.key), [RR_TEMP, 'sensor.office_air_quality']);
+  assert.deepEqual(roomReadings(c.m, 'nowhere'), []);
+});
+
+test('109: Room climate is a card per room with readings, in Small, Wide and Large', async () => {
+  const c = await ctx();
+  assert.equal(cardOf('rr~office', c.m).id, 'roomclimate');
+  assert.equal(cardExists('rr~office', c), true);
+  assert.equal(cardExists('rr~nowhere', c), false);
+  const g = addChoices(c).find(x => x.kind === 'Weather & climate'), office = g.cards.find(x => x.id === 'rr~office');
+  assert.equal(office.sizes, 'swl'); assert.match(office.sub, /^Room climate · Temperature, Humidity, /);
+});
+
+test('109: the Room climate tile always shows its picture, the first reading large and the rest beside it', async () => {
+  const c = withPic(await ctx(), 'office', HA_PIC);   // Room photos is Plain: this tile shows it anyway
+  const s = TILE_VIEWS.roomclimate(c, 'rr~office', 's'), w = TILE_VIEWS.roomclimate(c, 'rr~office', 'w');
+  assert.match(s.cls, /\btt-pic\b/); assert.match(s.body, /tt-rph/);
+  assert.match(s.body, /<div class="tt-v num">68°<\/div>/); assert.match(s.body, /40% humidity · /);
+  assert.match(w.body, /class="tt-chips tt-rr"/); assert.match(w.body, /<span class="tt-pt">40%<\/span>/); assert.match(w.body, /612 ppm/);
+  assert.doesNotMatch(TILE_VIEWS.roomclimate(withPic(c, 'office', null), 'rr~office', 'w').body, /tt-rph/, 'no picture: plain');
+  assert.match(TILE_VIEWS.roomclimate(c, 'rr~office', 'l').body, /class="tt-rrl"><span>.*?<span class="tt-pt">Humidity<\/span><b class="num">40%<\/b>/, 'Large: a row per reading');
+  c.p = {...c.p, ...hidePatch(c.p, 'rr:office', RR_TEMP, true)};
+  assert.match(TILE_VIEWS.roomclimate(c, 'rr~office', 's').body, /<div class="tt-v num">40%<\/div><div class="tt-s">Humidity<\/div>/);
+  for (const k of [RR_HUM, 'sensor.office_air_quality']) c.p = {...c.p, ...hidePatch(c.p, 'rr:office', k, true)};
+  assert.match(TILE_VIEWS.roomclimate(c, 'rr~office', 'w').body, /Every reading is hidden/);
+});
+
+test('109: its hold menu has History, the room, and a switch per reading; locked, no switches', async () => {
+  const c = await ctx();
+  c.p = {...c.p, ...hidePatch(c.p, 'rr:office', RR_HUM, true)};
+  const h = tileCardSheet(c, {type: 'tile-card', id: 'rr~office'});
+  assert.match(h, /<h2>Office<\/h2><span>Room climate on Home<\/span>/); assert.match(h, /data-act="tiles-open" data-id="rr~office"/); assert.match(h, /data-act="open-room" data-room="office"/);
+  assert.match(h, /data-act="rr-show" data-room="office" data-id="pg.temperature" role="switch" aria-checked="true"/);
+  assert.match(h, /data-act="rr-show" data-room="office" data-id="pg.humidity" role="switch" aria-checked="false"/);
+  assert.match(h, /data-id="sensor.office_air_quality"/);
+  assert.doesNotMatch(tileCardSheet({...c, p: {...c.p, locked: true}}, {type: 'tile-card', id: 'rr~office'}), /rr-show/);
+  assert.equal(isLockedAct('rr-show'), true);
+});
+
+test('109: hidden readings survive an export and import', async () => {
+  const c = await ctx();
+  const p = {...c.p, ...hidePatch(c.p, 'rr:office', RR_HUM, true)};
+  const has = {entity: id => !!c.m.entities[id] || !!c.m.sensors[id], area: id => !!c.m.rooms[id], device: () => true};
+  const plan = planImport(readSettings(exportSettings(p)).file, c.p, has);
+  assert.deepEqual(plan.profile.hidden['rr:office'], [RR_HUM]);
+});

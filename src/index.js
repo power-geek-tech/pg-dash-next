@@ -26,6 +26,7 @@ import {zoomPress, zoomOpen, zoomClose, zoomsHere, ZOOM_IN_MS, ZOOM_OUT_MS} from
 import {renderTiles, tilesNow, tileGroup, withTileGroup, tileCardSheet, tileAddSheet, tileAddList, tilePopSheet, classicAddSheet, cardName, paintBlurs, tileSpot} from './ui/tiles.js';
 import {tilesOn, TILE_EDITS, tilesPatch, cleanTiles, tileLayout, pinScreen} from './core/tileset.js';
 import {cardOf, startScreens, CARD_REG} from './core/cardreg.js';
+import {RR, roomReadings, rrSection} from './core/roomclimate.js';
 import {HOME_CARD_INFO} from './ui/cards.js';
 import {watchingNow, watchClearPatch} from './core/watching.js';
 import {tileFits, suggestSwap, placeTiles, dropTile, tileDims} from './core/tiles.js';
@@ -33,7 +34,7 @@ import {PG_LEAD, lightSheet, fanSheet, coverSheet, roomSheet, alertsSheet, picke
 import {ptzPresetCalls, ptzPatrolCalls, ptzTrackCalls, presetProblem} from './core/ptz.js';
 import {camStatus, probeStream} from './core/camstatus.js';
 import {arrangeBar, hiddenSheet, itemName, sectionLabel} from './ui/arrange.js';
-import {arranged, hidePatch, orderPatch, cameraSwapPatch, tapEndsArrange, HOME_CARDS} from './core/arrange.js';
+import {arranged, hidePatch, isHidden, orderPatch, cameraSwapPatch, tapEndsArrange, HOME_CARDS} from './core/arrange.js';
 import {renderSettings, settingsSplit, settingsIndex, settingsResults, SETTINGS_PAGES, SKIN_INFO, LAYOUT_NAMES} from './ui/settings.js';
 import {resetSheet, exportSheet, importSheet} from './ui/backup.js';
 import {exportSettings, exportFileName, readSettings, planImport, EXPORT_MAX_BYTES, IMPORT_ACCEPT} from './core/transfer.js';
@@ -1403,6 +1404,12 @@ class PgDash extends HTMLElement {
       const s = m.sensors?.[id] || m.readings?.[id];
       if (s?.room && m.sensors?.[id]) { this._sheet = {type: 'history', room: s.room, id, range: '24h', back: null}; this._loadHistory(); return this._render(); }
       return this._moreInfo(id);
+    }
+    if (c.id === 'roomclimate') {   // item 109: the room's sensor history at its first shown reading that has one
+      const rid = id.slice(RR.length), rs = roomReadings(m, rid, this._profile), x = rs.find(r => r.sensor) || roomReadings(m, rid).find(r => r.sensor);
+      if (x) { this._sheet = {type: 'history', room: rid, id: x.sensor, range: '24h', back: null}; this._loadHistory(); return this._render(); }
+      const own = rs.find(r => !r.key.startsWith('pg.'));
+      return own ? this._moreInfo(own.key) : this._act({dataset: {act: 'open-room', room: rid}});
     }
     if (c.id === 'appliance') { const w = watchingNow(this._ctx(), true).find(x => x.card === id); return w ? this._moreInfo(w.id) : undefined; }
     if (c.id === 'timers') return this._act({dataset: {act: 'timer-open'}});
@@ -3857,6 +3864,10 @@ class PgDash extends HTMLElement {
         const all = room.length && room.every(x => ids.includes(x)), next = all ? ids.filter(x => !room.includes(x)) : [...ids, ...room.filter(x => !ids.includes(x))];
         this._ann = {...this._ann, result: null};
         return this._save({announceLast: next.length ? {kind: 'pick', ids: next} : null});
+      }
+      case 'rr-show': {   // a Room climate tile's reading, shown or hidden on this display (item 109)
+        const sec = rrSection(el.dataset.room), id = el.dataset.id;
+        return this._save(hidePatch(this._profile, sec, id, !isHidden(this._profile, sec, id)));
       }
       case 'room-name': {   // a photo tile's name on the Rooms page, this display only (3.7.0)
         const rid = el.dataset.room, list = this._profile.roomsNoName || [], hide = !list.includes(rid);

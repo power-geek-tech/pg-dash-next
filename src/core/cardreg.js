@@ -9,6 +9,7 @@ import {homeSpace, spaceKey, roomOf} from './spaces.js';
 import {shownGames} from './sports.js';
 import {energyParts} from './energy.js';
 import {haKey, haConfig, haCardName, haCardOf} from './hacards.js';
+import {RR, roomReadings} from './roomclimate.js';
 
 /** The groups of the Add panel, in its order. */
 export const CARD_KINDS = ['House', 'Weather & climate', 'Lights, fans, shades', 'Scenes', 'Scripts', 'Automations', 'Helpers', 'Speakers & TVs', 'Cameras', 'Doors & security', 'Vehicles', 'Appliances & plugs', 'Rooms', 'People', 'Calendar & to-dos', 'Sports', 'Other'];
@@ -43,6 +44,9 @@ export const CARD_REG = [
   {id: 'climate', name: 'Thermostat', icon: 'thermo', sizes: 'sw', kind: 'Weather & climate', open: 'tiles-open', menu: 'item', match: id => id.startsWith('climate.'), items: ({m}) => ents(m, ofKind('climate')).map(thing(m))},
   {id: 'reading', name: 'Room reading', icon: 'thermo', sizes: 'sw', kind: 'Weather & climate', open: 'tiles-open', menu: 'item', match: (id, m) => !!(m?.sensors?.[id] || m?.readings?.[id]),
     items: ({m}) => [...Object.values(m.sensors || {}).filter(s => !s.left), ...Object.values(m.readings || {})].map(s => ({id: s.id, name: s.name, sub: roomName(m, s)})).sort((a, b) => a.name.localeCompare(b.name))},
+  // Room climate (3.7.0, item 109): one room's picture and its readings; its hold menu shows or hides each one on this display.
+  {id: 'roomclimate', name: 'Room climate', icon: 'thermo', sizes: 'swl', kind: 'Weather & climate', open: 'tiles-open', menu: 'tile-card', match: id => id.startsWith(RR),
+    items: ({m}) => Object.values(m.rooms).filter(r => roomReadings(m, r.id).length).sort((a, b) => a.name.localeCompare(b.name)).map(r => ({id: `${RR}${r.id}`, name: r.name, sub: `Room climate · ${roomReadings(m, r.id).map(x => x.name).join(', ')}`}))},
   {id: 'light', name: 'Light', icon: 'bulb', sizes: 'sw', kind: 'Lights, fans, shades', open: 'toggle', menu: 'light', match: id => id.startsWith('light.'), items: ({m}) => ents(m, ofKind('light')).map(thing(m))},
   {id: 'fan', name: 'Fan', icon: 'fan', sizes: 's', kind: 'Lights, fans, shades', open: 'toggle', menu: 'fan', match: (id, m) => m?.entities[id]?.kind === 'fan', items: ({m}) => ents(m, ofKind('fan')).map(thing(m))},
   {id: 'shade', name: 'Shade', icon: 'shade', sizes: 's', kind: 'Lights, fans, shades', open: 'toggle', menu: 'cover', match: (id, m) => !!m?.entities[id] && shade(m.entities[id]), items: ({m}) => ents(m, shade).map(thing(m))},
@@ -122,6 +126,7 @@ export function cardExists(id, ctx) {
   if (c.id === 'appliance') return (ctx.m.laundry || []).some(a => `wash.${a.id}` === id);
   if (c.id === 'team') return c.items(ctx).some(x => x.id === id);
   if (c.id === 'reading') return !!(ctx.m.sensors?.[id] || ctx.m.readings?.[id]);
+  if (c.id === 'roomclimate') return roomReadings(ctx.m, id.slice(RR.length)).length > 0;
   if (c.id === 'person') return ctx.m.people.some(x => x.id === id);
   if (c.id === 'today') return ctx.m.people.some(x => `today~${x.id}` === id);
   if (c.id === 'quickadd') return !!ctx.m.entities[id.slice(4)];
