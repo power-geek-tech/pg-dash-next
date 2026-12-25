@@ -538,9 +538,9 @@ function homeCamRow(ctx) {
  * integration's sensors, and says so here, so no one wonders where the scores come from or what's sent where.
  */
 /** Wrestling Tracker isn't in Home Assistant: a button to install it from the Marketplace (Home Assistant opens its install page). */
-const WR_INSTALL = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=power-geek-tech&repository=ha-wresting-tracker&category=integration';
+const WR_INSTALL = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=power-geek-tech&repository=ha-wrestling-tracker&category=integration';
 const TT_REPO = 'https://github.com/vasqued2/ha-teamtracker', TT_INSTALL = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=vasqued2&repository=ha-teamtracker&category=integration';
-const WR_REPO = 'https://github.com/power-geek-tech/ha-wresting-tracker';
+const WR_REPO = 'https://github.com/power-geek-tech/ha-wrestling-tracker';
 const extLink = (href, ic, label) => `<a class="chip" href="${href}" target="_blank" rel="noopener">${icon(ic)}${label}</a>`;
 /** A "Good to know" card's list (3.0.0): each point a bold lead-in and its words, shared by Sports, Vehicles and Announcements. */
 export const infoList = items => `<ul class="set-info">${items.filter(Boolean).map(([lead, text, extra = '']) => `<li><b>${lead}</b> ${text}${extra}</li>`).join('')}</ul>`;

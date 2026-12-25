@@ -1,6 +1,6 @@
 import {zDate, zDay, zMonth, zYear} from './zone.js';
 // Pro wrestling on the Sports page and Home (2.49.0), read from the Wrestling Tracker integration's sensors (named Wrestling Events before its 0.4.2)
-// (https://github.com/power-geek-tech/ha-wrestling-events, its docs/DATA_CONTRACT.md, schema 1). PG Dash only reads them.
+// (https://github.com/power-geek-tech/ha-wrestling-tracker, its docs/DATA_CONTRACT.md, schema 1). PG Dash only reads them.
 // A sensor is known by its `wrestling_events_schema` attribute, never its entity ID, and says what it is with `role` and
 // `scope` (a promotion key, or "all"). Each promotion's next_show sensor is one "team" for the Sports page: its card, its
 // Schedule rows (from the same promotion's upcoming_shows list), its press-and-hold menu and its switch on Home's card.

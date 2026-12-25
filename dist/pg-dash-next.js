@@ -15665,9 +15665,9 @@ const live = on && (p.liveCameras || []).includes(homeCamId(ctx));
 return `<div class="set-row"><div><b>Camera on Home</b><span>${on ? `${esc(itemName(m, homeCamId(ctx)))} \u00b7 ${live ? 'live' : 'a snapshot every 10 seconds'} \u00b7 tap it for live video, hold it for Live view` : 'Off \u00b7 show a camera\u2019s picture on Home, in a card you can move like the others'}</span></div>
     <select class="field" data-set="homeCamera" aria-label="Camera on Home">${opt('off', 'Off')}${opt('', 'Main view on Security')}${cams.map(id => opt(id, itemName(m, id))).join('')}</select></div>`;
 }
-const WR_INSTALL = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=power-geek-tech&repository=ha-wresting-tracker&category=integration';
+const WR_INSTALL = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=power-geek-tech&repository=ha-wrestling-tracker&category=integration';
 const TT_REPO = 'https://github.com/vasqued2/ha-teamtracker', TT_INSTALL = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=vasqued2&repository=ha-teamtracker&category=integration';
-const WR_REPO = 'https://github.com/power-geek-tech/ha-wresting-tracker';
+const WR_REPO = 'https://github.com/power-geek-tech/ha-wrestling-tracker';
 const extLink = (href, ic, label) => `<a class="chip" href="${href}" target="_blank" rel="noopener">${icon(ic)}${label}</a>`;
 const infoList = items => `<ul class="set-info">${items.filter(Boolean).map(([lead, text, extra = '']) => `<li><b>${lead}</b> ${text}${extra}</li>`).join('')}</ul>`;
 const sportsAbout = () => setCard('Good to know', infoList([

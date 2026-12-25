@@ -156,7 +156,7 @@ The **Good to know** list at the bottom of **Settings → Sports** says where th
 
 ## Wrestling: a card for one show
 
-With the [Wrestling Tracker](https://github.com/power-geek-tech/ha-wresting-tracker) integration (called Wrestling Events before its 0.4.2), the Sports page has a card for each promotion you follow, with all its shows. You can also give a single show its own card. To add a Raw-only card:
+With the [Wrestling Tracker](https://github.com/power-geek-tech/ha-wrestling-tracker) integration (called Wrestling Events before its 0.4.2), the Sports page has a card for each promotion you follow, with all its shows. You can also give a single show its own card. To add a Raw-only card:
 
 1. Open the **Sports** page and press and hold the **WWE** card.
 2. Under **Cards for each show**, turn on **RAW card**.
