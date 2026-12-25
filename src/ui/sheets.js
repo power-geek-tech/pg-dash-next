@@ -166,7 +166,7 @@ function itemActions(ctx, id, section, tile = null) {
     // Rooms page with photo tiles (3.7.0): this room's name on its photo, on this display. Only while it has a photo.
     if (section?.startsWith('rooms:') && ctx.p.roomTiles === 'photos' && roomOf(ctx, roomId)?.picture) {
       const shown = !(ctx.p.roomsNoName || []).includes(roomId);
-      out.push(['room-name', 'eye', 'Name on the photo', shown ? 'Shown on this display' : 'Hidden on this display · holding the room still names it', `data-room="${q(roomId)}"`, shown]);
+      out.push(['room-name', 'eye', 'Show name on photo', shown ? 'Shown on this display' : 'Hidden on this display · holding the room still names it', `data-room="${q(roomId)}"`, shown]);
     }
     if (on) out.push(['room-off', 'power', 'Turn off lights and fans', 'In this room', `data-room="${q(roomId)}"`]);
     return out;

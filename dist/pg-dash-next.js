@@ -9584,7 +9584,7 @@ if ((section?.startsWith('climate:') || tile) && roomSensors(m, roomId).length) 
 out.push(['open-room', 'grid', 'Open room', 'Lights, fans and media', `data-room="${q(roomId)}"`]);
 if (section?.startsWith('rooms:') && ctx.p.roomTiles === 'photos' && roomOf(ctx, roomId)?.picture) {
 const shown = !(ctx.p.roomsNoName || []).includes(roomId);
-out.push(['room-name', 'eye', 'Name on the photo', shown ? 'Shown on this display' : 'Hidden on this display \u00b7 holding the room still names it', `data-room="${q(roomId)}"`, shown]);
+out.push(['room-name', 'eye', 'Show name on photo', shown ? 'Shown on this display' : 'Hidden on this display \u00b7 holding the room still names it', `data-room="${q(roomId)}"`, shown]);
 }
 if (on) out.push(['room-off', 'power', 'Turn off lights and fans', 'In this room', `data-room="${q(roomId)}"`]);
 return out;
