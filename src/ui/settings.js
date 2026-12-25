@@ -601,11 +601,17 @@ function homePage(ctx) {
 
 const ROOM_TILE_NOTES = {large: 'Every room gets a large square tile', short: 'Shorter tiles, so more rooms fit on screen',
   photos: 'Rooms with a photo in Home Assistant’s area settings show it · the rest get short tiles'};
+/** Photo tiles shown without their name (3.7.0): set per room from its hold menu, all undone here. Only rooms that still have a photo count. */
+function noNameCard(m, p) {
+  const n = (p.roomsNoName || []).filter(id => m.rooms[id]?.picture).length;
+  return setCard('', `<div class="set-row"><div><b>Names on photos</b><span>${n ? `${n} room${n === 1 ? '’s name is' : 's’ names are'} hidden · hold a room to change it` : 'Every name shows · hold a room to hide its name on its photo'}</span></div>${n ? '<button class="chip" data-act="room-names-all">Show all names</button>' : ''}</div>`, {key: 'rooms-noname'});
+}
 function roomsPage(ctx) {
   const {m, p} = ctx;
   return pageCard(ctx, 'rooms')
     + setCard('', `<div class="set-row"><div><b>Room tiles</b><span>${ROOM_TILE_NOTES[p.roomTiles]}</span></div>${seg('roomTiles', p.roomTiles, [['large', 'Large'], ['short', 'Short'], ['photos', 'Photos']])}</div>`)
     + (p.roomTiles === 'photos' ? setCard('', setToggle('roomsGray', p.roomsGray, 'Gray when the lights are off', p.roomsGray ? 'A room’s photo is in gray while all its lights are off, in color once one is on' : 'Off · every photo in color'), {key: 'rooms-gray'}) : '')
+    + (p.roomTiles === 'photos' ? noNameCard(m, p) : '')
     + roomChoice(ctx)
     + lightMonCard(ctx)
     + hiddenCard(p, ['rooms']);

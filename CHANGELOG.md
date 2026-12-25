@@ -2,6 +2,7 @@
 
 ## 3.7.0 (not released yet)
 
+- **Photos without names:** on the Rooms page with **Room tiles** set to *Photos*, hold a room and turn off **Name on the photo**, and its tile shows only the photo, the status line and the temperature. It's per room and per display. Holding the room still shows its name, moving tiles brings the names back, and **Settings → Rooms → Show all names** undoes them all at once.
 - **Sports tiles with a picture:** on Tiles, a team's tile and the Sports tile show both teams' logos large and faint behind the score, and the logos get bigger on a Large tile. A wrestling show's tile has the show's logo behind its name and beside it. With logos off, a team without a logo, or one that doesn't load, the side shows the team's short name on a disc in its color (no more plain dot or gap), and the sport's icon (football, basketball, baseball, hockey or soccer, else a trophy) goes behind. The heading shows the sport's icon too. A bye week no longer shows *vs* and an empty opponent.
 
 ## 3.6.0 (2026-12-25)

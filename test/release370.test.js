@@ -64,3 +64,64 @@ test('no games: the trophy, large and faint', async () => {
   assert.match(html, /No games/);
   assert.match(html, new RegExp(`tt-spic" aria-hidden="true"><svg[^>]*>${ICON_PATHS.trophy.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
 });
+
+// Item 106: a photo tile on the Rooms page can be shown without its room's name, per room, from its hold menu.
+import {renderRooms, roomNameShown} from '../src/ui/rooms.js';
+import {menuSheet} from '../src/ui/sheets.js';
+import {isLockedAct} from '../src/core/lock.js';
+import {SETTINGS_PAGES} from '../src/ui/settings.js';
+import {exportSettings, readSettings, planImport} from '../src/core/transfer.js';
+
+const tileOf = (html, id) => (html.match(new RegExp(`<button class="rc[^"]*"[^>]*data-key="rc-${id}"[^>]*>[\\s\\S]*?</button>`)) || [])[0] || '';
+
+test('106: roomNameShown hides the name only on a photo tile, and never while moving tiles', () => {
+  assert.equal(roomNameShown('photo', true, false), false);
+  assert.equal(roomNameShown('photo', true, true), true);
+  assert.equal(roomNameShown('short', true, false), true);
+  assert.equal(roomNameShown('large', true, false), true);
+  assert.equal(roomNameShown('photo', false, false), true);
+});
+
+test('106: a hidden name leaves the photo tile, which keeps it as its label; other rooms keep theirs', async () => {
+  const c = await ctx({roomTiles: 'photos', roomsNoName: ['garage']}), html = renderRooms(c);
+  const g = tileOf(html, 'garage'), y = tileOf(html, 'backyard');
+  assert.match(g, /class="rc[^"]* photo/);
+  assert.doesNotMatch(g, /<b>Garage<\/b>/);
+  assert.match(g, /aria-label="Garage" title="Garage"/);
+  assert.match(y, /<b>Backyard<\/b>/);
+  // Without Photos, the same list changes nothing.
+  assert.match(tileOf(renderRooms(await ctx({roomTiles: 'large', roomsNoName: ['garage']})), 'garage'), /<b>Garage<\/b>/);
+});
+
+test('106: a room whose photo is gone gets its short tile, with its name', async () => {
+  const c = await ctx({roomTiles: 'photos', roomsNoName: ['garage']});
+  c.m.rooms.garage = {...c.m.rooms.garage, picture: null};
+  const g = tileOf(renderRooms(c), 'garage');
+  assert.match(g, /class="rc[^"]* short/);
+  assert.match(g, /<b>Garage<\/b>/);
+});
+
+test('106: the hold menu has the switch only on the Rooms page, with Photos, for a room with a photo; it is locked', async () => {
+  const menu = (c, id, section = 'rooms:ground') => menuSheet(c, {type: 'menu', id, section, haName: 'x'});
+  const on = await ctx({roomTiles: 'photos'});
+  assert.match(menu(on, 'area.garage'), /data-act="room-name" data-room="garage" role="switch" aria-checked="true"/);
+  assert.match(menu(await ctx({roomTiles: 'photos', roomsNoName: ['garage']}), 'area.garage'), /data-act="room-name"[^>]*aria-checked="false"/);
+  assert.doesNotMatch(menu(on, 'area.garage', 'home'), /room-name/);
+  assert.doesNotMatch(menu(await ctx({roomTiles: 'short'}), 'area.garage'), /room-name/);
+  const plain = Object.keys(on.m.rooms).find(id => !on.m.rooms[id].picture);
+  assert.doesNotMatch(menu(on, `area.${plain}`), /room-name/);
+  assert.doesNotMatch(menu(await ctx({roomTiles: 'photos', locked: true}), 'area.garage'), /room-name/);
+  assert.ok(isLockedAct('room-name') && isLockedAct('room-names-all'));
+});
+
+test('106: Settings → Rooms counts hidden names and can show them all; the list is kept, cleaned and exported', async () => {
+  const page = c => SETTINGS_PAGES.rooms[2](c);
+  assert.match(page(await ctx({roomTiles: 'photos', roomsNoName: ['garage', 'nowhere']})), /1 room’s name is hidden[\s\S]*data-act="room-names-all"/);
+  assert.doesNotMatch(page(await ctx({roomTiles: 'photos'})), /room-names-all/);
+  assert.doesNotMatch(page(await ctx({roomTiles: 'large', roomsNoName: ['garage']})), /rooms-noname/);
+  assert.deepEqual(normalizeProfile({id: 'a'}).roomsNoName, []);
+  assert.deepEqual(normalizeProfile({id: 'a', roomsNoName: ['den', 'den', 3, '']}).roomsNoName, ['den']);
+  const p = normalizeProfile({...defaultProfile('d'), roomsNoName: ['den', 'gone']});
+  const has = {area: id => id === 'den', entity: () => true, device: () => true};
+  assert.deepEqual(planImport(readSettings(exportSettings(p)).file, normalizeProfile(defaultProfile('n')), has).profile.roomsNoName, ['den']);
+});

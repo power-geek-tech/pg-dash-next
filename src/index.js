@@ -3855,6 +3855,15 @@ class PgDash extends HTMLElement {
         this._ann = {...this._ann, result: null};
         return this._save({announceLast: next.length ? {kind: 'pick', ids: next} : null});
       }
+      case 'room-name': {   // a photo tile's name on the Rooms page, this display only (3.7.0)
+        const rid = el.dataset.room, list = this._profile.roomsNoName || [], hide = !list.includes(rid);
+        return this._save({roomsNoName: hide ? [...list, rid] : list.filter(x => x !== rid)});
+      }
+      case 'room-names-all': {
+        const before = this._profile.roomsNoName || [];
+        this._toast('Every room’s name is back on its photo', 'check', () => this._save({roomsNoName: before}));
+        return this._save({roomsNoName: []});
+      }
       case 'ann-default': {   // the group's hold menu: this display's default group, ticked again after announceClear minutes (3.3.0)
         const on = this._profile.announceDefault !== id;
         await this._save({announceDefault: on ? id : null});
