@@ -23,12 +23,12 @@ import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
 import {renderHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds, hasCard, showsCard, homeCamId} from './ui/home.js';
 import {energyParts, energySeries, ENERGY_HOURS, ENERGY_REFRESH} from './core/energy.js';
 import {zoomPress, zoomOpen, zoomClose, zoomsHere, ZOOM_IN_MS, ZOOM_OUT_MS} from './ui/zoom.js';
-import {renderTiles, tilesNow, tileGroup, withTileGroup, tileCardSheet, tileAddSheet, tileAddList, tilePopSheet, classicAddSheet, cardName, paintBlurs} from './ui/tiles.js';
-import {tilesOn, TILE_EDITS, tilesPatch, cleanTiles, tileLayout} from './core/tileset.js';
+import {renderTiles, tilesNow, tileGroup, withTileGroup, tileCardSheet, tileAddSheet, tileAddList, tilePopSheet, classicAddSheet, cardName, paintBlurs, tileSpot} from './ui/tiles.js';
+import {tilesOn, TILE_EDITS, tilesPatch, cleanTiles, tileLayout, pinScreen} from './core/tileset.js';
 import {cardOf, startScreens, CARD_REG} from './core/cardreg.js';
 import {HOME_CARD_INFO} from './ui/cards.js';
 import {watchingNow, watchClearPatch} from './core/watching.js';
-import {tileFits, suggestSwap} from './core/tiles.js';
+import {tileFits, suggestSwap, placeTiles, dropTile, tileDims} from './core/tiles.js';
 import {PG_LEAD, lightSheet, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet, cameraSheet, ptzAddSheet, camScIds} from './ui/sheets.js';
 import {ptzPresetCalls, ptzPatrolCalls, ptzTrackCalls, presetProblem} from './core/ptz.js';
 import {camStatus, probeStream} from './core/camstatus.js';
@@ -1410,8 +1410,15 @@ class PgDash extends HTMLElement {
 
   /** One edit to this size's screens (TILE_EDITS), saved as its own arrangement. */
   _tileEdit(op, args, toast = null) {
-    const ctx = this._ctx(), now = tilesNow(ctx), before = now.screens, after = TILE_EDITS[op](before, args);
-    if (after === before) return;
+    const ctx = this._ctx(), now = tilesNow(ctx), before = now.screens;
+    // GitHub #35: the other tiles stay where they are; a tile made bigger keeps its corner and moves only the tiles it now covers
+    const pinned = ['remove', 'size', 'keep', 'change'].includes(op) ? pinScreen(before, args.screen, now.grid) : before;
+    let after = TILE_EDITS[op](pinned, args);
+    if (op === 'size' && after !== pinned) {
+      const items = pinned[args.screen].items, spots = items[args.i]?.at && dropTile(items.map(x => [x.card, x.size, false, x.at]), args.i, items[args.i].at, now.grid, args.size);
+      if (spots) after = TILE_EDITS.places(after, {screen: args.screen, spots});
+    }
+    if (after === before || after === pinned) return;
     this._haptic();
     if (toast) this._toast(toast, 'check', () => this._save(tilesPatch(this._profile, now.cls, before)));
     return this._save(tilesPatch(this._profile, now.cls, after));
@@ -2339,8 +2346,11 @@ class PgDash extends HTMLElement {
     // On a phone, the same width and a much shorter screen is the keyboard even when the focus can't be seen (inside the Home Assistant
     // app the box's focus may land after the resize); turning the phone changes the width.
     const shorter = scr.height < (this._layoutH || 0), sameW = Math.abs(scr.width - (this._layoutW || 0)) < 2;
-    const kb = !!this._layoutInfo && shorter && (this._typing() || (this._layoutInfo.name === 'phone' && sameW && scr.height < this._layoutH * 0.85));
-    if (this._layoutInfo && L.name !== this._layoutInfo.name && (this._typing() || kb)) L = {...L, name: this._layoutInfo.name, tiny: this._layoutInfo.tiny};
+    // A tablet's too (GitHub #34): a keyboard over half a landscape tablet made it too short for Tiles, and Settings redrew without the box being typed in.
+    const touch = this._layoutInfo?.name === 'phone' || this._hw?.os !== 'computer';
+    const kb = !!this._layoutInfo && shorter && (this._typing() || (touch && sameW && scr.height < this._layoutH * 0.85));
+    if (kb) L = this._layoutInfo;   // the keyboard changes nothing: same layout, same size, so nothing redraws under the finger
+    else if (this._layoutInfo && L.name !== this._layoutInfo.name && this._typing()) L = {...L, name: this._layoutInfo.name, tiny: this._layoutInfo.tiny};
     if (!kb) { this._layoutH = scr.height; this._layoutW = scr.width; this._layoutWide = L.width > L.height; }
     pg.toggleAttribute('data-edge-top', scr.top < 1);   // no Home Assistant header above: keep clear of the status bar and notch
     pg.style.setProperty('--pg-h', `${Math.round(kb ? this._layoutH : scr.height)}px`);
@@ -4221,9 +4231,11 @@ class PgDash extends HTMLElement {
         return this._tileEdit('change', {screen, i, card: id});
       }
       case 'tile-size': { const [screen, i] = el.dataset.v.split(':').map(Number); return this._tileEdit('size', {screen, i, size: el.dataset.z}); }
-      case 'tile-move': { const [screen, i] = el.dataset.v.split(':').map(Number); const to = el.dataset.to != null ? +el.dataset.to : null;
-        if (this._sheet?.tile) this._sheet = to != null ? null : {...this._sheet, tile: `${screen}:${Math.max(0, i + (+el.dataset.by || 0))}`};
-        return this._tileEdit('move', {screen, i, by: +el.dataset.by || 0, to}, to != null ? `Moved to ${tilesNow(this._ctx()).screens[to]?.name}` : null); }
+      case 'tile-move': { const [screen, i] = el.dataset.v.split(':').map(Number), to = el.dataset.to != null ? +el.dataset.to : null, now = tilesNow(this._ctx());
+        const args = {screen, i, by: +el.dataset.by || 0, to, grid: now.grid}, card = now.screens[screen]?.items[i]?.card;
+        // Earlier and Later put the screen in reading order first, so the menu follows the tile to its new place in the list
+        if (this._sheet?.tile) this._sheet = to != null ? null : {...this._sheet, tile: `${screen}:${Math.max(0, TILE_EDITS.move(now.screens, args)[screen].items.findIndex(x => x.card === card))}`};
+        return this._tileEdit('move', args, to != null ? `Moved to ${now.screens[to]?.name}` : null); }
       case 'tile-keep': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('keep', {screen, i, keep: !it?.keep}); }
       case 'tile-remove': { const [screen, i] = el.dataset.v.split(':').map(Number), now = tilesNow(this._ctx()), it = now.screens[screen]?.items[i]; this._sheet = null;
         return it ? this._tileEdit('remove', {screen, i}, `Removed ${cardName(this._ctx(), it.card)}`) : undefined; }
@@ -4232,7 +4244,8 @@ class PgDash extends HTMLElement {
       case 'tile-add-kind': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, kind: el.dataset.v || null, q: ''}; return this._render();
       case 'tile-add-card': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, card: id || null, size: null, swap: null}; return this._render();
       case 'tile-add-size': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, size: el.dataset.v, swap: null}; return this._render();
-      case 'tile-add-to': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, to: el.dataset.v === 'new' ? -1 : +el.dataset.v, swap: null}; return this._render();
+      case 'tile-add-to': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, to: el.dataset.v === 'new' ? -1 : +el.dataset.v, swap: null, at: null}; return this._render();
+      case 'tile-add-cell': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, at: el.dataset.v.split(',').map(Number)}; return this._render();
       case 'tile-add-swap': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, swap: +el.dataset.v}; return this._render();
       case 'tile-add-live': { const s = this._sheet, live = this._profile.liveCameras || [], on = el.dataset.v === '1';
         if (s?.type !== 'tile-add') return; return this._save({liveCameras: on ? [...new Set([...live, s.card])] : live.filter(x => x !== s.card)}); }
@@ -4241,8 +4254,8 @@ class PgDash extends HTMLElement {
         if (s?.type !== 'tile-add' || !s.card) return;
         const ctx = this._ctx(), now = tilesNow(ctx); let screens = now.screens, screen = s.to ?? s.screen ?? 0;
         if (screen < 0 || screen >= screens.length) { screens = TILE_EDITS.addScreen(screens, {}); screen = screens.length - 1; }
-        const size = el.dataset.z, swap = el.dataset.swap != null ? +el.dataset.swap : null;
-        screens = TILE_EDITS.add(screens, {screen, card: s.card, size, swap, keep: true});   // a card someone adds is always shown: nothing that comes forward covers it
+        const size = el.dataset.z, swap = el.dataset.swap != null ? +el.dataset.swap : null, at = el.dataset.at ? el.dataset.at.split(',').map(Number) : null;
+        screens = TILE_EDITS.add(pinScreen(screens, screen, now.grid), {screen, card: s.card, size, swap, keep: true, at});   // the others stay where they are   // a card someone adds is always shown: nothing that comes forward covers it
         const seen = [...new Set([...(cleanTiles(this._profile.tiles).seen || []), ...CARD_REG.map(c => c.id)])];   // what the Add panel has shown here: nothing is New any more
         this._sheet = null; this._born = s.card; this._haptic();
         if (screen !== (this._tilePage || 0)) this._tilePage = screen;
@@ -5327,10 +5340,12 @@ class PgDash extends HTMLElement {
       g.ox = g.sx - r.left; g.oy = g.sy - r.top;
       const row = el.closest('.navscroll') || el.closest('.rail');   // a scrolling dock: drag to its end to see more of it
       g.across = !!row && row.scrollWidth > row.clientWidth + 1;
-      g.scroller = row || scrollerOf(el);
+      g.tiles = !!el.parentElement.dataset.section?.startsWith('tiles:');   // a tile has a place on its grid: _moveTile
+      g.scroller = g.tiles ? null : row || scrollerOf(el);
       if (row) row.style.scrollSnapType = 'none';   // snapping would undo the scroll at its ends while the icon is dragged
       if (g.scroller) g.raf = requestAnimationFrame(() => this._autoScroll(g));
     }
+    if (g.tiles) return this._moveTile(g, x, y);
     const board = el.closest('[data-cards]');   // Home's cards move between columns; everything else within its own list
     const siblings = () => (board ? [...board.querySelectorAll('[data-move]')] : [...el.parentElement.children].filter(c => c.hasAttribute('data-move')));
     const others = siblings().filter(o => o !== el), now = Date.now();
@@ -5355,6 +5370,47 @@ class PgDash extends HTMLElement {
       clearTimeout(g.recheck);
       g.recheck = setTimeout(() => { if (this._g === g) this._moveItem(g, g.lx, g.ly); }, 240);
       this._haptic();
+    }
+    el.style.translate = 'none';
+    const r = el.getBoundingClientRect();
+    el.style.translate = `${(x - g.ox - r.left) / z}px ${(y - g.oy - r.top) / z}px`;
+  }
+
+  /**
+   * Arranging Tiles (GitHub #35): the held tile follows the finger, a placeholder shows the place it will drop into, and only the tiles
+   * it would cover move (dropTile), each to the place it left or the nearest free one. Sizes never change. Where nothing fits, the
+   * placeholder turns amber and a drop there changes nothing.
+   */
+  _moveTile(g, x, y) {
+    const el = g.mv, page = el.parentElement, z = this._layoutInfo?.zoom || 1;
+    if (!g.tt) {
+      const els = [...page.children].filter(c => c.hasAttribute('data-move')), grid = tilesNow(this._ctx()).grid;
+      const tiles = els.map(c => [c.dataset.move, ['l', 'w'].find(k => c.classList.contains(`tt-${k}`)) || 's', false, c.dataset.at ? c.dataset.at.split(',').map(Number) : null]);
+      const cs = getComputedStyle(page), pad = parseFloat(cs.paddingLeft) * z, gx = parseFloat(cs.columnGap) * z, gy = parseFloat(cs.rowGap) * z;
+      const cell = (px, py) => { const r = page.getBoundingClientRect();
+        return [Math.floor((px - r.left - pad + gx / 2) / ((r.width - 2 * pad + gx) / grid.cols)), Math.floor((py - r.top - pad + gy / 2) / ((r.height - 2 * pad + gy) / grid.rows))]; };
+      const i = els.indexOf(el), spots = placeTiles(tiles, grid), c0 = cell(g.sx, g.sy);
+      const ghost = document.createElement('div');
+      ghost.className = 'tt-ghost';
+      page.append(ghost);
+      g.tt = {els, tiles, grid, cell, i, spots, now: spots, ghost, off: spots[i] ? [c0[0] - spots[i][0], c0[1] - spots[i][1]] : [0, 0], key: ''};
+    }
+    const t = g.tt, c = t.cell(x, y), at = [c[0] - t.off[0], c[1] - t.off[1]], key = at.join(',');
+    if (key !== t.key) {
+      t.key = key;
+      const res = dropTile(t.tiles, t.i, at, t.grid), next = res || t.spots;
+      t.res = res;
+      t.ghost.classList.toggle('no', !res);
+      const [w, h] = tileDims(t.tiles[t.i][1]);
+      t.ghost.style.gridArea = tileSpot(res ? res[t.i] : [Math.max(0, Math.min(t.grid.cols - w, at[0])), Math.max(0, Math.min(t.grid.rows - h, at[1]))], t.tiles[t.i][1]);
+      const moved = t.els.map((o, k) => (k !== t.i && next[k] && String(next[k]) !== String(t.now[k]) ? [o, o.getBoundingClientRect(), k] : null)).filter(Boolean);
+      for (const [o, , k] of moved) o.style.gridArea = tileSpot(next[k], t.tiles[k][1]);
+      for (const [o, a] of moved) {
+        const b = o.getBoundingClientRect();
+        if (this._profile.animations) o.animate([{translate: `${(a.left - b.left) / z}px ${(a.top - b.top) / z}px`}, {translate: '0 0'}], {duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)'});
+      }
+      if (moved.length) this._haptic();
+      t.now = next;
     }
     el.style.translate = 'none';
     const r = el.getBoundingClientRect();
@@ -5391,10 +5447,13 @@ class PgDash extends HTMLElement {
       const rest = this._profile.shortcuts.filter(id => !ids.includes(id));   // ones not on screen keep their place at the end
       return this._save({shortcuts: [...ids, ...rest]});
     }
-    if (section?.startsWith('tiles:')) {   // Tiles, arranging one screen: the order as dropped
-      const si = +section.slice(6), ctx = this._ctx(), now = tilesNow(ctx), items = now.screens[si]?.items || [];
-      const order = ids.map(at => items[+at.split(':')[1]]).filter(Boolean), rest = items.filter(x => !order.includes(x));
-      return this._save(tilesPatch(this._profile, now.cls, now.screens.map((x, k) => (k === si ? {...x, items: [...order, ...rest]} : x))));
+    if (section?.startsWith('tiles:')) {   // Tiles, arranging one screen: every tile keeps the place the drop left it in (GitHub #35)
+      const t = g.tt;
+      t?.ghost.remove();
+      if (!t?.res) return this._render();   // no room there: everything goes back
+      const si = +section.slice(6), now = tilesNow(this._ctx()), spots = [];
+      t.tiles.forEach((x, k) => { spots[+x[0].split(':')[1]] = t.res[k]; });
+      return this._save(tilesPatch(this._profile, now.cls, TILE_EDITS.places(now.screens, {screen: si, spots})));
     }
     if (section?.startsWith('camsc:')) {   // a camera's shortcuts, as dropped: every display
       const cam = `camera.${section.slice(6)}`, all = camScIds(this._ctx(), cam);

@@ -24,7 +24,7 @@ import {roomOf} from '../core/spaces.js';
 import {CARD_REG, cardOf, cardSizes, cardExists, addChoices, withHaNew, startScreens, isSingle, HELPER_WORDS} from '../core/cardreg.js';
 import {tilesOn, tileLayout, screensFor, cleanTiles, TILE_SIZE_NAMES} from '../core/tileset.js';
 import {analogFace} from './analog.js';
-import {shownTiles, suggestSwap, tileFits, packTiles, dimAxis, tilesFit} from '../core/tiles.js';
+import {shownTiles, suggestSwap, tileFits, packTiles, placeTiles, tileDims, dimAxis, tilesFit} from '../core/tiles.js';
 import {dockOf} from '../core/profiles.js';
 import {watchingNow} from '../core/watching.js';
 import {choreBoard, choresListId, familyPeople} from '../core/family.js';
@@ -451,19 +451,23 @@ export const TILE_VIEWS = {
 };
 
 /** One tile, with what its tap and its hold do. `at` is "<screen>:<place>" for its menu's This tile group. */
+/** A tile's place in its screen's grid (GitHub #35), as CSS: `spot` is [column, row] from 0. Without one, the grid's own flow places it. */
+export const tileSpot = (spot, size) => (([w, h]) => `${spot[1] + 1}/${spot[0] + 1}/span ${h}/span ${w}`)(tileDims(size));
+export const tilePos = (spot, size) => (spot ? `grid-area:${tileSpot(spot, size)};` : '');
+
 export function tileHtml(ctx, it, at, {came = false, preview = false} = {}) {
-  const c = cardOf(it.card, ctx.m), arranging = ctx.arrange === 'tiles';
-  if (!c || !cardExists(it.card, ctx)) return arranging ? `<div class="card tt tt-${it.size} tt-gone" data-move="${esc(at)}" data-key="tt-${esc(it.card)}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove">${icon('minus')}</span><div class="tt-s">Not available</div></div>` : '';
+  const c = cardOf(it.card, ctx.m), arranging = ctx.arrange === 'tiles', pos = tilePos(it.at, it.size), spot = it.at ? ` data-at="${it.at.join(',')}"` : '';
+  if (!c || !cardExists(it.card, ctx)) return arranging ? `<div class="card tt tt-${it.size} tt-gone" data-move="${esc(at)}"${spot} style="${pos}" data-key="tt-${esc(it.card)}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove">${icon('minus')}</span><div class="tt-s">Not available</div></div>` : '';
   const view = (TILE_VIEWS[c.id] || TILE_VIEWS.plain)({...ctx, tileKey: it.card, tileAt: at}, it.card, it.size);
   if (!view) return '';
   const key = `tt-${it.card}${preview ? '-pv' : ''}`;
   if (preview) return `<div class="card tt tt-${it.size} ${view.cls || ''}" style="${view.style || ''}" aria-hidden="true">${view.body}</div>`;
-  if (arranging) return `<div class="card tt tt-${it.size} ${view.cls || ''} wiggle" data-move="${esc(at)}" data-key="${esc(key)}-mv" style="${view.style || ''}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove ${esc(view.label)}">${icon('minus')}</span>${view.body}</div>`;
+  if (arranging) return `<div class="card tt tt-${it.size} ${view.cls || ''} wiggle" data-move="${esc(at)}"${spot} data-key="${esc(key)}-mv" style="${pos}${view.style || ''}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove ${esc(view.label)}">${icon('minus')}</span>${view.body}</div>`;
   const sec = `tiles:${at}`, cls = `card tt tt-${it.size} ${view.cls || ''}${came ? ' tt-came' : ''}`;
   // A light, fan, shade or switch: PG Dash's device tile, so a tap switches it, a slide dims it and a hold opens its own panel.
-  if (view.tile && c.open === 'toggle' || (view.tile && c.id === 'plain')) return `<div class="${cls}" role="button" tabindex="0" data-tile="${esc(it.card)}" data-sec="${esc(sec)}" data-key="${esc(key)}" style="${view.style || ''}" aria-label="${esc(view.label)}">${view.body}</div>`;
+  if (view.tile && c.open === 'toggle' || (view.tile && c.id === 'plain')) return `<div class="${cls}" role="button" tabindex="0" data-tile="${esc(it.card)}" data-sec="${esc(sec)}" data-key="${esc(key)}" style="${pos}${view.style || ''}" aria-label="${esc(view.label)}">${view.body}</div>`;
   const tap = tileTap(ctx, c, it.card);
-  return `<div class="${cls}" role="button" tabindex="0" ${tap} data-hold="${esc(it.card)}" data-sec="${esc(sec)}" data-key="${esc(key)}" style="${view.style || ''}" aria-label="${esc(view.label)}">${view.body}</div>`;
+  return `<div class="${cls}" role="button" tabindex="0" ${tap} data-hold="${esc(it.card)}" data-sec="${esc(sec)}" data-key="${esc(key)}" style="${pos}${view.style || ''}" aria-label="${esc(view.label)}">${view.body}</div>`;
 }
 
 /**
@@ -511,18 +515,23 @@ export function renderTiles(ctx) {
   const waitingAll = [];
   const pages = screens.map((s, si) => {
     const live = s.items.filter(x => cardExists(x.card, ctx) || ctx.arrange === 'tiles');
-    const pairs = live.map(x => [x.card, x.size, !!x.keep]);
+    const pairs = live.map(x => [x.card, x.size, !!x.keep, x.at]);
     const shown = si === 0 && ctx.arrange !== 'tiles' ? shownTiles(pairs, alertIds, grid, smaller) : shownTiles(pairs, [], grid, smaller);
     if (si === 0) waitingAll.push(...shown.waiting);
     const idx = new Map(s.items.map((x, i) => [x.card, i]));
-    const html = shown.tiles.map(x => tileHtml({...fxCtx, screenName: s.name}, {card: x.id, size: x.size}, `${si}:${idx.has(x.id) ? idx.get(x.id) : -1}`, {came: x.came})).join('');
-    const rows = Math.max(grid.rows - 1, packTiles(shown.tiles.map(x => [x.id, x.size]), grid) || 1);
+    const html = shown.tiles.map(x => tileHtml({...fxCtx, screenName: s.name}, {card: x.id, size: x.size, at: x.at}, `${si}:${idx.has(x.id) ? idx.get(x.id) : -1}`, {came: x.came})).join('');
+    // While arranging, every row is there to drop on; otherwise an unused last row gives the others its height
+    const used = shown.tiles.reduce((n, x) => (x.at ? Math.max(n, x.at[1] + tileDims(x.size)[1]) : n), 0);
+    const rows = ctx.arrange === 'tiles' ? grid.rows : Math.max(grid.rows - 1, used || 1);
     return `<div class="tt-page" data-screen="${si}" data-key="ttp-${esc(s.id)}" style="--rows:${rows}"${ctx.arrange === 'tiles' ? ` data-section="tiles:${si}"` : ''} aria-label="${esc(s.name)}">${html || `<div class="tt-none">Press and hold here to add a card</div>`}</div>`;
   }).join('');
   const page = Math.min(ctx.tilePage || 0, screens.length - 1);
   const waits = waitingAll.map(id => al.find(a => a.card === id)).filter(Boolean);
   const pill = a => `<button class="tt-wait ${a.kind === 'done' ? 'ok' : ''}" data-act="tiles-open" data-id="${esc(a.card)}" data-key="tw-${esc(a.card)}">${icon(a.kind === 'done' ? 'check' : 'dooropen')}${esc(a.title)}</button>`;
-  const tabs = screens.length > 1 || waits.length ? `<div class="tt-tabs" role="tablist">${waits.map(pill).join('')}${screens.length > 1 ? screens.map((s, i) => `<button role="tab" data-act="tiles-screen" data-v="${i}" ${i === page ? 'aria-current="true" aria-selected="true"' : 'aria-selected="false"'} data-key="tt-tab-${esc(s.id)}">${esc(s.name)}</button>`).join('') : ''}</div>` : '';
+  // Settings → Home Page → Screen indicator (GitHub #36): the names, small dots, or nothing. Something waiting always shows its pill.
+  const ind = t.indicator, names = screens.length > 1 && ind !== 'none';
+  const tab = (s, i) => `<button role="tab" data-act="tiles-screen" data-v="${i}" ${i === page ? 'aria-current="true" aria-selected="true"' : 'aria-selected="false"'} data-key="tt-tab-${esc(s.id)}"${ind === 'dots' ? ` aria-label="${esc(s.name)}"` : ''}>${ind === 'dots' ? '<i></i>' : esc(s.name)}</button>`;
+  const tabs = names || waits.length ? `<div class="tt-tabs${ind === 'dots' ? ` dots${waits.length ? ' tall' : ''}` : ''}" role="tablist">${waits.map(pill).join('')}${names ? screens.map(tab).join('') : ''}</div>` : '';
   const dim = dimAxis(t.dim, screens.length);
   return `<div class="view tiles-home" data-key="tiles" data-dim="${dim}" data-tfx="${t.fx}" data-space="${t.space}" style="--cols:${grid.cols}"><div class="tt-pages" data-tt-pages data-page="${page}">${pages}</div>${tabs}</div>`;
 }
@@ -532,13 +541,15 @@ export function tileGroup(ctx, at) {
   const now = tilesNow(ctx), [si, i] = at.split(':').map(Number), s = now.screens[si], it = s?.items[i];
   if (!it) return '';
   const c = cardOf(it.card, ctx.m), sizes = cardSizes(c, it.card, ctx).split('');
+  const spots = placeTiles(s.items.map(x => [x.card, x.size, false, x.at]), now.grid), mine = spots[i], key = a => (a ? a[1] * 100 + a[0] : 1e4);
+  const first = !spots.some((a, k) => k !== i && key(a) < key(mine)), last = !spots.some((a, k) => k !== i && key(a) > key(mine));
   const row = (attrs, ic, label, sub = '') => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
   if (ctx.p.locked) return '';
   const others = now.screens.map((x, k) => [x, k]).filter(([, k]) => k !== si);
   const e = ctx.m.entities[it.card], hist = e && stateKind(e) ? row(`data-act="state-history" data-id="${esc(it.card)}"`, 'clock', 'History', 'What it did, and when') : '';
   return `${hist ? `<div class="actions-list tt-menu">${hist}</div>` : ''}<div class="sect-t tt-grp">This tile</div><div class="actions-list tt-menu">
     ${sizes.length > 1 ? `<div class="gn gsw"><span class="st" style="background:var(--track)">${icon('apps')}</span><span class="gsw-t">Size</span><div class="seg">${sizes.map(z => `<button data-act="tile-size" data-v="${esc(at)}" data-z="${z}" aria-pressed="${z === it.size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div></div>` : ''}
-    <div class="gn gsw"><span class="st" style="background:var(--track)">${icon('grip')}</span><span class="gsw-t">Move</span><div class="seg"><button data-act="tile-move" data-v="${esc(at)}" data-by="-1" ${i ? '' : 'disabled'}>Earlier</button><button data-act="tile-move" data-v="${esc(at)}" data-by="1" ${i < s.items.length - 1 ? '' : 'disabled'}>Later</button>${others.map(([x, k]) => `<button data-act="tile-move" data-v="${esc(at)}" data-to="${k}">To ${esc(x.name)}</button>`).join('')}</div></div>
+    <div class="gn gsw"><span class="st" style="background:var(--track)">${icon('grip')}</span><span class="gsw-t">Move</span><div class="seg"><button data-act="tile-move" data-v="${esc(at)}" data-by="-1" ${first ? 'disabled' : ''}>Earlier</button><button data-act="tile-move" data-v="${esc(at)}" data-by="1" ${last ? 'disabled' : ''}>Later</button>${others.map(([x, k]) => `<button data-act="tile-move" data-v="${esc(at)}" data-to="${k}">To ${esc(x.name)}</button>`).join('')}</div></div>
     ${screenPicture(ctx, now, si, i)}
     ${menuSwitch('tile-keep', 'check', 'Always show', 'Nothing that comes forward covers it', !!it.keep, `data-v="${esc(at)}"`)}
     ${row(`data-act="tile-arrange"`, 'grid', 'Arrange this screen', 'Drag the tiles into order')}
@@ -547,11 +558,26 @@ export function tileGroup(ctx, at) {
   </div>`;
 }
 
-/** A small picture of a screen, with one tile marked. */
-export function screenPicture(ctx, now, si, mark = -1) {
+/**
+ * A small picture of a screen as it's drawn, its free places too, with one tile marked. With `pick` ({size, at}, Add a card), each free
+ * place is a button that chooses where the new card goes (GitHub #35), and the card's room is marked there.
+ */
+export function screenPicture(ctx, now, si, mark = -1, pick = null) {
   const s = now.screens[si];
   if (!s) return '';
-  return `<div class="tt-mini" style="--n:${now.grid.cols};--r:${now.grid.rows}" aria-hidden="true">${s.items.filter(x => cardExists(x.card, ctx)).map((x, k) => `<i class="tt-mini-${x.size}${k === mark ? ' me' : ''}">${icon(cardOf(x.card, ctx.m)?.icon || 'power')}</i>`).join('')}</div>`;
+  const {cols, rows} = now.grid, items = s.items.map((x, k) => [x, k]).filter(([x]) => cardExists(x.card, ctx));
+  const spots = placeTiles(items.map(([x]) => [x.card, x.size, false, x.at]), now.grid), full = new Set();
+  const cells = items.map(([x, k], n) => { const a = spots[n]; if (!a) return ''; const [w, h] = tileDims(x.size);
+    for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) full.add(`${a[0] + i},${a[1] + j}`);
+    return `<i class="${k === mark ? 'me' : ''}" style="${tilePos(a, x.size)}">${icon(cardOf(x.card, ctx.m)?.icon || 'power')}</i>`; }).join('');
+  let free = '';
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    if (full.has(`${x},${y}`)) continue;
+    const spot = `grid-area:${y + 1}/${x + 1}`;
+    free += pick ? `<button class="tt-mini-free" style="${spot}" data-act="tile-add-cell" data-v="${x},${y}" aria-label="Put it here: column ${x + 1}, row ${y + 1}"></button>` : `<b class="tt-mini-free" style="${spot}"></b>`;
+  }
+  const mine = pick?.at ? `<i class="me new" style="${tilePos(pick.at, pick.size)}">${icon('plus')}</i>` : '';
+  return `<div class="tt-mini" style="--n:${cols};--r:${rows}"${pick ? '' : ' aria-hidden="true"'}>${free}${cells}${mine}</div>`;
 }
 
 /** The alarms coming up around the house (3.0): every phone and display with one set, soonest first; this display's own says so. */
@@ -665,10 +691,26 @@ export function tileAddList(ctx, s, now = tilesNow(ctx)) {
     <div class="actions-list" style="margin-top:16px"><button class="gn" data-act="tile-arrange"><span class="st" style="background:var(--track)">${icon('grid')}</span>Adjust layout<span></span></button><button class="gn" data-act="set-open" data-v="home"><span class="st" style="background:var(--track)">${icon('settings')}</span>Home Page settings<span></span></button></div>`;
 }
 
+/** The place a card of this size takes to cover the free place tapped (`cell`): there if it fits, else up or left of it, else null. */
+export function cellAt(tiles, id, size, grid, cell) {
+  if (!cell) return null;
+  const [w, h] = tileDims(size);
+  for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) {
+    const at = [cell[0] - dx, cell[1] - dy];
+    if (at[0] >= 0 && at[1] >= 0 && tileFits(tiles, id, size, grid, null, at)) return at;
+  }
+  return null;
+}
+
 function tilePlaceSheet(ctx, s, now, close) {
   const c = cardOf(s.card, ctx.m), sizes = cardSizes(c, s.card, ctx).split(''), size = sizes.includes(s.size) ? s.size : c.id === 'hacard' ? 'l' : sizes[0];
-  const to = s.to ?? s.screen ?? 0, scr = now.screens[to], tiles = (scr?.items || []).filter(x => cardExists(x.card, ctx)).map(x => [x.card, x.size, !!x.keep]);
+  const to = s.to ?? s.screen ?? 0, scr = now.screens[to], tiles = (scr?.items || []).filter(x => cardExists(x.card, ctx)).map(x => [x.card, x.size, !!x.keep, x.at]);
+  const at = scr ? cellAt(tiles, s.card, size, now.grid, s.at) : null;
   const fits = scr ? tileFits(tiles, s.card, size, now.grid) : true, swap = fits ? null : s.swap ?? suggestSwap(tiles, s.card, size, now.grid);
+  // GitHub #35: what does fit, when this size doesn't
+  const dimsOf = z => tileDims(z).join('×'), room = scr && !fits ? sizes.filter(z => z !== size && tileFits(tiles, s.card, z, now.grid)) : [];
+  const roomFor = scr && !fits ? ['l', 'w', 's'].find(z => tileFits(tiles, s.card, z, now.grid)) : null;
+  const needs = scr && !fits ? `<p class="hint">A ${TILE_SIZE_NAMES[size].toLowerCase()} tile needs ${dimsOf(size)}; ${roomFor ? `the most room free on ${esc(scr.name)} is ${dimsOf(roomFor)}` : `${esc(scr.name)} has no free place`}.${room.length ? '' : ' Replace a tile, or choose another screen.'}</p>${room.length ? `<div class="seg">${room.map(z => `<button data-act="tile-add-size" data-v="${z}">Add it ${TILE_SIZE_NAMES[z].toLowerCase()}</button>`).join('')}</div>` : ''}` : '';
   const name = addChoices(ctx).flatMap(g => g.cards).find(x => x.id === s.card)?.name || c.name;
   const isCam = c.id === 'camera', live = isCam && (ctx.p.liveCameras || []).includes(s.card);
   const verb = !scr ? `Add to a new screen` : fits ? `Add to ${scr.name}` : swap != null ? `Replace ${cardName(ctx, tiles[swap][0])}` : '';
@@ -678,11 +720,11 @@ function tilePlaceSheet(ctx, s, now, close) {
       ${sizes.length > 1 ? `<div class="sect-t">Size</div><div class="seg">${sizes.map(z => `<button data-act="tile-add-size" data-v="${z}" aria-pressed="${z === size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div>` : ''}
       <div class="sect-t">Screen</div><div class="seg">${now.screens.map((x, k) => `<button data-act="tile-add-to" data-v="${k}" aria-pressed="${k === to}">${esc(x.name)}</button>`).join('')}${now.screens.length < 5 ? `<button data-act="tile-add-to" data-v="new" aria-pressed="${!scr}">New screen</button>` : ''}</div>
       ${isCam ? `<div class="sect-t">Picture</div><div class="seg"><button data-act="tile-add-live" data-v="1" aria-pressed="${live}">Live</button><button data-act="tile-add-live" data-v="0" aria-pressed="${!live}">Snapshot</button></div>` : ''}
-      ${scr && !fits ? (swap != null ? `<div class="sect-t">${esc(scr.name)} is full</div><div class="seg">${tiles.map((x, k) => [x, k]).filter(([x, k]) => tileFits(tiles, s.card, size, now.grid, k) && !x[2] || k === swap).map(([x, k]) => `<button data-act="tile-add-swap" data-v="${k}" aria-pressed="${k === swap}">${esc(cardName(ctx, x[0]))}</button>`).join('')}</div>`
-        : `<p class="hint">No ${TILE_SIZE_NAMES[size].toLowerCase()} place is free on ${esc(scr.name)}. Try another size or screen.</p>`) : ''}
-      ${screenPicture(ctx, now, to)}
+      ${needs}${scr && !fits ? (swap != null ? `<div class="sect-t">Or replace</div><div class="seg">${tiles.map((x, k) => [x, k]).filter(([x, k]) => tileFits(tiles, s.card, size, now.grid, k) && !x[2] || k === swap).map(([x, k]) => `<button data-act="tile-add-swap" data-v="${k}" aria-pressed="${k === swap}">${esc(cardName(ctx, x[0]))}</button>`).join('')}</div>`
+        : '') : ''}
+      ${scr ? `${fits ? `<div class="sect-t">Place</div><p class="hint">${at ? 'Where it goes · tap another free place to move it' : 'The first free place · or tap a free place to choose'}</p>` : ''}${screenPicture(ctx, now, to, -1, fits ? {size, at} : null)}` : ''}
     </div></div>
-    <div class="sheet-actions"><button class="btn primary" ${verb ? `data-act="tile-add-do" data-z="${size}"${swap != null ? ` data-swap="${swap}"` : ''}` : 'disabled'}>${icon('plus')}${esc(verb || 'No room here')}</button></div>`;
+    <div class="sheet-actions"><button class="btn primary" ${verb ? `data-act="tile-add-do" data-z="${size}"${swap != null ? ` data-swap="${swap}"` : ''}${at && fits ? ` data-at="${at.join(',')}"` : ''}` : 'disabled'}>${icon('plus')}${esc(verb || 'No room here')}</button></div>`;
 }
 
 /** A card's name on this display. */
@@ -811,6 +853,7 @@ export function tilesSettings(ctx) {
     ${tlToggle('urgent', t.urgent, 'Bring urgent things forward', 'An open door or window comes forward on the first screen, in amber')}
     ${tlToggle('finished', t.finished, 'Bring finished things forward', 'A finished washer, dryer or timer comes forward in green until Got it')}
     <div class="set-row"><div><b>Screens</b><span>${now.screens.length} of 5${now.own ? '' : ' · a starting point until you change it'}</span></div>${now.screens.length < 5 ? `<button class="chip" data-act="tiles-screen-add">${icon('plus')}Add a screen</button>` : ''}</div>
+    ${now.screens.length > 1 ? `<div class="set-row"><div><b>Screen indicator</b><span>${({labels: 'The screens’ names under the tiles', dots: 'Small dots: tap one, or swipe · the tiles get the room', none: 'Nothing: swipe between screens · the tiles get the room'})[t.indicator]}</span></div>${tlSeg('indicator', t.indicator, [['labels', 'Labels'], ['dots', 'Dots'], ['none', 'None']])}</div>` : ''}
     <div class="tt-scrs">${screens}</div>`;
 }
 

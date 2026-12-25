@@ -1,7 +1,7 @@
 // Tiles (3.0): what a display saves for its Tiles Home, and the edits made to it. No DOM here.
 // `profile.homeStyle` is 'classic' (every display until someone chooses Tiles) or 'tiles'. `profile.tiles` holds one arrangement per
 // class of size (tileClass in tiles.js: s, m, l, xl), so a tablet that turns keeps its own while a synced 4K screen has its own.
-import {tilesFit, tileGrid, tileClass, TILE_SCREENS_MAX} from './tiles.js';
+import {tilesFit, tileGrid, tileClass, placeTiles, TILE_SCREENS_MAX} from './tiles.js';
 
 export const HOME_STYLES = ['classic', 'tiles'];
 export const TILE_CLASSES = ['s', 'm', 'l', 'xl'];
@@ -13,8 +13,11 @@ export const TILE_CLOCKS = ['digital', 'stacked', 'plain', 'numerals', 'minimal'
 /** A card's id on a screen: a Home card ('clock'), an entity ('light.desk'), a room ('area.kitchen', 'pg~s1'), a car ('car.<device>'), a team ('team:sensor.x'). */
 const CARD_ID = /^[\w~:.-]{1,200}$/;
 
+/** A tile's own place on its screen, [column, row] from 0 (GitHub #35), or null: then it takes the first free place. */
+const cleanAt = a => (Array.isArray(a) && a.length === 2 && a.every(n => Number.isInteger(n) && n >= 0 && n < 9) ? [a[0], a[1]] : null);
 const cleanItem = x => (x && typeof x === 'object' && typeof x.card === 'string' && CARD_ID.test(x.card)
-  ? {card: x.card, size: ['s', 'w', 'l'].includes(x.size) ? x.size : 's', ...(x.keep ? {keep: true} : {})} : null);
+  ? (at => ({card: x.card, size: ['s', 'w', 'l'].includes(x.size) ? x.size : 's', ...(x.keep ? {keep: true} : {}), ...(at ? {at} : {})}))(cleanAt(x.at)) : null);
+const noAt = ({at, ...x}) => x;
 
 function cleanScreen(s, i) {
   if (!s || typeof s !== 'object') return null;
@@ -52,6 +55,7 @@ export function cleanTiles(v) {
     urgent: t.urgent !== false, finished: t.finished !== false,
     clock: TILE_CLOCKS.includes(t.clock) ? t.clock : 'digital', clockSec: t.clockSec === true,
     start: t.start === 'one' ? 'one' : 'three',
+    indicator: ['dots', 'none'].includes(t.indicator) ? t.indicator : 'labels',   // under the screens (GitHub #36)
     seen: Array.isArray(t.seen) ? [...new Set(t.seen.filter(x => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)))].slice(0, 100) : null};
 }
 
@@ -84,6 +88,17 @@ export function screensFor(tiles, cls) {
 /** The profile patch that saves `screens` as this class's own arrangement. */
 export const tilesPatch = (p, cls, screens) => ({tiles: {...cleanTiles(p.tiles), sets: {...cleanTiles(p.tiles).sets, [cls]: screens}}});
 
+/**
+ * The screen with every tile at the place it's drawn in now (GitHub #35), so removing, adding or resizing one doesn't move the others.
+ * A tile with no room keeps having none.
+ */
+export function pinScreen(sc, screen, grid) {
+  const s = sc[screen];
+  if (!s || !grid) return sc;
+  const spots = placeTiles(s.items.map(x => [x.card, x.size, false, x.at]), grid);
+  return sc.map((x, k) => (k !== screen ? x : {...x, items: x.items.map((it, j) => (spots[j] ? {...it, at: spots[j]} : it))}));
+}
+
 const newId = screens => { let n = screens.length + 1; while (screens.some(s => s.id === `s${n}`)) n++; return `s${n}`; };
 
 /**
@@ -91,23 +106,35 @@ const newId = screens => { let n = screens.length + 1; while (screens.some(s => 
  * tile's place on it. Nothing here drops a card it doesn't know.
  */
 export const TILE_EDITS = {
-  add: (sc, {screen, card, size, swap = null, keep = true}) => sc.map((s, i) => (i !== screen ? s : {...s, items: swap == null
-    ? [...s.items.filter(x => x.card !== card), {card, size, ...(keep ? {keep: true} : {})}]
-    : s.items.map((x, j) => (j === swap ? {card, size, ...(keep ? {keep: true} : {})} : x)).filter((x, j, a) => a.findIndex(y => y.card === x.card) === j)})),
+  /** `at` is the place chosen for it (a tap on an empty place in Add a card); one that replaces a tile takes that tile's place. */
+  add: (sc, {screen, card, size, swap = null, keep = true, at = null}) => sc.map((s, i) => (i !== screen ? s : {...s, items: swap == null
+    ? [...s.items.filter(x => x.card !== card), {card, size, ...(keep ? {keep: true} : {}), ...(at ? {at} : {})}]
+    : s.items.map((x, j) => (j === swap ? {card, size, ...(keep ? {keep: true} : {}), ...(x.at ? {at: x.at} : {})} : x)).filter((x, j, a) => a.findIndex(y => y.card === x.card) === j)})),
   /** Tile `i` shows another card of its kind (Change camera, Change speaker or TV): same place, size and Always show. */
   change: (sc, {screen, i, card}) => sc.map((s, k) => (k !== screen || !s.items[i] || s.items.some(x => x.card === card) ? s : {...s, items: s.items.map((x, j) => (j === i ? {...x, card} : x))})),
   remove: (sc, {screen, i}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.filter((_, j) => j !== i)})),
   size: (sc, {screen, i, size}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j === i ? {...x, size} : x))})),
-  keep: (sc, {screen, i, keep}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : keep ? {...x, keep: true} : {card: x.card, size: x.size}))})),
-  /** Within the screen (`by` places, -1 earlier) or onto another screen's end (`to`). */
-  move: (sc, {screen, i, by = 0, to = null}) => {
+  keep: (sc, {screen, i, keep}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : keep ? {...x, keep: true} : (({keep: _, ...y}) => y)(x)))})),
+  /**
+   * Within the screen (`by` places, -1 earlier) or onto another screen's first free place (`to`). Earlier and Later go by the order the
+   * tiles are drawn in, so with `grid` the screen's tiles are first put in reading order, then flow from the top without places of their own.
+   */
+  move: (sc, {screen, i, by = 0, to = null, grid = null}) => {
     const item = sc[screen]?.items[i];
     if (!item) return sc;
-    if (to != null && to !== screen) return sc.map((s, k) => (k === screen ? {...s, items: s.items.filter((_, j) => j !== i)} : k === to ? {...s, items: [...s.items.filter(x => x.card !== item.card), item]} : s));
-    const j = Math.max(0, Math.min(sc[screen].items.length - 1, i + by)), items = [...sc[screen].items];
-    items.splice(i, 1); items.splice(j, 0, item);
+    if (to != null && to !== screen) return sc.map((s, k) => (k === screen ? {...s, items: s.items.filter((_, j) => j !== i)} : k === to ? {...s, items: [...s.items.filter(x => x.card !== item.card), noAt(item)]} : s));
+    let items = [...sc[screen].items], from = i;
+    if (grid) {
+      const spots = placeTiles(items.map(x => [x.card, x.size, false, x.at]), grid), rank = a => (a ? a[1] * 100 + a[0] : 1e4);
+      const order = items.map((x, k) => k).sort((a, b) => rank(spots[a]) - rank(spots[b]));
+      from = order.indexOf(i); items = order.map(k => noAt(items[k]));
+    }
+    const j = Math.max(0, Math.min(items.length - 1, from + by)), [x] = items.splice(from, 1);
+    items.splice(j, 0, x);
     return sc.map((s, k) => (k === screen ? {...s, items} : s));
   },
+  /** The places a drag left every tile on the screen in (dropTile), by the tile's index; a null leaves that tile's place as it was. */
+  places: (sc, {screen, spots}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (spots[j] ? {...x, at: spots[j]} : x))})),
   /** Puts tile `i` where tile `j` was (dragging while arranging). */
   place: (sc, {screen, i, j}) => {
     const items = [...sc[screen].items], [x] = items.splice(i, 1);

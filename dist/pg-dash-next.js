@@ -2503,48 +2503,79 @@ const rows = Math.min(6, Math.max(up ? 4 : 3, Math.floor((areaH + TILE_GAP) / (t
 return {cols, rows, cells: cols * rows, most: Math.round(cols * rows * 2 / 3)};
 }
 const tileClass = cells => (cells <= 12 ? 's' : cells <= 18 ? 'm' : cells <= 28 ? 'l' : 'xl');
-function packTiles(tiles, {cols, rows}) {
-const full = new Set();
-let used = 0;
-for (const [, z] of tiles) {
-const w = z === 's' ? 1 : 2, h = z === 'l' ? 2 : 1;
-let at = null;
-for (let y = 0; y + h <= rows && !at; y++) for (let x = 0; x + w <= cols && !at; x++) {
-let free = true;
-for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) if (full.has(`${x + i},${y + j}`)) free = false;
-if (free) at = [x, y];
+const tileDims = z => [z === 's' ? 1 : 2, z === 'l' ? 2 : 1];
+function placeTiles(tiles, {cols, rows}) {
+const full = new Set(), out = tiles.map(() => null);
+const free = (x, y, w, h) => {
+if (x < 0 || y < 0 || x + w > cols || y + h > rows) return false;
+for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) if (full.has(`${x + i},${y + j}`)) return false;
+return true;
+};
+const take = (k, x, y, w, h) => { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) full.add(`${x + i},${y + j}`); out[k] = [x, y]; };
+tiles.forEach((t, k) => { const at = t[3], [w, h] = tileDims(t[1]); if (Array.isArray(at) && free(at[0], at[1], w, h)) take(k, at[0], at[1], w, h); });
+tiles.forEach((t, k) => {
+if (out[k]) return;
+const [w, h] = tileDims(t[1]);
+for (let y = 0; y + h <= rows && !out[k]; y++) for (let x = 0; x + w <= cols && !out[k]; x++) if (free(x, y, w, h)) take(k, x, y, w, h);
+});
+return out;
 }
-if (!at) return 0;
-for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) full.add(`${at[0] + i},${at[1] + j}`);
-used = Math.max(used, at[1] + h);
-}
-return used || 1;
+function packTiles(tiles, grid) {
+const spots = placeTiles(tiles, grid);
+if (spots.some(a => !a)) return 0;
+return spots.reduce((n, a, k) => Math.max(n, a[1] + tileDims(tiles[k][1])[1]), 0) || 1;
 }
 const isCam = id => id.startsWith('camera.');
-function tileFits(tiles, id, size, grid, swap = null) {
-if (swap === null) return tiles.length < grid.most && packTiles([...tiles, [id, size]], grid) > 0;
-return packTiles(tiles.map((t, i) => (i === swap ? [id, size] : t)), grid) > 0;
+function tileFits(tiles, id, size, grid, swap = null, at = null) {
+if (swap === null) {
+const now = at ? placeTiles(tiles, grid) : [], pinned = at ? tiles.map((t, k) => [t[0], t[1], t[2], now[k] || t[3]]) : tiles;
+const all = [...pinned, [id, size, false, at]], spots = placeTiles(all, grid), mine = spots.at(-1);
+return spots.every(Boolean) && (!at || (mine[0] === at[0] && mine[1] === at[1]));
+}
+return packTiles(tiles.map((t, i) => (i === swap ? [id, size, false, t[3]] : t)), grid) > 0;
 }
 function suggestSwap(tiles, id, size, grid) {
 if (tileFits(tiles, id, size, grid)) return null;
 const can = tiles.map((_, i) => i).filter(i => !tiles[i][2] && tileFits(tiles, id, size, grid, i));
 return can.filter(i => tiles[i][1] === 's' && !isCam(tiles[i][0])).at(-1) ?? can.at(-1) ?? null;
 }
+function dropTile(tiles, i, at, grid, size = null) {
+const {cols, rows} = grid, spots = placeTiles(tiles, grid), z = size || tiles[i][1], [w, h] = tileDims(z);
+const x = Math.max(0, Math.min(cols - w, at[0])), y = Math.max(0, Math.min(rows - h, at[1]));
+const over = (a, da, b, db) => a[0] < b[0] + db[0] && b[0] < a[0] + da[0] && a[1] < b[1] + db[1] && b[1] < a[1] + da[1];
+const out = tiles.map(() => null), moved = [];
+out[i] = [x, y];
+tiles.forEach((t, k) => { if (k === i) return; const s = spots[k]; if (s && !over(s, tileDims(t[1]), [x, y], [w, h])) out[k] = s; else moved.push(k); });
+for (const k of moved) {
+const d = tileDims(tiles[k][1]), from = spots[k] || [x, y];
+const fits = p => p[0] >= 0 && p[1] >= 0 && p[0] + d[0] <= cols && p[1] + d[1] <= rows && out.every((o, j) => !o || !over(p, d, o, tileDims(j === i ? z : tiles[j][1])));
+let best = spots[i] && fits(spots[i]) ? spots[i] : null;
+for (let cy = 0; cy < rows && !best; cy++) for (let cx = 0; cx < cols; cx++) {
+if (!fits([cx, cy])) continue;
+const far = Math.abs(cx - from[0]) + Math.abs(cy - from[1]);
+if (!best || far < best.far) best = Object.assign([cx, cy], {far});
+}
+if (!best) return null;
+out[k] = [best[0], best[1]];
+}
+return out;
+}
 function shownTiles(tiles, alerts, grid, smaller) {
-const out = tiles.map(t => ({id: t[0], size: t[1], keep: !!t[2], came: false})), pairs = () => out.map(t => [t.id, t.size]), waiting = [];
+const out = tiles.map(t => ({id: t[0], size: t[1], keep: !!t[2], came: false, at: t[3] || null})), pairs = () => out.map(t => [t.id, t.size, t.keep, t.at]), waiting = [];
 for (const id of alerts) {
 if (out.some(t => t.id === id)) continue;
-const tile = {id, size: 's', keep: false, came: true};
-if (out.length < grid.most && packTiles([...pairs(), [id, 's']], grid)) { out.push(tile); continue; }
+const tile = {id, size: 's', keep: false, came: true, at: null};
+if (packTiles([...pairs(), [id, 's']], grid)) { out.push(tile); continue; }
 const at = out.findLastIndex(t => !t.keep && !t.came && t.size === 's' && !isCam(t.id));
-if (at >= 0 && out.filter(t => t.came).length < 2) out[at] = tile; else waiting.push(id);
+if (at >= 0 && out.filter(t => t.came).length < 2) out[at] = {...tile, at: out[at].at}; else waiting.push(id);
 }
 while (!packTiles(pairs(), grid)) {
 const big = out.findLastIndex(t => t.size === 'l' && smaller(t.id, t.size)), at = big >= 0 ? big : out.findLastIndex(t => smaller(t.id, t.size));
 if (at < 0) break;
 out[at] = {...out[at], size: smaller(out[at].id, out[at].size)};
 }
-return {tiles: out, waiting};
+const spots = placeTiles(pairs(), grid);
+return {tiles: out.map((t, k) => ({...t, at: spots[k]})), waiting};
 }
 const dimAxis = (choice, screens) => (choice === 'up' || (choice === 'auto' && screens > 1) ? 'up' : 'side');
 // \u2500\u2500 src/core/tileset.js
@@ -2555,8 +2586,10 @@ const TILE_SPACES = ['large', 'standard', 'compact'], TILE_DIMS = ['side', 'up',
 const TILE_ITEMS_MAX = 40;
 const TILE_CLOCKS = ['digital', 'stacked', 'plain', 'numerals', 'minimal', 'character'];
 const CARD_ID = /^[\w~:.-]{1,200}$/;
+const cleanAt = a => (Array.isArray(a) && a.length === 2 && a.every(n => Number.isInteger(n) && n >= 0 && n < 9) ? [a[0], a[1]] : null);
 const cleanItem = x => (x && typeof x === 'object' && typeof x.card === 'string' && CARD_ID.test(x.card)
-? {card: x.card, size: ['s', 'w', 'l'].includes(x.size) ? x.size : 's', ...(x.keep ? {keep: true} : {})} : null);
+? (at => ({card: x.card, size: ['s', 'w', 'l'].includes(x.size) ? x.size : 's', ...(x.keep ? {keep: true} : {}), ...(at ? {at} : {})}))(cleanAt(x.at)) : null);
+const noAt = ({at, ...x}) => x;
 function cleanScreen(s, i) {
 if (!s || typeof s !== 'object') return null;
 const seen = new Set(), items = (Array.isArray(s.items) ? s.items : []).map(cleanItem).filter(x => x && !seen.has(x.card) && seen.add(x.card)).slice(0, TILE_ITEMS_MAX);
@@ -2585,6 +2618,7 @@ fx: TILE_FX.includes(t.fx) ? t.fx : 'full',
 urgent: t.urgent !== false, finished: t.finished !== false,
 clock: TILE_CLOCKS.includes(t.clock) ? t.clock : 'digital', clockSec: t.clockSec === true,
 start: t.start === 'one' ? 'one' : 'three',
+indicator: ['dots', 'none'].includes(t.indicator) ? t.indicator : 'labels',
 seen: Array.isArray(t.seen) ? [...new Set(t.seen.filter(x => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)))].slice(0, 100) : null};
 }
 const tilesOn = (p, layout) => p?.homeStyle === 'tiles' && !!layout && tilesFit(layout);
@@ -2603,23 +2637,36 @@ for (let j = i + 1; j < TILE_CLASSES.length; j++) if (sets[TILE_CLASSES[j]]) ret
 return null;
 }
 const tilesPatch = (p, cls, screens) => ({tiles: {...cleanTiles(p.tiles), sets: {...cleanTiles(p.tiles).sets, [cls]: screens}}});
+function pinScreen(sc, screen, grid) {
+const s = sc[screen];
+if (!s || !grid) return sc;
+const spots = placeTiles(s.items.map(x => [x.card, x.size, false, x.at]), grid);
+return sc.map((x, k) => (k !== screen ? x : {...x, items: x.items.map((it, j) => (spots[j] ? {...it, at: spots[j]} : it))}));
+}
 const newId = screens => { let n = screens.length + 1; while (screens.some(s => s.id === `s${n}`)) n++; return `s${n}`; };
 const TILE_EDITS = {
-add: (sc, {screen, card, size, swap = null, keep = true}) => sc.map((s, i) => (i !== screen ? s : {...s, items: swap == null
-? [...s.items.filter(x => x.card !== card), {card, size, ...(keep ? {keep: true} : {})}]
-: s.items.map((x, j) => (j === swap ? {card, size, ...(keep ? {keep: true} : {})} : x)).filter((x, j, a) => a.findIndex(y => y.card === x.card) === j)})),
+add: (sc, {screen, card, size, swap = null, keep = true, at = null}) => sc.map((s, i) => (i !== screen ? s : {...s, items: swap == null
+? [...s.items.filter(x => x.card !== card), {card, size, ...(keep ? {keep: true} : {}), ...(at ? {at} : {})}]
+: s.items.map((x, j) => (j === swap ? {card, size, ...(keep ? {keep: true} : {}), ...(x.at ? {at: x.at} : {})} : x)).filter((x, j, a) => a.findIndex(y => y.card === x.card) === j)})),
 change: (sc, {screen, i, card}) => sc.map((s, k) => (k !== screen || !s.items[i] || s.items.some(x => x.card === card) ? s : {...s, items: s.items.map((x, j) => (j === i ? {...x, card} : x))})),
 remove: (sc, {screen, i}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.filter((_, j) => j !== i)})),
 size: (sc, {screen, i, size}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j === i ? {...x, size} : x))})),
-keep: (sc, {screen, i, keep}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : keep ? {...x, keep: true} : {card: x.card, size: x.size}))})),
-move: (sc, {screen, i, by = 0, to = null}) => {
+keep: (sc, {screen, i, keep}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : keep ? {...x, keep: true} : (({keep: _, ...y}) => y)(x)))})),
+move: (sc, {screen, i, by = 0, to = null, grid = null}) => {
 const item = sc[screen]?.items[i];
 if (!item) return sc;
-if (to != null && to !== screen) return sc.map((s, k) => (k === screen ? {...s, items: s.items.filter((_, j) => j !== i)} : k === to ? {...s, items: [...s.items.filter(x => x.card !== item.card), item]} : s));
-const j = Math.max(0, Math.min(sc[screen].items.length - 1, i + by)), items = [...sc[screen].items];
-items.splice(i, 1); items.splice(j, 0, item);
+if (to != null && to !== screen) return sc.map((s, k) => (k === screen ? {...s, items: s.items.filter((_, j) => j !== i)} : k === to ? {...s, items: [...s.items.filter(x => x.card !== item.card), noAt(item)]} : s));
+let items = [...sc[screen].items], from = i;
+if (grid) {
+const spots = placeTiles(items.map(x => [x.card, x.size, false, x.at]), grid), rank = a => (a ? a[1] * 100 + a[0] : 1e4);
+const order = items.map((x, k) => k).sort((a, b) => rank(spots[a]) - rank(spots[b]));
+from = order.indexOf(i); items = order.map(k => noAt(items[k]));
+}
+const j = Math.max(0, Math.min(items.length - 1, from + by)), [x] = items.splice(from, 1);
+items.splice(j, 0, x);
 return sc.map((s, k) => (k === screen ? {...s, items} : s));
 },
+places: (sc, {screen, spots}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (spots[j] ? {...x, at: spots[j]} : x))})),
 place: (sc, {screen, i, j}) => {
 const items = [...sc[screen].items], [x] = items.splice(i, 1);
 items.splice(Math.max(0, Math.min(items.length, j)), 0, x);
@@ -6526,10 +6573,15 @@ ${TH}{display:flex;flex-direction:column;height:100%;min-height:0;position:relat
 ${TH} .tt-pages{flex:1;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
 ${TH} .tt-pages::-webkit-scrollbar{display:none}
 ${TH} .tt-page{flex:none;width:100%;align-self:stretch;scroll-snap-align:start;scroll-snap-stop:always;display:grid;gap:16px;padding:2px;grid-auto-flow:dense;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr));position:relative}
+${TH} .tt-ghost{border-radius:var(--r-lg);box-shadow:inset 0 0 0 2.5px var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);pointer-events:none;z-index:1}
+${TH} .tt-ghost.no{box-shadow:inset 0 0 0 2.5px var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
 ${TH} .tt-none{grid-column:1/-1;grid-row:1/-1;display:grid;place-items:center;color:var(--ink2);font-size:22px;pointer-events:none}
 ${TH} .tt-tabs{flex:none;display:flex;justify-content:center;align-items:center;gap:6px;height:58px;padding-top:6px}
 ${TH} .tt-tabs button{height:46px;padding:0 20px;border-radius:23px;background:color-mix(in srgb,var(--glass-solid) 88%,transparent);color:var(--ink);font-size:18px;font-weight:500}
 ${TH} .tt-tabs [aria-current]{background:var(--ink);color:var(--glass-solid)}
+${TH} .tt-tabs.dots{height:22px;padding-top:2px;gap:0}${TH} .tt-tabs.dots.tall{height:58px;padding-top:6px}${TH} .tt-tabs.dots [role=tab]{height:22px;width:30px;padding:0;background:none;display:grid;place-items:center}
+${TH} .tt-tabs.dots [role=tab] i{width:9px;height:9px;border-radius:50%;background:var(--ink2);opacity:.45}${TH} .tt-tabs.dots [aria-current] i{background:var(--ink);opacity:1}
+${TH} .tt-tabs:not(.dots) button i{display:none}
 ${TH} .tt-tabs .tt-wait{display:flex;align-items:center;gap:9px;margin-right:10px;background:color-mix(in srgb,var(--warn) 18%,var(--glass-solid));box-shadow:inset 0 0 0 1.5px var(--warn)}
 ${TH} .tt-tabs .tt-wait svg.i{width:22px;height:22px;color:var(--warn)}
 ${TH} .tt-tabs .tt-wait.ok{background:color-mix(in srgb,var(--good) 18%,var(--glass-solid));box-shadow:inset 0 0 0 1.5px var(--good)}${TH} .tt-tabs .tt-wait.ok svg.i{color:var(--good)}
@@ -6733,7 +6785,9 @@ ${MOVE} ${TH}[data-tfx=full] .tt.tt-run .tt-wave b{animation:ttrise 4s ease-in-o
 #sheet-root .tt-pv .tt{height:100%;width:100%}
 #sheet-root .tt-pv{--cols:2}
 #sheet-root .tt-addp .seg{flex-wrap:wrap}
-.tt-mini{display:grid;gap:6px;padding:10px;margin:12px 0;border-radius:20px;background:var(--track);grid-auto-flow:dense;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-auto-rows:44px;max-width:420px}
+.tt-mini{display:grid;gap:6px;padding:10px;margin:12px 0;border-radius:20px;background:var(--track);grid-auto-flow:dense;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-template-rows:repeat(var(--r),44px);max-width:420px}
+.tt-mini .tt-mini-free{border-radius:12px;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink2) 35%,transparent);background:none;padding:0;min-height:0}
+.tt-mini button.tt-mini-free{cursor:pointer}.tt-mini .new{pointer-events:none}
 .tt-mini i{border-radius:12px;background:var(--glass-solid);display:grid;place-items:center;color:var(--ink2)}.tt-mini svg.i{width:20px;height:20px}
 .tt-mini .tt-mini-w,.tt-mini .tt-mini-l{grid-column:span 2}.tt-mini .tt-mini-l{grid-row:span 2}.tt-mini .me{background:var(--accent);color:#fff}
 #sheet-root .tt-list{display:grid;gap:8px}
@@ -13758,18 +13812,20 @@ const safe = e.kind === 'switch';
 return {tile: safe, cls: `tt-plain onoff${e.on ? ' on' : ''}${e.available ? '' : ' unavail'}`, style: '--v:0;--c:56,189,248', label: `${name}: ${st}`, body: `<div class="tt-row"><span class="tt-ic">${entityIcon(e)}</span><span class="pct"></span></div><div><div class="tt-n">${esc(name)}</div><div class="tt-s">${esc(st)}</div></div>`};
 },
 };
+const tileSpot = (spot, size) => (([w, h]) => `${spot[1] + 1}/${spot[0] + 1}/span ${h}/span ${w}`)(tileDims(size));
+const tilePos = (spot, size) => (spot ? `grid-area:${tileSpot(spot, size)};` : '');
 function tileHtml(ctx, it, at, {came = false, preview = false} = {}) {
-const c = cardOf(it.card, ctx.m), arranging = ctx.arrange === 'tiles';
-if (!c || !cardExists(it.card, ctx)) return arranging ? `<div class="card tt tt-${it.size} tt-gone" data-move="${esc(at)}" data-key="tt-${esc(it.card)}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove">${icon('minus')}</span><div class="tt-s">Not available</div></div>` : '';
+const c = cardOf(it.card, ctx.m), arranging = ctx.arrange === 'tiles', pos = tilePos(it.at, it.size), spot = it.at ? ` data-at="${it.at.join(',')}"` : '';
+if (!c || !cardExists(it.card, ctx)) return arranging ? `<div class="card tt tt-${it.size} tt-gone" data-move="${esc(at)}"${spot} style="${pos}" data-key="tt-${esc(it.card)}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove">${icon('minus')}</span><div class="tt-s">Not available</div></div>` : '';
 const view = (TILE_VIEWS[c.id] || TILE_VIEWS.plain)({...ctx, tileKey: it.card, tileAt: at}, it.card, it.size);
 if (!view) return '';
 const key = `tt-${it.card}${preview ? '-pv' : ''}`;
 if (preview) return `<div class="card tt tt-${it.size} ${view.cls || ''}" style="${view.style || ''}" aria-hidden="true">${view.body}</div>`;
-if (arranging) return `<div class="card tt tt-${it.size} ${view.cls || ''} wiggle" data-move="${esc(at)}" data-key="${esc(key)}-mv" style="${view.style || ''}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove ${esc(view.label)}">${icon('minus')}</span>${view.body}</div>`;
+if (arranging) return `<div class="card tt tt-${it.size} ${view.cls || ''} wiggle" data-move="${esc(at)}"${spot} data-key="${esc(key)}-mv" style="${pos}${view.style || ''}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove ${esc(view.label)}">${icon('minus')}</span>${view.body}</div>`;
 const sec = `tiles:${at}`, cls = `card tt tt-${it.size} ${view.cls || ''}${came ? ' tt-came' : ''}`;
-if (view.tile && c.open === 'toggle' || (view.tile && c.id === 'plain')) return `<div class="${cls}" role="button" tabindex="0" data-tile="${esc(it.card)}" data-sec="${esc(sec)}" data-key="${esc(key)}" style="${view.style || ''}" aria-label="${esc(view.label)}">${view.body}</div>`;
+if (view.tile && c.open === 'toggle' || (view.tile && c.id === 'plain')) return `<div class="${cls}" role="button" tabindex="0" data-tile="${esc(it.card)}" data-sec="${esc(sec)}" data-key="${esc(key)}" style="${pos}${view.style || ''}" aria-label="${esc(view.label)}">${view.body}</div>`;
 const tap = tileTap(ctx, c, it.card);
-return `<div class="${cls}" role="button" tabindex="0" ${tap} data-hold="${esc(it.card)}" data-sec="${esc(sec)}" data-key="${esc(key)}" style="${view.style || ''}" aria-label="${esc(view.label)}">${view.body}</div>`;
+return `<div class="${cls}" role="button" tabindex="0" ${tap} data-hold="${esc(it.card)}" data-sec="${esc(sec)}" data-key="${esc(key)}" style="${pos}${view.style || ''}" aria-label="${esc(view.label)}">${view.body}</div>`;
 }
 function tileTap(ctx, c, id) {
 const e = ctx.m.entities[id];
@@ -13808,18 +13864,21 @@ const fxCtx = {...ctx, tileFx: t.fx};
 const waitingAll = [];
 const pages = screens.map((s, si) => {
 const live = s.items.filter(x => cardExists(x.card, ctx) || ctx.arrange === 'tiles');
-const pairs = live.map(x => [x.card, x.size, !!x.keep]);
+const pairs = live.map(x => [x.card, x.size, !!x.keep, x.at]);
 const shown = si === 0 && ctx.arrange !== 'tiles' ? shownTiles(pairs, alertIds, grid, smaller) : shownTiles(pairs, [], grid, smaller);
 if (si === 0) waitingAll.push(...shown.waiting);
 const idx = new Map(s.items.map((x, i) => [x.card, i]));
-const html = shown.tiles.map(x => tileHtml({...fxCtx, screenName: s.name}, {card: x.id, size: x.size}, `${si}:${idx.has(x.id) ? idx.get(x.id) : -1}`, {came: x.came})).join('');
-const rows = Math.max(grid.rows - 1, packTiles(shown.tiles.map(x => [x.id, x.size]), grid) || 1);
+const html = shown.tiles.map(x => tileHtml({...fxCtx, screenName: s.name}, {card: x.id, size: x.size, at: x.at}, `${si}:${idx.has(x.id) ? idx.get(x.id) : -1}`, {came: x.came})).join('');
+const used = shown.tiles.reduce((n, x) => (x.at ? Math.max(n, x.at[1] + tileDims(x.size)[1]) : n), 0);
+const rows = ctx.arrange === 'tiles' ? grid.rows : Math.max(grid.rows - 1, used || 1);
 return `<div class="tt-page" data-screen="${si}" data-key="ttp-${esc(s.id)}" style="--rows:${rows}"${ctx.arrange === 'tiles' ? ` data-section="tiles:${si}"` : ''} aria-label="${esc(s.name)}">${html || `<div class="tt-none">Press and hold here to add a card</div>`}</div>`;
 }).join('');
 const page = Math.min(ctx.tilePage || 0, screens.length - 1);
 const waits = waitingAll.map(id => al.find(a => a.card === id)).filter(Boolean);
 const pill = a => `<button class="tt-wait ${a.kind === 'done' ? 'ok' : ''}" data-act="tiles-open" data-id="${esc(a.card)}" data-key="tw-${esc(a.card)}">${icon(a.kind === 'done' ? 'check' : 'dooropen')}${esc(a.title)}</button>`;
-const tabs = screens.length > 1 || waits.length ? `<div class="tt-tabs" role="tablist">${waits.map(pill).join('')}${screens.length > 1 ? screens.map((s, i) => `<button role="tab" data-act="tiles-screen" data-v="${i}" ${i === page ? 'aria-current="true" aria-selected="true"' : 'aria-selected="false"'} data-key="tt-tab-${esc(s.id)}">${esc(s.name)}</button>`).join('') : ''}</div>` : '';
+const ind = t.indicator, names = screens.length > 1 && ind !== 'none';
+const tab = (s, i) => `<button role="tab" data-act="tiles-screen" data-v="${i}" ${i === page ? 'aria-current="true" aria-selected="true"' : 'aria-selected="false"'} data-key="tt-tab-${esc(s.id)}"${ind === 'dots' ? ` aria-label="${esc(s.name)}"` : ''}>${ind === 'dots' ? '<i></i>' : esc(s.name)}</button>`;
+const tabs = names || waits.length ? `<div class="tt-tabs${ind === 'dots' ? ` dots${waits.length ? ' tall' : ''}` : ''}" role="tablist">${waits.map(pill).join('')}${names ? screens.map(tab).join('') : ''}</div>` : '';
 const dim = dimAxis(t.dim, screens.length);
 return `<div class="view tiles-home" data-key="tiles" data-dim="${dim}" data-tfx="${t.fx}" data-space="${t.space}" style="--cols:${grid.cols}"><div class="tt-pages" data-tt-pages data-page="${page}">${pages}</div>${tabs}</div>`;
 }
@@ -13827,13 +13886,15 @@ function tileGroup(ctx, at) {
 const now = tilesNow(ctx), [si, i] = at.split(':').map(Number), s = now.screens[si], it = s?.items[i];
 if (!it) return '';
 const c = cardOf(it.card, ctx.m), sizes = cardSizes(c, it.card, ctx).split('');
+const spots = placeTiles(s.items.map(x => [x.card, x.size, false, x.at]), now.grid), mine = spots[i], key = a => (a ? a[1] * 100 + a[0] : 1e4);
+const first = !spots.some((a, k) => k !== i && key(a) < key(mine)), last = !spots.some((a, k) => k !== i && key(a) > key(mine));
 const row = (attrs, ic, label, sub = '') => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
 if (ctx.p.locked) return '';
 const others = now.screens.map((x, k) => [x, k]).filter(([, k]) => k !== si);
 const e = ctx.m.entities[it.card], hist = e && stateKind(e) ? row(`data-act="state-history" data-id="${esc(it.card)}"`, 'clock', 'History', 'What it did, and when') : '';
 return `${hist ? `<div class="actions-list tt-menu">${hist}</div>` : ''}<div class="sect-t tt-grp">This tile</div><div class="actions-list tt-menu">
     ${sizes.length > 1 ? `<div class="gn gsw"><span class="st" style="background:var(--track)">${icon('apps')}</span><span class="gsw-t">Size</span><div class="seg">${sizes.map(z => `<button data-act="tile-size" data-v="${esc(at)}" data-z="${z}" aria-pressed="${z === it.size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div></div>` : ''}
-    <div class="gn gsw"><span class="st" style="background:var(--track)">${icon('grip')}</span><span class="gsw-t">Move</span><div class="seg"><button data-act="tile-move" data-v="${esc(at)}" data-by="-1" ${i ? '' : 'disabled'}>Earlier</button><button data-act="tile-move" data-v="${esc(at)}" data-by="1" ${i < s.items.length - 1 ? '' : 'disabled'}>Later</button>${others.map(([x, k]) => `<button data-act="tile-move" data-v="${esc(at)}" data-to="${k}">To ${esc(x.name)}</button>`).join('')}</div></div>
+    <div class="gn gsw"><span class="st" style="background:var(--track)">${icon('grip')}</span><span class="gsw-t">Move</span><div class="seg"><button data-act="tile-move" data-v="${esc(at)}" data-by="-1" ${first ? 'disabled' : ''}>Earlier</button><button data-act="tile-move" data-v="${esc(at)}" data-by="1" ${last ? 'disabled' : ''}>Later</button>${others.map(([x, k]) => `<button data-act="tile-move" data-v="${esc(at)}" data-to="${k}">To ${esc(x.name)}</button>`).join('')}</div></div>
     ${screenPicture(ctx, now, si, i)}
     ${menuSwitch('tile-keep', 'check', 'Always show', 'Nothing that comes forward covers it', !!it.keep, `data-v="${esc(at)}"`)}
     ${row(`data-act="tile-arrange"`, 'grid', 'Arrange this screen', 'Drag the tiles into order')}
@@ -13841,10 +13902,22 @@ return `${hist ? `<div class="actions-list tt-menu">${hist}</div>` : ''}<div cla
     ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
   </div>`;
 }
-function screenPicture(ctx, now, si, mark = -1) {
+function screenPicture(ctx, now, si, mark = -1, pick = null) {
 const s = now.screens[si];
 if (!s) return '';
-return `<div class="tt-mini" style="--n:${now.grid.cols};--r:${now.grid.rows}" aria-hidden="true">${s.items.filter(x => cardExists(x.card, ctx)).map((x, k) => `<i class="tt-mini-${x.size}${k === mark ? ' me' : ''}">${icon(cardOf(x.card, ctx.m)?.icon || 'power')}</i>`).join('')}</div>`;
+const {cols, rows} = now.grid, items = s.items.map((x, k) => [x, k]).filter(([x]) => cardExists(x.card, ctx));
+const spots = placeTiles(items.map(([x]) => [x.card, x.size, false, x.at]), now.grid), full = new Set();
+const cells = items.map(([x, k], n) => { const a = spots[n]; if (!a) return ''; const [w, h] = tileDims(x.size);
+for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) full.add(`${a[0] + i},${a[1] + j}`);
+return `<i class="${k === mark ? 'me' : ''}" style="${tilePos(a, x.size)}">${icon(cardOf(x.card, ctx.m)?.icon || 'power')}</i>`; }).join('');
+let free = '';
+for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+if (full.has(`${x},${y}`)) continue;
+const spot = `grid-area:${y + 1}/${x + 1}`;
+free += pick ? `<button class="tt-mini-free" style="${spot}" data-act="tile-add-cell" data-v="${x},${y}" aria-label="Put it here: column ${x + 1}, row ${y + 1}"></button>` : `<b class="tt-mini-free" style="${spot}"></b>`;
+}
+const mine = pick?.at ? `<i class="me new" style="${tilePos(pick.at, pick.size)}">${icon('plus')}</i>` : '';
+return `<div class="tt-mini" style="--n:${cols};--r:${rows}"${pick ? '' : ' aria-hidden="true"'}>${free}${cells}${mine}</div>`;
 }
 function upcomingAlarms(ctx) {
 if (ctx.p.alarm === 'off') return null;
@@ -13937,10 +14010,23 @@ const isNew = kind => !!seen && CARD_REG.filter(c => c.kind === kind).some(c => 
 return `<div class="tt-kinds">${groups.map(g => `<button class="${isNew(g.kind) ? 'new' : ''}" data-act="tile-add-kind" data-v="${esc(g.kind)}"><span class="ic">${icon(CARD_REG.find(c => c.kind === g.kind)?.icon || 'grid')}</span><b>${esc(g.kind)}</b><small>${g.cards.length}${isNew(g.kind) ? ' \u00b7 New' : ''}</small></button>`).join('')}</div>
     <div class="actions-list" style="margin-top:16px"><button class="gn" data-act="tile-arrange"><span class="st" style="background:var(--track)">${icon('grid')}</span>Adjust layout<span></span></button><button class="gn" data-act="set-open" data-v="home"><span class="st" style="background:var(--track)">${icon('settings')}</span>Home Page settings<span></span></button></div>`;
 }
+function cellAt(tiles, id, size, grid, cell) {
+if (!cell) return null;
+const [w, h] = tileDims(size);
+for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) {
+const at = [cell[0] - dx, cell[1] - dy];
+if (at[0] >= 0 && at[1] >= 0 && tileFits(tiles, id, size, grid, null, at)) return at;
+}
+return null;
+}
 function tilePlaceSheet(ctx, s, now, close) {
 const c = cardOf(s.card, ctx.m), sizes = cardSizes(c, s.card, ctx).split(''), size = sizes.includes(s.size) ? s.size : c.id === 'hacard' ? 'l' : sizes[0];
-const to = s.to ?? s.screen ?? 0, scr = now.screens[to], tiles = (scr?.items || []).filter(x => cardExists(x.card, ctx)).map(x => [x.card, x.size, !!x.keep]);
+const to = s.to ?? s.screen ?? 0, scr = now.screens[to], tiles = (scr?.items || []).filter(x => cardExists(x.card, ctx)).map(x => [x.card, x.size, !!x.keep, x.at]);
+const at = scr ? cellAt(tiles, s.card, size, now.grid, s.at) : null;
 const fits = scr ? tileFits(tiles, s.card, size, now.grid) : true, swap = fits ? null : s.swap ?? suggestSwap(tiles, s.card, size, now.grid);
+const dimsOf = z => tileDims(z).join('\u00d7'), room = scr && !fits ? sizes.filter(z => z !== size && tileFits(tiles, s.card, z, now.grid)) : [];
+const roomFor = scr && !fits ? ['l', 'w', 's'].find(z => tileFits(tiles, s.card, z, now.grid)) : null;
+const needs = scr && !fits ? `<p class="hint">A ${TILE_SIZE_NAMES[size].toLowerCase()} tile needs ${dimsOf(size)}; ${roomFor ? `the most room free on ${esc(scr.name)} is ${dimsOf(roomFor)}` : `${esc(scr.name)} has no free place`}.${room.length ? '' : ' Replace a tile, or choose another screen.'}</p>${room.length ? `<div class="seg">${room.map(z => `<button data-act="tile-add-size" data-v="${z}">Add it ${TILE_SIZE_NAMES[z].toLowerCase()}</button>`).join('')}</div>` : ''}` : '';
 const name = addChoices(ctx).flatMap(g => g.cards).find(x => x.id === s.card)?.name || c.name;
 const isCam = c.id === 'camera', live = isCam && (ctx.p.liveCameras || []).includes(s.card);
 const verb = !scr ? `Add to a new screen` : fits ? `Add to ${scr.name}` : swap != null ? `Replace ${cardName(ctx, tiles[swap][0])}` : '';
@@ -13950,11 +14036,11 @@ return `<div class="sheet-h"><button class="iconbtn" data-act="tile-add-card" da
       ${sizes.length > 1 ? `<div class="sect-t">Size</div><div class="seg">${sizes.map(z => `<button data-act="tile-add-size" data-v="${z}" aria-pressed="${z === size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div>` : ''}
       <div class="sect-t">Screen</div><div class="seg">${now.screens.map((x, k) => `<button data-act="tile-add-to" data-v="${k}" aria-pressed="${k === to}">${esc(x.name)}</button>`).join('')}${now.screens.length < 5 ? `<button data-act="tile-add-to" data-v="new" aria-pressed="${!scr}">New screen</button>` : ''}</div>
       ${isCam ? `<div class="sect-t">Picture</div><div class="seg"><button data-act="tile-add-live" data-v="1" aria-pressed="${live}">Live</button><button data-act="tile-add-live" data-v="0" aria-pressed="${!live}">Snapshot</button></div>` : ''}
-      ${scr && !fits ? (swap != null ? `<div class="sect-t">${esc(scr.name)} is full</div><div class="seg">${tiles.map((x, k) => [x, k]).filter(([x, k]) => tileFits(tiles, s.card, size, now.grid, k) && !x[2] || k === swap).map(([x, k]) => `<button data-act="tile-add-swap" data-v="${k}" aria-pressed="${k === swap}">${esc(cardName(ctx, x[0]))}</button>`).join('')}</div>`
-: `<p class="hint">No ${TILE_SIZE_NAMES[size].toLowerCase()} place is free on ${esc(scr.name)}. Try another size or screen.</p>`) : ''}
-      ${screenPicture(ctx, now, to)}
+      ${needs}${scr && !fits ? (swap != null ? `<div class="sect-t">Or replace</div><div class="seg">${tiles.map((x, k) => [x, k]).filter(([x, k]) => tileFits(tiles, s.card, size, now.grid, k) && !x[2] || k === swap).map(([x, k]) => `<button data-act="tile-add-swap" data-v="${k}" aria-pressed="${k === swap}">${esc(cardName(ctx, x[0]))}</button>`).join('')}</div>`
+: '') : ''}
+      ${scr ? `${fits ? `<div class="sect-t">Place</div><p class="hint">${at ? 'Where it goes \u00b7 tap another free place to move it' : 'The first free place \u00b7 or tap a free place to choose'}</p>` : ''}${screenPicture(ctx, now, to, -1, fits ? {size, at} : null)}` : ''}
     </div></div>
-    <div class="sheet-actions"><button class="btn primary" ${verb ? `data-act="tile-add-do" data-z="${size}"${swap != null ? ` data-swap="${swap}"` : ''}` : 'disabled'}>${icon('plus')}${esc(verb || 'No room here')}</button></div>`;
+    <div class="sheet-actions"><button class="btn primary" ${verb ? `data-act="tile-add-do" data-z="${size}"${swap != null ? ` data-swap="${swap}"` : ''}${at && fits ? ` data-at="${at.join(',')}"` : ''}` : 'disabled'}>${icon('plus')}${esc(verb || 'No room here')}</button></div>`;
 }
 function cardName(ctx, id) {
 const c = cardOf(id, ctx.m);
@@ -14065,6 +14151,7 @@ return `${style}
     ${tlToggle('urgent', t.urgent, 'Bring urgent things forward', 'An open door or window comes forward on the first screen, in amber')}
     ${tlToggle('finished', t.finished, 'Bring finished things forward', 'A finished washer, dryer or timer comes forward in green until Got it')}
     <div class="set-row"><div><b>Screens</b><span>${now.screens.length} of 5${now.own ? '' : ' \u00b7 a starting point until you change it'}</span></div>${now.screens.length < 5 ? `<button class="chip" data-act="tiles-screen-add">${icon('plus')}Add a screen</button>` : ''}</div>
+    ${now.screens.length > 1 ? `<div class="set-row"><div><b>Screen indicator</b><span>${({labels: 'The screens\u2019 names under the tiles', dots: 'Small dots: tap one, or swipe \u00b7 the tiles get the room', none: 'Nothing: swipe between screens \u00b7 the tiles get the room'})[t.indicator]}</span></div>${tlSeg('indicator', t.indicator, [['labels', 'Labels'], ['dots', 'Dots'], ['none', 'None']])}</div>` : ''}
     <div class="tt-scrs">${screens}</div>`;
 }
 function classicAddSheet(ctx, hidden) {
@@ -18030,8 +18117,14 @@ this._sheet = {type: 'tile-pop', id};
 this._render();
 }
 _tileEdit(op, args, toast = null) {
-const ctx = this._ctx(), now = tilesNow(ctx), before = now.screens, after = TILE_EDITS[op](before, args);
-if (after === before) return;
+const ctx = this._ctx(), now = tilesNow(ctx), before = now.screens;
+const pinned = ['remove', 'size', 'keep', 'change'].includes(op) ? pinScreen(before, args.screen, now.grid) : before;
+let after = TILE_EDITS[op](pinned, args);
+if (op === 'size' && after !== pinned) {
+const items = pinned[args.screen].items, spots = items[args.i]?.at && dropTile(items.map(x => [x.card, x.size, false, x.at]), args.i, items[args.i].at, now.grid, args.size);
+if (spots) after = TILE_EDITS.places(after, {screen: args.screen, spots});
+}
+if (after === before || after === pinned) return;
 this._haptic();
 if (toast) this._toast(toast, 'check', () => this._save(tilesPatch(this._profile, now.cls, before)));
 return this._save(tilesPatch(this._profile, now.cls, after));
@@ -18786,8 +18879,10 @@ if (!pg || !this._profile) return;
 const scr = this._screen();
 let L = this._resolve(scr);
 const shorter = scr.height < (this._layoutH || 0), sameW = Math.abs(scr.width - (this._layoutW || 0)) < 2;
-const kb = !!this._layoutInfo && shorter && (this._typing() || (this._layoutInfo.name === 'phone' && sameW && scr.height < this._layoutH * 0.85));
-if (this._layoutInfo && L.name !== this._layoutInfo.name && (this._typing() || kb)) L = {...L, name: this._layoutInfo.name, tiny: this._layoutInfo.tiny};
+const touch = this._layoutInfo?.name === 'phone' || this._hw?.os !== 'computer';
+const kb = !!this._layoutInfo && shorter && (this._typing() || (touch && sameW && scr.height < this._layoutH * 0.85));
+if (kb) L = this._layoutInfo;
+else if (this._layoutInfo && L.name !== this._layoutInfo.name && this._typing()) L = {...L, name: this._layoutInfo.name, tiny: this._layoutInfo.tiny};
 if (!kb) { this._layoutH = scr.height; this._layoutW = scr.width; this._layoutWide = L.width > L.height; }
 pg.toggleAttribute('data-edge-top', scr.top < 1);
 pg.style.setProperty('--pg-h', `${Math.round(kb ? this._layoutH : scr.height)}px`);
@@ -20499,9 +20594,10 @@ this._sheet = null; this._haptic();
 return this._tileEdit('change', {screen, i, card: id});
 }
 case 'tile-size': { const [screen, i] = el.dataset.v.split(':').map(Number); return this._tileEdit('size', {screen, i, size: el.dataset.z}); }
-case 'tile-move': { const [screen, i] = el.dataset.v.split(':').map(Number); const to = el.dataset.to != null ? +el.dataset.to : null;
-if (this._sheet?.tile) this._sheet = to != null ? null : {...this._sheet, tile: `${screen}:${Math.max(0, i + (+el.dataset.by || 0))}`};
-return this._tileEdit('move', {screen, i, by: +el.dataset.by || 0, to}, to != null ? `Moved to ${tilesNow(this._ctx()).screens[to]?.name}` : null); }
+case 'tile-move': { const [screen, i] = el.dataset.v.split(':').map(Number), to = el.dataset.to != null ? +el.dataset.to : null, now = tilesNow(this._ctx());
+const args = {screen, i, by: +el.dataset.by || 0, to, grid: now.grid}, card = now.screens[screen]?.items[i]?.card;
+if (this._sheet?.tile) this._sheet = to != null ? null : {...this._sheet, tile: `${screen}:${Math.max(0, TILE_EDITS.move(now.screens, args)[screen].items.findIndex(x => x.card === card))}`};
+return this._tileEdit('move', args, to != null ? `Moved to ${now.screens[to]?.name}` : null); }
 case 'tile-keep': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('keep', {screen, i, keep: !it?.keep}); }
 case 'tile-remove': { const [screen, i] = el.dataset.v.split(':').map(Number), now = tilesNow(this._ctx()), it = now.screens[screen]?.items[i]; this._sheet = null;
 return it ? this._tileEdit('remove', {screen, i}, `Removed ${cardName(this._ctx(), it.card)}`) : undefined; }
@@ -20510,7 +20606,8 @@ case 'tile-add': this._sheet = {type: 'tile-add', screen: +el.dataset.v || 0, q:
 case 'tile-add-kind': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, kind: el.dataset.v || null, q: ''}; return this._render();
 case 'tile-add-card': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, card: id || null, size: null, swap: null}; return this._render();
 case 'tile-add-size': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, size: el.dataset.v, swap: null}; return this._render();
-case 'tile-add-to': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, to: el.dataset.v === 'new' ? -1 : +el.dataset.v, swap: null}; return this._render();
+case 'tile-add-to': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, to: el.dataset.v === 'new' ? -1 : +el.dataset.v, swap: null, at: null}; return this._render();
+case 'tile-add-cell': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, at: el.dataset.v.split(',').map(Number)}; return this._render();
 case 'tile-add-swap': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, swap: +el.dataset.v}; return this._render();
 case 'tile-add-live': { const s = this._sheet, live = this._profile.liveCameras || [], on = el.dataset.v === '1';
 if (s?.type !== 'tile-add') return; return this._save({liveCameras: on ? [...new Set([...live, s.card])] : live.filter(x => x !== s.card)}); }
@@ -20519,8 +20616,8 @@ const s = this._sheet;
 if (s?.type !== 'tile-add' || !s.card) return;
 const ctx = this._ctx(), now = tilesNow(ctx); let screens = now.screens, screen = s.to ?? s.screen ?? 0;
 if (screen < 0 || screen >= screens.length) { screens = TILE_EDITS.addScreen(screens, {}); screen = screens.length - 1; }
-const size = el.dataset.z, swap = el.dataset.swap != null ? +el.dataset.swap : null;
-screens = TILE_EDITS.add(screens, {screen, card: s.card, size, swap, keep: true});
+const size = el.dataset.z, swap = el.dataset.swap != null ? +el.dataset.swap : null, at = el.dataset.at ? el.dataset.at.split(',').map(Number) : null;
+screens = TILE_EDITS.add(pinScreen(screens, screen, now.grid), {screen, card: s.card, size, swap, keep: true, at});
 const seen = [...new Set([...(cleanTiles(this._profile.tiles).seen || []), ...CARD_REG.map(c => c.id)])];
 this._sheet = null; this._born = s.card; this._haptic();
 if (screen !== (this._tilePage || 0)) this._tilePage = screen;
@@ -21523,10 +21620,12 @@ const r = el.getBoundingClientRect();
 g.ox = g.sx - r.left; g.oy = g.sy - r.top;
 const row = el.closest('.navscroll') || el.closest('.rail');
 g.across = !!row && row.scrollWidth > row.clientWidth + 1;
-g.scroller = row || scrollerOf(el);
+g.tiles = !!el.parentElement.dataset.section?.startsWith('tiles:');
+g.scroller = g.tiles ? null : row || scrollerOf(el);
 if (row) row.style.scrollSnapType = 'none';
 if (g.scroller) g.raf = requestAnimationFrame(() => this._autoScroll(g));
 }
+if (g.tiles) return this._moveTile(g, x, y);
 const board = el.closest('[data-cards]');
 const siblings = () => (board ? [...board.querySelectorAll('[data-move]')] : [...el.parentElement.children].filter(c => c.hasAttribute('data-move')));
 const others = siblings().filter(o => o !== el), now = Date.now();
@@ -21548,6 +21647,41 @@ g.settling.set(o, now + 230);
 clearTimeout(g.recheck);
 g.recheck = setTimeout(() => { if (this._g === g) this._moveItem(g, g.lx, g.ly); }, 240);
 this._haptic();
+}
+el.style.translate = 'none';
+const r = el.getBoundingClientRect();
+el.style.translate = `${(x - g.ox - r.left) / z}px ${(y - g.oy - r.top) / z}px`;
+}
+_moveTile(g, x, y) {
+const el = g.mv, page = el.parentElement, z = this._layoutInfo?.zoom || 1;
+if (!g.tt) {
+const els = [...page.children].filter(c => c.hasAttribute('data-move')), grid = tilesNow(this._ctx()).grid;
+const tiles = els.map(c => [c.dataset.move, ['l', 'w'].find(k => c.classList.contains(`tt-${k}`)) || 's', false, c.dataset.at ? c.dataset.at.split(',').map(Number) : null]);
+const cs = getComputedStyle(page), pad = parseFloat(cs.paddingLeft) * z, gx = parseFloat(cs.columnGap) * z, gy = parseFloat(cs.rowGap) * z;
+const cell = (px, py) => { const r = page.getBoundingClientRect();
+return [Math.floor((px - r.left - pad + gx / 2) / ((r.width - 2 * pad + gx) / grid.cols)), Math.floor((py - r.top - pad + gy / 2) / ((r.height - 2 * pad + gy) / grid.rows))]; };
+const i = els.indexOf(el), spots = placeTiles(tiles, grid), c0 = cell(g.sx, g.sy);
+const ghost = document.createElement('div');
+ghost.className = 'tt-ghost';
+page.append(ghost);
+g.tt = {els, tiles, grid, cell, i, spots, now: spots, ghost, off: spots[i] ? [c0[0] - spots[i][0], c0[1] - spots[i][1]] : [0, 0], key: ''};
+}
+const t = g.tt, c = t.cell(x, y), at = [c[0] - t.off[0], c[1] - t.off[1]], key = at.join(',');
+if (key !== t.key) {
+t.key = key;
+const res = dropTile(t.tiles, t.i, at, t.grid), next = res || t.spots;
+t.res = res;
+t.ghost.classList.toggle('no', !res);
+const [w, h] = tileDims(t.tiles[t.i][1]);
+t.ghost.style.gridArea = tileSpot(res ? res[t.i] : [Math.max(0, Math.min(t.grid.cols - w, at[0])), Math.max(0, Math.min(t.grid.rows - h, at[1]))], t.tiles[t.i][1]);
+const moved = t.els.map((o, k) => (k !== t.i && next[k] && String(next[k]) !== String(t.now[k]) ? [o, o.getBoundingClientRect(), k] : null)).filter(Boolean);
+for (const [o, , k] of moved) o.style.gridArea = tileSpot(next[k], t.tiles[k][1]);
+for (const [o, a] of moved) {
+const b = o.getBoundingClientRect();
+if (this._profile.animations) o.animate([{translate: `${(a.left - b.left) / z}px ${(a.top - b.top) / z}px`}, {translate: '0 0'}], {duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)'});
+}
+if (moved.length) this._haptic();
+t.now = next;
 }
 el.style.translate = 'none';
 const r = el.getBoundingClientRect();
@@ -21583,9 +21717,12 @@ const rest = this._profile.shortcuts.filter(id => !ids.includes(id));
 return this._save({shortcuts: [...ids, ...rest]});
 }
 if (section?.startsWith('tiles:')) {
-const si = +section.slice(6), ctx = this._ctx(), now = tilesNow(ctx), items = now.screens[si]?.items || [];
-const order = ids.map(at => items[+at.split(':')[1]]).filter(Boolean), rest = items.filter(x => !order.includes(x));
-return this._save(tilesPatch(this._profile, now.cls, now.screens.map((x, k) => (k === si ? {...x, items: [...order, ...rest]} : x))));
+const t = g.tt;
+t?.ghost.remove();
+if (!t?.res) return this._render();
+const si = +section.slice(6), now = tilesNow(this._ctx()), spots = [];
+t.tiles.forEach((x, k) => { spots[+x[0].split(':')[1]] = t.res[k]; });
+return this._save(tilesPatch(this._profile, now.cls, TILE_EDITS.places(now.screens, {screen: si, spots})));
 }
 if (section?.startsWith('camsc:')) {
 const cam = `camera.${section.slice(6)}`, all = camScIds(this._ctx(), cam);

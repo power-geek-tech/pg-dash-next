@@ -27,30 +27,51 @@ export function tileGrid(areaW, areaH, space = 'standard') {
 /** Which saved arrangement a grid uses, so a display that turns keeps one and a much bigger one has its own. Always from the 'auto' grid. */
 export const tileClass = cells => (cells <= 12 ? 's' : cells <= 18 ? 'm' : cells <= 28 ? 'l' : 'xl');
 
-/** Rows used when tiles are placed as CSS grid places them with `grid-auto-flow: dense`, or 0 when they don't fit. */
-export function packTiles(tiles, {cols, rows}) {
-  const full = new Set();
-  let used = 0;
-  for (const [, z] of tiles) {
-    const w = z === 's' ? 1 : 2, h = z === 'l' ? 2 : 1;
-    let at = null;
-    for (let y = 0; y + h <= rows && !at; y++) for (let x = 0; x + w <= cols && !at; x++) {
-      let free = true;
-      for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) if (full.has(`${x + i},${y + j}`)) free = false;
-      if (free) at = [x, y];
-    }
-    if (!at) return 0;
-    for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) full.add(`${at[0] + i},${at[1] + j}`);
-    used = Math.max(used, at[1] + h);
-  }
-  return used || 1;
+/** A size's columns and rows: small 1×1, wide 2×1, large 2×2. */
+export const tileDims = z => [z === 's' ? 1 : 2, z === 'l' ? 2 : 1];
+
+/**
+ * Where each tile goes, as [column, row] from 0, or null where there's no room (GitHub #35). A tile with a place of its own (`at`, its
+ * fourth field) keeps it while it's free and inside the grid; the rest take the first free place in reading order, as CSS grid's dense
+ * flow did before tiles had places, so an arrangement saved without them looks as it did.
+ */
+export function placeTiles(tiles, {cols, rows}) {
+  const full = new Set(), out = tiles.map(() => null);
+  const free = (x, y, w, h) => {
+    if (x < 0 || y < 0 || x + w > cols || y + h > rows) return false;
+    for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) if (full.has(`${x + i},${y + j}`)) return false;
+    return true;
+  };
+  const take = (k, x, y, w, h) => { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) full.add(`${x + i},${y + j}`); out[k] = [x, y]; };
+  tiles.forEach((t, k) => { const at = t[3], [w, h] = tileDims(t[1]); if (Array.isArray(at) && free(at[0], at[1], w, h)) take(k, at[0], at[1], w, h); });
+  tiles.forEach((t, k) => {
+    if (out[k]) return;
+    const [w, h] = tileDims(t[1]);
+    for (let y = 0; y + h <= rows && !out[k]; y++) for (let x = 0; x + w <= cols && !out[k]; x++) if (free(x, y, w, h)) take(k, x, y, w, h);
+  });
+  return out;
+}
+
+/** Rows used once the tiles are placed (placeTiles), or 0 when one doesn't fit. */
+export function packTiles(tiles, grid) {
+  const spots = placeTiles(tiles, grid);
+  if (spots.some(a => !a)) return 0;
+  return spots.reduce((n, a, k) => Math.max(n, a[1] + tileDims(tiles[k][1])[1]), 0) || 1;
 }
 
 const isCam = id => id.startsWith('camera.');
-/** Could the card go on this screen, as one more tile or in place of tile `swap`? */
-export function tileFits(tiles, id, size, grid, swap = null) {
-  if (swap === null) return tiles.length < grid.most && packTiles([...tiles, [id, size]], grid) > 0;
-  return packTiles(tiles.map((t, i) => (i === swap ? [id, size] : t)), grid) > 0;
+/**
+ * Could the card go on this screen, as one more tile (at `at`, if given) or in place of tile `swap` (taking its place)? Any free room
+ * will do: there's no cap on how many tiles a screen holds (GitHub #35: "Main is full" beside empty cells).
+ */
+export function tileFits(tiles, id, size, grid, swap = null, at = null) {
+  if (swap === null) {
+    // a chosen place must be free with every other tile where it's drawn now, not taken by pushing them along
+    const now = at ? placeTiles(tiles, grid) : [], pinned = at ? tiles.map((t, k) => [t[0], t[1], t[2], now[k] || t[3]]) : tiles;
+    const all = [...pinned, [id, size, false, at]], spots = placeTiles(all, grid), mine = spots.at(-1);
+    return spots.every(Boolean) && (!at || (mine[0] === at[0] && mine[1] === at[1]));
+  }
+  return packTiles(tiles.map((t, i) => (i === swap ? [id, size, false, t[3]] : t)), grid) > 0;
 }
 /** On a full screen, the tile to offer to replace: the last small one nobody chose to keep, never a camera; else the last it would fit. */
 export function suggestSwap(tiles, id, size, grid) {
@@ -60,26 +81,55 @@ export function suggestSwap(tiles, id, size, grid) {
 }
 
 /**
+ * Tile `i` dropped with its top-left corner at `at` (GitHub #35): it goes there, every tile it doesn't cover stays where it is, and each
+ * one it covers takes the place it left if it fits there, else the nearest free place. Sizes never change. Null when one of them has
+ * nowhere to go. Always worked out from the places before the drag began, so the same spot gives the same result. With `size`, tile `i`
+ * becomes that size where it is (Size in its menu).
+ */
+export function dropTile(tiles, i, at, grid, size = null) {
+  const {cols, rows} = grid, spots = placeTiles(tiles, grid), z = size || tiles[i][1], [w, h] = tileDims(z);
+  const x = Math.max(0, Math.min(cols - w, at[0])), y = Math.max(0, Math.min(rows - h, at[1]));
+  const over = (a, da, b, db) => a[0] < b[0] + db[0] && b[0] < a[0] + da[0] && a[1] < b[1] + db[1] && b[1] < a[1] + da[1];
+  const out = tiles.map(() => null), moved = [];
+  out[i] = [x, y];
+  tiles.forEach((t, k) => { if (k === i) return; const s = spots[k]; if (s && !over(s, tileDims(t[1]), [x, y], [w, h])) out[k] = s; else moved.push(k); });
+  for (const k of moved) {
+    const d = tileDims(tiles[k][1]), from = spots[k] || [x, y];
+    const fits = p => p[0] >= 0 && p[1] >= 0 && p[0] + d[0] <= cols && p[1] + d[1] <= rows && out.every((o, j) => !o || !over(p, d, o, tileDims(j === i ? z : tiles[j][1])));
+    let best = spots[i] && fits(spots[i]) ? spots[i] : null;
+    for (let cy = 0; cy < rows && !best; cy++) for (let cx = 0; cx < cols; cx++) {
+      if (!fits([cx, cy])) continue;
+      const far = Math.abs(cx - from[0]) + Math.abs(cy - from[1]);
+      if (!best || far < best.far) best = Object.assign([cx, cy], {far});
+    }
+    if (!best) return null;
+    out[k] = [best[0], best[1]];
+  }
+  return out;
+}
+
+/**
  * The first screen as it's drawn. `alerts` are card ids that want to come forward (an open door, a finished washer), most urgent first.
- * Each takes a free place, else the last small tile that isn't kept and isn't a camera, two at most. The rest are returned in `waiting`,
+ * Each tile's `at` is where it's drawn (placeTiles), or null if it has no room. Each alert takes a free place, else the last small tile that isn't kept and isn't a camera, two at most. The rest are returned in `waiting`,
  * to show beside the screen names: a card someone chose is never covered, and an alert is never lost. Tiles that don't fit are drawn
  * smaller (`smaller(id, size)` gives the next size down, or null), never dropped. The saved arrangement isn't changed.
  */
 export function shownTiles(tiles, alerts, grid, smaller) {
-  const out = tiles.map(t => ({id: t[0], size: t[1], keep: !!t[2], came: false})), pairs = () => out.map(t => [t.id, t.size]), waiting = [];
+  const out = tiles.map(t => ({id: t[0], size: t[1], keep: !!t[2], came: false, at: t[3] || null})), pairs = () => out.map(t => [t.id, t.size, t.keep, t.at]), waiting = [];
   for (const id of alerts) {
     if (out.some(t => t.id === id)) continue;
-    const tile = {id, size: 's', keep: false, came: true};
-    if (out.length < grid.most && packTiles([...pairs(), [id, 's']], grid)) { out.push(tile); continue; }
+    const tile = {id, size: 's', keep: false, came: true, at: null};
+    if (packTiles([...pairs(), [id, 's']], grid)) { out.push(tile); continue; }
     const at = out.findLastIndex(t => !t.keep && !t.came && t.size === 's' && !isCam(t.id));
-    if (at >= 0 && out.filter(t => t.came).length < 2) out[at] = tile; else waiting.push(id);
+    if (at >= 0 && out.filter(t => t.came).length < 2) out[at] = {...tile, at: out[at].at}; else waiting.push(id);
   }
   while (!packTiles(pairs(), grid)) {
     const big = out.findLastIndex(t => t.size === 'l' && smaller(t.id, t.size)), at = big >= 0 ? big : out.findLastIndex(t => smaller(t.id, t.size));
     if (at < 0) break;
     out[at] = {...out[at], size: smaller(out[at].id, out[at].size)};
   }
-  return {tiles: out, waiting};
+  const spots = placeTiles(pairs(), grid);
+  return {tiles: out.map((t, k) => ({...t, at: spots[k]})), waiting};
 }
 
 /** How the light tiles dim: sideways as everywhere else, up and down, or by itself: up and down once there are screens to swipe between. */
