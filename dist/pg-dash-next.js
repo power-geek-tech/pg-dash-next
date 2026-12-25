@@ -1289,7 +1289,7 @@ const fullName = aliases[id] || displayName({friendly: a.friendly_name || id, en
 const base = {id, domain, name, fullName, room: room ? roomId : null, state: s.state, available: stateless ? s.state !== 'unavailable' : !UNAVAILABLE.has(s.state),
 platform: reg.platform || null, device: reg.device_id || null};
 const air = domain === 'sensor' && AIR_CLASSES.has(a.device_class) && !unlisted && !cars.has(reg.device_id);
-if ((byHand || air) && room && (domain === 'sensor' || domain === 'binary_sensor')) {
+if ((byHand || air) && room && ['sensor', 'binary_sensor', 'number', 'input_number'].includes(domain)) {
 extra[id] = {...base, kind: 'reading', deviceClass: a.device_class || null, ...readingText(s, units), icon: a.icon || null};
 room.readings.push(id);
 }
@@ -9289,7 +9289,7 @@ return `<button class="rc ${c.on ? 'lit' : c.total ? 'unlit' : ''}${tile === 'la
 const LOCKED_ACTS = new Set(['pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'saver-video-clear', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
 'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'ask-first', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
 'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
-'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
+'find-open', 'find-select', 'find-pick', 'find-sel-clear', 'place-open-many', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
 const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'cameraOpen', 'sportsOpen']);
 const isLockedAct = (act, k) => LOCKED_ACTS.has(act) || (act === 'set' && !FREE_SETTINGS.has(k));
 const isLockedHold = id => /^(page|card|tile|player|issue|addbox|pg)[.:]/.test(id);
@@ -9299,7 +9299,8 @@ scene: ['Scene', 3], script: ['Script', 3], input_boolean: ['Toggle', 3], button
 vacuum: ['Vacuum', 2], lawn_mower: ['Lawn mower', 2], humidifier: ['Humidifier', 2], water_heater: ['Water heater', 2], valve: ['Valve', 2], siren: ['Siren', 2], remote: ['Remote', 4], select: ['Choice list', 6], input_select: ['Choice list', 6], number: ['Number', 6], input_number: ['Number', 6],
 text: ['Text', 6], input_text: ['Text', 6], input_datetime: ['Date or time', 6], automation: ['Automation', 6], update: ['Update', 7], device_tracker: ['Tracker', 7], event: ['Event', 7], timer: ['Timer', 6], counter: ['Counter', 6]};
 const kindName = domain => KIND_INFO[domain]?.[0] || String(domain).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
-const PLACEABLE = new Set(['light', 'switch', 'fan', 'cover', 'scene', 'sensor', 'binary_sensor']);
+const READING_KINDS = new Set(['sensor', 'binary_sensor', 'number', 'input_number']);
+const PLACEABLE = new Set(['light', 'switch', 'fan', 'cover', 'scene', ...READING_KINDS]);
 const SHORTCUTTABLE = new Set(['light', 'fan', 'switch', 'scene', 'script', 'input_boolean', 'button', 'input_button']);
 const SUPPORTED = new Set([...PLACEABLE, ...SHORTCUTTABLE, 'lock', 'climate', 'media_player', 'camera', 'alarm_control_panel', 'weather', 'person', 'calendar', 'todo']);
 function fallbackFor(domain) {
@@ -9333,9 +9334,10 @@ const hiddenHa = reg.hidden ? 'It\u2019s hidden in Home Assistant.' : reg.entity
 const page = (k, label) => (hasService(p, k) ? null : off(`${label} is off`, `It\u2019s on the ${label} page, which this display doesn\u2019t show.`, 'page'));
 const listed = (sec, k, label) => page(k, label) || (isHidden(p, sec, id) ? off(`Hidden from ${label}`, 'It was hidden on this display.', 'unhide', {sec}) : on(label));
 const e = m.entities[id];
-if (domain === 'sensor' || domain === 'binary_sensor') {
+if (READING_KINDS.has(domain)) {
 const line = m.readings?.[id], t = m.sensors?.[id];
 if (line) return isHidden(p, `room:${line.room}`, id) ? off(`Hidden from ${roomName(line.room)}`, 'It was hidden on this display.', 'unhide', {sec: `room:${line.room}`}) : on(`${roomName(line.room)} panel`);
+if (domain === 'number' || domain === 'input_number') return add('Not in a room', `${hiddenHa || 'PG Dash doesn\u2019t show numbers by itself.'} You can add it to a room\u2019s panel, where it shows its value. Tapping it there opens Home Assistant\u2019s controls to change it.`, 'place');
 const picked = Object.entries(p.roomSensors || {}).find(([k, v]) => v === id && m.rooms[k.split('|')[0]]);
 if (picked) return on(`${roomName(picked[0].split('|')[0])}\u2019s ${picked[0].split('|')[1]}`, 'Chosen by hand for that room.');
 if (p.inside === id) return on('Inside tile on Home');
@@ -12473,6 +12475,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .find-list .pick .st{background:none;color:var(--ink3)}.find-list .find-on .st{color:var(--good)}.find-list .find-add .st{color:var(--accent)}
 .find-why{margin-top:0}.find-often{margin:2px 0 4px}
 .find-by{margin:0 0 10px}.find-by>[data-v=""]{flex:0 0 44px}.find-bh{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:40px;padding:0}.find-bh .n{margin-left:auto}.find-bh svg{width:16px;height:16px;flex:none}.find-minor{margin-top:14px}
+.find-seltools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}.find-seltools small{color:var(--ink3);flex:1 1 220px}.find-seltools .primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.find-list .find-pick .st{border:1.5px solid var(--ink3);border-radius:6px;width:22px;height:22px}.find-list .find-pick.sel .st{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.find-cant{opacity:.5}.find-list .find-cant .st{visibility:hidden}
+.find-selbar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border-radius:14px;background:var(--glass-solid);border:1px solid var(--stroke-hi)}.find-selbar>span{flex:1;font-weight:600}.find-selbar .btn svg{width:18px;height:18px;margin-right:6px;vertical-align:-3px}
 .page-row.two .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:6px}.page-row.two .t>*{padding:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .page-row.two>b.num{flex:none;font-size:16px;font-weight:600;padding-right:6px}
 .rs-lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:8px}.rs-lines .page-row{position:relative;min-width:0}.rs-lines .page-row small{color:var(--ink2);font-size:14px}.rs-lines .page-row.lit small{color:var(--accent);font-weight:600}
@@ -15126,16 +15130,30 @@ return `${seg}${groups.map(group).join('')}
     <button class="chip find-minor" data-act="find-bminor" aria-pressed="${!!b.minor}">${b.minor ? 'Hide settings and diagnostic entities' : `Show ${skipped} settings and diagnostic entities`}</button>`;
 }
 function findList(ctx, query) {
-const q = (query || '').trim(), usage = ctx.usage;
-const row = i => { const w = whereIs(ctx.find, i.id); return `<button class="pick find-${w.state}${i.uses ? ' say' : ''}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} \u00b7 ${esc(w.text)}${i.uses ? ` \u00b7 used ${i.uses} times in ${USAGE_DAYS} days` : ''}</small></span>${rowId(i.id, ctx.p.showIds)}<span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
-if (!q && ctx.findBrowse?.by) return browseList(ctx, ctx.findBrowse, row);
+const q = (query || '').trim(), usage = ctx.usage, sel = ctx.findSel;
+const row = i => { const w = whereIs(ctx.find, i.id); if (sel) return pickedRow(ctx, i, w, sel); return `<button class="pick find-${w.state}${i.uses ? ' say' : ''}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} \u00b7 ${esc(w.text)}${i.uses ? ` \u00b7 used ${i.uses} times in ${USAGE_DAYS} days` : ''}</small></span>${rowId(i.id, ctx.p.showIds)}<span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
+const tools = selectTools(sel);
+if (!q && ctx.findBrowse?.by) return `${tools}${browseList(ctx, ctx.findBrowse, row)}${selectBar(sel)}`;
 const browse = q ? '' : '<div class="seg find-by" role="group" aria-label="Browse everything"><button data-act="find-browse" data-v="room">Browse by room</button><button data-act="find-browse" data-v="kind">Browse by kind</button></div>';
 if (!q && usage?.status === 'loading') return '<div class="empty" role="status">Checking what\u2019s used most in your home\u2026</div>';
 const often = !q && usage?.status === 'ok' ? frequentDevices(ctx.find, usage.uses) : [];
 const {groups, rows, total} = often.length ? {groups: often, rows: 0, total: 0} : findDevices(ctx.find, q);
-if (!groups.length) return `${browse}<div class="empty">${q ? `Nothing in Home Assistant matches \u201c${esc(q)}\u201d. If the device is new, check that it\u2019s set up in Home Assistant first.` : 'Every light, fan, switch, shade, lock and thermostat is on this display. Search to see where something is.'}</div>`;
-return `${browse}${q ? '' : often.length ? '<div class="sect-t">Frequently Used</div><p class="set-note find-often">Used often in your home, by anyone, a remote or an automation, and not on this display.</p>' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
-    ${total > rows ? `<p class="set-note">${total - rows} more. Type a little more of the name to narrow it down.</p>` : ''}`;
+if (!groups.length) return `${tools}${browse}<div class="empty">${q ? `Nothing in Home Assistant matches \u201c${esc(q)}\u201d. If the device is new, check that it\u2019s set up in Home Assistant first.` : 'Every light, fan, switch, shade, lock and thermostat is on this display. Search to see where something is.'}</div>`;
+return `${tools}${browse}${q ? '' : often.length ? '<div class="sect-t">Frequently Used</div><p class="set-note find-often">Used often in your home, by anyone, a remote or an automation, and not on this display.</p>' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
+    ${total > rows ? `<p class="set-note">${total - rows} more. Type a little more of the name to narrow it down.</p>` : ''}${selectBar(sel)}`;
+}
+const canPickMany = (find, id) => PLACEABLE.has(id.split('.')[0]) && whereIs(find, id).state !== 'no';
+function selectTools(sel) {
+return `<div class="find-seltools"><button class="chip" data-act="find-select" aria-pressed="${!!sel}">${icon(sel ? 'x' : 'check')}${sel ? 'Stop selecting' : 'Select several'}</button>${sel?.length ? `<button class="chip primary" data-act="place-open-many">${icon('grid')}Add ${sel.length} to a room</button>` : ''}${sel ? '<small>Tap each one to add, then choose their room. Search again to pick from other devices: what\u2019s selected stays selected.</small>' : ''}</div>`;
+}
+function selectBar(sel) {
+if (!sel) return '';
+const n = sel.length;
+return `<div class="find-selbar" data-key="find-selbar"><span>${n ? `${n} selected` : 'None selected'}</span>${n ? '<button class="chip" data-act="find-sel-clear">Clear</button>' : ''}<button class="btn primary" data-act="place-open-many" ${n ? '' : 'disabled'}>${icon('grid')}Add to a room</button></div>`;
+}
+function pickedRow(ctx, i, w, sel) {
+const ok = PLACEABLE.has(i.domain || i.id.split('.')[0]) && w.state !== 'no', on = ok && sel.includes(i.id);
+return `<button class="pick find-pick${on ? ' sel' : ''}${ok ? '' : ' find-cant'}" ${ok ? `data-act="find-pick" data-id="${esc(i.id)}" aria-pressed="${on}"` : 'disabled'} data-key="fp-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} \u00b7 ${esc(ok ? w.text : 'Can\u2019t go in a room')}</small></span>${rowId(i.id, ctx.p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
 }
 function foundSheet(ctx, id) {
 const {m, p, find} = ctx, s = find.states[id];
@@ -15165,7 +15183,8 @@ return `${headOf(iconFor(id, name), name, w.text)}
     <div class="actions-list">${acts.join('')}${row(`data-act="more" ${idA}`, 'settings', 'Open in Home Assistant', 'Its own controls')}</div>
     <div class="sect-t">Details</div><div class="kv">${facts.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('')}</div>`;
 }
-function pickRoomSheet({m, p, admin = false, move = null}, {id, kind = null, ha = false, ask = null, busy = false}) {
+function pickRoomSheet({m, p, admin = false, move = null}, {id, ids = null, kind = null, ha = false, ask = null, busy = false}) {
+if (ids) return pickRoomManySheet({m, p}, ids);
 const name = p.aliases[id] || m.entities[id]?.name || m.sensors?.[id]?.name || m.readings?.[id]?.name || id, now = kind ? null : p.placed?.[id] ?? m.entities[id]?.room;
 if (ask && !kind && m.rooms[ask]) return askMoveSheet(name, m.rooms[ask].name, move, busy);
 const row = r => pickRow(`data-act="${kind ? 'reading-set' : 'place'}" data-id="${esc(id)}" data-room="${esc(r)}" ${kind ? `data-k="${kind}"` : ''} data-key="pr-${esc(r)}"`, kind ? p.roomSensors?.[`${r}|${kind}`] === id : now === r, roomIcon(m.rooms[r].name), m.rooms[r].name, '');
@@ -15174,6 +15193,13 @@ const where = kind ? '' : admin
 ? `<div class="actions-list place-ha">${menuSwitch('place-ha', 'home', 'Also move it in Home Assistant', 'Changes its room in Home Assistant itself, so every dashboard, automation and voice assistant that uses rooms sees the change', ha, `data-id="${esc(id)}"`)}</div>`
 : '<p class="set-note place-ha">Moving it in Home Assistant itself needs an administrator. Ask yours to do it.</p>';
 return `${headOf('grid', kind ? `Whose ${kind} is it?` : 'Which room?', `${name} \u00b7 ${ha && !kind ? 'in Home Assistant too' : 'on this display only'}`)}${where}
+    <div class="players-pick">${floors.length ? floors.map(([, title, rs]) => `<div class="sect-t">${esc(title)}</div>${rs.map(row).join('')}`).join('') : '<div class="empty">Home Assistant has no areas yet. Add some there first.</div>'}</div>`;
+}
+function pickRoomManySheet({m, p}, ids) {
+const rooms = new Set(ids.map(i => p.placed?.[i] ?? m.entities[i]?.room ?? m.readings?.[i]?.room));
+const now = rooms.size === 1 ? [...rooms][0] : null, floors = floorRooms(m);
+const row = r => pickRow(`data-act="place" data-room="${esc(r)}" data-key="prm-${esc(r)}"`, now === r, roomIcon(m.rooms[r].name), m.rooms[r].name, '');
+return `${headOf('grid', 'Which room?', `${ids.length} selected \u00b7 on this display only`)}
     <div class="players-pick">${floors.length ? floors.map(([, title, rs]) => `<div class="sect-t">${esc(title)}</div>${rs.map(row).join('')}`).join('') : '<div class="empty">Home Assistant has no areas yet. Add some there first.</div>'}</div>`;
 }
 function moveInfo(id, entities = [], devices = [], states = {}) {
@@ -18288,7 +18314,7 @@ const viewEl = this.shadowRoot.getElementById('view');
 const same = view === this._view && !this._sheet;
 this._scrolls ||= {};
 this._scrolls[this._view] = this._view === 'settings' ? 0 : viewEl.scrollTop;
-this._findQ = ''; this._findBrowse = null; this._setQ = '';
+this._findQ = ''; this._findBrowse = null; this._findSel = null; this._setQ = '';
 this._view = view; this._section = null; this._arrange = null; this._html = null; this._sheet = null;
 if (view === 'calendar') this._loadMonth();
 if (view === 'announce' && this._ann.info) this._ann = {...this._ann, stale: true, result: null, mode: null};
@@ -18476,7 +18502,7 @@ m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.u
 timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
 services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
 tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
-selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, findSel: this._findSel, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
 weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
 issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
 mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -19533,6 +19559,16 @@ this._haptic();
 this._toast(note, 'check', () => this._save({[k]: before, ...rest0}));
 return this._save({...also, [k]: v == null ? rest : {...rest, [key]: v}});
 }
+_placeMany(ids, room) {
+const p = this._profile, sec = `room:${room}`, hid = p.hidden[sec] || [], placed = {...p.placed};
+for (const id of ids) placed[id] = room;
+const patch = {placed, ...(ids.some(id => hid.includes(id)) ? {hidden: {...p.hidden, [sec]: hid.filter(x => !ids.includes(x))}} : {})};
+const before = {placed: p.placed, ...(patch.hidden ? {hidden: p.hidden} : {})};
+this._sheet = null; this._findSel = null;
+this._haptic();
+this._toast(`${ids.length} added to ${this._model?.rooms?.[room]?.name || 'the room'} on this display`, 'check', () => this._save(before));
+return this._save(patch);
+}
 _moveInfo(id) { return moveInfo(id, this._registries.entities, this._registries.devices, this._hass.states); }
 async _moveInHa(s, whole) {
 if (s?.type !== 'room-pick' || !s.ask || s.busy || !this._hass.user?.is_admin) return;
@@ -19854,8 +19890,18 @@ const list = this.shadowRoot.querySelector('[data-find-list]');
 if (list) list.innerHTML = findList(this._ctx(), this._findQ); else this._render();
 return;
 }
+case 'find-select': case 'find-pick': case 'find-sel-clear': {
+const sel = this._findSel || [];
+this._findSel = a === 'find-select' ? (this._findSel ? null : []) : a === 'find-sel-clear' ? [] : sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id];
+this._haptic();
+const list = this.shadowRoot.querySelector('[data-find-list]');
+if (list) list.innerHTML = findList(this._ctx(), this._findQ); else this._render();
+return;
+}
+case 'place-open-many': if (this._findSel?.length) this._sheet = {type: 'room-pick', ids: [...this._findSel]}; return this._render();
 case 'place-open': this._sheet = {type: 'room-pick', id, back: this._sheet}; return this._render();
 case 'place': {
+if (this._sheet?.ids) return this._placeMany(this._sheet.ids, el.dataset.room);
 const room = el.dataset.room, hidden = this._profile.hidden[`room:${room}`]?.includes(id) ? hidePatch(this._profile, `room:${room}`, id, false) : null;
 if (this._sheet?.ha && this._hass.user?.is_admin) { this._sheet = {...this._sheet, ask: room}; return this._render(); }
 this._sheet = this._sheet?.back?.type === 'item' ? null : this._sheet?.back || null;

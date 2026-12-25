@@ -176,9 +176,9 @@ export function buildModel(ha, opts = {}) {
     const base = {id, domain, name, fullName, room: room ? roomId : null, state: s.state, available: stateless ? s.state !== 'unavailable' : !UNAVAILABLE.has(s.state),
       platform: reg.platform || null, device: reg.device_id || null};
 
-    // A sensor added by hand is a line in its room's panel, as well as anything else it counts for. So is a room's own air-quality sensor (3.1.2).
+    // A sensor (or, since 3.6.0, a number) added by hand is a line in its room's panel, as well as anything else it counts for. So is a room's own air-quality sensor (3.1.2).
     const air = domain === 'sensor' && AIR_CLASSES.has(a.device_class) && !unlisted && !cars.has(reg.device_id);
-    if ((byHand || air) && room && (domain === 'sensor' || domain === 'binary_sensor')) {
+    if ((byHand || air) && room && ['sensor', 'binary_sensor', 'number', 'input_number'].includes(domain)) {
       extra[id] = {...base, kind: 'reading', deviceClass: a.device_class || null, ...readingText(s, units), icon: a.icon || null};
       room.readings.push(id);
     }

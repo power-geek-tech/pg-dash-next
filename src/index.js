@@ -1545,7 +1545,7 @@ class PgDash extends HTMLElement {
     const same = view === this._view && !this._sheet;
     this._scrolls ||= {};
     this._scrolls[this._view] = this._view === 'settings' ? 0 : viewEl.scrollTop;   // Settings starts at the top of its overview
-    this._findQ = ''; this._findBrowse = null; this._setQ = '';
+    this._findQ = ''; this._findBrowse = null; this._findSel = null; this._setQ = '';
     this._view = view; this._section = null; this._arrange = null; this._html = null; this._sheet = null;
     if (view === 'calendar') this._loadMonth();
     if (view === 'announce' && this._ann.info) this._ann = {...this._ann, stale: true, result: null, mode: null};   // HA-nnounce's speakers and quiet hours, read again
@@ -1804,7 +1804,7 @@ class PgDash extends HTMLElement {
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
-      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, findSel: this._findSel, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -3011,6 +3011,18 @@ class PgDash extends HTMLElement {
     return this._save({...also, [k]: v == null ? rest : {...rest, [key]: v}});
   }
 
+  /** Puts several entities in one room on this display, as one change with one Undo (GitHub #39). Any hidden from that room are shown again. */
+  _placeMany(ids, room) {
+    const p = this._profile, sec = `room:${room}`, hid = p.hidden[sec] || [], placed = {...p.placed};
+    for (const id of ids) placed[id] = room;
+    const patch = {placed, ...(ids.some(id => hid.includes(id)) ? {hidden: {...p.hidden, [sec]: hid.filter(x => !ids.includes(x))}} : {})};
+    const before = {placed: p.placed, ...(patch.hidden ? {hidden: p.hidden} : {})};
+    this._sheet = null; this._findSel = null;
+    this._haptic();
+    this._toast(`${ids.length} added to ${this._model?.rooms?.[room]?.name || 'the room'} on this display`, 'check', () => this._save(before));
+    return this._save(patch);
+  }
+
   /** What a move in Home Assistant would touch for this entity (see `moveInfo()`). */
   _moveInfo(id) { return moveInfo(id, this._registries.entities, this._registries.devices, this._hass.states); }
 
@@ -3398,8 +3410,18 @@ class PgDash extends HTMLElement {
         if (list) list.innerHTML = findList(this._ctx(), this._findQ); else this._render();
         return;
       }
+      case 'find-select': case 'find-pick': case 'find-sel-clear': {   // Select several, to add to a room at once (GitHub #39)
+        const sel = this._findSel || [];
+        this._findSel = a === 'find-select' ? (this._findSel ? null : []) : a === 'find-sel-clear' ? [] : sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id];
+        this._haptic();
+        const list = this.shadowRoot.querySelector('[data-find-list]');
+        if (list) list.innerHTML = findList(this._ctx(), this._findQ); else this._render();
+        return;
+      }
+      case 'place-open-many': if (this._findSel?.length) this._sheet = {type: 'room-pick', ids: [...this._findSel]}; return this._render();
       case 'place-open': this._sheet = {type: 'room-pick', id, back: this._sheet}; return this._render();
       case 'place': {
+        if (this._sheet?.ids) return this._placeMany(this._sheet.ids, el.dataset.room);
         const room = el.dataset.room, hidden = this._profile.hidden[`room:${room}`]?.includes(id) ? hidePatch(this._profile, `room:${room}`, id, false) : null;
         if (this._sheet?.ha && this._hass.user?.is_admin) { this._sheet = {...this._sheet, ask: room}; return this._render(); }
         this._sheet = this._sheet?.back?.type === 'item' ? null : this._sheet?.back || null;   // from a press-and-hold menu, the move is the end of it

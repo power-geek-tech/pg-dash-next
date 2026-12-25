@@ -12,8 +12,10 @@ const KIND_INFO = {light: ['Light', 0], switch: ['Switch', 1], fan: ['Fan', 1], 
   vacuum: ['Vacuum', 2], lawn_mower: ['Lawn mower', 2], humidifier: ['Humidifier', 2], water_heater: ['Water heater', 2], valve: ['Valve', 2], siren: ['Siren', 2], remote: ['Remote', 4], select: ['Choice list', 6], input_select: ['Choice list', 6], number: ['Number', 6], input_number: ['Number', 6],
   text: ['Text', 6], input_text: ['Text', 6], input_datetime: ['Date or time', 6], automation: ['Automation', 6], update: ['Update', 7], device_tracker: ['Tracker', 7], event: ['Event', 7], timer: ['Timer', 6], counter: ['Counter', 6]};
 export const kindName = domain => KIND_INFO[domain]?.[0] || String(domain).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
-/** Kinds that can be put in a room by hand, as a tile or (sensors) a line in the room's panel. */
-export const PLACEABLE = new Set(['light', 'switch', 'fan', 'cover', 'scene', 'sensor', 'binary_sensor']);
+/** Kinds that are a line in a room's panel when put there by hand: a reading, not a control (numbers since 3.6.0, GitHub #39). */
+export const READING_KINDS = new Set(['sensor', 'binary_sensor', 'number', 'input_number']);
+/** Kinds that can be put in a room by hand, as a tile or (readings) a line in the room's panel. */
+export const PLACEABLE = new Set(['light', 'switch', 'fan', 'cover', 'scene', ...READING_KINDS]);
 /** Kinds that can be one of Home's shortcuts. */
 export const SHORTCUTTABLE = new Set(['light', 'fan', 'switch', 'scene', 'script', 'input_boolean', 'button', 'input_button']);
 
@@ -62,9 +64,10 @@ export function whereIs(ctx, id) {
   const listed = (sec, k, label) => page(k, label) || (isHidden(p, sec, id) ? off(`Hidden from ${label}`, 'It was hidden on this display.', 'unhide', {sec}) : on(label));
   const e = m.entities[id];
 
-  if (domain === 'sensor' || domain === 'binary_sensor') {
+  if (READING_KINDS.has(domain)) {
     const line = m.readings?.[id], t = m.sensors?.[id];
     if (line) return isHidden(p, `room:${line.room}`, id) ? off(`Hidden from ${roomName(line.room)}`, 'It was hidden on this display.', 'unhide', {sec: `room:${line.room}`}) : on(`${roomName(line.room)} panel`);
+    if (domain === 'number' || domain === 'input_number') return add('Not in a room', `${hiddenHa || 'PG Dash doesn’t show numbers by itself.'} You can add it to a room’s panel, where it shows its value. Tapping it there opens Home Assistant’s controls to change it.`, 'place');
     const picked = Object.entries(p.roomSensors || {}).find(([k, v]) => v === id && m.rooms[k.split('|')[0]]);
     if (picked) return on(`${roomName(picked[0].split('|')[0])}’s ${picked[0].split('|')[1]}`, 'Chosen by hand for that room.');
     if (p.inside === id) return on('Inside tile on Home');
