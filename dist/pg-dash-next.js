@@ -12866,6 +12866,15 @@ button.wday:active{background:var(--track)}
 .wxd-top .wt{font-size:44px;font-weight:600;letter-spacing:-.03em;line-height:1}
 .wxd-top .wt small{font-size:22px;color:var(--ink2);font-weight:500}
 .wxd-top .wc{color:var(--ink2);font-size:15px;margin-top:4px}
+.wxd-sum{margin:0 0 12px;font-size:15px;line-height:1.45;color:var(--ink)}
+.wxd-warns{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.wxd-warn{--sev:var(--ink2);border-radius:12px;border:1px solid color-mix(in srgb,var(--sev) 45%,var(--stroke));background:color-mix(in srgb,var(--sev) 10%,var(--tile))}
+.wxd-warn.sev-extreme,.wxd-warn.sev-severe{--sev:var(--bad)}.wxd-warn.sev-moderate{--sev:var(--warn)}
+.wxd-warn-h{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.wxd-warn-h>svg.i{width:20px;height:20px;flex:none;color:var(--sev)}.wxd-warn-h>svg.i:last-child{width:16px;height:16px;color:var(--ink2);margin-left:auto}
+.wxd-warn-h span{display:flex;flex-direction:column;min-width:0}.wxd-warn-h b{font-weight:650}.wxd-warn-h small{color:var(--ink2);font-size:12.5px}
+.wxd-warn-b{padding:0 14px 12px;font-size:13.5px;line-height:1.5}.wxd-warn-b p{margin:0 0 8px}.wxd-warn-b .sect-t{margin-top:10px}
+.wxd-warn-b .src{color:var(--ink2);font-size:12.5px;margin:6px 0 0}.wxd-warn-b a{color:var(--accent)}
 .wxd-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:6px}
 .wxd-facts>div{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--track);font-size:13.5px;min-width:0}
 .wxd-facts svg.i{width:18px;height:18px;color:var(--ink2);flex:none}
@@ -14300,6 +14309,89 @@ return {frame: moved, failed: false};
 }
 if (img && img.complete && img.naturalWidth > 0) return {frame: true, failed: false};
 return {frame: false, failed: alert};
+}
+// \u2500\u2500 src/core/wxalerts.js
+const ALERT_PLATFORMS = ['cap_alerts', 'nws_alerts', 'meteoalarm'];
+const CAP_ALERTS_URL = 'https://github.com/seevee/cap_alerts';
+const WXA_SEV = ['extreme', 'severe', 'moderate', 'minor', 'unknown'];
+const wxaSev = v => { const s = String(v || '').trim().toLowerCase(); return WXA_SEV.includes(s) ? s : 'unknown'; };
+const wxaMs = v => { const t = v ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : null; };
+const wxaTxt = v => (v == null ? '' : String(v).trim());
+function hasAlertSource(states = {}, registry = null) {
+if (registry) for (const e of registry.values ? registry.values() : registry) if (ALERT_PLATFORMS.includes(e?.platform)) return true;
+return Object.values(states).some(s => { const a = s?.attributes || {}; return a.incident_platform_version != null || Array.isArray(a.Alerts) || a.awareness_level != null; });
+}
+function weatherAlerts(states = {}, now = Date.now()) {
+let list = WXA_READ.get(states);
+if (!list) WXA_READ.set(states, list = wxaRead(states));
+return list.filter(x => !(x.end != null && x.end <= now));
+}
+const WXA_READ = new WeakMap();
+function wxaRead(states) {
+const out = [];
+for (const [id, s] of Object.entries(states)) {
+const a = s?.attributes || {};
+if (a.incident_platform_version != null) {
+if (['cancel', 'expired'].includes(a.phase) || s.state === 'unavailable') continue;
+out.push({key: `${id}|${a.id || ''}`, source: 'CAP Alerts', severity: wxaSev(a.severity_normalized || s.state), event: wxaTxt(a.event) || wxaTxt(a.headline),
+headline: wxaTxt(a.headline), description: wxaTxt(a.description), instruction: wxaTxt(a.instruction),
+start: wxaMs(a.onset) ?? wxaMs(a.effective) ?? wxaMs(a.sent), end: wxaMs(a.ends) ?? wxaMs(a.expires), web: wxaTxt(a.web), area: wxaTxt(a.area_desc)});
+} else if (Array.isArray(a.Alerts)) {
+a.Alerts.forEach((x, i) => x && out.push({key: `${id}|${x.ID || i}`, source: 'NWS Alerts', severity: wxaSev(x.Severity), event: wxaTxt(x.Event) || wxaTxt(x.Headline),
+headline: wxaTxt(x.Headline), description: wxaTxt(x.Description), instruction: wxaTxt(x.Instruction),
+start: wxaMs(x.Onset) ?? wxaMs(x.Sent), end: wxaMs(x.Ends) ?? wxaMs(x.Expires), web: wxaTxt(x.URL), area: wxaTxt(x.AreasAffected)}));
+} else if (a.awareness_level != null && id.startsWith('binary_sensor.')) {
+if (s.state !== 'on') continue;
+const level = String(a.awareness_level).split(';').map(t => t.trim());
+out.push({key: id, source: 'MeteoAlarm', severity: wxaSev(a.severity || level[2]), event: wxaTxt(a.event) || wxaTxt(a.headline),
+headline: wxaTxt(a.headline), description: wxaTxt(a.description), instruction: wxaTxt(a.instruction),
+start: wxaMs(a.onset) ?? wxaMs(a.effective), end: wxaMs(a.expires), web: '', area: ''});
+}
+}
+const seen = new Set(), rank = x => ['CAP Alerts', 'NWS Alerts', 'MeteoAlarm'].indexOf(x.source);
+return out.filter(x => x.event)
+.sort((x, y) => rank(x) - rank(y))
+.filter(x => { const k = `${x.event.toLowerCase()}|${x.start == null ? '' : Math.round(x.start / 36e5)}`; if (seen.has(k)) return false; seen.add(k); return true; })
+.sort((x, y) => WXA_SEV.indexOf(x.severity) - WXA_SEV.indexOf(y.severity) || (x.start ?? 0) - (y.start ?? 0));
+}
+const wxaDayNum = d => { const [y, m, n] = zDayKey(d).split('-').map(Number); return y * 1e4 + m * 100 + n; };
+function alertsForDay(alerts, day, now = Date.now()) {
+const k = wxaDayNum(day);
+return (alerts || []).filter(x => wxaDayNum(new Date(x.start ?? now)) <= k && (x.end == null || wxaDayNum(new Date(x.end - 1)) >= k));
+}
+const WXA_SKY = [['exceptional', 'severe weather'], ['hail', 'hail'], ['lightning-rainy', 'storms'], ['lightning', 'storms'], ['pouring', 'heavy rain'], ['snowy-rainy', 'sleet'],
+['snowy', 'snow'], ['rainy', 'rain'], ['fog', 'fog'], ['windy-variant', 'windy'], ['windy', 'windy'], ['cloudy', 'cloudy'], ['partlycloudy', 'partly cloudy'],
+['sunny', 'sunny'], ['clear-night', 'clear']];
+const wxaRank = c => { const i = WXA_SKY.findIndex(s => s[0] === c); return i < 0 ? WXA_SKY.length : i; };
+const wxaWord = c => WXA_SKY.find(s => s[0] === c)?.[1] || String(c || '').replace(/-/g, ' ');
+const WXA_PARTS = [['overnight', 0], ['morning', 6], ['afternoon', 12], ['evening', 18]];
+const wxaPartOf = hr => WXA_PARTS.reduce((p, x, i) => (hr >= x[1] ? i : p), 0);
+function wxaPartsText(names) {
+const day = names.filter(n => n !== 'overnight'), words = day.length ? `in the ${day.length > 1 ? `${day.slice(0, -1).join(', ')} and ${day.at(-1)}` : day[0]}` : '';
+return names.includes('overnight') ? (words ? `overnight and ${words}` : 'overnight') : words;
+}
+const wxaHour = (hr, use24) => (use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`);
+function daySummary(hours, {use24 = false, rest = false} = {}) {
+const hs = (hours || []).filter(h => h && h.condition && !Number.isNaN(Date.parse(h.datetime)));
+if (!hs.length) return '';
+const counts = WXA_PARTS.map(() => new Map());
+for (const h of hs) { const m = counts[wxaPartOf(zHour(new Date(h.datetime)))]; m.set(h.condition, (m.get(h.condition) || 0) + 1); }
+const groups = [];
+counts.forEach((m, i) => {
+if (!m.size) return;
+const word = wxaWord([...m].sort((x, y) => y[1] - x[1] || wxaRank(x[0]) - wxaRank(y[0]))[0][0]), last = groups.at(-1);
+if (last && last.word === word && last.end === i - 1) { last.names.push(WXA_PARTS[i][0]); last.end = i; } else groups.push({word, names: [WXA_PARTS[i][0]], end: i});
+});
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+let text = groups.length === 1 && (rest || groups[0].names.length >= 3) ? `${cap(groups[0].word)} ${rest ? 'for the rest of the day' : 'all day'}.`
+: `${cap(groups.map(g => `${g.word} ${wxaPartsText(g.names)}`).join(', '))}.`;
+const wet = hs.filter(h => Number.isFinite(+h.precipitation_probability) && h.precipitation_probability !== '' && h.precipitation_probability != null)
+.reduce((b, h) => (+h.precipitation_probability > +(b?.precipitation_probability ?? -1) ? h : b), null);
+if (wet && +wet.precipitation_probability >= 40) {
+const what = /snow|hail/.test(wet.condition) ? 'Snow' : 'Rain';
+text += ` ${what} is most likely around ${wxaHour(zHour(new Date(wet.datetime)), use24)} (${Math.round(wet.precipitation_probability)}%).`;
+}
+return text;
 }
 // \u2500\u2500 src/ui/backup.js
 const backupClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
@@ -15760,7 +15852,8 @@ return pageCard(ctx, 'climate')
 + hiddenCard(p, ['climate', 'sensors', 'climate-sc'])
 + (sourceChoices(ctx, 'in').groups.length ? setCard('Inside temperature', sourceRow(ctx, 'in', 'inside', 'Thermostat or sensor', 'For the Inside tile on Home'), {key: 'inside-card'}) : '')
 + setCard('Weather', `${weather ? `<div class="page-list">${pageRow(p, 'weather', 'Show Weather page')}</div>` : ''}${weather ? sourceRow(ctx, 'out', 'weather', 'Source', 'For Home, the forecast and the screen saver') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
-        ${clockSwitch('weather', p.clock.weather, 'Weather on the screen saver', 'The temperature and conditions outside')}`, {key: 'weather-card'});
+        ${clockSwitch('weather', p.clock.weather, 'Weather on the screen saver', 'The temperature and conditions outside')}
+        ${ctx.alertSource && !ctx.alertSource() ? `<p class="set-note" data-key="wx-alerts-how"><b>Weather warnings:</b> to see your weather service\u2019s warnings in PG Dash, install <a href="${CAP_ALERTS_URL}" target="_blank" rel="noopener">CAP Alerts</a> from the Home Assistant Marketplace, then add it in Settings \u2192 Devices &amp; services and choose your country\u2019s weather service. Your home location is filled in for you.</p>` : ''}`, {key: 'weather-card'});
 }
 function climateScSetting(m, p) {
 const n = p.climateShortcuts.filter(id => m.entities[id]).length;
@@ -16596,6 +16689,25 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
 : `<button class="btn primary" data-act="nav" data-v="weather">${icon('cloudsun')}Show More</button>`}</div>
     </div>`;
 }
+const SEV_WORD = {extreme: 'Extreme', severe: 'Severe', moderate: 'Moderate', minor: 'Minor', unknown: ''};
+function warnWhen(x, now, use24) {
+const at = t => { const d = new Date(t); return `${zDayKey(d) === zDayKey(new Date(now)) ? 'today' : usDate(d, {weekday: 'short'})} ${timeText(d, use24)}`; };
+if (x.start != null && x.start > now) return x.end != null ? `From ${at(x.start)} until ${at(x.end)}` : `From ${at(x.start)}`;
+return x.end != null ? `Until ${at(x.end)}` : 'In effect now';
+}
+const paras = t => t.split(/\n\s*\n/).map(p => p.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('');
+function warnList(list, open, now, use24) {
+if (!list.length) return '';
+return `<div class="wxd-warns">${list.map(x => {
+const on = open === x.key, sev = SEV_WORD[x.severity];
+return `<div class="wxd-warn sev-${x.severity}${on ? ' open' : ''}" data-key="warn-${esc(x.key)}">
+      <button class="wxd-warn-h" data-act="wx-warn" data-v="${esc(x.key)}" aria-expanded="${on}">${icon('alert')}<span><b>${esc(x.event)}</b><small>${esc([sev, warnWhen(x, now, use24)].filter(Boolean).join(' \u00b7 '))}</small></span>${icon(on ? 'up' : 'down')}</button>
+      ${on ? `<div class="wxd-warn-b">${x.headline && x.headline !== x.event ? `<p><b>${esc(x.headline)}</b></p>` : ''}${paras(x.description)}
+        ${x.instruction ? `<div class="sect-t">What to do</div>${paras(x.instruction)}` : ''}
+        <p class="src">${esc(x.area ? `${x.area} \u00b7 ` : '')}From ${esc(x.source)}${x.web && /^https?:\/\//i.test(x.web) ? ` \u00b7 <a href="${esc(x.web)}" target="_blank" rel="noopener">Read more</a>` : ''}</p></div>` : ''}
+    </div>`;
+}).join('')}</div>`;
+}
 function wxDaySheet(ctx, s) {
 const st = ctx.states[s.id], d = (ctx.forecast?.daily || [])[s.i];
 if (!st || !d) return '';
@@ -16612,11 +16724,13 @@ const facts = [
 ['cloud', 'Clouds', wnum(d.cloud_coverage) != null ? `${Math.round(d.cloud_coverage)}%` : ''],
 ['thermo', 'Feels like', wnum(d.apparent_temperature) != null ? wdeg(d.apparent_temperature) : ''],
 ].filter(f => f[2]);
+const summary = daySummary(hours, {use24, rest: s.i === 0}), warns = warnList(alertsForDay(weatherAlerts(ctx.states, +ctx.now), day, +ctx.now), s.open, +ctx.now, use24);
 const row = hours.length ? `<div class="whours"><div class="track" style="width:${hours.length * 64}px"><div class="hrow">${hours.map(h => `<div class="hr"><time>${hourName(new Date(h.datetime))}</time>${icon(weatherIcon(h.condition))}<b class="num">${wdeg(h.temperature)}</b><small class="num">${esc(wetText(h, a.precipitation_unit))}</small></div>`).join('')}</div></div></div>` : '';
 return `<div class="sheet-h">${s.back ? `<button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button>` : `<span class="iconbtn" style="background:rgba(var(--glow),.16);color:var(--accent)">${icon(weatherIcon(d.condition))}</span>`}
       <div><h2>${esc(name)}</h2><span>${esc(s.i > 1 ? usDate(day, {month: 'long', day: 'numeric'}) : date)}</span></div><span class="end">${wxClose}</span></div>
     <div class="wbody wxd">
       <div class="wxd-top"><span class="wic">${icon(weatherIcon(d.condition))}</span><div><div class="wt num">${wdeg(d.temperature)}<small> / ${wdeg(d.templow)}</small></div><div class="wc">${esc(weatherLabel(d.condition))}</div></div></div>
+      ${summary ? `<p class="wxd-sum">${esc(summary)}</p>` : ''}${warns}
       ${facts.length ? `<div class="wxd-facts">${facts.map(([ic, k, v]) => `<div>${icon(ic)}<span>${esc(k)}</span><b class="num">${esc(v)}</b></div>`).join('')}</div>` : ''}
       ${hours.length ? `<div class="sect-t">Hour by hour</div>${hours.length > 1 ? wxChart(hours, hourName) : ''}${row}`
 : `<p class="hint">${s.i === 0 ? 'The rest of today has no hourly forecast.' : 'The hourly forecast doesn\u2019t reach this day yet.'}</p>`}
@@ -18546,6 +18660,7 @@ hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u), ringFor: (id, sv
 layout: this._layoutInfo || this._resolve(this._screen()),
 famActor: this._famPicked?.until > +now ? this._famPicked.id || null : null, coin: this._coin || null,
 motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
+alertSource: () => hasAlertSource(this._hass.states, this._registries.entities || []),
 energy: {rates: this._registries.energy || null, hist: this._energyHist || null}, comings: this._comings?.list || null, msg: this._msg || null,
 climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
 };
@@ -20253,6 +20368,7 @@ return this._save({calPageOff: off.includes(v) ? off.filter(x => x !== v) : [...
 case 'todo-tick': return this._famTick(id, el.dataset.uid);
 case 'todo-clear': return this._call(todoClearCalls(id));
 case 'wx-day': this._sheet = {type: 'wx-day', id, i: +el.dataset.v || 0, back: this._sheet?.type === 'weather' ? this._sheet : null}; return this._render();
+case 'wx-warn': if (this._sheet?.type === 'wx-day') this._sheet = {...this._sheet, open: this._sheet.open === el.dataset.v ? null : el.dataset.v}; return this._render();
 case 'close-sheet':
 if (this._sheet?.type === 'tile-add' && !this._profile.locked && (cleanTiles(this._profile.tiles).seen || []).length < CARD_REG.length) { const t = cleanTiles(this._profile.tiles); this._sheet = null; return this._save({tiles: {...t, seen: CARD_REG.map(c => c.id)}}); }
 if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }

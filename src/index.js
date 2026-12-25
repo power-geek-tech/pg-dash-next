@@ -73,6 +73,7 @@ import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet, cameraP
 import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSheet, BROWSE_LIMIT} from './ui/player.js';
 import {browserInfo} from './core/browser.js';
 import {weatherSheet, renderWeather, wxDaySheet} from './ui/weather.js';
+import {hasAlertSource} from './core/wxalerts.js';
 import {personSheet} from './ui/person.js';
 import {comingsMessage, comingsFrom, comingsKey} from './core/comings.js';
 import {personRingDevices, ringDefault, canRing, ringScriptReady, ringScriptOld, ringScript, ringCall, ringPhase, RING_SCRIPT_ID, RING_MAX_S, RING_WAIT_MS} from './core/ringdevice.js';
@@ -1812,6 +1813,7 @@ class PgDash extends HTMLElement {
       layout: this._layoutInfo || this._resolve(this._screen()),
       famActor: this._famPicked?.until > +now ? this._famPicked.id || null : null, coin: this._coin || null,
       motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
+      alertSource: () => hasAlertSource(this._hass.states, this._registries.entities || []),
       energy: {rates: this._registries.energy || null, hist: this._energyHist || null}, comings: this._comings?.list || null, msg: this._msg || null,
       climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
     };
@@ -3748,6 +3750,7 @@ class PgDash extends HTMLElement {
       case 'todo-tick': return this._famTick(id, el.dataset.uid);   // Home's to-do tile too: who ticked it off goes in its note, as on the Family page
       case 'todo-clear': return this._call(todoClearCalls(id));
       case 'wx-day': this._sheet = {type: 'wx-day', id, i: +el.dataset.v || 0, back: this._sheet?.type === 'weather' ? this._sheet : null}; return this._render();   // a day's forecast (GitHub #10)
+      case 'wx-warn': if (this._sheet?.type === 'wx-day') this._sheet = {...this._sheet, open: this._sheet.open === el.dataset.v ? null : el.dataset.v}; return this._render();   // a warning's full text, and closed again
       case 'close-sheet':
         if (this._sheet?.type === 'tile-add' && !this._profile.locked && (cleanTiles(this._profile.tiles).seen || []).length < CARD_REG.length) { const t = cleanTiles(this._profile.tiles); this._sheet = null; return this._save({tiles: {...t, seen: CARD_REG.map(c => c.id)}}); }   // the Add panel has been seen: nothing in it is New any more
         if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }   // a repair or backup may have been dealt with
