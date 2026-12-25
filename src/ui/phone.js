@@ -10,6 +10,7 @@ import {arrangeHome, shortcutsCard, agenda, peopleCard, energyCard, cameraCard, 
 import {updateNotice} from './update.js';
 import {pgButton} from './pgbutton.js';
 import {haCardsHome} from './hacards.js';
+import {zHour} from '../core/zone.js';
 
 const PAGE_NOTES = {rooms: 'Every room’s lights and fans', climate: 'Thermostats and room temperatures', media: 'Speakers and TVs',
   security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', vehicles: 'Fuel, range and locks', sports: 'Your teams’ scores and games', announce: 'Speak or type to your speakers', covers: 'Open and close them, room by room', settings: 'Layout and look on this phone'};
@@ -31,7 +32,7 @@ export function renderPhoneHome(ctx) {
   // The top (3.1.0): the greeting across the whole width, its type smaller as it gets longer (--n, its length); under it the date and
   // the clock, which opens Timer, Alarm and Stopwatch like a tablet's clock card, with the PG button and the microphone beside it;
   // then the pills of whatever is running. The phone's Timer button is gone: the clock does that now.
-  const c = clockParts(now, ctx.use24), hi = bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx));
+  const c = clockParts(now, ctx.use24), hi = bdGreeting(bd) || greetingFor(zHour(now), primaryName(ctx));
   return `<div class="home phone-home view" data-key="home">
     ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
       <h1 class="ph-greet" style="--n:${Math.max(8, [...hi].length)}">${esc(hi)}</h1>

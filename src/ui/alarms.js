@@ -8,12 +8,13 @@ import {alarmDays, alarmOn, alarmTime, alarmWhere, alarmRings, nextRing, alarmSa
 import {MIC_WHY} from '../core/announce.js';
 import {voiceWord} from '../core/announce.js';
 import {usDate} from '../core/time.js';
+import {zDate, zDay, zMonth, zYear} from '../core/zone.js';
 
 const alarmPeople = states => Object.keys(states || {}).filter(id => id.startsWith('person.')).map(id => ({id, name: states[id].attributes?.friendly_name || id.slice(7)})).sort((a, b) => a.name.localeCompare(b.name));
 
 /** When it rings next, as a day: today, tomorrow, or the weekday. */
 function ringDay(at, now) {
-  const d = new Date(at), n = new Date(now), days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5);
+  const d = new Date(at), n = new Date(now), days = Math.round((zDate(zYear(d), zMonth(d), zDay(d)) - zDate(zYear(n), zMonth(n), zDay(n))) / 864e5);
   return days === 0 ? 'today' : days === 1 ? 'tomorrow' : usDate(d, {weekday: 'long'});
 }
 

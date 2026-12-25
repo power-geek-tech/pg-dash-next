@@ -6,6 +6,7 @@
 // app (a notification on Android's alarm channel, a critical one on iPhone). Pure parts here; the popup is src/ui/alarms.js.
 
 import {cleanVoice, voiceData} from './announce.js';
+import {zDate, zDay, zMonth, zWeekday, zYear} from './zone.js';
 
 export const ALARM_MAX = 30;
 export const ALARM_PREFIX = 'pg_dash_alarm_';
@@ -83,8 +84,8 @@ export function nextRing(a, now, on = a.on) {
   if (!on) return null;
   const [h, m] = a.time.split(':').map(Number), base = new Date(now);
   for (let d = 0; d < 8; d++) {
-    const t = new Date(base.getFullYear(), base.getMonth(), base.getDate() + d, h, m, 0, 0);
-    if (+t > +now && (!a.days.length || a.days.includes(t.getDay()))) return +t;
+    const t = zDate(zYear(base), zMonth(base), zDay(base) + d, h, m, 0, 0);
+    if (+t > +now && (!a.days.length || a.days.includes(zWeekday(t)))) return +t;
   }
   return null;
 }

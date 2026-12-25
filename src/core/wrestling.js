@@ -1,3 +1,4 @@
+import {zDate, zDay, zMonth, zYear} from './zone.js';
 // Pro wrestling on the Sports page and Home (2.49.0), read from the Wrestling Tracker integration's sensors (named Wrestling Events before its 0.4.2)
 // (https://github.com/power-geek-tech/ha-wrestling-events, its docs/DATA_CONTRACT.md, schema 1). PG Dash only reads them.
 // A sensor is known by its `wrestling_events_schema` attribute, never its entity ID, and says what it is with `role` and
@@ -44,7 +45,7 @@ const wrAccent = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : n
 
 function wrDate(v) { const d = typeof v === 'string' ? new Date(v) : null; return d && !Number.isNaN(+d) ? d : null; }
 /** A YYYY-MM-DD day as midnight on this display's clock. */
-function wrDay(v) { const m = typeof v === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+function wrDay(v) { const m = typeof v === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m ? zDate(+m[1], +m[2] - 1, +m[3]) : null; }
 
 /**
  * One show object as PG Dash keeps it: `at` is the bell time, or midnight of its day when the time isn't announced (`allDay`).
@@ -181,7 +182,7 @@ export function bellText(g, now) {
   if (g.state !== 'PRE' || !g.at) return 'Nothing scheduled';
   if (g.show?.postponed) return 'Postponed';
   if (venueOnHold(g.show) && !g.show.airs) return `Venue ${g.show.venueStatus}`;   // no broadcast time of its own: nothing to count down to
-  const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  const days = Math.round((zDate(zYear(g.at), zMonth(g.at), zDay(g.at)) - zDate(zYear(now), zMonth(now), zDay(now))) / 864e5);
   if (g.allDay) return days <= 0 ? 'Bell time not announced yet' : days === 1 ? 'Tomorrow · time TBA' : `In ${days} days · time TBA`;
   const min = Math.round((+g.at - +now) / 6e4), w = g.show?.airs ? 'Airs' : 'Bell';   // a broadcast time (0.5.0) airs; a bell rings
   if (min <= 0) return `${w} any minute`;

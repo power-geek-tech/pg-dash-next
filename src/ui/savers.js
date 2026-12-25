@@ -13,6 +13,7 @@ import {analogFace} from './analog.js';
 import {weatherIcon, weatherLabel} from './home.js';
 import {clockAlarm} from './clock.js';
 import {clockTimers} from './timers.js';
+import {zDay, zHour, zMinute} from '../core/zone.js';
 
 const DAYFMT = {weekday: 'long', month: 'long', day: 'numeric'};
 
@@ -91,7 +92,7 @@ function brokerFace(ctx) {
     : big ? `<div class="db-big num" ${label}><b class="db-h">${h}</b><b class="db-m">${m}</b>${ampm(t)}</div>`
     : `<div class="db-time num" ${label}><b class="db-h">${h}</b><b class="db-m">${m}</b>${ampm(t)}</div>`;
   const badge = f.w ? `<div class="db-badge"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="${BADGE}"/></svg><span>${icon(weatherIcon(f.w.state))}<b class="num">${temp(f.w)}</b></span></div>` : '';
-  const pill = f.date ? `<div class="db-pill"><span>${esc(usDate(d, {weekday: 'short'}))}</span><b class="num">${d.getDate()}</b><span>${esc(usDate(d, {month: 'short'}))}</span></div>` : '';
+  const pill = f.date ? `<div class="db-pill"><span>${esc(usDate(d, {weekday: 'short'}))}</span><b class="num">${zDay(d)}</b><span>${esc(usDate(d, {month: 'short'}))}</span></div>` : '';
   const side = big ? `<div class="db-side row">${badge}${pill}</div>` : `<div class="db-side">${badge}${pill}
       ${ev ? `<div class="db-card"><small>${when(ctx, ev)}</small><b>${esc(ev.title)}</b></div>` : ''}
       ${f.alarm ? `<div class="db-alarm">${icon('bell')}<b class="num">${esc(f.alarm)}</b></div>` : ''}
@@ -121,7 +122,7 @@ const sv_LAND = {
 export function pixelPhase(states, now = new Date()) {
   const sun = states?.['sun.sun'], el = Number(sun?.attributes?.elevation);
   if (sun && Number.isFinite(el)) return el < -5 ? 'night' : el < 7 ? (sun.attributes.rising ? 'dawn' : 'dusk') : 'day';
-  const h = now.getHours() + now.getMinutes() / 60;
+  const h = zHour(now) + zMinute(now) / 60;
   return h < 5.5 || h >= 20.5 ? 'night' : h < 7.5 ? 'dawn' : h < 17.5 ? 'day' : 'dusk';
 }
 
@@ -148,7 +149,7 @@ const CLOUDS = [['..1111....', '.11111111.', '1111111111', '.22222222.'], ['...1
 
 /** The sun or moon's place on its arc: 0 at the left horizon, 1 at the right. */
 function skyArc(now, night) {
-  const h = now.getHours() + now.getMinutes() / 60;
+  const h = zHour(now) + zMinute(now) / 60;
   const f = night ? ((h + 24 - 19) % 24) / 12 : (h - 6) / 12;
   const t = Math.min(1, Math.max(0, f));
   return [Math.round(16 + t * (PX_W - 32)), Math.round(PX_HORIZON - 12 - Math.sin(t * Math.PI) * 34)];

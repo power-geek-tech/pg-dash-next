@@ -6,9 +6,10 @@ import {timeText, usDate} from '../core/time.js';
 import {colorFor, weatherIcon} from './home.js';
 import {calCan, calWritable, dayForecast} from '../core/calextras.js';
 import {monthWeeks, weekSegments, weekFit, monthCap, dayEvents, listDays, eventProgress, shortTime, lastDayOf, isBarEvent, calRange, timelineHours, dayBlocks, rangeDays, cleanCalView} from '../core/calmonth.js';
+import {zDate, zDay, zMonth, zWeekday, zYear} from '../core/zone.js';
 
-const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const dayKey = d => `${zYear(d)}-${zMonth(d)}-${zDay(d)}`;
+const startOfDay = d => zDate(zYear(d), zMonth(d), zDay(d));
 /** A calendar's person (Settings → Calendar → Photos), as a small round photo or initial; '' when it has none. */
 function calFace(ctx, id, cls = '') {
   const who = ctx.calPeople?.[id], x = who && (ctx.m.people || []).find(p => p.id === who);
@@ -31,9 +32,9 @@ const calClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Clo
 
 /** The 6-week grid (Sunday first) that shows `month` (any date in it): the range the page loads events for. */
 export function monthGrid(month) {
-  const first = new Date(month.getFullYear(), month.getMonth(), 1);
-  const start = new Date(first); start.setDate(1 - first.getDay());
-  return Array.from({length: 42}, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+  const first = zDate(zYear(month), zMonth(month), 1);
+  const start = zDate(zYear(first), zMonth(first), 1 - zWeekday(first));
+  return Array.from({length: 42}, (_, i) => zDate(zYear(start), zMonth(start), zDay(start) + i));
 }
 
 /**
@@ -42,12 +43,12 @@ export function monthGrid(month) {
  */
 export function eventDays(e) {
   const out = [], last = new Date(Math.max(+e.start, +e.end - 1 || 0));
-  for (let d = startOfDay(e.start); d <= last && out.length < 62; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) out.push(dayKey(d));
+  for (let d = startOfDay(e.start); d <= last && out.length < 62; d = zDate(zYear(d), zMonth(d), zDay(d) + 1)) out.push(dayKey(d));
   return out.length ? out : [dayKey(e.start)];
 }
 
 /** A day key ("2026-4-13", month from 0) back to its date. */
-export const keyDay = k => { const [y, mo, d] = String(k).split('-').map(Number); return new Date(y, mo, d); };
+export const keyDay = k => { const [y, mo, d] = String(k).split('-').map(Number); return zDate(y, mo, d); };
 
 /** The list view on phones and Mini; the month on every other layout. */
 export const calListView = layout => layout?.name === 'phone' || layout?.name === 'mini';
@@ -66,10 +67,10 @@ export function eventWhen(e, use24) {
 function weekRow(ws, events, cap, ctx) {
   const {month, now, use24} = ctx;
   const segs = weekSegments(events, ws), {shown, more} = weekFit(segs, cap), today = dayKey(now);
-  const days = Array.from({length: 7}, (_, i) => new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + i));
+  const days = Array.from({length: 7}, (_, i) => zDate(zYear(ws), zMonth(ws), zDay(ws) + i));
   const cells = days.map((d, i) => {
     const n = segs.filter(g => g.s <= i && g.l >= i).length;
-    return `<button class="cm-day${d.getMonth() !== month.getMonth() ? ' out' : ''}${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}${n ? `, ${n} event${n === 1 ? '' : 's'}` : ''}"><span class="cm-n">${d.getDate()}</span>${calWx(ctx, d)}</button>`;
+    return `<button class="cm-day${zMonth(d) !== zMonth(month) ? ' out' : ''}${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}${n ? `, ${n} event${n === 1 ? '' : 's'}` : ''}"><span class="cm-n">${zDay(d)}</span>${calWx(ctx, d)}</button>`;
   }).join('');
   const evs = shown.map(g => {
     const e = g.e, pos = `grid-column:${g.s + 1}/${g.l + 2};grid-row:${g.k + 2}`, past = e.end <= now ? ' past' : '';
@@ -92,7 +93,7 @@ function calListCard(ctx, events) {
   const days = view === 'month' ? listDays(events, cal.month, now) : rangeDays(events, r.from, r.to, now);
   const rows = days.map(([d, evs]) => {
     const isToday = dayKey(d) === today;
-    return `<div class="cl-day${isToday ? ' today' : ''}" data-key="cd-${dayKey(d)}"><div class="cl-date"><small>${isToday ? 'Today' : esc(usDate(d, {weekday: 'short'}))}</small><b>${d.getDate()}</b>${calWx(ctx, d, true)}</div><div class="cl-evs">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : `<div class="cl-none">Nothing planned${isToday ? ' today' : ''}</div>`}</div></div>`;
+    return `<div class="cl-day${isToday ? ' today' : ''}" data-key="cd-${dayKey(d)}"><div class="cl-date"><small>${isToday ? 'Today' : esc(usDate(d, {weekday: 'short'}))}</small><b>${zDay(d)}</b>${calWx(ctx, d, true)}</div><div class="cl-evs">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : `<div class="cl-none">Nothing planned${isToday ? ' today' : ''}</div>`}</div></div>`;
   }).join('');
   return `<section class="card scroll cl" data-key="cal-list">${rows || `<div class="empty">Nothing else this ${view === 'week' ? 'week' : 'month'}.</div>`}</section>`;
 }
@@ -102,7 +103,7 @@ const hourLabel = (h, use24) => (use24 ? `${String(h).padStart(2, '0')}:00` : `$
 /** Day and Week on tablets and computers: the days across the top, the all-day strip, then the timeline (it scrolls when it's taller). */
 function calTimeCard(ctx, events) {
   const {cal, layout, now, use24} = ctx, view = cleanCalView(cal.view), r = calRange(view, cal.at), n = view === 'day' ? 1 : 7;
-  const days = Array.from({length: n}, (_, i) => new Date(r.from.getFullYear(), r.from.getMonth(), r.from.getDate() + i)), today = dayKey(now);
+  const days = Array.from({length: n}, (_, i) => zDate(zYear(r.from), zMonth(r.from), zDay(r.from) + i)), today = dayKey(now);
   // The all-day strip: a week's bars in lanes as on the month, or one day's bars one under another; three rows, then "+N more".
   const segs = n === 7 ? weekSegments(events, r.from).filter(g => g.bar)
     : dayEvents(events, r.from).filter(isBarEvent).map((e, k) => ({e, s: 0, l: 0, k, bar: true, fromBefore: startOfDay(e.start) < r.from, goesOn: lastDayOf(e) > r.from}));
@@ -110,7 +111,7 @@ function calTimeCard(ctx, events) {
   const bars = shown.map(g => `<button class="cm-e bar${g.fromBefore ? ' from' : ''}${g.goesOn ? ' on' : ''}${g.e.end <= now ? ' past' : ''}${todoCls(g.e)}" style="--c:${g.e.color};grid-column:${g.s + 2}/${g.l + 3};grid-row:${g.k + 1}" data-act="cal-event" data-v="${esc(g.e.key)}" title="${esc(g.e.title)}">${calFace(ctx, g.e.calendarId, 'xs')}${esc(g.e.title)}</button>`).join('')
     + more.map((m, i) => (m && i < n ? `<button class="cm-more" style="grid-column:${i + 2};grid-row:${cap}" data-act="cal-day" data-v="${dayKey(days[i])}">+${m} more</button>` : '')).join('');
   const cols = `grid-template-columns:52px repeat(${n},minmax(0,1fr))`;
-  const head = days.map(d => `<button class="ct-d${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}"><small>${esc(usDate(d, {weekday: 'short'}))}</small><b>${d.getDate()}</b>${calWx(ctx, d, view === 'day')}</button>`).join('');
+  const head = days.map(d => `<button class="ct-d${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}"><small>${esc(usDate(d, {weekday: 'short'}))}</small><b>${zDay(d)}</b>${calWx(ctx, d, view === 'day')}</button>`).join('');
   const hrs = timelineHours(events, r.from, r.to), span = hrs.to - hrs.from, mins = span * 60;
   const chrome = (layout?.name === 'portrait' ? 210 : 120) + 56 + (cap ? cap * 24 + 8 : 0);
   const hourPx = Math.max(34, Math.floor(((layout?.height || 800) - chrome) / span));
@@ -138,11 +139,11 @@ function calMonthCard(ctx, events) {
 
 /** The heading: "December 2026", "Dec 20 – 26, 2026", or "Wednesday, December 23". */
 export function calTitle(view, at) {
-  if (view === 'day') return usDate(at, {weekday: 'long', month: 'long', day: 'numeric', ...(at.getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})});
+  if (view === 'day') return usDate(at, {weekday: 'long', month: 'long', day: 'numeric', ...(zYear(at) !== zYear(new Date()) ? {year: 'numeric'} : {})});
   if (view === 'week') {
-    const {from} = calRange('week', at), to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6), mo = d => usDate(d, {month: 'short'});
-    if (from.getFullYear() !== to.getFullYear()) return `${mo(from)} ${from.getDate()}, ${from.getFullYear()} – ${mo(to)} ${to.getDate()}, ${to.getFullYear()}`;
-    return `${mo(from)} ${from.getDate()} – ${from.getMonth() === to.getMonth() ? '' : `${mo(to)} `}${to.getDate()}, ${to.getFullYear()}`;
+    const {from} = calRange('week', at), to = zDate(zYear(from), zMonth(from), zDay(from) + 6), mo = d => usDate(d, {month: 'short'});
+    if (zYear(from) !== zYear(to)) return `${mo(from)} ${zDay(from)}, ${zYear(from)} – ${mo(to)} ${zDay(to)}, ${zYear(to)}`;
+    return `${mo(from)} ${zDay(from)} – ${zMonth(from) === zMonth(to) ? '' : `${mo(to)} `}${zDay(to)}, ${zYear(to)}`;
   }
   return usDate(at, {month: 'long', year: 'numeric'});
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.5.0 (unreleased)
+
+- **Home Assistant's time zone** ([#38](https://github.com/power-geek-tech/pg-dash-next/issues/38)): a display away from the house can show the house's time. **Settings → This Device → Time zone** is *Automatic*, *This device* or *Home Assistant*. Automatic follows the Time zone choice in your Home Assistant profile, so with *Use server time zone* there the clock, Clock Mode and its schedule, the greeting and day/night look, the calendar, Up Next, alarms, history graphs and hourly weather all follow Home Assistant. Displays in the same zone as Home Assistant see no change.
+
 ## 3.4.0 (2026-12-24)
 
 - **Tiles stay where you put them** ([#35](https://github.com/power-geek-tech/pg-dash-next/issues/35)): while arranging, only the tile you drag moves. A placeholder shows where it will land, and only the tiles it covers make way, each to the place it left or the nearest free one; nothing changes size. Where there's no room, the placeholder turns amber and dropping there changes nothing. Removing, adding or resizing a tile leaves the others where they are, and a gap you leave stays a gap.

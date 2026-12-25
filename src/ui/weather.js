@@ -9,6 +9,7 @@ import {weatherIn} from '../core/units.js';
 import {weatherIcon, weatherLabel} from './home.js';
 import {skyScene} from './wxsky.js';
 import {settingsLink} from './arrange.js';
+import {zDayKey, zHour} from '../core/zone.js';
 
 const wxClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -53,7 +54,7 @@ function wxParts({states, now, use24, forecast = {}, units = null}, id, {hours: 
   const s = states[id];
   if (!s) return null;
   const a = weatherIn(s.attributes || {}, units), sf = +a.supported_features || 0;   // 1 daily, 2 hourly forecasts
-  const sun = states['sun.sun'], night = sun ? sun.state === 'below_horizon' : now.getHours() < 7 || now.getHours() >= 19;
+  const sun = states['sun.sun'], night = sun ? sun.state === 'below_horizon' : zHour(now) < 7 || zHour(now) >= 19;
   const cond = s.state === 'sunny' && night ? 'clear-night' : s.state;
   const daily = (forecast.daily || []).slice(0, nDays);
   const hourly = (forecast.hourly || []).filter(h => Date.parse(h.datetime) + 3600e3 > +now).slice(0, nHours);
@@ -85,7 +86,7 @@ function wxParts({states, now, use24, forecast = {}, units = null}, id, {hours: 
 
   const wait = '<div class="empty">Waiting for the forecast from Home Assistant…</div>';
   const step = 64;
-  const hourName = (d, i) => { const hr = d.getHours(); return i === 0 ? 'Now' : use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
+  const hourName = (d, i) => { const hr = zHour(d); return i === 0 ? 'Now' : use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
   const hours = hourly.length ? `<div class="whours"><div class="track" style="width:${hourly.length * step}px">${curve ? tempCurve(hourly.map(h => h.temperature), step) : ''}
       <div class="hrow">${hourly.map((h, i) => `<div class="hr${i === 0 ? ' now' : ''}"><time>${hourName(new Date(h.datetime), i)}</time>${icon(weatherIcon(h.condition))}<b class="num">${wdeg(h.temperature)}</b><small class="num">${esc(wetText(h, a.precipitation_unit))}</small></div>`).join('')}</div></div></div>` : wait;
 
@@ -158,9 +159,9 @@ export function wxDaySheet(ctx, s) {
   const st = ctx.states[s.id], d = (ctx.forecast?.daily || [])[s.i];
   if (!st || !d) return '';
   const a = weatherIn(st.attributes || {}, ctx.units), day = new Date(d.datetime), use24 = ctx.use24;
-  const key = day.toDateString(), name = wxDayName(day, s.i), date = usDate(day, {weekday: 'long', month: 'long', day: 'numeric'});
-  const hours = (ctx.forecast?.hourly || []).filter(h => new Date(h.datetime).toDateString() === key && Date.parse(h.datetime) + 3600e3 > +ctx.now);
-  const hourName = dt => { const hr = dt.getHours(); return use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
+  const key = zDayKey(day), name = wxDayName(day, s.i), date = usDate(day, {weekday: 'long', month: 'long', day: 'numeric'});
+  const hours = (ctx.forecast?.hourly || []).filter(h => zDayKey(new Date(h.datetime)) === key && Date.parse(h.datetime) + 3600e3 > +ctx.now);
+  const hourName = dt => { const hr = zHour(dt); return use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
   const dir = compassPoint(d.wind_bearing);
   const facts = [
     ['droplet', 'Rain', [wnum(d.precipitation_probability) != null ? `${Math.round(d.precipitation_probability)}% chance` : '', wnum(d.precipitation) > 0 ? wfmt(d.precipitation, a.precipitation_unit, 2) : ''].filter(Boolean).join(' · ')],

@@ -1,5 +1,6 @@
 import {timeText, usDate} from './time.js';
 import {wrestlingTeams, showGame} from './wrestling.js';
+import {zDate, zDay, zMonth, zYear} from './zone.js';
 
 // Sports scores on Home (2.42.0): your teams' games, read from the TeamTracker integration's sensors
 // (https://github.com/vasqued2/ha-teamtracker). PG Dash only reads them: it installs nothing and asks no one else for
@@ -42,7 +43,7 @@ function gameExtras(a) {
     period: spNum(a.quarter), timeouts: [spNum(a.team_timeouts), spNum(a.opponent_timeouts)], kickoffIn: spText(a.kickoff_in, 40)};
 }
 
-const spSameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+const spSameDay = (a, b) => zYear(a) === zYear(b) && zMonth(a) === zMonth(b) && zDay(a) === zDay(b);
 /** Game day: on now, starting today, or started in the last 16 hours (so it ended in about the last 12). */
 export const gameDay = (g, now) => g.state === 'IN' || (g.state === 'PRE' && !!g.at && spSameDay(g.at, now)) || (g.state === 'POST' && (!g.at || +now - +g.at < 12 * 36e5 + 4 * 36e5));
 
@@ -92,7 +93,7 @@ export function gameStatus(g, now, {use24 = false} = {}) {
   if (g.state === 'NONE') return 'Nothing scheduled';
   if (!g.at) return 'Coming up';
   const time = g.allDay ? 'time TBA' : timeText(g.at, use24);
-  const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  const days = Math.round((zDate(zYear(g.at), zMonth(g.at), zDay(g.at)) - zDate(zYear(now), zMonth(now), zDay(now))) / 864e5);
   const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 && days < 7 ? usDate(g.at, {weekday: 'long'}) : usDate(g.at, {weekday: 'short', month: 'short', day: 'numeric'});
   return `${day} · ${time}`;
 }
@@ -122,7 +123,7 @@ export const scheduleItems = games => { const seen = new Set();   // a show on i
 /** How long until a game starts, in a few words: "in 45 min", "in 3 h 10 min", "in 2 days". Empty once it's started or unknown. */
 export function startsIn(g, now) {
   if (g.state !== 'PRE' || !g.at) return '';
-  if (g.allDay) { const d = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5); return d <= 0 ? '' : d === 1 ? 'tomorrow' : `in ${d} days`; }
+  if (g.allDay) { const d = Math.round((zDate(zYear(g.at), zMonth(g.at), zDay(g.at)) - zDate(zYear(now), zMonth(now), zDay(now))) / 864e5); return d <= 0 ? '' : d === 1 ? 'tomorrow' : `in ${d} days`; }
   const min = Math.round((+g.at - +now) / 6e4);
   if (min <= 0) return 'Starting';
   if (min < 60) return `in ${min} min`;
@@ -138,7 +139,7 @@ export const startWord = g => SP_START_WORDS[String(g.sport || '').toLowerCase()
 /** When a game is, in parts for the card's middle: the day (Today, Tomorrow, a weekday or a short weekday), a date past this week, and the time. */
 export function whenParts(g, now, use24 = false) {
   if (!g.at) return {day: 'Soon', date: '', time: ''};
-  const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  const days = Math.round((zDate(zYear(g.at), zMonth(g.at), zDay(g.at)) - zDate(zYear(now), zMonth(now), zDay(now))) / 864e5);
   const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : usDate(g.at, {weekday: 'long'});
   return {day, date: days > 6 || days < -1 ? usDate(g.at, {month: 'short', day: 'numeric'}) : '', time: g.allDay ? 'Time TBA' : timeText(g.at, use24)};
 }

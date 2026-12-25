@@ -8,6 +8,7 @@ import {stateKind, stateTone, stateWord, stateSpans, stateSummary, lasted} from 
 import {timeText, usDate} from '../core/time.js';
 import {timeLabels} from './history.js';
 import {closeX} from './sheets.js';
+import {zDayKey} from '../core/zone.js';
 
 const SH_ICONS = {lock: 'lock', garage: 'garage', opening: 'door', safety: 'shield'};
 const SH_KEY = {lock: [['ok', 'Locked'], ['bad', 'Unlocked'], ['off', 'Offline']], garage: [['ok', 'Closed'], ['bad', 'Open'], ['off', 'Offline']],
@@ -16,7 +17,7 @@ const SH_KEY = {lock: [['ok', 'Locked'], ['bad', 'Unlocked'], ['off', 'Offline']
 /** "7:42 PM" today, "Tue 7:42 PM" earlier. */
 function whenShort(t, now, use24) {
   const d = new Date(t);
-  return `${d.toDateString() === now.toDateString() ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`;
+  return `${zDayKey(d) === zDayKey(now) ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`;
 }
 
 /**

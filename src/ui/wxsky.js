@@ -5,6 +5,7 @@
 // It moves only with data-motion=on, holds still under an open panel (on Home) and in Clock Mode, and every frame is a finished
 // still picture, so lite, still, off and static show the same sky without motion.
 import {skyColorsOf} from './skyscape.js';
+import {zHour} from '../core/zone.js';
 
 /** The sky drawn for a Home Assistant condition: one of sun, clear, part, cloud, fog, rain, pour, storm, stormrain, snow, sleet, hail, wind, plain. */
 export function skyKind(cond, night = false) {
@@ -14,7 +15,7 @@ export function skyKind(cond, night = false) {
 }
 
 /** Night for the sky: sun.sun below the horizon, or without it, before 7 or from 19 (as the forecast decides). */
-export const skyNight = (states, now = new Date()) => { const sun = states?.['sun.sun']; return sun ? sun.state === 'below_horizon' : now.getHours() < 7 || now.getHours() >= 19; };
+export const skyNight = (states, now = new Date()) => { const sun = states?.['sun.sun']; return sun ? sun.state === 'below_horizon' : zHour(now) < 7 || zHour(now) >= 19; };
 
 /** The sky's HTML, the first child of the tile or the forecast's top. data-keep: its canvas is mounted by script, so a redraw leaves it alone. */
 export function skyScene(cond, night = false) {

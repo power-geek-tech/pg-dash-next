@@ -1,3 +1,4 @@
+import {zDate, zDay, zHour, zMinute, zMonth, zOffsetMinutes, zYear} from './zone.js';
 // Calendar ideas from item 79 (3.1.0, item 85), no DOM here:
 //  1. adding, changing and deleting events, through Home Assistant's calendar/event/* messages, where a calendar allows it;
 //  2. the last events kept on this display, shown the moment the page opens and refreshed after;
@@ -21,14 +22,14 @@ export const calWritable = (m, off = []) => (m?.calendars || []).filter(c => !of
 
 const pad2 = n => String(n).padStart(2, '0');
 /** A date as an <input type=date>'s value, in the display's time. */
-export const ymdOf = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-export const hmOf = d => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-const dayFrom = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
-const atTime = (day, hm) => { const m = /^(\d{1,2}):(\d{2})$/.exec(hm || ''); return day && m && +m[1] < 24 && +m[2] < 60 ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), +m[1], +m[2]) : null; };
+export const ymdOf = d => `${zYear(d)}-${pad2(zMonth(d) + 1)}-${pad2(zDay(d))}`;
+export const hmOf = d => `${pad2(zHour(d))}:${pad2(zMinute(d))}`;
+const dayFrom = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? zDate(+m[1], +m[2] - 1, +m[3]) : null; };
+const atTime = (day, hm) => { const m = /^(\d{1,2}):(\d{2})$/.exec(hm || ''); return day && m && +m[1] < 24 && +m[2] < 60 ? zDate(zYear(day), zMonth(day), zDay(day), +m[1], +m[2]) : null; };
 
 /** A time with the display's offset, as Home Assistant reads one: 2026-12-23T16:30:00-05:00. */
 export function isoLocal(d) {
-  const off = -d.getTimezoneOffset(), sign = off < 0 ? '-' : '+', a = Math.abs(off);
+  const off = zOffsetMinutes(d), sign = off < 0 ? '-' : '+', a = Math.abs(off);
   return `${ymdOf(d)}T${hmOf(d)}:00${sign}${pad2(Math.floor(a / 60))}:${pad2(a % 60)}`;
 }
 
@@ -38,13 +39,13 @@ export function isoLocal(d) {
  */
 export function calDraft(cal, day, now = new Date()) {
   const d = day || now, today = ymdOf(d) === ymdOf(now);
-  const h = today ? Math.min(23, now.getHours() + 1) : 9;
+  const h = today ? Math.min(23, zHour(now) + 1) : 9;
   return {cal, title: '', allDay: false, date: ymdOf(d), endDate: ymdOf(d), from: `${pad2(h)}:00`, to: h === 23 ? '23:59' : `${pad2(h + 1)}:00`, where: '', notes: '', range: ''};
 }
 
 /** The form for an event already on the calendar. An all-day event's end is the day after, in Home Assistant; the form shows its last day. */
 export function draftOf(e) {
-  const last = e.allDay ? new Date(e.end.getFullYear(), e.end.getMonth(), e.end.getDate() - 1) : e.end;
+  const last = e.allDay ? zDate(zYear(e.end), zMonth(e.end), zDay(e.end) - 1) : e.end;
   return {cal: e.calendarId, title: e.title === 'Busy' && !e.uid ? '' : e.title, allDay: !!e.allDay, date: ymdOf(e.start), endDate: ymdOf(last < e.start ? e.start : last),
     from: hmOf(e.start), to: hmOf(e.end), where: e.where || '', notes: e.description || '', range: ''};
 }
@@ -66,7 +67,7 @@ export function draftEvent(d) {
   const start = dayFrom(d.date), out = {summary: String(d.title).trim().slice(0, 255)};
   if (d.allDay) {
     const last = dayFrom(d.endDate) || start;
-    Object.assign(out, {dtstart: ymdOf(start), dtend: ymdOf(new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1))});
+    Object.assign(out, {dtstart: ymdOf(start), dtend: ymdOf(zDate(zYear(last), zMonth(last), zDay(last) + 1))});
   } else Object.assign(out, {dtstart: isoLocal(atTime(start, d.from)), dtend: isoLocal(atTime(start, d.to))});
   const where = String(d.where || '').trim(), notes = String(d.notes || '').trim();
   if (where) out.location = where.slice(0, 255);
@@ -131,7 +132,7 @@ export function todoEvents(todo, lists, name = id => id) {
       if (!it || it.status === 'completed' || typeof it.due !== 'string' || !it.uid) continue;
       const day = dayFrom(it.due), at = day ? null : new Date(it.due);
       if (!day && Number.isNaN(+at)) continue;
-      const start = day || at, end = day ? new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1) : new Date(+at + 30 * 6e4);
+      const start = day || at, end = day ? zDate(zYear(day), zMonth(day), zDay(day) + 1) : new Date(+at + 30 * 6e4);
       out.push({start, end, allDay: !!day, key: `todo|${list}|${it.uid}`, title: String(it.summary || 'To-do'), where: '', description: String(it.description || ''),
         calendar: name(list), calendarId: list, color: TODO_COLOR, todo: {list, uid: it.uid}});
     }

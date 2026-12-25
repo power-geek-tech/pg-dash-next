@@ -1,3 +1,4 @@
+import {zDay, zMonth, zYear} from './zone.js';
 // Theme scheduling (profile `themeSchedule`): rules of a recurring date range and a theme, top wins, and optionally an input_select
 // helper that names the theme, so automations can drive it. Outside every rule the display shows its own theme (`skin`).
 // Days are Home Assistant's: the date is read in its time zone, so a theme changes at the house's midnight, at the next redraw.
@@ -57,7 +58,7 @@ export function dateIn(now, tz) {
       return {y: +parts.year, m: +parts.month, d: +parts.day};
     } catch { /* not a time zone this browser knows */ }
   }
-  return {y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate()};
+  return {y: zYear(now), m: zMonth(now) + 1, d: zDay(now)};
 }
 
 const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -137,7 +138,7 @@ export function editRule(s, i, field, value) {
   if (field === 'skin') next = {...r, skin: value};
   else if ((part === 'from' || part === 'to') && k === 'kind') {
     const e = r[part];
-    next = {...r, [part]: value === 'nth' ? {m: e.m, nth: e.nth ?? 1, wd: e.wd ?? 4} : {m: e.m, d: e.d ?? endDay(e, new Date().getFullYear())}};
+    next = {...r, [part]: value === 'nth' ? {m: e.m, nth: e.nth ?? 1, wd: e.wd ?? 4} : {m: e.m, d: e.d ?? endDay(e, zYear(new Date()))}};
   } else if (part === 'from' || part === 'to') next = {...r, [part]: {...r[part], [k]: +value}};
   const rules = sched.rules.map((x, j) => (j === i ? next : x));
   const clean = normalizeSchedule({...sched, rules});

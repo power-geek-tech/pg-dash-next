@@ -26,7 +26,7 @@ export function tickerEvents(events, now = new Date()) {
 /** The day word for an event: Now, Today, Tomorrow or a weekday. */
 export function tickerDay(e, now = new Date()) {
   if (e.start <= now && (e.end || e.start) > now) return e.allDay ? 'Today' : 'Now';
-  const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()), diff = Math.round((day(e.start) - day(now)) / 864e5);
+  const day = d => zDate(zYear(d), zMonth(d), zDay(d)), diff = Math.round((day(e.start) - day(now)) / 864e5);
   return diff <= 0 ? 'Today' : diff === 1 ? 'Tomorrow' : usDate(e.start, {weekday: 'short'});
 }
 
@@ -36,4 +36,5 @@ export const tickerShift = (now = Date.now()) => SHIFT[Math.floor(+now / TICKER_
 /** Which event a stepping ticker shows now. */
 export const tickerIndex = (n, now = Date.now()) => (n ? Math.floor(+now / TICKER_STEP) % n : 0);
 import {usDate} from './time.js';
+import {zDate, zDay, zMonth, zYear} from './zone.js';
 

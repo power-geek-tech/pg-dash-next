@@ -2,6 +2,7 @@
 // While someone's celebration is on, the birthday overlay (src/ui/birthday.js) decorates the dashboard on top of whatever theme shows.
 // Days are Home Assistant's (schedule.js dateIn), so a celebration starts and ends at the house's midnight, at the next redraw.
 import {dateIn, MONTH_NAMES, WEEKDAY_NAMES} from './schedule.js';
+import {zDate, zDay, zMonth, zWeekday, zYear} from './zone.js';
 
 export const MAX_BIRTHDAYS = 30;
 /** How long to celebrate, as days either side of the birthday: the day, a weekend (2 days either side), a week (3 either side). */
@@ -78,7 +79,7 @@ export function birthdaysNow(b, {now = new Date(), tz, people = {}, events = [],
     if (ev.calendarId && ev.calendarId !== s.calendar) continue;
     const hit = eventBirthday(ev), st = ev.start && new Date(ev.start);
     if (!hit || !st) continue;
-    const off = t - bdDayNo(st.getFullYear(), st.getMonth() + 1, st.getDate());   // all-day starts are local dates
+    const off = t - bdDayNo(zYear(st), zMonth(st) + 1, zDay(st));   // all-day starts are local dates
     if (off !== 0 || out.some(x => x.name.toLowerCase() === hit.name.toLowerCase())) continue;
     out.push({id: `cal-${hit.name}`, name: hit.name, photo: null, age: hit.year && today.y - hit.year > 0 ? today.y - hit.year : null, off: 0});
   }
@@ -98,7 +99,7 @@ export function namesText(list) {
 /** The line under the greeting for the first one: "Turns 8 today", "Turned 8 yesterday", "Turns 8 on Saturday", "Birthday today". */
 export function birthdayLine(x, now = new Date()) {
   if (!x) return '';
-  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - x.off), wd = WEEKDAY_NAMES[day.getDay()];
+  const day = zDate(zYear(now), zMonth(now), zDay(now) - x.off), wd = WEEKDAY_NAMES[zWeekday(day)];
   const when = x.off === 0 ? 'today' : x.off === 1 ? 'yesterday' : x.off === -1 ? 'tomorrow' : `on ${wd}`;
   if (x.age) return `${x.off > 0 ? 'Turned' : 'Turns'} ${x.age} ${when}`;
   return x.off === 0 ? 'Birthday today' : x.off > 0 ? `Birthday was ${when}` : `Birthday ${when}`;

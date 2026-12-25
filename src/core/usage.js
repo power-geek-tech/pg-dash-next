@@ -3,6 +3,7 @@
 import {whereIs, SHORTCUTTABLE, kindName} from './finder.js';
 import {isHidden} from './arrange.js';
 import {wallDisplays} from './model.js';
+import {zDayKey} from './zone.js';
 
 export const USAGE_DAYS = 7;
 /** Fewer uses than this in the week isn't frequent. */
@@ -58,7 +59,7 @@ export function countUses(id, rows) {
     const s = r.s ?? r.state;
     // Going offline and coming back as it was isn't a use. A button that was never pressed is "unknown", so that one counts as a start.
     if (s == null || s === '' || s === 'unavailable' || (s === 'unknown' && !PRESSED.has(domain))) continue;
-    if (was !== null && s !== was && s !== 'unknown' && isUse(domain, was, s)) { uses++; days.add(new Date((r.lu ?? r.lc ?? 0) * 1000).toDateString()); }
+    if (was !== null && s !== was && s !== 'unknown' && isUse(domain, was, s)) { uses++; days.add(zDayKey(new Date((r.lu ?? r.lc ?? 0) * 1000))); }
     was = s;
   }
   return {uses, days: days.size};

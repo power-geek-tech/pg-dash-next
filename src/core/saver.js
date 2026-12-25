@@ -3,6 +3,7 @@
 // own schedule did), and each saver's look. Night Clock's look stays in `profile.clock`, with Start by itself and the general choices.
 // None leaves the screen to the kiosk app's own screensaver. No DOM here.
 import {isUploadedPhoto} from './clock.js';
+import {zHour, zMinute} from './zone.js';
 
 /** The screen savers: None, Night Clock (Clock Mode until 3.0) and PG Dash's own, then Custom (your photo and colors). */
 export const SAVERS = ['none', 'clock', 'fruit', 'broker', 'pixel', 'custom'];
@@ -74,7 +75,7 @@ export function cleanSaver(v, clock) {
 const svMinutes = t => +t.slice(0, 2) * 60 + +t.slice(3);
 /** Is `now` inside from–to? A window that ends earlier than it starts runs past midnight. */
 export const inWindow = (from, to, now) => {
-  const a = svMinutes(from), b = svMinutes(to), m = now.getHours() * 60 + now.getMinutes();
+  const a = svMinutes(from), b = svMinutes(to), m = zHour(now) * 60 + zMinute(now);
   return a < b ? m >= a && m < b : m >= a || m < b;
 };
 

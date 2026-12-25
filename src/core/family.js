@@ -3,6 +3,7 @@
 // whatever Home Assistant login it uses. It's the Tasks page, renamed and grown: its page id is still `tasks`. Chores are one Home Assistant automation that adds each day's chores to a to-do list.
 
 import {arranged} from './arrange.js';
+import {zDay, zMonth, zYear} from './zone.js';
 
 /** todo supported_features: what a list can hold besides a name (Home Assistant's TodoListEntityFeature). */
 export const TODO_DUE_DATE = 16, TODO_DUE_TIME = 32, TODO_NOTE = 64;
@@ -141,7 +142,7 @@ export function choresAutomation(chores, {list, people = [], timed = false}) {
 export const choresFrom = config => cleanChores(config?.variables?.pg_dash?.chores);
 
 /** A date as Home Assistant's to-do lists write it: YYYY-MM-DD in local time. */
-export const famDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const famDay = d => `${zYear(d)}-${String(zMonth(d) + 1).padStart(2, '0')}-${String(zDay(d)).padStart(2, '0')}`;
 
 /**
  * Today's chores from the list, by person: what's due today, anything left from an earlier day (open, or finished since midnight), and items with no date.

@@ -207,7 +207,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 
 **After 3.4.0** (added 2026-12-25 from the open GitHub issues. Normal rules: one item at a time, plan first, nothing pushed or released until you say)
 
-- [ ] 103. GitHub #38: a time zone choice per display (this device, or Home Assistant's), for the clock, greeting, day/night look, calendar, Up Next, alarms, history and hourly weather · *Opus* (plan below, waiting for your OK)
+- [x] 103. GitHub #38: a time zone choice per display (this device, or Home Assistant's), for the clock, greeting, day/night look, calendar, Up Next, alarms, history and hourly weather · *Opus* (3.5.0, branch `103-time-zone`, not pushed; you chose default *Automatic* 2026-12-25. `src/core/zone.js` (`setZone`/`zoneFor`, `zHour`…`zDate`, quarter-hour offset cache); every local getter in src/ moved over by an acorn codemod, a test keeps them out; `dayOf()` for all-day dates; `_followZone()` re-anchors `_cal` days on a change. Checked in the demo `?tz=America/Los_Angeles` with the browser in New York: Home, phone, Month and Week, Settings. Not checked on a real away-from-home device)
 - [ ] 104. GitHub #9, #22 and #37: interface languages (Italian, Norwegian, Dutch). Roadmap-sized: a string table and a language setting first, then one language at a time. #37's author offered to test · *Opus* (*stop for a decision* on scope before any code)
 
 **The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items keep their numbers when the list is re-sorted. On 2026-12-18 it was sorted with what I marked top priority first, then quick items, then the heavier and research-first ones, with bugs before new features in each group. Then it was split by model, keeping that order. Item 14 is top priority but needs Opus, so it waits for round 2 unless I start it sooner. Items 14 to 39 came from a handoff brief on 2026-12-18 (see *Where items 14 to 39 came from* at the end). Why some items sit where they do:
@@ -1483,7 +1483,7 @@ Double-check whether installing PG Dash for the first time can generate a new da
 
 **Checked: it already does, since 2.14.1** (`src/ui/firstrun.js`, `src/core/firstrun.js`, test/release2141.test.js). After the Marketplace install and a browser reload, an administrator opening any dashboard is asked **Set up PG Dash?**; **Set up** creates a storage dashboard (`pg-dash`, or `pg-dash-2`… if taken) with the README's panel view and `custom:pg-dash-next`, puts it first in the sidebar and opens it. It's asked once per user, and not where PG Dash is already on a dashboard or has saved displays. Limits: only administrators are asked (making a dashboard needs admin); the card's file loads only once a dashboard is open, so it can't appear on a Settings page or before the reload; a manual or YAML-mode install still uses the README's steps.
 
-### 103. Time zone choice (GitHub #38), plan (2026-12-25, waiting for your OK)
+### 103. Time zone choice (GitHub #38), plan (2026-12-25, approved with default `auto`; built in 3.5.0)
 
 Today about 270 places in 30 files read the browser's local time (`getHours()`, `getDate()`, `new Date(y, m, d)`, `toDateString()`); only theme schedules and birthdays use `hass.config.time_zone`.
 

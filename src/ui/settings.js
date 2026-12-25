@@ -39,6 +39,7 @@ import {findPage} from './finder.js';
 import {contactList, CONTACT_WORDS} from '../core/finder.js';
 import {MONTH_NAMES, WEEKDAY_NAMES, NTH_NAMES, MAX_THEME_RULES, rangeText} from '../core/schedule.js';
 import {OS_NAMES, TYPE_NAMES, sizeInfo, sizesFor, hasDevice} from '../core/device.js';
+import {zYear} from '../core/zone.js';
 
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
@@ -283,10 +284,17 @@ export const hiddenPageOf = sec => HIDDEN_PAGE[sec.split(':')[0]] || 'other';
 // ── the sections ──
 
 // Regional formats: each follows Home Assistant until this display chooses its own.
-function formatsCard({p, units, autoUse24}) {
+function formatsCard({p, units, autoUse24, zones}) {
   const ha = units?.ha, haTime = autoUse24 == null ? '' : autoUse24 ? ' (24-hour)' : ' (12-hour)';
+  // 3.5.0, GitHub #38: Automatic follows the Time zone choice in the Home Assistant user's profile
+  const z = zones || {}, here = z.device ? ` (${z.device})` : '', house = z.ha ? ` (${z.ha})` : '';
+  const zoneLine = z.same ? `This device and Home Assistant are in the same time zone${here}`
+    : p.timeZone === 'ha' ? `Home Assistant’s${house} on this display`
+    : p.timeZone === 'device' ? `This device’s${here} on this display`
+    : `Follows your Home Assistant profile: ${z.server ? `Home Assistant’s${house}` : `this device’s${here}`}`;
   return setCard('Regional formats', `<div class="set-row"><div><b>Temperature</b><span>${p.unitTemp === 'auto' ? `Follows Home Assistant${ha ? ` (°${ha})` : ''}` : ha && p.unitTemp !== ha ? `Converted on this display · Home Assistant keeps °${ha}` : 'On this display only'}</span></div>${seg('unitTemp', p.unitTemp, [['auto', 'Home Assistant'], ['F', '°F'], ['C', '°C']])}</div>
         <div class="set-row"><div><b>Time</b><span>${p.timeFormat === 'auto' ? `Follows Home Assistant${haTime}` : 'On this display only'}</span></div>${seg('timeFormat', p.timeFormat, [['auto', 'Home Assistant'], ['12', '12-hour'], ['24', '24-hour']])}</div>
+        <div class="set-row"><div><b>Time zone</b><span>${zoneLine}</span></div>${seg('timeZone', p.timeZone, [['auto', 'Automatic'], ['device', 'This device'], ['ha', 'Home Assistant']])}</div>
         <div class="set-row"><div><b>Measurements</b><span>Wind, pressure, visibility and rain in the weather${p.unitMeasure === 'auto' ? ' · follow Home Assistant' : ''}</span></div>${seg('unitMeasure', p.unitMeasure, [['auto', 'Home Assistant'], ['imperial', 'Imperial'], ['metric', 'Metric']])}</div>`, {key: 'formats-card'});
 }
 
@@ -434,7 +442,7 @@ function birthdayCard({m, p, states = {}, bday = [], now = new Date()}) {
         <div class="sched-end"><span>Who</span>${sel(e, 'who', [...people.map(x => [x.id, x.name]), ['', 'Someone else (type a name)']], e.person || '', 'Who')}
           ${e.person ? '' : `<input class="field" data-bd="${e.id}" data-f="name" value="${esc(e.name)}" placeholder="Name" maxlength="40" aria-label="Name">`}</div>
         <div class="sched-end"><span>Birthday</span>${sel(e, 'm', months, e.m, 'Month')}${sel(e, 'd', days([31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][e.m - 1]), e.d, 'Day')}
-          <input class="field bd-year" data-bd="${e.id}" data-f="year" type="number" inputmode="numeric" min="1900" max="${now.getFullYear()}" value="${e.year || ''}" placeholder="Year" aria-label="Birth year (optional)"></div>
+          <input class="field bd-year" data-bd="${e.id}" data-f="year" type="number" inputmode="numeric" min="1900" max="${zYear(now)}" value="${e.year || ''}" placeholder="Year" aria-label="Birth year (optional)"></div>
         <div class="sched-end"><span>Celebrate</span>${sel(e, 'span', Object.entries(SPAN_NAMES), e.span, 'Celebrate')}</div>
         ${e.person ? '' : `<div class="sched-end"><span>Photo</span><label class="chip bd-up">${e.photo ? 'Change photo' : 'Upload a photo'}<input type="file" accept="image/*" data-bd-photo="${e.id}" hidden></label>${e.photo ? `<button class="chip" data-act="bday-photo-del" data-id="${e.id}">Remove photo</button>` : ''}</div>`}
       </div></div>`;

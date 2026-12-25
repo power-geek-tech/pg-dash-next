@@ -1,8 +1,9 @@
+import {zDate, zDay, zHour, zMinute, zMonth, zSecond, zWeekday, zYear} from './zone.js';
 // The Calendar page's month view and list view, as data: which weeks a month shows, where each event sits in a week (its lane),
 // what fits in a day's box, and the days of the list. Nothing here draws.
 
-const sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const sod = d => zDate(zYear(d), zMonth(d), zDay(d));
+const addDays = (d, n) => zDate(zYear(d), zMonth(d), zDay(d) + n);
 const dayDiff = (a, b) => Math.round((sod(a) - sod(b)) / 864e5);
 
 /** The last day an event is on: Home Assistant's end is the first moment after it, so one ending at midnight isn't on the next day. */
@@ -13,9 +14,9 @@ export const isBarEvent = e => !!e.allDay || dayDiff(lastDayOf(e), e.start) > 0;
 
 /** The Sundays that start each week the month shows: five, or six when the month needs them. */
 export function monthWeeks(month) {
-  const first = new Date(month.getFullYear(), month.getMonth(), 1), start = addDays(first, -first.getDay());
+  const first = zDate(zYear(month), zMonth(month), 1), start = addDays(first, -zWeekday(first));
   const out = [];
-  for (let w = 0; w < 6; w++) { const ws = addDays(start, 7 * w); if (w && ws.getMonth() !== month.getMonth()) break; out.push(ws); }
+  for (let w = 0; w < 6; w++) { const ws = addDays(start, 7 * w); if (w && zMonth(ws) !== zMonth(month)) break; out.push(ws); }
   return out;
 }
 
@@ -68,8 +69,8 @@ export const dayEvents = (events, day) => events.filter(e => sod(e.start) <= sod
  * only days with something on, except today, which always shows.
  */
 export function listDays(events, month, now) {
-  const thisMonth = month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
-  const from = thisMonth ? sod(now) : new Date(month.getFullYear(), month.getMonth(), 1);
+  const thisMonth = zYear(month) === zYear(now) && zMonth(month) === zMonth(now);
+  const from = thisMonth ? sod(now) : zDate(zYear(month), zMonth(month), 1);
   const days = new Map();
   if (thisMonth) days.set(+from, [from, []]);
   for (const e of events) {
@@ -89,9 +90,9 @@ export function eventProgress(e, now) {
 
 /** "6:30p", "10a": the month view's short time. */
 export function shortTime(d, use24 = false) {
-  if (use24) return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
-  const h = d.getHours() % 12 || 12, m = d.getMinutes();
-  return `${h}${m ? `:${String(m).padStart(2, '0')}` : ''}${d.getHours() < 12 ? 'a' : 'p'}`;
+  if (use24) return `${zHour(d)}:${String(zMinute(d)).padStart(2, '0')}`;
+  const h = zHour(d) % 12 || 12, m = zMinute(d);
+  return `${h}${m ? `:${String(m).padStart(2, '0')}` : ''}${zHour(d) < 12 ? 'a' : 'p'}`;
 }
 
 // Day and Week views (3.0.7): the range each view shows, how far the arrows move, the hours the timeline shows, and where each
@@ -104,8 +105,8 @@ export const cleanCalView = v => (CAL_VIEWS.includes(v) ? v : 'month');
 /** The days a view shows around `at`: {from, to}, `to` the first day after. Month is its 6-week grid. */
 export function calRange(view, at) {
   if (view === 'day') return {from: sod(at), to: addDays(at, 1)};
-  if (view === 'week') { const from = addDays(at, -at.getDay()); return {from, to: addDays(from, 7)}; }
-  const first = new Date(at.getFullYear(), at.getMonth(), 1), from = addDays(first, -first.getDay());
+  if (view === 'week') { const from = addDays(at, -zWeekday(at)); return {from, to: addDays(from, 7)}; }
+  const first = zDate(zYear(at), zMonth(at), 1), from = addDays(first, -zWeekday(first));
   return {from, to: addDays(from, 42)};
 }
 
@@ -113,7 +114,7 @@ export function calRange(view, at) {
 export function calStep(view, at, d) {
   if (view === 'day') return addDays(at, d);
   if (view === 'week') return addDays(at, 7 * d);
-  return new Date(at.getFullYear(), at.getMonth() + d, 1);
+  return zDate(zYear(at), zMonth(at) + d, 1);
 }
 
 /** Events shown on the timeline: timed, and within one day. */
@@ -124,9 +125,9 @@ export function timelineHours(events, from, to) {
   let a = 6, b = 22;
   for (const e of events) {
     if (!onTimeline(e) || sod(e.start) < sod(from) || sod(e.start) >= sod(to)) continue;
-    a = Math.min(a, e.start.getHours());
+    a = Math.min(a, zHour(e.start));
     const end = new Date(Math.max(+e.start, +e.end)), endDay = dayDiff(end, e.start) > 0;
-    b = Math.max(b, endDay ? 24 : end.getHours() + (end.getMinutes() || end.getSeconds() ? 1 : 0));
+    b = Math.max(b, endDay ? 24 : zHour(end) + (zMinute(end) || zSecond(end) ? 1 : 0));
   }
   return {from: a, to: Math.min(24, Math.max(b, a + 1))};
 }

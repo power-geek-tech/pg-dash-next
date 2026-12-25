@@ -5,6 +5,7 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {agoText, timeText, usDate} from '../core/time.js';
 import {avatar} from './home.js';
+import {zDayKey} from '../core/zone.js';
 
 const personClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const RING_TEXT = {home: 'Home', away: 'Away', offline: 'Phone offline', unknown: 'Status unknown'};
@@ -12,7 +13,7 @@ const RING_TEXT = {home: 'Home', away: 'Away', offline: 'Phone offline', unknown
 function sinceText(at, now, use24) {
   if (!at) return '';
   const d = new Date(at);
-  return d.toDateString() === now.toDateString() ? `since ${timeText(d, use24)}` : `since ${usDate(d, {weekday: 'short', month: 'short', day: 'numeric'})}`;
+  return zDayKey(d) === zDayKey(now) ? `since ${timeText(d, use24)}` : `since ${usDate(d, {weekday: 'short', month: 'short', day: 'numeric'})}`;
 }
 
 export function personSheet({m, now, use24, hassUrl, ringFor}, id, mapState) {

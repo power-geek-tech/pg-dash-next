@@ -1,8 +1,8 @@
-// PG Dash (Next) v3.4.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.5.0 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.4.0';
+const PG_DASH_VERSION = '3.5.0';
 // \u2500\u2500 src/core/names.js
 const SEPARATORS = /\s+(?:Dimmer|Switch|Relay|Plug)\s+(?=\S)/i;
 function stripArea(label, areaName) {
@@ -1065,6 +1065,65 @@ if (r.via === 'webos') return {domain: 'webostv', service: 'button', data: {enti
 return {domain: 'remote', service: 'send_command', data: {entity_id: r.id, command: name}};
 }
 const REMOTE_NAMES = {apple_tv: 'Apple TV', roku: 'Roku', androidtv_remote: 'Android TV Remote', samsungtv: 'Samsung', braviatv: 'Sony Bravia', androidtv: 'Android TV (ADB)', webostv: 'LG webOS'};
+// \u2500\u2500 src/core/zone.js
+const TIME_ZONES = ['auto', 'device', 'ha'];
+let ZONE = '';
+let zoneParts = null;
+const zoneOffsets = new Map();
+const deviceZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
+function zoneFor(choice, hass) {
+const ha = hass?.config?.time_zone || '';
+const useHa = choice === 'ha' || ((choice ?? 'auto') === 'auto' && hass?.locale?.time_zone === 'server');
+return useHa ? ha : '';
+}
+function setZone(tz) {
+tz = tz && tz !== deviceZone() ? tz : '';
+if (tz === ZONE) return ZONE;
+if (tz) {
+try { zoneParts = new Intl.DateTimeFormat('en-US', {timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric'}); }
+catch { return ZONE; }
+} else zoneParts = null;
+ZONE = tz; zoneOffsets.clear();
+return ZONE;
+}
+const shownZone = () => ZONE;
+function offsetAt(ms) {
+const q = Math.floor(ms / 9e5);
+let off = zoneOffsets.get(q);
+if (off === undefined) {
+const t = q * 9e5, v = {};
+for (const x of zoneParts.formatToParts(new Date(t))) v[x.type] = +x.value;
+off = Date.UTC(v.year, v.month - 1, v.day, v.hour, v.minute, v.second) - t;
+if (zoneOffsets.size > 2000) zoneOffsets.clear();
+zoneOffsets.set(q, off);
+}
+return off;
+}
+const wall = d => new Date(+d + offsetAt(+d));
+const zHour = d => (ZONE ? wall(d).getUTCHours() : d.getHours());
+const zMinute = d => (ZONE ? wall(d).getUTCMinutes() : d.getMinutes());
+const zSecond = d => (ZONE ? wall(d).getUTCSeconds() : d.getSeconds());
+const zDay = d => (ZONE ? wall(d).getUTCDate() : d.getDate());
+const zWeekday = d => (ZONE ? wall(d).getUTCDay() : d.getDay());
+const zMonth = d => (ZONE ? wall(d).getUTCMonth() : d.getMonth());
+const zYear = d => (ZONE ? wall(d).getUTCFullYear() : d.getFullYear());
+const zOffsetMinutes = d => (ZONE ? Math.round(offsetAt(+d) / 6e4) : -d.getTimezoneOffset());
+const zDayKey = d => (Number.isNaN(+d) ? 'Invalid Date' : `${zYear(d)}-${zMonth(d)}-${zDay(d)}`);
+function zDate(y, m, d = 1, h = 0, min = 0, s = 0, ms = 0) {
+if (!ZONE) return new Date(y, m, d, h, min, s, ms);
+const t = Date.UTC(y, m, d, h, min, s, ms);
+if (Number.isNaN(t)) return new Date(NaN);
+const a = t - offsetAt(t - 864e5 / 2), b = t - offsetAt(t + 864e5 / 2);
+if (a === b) return new Date(a);
+const fits = x => x + offsetAt(x) === t;
+return new Date(fits(a) ? a : fits(b) ? b : Math.max(a, b));
+}
+const zStartOfDay = d => zDate(zYear(d), zMonth(d), zDay(d));
+function zoneNames(hass) {
+const city = z => String(z || '').replace(/^.*\//, '').replace(/_/g, ' ');
+const device = deviceZone(), ha = hass?.config?.time_zone || '';
+return {device: city(device), ha: city(ha), same: !ha || ha === device, server: hass?.locale?.time_zone === 'server'};
+}
 // \u2500\u2500 src/core/time.js
 function phaseOf(hour) { return hour < 6 || hour >= 21 ? 'night' : hour < 9 ? 'dawn' : hour < 17 ? 'day' : 'dusk'; }
 function greetingOf(hour) { return hour < 5 ? 'Good Night' : hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : hour < 21 ? 'Good Evening' : 'Good Night'; }
@@ -1074,9 +1133,9 @@ return `${greetingOf(hour)}${first ? `, ${first}` : ''}!`;
 }
 function isEvening(hour) { return hour >= 18 || hour < 5; }
 function clockParts(d, use24 = false, locale) {
-if (use24) return {time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, ampm: ''};
-const h = d.getHours() % 12 || 12;
-return {time: `${h}:${String(d.getMinutes()).padStart(2, '0')}`, ampm: d.getHours() < 12 ? 'AM' : 'PM', locale};
+if (use24) return {time: `${String(zHour(d)).padStart(2, '0')}:${String(zMinute(d)).padStart(2, '0')}`, ampm: ''};
+const h = zHour(d) % 12 || 12;
+return {time: `${h}:${String(zMinute(d)).padStart(2, '0')}`, ampm: zHour(d) < 12 ? 'AM' : 'PM', locale};
 }
 function timeText(d, use24 = false) { const c = clockParts(d, use24); return c.ampm ? `${c.time} ${c.ampm}` : c.time; }
 const US_FORMATS = new Map();
@@ -1089,24 +1148,29 @@ usZoneAt = now;
 const y = new Date(now).getFullYear(), zone = `${new Date(y, 0, 1).getTimezoneOffset()}|${new Date(y, 6, 1).getTimezoneOffset()}`;
 if (zone !== usZone) { usZone = zone; US_FORMATS.clear(); }
 }
-const key = JSON.stringify(opts);
+const tz = shownZone(), o = tz && !opts?.timeZone ? {...opts, timeZone: tz} : opts;
+const key = JSON.stringify(o);
 let f = US_FORMATS.get(key);
-if (!f) US_FORMATS.set(key, f = new Intl.DateTimeFormat('en-US', opts));
+if (!f) US_FORMATS.set(key, f = new Intl.DateTimeFormat('en-US', o));
 return f.format(d);
 }
+function dayOf(text) {
+const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(text));
+return m ? zDate(+m[1], m[2] - 1, +m[3]) : new Date(NaN);
+}
 function eventTimes(e) {
-const when = t => { const d = t?.dateTime ? new Date(t.dateTime) : t?.date ? new Date(`${t.date}T00:00:00`) : null; return d && !Number.isNaN(+d) ? d : null; };
+const when = t => { const d = t?.dateTime ? new Date(t.dateTime) : t?.date ? dayOf(t.date) : null; return d && !Number.isNaN(+d) ? d : null; };
 const start = when(e?.start), allDay = !e?.start?.dateTime;
 if (!start) return null;
 const end = when(e.end);
-return {start, allDay, end: end && end > start ? end : allDay ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) : start};
+return {start, allDay, end: end && end > start ? end : allDay ? zDate(zYear(start), zMonth(start), zDay(start) + 1) : start};
 }
 function whenText(ev, now = new Date(), use24 = false, date = 'off') {
 const start = ev.start, end = ev.end;
 if (start <= now && end > now) return ev.allDay ? 'All day' : 'Now';
-const sameDay = start.toDateString() === now.toDateString();
-const far = start - new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7) >= 0;
-const md = date === 'md' || date === 'dm' ? (date === 'md' ? `${start.getMonth() + 1}/${start.getDate()}` : `${start.getDate()}/${start.getMonth() + 1}`) : null;
+const sameDay = zDayKey(start) === zDayKey(now);
+const far = start - zDate(zYear(now), zMonth(now), zDay(now) + 7) >= 0;
+const md = date === 'md' || date === 'dm' ? (date === 'md' ? `${zMonth(start) + 1}/${zDay(start)}` : `${zDay(start)}/${zMonth(start) + 1}`) : null;
 const day = sameDay ? '' : md ? `${usDate(start, {weekday: 'short'})} ${md}` : usDate(start, far ? {weekday: 'short', month: 'numeric', day: 'numeric'} : {weekday: 'short'}).replace(',', '');
 if (ev.allDay) return day ? `${day} \u00b7 All day` : 'All day';
 return `${day ? day + ' ' : ''}${timeText(start, use24)}`;
@@ -2036,21 +2100,21 @@ return !!c && ((c.features || 0) & CAL_CAN[what]) !== 0;
 }
 const calWritable = (m, off = []) => (m?.calendars || []).filter(c => !off.includes(c.id) && ((c.features || 0) & CAL_CREATE));
 const pad2 = n => String(n).padStart(2, '0');
-const ymdOf = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-const hmOf = d => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-const dayFrom = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
-const atTime = (day, hm) => { const m = /^(\d{1,2}):(\d{2})$/.exec(hm || ''); return day && m && +m[1] < 24 && +m[2] < 60 ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), +m[1], +m[2]) : null; };
+const ymdOf = d => `${zYear(d)}-${pad2(zMonth(d) + 1)}-${pad2(zDay(d))}`;
+const hmOf = d => `${pad2(zHour(d))}:${pad2(zMinute(d))}`;
+const dayFrom = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? zDate(+m[1], +m[2] - 1, +m[3]) : null; };
+const atTime = (day, hm) => { const m = /^(\d{1,2}):(\d{2})$/.exec(hm || ''); return day && m && +m[1] < 24 && +m[2] < 60 ? zDate(zYear(day), zMonth(day), zDay(day), +m[1], +m[2]) : null; };
 function isoLocal(d) {
-const off = -d.getTimezoneOffset(), sign = off < 0 ? '-' : '+', a = Math.abs(off);
+const off = zOffsetMinutes(d), sign = off < 0 ? '-' : '+', a = Math.abs(off);
 return `${ymdOf(d)}T${hmOf(d)}:00${sign}${pad2(Math.floor(a / 60))}:${pad2(a % 60)}`;
 }
 function calDraft(cal, day, now = new Date()) {
 const d = day || now, today = ymdOf(d) === ymdOf(now);
-const h = today ? Math.min(23, now.getHours() + 1) : 9;
+const h = today ? Math.min(23, zHour(now) + 1) : 9;
 return {cal, title: '', allDay: false, date: ymdOf(d), endDate: ymdOf(d), from: `${pad2(h)}:00`, to: h === 23 ? '23:59' : `${pad2(h + 1)}:00`, where: '', notes: '', range: ''};
 }
 function draftOf(e) {
-const last = e.allDay ? new Date(e.end.getFullYear(), e.end.getMonth(), e.end.getDate() - 1) : e.end;
+const last = e.allDay ? zDate(zYear(e.end), zMonth(e.end), zDay(e.end) - 1) : e.end;
 return {cal: e.calendarId, title: e.title === 'Busy' && !e.uid ? '' : e.title, allDay: !!e.allDay, date: ymdOf(e.start), endDate: ymdOf(last < e.start ? e.start : last),
 from: hmOf(e.start), to: hmOf(e.end), where: e.where || '', notes: e.description || '', range: ''};
 }
@@ -2068,7 +2132,7 @@ function draftEvent(d) {
 const start = dayFrom(d.date), out = {summary: String(d.title).trim().slice(0, 255)};
 if (d.allDay) {
 const last = dayFrom(d.endDate) || start;
-Object.assign(out, {dtstart: ymdOf(start), dtend: ymdOf(new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1))});
+Object.assign(out, {dtstart: ymdOf(start), dtend: ymdOf(zDate(zYear(last), zMonth(last), zDay(last) + 1))});
 } else Object.assign(out, {dtstart: isoLocal(atTime(start, d.from)), dtend: isoLocal(atTime(start, d.to))});
 const where = String(d.where || '').trim(), notes = String(d.notes || '').trim();
 if (where) out.location = where.slice(0, 255);
@@ -2110,7 +2174,7 @@ for (const it of todo?.[list] || []) {
 if (!it || it.status === 'completed' || typeof it.due !== 'string' || !it.uid) continue;
 const day = dayFrom(it.due), at = day ? null : new Date(it.due);
 if (!day && Number.isNaN(+at)) continue;
-const start = day || at, end = day ? new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1) : new Date(+at + 30 * 6e4);
+const start = day || at, end = day ? zDate(zYear(day), zMonth(day), zDay(day) + 1) : new Date(+at + 30 * 6e4);
 out.push({start, end, allDay: !!day, key: `todo|${list}|${it.uid}`, title: String(it.summary || 'To-do'), where: '', description: String(it.description || ''),
 calendar: name(list), calendarId: list, color: TODO_COLOR, todo: {list, uid: it.uid}});
 }
@@ -2156,7 +2220,7 @@ const wrSeriesKey = (promo, series) => { const n = String(series || '').toLowerC
 const WR_SHOW_ID = 'wrestling_show.';
 const wrAccent = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : null;
 function wrDate(v) { const d = typeof v === 'string' ? new Date(v) : null; return d && !Number.isNaN(+d) ? d : null; }
-function wrDay(v) { const m = typeof v === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+function wrDay(v) { const m = typeof v === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m ? zDate(+m[1], +m[2] - 1, +m[3]) : null; }
 function readShow(o, spoilers = true, imageForShow) {
 if (!o || typeof o !== 'object' || !o.id) return null;
 const held = o.postponed === true, start = o.time_confirmed && !held ? wrDate(o.start) : null, air = held ? null : wrDate(o.broadcast_start), at = air || start || wrDay(o.date);
@@ -2251,7 +2315,7 @@ if (g.state === 'IN') return 'On now';
 if (g.state !== 'PRE' || !g.at) return 'Nothing scheduled';
 if (g.show?.postponed) return 'Postponed';
 if (venueOnHold(g.show) && !g.show.airs) return `Venue ${g.show.venueStatus}`;
-const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+const days = Math.round((zDate(zYear(g.at), zMonth(g.at), zDay(g.at)) - zDate(zYear(now), zMonth(now), zDay(now))) / 864e5);
 if (g.allDay) return days <= 0 ? 'Bell time not announced yet' : days === 1 ? 'Tomorrow \u00b7 time TBA' : `In ${days} days \u00b7 time TBA`;
 const min = Math.round((+g.at - +now) / 6e4), w = g.show?.airs ? 'Airs' : 'Bell';
 if (min <= 0) return `${w} any minute`;
@@ -2364,7 +2428,7 @@ const CLOCK_FACES = ['digital', 'big', 'analog', 'character'];
 const CLOCK_DIALS = ['plain', 'numerals', 'minimal'];
 const isDial = face => face === 'analog' || face === 'character';
 function handAngles(now) {
-const s = now.getSeconds(), m = now.getMinutes() + s / 60, h = (now.getHours() % 12) + m / 60;
+const s = zSecond(now), m = zMinute(now) + s / 60, h = (zHour(now) % 12) + m / 60;
 return {h: h * 30, m: m * 6, s: s * 6};
 }
 const secondsShown = (clock, motion) => isDial(clock.face) && clock.seconds === true && motion?.mode === 'on';
@@ -2407,10 +2471,10 @@ function clockActions(clock) { return clock.actions || [LIGHTS_OFF]; }
 const minutesOf = t => +t.slice(0, 2) * 60 + +t.slice(3);
 function windowStart(clock, now = new Date()) {
 if (!clock.schedule) return null;
-const from = minutesOf(clock.from), to = minutesOf(clock.to), m = now.getHours() * 60 + now.getMinutes();
+const from = minutesOf(clock.from), to = minutesOf(clock.to), m = zHour(now) * 60 + zMinute(now);
 const inside = from < to ? m >= from && m < to : m >= from || m < to || from === to;
 if (!inside) return null;
-return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (m < from ? 1 : 0), Math.floor(from / 60), from % 60);
+return zDate(zYear(now), zMonth(now), zDay(now) - (m < from ? 1 : 0), Math.floor(from / 60), from % 60);
 }
 function clockDue(clock, {now = new Date(), quietMs = 0, closedAt = 0} = {}) {
 const start = windowStart(clock, now);
@@ -2820,7 +2884,7 @@ const parts = Object.fromEntries(f.formatToParts(now).map(x => [x.type, x.value]
 return {y: +parts.year, m: +parts.month, d: +parts.day};
 } catch { }
 }
-return {y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate()};
+return {y: zYear(now), m: zMonth(now) + 1, d: zDay(now)};
 }
 const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 function endDay(e, y) {
@@ -2872,7 +2936,7 @@ let next = r;
 if (field === 'skin') next = {...r, skin: value};
 else if ((part === 'from' || part === 'to') && k === 'kind') {
 const e = r[part];
-next = {...r, [part]: value === 'nth' ? {m: e.m, nth: e.nth ?? 1, wd: e.wd ?? 4} : {m: e.m, d: e.d ?? endDay(e, new Date().getFullYear())}};
+next = {...r, [part]: value === 'nth' ? {m: e.m, nth: e.nth ?? 1, wd: e.wd ?? 4} : {m: e.m, d: e.d ?? endDay(e, zYear(new Date()))}};
 } else if (part === 'from' || part === 'to') next = {...r, [part]: {...r[part], [k]: +value}};
 const rules = sched.rules.map((x, j) => (j === i ? next : x));
 const clean = normalizeSchedule({...sched, rules});
@@ -2946,7 +3010,7 @@ for (const ev of s.calendar ? events : []) {
 if (ev.calendarId && ev.calendarId !== s.calendar) continue;
 const hit = eventBirthday(ev), st = ev.start && new Date(ev.start);
 if (!hit || !st) continue;
-const off = t - bdDayNo(st.getFullYear(), st.getMonth() + 1, st.getDate());
+const off = t - bdDayNo(zYear(st), zMonth(st) + 1, zDay(st));
 if (off !== 0 || out.some(x => x.name.toLowerCase() === hit.name.toLowerCase())) continue;
 out.push({id: `cal-${hit.name}`, name: hit.name, photo: null, age: hit.year && today.y - hit.year > 0 ? today.y - hit.year : null, off: 0});
 }
@@ -2962,7 +3026,7 @@ return n.length < 2 ? n[0] || '' : `${n.slice(0, -1).join(', ')} & ${n[n.length 
 }
 function birthdayLine(x, now = new Date()) {
 if (!x) return '';
-const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - x.off), wd = WEEKDAY_NAMES[day.getDay()];
+const day = zDate(zYear(now), zMonth(now), zDay(now) - x.off), wd = WEEKDAY_NAMES[zWeekday(day)];
 const when = x.off === 0 ? 'today' : x.off === 1 ? 'yesterday' : x.off === -1 ? 'tomorrow' : `on ${wd}`;
 if (x.age) return `${x.off > 0 ? 'Turned' : 'Turns'} ${x.age} ${when}`;
 return x.off === 0 ? 'Birthday today' : x.off > 0 ? `Birthday was ${when}` : `Birthday ${when}`;
@@ -3101,7 +3165,7 @@ return (events || []).filter(e => e?.start && (e.end || e.start) > now).sort((a,
 }
 function tickerDay(e, now = new Date()) {
 if (e.start <= now && (e.end || e.start) > now) return e.allDay ? 'Today' : 'Now';
-const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()), diff = Math.round((day(e.start) - day(now)) / 864e5);
+const day = d => zDate(zYear(d), zMonth(d), zDay(d)), diff = Math.round((day(e.start) - day(now)) / 864e5);
 return diff <= 0 ? 'Today' : diff === 1 ? 'Tomorrow' : usDate(e.start, {weekday: 'short'});
 }
 const tickerShift = (now = Date.now()) => SHIFT[Math.floor(+now / TICKER_SHIFT_EVERY) % SHIFT.length];
@@ -3153,7 +3217,7 @@ return {v: 2, kind: svPick(SAVERS, v.kind, 'clock'), rules, looks};
 }
 const svMinutes = t => +t.slice(0, 2) * 60 + +t.slice(3);
 const inWindow = (from, to, now) => {
-const a = svMinutes(from), b = svMinutes(to), m = now.getHours() * 60 + now.getMinutes();
+const a = svMinutes(from), b = svMinutes(to), m = zHour(now) * 60 + zMinute(now);
 return a < b ? m >= a && m < b : m >= a || m < b;
 };
 const activeRule = (saver, now = new Date()) => cleanSaver(saver).rules.find(r => inWindow(r.from, r.to, now)) || null;
@@ -3416,8 +3480,8 @@ function nextRing(a, now, on = a.on) {
 if (!on) return null;
 const [h, m] = a.time.split(':').map(Number), base = new Date(now);
 for (let d = 0; d < 8; d++) {
-const t = new Date(base.getFullYear(), base.getMonth(), base.getDate() + d, h, m, 0, 0);
-if (+t > +now && (!a.days.length || a.days.includes(t.getDay()))) return +t;
+const t = zDate(zYear(base), zMonth(base), zDay(base) + d, h, m, 0, 0);
+if (+t > +now && (!a.days.length || a.days.includes(zWeekday(t)))) return +t;
 }
 return null;
 }
@@ -3479,15 +3543,15 @@ function alarmsComing(alarms, states, now, person) {
 return alarms.filter(a => !a.person || a.person === person).map(a => ({a, at: nextRing(a, now, alarmOn(a, states))})).filter(x => x.at).sort((x, y) => x.at - y.at);
 }
 // \u2500\u2500 src/core/calmonth.js
-const sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const sod = d => zDate(zYear(d), zMonth(d), zDay(d));
+const addDays = (d, n) => zDate(zYear(d), zMonth(d), zDay(d) + n);
 const dayDiff = (a, b) => Math.round((sod(a) - sod(b)) / 864e5);
 const lastDayOf = e => sod(new Date(Math.max(+e.start, +e.end - 1 || 0)));
 const isBarEvent = e => !!e.allDay || dayDiff(lastDayOf(e), e.start) > 0;
 function monthWeeks(month) {
-const first = new Date(month.getFullYear(), month.getMonth(), 1), start = addDays(first, -first.getDay());
+const first = zDate(zYear(month), zMonth(month), 1), start = addDays(first, -zWeekday(first));
 const out = [];
-for (let w = 0; w < 6; w++) { const ws = addDays(start, 7 * w); if (w && ws.getMonth() !== month.getMonth()) break; out.push(ws); }
+for (let w = 0; w < 6; w++) { const ws = addDays(start, 7 * w); if (w && zMonth(ws) !== zMonth(month)) break; out.push(ws); }
 return out;
 }
 function weekSegments(events, weekStart) {
@@ -3521,8 +3585,8 @@ return Math.max(1, Math.min(8, Math.floor((week - 32) / 24)));
 const dayEvents = (events, day) => events.filter(e => sod(e.start) <= sod(day) && lastDayOf(e) >= sod(day))
 .sort((a, b) => (isBarEvent(b) - isBarEvent(a)) || (a.start - b.start));
 function listDays(events, month, now) {
-const thisMonth = month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
-const from = thisMonth ? sod(now) : new Date(month.getFullYear(), month.getMonth(), 1);
+const thisMonth = zYear(month) === zYear(now) && zMonth(month) === zMonth(now);
+const from = thisMonth ? sod(now) : zDate(zYear(month), zMonth(month), 1);
 const days = new Map();
 if (thisMonth) days.set(+from, [from, []]);
 for (const e of events) {
@@ -3538,31 +3602,31 @@ if (e.allDay || !(e.start <= now && e.end > now)) return null;
 return Math.min(1, Math.max(0, (now - e.start) / (e.end - e.start)));
 }
 function shortTime(d, use24 = false) {
-if (use24) return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
-const h = d.getHours() % 12 || 12, m = d.getMinutes();
-return `${h}${m ? `:${String(m).padStart(2, '0')}` : ''}${d.getHours() < 12 ? 'a' : 'p'}`;
+if (use24) return `${zHour(d)}:${String(zMinute(d)).padStart(2, '0')}`;
+const h = zHour(d) % 12 || 12, m = zMinute(d);
+return `${h}${m ? `:${String(m).padStart(2, '0')}` : ''}${zHour(d) < 12 ? 'a' : 'p'}`;
 }
 const CAL_VIEWS = ['day', 'week', 'month'];
 const cleanCalView = v => (CAL_VIEWS.includes(v) ? v : 'month');
 function calRange(view, at) {
 if (view === 'day') return {from: sod(at), to: addDays(at, 1)};
-if (view === 'week') { const from = addDays(at, -at.getDay()); return {from, to: addDays(from, 7)}; }
-const first = new Date(at.getFullYear(), at.getMonth(), 1), from = addDays(first, -first.getDay());
+if (view === 'week') { const from = addDays(at, -zWeekday(at)); return {from, to: addDays(from, 7)}; }
+const first = zDate(zYear(at), zMonth(at), 1), from = addDays(first, -zWeekday(first));
 return {from, to: addDays(from, 42)};
 }
 function calStep(view, at, d) {
 if (view === 'day') return addDays(at, d);
 if (view === 'week') return addDays(at, 7 * d);
-return new Date(at.getFullYear(), at.getMonth() + d, 1);
+return zDate(zYear(at), zMonth(at) + d, 1);
 }
 const onTimeline = e => !isBarEvent(e);
 function timelineHours(events, from, to) {
 let a = 6, b = 22;
 for (const e of events) {
 if (!onTimeline(e) || sod(e.start) < sod(from) || sod(e.start) >= sod(to)) continue;
-a = Math.min(a, e.start.getHours());
+a = Math.min(a, zHour(e.start));
 const end = new Date(Math.max(+e.start, +e.end)), endDay = dayDiff(end, e.start) > 0;
-b = Math.max(b, endDay ? 24 : end.getHours() + (end.getMinutes() || end.getSeconds() ? 1 : 0));
+b = Math.max(b, endDay ? 24 : zHour(end) + (zMinute(end) || zSecond(end) ? 1 : 0));
 }
 return {from: a, to: Math.min(24, Math.max(b, a + 1))};
 }
@@ -4008,7 +4072,7 @@ guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
 return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', roomsGray: false, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', roomsGray: false, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
@@ -4140,6 +4204,7 @@ pageHelper: typeof p.pageHelper === 'string' && /^input_(select|text)\.\w+$/.tes
 idleHome: IDLE_CHOICES.includes(+p.idleHome) ? +p.idleHome : DEFAULT_IDLE_HOME,
 unitTemp: TEMP_UNITS.includes(p.unitTemp) ? p.unitTemp : 'auto',
 timeFormat: TIME_FORMATS.includes(p.timeFormat) ? p.timeFormat : 'auto',
+timeZone: TIME_ZONES.includes(p.timeZone) ? p.timeZone : 'auto',
 unitMeasure: MEASURES.includes(p.unitMeasure) ? p.unitMeasure : 'auto',
 tempStep: TEMP_STEPS.includes(p.tempStep) ? p.tempStep : 'auto',
 pgButton: cleanPgButton(p.pgButton, PAGES.map(([k]) => k)),
@@ -4323,7 +4388,7 @@ const shown = p ? shownSkin(p, {now, tz, states, names}).skin : 'flat';
 return {
 skin: OVER_FLAT_SKINS.includes(shown) ? 'flat' : shown,
 theme: !MODE_SKINS.includes(shown) ? 'dark' : modeNow(p?.theme || 'auto', states, !!prefersDark),
-accent: p?.accent || 'blue', tint: p?.tint || 'auto', palette: p?.flatColor || 'neutral', phase: phaseOf(now.getHours()),
+accent: p?.accent || 'blue', tint: p?.tint || 'auto', palette: p?.flatColor || 'neutral', phase: phaseOf(zHour(now)),
 };
 }
 function createProfileStore({connection, local = globalThis.localStorage, now = () => Date.now()}) {
@@ -7236,7 +7301,7 @@ const k = {sunny: 'sun', 'clear-night': 'clear', partlycloudy: 'part', cloudy: '
 'lightning-rainy': 'stormrain', snowy: 'snow', 'snowy-rainy': 'sleet', hail: 'hail', windy: 'wind', 'windy-variant': 'wind'}[cond] || 'plain';
 return k === 'sun' && night ? 'clear' : k;
 }
-const skyNight = (states, now = new Date()) => { const sun = states?.['sun.sun']; return sun ? sun.state === 'below_horizon' : now.getHours() < 7 || now.getHours() >= 19; };
+const skyNight = (states, now = new Date()) => { const sun = states?.['sun.sun']; return sun ? sun.state === 'below_horizon' : zHour(now) < 7 || zHour(now) >= 19; };
 function skyScene(cond, night = false) {
 return `<div class="wxsky" data-sky="${skyKind(cond, night)}"${night ? ' data-night' : ''} data-key="wxsky" data-keep aria-hidden="true"></div>`;
 }
@@ -7858,7 +7923,7 @@ then: [{if: [{condition: 'template', value_template: '{{ repeat.item.at != "" }}
 };
 }
 const choresFrom = config => cleanChores(config?.variables?.pg_dash?.chores);
-const famDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const famDay = d => `${zYear(d)}-${String(zMonth(d) + 1).padStart(2, '0')}-${String(zDay(d)).padStart(2, '0')}`;
 function choreBoard(items, now, people) {
 const today = famDay(now), groups = new Map();
 for (const i of items || []) {
@@ -8316,7 +8381,7 @@ lastPlay: spText(a.last_play, 220), down: spText(a.down_distance_text, 60), odds
 winProb: spProb(a.team_win_probability), oppProb: spProb(a.opponent_win_probability), location: spText(a.location, 80), event: spText(a.event_name, 80),
 period: spNum(a.quarter), timeouts: [spNum(a.team_timeouts), spNum(a.opponent_timeouts)], kickoffIn: spText(a.kickoff_in, 40)};
 }
-const spSameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+const spSameDay = (a, b) => zYear(a) === zYear(b) && zMonth(a) === zMonth(b) && zDay(a) === zDay(b);
 const gameDay = (g, now) => g.state === 'IN' || (g.state === 'PRE' && !!g.at && spSameDay(g.at, now)) || (g.state === 'POST' && (!g.at || +now - +g.at < 12 * 36e5 + 4 * 36e5));
 const ttSeen = new WeakMap();
 const ttFound = states => {
@@ -8350,7 +8415,7 @@ return ['Final', res].filter(Boolean).join(' \u00b7 ');
 if (g.state === 'NONE') return 'Nothing scheduled';
 if (!g.at) return 'Coming up';
 const time = g.allDay ? 'time TBA' : timeText(g.at, use24);
-const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+const days = Math.round((zDate(zYear(g.at), zMonth(g.at), zDay(g.at)) - zDate(zYear(now), zMonth(now), zDay(now))) / 864e5);
 const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 && days < 7 ? usDate(g.at, {weekday: 'long'}) : usDate(g.at, {weekday: 'short', month: 'short', day: 'numeric'});
 return `${day} \u00b7 ${time}`;
 }
@@ -8369,7 +8434,7 @@ const scheduleItems = games => { const seen = new Set();
 return games.flatMap(g => (g.kind === 'show' && g.shows.length ? g.shows.slice(0, 6).filter(sh => !seen.has(sh.id) && seen.add(sh.id)).map(sh => showGame(g, sh)) : [g])); };
 function startsIn(g, now) {
 if (g.state !== 'PRE' || !g.at) return '';
-if (g.allDay) { const d = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5); return d <= 0 ? '' : d === 1 ? 'tomorrow' : `in ${d} days`; }
+if (g.allDay) { const d = Math.round((zDate(zYear(g.at), zMonth(g.at), zDay(g.at)) - zDate(zYear(now), zMonth(now), zDay(now))) / 864e5); return d <= 0 ? '' : d === 1 ? 'tomorrow' : `in ${d} days`; }
 const min = Math.round((+g.at - +now) / 6e4);
 if (min <= 0) return 'Starting';
 if (min < 60) return `in ${min} min`;
@@ -8381,7 +8446,7 @@ const SP_START_WORDS = {hockey: 'Puck drop', basketball: 'Tipoff', football: 'Ki
 const startWord = g => SP_START_WORDS[String(g.sport || '').toLowerCase().replace(/[\s-]+/g, '_')] || 'Starts';
 function whenParts(g, now, use24 = false) {
 if (!g.at) return {day: 'Soon', date: '', time: ''};
-const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+const days = Math.round((zDate(zYear(g.at), zMonth(g.at), zDay(g.at)) - zDate(zYear(now), zMonth(now), zDay(now))) / 864e5);
 const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : usDate(g.at, {weekday: 'long'});
 return {day, date: days > 6 || days < -1 ? usDate(g.at, {month: 'short', day: 'numeric'}) : '', time: g.allDay ? 'Time TBA' : timeText(g.at, use24)};
 }
@@ -8666,13 +8731,13 @@ return `<button class="tile sw onoff ${!e.available ? 'unavail' : e.on ? 'on' : 
 }
 function laundryTile(e, a, b = NO_BITS, use24 = false, now = new Date()) {
 const busy = a.phase === 'running' || a.phase === 'paused', off = !a.phase;
-const text = laundryRoomText(a, t => { const d = new Date(t); return `${d.toDateString() === now.toDateString() ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`; });
+const text = laundryRoomText(a, t => { const d = new Date(t); return `${zDayKey(d) === zDayKey(now) ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`; });
 return `<button class="tile sw onoff laundry ${off ? 'unavail' : busy ? 'on' : ''}${a.phase === 'finished' ? ' done' : ''}${b.cls}" ${tileAttrs(e, b)} style="--v:${busy ? 1 : 0}">${b.badge}<span class="fill"></span>
     <span class="top"><span class="ic">${icon(a.kind)}</span><span class="pct"></span></span><span><b>${esc(/\bpower\b/i.test(e.name) ? a.name : e.name)}</b><small>${esc(text)}</small></span></button>`;
 }
 function laundryRoomTile(a, use24 = false, now = new Date()) {
 const busy = a.phase === 'running' || a.phase === 'paused', off = !a.phase;
-const fmt = t => { const d = new Date(t), today = d.toDateString() === now.toDateString(); return `${today ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`; };
+const fmt = t => { const d = new Date(t), today = zDayKey(d) === zDayKey(now); return `${today ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`; };
 const text = laundryRoomText(a, fmt);
 return `<button class="tile sw onoff laundry ${off ? 'unavail' : busy ? 'on' : ''}${a.phase === 'finished' ? ' done' : ''}" data-act="state-history" data-id="${esc(a.status)}" data-key="lr-${esc(a.id)}" aria-label="${esc(`${a.name}: ${text}`)}" style="--v:${busy ? 1 : 0}"><span class="fill"></span>
     <span class="top"><span class="ic">${icon(a.kind)}</span><span class="pct"></span></span><span><b>${esc(a.name)}</b><small>${esc(text)}</small></span></button>`;
@@ -8855,7 +8920,7 @@ const c = clockParts(now, use24);
 const bd = ctx.bday || [];
 return `<section class="card hero a-clock" data-key="clock" data-act="clock-tools" aria-label="Clock: timer, alarm and stopwatch"${cardHold(ctx, 'clock')}>
     ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
-    <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</div>
+    <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(bdGreeting(bd) || greetingFor(zHour(now), primaryName(ctx)))}</div>
     <div class="date">${bdWhen(bd, now)}${usDate(now, {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
     ${updateNotice(ctx)}${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
     ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
@@ -9786,17 +9851,15 @@ return kind === 'humidity' ? `${Math.round(v)}%` : `${(Math.round(v * 10) / 10).
 }
 function timeLabels(start, end, hours, use24 = false) {
 const out = [], span = end - start;
-const d = new Date(start);
-d.setMinutes(0, 0, 0);
+const at = (d, h, day = 0) => zDate(zYear(d), zMonth(d), zDay(d) + day, h);
+const s0 = new Date(start);
 if (hours <= 24) {
-d.setHours(Math.ceil(d.getHours() / 6) * 6);
-for (; d.getTime() <= end; d.setHours(d.getHours() + 6)) {
+for (let d = at(s0, Math.ceil(zHour(s0) / 6) * 6); d.getTime() <= end; d = at(d, zHour(d) + 6)) {
 const f = (d.getTime() - start) / span;
-if (f > 0.04 && f < 0.96) out.push([f, use24 ? `${String(d.getHours()).padStart(2, '0')}:00` : `${d.getHours() % 12 || 12} ${d.getHours() < 12 ? 'AM' : 'PM'}`]);
+if (f > 0.04 && f < 0.96) out.push([f, use24 ? `${String(zHour(d)).padStart(2, '0')}:00` : `${zHour(d) % 12 || 12} ${zHour(d) < 12 ? 'AM' : 'PM'}`]);
 }
 } else {
-d.setHours(24);
-for (; d.getTime() <= end; d.setDate(d.getDate() + 1)) {
+for (let d = at(s0, 0, 1); d.getTime() <= end; d = at(d, 0, 1)) {
 const f = (d.getTime() - start) / span;
 if (f > 0.03 && f < 0.97) out.push([f, usDate(d, {weekday: 'short'})]);
 }
@@ -9873,7 +9936,7 @@ return `${head}${picker}<div class="hist-bar">${ranges}</div>${note}<div class="
 }
 function readoutText(p, kind, now = new Date(), use24 = false) {
 const d = new Date(p[0]);
-const day = d.toDateString() === now.toDateString() ? 'Today' : usDate(d, {weekday: 'short'});
+const day = zDayKey(d) === zDayKey(now) ? 'Today' : usDate(d, {weekday: 'short'});
 return `${reading(p[1], kind)} \u00b7 ${day} ${timeText(d, use24)}`;
 }
 // \u2500\u2500 src/ui/vehicles.js
@@ -10190,7 +10253,7 @@ const car = carById(ctx, s.id), st = ctx.states || {};
 if (!car || !car.where) return '';
 const t = st[car.where], a = t?.attributes || {}, where = carWhere(st, car.where) || 'Unknown';
 const since = t?.last_changed ? new Date(t.last_changed) : null, now = ctx.now || new Date();
-const sinceTxt = since && Number.isFinite(+since) ? (since.toDateString() === now.toDateString() ? `since ${timeText(since, ctx.use24)}` : `since ${usDate(since, {weekday: 'short', month: 'short', day: 'numeric'})}`) : '';
+const sinceTxt = since && Number.isFinite(+since) ? (zDayKey(since) === zDayKey(now) ? `since ${timeText(since, ctx.use24)}` : `since ${usDate(since, {weekday: 'short', month: 'short', day: 'numeric'})}`) : '';
 let map;
 if (a.latitude == null || a.longitude == null) map = `<div class="pmap-empty">${icon('pin')}<b>No location to show</b><span>${esc(car.name)} is ${where === 'Home' ? 'home' : where === 'Away' ? 'away' : `at ${esc(where)}`}, but Home Assistant has no GPS position for it.</span></div>`;
 else if (s.map === 'failed') map = `<div class="pmap-empty">${icon('pin')}<b>The map couldn\u2019t load here</b><span>Open the car in Home Assistant to see the map.</span></div>`;
@@ -10256,7 +10319,7 @@ return `${carHead(car, 'Tires', car.name, 'tire')}${body}`;
 }
 function carWhen(t, now, use24) {
 const d = new Date(t);
-return `${d.toDateString() === now.toDateString() ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`;
+return `${zDayKey(d) === zDayKey(now) ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`;
 }
 function carHistorySheet(ctx, s, data) {
 const st = ctx.states || {}, car = (ctx.m.cars || []).find(c => c.entities.includes(s.id));
@@ -11150,7 +11213,7 @@ a.btn,a.chip{text-decoration:none}a.chip{color:inherit}
 // \u2500\u2500 src/ui/alarms.js
 const alarmPeople = states => Object.keys(states || {}).filter(id => id.startsWith('person.')).map(id => ({id, name: states[id].attributes?.friendly_name || id.slice(7)})).sort((a, b) => a.name.localeCompare(b.name));
 function ringDay(at, now) {
-const d = new Date(at), n = new Date(now), days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5);
+const d = new Date(at), n = new Date(now), days = Math.round((zDate(zYear(d), zMonth(d), zDay(d)) - zDate(zYear(n), zMonth(n), zDay(n))) / 864e5);
 return days === 0 ? 'today' : days === 1 ? 'tomorrow' : usDate(d, {weekday: 'long'});
 }
 function alarmNames(ctx) {
@@ -11244,7 +11307,7 @@ const RING_TEXT = {home: 'Home', away: 'Away', offline: 'Phone offline', unknown
 function sinceText(at, now, use24) {
 if (!at) return '';
 const d = new Date(at);
-return d.toDateString() === now.toDateString() ? `since ${timeText(d, use24)}` : `since ${usDate(d, {weekday: 'short', month: 'short', day: 'numeric'})}`;
+return zDayKey(d) === zDayKey(now) ? `since ${timeText(d, use24)}` : `since ${usDate(d, {weekday: 'short', month: 'short', day: 'numeric'})}`;
 }
 function personSheet({m, now, use24, hassUrl, ringFor}, id, mapState) {
 const x = m.people.find(q => q.id === id);
@@ -11301,9 +11364,9 @@ return `<span class="fam-face${cls ? ` ${cls}` : ''}"${pic} title="${esc(x.name)
 }
 function famDue(due, now) {
 if (!due) return '';
-const d = new Date(due.length <= 10 ? `${due}T00:00:00` : due);
+const d = (due.length <= 10 ? dayOf(due) : new Date(due));
 if (Number.isNaN(+d)) return '';
-const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+const days = Math.round((zDate(zYear(d), zMonth(d), zDay(d)) - zDate(zYear(now), zMonth(now), zDay(now))) / 864e5);
 return days < 0 ? 'Overdue' : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due ${usDate(d, {weekday: 'short', month: 'short', day: 'numeric'})}`;
 }
 const famTime = (d, use24) => usDate(d, {hour: 'numeric', minute: '2-digit', hourCycle: use24 ? 'h23' : 'h12'}).replace(':00 ', ' ');
@@ -11328,7 +11391,7 @@ return `<section class="card fam-chores" data-key="fam-chores"><div class="card-
 const board = choreBoard(items || [], ctx.now, fam.people), all = board.flatMap(g => g.rows), done = all.filter(r => r.done).length;
 const group = g => `<div class="fam-group"><div class="fam-who">${g.person ? face(g.person, ctx.hassUrl, 'lg') : `<span class="fam-face lg any">${icon('people')}</span>`}<b>${esc(g.person?.short || 'Anyone')}</b><small>${g.rows.filter(r => r.done).length} of ${g.rows.length}</small></div>
     ${g.rows.map(r => row(ctx, list, (items || []).find(i => i.uid === r.uid), {who: r.done ? r.by : null, done: r.done, late: r.late,
-sub: esc(r.done ? (r.byName ? `Done by ${r.byName}` : 'Done') : r.late ? `Overdue \u00b7 ${FAM_DAYS[new Date(`${r.day}T12:00:00`).getDay()]}` : r.at ? `By ${famTime(r.at, ctx.use24)}` : '')})).join('')}</div>`;
+sub: esc(r.done ? (r.byName ? `Done by ${r.byName}` : 'Done') : r.late ? `Overdue \u00b7 ${FAM_DAYS[zWeekday(dayOf(r.day))]}` : r.at ? `By ${famTime(r.at, ctx.use24)}` : '')})).join('')}</div>`;
 return `<section class="card fam-chores scroll" data-key="fam-chores"><div class="card-h"><h3>Today\u2019s chores</h3><span class="sub">${items ? (all.length ? `${done} of ${all.length} done` : 'None today') : ''}</span>${edit}</div>
     ${!items ? '<div class="empty">Loading\u2026</div>' : board.length ? board.map(group).join('') : `<div class="empty">Nothing to do today.${admin ? '' : ''}</div>`}</section>`;
 }
@@ -11425,7 +11488,7 @@ return `${head}<p class="hint">Chores go on a Home Assistant to-do list called <
 }
 const names = Object.fromEntries(fam.people.map(x => [x.id, x.short]));
 const rows = (s.chores || []).map(c => `<div class="al-row"><button class="al-main" data-act="chore-edit" data-id="${esc(c.id)}">${face(fam.people.find(x => x.id === c.who), ctx.hassUrl, 'lg') || `<span class="fam-face lg any">${icon('people')}</span>`}
-    <span><b>${esc(c.name)}</b><small>${esc([c.who ? names[c.who] || 'Someone' : 'Anyone', choreDays(c.days), c.time ? `by ${famTime(new Date(`2000-01-01T${c.time}:00`), ctx.use24)}` : ''].filter(Boolean).join(' \u00b7 '))}</small></span></button></div>`).join('');
+    <span><b>${esc(c.name)}</b><small>${esc([c.who ? names[c.who] || 'Someone' : 'Anyone', choreDays(c.days), c.time ? `by ${famTime(zDate(2000, 0, 1, ...c.time.split(':').map(Number)), ctx.use24)}` : ''].filter(Boolean).join(' \u00b7 '))}</small></span></button></div>`).join('');
 return `${head}${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : ''}
     <div class="al-list">${s.loading ? '' : rows || '<div class="empty">No chores yet.</div>'}</div>
     <div class="sheet-actions"><button class="btn primary" data-act="chore-new" ${s.loading ? 'disabled' : ''}>${icon('plus')}New chore</button></div>
@@ -11519,8 +11582,8 @@ const FAMILY_CSS = `
 @keyframes coin-fade{from{opacity:0}to{opacity:1}}
 `;
 // \u2500\u2500 src/ui/calendar.js
-const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const dayKey = d => `${zYear(d)}-${zMonth(d)}-${zDay(d)}`;
+const startOfDay = d => zDate(zYear(d), zMonth(d), zDay(d));
 function calFace(ctx, id, cls = '') {
 const who = ctx.calPeople?.[id], x = who && (ctx.m.people || []).find(p => p.id === who);
 if (!x) return '';
@@ -11536,16 +11599,16 @@ return `<span class="cal-wx" title="${esc(`${f.condition || ''} ${f.hi}\u00b0${f
 const todoCls = e => (e.todo ? ' todo' : '');
 const calClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 function monthGrid(month) {
-const first = new Date(month.getFullYear(), month.getMonth(), 1);
-const start = new Date(first); start.setDate(1 - first.getDay());
-return Array.from({length: 42}, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+const first = zDate(zYear(month), zMonth(month), 1);
+const start = zDate(zYear(first), zMonth(first), 1 - zWeekday(first));
+return Array.from({length: 42}, (_, i) => zDate(zYear(start), zMonth(start), zDay(start) + i));
 }
 function eventDays(e) {
 const out = [], last = new Date(Math.max(+e.start, +e.end - 1 || 0));
-for (let d = startOfDay(e.start); d <= last && out.length < 62; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) out.push(dayKey(d));
+for (let d = startOfDay(e.start); d <= last && out.length < 62; d = zDate(zYear(d), zMonth(d), zDay(d) + 1)) out.push(dayKey(d));
 return out.length ? out : [dayKey(e.start)];
 }
-const keyDay = k => { const [y, mo, d] = String(k).split('-').map(Number); return new Date(y, mo, d); };
+const keyDay = k => { const [y, mo, d] = String(k).split('-').map(Number); return zDate(y, mo, d); };
 const calListView = layout => layout?.name === 'phone' || layout?.name === 'mini';
 const longDay = d => usDate(d, {weekday: 'long', month: 'long', day: 'numeric'});
 function eventWhen(e, use24) {
@@ -11557,10 +11620,10 @@ return `${timeText(e.start, use24)} \u2013 ${timeText(e.end, use24)}`;
 function weekRow(ws, events, cap, ctx) {
 const {month, now, use24} = ctx;
 const segs = weekSegments(events, ws), {shown, more} = weekFit(segs, cap), today = dayKey(now);
-const days = Array.from({length: 7}, (_, i) => new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + i));
+const days = Array.from({length: 7}, (_, i) => zDate(zYear(ws), zMonth(ws), zDay(ws) + i));
 const cells = days.map((d, i) => {
 const n = segs.filter(g => g.s <= i && g.l >= i).length;
-return `<button class="cm-day${d.getMonth() !== month.getMonth() ? ' out' : ''}${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}${n ? `, ${n} event${n === 1 ? '' : 's'}` : ''}"><span class="cm-n">${d.getDate()}</span>${calWx(ctx, d)}</button>`;
+return `<button class="cm-day${zMonth(d) !== zMonth(month) ? ' out' : ''}${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}${n ? `, ${n} event${n === 1 ? '' : 's'}` : ''}"><span class="cm-n">${zDay(d)}</span>${calWx(ctx, d)}</button>`;
 }).join('');
 const evs = shown.map(g => {
 const e = g.e, pos = `grid-column:${g.s + 1}/${g.l + 2};grid-row:${g.k + 2}`, past = e.end <= now ? ' past' : '';
@@ -11580,21 +11643,21 @@ const {cal, now} = ctx, today = dayKey(now), view = cleanCalView(cal.view), r = 
 const days = view === 'month' ? listDays(events, cal.month, now) : rangeDays(events, r.from, r.to, now);
 const rows = days.map(([d, evs]) => {
 const isToday = dayKey(d) === today;
-return `<div class="cl-day${isToday ? ' today' : ''}" data-key="cd-${dayKey(d)}"><div class="cl-date"><small>${isToday ? 'Today' : esc(usDate(d, {weekday: 'short'}))}</small><b>${d.getDate()}</b>${calWx(ctx, d, true)}</div><div class="cl-evs">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : `<div class="cl-none">Nothing planned${isToday ? ' today' : ''}</div>`}</div></div>`;
+return `<div class="cl-day${isToday ? ' today' : ''}" data-key="cd-${dayKey(d)}"><div class="cl-date"><small>${isToday ? 'Today' : esc(usDate(d, {weekday: 'short'}))}</small><b>${zDay(d)}</b>${calWx(ctx, d, true)}</div><div class="cl-evs">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : `<div class="cl-none">Nothing planned${isToday ? ' today' : ''}</div>`}</div></div>`;
 }).join('');
 return `<section class="card scroll cl" data-key="cal-list">${rows || `<div class="empty">Nothing else this ${view === 'week' ? 'week' : 'month'}.</div>`}</section>`;
 }
 const hourLabel = (h, use24) => (use24 ? `${String(h).padStart(2, '0')}:00` : `${h % 12 || 12} ${h < 12 || h === 24 ? 'AM' : 'PM'}`);
 function calTimeCard(ctx, events) {
 const {cal, layout, now, use24} = ctx, view = cleanCalView(cal.view), r = calRange(view, cal.at), n = view === 'day' ? 1 : 7;
-const days = Array.from({length: n}, (_, i) => new Date(r.from.getFullYear(), r.from.getMonth(), r.from.getDate() + i)), today = dayKey(now);
+const days = Array.from({length: n}, (_, i) => zDate(zYear(r.from), zMonth(r.from), zDay(r.from) + i)), today = dayKey(now);
 const segs = n === 7 ? weekSegments(events, r.from).filter(g => g.bar)
 : dayEvents(events, r.from).filter(isBarEvent).map((e, k) => ({e, s: 0, l: 0, k, bar: true, fromBefore: startOfDay(e.start) < r.from, goesOn: lastDayOf(e) > r.from}));
 const rowsUsed = segs.reduce((a, g) => Math.max(a, g.k + 1), 0), cap = Math.min(3, rowsUsed), {shown, more} = cap ? weekFit(segs, cap) : {shown: [], more: []};
 const bars = shown.map(g => `<button class="cm-e bar${g.fromBefore ? ' from' : ''}${g.goesOn ? ' on' : ''}${g.e.end <= now ? ' past' : ''}${todoCls(g.e)}" style="--c:${g.e.color};grid-column:${g.s + 2}/${g.l + 3};grid-row:${g.k + 1}" data-act="cal-event" data-v="${esc(g.e.key)}" title="${esc(g.e.title)}">${calFace(ctx, g.e.calendarId, 'xs')}${esc(g.e.title)}</button>`).join('')
 + more.map((m, i) => (m && i < n ? `<button class="cm-more" style="grid-column:${i + 2};grid-row:${cap}" data-act="cal-day" data-v="${dayKey(days[i])}">+${m} more</button>` : '')).join('');
 const cols = `grid-template-columns:52px repeat(${n},minmax(0,1fr))`;
-const head = days.map(d => `<button class="ct-d${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}"><small>${esc(usDate(d, {weekday: 'short'}))}</small><b>${d.getDate()}</b>${calWx(ctx, d, view === 'day')}</button>`).join('');
+const head = days.map(d => `<button class="ct-d${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}"><small>${esc(usDate(d, {weekday: 'short'}))}</small><b>${zDay(d)}</b>${calWx(ctx, d, view === 'day')}</button>`).join('');
 const hrs = timelineHours(events, r.from, r.to), span = hrs.to - hrs.from, mins = span * 60;
 const chrome = (layout?.name === 'portrait' ? 210 : 120) + 56 + (cap ? cap * 24 + 8 : 0);
 const hourPx = Math.max(34, Math.floor(((layout?.height || 800) - chrome) / span));
@@ -11618,11 +11681,11 @@ return `<section class="card cm" data-key="cal-month"><div class="cm-dow">${['Su
     <div class="cm-weeks">${weeks.map(ws => weekRow(ws, events, cap, {...ctx, month: cal.month})).join('')}</div></section>`;
 }
 function calTitle(view, at) {
-if (view === 'day') return usDate(at, {weekday: 'long', month: 'long', day: 'numeric', ...(at.getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})});
+if (view === 'day') return usDate(at, {weekday: 'long', month: 'long', day: 'numeric', ...(zYear(at) !== zYear(new Date()) ? {year: 'numeric'} : {})});
 if (view === 'week') {
-const {from} = calRange('week', at), to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6), mo = d => usDate(d, {month: 'short'});
-if (from.getFullYear() !== to.getFullYear()) return `${mo(from)} ${from.getDate()}, ${from.getFullYear()} \u2013 ${mo(to)} ${to.getDate()}, ${to.getFullYear()}`;
-return `${mo(from)} ${from.getDate()} \u2013 ${from.getMonth() === to.getMonth() ? '' : `${mo(to)} `}${to.getDate()}, ${to.getFullYear()}`;
+const {from} = calRange('week', at), to = zDate(zYear(from), zMonth(from), zDay(from) + 6), mo = d => usDate(d, {month: 'short'});
+if (zYear(from) !== zYear(to)) return `${mo(from)} ${zDay(from)}, ${zYear(from)} \u2013 ${mo(to)} ${zDay(to)}, ${zYear(to)}`;
+return `${mo(from)} ${zDay(from)} \u2013 ${zMonth(from) === zMonth(to) ? '' : `${mo(to)} `}${zDay(to)}, ${zYear(to)}`;
 }
 return usDate(at, {month: 'long', year: 'numeric'});
 }
@@ -13448,12 +13511,12 @@ const lit = ids.map(id => ctx.m.entities[id]).filter(e => e?.kind === 'light' &&
 return lit.length ? tlBg(ctx, 'tt-glow', `background:${lit.map((e, i) => `radial-gradient(circle at ${spots[i]},rgba(${glowOf(e)},.34),transparent 46%)`).join(',')}`) : '';
 }
 function dayArc(ctx) {
-const d = ctx.now, mins = d.getHours() * 60 + d.getMinutes(), up = 418, dn = 1045, sun = mins >= up && mins < dn;
+const d = ctx.now, mins = zHour(d) * 60 + zMinute(d), up = 418, dn = 1045, sun = mins >= up && mins < dn;
 const f = sun ? (mins - up) / (dn - up) : ((mins - dn + 1440) % 1440) / (1440 - dn + up), x = 8 + f * 84, y = 86 - Math.sin(f * Math.PI) * 62;
 const g = sun ? '255,190,90' : '170,185,255', path = Array.from({length: 21}, (_, i) => `${i ? 'L' : 'M'}${(8 + i * 4.2).toFixed(1)} ${(86 - Math.sin(i / 20 * Math.PI) * 62).toFixed(1)}`).join('');
 return tlBg(ctx, 'tt-arc', `--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--g:${g}`, `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${path}"/></svg><b class="${sun ? '' : 'moon'}"></b>`);
 }
-const tlHour = (ctx, at) => { const hr = new Date(at).getHours(); return ctx.use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
+const tlHour = (ctx, at) => { const hr = zHour(new Date(at)); return ctx.use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
 function watchPills(ctx, max) {
 const run = watchingNow(ctx).filter(w => w.state === 'running' || w.state === 'paused'), sw = ctx.sw;
 if (swActive(sw)) run.push({open: 'sw-open', id: '', key: 'sw', icon: 'stopwatch', name: 'Stopwatch', text: swText(swElapsed(sw, +ctx.now)), from: sw.run ? sw.run - sw.acc : 0});
@@ -13474,14 +13537,14 @@ const c = clockParts(ctx.now, ctx.use24), date = usDate(ctx.now, {weekday: 'long
 const alarm = z === 'l' || z === 'w' ? alarmLines(ctx, z === 'l' ? 3 : 1) : '';
 const t = cleanTiles(ctx.p.tiles), look = t.clock, secs = t.clockSec && ctx.motion?.mode === 'on', label = `${c.time}${c.ampm ? ` ${c.ampm}` : ''}, ${date}`;
 const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? 1 : 0);
-const greet = `${alarm}<div><div class="tt-greet">${esc(greetingFor(ctx.now.getHours(), primaryName(ctx)))}</div><div class="tt-s">${esc(date)}</div></div>`;
+const greet = `${alarm}<div><div class="tt-greet">${esc(greetingFor(zHour(ctx.now), primaryName(ctx)))}</div><div class="tt-s">${esc(date)}</div></div>`;
 const side = `<div class="tt-clk-side"><div class="tt-s">${esc(date)}</div>${alarm}${pills}</div>`;
 if (look !== 'digital' && look !== 'stacked') {
 const lk = look === 'character' && z === 's' ? 'plain' : look;
 const dial = `<div class="tt-dial" data-key="tt-dial-${lk}">${analogFace({now: ctx.now, look: lk, seconds: secs, label: timeText(ctx.now, ctx.use24)})}</div>`;
 return {cls: `clk tt-an tt-an-${lk}`, label, body: `${dayArc(ctx)}${dial}${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
 }
-const sec = secs ? `<span class="tt-sec" data-tsec>:${String(ctx.now.getSeconds()).padStart(2, '0')}</span>` : '';
+const sec = secs ? `<span class="tt-sec" data-tsec>:${String(zSecond(ctx.now)).padStart(2, '0')}</span>` : '';
 const [hh, mm] = c.time.split(':');
 if (look === 'stacked') return {cls: 'clk tt-stk', label, body: `${dayArc(ctx)}<div class="tt-clock tt-stack num"><span>${hh}</span><span>${mm}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</span></div>${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
 if (z === 'w') return {cls: 'clk tt-dw', label, body: `${dayArc(ctx)}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>${side}`};
@@ -13751,7 +13814,7 @@ return {cls: 'tt-msg', label: 'Message the family', body: `${tlHd('talk', 'Messa
 today: (ctx, id, z) => {
 const pid = id.slice(6), x = ctx.m.people.find(y => y.id === pid);
 if (!x) return null;
-const end = new Date(ctx.now); end.setHours(24, 0, 0, 0);
+const end = zDate(zYear(ctx.now), zMonth(ctx.now), zDay(ctx.now) + 1);
 const evs = (ctx.events || []).filter(e => ctx.calPeople?.[e.calendarId] === pid && e.end > ctx.now && e.start < end);
 const list = choresListId(ctx.m, ctx.p), items = list ? ctx.todo?.[list] : null, can = !!(list && ctx.m.entities[list]?.features & 4);
 const mine = choreBoard(items || [], ctx.now, familyPeople(ctx.states || {})).find(g => g.person?.id === pid)?.rows || [];
@@ -13766,9 +13829,9 @@ return {cls: 'tt-ag', label: evs.length ? `Up next: ${evs[0].title}, ${whenText(
       <div class="tt-evs">${evs.length ? evs.map(e => `<div class="tt-ev" style="--c:${esc(e.color)}"><span>${esc(e.title)}</span><em>${esc(whenText(e, ctx.now, ctx.use24, ctx.p.upNextDate))}</em></div>`).join('') : '<div class="tt-s">Nothing on the calendar this week</div>'}</div>`};
 },
 month: ctx => {
-const d = ctx.now, y = d.getFullYear(), mo = d.getMonth(), lead = new Date(y, mo, 1).getDay(), len = new Date(y, mo + 1, 0).getDate();
-const dots = day => [...new Set((ctx.events || []).filter(e => { const s = new Date(e.start); return s.getFullYear() === y && s.getMonth() === mo && s.getDate() === day; }).map(e => e.color))].slice(0, 3);
-const cells = [...Array(lead).fill('<i></i>'), ...Array.from({length: len}, (_, i) => `<i class="${i + 1 === d.getDate() ? 'td' : ''}"><b>${i + 1}</b><u>${dots(i + 1).map(c => `<s style="background:${esc(c)}"></s>`).join('')}</u></i>`)];
+const d = ctx.now, y = zYear(d), mo = zMonth(d), lead = zWeekday(zDate(y, mo, 1)), len = zDay(zDate(y, mo + 1, 0));
+const dots = day => [...new Set((ctx.events || []).filter(e => { const s = new Date(e.start); return zYear(s) === y && zMonth(s) === mo && zDay(s) === day; }).map(e => e.color))].slice(0, 3);
+const cells = [...Array(lead).fill('<i></i>'), ...Array.from({length: len}, (_, i) => `<i class="${i + 1 === zDay(d) ? 'td' : ''}"><b>${i + 1}</b><u>${dots(i + 1).map(c => `<s style="background:${esc(c)}"></s>`).join('')}</u></i>`)];
 return {cls: 'tt-mon', label: `Calendar: ${usDate(d, {month: 'long'})}`, body: `${tlHd('calendar', usDate(d, {month: 'long', year: 'numeric'}))}<div class="tt-month">${'SMTWTFS'.split('').map(x => `<em>${x}</em>`).join('')}${cells.join('')}</div>`};
 },
 todo: (ctx, id, z) => {
@@ -14053,7 +14116,7 @@ if (!e.available) return 'Offline';
 if (e.num != null) return String(e.num);
 if (e.domain === 'input_datetime' && e.value) {
 const [d, t] = e.hasDate ? e.value.split(' ') : [null, e.value], [y, mo, da] = (d || '').split('-').map(Number), [h, mi] = (t || '').split(':').map(Number);
-const day = d && y ? usDate(new Date(y, mo - 1, da), {month: 'short', day: 'numeric'}) : '';
+const day = d && y ? usDate(zDate(y, mo - 1, da), {month: 'short', day: 'numeric'}) : '';
 const time = e.hasTime && t ? (ctx.use24 ? `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}` : `${h % 12 || 12}:${String(mi).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`) : '';
 return [day, time].filter(Boolean).join(', ') || e.value;
 }
@@ -14764,7 +14827,7 @@ const all = Array.from({length: 96}, (_, i) => `${String(Math.floor(i / 4)).padS
 if (!all.includes(value)) all.push(value);
 return `<label class="ck-when"><span>${label}</span><select class="field" ${attr}="${k}" aria-label="Screen saver ${label.toLowerCase()}">${all.sort().map(t => `<option value="${t}" ${t === value ? 'selected' : ''}>${clockTimeText(t, use24)}</option>`).join('')}</select></label>`;
 }
-function clockTimeText(t, use24) { return timeText(new Date(2000, 0, 1, +t.slice(0, 2), +t.slice(3)), use24); }
+function clockTimeText(t, use24) { return timeText(zDate(2000, 0, 1, +t.slice(0, 2), +t.slice(3)), use24); }
 const SV_THUMB = {none: '<div class="sv-thumb none"><i></i></div>', clock: '<div class="sv-thumb clock">10:42</div>', fruit: '<div class="sv-thumb fruit">10:42</div>',
 broker: '<div class="sv-thumb broker"><span>10<i>42</i></span><em></em></div>', pixel: '<div class="sv-thumb pixel"><b>10:42</b></div>', custom: '<div class="sv-thumb custom"><b>10:42</b></div>'};
 const TONE_NAMES = {dawn: 'Dawn', sea: 'Sea', moss: 'Moss', dusk: 'Dusk', sky: 'Sky', lime: 'Lime', coral: 'Coral', grape: 'Grape', snow: 'White', amber: 'Amber', mint: 'Mint', rose: 'Rose', violet: 'Violet'};
@@ -15021,7 +15084,7 @@ let was = null, uses = 0;
 for (const r of [...(rows || [])].sort((a, b) => (a.lu ?? a.lc ?? 0) - (b.lu ?? b.lc ?? 0))) {
 const s = r.s ?? r.state;
 if (s == null || s === '' || s === 'unavailable' || (s === 'unknown' && !PRESSED.has(domain))) continue;
-if (was !== null && s !== was && s !== 'unknown' && isUse(domain, was, s)) { uses++; days.add(new Date((r.lu ?? r.lc ?? 0) * 1000).toDateString()); }
+if (was !== null && s !== was && s !== 'unknown' && isUse(domain, was, s)) { uses++; days.add(zDayKey(new Date((r.lu ?? r.lc ?? 0) * 1000))); }
 was = s;
 }
 return {uses, days: days.size};
@@ -15334,10 +15397,16 @@ const HIDDEN_PAGE = {'home-cards': 'home', shortcuts: 'home', room: 'rooms', sce
 players: 'media', cameras: 'security', locks: 'security', 'doors-out': 'security', 'doors-in': 'security', safety: 'security', security: 'security', ptz: 'security', ptzp: 'security',
 todos: 'tasks', cars: 'vehicles', 'car-read': 'vehicles', 'car-ctl': 'vehicles', teams: 'sports', ann: 'announce'};
 const hiddenPageOf = sec => HIDDEN_PAGE[sec.split(':')[0]] || 'other';
-function formatsCard({p, units, autoUse24}) {
+function formatsCard({p, units, autoUse24, zones}) {
 const ha = units?.ha, haTime = autoUse24 == null ? '' : autoUse24 ? ' (24-hour)' : ' (12-hour)';
+const z = zones || {}, here = z.device ? ` (${z.device})` : '', house = z.ha ? ` (${z.ha})` : '';
+const zoneLine = z.same ? `This device and Home Assistant are in the same time zone${here}`
+: p.timeZone === 'ha' ? `Home Assistant\u2019s${house} on this display`
+: p.timeZone === 'device' ? `This device\u2019s${here} on this display`
+: `Follows your Home Assistant profile: ${z.server ? `Home Assistant\u2019s${house}` : `this device\u2019s${here}`}`;
 return setCard('Regional formats', `<div class="set-row"><div><b>Temperature</b><span>${p.unitTemp === 'auto' ? `Follows Home Assistant${ha ? ` (\u00b0${ha})` : ''}` : ha && p.unitTemp !== ha ? `Converted on this display \u00b7 Home Assistant keeps \u00b0${ha}` : 'On this display only'}</span></div>${seg('unitTemp', p.unitTemp, [['auto', 'Home Assistant'], ['F', '\u00b0F'], ['C', '\u00b0C']])}</div>
         <div class="set-row"><div><b>Time</b><span>${p.timeFormat === 'auto' ? `Follows Home Assistant${haTime}` : 'On this display only'}</span></div>${seg('timeFormat', p.timeFormat, [['auto', 'Home Assistant'], ['12', '12-hour'], ['24', '24-hour']])}</div>
+        <div class="set-row"><div><b>Time zone</b><span>${zoneLine}</span></div>${seg('timeZone', p.timeZone, [['auto', 'Automatic'], ['device', 'This device'], ['ha', 'Home Assistant']])}</div>
         <div class="set-row"><div><b>Measurements</b><span>Wind, pressure, visibility and rain in the weather${p.unitMeasure === 'auto' ? ' \u00b7 follow Home Assistant' : ''}</span></div>${seg('unitMeasure', p.unitMeasure, [['auto', 'Home Assistant'], ['imperial', 'Imperial'], ['metric', 'Metric']])}</div>`, {key: 'formats-card'});
 }
 const LOCK_NOTE = 'Lights, locks and everything else still work. Moving, renaming, hiding and adding things isn\u2019t offered, so nobody changes the dashboard by accident. It isn\u2019t security: anyone can turn it off here, and it doesn\u2019t limit who can control what.';
@@ -15464,7 +15533,7 @@ return `<div class="sched-rule bd-row${on ? ' on' : ''}">
         <div class="sched-end"><span>Who</span>${sel(e, 'who', [...people.map(x => [x.id, x.name]), ['', 'Someone else (type a name)']], e.person || '', 'Who')}
           ${e.person ? '' : `<input class="field" data-bd="${e.id}" data-f="name" value="${esc(e.name)}" placeholder="Name" maxlength="40" aria-label="Name">`}</div>
         <div class="sched-end"><span>Birthday</span>${sel(e, 'm', months, e.m, 'Month')}${sel(e, 'd', days([31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][e.m - 1]), e.d, 'Day')}
-          <input class="field bd-year" data-bd="${e.id}" data-f="year" type="number" inputmode="numeric" min="1900" max="${now.getFullYear()}" value="${e.year || ''}" placeholder="Year" aria-label="Birth year (optional)"></div>
+          <input class="field bd-year" data-bd="${e.id}" data-f="year" type="number" inputmode="numeric" min="1900" max="${zYear(now)}" value="${e.year || ''}" placeholder="Year" aria-label="Birth year (optional)"></div>
         <div class="sched-end"><span>Celebrate</span>${sel(e, 'span', Object.entries(SPAN_NAMES), e.span, 'Celebrate')}</div>
         ${e.person ? '' : `<div class="sched-end"><span>Photo</span><label class="chip bd-up">${e.photo ? 'Change photo' : 'Upload a photo'}<input type="file" accept="image/*" data-bd-photo="${e.id}" hidden></label>${e.photo ? `<button class="chip" data-act="bday-photo-del" data-id="${e.id}">Remove photo</button>` : ''}</div>`}
       </div></div>`;
@@ -15912,7 +15981,7 @@ const PORTABLE = {
 name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, askFirst: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, lightsIgnored: aList, secureIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
 aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
 protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, mediaByRoom: aFlag, roomsGray: aFlag, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, upNextDate: aText, camCols: aText, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
-unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
+unitTemp: aText, timeFormat: aText, timeZone: aText, unitMeasure: aText, tempStep: aText,
 announceMode: aText, announceVoice: orNull(isObj), announceClear: aNumber, announceDefault: orNull(aText),
 skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, choresList: orNull(aText), familyWho: aText, sounds: aFlag, roomTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, haCards: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
@@ -15920,7 +15989,7 @@ const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, dat
 const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: orNull(aText), layout: aText, motion: aText, animations: aFlag};
 const FIT_SETTINGS = ['layout', 'motion', 'animations'];
 const ACCENT_NAMES = ['blue', 'sky', 'mint', 'iris', 'coral', 'amber'];
-const CHOICES = ['dock', 'dockWide', 'dockPhone', 'dockPhoneWide', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'unitMeasure', 'tempStep'];
+const CHOICES = ['dock', 'dockWide', 'dockPhone', 'dockPhoneWide', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'timeZone', 'unitMeasure', 'tempStep'];
 const only = (from, kinds) => Object.fromEntries(Object.keys(kinds).filter(k => from[k] !== undefined).map(k => [k, from[k]]));
 function exportSettings(profile, {version = '', now = new Date()} = {}) {
 const p = normalizeProfile(profile);
@@ -15930,7 +15999,7 @@ device: only(p, DEVICE_KINDS), settings: only(p, PORTABLE)}, null, 2) + '\n';
 function exportFileName(profile, now = new Date()) {
 const name = String(profile.name || '').normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 40);
 const two = n => String(n).padStart(2, '0');
-return `pg-dash-${name || 'display'}-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}.json`;
+return `pg-dash-${name || 'display'}-${zYear(now)}-${two(zMonth(now) + 1)}-${two(zDay(now))}.json`;
 }
 function readSettings(text) {
 if (!aText(text) || !text.trim()) return {error: 'The file is empty.'};
@@ -16384,7 +16453,7 @@ function wxParts({states, now, use24, forecast = {}, units = null}, id, {hours: 
 const s = states[id];
 if (!s) return null;
 const a = weatherIn(s.attributes || {}, units), sf = +a.supported_features || 0;
-const sun = states['sun.sun'], night = sun ? sun.state === 'below_horizon' : now.getHours() < 7 || now.getHours() >= 19;
+const sun = states['sun.sun'], night = sun ? sun.state === 'below_horizon' : zHour(now) < 7 || zHour(now) >= 19;
 const cond = s.state === 'sunny' && night ? 'clear-night' : s.state;
 const daily = (forecast.daily || []).slice(0, nDays);
 const hourly = (forecast.hourly || []).filter(h => Date.parse(h.datetime) + 3600e3 > +now).slice(0, nHours);
@@ -16412,7 +16481,7 @@ night ? wrow('Then sunset', at(sun.attributes.next_setting)) : wrow('Next sunris
   </div>`;
 const wait = '<div class="empty">Waiting for the forecast from Home Assistant\u2026</div>';
 const step = 64;
-const hourName = (d, i) => { const hr = d.getHours(); return i === 0 ? 'Now' : use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
+const hourName = (d, i) => { const hr = zHour(d); return i === 0 ? 'Now' : use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
 const hours = hourly.length ? `<div class="whours"><div class="track" style="width:${hourly.length * step}px">${curve ? tempCurve(hourly.map(h => h.temperature), step) : ''}
       <div class="hrow">${hourly.map((h, i) => `<div class="hr${i === 0 ? ' now' : ''}"><time>${hourName(new Date(h.datetime), i)}</time>${icon(weatherIcon(h.condition))}<b class="num">${wdeg(h.temperature)}</b><small class="num">${esc(wetText(h, a.precipitation_unit))}</small></div>`).join('')}</div></div></div>` : wait;
 let days = wait;
@@ -16468,9 +16537,9 @@ function wxDaySheet(ctx, s) {
 const st = ctx.states[s.id], d = (ctx.forecast?.daily || [])[s.i];
 if (!st || !d) return '';
 const a = weatherIn(st.attributes || {}, ctx.units), day = new Date(d.datetime), use24 = ctx.use24;
-const key = day.toDateString(), name = wxDayName(day, s.i), date = usDate(day, {weekday: 'long', month: 'long', day: 'numeric'});
-const hours = (ctx.forecast?.hourly || []).filter(h => new Date(h.datetime).toDateString() === key && Date.parse(h.datetime) + 3600e3 > +ctx.now);
-const hourName = dt => { const hr = dt.getHours(); return use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
+const key = zDayKey(day), name = wxDayName(day, s.i), date = usDate(day, {weekday: 'long', month: 'long', day: 'numeric'});
+const hours = (ctx.forecast?.hourly || []).filter(h => zDayKey(new Date(h.datetime)) === key && Date.parse(h.datetime) + 3600e3 > +ctx.now);
+const hourName = dt => { const hr = zHour(dt); return use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
 const dir = compassPoint(d.wind_bearing);
 const facts = [
 ['droplet', 'Rain', [wnum(d.precipitation_probability) != null ? `${Math.round(d.precipitation_probability)}% chance` : '', wnum(d.precipitation) > 0 ? wfmt(d.precipitation, a.precipitation_unit, 2) : ''].filter(Boolean).join(' \u00b7 ')],
@@ -16626,7 +16695,7 @@ if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
 const {p, now} = ctx, bd = ctx.bday || [];
 const cards = {glance: () => glanceCard(ctx),
 status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), camera: () => cameraCard(ctx), media: () => mediaCard(ctx), sports: () => sportsCard(ctx), people: () => peopleCard(ctx), hacards: () => haCardsHome(ctx)};
-const c = clockParts(now, ctx.use24), hi = bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx));
+const c = clockParts(now, ctx.use24), hi = bdGreeting(bd) || greetingFor(zHour(now), primaryName(ctx));
 return `<div class="home phone-home view" data-key="home">
     ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
       <h1 class="ph-greet" style="--n:${Math.max(8, [...hi].length)}">${esc(hi)}</h1>
@@ -16769,7 +16838,7 @@ const time = !l.time ? '' : isHands(l.face) ? `<div class="db-face">${svDial(ctx
 : big ? `<div class="db-big num" ${label}><b class="db-h">${h}</b><b class="db-m">${m}</b>${ampm(t)}</div>`
 : `<div class="db-time num" ${label}><b class="db-h">${h}</b><b class="db-m">${m}</b>${ampm(t)}</div>`;
 const badge = f.w ? `<div class="db-badge"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="${BADGE}"/></svg><span>${icon(weatherIcon(f.w.state))}<b class="num">${temp(f.w)}</b></span></div>` : '';
-const pill = f.date ? `<div class="db-pill"><span>${esc(usDate(d, {weekday: 'short'}))}</span><b class="num">${d.getDate()}</b><span>${esc(usDate(d, {month: 'short'}))}</span></div>` : '';
+const pill = f.date ? `<div class="db-pill"><span>${esc(usDate(d, {weekday: 'short'}))}</span><b class="num">${zDay(d)}</b><span>${esc(usDate(d, {month: 'short'}))}</span></div>` : '';
 const side = big ? `<div class="db-side row">${badge}${pill}</div>` : `<div class="db-side">${badge}${pill}
       ${ev ? `<div class="db-card"><small>${when(ctx, ev)}</small><b>${esc(ev.title)}</b></div>` : ''}
       ${f.alarm ? `<div class="db-alarm">${icon('bell')}<b class="num">${esc(f.alarm)}</b></div>` : ''}
@@ -16792,7 +16861,7 @@ night: {far: '#1a2347', farHi: '#232e58', hill: '#132a2a', hillHi: '#1a3633', gr
 function pixelPhase(states, now = new Date()) {
 const sun = states?.['sun.sun'], el = Number(sun?.attributes?.elevation);
 if (sun && Number.isFinite(el)) return el < -5 ? 'night' : el < 7 ? (sun.attributes.rising ? 'dawn' : 'dusk') : 'day';
-const h = now.getHours() + now.getMinutes() / 60;
+const h = zHour(now) + zMinute(now) / 60;
 return h < 5.5 || h >= 20.5 ? 'night' : h < 7.5 ? 'dawn' : h < 17.5 ? 'day' : 'dusk';
 }
 function runs(rows, x0 = 0, y0 = 0, on = '1') {
@@ -16812,7 +16881,7 @@ const PINE = ['..1..', '.111.', '..1..', '.111.', '11111', '.111.', '11111', '..
 const PINES = [6, 17, 28, 39, 138, 150, 163, 176].map(x => [x, hillTop(x + 2) + 3]);
 const CLOUDS = [['..1111....', '.11111111.', '1111111111', '.22222222.'], ['...111.....', '.1111111...', '11111111111', '.222222222.'], ['.111..', '111111', '.2222.']];
 function skyArc(now, night) {
-const h = now.getHours() + now.getMinutes() / 60;
+const h = zHour(now) + zMinute(now) / 60;
 const f = night ? ((h + 24 - 19) % 24) / 12 : (h - 6) / 12;
 const t = Math.min(1, Math.max(0, f));
 return [Math.round(16 + t * (PX_W - 32)), Math.round(PX_HORIZON - 12 - Math.sin(t * Math.PI) * 34)];
@@ -16931,7 +17000,7 @@ const SH_KEY = {lock: [['ok', 'Locked'], ['bad', 'Unlocked'], ['off', 'Offline']
 opening: [['ok', 'Closed'], ['bad', 'Open'], ['off', 'Offline']], safety: [['ok', 'Clear'], ['bad', 'Detected'], ['off', 'Offline']]};
 function whenShort(t, now, use24) {
 const d = new Date(t);
-return `${d.toDateString() === now.toDateString() ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`;
+return `${zDayKey(d) === zDayKey(now) ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`;
 }
 function stateHistorySheet(ctx, s, data) {
 const {m, now, use24} = ctx, e = m.entities[s.id], kind = stateKind(e);
@@ -17154,7 +17223,7 @@ this._wx = {daily: null, hourly: null};
 this._hist = new Map();
 this._synced = true;
 const now = new Date();
-this._cal = {month: new Date(now.getFullYear(), now.getMonth(), 1), at: new Date(now.getFullYear(), now.getMonth(), now.getDate()), day: null, events: [], loading: false};
+this._cal = {month: zDate(zYear(now), zMonth(now), 1), at: zDate(zYear(now), zMonth(now), zDay(now)), day: null, events: [], loading: false};
 this._todo = {};
 this._todoSubs = new Map();
 this._annTts = {status: null, engines: null, voices: {}};
@@ -17178,6 +17247,7 @@ getCardSize() { return 12; }
 set hass(hass) {
 const first = !this._hass, before = this._hass?.states;
 this._hass = hass;
+this._followZone();
 if (this._mapCard) this._mapCard.hass = hass;
 for (const card of this._haEls || []) if (card.isConnected) card.hass = hass; else this._haEls.delete(card);
 this._sidebarSync();
@@ -17197,6 +17267,7 @@ window.__pgDashCardSeen = true;
 if (!this.shadowRoot) {
 this._skinNames ||= Object.fromEntries(Object.entries(SKIN_INFO).map(([k, v]) => [k, v[0]]));
 let dark = true; try { dark = !window.matchMedia?.('(prefers-color-scheme: light)')?.matches; } catch { }
+setZone(zoneFor(cachedProfile()?.timeZone, this._hass));
 const look = startLook(cachedProfile(), {states: this._hass?.states, tz: this._hass?.config?.time_zone, names: this._skinNames, prefersDark: dark});
 this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
         <div class="pg" data-skin="${esc(look.skin)}" data-theme="${look.theme}" data-accent="${esc(look.accent)}" data-tint="${look.tint}" data-palette="${look.palette}" data-phase="${look.phase}" data-motion="still">
@@ -17337,7 +17408,7 @@ try { window.kioskSatellite?.getTimers?.()?.then?.(r => { this._ksTimers = r || 
 }
 _tickTimers() {
 const now = Date.now();
-const ss = `:${String(new Date(now).getSeconds()).padStart(2, '0')}`;
+const ss = `:${String(zSecond(new Date(now))).padStart(2, '0')}`;
 for (const el of this.shadowRoot?.querySelectorAll('.tt-sec[data-tsec]') || []) if (el.textContent !== ss) el.textContent = ss;
 for (const el of this.shadowRoot?.querySelectorAll('[data-end]:not(.hchart)') || []) { const t = leftText(Math.max(0, Math.ceil((+el.dataset.end - now) / 1000))); if (el.textContent !== t) el.textContent = t; }
 for (const el of this.shadowRoot?.querySelectorAll('[data-sw-from]') || []) { const t = swText(now - +el.dataset.swFrom); if (el.textContent !== t) el.textContent = t; }
@@ -17685,10 +17756,10 @@ const secs = this._profile?.idleHome;
 if (!secs || this._drag || this._lesson || (!now && Date.now() - this._lastTouch < secs * 1000)) return;
 const base = startPage(this._profile), away = this._view !== base && this._view !== 'settings';
 const {month, day, at} = this._cal, today = new Date(), cv = cleanCalView(this._profile.calView);
-const calOff = base === 'calendar' && this._view !== 'settings' && (!!day || month.getMonth() !== today.getMonth() || month.getFullYear() !== today.getFullYear()
+const calOff = base === 'calendar' && this._view !== 'settings' && (!!day || zMonth(month) !== zMonth(today) || zYear(month) !== zYear(today)
 || (cv !== 'month' && +calRange(cv, at).from !== +calRange(cv, today).from));
 if (!away && !calOff && !this._arrange && !(this._sheet && this._view === base)) return;
-if (calOff) this._cal = {...this._cal, month: new Date(today.getFullYear(), today.getMonth(), 1), at: new Date(today.getFullYear(), today.getMonth(), today.getDate()), day: null, events: []};
+if (calOff) this._cal = {...this._cal, month: zDate(zYear(today), zMonth(today), 1), at: zDate(zYear(today), zMonth(today), zDay(today)), day: null, events: []};
 if (away || calOff) { this._scrolls = {}; return this._go(base); }
 if (this._view === base) this._sheet = null;
 this._arrange = null; this._html = null;
@@ -17810,7 +17881,7 @@ clearTimeout(this._clockTimer);
 if (!this._clock) return;
 this._clockTimer = setTimeout(() => { this._render(); this._clockTick(); }, 60000 - Date.now() % 60000 + 30);
 }
-_darkHours(now = new Date()) { return phaseOf(now.getHours()) === 'night' || !!windowStart(this._sched(now), now); }
+_darkHours(now = new Date()) { return phaseOf(zHour(now)) === 'night' || !!windowStart(this._sched(now), now); }
 _sched(now = new Date()) { return saverClock(this._profile.clock, this._profile.saver, now); }
 _lightClock() {
 if (this._clock?.kind === 'clock' && this._profile.clock.dim) this._light.set(!this._clock.revealAt ? 'low' : this._darkHours() ? 'night' : 'full');
@@ -18391,12 +18462,12 @@ this._themeOptKeys = Object.keys(opts);
 }
 _ctx() {
 const now = new Date(), m = this._model, p = this._profile, use24 = this._use24(), units = this._units();
-const issues = findIssues(m, {commonRooms: this._config.common_rooms, evening: isEvening(now.getHours()), now: +now});
+const issues = findIssues(m, {commonRooms: this._config.common_rooms, evening: isEvening(zHour(now)), now: +now});
 const w = m.weather.find(x => x.id === this._wxId);
 const wa = w && this._hass.states[w.id]?.attributes, shown = list => (wa ? list?.map(f => weatherIn(f, units, wa)) : list), forecast = {daily: shown(this._wx.daily), hourly: shown(this._wx.hourly)};
 const day = forecast.daily?.[0];
 const hours = (forecast.hourly || []).slice(0, 5).map(h => {
-const d = new Date(h.datetime), hr = d.getHours();
+const d = new Date(h.datetime), hr = zHour(d);
 return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, condition: h.condition, temperature: h.temperature};
 });
 return {
@@ -18404,7 +18475,7 @@ m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.u
 timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
 services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
 tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
-selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
 weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
 issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
 mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -18475,8 +18546,16 @@ _calShown(events) {
 const off = this._profile?.calendarsOff || [];
 return off.length ? events.filter(e => !off.includes(e.calendarId)) : events;
 }
+_followZone() {
+const before = shownZone(), c = this._cal, days = c && ['at', 'month', 'day'].map(k => (c[k] instanceof Date ? [zYear(c[k]), zMonth(c[k]), zDay(c[k])] : null));
+if (setZone(zoneFor(this._profile?.timeZone, this._hass)) === before || !c) return;
+const [at, month, day] = days.map(x => (x ? zDate(...x) : null));
+this._cal = {...c, ...(at && {at}), ...(month && {month}), ...(day && {day}), events: []};
+if (this._view === 'calendar' && this._model) this._loadMonth();
+}
 _render() {
 if (!this._model || !this.shadowRoot) return;
+this._followZone();
 if (this._drag) { this._dirty = true; return; }
 if (this._view === 'settings' && this._section === 'find') this._loadUsage();
 if (this._carPending && Object.keys(this._carPending).length) this._carCheck();
@@ -18502,7 +18581,7 @@ setData(pg, 'swipe', p.coverSwipe);
 setData(pg, 'tint', p.tint);
 setData(pg, 'motion', ctx.motion.mode);
 setData(pg, 'popups', 'new');
-setData(pg, 'phase', phaseOf(ctx.now.getHours()));
+setData(pg, 'phase', phaseOf(zHour(ctx.now)));
 for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) setData(pg, k, v || null);
 this._layout();
 if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone', others: syncChoices(this._store.all(), p.id, deviceMark(), this._store.browserId())}); this._setup.user = this._hass?.user?.name || null; this._setup.mine = this._leftovers(); }
@@ -20022,22 +20101,22 @@ return this._sensitive(e, st, label);
 }
 case 'cal-month': {
 const at = calStep(cleanCalView(this._profile.calView), this._cal.at, +el.dataset.d);
-this._cal = {...this._cal, at, month: new Date(at.getFullYear(), at.getMonth(), 1), day: null, events: []};
+this._cal = {...this._cal, at, month: zDate(zYear(at), zMonth(at), 1), day: null, events: []};
 this._render();
 return this._loadMonth();
 }
 case 'cal-today': {
-const n = new Date(), at = new Date(n.getFullYear(), n.getMonth(), n.getDate()), view = cleanCalView(this._profile.calView);
+const n = new Date(), at = zDate(zYear(n), zMonth(n), zDay(n)), view = cleanCalView(this._profile.calView);
 const same = +calRange(view, this._cal.at).from === +calRange(view, at).from;
-this._cal = {...this._cal, at, month: new Date(n.getFullYear(), n.getMonth(), 1), day: null, ...(same ? {} : {events: []})};
+this._cal = {...this._cal, at, month: zDate(zYear(n), zMonth(n), 1), day: null, ...(same ? {} : {events: []})};
 this._render();
 return same ? undefined : this._loadMonth();
 }
 case 'cal-view': {
 const view = cleanCalView(el.dataset.v), n = new Date(), m = this._cal.month;
 if (view === cleanCalView(this._profile.calView)) return;
-const at = view !== 'month' && m.getMonth() === n.getMonth() && m.getFullYear() === n.getFullYear() ? new Date(n.getFullYear(), n.getMonth(), n.getDate()) : this._cal.at;
-this._cal = {...this._cal, at, month: new Date(at.getFullYear(), at.getMonth(), 1), day: null, events: []};
+const at = view !== 'month' && zMonth(m) === zMonth(n) && zYear(m) === zYear(n) ? zDate(zYear(n), zMonth(n), zDay(n)) : this._cal.at;
+this._cal = {...this._cal, at, month: zDate(zYear(at), zMonth(at), 1), day: null, events: []};
 await this._save({calView: view});
 this._render();
 return this._loadMonth();
@@ -20868,6 +20947,7 @@ case 'sched-defaults': return this._save({themeSchedule: {...normalizeSchedule(t
 case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
 case 'set':
 if (el.dataset.k === 'animations') return this._save({animations: el.dataset.v === 'true'});
+if (el.dataset.k === 'timeZone') { await this._save({timeZone: el.dataset.v}); this._followZone(); return this._loadEvents(); }
 if (el.dataset.k === 'hideSidebar') { const on = el.dataset.v === 'true'; await this._save({hideSidebar: on}); this._sidebarAsked = null; return this._sidebarSync(!on); }
 if (el.dataset.k === 'statusOpen' && el.dataset.v === 'false') { const c = this._ctx(); this._attn ||= createAttention(); seenAll(this._attn, c.issues, +c.now); }
 if (el.dataset.k === 'locked') {

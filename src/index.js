@@ -116,6 +116,7 @@ import {shownSkin, holdFor, newRule, editRule, shiftRule, normalizeSchedule, def
 import {birthdaysNow, normalizeBirthdays, newBirthday, editBirthday, namesText, PREVIEW_MS} from './core/birthday.js';
 import {inGestureStrip} from './core/gesture.js';
 import {bdDecor, bdConfetti} from './ui/birthday.js';
+import {setZone, shownZone, zoneNames, zDate, zDay, zHour, zMonth, zSecond, zYear, zoneFor} from './core/zone.js';
 
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
@@ -220,7 +221,7 @@ class PgDash extends HTMLElement {
     this._hist = new Map();        // sensor history: "<sensor>|<span>" → {status, at, start, end, points}
     this._synced = true;
     const now = new Date();
-    this._cal = {month: new Date(now.getFullYear(), now.getMonth(), 1), at: new Date(now.getFullYear(), now.getMonth(), now.getDate()), day: null, events: [], loading: false};
+    this._cal = {month: zDate(zYear(now), zMonth(now), 1), at: zDate(zYear(now), zMonth(now), zDay(now)), day: null, events: [], loading: false};
     this._todo = {};               // to-do list id → items, kept live by subscriptions
     this._todoSubs = new Map();
     this._annTts = {status: null, engines: null, voices: {}};   // Home Assistant's text-to-speech engines and their voices (3.1.0), asked for by the voice popup
@@ -248,6 +249,7 @@ class PgDash extends HTMLElement {
   set hass(hass) {
     const first = !this._hass, before = this._hass?.states;
     this._hass = hass;
+    this._followZone();
     if (this._mapCard) this._mapCard.hass = hass;   // the open person panel's map follows them
     for (const card of this._haEls || []) if (card.isConnected) card.hass = hass; else this._haEls.delete(card);   // Home Assistant cards on Home (3.1.0)
     this._sidebarSync();
@@ -270,6 +272,7 @@ class PgDash extends HTMLElement {
       // the first paint is already this display's theme (from the profile this browser kept), and nothing moves until the first render
       this._skinNames ||= Object.fromEntries(Object.entries(SKIN_INFO).map(([k, v]) => [k, v[0]]));
       let dark = true; try { dark = !window.matchMedia?.('(prefers-color-scheme: light)')?.matches; } catch { /* no matchMedia */ }
+      setZone(zoneFor(cachedProfile()?.timeZone, this._hass));   // the first paint's day/night look, too
       const look = startLook(cachedProfile(), {states: this._hass?.states, tz: this._hass?.config?.time_zone, names: this._skinNames, prefersDark: dark});
       this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
         <div class="pg" data-skin="${esc(look.skin)}" data-theme="${look.theme}" data-accent="${esc(look.accent)}" data-tint="${look.tint}" data-palette="${look.palette}" data-phase="${look.phase}" data-motion="still">
@@ -431,7 +434,7 @@ class PgDash extends HTMLElement {
   /** Each running timer's digits, once a second, without drawing the page again. */
   _tickTimers() {
     const now = Date.now();
-    const ss = `:${String(new Date(now).getSeconds()).padStart(2, '0')}`;
+    const ss = `:${String(zSecond(new Date(now))).padStart(2, '0')}`;
     for (const el of this.shadowRoot?.querySelectorAll('.tt-sec[data-tsec]') || []) if (el.textContent !== ss) el.textContent = ss;   // the clock tile's seconds
     for (const el of this.shadowRoot?.querySelectorAll('[data-end]:not(.hchart)') || []) { const t = leftText(Math.max(0, Math.ceil((+el.dataset.end - now) / 1000))); if (el.textContent !== t) el.textContent = t; }   // a history graph's span has a data-end too: not a timer
     for (const el of this.shadowRoot?.querySelectorAll('[data-sw-from]') || []) { const t = swText(now - +el.dataset.swFrom); if (el.textContent !== t) el.textContent = t; }   // the stopwatch's pills count up
@@ -858,10 +861,10 @@ class PgDash extends HTMLElement {
     const base = startPage(this._profile), away = this._view !== base && this._view !== 'settings';
     // Calendar starts again from today: someone may have browsed to another month, or the month has changed since.
     const {month, day, at} = this._cal, today = new Date(), cv = cleanCalView(this._profile.calView);
-    const calOff = base === 'calendar' && this._view !== 'settings' && (!!day || month.getMonth() !== today.getMonth() || month.getFullYear() !== today.getFullYear()
+    const calOff = base === 'calendar' && this._view !== 'settings' && (!!day || zMonth(month) !== zMonth(today) || zYear(month) !== zYear(today)
       || (cv !== 'month' && +calRange(cv, at).from !== +calRange(cv, today).from));
     if (!away && !calOff && !this._arrange && !(this._sheet && this._view === base)) return;
-    if (calOff) this._cal = {...this._cal, month: new Date(today.getFullYear(), today.getMonth(), 1), at: new Date(today.getFullYear(), today.getMonth(), today.getDate()), day: null, events: []};
+    if (calOff) this._cal = {...this._cal, month: zDate(zYear(today), zMonth(today), 1), at: zDate(zYear(today), zMonth(today), zDay(today)), day: null, events: []};
     if (away || calOff) { this._scrolls = {}; return this._go(base); }   // from the top, as at startup
     if (this._view === base) this._sheet = null;
     this._arrange = null; this._html = null;
@@ -1036,7 +1039,7 @@ class PgDash extends HTMLElement {
   }
 
   /** Is it a time for little light: the night, or Clock Mode's scheduled hours? */
-  _darkHours(now = new Date()) { return phaseOf(now.getHours()) === 'night' || !!windowStart(this._sched(now), now); }
+  _darkHours(now = new Date()) { return phaseOf(zHour(now)) === 'night' || !!windowStart(this._sched(now), now); }
   /** Clock Mode's start-and-close settings with Screen Saver's Schedule in them (saverClock): the window holding now, and None starting nothing. */
   _sched(now = new Date()) { return saverClock(this._profile.clock, this._profile.saver, now); }
 
@@ -1788,12 +1791,12 @@ class PgDash extends HTMLElement {
 
   _ctx() {
     const now = new Date(), m = this._model, p = this._profile, use24 = this._use24(), units = this._units();
-    const issues = findIssues(m, {commonRooms: this._config.common_rooms, evening: isEvening(now.getHours()), now: +now});
+    const issues = findIssues(m, {commonRooms: this._config.common_rooms, evening: isEvening(zHour(now)), now: +now});
     const w = m.weather.find(x => x.id === this._wxId);
     const wa = w && this._hass.states[w.id]?.attributes, shown = list => (wa ? list?.map(f => weatherIn(f, units, wa)) : list), forecast = {daily: shown(this._wx.daily), hourly: shown(this._wx.hourly)};
     const day = forecast.daily?.[0];
     const hours = (forecast.hourly || []).slice(0, 5).map(h => {
-      const d = new Date(h.datetime), hr = d.getHours();
+      const d = new Date(h.datetime), hr = zHour(d);
       return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, condition: h.condition, temperature: h.temperature};
     });
     return {
@@ -1801,7 +1804,7 @@ class PgDash extends HTMLElement {
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
-      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -1888,8 +1891,19 @@ class PgDash extends HTMLElement {
     return off.length ? events.filter(e => !off.includes(e.calendarId)) : events;
   }
 
+  /** Clocks, days and calendars follow this display's time zone choice (3.5.0, GitHub #38). */
+  // The calendar's day and month are moments at midnight: on a change of zone they're moved to the same date's midnight there.
+  _followZone() {
+    const before = shownZone(), c = this._cal, days = c && ['at', 'month', 'day'].map(k => (c[k] instanceof Date ? [zYear(c[k]), zMonth(c[k]), zDay(c[k])] : null));
+    if (setZone(zoneFor(this._profile?.timeZone, this._hass)) === before || !c) return;
+    const [at, month, day] = days.map(x => (x ? zDate(...x) : null));
+    this._cal = {...c, ...(at && {at}), ...(month && {month}), ...(day && {day}), events: []};
+    if (this._view === 'calendar' && this._model) this._loadMonth();
+  }
+
   _render() {
     if (!this._model || !this.shadowRoot) return;
+    this._followZone();
     if (this._drag) { this._dirty = true; return; }
     if (this._view === 'settings' && this._section === 'find') this._loadUsage();
     if (this._carPending && Object.keys(this._carPending).length) this._carCheck();
@@ -1916,7 +1930,7 @@ class PgDash extends HTMLElement {
     setData(pg, 'tint', p.tint);            // the flat theme's background color ('auto' follows the time of day)
     setData(pg, 'motion', ctx.motion.mode);
     setData(pg, 'popups', 'new');   // popup-styles.js: 3.0's popup look, on every display
-    setData(pg, 'phase', phaseOf(ctx.now.getHours()));
+    setData(pg, 'phase', phaseOf(zHour(ctx.now)));
     // The device profile, for styles that need to target one combination of system, type and size.
     for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) setData(pg, k, v || null);
     this._layout();
@@ -3641,14 +3655,14 @@ class PgDash extends HTMLElement {
       }
       case 'cal-month': {   // the arrows: a day, a week or a month back or on, by the view (3.0.7)
         const at = calStep(cleanCalView(this._profile.calView), this._cal.at, +el.dataset.d);
-        this._cal = {...this._cal, at, month: new Date(at.getFullYear(), at.getMonth(), 1), day: null, events: []};
+        this._cal = {...this._cal, at, month: zDate(zYear(at), zMonth(at), 1), day: null, events: []};
         this._render();
         return this._loadMonth();
       }
       case 'cal-today': {
-        const n = new Date(), at = new Date(n.getFullYear(), n.getMonth(), n.getDate()), view = cleanCalView(this._profile.calView);
+        const n = new Date(), at = zDate(zYear(n), zMonth(n), zDay(n)), view = cleanCalView(this._profile.calView);
         const same = +calRange(view, this._cal.at).from === +calRange(view, at).from;
-        this._cal = {...this._cal, at, month: new Date(n.getFullYear(), n.getMonth(), 1), day: null, ...(same ? {} : {events: []})};
+        this._cal = {...this._cal, at, month: zDate(zYear(n), zMonth(n), 1), day: null, ...(same ? {} : {events: []})};
         this._render();
         return same ? undefined : this._loadMonth();
       }
@@ -3656,8 +3670,8 @@ class PgDash extends HTMLElement {
         const view = cleanCalView(el.dataset.v), n = new Date(), m = this._cal.month;
         if (view === cleanCalView(this._profile.calView)) return;
         // Into Day or Week from a month: today when it's in that month, otherwise the month's 1st.
-        const at = view !== 'month' && m.getMonth() === n.getMonth() && m.getFullYear() === n.getFullYear() ? new Date(n.getFullYear(), n.getMonth(), n.getDate()) : this._cal.at;
-        this._cal = {...this._cal, at, month: new Date(at.getFullYear(), at.getMonth(), 1), day: null, events: []};
+        const at = view !== 'month' && zMonth(m) === zMonth(n) && zYear(m) === zYear(n) ? zDate(zYear(n), zMonth(n), zDay(n)) : this._cal.at;
+        this._cal = {...this._cal, at, month: zDate(zYear(at), zMonth(at), 1), day: null, events: []};
         await this._save({calView: view});
         this._render();
         return this._loadMonth();
@@ -4514,6 +4528,7 @@ class PgDash extends HTMLElement {
       case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
       case 'set':
         if (el.dataset.k === 'animations') return this._save({animations: el.dataset.v === 'true'});
+        if (el.dataset.k === 'timeZone') { await this._save({timeZone: el.dataset.v}); this._followZone(); return this._loadEvents(); }   // days now start at another midnight (3.5.0)
         if (el.dataset.k === 'hideSidebar') { const on = el.dataset.v === 'true'; await this._save({hideSidebar: on}); this._sidebarAsked = null; return this._sidebarSync(!on); }
         if (el.dataset.k === 'statusOpen' && el.dataset.v === 'false') { const c = this._ctx(); this._attn ||= createAttention(); seenAll(this._attn, c.issues, +c.now); }
         if (el.dataset.k === 'locked') {

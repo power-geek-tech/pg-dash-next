@@ -1,3 +1,4 @@
+import {zDate, zDay, zHour, zMinute, zMonth, zSecond, zYear} from './zone.js';
 // Clock Mode: a dim, full-screen clock over the dashboard. It opens from the PG logo, on a schedule, or as this
 // display's screensaver after a while without a tap. Pure functions here; index.js does the opening and closing.
 
@@ -31,7 +32,7 @@ export const CLOCK_DIALS = ['plain', 'numerals', 'minimal'];
 export const isDial = face => face === 'analog' || face === 'character';
 /** The hands' angles in degrees from 12, for a time: the hour hand creeps with the minutes, the minute hand with the seconds. */
 export function handAngles(now) {
-  const s = now.getSeconds(), m = now.getMinutes() + s / 60, h = (now.getHours() % 12) + m / 60;
+  const s = zSecond(now), m = zMinute(now) + s / 60, h = (zHour(now) % 12) + m / 60;
   return {h: h * 30, m: m * 6, s: s * 6};
 }
 /** The seconds hand sweeps only when this display's motion is fully on: never with Animations off, still or reduced motion. */
@@ -110,10 +111,10 @@ const minutesOf = t => +t.slice(0, 2) * 60 + +t.slice(3);
  */
 export function windowStart(clock, now = new Date()) {
   if (!clock.schedule) return null;
-  const from = minutesOf(clock.from), to = minutesOf(clock.to), m = now.getHours() * 60 + now.getMinutes();
+  const from = minutesOf(clock.from), to = minutesOf(clock.to), m = zHour(now) * 60 + zMinute(now);
   const inside = from < to ? m >= from && m < to : m >= from || m < to || from === to;
   if (!inside) return null;
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (m < from ? 1 : 0), Math.floor(from / 60), from % 60);
+  return zDate(zYear(now), zMonth(now), zDay(now) - (m < from ? 1 : 0), Math.floor(from / 60), from % 60);
 }
 
 /**

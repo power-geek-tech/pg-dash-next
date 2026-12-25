@@ -11,6 +11,7 @@ import {itemName} from './arrange.js';
 import {calendarMark, severalCalendars} from './calmark.js';
 import {weatherIcon, weatherLabel, alarmFor} from './home.js';
 import {SAVERS, SAVER_NAMES, SAVER_NOTES, SAVER_RULES_MAX, SAVER_FACES, FRUIT_TONES, BROKER_TONES, CUSTOM_ACCENTS, cleanSaver, SAVER_VIDEO_SECONDS} from '../core/saver.js';
+import {zDate} from '../core/zone.js';
 
 const MAX_EVENTS = 3;
 const whole = n => Math.round(n);
@@ -87,7 +88,7 @@ function timeSelect(k, value, label, use24, attr = 'data-clock') {
   if (!all.includes(value)) all.push(value);
   return `<label class="ck-when"><span>${label}</span><select class="field" ${attr}="${k}" aria-label="Screen saver ${label.toLowerCase()}">${all.sort().map(t => `<option value="${t}" ${t === value ? 'selected' : ''}>${clockTimeText(t, use24)}</option>`).join('')}</select></label>`;
 }
-function clockTimeText(t, use24) { return timeText(new Date(2000, 0, 1, +t.slice(0, 2), +t.slice(3)), use24); }
+function clockTimeText(t, use24) { return timeText(zDate(2000, 0, 1, +t.slice(0, 2), +t.slice(3)), use24); }
 
 const SV_THUMB = {none: '<div class="sv-thumb none"><i></i></div>', clock: '<div class="sv-thumb clock">10:42</div>', fruit: '<div class="sv-thumb fruit">10:42</div>',
   broker: '<div class="sv-thumb broker"><span>10<i>42</i></span><em></em></div>', pixel: '<div class="sv-thumb pixel"><b>10:42</b></div>', custom: '<div class="sv-thumb custom"><b>10:42</b></div>'};

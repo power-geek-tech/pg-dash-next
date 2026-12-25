@@ -7,6 +7,7 @@ import {HISTORY_RANGES, rangeHours, roomSensors, sensorSection, summarize, niceT
 import {itemBits, sectionAttr} from './arrange.js';
 import {timeText, usDate} from '../core/time.js';
 import {closeX} from './sheets.js';
+import {zDate, zDay, zDayKey, zHour, zMonth, zYear} from '../core/zone.js';
 
 const sensorIcon = kind => (kind === 'humidity' ? 'droplet' : kind?.startsWith('u:') ? 'gauge' : 'thermo');
 
@@ -20,17 +21,15 @@ export function reading(v, kind) {
 /** Labels along the bottom: every 6 hours over a day, each midnight over several days. [fraction, text]. */
 export function timeLabels(start, end, hours, use24 = false) {
   const out = [], span = end - start;
-  const d = new Date(start);
-  d.setMinutes(0, 0, 0);
+  const at = (d, h, day = 0) => zDate(zYear(d), zMonth(d), zDay(d) + day, h);   // a whole hour, in the zone followed (3.5.0)
+  const s0 = new Date(start);
   if (hours <= 24) {
-    d.setHours(Math.ceil(d.getHours() / 6) * 6);
-    for (; d.getTime() <= end; d.setHours(d.getHours() + 6)) {
+    for (let d = at(s0, Math.ceil(zHour(s0) / 6) * 6); d.getTime() <= end; d = at(d, zHour(d) + 6)) {
       const f = (d.getTime() - start) / span;
-      if (f > 0.04 && f < 0.96) out.push([f, use24 ? `${String(d.getHours()).padStart(2, '0')}:00` : `${d.getHours() % 12 || 12} ${d.getHours() < 12 ? 'AM' : 'PM'}`]);
+      if (f > 0.04 && f < 0.96) out.push([f, use24 ? `${String(zHour(d)).padStart(2, '0')}:00` : `${zHour(d) % 12 || 12} ${zHour(d) < 12 ? 'AM' : 'PM'}`]);
     }
   } else {
-    d.setHours(24);
-    for (; d.getTime() <= end; d.setDate(d.getDate() + 1)) {
+    for (let d = at(s0, 0, 1); d.getTime() <= end; d = at(d, 0, 1)) {
       const f = (d.getTime() - start) / span;
       if (f > 0.03 && f < 0.97) out.push([f, usDate(d, {weekday: 'short'})]);
     }
@@ -121,6 +120,6 @@ export function historySheet(ctx, s, data) {
 /** The readout while a finger is on the graph: "71.4° · Tue 3:20 PM". */
 export function readoutText(p, kind, now = new Date(), use24 = false) {
   const d = new Date(p[0]);
-  const day = d.toDateString() === now.toDateString() ? 'Today' : usDate(d, {weekday: 'short'});
+  const day = zDayKey(d) === zDayKey(now) ? 'Today' : usDate(d, {weekday: 'short'});
   return `${reading(p[1], kind)} · ${day} ${timeText(d, use24)}`;
 }

@@ -10,6 +10,7 @@ import {itemBits, sectionAttr} from './arrange.js';
 import {chartPaths, timeLabels} from './history.js';
 import {closeX} from './sheets.js';
 import {carControls, carStartOpts} from '../core/cars.js';
+import {zDayKey} from '../core/zone.js';
 
 // Each car's drawing gets its own color when there's no photo.
 const CAR_TINTS = ['var(--accent)', 'var(--cool)', 'var(--good)', 'var(--heat)'];
@@ -388,7 +389,7 @@ export function carMapSheet(ctx, s) {
   if (!car || !car.where) return '';
   const t = st[car.where], a = t?.attributes || {}, where = carWhere(st, car.where) || 'Unknown';
   const since = t?.last_changed ? new Date(t.last_changed) : null, now = ctx.now || new Date();
-  const sinceTxt = since && Number.isFinite(+since) ? (since.toDateString() === now.toDateString() ? `since ${timeText(since, ctx.use24)}` : `since ${usDate(since, {weekday: 'short', month: 'short', day: 'numeric'})}`) : '';
+  const sinceTxt = since && Number.isFinite(+since) ? (zDayKey(since) === zDayKey(now) ? `since ${timeText(since, ctx.use24)}` : `since ${usDate(since, {weekday: 'short', month: 'short', day: 'numeric'})}`) : '';
   let map;
   if (a.latitude == null || a.longitude == null) map = `<div class="pmap-empty">${icon('pin')}<b>No location to show</b><span>${esc(car.name)} is ${where === 'Home' ? 'home' : where === 'Away' ? 'away' : `at ${esc(where)}`}, but Home Assistant has no GPS position for it.</span></div>`;
   else if (s.map === 'failed') map = `<div class="pmap-empty">${icon('pin')}<b>The map couldn’t load here</b><span>Open the car in Home Assistant to see the map.</span></div>`;
@@ -461,7 +462,7 @@ export function carTiresSheet(ctx, s) {
 /** "7:42 PM" today, "Tue 7:42 PM" earlier. */
 function carWhen(t, now, use24) {
   const d = new Date(t);
-  return `${d.toDateString() === now.toDateString() ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`;
+  return `${zDayKey(d) === zDayKey(now) ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`;
 }
 
 /**
