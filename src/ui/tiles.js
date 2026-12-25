@@ -24,7 +24,7 @@ import {roomOf} from '../core/spaces.js';
 import {CARD_REG, cardOf, cardSizes, cardExists, addChoices, withHaNew, startScreens, isSingle, HELPER_WORDS} from '../core/cardreg.js';
 import {tilesOn, tileLayout, screensFor, cleanTiles, TILE_SIZE_NAMES} from '../core/tileset.js';
 import {analogFace} from './analog.js';
-import {shownTiles, suggestSwap, tileFits, packTiles, placeTiles, tileDims, dimAxis, tilesFit} from '../core/tiles.js';
+import {shownTiles, suggestSwap, tileFits, placeTiles, tileDims, dimAxis, tilesFit} from '../core/tiles.js';
 import {dockOf} from '../core/profiles.js';
 import {watchingNow} from '../core/watching.js';
 import {choreBoard, choresListId, familyPeople} from '../core/family.js';
