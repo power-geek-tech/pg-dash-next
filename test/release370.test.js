@@ -125,3 +125,44 @@ test('106: Settings → Rooms counts hidden names and can show them all; the lis
   const has = {area: id => id === 'den', entity: () => true, device: () => true};
   assert.deepEqual(planImport(readSettings(exportSettings(p)).file, normalizeProfile(defaultProfile('n')), has).profile.roomsNoName, ['den']);
 });
+
+// 3.7.0, item 108: the clock tile is the sky outside, from sun.sun.
+import {daylight} from '../src/core/daylight.js';
+const SUN = (state, attrs) => ({'sun.sun': {state, attributes: attrs}});
+const H = 36e5, NOW = +new Date(2026, 11, 21, 12, 0);
+const iso = ms => new Date(NOW + ms).toISOString();
+
+test('daylight: the phase from the elevation, the arc from next_rising and next_setting', () => {
+  const noon = daylight(SUN('above_horizon', {elevation: 30, rising: false, next_setting: iso(5 * H), next_rising: iso(19 * H)}), NOW);
+  assert.equal(noon.phase, 'day'); assert.equal(noon.sun, true);
+  assert.ok(Math.abs(noon.f - 0.5) < 1e-9, `halfway from the last sunrise (−5 h) to sunset (+5 h): ${noon.f}`);
+  const night = daylight(SUN('below_horizon', {elevation: -40, rising: true, next_rising: iso(3 * H), next_setting: iso(13 * H)}), NOW);
+  assert.equal(night.phase, 'night'); assert.equal(night.sun, false);
+  assert.ok(Math.abs(night.f - 11 / 14) < 1e-9, 'the moon from the last sunset (−11 h) to sunrise (+3 h)');
+  assert.equal(daylight(SUN('below_horizon', {elevation: -2, rising: true, next_rising: iso(.2 * H), next_setting: iso(10 * H)}), NOW).phase, 'dawn');
+  assert.equal(daylight(SUN('above_horizon', {elevation: 3, rising: false, next_rising: iso(14 * H), next_setting: iso(.3 * H)}), NOW).phase, 'dusk');
+  assert.equal(daylight(SUN('below_horizon', {elevation: -4, next_rising: iso(13 * H), next_setting: iso(23.5 * H)}), NOW).phase, 'dusk', 'no rising: nearer the sunset');
+});
+
+test('daylight: without an elevation, 40 minutes either side of sunrise and sunset; without sun.sun, the hour', () => {
+  assert.equal(daylight(SUN('above_horizon', {next_rising: iso(23.8 * H), next_setting: iso(10 * H)}), NOW).phase, 'dawn');
+  assert.equal(daylight(SUN('above_horizon', {next_rising: iso(20 * H), next_setting: iso(6 * H)}), NOW).phase, 'day');
+  assert.equal(daylight({}, NOW).phase, 'day');
+  assert.equal(daylight({}, +new Date(2026, 11, 21, 23, 0)).phase, 'night');
+  assert.equal(daylight({}, +new Date(2026, 11, 21, 6, 40)).phase, 'dawn');
+  assert.equal(daylight({}, +new Date(2026, 11, 21, 19, 10)).phase, 'dusk');
+  const f = daylight({}, NOW).f; assert.ok(f > .4 && f < .5, `noon is a little before the middle of 6:30 to 19:30: ${f}`);
+});
+
+test('clock tile: the sky and the ink follow the phase; Tile effects Off keeps the plain tile', async () => {
+  const at = (ph, el, up) => s => ({...s, 'sun.sun': {state: up ? 'above_horizon' : 'below_horizon', attributes: {elevation: el, next_rising: iso(up ? 18 * H : 4 * H), next_setting: iso(up ? 6 * H : 14 * H)}}});
+  for (const [ph, el, up] of [['day', 30, true], ['night', -30, false]]) {
+    const c = await ctx({}, at(ph, el, up)), v = TILE_VIEWS.clock(c, 'clock', 'l');
+    assert.match(v.cls, new RegExp(`\\bsky-${ph}\\b`));
+    assert.match(v.body, new RegExp(`class="tt-bg tt-sky ${ph}"`));
+    assert.match(v.body, ph === 'day' ? /<b class="sun">/ : /<b class="moon">/);
+    assert.equal(/class="tw"/.test(v.body), ph === 'night', 'stars twinkle only at night');
+  }
+  const off = TILE_VIEWS.clock({...(await ctx()), tileFx: 'off'}, 'clock', 's');
+  assert.doesNotMatch(off.cls, /sky-/); assert.doesNotMatch(off.body, /tt-sky/);
+});

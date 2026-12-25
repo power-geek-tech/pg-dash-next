@@ -21,6 +21,7 @@ import {laundryText} from '../core/laundry.js';
 import {shortcutItem} from '../core/lightfx.js';
 import {haTileView, haMenuRows} from './hacards.js';
 import {roomOf} from '../core/spaces.js';
+import {daylight} from '../core/daylight.js';
 import {CARD_REG, cardOf, cardSizes, cardExists, addChoices, withHaNew, startScreens, isSingle, HELPER_WORDS} from '../core/cardreg.js';
 import {tilesOn, tileLayout, screensFor, cleanTiles, TILE_SIZE_NAMES} from '../core/tileset.js';
 import {analogFace} from './analog.js';
@@ -67,12 +68,21 @@ function roomGlow(ctx, ids) {
   return lit.length ? tlBg(ctx, 'tt-glow', `background:${lit.map((e, i) => `radial-gradient(circle at ${spots[i]},rgba(${glowOf(e)},.34),transparent 46%)`).join(',')}`) : '';
 }
 
-/** The sun's path through the day, or the moon at night, behind the clock. */
-function dayArc(ctx) {
-  const d = ctx.now, mins = zHour(d) * 60 + zMinute(d), up = 418, dn = 1045, sun = mins >= up && mins < dn;
-  const f = sun ? (mins - up) / (dn - up) : ((mins - dn + 1440) % 1440) / (1440 - dn + up), x = 8 + f * 84, y = 86 - Math.sin(f * Math.PI) * 62;
-  const g = sun ? '255,190,90' : '170,185,255', path = Array.from({length: 21}, (_, i) => `${i ? 'L' : 'M'}${(8 + i * 4.2).toFixed(1)} ${(86 - Math.sin(i / 20 * Math.PI) * 62).toFixed(1)}`).join('');
-  return tlBg(ctx, 'tt-arc', `--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--g:${g}`, `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${path}"/></svg><b class="${sun ? '' : 'moon'}"></b>`);
+/** Stars for the night sky, as one background each (static) and a few that twinkle: positions are fixed, so every display agrees. */
+const SKY_STARS = (() => {
+  let a = 11; const r = () => (a = (a * 16807) % 2147483647) / 2147483647, dot = () => `radial-gradient(circle at ${(4 + r() * 92).toFixed(1)}% ${(4 + r() * 62).toFixed(1)}%,#fff ${r() > .7 ? 1.6 : 1}px,transparent ${r() > .7 ? 2.4 : 1.8}px)`;
+  return {still: Array.from({length: 12}, dot).join(','), tw: Array.from({length: 5}, dot).join(',')};
+})();
+/**
+ * The light outside behind the clock (3.7.0, item 108): the tile is the sky, from sun.sun (`daylight()`): blue by day, warm at dawn and
+ * dusk, deep blue with a crescent moon and stars at night, the sun or moon on its arc between sunrise and sunset. Static gradients,
+ * painted once a minute with the clock; only the stars' opacity moves. The phase also goes on the tile (`sky-<phase>`) for its ink.
+ */
+function daySky(ctx) {
+  const d = daylight(ctx.states, ctx.now), x = 8 + d.f * 84, y = 82 - Math.sin(d.f * Math.PI) * 60, low = d.phase === 'dawn' || d.phase === 'dusk';
+  const orb = d.sun ? '<b class="sun"></b>' : low ? '' : '<b class="moon"></b>';
+  const stars = d.phase === 'day' ? '' : `<s style="background:${SKY_STARS.still}"></s>${d.phase === 'night' ? `<s class="tw" style="background:${SKY_STARS.tw}"></s>` : ''}`;
+  return {phase: d.phase, html: tlBg(ctx, `tt-sky ${d.phase}`, `--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--hx:${d.phase === 'dawn' || (d.phase !== 'dusk' && d.f < .5) ? 15 : 85}%`, `${stars}<u></u>${orb}`)};
 }
 
 /** "2 PM", or "14:00" in 24-hour time. */
@@ -108,21 +118,21 @@ export const TILE_VIEWS = {
     const c = clockParts(ctx.now, ctx.use24), date = usDate(ctx.now, {weekday: 'long', month: 'long', day: 'numeric'});
     const alarm = z === 'l' || z === 'w' ? alarmLines(ctx, z === 'l' ? 3 : 1) : '';
     const t = cleanTiles(ctx.p.tiles), look = t.clock, secs = t.clockSec && ctx.motion?.mode === 'on', label = `${c.time}${c.ampm ? ` ${c.ampm}` : ''}, ${date}`;
-    const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? 1 : 0);
+    const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? 1 : 0), sky = daySky(ctx), lit = sky.html ? ` sky-${sky.phase}` : '';
     const greet = `${alarm}<div><div class="tt-greet">${esc(greetingFor(zHour(ctx.now), primaryName(ctx)))}</div><div class="tt-s">${esc(date)}</div></div>`;
     // Beside a dial, the stacked numbers or the one-line time on a wide tile, there's room for the date, one alarm and one pill.
     const side = `<div class="tt-clk-side"><div class="tt-s">${esc(date)}</div>${alarm}${pills}</div>`;
     if (look !== 'digital' && look !== 'stacked') {   // a dial; Bolt is too small to read on a small tile, so it gets the plain dial there
       const lk = look === 'character' && z === 's' ? 'plain' : look;
       const dial = `<div class="tt-dial" data-key="tt-dial-${lk}">${analogFace({now: ctx.now, look: lk, seconds: secs, label: timeText(ctx.now, ctx.use24)})}</div>`;
-      return {cls: `clk tt-an tt-an-${lk}`, label, body: `${dayArc(ctx)}${dial}${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
+      return {cls: `clk tt-an tt-an-${lk}${lit}`, label, body: `${sky.html}${dial}${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
     }
     const sec = secs ? `<span class="tt-sec" data-tsec>:${String(zSecond(ctx.now)).padStart(2, '0')}</span>` : '';
     const [hh, mm] = c.time.split(':');
-    if (look === 'stacked') return {cls: 'clk tt-stk', label, body: `${dayArc(ctx)}<div class="tt-clock tt-stack num"><span>${hh}</span><span>${mm}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</span></div>${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
+    if (look === 'stacked') return {cls: `clk tt-stk${lit}`, label, body: `${sky.html}<div class="tt-clock tt-stack num"><span>${hh}</span><span>${mm}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</span></div>${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
     // Wide: the time beside its side column, as the stacked numbers have it. Under the time, the date, alarm and pills were cut off.
-    if (z === 'w') return {cls: 'clk tt-dw', label, body: `${dayArc(ctx)}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>${side}`};
-    return {cls: 'clk', label, body: `${dayArc(ctx)}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
+    if (z === 'w') return {cls: `clk tt-dw${lit}`, label, body: `${sky.html}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>${side}`};
+    return {cls: `clk${lit}`, label, body: `${sky.html}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
       ${z === 'l' ? greet : ''}
       ${pills}`};
   },

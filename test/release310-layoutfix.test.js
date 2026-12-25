@@ -13,10 +13,10 @@ const ctx = (tiles = {}) => ({m, p: normalizeProfile({...defaultProfile('d'), ro
 
 test('Digital at Wide: the time beside a side column with the date, as Stacked has', () => {
   const v = TILE_VIEWS.clock(ctx(), 'clock', 'w');
-  assert.equal(v.cls, 'clk tt-dw');
+  assert.match(v.cls, /^clk tt-dw( sky-\w+)?$/);   // 3.7.0: plus the sky's phase
   assert.match(v.body, /class="tt-clock num">10:42<small>AM<\/small><\/div><div class="tt-clk-side"><div class="tt-s">Tuesday, December 22<\/div>/);
   assert.doesNotMatch(TILE_VIEWS.clock(ctx(), 'clock', 'l').body, /tt-clk-side/, 'Large keeps its greeting and pills under the time');
-  assert.doesNotMatch(TILE_VIEWS.clock(ctx(), 'clock', 's').body, /tt-clk-side|tt-s/, 'Small is the time alone');
+  assert.doesNotMatch(TILE_VIEWS.clock(ctx(), 'clock', 's').body, /tt-clk-side|class="tt-s"/, 'Small is the time alone');
   const css = readFileSync(new URL('../src/ui/tile-styles.js', import.meta.url), 'utf8');
   assert.match(css, /\.clk\.tt-w\.tt-dw\{flex-direction:row/);
 });

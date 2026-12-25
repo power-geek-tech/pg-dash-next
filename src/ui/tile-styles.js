@@ -76,10 +76,22 @@ ${TT}.clk .tt-clk-side{display:flex;flex-direction:column;justify-content:center
 .pg[data-sheet] .tt .an-sec{visibility:hidden}
 ${TT} .tt-greet{font-size:32px;font-weight:650;letter-spacing:-.02em;line-height:1.15}
 ${TT}.clk .alarm-row,${TT}.clk .nalarm{font-size:17px}
-${TT} .tt-arc{color:rgba(var(--g),.42);background:radial-gradient(circle at var(--x) var(--y),rgba(var(--g),.2),transparent 46%)}
-${TT} .tt-arc svg{width:100%;height:100%}${TT} .tt-arc path{fill:none;stroke:currentColor;stroke-width:.5;stroke-dasharray:1 1.6;vector-effect:non-scaling-stroke}
-${TT} .tt-arc b{position:absolute;left:var(--x);top:var(--y);width:26px;height:26px;margin:-13px;border-radius:13px;background:rgb(var(--g));box-shadow:0 0 26px 7px rgba(var(--g),.5)}
-${TT} .tt-arc b.moon{background:#dfe6ff;box-shadow:0 0 22px 4px rgba(150,170,255,.4)}
+/* The clock tile is the sky outside (3.7.0, item 108): a fixed gradient per phase, the sun or a crescent moon on its arc, a glow along
+   the horizon at dawn and dusk, stars at night. Painted once a minute; only the twinkling stars' opacity moves. The tile's own ink follows. */
+${TT} .tt-sky{border-radius:inherit}
+${TT} .tt-sky.day{background:linear-gradient(180deg,#3b8de0 0%,#68aeec 52%,#b4daf6 100%)}
+${TT} .tt-sky.dawn{background:linear-gradient(180deg,#26326e 0%,#6a5596 42%,#d9837f 78%,#ffc38c 100%)}
+${TT} .tt-sky.dusk{background:linear-gradient(180deg,#191f52 0%,#53377a 42%,#c25c68 78%,#f0a05c 100%)}
+${TT} .tt-sky.night{background:linear-gradient(180deg,#040920 0%,#0b1434 58%,#16234a 100%)}
+${TT} .tt-sky s{position:absolute;inset:0;display:block;text-decoration:none}${TT} .tt-sky:is(.dawn,.dusk) s{opacity:.35}
+${TT} .tt-sky u{position:absolute;left:calc(var(--hx) - 60%);bottom:-34%;width:120%;height:62%;border-radius:50%;background:radial-gradient(closest-side,rgba(255,206,140,.55),transparent);display:block}
+${TT} .tt-sky.day u{background:radial-gradient(closest-side,rgba(255,255,255,.4),transparent)}${TT} .tt-sky.night u{background:radial-gradient(closest-side,rgba(110,130,220,.22),transparent)}
+${TT} .tt-sky b{position:absolute;left:var(--x);top:var(--y);width:30px;height:30px;margin:-15px;border-radius:50%}
+${TT} .tt-sky b.sun{background:radial-gradient(circle,#fff6c8 0 38%,#ffd75e 62%,#ffc23d);box-shadow:0 0 34px 12px rgba(255,214,110,.55)}
+${TT} .tt-sky:is(.dawn,.dusk) b.sun{background:radial-gradient(circle,#ffe6b0 0 38%,#ffa85c);box-shadow:0 0 34px 14px rgba(255,150,90,.5)}
+${TT} .tt-sky b.moon{box-shadow:inset -9px -4px 0 0 #e8ecff,0 0 26px 2px rgba(170,190,255,.28)}
+${TT}.clk[class*=sky-]{--ink:#fff;--ink2:rgba(255,255,255,.78);--track:rgba(8,12,36,.36);--glass-solid:#0d1638;color:var(--ink)}
+${TT}.clk.sky-day{--ink:#0a1a2e;--ink2:rgba(10,26,46,.7);--track:rgba(255,255,255,.42);--glass-solid:#e6f2fc}
 /* lights, fans, shades: the level fills the tile in the bulb's color (or the accent) */
 ${TT} .fill{position:absolute;inset:0;background:rgba(var(--c),.34);transform-origin:0 50%;transform:scaleX(var(--v));transition:transform .25s;pointer-events:none}
 .pg[data-sliders=accent] ${TT} .fill{background:color-mix(in srgb,var(--accent) 34%,transparent)}
@@ -209,7 +221,7 @@ ${MOVE} ${TH}[data-tfx=full] .tt .tt-do b{animation:tteq .9s ease-in-out infinit
 ${MOVE} ${TH}[data-tfx=full] .tt.tt-fan.on .tt-ic svg.i{animation:ttfan calc(2.4s / var(--spd)) linear infinite}@keyframes ttfan{to{transform:rotate(360deg)}}
 ${MOVE} ${TH}[data-tfx=full] .tt .tt-breath{animation:ttbreath 3.4s ease-in-out infinite alternate}@keyframes ttbreath{from{opacity:.25}to{opacity:.85}}
 ${MOVE} ${TH}[data-tfx=full] .tt.arted:not(.paused)>canvas.tt-blur{animation:ttken 22s ease-in-out infinite alternate}@keyframes ttken{to{transform:scale(1.16)}}
-${MOVE} ${TH}[data-tfx=full] .tt .tt-dot{animation:ttblink 1.6s ease-in-out infinite alternate}@keyframes ttblink{to{opacity:.3}}
+${MOVE} ${TH}[data-tfx=full] .tt .tt-sky .tw{will-change:opacity;animation:ttblink 2.8s ease-in-out infinite alternate}${MOVE} ${TH}[data-tfx=full] .tt .tt-dot{animation:ttblink 1.6s ease-in-out infinite alternate}@keyframes ttblink{to{opacity:.3}}
 ${MOVE} ${TH}[data-tfx=full] .tt.tt-run .tt-wave b{animation:ttrise 4s ease-in-out infinite alternate}@keyframes ttrise{from{transform:translateY(6%)}to{transform:none}}
 .pg:not([data-motion=on]) ${TT}.born{animation:none}
 @media (prefers-reduced-motion:reduce){${TT},${TT} *,${TT}::before{animation:none!important;transition:none!important}}

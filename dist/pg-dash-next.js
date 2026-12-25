@@ -6711,10 +6711,22 @@ ${TT}.clk .tt-clk-side{display:flex;flex-direction:column;justify-content:center
 .pg[data-sheet] .tt .an-sec{visibility:hidden}
 ${TT} .tt-greet{font-size:32px;font-weight:650;letter-spacing:-.02em;line-height:1.15}
 ${TT}.clk .alarm-row,${TT}.clk .nalarm{font-size:17px}
-${TT} .tt-arc{color:rgba(var(--g),.42);background:radial-gradient(circle at var(--x) var(--y),rgba(var(--g),.2),transparent 46%)}
-${TT} .tt-arc svg{width:100%;height:100%}${TT} .tt-arc path{fill:none;stroke:currentColor;stroke-width:.5;stroke-dasharray:1 1.6;vector-effect:non-scaling-stroke}
-${TT} .tt-arc b{position:absolute;left:var(--x);top:var(--y);width:26px;height:26px;margin:-13px;border-radius:13px;background:rgb(var(--g));box-shadow:0 0 26px 7px rgba(var(--g),.5)}
-${TT} .tt-arc b.moon{background:#dfe6ff;box-shadow:0 0 22px 4px rgba(150,170,255,.4)}
+/* The clock tile is the sky outside (3.7.0, item 108): a fixed gradient per phase, the sun or a crescent moon on its arc, a glow along
+   the horizon at dawn and dusk, stars at night. Painted once a minute; only the twinkling stars' opacity moves. The tile's own ink follows. */
+${TT} .tt-sky{border-radius:inherit}
+${TT} .tt-sky.day{background:linear-gradient(180deg,#3b8de0 0%,#68aeec 52%,#b4daf6 100%)}
+${TT} .tt-sky.dawn{background:linear-gradient(180deg,#26326e 0%,#6a5596 42%,#d9837f 78%,#ffc38c 100%)}
+${TT} .tt-sky.dusk{background:linear-gradient(180deg,#191f52 0%,#53377a 42%,#c25c68 78%,#f0a05c 100%)}
+${TT} .tt-sky.night{background:linear-gradient(180deg,#040920 0%,#0b1434 58%,#16234a 100%)}
+${TT} .tt-sky s{position:absolute;inset:0;display:block;text-decoration:none}${TT} .tt-sky:is(.dawn,.dusk) s{opacity:.35}
+${TT} .tt-sky u{position:absolute;left:calc(var(--hx) - 60%);bottom:-34%;width:120%;height:62%;border-radius:50%;background:radial-gradient(closest-side,rgba(255,206,140,.55),transparent);display:block}
+${TT} .tt-sky.day u{background:radial-gradient(closest-side,rgba(255,255,255,.4),transparent)}${TT} .tt-sky.night u{background:radial-gradient(closest-side,rgba(110,130,220,.22),transparent)}
+${TT} .tt-sky b{position:absolute;left:var(--x);top:var(--y);width:30px;height:30px;margin:-15px;border-radius:50%}
+${TT} .tt-sky b.sun{background:radial-gradient(circle,#fff6c8 0 38%,#ffd75e 62%,#ffc23d);box-shadow:0 0 34px 12px rgba(255,214,110,.55)}
+${TT} .tt-sky:is(.dawn,.dusk) b.sun{background:radial-gradient(circle,#ffe6b0 0 38%,#ffa85c);box-shadow:0 0 34px 14px rgba(255,150,90,.5)}
+${TT} .tt-sky b.moon{box-shadow:inset -9px -4px 0 0 #e8ecff,0 0 26px 2px rgba(170,190,255,.28)}
+${TT}.clk[class*=sky-]{--ink:#fff;--ink2:rgba(255,255,255,.78);--track:rgba(8,12,36,.36);--glass-solid:#0d1638;color:var(--ink)}
+${TT}.clk.sky-day{--ink:#0a1a2e;--ink2:rgba(10,26,46,.7);--track:rgba(255,255,255,.42);--glass-solid:#e6f2fc}
 /* lights, fans, shades: the level fills the tile in the bulb's color (or the accent) */
 ${TT} .fill{position:absolute;inset:0;background:rgba(var(--c),.34);transform-origin:0 50%;transform:scaleX(var(--v));transition:transform .25s;pointer-events:none}
 .pg[data-sliders=accent] ${TT} .fill{background:color-mix(in srgb,var(--accent) 34%,transparent)}
@@ -6844,7 +6856,7 @@ ${MOVE} ${TH}[data-tfx=full] .tt .tt-do b{animation:tteq .9s ease-in-out infinit
 ${MOVE} ${TH}[data-tfx=full] .tt.tt-fan.on .tt-ic svg.i{animation:ttfan calc(2.4s / var(--spd)) linear infinite}@keyframes ttfan{to{transform:rotate(360deg)}}
 ${MOVE} ${TH}[data-tfx=full] .tt .tt-breath{animation:ttbreath 3.4s ease-in-out infinite alternate}@keyframes ttbreath{from{opacity:.25}to{opacity:.85}}
 ${MOVE} ${TH}[data-tfx=full] .tt.arted:not(.paused)>canvas.tt-blur{animation:ttken 22s ease-in-out infinite alternate}@keyframes ttken{to{transform:scale(1.16)}}
-${MOVE} ${TH}[data-tfx=full] .tt .tt-dot{animation:ttblink 1.6s ease-in-out infinite alternate}@keyframes ttblink{to{opacity:.3}}
+${MOVE} ${TH}[data-tfx=full] .tt .tt-sky .tw{will-change:opacity;animation:ttblink 2.8s ease-in-out infinite alternate}${MOVE} ${TH}[data-tfx=full] .tt .tt-dot{animation:ttblink 1.6s ease-in-out infinite alternate}@keyframes ttblink{to{opacity:.3}}
 ${MOVE} ${TH}[data-tfx=full] .tt.tt-run .tt-wave b{animation:ttrise 4s ease-in-out infinite alternate}@keyframes ttrise{from{transform:translateY(6%)}to{transform:none}}
 .pg:not([data-motion=on]) ${TT}.born{animation:none}
 @media (prefers-reduced-motion:reduce){${TT},${TT} *,${TT}::before{animation:none!important;transition:none!important}}
@@ -13301,6 +13313,25 @@ const name = ev && (people[ev.context_user_id] || ev.context_name || ev.context_
 return name ? {...r, by: name} : r;
 });
 }
+// \u2500\u2500 src/core/daylight.js
+const DAY = 864e5, TWILIGHT = 40 * 60e3;
+function sunTimes(sun, now) {
+const rise = Date.parse(sun?.attributes?.next_rising), set = Date.parse(sun?.attributes?.next_setting);
+if (Number.isFinite(rise) && Number.isFinite(set)) return {rise, set};
+const d = new Date(now), mins = zHour(d) * 60 + zMinute(d), at = m => now + ((m - mins + 1440) % 1440) * 60e3 - (now % 60e3);
+return {rise: at(390), set: at(1170)};
+}
+function daylight(states, now = Date.now()) {
+const t = +now, s = states?.['sun.sun'], {rise, set} = sunTimes(s, t);
+const up = s && (s.state === 'above_horizon' || s.state === 'below_horizon') ? s.state === 'above_horizon' : set < rise;
+const from = up ? rise - DAY : set - DAY, to = up ? set : rise, f = Math.min(1, Math.max(0, (t - from) / (to - from)));
+const el = Number(s?.attributes?.elevation);
+const toRise = Math.min(rise - t, t - (rise - DAY)), toSet = Math.min(set - t, t - (set - DAY)), morning = toRise < toSet;
+let phase;
+if (s?.attributes?.elevation != null && Number.isFinite(el)) phase = el < -5 ? 'night' : el < 7 ? ((s.attributes.rising ?? morning) ? 'dawn' : 'dusk') : 'day';
+else phase = Math.min(toRise, toSet) < TWILIGHT ? (morning ? 'dawn' : 'dusk') : up ? 'day' : 'night';
+return {phase, sun: up, f};
+}
 // \u2500\u2500 src/core/cardreg.js
 const CARD_KINDS = ['House', 'Weather & climate', 'Lights, fans, shades', 'Scenes', 'Scripts', 'Automations', 'Helpers', 'Speakers & TVs', 'Cameras', 'Doors & security', 'Vehicles', 'Appliances & plugs', 'Rooms', 'People', 'Calendar & to-dos', 'Sports', 'Other'];
 const ents = (m, f) => Object.values(m.entities).filter(f).sort((a, b) => a.name.localeCompare(b.name));
@@ -13551,11 +13582,15 @@ function roomGlow(ctx, ids) {
 const lit = ids.map(id => ctx.m.entities[id]).filter(e => e?.kind === 'light' && e.on && !e.members).slice(0, 4), spots = ['86% 20%', '96% 70%', '62% 98%', '55% 8%'];
 return lit.length ? tlBg(ctx, 'tt-glow', `background:${lit.map((e, i) => `radial-gradient(circle at ${spots[i]},rgba(${glowOf(e)},.34),transparent 46%)`).join(',')}`) : '';
 }
-function dayArc(ctx) {
-const d = ctx.now, mins = zHour(d) * 60 + zMinute(d), up = 418, dn = 1045, sun = mins >= up && mins < dn;
-const f = sun ? (mins - up) / (dn - up) : ((mins - dn + 1440) % 1440) / (1440 - dn + up), x = 8 + f * 84, y = 86 - Math.sin(f * Math.PI) * 62;
-const g = sun ? '255,190,90' : '170,185,255', path = Array.from({length: 21}, (_, i) => `${i ? 'L' : 'M'}${(8 + i * 4.2).toFixed(1)} ${(86 - Math.sin(i / 20 * Math.PI) * 62).toFixed(1)}`).join('');
-return tlBg(ctx, 'tt-arc', `--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--g:${g}`, `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${path}"/></svg><b class="${sun ? '' : 'moon'}"></b>`);
+const SKY_STARS = (() => {
+let a = 11; const r = () => (a = (a * 16807) % 2147483647) / 2147483647, dot = () => `radial-gradient(circle at ${(4 + r() * 92).toFixed(1)}% ${(4 + r() * 62).toFixed(1)}%,#fff ${r() > .7 ? 1.6 : 1}px,transparent ${r() > .7 ? 2.4 : 1.8}px)`;
+return {still: Array.from({length: 12}, dot).join(','), tw: Array.from({length: 5}, dot).join(',')};
+})();
+function daySky(ctx) {
+const d = daylight(ctx.states, ctx.now), x = 8 + d.f * 84, y = 82 - Math.sin(d.f * Math.PI) * 60, low = d.phase === 'dawn' || d.phase === 'dusk';
+const orb = d.sun ? '<b class="sun"></b>' : low ? '' : '<b class="moon"></b>';
+const stars = d.phase === 'day' ? '' : `<s style="background:${SKY_STARS.still}"></s>${d.phase === 'night' ? `<s class="tw" style="background:${SKY_STARS.tw}"></s>` : ''}`;
+return {phase: d.phase, html: tlBg(ctx, `tt-sky ${d.phase}`, `--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--hx:${d.phase === 'dawn' || (d.phase !== 'dusk' && d.f < .5) ? 15 : 85}%`, `${stars}<u></u>${orb}`)};
 }
 const tlHour = (ctx, at) => { const hr = zHour(new Date(at)); return ctx.use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
 function watchPills(ctx, max) {
@@ -13577,19 +13612,19 @@ clock: (ctx, id, z) => {
 const c = clockParts(ctx.now, ctx.use24), date = usDate(ctx.now, {weekday: 'long', month: 'long', day: 'numeric'});
 const alarm = z === 'l' || z === 'w' ? alarmLines(ctx, z === 'l' ? 3 : 1) : '';
 const t = cleanTiles(ctx.p.tiles), look = t.clock, secs = t.clockSec && ctx.motion?.mode === 'on', label = `${c.time}${c.ampm ? ` ${c.ampm}` : ''}, ${date}`;
-const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? 1 : 0);
+const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? 1 : 0), sky = daySky(ctx), lit = sky.html ? ` sky-${sky.phase}` : '';
 const greet = `${alarm}<div><div class="tt-greet">${esc(greetingFor(zHour(ctx.now), primaryName(ctx)))}</div><div class="tt-s">${esc(date)}</div></div>`;
 const side = `<div class="tt-clk-side"><div class="tt-s">${esc(date)}</div>${alarm}${pills}</div>`;
 if (look !== 'digital' && look !== 'stacked') {
 const lk = look === 'character' && z === 's' ? 'plain' : look;
 const dial = `<div class="tt-dial" data-key="tt-dial-${lk}">${analogFace({now: ctx.now, look: lk, seconds: secs, label: timeText(ctx.now, ctx.use24)})}</div>`;
-return {cls: `clk tt-an tt-an-${lk}`, label, body: `${dayArc(ctx)}${dial}${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
+return {cls: `clk tt-an tt-an-${lk}${lit}`, label, body: `${sky.html}${dial}${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
 }
 const sec = secs ? `<span class="tt-sec" data-tsec>:${String(zSecond(ctx.now)).padStart(2, '0')}</span>` : '';
 const [hh, mm] = c.time.split(':');
-if (look === 'stacked') return {cls: 'clk tt-stk', label, body: `${dayArc(ctx)}<div class="tt-clock tt-stack num"><span>${hh}</span><span>${mm}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</span></div>${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
-if (z === 'w') return {cls: 'clk tt-dw', label, body: `${dayArc(ctx)}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>${side}`};
-return {cls: 'clk', label, body: `${dayArc(ctx)}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
+if (look === 'stacked') return {cls: `clk tt-stk${lit}`, label, body: `${sky.html}<div class="tt-clock tt-stack num"><span>${hh}</span><span>${mm}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</span></div>${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
+if (z === 'w') return {cls: `clk tt-dw${lit}`, label, body: `${sky.html}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>${side}`};
+return {cls: `clk${lit}`, label, body: `${sky.html}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
       ${z === 'l' ? greet : ''}
       ${pills}`};
 },
