@@ -302,3 +302,61 @@ test('109: hidden readings survive an export and import', async () => {
   const plan = planImport(readSettings(exportSettings(p)).file, c.p, has);
   assert.deepEqual(plan.profile.hidden['rr:office'], [RR_HUM]);
 });
+
+// 3.7.0, item 110: a photo on a shortcut tile, uploaded to Home Assistant; this display's own, else the household's.
+import {cleanTilePhotos, tilePhotoOf, withTilePhoto, photoable, TILE_PHOTO_MAX} from '../src/core/tilephotos.js';
+import {normalizeHousehold} from '../src/core/profiles.js';
+import {photoRows} from '../src/ui/tiles.js';
+
+const PH = n => `/api/image/serve/img${n}/512x512`;
+test('tile photos: only shortcuts, only Home Assistant pictures at 512, at most 40', () => {
+  assert.ok(photoable('scene.a') && photoable('script.b') && photoable('automation.c') && photoable('input_button.d'));
+  assert.ok(!photoable('light.a') && !photoable('scene.'));
+  assert.deepEqual(cleanTilePhotos({'scene.a': PH(1), 'light.b': PH(2), 'script.c': '/api/image/serve/x/original', 'script.d': 'https://x/y.jpg', 'script.e': 5}), {'scene.a': PH(1)});
+  const many = Object.fromEntries(Array.from({length: 50}, (_, i) => [`scene.s${i}`, PH(i)]));
+  assert.equal(Object.keys(cleanTilePhotos(many)).length, TILE_PHOTO_MAX);
+  assert.equal(withTilePhoto(cleanTilePhotos(many), 'scene.new', PH(99)), null, 'full: refused');
+  assert.equal(withTilePhoto(cleanTilePhotos(many), 'scene.s0', PH(99))['scene.s0'], PH(99), 'a change still fits');
+  assert.deepEqual(withTilePhoto({'scene.a': PH(1)}, 'scene.a', null), {});
+  assert.deepEqual(normalizeProfile({...defaultProfile('d'), tilePhotos: {'scene.a': PH(1), 'x': 1}}).tilePhotos, {'scene.a': PH(1)});
+  assert.deepEqual(normalizeHousehold({tilePhotos: {'script.a': PH(2)}}).tilePhotos, {'script.a': PH(2)});
+  assert.deepEqual(normalizeHousehold(null).tilePhotos, {});
+});
+
+test('tile photos: this display first, then every display', () => {
+  assert.deepEqual(tilePhotoOf({'scene.a': PH(1)}, {'scene.a': PH(2)}, 'scene.a'), {url: PH(1), every: false});
+  assert.deepEqual(tilePhotoOf({}, {'scene.a': PH(2)}, 'scene.a'), {url: PH(2), every: true});
+  assert.equal(tilePhotoOf({}, {}, 'scene.a'), null);
+});
+
+test('tile photos: a scene and an automation tile draw the photo under the scrim; without one, the icon as before', async () => {
+  const c = await ctx({tilePhotos: {'scene.living_room_movie_night': PH(1)}});
+  const plain = await ctx();
+  const v = TILE_VIEWS.scene(c, 'scene.living_room_movie_night', 'm');
+  assert.match(v.cls, /tt-pic tt-shot/);
+  assert.ok(v.body.includes(`src="${PH(1)}"`));
+  assert.ok(!TILE_VIEWS.scene(plain, 'scene.living_room_movie_night', 'm').cls.includes('tt-pic'));
+  const auto = Object.keys(c.m.entities).find(x => x.startsWith('automation.'));
+  if (auto) {
+    const a = TILE_VIEWS.automation({...c, tilePhotos: {[auto]: PH(3)}}, auto, 'm');
+    assert.match(a.cls, /tt-auto tt-pic tt-shot/);
+    assert.ok(a.body.startsWith('<i class="tt-rph"'));
+  }
+});
+
+test('tile photos: the menu offers upload to admins only, and the every-display switch once there is a photo', async () => {
+  const id = 'scene.living_room_movie_night', c = await ctx();
+  const a = photoRows({...c, admin: true}, id);
+  assert.match(a, /data-tile-photo="scene\.living_room_movie_night"/);
+  assert.ok(!a.includes('tile-photo-every'), 'no switch before a photo');
+  const own = {...c, p: {...c.p, tilePhotos: {[id]: PH(1)}}};
+  const b = photoRows({...own, admin: true}, id);
+  assert.match(b, /data-act="tile-photo-every"[^>]*aria-checked="false"/);
+  assert.match(b, /tile-photo-off/);
+  assert.match(photoRows({...c, admin: true, tilePhotos: {[id]: PH(2)}}, id), /aria-checked="true"/);
+  const n = photoRows({...own, admin: false}, id);
+  assert.ok(!n.includes('data-tile-photo') && !n.includes('tile-photo-off'));
+  assert.match(n, /only an administrator can change it/);
+  assert.match(photoRows({...c, admin: false}, id), /Only an administrator can add photos/);
+  assert.equal(photoRows({...c, admin: true}, 'light.kitchen'), '');
+});

@@ -66,6 +66,7 @@ ${TT}>.tt-rph::after{content:"";position:absolute;inset:0;background:linear-grad
 ${TT}.tt-s.tt-pic>.tt-rph::after{background:rgba(0,0,0,.5)}
 ${TT}.tt-gray>.tt-rph img{filter:grayscale(1) brightness(.8)}
 ${TT}.tt-pic{--ink:#fff;--ink2:rgba(255,255,255,.82);--track:rgba(255,255,255,.2);--glass-solid:#30333a;color:#fff;border-color:transparent;text-shadow:0 1px 5px rgba(0,0,0,.55)}
+${TT}.tt-shot .tt-bgic{display:none}
 ${TT}.tt-pic .tt-pill{background:rgba(20,22,26,.62);color:#fff;text-shadow:none}
 /* the clock */
 ${TT}.clk .tt-clock{font-size:148px;font-weight:600;letter-spacing:-.06em;line-height:.95}

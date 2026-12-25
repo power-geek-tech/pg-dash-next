@@ -2092,6 +2092,29 @@ const w = width / z, h = height / z;
 const name = LAYOUTS.includes(layout) ? layout : autoLayout(w, h, deviceType);
 return {name, width: Math.round(w), height: Math.round(h), zoom: z, tiny: name === 'mini' && h < 400};
 }
+// \u2500\u2500 src/core/tilephotos.js
+const PHOTO_DOMAINS = ['scene', 'script', 'automation', 'input_button'];
+const TILE_PHOTO_MAX = 40;
+const ID = /^(scene|script|automation|input_button)\.\w{1,120}$/;
+const URL = /^\/api\/image\/serve\/[\w-]{1,64}\/512x512$/;
+const photoable = id => typeof id === 'string' && ID.test(id);
+const isTilePhoto = url => typeof url === 'string' && URL.test(url);
+function cleanTilePhotos(v) {
+const src = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+return Object.fromEntries(Object.entries(src).filter(([id, url]) => photoable(id) && isTilePhoto(url)).slice(0, TILE_PHOTO_MAX));
+}
+function tilePhotoOf(own, house, id) {
+if (!photoable(id)) return null;
+if (isTilePhoto(own?.[id])) return {url: own[id], every: false};
+if (isTilePhoto(house?.[id])) return {url: house[id], every: true};
+return null;
+}
+function withTilePhoto(map, id, url) {
+const {[id]: _was, ...rest} = cleanTilePhotos(map);
+if (!url) return rest;
+if (!photoable(id) || !isTilePhoto(url) || Object.keys(rest).length >= TILE_PHOTO_MAX) return null;
+return {...rest, [id]: url};
+}
 // \u2500\u2500 src/core/calextras.js
 const CAL_CREATE = 1, CAL_DELETE = 2, CAL_UPDATE = 4;
 const CAL_CAN = {create: CAL_CREATE, delete: CAL_DELETE, update: CAL_UPDATE};
@@ -4074,7 +4097,7 @@ guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
 return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', roomsGray: false, roomsNoName: [], homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', roomsGray: false, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
@@ -4232,6 +4255,7 @@ flatColor: p.flatColor === 'kind' ? 'kind' : 'neutral',
 flatPhoto: isUploadedPhoto(p.flatPhoto) ? p.flatPhoto : null,
 roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
 roomsGray: p.roomsGray === true,
+tilePhotos: cleanTilePhotos(p.tilePhotos),
 roomsNoName: [...new Set((list(p.roomsNoName) || []).filter(s => typeof s === 'string' && s))].slice(0, 300),
 homeStyle: p.homeStyle === 'tiles' ? 'tiles' : 'classic',
 tiles: p.tiles && typeof p.tiles === 'object' && !Array.isArray(p.tiles) ? cleanTiles(p.tiles) : null,
@@ -4359,7 +4383,8 @@ const announceSets = cleanSets(h?.announceSets);
 const alarms = cleanAlarms(h?.alarms);
 const ringDevice = cleanMap(h?.ringDevice, (id, svc) => /^person\.\w+$/.test(id) && /^mobile_app_[a-z0-9_]+$/.test(svc));
 const calPeople = cleanMap(h?.calPeople, (id, who) => /^calendar\.\w+$/.test(id) && /^person\.\w+$/.test(who));
-return {hidden, carPhotos, calColors, calPeople, watchCleared, camShortcuts, announceSets, alarms, ringDevice, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
+const tilePhotos = cleanTilePhotos(h?.tilePhotos);
+return {hidden, carPhotos, tilePhotos, calColors, calPeople, watchCleared, camShortcuts, announceSets, alarms, ringDevice, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
 }
 const fieldsIn = p => Object.keys(defaultProfile('')).filter(k => Object.hasOwn(p, k)).length;
 function recover(saved, own) {
@@ -4452,6 +4477,11 @@ return writeRemote();
 async setCarPhoto(device, url) {
 const {[device]: _was, ...rest} = household.carPhotos || {};
 household = normalizeHousehold({...household, carPhotos: url ? {...rest, [device]: url} : rest, updatedAt: now()});
+writeLocal();
+return writeRemote();
+},
+async setTilePhotos(map) {
+household = normalizeHousehold({...household, tilePhotos: map, updatedAt: now()});
 writeLocal();
 return writeRemote();
 },
@@ -6702,6 +6732,7 @@ ${TT}>.tt-rph::after{content:"";position:absolute;inset:0;background:linear-grad
 ${TT}.tt-s.tt-pic>.tt-rph::after{background:rgba(0,0,0,.5)}
 ${TT}.tt-gray>.tt-rph img{filter:grayscale(1) brightness(.8)}
 ${TT}.tt-pic{--ink:#fff;--ink2:rgba(255,255,255,.82);--track:rgba(255,255,255,.2);--glass-solid:#30333a;color:#fff;border-color:transparent;text-shadow:0 1px 5px rgba(0,0,0,.55)}
+${TT}.tt-shot .tt-bgic{display:none}
 ${TT}.tt-pic .tt-pill{background:rgba(20,22,26,.62);color:#fff;text-shadow:none}
 /* the clock */
 ${TT}.clk .tt-clock{font-size:148px;font-weight:600;letter-spacing:-.06em;line-height:.95}
@@ -9327,7 +9358,7 @@ return `<button class="rc ${c.on ? 'lit' : c.total ? 'unlit' : ''}${tile === 'la
     ${named ? `<b>${esc(R.name)}</b>` : ''}${line ? `<small class="rc-line">${line}</small>` : ''}</button>`;
 }
 // \u2500\u2500 src/core/lock.js
-const LOCKED_ACTS = new Set(['pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'saver-video-clear', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'saver-video-clear', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
 'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'room-name', 'room-names-all', 'rr-show', 'ask-first', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
 'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
 'find-open', 'find-select', 'find-pick', 'find-sel-clear', 'place-open-many', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
@@ -13621,13 +13652,17 @@ return /^https?:\/\//i.test(pic) ? pic : null;
 function roomPicLayer(ctx, R) {
 const url = R && !R.space ? roomPicUrl(R.picture) : null, src = url && (ctx.hassUrl ? ctx.hassUrl(url) : url);
 if (!src || globalThis.pgDashBadPics?.has(src)) return '';
-return `<i class="tt-rph" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="(window.pgDashBadPics=window.pgDashBadPics||new Set).add(this.getAttribute('src'));var t=this.closest('.tt');if(t)t.classList.remove('tt-pic');this.parentNode.remove()"></i>`;
+return `<i class="tt-rph" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="(window.pgDashBadPics=window.pgDashBadPics||new Set).add(this.getAttribute('src'));var t=this.closest('.tt');if(t)t.classList.remove('tt-pic','tt-shot');this.parentNode.remove()"></i>`;
 }
 function roomPhoto(ctx, rid, always = false) {
 const R = rid ? roomOf(ctx, rid) : null, pic = R && (always || ctx.p.tiles?.roomPhoto === 'photo') ? roomPicLayer(ctx, R) : '';
 if (!pic) return {pic: '', cls: ''};
 const ls = roomDeviceIds(ctx, rid).map(x => ctx.m.entities[x]).filter(e => e?.kind === 'light');
 return {pic, cls: ` tt-pic${ctx.p.roomsGray && ls.length && !ls.some(e => e.on && !e.members) ? ' tt-gray' : ''}`};
+}
+function shortcutPhoto(ctx, id) {
+const ph = tilePhotoOf(ctx.p.tilePhotos, ctx.tilePhotos, id), pic = ph ? roomPicLayer(ctx, {picture: ph.url}) : '';
+return pic ? {pic, cls: ' tt-pic tt-shot'} : {pic: '', cls: ''};
 }
 const SKY_STARS = (() => {
 let a = 11; const r = () => (a = (a * 16807) % 2147483647) / 2147483647, dot = () => `radial-gradient(circle at ${(4 + r() * 92).toFixed(1)}% ${(4 + r() * 62).toFixed(1)}%,#fff ${r() > .7 ? 1.6 : 1}px,transparent ${r() > .7 ? 2.4 : 1.8}px)`;
@@ -13864,8 +13899,9 @@ const e = ctx.m.entities[id];
 if (!e) return null;
 const name = tlName(ctx, id, e.fullName || e.name), what = {scene: 'Scene', script: 'Script', input_button: 'Button'}[e.domain] || 'Shortcut', running = e.domain === 'script' && e.state === 'on';
 const say = !e.available ? 'Offline' : running ? 'Running' : what;
-return {cls: `tt-act${running ? ' on' : ''}${e.available ? '' : ' unavail'}`, label: `${name}, ${say.toLowerCase()}`,
-body: `<span class="tt-bgic" aria-hidden="true">${entityIcon(e)}</span><div class="tt-row"><span class="tt-ic">${icon('play')}</span></div><div><div class="tt-n tt-clip">${esc(name)}</div><div class="tt-s">${esc(say)}</div></div>`};
+const ph = shortcutPhoto(ctx, id);
+return {cls: `tt-act${running ? ' on' : ''}${e.available ? '' : ' unavail'}${ph.cls}`, label: `${name}, ${say.toLowerCase()}`,
+body: `${ph.pic}<span class="tt-bgic" aria-hidden="true">${entityIcon(e)}</span><div class="tt-row"><span class="tt-ic">${icon('play')}</span></div><div><div class="tt-n tt-clip">${esc(name)}</div><div class="tt-s">${esc(say)}</div></div>`};
 },
 'helper-toggle': (ctx, id) => TILE_VIEWS.automation(ctx, id),
 'helper-button': (ctx, id, z) => TILE_VIEWS.action(ctx, id, z),
@@ -13879,8 +13915,8 @@ return {cls: `tt-hlp${e.available ? '' : ' unavail'}`, label: `${name}: ${v}`, b
       ${steps ? `<span class="tt-steps">${btn(-1, 'minus', 'Less')}${btn(1, 'plus', 'More')}</span>` : ''}</div>`};
 },
 automation: (ctx, id) => {
-const v = TILE_VIEWS.plain(ctx, id);
-return v && {...v, tile: true, cls: `${v.cls} tt-auto`, label: `${v.label}, automation`};
+const v = TILE_VIEWS.plain(ctx, id), ph = v ? shortcutPhoto(ctx, id) : null;
+return v && {...v, tile: true, cls: `${v.cls} tt-auto${ph.cls}`, label: `${v.label}, automation`, body: ph.pic + v.body};
 },
 room: (ctx, id, z) => {
 const rid = id.startsWith('area.') ? id.slice(5) : id, R = roomOf(ctx, rid);
@@ -14101,11 +14137,21 @@ return `${hist ? `<div class="actions-list tt-menu">${hist}</div>` : ''}<div cla
     ${sizes.length > 1 ? `<div class="gn gsw"><span class="st" style="background:var(--track)">${icon('apps')}</span><span class="gsw-t">Size</span><div class="seg">${sizes.map(z => `<button data-act="tile-size" data-v="${esc(at)}" data-z="${z}" aria-pressed="${z === it.size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div></div>` : ''}
     <div class="gn gsw"><span class="st" style="background:var(--track)">${icon('grip')}</span><span class="gsw-t">Move</span><div class="seg"><button data-act="tile-move" data-v="${esc(at)}" data-by="-1" ${first ? 'disabled' : ''}>Earlier</button><button data-act="tile-move" data-v="${esc(at)}" data-by="1" ${last ? 'disabled' : ''}>Later</button>${others.map(([x, k]) => `<button data-act="tile-move" data-v="${esc(at)}" data-to="${k}">To ${esc(x.name)}</button>`).join('')}</div></div>
     ${screenPicture(ctx, now, si, i)}
+    ${photoRows(ctx, it.card)}
     ${menuSwitch('tile-keep', 'check', 'Always show', 'Nothing that comes forward covers it', !!it.keep, `data-v="${esc(at)}"`)}
     ${row(`data-act="tile-arrange"`, 'grid', 'Arrange this screen', 'Drag the tiles into order')}
     ${row(`data-act="tile-remove" data-v="${esc(at)}"`, 'trash', 'Remove', `From ${s.name} \u00b7 add it again any time`)}
     ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
   </div>`;
+}
+function photoRows(ctx, id) {
+if (!photoable(id)) return '';
+const ph = tilePhotoOf(ctx.p.tilePhotos, ctx.tilePhotos, id), st = ic => `<span class="st" style="background:var(--track)">${icon(ic)}</span>`;
+if (!ctx.admin) return ph ? `<div class="gn" aria-disabled="true">${st('camera')}Photo<span>${ph.every ? 'Set for every display by an administrator' : 'On this display \u00b7 only an administrator can change it'}</span></div>`
+: `<div class="gn" aria-disabled="true">${st('camera')}Photo<span>Only an administrator can add photos</span></div>`;
+return `<label class="gn"><input type="file" accept="image/*" data-tile-photo="${esc(id)}" hidden>${st('upload')}${ph ? 'Change photo' : 'Add a photo'}<span>${ph ? (ph.every ? 'On every display' : 'On this display') : 'Behind this tile \u00b7 on this display'}</span></label>
+    ${ph ? `${menuSwitch('tile-photo-every', 'tablet', 'Show on every display', ph.every ? 'Every display shows this photo' : 'Only this display, and displays synced with it', ph.every, `data-id="${esc(id)}"`)}
+    <button class="gn" data-act="tile-photo-off" data-id="${esc(id)}">${st('trash')}Remove photo<span>${ph.every ? 'From every display' : 'From this display'}</span></button>` : ''}`;
 }
 function screenPicture(ctx, now, si, mark = -1, pick = null) {
 const s = now.screens[si];
@@ -17956,6 +18002,43 @@ this._toast('Background photo set', 'check');
 this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload photos to Home Assistant' : 'The photo didn\u2019t upload \u00b7 Home Assistant didn\u2019t take it', 'alert');
 }
 }
+async _tilePhoto(id, file) {
+if (!file) return;
+if (this._profile.locked) return this._toast('Interface lock is on \u00b7 turn it off in Settings to change this', 'lock', null, 4000);
+try {
+let blob = file;
+try {
+const bmp = await createImageBitmap(file), k = Math.min(1, 768 / Math.max(bmp.width, bmp.height));
+const c = Object.assign(document.createElement('canvas'), {width: Math.round(bmp.width * k), height: Math.round(bmp.height * k)});
+c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+bmp.close?.();
+blob = await new Promise(ok => c.toBlob(b => ok(b || file), 'image/jpeg', 0.85));
+} catch { }
+const body = new FormData(); body.append('file', blob, 'pg-dash-tile.jpg');
+const r = await this._hass.fetchWithAuth('/api/image/upload', {method: 'POST', body});
+if (!r.ok) throw new Error(String(r.status));
+const {id: img} = await r.json(), url = `/api/image/serve/${img}/512x512`;
+const every = tilePhotoOf(this._profile.tilePhotos, this._store.household().tilePhotos, id)?.every;
+const next = withTilePhoto(every ? this._store.household().tilePhotos : this._profile.tilePhotos, id, url);
+if (!next) return this._toast(`Up to ${TILE_PHOTO_MAX} photos \u00b7 remove one first`, 'alert');
+if (every) { await this._store.setTilePhotos(next); this._refresh(); } else await this._save({tilePhotos: next});
+this._toast(every ? 'Photo saved for every display' : 'Photo saved on this display', 'check');
+} catch (err) {
+this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload photos to Home Assistant' : 'The photo didn\u2019t upload \u00b7 Home Assistant didn\u2019t take it', 'alert');
+}
+}
+async _tilePhotoMove(id, every) {
+if (!this._hass.user?.is_admin) return;
+const own = this._profile.tilePhotos, house = this._store.household().tilePhotos, ph = tilePhotoOf(own, house, id);
+if (!ph) return;
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const put = async (o, h) => { if (!same(h, this._store.household().tilePhotos)) await this._store.setTilePhotos(h); if (!same(o, this._profile.tilePhotos)) await this._save({tilePhotos: o}); else this._refresh(); };
+const o = ph.every ? own : withTilePhoto(own, id, null), h = ph.every ? withTilePhoto(house, id, null) : house;
+const o2 = every === true ? o : every === false ? withTilePhoto(o, id, ph.url) : o, h2 = every === true ? withTilePhoto(h, id, ph.url) : h;
+if (!o2 || !h2) return this._toast(`Up to ${TILE_PHOTO_MAX} photos \u00b7 remove one first`, 'alert');
+await put(o2, h2);
+if (every == null) this._toast('Photo removed', 'check', () => put(own, house));
+}
 async _fetchEvents(start, end, ids = null) {
 const off = this._profile?.calendarsOff || [];
 const cals = ids ? ids.slice(0, 12) : (this._config.calendars || this._model?.calendars.map(c => c.id) || []).filter(id => !off.includes(id)).slice(0, 12);
@@ -18763,7 +18846,7 @@ return {
 m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
 timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
 services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
-tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
+tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {}, tilePhotos: this._store.household().tilePhotos || {},
 selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, findSel: this._findSel, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
 weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
 issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
@@ -21001,6 +21084,8 @@ case 'tile-move': { const [screen, i] = el.dataset.v.split(':').map(Number), to 
 const args = {screen, i, by: +el.dataset.by || 0, to, grid: now.grid}, card = now.screens[screen]?.items[i]?.card;
 if (this._sheet?.tile) this._sheet = to != null ? null : {...this._sheet, tile: `${screen}:${Math.max(0, TILE_EDITS.move(now.screens, args)[screen].items.findIndex(x => x.card === card))}`};
 return this._tileEdit('move', args, to != null ? `Moved to ${now.screens[to]?.name}` : null); }
+case 'tile-photo-every': { const id = el.dataset.id; return this._tilePhotoMove(id, !tilePhotoOf(this._profile.tilePhotos, this._store.household().tilePhotos, id)?.every); }
+case 'tile-photo-off': return this._tilePhotoMove(el.dataset.id, null);
 case 'tile-keep': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('keep', {screen, i, keep: !it?.keep}); }
 case 'tile-remove': { const [screen, i] = el.dataset.v.split(':').map(Number), now = tilesNow(this._ctx()), it = now.screens[screen]?.items[i]; this._sheet = null;
 return it ? this._tileEdit('remove', {screen, i}, `Removed ${cardName(this._ctx(), it.card)}`) : undefined; }
@@ -21623,6 +21708,7 @@ else if (t.matches('[data-bd-photo]')) { this._bdayPhoto(t.dataset.bdPhoto, t.fi
 else if (t.matches('[data-flat-photo]')) { this._flatPhoto(t.files?.[0]); t.value = ''; }
 else if (t.matches('[data-saver-video]')) { this._saverVideoUp(t.files?.[0]); t.value = ''; }
 else if (t.matches('[data-clock-photo]')) { this._flatPhoto(t.files?.[0], t.dataset.clockPhoto === 'custom' ? 'custom' : true); t.value = ''; }
+else if (t.matches('[data-tile-photo]')) { this._tilePhoto(t.dataset.tilePhoto, t.files?.[0]); t.value = ''; }
 else if (t.matches('[data-car-photo]')) { this._carPhoto(t.dataset.carPhoto, t.files?.[0]); t.value = ''; }
 else if (t.matches('[data-set=bdayCalendar]')) { this._save({birthdays: {...normalizeBirthdays(this._profile.birthdays), calendar: t.value || null}}); this._loadBdayEvents(); }
 });

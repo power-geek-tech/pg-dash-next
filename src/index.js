@@ -8,6 +8,7 @@ import {findHealth, splitIgnored} from './core/health.js';
 import {micState, muteMicCalls} from './core/voice.js';
 import {motionState} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
+import {tilePhotoOf, withTilePhoto, TILE_PHOTO_MAX} from './core/tilephotos.js';
 import {PAGES, createProfileStore, CLIMATE_SC_MAX, CAM_SC_MAX, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, namedPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, helperChange, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, mediaOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoClearCalls,
@@ -758,6 +759,50 @@ class PgDash extends HTMLElement {
     } catch (err) {
       this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload photos to Home Assistant' : 'The photo didn’t upload · Home Assistant didn’t take it', 'alert');
     }
+  }
+
+  /**
+   * A shortcut tile's photo (item 110), from this device: at most 768 pixels across, then uploaded to Home Assistant (admins only).
+   * It goes where the tile's photo already is (this display, or every display), and on this display when it's new.
+   */
+  async _tilePhoto(id, file) {
+    if (!file) return;
+    if (this._profile.locked) return this._toast('Interface lock is on · turn it off in Settings to change this', 'lock', null, 4000);
+    try {
+      let blob = file;
+      try {
+        const bmp = await createImageBitmap(file), k = Math.min(1, 768 / Math.max(bmp.width, bmp.height));
+        const c = Object.assign(document.createElement('canvas'), {width: Math.round(bmp.width * k), height: Math.round(bmp.height * k)});
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        bmp.close?.();
+        blob = await new Promise(ok => c.toBlob(b => ok(b || file), 'image/jpeg', 0.85));
+      } catch { /* an older browser: the picture as it is */ }
+      const body = new FormData(); body.append('file', blob, 'pg-dash-tile.jpg');
+      const r = await this._hass.fetchWithAuth('/api/image/upload', {method: 'POST', body});
+      if (!r.ok) throw new Error(String(r.status));
+      const {id: img} = await r.json(), url = `/api/image/serve/${img}/512x512`;
+      const every = tilePhotoOf(this._profile.tilePhotos, this._store.household().tilePhotos, id)?.every;
+      const next = withTilePhoto(every ? this._store.household().tilePhotos : this._profile.tilePhotos, id, url);
+      if (!next) return this._toast(`Up to ${TILE_PHOTO_MAX} photos · remove one first`, 'alert');
+      if (every) { await this._store.setTilePhotos(next); this._refresh(); } else await this._save({tilePhotos: next});
+      this._toast(every ? 'Photo saved for every display' : 'Photo saved on this display', 'check');
+    } catch (err) {
+      this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload photos to Home Assistant' : 'The photo didn’t upload · Home Assistant didn’t take it', 'alert');
+    }
+  }
+
+  /** Moves a shortcut tile's photo between this display and every display (`every`), or removes it (null), with Undo. Admins only. */
+  async _tilePhotoMove(id, every) {
+    if (!this._hass.user?.is_admin) return;
+    const own = this._profile.tilePhotos, house = this._store.household().tilePhotos, ph = tilePhotoOf(own, house, id);
+    if (!ph) return;
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const put = async (o, h) => { if (!same(h, this._store.household().tilePhotos)) await this._store.setTilePhotos(h); if (!same(o, this._profile.tilePhotos)) await this._save({tilePhotos: o}); else this._refresh(); };
+    const o = ph.every ? own : withTilePhoto(own, id, null), h = ph.every ? withTilePhoto(house, id, null) : house;
+    const o2 = every === true ? o : every === false ? withTilePhoto(o, id, ph.url) : o, h2 = every === true ? withTilePhoto(h, id, ph.url) : h;
+    if (!o2 || !h2) return this._toast(`Up to ${TILE_PHOTO_MAX} photos · remove one first`, 'alert');
+    await put(o2, h2);
+    if (every == null) this._toast('Photo removed', 'check', () => put(own, house));
   }
 
   async _fetchEvents(start, end, ids = null) {
@@ -1811,7 +1856,7 @@ class PgDash extends HTMLElement {
       m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
-      tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
+      tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {}, tilePhotos: this._store.household().tilePhotos || {},
       selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, findSel: this._findSel, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
@@ -4295,6 +4340,8 @@ class PgDash extends HTMLElement {
         // Earlier and Later put the screen in reading order first, so the menu follows the tile to its new place in the list
         if (this._sheet?.tile) this._sheet = to != null ? null : {...this._sheet, tile: `${screen}:${Math.max(0, TILE_EDITS.move(now.screens, args)[screen].items.findIndex(x => x.card === card))}`};
         return this._tileEdit('move', args, to != null ? `Moved to ${now.screens[to]?.name}` : null); }
+      case 'tile-photo-every': { const id = el.dataset.id; return this._tilePhotoMove(id, !tilePhotoOf(this._profile.tilePhotos, this._store.household().tilePhotos, id)?.every); }
+      case 'tile-photo-off': return this._tilePhotoMove(el.dataset.id, null);
       case 'tile-keep': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('keep', {screen, i, keep: !it?.keep}); }
       case 'tile-remove': { const [screen, i] = el.dataset.v.split(':').map(Number), now = tilesNow(this._ctx()), it = now.screens[screen]?.items[i]; this._sheet = null;
         return it ? this._tileEdit('remove', {screen, i}, `Removed ${cardName(this._ctx(), it.card)}`) : undefined; }
@@ -4942,6 +4989,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-flat-photo]')) { this._flatPhoto(t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-saver-video]')) { this._saverVideoUp(t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-clock-photo]')) { this._flatPhoto(t.files?.[0], t.dataset.clockPhoto === 'custom' ? 'custom' : true); t.value = ''; }
+      else if (t.matches('[data-tile-photo]')) { this._tilePhoto(t.dataset.tilePhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-car-photo]')) { this._carPhoto(t.dataset.carPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-set=bdayCalendar]')) { this._save({birthdays: {...normalizeBirthdays(this._profile.birthdays), calendar: t.value || null}}); this._loadBdayEvents(); }
     });

@@ -22,6 +22,7 @@ import {laundryText} from '../core/laundry.js';
 import {shortcutItem} from '../core/lightfx.js';
 import {haTileView, haMenuRows} from './hacards.js';
 import {roomOf} from '../core/spaces.js';
+import {tilePhotoOf, photoable} from '../core/tilephotos.js';
 import {daylight} from '../core/daylight.js';
 import {CARD_REG, cardOf, cardSizes, cardExists, addChoices, withHaNew, startScreens, isSingle, HELPER_WORDS} from '../core/cardreg.js';
 import {tilesOn, tileLayout, screensFor, cleanTiles, TILE_SIZE_NAMES} from '../core/tileset.js';
@@ -87,7 +88,7 @@ export function roomPicLayer(ctx, R) {
   const url = R && !R.space ? roomPicUrl(R.picture) : null, src = url && (ctx.hassUrl ? ctx.hassUrl(url) : url);
   // A picture that failed once isn't asked for again on every redraw (until the page reloads; a new picture has a new address).
   if (!src || globalThis.pgDashBadPics?.has(src)) return '';
-  return `<i class="tt-rph" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="(window.pgDashBadPics=window.pgDashBadPics||new Set).add(this.getAttribute('src'));var t=this.closest('.tt');if(t)t.classList.remove('tt-pic');this.parentNode.remove()"></i>`;
+  return `<i class="tt-rph" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="(window.pgDashBadPics=window.pgDashBadPics||new Set).add(this.getAttribute('src'));var t=this.closest('.tt');if(t)t.classList.remove('tt-pic','tt-shot');this.parentNode.remove()"></i>`;
 }
 
 /**
@@ -99,6 +100,15 @@ function roomPhoto(ctx, rid, always = false) {
   if (!pic) return {pic: '', cls: ''};
   const ls = roomDeviceIds(ctx, rid).map(x => ctx.m.entities[x]).filter(e => e?.kind === 'light');
   return {pic, cls: ` tt-pic${ctx.p.roomsGray && ls.length && !ls.some(e => e.on && !e.members) ? ' tt-gray' : ''}`};
+}
+
+/**
+ * A shortcut tile's own photo (item 110): this display's, else the household's, under the room tiles' scrim. {pic, cls}, both empty
+ * without one; a picture that doesn't load removes itself (roomPicLayer's handler) and the tile has its icon again.
+ */
+function shortcutPhoto(ctx, id) {
+  const ph = tilePhotoOf(ctx.p.tilePhotos, ctx.tilePhotos, id), pic = ph ? roomPicLayer(ctx, {picture: ph.url}) : '';
+  return pic ? {pic, cls: ' tt-pic tt-shot'} : {pic: '', cls: ''};
 }
 
 /** Stars for the night sky, as one background each (static) and a few that twinkle: positions are fixed, so every display agrees. */
@@ -362,8 +372,9 @@ export const TILE_VIEWS = {
     if (!e) return null;
     const name = tlName(ctx, id, e.fullName || e.name), what = {scene: 'Scene', script: 'Script', input_button: 'Button'}[e.domain] || 'Shortcut', running = e.domain === 'script' && e.state === 'on';
     const say = !e.available ? 'Offline' : running ? 'Running' : what;
-    return {cls: `tt-act${running ? ' on' : ''}${e.available ? '' : ' unavail'}`, label: `${name}, ${say.toLowerCase()}`,
-      body: `<span class="tt-bgic" aria-hidden="true">${entityIcon(e)}</span><div class="tt-row"><span class="tt-ic">${icon('play')}</span></div><div><div class="tt-n tt-clip">${esc(name)}</div><div class="tt-s">${esc(say)}</div></div>`};
+    const ph = shortcutPhoto(ctx, id);
+    return {cls: `tt-act${running ? ' on' : ''}${e.available ? '' : ' unavail'}${ph.cls}`, label: `${name}, ${say.toLowerCase()}`,
+      body: `${ph.pic}<span class="tt-bgic" aria-hidden="true">${entityIcon(e)}</span><div class="tt-row"><span class="tt-ic">${icon('play')}</span></div><div><div class="tt-n tt-clip">${esc(name)}</div><div class="tt-s">${esc(say)}</div></div>`};
   },
   'helper-toggle': (ctx, id) => TILE_VIEWS.automation(ctx, id),
   'helper-button': (ctx, id, z) => TILE_VIEWS.action(ctx, id, z),
@@ -378,8 +389,8 @@ export const TILE_VIEWS = {
       ${steps ? `<span class="tt-steps">${btn(-1, 'minus', 'Less')}${btn(1, 'plus', 'More')}</span>` : ''}</div>`};
   },
   automation: (ctx, id) => {
-    const v = TILE_VIEWS.plain(ctx, id);
-    return v && {...v, tile: true, cls: `${v.cls} tt-auto`, label: `${v.label}, automation`};
+    const v = TILE_VIEWS.plain(ctx, id), ph = v ? shortcutPhoto(ctx, id) : null;
+    return v && {...v, tile: true, cls: `${v.cls} tt-auto${ph.cls}`, label: `${v.label}, automation`, body: ph.pic + v.body};
   },
   room: (ctx, id, z) => {
     const rid = id.startsWith('area.') ? id.slice(5) : id, R = roomOf(ctx, rid);
@@ -624,11 +635,27 @@ export function tileGroup(ctx, at) {
     ${sizes.length > 1 ? `<div class="gn gsw"><span class="st" style="background:var(--track)">${icon('apps')}</span><span class="gsw-t">Size</span><div class="seg">${sizes.map(z => `<button data-act="tile-size" data-v="${esc(at)}" data-z="${z}" aria-pressed="${z === it.size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div></div>` : ''}
     <div class="gn gsw"><span class="st" style="background:var(--track)">${icon('grip')}</span><span class="gsw-t">Move</span><div class="seg"><button data-act="tile-move" data-v="${esc(at)}" data-by="-1" ${first ? 'disabled' : ''}>Earlier</button><button data-act="tile-move" data-v="${esc(at)}" data-by="1" ${last ? 'disabled' : ''}>Later</button>${others.map(([x, k]) => `<button data-act="tile-move" data-v="${esc(at)}" data-to="${k}">To ${esc(x.name)}</button>`).join('')}</div></div>
     ${screenPicture(ctx, now, si, i)}
+    ${photoRows(ctx, it.card)}
     ${menuSwitch('tile-keep', 'check', 'Always show', 'Nothing that comes forward covers it', !!it.keep, `data-v="${esc(at)}"`)}
     ${row(`data-act="tile-arrange"`, 'grid', 'Arrange this screen', 'Drag the tiles into order')}
     ${row(`data-act="tile-remove" data-v="${esc(at)}"`, 'trash', 'Remove', `From ${s.name} · add it again any time`)}
     ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
   </div>`;
+}
+
+/**
+ * A shortcut tile's photo rows (item 110): add or change (admins: Home Assistant takes uploads only from them), remove, and the admin's
+ * *Show on every display*, which moves the photo between this display and the household. A photo set for every display shows here as
+ * that, and only an admin can change it.
+ */
+export function photoRows(ctx, id) {
+  if (!photoable(id)) return '';
+  const ph = tilePhotoOf(ctx.p.tilePhotos, ctx.tilePhotos, id), st = ic => `<span class="st" style="background:var(--track)">${icon(ic)}</span>`;
+  if (!ctx.admin) return ph ? `<div class="gn" aria-disabled="true">${st('camera')}Photo<span>${ph.every ? 'Set for every display by an administrator' : 'On this display · only an administrator can change it'}</span></div>`
+    : `<div class="gn" aria-disabled="true">${st('camera')}Photo<span>Only an administrator can add photos</span></div>`;
+  return `<label class="gn"><input type="file" accept="image/*" data-tile-photo="${esc(id)}" hidden>${st('upload')}${ph ? 'Change photo' : 'Add a photo'}<span>${ph ? (ph.every ? 'On every display' : 'On this display') : 'Behind this tile · on this display'}</span></label>
+    ${ph ? `${menuSwitch('tile-photo-every', 'tablet', 'Show on every display', ph.every ? 'Every display shows this photo' : 'Only this display, and displays synced with it', ph.every, `data-id="${esc(id)}"`)}
+    <button class="gn" data-act="tile-photo-off" data-id="${esc(id)}">${st('trash')}Remove photo<span>${ph.every ? 'From every display' : 'From this display'}</span></button>` : ''}`;
 }
 
 /**
