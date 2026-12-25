@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.6.0 (2026-12-25)
 
 - **Select several in Find a Device** ([#39](https://github.com/power-geek-tech/pg-dash-next/issues/39)): **Settings → Find a Device → Select several**, tick what you want (search again to pick from other devices, and the ticks stay), then **Add to a room** puts them all in one room on this display, with one Undo. Moving them in Home Assistant itself is still one at a time, from each one's own page.
 - **Numbers in a room** ([#39](https://github.com/power-geek-tech/pg-dash-next/issues/39)): a `number` or `input_number` entity, such as a thermometer probe's alarm setting, can be added to a room. It's a line in the room's panel with its value, and a tap opens Home Assistant's controls to change it.

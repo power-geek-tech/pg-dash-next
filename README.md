@@ -94,6 +94,11 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.6.0
+
+- ☑️ **Select several in Find a Device** (Settings → Find a Device → Select several): tick a handful of sensors or devices, even from different devices, and add them all to a room at once.
+- 🔢 **Numbers in a room**: a number entity, such as a thermometer probe's alarm setting, can be added to a room's panel. Tap it to change it in Home Assistant.
+
 ## What's new in 3.5.0
 
 - 🕰️ **Home Assistant's time zone** (Settings → This Device → Time zone): away from home, a display can show the house's time on the clock, calendar, Up Next, alarms and graphs. *Automatic* follows the time zone choice in your Home Assistant profile.

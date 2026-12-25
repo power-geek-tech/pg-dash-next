@@ -239,6 +239,8 @@ Everything in **Settings** is for **this display**. The most useful places to st
 
 > **Why does PG Dash leave some things out?** Home Assistant has many entities that aren't really "devices" you control: diagnostic sensors, firmware switches, duplicate copies. Putting all of them on a wall tablet would bury what matters. Find a Device is the way to bring back anything it left out.
 
+> **How do I add several sensors at once?** In **Settings → Find a Device**, tap **Select several**, tick each one (search again to pick from other devices; the ticks stay), then **Add to a room**. Number entities, such as a probe's alarm setting, can go in a room too, as a line in its panel *(3.6.0)*.
+
 ---
 
 ## Quick answers
