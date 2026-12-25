@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.5.0 (unreleased)
+## 3.5.0 (2026-12-25)
 
 - **Home Assistant's time zone** ([#38](https://github.com/power-geek-tech/pg-dash-next/issues/38)): a display away from the house can show the house's time. **Settings → This Device → Time zone** is *Automatic*, *This device* or *Home Assistant*. Automatic follows the Time zone choice in your Home Assistant profile, so with *Use server time zone* there the clock, Clock Mode and its schedule, the greeting and day/night look, the calendar, Up Next, alarms, history graphs and hourly weather all follow Home Assistant. Displays in the same zone as Home Assistant see no change.
 

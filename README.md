@@ -94,6 +94,10 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.5.0
+
+- 🕰️ **Home Assistant's time zone** (Settings → This Device → Time zone): away from home, a display can show the house's time on the clock, calendar, Up Next, alarms and graphs. *Automatic* follows the time zone choice in your Home Assistant profile.
+
 ## What's new in 3.4.0
 
 - 🧩 **Tiles stay where you put them**: drag one and only the tiles it covers make way, with a placeholder showing where it lands. Removing, adding or resizing a tile leaves the others alone.

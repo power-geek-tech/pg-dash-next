@@ -54,6 +54,8 @@ The first time PG Dash opens on a screen, it asks a few questions: what the devi
 
 > **Why is my phone asking to be set up again?** PG Dash recognizes a display by the browser it's open in. A new browser, or the same phone reaching Home Assistant at a different address (at home, then through Nabu Casa or Tailscale), looks like a new screen at first. Your settings aren't lost: setup asks **Is this the … display?** when it recognizes one, and **Yes, use its settings** brings everything back.
 
+> **Why is the clock an hour off when I'm away?** It shows the time where the device is. To see the house's time instead, set *Use server time zone* in your Home Assistant profile, or choose **Home Assistant** in **Settings → This Device → Time zone** *(3.5.0)*.
+
 > **Why can't two of my displays sync?** Settings are kept in Home Assistant under the **user** that's signed in. Displays signed in as different Home Assistant users keep separate lists.
 
 ---
