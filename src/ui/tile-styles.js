@@ -58,6 +58,14 @@ ${TT} .tt-do svg.i{width:22px;height:22px}${TT} .tt-do.heat{background:var(--hea
 ${TT} .tt-do b{width:4px;height:17px;border-radius:2px;background:currentColor;transform:scaleY(.4);transform-origin:50% 100%}${TT} .tt-do b:nth-child(2){transform:scaleY(1)}${TT} .tt-do b:nth-child(3){transform:scaleY(.65)}
 ${TT} .tt-dot{display:inline-block;width:12px;height:12px;border-radius:6px;background:var(--bad);margin-right:8px;vertical-align:1px}
 ${TT} .tt-bg{position:absolute;inset:0;pointer-events:none;display:block;overflow:hidden}
+/* GitHub #40 (3.7.0): Room tiles: Photo. The area's picture under a fixed scrim (no blend, no filter but the still gray), white text over it */
+${TT}>.tt-rph{position:absolute;inset:0;pointer-events:none;display:block;overflow:hidden;border-radius:inherit;background:#2a2d33}
+${TT}>.tt-rph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+${TT}>.tt-rph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.5) 0,rgba(0,0,0,.12) 34%,rgba(0,0,0,.2) 55%,rgba(0,0,0,.78) 100%)}
+${TT}.tt-s.tt-pic>.tt-rph::after{background:rgba(0,0,0,.5)}
+${TT}.tt-gray>.tt-rph img{filter:grayscale(1) brightness(.8)}
+${TT}.tt-pic{--ink:#fff;--ink2:rgba(255,255,255,.82);--track:rgba(255,255,255,.2);--glass-solid:#30333a;color:#fff;border-color:transparent;text-shadow:0 1px 5px rgba(0,0,0,.55)}
+${TT}.tt-pic .tt-pill{background:rgba(20,22,26,.62);color:#fff;text-shadow:none}
 /* the clock */
 ${TT}.clk .tt-clock{font-size:148px;font-weight:600;letter-spacing:-.06em;line-height:.95}
 ${TT}.clk .tt-clock small{font-size:36px;letter-spacing:0;color:var(--ink2);font-weight:500;margin-left:12px}

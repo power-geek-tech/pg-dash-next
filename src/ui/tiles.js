@@ -68,6 +68,27 @@ function roomGlow(ctx, ids) {
   return lit.length ? tlBg(ctx, 'tt-glow', `background:${lit.map((e, i) => `radial-gradient(circle at ${spots[i]},rgba(${glowOf(e)},.34),transparent 46%)`).join(',')}`) : '';
 }
 
+/**
+ * A room's picture from its area settings, at a tile's size (GitHub #40, 3.7.0). Home Assistant's own pictures are asked for at
+ * 512 × 512 (it keeps them a month, no sign-in); an outside link is used as it is. Anything else, none.
+ */
+export function roomPicUrl(pic) {
+  if (typeof pic !== 'string' || !pic) return null;
+  if (/^\/api\/image\/serve\/[\w-]+\//.test(pic)) return pic.replace(/\/original$/, '/512x512');
+  return /^https?:\/\//i.test(pic) ? pic : null;
+}
+
+/**
+ * The picture behind a room tile with Room tiles: Photo: drawn once, a fixed dark scrim over it for the text (no blend or filter, for
+ * weak tablets; gray is the Rooms page's still grayscale). One that doesn't load removes itself and the tile is plain again.
+ */
+export function roomPicLayer(ctx, R) {
+  const url = R && !R.space ? roomPicUrl(R.picture) : null, src = url && (ctx.hassUrl ? ctx.hassUrl(url) : url);
+  // A picture that failed once isn't asked for again on every redraw (until the page reloads; a new picture has a new address).
+  if (!src || globalThis.pgDashBadPics?.has(src)) return '';
+  return `<i class="tt-rph" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="(window.pgDashBadPics=window.pgDashBadPics||new Set).add(this.getAttribute('src'));var t=this.closest('.tt');if(t)t.classList.remove('tt-pic');this.parentNode.remove()"></i>`;
+}
+
 /** Stars for the night sky, as one background each (static) and a few that twinkle: positions are fixed, so every display agrees. */
 const SKY_STARS = (() => {
   let a = 11; const r = () => (a = (a * 16807) % 2147483647) / 2147483647, dot = () => `radial-gradient(circle at ${(4 + r() * 92).toFixed(1)}% ${(4 + r() * 62).toFixed(1)}%,#fff ${r() > .7 ? 1.6 : 1}px,transparent ${r() > .7 ? 2.4 : 1.8}px)`;
@@ -342,8 +363,9 @@ export const TILE_VIEWS = {
     // light, fan and switch in the room (a tap toggles it). Wide keeps them on one row that scrolls sideways (GitHub #31: a second
     // row was cut in half); Large wraps them, and a long name ends in an ellipsis.
     const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && !e.members && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
+    const pic = ctx.p.tiles?.roomPhoto === 'photo' ? roomPicLayer(ctx, R) : '', gray = pic && ctx.p.roomsGray && !lit && ids.some(x => ctx.m.entities[x]?.kind === 'light') ? ' tt-gray' : '';
     const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}<span class="tt-pt">${esc(e.name)}</span></button>`;
-    return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}°` : ''}`, body: `${roomGlow(ctx, ids)}${tlHd('sofa', name)}
+    return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${pic ? ` tt-pic${gray}` : ''}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}°` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', name)}
       <div>${t != null ? `<div class="tt-v num">${tlR(t)}°${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
       ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}"><span class="tt-pt">${esc(ctx.m.entities[x].name)}</span></button>`).join('')}</div>` : ''}</div>`};
   },
@@ -870,6 +892,8 @@ export function tilesSettings(ctx) {
     <div class="set-row"><div><b>Tile size</b><span>${({large: 'Large · the fewest, biggest tiles, readable from across the room', standard: 'Standard', compact: 'Compact · the most tiles, for a screen you stand close to'})[t.space]} · ${now.grid.cols} × ${now.grid.rows} here</span></div>${tlSeg('space', t.space, [['large', 'Large'], ['standard', 'Standard'], ['compact', 'Compact']])}</div>
     <div class="set-row"><div><b>Add a card</b><span>Or press and hold any empty space on Home</span></div><button class="chip" data-act="tile-add" data-v="0">${icon('plus')}Add a card</button></div>
     <div class="set-row"><div><b>Start from</b><span>Replaces this size’s screens with a starting point built from the house</span></div><div class="seg"><button data-act="tiles-start" data-v="one">One screen</button><button data-act="tiles-start" data-v="three">Three screens</button></div></div>
+    <div class="set-row"><div><b>Room tiles</b><span>${t.roomPhoto === 'photo' ? 'Photo: a room with a picture in Home Assistant’s area settings shows it · the rest stay plain' : 'Plain · or the room’s picture from Home Assistant'}</span></div>${tlSeg('roomPhoto', t.roomPhoto, [['plain', 'Plain'], ['photo', 'Photo']])}</div>
+    ${t.roomPhoto === 'photo' ? `<div class="set-row inline sub-row"><div><b>Gray when the lights are off</b><span>${p.roomsGray ? 'A room’s picture is in gray while all its lights are off · on the Rooms page too' : 'Off · every picture in color · on the Rooms page too'}</span></div><button class="set-switch" data-act="set" data-k="roomsGray" data-v="${!p.roomsGray}" role="switch" aria-checked="${p.roomsGray}" aria-label="Gray when the lights are off"><span class="switch ${p.roomsGray ? 'on' : ''}"><i></i></span></button></div>` : ''}
     <div class="set-row"><div><b>Tile effects</b><span>${t.fx === 'full' ? 'Color, and movement where something is happening' : t.fx === 'calm' ? 'Color only' : 'Plain tiles'}</span></div>${tlSeg('fx', t.fx, [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']])}</div>
     <div class="set-row"><div><b>Slide to dim</b><span>${t.dim === 'auto' ? 'Up and down once there’s more than one screen' : t.dim === 'up' ? 'Up and down; sideways changes screens' : 'Sideways, as everywhere in PG Dash'}</span></div>${tlSeg('dim', t.dim, [['side', 'Sideways'], ['up', 'Up and down'], ['auto', 'Automatic']])}</div>
     ${clockTileRows(ctx)}

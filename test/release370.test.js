@@ -9,7 +9,8 @@ import {loadRegistries} from '../src/core/hass.js';
 import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {sportIcon} from '../src/core/sports.js';
 import {ICON_PATHS} from '../src/ui/icons.js';
-import {tileHtml, TILE_VIEWS} from '../src/ui/tiles.js';
+import {tileHtml, TILE_VIEWS, roomPicUrl, tilesSettings} from '../src/ui/tiles.js';
+import {cleanTiles} from '../src/core/tileset.js';
 
 const T0 = new Date(2026, 11, 21, 18, 0);
 async function ctx(extra = {}, states = null) {
@@ -165,4 +166,62 @@ test('clock tile: the sky and the ink follow the phase; Tile effects Off keeps t
   }
   const off = TILE_VIEWS.clock({...(await ctx()), tileFx: 'off'}, 'clock', 's');
   assert.doesNotMatch(off.cls, /sky-/); assert.doesNotMatch(off.body, /tt-sky/);
+});
+
+// 112 (GitHub #40): Tile Home's room tiles can show the room's picture from Home Assistant's area settings.
+const withPic = (c, rid, pic) => { c.m.rooms[rid] = {...c.m.rooms[rid], picture: pic}; return c; };
+const HA_PIC = '/api/image/serve/abc123/original';
+
+test('112: roomPicUrl asks Home Assistant for 512 × 512, keeps an outside link, refuses anything else', () => {
+  assert.equal(roomPicUrl(HA_PIC), '/api/image/serve/abc123/512x512');
+  assert.equal(roomPicUrl('/api/image/serve/abc123/512x512'), '/api/image/serve/abc123/512x512');
+  assert.equal(roomPicUrl('https://example.com/room.jpg'), 'https://example.com/room.jpg');
+  for (const bad of [null, '', 'javascript:alert(1)', 'data:image/png;base64,AA', 'file:///x.jpg', '/local/x.jpg']) assert.equal(roomPicUrl(bad), null, String(bad));
+});
+
+test('112: Plain by default, so an update changes nothing; only Photo is kept', () => {
+  assert.equal(cleanTiles({}).roomPhoto, 'plain');
+  assert.equal(cleanTiles({roomPhoto: 'photo'}).roomPhoto, 'photo');
+  assert.equal(cleanTiles({roomPhoto: 'large'}).roomPhoto, 'plain');
+});
+
+test('112: with Photo, a room with a picture shows it in place of the glow; one without, and Plain, stay plain', async () => {
+  const plain = TILE_VIEWS.room(withPic(await ctx(), 'living_room', HA_PIC), 'area.living_room', 'l');
+  assert.doesNotMatch(plain.cls, /tt-pic/); assert.doesNotMatch(plain.body, /tt-rph/);
+  const c = withPic(await ctx({tiles: {roomPhoto: 'photo'}}), 'living_room', HA_PIC);
+  for (const z of ['s', 'w', 'l']) {
+    const v = TILE_VIEWS.room(c, 'area.living_room', z);
+    assert.match(v.cls, /\btt-pic\b/, z);
+    assert.match(v.body, /<i class="tt-rph" aria-hidden="true"><img src="\/api\/image\/serve\/abc123\/512x512" alt="" loading="lazy"/, z);
+    assert.match(v.body, /onerror="/, 'a broken picture removes itself');
+    assert.doesNotMatch(v.body, /tt-glow/, 'the picture takes the glow’s place');
+  }
+  const none = TILE_VIEWS.room(withPic(c, 'office', null), 'area.office', 'l');
+  assert.doesNotMatch(none.cls, /tt-pic/); assert.doesNotMatch(none.body, /tt-rph/);
+});
+
+test('112: gray follows Gray when the lights are off, only while every light in the room is off', async () => {
+  const lights = c => Object.values(c.m.entities).filter(e => e.room === 'living_room' && e.kind === 'light');
+  const c = withPic(await ctx({tiles: {roomPhoto: 'photo'}, roomsGray: true}), 'living_room', HA_PIC);
+  assert.ok(lights(c).some(e => e.on), 'the demo Living Room has a light on');
+  assert.doesNotMatch(TILE_VIEWS.room(c, 'area.living_room', 'l').cls, /tt-gray/);
+  for (const e of lights(c)) c.m.entities[e.id] = {...e, on: false};
+  assert.match(TILE_VIEWS.room(c, 'area.living_room', 'l').cls, /\btt-gray\b/);
+  c.p = {...c.p, roomsGray: false};
+  assert.doesNotMatch(TILE_VIEWS.room(c, 'area.living_room', 'l').cls, /tt-gray/);
+});
+
+test('112: a picture that failed once is not asked for again', async () => {
+  const c = withPic(await ctx({tiles: {roomPhoto: 'photo'}}), 'living_room', HA_PIC);
+  globalThis.pgDashBadPics = new Set(['/api/image/serve/abc123/512x512']);
+  try { assert.doesNotMatch(TILE_VIEWS.room(c, 'area.living_room', 'l').body, /tt-rph/); } finally { delete globalThis.pgDashBadPics; }
+});
+
+test('112: Settings has Room tiles: Plain / Photo, and Gray when the lights are off under Photo', async () => {
+  const off = tilesSettings(await ctx());
+  assert.match(off, /data-act="tiles-set" data-k="roomPhoto" data-v="plain" aria-pressed="true"/);
+  assert.doesNotMatch(off, /data-k="roomsGray"/);
+  const on = tilesSettings(await ctx({tiles: {roomPhoto: 'photo'}}));
+  assert.match(on, /data-k="roomPhoto" data-v="photo" aria-pressed="true"/);
+  assert.match(on, /data-act="set" data-k="roomsGray" data-v="true"/);
 });

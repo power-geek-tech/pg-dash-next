@@ -56,6 +56,7 @@ export function cleanTiles(v) {
     clock: TILE_CLOCKS.includes(t.clock) ? t.clock : 'digital', clockSec: t.clockSec === true,
     start: t.start === 'one' ? 'one' : 'three',
     indicator: ['dots', 'none'].includes(t.indicator) ? t.indicator : 'labels',   // under the screens (GitHub #36)
+    roomPhoto: t.roomPhoto === 'photo' ? 'photo' : 'plain',   // GitHub #40 (3.7.0): room tiles show the area's picture
     seen: Array.isArray(t.seen) ? [...new Set(t.seen.filter(x => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)))].slice(0, 100) : null};
 }
 

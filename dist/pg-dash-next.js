@@ -2684,6 +2684,7 @@ urgent: t.urgent !== false, finished: t.finished !== false,
 clock: TILE_CLOCKS.includes(t.clock) ? t.clock : 'digital', clockSec: t.clockSec === true,
 start: t.start === 'one' ? 'one' : 'three',
 indicator: ['dots', 'none'].includes(t.indicator) ? t.indicator : 'labels',
+roomPhoto: t.roomPhoto === 'photo' ? 'photo' : 'plain',
 seen: Array.isArray(t.seen) ? [...new Set(t.seen.filter(x => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)))].slice(0, 100) : null};
 }
 const tilesOn = (p, layout) => p?.homeStyle === 'tiles' && !!layout && tilesFit(layout);
@@ -6693,6 +6694,14 @@ ${TT} .tt-do svg.i{width:22px;height:22px}${TT} .tt-do.heat{background:var(--hea
 ${TT} .tt-do b{width:4px;height:17px;border-radius:2px;background:currentColor;transform:scaleY(.4);transform-origin:50% 100%}${TT} .tt-do b:nth-child(2){transform:scaleY(1)}${TT} .tt-do b:nth-child(3){transform:scaleY(.65)}
 ${TT} .tt-dot{display:inline-block;width:12px;height:12px;border-radius:6px;background:var(--bad);margin-right:8px;vertical-align:1px}
 ${TT} .tt-bg{position:absolute;inset:0;pointer-events:none;display:block;overflow:hidden}
+/* GitHub #40 (3.7.0): Room tiles: Photo. The area's picture under a fixed scrim (no blend, no filter but the still gray), white text over it */
+${TT}>.tt-rph{position:absolute;inset:0;pointer-events:none;display:block;overflow:hidden;border-radius:inherit;background:#2a2d33}
+${TT}>.tt-rph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+${TT}>.tt-rph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.5) 0,rgba(0,0,0,.12) 34%,rgba(0,0,0,.2) 55%,rgba(0,0,0,.78) 100%)}
+${TT}.tt-s.tt-pic>.tt-rph::after{background:rgba(0,0,0,.5)}
+${TT}.tt-gray>.tt-rph img{filter:grayscale(1) brightness(.8)}
+${TT}.tt-pic{--ink:#fff;--ink2:rgba(255,255,255,.82);--track:rgba(255,255,255,.2);--glass-solid:#30333a;color:#fff;border-color:transparent;text-shadow:0 1px 5px rgba(0,0,0,.55)}
+${TT}.tt-pic .tt-pill{background:rgba(20,22,26,.62);color:#fff;text-shadow:none}
 /* the clock */
 ${TT}.clk .tt-clock{font-size:148px;font-weight:600;letter-spacing:-.06em;line-height:.95}
 ${TT}.clk .tt-clock small{font-size:36px;letter-spacing:0;color:var(--ink2);font-weight:500;margin-left:12px}
@@ -13582,6 +13591,16 @@ function roomGlow(ctx, ids) {
 const lit = ids.map(id => ctx.m.entities[id]).filter(e => e?.kind === 'light' && e.on && !e.members).slice(0, 4), spots = ['86% 20%', '96% 70%', '62% 98%', '55% 8%'];
 return lit.length ? tlBg(ctx, 'tt-glow', `background:${lit.map((e, i) => `radial-gradient(circle at ${spots[i]},rgba(${glowOf(e)},.34),transparent 46%)`).join(',')}`) : '';
 }
+function roomPicUrl(pic) {
+if (typeof pic !== 'string' || !pic) return null;
+if (/^\/api\/image\/serve\/[\w-]+\//.test(pic)) return pic.replace(/\/original$/, '/512x512');
+return /^https?:\/\//i.test(pic) ? pic : null;
+}
+function roomPicLayer(ctx, R) {
+const url = R && !R.space ? roomPicUrl(R.picture) : null, src = url && (ctx.hassUrl ? ctx.hassUrl(url) : url);
+if (!src || globalThis.pgDashBadPics?.has(src)) return '';
+return `<i class="tt-rph" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="(window.pgDashBadPics=window.pgDashBadPics||new Set).add(this.getAttribute('src'));var t=this.closest('.tt');if(t)t.classList.remove('tt-pic');this.parentNode.remove()"></i>`;
+}
 const SKY_STARS = (() => {
 let a = 11; const r = () => (a = (a * 16807) % 2147483647) / 2147483647, dot = () => `radial-gradient(circle at ${(4 + r() * 92).toFixed(1)}% ${(4 + r() * 62).toFixed(1)}%,#fff ${r() > .7 ? 1.6 : 1}px,transparent ${r() > .7 ? 2.4 : 1.8}px)`;
 return {still: Array.from({length: 12}, dot).join(','), tw: Array.from({length: 5}, dot).join(',')};
@@ -13827,8 +13846,9 @@ const ids = roomDeviceIds(ctx, rid), lit = ids.filter(x => ctx.m.entities[x]?.ki
 const t = R.temperature, hum = R.humidity, scenes = (R.scenes || []).filter(x => ctx.m.entities[x]).slice(0, z === 'l' ? 4 : 2);
 const off = lit ? `<button class="tt-pill" data-act="room-off" data-room="${esc(rid)}">${icon('power')}All off</button>` : '';
 const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && !e.members && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
+const pic = ctx.p.tiles?.roomPhoto === 'photo' ? roomPicLayer(ctx, R) : '', gray = pic && ctx.p.roomsGray && !lit && ids.some(x => ctx.m.entities[x]?.kind === 'light') ? ' tt-gray' : '';
 const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}<span class="tt-pt">${esc(e.name)}</span></button>`;
-return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}\u00b0` : ''}`, body: `${roomGlow(ctx, ids)}${tlHd('sofa', name)}
+return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${pic ? ` tt-pic${gray}` : ''}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}\u00b0` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', name)}
       <div>${t != null ? `<div class="tt-v num">${tlR(t)}\u00b0${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
       ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}"><span class="tt-pt">${esc(ctx.m.entities[x].name)}</span></button>`).join('')}</div>` : ''}</div>`};
 },
@@ -14287,6 +14307,8 @@ return `${style}
     <div class="set-row"><div><b>Tile size</b><span>${({large: 'Large \u00b7 the fewest, biggest tiles, readable from across the room', standard: 'Standard', compact: 'Compact \u00b7 the most tiles, for a screen you stand close to'})[t.space]} \u00b7 ${now.grid.cols} \u00d7 ${now.grid.rows} here</span></div>${tlSeg('space', t.space, [['large', 'Large'], ['standard', 'Standard'], ['compact', 'Compact']])}</div>
     <div class="set-row"><div><b>Add a card</b><span>Or press and hold any empty space on Home</span></div><button class="chip" data-act="tile-add" data-v="0">${icon('plus')}Add a card</button></div>
     <div class="set-row"><div><b>Start from</b><span>Replaces this size\u2019s screens with a starting point built from the house</span></div><div class="seg"><button data-act="tiles-start" data-v="one">One screen</button><button data-act="tiles-start" data-v="three">Three screens</button></div></div>
+    <div class="set-row"><div><b>Room tiles</b><span>${t.roomPhoto === 'photo' ? 'Photo: a room with a picture in Home Assistant\u2019s area settings shows it \u00b7 the rest stay plain' : 'Plain \u00b7 or the room\u2019s picture from Home Assistant'}</span></div>${tlSeg('roomPhoto', t.roomPhoto, [['plain', 'Plain'], ['photo', 'Photo']])}</div>
+    ${t.roomPhoto === 'photo' ? `<div class="set-row inline sub-row"><div><b>Gray when the lights are off</b><span>${p.roomsGray ? 'A room\u2019s picture is in gray while all its lights are off \u00b7 on the Rooms page too' : 'Off \u00b7 every picture in color \u00b7 on the Rooms page too'}</span></div><button class="set-switch" data-act="set" data-k="roomsGray" data-v="${!p.roomsGray}" role="switch" aria-checked="${p.roomsGray}" aria-label="Gray when the lights are off"><span class="switch ${p.roomsGray ? 'on' : ''}"><i></i></span></button></div>` : ''}
     <div class="set-row"><div><b>Tile effects</b><span>${t.fx === 'full' ? 'Color, and movement where something is happening' : t.fx === 'calm' ? 'Color only' : 'Plain tiles'}</span></div>${tlSeg('fx', t.fx, [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']])}</div>
     <div class="set-row"><div><b>Slide to dim</b><span>${t.dim === 'auto' ? 'Up and down once there\u2019s more than one screen' : t.dim === 'up' ? 'Up and down; sideways changes screens' : 'Sideways, as everywhere in PG Dash'}</span></div>${tlSeg('dim', t.dim, [['side', 'Sideways'], ['up', 'Up and down'], ['auto', 'Automatic']])}</div>
     ${clockTileRows(ctx)}
