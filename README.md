@@ -94,6 +94,10 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.7.3
+
+- 🔄 **Check now finds the update**: Settings → About → Software update → *Check now* refreshes PG Dash in the Marketplace itself, so a new version shows up without refreshing it there by hand.
+
 ## What's new in 3.7.2
 
 - 🖼️ **Room photos are one choice**: turning on photos on the Rooms page or Home turns them on everywhere: room tiles, the Inside reading, the room popup, device tiles and shortcuts.

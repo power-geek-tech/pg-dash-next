@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.7.3 (not released yet)
+## 3.7.3 (2026-12-26)
 
 - **Check now finds the update:** **Settings → About → Software update → Check now** refreshed the first repository in the Marketplace named …/pg-dash-next, which can be someone's fork listed before PG Dash, so it never found a new version and the Marketplace had to be refreshed by hand. It now refreshes the PG Dash that's installed (or PG Dash's own repository), asks Home Assistant to reread the update, and waits up to 8 seconds for it in place of 1.5.
 
