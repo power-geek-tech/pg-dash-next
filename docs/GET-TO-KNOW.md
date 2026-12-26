@@ -106,6 +106,7 @@ Home is the page a display opens on. It's built around **this display's room**, 
 - **Room activity** *(3.7.0)*: the clock button in a room's popup shows what happened there today, yesterday or this week, and who did it when Home Assistant knows.
 - **A room's camera** *(3.7.0)*: in a room with a camera, the camera button opens its live view; closing it goes back to the room. With several *(3.7.1)*, it shows each one's snapshot: tap one for its live view, or hold it for its menu.
 - **All off in a room** *(3.7.1)*: turns off its lights, fans and switches. A refrigerator, freezer, ice maker or other kitchen appliance is left on; hold it and choose **Include in All off** to change that. Hold anything else and choose **Exclude from All off** to keep it on.
+- **Room photos** *(3.7.2)*: choosing **Photos** in Settings → Rooms → Room tiles, or **Photo** in Settings → Home Page → Room photos, turns on both, along with the room's photo in its popup and photos on device tiles and shortcuts.
 - **A device's photo** *(3.7.1)*: an administrator can hold a light, fan, shade, switch or shortcut and choose **Add a photo**. It shows on every display that has photos turned on.
 - **Make it yours** *(3.7.0, Settings → Rooms)*: **Device tiles** (Large, Small, Round or Photo; Round, a photo in a circle, by default since 3.7.1), **Room photo in the popup**, and **Airing tips**, a quiet *Stuffy*, *Warm* or *Humid* when opening a window would help.
 

@@ -94,6 +94,13 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.7.2
+
+- 🖼️ **Room photos are one choice**: turning on photos on the Rooms page or Home turns them on everywhere: room tiles, the Inside reading, the room popup, device tiles and shortcuts.
+- 📱 **A phone's room popup keeps its name**, with the readings under it and *Room activity* as a clock button at the top.
+- 🔄 **Turning a phone sideways** now fits the screen and scrolls everywhere.
+- 📢 The Announcements *Devices / Rooms* bar is only as wide as its buttons.
+
 ## What's new in 3.7.1
 
 - 🔌 **A room's All off takes its switches**, and leaves the fridge, freezer, ice maker and other kitchen appliances on. Hold any device for *Exclude from All off* or *Include in All off*.
