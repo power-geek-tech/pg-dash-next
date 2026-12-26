@@ -1972,7 +1972,7 @@ class PgDash extends HTMLElement {
     this._skinWas = skin;
     setData(pg, 'skin', OVER_FLAT_SKINS.includes(skin) ? 'flat' : skin);   // a seasonal or inspired theme is Flat underneath
     this._syncThemeFile(pg, skin);
-    setData(pg, 'theme', !MODE_SKINS.includes(skin) ? 'dark' : modeNow(p.theme, this._hass.states, this._hass.themes?.darkMode));   // Auto: by the sun
+    setData(pg, 'theme', !MODE_SKINS.includes(skin) ? 'dark' : modeNow(this._setup?.look || p.theme, this._hass.states, this._hass.themes?.darkMode));   // Auto: by the sun; setup's look question shows its answer
     setData(pg, 'accent', p.accent);
     setData(pg, 'sliders', p.accentSliders ? 'accent' : 'bulb');
     setData(pg, 'palette', p.flatColor);

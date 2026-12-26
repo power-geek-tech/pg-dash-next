@@ -46,7 +46,7 @@ Everything in PG Dash works with three touches. Learn these and you know the who
 
 ## Setting up a display
 
-The first time PG Dash opens on a screen, it asks a few questions: what the device is, how big it is, and which room it's in. Then it offers a **starting point**: the whole home, a bedroom, a kids' room or a guest room.
+The first time PG Dash opens on a screen, it asks a few questions: what the device is, how big it is, which room it's in, and whether it should be **Light**, **Dark** or **Auto** (light by day, dark at night). More themes are in **Settings → Appearance**. Then it offers a **starting point**: the whole home, a bedroom, a kids' room or a guest room.
 
 <img src="screenshots/quick-setup.webp" alt="Quick Setup's starting points" width="100%">
 

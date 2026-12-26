@@ -229,12 +229,14 @@ export function startQuick(profile, quick = 'preset') {
   return {edit: true, upgrade: false, quick, step: quick === 'adjust' ? 'review' : 'preset', preset: profile.preset, draft: null};
 }
 
+/** A new display's look (item 115): Flat's mode, asked after the room. Synced, upgraded and edited displays aren't asked. */
+export const SETUP_LOOKS = ['auto', 'dark', 'light'];
 export function setupSteps(s) {
   if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
   const named = s.upgrade || (s.edit && s.start !== 'sync') ? [] : ['name'];   // a new display, or syncing from Settings, is named first
   const first = !s.others?.length ? named : s.edit ? [...named, 'syncWith'] : ['start', ...named, ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];   // from Settings (edit): straight to the list
   if (s.start === 'sync') return [...first, ...device, ...(leftoversFor(s).length ? ['leftover'] : [])];   // the rest is the display it syncs with
-  return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
+  return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['look', 'preset', 'review'])];
 }
 export const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : step === 'name' ? !!s.deviceName?.trim() : !!s[step]);
 export const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
@@ -261,6 +263,6 @@ export function setupPick(s, value) {
 
 /** What finishing saves: only the answers. Everything else in the display's profile is left alone. */
 export function setupPatch(s) {
-  const deviceName = s.deviceName?.trim() || null;
-  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null, ...(deviceName ? {deviceName, name: deviceName} : {})})};
+  const deviceName = s.deviceName?.trim() || null, look = SETUP_LOOKS.includes(s.look) ? {theme: s.look} : {};
+  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null, ...(deviceName ? {deviceName, name: deviceName} : {}), ...look})};
 }

@@ -141,7 +141,7 @@ test('hiding the Default Page falls back to Home, the review says so, and the ch
 
 test('a new display ends with Quick Setup; one already in use does not, and finds it in Settings', () => {
   const fresh = defaultProfile('d');
-  let x = ['android', 'tablet', 'medium', 'sams_room'].reduce(setupPick, {...startSetup(fresh, {rooms: m.rooms}), deviceName: 'Sam’s tablet', step: 'os'});
+  let x = ['android', 'tablet', 'medium', 'sams_room', 'auto'].reduce(setupPick, {...startSetup(fresh, {rooms: m.rooms}), deviceName: 'Sam’s tablet', step: 'os'});
   assert.equal(x.step, 'preset');
   assert.equal(setupMove(x, 1), x, 'a preset is needed');
   assert.match(renderSetup(x, {m, p: fresh}), /Whole Home[\s\S]*Bedroom[\s\S]*Kids’ Room[\s\S]*Climate, Calendar and Family, for Sam.{1,6}s Room only[\s\S]*Guest/);
@@ -152,7 +152,7 @@ test('a new display ends with Quick Setup; one already in use does not, and find
   const tapped = {...x, draft: quickTap(x.draft, m, 'page', {id: 'media'})}, back = setupMove(tapped, -1);
   assert.deepEqual(withDraft(setupPick(back, 'kid'), fresh, m).draft.services, ['climate', 'weather', 'media', 'calendar', 'tasks']);
   assert.deepEqual(withDraft(setupPick(back, 'guest'), fresh, m).draft.services, ['media']);
-  const moved = withDraft(setupMove(setupPick({...tapped, step: 'room'}, 'kitchen'), 1), fresh, m);
+  const moved = withDraft(setupMove(setupMove(setupPick({...tapped, step: 'room'}, 'kitchen'), 1), 1), fresh, m)   // past the look (item 115) and the preset;
   assert.deepEqual([moved.step, rooms(moved.draft)], ['review', ['kitchen']]);
   assert.deepEqual(setupSteps(startSetup({...fresh, accent: 'mint', room: 'den'}, {rooms: m.rooms})), ['os', 'deviceType', 'room']);
 });

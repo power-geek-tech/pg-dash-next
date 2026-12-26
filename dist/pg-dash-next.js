@@ -8238,12 +8238,13 @@ return {edit, upgrade, step: ask ? 'start' : !edit && !upgrade ? 'name' : 'os', 
 function startQuick(profile, quick = 'preset') {
 return {edit: true, upgrade: false, quick, step: quick === 'adjust' ? 'review' : 'preset', preset: profile.preset, draft: null};
 }
+const SETUP_LOOKS = ['auto', 'dark', 'light'];
 function setupSteps(s) {
 if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
 const named = s.upgrade || (s.edit && s.start !== 'sync') ? [] : ['name'];
 const first = !s.others?.length ? named : s.edit ? [...named, 'syncWith'] : ['start', ...named, ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];
 if (s.start === 'sync') return [...first, ...device, ...(leftoversFor(s).length ? ['leftover'] : [])];
-return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
+return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['look', 'preset', 'review'])];
 }
 const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : step === 'name' ? !!s.deviceName?.trim() : !!s[step]);
 const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
@@ -8264,8 +8265,8 @@ if (!isSized(next.deviceType) || !sizeInfo(next.os, next.deviceSize)) next.devic
 return setupMove(next, 1);
 }
 function setupPatch(s) {
-const deviceName = s.deviceName?.trim() || null;
-return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null, ...(deviceName ? {deviceName, name: deviceName} : {})})};
+const deviceName = s.deviceName?.trim() || null, look = SETUP_LOOKS.includes(s.look) ? {theme: s.look} : {};
+return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null, ...(deviceName ? {deviceName, name: deviceName} : {}), ...look})};
 }
 // \u2500\u2500 src/core/quick.js
 const MAX_SHORTCUTS = 24, MAX_SUGGESTED = 8;
@@ -16552,6 +16553,7 @@ return path;
 }
 // \u2500\u2500 src/ui/setup.js
 const OS_CHOICES = [['ios', 'tabletup', 'iPhone and iPad'], ['android', 'android', 'Phones, tablets, Fire tablets, converted smart displays'], ['computer', 'monitor', 'Windows, Mac, Linux, ChromeOS']];
+const LOOKS = [['auto', 'cloudsun', 'Auto', 'Light by day, dark at night'], ['dark', 'moon', 'Dark', 'Dark all the time'], ['light', 'sun', 'Light', 'Light all the time']];
 const TYPE_ICONS = {phone: 'phone', tablet: 'tablet'};
 const TYPE_NOTES = {
 ios: {phone: 'iPhone', tablet: 'iPad'},
@@ -16578,6 +16580,7 @@ os: () => ['What does this device run?', 'For a converted device, choose what it
 deviceType: () => ['What kind of device is it?', ''],
 deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What\u2019s the screen\u2019s resolution?', 'The screen\u2019s own resolution, not the window\u2019s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
 room: () => ['Which room is this device in?', 'Home shows this room\u2019s lights, fans and media. Choose Custom for a device that moves around or covers the whole house, then pick its devices from any room.'],
+look: () => ['How should it look?', 'More themes, such as Studio, Starship and Synthwave, are in Settings \u2192 Appearance.'],
 preset: s => ['How will this display be used?', s.quick ? 'Choose a starting point. You can adjust what it suggests before anything changes.' : 'Choose a starting point. Next, you can turn pages, rooms and devices on or off.'],
 review: s => [s.quick === 'adjust' ? 'Devices on this display' : `Review ${PRESETS[s.preset].label}`, 'Tap anything to turn it on or off here. Other displays and Home Assistant permissions don\u2019t change.'],
 };
@@ -16598,6 +16601,7 @@ return `<p class="fix">${list.map(o => `<b>${esc(o.name)}</b> \u00b7 ${esc([o.wo
 const type = seen.os === s.os ? seen.deviceType : null, size = type === s.deviceType ? seen.deviceSize : null;
 if (s.step === 'os') return `<div class="dchoices">${OS_CHOICES.map(([id, ic, note]) => choice(id, s.os === id, icon(ic), OS_NAMES[id], '', note, seen.os === id ? TAG : '')).join('')}</div>`;
 if (s.step === 'deviceType') return `<div class="dchoices">${typesFor(s.os).map(id => choice(id, s.deviceType === id, icon(TYPE_ICONS[id]), TYPE_NAMES[id], '', TYPE_NOTES[s.os][id], type === id ? TAG : '')).join('')}</div>`;
+if (s.step === 'look') return `<div class="dchoices">${LOOKS.map(([id, ic, label, note]) => choice(id, s.look === id, icon(ic), label, '', note)).join('')}</div>`;
 if (s.step === 'deviceSize') return `<div class="dchoices sizes">${sizesFor(s.os).map(z => choice(z.id, s.deviceSize === z.id, s.os === 'computer' ? pcGlyph(z) : sizeGlyph(z), z.label, z.range, z.note, size === z.id ? TAG : '')).join('')}</div>`;
 const floors = [...m.floors.map(f => [f.name, f.rooms]), ...(m.unassignedRooms.length ? [[m.floors.some(f => f.rooms.length) ? 'Other' : 'Rooms', m.unassignedRooms]] : [])].filter(([, rs]) => rs.length);
 const chip = (id, name) => `<button class="chip" data-act="setup-pick" data-v="${esc(id)}" aria-pressed="${s.room === id}">${esc(name)}</button>`;
@@ -18996,7 +19000,7 @@ const skin = ctx.skinNow.skin;
 this._skinWas = skin;
 setData(pg, 'skin', OVER_FLAT_SKINS.includes(skin) ? 'flat' : skin);
 this._syncThemeFile(pg, skin);
-setData(pg, 'theme', !MODE_SKINS.includes(skin) ? 'dark' : modeNow(p.theme, this._hass.states, this._hass.themes?.darkMode));
+setData(pg, 'theme', !MODE_SKINS.includes(skin) ? 'dark' : modeNow(this._setup?.look || p.theme, this._hass.states, this._hass.themes?.darkMode));
 setData(pg, 'accent', p.accent);
 setData(pg, 'sliders', p.accentSliders ? 'accent' : 'bulb');
 setData(pg, 'palette', p.flatColor);

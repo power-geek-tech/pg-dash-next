@@ -423,3 +423,27 @@ test('device tiles: on Tile Home a light, fan and shade show their photo, gray w
   assert.match(TILE_VIEWS.shade(c, 'cover.living_room_shades', 's').cls, /tt-pic tt-shot$/);
   assert.ok(!TILE_VIEWS.light(c, 'light.living_room_floor_lamp', 's').cls.includes('tt-pic'));
 });
+
+test('115: a new display is asked Auto, Dark or Light after its room; synced, upgraded and edited displays are not', async () => {
+  const {startSetup, setupSteps, setupPick, setupPatch} = await import('../src/core/device.js');
+  const {defaultProfile} = await import('../src/core/profiles.js');
+  const {renderSetup} = await import('../src/ui/setup.js');
+  const rooms = {den: {name: 'Den'}}, m = {rooms, floors: [], unassignedRooms: ['den']};
+  let s = {...startSetup(defaultProfile('d'), {rooms}), deviceName: 'Den tablet', step: 'os'};
+  s = ['android', 'tablet', 'medium', 'den'].reduce(setupPick, s);
+  assert.equal(s.step, 'look');
+  const html = renderSetup(s, {m});
+  assert.match(html, /How should it look\?[\s\S]*Settings → Appearance[\s\S]*Auto[\s\S]*Light by day, dark at night[\s\S]*Dark[\s\S]*Light/);
+  assert.match(html, /data-act="setup-next" disabled/, 'an answer is needed');
+  s = setupPick(s, 'dark');
+  assert.equal(s.step, 'preset');
+  assert.equal(setupPatch(s).theme, 'dark');
+  assert.equal(setupPatch({...s, look: 'purple'}).theme, undefined, 'only Auto, Dark or Light');
+  const used = {...defaultProfile('d'), os: 'android', deviceType: 'tablet', deviceSize: 'medium', room: 'den', seen: 'x', preset: 'house'};
+  assert.ok(!setupSteps(startSetup(used, {rooms})).includes('look'), 'upgrade');
+  assert.ok(!setupSteps(startSetup(used, {rooms, edit: true})).includes('look'), 'from Settings');
+  assert.ok(!setupSteps({...startSetup(defaultProfile('d'), {rooms, others: [{id: 'x'}]}), start: 'sync'}).includes('look'), 'synced: the other display\'s look');
+  assert.equal(setupPatch({...s, edit: true}).theme, undefined);
+  const idx = (await import('node:fs')).readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+  assert.match(idx, /modeNow\(this\._setup\?\.look \|\| p\.theme/, 'the answer shows while setup is open');
+});

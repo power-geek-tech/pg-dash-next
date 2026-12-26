@@ -1,4 +1,4 @@
-// Device setup: one question per screen (new or synced with another display, system, device type, tablet size or screen resolution, Home room), then Quick Setup on a new display. Shown on
+// Device setup: one question per screen (new or synced with another display, system, device type, tablet size or screen resolution, Home room, then how it looks), then Quick Setup on a new display. Shown on
 // its first run, once (without Quick Setup) on displays set up before device profiles existed, and from Settings. Nothing is saved until the end.
 import {icon} from './icons.js';
 import {esc} from './html.js';
@@ -8,6 +8,7 @@ import {OS_NAMES, TYPE_NAMES, agoWords, leftoversFor, typesFor, sizesFor, setupS
 import {spaceNameInput} from './spaces.js';
 
 const OS_CHOICES = [['ios', 'tabletup', 'iPhone and iPad'], ['android', 'android', 'Phones, tablets, Fire tablets, converted smart displays'], ['computer', 'monitor', 'Windows, Mac, Linux, ChromeOS']];
+const LOOKS = [['auto', 'cloudsun', 'Auto', 'Light by day, dark at night'], ['dark', 'moon', 'Dark', 'Dark all the time'], ['light', 'sun', 'Light', 'Light all the time']];
 const TYPE_ICONS = {phone: 'phone', tablet: 'tablet'};
 const TYPE_NOTES = {
   ios: {phone: 'iPhone', tablet: 'iPad'},
@@ -40,6 +41,7 @@ const QUESTIONS = {
   deviceType: () => ['What kind of device is it?', ''],
   deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What’s the screen’s resolution?', 'The screen’s own resolution, not the window’s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
   room: () => ['Which room is this device in?', 'Home shows this room’s lights, fans and media. Choose Custom for a device that moves around or covers the whole house, then pick its devices from any room.'],
+  look: () => ['How should it look?', 'More themes, such as Studio, Starship and Synthwave, are in Settings → Appearance.'],
   preset: s => ['How will this display be used?', s.quick ? 'Choose a starting point. You can adjust what it suggests before anything changes.' : 'Choose a starting point. Next, you can turn pages, rooms and devices on or off.'],
   review: s => [s.quick === 'adjust' ? 'Devices on this display' : `Review ${PRESETS[s.preset].label}`, 'Tap anything to turn it on or off here. Other displays and Home Assistant permissions don’t change.'],
 };
@@ -63,6 +65,7 @@ function body(s, m, seen, p) {
   const type = seen.os === s.os ? seen.deviceType : null, size = type === s.deviceType ? seen.deviceSize : null;
   if (s.step === 'os') return `<div class="dchoices">${OS_CHOICES.map(([id, ic, note]) => choice(id, s.os === id, icon(ic), OS_NAMES[id], '', note, seen.os === id ? TAG : '')).join('')}</div>`;
   if (s.step === 'deviceType') return `<div class="dchoices">${typesFor(s.os).map(id => choice(id, s.deviceType === id, icon(TYPE_ICONS[id]), TYPE_NAMES[id], '', TYPE_NOTES[s.os][id], type === id ? TAG : '')).join('')}</div>`;
+  if (s.step === 'look') return `<div class="dchoices">${LOOKS.map(([id, ic, label, note]) => choice(id, s.look === id, icon(ic), label, '', note)).join('')}</div>`;
   if (s.step === 'deviceSize') return `<div class="dchoices sizes">${sizesFor(s.os).map(z => choice(z.id, s.deviceSize === z.id, s.os === 'computer' ? pcGlyph(z) : sizeGlyph(z), z.label, z.range, z.note, size === z.id ? TAG : '')).join('')}</div>`;
   const floors = [...m.floors.map(f => [f.name, f.rooms]), ...(m.unassignedRooms.length ? [[m.floors.some(f => f.rooms.length) ? 'Other' : 'Rooms', m.unassignedRooms]] : [])].filter(([, rs]) => rs.length);
   const chip = (id, name) => `<button class="chip" data-act="setup-pick" data-v="${esc(id)}" aria-pressed="${s.room === id}">${esc(name)}</button>`;
