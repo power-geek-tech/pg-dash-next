@@ -43,7 +43,7 @@ test('every setting has its place', () => {
     clock: ['data-act="saver" data-op="kind"', ...['idle', 'date', 'weather', 'events', 'tapClose', 'dim', 'shift', 'face'].map(k => `data-act="clock-set" data-k="${k}"`), 'clock-actions', 'data-saver-rule="0:from"', 'data-saver-rule="0:to"', 'data-saver-rule="0:kind"', 'data-op="add"'],
     hidden: ['data-act="unhide-item"', 'data-act="unhide"'],
     home: ['data-key="home-style"', 'data-k="statusCard"', 'data-k="allSecure"', 'data-k="timersOn"', 'add-sc', 'home-add', 'data-set="alarm"', 'data-set="timer"', 'data-k="energy"', 'data-set="energy"'],
-    rooms: ['data-act="toggle-page" data-v="rooms"', 'data-k="roomTiles"', 'data-key="layout-rooms"', 'quick-adjust', 'quick-preset', 'data-k="room"', 'data-k="rooms"'],
+    rooms: ['data-act="toggle-page" data-v="rooms"', 'data-k="roomTiles"', 'data-k="deviceTiles"', 'data-key="layout-rooms"', 'quick-adjust', 'quick-preset', 'data-k="room"', 'data-k="rooms"'],
     climate: ['data-v="climate"', 'climate-sc-add', 'data-sec="thermostats"', 'data-act="reading-open"', 'data-act="clock-set" data-k="weather"', 'data-k="tempStep"'],
     covers: ['data-v="covers"', 'data-k="coversName"', 'data-k="coverSwipe"'],
     media: ['data-v="media"', 'data-k="mediaByRoom"', 'player-add-open', 'data-sec="players"', 'data-hold="player.media_player.'],

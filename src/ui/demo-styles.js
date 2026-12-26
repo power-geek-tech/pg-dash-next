@@ -162,6 +162,20 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .tile .fill{position:absolute;inset:0;z-index:-1;transform-origin:left;transform:scaleX(var(--v));background:linear-gradient(90deg,rgba(var(--tglow,var(--glow)),.55),rgba(var(--tglow,var(--glow)),.85));opacity:0;transition:transform .45s var(--ease),opacity .3s}
 .tile.on .fill{opacity:1}
 .tile.dragging .fill{transition:none}
+/* Device tile photos (3.7.0, item 111): Photo puts it behind a large tile under a fixed dark scrim (no blend, for weak tablets), gray
+   while off, its level a bar at the foot; Small with photos shows it round in place of the icon. A picture that fails removes itself. */
+.tile>.tph{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;background:#2a2d33;pointer-events:none}
+.tile>.tph img,.tile .ic>.tph-r img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.tile>.tph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.42) 0,rgba(0,0,0,.08) 38%,rgba(0,0,0,.24) 60%,rgba(0,0,0,.8) 100%)}
+.tile.ph-off>.tph img,.tile.ph-r:not(.on) .ic>.tph-r img{filter:grayscale(1) brightness(.8)}
+.pg .tile.ph,.pg .tile.ph.on{color:#fff!important;border-color:transparent;text-shadow:0 1px 5px rgba(0,0,0,.55)}
+.pg .tile.ph small,.pg .tile.ph .pct{color:rgba(255,255,255,.86)!important}
+.pg .tile.ph .ic{background:rgba(20,22,26,.55);color:#fff}
+.pg .tile.ph.on .ic{background:rgba(255,255,255,.92);color:rgb(var(--tglow,var(--glow)));text-shadow:none}
+.pg .tile.ph>.fill{inset:auto 0 0 0;height:5px;z-index:0;background:rgb(var(--tglow,var(--glow)))!important}
+.tile .ic:has(>.tph-r){position:relative}
+.tile .ic>.tph-r{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:var(--track)}
+.tile.ph-r.on .ic>.tph-r{box-shadow:0 0 0 2px rgb(var(--tglow,var(--glow)))}
 .tile .top{display:flex;align-items:center;justify-content:space-between}
 .tile .ic{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--track);transition:background .3s,color .3s}
 .tile.on .ic{background:rgba(255,255,255,.92);color:rgb(var(--tglow,var(--glow)))}

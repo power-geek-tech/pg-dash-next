@@ -5,7 +5,7 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {pageEntry} from '../core/profiles.js';
 import {shownRooms} from '../core/quick.js';
-import {roomDeviceIds, coverTile} from './home.js';
+import {roomDeviceIds, coverTile, deviceTiles} from './home.js';
 import {itemBits, sectionAttr, settingsLink} from './arrange.js';
 
 export const isShade = e => e?.kind === 'cover' && !e.access;
@@ -21,12 +21,13 @@ export function renderCovers(ctx) {
   const {m, p} = ctx, [, name, ic] = pageEntry('covers', p), rooms = shadeRooms(ctx);
   const all = rooms.flatMap(r => r.ids.map(id => m.entities[id])), open = all.filter(isOpen).length, floors = new Set(rooms.map(r => r.floor)).size;
   if (!all.length) return `<div class="view" data-key="covers"><div class="page-h"><h1>${esc(name)}</h1></div><div class="empty">${m.shades ? `Every one is hidden, or in a room that’s off on this display. ${settingsLink('rooms', 'Rooms settings')}` : 'Home Assistant has no shades, blinds or curtains yet.'}</div></div>`;
+  const dt = deviceTiles(ctx);   // Settings → Rooms → Device tiles (item 111): Small, and photos, here too
   const card = r => {
     const R = m.rooms[r.rid], es = r.ids.map(id => m.entities[id]), n = es.filter(isOpen).length, sec = `room:${r.rid}`, live = es.some(e => e.available);
     return `<section class="card shade-room" data-key="shr-${esc(r.rid)}"><div class="room-h"><div>${floors > 1 ? `<div class="eyebrow">${esc(r.floor)}</div>` : ''}<h2>${esc(R.name)}</h2>
         <div class="meta"><span>${icon(ic)}${n ? `${n} of ${es.length} open` : es.length > 1 ? 'All closed' : 'Closed'}</span></div></div>
         ${live && !ctx.arrange ? `<div class="end"><button class="chip" data-act="shades-room" data-room="${esc(r.rid)}" data-v="open" aria-label="Open every one in ${esc(R.name)}">${icon('up')}Open</button><button class="chip" data-act="shades-room" data-room="${esc(r.rid)}" data-v="close" aria-label="Close every one in ${esc(R.name)}">${icon('down')}Close</button></div>` : ''}</div>
-      <div class="tiles${ctx.arrange === sec ? ' arranging' : ''}" ${sectionAttr(sec)}>${es.map(e => coverTile(e, itemBits(ctx, sec, e.id))).join('')}</div></section>`;
+      <div class="tiles${dt.cls}${ctx.arrange === sec ? ' arranging' : ''}" ${sectionAttr(sec)}>${es.map(e => coverTile(e, itemBits(ctx, sec, e.id), dt.photo(e.id))).join('')}</div></section>`;
   };
   return `<div class="view scroll" data-key="covers"><div class="page-h"><h1>${esc(name)}</h1><span class="sub">${open ? `${open} open` : 'All closed'} · ${p.coverSwipe === 'updown' ? 'drag up to open, down to close' : 'drag right to open, left to close'}</span></div>
     <div class="shades">${rooms.map(card).join('')}</div></div>`;

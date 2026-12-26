@@ -602,6 +602,9 @@ function homePage(ctx) {
 
 const ROOM_TILE_NOTES = {large: 'Every room gets a large square tile', short: 'Shorter tiles, so more rooms fit on screen',
   photos: 'Rooms with a photo in Home Assistant’s area settings show it · the rest get short tiles'};
+// Device tiles (3.7.0, item 111): lights, switches, fans and shades in a room's panel, Home's room card and Custom Home rooms.
+const DEVICE_TILE_NOTES = {auto: 'Small on phones and Mini, large on bigger screens', large: 'Large tiles, as before', small: 'Short tiles, so a room’s devices fit without scrolling',
+  smallphoto: 'Small tiles · a device with a photo shows it round, in place of its icon', photo: 'Large tiles · a device with a photo shows it behind its tile, the rest stay large'};
 /** Photo tiles shown without their name (3.7.0): set per room from its hold menu, all undone here. Only rooms that still have a photo count. */
 function noNameCard(m, p) {
   const n = (p.roomsNoName || []).filter(id => m.rooms[id]?.picture).length;
@@ -613,6 +616,7 @@ function roomsPage(ctx) {
     + setCard('', `<div class="set-row"><div><b>Room tiles</b><span>${ROOM_TILE_NOTES[p.roomTiles]}</span></div>${seg('roomTiles', p.roomTiles, [['large', 'Large'], ['short', 'Short'], ['photos', 'Photos']])}</div>`)
     + (p.roomTiles === 'photos' ? setCard('', setToggle('roomsGray', p.roomsGray, 'Gray when the lights are off', p.roomsGray ? 'A room’s photo is in gray while all its lights are off, in color once one is on' : 'Off · every photo in color'), {key: 'rooms-gray'}) : '')
     + (p.roomTiles === 'photos' ? noNameCard(m, p) : '')
+    + setCard('', `<div class="set-row"><div><b>Device tiles</b><span>${DEVICE_TILE_NOTES[p.deviceTiles] || DEVICE_TILE_NOTES.large} · hold a light, switch, fan or shade to give it a photo</span></div>${seg('deviceTiles', p.deviceTiles, [['auto', 'Auto'], ['large', 'Large'], ['small', 'Small'], ['smallphoto', 'Round'], ['photo', 'Photo']])}</div>`, {key: 'device-tiles'})
     + roomChoice(ctx)
     + lightMonCard(ctx)
     + hiddenCard(p, ['rooms']);

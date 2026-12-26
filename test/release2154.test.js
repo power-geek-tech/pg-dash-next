@@ -14,7 +14,8 @@ const m = buildModel({areas: [{area_id: 'den', name: 'Den'}], entities: [
   {entity_id: 'light.den_lamp', area_id: 'den'}, {entity_id: 'fan.den', area_id: 'den'}, {entity_id: 'media_player.den_tv', area_id: 'den'}], states: {
   'light.den_lamp': st('on', {friendly_name: 'Den Lamp', brightness: 128}), 'fan.den': st('on', {friendly_name: 'Den Fan'}),
   'media_player.den_tv': st('playing', {friendly_name: 'Den TV', device_class: 'tv', media_title: 'News', supported_features: 16437})}});
-const ctx = p => ({m, p: normalizeProfile({...defaultProfile('d', 'den'), ...p}), now: new Date(2026, 11, 19, 9), use24: false, arrange: null, events: [], states: {}, issues: [],
+// A display from before 3.7.0 (no deviceTiles saved): its popup still follows Room tiles: Short (item 111 keeps that look).
+const ctx = p => ({m, p: normalizeProfile({...defaultProfile('d', 'den'), deviceTiles: undefined, ...p}), now: new Date(2026, 11, 19, 9), use24: false, arrange: null, events: [], states: {}, issues: [],
   alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, layout: {name: 'wide'}, weather: null, kioskName: null});
 
 test('item 42: a room popup marks its tiles with the Room tiles setting', () => {
@@ -23,7 +24,7 @@ test('item 42: a room popup marks its tiles with the Room tiles setting', () => 
 });
 
 test('item 42: short popup tiles use the one-row tile, and outrank the panel default', () => {
-  const tile = CSS.match(/\.room-panel\[data-tiles=short\] \.tile\{([^}]*)\}/);
+  const tile = CSS.match(/\.pg \.tiles\.dt-s \.tile\{([^}]*)\}/);
   assert.ok(tile, 'the short tile rule exists');
   assert.ok(tile[1].includes('grid-template-areas'), 'icon on the left, the name beside it');
   assert.ok(CSS.indexOf(tile[0]) > CSS.indexOf('.room-panel .tile{min-height:104px}'), 'after the panel default');

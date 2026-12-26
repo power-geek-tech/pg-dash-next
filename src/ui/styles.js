@@ -746,17 +746,17 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 /* Landscape: as many columns as keep a tile about as wide as it is in portrait */
 .pg:is([data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))!important}
 /* Room panels with Settings → Rooms → Room tiles on Short: the same short tiles as Home's room card, on every layout */
-.room-panel[data-tiles=short] .tiles{grid-auto-rows:max-content!important}
-.room-panel[data-tiles=short] .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b b" "ic s pct";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:68px;padding:10px 12px}
-.room-panel[data-tiles=short] .tile>.top,.room-panel[data-tiles=short] .tile>span:last-child{display:contents}
-.room-panel[data-tiles=short] .tile .ic{grid-area:ic;width:36px;height:36px}
-.room-panel[data-tiles=short] .tile .ic svg.i{width:20px;height:20px}
-.room-panel[data-tiles=short] .tile b{grid-area:b;margin:0;font-size:15px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-.room-panel[data-tiles=short] .tile small{grid-area:s;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.room-panel[data-tiles=short] .tile .pct{grid-area:pct;margin:0;font-size:15px;font-weight:650}
-.room-panel[data-tiles=short] .tile:is(.lvl,.dragging) small{display:none}
-.room-panel[data-tiles=short] .tile:is(.lvl,.dragging) .pct{grid-column:2/4;grid-row:2;justify-self:start}
-.room-panel[data-tiles=short] .tile.fan:not(.dragging) .pct{display:none}
+.pg .tiles.dt-s{grid-auto-rows:max-content!important}
+.pg .tiles.dt-s .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b b" "ic s pct";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:68px;padding:10px 12px}
+.pg .tiles.dt-s .tile>.top,.pg .tiles.dt-s .tile>span:last-child{display:contents}
+.pg .tiles.dt-s .tile .ic{grid-area:ic;width:36px;height:36px}
+.pg .tiles.dt-s .tile .ic svg.i{width:20px;height:20px}
+.pg .tiles.dt-s .tile b{grid-area:b;margin:0;font-size:15px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pg .tiles.dt-s .tile small{grid-area:s;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg .tiles.dt-s .tile .pct{grid-area:pct;margin:0;font-size:15px;font-weight:650}
+.pg .tiles.dt-s .tile:is(.lvl,.dragging) small{display:none}
+.pg .tiles.dt-s .tile:is(.lvl,.dragging) .pct{grid-column:2/4;grid-row:2;justify-self:start}
+.pg .tiles.dt-s .tile.fan:not(.dragging) .pct{display:none}
 /* Players on Home and in room panels: transport, then volume and Browse along the bottom */
 .home-media{display:flex;flex-direction:column;gap:8px;flex:none}
 .home-media.none{margin-top:12px}

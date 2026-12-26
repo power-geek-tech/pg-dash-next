@@ -76,8 +76,8 @@ const small = Math.min(innerWidth, innerHeight) < 560;
 document.body.classList.toggle('bare', q.get('bar') === '0');
 
 // This display's settings live in this browser. They last while the tab stays on the same address, so Refresh Dashboard keeps them.
-const options = [...q.keys()].some(k => ['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space', 'csc', 'energy', 'update', 'cams', 'nav', 'dock', 'sched', 'snow', 'wrshows', 'tclock', 'saver', 'hacard', 'calx', 'tz', 'sun', 'rphoto'].includes(k));
-const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space', 'csc', 'energy', 'nav', 'dock', 'sched', 'bday', 'snow', 'ckphoto', 'homecam', 'wrshows', 'tclock', 'tcsec', 'saver', 'svtone', 'svface', 'svdial', 'svsec', 'svpos', 'hacard', 'calx', 'tz'].map(k => q.get(k) || '').join()}` : 'new';
+const options = [...q.keys()].some(k => ['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space', 'csc', 'energy', 'update', 'cams', 'nav', 'dock', 'sched', 'snow', 'wrshows', 'tclock', 'saver', 'hacard', 'calx', 'tz', 'sun', 'rphoto', 'dtiles', 'dphoto'].includes(k));
+const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space', 'csc', 'energy', 'nav', 'dock', 'sched', 'bday', 'snow', 'ckphoto', 'homecam', 'wrshows', 'tclock', 'tcsec', 'saver', 'svtone', 'svface', 'svdial', 'svsec', 'svpos', 'hacard', 'calx', 'tz', 'dtiles', 'dphoto'].map(k => q.get(k) || '').join()}` : 'new';
 if (sessionStorage.getItem(MARK) !== mark) {
   for (const k of Object.keys(localStorage)) if (k.startsWith('pg-dash:')) localStorage.removeItem(k);
   // The finished display: what setup and Settings would have saved on this device.
@@ -92,6 +92,10 @@ if (sessionStorage.getItem(MARK) !== mark) {
         ...(q.get('bday') === '2' ? [{id: 'b2', person: 'person.leo', m: new Date().getMonth() + 1, d: new Date().getDate(), year: null, span: 'day'}] : [])]} : undefined,
       // ckphoto=1 (or blur): a photo behind Clock Mode. ckface=big|analog|character: its face; cksec=1: the seconds hand.
       clock: q.get('ckphoto') || q.get('ckface') ? {...(q.get('ckphoto') ? {photo: '/api/image/serve/demophoto/original', photoLook: q.get('ckphoto') === '1' ? 'clear' : q.get('ckphoto')} : {}), face: q.get('ckface') || 'digital', dial: q.get('ckdial') || 'plain', seconds: q.get('cksec') === '1', tapV: 1, tapClose: true} : undefined,
+      // dtiles=auto|large|small|smallphoto|photo: Settings → Rooms → Device tiles (3.7.0, item 111); dphoto=1|broken: photos on the Living
+      // Room's ceiling light, floor lamp, reading lamp (off), fan and shades, as if an admin uploaded them; broken makes the floor lamp's fail.
+      ...(q.get('dtiles') ? {deviceTiles: q.get('dtiles')} : {}),
+      tilePhotos: q.get('dphoto') ? {'light.living_room_ceiling': '/api/image/serve/demodev1/512x512', 'light.living_room_floor_lamp': `/api/image/serve/${q.get('dphoto') === 'broken' ? 'demobad' : 'demodev2'}/512x512`, 'fan.living_room_fan': '/api/image/serve/demodev3/512x512', 'cover.living_room_shades': '/api/image/serve/demodev2/512x512', 'light.living_room_reading_lamp': '/api/image/serve/demodev3/512x512'} : {},
       energy: q.get('energy') === '0' ? null : 'auto',
       wrShows: q.get('wrshows') ? q.get('wrshows').split(',') : [],
       climateShortcuts: q.get('csc') === '1' ? ['fan.living_room_fan', 'cover.living_room_shades', 'cover.office_blinds', 'light.living_room_reading_lamp'] : [],

@@ -123,6 +123,9 @@ ${TT} .tt-al{display:flex;align-items:center;gap:10px;min-width:0;padding:0;back
 ${TT} .tt-al svg.i{width:20px;height:20px;flex:none;color:var(--accent)}${TT} .tt-al b{font-size:19px;font-weight:700;white-space:nowrap}${TT} .tt-al span{font-size:15px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 ${TT} .tt-al.none{cursor:default;color:var(--ink3)}${TT} .tt-al.none svg.i{color:var(--ink3)}
 ${TT}.dragging .fill{transition:none}
+/* A device's photo (item 111): its level is a bar at the foot, so the tint doesn't cover the picture. */
+.pg ${TT}.tt-pic>.fill{inset:auto 0 0 0;height:6px;background:rgb(var(--c))}
+.pg ${TH}[data-dim=up] .tt.tt-pic>.fill{inset:auto 0 0 0;transform-origin:0 50%;transform:scaleX(var(--v))}
 ${TT}.tt-lt.on{border-color:rgba(var(--c),.6)}${TT}.tt-lt.on .tt-ic{background:rgb(var(--c));color:#1b1b1d}
 ${TH}:not([data-tfx=off]) .tt.tt-lt.on .tt-ic{box-shadow:0 0 calc(var(--v)*44px) calc(var(--v)*8px) rgba(var(--c),.62)}
 ${TT} .pct{font-size:30px;font-weight:650;letter-spacing:-.03em}

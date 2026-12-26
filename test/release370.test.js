@@ -306,14 +306,14 @@ test('109: hidden readings survive an export and import', async () => {
 // 3.7.0, item 110: a photo on a shortcut tile, uploaded to Home Assistant; this display's own, else the household's.
 import {cleanTilePhotos, tilePhotoOf, withTilePhoto, photoable, TILE_PHOTO_MAX} from '../src/core/tilephotos.js';
 import {normalizeHousehold} from '../src/core/profiles.js';
-import {photoRows} from '../src/ui/tiles.js';
+import {photoRows} from '../src/ui/photorows.js';
 
 const PH = n => `/api/image/serve/img${n}/512x512`;
-test('tile photos: only shortcuts, only Home Assistant pictures at 512, at most 40', () => {
+test('tile photos: only shortcuts and devices, only Home Assistant pictures at 512, at most 100', () => {
   assert.ok(photoable('scene.a') && photoable('script.b') && photoable('automation.c') && photoable('input_button.d'));
-  assert.ok(!photoable('light.a') && !photoable('scene.'));
-  assert.deepEqual(cleanTilePhotos({'scene.a': PH(1), 'light.b': PH(2), 'script.c': '/api/image/serve/x/original', 'script.d': 'https://x/y.jpg', 'script.e': 5}), {'scene.a': PH(1)});
-  const many = Object.fromEntries(Array.from({length: 50}, (_, i) => [`scene.s${i}`, PH(i)]));
+  assert.ok(!photoable('sensor.a') && !photoable('lock.a') && !photoable('scene.'));
+  assert.deepEqual(cleanTilePhotos({'scene.a': PH(1), 'sensor.b': PH(2), 'script.c': '/api/image/serve/x/original', 'script.d': 'https://x/y.jpg', 'script.e': 5}), {'scene.a': PH(1)});
+  const many = Object.fromEntries(Array.from({length: 120}, (_, i) => [`scene.s${i}`, PH(i)]));
   assert.equal(Object.keys(cleanTilePhotos(many)).length, TILE_PHOTO_MAX);
   assert.equal(withTilePhoto(cleanTilePhotos(many), 'scene.new', PH(99)), null, 'full: refused');
   assert.equal(withTilePhoto(cleanTilePhotos(many), 'scene.s0', PH(99))['scene.s0'], PH(99), 'a change still fits');
@@ -358,5 +358,68 @@ test('tile photos: the menu offers upload to admins only, and the every-display 
   assert.ok(!n.includes('data-tile-photo') && !n.includes('tile-photo-off'));
   assert.match(n, /only an administrator can change it/);
   assert.match(photoRows({...c, admin: false}, id), /Only an administrator can add photos/);
-  assert.equal(photoRows({...c, admin: true}, 'light.kitchen'), '');
+  assert.equal(photoRows({...c, admin: true}, 'lock.front'), '');
+});
+
+// 3.7.0, item 111: lights, switches, fans and shades take a photo, and Settings → Rooms → Device tiles sizes their tiles.
+import {cleanDeviceTiles, deviceTileSize} from '../src/core/tilephotos.js';
+import {roomTiles, deviceTiles} from '../src/ui/home.js';
+import {roomSheet} from '../src/ui/sheets.js';
+
+test('device tiles: a display from before keeps its look; new displays start on Auto, small on phones and Mini', () => {
+  assert.equal(normalizeProfile({id: 'a'}).deviceTiles, 'large');
+  assert.equal(normalizeProfile({id: 'a', roomTiles: 'short'}).deviceTiles, 'small', 'Short Rooms made the popup short: it still does');
+  assert.equal(normalizeProfile({id: 'a', roomTiles: 'photos'}).deviceTiles, 'large');
+  assert.equal(normalizeProfile({id: 'a', deviceTiles: 'giant'}).deviceTiles, 'large');
+  assert.equal(normalizeProfile({id: 'a', deviceTiles: 'smallphoto'}).deviceTiles, 'smallphoto');
+  assert.equal(normalizeProfile({...defaultProfile('a')}).deviceTiles, 'auto');
+  assert.equal(cleanDeviceTiles(undefined, 'short'), 'small');
+  for (const [l, z] of [['phone', 'small'], ['mini', 'small'], ['wide', 'large'], ['compact', 'large'], [undefined, 'large']]) assert.equal(deviceTileSize({deviceTiles: 'auto'}, l), z, String(l));
+  assert.equal(deviceTileSize({deviceTiles: 'photo'}, 'phone'), 'photo', 'a choice wins over the screen');
+});
+
+test('device tiles: Photo puts the photo behind, Small with photos round in the icon, Large and Small none', async () => {
+  const photos = {'light.living_room_ceiling': PH(1), 'fan.living_room_fan': PH(2), 'cover.living_room_shades': PH(3)};
+  const html = async (deviceTiles, layout = 'wide') => { const c = await ctx({homeStyle: 'classic', deviceTiles, tilePhotos: photos}); return roomTiles({...c, layout: {name: layout}}, 'living_room').join(''); };
+  const photo = await html('photo');
+  assert.match(photo, /class="tile lt on [^"]* ph"[^>]*data-tile="light.living_room_ceiling"/);
+  assert.match(photo, /<i class="tph" aria-hidden="true"><img src="\/api\/image\/serve\/img1\/512x512"/);
+  assert.match(photo, /class="tile fan  [^"]*ph ph-off"/, 'a fan that is off: its photo in gray');
+  assert.ok(!/light\.living_room_floor_lamp"[^>]*>[^]*?<i class="tph"/.test(photo.split('data-tile="light.living_room_floor_lamp"')[1]?.split('</button>')[0] || ''), 'no photo: the large tile as before');
+  const round = await html('smallphoto');
+  assert.match(round, /<span class="ic">[^]*?<i class="tph-r" aria-hidden="true"><img src="\/api\/image\/serve\/img1\/512x512"/);
+  assert.ok(!round.includes('class="tph"'));
+  for (const z of ['large', 'small']) assert.ok(!(await html(z)).includes('<img'), z);
+  assert.ok(!(await html('auto', 'phone')).includes('<img'), 'Auto on a phone is Small, without photos');
+  const c = await ctx({homeStyle: 'classic', deviceTiles: 'small'});
+  assert.equal(deviceTiles({...c, layout: {name: 'wide'}}).cls, ' dt-s');
+  assert.equal(deviceTiles({...c, p: {...c.p, deviceTiles: 'auto'}, layout: {name: 'mini'}}).cls, ' dt-s');
+  assert.equal(deviceTiles({...c, p: {...c.p, deviceTiles: 'auto'}, layout: {name: 'wide'}}).cls, '');
+  assert.match(roomSheet({...c, layout: {name: 'wide'}}, 'living_room'), /<div class="room-panel" data-tiles="short">[^]*<div class="tiles dt-s"/);
+});
+
+test('device tiles: a picture that failed once is not asked for again, and the tile is plain', async () => {
+  const c = await ctx({homeStyle: 'classic', deviceTiles: 'photo', tilePhotos: {'light.living_room_ceiling': PH(1)}});
+  globalThis.pgDashBadPics = new Set([PH(1)]);
+  try { assert.ok(!roomTiles({...c, layout: {name: 'wide'}}, 'living_room').join('').includes('<img')); } finally { delete globalThis.pgDashBadPics; }
+});
+
+test('device tiles: the hold menu of a light, fan, switch or shade has the photo rows; not a lock, not while locked', async () => {
+  const c = await ctx({homeStyle: 'classic'}), a = {...c, admin: true, layout: {name: 'wide'}};
+  const menu = (x, id, sec = 'room:living_room') => menuSheet(x, {id, section: sec, haName: id});
+  for (const id of ['light.living_room_ceiling', 'fan.living_room_fan', 'cover.living_room_shades']) assert.match(menu(a, id), new RegExp(`data-tile-photo="${id.replace('.', '\\.')}"`), id);
+  const lock = Object.keys(c.m.entities).find(x => x.startsWith('lock.'));
+  assert.ok(!menu(a, lock, 'security').includes('data-tile-photo'));
+  assert.ok(!menu({...a, p: {...a.p, locked: true}}, 'light.living_room_ceiling').includes('data-tile-photo'));
+  assert.match(menu({...a, admin: false}, 'light.living_room_ceiling'), /Only an administrator can add photos/);
+});
+
+test('device tiles: on Tile Home a light, fan and shade show their photo, gray while off or closed', async () => {
+  const c = await ctx({tilePhotos: {'light.living_room_ceiling': PH(1), 'light.living_room_reading_lamp': PH(2), 'cover.living_room_shades': PH(3)}});
+  const on = TILE_VIEWS.light(c, 'light.living_room_ceiling', 's'), off = TILE_VIEWS.light(c, 'light.living_room_reading_lamp', 's');
+  assert.match(on.cls, /tt-pic tt-shot$/);
+  assert.match(off.cls, /tt-pic tt-shot tt-gray$/);
+  assert.ok(on.body.startsWith('<i class="tt-rph"'));
+  assert.match(TILE_VIEWS.shade(c, 'cover.living_room_shades', 's').cls, /tt-pic tt-shot$/);
+  assert.ok(!TILE_VIEWS.light(c, 'light.living_room_floor_lamp', 's').cls.includes('tt-pic'));
 });

@@ -30,6 +30,7 @@ import {updateNotice} from './update.js';
 import {shortcutItem, isFxId} from '../core/lightfx.js';
 import {haCardsHome} from './hacards.js';
 import {alarmsComing} from '../core/alarms.js';
+import {tilePhotoSrc, deviceTileSize} from '../core/tilephotos.js';
 import {zDayKey, zHour} from '../core/zone.js';
 
 const WX = {
@@ -45,13 +46,26 @@ const r0 = n => (n == null ? '–' : Math.round(n));
 const NO_BITS = {on: false, cls: '', attrs: '', badge: ''};
 const tileAttrs = (e, b) => `${b.on ? '' : `data-tile="${esc(e.id)}"`} ${b.attrs} data-key="${esc(e.id)}${b.on ? '-mv' : ''}"`;
 
-export function lightTile(e, b = NO_BITS) {
+/**
+ * A device tile's photo (3.7.0, item 111), from roomTiles(): `ph` is {src, round}. Behind a large tile (Photo, with the room tiles'
+ * dark scrim and white text, gray while off), or `round` in place of its icon (Small with photos). A picture that doesn't load
+ * removes itself, so the tile is as it was without one. {cls, bg, ic}, all empty without a photo.
+ */
+const BAD_DEV_PIC = "(window.pgDashBadPics=window.pgDashBadPics||new Set).add(this.getAttribute('src'));var t=this.closest('.tile');if(t)t.classList.remove('ph','ph-r','ph-off');this.parentNode.remove()";
+function devPic(ph, on) {
+  if (!ph?.src) return {cls: '', bg: '', ic: ''};
+  const img = `<img src="${esc(ph.src)}" alt="" loading="lazy" decoding="async" onerror="${BAD_DEV_PIC}">`;
+  return ph.round ? {cls: ' ph-r', bg: '', ic: `<i class="tph-r" aria-hidden="true">${img}</i>`}
+    : {cls: ` ph${on ? '' : ' ph-off'}`, bg: `<i class="tph" aria-hidden="true">${img}</i>`, ic: ''};
+}
+
+export function lightTile(e, b = NO_BITS, ph = null) {
   if (!e.available) return `<button class="tile unavail${b.cls}" ${tileAttrs(e, b)}>${b.badge}<span class="top"><span class="ic">${entityIcon(e, false)}</span></span><span><b>${esc(e.name)}</b><small>Offline</small></span></button>`;
-  const v = e.on ? (e.dimmable ? Math.max(.06, (e.brightness || 100) / 100) : 1) : 0;
+  const v = e.on ? (e.dimmable ? Math.max(.06, (e.brightness || 100) / 100) : 1) : 0, pic = devPic(ph, e.on);
   // `lvl`: the tile shows a brightness level (a narrow portrait tile shows it in place of the status word)
-  return `<button class="tile lt ${e.on ? 'on' : ''} ${e.dimmable ? (e.on ? 'lvl' : '') : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:${glowOf(e)};--bulb:${glowOf(e)}">
-    ${b.badge}<span class="fill"></span>
-    <span class="top"><span class="ic">${entityIcon(e, false)}</span><span class="pct num">${e.on && e.dimmable ? `${e.brightness || 100}%` : ''}</span></span>
+  return `<button class="tile lt ${e.on ? 'on' : ''} ${e.dimmable ? (e.on ? 'lvl' : '') : 'onoff'}${pic.cls}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:${glowOf(e)};--bulb:${glowOf(e)}">
+    ${b.badge}${pic.bg}<span class="fill"></span>
+    <span class="top"><span class="ic">${entityIcon(e, false)}${pic.ic}</span><span class="pct num">${e.on && e.dimmable ? `${e.brightness || 100}%` : ''}</span></span>
     <span><b>${esc(e.name)}</b><small>${e.on ? (e.members ? `Group · ${e.members.length} lights` : e.effect && !/^(none|solid)$/i.test(e.effect) ? esc(e.effect) : 'On') : 'Off'}</small></span></button>`;
 }
 
@@ -68,19 +82,20 @@ export function fanStatus(e) {
 }
 export function presetLabel(p) { return cap(p); }
 
-export function fanTile(e, b = NO_BITS) {
+export function fanTile(e, b = NO_BITS, ph = null) {
   if (!e.available) return `<button class="tile unavail${b.cls}" ${tileAttrs(e, b)}>${b.badge}<span class="top"><span class="ic">${icon('fan')}</span></span><span><b>${esc(e.name)}</b><small>Offline</small></span></button>`;
   // Speed: a sideways drag sets it (in steps, or by percent when the fan has many), like dimming a light.
-  const step = fanStep(e), n = e.speeds, frac = e.on ? (n ? step / n : 1) : 0;
-  return `<button class="tile fan ${e.on ? 'on' : ''} ${n ? '' : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${frac};--spd:${e.on ? Math.max(1, Math.round(frac * 4)) : 1};--tglow:120,200,255">
-    ${b.badge}<span class="fill"></span>
-    <span class="top"><span class="ic">${icon('fan')}</span><span class="pct">${e.on && n ? speedLabel(e, step) : ''}</span></span>
+  const step = fanStep(e), n = e.speeds, frac = e.on ? (n ? step / n : 1) : 0, pic = devPic(ph, e.on);
+  return `<button class="tile fan ${e.on ? 'on' : ''} ${n ? '' : 'onoff'}${pic.cls}${b.cls}" ${tileAttrs(e, b)} style="--v:${frac};--spd:${e.on ? Math.max(1, Math.round(frac * 4)) : 1};--tglow:120,200,255">
+    ${b.badge}${pic.bg}<span class="fill"></span>
+    <span class="top"><span class="ic">${icon('fan')}${pic.ic}</span><span class="pct">${e.on && n ? speedLabel(e, step) : ''}</span></span>
     <span><b>${esc(e.name)}</b><small>${fanStatus(e)}</small></span></button>`;
 }
 
-export function switchTile(e, b = NO_BITS) {
-  return `<button class="tile sw onoff ${!e.available ? 'unavail' : e.on ? 'on' : ''}${b.cls}" ${tileAttrs(e, b)} style="--v:${e.on ? 1 : 0}">${b.badge}<span class="fill"></span>
-    <span class="top"><span class="ic">${entityIcon(e)}</span><span class="pct"></span></span><span><b>${esc(e.name)}</b><small>${!e.available ? 'Offline' : e.on ? 'On' : 'Off'}</small></span></button>`;
+export function switchTile(e, b = NO_BITS, ph = null) {
+  const pic = devPic(ph, e.on);
+  return `<button class="tile sw onoff ${!e.available ? 'unavail' : e.on ? 'on' : ''}${pic.cls}${b.cls}" ${tileAttrs(e, b)} style="--v:${e.on ? 1 : 0}">${b.badge}${pic.bg}<span class="fill"></span>
+    <span class="top"><span class="ic">${entityIcon(e)}${pic.ic}</span><span class="pct"></span></span><span><b>${esc(e.name)}</b><small>${!e.available ? 'Offline' : e.on ? 'On' : 'Off'}</small></span></button>`;
 }
 
 /**
@@ -143,10 +158,10 @@ export function openingTile(e, b = NO_BITS) {
 }
 
 /** A shade, blind or other cover: a tap opens or closes it (or stops one that's moving), a sideways drag sets how far, where it can. A garage, gate or door only opens its panel, which asks. */
-export function coverTile(e, b = NO_BITS) {
-  const slides = e.available && !e.access && (e.features & COVER.position), open = e.available && e.state !== 'closed' && e.state !== 'unknown', v = !open ? 0 : e.position != null ? e.position / 100 : 1;
-  return `<button class="tile cover ${!e.available ? 'unavail' : open ? 'on' : ''} ${slides ? '' : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:150,190,235">${b.badge}<span class="fill"></span>
-    <span class="top"><span class="ic">${entityIcon(e)}</span><span class="pct num"></span></span><span><b>${esc(e.name)}</b><small>${coverStatus(e)}</small></span></button>`;
+export function coverTile(e, b = NO_BITS, ph = null) {
+  const slides = e.available && !e.access && (e.features & COVER.position), open = e.available && e.state !== 'closed' && e.state !== 'unknown', v = !open ? 0 : e.position != null ? e.position / 100 : 1, pic = devPic(ph, open);
+  return `<button class="tile cover ${!e.available ? 'unavail' : open ? 'on' : ''} ${slides ? '' : 'onoff'}${pic.cls}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:150,190,235">${b.badge}${pic.bg}<span class="fill"></span>
+    <span class="top"><span class="ic">${entityIcon(e)}${pic.ic}</span><span class="pct num"></span></span><span><b>${esc(e.name)}</b><small>${coverStatus(e)}</small></span></button>`;
 }
 
 /**
@@ -169,14 +184,24 @@ export function roomDeviceIds({m, p}, roomId, all = false) {
   return arranged(p, `room:${roomId}`, [...lights, ...fans].map(e => e.id).concat(covers, switches));
 }
 
+/**
+ * Device tiles (item 111) on this screen, for a group of light, switch, fan or shade tiles: `cls` makes them short (Small, Small with
+ * photos), and `photo(id)` is the device's photo for its tile ({src, round}) with Photo (behind) or Small with photos (round), else null.
+ */
+export function deviceTiles(ctx) {
+  const size = deviceTileSize(ctx.p, ctx.layout?.name), round = size === 'smallphoto', withPic = round || size === 'photo';
+  return {cls: round || size === 'small' ? ' dt-s' : '',
+    photo: id => (withPic ? (src => (src ? {src, round} : null))(tilePhotoSrc(ctx.p.tilePhotos, ctx.tilePhotos, id, ctx.hassUrl || (u => u))) : null)};
+}
+
 export function roomTiles(ctx, roomId, only = null) {
-  const sec = `room:${roomId}`, anyRoom = isSpaceId(roomId);
+  const sec = `room:${roomId}`, anyRoom = isSpaceId(roomId), {photo} = deviceTiles(ctx);
   return (only || roomDeviceIds(ctx, roomId)).map(id => {
     // A Custom Home room's devices come from any room, so they keep the room in their name ("Garage Door", not "Door").
     const e0 = ctx.m.entities[id], e = anyRoom ? {...e0, name: e0.fullName || e0.name} : e0, b = itemBits(ctx, sec, id);
     const wash = e.laundry && ctx.m.laundry?.find(a => a.id === e.laundry);
     if (wash) return laundryTile(e, wash, b, ctx.use24, ctx.now || new Date());
-    return (({fan: fanTile, switch: switchTile, cover: coverTile, lock: lockTile, opening: openingTile})[e.kind] || lightTile)(e, b);
+    return (({fan: fanTile, switch: switchTile, cover: coverTile, lock: lockTile, opening: openingTile})[e.kind] || lightTile)(e, b, photo(id));
   });
 }
 
@@ -528,7 +553,7 @@ export function shadesCard(ctx) {
   const chip = (v, ic, label) => `<button class="iconbtn sm" data-act="shades-room" data-room="${esc(rid)}" data-v="${v}" title="${label} every one" aria-label="${label} every one">${icon(ic)}</button>`;
   const open = p.shadesOpen !== false, sub = es.length < 2 ? (n ? 'Open' : 'Closed') : n ? `${n} of ${es.length} open` : 'All closed';
   return `<section class="card a-shades${open ? '' : ' folded'}" data-key="shades"${cardHold(ctx, 'shades')}>${foldHead(p, 'shadesOpen', esc(name), {sub, keep: true, extra: live ? `<span class="end">${chip('open', 'up', 'Open')}${chip('close', 'down', 'Close')}</span>` : ''})}
-    ${open ? `<div class="tiles${ctx.arrange === sec ? ' arranging' : ''}" ${sectionAttr(sec)} style="grid-template-columns:repeat(${es.length > 4 ? 3 : 2},1fr)">${es.map(e => coverTile(e, itemBits(ctx, sec, e.id))).join('')}</div>` : ''}</section>`;
+    ${open ? (dt => `<div class="tiles${dt.cls}${ctx.arrange === sec ? ' arranging' : ''}" ${sectionAttr(sec)} style="grid-template-columns:repeat(${es.length > 4 ? 3 : 2},1fr)">${es.map(e => coverTile(e, itemBits(ctx, sec, e.id), dt.photo(e.id))).join('')}</div>`)(deviceTiles(ctx)) : ''}</section>`;
 }
 
 /**
@@ -695,7 +720,7 @@ export function roomSection(ctx) {
             <div class="meta">${R.temperature != null ? `<span>${icon('thermo')}<span class="num">${Math.round(R.temperature)}°</span></span>` : ''}${R.humidity != null ? `<span>${icon('droplet')}<span class="num">${Math.round(R.humidity)}%</span></span>` : ''}${shown.some(id => m.entities[id].kind === 'light') ? `<span>${icon('bulb')}${lightsOn} on</span>` : ''}${shown.some(id => m.entities[id].kind === 'fan') ? `<span>${icon('fan')}${fansOn} on</span>` : ''}${shown.some(id => m.entities[id].kind === 'switch') ? `<span>${icon('power')}${switchesOn} on</span>` : ''}</div></div>
           <div class="end">${lightsOn + fansOn ? `<button class="chip" data-act="room-off" data-room="${esc(rid)}">${icon('power')}All off</button>` : ''}${R.space && tiles.length && !arranging ? `<button class="iconbtn sm" data-act="space-add" title="Add devices" aria-label="Add devices">${icon('plus')}</button>` : ''}${shown.length > 6 ? `<button class="iconbtn sm" data-act="room-sheet" data-room="${esc(rid)}" title="All devices" aria-label="All devices">${icon('grid')}</button>` : ''}</div>
         </div>
-        ${tiles.length ? `<div class="tiles ${many ? 'many' : ''} ${arranging ? 'arranging' : ''}" ${sectionAttr(`room:${rid}`)} style="grid-template-columns:repeat(${tiles.length > 4 ? 3 : 2},1fr)">${tiles.join('')}</div>`
+        ${tiles.length ? `<div class="tiles ${many ? 'many' : ''} ${arranging ? 'arranging' : ''}${deviceTiles(ctx).cls}" ${sectionAttr(`room:${rid}`)} style="grid-template-columns:repeat(${tiles.length > 4 ? 3 : 2},1fr)">${tiles.join('')}</div>`
           : R.space ? (R.items.length ? `<div class="empty">Everything here is hidden on this display. ${settingsLink('hidden', 'Hidden Items')}</div>` : '') + `<button class="np-add first space-add" data-act="space-add" data-key="space-add">${icon('plus')}<span><b>Add devices</b><small>Lights, fans, switches, shades, locks, doors and windows, from any room</small></span></button>`
           : `<div class="empty">${R.lights.length + R.fans.length ? `Everything in this room is hidden on this display. ${settingsLink('hidden', 'Hidden Items')}` : 'No lights or fans in this room yet. Assign devices to this area in Home Assistant.'}</div>`}
         ${R.space ? '<div class="rscenes"></div>' : sceneChips(ctx, rid)}
