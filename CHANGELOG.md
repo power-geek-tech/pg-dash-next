@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.7.3 (not released yet)
+
+- **Check now finds the update:** **Settings → About → Software update → Check now** refreshed the first repository in the Marketplace named …/pg-dash-next, which can be someone's fork listed before PG Dash, so it never found a new version and the Marketplace had to be refreshed by hand. It now refreshes the PG Dash that's installed (or PG Dash's own repository), asks Home Assistant to reread the update, and waits up to 8 seconds for it in place of 1.5.
+
 ## 3.7.2 (2026-12-26)
 
 - **Room photos are one choice:** **Settings → Rooms → Room tiles → Photos** and **Settings → Home Page → Room photos** are now linked: turning on either turns on both, along with the room's photo in its popup and photos on device tiles and shortcuts (Round, unless Photo is chosen). Turning either off sets Rooms back to Large and Home back to Plain, and leaves the rest. A display with either one on gets the whole set once.

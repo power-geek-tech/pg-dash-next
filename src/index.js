@@ -2567,8 +2567,17 @@ class PgDash extends HTMLElement {
         break;
       } catch (err) { if (err?.code !== 'unknown_command') { failed = err?.message || String(err); break; } }
     }
-    if (!refreshed && !failed) try { await this._hass.callService('homeassistant', 'update_entity', {entity_id: u.id}); } catch (err) { failed = err?.message || String(err); }
-    if (!failed) await new Promise(r => setTimeout(r, 1500));
+    // Then the update entity rereads it (after a refresh too: the integration may update it only on its next poll), and Check now
+    // waits for it to change, up to 8 s, in place of a fixed 1.5 s that was often too soon (3.7.3).
+    if (!failed) try { await this._hass.callService('homeassistant', 'update_entity', {entity_id: u.id}); } catch (err) { if (!refreshed) failed = err?.message || String(err); }
+    if (!failed) {
+      const before = this._hass.states[u.id]?.attributes?.latest_version;
+      for (let i = 0; i < 16; i++) {
+        await new Promise(r => setTimeout(r, 500));
+        const now = updateStatus(this._hass.states);
+        if (now?.ready || this._hass.states[u.id]?.attributes?.latest_version !== before) break;
+      }
+    }
     this._updCheck = {at: Date.now(), failed};
     const now = updateStatus(this._hass.states);
     if (failed) this._toast(`Home Assistant couldn’t check: ${failed}`, 'alert', null, 6000);

@@ -47,3 +47,12 @@ test('2.46.0: Refresh now blinks while this display runs an older copy than Home
   assert.doesNotMatch(card(done, {version: '2.45.0'}), /upd-blink/, 'gone once the new version runs');
   assert.doesNotMatch(card(ent({in_progress: true})), /upd-blink/, 'not while installing');
 });
+
+test('3.7.3: Check now refreshes PG Dash, not a fork listed before it', () => {
+  const fork = {id: '1499847247', full_name: 'solacedesigns/pg-dash-next', file_name: 'pg-dash-solace.js', installed: false};
+  const own = {id: '1494705861', full_name: 'power-geek-tech/pg-dash-next', file_name: 'pg-dash-next.js', installed: true};
+  assert.equal(pgDashRepo([fork, own]).id, '1494705861');
+  assert.equal(pgDashRepo([fork, {...own, installed: false}]).id, '1494705861', 'by its own name when nothing is installed');
+  assert.equal(pgDashRepo([{...fork, installed: true, file_name: 'pg-dash-next.js'}, {...own, installed: false}]).id, '1499847247', 'the fork someone installed in its place');
+  assert.equal(pgDashRepo([fork]).id, '1499847247', 'a fork only when nothing else matches');
+});

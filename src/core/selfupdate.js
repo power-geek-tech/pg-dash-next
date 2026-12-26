@@ -94,9 +94,17 @@ export function updateStatus(states) {
     canInstall: !!(f & UPDATE_INSTALL), hasNotes: !!(f & UPDATE_NOTES), url: typeof a.release_url === 'string' ? a.release_url : null};
 }
 
-/** PG Dash in the Marketplace's (or HACS's) repository list, for Check now's refresh, or null. */
-export const pgDashRepo = list => (Array.isArray(list) ? list : []).find(r => /(^|\/)pg-dash-next$/i.test(String(r?.full_name || '')) && r?.id != null)
-  || (Array.isArray(list) ? list : []).find(r => r?.installed && r?.file_name === 'pg-dash-next.js' && r?.id != null) || null;
+/**
+ * PG Dash in the Marketplace's (or HACS's) repository list, for Check now's refresh, or null. The one installed comes first: a fork
+ * (another owner's …/pg-dash-next, listed before it) was refreshed in its place, so Check now never found the update (3.7.3).
+ * Then PG Dash's own repository by name; a fork only when nothing else matches.
+ */
+export function pgDashRepo(list) {
+  const rs = (Array.isArray(list) ? list : []).filter(r => r?.id != null), name = r => String(r?.full_name || '').toLowerCase();
+  const fork = r => /(^|\/)pg-dash-next$/i.test(name(r));
+  return rs.find(r => r.installed && r.file_name === 'pg-dash-next.js') || rs.find(r => r.installed && fork(r))
+    || rs.find(r => name(r) === 'power-geek-tech/pg-dash-next') || rs.find(fork) || null;
+}
 
 /**
  * The update notice on Home (item 41), or null. Only for administrators (installing needs one), only while Home Assistant offers a newer

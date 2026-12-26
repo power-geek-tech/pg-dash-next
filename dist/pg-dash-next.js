@@ -1,9 +1,9 @@
-// PG Dash (Next) v3.7.2 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.7.3 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // "PG Dash" and "Power Geek Technologies" are names of Power Geek Technologies. Copies must keep this notice and the license; forks must use a different name.
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.7.2';
+const PG_DASH_VERSION = '3.7.3';
 // \u2500\u2500 src/core/names.js
 const SEPARATORS = /\s+(?:Dimmer|Switch|Relay|Plug)\s+(?=\S)/i;
 function stripArea(label, areaName) {
@@ -7700,8 +7700,12 @@ return {id, version: latest || installed, installed, installing, ready: !install
 percent: typeof a.update_percentage === 'number' ? Math.round(a.update_percentage) : null, unknown: s.state === 'unavailable' || s.state === 'unknown',
 canInstall: !!(f & UPDATE_INSTALL), hasNotes: !!(f & UPDATE_NOTES), url: typeof a.release_url === 'string' ? a.release_url : null};
 }
-const pgDashRepo = list => (Array.isArray(list) ? list : []).find(r => /(^|\/)pg-dash-next$/i.test(String(r?.full_name || '')) && r?.id != null)
-|| (Array.isArray(list) ? list : []).find(r => r?.installed && r?.file_name === 'pg-dash-next.js' && r?.id != null) || null;
+function pgDashRepo(list) {
+const rs = (Array.isArray(list) ? list : []).filter(r => r?.id != null), name = r => String(r?.full_name || '').toLowerCase();
+const fork = r => /(^|\/)pg-dash-next$/i.test(name(r));
+return rs.find(r => r.installed && r.file_name === 'pg-dash-next.js') || rs.find(r => r.installed && fork(r))
+|| rs.find(r => name(r) === 'power-geek-tech/pg-dash-next') || rs.find(fork) || null;
+}
 function updateOffer(states, p, admin, any = false) {
 const u = admin ? updateStatus(states) : null;
 if (!u || (!u.installing && !u.ready)) return null;
@@ -20031,8 +20035,15 @@ refreshed = true;
 break;
 } catch (err) { if (err?.code !== 'unknown_command') { failed = err?.message || String(err); break; } }
 }
-if (!refreshed && !failed) try { await this._hass.callService('homeassistant', 'update_entity', {entity_id: u.id}); } catch (err) { failed = err?.message || String(err); }
-if (!failed) await new Promise(r => setTimeout(r, 1500));
+if (!failed) try { await this._hass.callService('homeassistant', 'update_entity', {entity_id: u.id}); } catch (err) { if (!refreshed) failed = err?.message || String(err); }
+if (!failed) {
+const before = this._hass.states[u.id]?.attributes?.latest_version;
+for (let i = 0; i < 16; i++) {
+await new Promise(r => setTimeout(r, 500));
+const now = updateStatus(this._hass.states);
+if (now?.ready || this._hass.states[u.id]?.attributes?.latest_version !== before) break;
+}
+}
 this._updCheck = {at: Date.now(), failed};
 const now = updateStatus(this._hass.states);
 if (failed) this._toast(`Home Assistant couldn\u2019t check: ${failed}`, 'alert', null, 6000);
