@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.7.0 (not released yet)
+## 3.7.0 (2026-12-26)
 
 - **Room pictures on Tiles** ([#40](https://github.com/power-geek-tech/pg-dash-next/issues/40)): **Settings → Home Page → Room tiles** is *Plain* (as before) or *Photo*. With Photo, a room tile shows the picture set in the room's area settings in Home Assistant, with a dark shade over it so the text and buttons stay easy to read. Rooms without a picture stay plain, and so does one whose picture doesn't load. **Gray when the lights are off** shows under it and is the same switch as the Rooms page's, so a room's picture goes gray while all its lights are off. The picture is loaded at tile size and kept by the browser, so changing screens doesn't load it again. There's no upload in PG Dash: set the picture in Home Assistant under Settings → Areas.
 - **The clock tile shows the sky outside:** on Tiles, the clock tile is now the sky as it is outside your home, from Home Assistant's sun: blue by day, warm at dawn and dusk, and deep blue with a crescent moon and stars at night. The sun or moon crosses the tile from sunrise to sunset, at your home's real times. The tile's text changes color with the sky so it stays readable in every theme. With **Tile effects** off, the tile is plain as before.

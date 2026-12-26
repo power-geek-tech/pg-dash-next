@@ -94,6 +94,17 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.7.0
+
+- 🖼️ **Room pictures on Tiles** ([#40](https://github.com/power-geek-tech/pg-dash-next/issues/40)) and in the room popup: the picture from the room's area settings in Home Assistant, as a setting.
+- 🕒 **Room activity**: what happened in a room today, yesterday or this week, from its popup.
+- 📷 **A room's camera**: its live view from the room popup.
+- 🪟 **Airing tips** (off by default): *Stuffy*, *Warm* or *Humid* when opening a window would help.
+- 🔍 **Filters in Find a Device**: On only, New devices, and kinds such as Lights.
+- 📄 **Pages of Home Assistant cards**: make a page of your own and fill it with Lovelace cards.
+- 🎵 **More on the Media page**: full-screen artwork, album, label and year, and radio titles split into song and artist (idea from solacedesigns).
+- 🌅 **The sky on the clock tile**, a day of the forecast in words with weather warnings, photos on shortcut and sports tiles, smaller device tiles, and Light, Dark or Auto when you set up.
+
 ## What's new in 3.6.0
 
 - ☑️ **Select several in Find a Device** (Settings → Find a Device → Select several): tick a handful of sensors or devices, even from different devices, and add them all to a room at once.

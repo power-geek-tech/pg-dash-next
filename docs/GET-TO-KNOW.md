@@ -103,6 +103,9 @@ Home is the page a display opens on. It's built around **this display's room**, 
 - **Tap** a light to turn it on or off.
 - **Slide** across it to dim.
 - **Press and hold** a color bulb, then **Color & effects**, for its colors, whites, effects and saved presets.
+- **Room activity** *(3.7.0)*: the clock button in a room's popup shows what happened there today, yesterday or this week, and who did it when Home Assistant knows.
+- **A room's camera** *(3.7.0)*: in a room with a camera, the camera button opens its live view; closing it goes back to the room.
+- **Make it yours** *(3.7.0, Settings → Rooms)*: **Device tiles** (Large, Small, Round or Photo), **Room photo in the popup**, and **Airing tips**, a quiet *Stuffy*, *Warm* or *Humid* when opening a window would help.
 
 > **Why is a light in the wrong room, or missing?** PG Dash uses the room Home Assistant gives the device (or the entity). If it's wrong there, it's wrong here. Fix it for every display by giving it the right area in Home Assistant, or for one display with **press and hold → Move to another room**. Still can't find it? [Find a Device](#when-somethings-missing) tells you why.
 
@@ -153,6 +156,8 @@ Tap a lock, door or sensor's row (not its button) to see its history: when it wa
 Every speaker and TV, with artwork, progress, volume and a media browser, grouped by room *(3.2.0; Settings → Media → Group by room)*. Press and hold one for its menu, including **Move to another room**.
 
 <img src="screenshots/media.webp" alt="Media: every speaker and TV" width="100%">
+
+**Tap the artwork** of what's playing to see it full screen. The album, label and year show under the artist when the player sends them, and a radio station's *Song - Artist* title is split into the two *(3.7.0)*.
 
 **All media off**, at the top of the page while something's on, turns off every speaker and TV the page lists. One that can't be turned off is stopped or paused instead. To keep one on, such as a TV that doubles as a picture frame, press and hold it and choose **Exclude from All media off**.
 
@@ -239,6 +244,8 @@ Everything in **Settings** is for **this display**. The most useful places to st
 **Settings → Find a Device** searches everything in Home Assistant, not just what's on the dashboard. It tells you **where** a device is on this display, or **why it isn't** (no area, hidden, part of a car, and so on), and can add it to a room or to Home right there. It also suggests things you use often that aren't on this display yet.
 
 > **Why does PG Dash leave some things out?** Home Assistant has many entities that aren't really "devices" you control: diagnostic sensors, firmware switches, duplicate copies. Putting all of them on a wall tablet would bury what matters. Find a Device is the way to bring back anything it left out.
+
+> **How do I find what I just added?** Under the search in **Settings → Find a Device**, tap **New devices** for what Home Assistant added in the last 30 days (or since **Mark all as seen**). **On only** and the kinds, such as **Lights**, narrow the list too *(3.7.0)*.
 
 > **How do I add several sensors at once?** In **Settings → Find a Device**, tap **Select several**, tick each one (search again to pick from other devices; the ticks stay), then **Add to a room**. Number entities, such as a probe's alarm setting, can go in a room too, as a line in its panel *(3.6.0)*.
 
