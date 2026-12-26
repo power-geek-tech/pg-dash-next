@@ -49,6 +49,7 @@ dialog .end{display:flex;justify-content:flex-end}
     <li><b>Lights and fans:</b> tap a tile to switch it, drag across it to dim, or press and hold for color and speed.</li>
     <li><b>Rooms:</b> open any room. To put another room on Home, use Settings → This Device → Home room.</li>
     <li><b>Media:</b> play, pause, skip, change the volume, or browse for something else.</li>
+    <li><b>Announce:</b> pick Downstairs or Upstairs, then record or type a message. Nothing plays in the demo.</li>
     <li><b>Climate:</b> move a setpoint or change the mode.</li>
     <li><b>Security:</b> press and hold a smaller camera, then choose Make main view.</li>
     <li><b>Shortcuts:</b> Movie Time and Good Night change several things at once.</li>
@@ -112,6 +113,9 @@ if (sessionStorage.getItem(MARK) !== mark) {
       ptzPresets: {'camera.backyard': ['Patio', 'Back gate', 'Shed']},   // the backyard camera's positions, as saved in UniFi Protect
       navV: 2, updatedAt: Date.now()}}));
   }
+  // Two made-up speaker groups for the Announcements page and tile (household, so first-run setup has them too); announce=0 hides the page.
+  localStorage.setItem('pg-dash:household', JSON.stringify({announceSets: [{id: 'downstairs', name: 'Downstairs', ids: ['media_player.living_room_tv', 'media_player.kitchen_speaker', 'media_player.office_speaker']},
+    {id: 'upstairs', name: 'Upstairs', ids: ['media_player.mias_room_speaker', 'media_player.primary_bedroom_speaker']}], updatedAt: Date.now()}));
   sessionStorage.setItem(MARK, mark);
 }
 
@@ -122,7 +126,7 @@ if (q.get('bday')) house.states['person.mia'].attributes.entity_picture = 'mia.s
 // update=1: the Marketplace has a newer PG Dash than the one installed, so Home shows the update notice.
 if (q.get('update') === 'check') house.states['update.pg_dash_next'] = {state: 'off', last_changed: new Date().toISOString(), last_updated: new Date().toISOString(), attributes: {friendly_name: 'PG Dash (Next)', installed_version: 'v2.15.0', latest_version: 'v2.15.0', demo_next: 'v2.15.1', in_progress: false, supported_features: 23, release_url: null, demo_notes: '## What’s new\n\n- Found by **Check now**.'}};
 if (q.get('update') === '1') house.states['update.pg_dash_next'] = {state: 'on', last_changed: new Date().toISOString(), last_updated: new Date().toISOString(), attributes: {friendly_name: 'PG Dash (Next)', installed_version: 'v2.15.0', latest_version: 'v2.15.1', in_progress: false, supported_features: 23, release_url: null, demo_notes: '## What’s new\n\n- **An update notice on Home.** Administrators see when a newer PG Dash is ready, with *Update now*.\n- **What’s new** shows these notes.\n- `Later` hides it until the next version.'}};
-const home = mockHomeAssistant(house, {dark: q.get('theme') !== 'light', announce: q.get('announce') === '1', calDelay: q.get('calslow') === '1' ? 2500 : 0, onChange: () => { card.hass = {...home.hass}; }});
+const home = mockHomeAssistant(house, {dark: q.get('theme') !== 'light', announce: q.get('announce') !== '0', calDelay: q.get('calslow') === '1' ? 2500 : 0, onChange: () => { card.hass = {...home.hass}; }});
 // ?tz=America/Chicago: Home Assistant in another time zone, with the profile's Time zone set to the server's (3.5.0)
 if (q.get('tz')) { home.hass.config.time_zone = q.get('tz'); home.hass.locale = {...home.hass.locale, time_zone: 'server'}; }
 // sun=day|dawn|dusk|night: the light outside, for the clock tile's sky (3.7.0): sun.sun as Home Assistant would have it then.

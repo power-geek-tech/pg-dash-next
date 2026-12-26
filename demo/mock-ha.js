@@ -370,7 +370,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       children: LIBRARY.map(x => ({title: x.title, media_content_id: x.id, media_content_type: 'playlist', media_class: x.cls, can_expand: false, can_play: true, thumbnail: x.art}))}),
   };
 
-  // HA-nnounce (announce=1): its speakers are the house's media players, by area; what's sent is only remembered (sent), nothing plays.
+  // HA-nnounce (on in the demo page unless announce=0): its speakers are the house's media players, by area; what's sent is only remembered (sent), nothing plays.
   const annSubs = new Set(), sent = [];
   const TTS_VOICES = {'tts.demo': {'en-US': [{voice_id: 'JennyNeural', name: 'Jenny'}, {voice_id: 'GuyNeural', name: 'Guy'}, {voice_id: 'AriaNeural', name: 'Aria'}], 'en-GB': [{voice_id: 'SoniaNeural', name: 'Sonia'}, {voice_id: 'RyanNeural', name: 'Ryan'}], 'de-DE': [{voice_id: 'KatjaNeural', name: 'Katja'}]},
     'tts.piper': {'en-GB': [{voice_id: 'en_GB-alba-medium', name: 'Alba'}, {voice_id: 'en_GB-northern_english_male-medium', name: 'Northern English male'}], 'en-US': [{voice_id: 'en_US-lessac-medium', name: 'Lessac'}]},
@@ -486,7 +486,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   }
   hass.services = {notify: {mobile_app_sams_phone: {}, mobile_app_alexs_phone: {}, mobile_app_mias_phone: {}, mobile_app_leos_phone: {}, mobile_app_mias_tablet: {}}, script: {pg_dash_find_device: {}}};
 
-  // announce=1 also gives Alarms somewhere to ring besides speakers: a kitchen display's Assist satellite and two phones with the app.
+  // HA-nnounce also gives Alarms somewhere to ring besides speakers: a kitchen display's Assist satellite and two phones with the app.
   if (announce) {
     hass.services = {...hass.services, hannounce: {announce: {}, replay: {}}, notify: {...hass.services.notify, mobile_app_jordans_phone: {}}, assist_satellite: {announce: {}}};
     house.states['assist_satellite.kitchen_display'] = {state: 'idle', last_changed: now.toISOString(), last_updated: now.toISOString(), attributes: {friendly_name: 'Kitchen Display Assist satellite', supported_features: 3}};

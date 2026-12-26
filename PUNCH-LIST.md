@@ -225,7 +225,7 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 **After 3.7.0** (added 2026-12-25, from your list; details under *113 to 117* below. Bug first, then easiest first. Normal rules: one item at a time, plan first, nothing pushed or released until you say)
 
 - [ ] 113. F150: Start spins on *Starting* forever and no other command works (*investigate first*: PG Dash or the integration) · *Opus*
-- [ ] 114. GitHub demo: a made-up Announcements page, and every page turned on · *Sonnet*
+- [x] 114. GitHub demo: a made-up Announcements page, and every page turned on · *Sonnet* (3.7.0, demo only; plan approved 2026-12-25. Every other page already showed; Announce needs HA-nnounce, and the demo's stand-in (demo/mock-ha.js) was only on with `announce=1`. Now on unless `announce=0`, and demo/index.html seeds household `announceSets` *Downstairs* (living room TV, kitchen, office) and *Upstairs* (Mia's room, primary bedroom) on every reset, first-run setup included; a *Things to try* line. Not added: the Announcements tile to Tile Home's default tiles (it's in Add a card). test/demo.test.js. Checked in the demo at 1280×800 (a group, Text, Send: *Sent to Living Room TV and 2 more*) and 768×1024 portrait, and first-run setup has the page and groups. Screenshots ~/.cache/playwright-mcp/114-*.png. Publishes with the next push to main)
 - [ ] 115. First install: ask Light, Dark or Auto, then point to Settings → Appearance for more themes · *Sonnet*
 - [ ] 116. Look at the fork solacedesigns/pg-dash-next: what it changes and what's worth taking (*research, stop for a decision*) · *Opus*
 - [ ] 117. Ideas from Dwain's Dashboard: its room layout, a Devices page, its Settings layout (*research, stop for a decision*) · *Opus*

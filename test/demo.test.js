@@ -117,3 +117,13 @@ test('music: playing together and apart', async () => {
   await send(unjoinCalls(E(M)));
   assert.deepEqual([E(K).group, E(M).group, st(M).state, st(K).state], [[], [], 'idle', 'playing']);
 });
+
+test('the demo page shows every page: HA-nnounce stand-in on unless announce=0, with two speaker groups', async () => {
+  const page = fs.readFileSync(new URL('../demo/index.html', import.meta.url), 'utf8');
+  assert.match(page, /announce: q\.get\('announce'\) !== '0'/);
+  assert.match(page, /announceSets: \[\{id: 'downstairs'/);
+  const home = mockHomeAssistant(demoHouse(new Date(T0)), {announce: true});
+  assert.ok(home.hass.services.hannounce?.announce);
+  const ids = new Set(Object.keys(home.hass.states));
+  for (const id of [...page.matchAll(/'(media_player\.[a-z_]+)'/g)].map(m => m[1])) assert.ok(ids.has(id), id);
+});
