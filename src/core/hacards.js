@@ -10,19 +10,42 @@ export const HA_YAML_MAX = 20000;
 export const haKey = id => `ha~${id}`;
 export const haIdOf = key => (typeof key === 'string' && key.startsWith('ha~') ? key.slice(3) : null);
 
-/** The saved list, cleaned: a short id, a name (may be empty) and the YAML text. */
-export function cleanHaCards(v) {
+/**
+ * The saved list, cleaned: a short id, a name (may be empty), the YAML text, and since item 119 the page it's on (`page`, one of
+ * `pageIds`), none for Home's. Home and each page keep at most MAX_HA_CARDS; a card whose page is gone goes with it.
+ */
+export function cleanHaCards(v, pageIds = []) {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set(), count = {};
+  return v.filter(c => c && typeof c === 'object' && typeof c.id === 'string' && /^[a-z0-9]{1,12}$/.test(c.id) && typeof c.yaml === 'string' && !seen.has(c.id) && seen.add(c.id))
+    .filter(c => (c.page == null || pageIds.includes(c.page)) && (count[c.page || ''] = (count[c.page || ''] || 0) + 1) <= MAX_HA_CARDS)
+    .map(c => ({id: c.id, name: typeof c.name === 'string' ? c.name.trim().slice(0, 60) : '', yaml: c.yaml.slice(0, HA_YAML_MAX), ...(c.page ? {page: c.page} : {})}));
+}
+
+/** Home's Home Assistant cards (not those on a page of their own). */
+export const homeHaCards = p => (p.haCards || []).filter(c => !c.page);
+/** One page's cards, in order. */
+export const pageHaCards = (p, pid) => (p.haCards || []).filter(c => c.page === pid);
+
+// Pages of Home Assistant cards (item 119; the idea from solacedesigns/pg-dash-next's custom_pages, made on the display here): each
+// {id, name, icon, off} in the profile's `haPages`, its cards in `haCards` with `page` set. Its page key is `hp-<id>`.
+export const MAX_HA_PAGES = 6;
+export const HA_PAGE_ICONS = ['layout', 'apps', 'grid', 'bolt', 'shield', 'camera', 'music', 'tv', 'car', 'sun', 'home', 'sofa', 'bed', 'garage', 'door', 'lock', 'plug', 'bulb', 'wrench', 'heart', 'sparkle', 'trophy', 'calendar', 'people'];
+export const haPageKey = id => `hp-${id}`;
+export const haPageIdOf = k => (typeof k === 'string' && k.startsWith('hp-') ? k.slice(3) : null);
+export const haPageOf = (p, k) => (p.haPages || []).find(x => x.id === haPageIdOf(k)) || null;
+export function cleanHaPages(v) {
   if (!Array.isArray(v)) return [];
   const seen = new Set();
-  return v.filter(c => c && typeof c === 'object' && typeof c.id === 'string' && /^[a-z0-9]{1,12}$/.test(c.id) && typeof c.yaml === 'string' && !seen.has(c.id) && seen.add(c.id))
-    .slice(0, MAX_HA_CARDS).map(c => ({id: c.id, name: typeof c.name === 'string' ? c.name.trim().slice(0, 60) : '', yaml: c.yaml.slice(0, HA_YAML_MAX)}));
+  return v.filter(x => x && typeof x === 'object' && typeof x.id === 'string' && /^[a-z0-9]{1,12}$/.test(x.id) && !seen.has(x.id) && seen.add(x.id)).slice(0, MAX_HA_PAGES)
+    .map(x => ({id: x.id, name: (typeof x.name === 'string' && x.name.trim().slice(0, 30)) || 'My page', icon: HA_PAGE_ICONS.includes(x.icon) ? x.icon : 'layout', ...(x.off === true ? {off: true} : {})}));
 }
 
 export const haCardOf = (p, key) => (p.haCards || []).find(c => c.id === haIdOf(key)) || null;
 
 /** A new id no card on this display has. */
-export function newHaId(list, rnd = Math.random) {
-  for (;;) { const id = `c${Math.floor(rnd() * 36 ** 5).toString(36)}`; if (!(list || []).some(c => c.id === id)) return id; }
+export function newHaId(list, rnd = Math.random, lead = 'c') {
+  for (;;) { const id = `${lead}${Math.floor(rnd() * 36 ** 5).toString(36)}`; if (!(list || []).some(c => c.id === id)) return id; }
 }
 
 /**

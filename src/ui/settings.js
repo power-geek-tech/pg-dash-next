@@ -26,6 +26,8 @@ import {wrestlingStatus} from '../core/wrestling.js';
 import {spaceNameInput} from './spaces.js';
 import {pageLayoutRow} from './pages.js';
 import {FILE_SKINS, SEASON_SKINS, INSPIRED_SKINS} from '../core/themefile.js';
+import {pageHaCards, haPageKey, MAX_HA_PAGES} from '../core/hacards.js';
+import {HA_PAGE_NOTES, haPageAsk} from './hacards.js';
 import {PAGES, pageEntry, COVER_NAMES, SERVICES, SKINS, MODE_SKINS, IDLE_CHOICES, hasService, enabledPages, orderedPages, startPage, DOCKS, dockOf, dockPair, CLIMATE_SC_MAX} from '../core/profiles.js';
 import {floorRooms, roomOn, quickGroups} from '../core/quick.js';
 import {homePlayers} from '../core/players.js';
@@ -338,6 +340,17 @@ function syncRow(sync) {
 }
 
 // Every page in this display's order, each dragged by its grip. Settings stays last, so it's always in the same place.
+/** Pages of Home Assistant cards (item 119): the ones this display has, each opened or set up from here, and Add a page. */
+function haPagesCard(p) {
+  const pages = p.haPages || [], n = id => pageHaCards(p, id).length;
+  const row = pg => `<div class="set-row inline" data-key="hpr-${esc(pg.id)}"><div><b class="hp-rb">${icon(pg.icon)}${esc(pg.name)}</b><span>${n(pg.id) === 1 ? '1 card' : `${n(pg.id)} cards`}${pg.off ? ' · off in Pages' : ''}</span></div>
+          <span class="hp-acts"><button class="chip" data-act="nav" data-v="${haPageKey(pg.id)}"${pg.off ? ' disabled' : ''}>Open</button><button class="chip" data-act="cpage-edit" data-id="${esc(pg.id)}">${icon('settings')}Settings</button></span></div>`;
+  return setCard('Pages of Home Assistant cards', `<p class="set-note">A page of your own for any Lovelace card: from Home Assistant, from an integration or from the Marketplace, in YAML or copied from a dashboard. It sits in the navigation with the other pages, on this display. See Good to know below first.</p>
+        ${pages.map(row).join('')}`,
+    {sub: pages.length ? `${pages.length} of ${MAX_HA_PAGES}` : 'None yet', key: 'hapages-card', end: pages.length < MAX_HA_PAGES ? `<button class="chip" data-act="cpage-new">${icon('plus')}Add a page</button>` : ''});
+}
+const haPagesAbout = () => setCard('Good to know', infoList([...HA_PAGE_NOTES, ['Something PG Dash should do itself?', haPageAsk.replace(/^Is it for something PG Dash doesn’t support yet\? /, '')]]), {key: 'hapages-about'});
+
 function pagesCard(p, layout) {
   const name = k => pageName(k, p), phone = layout?.name === 'phone', dock = dockOf(p, layout?.name, layout?.width > layout?.height), flat = dock === 'top' || dock === 'bottom';
   const row = ([k, n, ic]) => `<div class="pg-row by-grip${k === 'home' || hasService(p, k) ? '' : ' off'}" data-move="page.${k}" data-key="pg-${k}"><button class="grip" data-page="${k}" aria-label="Move ${name(k)}: drag, or press the up and down arrow keys">${icon('grip')}</button>${k === 'home'
@@ -346,7 +359,7 @@ function pagesCard(p, layout) {
   return setCard('Pages', `<p class="set-note">Drag ${icon('grip')} to put the pages in the order you want. That’s their order in ${where}. A switch turns a page on or off, and one that’s off keeps its place.</p>
         <div class="page-list pg-order" data-section="pages">${orderedPages(p).map(row).join('')}</div>
         <div class="pg-row"><span class="grip"></span><div class="page-row"><span class="ic">${icon('settings')}</span><b>Settings</b><small>Always last</small></div></div>`,
-    {sub: `${enabledPages(p).length} of ${PAGES.length} on this display`, key: 'pages-card', end: p.pageOrder.length ? '<button class="chip ghost" data-act="pages-reset">Reset order</button>' : ''});
+    {sub: `${enabledPages(p).length} of ${orderedPages(p).length} on this display`, key: 'pages-card', end: p.pageOrder.length ? '<button class="chip ghost" data-act="pages-reset">Reset order</button>' : ''});
 }
 
 /** Which rooms this display shows (on Rooms, Climate and Media), then Quick Setup: in Rooms since punch list 60. */
@@ -373,11 +386,13 @@ function navigationPage({m, p, layout, states = {}, tabs = enabledPages(p)}) {
         ${setToggle('navScroll', p.navScroll, 'Scrolling navigation', p.navScroll ? 'On a phone, slide the page buttons sideways when they don’t all fit · a thin bar under them shows there’s more' : 'On a phone, the first four page buttons stay put and the rest are under More')}`,
   {sub: `now ${layout.width}×${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` · enlarged to ${Math.round(layout.zoom * 100)}%`}`})
     + pagesCard(p, layout)
+    + haPagesCard(p)
     + setCard('Default page', `<div class="set-row"><div><b>Opens on</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage, p)} is off on this display, so ${pageName(start, p)} opens until it’s back on`}</span></div>
           <select class="field" data-set="defaultPage" aria-label="Default page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="set-row"><div><b>Return to the default page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start, p)}` : 'Stays on the last page'} · the screen saver is set separately</span></div>
           ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>
-        ${pageHelperRow(p, states)}`);
+        ${pageHelperRow(p, states)}`)
+    + haPagesAbout();
 }
 
 /** Follow a helper, for Default Page (punch list 54): an input_select or input_text an automation sets to a page's name. */

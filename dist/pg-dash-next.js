@@ -4019,15 +4019,29 @@ const MAX_HA_CARDS = 12;
 const HA_YAML_MAX = 20000;
 const haKey = id => `ha~${id}`;
 const haIdOf = key => (typeof key === 'string' && key.startsWith('ha~') ? key.slice(3) : null);
-function cleanHaCards(v) {
+function cleanHaCards(v, pageIds = []) {
+if (!Array.isArray(v)) return [];
+const seen = new Set(), count = {};
+return v.filter(c => c && typeof c === 'object' && typeof c.id === 'string' && /^[a-z0-9]{1,12}$/.test(c.id) && typeof c.yaml === 'string' && !seen.has(c.id) && seen.add(c.id))
+.filter(c => (c.page == null || pageIds.includes(c.page)) && (count[c.page || ''] = (count[c.page || ''] || 0) + 1) <= MAX_HA_CARDS)
+.map(c => ({id: c.id, name: typeof c.name === 'string' ? c.name.trim().slice(0, 60) : '', yaml: c.yaml.slice(0, HA_YAML_MAX), ...(c.page ? {page: c.page} : {})}));
+}
+const homeHaCards = p => (p.haCards || []).filter(c => !c.page);
+const pageHaCards = (p, pid) => (p.haCards || []).filter(c => c.page === pid);
+const MAX_HA_PAGES = 6;
+const HA_PAGE_ICONS = ['layout', 'apps', 'grid', 'bolt', 'shield', 'camera', 'music', 'tv', 'car', 'sun', 'home', 'sofa', 'bed', 'garage', 'door', 'lock', 'plug', 'bulb', 'wrench', 'heart', 'sparkle', 'trophy', 'calendar', 'people'];
+const haPageKey = id => `hp-${id}`;
+const haPageIdOf = k => (typeof k === 'string' && k.startsWith('hp-') ? k.slice(3) : null);
+const haPageOf = (p, k) => (p.haPages || []).find(x => x.id === haPageIdOf(k)) || null;
+function cleanHaPages(v) {
 if (!Array.isArray(v)) return [];
 const seen = new Set();
-return v.filter(c => c && typeof c === 'object' && typeof c.id === 'string' && /^[a-z0-9]{1,12}$/.test(c.id) && typeof c.yaml === 'string' && !seen.has(c.id) && seen.add(c.id))
-.slice(0, MAX_HA_CARDS).map(c => ({id: c.id, name: typeof c.name === 'string' ? c.name.trim().slice(0, 60) : '', yaml: c.yaml.slice(0, HA_YAML_MAX)}));
+return v.filter(x => x && typeof x === 'object' && typeof x.id === 'string' && /^[a-z0-9]{1,12}$/.test(x.id) && !seen.has(x.id) && seen.add(x.id)).slice(0, MAX_HA_PAGES)
+.map(x => ({id: x.id, name: (typeof x.name === 'string' && x.name.trim().slice(0, 30)) || 'My page', icon: HA_PAGE_ICONS.includes(x.icon) ? x.icon : 'layout', ...(x.off === true ? {off: true} : {})}));
 }
 const haCardOf = (p, key) => (p.haCards || []).find(c => c.id === haIdOf(key)) || null;
-function newHaId(list, rnd = Math.random) {
-for (;;) { const id = `c${Math.floor(rnd() * 36 ** 5).toString(36)}`; if (!(list || []).some(c => c.id === id)) return id; }
+function newHaId(list, rnd = Math.random, lead = 'c') {
+for (;;) { const id = `${lead}${Math.floor(rnd() * 36 ** 5).toString(36)}`; if (!(list || []).some(c => c.id === id)) return id; }
 }
 function haConfig(yaml) {
 if (!String(yaml || '').trim()) return {error: 'Paste the card\u2019s YAML here, starting with type:', line: null};
@@ -4104,6 +4118,8 @@ const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['climate',
 ['security', 'Security', 'shield'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Family', 'people'], ['vehicles', 'Vehicles', 'car'], ['sports', 'Sports', 'trophy'], ['announce', 'Announce', 'megaphone'], ['alerts', 'Alerts', 'bell']];
 const COVER_NAMES = {shades: ['Shades', 'shade'], blinds: ['Blinds', 'blinds'], covers: ['Covers', 'covers'], drapes: ['Drapes', 'drapes']};
 function pageEntry(k, profile) {
+const own = haPageOf(profile || {}, k);
+if (own) return [k, own.name, own.icon];
 if (k === 'covers') return ['covers', ...(COVER_NAMES[profile?.coversName] || COVER_NAMES.shades)];
 return PAGES.find(([id]) => id === k);
 }
@@ -4126,7 +4142,7 @@ guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
 return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'auto', roomsGray: false, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'auto', roomsGray: false, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
@@ -4166,7 +4182,7 @@ name: str(p.name, d.name),
 ...cleanDevice(p),
 room: str(p.room, null),
 spaces: normalizeSpaces(p.spaces),
-haCards: cleanHaCards(p.haCards),
+haPages: cleanHaPages(p.haPages), haCards: cleanHaCards(p.haCards, cleanHaPages(p.haPages).map(x => x.id)),
 preset: Object.keys(PRESETS).includes(p.preset) ? p.preset : null,
 rooms: p.rooms === 'all' ? 'all' : (list(p.rooms) || 'all'),
 roomsOff: (list(p.roomsOff) || []).slice(0, 300),
@@ -4252,8 +4268,8 @@ dockPhone: cleanDock(p.dockPhone, d.dockPhone),
 dockPhoneWide: DOCKS.includes(p.dockPhoneWide) ? p.dockPhoneWide : null,
 navScroll: p.navScroll !== false,
 hideSidebar: p.hideSidebar === true,
-pageOrder: cleanPageOrder(p.pageOrder),
-defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
+pageOrder: cleanPageOrder(p.pageOrder, cleanHaPages(p.haPages).map(x => haPageKey(x.id))),
+defaultPage: PAGES.some(([k]) => k === p.defaultPage) || cleanHaPages(p.haPages).some(x => haPageKey(x.id) === p.defaultPage) ? p.defaultPage : 'home',
 pageHelper: typeof p.pageHelper === 'string' && /^input_(select|text)\.\w+$/.test(p.pageHelper) ? p.pageHelper : null,
 idleHome: IDLE_CHOICES.includes(+p.idleHome) ? +p.idleHome : DEFAULT_IDLE_HOME,
 unitTemp: TEMP_UNITS.includes(p.unitTemp) ? p.unitTemp : 'auto',
@@ -4364,17 +4380,21 @@ return {...profile, preset: key, services: [...p.services], rooms: p.rooms === '
 function canReachRoom(profile, roomId) {
 return roomId === profile.room || (Array.isArray(profile.rooms) ? profile.rooms.includes(roomId) : !profile.roomsOff?.includes(roomId));
 }
-function hasService(profile, service) { return profile.services.includes(service); }
+function hasService(profile, service) {
+const own = haPageOf(profile, service);
+return own ? !own.off : profile.services.includes(service);
+}
 const PAGE_AFTER = {weather: 'climate'};
-function cleanPageOrder(v) {
-const all = PAGES.map(([k]) => k), own = [...new Set((Array.isArray(v) ? v : []).filter(k => all.includes(k)))];
+function cleanPageOrder(v, extra = []) {
+const all = PAGES.map(([k]) => k), own = [...new Set((Array.isArray(v) ? v : []).filter(k => all.includes(k) || extra.includes(k)))];
 const order = [...own, ...all.filter(k => !own.includes(k) && !PAGE_AFTER[k])];
 for (const [k, after] of Object.entries(PAGE_AFTER)) if (!own.includes(k)) order.splice(order.indexOf(after) + 1, 0, k);
 return order.join() === all.join() ? [] : order;
 }
 function orderedPages(profile) {
-const order = profile.pageOrder || [];
-return (order.length ? order : PAGES.map(([k]) => k)).map(k => pageEntry(k, profile));
+const order = profile.pageOrder || [], own = (profile.haPages || []).map(x => haPageKey(x.id));
+const keys = order.length ? order : PAGES.map(([k]) => k);
+return [...keys, ...own.filter(k => !keys.includes(k))].map(k => pageEntry(k, profile)).filter(Boolean);
 }
 function dockOrder(all, moved) {
 const q = [...moved];
@@ -8726,7 +8746,7 @@ const name = haCardName(c, haConfig(c.yaml).config);
 return `<div class="ha-h"><b>${esc(name)}</b>${ctx.p.locked ? '' : `<button class="iconbtn sm ha-more" data-act="hacard-menu" data-id="${esc(key)}" data-sec="${esc(sec)}" aria-label="${esc(`${name}: options`)}">${haDots}</button>`}</div>`;
 }
 function haCardsHome(ctx) {
-const list = ctx.p.haCards || [];
+const list = homeHaCards(ctx.p);
 if (!list.length) return '';
 return `<div class="a-hacards hacards" data-key="hacards">${list.map(c => {
 const key = haKey(c.id);
@@ -8742,17 +8762,26 @@ return {cls: 'tt-ha', label: `${name}: Home Assistant card`, body: `${haStrip(ct
 function haEditSheet(ctx, s) {
 const r = s.err ? s.err : s.shown != null ? haConfig(s.shown) : null;
 const err = r?.error ? `<p class="ha-err" role="alert">${icon('alert')}${r.line ? `Line ${r.line}: ` : ''}${esc(r.error)}</p>` : '';
-return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${s.id ? 'Edit card' : 'A Home Assistant card'}</h2><span>Any Lovelace card, in YAML \u00b7 on this display\u2019s Home</span></div>${haCloseX}</div>
+return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${s.id ? 'Edit card' : 'A Home Assistant card'}</h2><span>Any Lovelace card, in YAML \u00b7 ${s.page ? `on ${esc(ctx.p.haPages?.find(x => x.id === s.page)?.name || 'its page')}` : 'on this display\u2019s Home'}</span></div>${haCloseX}</div>
     <div class="sect-t">Name</div><input class="field ha-name" data-ha-name value="${esc(s.name || '')}" maxlength="60" placeholder="Optional" autocomplete="off" aria-label="Name">
     <div class="sect-t ha-yt">YAML<button class="chip" data-act="hacard-copy">${icon('copy')}Copy from a dashboard</button></div><textarea class="field ha-yaml" data-ha-yaml spellcheck="false" autocapitalize="off" autocomplete="off" rows="10" aria-label="The card\u2019s YAML" placeholder="type: custom:mushroom-light-card&#10;entity: light.lamp">${esc(s.yaml || '')}</textarea>
     ${err}
     <p class="hint">Paste a card\u2019s YAML from its documentation, or from a dashboard: its \u22ee \u2192 Edit \u2192 Show code editor. A custom card must be installed in Home Assistant first, from Settings \u2192 Marketplace. PG Dash\u2019s safety questions don\u2019t cover these cards: a lock card unlocks without asking.</p>
     ${s.shown != null && !r?.error ? `<div class="sect-t">Preview</div><div class="ha-pv card">${haHost('draft')}</div>` : ''}
-    <div class="sheet-actions"><button class="btn" data-act="hacard-preview">${icon('refresh')}Preview</button><button class="btn primary" data-act="hacard-save">${icon('check')}${s.id ? 'Save' : 'Add to Home'}</button></div>`;
+    <div class="sheet-actions"><button class="btn" data-act="hacard-preview">${icon('refresh')}Preview</button><button class="btn primary" data-act="hacard-save">${icon('check')}${s.id ? 'Save' : s.page ? 'Add to the page' : 'Add to Home'}</button></div>`;
 }
 function haMenuSheet(ctx, s) {
 const c = haCardOf(ctx.p, s.id), name = c ? haCardName(c, haConfig(c.yaml).config) : 'Home Assistant card';
 const row = (attrs, ic, label, sub = '') => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+if (c?.page) {
+const list = pageHaCards(ctx.p, c.page), at = list.findIndex(x => x.id === c.id), pg = ctx.p.haPages?.find(x => x.id === c.page);
+return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${esc(name)}</h2><span>Home Assistant card on ${esc(pg?.name || 'a page')}</span></div>${haCloseX}</div>
+    <div class="actions-list">${haMenuRows(s.id, row, c.page)}
+      ${at > 0 ? row(`data-act="hacard-move" data-id="${esc(s.id)}" data-v="-1"`, 'up', 'Move up', 'Earlier on the page') : ''}
+      ${at < list.length - 1 ? row(`data-act="hacard-move" data-id="${esc(s.id)}" data-v="1"`, 'down', 'Move down', 'Later on the page') : ''}
+      ${row(`data-act="cpage-edit" data-id="${esc(c.page)}"`, 'settings', 'Page settings', 'Its name and icon')}
+    </div>`;
+}
 return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${esc(name)}</h2><span>Home Assistant card on Home</span></div>${haCloseX}</div>
     <div class="actions-list">${haMenuRows(s.id, row)}
       ${row('data-act="home-arrange"', 'grip', 'Move', 'Every Home Assistant card, as one card \u00b7 on Home')}
@@ -8760,9 +8789,9 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;
 }
-function haMenuRows(key, row) {
+function haMenuRows(key, row, page = null) {
 return row(`data-act="hacard-edit" data-id="${esc(key)}"`, 'pencil', 'Edit card', 'Its name and YAML')
-+ row('data-act="hacard-new"', 'plus', 'Add another', 'A Home Assistant card')
++ row(`data-act="hacard-new"${page ? ` data-page="${esc(page)}"` : ''}`, 'plus', 'Add another', 'A Home Assistant card')
 + row(`data-act="hacard-delete" data-id="${esc(key)}"`, 'trash', 'Delete card', 'From this display \u00b7 Undo for a moment after');
 }
 function haCopySheet(ctx, s) {
@@ -8782,7 +8811,46 @@ if (c.strategy) return `${head}${note('Home Assistant makes this dashboard by it
 if (!c.views.length) return `${head}${note('This dashboard has no cards.')}`;
 return `${head}${c.views.map(v => `<div class="sect-t">${esc(v.view)}</div>${v.strategy && !v.cards.length ? note('Made by Home Assistant itself: no cards to copy.') : `<div class="actions-list">${v.cards.map(x => row(`data-act="hacard-copy-pick" data-v="${x.n}"`, 'layout', x.name, [x.type.replace(/^custom:/, ''), x.what].filter(Boolean).join(' \u00b7 '))).join('')}</div>`}`).join('')}`;
 }
+const HA_PAGE_NOTES = [
+['They come as is.', 'The cards are Home Assistant\u2019s, or a custom card\u2019s, not PG Dash\u2019s. How they work is up to each card.'],
+['They can be slow on an older display.', 'Every card runs on this display, so several, or heavy custom cards, can make an underpowered tablet or phone sluggish. PG Dash makes a page\u2019s cards only while the page is open.'],
+['They don\u2019t fully follow the theme.', 'The cards take PG Dash\u2019s colors where they can, but their shapes, fonts and controls stay Home Assistant\u2019s.'],
+['Interface lock doesn\u2019t cover them.', 'It hides PG Dash\u2019s menus, but a card\u2019s own buttons keep working, and PG Dash\u2019s safety questions don\u2019t ask first.'],
+];
+const ISSUES_URL = 'https://github.com/power-geek-tech/pg-dash-next/issues';
+const haPageAsk = `Is it for something PG Dash doesn\u2019t support yet? <a href="${ISSUES_URL}" target="_blank" rel="noopener">Open an issue on GitHub</a> and it may become part of PG Dash.`;
+function cardPageView(ctx, pg) {
+const {p} = ctx, list = pageHaCards(p, pg.id), locked = p.locked, key = haPageKey(pg.id);
+const add = locked || list.length >= MAX_HA_CARDS ? '' : `<button class="chip" data-act="hacard-new" data-page="${esc(pg.id)}">${icon('plus')}Add a card</button>`;
+const end = locked ? '' : `<span class="end">${add}<button class="iconbtn" data-act="cpage-edit" data-id="${esc(pg.id)}" aria-label="${esc(`${pg.name}: page settings`)}">${icon('settings')}</button></span>`;
+const body = list.length ? `<div class="hp-grid" data-key="hpg-${esc(pg.id)}">${list.map(c => {
+const k = haKey(c.id);
+return `<section class="card hacard" data-hold="${esc(k)}" data-sec="page-ha" data-key="hac-${esc(c.id)}">${haStrip(ctx, c, k, 'page-ha')}${haHost(k)}</section>`;
+}).join('')}</div>`
+: `<div class="empty hp-empty">${icon(pg.icon)}<div>${locked ? 'No cards on this page yet. Turn off Interface lock to add one.' : 'No cards yet. Add any Lovelace card in YAML, or copy one from a dashboard.'}</div>${add}</div>`;
+return `<div class="view hp-view" data-key="${esc(key)}"><div class="page-h"><h1>${esc(pg.name)}</h1><span class="sub">${list.length === 1 ? '1 Home Assistant card' : `${list.length} Home Assistant cards`}</span>${end}</div>${body}</div>`;
+}
+function ownPageSheet(ctx, s) {
+const icons = HA_PAGE_ICONS.map(ic => `<button class="iconbtn hp-ic" data-act="cpage-icon" data-v="${ic}" aria-label="${ic}" aria-pressed="${s.icon === ic}">${icon(ic)}</button>`).join('');
+return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(s.icon || 'layout')}</span><div><h2>${s.id ? 'Page settings' : 'A page of Home Assistant cards'}</h2><span>On this display, with the other pages</span></div>${haCloseX}</div>
+    <div class="sect-t">Name</div><input class="field hp-name" data-hp-name value="${esc(s.name || '')}" maxlength="30" placeholder="Network" autocomplete="off" aria-label="Page name">
+    <div class="sect-t">Icon</div><div class="hp-icons" role="group" aria-label="Icon">${icons}</div>
+    ${s.id ? '' : `<ul class="set-info hp-notes">${HA_PAGE_NOTES.map(([b, t]) => `<li><b>${b}</b> ${t}</li>`).join('')}<li>${haPageAsk}</li></ul>`}
+    <div class="sheet-actions">${s.id ? `<button class="btn" data-act="cpage-delete" data-id="${esc(s.id)}">${icon('trash')}Delete page</button>` : ''}<button class="btn primary" data-act="cpage-save">${icon('check')}${s.id ? 'Save' : 'Make the page'}</button></div>`;
+}
 const HA_STYLES = `
+.hp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:var(--gap,14px);align-items:start;min-width:0}
+.hp-grid>.hacard{max-height:calc(100vh - 120px)}
+.hp-empty{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.hp-empty>svg{width:36px;height:36px;opacity:.6}
+.hp-name{width:100%;box-sizing:border-box}
+.hp-icons{display:flex;flex-wrap:wrap;gap:8px}
+.hp-icons .hp-ic[aria-pressed=true]{background:rgba(var(--glow),.25);color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+.hp-notes{margin:14px 0 4px}
+.hp-notes a{color:var(--accent)}
+.hp-rb{display:flex!important;align-items:center;gap:8px}
+.hp-rb>svg{width:18px;height:18px;flex:none}
+.hp-acts{display:flex;gap:8px;flex:none}
 .hacards{display:flex;flex-direction:column;gap:var(--gap,14px);min-width:0}
 .hacard{padding:10px 12px 12px;min-width:0;max-height:calc(100vh - 140px);display:flex;flex-direction:column}
 .ha-h{display:flex;align-items:center;gap:8px;min-height:32px;flex:none}
@@ -9113,7 +9181,7 @@ case 'shades': return homeShadeIds({m, p, layout}).length > 0;
 case 'media': if (layout?.name === 'phone') return mediaApart({m, p, layout}) && (h => !h.auto && h.ids.length > 0)(homePlayers({m, p}));
 return !!homeKind(layout?.name) && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
 case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
-case 'hacards': return !!homeKind(layout?.name) && (p.haCards || []).length > 0;
+case 'hacards': return !!homeKind(layout?.name) && homeHaCards(p).length > 0;
 case 'chores': return !!homeKind(layout?.name) && hasService(p, 'tasks') && !!choresListId(m, p);
 case 'todo': return !!homeKind(layout?.name) && hasService(p, 'tasks') && familyListIds(m, p).length > 0;
 case 'sports': return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date()).length > 0;
@@ -9419,7 +9487,7 @@ return `<button class="rc ${c.on ? 'lit' : c.total ? 'unlit' : ''}${tile === 'la
     ${named ? `<b>${esc(R.name)}</b>` : ''}${line ? `<small class="rc-line">${line}</small>` : ''}</button>`;
 }
 // \u2500\u2500 src/core/lock.js
-const LOCKED_ACTS = new Set(['tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'saver-video-clear', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-move', 'cpage-new', 'cpage-edit', 'cpage-icon', 'cpage-save', 'cpage-delete', 'saver-video-clear', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
 'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'room-name', 'room-names-all', 'rr-show', 'ask-first', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
 'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
 'find-open', 'find-select', 'find-pick', 'find-sel-clear', 'place-open-many', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
@@ -13546,7 +13614,7 @@ return [{id: `find~${x.id}`, name: `Find ${first}`, sub: `Rings ${r.pick?.name |
 {id: 'team', name: 'Team', icon: 'trophy', sizes: 'sw', kind: 'Sports', open: 'team-open', menu: 'team-menu', match: id => id.startsWith('team:'), available: ({p}) => hasService(p, 'sports'),
 items: ({states, p, now}) => shownGames(states, p, now || new Date()).map(g => ({id: `team:${g.id}`, name: p.aliases?.[g.id] || (g.kind === 'show' ? g.team.name : g.team.name || g.team.abbr), sub: g.kind === 'show' ? 'Wrestling' : g.league || ''}))},
 {id: 'hacard', name: 'Home Assistant card', icon: 'layout', sizes: 'swl', kind: 'Other', open: 'hacard-edit', menu: 'tile-card', match: id => id.startsWith('ha~'),
-items: ({p}) => (p.haCards || []).map(c => ({id: haKey(c.id), name: haCardName(c, haConfig(c.yaml).config), sub: 'Home Assistant card'}))},
+items: ({p}) => homeHaCards(p).map(c => ({id: haKey(c.id), name: haCardName(c, haConfig(c.yaml).config), sub: 'Home Assistant card'}))},
 ];
 const PLAIN_CARD = {id: 'plain', name: 'Device', icon: 'power', sizes: 's', kind: 'Appliances & plugs', open: 'state-history', menu: 'item', match: () => true, items: () => []};
 const HOME_CARD_TILES = {clock: 'clock', glance: 'weather', agenda: 'agenda', people: 'people', room: 'room', status: 'status', energy: 'energy', shades: 'shade', media: 'player', camera: 'camera', sports: 'sports', sc: 'sc', hacards: 'hacard', chores: 'chores', todo: 'todo'};
@@ -15826,6 +15894,15 @@ const n = sync.others.length, list = sync.others.join(', ');
 return `<div class="set-row inline"><div><b>Synced</b><span>Also on ${n === 1 ? 'one other device' : `${n} other devices`} (${esc(list)}) \u00b7 a change on one shows on all of them${sync.linked ? ' \u00b7 Stop syncing keeps a copy here, as a display of its own' : ''}</span></div>
           ${sync.linked ? '<button class="chip" data-act="sync-stop">Stop syncing</button>' : ''}</div>`;
 }
+function haPagesCard(p) {
+const pages = p.haPages || [], n = id => pageHaCards(p, id).length;
+const row = pg => `<div class="set-row inline" data-key="hpr-${esc(pg.id)}"><div><b class="hp-rb">${icon(pg.icon)}${esc(pg.name)}</b><span>${n(pg.id) === 1 ? '1 card' : `${n(pg.id)} cards`}${pg.off ? ' \u00b7 off in Pages' : ''}</span></div>
+          <span class="hp-acts"><button class="chip" data-act="nav" data-v="${haPageKey(pg.id)}"${pg.off ? ' disabled' : ''}>Open</button><button class="chip" data-act="cpage-edit" data-id="${esc(pg.id)}">${icon('settings')}Settings</button></span></div>`;
+return setCard('Pages of Home Assistant cards', `<p class="set-note">A page of your own for any Lovelace card: from Home Assistant, from an integration or from the Marketplace, in YAML or copied from a dashboard. It sits in the navigation with the other pages, on this display. See Good to know below first.</p>
+        ${pages.map(row).join('')}`,
+{sub: pages.length ? `${pages.length} of ${MAX_HA_PAGES}` : 'None yet', key: 'hapages-card', end: pages.length < MAX_HA_PAGES ? `<button class="chip" data-act="cpage-new">${icon('plus')}Add a page</button>` : ''});
+}
+const haPagesAbout = () => setCard('Good to know', infoList([...HA_PAGE_NOTES, ['Something PG Dash should do itself?', haPageAsk.replace(/^Is it for something PG Dash doesn\u2019t support yet\? /, '')]]), {key: 'hapages-about'});
 function pagesCard(p, layout) {
 const name = k => pageName(k, p), phone = layout?.name === 'phone', dock = dockOf(p, layout?.name, layout?.width > layout?.height), flat = dock === 'top' || dock === 'bottom';
 const row = ([k, n, ic]) => `<div class="pg-row by-grip${k === 'home' || hasService(p, k) ? '' : ' off'}" data-move="page.${k}" data-key="pg-${k}"><button class="grip" data-page="${k}" aria-label="Move ${name(k)}: drag, or press the up and down arrow keys">${icon('grip')}</button>${k === 'home'
@@ -15834,7 +15911,7 @@ const where = `the ${phone ? 'bar' : 'dock'} ${flat ? 'at the' : 'on the'} ${doc
 return setCard('Pages', `<p class="set-note">Drag ${icon('grip')} to put the pages in the order you want. That\u2019s their order in ${where}. A switch turns a page on or off, and one that\u2019s off keeps its place.</p>
         <div class="page-list pg-order" data-section="pages">${orderedPages(p).map(row).join('')}</div>
         <div class="pg-row"><span class="grip"></span><div class="page-row"><span class="ic">${icon('settings')}</span><b>Settings</b><small>Always last</small></div></div>`,
-{sub: `${enabledPages(p).length} of ${PAGES.length} on this display`, key: 'pages-card', end: p.pageOrder.length ? '<button class="chip ghost" data-act="pages-reset">Reset order</button>' : ''});
+{sub: `${enabledPages(p).length} of ${orderedPages(p).length} on this display`, key: 'pages-card', end: p.pageOrder.length ? '<button class="chip ghost" data-act="pages-reset">Reset order</button>' : ''});
 }
 function roomChoice({m, p}) {
 const rooms = Object.keys(m.rooms), on = rooms.filter(id => roomOn(p, m, id)).length;
@@ -15858,11 +15935,13 @@ return setCard('Layout', `<div class="set-row layout-row"><div><b>Layout</b><spa
         ${setToggle('navScroll', p.navScroll, 'Scrolling navigation', p.navScroll ? 'On a phone, slide the page buttons sideways when they don\u2019t all fit \u00b7 a thin bar under them shows there\u2019s more' : 'On a phone, the first four page buttons stay put and the rest are under More')}`,
 {sub: `now ${layout.width}\u00d7${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` \u00b7 enlarged to ${Math.round(layout.zoom * 100)}%`}`})
 + pagesCard(p, layout)
++ haPagesCard(p)
 + setCard('Default page', `<div class="set-row"><div><b>Opens on</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage, p)} is off on this display, so ${pageName(start, p)} opens until it\u2019s back on`}</span></div>
           <select class="field" data-set="defaultPage" aria-label="Default page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="set-row"><div><b>Return to the default page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start, p)}` : 'Stays on the last page'} \u00b7 the screen saver is set separately</span></div>
           ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>
-        ${pageHelperRow(p, states)}`);
+        ${pageHelperRow(p, states)}`)
++ haPagesAbout();
 }
 function pageHelperRow(p, states) {
 const name = id => states[id]?.attributes?.friendly_name || id;
@@ -16377,7 +16456,7 @@ aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPre
 protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, mediaByRoom: aFlag, roomsGray: aFlag, roomsNoName: aList, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, upNextDate: aText, camCols: aText, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
 unitTemp: aText, timeFormat: aText, timeZone: aText, unitMeasure: aText, tempStep: aText,
 announceMode: aText, announceVoice: orNull(isObj), announceClear: aNumber, announceDefault: orNull(aText),
-skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, choresList: orNull(aText), familyWho: aText, sounds: aFlag, roomTiles: aText, deviceTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, haCards: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
+skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, choresList: orNull(aText), familyWho: aText, sounds: aFlag, roomTiles: aText, deviceTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, haPages: Array.isArray, haCards: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: orNull(aFlag), tapV: orNull(aNumber), actions: orNull(aList)};
 const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: orNull(aText), layout: aText, motion: aText, animations: aFlag};
@@ -18671,7 +18750,7 @@ _openMenu(id, section) {
 if (section?.startsWith('tiles:')) return this._tileMenu(id, section.slice(6));
 if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; return this._render(); }
 if (id.startsWith('card.')) { this._sheet = {type: 'homecard', id: id.slice(5)}; return this._render(); }
-if (section === 'home-ha') { this._sheet = {type: 'hacard-menu', id}; return this._render(); }
+if (section === 'home-ha' || section === 'page-ha') { this._sheet = {type: 'hacard-menu', id}; return this._render(); }
 if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }
 if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }
 if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }
@@ -19083,7 +19162,7 @@ setData(pg, 'navscroll', phone && p.navScroll ? '' : null);
 this._navScroll(railEl);
 const html = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._lesson ? renderLesson(this._lesson) : this._view === 'settings'
 ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, sync: this._syncInfo(), version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
-: this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : tilesOn(p, this._layoutInfo) ? renderTiles(ctx) : renderHome(ctx);
+: haPageOf(p, this._view) ? cardPageView(ctx, haPageOf(p, this._view)) : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : tilesOn(p, this._layoutInfo) ? renderTiles(ctx) : renderHome(ctx);
 if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
 this._renderTicker(ctx);
 this._renderBday(ctx);
@@ -19272,6 +19351,7 @@ else if (s.type === 'tile-add') html = tileAddSheet(ctx, s);
 else if (s.type === 'classic-add') html = classicAddSheet(ctx, this._hiddenHomeCards(ctx));
 else if (s.type === 'hacard-edit') html = haEditSheet(ctx, s);
 else if (s.type === 'hacard-menu') html = haMenuSheet(ctx, s);
+else if (s.type === 'hapage-edit') html = ownPageSheet(ctx, s);
 else if (s.type === 'hacard-copy') html = haCopySheet(ctx, s);
 else if (s.type === 'tile-pop') {
 const e = ctx.m.entities[s.id];
@@ -21222,9 +21302,10 @@ case 'watch-got': { const w = watchingNow(this._ctx()).find(x => x.key === id); 
 case 'classic-add': this._sheet = {type: 'classic-add'}; return this._render();
 case 'hacard-menu': return this._openMenu(id, el.dataset.sec);
 case 'hacard-new': {
-if ((this._profile.haCards || []).length >= MAX_HA_CARDS) return this._toast(`A display can have ${MAX_HA_CARDS} Home Assistant cards \u00b7 delete one first`, 'layout', null, 4000);
+const page = haPageOf(this._profile, haPageKey(el.dataset.page || haCardOf(this._profile, id)?.page || ''))?.id || null;
+if ((page ? pageHaCards(this._profile, page) : homeHaCards(this._profile)).length >= MAX_HA_CARDS) return this._toast(`${page ? 'A page' : 'Home'} can have ${MAX_HA_CARDS} Home Assistant cards \u00b7 delete one first`, 'layout', null, 4000);
 const back = this._sheet?.type === 'tile-add' ? this._sheet : null;
-this._sheet = {type: 'hacard-edit', id: null, name: '', yaml: 'type: ', shown: null, back};
+this._sheet = {type: 'hacard-edit', id: null, name: '', yaml: 'type: ', shown: null, back, page};
 return this._render();
 }
 case 'hacard-edit': {
@@ -21240,9 +21321,10 @@ if (s?.type !== 'hacard-edit') return;
 const root = this.shadowRoot, yaml = root.querySelector('[data-ha-yaml]')?.value ?? s.yaml, name = (root.querySelector('[data-ha-name]')?.value ?? s.name).trim().slice(0, 60);
 const r = haConfig(yaml);
 if (a === 'hacard-preview' || r.error) { this._sheet = {...s, yaml, name, shown: yaml}; return this._render(); }
-const list = this._profile.haCards || [], cid = s.id || newHaId(list), card = {id: cid, name, yaml};
+const list = this._profile.haCards || [], cid = s.id || newHaId(list), page = s.id ? haCardOf(this._profile, haKey(s.id))?.page : s.page, card = {id: cid, name, yaml, ...(page ? {page} : {})};
 const haCards = s.id ? list.map(c => (c.id === s.id ? card : c)) : [...list, card];
 if (s.id) { this._sheet = null; this._toast('Card saved', 'check'); return this._save({haCards}); }
+if (page) { this._sheet = null; this._toast(`${haCardName(card, r.config)} added to ${haPageOf(this._profile, haPageKey(page))?.name || 'the page'}`, 'check'); return this._save({haCards}); }
 const tiles = this._layoutInfo?.name !== 'phone' && tilesOn(this._profile, this._layoutInfo);
 this._sheet = tiles ? {...(s.back || {type: 'tile-add', screen: this._tilePage || 0, q: ''}), card: haKey(cid), size: null, swap: null} : null;
 if (!tiles) this._toast(`${haCardName(card, r.config)} added to Home`, 'check');
@@ -21280,6 +21362,52 @@ const yaml = haCopyYaml(cfg);
 this._sheet = {...s.back, yaml, shown: yaml, err: null};
 this._toast('Card copied \u00b7 check the preview, then save', 'copy');
 return this._render();
+}
+case 'hacard-move': {
+const c = haCardOf(this._profile, id);
+if (!c?.page) return;
+const all = [...(this._profile.haCards || [])], mine = all.filter(x => x.page === c.page), at = mine.indexOf(c), to = at + Number(el.dataset.v);
+if (to < 0 || to >= mine.length) return;
+[mine[at], mine[to]] = [mine[to], mine[at]];
+let i = 0;
+this._sheet = null;
+return this._save({haCards: all.map(x => (x.page === c.page ? mine[i++] : x))});
+}
+case 'cpage-new':
+if ((this._profile.haPages || []).length >= MAX_HA_PAGES) return this._toast(`A display can have ${MAX_HA_PAGES} pages of cards \u00b7 delete one first`, 'layout', null, 4000);
+this._sheet = {type: 'hapage-edit', id: null, name: '', icon: 'layout'};
+return this._render();
+case 'cpage-edit': {
+const pg = haPageOf(this._profile, haPageKey(id));
+if (!pg) return;
+this._sheet = {type: 'hapage-edit', id: pg.id, name: pg.name, icon: pg.icon};
+return this._render();
+}
+case 'cpage-icon': {
+const s = this._sheet;
+if (s?.type !== 'hapage-edit') return;
+this._sheet = {...s, icon: el.dataset.v, name: this.shadowRoot.querySelector('[data-hp-name]')?.value ?? s.name};
+return this._render();
+}
+case 'cpage-save': {
+const s = this._sheet;
+if (s?.type !== 'hapage-edit') return;
+const name = (this.shadowRoot.querySelector('[data-hp-name]')?.value ?? s.name).trim().slice(0, 30) || 'My page', pages = this._profile.haPages || [];
+this._sheet = null;
+if (s.id) { this._toast('Page saved', 'check'); return this._save({haPages: pages.map(x => (x.id === s.id ? {...x, name, icon: s.icon} : x))}); }
+const pid = newHaId(pages, Math.random, 'p');
+this._save({haPages: [...pages, {id: pid, name, icon: s.icon}]});
+this._toast(`${name} added \u00b7 add its first card`, 'check');
+return this._go(haPageKey(pid));
+}
+case 'cpage-delete': {
+const pg = haPageOf(this._profile, haPageKey(id));
+if (!pg) return;
+const before = {haPages: this._profile.haPages, haCards: this._profile.haCards, pageOrder: this._profile.pageOrder, defaultPage: this._profile.defaultPage};
+this._sheet = null;
+if (this._view === haPageKey(pg.id)) this._view = startPage({...this._profile, defaultPage: this._profile.defaultPage === haPageKey(pg.id) ? 'home' : this._profile.defaultPage});
+this._toast(`${pg.name} deleted`, 'trash', () => this._save(before));
+return this._save({haPages: before.haPages.filter(x => x.id !== pg.id), haCards: (before.haCards || []).filter(c => c.page !== pg.id)});
 }
 case 'hacard-delete': {
 const before = this._profile.haCards || [], c = haCardOf(this._profile, id);
@@ -21537,7 +21665,8 @@ this._toast('Pages are back in the standard order', 'check', () => this._save({p
 return this._save({pageOrder: []});
 }
 case 'toggle-page': {
-const on = !hasService(this._profile, el.dataset.v);
+const on = !hasService(this._profile, el.dataset.v), own = haPageOf(this._profile, el.dataset.v);
+if (own) return this._save({haPages: this._profile.haPages.map(x => (x.id === own.id ? {...x, off: !on} : x))});
 return this._save({services: togglePage(this._profile, el.dataset.v, on)});
 }
 case 'refresh-page': return this._refreshPage();

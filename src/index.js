@@ -47,8 +47,8 @@ import {renderSetup} from './ui/setup.js';
 import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonText, renderLesson} from './ui/lesson.js';
 import {roomOf, homeSpace, spaceNamePatch, spaceTogglePatch} from './core/spaces.js';
 import {spaceAddSheet, spaceAddList, spaceNameSheet} from './ui/spaces.js';
-import {haConfig, haCustomTag, haKey, haCardOf, haCardName, newHaId, MAX_HA_CARDS, haDashboards, haDashMessage, haDashCards, haCopyYaml} from './core/hacards.js';
-import {haEditSheet, haMenuSheet, haCopySheet} from './ui/hacards.js';
+import {haConfig, haCustomTag, haKey, haCardOf, haCardName, newHaId, MAX_HA_CARDS, haDashboards, haDashMessage, haDashCards, haCopyYaml, homeHaCards, pageHaCards, haPageOf, haPageKey, MAX_HA_PAGES} from './core/hacards.js';
+import {haEditSheet, haMenuSheet, haCopySheet, cardPageView, ownPageSheet} from './ui/hacards.js';
 import {findList, BROWSE_PAGE, foundSheet, pickRoomSheet, roomSensorSheet, contactSheet, moveInfo} from './ui/finder.js';
 import {displayUnits, shows24, weatherIn, convertTemp, shownClimate} from './core/units.js';
 import {isLockedAct, isLockedHold} from './core/lock.js';
@@ -1492,7 +1492,7 @@ class PgDash extends HTMLElement {
     if (section?.startsWith('tiles:')) return this._tileMenu(id, section.slice(6));
     if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; return this._render(); }   // an issue on the Alerts page
     if (id.startsWith('card.')) { this._sheet = {type: 'homecard', id: id.slice(5)}; return this._render(); }   // one of Home's own cards
-    if (section === 'home-ha') { this._sheet = {type: 'hacard-menu', id}; return this._render(); }   // a Home Assistant card on Classic's or a phone's Home
+    if (section === 'home-ha' || section === 'page-ha') { this._sheet = {type: 'hacard-menu', id}; return this._render(); }   // a Home Assistant card on Classic's or a phone's Home
     if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }   // a speaker or TV in Settings
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }
@@ -2030,7 +2030,7 @@ class PgDash extends HTMLElement {
     this._navScroll(railEl);
     const html = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._lesson ? renderLesson(this._lesson) : this._view === 'settings'
       ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, sync: this._syncInfo(), version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
-      : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : tilesOn(p, this._layoutInfo) ? renderTiles(ctx) : renderHome(ctx);
+      : haPageOf(p, this._view) ? cardPageView(ctx, haPageOf(p, this._view)) : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : tilesOn(p, this._layoutInfo) ? renderTiles(ctx) : renderHome(ctx);
     if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
     this._renderTicker(ctx);
     this._renderBday(ctx);
@@ -2243,6 +2243,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'classic-add') html = classicAddSheet(ctx, this._hiddenHomeCards(ctx));
     else if (s.type === 'hacard-edit') html = haEditSheet(ctx, s);
     else if (s.type === 'hacard-menu') html = haMenuSheet(ctx, s);
+    else if (s.type === 'hapage-edit') html = ownPageSheet(ctx, s);
     else if (s.type === 'hacard-copy') html = haCopySheet(ctx, s);
     else if (s.type === 'tile-pop') {
       const e = ctx.m.entities[s.id];
@@ -4389,9 +4390,10 @@ class PgDash extends HTMLElement {
       // Home Assistant cards (3.1.0): the editor (new, from Add a card, or an existing one), its preview, saving and deleting.
       case 'hacard-menu': return this._openMenu(id, el.dataset.sec);
       case 'hacard-new': {
-        if ((this._profile.haCards || []).length >= MAX_HA_CARDS) return this._toast(`A display can have ${MAX_HA_CARDS} Home Assistant cards · delete one first`, 'layout', null, 4000);
+        const page = haPageOf(this._profile, haPageKey(el.dataset.page || haCardOf(this._profile, id)?.page || ''))?.id || null;   // a page's Add a card, or Add another from one of its cards
+        if ((page ? pageHaCards(this._profile, page) : homeHaCards(this._profile)).length >= MAX_HA_CARDS) return this._toast(`${page ? 'A page' : 'Home'} can have ${MAX_HA_CARDS} Home Assistant cards · delete one first`, 'layout', null, 4000);
         const back = this._sheet?.type === 'tile-add' ? this._sheet : null;
-        this._sheet = {type: 'hacard-edit', id: null, name: '', yaml: 'type: ', shown: null, back};
+        this._sheet = {type: 'hacard-edit', id: null, name: '', yaml: 'type: ', shown: null, back, page};
         return this._render();
       }
       case 'hacard-edit': {
@@ -4407,9 +4409,10 @@ class PgDash extends HTMLElement {
         const root = this.shadowRoot, yaml = root.querySelector('[data-ha-yaml]')?.value ?? s.yaml, name = (root.querySelector('[data-ha-name]')?.value ?? s.name).trim().slice(0, 60);
         const r = haConfig(yaml);
         if (a === 'hacard-preview' || r.error) { this._sheet = {...s, yaml, name, shown: yaml}; return this._render(); }
-        const list = this._profile.haCards || [], cid = s.id || newHaId(list), card = {id: cid, name, yaml};
+        const list = this._profile.haCards || [], cid = s.id || newHaId(list), page = s.id ? haCardOf(this._profile, haKey(s.id))?.page : s.page, card = {id: cid, name, yaml, ...(page ? {page} : {})};
         const haCards = s.id ? list.map(c => (c.id === s.id ? card : c)) : [...list, card];
         if (s.id) { this._sheet = null; this._toast('Card saved', 'check'); return this._save({haCards}); }
+        if (page) { this._sheet = null; this._toast(`${haCardName(card, r.config)} added to ${haPageOf(this._profile, haPageKey(page))?.name || 'the page'}`, 'check'); return this._save({haCards}); }
         // A new one: on Tiles, choose its size and screen next; on Classic and phones it goes last on Home (shown again if they were hidden).
         const tiles = this._layoutInfo?.name !== 'phone' && tilesOn(this._profile, this._layoutInfo);
         this._sheet = tiles ? {...(s.back || {type: 'tile-add', screen: this._tilePage || 0, q: ''}), card: haKey(cid), size: null, swap: null} : null;
@@ -4449,6 +4452,53 @@ class PgDash extends HTMLElement {
         this._sheet = {...s.back, yaml, shown: yaml, err: null};
         this._toast('Card copied · check the preview, then save', 'copy');
         return this._render();
+      }
+      // Pages of Home Assistant cards (item 119): made, renamed and deleted on the display; their cards are in haCards with `page`.
+      case 'hacard-move': {
+        const c = haCardOf(this._profile, id);
+        if (!c?.page) return;
+        const all = [...(this._profile.haCards || [])], mine = all.filter(x => x.page === c.page), at = mine.indexOf(c), to = at + Number(el.dataset.v);
+        if (to < 0 || to >= mine.length) return;
+        [mine[at], mine[to]] = [mine[to], mine[at]];
+        let i = 0;
+        this._sheet = null;
+        return this._save({haCards: all.map(x => (x.page === c.page ? mine[i++] : x))});
+      }
+      case 'cpage-new':
+        if ((this._profile.haPages || []).length >= MAX_HA_PAGES) return this._toast(`A display can have ${MAX_HA_PAGES} pages of cards · delete one first`, 'layout', null, 4000);
+        this._sheet = {type: 'hapage-edit', id: null, name: '', icon: 'layout'};
+        return this._render();
+      case 'cpage-edit': {
+        const pg = haPageOf(this._profile, haPageKey(id));
+        if (!pg) return;
+        this._sheet = {type: 'hapage-edit', id: pg.id, name: pg.name, icon: pg.icon};
+        return this._render();
+      }
+      case 'cpage-icon': {
+        const s = this._sheet;
+        if (s?.type !== 'hapage-edit') return;
+        this._sheet = {...s, icon: el.dataset.v, name: this.shadowRoot.querySelector('[data-hp-name]')?.value ?? s.name};
+        return this._render();
+      }
+      case 'cpage-save': {
+        const s = this._sheet;
+        if (s?.type !== 'hapage-edit') return;
+        const name = (this.shadowRoot.querySelector('[data-hp-name]')?.value ?? s.name).trim().slice(0, 30) || 'My page', pages = this._profile.haPages || [];
+        this._sheet = null;
+        if (s.id) { this._toast('Page saved', 'check'); return this._save({haPages: pages.map(x => (x.id === s.id ? {...x, name, icon: s.icon} : x))}); }
+        const pid = newHaId(pages, Math.random, 'p');
+        this._save({haPages: [...pages, {id: pid, name, icon: s.icon}]});
+        this._toast(`${name} added · add its first card`, 'check');
+        return this._go(haPageKey(pid));
+      }
+      case 'cpage-delete': {
+        const pg = haPageOf(this._profile, haPageKey(id));
+        if (!pg) return;
+        const before = {haPages: this._profile.haPages, haCards: this._profile.haCards, pageOrder: this._profile.pageOrder, defaultPage: this._profile.defaultPage};
+        this._sheet = null;
+        if (this._view === haPageKey(pg.id)) this._view = startPage({...this._profile, defaultPage: this._profile.defaultPage === haPageKey(pg.id) ? 'home' : this._profile.defaultPage});
+        this._toast(`${pg.name} deleted`, 'trash', () => this._save(before));
+        return this._save({haPages: before.haPages.filter(x => x.id !== pg.id), haCards: (before.haCards || []).filter(c => c.page !== pg.id)});
       }
       case 'hacard-delete': {
         const before = this._profile.haCards || [], c = haCardOf(this._profile, id);
@@ -4715,7 +4765,8 @@ class PgDash extends HTMLElement {
         return this._save({pageOrder: []});
       }
       case 'toggle-page': {
-        const on = !hasService(this._profile, el.dataset.v);
+        const on = !hasService(this._profile, el.dataset.v), own = haPageOf(this._profile, el.dataset.v);
+        if (own) return this._save({haPages: this._profile.haPages.map(x => (x.id === own.id ? {...x, off: !on} : x))});
         return this._save({services: togglePage(this._profile, el.dataset.v, on)});
       }
       // Refresh, backup and reset. Both reset prompts always show; a double tap on the first can't answer the second.

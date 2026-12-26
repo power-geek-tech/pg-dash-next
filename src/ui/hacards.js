@@ -3,7 +3,7 @@
 // Touches inside the host belong to the card; PG Dash's menu is on the name strip above it, held or through its ⋯ button.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {haConfig, haCardName, haKey, haCardOf, HA_THEME_VARS} from '../core/hacards.js';
+import {haConfig, haCardName, haKey, haCardOf, HA_THEME_VARS, homeHaCards, pageHaCards, haPageKey, MAX_HA_CARDS, HA_PAGE_ICONS} from '../core/hacards.js';
 
 const haCloseX = `<span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span>`;
 const haDots = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>';
@@ -19,7 +19,7 @@ function haStrip(ctx, c, key, sec) {
 
 /** Classic's and a phone's Home: this display's cards, one under another, in the one Home card place `hacards`. */
 export function haCardsHome(ctx) {
-  const list = ctx.p.haCards || [];
+  const list = homeHaCards(ctx.p);
   if (!list.length) return '';
   return `<div class="a-hacards hacards" data-key="hacards">${list.map(c => {
     const key = haKey(c.id);
@@ -42,19 +42,28 @@ export function haTileView(ctx, key) {
 export function haEditSheet(ctx, s) {
   const r = s.err ? s.err : s.shown != null ? haConfig(s.shown) : null;
   const err = r?.error ? `<p class="ha-err" role="alert">${icon('alert')}${r.line ? `Line ${r.line}: ` : ''}${esc(r.error)}</p>` : '';
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${s.id ? 'Edit card' : 'A Home Assistant card'}</h2><span>Any Lovelace card, in YAML · on this display’s Home</span></div>${haCloseX}</div>
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${s.id ? 'Edit card' : 'A Home Assistant card'}</h2><span>Any Lovelace card, in YAML · ${s.page ? `on ${esc(ctx.p.haPages?.find(x => x.id === s.page)?.name || 'its page')}` : 'on this display’s Home'}</span></div>${haCloseX}</div>
     <div class="sect-t">Name</div><input class="field ha-name" data-ha-name value="${esc(s.name || '')}" maxlength="60" placeholder="Optional" autocomplete="off" aria-label="Name">
     <div class="sect-t ha-yt">YAML<button class="chip" data-act="hacard-copy">${icon('copy')}Copy from a dashboard</button></div><textarea class="field ha-yaml" data-ha-yaml spellcheck="false" autocapitalize="off" autocomplete="off" rows="10" aria-label="The card’s YAML" placeholder="type: custom:mushroom-light-card&#10;entity: light.lamp">${esc(s.yaml || '')}</textarea>
     ${err}
     <p class="hint">Paste a card’s YAML from its documentation, or from a dashboard: its ⋮ → Edit → Show code editor. A custom card must be installed in Home Assistant first, from Settings → Marketplace. PG Dash’s safety questions don’t cover these cards: a lock card unlocks without asking.</p>
     ${s.shown != null && !r?.error ? `<div class="sect-t">Preview</div><div class="ha-pv card">${haHost('draft')}</div>` : ''}
-    <div class="sheet-actions"><button class="btn" data-act="hacard-preview">${icon('refresh')}Preview</button><button class="btn primary" data-act="hacard-save">${icon('check')}${s.id ? 'Save' : 'Add to Home'}</button></div>`;
+    <div class="sheet-actions"><button class="btn" data-act="hacard-preview">${icon('refresh')}Preview</button><button class="btn primary" data-act="hacard-save">${icon('check')}${s.id ? 'Save' : s.page ? 'Add to the page' : 'Add to Home'}</button></div>`;
 }
 
 /** Holding a card on Classic's or a phone's Home, or its ⋯: edit, delete, hide them all from Home. */
 export function haMenuSheet(ctx, s) {
   const c = haCardOf(ctx.p, s.id), name = c ? haCardName(c, haConfig(c.yaml).config) : 'Home Assistant card';
   const row = (attrs, ic, label, sub = '') => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+  if (c?.page) {   // on a page of its own (item 119): moved up and down within it
+    const list = pageHaCards(ctx.p, c.page), at = list.findIndex(x => x.id === c.id), pg = ctx.p.haPages?.find(x => x.id === c.page);
+    return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${esc(name)}</h2><span>Home Assistant card on ${esc(pg?.name || 'a page')}</span></div>${haCloseX}</div>
+    <div class="actions-list">${haMenuRows(s.id, row, c.page)}
+      ${at > 0 ? row(`data-act="hacard-move" data-id="${esc(s.id)}" data-v="-1"`, 'up', 'Move up', 'Earlier on the page') : ''}
+      ${at < list.length - 1 ? row(`data-act="hacard-move" data-id="${esc(s.id)}" data-v="1"`, 'down', 'Move down', 'Later on the page') : ''}
+      ${row(`data-act="cpage-edit" data-id="${esc(c.page)}"`, 'settings', 'Page settings', 'Its name and icon')}
+    </div>`;
+  }
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${esc(name)}</h2><span>Home Assistant card on Home</span></div>${haCloseX}</div>
     <div class="actions-list">${haMenuRows(s.id, row)}
       ${row('data-act="home-arrange"', 'grip', 'Move', 'Every Home Assistant card, as one card · on Home')}
@@ -64,9 +73,9 @@ export function haMenuSheet(ctx, s) {
 }
 
 /** Edit, Add another and Delete: in Classic's menu and in the Tiles card's. */
-export function haMenuRows(key, row) {
+export function haMenuRows(key, row, page = null) {
   return row(`data-act="hacard-edit" data-id="${esc(key)}"`, 'pencil', 'Edit card', 'Its name and YAML')
-    + row('data-act="hacard-new"', 'plus', 'Add another', 'A Home Assistant card')
+    + row(`data-act="hacard-new"${page ? ` data-page="${esc(page)}"` : ''}`, 'plus', 'Add another', 'A Home Assistant card')
     + row(`data-act="hacard-delete" data-id="${esc(key)}"`, 'trash', 'Delete card', 'From this display · Undo for a moment after');
 }
 
@@ -93,7 +102,54 @@ export function haCopySheet(ctx, s) {
   return `${head}${c.views.map(v => `<div class="sect-t">${esc(v.view)}</div>${v.strategy && !v.cards.length ? note('Made by Home Assistant itself: no cards to copy.') : `<div class="actions-list">${v.cards.map(x => row(`data-act="hacard-copy-pick" data-v="${x.n}"`, 'layout', x.name, [x.type.replace(/^custom:/, ''), x.what].filter(Boolean).join(' · '))).join('')}</div>`}`).join('')}`;
 }
 
+// ── Pages of Home Assistant cards (item 119) ──────────────────────────────
+
+/** What a page of cards comes with: shown when one is made and in Settings → Layout & Pages' Good to know. */
+export const HA_PAGE_NOTES = [
+  ['They come as is.', 'The cards are Home Assistant’s, or a custom card’s, not PG Dash’s. How they work is up to each card.'],
+  ['They can be slow on an older display.', 'Every card runs on this display, so several, or heavy custom cards, can make an underpowered tablet or phone sluggish. PG Dash makes a page’s cards only while the page is open.'],
+  ['They don’t fully follow the theme.', 'The cards take PG Dash’s colors where they can, but their shapes, fonts and controls stay Home Assistant’s.'],
+  ['Interface lock doesn’t cover them.', 'It hides PG Dash’s menus, but a card’s own buttons keep working, and PG Dash’s safety questions don’t ask first.'],
+];
+export const ISSUES_URL = 'https://github.com/power-geek-tech/pg-dash-next/issues';
+export const haPageAsk = `Is it for something PG Dash doesn’t support yet? <a href="${ISSUES_URL}" target="_blank" rel="noopener">Open an issue on GitHub</a> and it may become part of PG Dash.`;
+
+/** The page itself: its cards in a grid (one column on a phone, two on Mini, more on wider screens), or how to add the first. */
+export function cardPageView(ctx, pg) {
+  const {p} = ctx, list = pageHaCards(p, pg.id), locked = p.locked, key = haPageKey(pg.id);
+  const add = locked || list.length >= MAX_HA_CARDS ? '' : `<button class="chip" data-act="hacard-new" data-page="${esc(pg.id)}">${icon('plus')}Add a card</button>`;
+  const end = locked ? '' : `<span class="end">${add}<button class="iconbtn" data-act="cpage-edit" data-id="${esc(pg.id)}" aria-label="${esc(`${pg.name}: page settings`)}">${icon('settings')}</button></span>`;
+  const body = list.length ? `<div class="hp-grid" data-key="hpg-${esc(pg.id)}">${list.map(c => {
+    const k = haKey(c.id);
+    return `<section class="card hacard" data-hold="${esc(k)}" data-sec="page-ha" data-key="hac-${esc(c.id)}">${haStrip(ctx, c, k, 'page-ha')}${haHost(k)}</section>`;
+  }).join('')}</div>`
+    : `<div class="empty hp-empty">${icon(pg.icon)}<div>${locked ? 'No cards on this page yet. Turn off Interface lock to add one.' : 'No cards yet. Add any Lovelace card in YAML, or copy one from a dashboard.'}</div>${add}</div>`;
+  return `<div class="view hp-view" data-key="${esc(key)}"><div class="page-h"><h1>${esc(pg.name)}</h1><span class="sub">${list.length === 1 ? '1 Home Assistant card' : `${list.length} Home Assistant cards`}</span>${end}</div>${body}</div>`;
+}
+
+/** Making or changing a page: its name and icon, what it comes with, and (for one that exists) Delete. `s`: {id, name, icon}. */
+export function ownPageSheet(ctx, s) {
+  const icons = HA_PAGE_ICONS.map(ic => `<button class="iconbtn hp-ic" data-act="cpage-icon" data-v="${ic}" aria-label="${ic}" aria-pressed="${s.icon === ic}">${icon(ic)}</button>`).join('');
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(s.icon || 'layout')}</span><div><h2>${s.id ? 'Page settings' : 'A page of Home Assistant cards'}</h2><span>On this display, with the other pages</span></div>${haCloseX}</div>
+    <div class="sect-t">Name</div><input class="field hp-name" data-hp-name value="${esc(s.name || '')}" maxlength="30" placeholder="Network" autocomplete="off" aria-label="Page name">
+    <div class="sect-t">Icon</div><div class="hp-icons" role="group" aria-label="Icon">${icons}</div>
+    ${s.id ? '' : `<ul class="set-info hp-notes">${HA_PAGE_NOTES.map(([b, t]) => `<li><b>${b}</b> ${t}</li>`).join('')}<li>${haPageAsk}</li></ul>`}
+    <div class="sheet-actions">${s.id ? `<button class="btn" data-act="cpage-delete" data-id="${esc(s.id)}">${icon('trash')}Delete page</button>` : ''}<button class="btn primary" data-act="cpage-save">${icon('check')}${s.id ? 'Save' : 'Make the page'}</button></div>`;
+}
+
 export const HA_STYLES = `
+.hp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:var(--gap,14px);align-items:start;min-width:0}
+.hp-grid>.hacard{max-height:calc(100vh - 120px)}
+.hp-empty{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.hp-empty>svg{width:36px;height:36px;opacity:.6}
+.hp-name{width:100%;box-sizing:border-box}
+.hp-icons{display:flex;flex-wrap:wrap;gap:8px}
+.hp-icons .hp-ic[aria-pressed=true]{background:rgba(var(--glow),.25);color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+.hp-notes{margin:14px 0 4px}
+.hp-notes a{color:var(--accent)}
+.hp-rb{display:flex!important;align-items:center;gap:8px}
+.hp-rb>svg{width:18px;height:18px;flex:none}
+.hp-acts{display:flex;gap:8px;flex:none}
 .hacards{display:flex;flex-direction:column;gap:var(--gap,14px);min-width:0}
 .hacard{padding:10px 12px 12px;min-width:0;max-height:calc(100vh - 140px);display:flex;flex-direction:column}
 .ha-h{display:flex;align-items:center;gap:8px;min-height:32px;flex:none}

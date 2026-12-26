@@ -246,7 +246,7 @@ Bug reports and ideas are welcome in [Issues](https://github.com/power-geek-tech
 
 Some features started in other people's forks of PG Dash. Thank you:
 
-- [solacedesigns/pg-dash-next](https://github.com/solacedesigns/pg-dash-next): a radio station's song and artist, the artwork full screen, and album, label and year on the Media page (3.7.0).
+- [solacedesigns/pg-dash-next](https://github.com/solacedesigns/pg-dash-next): a radio station's song and artist, the artwork full screen, and album, label and year on the Media page, and the idea for pages of Home Assistant cards (3.7.0).
 
 ## License
 

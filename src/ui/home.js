@@ -29,6 +29,7 @@ import {laundryRoomText} from '../core/laundry.js';
 import {updateNotice} from './update.js';
 import {shortcutItem, isFxId} from '../core/lightfx.js';
 import {haCardsHome} from './hacards.js';
+import {homeHaCards} from '../core/hacards.js';
 import {alarmsComing} from '../core/alarms.js';
 import {tilePhotoSrc, deviceTileSize} from '../core/tilephotos.js';
 import {zDayKey, zHour} from '../core/zone.js';
@@ -469,7 +470,7 @@ export function hasCard(ctx, id) {
     case 'media': if (layout?.name === 'phone') return mediaApart({m, p, layout}) && (h => !h.auto && h.ids.length > 0)(homePlayers({m, p}));
       return !!homeKind(layout?.name) && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
     case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
-    case 'hacards': return !!homeKind(layout?.name) && (p.haCards || []).length > 0;
+    case 'hacards': return !!homeKind(layout?.name) && homeHaCards(p).length > 0;
     case 'chores': return !!homeKind(layout?.name) && hasService(p, 'tasks') && !!choresListId(m, p);
     case 'todo': return !!homeKind(layout?.name) && hasService(p, 'tasks') && familyListIds(m, p).length > 0;
     case 'sports': return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date()).length > 0;

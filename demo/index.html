@@ -105,6 +105,11 @@ if (sessionStorage.getItem(MARK) !== mark) {
       calExtras: q.get('calx') === '0' ? {todos: false, wx: false} : {todos: true, wx: true},
       haCards: q.get('hacard') === '1' ? [{id: 'c1', name: 'Living room lights', yaml: 'type: custom:demo-lights-card\nentities:\n  - light.living_room_ceiling\n  - light.living_room_floor_lamp\n  - entity: sensor.living_room_temperature\n    name: Temperature'},
         {id: 'c2', name: '', yaml: 'type: custom:fancy-weather-card\nentity: weather.home'}] : [],
+      // A page of Home Assistant cards (item 119): cpage=1, with a custom card that isn't installed too.
+      ...(q.get('cpage') === '1' ? {haPages: [{id: 'pnet', name: 'Network', icon: 'bolt'}], haCards: [
+        {id: 'c3', name: 'Office lights', page: 'pnet', yaml: 'type: custom:demo-lights-card\nentities:\n  - light.office_desk_lamp\n  - entity: sensor.office_air_quality\n    name: CO2'},
+        {id: 'c4', name: 'Wi-Fi', page: 'pnet', yaml: 'type: entities\nentities:\n  - switch.guest_wifi'},
+        {id: 'c5', name: '', page: 'pnet', yaml: 'type: custom:network-graph-card\nentity: sensor.wan_speed'}]} : {}),
       spaces: q.get('space') === '1' ? [{id: 's1', name: 'Doors', items: ['lock.front_door', 'lock.back_door', 'cover.garage_door', 'binary_sensor.kitchen_window', 'light.porch_light', 'cover.living_room_shades']}] : [],
       roomPlayers: q.get('room') || innerHeight < 900 ? {} : {living_room: ['media_player.living_room_tv', 'media_player.kitchen_speaker']},   // the second one where it fits
       shortcuts: ['script.good_night', 'script.movie_time', 'script.leaving_home', 'scene.dining_room_dinner', 'script.kids_bedtime', 'light.porch_light', 'input_boolean.guest_mode', 'script.wake_up'],

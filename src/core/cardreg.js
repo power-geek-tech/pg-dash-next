@@ -8,7 +8,7 @@ import {packTiles, tileClass} from './tiles.js';
 import {homeSpace, spaceKey, roomOf} from './spaces.js';
 import {shownGames} from './sports.js';
 import {energyParts} from './energy.js';
-import {haKey, haConfig, haCardName, haCardOf} from './hacards.js';
+import {haKey, haConfig, haCardName, haCardOf, homeHaCards} from './hacards.js';
 import {RR, roomReadings} from './roomclimate.js';
 
 /** The groups of the Add panel, in its order. */
@@ -94,7 +94,7 @@ export const CARD_REG = [
   // A Lovelace card the user wrote in YAML (3.1.0): its id is ha~<id>. A tap is the card's own; its menu has Edit (`open`). The Add
   // panel's *New Home Assistant card* isn't one of these: tileAddList() puts it first in Other.
   {id: 'hacard', name: 'Home Assistant card', icon: 'layout', sizes: 'swl', kind: 'Other', open: 'hacard-edit', menu: 'tile-card', match: id => id.startsWith('ha~'),
-    items: ({p}) => (p.haCards || []).map(c => ({id: haKey(c.id), name: haCardName(c, haConfig(c.yaml).config), sub: 'Home Assistant card'}))},
+    items: ({p}) => homeHaCards(p).map(c => ({id: haKey(c.id), name: haCardName(c, haConfig(c.yaml).config), sub: 'Home Assistant card'}))},
 ];
 /** Anything else that can be switched or read: name, state, a tap only where that's safe, and a hold for its menu. */
 export const PLAIN_CARD = {id: 'plain', name: 'Device', icon: 'power', sizes: 's', kind: 'Appliances & plugs', open: 'state-history', menu: 'item', match: () => true, items: () => []};

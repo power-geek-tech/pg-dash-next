@@ -30,7 +30,7 @@ import {cleanChoice, cleanVoice, cleanSets, cleanAnnClear, ANN_CLEAR_DEFAULT} fr
 import {cleanAlarms} from './alarms.js';
 import {cleanCalView} from './calmonth.js';
 import {cleanProtect} from './protect.js';
-import {cleanHaCards} from './hacards.js';
+import {cleanHaCards, cleanHaPages, haPageKey, haPageOf} from './hacards.js';
 import {TIME_ZONES, zHour} from './zone.js';
 
 /** How many shortcuts the Climate page holds: a light, switch, fan or shade each. */
@@ -59,6 +59,8 @@ export const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['cl
 export const COVER_NAMES = {shades: ['Shades', 'shade'], blinds: ['Blinds', 'blinds'], covers: ['Covers', 'covers'], drapes: ['Drapes', 'drapes']};
 /** A page's [id, label, icon] on this display: only the coverings page goes by the display's own name for it. */
 export function pageEntry(k, profile) {
+  const own = haPageOf(profile || {}, k);   // a page of Home Assistant cards (item 119)
+  if (own) return [k, own.name, own.icon];
   if (k === 'covers') return ['covers', ...(COVER_NAMES[profile?.coversName] || COVER_NAMES.shades)];
   return PAGES.find(([id]) => id === k);
 }
@@ -87,7 +89,7 @@ export const PRESETS = {
 
 export function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-    hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'auto', roomsGray: false, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+    hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'auto', roomsGray: false, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -148,7 +150,7 @@ export function normalizeProfile(p, id = p?.id) {
     // The Custom Home room: a space this display names and fills (src/core/spaces.js). Home shows it only with no Home room.
     spaces: normalizeSpaces(p.spaces),
     // Home Assistant cards on Home (3.1.0): {id, name, yaml}, the YAML as typed (src/core/hacards.js).
-    haCards: cleanHaCards(p.haCards),
+    haPages: cleanHaPages(p.haPages), haCards: cleanHaCards(p.haCards, cleanHaPages(p.haPages).map(x => x.id)),
     // The Quick Setup preset this display last started from. Only a label: the settings it suggested are saved on their own.
     preset: Object.keys(PRESETS).includes(p.preset) ? p.preset : null,
     // The rooms this display shows: 'all' of them except roomsOff (a new room shows until switched off), or only those listed. The Home room always counts.
@@ -278,9 +280,9 @@ export function normalizeProfile(p, id = p?.id) {
     navScroll: p.navScroll !== false,
     // Home Assistant's sidebar hidden on this display (3.1.0, GitHub #18); off until switched on.
     hideSidebar: p.hideSidebar === true,
-    pageOrder: cleanPageOrder(p.pageOrder),
+    pageOrder: cleanPageOrder(p.pageOrder, cleanHaPages(p.haPages).map(x => haPageKey(x.id))),
     // The page this display opens on and returns to. Kept while that page is switched off; startPage() says what applies.
-    defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
+    defaultPage: PAGES.some(([k]) => k === p.defaultPage) || cleanHaPages(p.haPages).some(x => haPageKey(x.id) === p.defaultPage) ? p.defaultPage : 'home',
     // An input_select or input_text an automation sets to a page's name, so this display opens it (punch list 54).
     pageHelper: typeof p.pageHelper === 'string' && /^input_(select|text)\.\w+$/.test(p.pageHelper) ? p.pageHelper : null,
     idleHome: IDLE_CHOICES.includes(+p.idleHome) ? +p.idleHome : DEFAULT_IDLE_HOME,
@@ -446,11 +448,14 @@ export function applyPreset(profile, key) {
 export function canReachRoom(profile, roomId) {
   return roomId === profile.room || (Array.isArray(profile.rooms) ? profile.rooms.includes(roomId) : !profile.roomsOff?.includes(roomId));
 }
-export function hasService(profile, service) { return profile.services.includes(service); }
+export function hasService(profile, service) {
+  const own = haPageOf(profile, service);
+  return own ? !own.off : profile.services.includes(service);
+}
 /** A saved page order: every page once, with ones it doesn't know about last. Empty when it's the standard order. */
 const PAGE_AFTER = {weather: 'climate'};
-function cleanPageOrder(v) {
-  const all = PAGES.map(([k]) => k), own = [...new Set((Array.isArray(v) ? v : []).filter(k => all.includes(k)))];
+function cleanPageOrder(v, extra = []) {
+  const all = PAGES.map(([k]) => k), own = [...new Set((Array.isArray(v) ? v : []).filter(k => all.includes(k) || extra.includes(k)))];
   const order = [...own, ...all.filter(k => !own.includes(k) && !PAGE_AFTER[k])];
   // Weather (3.1.0) was split from Climate, so an order saved before it gets it right after Climate rather than last.
   for (const [k, after] of Object.entries(PAGE_AFTER)) if (!own.includes(k)) order.splice(order.indexOf(after) + 1, 0, k);
@@ -458,8 +463,9 @@ function cleanPageOrder(v) {
 }
 /** Every page, on or off, in this display's order. */
 export function orderedPages(profile) {
-  const order = profile.pageOrder || [];
-  return (order.length ? order : PAGES.map(([k]) => k)).map(k => pageEntry(k, profile));
+  const order = profile.pageOrder || [], own = (profile.haPages || []).map(x => haPageKey(x.id));
+  const keys = order.length ? order : PAGES.map(([k]) => k);
+  return [...keys, ...own.filter(k => !keys.includes(k))].map(k => pageEntry(k, profile)).filter(Boolean);   // a page of cards not yet placed goes last
 }
 /** The full page order after the dock's icons were dragged: the dock's pages take the dock's new order, in the places dock pages held; the rest stay where they were. */
 export function dockOrder(all, moved) {
