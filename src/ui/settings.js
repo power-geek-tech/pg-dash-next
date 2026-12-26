@@ -635,6 +635,7 @@ function roomsPage(ctx) {
     + setCard('', setToggle('roomPopPhoto', p.roomPopPhoto, 'Room photo in the popup', p.roomPopPhoto ? 'A room’s picture from Home Assistant behind its popup’s heading · rooms without one look as before' : 'Off · the room popup’s heading has its icon only'), {key: 'room-pop-photo'})
     + setCard('', setToggle('roomActivity', p.roomActivity, 'Room activity', p.roomActivity ? 'A clock button in each room’s popup shows what happened there today, yesterday and this week' : 'Off · no activity button in the room popup'), {key: 'room-activity'})
     + setCard('', setToggle('airTips', p.airTips, 'Airing tips', p.airTips ? 'A short line in a room’s popup and on its card when it’s stuffy (CO₂), humid or warm and opening a window would help · rules of thumb' : 'Off · rooms show their readings only'), {key: 'air-tips'})
+    + setCard('', setToggle('roomCamera', p.roomCamera, 'Room camera', p.roomCamera ? 'A camera button in the popup of a room with a camera opens its live view · cameras hidden on Security don’t show' : 'Off · cameras only on Security'), {key: 'room-camera'})
     + roomChoice(ctx)
     + lightMonCard(ctx)
     + hiddenCard(p, ['rooms']);

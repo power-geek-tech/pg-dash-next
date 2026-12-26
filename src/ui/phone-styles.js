@@ -207,4 +207,6 @@ export const PHONE_CSS = `
 .pg[data-layout=phone] .sp-big{font-size:34px}
 /* airing tips (item 123): the room popup's tip wraps instead of being cut */
 .pg[data-layout=phone] .room-sheet .rs-title span.rs-tip{white-space:normal;overflow:visible}
+/* a room's camera (item 124): its chip beside Room activity at the end of the room popup */
+.pg[data-layout=phone] .room-sheet .rs-end-row{display:flex;gap:8px;flex-wrap:wrap}
 `;

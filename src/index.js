@@ -31,7 +31,7 @@ import {RR, roomReadings, rrSection} from './core/roomclimate.js';
 import {HOME_CARD_INFO} from './ui/cards.js';
 import {watchingNow, watchClearPatch} from './core/watching.js';
 import {tileFits, suggestSwap, placeTiles, dropTile, tileDims} from './core/tiles.js';
-import {PG_LEAD, lightSheet, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet, cameraSheet, ptzAddSheet, camScIds} from './ui/sheets.js';
+import {PG_LEAD, lightSheet, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet, cameraSheet, ptzAddSheet, camScIds, roomCams, roomCamsSheet} from './ui/sheets.js';
 import {ptzPresetCalls, ptzPatrolCalls, ptzTrackCalls, presetProblem} from './core/ptz.js';
 import {camStatus, probeStream} from './core/camstatus.js';
 import {arrangeBar, hiddenSheet, itemName, sectionLabel} from './ui/arrange.js';
@@ -2364,6 +2364,10 @@ class PgDash extends HTMLElement {
       html = calEventSheet(ctx, s);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone after a refresh
     }
+    else if (s.type === 'room-cams') {   // item 124: several cameras in a room
+      html = roomCamsSheet(ctx, s.room);
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+    }
     else if (s.type === 'room-activity') {
       html = roomActivitySheet(ctx, s, this._hist.get(this._activityKey(s)));
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // the room is gone
@@ -4251,6 +4255,15 @@ class PgDash extends HTMLElement {
       case 'state-history': if (!stateKind(e)) return; this._sheet = {type: 'state-history', id, range: '24h', back: null}; this._loadStateHistory(); return this._render();
       case 'sh-range': if (this._sheet?.type === 'state-history') { this._sheet = {...this._sheet, range: el.dataset.v}; this._loadStateHistory(); } return this._render();
       case 'room-activity': { const back = this._sheet?.type === 'room' ? this._sheet : null; this._sheet = {type: 'room-activity', room: el.dataset.room, span: 'today', more: 0, back}; this._loadRoomActivity(); return this._render(); }
+      // A room's camera (item 124): one opens its live view, several a short list; closing goes back the way it came.
+      case 'room-cam': {
+        const R = m.rooms[el.dataset.room], ids = R ? roomCams({m, p: this._profile}, R) : [], back = this._sheet;
+        if (!ids.length) return;
+        this._haptic();
+        this._sheet = ids.length === 1 ? {type: 'camera', id: ids[0], back} : {type: 'room-cams', room: R.id, back};
+        return this._render();
+      }
+      case 'room-cam-pick': if (m.entities[id]?.kind !== 'camera') return; this._haptic(); this._sheet = {type: 'camera', id, back: this._sheet}; return this._render();
       case 'ra-span': if (this._sheet?.type === 'room-activity') { this._sheet = {...this._sheet, span: el.dataset.v, more: 0}; this._loadRoomActivity(); } return this._render();
       case 'ra-more': if (this._sheet?.type === 'room-activity') this._sheet = {...this._sheet, more: (this._sheet.more || 0) + 1}; return this._render();
       case 'ra-retry': if (this._sheet?.type === 'room-activity') this._loadRoomActivity(true); return this._render();
@@ -4734,7 +4747,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on · turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'mediaByRoom', 'roomsGray', 'roomPopPhoto', 'roomActivity', 'airTips', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'mediaByRoom', 'roomsGray', 'roomPopPhoto', 'roomActivity', 'airTips', 'roomCamera', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
         if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});   // the Energy card switch: 'auto', or off   // the Alarm clock switch: 'off', or back to Automatic

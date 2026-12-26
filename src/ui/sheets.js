@@ -346,11 +346,18 @@ export function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false
   // On a phone the heading has no room for it (the room's name would be cut), so it's a button at the end of the panel there.
   const hasAct = ctx.p.roomActivity !== false && !R.space, phone = ctx.layout?.name === 'phone';
   const actBtn = hasAct && !phone ? `<button class="iconbtn rs-act" data-act="room-activity" data-room="${esc(roomId)}" aria-label="Room activity" title="Room activity">${icon('clock')}</button>` : '';
-  const actRow = hasAct && phone ? `<div class="rs-group" data-key="rs-activity"><button class="chip ghost rs-act-row" data-act="room-activity" data-room="${esc(roomId)}">${icon('clock')}Room activity</button></div>` : '';
+  // A room's camera (item 124): its cameras as Security shows them (not hidden, online), while the display hasn't turned it off.
+  // In the heading beside Room activity; on a phone, beside it at the end of the panel. Nothing streams until one is opened.
+  const cams = ctx.p.roomCamera !== false && !R.space ? roomCams(ctx, R) : [];
+  const camLabel = cams.length === 1 ? `Camera: ${itemName(m, cams[0])}` : `Cameras (${cams.length})`;
+  const camBtn = cams.length && !phone ? `<button class="iconbtn rs-cam" data-act="room-cam" data-room="${esc(roomId)}" aria-label="${esc(camLabel)}" title="${esc(camLabel)}">${icon('camera')}</button>` : '';
+  const camChip = cams.length && phone ? `<button class="chip ghost rs-cam-row" data-act="room-cam" data-room="${esc(roomId)}">${icon('camera')}${cams.length === 1 ? 'Camera' : `${cams.length} cameras`}</button>` : '';
+  const actChip = hasAct && phone ? `<button class="chip ghost rs-act-row" data-act="room-activity" data-room="${esc(roomId)}">${icon('clock')}Room activity</button>` : '';
+  const actRow = actChip || camChip ? `<div class="rs-group rs-end-row" data-key="rs-activity">${actChip}${camChip}</div>` : '';
   // Airing tips (item 123): one quiet line under the status, only when the display turned them on and there's something to say.
   const tip = ctx.p.airTips ? airTip(m, R, ctx.units?.temp) : null;
   const tipLine = tip ? `<span class="rs-tip" data-tip="${tip.kind}">${icon(tip.icon)}${esc(tip.text)}</span>` : '';
-  return `<div class="sheet-h${pic ? ' rs-ph' : ''}">${pic}<span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span><div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span>${tipLine}</div>${reads}<span class="end" style="display:flex;gap:8px">${actBtn}${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
+  return `<div class="sheet-h${pic ? ' rs-ph' : ''}">${pic}<span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span><div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span>${tipLine}</div>${reads}<span class="end" style="display:flex;gap:8px">${camBtn}${actBtn}${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
     <div class="room-panel" data-tiles="${short ? 'short' : 'large'}">
       ${lights.length ? group('Lights', real.length ? `${lightsOn} of ${real.length} on` : '', lights) : ''}
       ${fans.length ? group('Fans', fansOn ? `${fansOn} on` : 'Off', fans) : ''}
@@ -461,6 +468,19 @@ function pickerItems(m, group, query, source = null) {
  * src/core/camstatus.js): Live, Connecting, Reconnecting, Snapshot, No connection or Offline, each in its own color. The
  * snapshot sits under the video, so it shows until the first frame and whenever the video can't come through.
  */
+/** A room's cameras (item 124): in its area, as Security shows them (Security's order, its hidden ones left out, offline ones too). */
+export function roomCams({m, p}, R) {
+  return arranged(p, 'cameras', R?.cameras || []).filter(id => m.entities[id]?.kind === 'camera' && m.entities[id].available);
+}
+
+/** Several cameras in a room (item 124): a short list to pick one; nothing loads until one is picked. */
+export function roomCamsSheet(ctx, roomId) {
+  const {m} = ctx, R = m.rooms[roomId], ids = R ? roomCams(ctx, R) : [];
+  if (!ids.length) return '';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('camera')}</span><div><h2>Cameras</h2><span>${esc(R.name)}</span></div><span class="end">${closeX}</span></div>
+    <div class="players-pick">${ids.map(id => `<button class="pick" data-act="room-cam-pick" data-id="${esc(id)}" data-key="rc-cam-${esc(id)}"><span class="ic">${icon('camera')}</span><span class="t"><b>${esc(itemName(m, id))}</b><small>Live view</small></span>${rowId(id, ctx.p.showIds)}<span class="st">${icon('chev')}</span></button>`).join('')}</div>`;
+}
+
 export function cameraSheet(ctx, id, st, moving = null) {
   const {m, p} = ctx, e = m.entities[id];
   if (e?.kind !== 'camera') return '';
