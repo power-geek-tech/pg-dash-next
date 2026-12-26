@@ -6,6 +6,15 @@ Version 2.0 is out: see the [changelog](CHANGELOG.md) for everything in it.
 
 ## January 2027
 
+### Doorbell popup (priority)
+
+When someone rings, the doorbell's camera appears over whatever is on the display, live, with a picture straight away while the video starts. It closes by itself after a while, and a pin keeps it open.
+
+- **Buttons you choose.** Add the actions that go with answering the door, such as unlocking the front door, opening the gate or turning on the porch light. Unlocking asks first, as it does everywhere else in PG Dash.
+- **Every display or only some.** Choose which displays pop it up, for example the kitchen tablet but not the bedroom clock.
+- **Talk back, where the doorbell allows it.** Two-way audio, using the display's microphone, for doorbells whose Home Assistant integration supports it. Displays and doorbells that can't will still show the picture and the buttons.
+- On Kiosk Satellite displays, its own UniFi Protect support covers UniFi doorbells in the meantime.
+
 ### Shared Family Info
 
 One place for the household, the same on every phone and display:
@@ -22,7 +31,6 @@ We're looking at a richer family map built into PG Dash, using your existing Hom
 
 ## Next up
 
-- **Doorbell popup.** When someone rings, their picture appears over whatever is on the display, with buttons to talk back and unlock the door. It isn't built yet. On Kiosk Satellite displays, its own UniFi Protect support covers this for UniFi doorbells in the meantime.
 - **Localization: PG Dash in your language.** PG Dash's own text is in American English today. This project makes it ready for any language, then adds languages one at a time:
   - **Ready for translation first.** All of PG Dash's text moves into one list that can be translated, with plurals and word order handled properly. English stays exactly as it is.
   - **Dates and times in your language.** Day and month names and the way dates are written follow the language. Units, the clock format and the time zone can still be set for each display.
