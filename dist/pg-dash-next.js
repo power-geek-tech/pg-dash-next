@@ -12354,6 +12354,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .menu-id{display:block;margin:12px auto 0;max-width:100%;padding:4px 8px;background:none;border:0;border-radius:8px;font:inherit;font-size:12px;line-height:1.3;color:var(--ink2);text-align:center;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;cursor:copy}
 .row-id{flex:1 1 0;min-width:0;max-width:42%;contain:inline-size;text-align:right;font:400 11px/1.3 ui-monospace,Menlo,Consolas,monospace;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-user-select:text;user-select:text}
 .gpick>.row-id{grid-column:2/-1;max-width:none;margin:2px 0 0;text-align:left}.hidden-list .gn>.row-id~button{margin-left:12px}
+.pick>span:has(>.row-id){flex:1 1 auto;min-width:0}.pick>span>.row-id{display:block;max-width:none;margin-top:2px;text-align:left;white-space:normal!important;overflow-wrap:anywhere}
 .rs-lines .page-row{flex-wrap:wrap}.rs-lines .page-row>.row-id{order:9;flex-basis:100%;max-width:none;margin:0;text-align:left}
 [data-layout=phone] .pick,[data-layout=mini] .pick,[data-tiny] .pick,[data-layout=phone] .hidden-list .gn,[data-layout=mini] .hidden-list .gn,[data-tiny] .hidden-list .gn{flex-wrap:wrap}
 [data-layout=phone] .pick>.row-id,[data-layout=mini] .pick>.row-id,[data-tiny] .pick>.row-id{order:9;flex-basis:100%;max-width:none;margin:-4px 0 0 50px;text-align:left}
@@ -14464,7 +14465,7 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:var(--accen
 function tileAddList(ctx, s, now = tilesNow(ctx)) {
 const groups = s.change ? addChoices(ctx) : withHaNew(addChoices(ctx)), seen = now.t.seen, q = (s.q || '').trim().toLowerCase();
 const here = new Set((now.screens[s.to ?? s.screen ?? 0]?.items || []).map(x => x.card));
-const pick = x => `<button class="pick${here.has(x.id) ? ' on' : ''}" ${here.has(x.id) ? 'disabled aria-disabled="true"' : `data-act="${x.id === 'ha~new' ? 'hacard-new' : s.change ? 'tile-change-do' : 'tile-add-card'}" data-id="${esc(x.id)}"`}><span class="ic">${icon(x.icon)}</span><span><b>${esc(x.name)}</b><small>${esc(here.has(x.id) ? 'Already on this screen' : x.sub || '')}</small></span></button>`;
+const pick = x => `<button class="pick${here.has(x.id) ? ' on' : ''}" ${here.has(x.id) ? 'disabled aria-disabled="true"' : `data-act="${x.id === 'ha~new' ? 'hacard-new' : s.change ? 'tile-change-do' : 'tile-add-card'}" data-id="${esc(x.id)}"`}><span class="ic">${icon(x.icon)}</span><span><b>${esc(x.name)}</b><small>${esc(here.has(x.id) ? 'Already on this screen' : x.sub || '')}</small>${rowId(ctx.states?.[x.id] ? x.id : '', ctx.p.showIds)}</span></button>`;
 if (q) {
 const words = q.split(/\s+/), hay = x => `${x.name} ${x.sub || ''} ${x.id}`.toLowerCase();
 const hits = groups.flatMap(g => g.cards).filter(x => words.every(w => hay(x).includes(w))).slice(0, 80);
