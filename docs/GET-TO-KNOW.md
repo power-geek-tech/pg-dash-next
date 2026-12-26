@@ -214,6 +214,9 @@ Since 3.0 it's called **Night Clock**, one of four screen savers. Set it up per 
 
 On a phone, PG Dash switches to a one-handed layout: Home is a single column, the page buttons sit at the bottom, and panels rise from the bottom and close with a swipe down or Back.
 
+- **Shortcuts** *(3.7.4)*: past six, they go in pages of six. Swipe left or right to move between them, like a phone's home screen; the dots underneath show which page you're on, and a tap on one goes there.
+- **Speakers & TVs**: a phone's Home shows only the speakers and TVs you choose. Use **Add a card → A speaker or TV**, or press and hold a player and turn on **Show on Home**.
+
 <img src="screenshots/phone-home.webp" alt="PG Dash on a phone" width="320">
 
 > **Why does someone's photo have a red ring?** The ring is green when they're home, blue when they're away, and red when their phone is offline or may be switched off. Home Assistant can't tell a switched-off phone from a quiet one, so on **Android** turn on the Companion app's **Last update trigger** sensor and PG Dash knows the moment it shuts down. See [Phones and who's home](PHONES.md).

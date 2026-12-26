@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.7.4 (2026-12-26)
+
+- **More than six shortcuts on a phone:** a phone's **Shortcuts** card now shows them six at a time, in pages you swipe left and right like a phone's home screen. Dots under them show how many pages there are and which one is in view; tap a dot to go to its page. The page in view stays put when the screen updates or you come back to Home. Arranging shortcuts still shows them all in one grid, so they can be dragged between pages. Tablets, and phones with six or fewer, are unchanged.
+- **A speaker or TV added on a phone shows on Home:** on a phone whose **Speakers & TVs** card was hidden (as on phones set up before 2.42.0), adding a player from **Add a card → A speaker or TV** or **Show on Home** in its hold menu said it was added, but nothing appeared, and **Add a card** didn't offer the card back. Adding one now shows the card too, and a hidden card with players is listed under *Hidden from Home*. With a Custom Home room, players stay in that room's card, as before.
+- **The heat and cool icon on a photo:** with **Settings → Home Page → Room photos** on **Photo**, the flame or snowflake on Classic Home's **Inside** reading now sits on a small dark circle (a pill when both show), so it no longer gets lost in the picture.
+- **The demo:** where PG Dash opens Home Assistant's own panel for a device, the demo now shows a stand-in for it in place of a note: the device's state and controls (brightness, on and off, lock, shades, thermostat, media), a day of its history, its attributes and its settings, all from the made-up house.
+
 ## 3.7.3 (2026-12-26)
 
 - **Check now finds the update:** **Settings → About → Software update → Check now** refreshed the first repository in the Marketplace named …/pg-dash-next, which can be someone's fork listed before PG Dash, so it never found a new version and the Marketplace had to be refreshed by hand. It now refreshes the PG Dash that's installed (or PG Dash's own repository), asks Home Assistant to reread the update, and waits up to 8 seconds for it in place of 1.5.

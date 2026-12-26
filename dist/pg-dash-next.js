@@ -1,9 +1,9 @@
-// PG Dash (Next) v3.7.3 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.7.4 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // "PG Dash" and "Power Geek Technologies" are names of Power Geek Technologies. Copies must keep this notice and the license; forks must use a different name.
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.7.3';
+const PG_DASH_VERSION = '3.7.4';
 // \u2500\u2500 src/core/names.js
 const SEPARATORS = /\s+(?:Dimmer|Switch|Relay|Plug)\s+(?=\S)/i;
 function stripArea(label, areaName) {
@@ -4948,6 +4948,7 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .gt.gt-pic>.tt-rph{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none;display:block}
 .gt.gt-pic>.tt-rph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .gt.gt-pic>.tt-rph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.5),rgba(0,0,0,.2) 45%,rgba(0,0,0,.72))}
+.gt.gt-pic .gi>span{margin:-6px -6px -6px 0;padding:6px;border-radius:99px;background:rgba(0,0,0,.42);text-shadow:none}   /* a thermostat's heat/cool icon on a room photo: a small dark circle (a pill for heat/cool) */
 .gt.gt-gray>.tt-rph img{filter:grayscale(1) brightness(.8)}
 .sc.on{background:rgba(var(--glow),.22);border-color:rgba(var(--glow),.45)}
 .sc.on .ic{background:var(--accent);color:var(--accent-ink)}
@@ -5605,6 +5606,15 @@ const PHONE_CSS = `
 .phone-home .sc .ic{flex:none;width:36px;height:36px}
 .phone-home .sc>span:last-child{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .phone-home .sc.add.first{grid-column:1/-1;min-height:64px}
+/* more than six shortcuts (3.7.4): pages of six that swipe sideways, like a phone's home screen, with dots under them */
+.phone-home .sc-pages{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;margin:0 -4px;-webkit-overflow-scrolling:touch}
+.phone-home .sc-pages::-webkit-scrollbar{display:none}
+.phone-home .sc-pages>.sc-page{flex:none;width:100%;box-sizing:border-box;padding:0 4px;scroll-snap-align:start;scroll-snap-stop:always;align-content:start}
+.phone-home .sc-dots{display:flex;justify-content:center;gap:2px;margin:6px 0 -6px}
+.phone-home .sc-dot{all:unset;cursor:pointer;width:24px;height:20px;display:flex;align-items:center;justify-content:center}
+.phone-home .sc-dot::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ink2);opacity:.35;transition:opacity .2s,transform .2s}
+.phone-home .sc-dot[aria-current]::before{opacity:1;transform:scale(1.15)}
+.phone-home .sc-dot:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:10px}
 /* this room: shorter tiles, two across */
 .phone-home .roomcard .room-h{flex-wrap:wrap;margin-bottom:12px}
 .phone-home .roomcard .room-h h2{font-size:20px}
@@ -9261,7 +9271,7 @@ case 'agenda': return hasService(p, 'calendar') && m.calendars.length > 0;
 case 'people': return m.people.length > 0;
 case 'glance': return m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone';
 case 'shades': return homeShadeIds({m, p, layout}).length > 0;
-case 'media': if (layout?.name === 'phone') return mediaApart({m, p, layout}) && (h => !h.auto && h.ids.length > 0)(homePlayers({m, p}));
+case 'media': if (layout?.name === 'phone') return !homeSpace({m, p}) && (h => !h.auto && h.ids.length > 0)(homePlayers({m, p}));
 return !!homeKind(layout?.name) && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
 case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
 case 'hacards': return !!homeKind(layout?.name) && homeHaCards(p).length > 0;
@@ -9299,11 +9309,20 @@ function shortcutsCard(ctx) {
 const {m, p} = ctx, edit = ctx.arrange === 'shortcuts';
 const items = p.shortcuts.map(id => shortcutItem(m, id)).filter(Boolean);
 const folds = items.length && !edit && homeKind(ctx.layout?.name), open = !folds || p.shortcutsOpen !== false;
+const paged = ctx.layout?.name === 'phone' && !edit && items.length > PHONE_SC_PAGE;
 const add = `<button class="sc add first" data-act="add-sc" data-key="sc-add" aria-label="Add shortcuts"><span>Add</span>${icon('plus')}</button>`;
 return `<section class="card sc-card a-sc${edit ? ' editing' : ''}${open ? '' : ' folded'}${items.length ? '' : ' none'}" style="flex:${open && items.length ? '1' : 'none'}" data-key="sc"${cardHold(ctx, 'sc')}>
     ${folds ? foldHead(p, 'shortcutsOpen', 'Shortcuts', {count: items.length, counted: n => `${n} shortcut${n === 1 ? '' : 's'}`}) : `<div class="card-h"><h3>Shortcuts</h3>${edit && items.length ? `<span class="end"><button class="chip sc-more" data-act="add-sc" aria-label="Add more shortcuts">Add${icon('plus')}</button></span>` : ''}</div>`}
-    ${open ? `<div class="shortcuts" ${sectionAttr('shortcuts')}>${items.length ? items.map(e => shortcutButton(e, ctx)).join('') : add}</div>` : ''}
+    ${!open ? '' : paged ? scPages(ctx, items) : `<div class="shortcuts" ${sectionAttr('shortcuts')}>${items.length ? items.map(e => shortcutButton(e, ctx)).join('') : add}</div>`}
   </section>`;
+}
+const PHONE_SC_PAGE = 6;
+function scPages(ctx, items) {
+const pages = [];
+for (let i = 0; i < items.length; i += PHONE_SC_PAGE) pages.push(items.slice(i, i + PHONE_SC_PAGE));
+const at = Math.min(ctx.scPage || 0, pages.length - 1);
+return `<div class="sc-pages" data-sc-pages data-key="sc-pages">${pages.map((pg, i) => `<div class="shortcuts sc-page" ${sectionAttr('shortcuts')} role="group" aria-label="Shortcuts, page ${i + 1} of ${pages.length}" data-key="sc-pg-${i}">${pg.map(e => shortcutButton(e, ctx)).join('')}</div>`).join('')}</div>
+    <div class="sc-dots" data-key="sc-dots">${pages.map((_, i) => `<button class="sc-dot" data-act="sc-page" data-v="${i}" aria-label="Page ${i + 1} of ${pages.length}"${i === at ? ' aria-current="true"' : ''}></button>`).join('')}</div>`;
 }
 const ENERGY_LABEL = {grid: ['Grid', 'plug'], solar: ['Solar', 'sun'], battery: ['Battery', 'battery']};
 function energyCard(ctx) {
@@ -19467,7 +19486,7 @@ return {
 m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
 timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
 services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
-tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {}, tilePhotos: this._store.household().tilePhotos || {},
+tilePage: this._tilePage || 0, scPage: this._scPage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {}, tilePhotos: this._store.household().tilePhotos || {},
 selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findF: this._findF, findBrowse: this._findBrowse, findSel: this._findSel, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
 weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
 issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
@@ -19615,7 +19634,11 @@ this._navScroll(railEl);
 const html = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._lesson ? renderLesson(this._lesson) : this._view === 'settings'
 ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, sync: this._syncInfo(), version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
 : haPageOf(p, this._view) ? cardPageView(ctx, haPageOf(p, this._view)) : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : tilesOn(p, this._layoutInfo) ? renderTiles(ctx) : renderHome(ctx);
-if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
+if (html !== this._html) {
+morph(this.shadowRoot.getElementById('view'), html); this._html = html;
+const sp = this._scPage && this.shadowRoot.querySelector('[data-sc-pages]');
+if (sp && sp.clientWidth && Math.round(sp.scrollLeft / sp.clientWidth) !== this._scPage) sp.scrollLeft = Math.min(this._scPage, sp.children.length - 1) * sp.clientWidth;
+}
 this._renderTicker(ctx);
 this._renderBday(ctx);
 this._renderSheet(ctx);
@@ -20594,6 +20617,11 @@ if (moved && s) { const page = this.shadowRoot.querySelector('.lesson'); if (pag
 _keepPlayer() {
 if (this._view === 'media' && !this._selPlayer) this._selPlayer = pickPlayer(this._model, null, this._profile.room, this._profile)?.id || null;
 }
+_homePlayersSave(ids) {
+const p = this._profile, patch = homePlayersPatch(p, ids);
+const show = ids?.length && (this._layoutInfo || this._resolve(this._screen()))?.name === 'phone' && !homeSpace({m: this._model, p}) && isHidden(p, HOME_CARDS, 'card.media');
+return this._save(show ? {...patch, ...hidePatch(p, HOME_CARDS, 'card.media', false)} : patch);
+}
 _pickPlayer(id) {
 const s = this._sheet, e = this._model.entities[id];
 if (!e || s?.type !== 'players') return;
@@ -20603,10 +20631,10 @@ const next = now.includes(s.replace) ? now.map(x => (x === s.replace ? id : x)) 
 const old = this._model.entities[s.replace];
 this._sheet = null;
 if (id !== s.replace) this._toast(`${old ? `${old.name} \u2192 ` : ''}${e.name} on Home`, 'swap', undo);
-return this._save(homePlayersPatch(this._profile, next));
+return this._homePlayersSave(next);
 }
 this._haptic();
-return this._save(homePlayersPatch(this._profile, now.includes(id) ? now.filter(x => x !== id) : [...now, id]));
+return this._homePlayersSave(now.includes(id) ? now.filter(x => x !== id) : [...now, id]);
 }
 _homePlayersUndo() {
 const {room, roomPlayers} = this._profile, before = roomPlayers[room || ''] || null;
@@ -21515,7 +21543,7 @@ case 'home-player-toggle': {
 if (!e) return;
 const before = homePlayers(this._ctx()).ids, had = before.includes(id);
 this._toast(had ? `${e.name} removed from Home` : `${e.name} added to Home`, 'check', this._homePlayersUndo());
-return this._save(homePlayersPatch(this._profile, had ? before.filter(x => x !== id) : [...before, id]));
+return this._homePlayersSave(had ? before.filter(x => x !== id) : [...before, id]);
 }
 case 'browse': return this._openBrowse(id);
 case 'bsource': this._sheet = {...this._sheet, via: el.dataset.v, stack: [], node: null}; return this._browseFetch();
@@ -21742,6 +21770,11 @@ return this._save(pageLayoutPatch(this._profile, page, this._layoutInfo.name, nu
 }
 case 'tiles-open': return this._tilesOpen(id);
 case 'tiles-screen': this._tileScreen(+el.dataset.v); return this._render();
+case 'sc-page': {
+const box = this.shadowRoot.querySelector('[data-sc-pages]'), i = +el.dataset.v;
+if (box) box.scrollTo({left: i * box.clientWidth, behavior: this._motion().mode === 'on' ? 'smooth' : 'auto'});
+return;
+}
 case 'tile-change': {
 const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i], c = it && cardOf(it.card, m);
 if (!c) return;
@@ -22332,6 +22365,14 @@ if (calls.length) { this._call(calls); this._haptic(); }
 root.addEventListener('pointermove', ev => this._move(ev));
 root.addEventListener('pointerup', ev => this._up(ev));
 root.addEventListener('pointercancel', () => this._cancel());
+root.addEventListener('scroll', ev => {
+const box = ev.target;
+if (!box?.matches?.('[data-sc-pages]') || !box.clientWidth) return;
+const i = Math.round(box.scrollLeft / box.clientWidth);
+if (i === (this._scPage || 0)) return;
+this._scPage = i;
+for (const b of box.parentElement.querySelectorAll('.sc-dot')) b.toggleAttribute('aria-current', +b.dataset.v === i);
+}, true);
 root.addEventListener('scroll', ev => {
 const box = ev.target;
 if (!box?.matches?.('[data-tt-pages]') || !box.clientWidth) return;

@@ -117,6 +117,15 @@ export const PHONE_CSS = `
 .phone-home .sc .ic{flex:none;width:36px;height:36px}
 .phone-home .sc>span:last-child{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .phone-home .sc.add.first{grid-column:1/-1;min-height:64px}
+/* more than six shortcuts (3.7.4): pages of six that swipe sideways, like a phone's home screen, with dots under them */
+.phone-home .sc-pages{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;margin:0 -4px;-webkit-overflow-scrolling:touch}
+.phone-home .sc-pages::-webkit-scrollbar{display:none}
+.phone-home .sc-pages>.sc-page{flex:none;width:100%;box-sizing:border-box;padding:0 4px;scroll-snap-align:start;scroll-snap-stop:always;align-content:start}
+.phone-home .sc-dots{display:flex;justify-content:center;gap:2px;margin:6px 0 -6px}
+.phone-home .sc-dot{all:unset;cursor:pointer;width:24px;height:20px;display:flex;align-items:center;justify-content:center}
+.phone-home .sc-dot::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ink2);opacity:.35;transition:opacity .2s,transform .2s}
+.phone-home .sc-dot[aria-current]::before{opacity:1;transform:scale(1.15)}
+.phone-home .sc-dot:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:10px}
 /* this room: shorter tiles, two across */
 .phone-home .roomcard .room-h{flex-wrap:wrap;margin-bottom:12px}
 .phone-home .roomcard .room-h h2{font-size:20px}

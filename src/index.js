@@ -1907,7 +1907,7 @@ class PgDash extends HTMLElement {
       m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
-      tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {}, tilePhotos: this._store.household().tilePhotos || {},
+      tilePage: this._tilePage || 0, scPage: this._scPage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {}, tilePhotos: this._store.household().tilePhotos || {},
       selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findF: this._findF, findBrowse: this._findBrowse, findSel: this._findSel, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
@@ -2082,7 +2082,12 @@ class PgDash extends HTMLElement {
     const html = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._lesson ? renderLesson(this._lesson) : this._view === 'settings'
       ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, sync: this._syncInfo(), version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
       : haPageOf(p, this._view) ? cardPageView(ctx, haPageOf(p, this._view)) : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : tilesOn(p, this._layoutInfo) ? renderTiles(ctx) : renderHome(ctx);
-    if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
+    if (html !== this._html) {
+      morph(this.shadowRoot.getElementById('view'), html); this._html = html;
+      // A phone's shortcut pages drawn anew (back on Home, or turned) open at the page the dots say.
+      const sp = this._scPage && this.shadowRoot.querySelector('[data-sc-pages]');
+      if (sp && sp.clientWidth && Math.round(sp.scrollLeft / sp.clientWidth) !== this._scPage) sp.scrollLeft = Math.min(this._scPage, sp.children.length - 1) * sp.clientWidth;
+    }
     this._renderTicker(ctx);
     this._renderBday(ctx);
     this._renderSheet(ctx);
@@ -3201,6 +3206,15 @@ class PgDash extends HTMLElement {
     if (this._view === 'media' && !this._selPlayer) this._selPlayer = pickPlayer(this._model, null, this._profile.room, this._profile)?.id || null;
   }
 
+  /**
+   * Home's players saved, as homePlayersPatch. On a phone with no Custom Home room, players show only in the Speakers & TVs card, so
+   * adding one there also shows that card when it was hidden (as phones set up before 2.42.0 start out): otherwise "added to Home" showed nothing.
+   */
+  _homePlayersSave(ids) {
+    const p = this._profile, patch = homePlayersPatch(p, ids);
+    const show = ids?.length && (this._layoutInfo || this._resolve(this._screen()))?.name === 'phone' && !homeSpace({m: this._model, p}) && isHidden(p, HOME_CARDS, 'card.media');
+    return this._save(show ? {...patch, ...hidePatch(p, HOME_CARDS, 'card.media', false)} : patch);
+  }
   /** The Home player picker: add or remove (mode 'add'), or swap one player for another (mode 'change'). */
   _pickPlayer(id) {
     const s = this._sheet, e = this._model.entities[id];
@@ -3212,10 +3226,10 @@ class PgDash extends HTMLElement {
       const old = this._model.entities[s.replace];
       this._sheet = null;
       if (id !== s.replace) this._toast(`${old ? `${old.name} → ` : ''}${e.name} on Home`, 'swap', undo);
-      return this._save(homePlayersPatch(this._profile, next));
+      return this._homePlayersSave(next);
     }
     this._haptic();
-    return this._save(homePlayersPatch(this._profile, now.includes(id) ? now.filter(x => x !== id) : [...now, id]));
+    return this._homePlayersSave(now.includes(id) ? now.filter(x => x !== id) : [...now, id]);
   }
   /** Puts Home's players back as they are now: for the room they're in, whichever is the Home room by then. */
   _homePlayersUndo() {
@@ -4200,7 +4214,7 @@ class PgDash extends HTMLElement {
         if (!e) return;
         const before = homePlayers(this._ctx()).ids, had = before.includes(id);
         this._toast(had ? `${e.name} removed from Home` : `${e.name} added to Home`, 'check', this._homePlayersUndo());
-        return this._save(homePlayersPatch(this._profile, had ? before.filter(x => x !== id) : [...before, id]));
+        return this._homePlayersSave(had ? before.filter(x => x !== id) : [...before, id]);
       }
       case 'browse': return this._openBrowse(id);
       case 'bsource': this._sheet = {...this._sheet, via: el.dataset.v, stack: [], node: null}; return this._browseFetch();
@@ -4434,6 +4448,11 @@ class PgDash extends HTMLElement {
       // Tiles (3.0): screens, tiles and Add a card.
       case 'tiles-open': return this._tilesOpen(id);
       case 'tiles-screen': this._tileScreen(+el.dataset.v); return this._render();
+      case 'sc-page': {   // a dot under a phone's shortcut pages: slide to that page
+        const box = this.shadowRoot.querySelector('[data-sc-pages]'), i = +el.dataset.v;
+        if (box) box.scrollTo({left: i * box.clientWidth, behavior: this._motion().mode === 'on' ? 'smooth' : 'auto'});
+        return;
+      }
       case 'tile-change': {   // Change camera / Change speaker or TV, from a tile's menu: the cards of its kind, and a pick swaps it in
         const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i], c = it && cardOf(it.card, m);
         if (!c) return;
@@ -5049,6 +5068,15 @@ class PgDash extends HTMLElement {
     root.addEventListener('pointermove', ev => this._move(ev));
     root.addEventListener('pointerup', ev => this._up(ev));
     root.addEventListener('pointercancel', () => this._cancel());
+    // A phone's shortcut pages (3.7.4): the dots follow a swipe the same way, and the page in view is kept for the next redraw.
+    root.addEventListener('scroll', ev => {
+      const box = ev.target;
+      if (!box?.matches?.('[data-sc-pages]') || !box.clientWidth) return;
+      const i = Math.round(box.scrollLeft / box.clientWidth);
+      if (i === (this._scPage || 0)) return;
+      this._scPage = i;
+      for (const b of box.parentElement.querySelectorAll('.sc-dot')) b.toggleAttribute('aria-current', +b.dataset.v === i);
+    }, true);
     // Tiles (3.0): the screen names follow a swipe. The one in view is marked as the screens slide, without drawing the page again.
     root.addEventListener('scroll', ev => {
       const box = ev.target;

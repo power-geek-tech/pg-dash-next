@@ -259,6 +259,7 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .gt.gt-pic>.tt-rph{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none;display:block}
 .gt.gt-pic>.tt-rph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .gt.gt-pic>.tt-rph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.5),rgba(0,0,0,.2) 45%,rgba(0,0,0,.72))}
+.gt.gt-pic .gi>span{margin:-6px -6px -6px 0;padding:6px;border-radius:99px;background:rgba(0,0,0,.42);text-shadow:none}   /* a thermostat's heat/cool icon on a room photo: a small dark circle (a pill for heat/cool) */
 .gt.gt-gray>.tt-rph img{filter:grayscale(1) brightness(.8)}
 .sc.on{background:rgba(var(--glow),.22);border-color:rgba(var(--glow),.45)}
 .sc.on .ic{background:var(--accent);color:var(--accent-ink)}

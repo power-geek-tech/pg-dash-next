@@ -36,6 +36,29 @@ dialog .end{display:flex;justify-content:flex-end}
 @media (max-width:899px){#bar .seg{display:none}}
 @media (max-width:640px){#bar .note{visibility:hidden}}
 @media (max-width:430px){#bar{gap:6px}#bar .note{display:none}#bar b{flex:1}#bar button,#bar a{padding:0 9px}}
+/* A stand-in for Home Assistant's own panel for a device (more-info): its state, a day of history, attributes and settings */
+#ha{width:min(560px,calc(100vw - 16px));padding:0;border:0;border-radius:28px;background:#1c1c1c;color:#e1e1e1;font:400 14px/1.4 Roboto,system-ui,sans-serif;overflow:hidden;max-height:calc(100dvh - 16px)}
+#ha[open]{display:flex;flex-direction:column;outline:none}
+#ha header{display:flex;align-items:center;gap:4px;padding:10px 8px 6px 12px}
+#ha header .t{flex:1;min-width:0}#ha header .t b{display:block;font-size:20px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ha header .t small{display:block;color:#9b9b9b;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ha .ib{all:unset;cursor:pointer;width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;color:#e1e1e1;flex:none}#ha .ib:hover,#ha .ib[aria-pressed=true]{background:rgba(255,255,255,.08)}#ha .ib svg{width:24px;height:24px;fill:currentColor}
+#ha .body{overflow:auto;padding:8px 24px 20px}
+#ha .big{text-align:center;padding:10px 0 18px}#ha .big .v{font-size:44px;line-height:1.1}#ha .big .v small{font-size:22px;color:#9b9b9b;margin-left:3px}#ha .big .w{color:#9b9b9b;font-size:13px;margin-top:4px}
+#ha .bar{position:relative;width:130px;height:300px;max-height:42dvh;margin:0 auto 12px;border-radius:36px;background:#2f2f2f;overflow:hidden;cursor:pointer}#ha .bar i{position:absolute;left:0;right:0;bottom:0;background:var(--c,#ffc107);border-radius:0}
+#ha .row{display:flex;gap:10px;justify-content:center;margin:0 0 16px;flex-wrap:wrap}
+#ha .btn{all:unset;cursor:pointer;padding:10px 20px;border-radius:20px;background:#2f2f2f;color:#e1e1e1;font-weight:500}#ha .btn:hover{background:#3a3a3a}#ha .btn.p{background:#03a9f4;color:#fff}#ha .btn[disabled]{opacity:.45;cursor:default}
+#ha .sw{all:unset;cursor:pointer;display:block;width:110px;height:200px;margin:0 auto 18px;border-radius:30px;background:#2f2f2f;position:relative}#ha .sw::after{content:"";position:absolute;left:8px;right:8px;height:88px;border-radius:24px;background:#9b9b9b;bottom:8px;transition:bottom .2s}#ha .sw.on{background:color-mix(in srgb,var(--c,#03a9f4) 35%,#2f2f2f)}#ha .sw.on::after{bottom:104px;background:var(--c,#03a9f4)}
+#ha h3{margin:18px 0 8px;font-size:15px;font-weight:500;color:#e1e1e1}
+#ha details{border-top:1px solid #333;margin-top:10px}#ha summary{cursor:pointer;padding:14px 0;font-weight:500;list-style:none}#ha summary::after{content:"⌄";float:right;color:#9b9b9b}
+#ha dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0 0 8px}#ha dt{color:#9b9b9b}#ha dd{margin:0;text-align:right;word-break:break-word}
+#ha svg.ch{display:block;width:100%;height:180px}#ha .tl{display:flex;height:34px;border-radius:6px;overflow:hidden;margin:6px 0}#ha .tl i{display:block;height:100%}
+#ha .ax{display:flex;justify-content:space-between;color:#9b9b9b;font-size:12px}
+#ha label.f{display:block;margin:0 0 14px}#ha label.f span{display:block;color:#9b9b9b;font-size:12px;margin:0 0 4px 2px}#ha label.f input,#ha label.f select{width:100%;box-sizing:border-box;font:inherit;color:#e1e1e1;background:#262626;border:0;border-bottom:1px solid #6f6f6f;border-radius:4px 4px 0 0;padding:12px}
+#ha .tg{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid #333}#ha .tg small{display:block;color:#9b9b9b}
+#ha .tg input{width:36px;height:20px;accent-color:#03a9f4}
+#ha .card{background:#262626;border-radius:12px;padding:14px 16px;margin:6px 0 14px}
+#ha .demo{margin:14px 0 0;padding:10px 12px;border-radius:10px;background:rgba(242,176,94,.12);color:#f2c98a;font-size:12.5px}
+#ha .end{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 </style>
 </head>
 <body>
@@ -60,6 +83,7 @@ dialog .end{display:flex;justify-content:flex-end}
     <li><b>Regional formats and Interface lock:</b> both are in Settings → This Device.</li>
     <li><b>Arrange it:</b> press and hold almost anything to rename, move or hide it.</li>
   </ul><div class="end"><button data-close>Close</button></div></dialog>
+<dialog id="ha"></dialog>
 <dialog id="more" aria-labeledby="more-h"><h2 id="more-h"></h2><p></p><img alt="" hidden><div class="end"><button data-close>Close</button></div></dialog>
 
 <noscript>The demo needs JavaScript.</noscript>
@@ -198,16 +222,139 @@ card.hass = {...home.hass};   // a copy, as Home Assistant hands over a new obje
 setInterval(() => home.tick(), 1000);
 setInterval(() => home.tick({warm: true}), 45000);
 
-// Where PG Dash opens Home Assistant's own panel for a device, the demo says so, and shows a camera's simulated feed large.
+// Where PG Dash opens Home Assistant's own panel for a device (more-info), the demo draws a stand-in for it: the device's state and
+// controls, a day of its history, its attributes and its settings, from the same simulated house. A camera shows its simulated feed large.
+const haPanel = (() => {
+  const d = $('ha'), P = {close: 'M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z',
+    back: 'M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z',
+    hist: 'M9 17H7V10H9V17M13 17H11V7H13V17M17 17H15V13H17V17M19 19H5V5H19V19.1M19 3H5C3.9 3 3 3.9 3 5V19C3 20.1 3.9 21 5 21H19C20.1 21 21 20.1 21 19V5C21 3.9 20.1 3 19 3Z',
+    cog: 'M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z'};
+  const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[k]}"/></svg>`;
+  const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+  const words = v => String(v).replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+  // A binary sensor's on and off, in the words Home Assistant uses for its kind.
+  const BIN = {door: ['Open', 'Closed'], window: ['Open', 'Closed'], opening: ['Open', 'Closed'], garage_door: ['Open', 'Closed'], motion: ['Detected', 'Clear'], occupancy: ['Detected', 'Clear'], moisture: ['Wet', 'Dry'], plug: ['Plugged in', 'Unplugged']};
+  const said = v => { const b = id?.startsWith('binary_sensor.') && BIN[st()?.attributes.device_class]; return b && (v === 'on' || v === 'off') ? b[v === 'on' ? 0 : 1] : words(v); };
+  const ago = t => { const m = Math.round((Date.now() - Date.parse(t)) / 60e3); return !(m >= 1) ? 'just now' : m < 60 ? `${m} minute${m > 1 ? 's' : ''} ago` : m < 1440 ? `${Math.round(m / 60)} hour${m >= 90 ? 's' : ''} ago` : `${Math.round(m / 1440)} day${m >= 2160 ? 's' : ''} ago`; };
+  const TOGGLES = /^(light|switch|fan|input_boolean|automation|siren|humidifier)$/, ON = /^(on|open|opening|unlocked|home|playing|heat|cool|heat_cool|auto|detected|active)$/;
+  let id = null, view = 'info', hist = null, timer = 0;
+  const st = () => home.hass.states[id];
+  const where = () => {
+    const e = house.display.entities.find(x => x.ei === id), dev = house.devices.find(x => x.id === e?.di);
+    const area = house.areas.find(a => a.area_id === (e?.ai || dev?.area_id));
+    return {e, dev, area};
+  };
+  const call = async (domain, service, data = {}) => { await home.hass.callService(domain, service, {entity_id: id, ...data}); draw(); };
+  const fmt = s => {
+    const u = s.attributes.unit_of_measurement, n = Number(s.state);
+    if (s.state !== '' && !isNaN(n)) return `${Math.round(n * 10) / 10}<small>${esc(u || '')}</small>`;
+    if (/^sensor\./.test(id) && /^\d{4}-/.test(s.state)) return esc(new Date(s.state).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}));
+    return esc(said(s.state));
+  };
+  function controls(s) {
+    const dom = id.split('.')[0], a = s.attributes, on = s.state === 'on';
+    if (dom === 'light' && (a.supported_color_modes || ['brightness']).some(m => m !== 'onoff')) {   // a dimmable light: Home Assistant's tall brightness bar
+      const v = on ? Math.round((a.brightness ?? 255) / 2.55) : 0, c = a.rgb_color ? `rgb(${a.rgb_color})` : '#ffc107';
+      return `<div class="big"><div class="v">${on ? `${v}<small>%</small>` : 'Off'}</div></div><div class="bar" data-do="dim" style="--c:${c}" role="slider" aria-label="Brightness" aria-valuenow="${v}"><i style="height:${v}%"></i></div><div class="row"><button class="btn" data-do="toggle">${on ? 'Turn off' : 'Turn on'}</button></div>`;
+    }
+    if (TOGGLES.test(dom)) return `<div class="big"><div class="v">${esc(words(s.state))}</div></div><button class="sw${on ? ' on' : ''}" data-do="toggle" role="switch" aria-checked="${on}" aria-label="${on ? 'Turn off' : 'Turn on'}" style="--c:${dom === 'light' ? '#ffc107' : '#03a9f4'}"></button>`;
+    const big = `<div class="big"><div class="v">${fmt(s)}</div><div class="w">${esc(ago(s.last_changed))}</div></div>`;
+    if (dom === 'lock') return `${big}<div class="row"><button class="btn p" data-do="${s.state === 'locked' ? 'unlock' : 'lock'}">${s.state === 'locked' ? 'Unlock' : 'Lock'}</button></div>`;
+    if (dom === 'cover') return `${big}<div class="row"><button class="btn" data-do="open_cover">Open</button><button class="btn" data-do="stop_cover">Stop</button><button class="btn" data-do="close_cover">Close</button></div>`;
+    if (dom === 'climate') {
+      const t = a.temperature != null ? `${a.temperature}°` : a.target_temp_low != null ? `${a.target_temp_low}–${a.target_temp_high}°` : '–';
+      return `<div class="big"><div class="v">${esc(t)}</div><div class="w">Target · now ${esc(a.current_temperature ?? '–')}° · ${esc(words(a.hvac_action || s.state))}</div></div>${a.temperature != null ? '<div class="row"><button class="btn" data-do="down" aria-label="Lower">−</button><button class="btn" data-do="up" aria-label="Raise">+</button></div>' : ''}`;
+    }
+    if (dom === 'media_player') return `${big}<div class="row"><button class="btn" data-do="media_previous_track" aria-label="Previous">⏮</button><button class="btn p" data-do="media_play_pause">${s.state === 'playing' ? 'Pause' : 'Play'}</button><button class="btn" data-do="media_next_track" aria-label="Next">⏭</button></div>`;
+    if (/^(scene|script)$/.test(dom)) return `${big}<div class="row"><button class="btn p" data-do="turn_on">${dom === 'scene' ? 'Activate' : 'Run'}</button></div>`;
+    return big;
+  }
+  function attrs(s) {
+    const skip = /^(friendly_name|icon|entity_picture|supported_features|supported_color_modes|color_mode|unit_of_measurement|device_class|state_class|attribution)$/;
+    const rows = Object.entries(s.attributes).filter(([k, v]) => !skip.test(k) && v != null && typeof v !== 'object' || Array.isArray(v) && v.length && v.length < 8 && typeof v[0] !== 'object')
+      .map(([k, v]) => `<dt>${esc(words(k))}</dt><dd>${esc(Array.isArray(v) ? v.map(words).join(', ') : typeof v === 'string' ? words(v) : v)}</dd>`).join('');
+    return rows ? `<details><summary>Attributes</summary><dl>${rows}</dl></details>` : '';
+  }
+  async function loadHist() {
+    const to = new Date(), from = new Date(to - 864e5);
+    const r = await home.hass.connection.sendMessagePromise({type: 'history/history_during_period', entity_ids: [id], start_time: from.toISOString(), end_time: to.toISOString(), minimal_response: true, no_attributes: true});
+    hist = {from: +from, to: +to, rows: (r?.[id] || []).map(x => ({s: x.s, t: (x.lu || 0) * 1000}))};
+    if (view === 'history') draw();
+  }
+  function chart() {
+    if (!hist) return '<p>Loading…</p>';
+    const {from, to, rows} = hist, s = st(), u = s.attributes.unit_of_measurement || '';
+    if (!rows.length) return '<p>No history in the last 24 hours.</p>';
+    const hours = [0, 6, 12, 18, 24].map(h => new Date(from + h * 36e5).toLocaleTimeString([], {hour: 'numeric'}));
+    const ax = `<div class="ax">${hours.map(h => `<span>${h}</span>`).join('')}</div>`;
+    const nums = rows.map(r => Number(r.s)).filter(n => !isNaN(n));
+    if (nums.length > rows.length / 2) {
+      const lo = Math.min(...nums), hi = Math.max(...nums), pad = (hi - lo) * .1 || 1, y = v => 160 - ((v - lo + pad) / (hi - lo + 2 * pad)) * 150, x = t => ((Math.max(t, from) - from) / (to - from)) * 600;
+      const pts = rows.filter(r => !isNaN(Number(r.s))).map(r => `${x(r.t).toFixed(1)},${y(Number(r.s)).toFixed(1)}`);
+      pts.push(`600,${y(Number(rows.at(-1).s)).toFixed(1)}`);
+      const grid = [lo, (lo + hi) / 2, hi].map(v => `<line x1="0" x2="600" y1="${y(v)}" y2="${y(v)}" stroke="#333"/><text x="4" y="${y(v) - 4}" fill="#9b9b9b" font-size="12">${Math.round(v * 10) / 10} ${esc(u)}</text>`).join('');
+      return `<svg class="ch" viewBox="0 0 600 170" preserveAspectRatio="none" role="img" aria-label="Last 24 hours">${grid}<polyline points="${pts.join(' ')}" fill="none" stroke="#03a9f4" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${ax}`;
+    }
+    const segs = rows.map((r, i) => ({s: r.s, a: Math.max(r.t, from), b: rows[i + 1]?.t ?? to})).filter(g => g.b > g.a);
+    const col = v => (ON.test(v) ? '#03a9f4' : v === 'unavailable' ? '#555' : ['#ff9800', '#9c27b0', '#4caf50', '#e91e63'][[...String(v)].length % 4]);
+    const names = [...new Set(segs.map(g => g.s))].map(v => `<span style="margin-right:12px"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${ON.test(v) ? '#03a9f4' : /^(off|closed|locked|not_home|clear|idle)$/.test(v) ? '#4a4a4a' : col(v)};margin-right:5px"></i>${esc(said(v))}</span>`).join('');
+    return `<div class="tl" role="img" aria-label="Last 24 hours">${segs.map(g => `<i title="${esc(said(g.s))}" style="width:${((g.b - g.a) / (to - from)) * 100}%;background:${/^(off|closed|locked|not_home|clear|idle)$/.test(g.s) ? '#4a4a4a' : col(g.s)}"></i>`).join('')}</div>${ax}<p style="margin:10px 0 0;font-size:12.5px;color:#cfcfcf">${names}</p>`;
+  }
+  function settings(s) {
+    const {e, dev, area} = where();
+    const areas = house.areas.map(a => `<option${a.area_id === area?.area_id ? ' selected' : ''}>${esc(a.name)}</option>`).join('');
+    return `${dev ? `<div class="card"><b>${esc(dev.name)}</b><small style="display:block;color:#9b9b9b">${esc([dev.manufacturer, dev.model].filter(Boolean).join(' · ') || 'Device')}</small></div>` : ''}
+      <label class="f"><span>Name</span><input value="${esc(s.attributes.friendly_name || '')}"></label>
+      <label class="f"><span>Icon</span><input value="${esc(s.attributes.icon || '')}" placeholder="mdi:…"></label>
+      <label class="f"><span>Entity ID</span><input value="${esc(id)}"></label>
+      <label class="f"><span>Area</span><select>${areas}<option${area ? '' : ' selected'}>No area</option></select></label>
+      <div class="tg"><span>Enabled<small>Disabled entities are not added to Home Assistant.</small></span><input type="checkbox" checked></div>
+      <div class="tg"><span>Visible<small>Hidden entities are not shown on your dashboard.</small></span><input type="checkbox" checked></div>
+      <div class="end"><button class="btn" data-do="close">Cancel</button><button class="btn p" data-do="saved">Update</button></div>`;
+  }
+  function draw() {
+    const s = st();
+    if (!s || !d.open) return;
+    const {dev, area} = where(), top = view !== 'info';
+    const sub = view === 'history' ? 'History' : view === 'settings' ? 'Entity settings' : [area?.name, dev && dev.name !== s.attributes.friendly_name ? dev.name : ''].filter(Boolean).join(' › ');
+    const focus = d.querySelector(':focus')?.dataset.do;
+    d.setAttribute('aria-label', s.attributes.friendly_name || id);
+    d.innerHTML = `<header><button class="ib" data-do="${top ? 'info' : 'close'}" aria-label="${top ? 'Back' : 'Close'}">${svg(top ? 'back' : 'close')}</button>
+      <div class="t"><b>${esc(s.attributes.friendly_name || id)}</b><small>${esc(sub)}</small></div>
+      <button class="ib" data-do="history" aria-label="History" aria-pressed="${view === 'history'}">${svg('hist')}</button><button class="ib" data-do="settings" aria-label="Settings" aria-pressed="${view === 'settings'}">${svg('cog')}</button></header>
+      <div class="body">${view === 'history' ? `<h3>Last 24 hours</h3>${chart()}` : view === 'settings' ? settings(s) : `${controls(s)}${attrs(s)}`}
+      <p class="demo" role="note">${view === 'settings' ? 'This is a stand-in for Home Assistant’s entity settings. In the demo, Update saves nothing.' : 'A stand-in for Home Assistant’s own panel for this device, drawn from the demo’s made-up house. On your dashboard, Home Assistant opens its real one.'}</p></div>`;
+    if (focus) d.querySelector(`[data-do="${focus}"]`)?.focus();
+  }
+  d.addEventListener('click', ev => {
+    if (ev.target === d) return d.close();
+    const b = ev.target.closest('[data-do]');
+    if (!b || !st()) return;
+    const k = b.dataset.do, s = st(), dom = id.split('.')[0];
+    if (k === 'close') return d.close();
+    if (k === 'saved') { b.textContent = 'Not saved in the demo'; b.disabled = true; return; }
+    if (k === 'info' || k === 'history' || k === 'settings') { view = view === k ? 'info' : k; if (view === 'history') loadHist(); return draw(); }
+    if (k === 'toggle') return call(dom, 'toggle');
+    if (k === 'dim') { const r = b.getBoundingClientRect(), v = Math.max(1, Math.min(100, Math.round((1 - (ev.clientY - r.top) / r.height) * 100))); return call('light', 'turn_on', {brightness_pct: v}); }
+    if (k === 'up' || k === 'down') return call('climate', 'set_temperature', {temperature: s.attributes.temperature + (k === 'up' ? 1 : -1) * (s.attributes.target_temp_step || 1)});
+    if (k === 'turn_on') return call(dom, 'turn_on');
+    return call(dom, k);
+  });
+  d.addEventListener('close', () => clearInterval(timer));
+  return entity => {
+    id = entity; view = 'info'; hist = null;
+    d.showModal(); draw();
+    clearInterval(timer); timer = setInterval(() => { if (view === 'info' && !d.querySelector('details[open]')) draw(); }, 2000);
+  };
+})();
 card.addEventListener('hass-more-info', ev => {
   const s = home.hass.states[ev.detail.entityId];
   if (!s) return;
-  const cam = s.entity_id.startsWith('camera.'), d = $('more'), img = d.querySelector('img');
+  if (!s.entity_id.startsWith('camera.')) return haPanel(s.entity_id);
+  const d = $('more'), img = d.querySelector('img');
   d.querySelector('h2').textContent = s.attributes.friendly_name || s.entity_id;
-  d.querySelector('p').textContent = cam ? 'A simulated camera: an animated drawing. On your own dashboard, this opens the live video in Home Assistant.'
-    : 'On your own dashboard, this opens Home Assistant’s panel for the device, with its history and settings. The demo has no Home Assistant behind it.';
-  img.hidden = !cam;
-  if (cam) { img.src = s.attributes.entity_picture; img.alt = `Simulated ${s.attributes.friendly_name} camera`; } else img.removeAttribute('src');
+  d.querySelector('p').textContent = 'A simulated camera: an animated drawing. On your own dashboard, this opens the live video in Home Assistant.';
+  img.src = s.attributes.entity_picture; img.alt = `Simulated ${s.attributes.friendly_name} camera`;
   d.showModal();
 });
 // Skip setup while its questions show, Start over after that.

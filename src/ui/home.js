@@ -491,7 +491,7 @@ export function hasCard(ctx, id) {
     case 'glance': return m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone';
     case 'shades': return homeShadeIds({m, p, layout}).length > 0;
     // Speakers & TVs: this display's players, or the Add box while it has none (unless that was hidden). A phone (3.1.0): only the players it chose, no Add box.
-    case 'media': if (layout?.name === 'phone') return mediaApart({m, p, layout}) && (h => !h.auto && h.ids.length > 0)(homePlayers({m, p}));
+    case 'media': if (layout?.name === 'phone') return !homeSpace({m, p}) && (h => !h.auto && h.ids.length > 0)(homePlayers({m, p}));   // not whether it's shown: a hidden one is offered in Add a card
       return !!homeKind(layout?.name) && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
     case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
     case 'hacards': return !!homeKind(layout?.name) && homeHaCards(p).length > 0;
@@ -544,11 +544,26 @@ export function shortcutsCard(ctx) {
   const {m, p} = ctx, edit = ctx.arrange === 'shortcuts';
   const items = p.shortcuts.map(id => shortcutItem(m, id)).filter(Boolean);
   const folds = items.length && !edit && homeKind(ctx.layout?.name), open = !folds || p.shortcutsOpen !== false;   // a fixed layout has nothing to give the space to
+  const paged = ctx.layout?.name === 'phone' && !edit && items.length > PHONE_SC_PAGE;   // arranging shows them all, to drag between
   const add = `<button class="sc add first" data-act="add-sc" data-key="sc-add" aria-label="Add shortcuts"><span>Add</span>${icon('plus')}</button>`;
   return `<section class="card sc-card a-sc${edit ? ' editing' : ''}${open ? '' : ' folded'}${items.length ? '' : ' none'}" style="flex:${open && items.length ? '1' : 'none'}" data-key="sc"${cardHold(ctx, 'sc')}>
     ${folds ? foldHead(p, 'shortcutsOpen', 'Shortcuts', {count: items.length, counted: n => `${n} shortcut${n === 1 ? '' : 's'}`}) : `<div class="card-h"><h3>Shortcuts</h3>${edit && items.length ? `<span class="end"><button class="chip sc-more" data-act="add-sc" aria-label="Add more shortcuts">Add${icon('plus')}</button></span>` : ''}</div>`}
-    ${open ? `<div class="shortcuts" ${sectionAttr('shortcuts')}>${items.length ? items.map(e => shortcutButton(e, ctx)).join('') : add}</div>` : ''}
+    ${!open ? '' : paged ? scPages(ctx, items) : `<div class="shortcuts" ${sectionAttr('shortcuts')}>${items.length ? items.map(e => shortcutButton(e, ctx)).join('') : add}</div>`}
   </section>`;
+}
+
+/** How many shortcuts a phone's Home shows at once: three rows of two. */
+export const PHONE_SC_PAGE = 6;
+/**
+ * A phone's shortcuts past six (3.7.4): pages of six, side by side, swiped like a phone's home screen, with a dot for each page under
+ * them. The page in view is kept across redraws (ctx.scPage); a scroll listener in index.js moves the dots as the pages slide.
+ */
+function scPages(ctx, items) {
+  const pages = [];
+  for (let i = 0; i < items.length; i += PHONE_SC_PAGE) pages.push(items.slice(i, i + PHONE_SC_PAGE));
+  const at = Math.min(ctx.scPage || 0, pages.length - 1);
+  return `<div class="sc-pages" data-sc-pages data-key="sc-pages">${pages.map((pg, i) => `<div class="shortcuts sc-page" ${sectionAttr('shortcuts')} role="group" aria-label="Shortcuts, page ${i + 1} of ${pages.length}" data-key="sc-pg-${i}">${pg.map(e => shortcutButton(e, ctx)).join('')}</div>`).join('')}</div>
+    <div class="sc-dots" data-key="sc-dots">${pages.map((_, i) => `<button class="sc-dot" data-act="sc-page" data-v="${i}" aria-label="Page ${i + 1} of ${pages.length}"${i === at ? ' aria-current="true"' : ''}></button>`).join('')}</div>`;
 }
 
 const ENERGY_LABEL = {grid: ['Grid', 'plug'], solar: ['Solar', 'sun'], battery: ['Battery', 'battery']};

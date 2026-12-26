@@ -94,6 +94,13 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.7.4
+
+- 📱 **More than six shortcuts on a phone**: swipe between pages of six, like a phone's home screen, with dots to show where you are.
+- 🔊 **A speaker or TV added on a phone now shows on Home**, even where the Speakers & TVs card had been hidden.
+- 🔥 **The heat and cool icon stands out on a room photo**, on a small dark circle.
+- 🧪 **The demo shows a stand-in for Home Assistant's device panel**, with controls, history and settings, where it used to show a note.
+
 ## What's new in 3.7.3
 
 - 🔄 **Check now finds the update**: Settings → About → Software update → *Check now* refreshes PG Dash in the Marketplace itself, so a new version shows up without refreshing it there by hand.
