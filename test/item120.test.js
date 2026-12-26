@@ -20,10 +20,12 @@ async function ctx(extra = {}) {
 const withPic = (c, rid, pic) => { c.m.rooms[rid] = {...c.m.rooms[rid], picture: pic}; return c; };
 const head = html => html.slice(0, html.indexOf('<div class="room-panel"'));
 
-test('120: off by default and on new displays; only true turns it on', () => {
-  assert.equal(defaultProfile('d').roomPopPhoto, false);
-  assert.equal(normalizeProfile({}).roomPopPhoto, false);
-  assert.equal(normalizeProfile({roomPopPhoto: 'yes'}).roomPopPhoto, false);
+test('120: on by default since 3.7.1, turned on once for displays saved before; after that only true turns it on', () => {
+  assert.equal(defaultProfile('d').roomPopPhoto, true);
+  assert.equal(normalizeProfile({}).roomPopPhoto, true);
+  assert.equal(normalizeProfile({roomPopPhoto: false}).roomPopPhoto, true, 'saved by 3.7.0 (no roomsV): turned on once');
+  assert.equal(normalizeProfile({roomPopPhoto: false, roomsV: 1}).roomPopPhoto, false, 'turned off since: stays off');
+  assert.equal(normalizeProfile({roomPopPhoto: 'yes', roomsV: 1}).roomPopPhoto, false);
   assert.equal(normalizeProfile({roomPopPhoto: true}).roomPopPhoto, true);
 });
 
@@ -41,7 +43,7 @@ test('120: on, a room with a picture gets the band behind its heading only', asy
 });
 
 test('120: no picture, or the setting off, the heading is exactly as before', async () => {
-  const off = withPic(await ctx(), 'living_room', HA_PIC), none = withPic(await ctx({roomPopPhoto: true}), 'living_room', null);
+  const off = withPic(await ctx({roomPopPhoto: false, roomsV: 1}), 'living_room', HA_PIC), none = withPic(await ctx({roomPopPhoto: true}), 'living_room', null);
   const plain = head(roomSheet(withPic(await ctx(), 'living_room', null), 'living_room'));
   assert.equal(head(roomSheet(off, 'living_room')), plain);
   assert.equal(head(roomSheet(none, 'living_room')), plain);

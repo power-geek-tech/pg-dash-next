@@ -8,7 +8,7 @@ import {findHealth, splitIgnored} from './core/health.js';
 import {micState, muteMicCalls} from './core/voice.js';
 import {motionState} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
-import {tilePhotoOf, withTilePhoto, TILE_PHOTO_MAX} from './core/tilephotos.js';
+import {tilePhotoOf, withTilePhoto, TILE_PHOTO_MAX, deviceTileSize} from './core/tilephotos.js';
 import {PAGES, createProfileStore, CLIMATE_SC_MAX, CAM_SC_MAX, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, namedPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, helperChange, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, mediaOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoClearCalls,
@@ -111,6 +111,7 @@ import {stateKind, stateHistoryMessage, logbookMessage, parseStateRows, whoDid} 
 import {stateHistorySheet} from './ui/statehistory.js';
 import {activitySpan, activityItems, activityMessages, activityEvents} from './core/roomactivity.js';
 import {roomActivitySheet} from './ui/roomactivity.js';
+import {photoChips} from './ui/photorows.js';
 import {timerList, helperCalls, helperStart, leftText, timerTarget} from './core/timers.js';
 import {timerSheet, stopwatchSheet} from './ui/timers.js';
 import {cleanStopwatch, swToggle, swLap, swReset, swText, SW_KEY} from './core/stopwatch.js';
@@ -787,7 +788,10 @@ class PgDash extends HTMLElement {
       const next = withTilePhoto(every ? this._store.household().tilePhotos : this._profile.tilePhotos, id, url);
       if (!next) return this._toast(`Up to ${TILE_PHOTO_MAX} photos · remove one first`, 'alert');
       if (every) { await this._store.setTilePhotos(next); this._refresh(); } else await this._save({tilePhotos: next});
-      this._toast(every ? 'Photo saved for every display' : 'Photo saved on this display', 'check');
+      // From a room, where Small and Large tiles show no photos: say where to see it (3.7.1).
+      const inRoom = /^room:/.test(this._sheet?.section || '') || this._sheet?.type === 'room', size = deviceTileSize(this._profile, this._layoutInfo?.name);
+      const hint = inRoom && size !== 'smallphoto' && size !== 'photo' ? ' · in rooms it shows with Settings → Rooms → Device tiles → Round or Photo' : '';
+      this._toast(`${every ? 'Photo saved for every display' : 'Photo saved on this display'}${hint}`, 'check', null, hint ? 6000 : undefined);
     } catch (err) {
       this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload photos to Home Assistant' : 'The photo didn’t upload · Home Assistant didn’t take it', 'alert');
     }
@@ -2199,11 +2203,12 @@ class PgDash extends HTMLElement {
       if (!e) { this._sheet = null; return this._renderSheet(ctx); }
       const inShortcuts = ctx.p.shortcuts.includes(s.id);
       const locked = ctx.p.locked, ids = ctx.p.showIds;
-      html = s.type === 'fan' ? fanSheet(e, ctx.m, s.section, {inShortcuts, locked, ids, skip: ctx.p.allOffSkip || []}) : lightSheet(e, ctx.m, s.section, {tab: s.tab, inShortcuts, locked, ids, skip: ctx.p.allOffSkip || []});
+      const pics = e.laundry ? '' : photoChips(ctx, s.id);   // 3.7.1: a device's photo from its panel too
+      html = s.type === 'fan' ? fanSheet(e, ctx.m, s.section, {inShortcuts, locked, ids, skip: ctx.p.allOffSkip || [], pics}) : lightSheet(e, ctx.m, s.section, {tab: s.tab, inShortcuts, locked, ids, pics, skip: ctx.p.allOffSkip || []});
     } else if (s.type === 'cover') {
       const e = ctx.m.entities[s.id];
       if (e?.kind !== 'cover') { this._sheet = s.back || null; return this._renderSheet(ctx); }
-      html = coverSheet(e, ctx.m, s.section, {locked: ctx.p.locked, ids: ctx.p.showIds, skip: ctx.p.allOffSkip || []});
+      html = coverSheet(e, ctx.m, s.section, {locked: ctx.p.locked, ids: ctx.p.showIds, skip: ctx.p.allOffSkip || [], pics: photoChips(ctx, s.id)});
     } else if (s.type === 'found' || s.type === 'room-pick' || s.type === 'room-sensor' || s.type === 'contact') {
       html = s.type === 'found' ? foundSheet(ctx, s.id) : s.type === 'room-pick' ? pickRoomSheet({...ctx, admin: !!this._hass.user?.is_admin, move: s.ask ? this._moveInfo(s.id) : null}, s) : s.type === 'room-sensor' ? roomSensorSheet(ctx, s) : contactSheet(ctx, s.id);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open

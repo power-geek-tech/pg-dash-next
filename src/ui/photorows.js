@@ -17,3 +17,13 @@ export function photoRows(ctx, id) {
     ${ph ? `${menuSwitch('tile-photo-every', 'tablet', 'Show on every display', ph.every ? 'Every display shows this photo' : 'Only this display, and displays synced with it', ph.every, `data-id="${esc(id)}"`)}
     <button class="gn" data-act="tile-photo-off" data-id="${esc(id)}">${st('trash')}Remove photo<span>${ph.every ? 'From every display' : 'From this display'}</span></button>` : ''}`;
 }
+
+/**
+ * The same photo controls as chips (3.7.1), for the light, fan and shade panels that open on a hold in a room: Add a photo or
+ * Change photo, and with one, the admin's every-display switch and Remove. Admins only, as Home Assistant takes uploads only from them.
+ */
+export function photoChips(ctx, id) {
+  if (!photoable(id) || !ctx.admin || ctx.p?.locked) return '';
+  const ph = tilePhotoOf(ctx.p.tilePhotos, ctx.tilePhotos, id);
+  return `<label class="chip ghost pic-chip"><input type="file" accept="image/*" data-tile-photo="${esc(id)}" hidden>${icon(ph ? 'camera' : 'upload')}${ph ? 'Change photo' : 'Add a photo'}</label>${ph ? `<button class="chip ghost" data-act="tile-photo-every" data-id="${esc(id)}" aria-pressed="${!!ph.every}">${icon(ph.every ? 'check' : 'tablet')}${ph.every ? 'On every display' : 'Show on every display'}</button><button class="chip ghost" data-act="tile-photo-off" data-id="${esc(id)}">${icon('trash')}Remove photo</button>` : ''}`;
+}

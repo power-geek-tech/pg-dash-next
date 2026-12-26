@@ -30,13 +30,13 @@ const HUE_MODE_RE = /^(hs|xy|rgb|rgbw|rgbww)$/;
 const plainEffect = fx => !fx || /^(none|solid|off)$/i.test(fx);
 
 /** The shared Rename · Move · Hide controls, plus Add to shortcuts, as a row of chips (where a richer panel opens on hold). */
-function sharedChips(m, id, section, inShortcuts = null, locked = false, skip = null) {
+function sharedChips(m, id, section, inShortcuts = null, locked = false, skip = null, pics = '') {
   if (locked) return '';
   // Held out of All off (3.0.0): the same toggle as the hold menu's row, worded for what it is.
   const e = m.entities[id], shade = e?.kind === 'cover', out = skip?.includes(id);
   const allOff = skip && e ? `<button class="chip ghost" data-act="alloff-toggle" data-id="${esc(id)}" title="${esc(shade ? 'Open every one and Close every one leave it where it is' : 'All off, All lights off and the screen saver’s Lights off leave it on')}">${icon(out ? 'power' : 'hand')}${out ? (shade ? 'Include in Open all and Close all' : 'Include in All off') : (shade ? 'Exclude from Open all and Close all' : 'Exclude from All off')}</button>` : '';
   return `<div class="tools">${inShortcuts == null ? '' : `<button class="chip ghost" data-act="shortcut-toggle" data-id="${esc(id)}">${icon(inShortcuts ? 'check' : 'plus')}${inShortcuts ? 'In shortcuts' : 'Add to shortcuts'}</button>`}<button class="chip ghost" data-act="rename" data-id="${esc(id)}">${icon('pencil')}Rename</button>
-    ${section ? `<button class="chip ghost" data-act="move" data-sec="${esc(section)}">${icon('grip')}Reorder</button><button class="chip ghost" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}">${icon('eyeoff')}Hide from ${esc(sectionLabel(m, section))}</button>` : ''}${allOff}</div>`;
+    ${section ? `<button class="chip ghost" data-act="move" data-sec="${esc(section)}">${icon('grip')}Reorder</button><button class="chip ghost" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}">${icon('eyeoff')}Hide from ${esc(sectionLabel(m, section))}</button>` : ''}${allOff}${pics}</div>`;
 }
 
 /** The panes a light's panel offers: White (shades of white), Color, and Effects (its effects and saved presets). */
@@ -51,7 +51,7 @@ function currentHs(e) {
   return [30, 0];
 }
 
-export function lightSheet(e, m, section, {tab, inShortcuts = null, locked = false, ids = false, skip = null} = {}) {
+export function lightSheet(e, m, section, {tab, inShortcuts = null, locked = false, ids = false, skip = null, pics = ''} = {}) {
   const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0;
   const room = m.rooms[e.room]?.name || '';
   const tabs = lightTabs(e);
@@ -73,7 +73,7 @@ export function lightSheet(e, m, section, {tab, inShortcuts = null, locked = fal
           <button class="btn ${e.on ? '' : 'primary'}" data-act="toggle" data-id="${esc(e.id)}">${icon('power')}${e.on ? 'Turn off' : 'Turn on'}</button>
           <button class="btn" data-act="more" data-id="${esc(e.id)}">More settings</button>
         </div>
-        ${sharedChips(m, e.id, section, inShortcuts, locked, skip)}
+        ${sharedChips(m, e.id, section, inShortcuts, locked, skip, pics)}
       </div>
     </div>${ids ? menuIdLine(e.id) : ''}`;
 }
@@ -102,7 +102,7 @@ function effectsPane(e) {
 }
 
 /** A fan's panel: speed (a slider, steps or percent), presets, oscillation and direction — whichever it supports. */
-export function fanSheet(e, m, section, {inShortcuts = null, locked = false, ids = false, skip = null} = {}) {
+export function fanSheet(e, m, section, {inShortcuts = null, locked = false, ids = false, skip = null, pics = ''} = {}) {
   const room = m.rooms[e.room]?.name || '', n = e.speeds, id = esc(e.id), step = fanStep(e);
   const frac = e.on ? (n ? step / n : 1) : 0;
   const steps = !n ? [] : n <= 6 ? [...Array(n)].map((_, i) => [i + 1, speedLabel(e, i + 1)]) : [25, 50, 75, 100].map(p => [Math.max(1, Math.round(p * n / 100)), `${p}%`]);
@@ -121,13 +121,13 @@ export function fanSheet(e, m, section, {inShortcuts = null, locked = false, ids
           <button class="btn ${e.on ? '' : 'primary'}" data-act="toggle" data-id="${id}">${icon('power')}${e.on ? 'Turn off' : 'Turn on'}</button>
           <button class="btn" data-act="more" data-id="${id}">More settings</button>
         </div>
-        ${sharedChips(m, e.id, section, inShortcuts, locked, skip)}
+        ${sharedChips(m, e.id, section, inShortcuts, locked, skip, pics)}
       </div>
     </div>${ids ? menuIdLine(e.id) : ''}`;
 }
 
 /** A shade, blind, awning or other cover: only the buttons it supports, and a slider where it can stop part way. Opening a garage, gate or door asks first. */
-export function coverSheet(e, m, section, {locked = false, ids = false, skip = null} = {}) {
+export function coverSheet(e, m, section, {locked = false, ids = false, skip = null, pics = ''} = {}) {
   const f = e.features || 0, id = esc(e.id), room = m.rooms[e.room]?.name || '', at = e.state === 'closed' ? 0 : e.position ?? (e.state === 'open' ? 100 : 0), slides = (f & COVER.position) && !e.access;
   const btn = (bit, attrs, ic, label, off = false) => (f & bit ? `<button class="btn" ${attrs} ${off ? 'disabled' : ''}>${icon(ic)}${label}</button>` : '');
   const main = [btn(COVER.open, e.access ? `data-act="ask-garage-open" data-id="${id}"` : `data-act="cover" data-id="${id}" data-v="open"`, 'upload', 'Open', e.state === 'open' && (e.position == null || e.position >= 100)),
@@ -140,7 +140,7 @@ export function coverSheet(e, m, section, {locked = false, ids = false, skip = n
         <div class="cover-btns">${main || '<p class="hint">Home Assistant offers no open or close for this one.</p>'}</div>
         ${tilt ? `<div class="sect-t">Slats</div><div class="cover-btns">${tilt}</div>` : ''}
         <div class="sheet-actions" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn" data-act="more" data-id="${id}">More settings</button></div>
-        ${sharedChips(m, e.id, section, null, locked, e.access ? null : skip)}
+        ${sharedChips(m, e.id, section, null, locked, e.access ? null : skip, e.access ? '' : pics)}
       </div>
     </div>${ids ? menuIdLine(e.id) : ''}`;
 }

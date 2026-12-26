@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.7.1 (not released yet)
+
+- **A device's photo from a room:** holding a light, fan or shade in a room's popup opens its panel, which had no way to add a photo. Its buttons now have **Add a photo** for administrators, and once it has one, **Change photo**, **Show on every display** and **Remove photo**, the same as the hold menu. In rooms the photo shows with **Settings → Rooms → Device tiles → Round** or **Photo**, and the message after adding one says so.
+- **The room's photo in its popup is on by default:** **Settings → Rooms → Room photo in the popup** is now on for new displays, and turned on once for displays set up before. Rooms without a picture look as before, and you can turn it off.
+- **Small device tiles by default:** **Settings → Rooms → Device tiles** now starts on **Small**, so a room's devices fit without scrolling. Displays that were on Auto or Large move to Small once; Round and Photo, chosen for photos, stay. You can change it back.
+
 ## 3.7.0 (2026-12-26)
 
 - **Room pictures on Tiles** ([#40](https://github.com/power-geek-tech/pg-dash-next/issues/40)): **Settings → Home Page → Room tiles** is *Plain* (as before) or *Photo*. With Photo, a room tile shows the picture set in the room's area settings in Home Assistant, with a dark shade over it so the text and buttons stay easy to read. Rooms without a picture stay plain, and so does one whose picture doesn't load. **Gray when the lights are off** shows under it and is the same switch as the Rooms page's, so a room's picture goes gray while all its lights are off. The picture is loaded at tile size and kept by the browser, so changing screens doesn't load it again. There's no upload in PG Dash: set the picture in Home Assistant under Settings → Areas.
