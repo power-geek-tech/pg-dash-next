@@ -418,7 +418,8 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   });
   if (announce) SERVICES.hannounce = {announce: () => {}, replay: () => {}};
 
-  const uploads = new Map([['demophoto', 'clock-photo.svg'], ['demodev1', 'cam-porch.svg'], ['demodev2', 'clock-photo.svg'], ['demodev3', 'cam-backyard.svg'], ['demobad', 'no-such-photo.jpg']]);   // ckphoto=1: Clock Mode's background photo, as if uploaded; dphoto=1: device photos
+  const uploads = new Map([['demophoto', 'clock-photo.svg'], ['demodev1', 'cam-porch.svg'], ['demodev2', 'clock-photo.svg'], ['demodev3', 'cam-backyard.svg'], ['demobad', 'no-such-photo.jpg'],
+    ...['ceiling-light', 'floor-lamp', 'pendants', 'desk-lamp', 'ceiling-fan', 'shades', 'coffee-maker'].map(n => [`demoph-${n}`, `scenes/${n}.svg`])]);   // the demo house's device photos (3.7.5)   // ckphoto=1: Clock Mode's background photo, as if uploaded; dphoto=1: device photos
   const hass = {
     config: {version: '2026.12.3', allowlist_external_dirs: ['/config/www', '/media'], unit_system: {temperature: '°F', length: 'mi', wind_speed: 'mph', pressure: 'psi', accumulated_precipitation: 'in'}, time_zone: 'America/New_York'},
     states: house.states, themes: {darkMode: dark}, locale: {time_format: '12', language: 'en'}, language: 'en',

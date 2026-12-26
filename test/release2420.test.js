@@ -37,7 +37,7 @@ const part = (html, key) => html.split(`data-key="${key}"`)[1]?.split('</section
 test('a display saved before 2.42.0 keeps its Home: all three cards start hidden, once; a new one hides only the camera', () => {
   const old = normalizeProfile({id: 'a', room: 'den', hidden: {'home-cards': ['card.sc']}});
   assert.deepEqual(old.hidden['home-cards'], ['card.sc', 'card.media', 'card.camera', 'card.sports', 'card.chores', 'card.todo']);
-  assert.equal(old.homeV, 2);
+  assert.equal(old.homeV, 3);
   const shown = normalizeProfile({...old, ...hidePatch(old, HOME_CARDS, 'card.media', false)});
   assert.ok(!shown.hidden['home-cards'].includes('card.media'), 'after that, their choice stands');
   assert.deepEqual(prof().hidden, {'home-cards': ['card.camera', 'card.chores', 'card.todo']});

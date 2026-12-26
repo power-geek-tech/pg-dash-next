@@ -20,7 +20,7 @@ test('every question needs an answer, and None is one for the room', () => {
   assert.equal(setupMove(s, 1), s, 'no skipping an unanswered question');
   s = answer(s, 'android', 'tablet');
   assert.equal(s.step, 'deviceSize');
-  assert.deepEqual(setupSteps(s), ['name', 'os', 'deviceType', 'deviceSize', 'room', 'look', 'preset', 'review']);   // Quick Setup, since Follow-up 13
+  assert.deepEqual(setupSteps(s), ['name', 'os', 'deviceType', 'deviceSize', 'room', 'look', 'photos', 'tiles', 'preset', 'review']);   // Quick Setup, since Follow-up 13
   assert.equal(setupMove(s, 1).step, 'deviceSize', 'the tablet size is required');
   s = setupPick(s, 'mini');
   assert.equal(setupDone(s), false);
@@ -28,6 +28,7 @@ test('every question needs an answer, and None is one for the room', () => {
   assert.equal(s.step, 'look', 'how it looks is asked next (item 115)');
   s = setupPick(s, 'light');
   assert.equal(setupDone(s), false, 'the preset is asked next');
+  s = setupPick(setupPick(s, 'no'), 'large');   // room photos and device tiles (3.7.5)
   s = withDraft(setupPick(s, 'house'), defaultProfile('d'), m);
   assert.equal(setupDone(s), true);
   assert.deepEqual(setupPatch(s), {os: 'android', deviceType: 'tablet', deviceSize: 'mini', room: null, deviceName: 'Den tablet', name: 'Den tablet', theme: 'light'});
@@ -36,7 +37,7 @@ test('every question needs an answer, and None is one for the room', () => {
 test('tablet sizes are tailored to the system; phones skip them', () => {
   assert.deepEqual(sizesFor('ios').map(z => z.label), ['iPad mini', 'iPad', 'iPad Pro 11″', 'iPad Pro 13″']);
   assert.deepEqual(sizesFor('android').map(z => z.label), ['Mini', 'Small', 'Medium', 'Large']);
-  assert.deepEqual(setupSteps(answer(fresh(), 'ios', 'phone')), ['name', 'os', 'deviceType', 'room', 'look', 'preset', 'review']);
+  assert.deepEqual(setupSteps(answer(fresh(), 'ios', 'phone')), ['name', 'os', 'deviceType', 'room', 'look', 'photos', 'tiles', 'preset', 'review']);
   const html = renderSetup(answer(fresh(), 'ios', 'tablet'), {m});
   assert.match(html, /iPad mini[\s\S]*iPad Pro 11″[\s\S]*iPad Pro 13″/);
   assert.doesNotMatch(html, /Echo Show|>Medium</);
@@ -173,7 +174,7 @@ test('setup tags what it detects: type, and size only from a recognized model', 
 
 test('a computer is asked for its resolution, and it is detected through display scaling and zoom', () => {
   let s = answer(fresh(), 'computer');
-  assert.deepEqual(setupSteps(s), ['name', 'os', 'deviceSize', 'room', 'look', 'preset', 'review']);
+  assert.deepEqual(setupSteps(s), ['name', 'os', 'deviceSize', 'room', 'look', 'photos', 'tiles', 'preset', 'review']);
   const win = (width, height, ratio = 1) => detectDevice({ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', touchPoints: 10, width, height, ratio}).deviceSize;
   const html = renderSetup(s, {m, detected: {os: 'computer', deviceType: 'desktop', deviceSize: 'pc-large'}});
   assert.match(html, /Small[\s\S]*Below 1080p[\s\S]*Medium[\s\S]*Large[\s\S]*1440p[\s\S]*Detected[\s\S]*Extra large[\s\S]*4K/);

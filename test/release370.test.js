@@ -439,7 +439,7 @@ test('115: a new display is asked Auto, Dark or Light after its room; synced, up
   assert.match(html, /How should it look\?[\s\S]*Settings → Appearance[\s\S]*Auto[\s\S]*Light by day, dark at night[\s\S]*Dark[\s\S]*Light/);
   assert.match(html, /data-act="setup-next" disabled/, 'an answer is needed');
   s = setupPick(s, 'dark');
-  assert.equal(s.step, 'preset');
+  assert.equal(s.step, 'photos', 'then room photos (3.7.5)');
   assert.equal(setupPatch(s).theme, 'dark');
   assert.equal(setupPatch({...s, look: 'purple'}).theme, undefined, 'only Auto, Dark or Light');
   const used = {...defaultProfile('d'), os: 'android', deviceType: 'tablet', deviceSize: 'medium', room: 'den', seen: 'x', preset: 'house'};

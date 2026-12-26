@@ -236,7 +236,9 @@ export function setupSteps(s) {
   const named = s.upgrade || (s.edit && s.start !== 'sync') ? [] : ['name'];   // a new display, or syncing from Settings, is named first
   const first = !s.others?.length ? named : s.edit ? [...named, 'syncWith'] : ['start', ...named, ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];   // from Settings (edit): straight to the list
   if (s.start === 'sync') return [...first, ...device, ...(leftoversFor(s).length ? ['leftover'] : [])];   // the rest is the display it syncs with
-  return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['look', 'preset', 'review'])];
+  // 3.7.5: then room photos, the size of device tiles, and (with photos) whether photos show the room's name.
+  const photos = ['photos', 'tiles', ...(s.photos === 'yes' ? ['photoNames'] : [])];
+  return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['look', ...photos, 'preset', 'review'])];
 }
 export const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : step === 'name' ? !!s.deviceName?.trim() : !!s[step]);
 export const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
@@ -254,6 +256,7 @@ export function setupPick(s, value) {
   if (s.step === 'review') return s;
   const next = {...s, [s.step]: value};
   if (['room', 'preset', 'deviceType', 'os'].includes(s.step) && value !== s[s.step]) next.draft = null;   // the suggestions depend on these
+  if (s.step === 'photos' && value !== s.photos) { next.tiles = null; next.photoNames = null; }   // the next two questions read differently with photos
   if (s.quick) return setupMove(next, 1);
   const types = typesFor(next.os);
   if (!types.includes(next.deviceType)) next.deviceType = types.length === 1 ? types[0] : null;   // only one kind: not asked

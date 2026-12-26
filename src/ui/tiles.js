@@ -391,7 +391,7 @@ export const TILE_VIEWS = {
     const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && !e.members && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
     const {pic, cls: picCls} = roomPhoto(ctx, rid);
     const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}<span class="tt-pt">${esc(e.name)}</span></button>`;
-    return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${picCls}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}°` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', name)}
+    return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${picCls}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}°` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', pic && ctx.p.photoNames === false ? '' : name)}
       <div>${t != null ? `<div class="tt-v num">${tlR(t)}°${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
       ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}"><span class="tt-pt">${esc(ctx.m.entities[x].name)}</span></button>`).join('')}</div>` : ''}</div>`};
   },

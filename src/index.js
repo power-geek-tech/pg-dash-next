@@ -9,7 +9,7 @@ import {micState, muteMicCalls} from './core/voice.js';
 import {motionState} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
 import {tilePhotoOf, withTilePhoto, TILE_PHOTO_MAX, deviceTileSize} from './core/tilephotos.js';
-import {PAGES, photoLinkPatch, roomPhotosOn, createProfileStore, CLIMATE_SC_MAX, CAM_SC_MAX, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, namedPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
+import {PAGES, photoLinkPatch, setupPhotoPatch, roomPhotosOn, createProfileStore, CLIMATE_SC_MAX, CAM_SC_MAX, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, namedPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, helperChange, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, mediaOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
@@ -4816,7 +4816,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on · turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'mediaByRoom', 'roomsGray', 'roomPopPhoto', 'roomActivity', 'airTips', 'roomCamera', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'mediaByRoom', 'roomsGray', 'photoNames', 'roomPopPhoto', 'roomActivity', 'airTips', 'roomCamera', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
         if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});   // the Energy card switch: 'auto', or off   // the Alarm clock switch: 'off', or back to Automatic
@@ -4958,7 +4958,7 @@ class PgDash extends HTMLElement {
           return;
         }
         if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, deviceName: s.deviceName?.trim() || null}, s.edit, s.leftover === 'delete' ? leftoversFor(s).map(o => o.id) : []);
-        const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
+        const patch = {...setupPatch(s), ...(s.edit || s.upgrade ? {} : setupPhotoPatch(s, this._profile)), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
         if (!s.edit && s.room === '' && s.spaceName != null) Object.assign(patch, spaceNamePatch(this._profile, s.spaceName));   // Custom (no single room), named
         if (name && !patch.name && this._profile.name === 'New display') patch.name = `${name} display`;
         if (!s.edit) patch.seen = deviceMark();

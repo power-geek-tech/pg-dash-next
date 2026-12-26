@@ -146,6 +146,22 @@ export function mediaBlocks({layout}) {
     std: isStacked(layout?.name) ? [ids] : padColumns(ids.map(id => [id]), layout?.name === 'wide' ? 3 : 2)};
 }
 
+/**
+ * One speaker or TV as a row: its artwork, name, room and what's on, with play/pause and, while it plays, its volume. The Media page's
+ * list (tap to show it in the large player) and, since 3.7.5, a phone's Speakers & TVs card on Home (tap for its player, hold for its menu,
+ * volume whenever it's on), which shows the room only when the player's name doesn't already say it.
+ */
+export function playerListRow(e, ctx, {sec = 'players', act = 'sel-player', picked = false, room = true, vol = 'playing'} = {}) {
+  const {m, hassUrl} = ctx, b = itemBits(ctx, sec, e.id, {grip: true}), on = e.available && !isOff(e);
+  const roomName = room ? m.rooms[e.room]?.name : '';
+  const where = roomName && !(vol === 'on' && e.name.toLowerCase().includes(roomName.toLowerCase())) ? roomName : '';
+  const showVol = !b.on && (vol === 'on' ? on : e.state === 'playing' || e.state === 'buffering');
+  return `<div role="button" tabindex="0" class="player ${picked ? 'picked' : ''}${b.cls}" ${b.on ? '' : `data-act="${act}" data-id="${esc(e.id)}"`} ${b.attrs} data-key="pl-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
+        ${on ? artOf(e, hassUrl) : `<div class="art off">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`}
+        <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([where, ...(!e.available ? ["Isn’t responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' · '))}</span></div>
+        ${b.on ? b.grip : on && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${showVol ? volumeRow(e, {labels: true, m}) : ''}</div>`;
+}
+
 export function renderMedia(ctx) {
   const {m, p, selPlayer, hassUrl} = ctx;
   const list = playerOrder(m, p);
@@ -154,10 +170,7 @@ export function renderMedia(ctx) {
   const offline = m.offlinePlayers.filter(id => playerOn(p, m, m.entities[id]) && !list.includes(m.entities[id])).length;
   const playing = list.filter(e => e.state === 'playing').length, on = list.filter(e => e.available && !isOff(e)).length;
   const player = `<section class="card bigplayer" data-key="bp-${esc(sel.id)}">${bigPlayer(sel, ctx)}</section>`;
-  const row = e => { const b = itemBits(ctx, 'players', e.id, {grip: true}); return `<div role="button" tabindex="0" class="player ${e.id === sel.id ? 'picked' : ''}${b.cls}" ${b.on ? '' : `data-act="sel-player" data-id="${esc(e.id)}"`} ${b.attrs} data-key="pl-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
-        ${isOff(e) || !e.available ? `<div class="art off">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>` : artOf(e, hassUrl)}
-        <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([groups ? '' : m.rooms[e.room]?.name, ...(!e.available ? ["Isn’t responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' · '))}</span></div>
-        ${b.on ? b.grip : e.available && !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true, m}) : ''}</div>`; };
+  const row = e => playerListRow(e, ctx, {picked: e.id === sel.id, room: !groups});
   const moving = itemBits(ctx, 'players', list[0].id).on, groups = !moving && p.mediaByRoom ? playersByRoom(m, p, list) : null;
   const players = `<section class="card scroll" data-key="players"><div class="card-h"><h3>Speakers &amp; TVs</h3></div><div class="players${groups ? ' by-room' : ''}" ${sectionAttr('players')}>
       ${groups ? groups.map(([id, name, es]) => `<div class="sect-t pl-room" data-key="plr-${esc(id)}">${esc(name)}</div>${es.map(row).join('')}`).join('') : list.map(row).join('')}

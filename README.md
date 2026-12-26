@@ -94,6 +94,14 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.7.5
+
+- 🖼️ **Setup asks about room photos and tile size**, and with photos whether to show room names, so a new display looks right from the start.
+- 🔊 **A phone's speakers and TVs are compact rows** with play/pause and volume, and a hold to change the player. A speaker chosen earlier now shows on Home.
+- 🏷️ **Names on photos**: show room photos with or without their names, in Settings → Rooms.
+- 💬 **Toasts are readable in light mode**, in every theme.
+- 🧪 **The demo has room and device photos.**
+
 ## What's new in 3.7.4
 
 - 📱 **More than six shortcuts on a phone**: swipe between pages of six, like a phone's home screen, with dots to show where you are.

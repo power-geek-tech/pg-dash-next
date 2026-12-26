@@ -41,7 +41,7 @@ test('setup starts with New display or Sync with another, once there is a displa
   const html = renderSetup(s, {m});
   assert.match(html, /New display/);
   assert.match(html, /Sync with another/);
-  assert.deepEqual(setupSteps(setupPick(s, 'new')), ['start', 'name', 'os', 'deviceType', 'room', 'look', 'preset', 'review'], 'new: named, then setup and Quick Setup as before');
+  assert.deepEqual(setupSteps(setupPick(s, 'new')), ['start', 'name', 'os', 'deviceType', 'room', 'look', 'photos', 'tiles', 'preset', 'review'], 'new: named, then setup and Quick Setup as before');
   s = setupPick(s, 'sync');
   assert.equal(s.step, 'name');
   assert.match(renderSetup(s, {m}), /data-setup-name/);

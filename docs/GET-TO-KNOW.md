@@ -46,7 +46,7 @@ Everything in PG Dash works with three touches. Learn these and you know the who
 
 ## Setting up a display
 
-The first time PG Dash opens on a screen, it asks a few questions: what the device is, how big it is, which room it's in, and whether it should be **Light**, **Dark** or **Auto** (light by day, dark at night). More themes are in **Settings → Appearance**. Then it offers a **starting point**: the whole home, a bedroom, a kids' room or a guest room.
+The first time PG Dash opens on a screen, it asks a few questions: what the device is, how big it is, which room it's in, and whether it should be **Light**, **Dark** or **Auto** (light by day, dark at night). More themes are in **Settings → Appearance**. Then *(3.7.5)* whether to show **room photos** (each room's picture from its area in Home Assistant), how big device tiles should be (with photos: **Small** is Round, a device's photo in a circle, and **Large** is Photo, the photo behind the tile; without: small or large icons), and, with photos, whether the photos show the **room's name**. All of it can be changed later in **Settings → Rooms**. Then it offers a **starting point**: the whole home, a bedroom, a kids' room or a guest room.
 
 <img src="screenshots/quick-setup.webp" alt="Quick Setup's starting points" width="100%">
 
@@ -107,6 +107,7 @@ Home is the page a display opens on. It's built around **this display's room**, 
 - **A room's camera** *(3.7.0)*: in a room with a camera, the camera button opens its live view; closing it goes back to the room. With several *(3.7.1)*, it shows each one's snapshot: tap one for its live view, or hold it for its menu.
 - **All off in a room** *(3.7.1)*: turns off its lights, fans and switches. A refrigerator, freezer, ice maker or other kitchen appliance is left on; hold it and choose **Include in All off** to change that. Hold anything else and choose **Exclude from All off** to keep it on.
 - **Room photos** *(3.7.2)*: choosing **Photos** in Settings → Rooms → Room tiles, or **Photo** in Settings → Home Page → Room photos, turns on both, along with the room's photo in its popup and photos on device tiles and shortcuts.
+- **Names on photos** *(3.7.5)*: **Settings → Rooms → Names on photos** shows each room's photo with or without its name, on the Rooms page and Tiles. To hide just one room's name, press and hold it.
 - **A device's photo** *(3.7.1)*: an administrator can hold a light, fan, shade, switch or shortcut and choose **Add a photo**. It shows on every display that has photos turned on.
 - **Make it yours** *(3.7.0, Settings → Rooms)*: **Device tiles** (Large, Small, Round or Photo; Round, a photo in a circle, by default since 3.7.1), **Room photo in the popup**, and **Airing tips**, a quiet *Stuffy*, *Warm* or *Humid* when opening a window would help.
 
@@ -215,7 +216,7 @@ Since 3.0 it's called **Night Clock**, one of four screen savers. Set it up per 
 On a phone, PG Dash switches to a one-handed layout: Home is a single column, the page buttons sit at the bottom, and panels rise from the bottom and close with a swipe down or Back.
 
 - **Shortcuts** *(3.7.4)*: past six, they go in pages of six. Swipe left or right to move between them, like a phone's home screen; the dots underneath show which page you're on, and a tap on one goes there.
-- **Speakers & TVs**: a phone's Home shows only the speakers and TVs you choose. Use **Add a card → A speaker or TV**, or press and hold a player and turn on **Show on Home**.
+- **Speakers & TVs**: a phone's Home shows only the speakers and TVs you choose, each as a compact row with play/pause and its volume *(3.7.5)*. Use **Add a card → A speaker or TV**, or press and hold a player and turn on **Show on Home**. Tap a row for its player; press and hold it for **Change media player** and more. The card folds up like the others.
 
 <img src="screenshots/phone-home.webp" alt="PG Dash on a phone" width="320">
 

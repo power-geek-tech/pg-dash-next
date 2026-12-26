@@ -1,9 +1,9 @@
-// PG Dash (Next) v3.7.4 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.7.5 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // "PG Dash" and "Power Geek Technologies" are names of Power Geek Technologies. Copies must keep this notice and the license; forks must use a different name.
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.7.4';
+const PG_DASH_VERSION = '3.7.5';
 // \u2500\u2500 src/core/names.js
 const SEPARATORS = /\s+(?:Dimmer|Switch|Relay|Plug)\s+(?=\S)/i;
 function stripArea(label, areaName) {
@@ -4122,6 +4122,14 @@ if (v >= 2) return hidden;
 const cards = hidden['home-cards'] || [];
 return {...hidden, 'home-cards': [...new Set([...cards, ...(v >= 1 ? [] : ['card.media', 'card.camera', 'card.sports']), 'card.chores', 'card.todo'])]};
 }
+function withPhoneMedia(hidden, p, deviceType) {
+const cards = hidden['home-cards'] || [];
+if (p.homeV >= 3 || !(deviceType === 'phone' || p.layout === 'phone') || !cards.includes('card.media')) return hidden;
+if (!Object.values(p.roomPlayers || {}).some(ids => Array.isArray(ids) && ids.length)) return hidden;
+const left = cards.filter(id => id !== 'card.media'), out = {...hidden};
+if (left.length) out['home-cards'] = left; else delete out['home-cards'];
+return out;
+}
 function withoutOldCards({'home-cards': cards = [], ...rest}) {
 const left = cards.filter(id => id !== 'card.house');
 return left.length ? {...rest, 'home-cards': left} : rest;
@@ -4154,7 +4162,7 @@ guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
 return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+hideSidebar: false, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
@@ -4181,6 +4189,11 @@ return out;
 const RETIRED = ['pin', 'homePlayers', 'zoom'];
 function unknownFields(p, d) {
 return Object.fromEntries(Object.entries(p).filter(([k, v]) => !Object.hasOwn(d, k) && !RETIRED.includes(k) && k !== '__proto__' && v !== undefined && JSON.stringify(v).length < 20000).slice(0, 60));
+}
+function setupPhotoPatch(s, p) {
+if (s.photos === 'yes') return {...photoLinkPatch(p, true), deviceTiles: s.tiles === 'large' ? 'photo' : 'smallphoto', photoNames: s.photoNames !== 'hide'};
+if (s.photos === 'no') return {deviceTiles: s.tiles === 'large' ? 'large' : 'small'};
+return {};
 }
 function photoLinkPatch(p, on) {
 const t = cleanTiles(p?.tiles);
@@ -4214,7 +4227,7 @@ Array.isArray(p.services) && !(p.navV >= 5) ? ['sports'] : [],
 Array.isArray(p.services) && !(p.navV >= 6) && p.services.includes('climate') ? ['weather'] : [])
 .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
 navV: 6,
-homeV: 2,
+homeV: 3,
 shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
 allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover|media_player|switch)\.[\w]+$/.test(s)))],
 allOffKeep: [...new Set((list(p.allOffKeep) || []).filter(s => /^(fan|switch)\.[\w]+$/.test(s)))],
@@ -4231,7 +4244,7 @@ vehicleKinds: cleanMap(p.vehicleKinds, (id, kind) => /^[\w-]+$/.test(id) && VEHI
 volumeFrom: cleanMap(p.volumeFrom, (id, from) => isPlayer(id) && isPlayer(from) && id !== from),
 aliases: Object.fromEntries(Object.entries(p.aliases && typeof p.aliases === 'object' ? p.aliases : {})
 .filter(([k, v]) => ITEM_ID.test(k) && typeof v === 'string' && v.trim()).slice(0, 300).map(([k, v]) => [k, v.trim().slice(0, 60)])),
-hidden: withNewCards(withoutOldCards(cleanSections(p.hidden)), p.homeV),
+hidden: withPhoneMedia(withNewCards(withoutOldCards(cleanSections(p.hidden)), p.homeV), p, cleanDevice(p).deviceType),
 order: cleanSections(p.order),
 energy: p.energy === 'auto' || (typeof p.energy === 'string' && /^sensor\.[\w]+$/.test(p.energy)) ? p.energy : null,
 alarm: p.alarm === 'off' || (typeof p.alarm === 'string' && /^sensor\.[\w]+$/.test(p.alarm)) ? p.alarm : null,
@@ -4323,6 +4336,7 @@ flatColor: p.flatColor === 'kind' ? 'kind' : 'neutral',
 flatPhoto: isUploadedPhoto(p.flatPhoto) ? p.flatPhoto : null,
 roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
 roomsGray: p.roomsGray === true,
+photoNames: p.photoNames !== false,
 roomPopPhoto: p.roomsV >= 1 ? p.roomPopPhoto === true : true,
 roomActivity: p.roomActivity !== false,
 airTips: p.airTips === true,
@@ -4948,7 +4962,7 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .gt.gt-pic>.tt-rph{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none;display:block}
 .gt.gt-pic>.tt-rph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .gt.gt-pic>.tt-rph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.5),rgba(0,0,0,.2) 45%,rgba(0,0,0,.72))}
-.gt.gt-pic .gi>span{margin:-6px -6px -6px 0;padding:6px;border-radius:99px;background:rgba(0,0,0,.42);text-shadow:none}   /* a thermostat's heat/cool icon on a room photo: a small dark circle (a pill for heat/cool) */
+.gt.gt-pic .gi>span{margin:-3px -3px -3px 0;padding:3px;border-radius:99px;background:rgba(0,0,0,.42);text-shadow:none}   /* a thermostat's heat/cool icon on a room photo: a small dark circle (a pill for heat/cool) */
 .gt.gt-gray>.tt-rph img{filter:grayscale(1) brightness(.8)}
 .sc.on{background:rgba(var(--glow),.22);border-color:rgba(var(--glow),.45)}
 .sc.on .ic{background:var(--accent);color:var(--accent-ink)}
@@ -6194,6 +6208,8 @@ drapes:'<path d="M3 4h18"/><path d="M5 4c0 6 1 11.5 3.5 16H5Z"/><path d="M19 4c0
 covers:'<rect x="4" y="3.5" width="16" height="17" rx="1.5"/><path d="M4 8h16M4 12.5h16"/><path d="m9.5 16 2.5 2.2 2.5-2.2"/>',
 blinds:'<path d="M3.5 4h17"/><path d="M5.5 4v11h13V4"/><path d="M5.5 7.7h13M5.5 11.3h13"/><path d="M12 15v4"/><circle cx="12" cy="20" r="1"/>',
 hand:'<path d="M9 11.5V5a1.6 1.6 0 0 1 3.2 0v5"/><path d="M12.2 10.5a1.6 1.6 0 0 1 3.2 0v1"/><path d="M15.4 11.8a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.8a6 6 0 0 1-4.6-2.2L4.2 15a1.6 1.6 0 0 1 2.4-2.1L9 15"/>',
+image:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m3.5 18 5.5-5.5 3.5 3.5 2.5-2.5 5.5 5.5"/>',
+circle:'<circle cx="12" cy="12" r="8"/>',
 apps:'<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
 };
 function icon(name, cls = '') {
@@ -6653,7 +6669,7 @@ ${F} :is(*,*::before,*::after){backdrop-filter:none;-webkit-backdrop-filter:none
 ${F}[data-motion] .scrim{background:var(--scrim)}
 ${F}[data-theme] #sheet-root .sheet{background:var(--glass);border-color:var(--stroke-hi);box-shadow:0 40px 100px -30px rgba(0,0,0,.7)}
 ${F}[data-theme=light] #sheet-root .sheet{box-shadow:0 40px 100px -30px rgba(0,0,0,.25)}
-${F} .toast{background:var(--glass-solid);border-color:var(--stroke-hi)}
+${F} .toast{background:var(--glass-solid);border-color:var(--stroke-hi);color:var(--ink)}${F} .toast button{background:var(--track);color:var(--ink)}   /* the theme's own ink: on a light Flat (and every theme on it) the toast is light too, and white text vanished (3.7.5) */
 ${F}:not([data-bar]) .logo{background:var(--glass);border-color:var(--stroke)}
 ${F}[data-bar] .rail{background:var(--glass-solid);border-color:var(--stroke-hi)}
 ${F} .navbtn .dot{box-shadow:0 0 0 2px var(--amb-base)}
@@ -8347,7 +8363,8 @@ if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
 const named = s.upgrade || (s.edit && s.start !== 'sync') ? [] : ['name'];
 const first = !s.others?.length ? named : s.edit ? [...named, 'syncWith'] : ['start', ...named, ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];
 if (s.start === 'sync') return [...first, ...device, ...(leftoversFor(s).length ? ['leftover'] : [])];
-return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['look', 'preset', 'review'])];
+const photos = ['photos', 'tiles', ...(s.photos === 'yes' ? ['photoNames'] : [])];
+return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['look', ...photos, 'preset', 'review'])];
 }
 const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : step === 'name' ? !!s.deviceName?.trim() : !!s[step]);
 const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
@@ -8361,6 +8378,7 @@ function setupPick(s, value) {
 if (s.step === 'review') return s;
 const next = {...s, [s.step]: value};
 if (['room', 'preset', 'deviceType', 'os'].includes(s.step) && value !== s[s.step]) next.draft = null;
+if (s.step === 'photos' && value !== s.photos) { next.tiles = null; next.photoNames = null; }
 if (s.quick) return setupMove(next, 1);
 const types = typesFor(next.os);
 if (!types.includes(next.deviceType)) next.deviceType = types.length === 1 ? types[0] : null;
@@ -8802,6 +8820,150 @@ return `<div class="sheet-h">${s.stack.length ? `<button class="iconbtn" data-ac
       <div style="min-width:0"><h2>${esc(title)}</h2><span>${esc(crumbs.length > 1 ? crumbs.slice(0, -1).join(' \u203a ') + ' \u00b7 ' : '')}Plays on ${esc(e.name)}</span></div><span class="end" style="display:flex;gap:8px">${here}${closePlayerSheet}</span></div>
     ${sources.length > 1 ? `<div class="seg bsrc" role="tablist">${sources.map(x => `<button data-act="bsource" data-v="${esc(x.id)}" role="tab" aria-pressed="${x.id === s.via}">${esc(x.label)}</button>`).join('')}</div>` : ''}
     <div class="bbody">${body}</div>`;
+}
+// \u2500\u2500 src/ui/pagegrid.js
+function pageGrid(ctx, page, blocks, cls, draw) {
+const own = ownColumns(ctx.p, page, ctx.layout?.name, blocks.std);
+if (!own) return '';
+const item = id => blocks.items[id], cols = own.map(c => c.filter(id => !item(id).empty));
+if (cols.length === 1) {
+const groups = [];
+for (let i = 0, ids = cols[0]; i < ids.length; i++) {
+const last = groups[groups.length - 1];
+if (item(ids[i]).half && ids[i + 1] && item(ids[i + 1]).half) { groups.push({half: true, ids: [ids[i]]}, {half: true, ids: [ids[i + 1]]}); i++; }
+else if (last && !last.half) last.ids.push(ids[i]); else groups.push({ids: [ids[i]]});
+}
+return `<div class="pgrid ${cls}" style="grid-template-columns:repeat(2,minmax(0,1fr))">${groups.map((g, i) => `<div class="pcol${g.half ? '' : ' full'}">${draw(g.ids, i === groups.length - 1)}</div>`).join('')}</div>`;
+}
+const used = cols.filter(c => c.length), narrow = c => c.every(id => item(id).px), some = used.some(c => !narrow(c));
+const width = c => (some && narrow(c) ? `${Math.max(...c.map(id => item(id).px))}px` : `minmax(0,${Math.max(...c.map(id => item(id).weight || 1))}fr)`);
+return `<div class="pgrid ${cls}" style="grid-template-columns:${used.map(width).join(' ')}">${used.map((c, i) => `<div class="pcol">${draw(c, i === used.length - 1)}</div>`).join('')}</div>`;
+}
+const cardRuns = (ids, alone) => ids.reduce((runs, id) => { const last = runs[runs.length - 1]; if (last && !alone(id) && !alone(last[0])) last.push(id); else runs.push([id]); return runs; }, []);
+// \u2500\u2500 src/ui/media.js
+const ACTIVITY = {playing: 0, paused: 1, on: 2, idle: 2, buffering: 0, standby: 3, off: 4, unavailable: 5, unknown: 5};
+const mmss = s => (s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
+function playerOrder(m, p) {
+const natural = (p ? playersOn(p, m) : m.players).map(id => m.entities[id])
+.sort((a, b) => ((ACTIVITY[a.state] ?? 2) - (ACTIVITY[b.state] ?? 2)) || a.name.localeCompare(b.name)).map(e => e.id);
+return (p ? arranged(p, 'players', natural) : natural).map(id => m.entities[id]);
+}
+function pickPlayer(m, selected, roomId, p) {
+const list = playerOrder(m, p), picked = list.find(e => e.id === selected);
+if (picked) return picked;
+return list.find(e => e.room === roomId && e.state === 'playing') || list.find(e => e.state === 'playing')
+|| list.find(e => e.room === roomId && e.available && !isOff(e)) || list[0] || null;
+}
+function artOf(e, hassUrl, cls = 'art') {
+if (e.picture) return `<div class="${cls}" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>`;
+return `<div class="${cls} ph">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`;
+}
+function artworkSheet(e, {hassUrl}) {
+return `<button class="iconbtn art-x" data-act="close-sheet" aria-label="Close">${icon('x')}</button>
+    <img class="art-big" src="${esc(hassUrl(e.picture))}" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}">
+    ${e.title ? `<div class="art-cap"><b>${esc(e.title)}</b>${e.artist ? `<span>${esc(e.artist)}</span>` : ''}</div>` : ''}`;
+}
+const modeButton = (act, e, on, ic, label) => `<button class="mode ${on ? 'on' : ''}" data-act="media-${act}" data-id="${esc(e.id)}" data-key="md-${act}" aria-pressed="${on}" aria-label="${label}"><span class="iconbtn">${icon(ic)}</span><small>${label}</small></button>`;
+const pickChip = (e, kind) => (e.ctl[kind] ? `<button class="chip ghost" data-act="media-pick-open" data-id="${esc(e.id)}" data-k="${kind}">${icon(kind === 'sound' ? 'speaker' : 'input')}<span class="pc">${esc(e.ctl[kind].now || (kind === 'sound' ? 'Sound mode' : 'Source'))}</span></button>` : '');
+const groupChip = (m, p, e) => (e.group.length || groupable(m, e, playerOrder(m, p)).length ? `<button class="chip ghost ${e.group.length ? 'lit' : ''}" data-act="group-open" data-id="${esc(e.id)}">${icon('group')}${e.group.length ? `${e.group.length} together` : 'Group'}</button>` : '');
+const volumeChip = (m, p, e) => (!p.locked && (e.volumeFrom || volumeControl(e).kind !== 'level') && volumeChoices(m, e).length ? `<button class="chip ghost" data-act="volume-from-open" data-id="${esc(e.id)}">${icon('vol')}<span class="pc">${esc(e.volumeFrom ? `Volume: ${m.entities[e.volumeFrom].name}` : 'Volume from')}</span></button>` : '');
+function bigPlayer(e, {hassUrl, now, m, p}) {
+const room = m.rooms[e.room]?.name;
+const head = `<div class="eyebrow">${esc([room, e.name].filter(Boolean).join(' \u00b7 '))}</div>`;
+if (!e.available) return `${head}<div class="bp-empty">${icon('alert')}<div>${esc(e.name)} isn\u2019t responding</div></div>`;
+if (isOff(e)) return `${head}<div class="bp-empty">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}<div>${esc(e.name)} is off</div>
+    ${e.features & MP.on ? `<button class="btn primary" data-act="mpower" data-id="${esc(e.id)}" data-v="on">${icon('power')}Turn on</button>` : ''}</div>`;
+const prog = mediaProgress(e, now);
+const pos = prog != null ? prog * e.duration : null;
+const ctl = e.ctl, can = bit => !!(ctl.play.features & bit), active = ['playing', 'paused', 'buffering'].includes(e.state);
+return `${e.picture ? `<div class="bg" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : ''}${head}
+    <div class="bp-top">${e.picture ? `<button class="art art-open" style="background-image:url('${esc(hassUrl(e.picture))}')" data-act="artwork-open" data-id="${esc(e.id)}" aria-label="Show the artwork full screen"></button>` : artOf(e, hassUrl)}
+      <div class="meta"><div class="eyebrow" style="color:var(--accent)">${esc([e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On', e.station].filter(Boolean).join(' \u00b7 '))}</div>
+        <h2>${esc(e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing'))}</h2><div class="artist">${esc(e.title ? e.artist || '' : '')}</div>
+        ${e.title && e.release ? `<div class="bp-rel">${esc([e.release.album, e.release.label, e.release.year].filter(Boolean).join(' \u00b7 '))}</div>` : ''}
+        <div class="groups">${e.remote ? `<button class="chip ghost" data-act="remote-open" data-id="${esc(e.id)}">${icon('remote')}Remote</button>` : ''}${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div></div></div>
+    ${prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : '<div class="scrub-gap"></div>'}
+    <div class="transport">
+      ${ctl.shuffle ? modeButton('shuffle', e, ctl.shuffle.on, 'shuffle', ctl.shuffle.on ? 'Shuffle on' : 'Shuffle off') : ''}
+      <button class="iconbtn" data-act="media" data-cmd="prev" data-id="${esc(e.id)}" aria-label="Previous" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
+      <button class="playbtn" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'}>${icon(e.state === 'playing' ? 'pause' : 'play')}</button>
+      <button class="iconbtn" data-act="media" data-cmd="next" data-id="${esc(e.id)}" aria-label="Next" ${can(MP.next) ? '' : 'disabled'}>${icon('next')}</button>
+      ${ctl.repeat ? modeButton('repeat', e, ctl.repeat.mode !== 'off', ctl.repeat.mode === 'one' ? 'repeat1' : 'repeat', {off: 'Repeat off', all: 'Repeat all', one: 'Repeat one'}[ctl.repeat.mode]) : ''}</div>
+    <div class="vol">${volumeRow(e, {tapSet: true, big: true, m})}</div>`;
+}
+function playerSheet(e, ctx) {
+return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</span><div><h2>${esc(e.name)}</h2><span>${esc(ctx.m.rooms[e.room]?.name || 'Speakers & TVs')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="bigplayer sheet-player" data-key="sp-${esc(e.id)}">${bigPlayer(e, ctx)}</div>`;
+}
+function remoteSheet(e, ctx) {
+const k = (key, ic, label, cls = '') => `<button class="rc-k${cls}" data-act="rc-key" data-id="${esc(e.id)}" data-k="${key}" aria-label="${label}">${ic}</button>`;
+const arrow = deg => `<span style="display:grid;transform:rotate(${deg}deg)">${icon('chev')}</span>`;
+const can = bit => !!(e.features & bit), play = e.ctl?.play && (e.ctl.play.features & (MP.pause | MP.play));
+const extras = [
+play ? `<button class="rc-b" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="Play or pause">${icon(e.state === 'playing' ? 'pause' : 'play')}</button>` : '',
+can(MP.volume) || can(MP.step) ? `<button class="rc-b" data-act="vol-step" data-v="down" data-id="${esc(e.id)}" aria-label="Volume down">${icon('vol')}<b>\u2212</b></button><button class="rc-b" data-act="vol-step" data-v="up" data-id="${esc(e.id)}" aria-label="Volume up">${icon('vol')}<b>+</b></button>` : '',
+].join('');
+return `<div class="sheet-h"><button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button><div><h2>${esc(e.name)}</h2><span>Remote \u00b7 ${esc(REMOTE_NAMES[e.remote?.platform] || 'TV')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="rmt" data-key="rmt-${esc(e.id)}">
+      <div class="rc-pad">${k('up', arrow(-90), 'Up', ' u')}${k('left', arrow(180), 'Left', ' l')}${k('ok', '<b>OK</b>', 'OK', ' ok')}${k('right', arrow(0), 'Right', ' r')}${k('down', arrow(90), 'Down', ' d')}</div>
+      <div class="rc-row">${k('back', `${icon('back')}<span>Back</span>`, 'Back', ' w')}${k('home', `${icon('home')}<span>Home</span>`, 'Home', ' w')}</div>
+      ${extras ? `<div class="rc-row">${extras}</div>` : ''}
+    </div>`;
+}
+const REMOTE_CSS = `
+.rmt{display:flex;flex-direction:column;align-items:center;gap:18px;padding:6px 0 10px}
+.rc-pad{display:grid;grid-template-columns:repeat(3,76px);grid-template-rows:repeat(3,76px);gap:8px;padding:12px;border-radius:50%;background:var(--track)}
+.rc-k{display:grid;place-items:center;padding:0;line-height:1;border-radius:50%;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);touch-action:manipulation}
+.rc-k:active{background:rgba(var(--glow),.25)}
+.rc-k svg.i{width:26px;height:26px}
+.rc-k.u{grid-area:1/2}.rc-k.l{grid-area:2/1}.rc-k.ok{grid-area:2/2;background:var(--accent);color:var(--accent-ink);border-color:transparent}.rc-k.r{grid-area:2/3}.rc-k.d{grid-area:3/2}
+.rc-k.ok b{font-size:18px;font-weight:700}
+.rc-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.rc-k.w{border-radius:99px;display:flex;gap:8px;padding:0 22px;height:52px;font-size:15px;font-weight:600}
+.rc-k.w svg.i{width:20px;height:20px}
+.rc-b{display:flex;align-items:center;gap:4px;height:52px;min-width:64px;justify-content:center;padding:0 16px;border-radius:99px;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);font-size:18px}
+.rc-b svg.i{width:20px;height:20px}
+.rc-b:active{background:rgba(var(--glow),.25)}
+.pg[data-layout=mini] .rc-pad{grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px)}
+`;
+function playersByRoom(m, p, list) {
+const order = shownRooms(p, m).flatMap(([, , rs]) => rs), at = r => { const i = order.indexOf(r); return i < 0 ? order.length : i; };
+const by = new Map();
+for (const e of list) { const r = m.rooms[e.room] ? e.room : ''; if (!by.has(r)) by.set(r, []); by.get(r).push(e); }
+const out = [...by].map(([r, es]) => [r || 'none', r ? m.rooms[r].name : 'No room', es]);
+out.sort((a, b) => (a[0] === 'none') - (b[0] === 'none') || at(a[0]) - at(b[0]) || a[1].localeCompare(b[1]));
+return out.length === 1 && out[0][0] === 'none' ? null : out;
+}
+function mediaBlocks({layout}) {
+const ids = ['card.player', 'card.players'];
+return {items: {'card.player': {name: 'Large player', icon: 'music', weight: 1.35}, 'card.players': {name: 'Speakers & TVs', icon: 'speaker'}},
+std: isStacked(layout?.name) ? [ids] : padColumns(ids.map(id => [id]), layout?.name === 'wide' ? 3 : 2)};
+}
+function playerListRow(e, ctx, {sec = 'players', act = 'sel-player', picked = false, room = true, vol = 'playing'} = {}) {
+const {m, hassUrl} = ctx, b = itemBits(ctx, sec, e.id, {grip: true}), on = e.available && !isOff(e);
+const roomName = room ? m.rooms[e.room]?.name : '';
+const where = roomName && !(vol === 'on' && e.name.toLowerCase().includes(roomName.toLowerCase())) ? roomName : '';
+const showVol = !b.on && (vol === 'on' ? on : e.state === 'playing' || e.state === 'buffering');
+return `<div role="button" tabindex="0" class="player ${picked ? 'picked' : ''}${b.cls}" ${b.on ? '' : `data-act="${act}" data-id="${esc(e.id)}"`} ${b.attrs} data-key="pl-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
+        ${on ? artOf(e, hassUrl) : `<div class="art off">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`}
+        <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([where, ...(!e.available ? ["Isn\u2019t responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' \u00b7 '))}</span></div>
+        ${b.on ? b.grip : on && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${showVol ? volumeRow(e, {labels: true, m}) : ''}</div>`;
+}
+function renderMedia(ctx) {
+const {m, p, selPlayer, hassUrl} = ctx;
+const list = playerOrder(m, p);
+if (!list.length) return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1></div><div class="empty">${m.players.length ? `No speakers or TVs are on for this display, or their rooms are off. ${settingsLink('media', 'Media')}` : 'No speakers or TVs found in Home Assistant.'}</div></div>`;
+const sel = pickPlayer(m, selPlayer, p.room, p);
+const offline = m.offlinePlayers.filter(id => playerOn(p, m, m.entities[id]) && !list.includes(m.entities[id])).length;
+const playing = list.filter(e => e.state === 'playing').length, on = list.filter(e => e.available && !isOff(e)).length;
+const player = `<section class="card bigplayer" data-key="bp-${esc(sel.id)}">${bigPlayer(sel, ctx)}</section>`;
+const row = e => playerListRow(e, ctx, {picked: e.id === sel.id, room: !groups});
+const moving = itemBits(ctx, 'players', list[0].id).on, groups = !moving && p.mediaByRoom ? playersByRoom(m, p, list) : null;
+const players = `<section class="card scroll" data-key="players"><div class="card-h"><h3>Speakers &amp; TVs</h3></div><div class="players${groups ? ' by-room' : ''}" ${sectionAttr('players')}>
+      ${groups ? groups.map(([id, name, es]) => `<div class="sect-t pl-room" data-key="plr-${esc(id)}">${esc(name)}</div>${es.map(row).join('')}`).join('') : list.map(row).join('')}
+    </div></section>`;
+return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing \u00b7 ${on} on \u00b7 ${list.length} speakers &amp; TVs${offline ? ` \u00b7 ${offline} offline` : ''}</span>${mediaOffCalls(list, p.allOffSkip).count ? `<span class="end"><button class="chip" data-act="media-off">${icon('power')}All media off</button></span>` : ''}</div>
+  ${pageGrid(ctx, 'media', mediaBlocks(ctx), 'media', ids => ids.map(id => (id === 'card.player' ? player : players)).join('')) || `<div class="media">${player}${players}</div>`}</div>`;
 }
 // \u2500\u2500 src/ui/hacards.js
 const haCloseX = `<span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span>`;
@@ -9483,32 +9645,15 @@ return `<section class="card roomcard a-room${media ? '' : ' no-media'}" data-ke
 function homeMedia(ctx, heading = true) {
 const {m} = ctx, {ids} = homePlayers(ctx), sec = 'home-media', arranging = ctx.arrange === sec;
 const multi = ids.length > 1;
+const phone = ctx.layout?.name === 'phone';
 const rows = ids.map(id => {
+if (phone) return playerListRow(m.entities[id], ctx, {sec, act: 'player-open', vol: 'on'});
 const b = itemBits(ctx, sec, id);
 return playerRow(m.entities[id], ctx, {hold: b.attrs, cls: b.cls, badge: b.badge, multi, roomId: ctx.p.room});
 }).join('');
 if (!ids.length && !arranging && ctx.p.mediaAdd === false) return '';
 return `${arranging || !heading ? '' : homeMediaHeading(ids.length)}<div class="home-media ${arranging ? 'arranging' : ''} ${ids.length ? '' : 'none'}" ${sectionAttr(sec)}>${rows}${arranging ? '' : addPlayerButton(ids.length)}</div>`;
 }
-// \u2500\u2500 src/ui/pagegrid.js
-function pageGrid(ctx, page, blocks, cls, draw) {
-const own = ownColumns(ctx.p, page, ctx.layout?.name, blocks.std);
-if (!own) return '';
-const item = id => blocks.items[id], cols = own.map(c => c.filter(id => !item(id).empty));
-if (cols.length === 1) {
-const groups = [];
-for (let i = 0, ids = cols[0]; i < ids.length; i++) {
-const last = groups[groups.length - 1];
-if (item(ids[i]).half && ids[i + 1] && item(ids[i + 1]).half) { groups.push({half: true, ids: [ids[i]]}, {half: true, ids: [ids[i + 1]]}); i++; }
-else if (last && !last.half) last.ids.push(ids[i]); else groups.push({ids: [ids[i]]});
-}
-return `<div class="pgrid ${cls}" style="grid-template-columns:repeat(2,minmax(0,1fr))">${groups.map((g, i) => `<div class="pcol${g.half ? '' : ' full'}">${draw(g.ids, i === groups.length - 1)}</div>`).join('')}</div>`;
-}
-const used = cols.filter(c => c.length), narrow = c => c.every(id => item(id).px), some = used.some(c => !narrow(c));
-const width = c => (some && narrow(c) ? `${Math.max(...c.map(id => item(id).px))}px` : `minmax(0,${Math.max(...c.map(id => item(id).weight || 1))}fr)`);
-return `<div class="pgrid ${cls}" style="grid-template-columns:${used.map(width).join(' ')}">${used.map((c, i) => `<div class="pcol">${draw(c, i === used.length - 1)}</div>`).join('')}</div>`;
-}
-const cardRuns = (ids, alone) => ids.reduce((runs, id) => { const last = runs[runs.length - 1]; if (last && !alone(id) && !alone(last[0])) last.push(id); else runs.push([id]); return runs; }, []);
 // \u2500\u2500 src/core/airing.js
 const AIR_CO2 = 1200;
 const AIR_HUMID = 65;
@@ -9596,7 +9741,7 @@ const counts = rs.map(id => roomCounts(ctx, m.rooms[id])), sec = `rooms:${fid}`;
 const temps = rs.map(id => m.rooms[id].temperature).filter(t => t != null);
 const fOn = counts.reduce((n, c) => n + c.on, 0);
 return `<div class="floor" data-key="floor-${esc(fid)}"><div class="floor-h"><h2>${esc(fname)}</h2><span>${fOn} on${temps.length > 1 ? ` \u00b7 ${Math.round(Math.min(...temps))}\u2013${Math.round(Math.max(...temps))}\u00b0` : ''}</span></div>
-      <div class="rooms" data-tiles="${p.roomTiles}"${p.roomsGray ? ' data-gray' : ''} ${sectionAttr(sec)}>${rs.map((id, i) => roomCard(m.rooms[id], counts[i], itemBits(ctx, sec, `area.${id}`), roomTile(p, m.rooms[id]), ctx.hassUrl, p.roomsNoName.includes(id))).join('')}</div></div>`;
+      <div class="rooms" data-tiles="${p.roomTiles}"${p.roomsGray ? ' data-gray' : ''} ${sectionAttr(sec)}>${rs.map((id, i) => roomCard(m.rooms[id], counts[i], itemBits(ctx, sec, `area.${id}`), roomTile(p, m.rooms[id]), ctx.hassUrl, (p.photoNames === false || p.roomsNoName.includes(id)))).join('')}</div></div>`;
 };
 const own = pageGrid(ctx, 'rooms', roomsBlocks(ctx), 'floors', ids => ids.map(id => floor(floors.find(([fid]) => floorId(fid) === id))).join(''));
 return `<div class="view scroll" data-key="rooms">
@@ -12241,124 +12386,6 @@ const CAL_EXTRA_STYLES = `
 .ce-row .field,[data-ce]{width:100%;box-sizing:border-box}
 .ce-notes{resize:vertical;min-height:70px;font:inherit}
 `;
-// \u2500\u2500 src/ui/media.js
-const ACTIVITY = {playing: 0, paused: 1, on: 2, idle: 2, buffering: 0, standby: 3, off: 4, unavailable: 5, unknown: 5};
-const mmss = s => (s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
-function playerOrder(m, p) {
-const natural = (p ? playersOn(p, m) : m.players).map(id => m.entities[id])
-.sort((a, b) => ((ACTIVITY[a.state] ?? 2) - (ACTIVITY[b.state] ?? 2)) || a.name.localeCompare(b.name)).map(e => e.id);
-return (p ? arranged(p, 'players', natural) : natural).map(id => m.entities[id]);
-}
-function pickPlayer(m, selected, roomId, p) {
-const list = playerOrder(m, p), picked = list.find(e => e.id === selected);
-if (picked) return picked;
-return list.find(e => e.room === roomId && e.state === 'playing') || list.find(e => e.state === 'playing')
-|| list.find(e => e.room === roomId && e.available && !isOff(e)) || list[0] || null;
-}
-function artOf(e, hassUrl, cls = 'art') {
-if (e.picture) return `<div class="${cls}" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>`;
-return `<div class="${cls} ph">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`;
-}
-function artworkSheet(e, {hassUrl}) {
-return `<button class="iconbtn art-x" data-act="close-sheet" aria-label="Close">${icon('x')}</button>
-    <img class="art-big" src="${esc(hassUrl(e.picture))}" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}">
-    ${e.title ? `<div class="art-cap"><b>${esc(e.title)}</b>${e.artist ? `<span>${esc(e.artist)}</span>` : ''}</div>` : ''}`;
-}
-const modeButton = (act, e, on, ic, label) => `<button class="mode ${on ? 'on' : ''}" data-act="media-${act}" data-id="${esc(e.id)}" data-key="md-${act}" aria-pressed="${on}" aria-label="${label}"><span class="iconbtn">${icon(ic)}</span><small>${label}</small></button>`;
-const pickChip = (e, kind) => (e.ctl[kind] ? `<button class="chip ghost" data-act="media-pick-open" data-id="${esc(e.id)}" data-k="${kind}">${icon(kind === 'sound' ? 'speaker' : 'input')}<span class="pc">${esc(e.ctl[kind].now || (kind === 'sound' ? 'Sound mode' : 'Source'))}</span></button>` : '');
-const groupChip = (m, p, e) => (e.group.length || groupable(m, e, playerOrder(m, p)).length ? `<button class="chip ghost ${e.group.length ? 'lit' : ''}" data-act="group-open" data-id="${esc(e.id)}">${icon('group')}${e.group.length ? `${e.group.length} together` : 'Group'}</button>` : '');
-const volumeChip = (m, p, e) => (!p.locked && (e.volumeFrom || volumeControl(e).kind !== 'level') && volumeChoices(m, e).length ? `<button class="chip ghost" data-act="volume-from-open" data-id="${esc(e.id)}">${icon('vol')}<span class="pc">${esc(e.volumeFrom ? `Volume: ${m.entities[e.volumeFrom].name}` : 'Volume from')}</span></button>` : '');
-function bigPlayer(e, {hassUrl, now, m, p}) {
-const room = m.rooms[e.room]?.name;
-const head = `<div class="eyebrow">${esc([room, e.name].filter(Boolean).join(' \u00b7 '))}</div>`;
-if (!e.available) return `${head}<div class="bp-empty">${icon('alert')}<div>${esc(e.name)} isn\u2019t responding</div></div>`;
-if (isOff(e)) return `${head}<div class="bp-empty">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}<div>${esc(e.name)} is off</div>
-    ${e.features & MP.on ? `<button class="btn primary" data-act="mpower" data-id="${esc(e.id)}" data-v="on">${icon('power')}Turn on</button>` : ''}</div>`;
-const prog = mediaProgress(e, now);
-const pos = prog != null ? prog * e.duration : null;
-const ctl = e.ctl, can = bit => !!(ctl.play.features & bit), active = ['playing', 'paused', 'buffering'].includes(e.state);
-return `${e.picture ? `<div class="bg" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : ''}${head}
-    <div class="bp-top">${e.picture ? `<button class="art art-open" style="background-image:url('${esc(hassUrl(e.picture))}')" data-act="artwork-open" data-id="${esc(e.id)}" aria-label="Show the artwork full screen"></button>` : artOf(e, hassUrl)}
-      <div class="meta"><div class="eyebrow" style="color:var(--accent)">${esc([e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On', e.station].filter(Boolean).join(' \u00b7 '))}</div>
-        <h2>${esc(e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing'))}</h2><div class="artist">${esc(e.title ? e.artist || '' : '')}</div>
-        ${e.title && e.release ? `<div class="bp-rel">${esc([e.release.album, e.release.label, e.release.year].filter(Boolean).join(' \u00b7 '))}</div>` : ''}
-        <div class="groups">${e.remote ? `<button class="chip ghost" data-act="remote-open" data-id="${esc(e.id)}">${icon('remote')}Remote</button>` : ''}${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div></div></div>
-    ${prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : '<div class="scrub-gap"></div>'}
-    <div class="transport">
-      ${ctl.shuffle ? modeButton('shuffle', e, ctl.shuffle.on, 'shuffle', ctl.shuffle.on ? 'Shuffle on' : 'Shuffle off') : ''}
-      <button class="iconbtn" data-act="media" data-cmd="prev" data-id="${esc(e.id)}" aria-label="Previous" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
-      <button class="playbtn" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'}>${icon(e.state === 'playing' ? 'pause' : 'play')}</button>
-      <button class="iconbtn" data-act="media" data-cmd="next" data-id="${esc(e.id)}" aria-label="Next" ${can(MP.next) ? '' : 'disabled'}>${icon('next')}</button>
-      ${ctl.repeat ? modeButton('repeat', e, ctl.repeat.mode !== 'off', ctl.repeat.mode === 'one' ? 'repeat1' : 'repeat', {off: 'Repeat off', all: 'Repeat all', one: 'Repeat one'}[ctl.repeat.mode]) : ''}</div>
-    <div class="vol">${volumeRow(e, {tapSet: true, big: true, m})}</div>`;
-}
-function playerSheet(e, ctx) {
-return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</span><div><h2>${esc(e.name)}</h2><span>${esc(ctx.m.rooms[e.room]?.name || 'Speakers & TVs')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    <div class="bigplayer sheet-player" data-key="sp-${esc(e.id)}">${bigPlayer(e, ctx)}</div>`;
-}
-function remoteSheet(e, ctx) {
-const k = (key, ic, label, cls = '') => `<button class="rc-k${cls}" data-act="rc-key" data-id="${esc(e.id)}" data-k="${key}" aria-label="${label}">${ic}</button>`;
-const arrow = deg => `<span style="display:grid;transform:rotate(${deg}deg)">${icon('chev')}</span>`;
-const can = bit => !!(e.features & bit), play = e.ctl?.play && (e.ctl.play.features & (MP.pause | MP.play));
-const extras = [
-play ? `<button class="rc-b" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="Play or pause">${icon(e.state === 'playing' ? 'pause' : 'play')}</button>` : '',
-can(MP.volume) || can(MP.step) ? `<button class="rc-b" data-act="vol-step" data-v="down" data-id="${esc(e.id)}" aria-label="Volume down">${icon('vol')}<b>\u2212</b></button><button class="rc-b" data-act="vol-step" data-v="up" data-id="${esc(e.id)}" aria-label="Volume up">${icon('vol')}<b>+</b></button>` : '',
-].join('');
-return `<div class="sheet-h"><button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button><div><h2>${esc(e.name)}</h2><span>Remote \u00b7 ${esc(REMOTE_NAMES[e.remote?.platform] || 'TV')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    <div class="rmt" data-key="rmt-${esc(e.id)}">
-      <div class="rc-pad">${k('up', arrow(-90), 'Up', ' u')}${k('left', arrow(180), 'Left', ' l')}${k('ok', '<b>OK</b>', 'OK', ' ok')}${k('right', arrow(0), 'Right', ' r')}${k('down', arrow(90), 'Down', ' d')}</div>
-      <div class="rc-row">${k('back', `${icon('back')}<span>Back</span>`, 'Back', ' w')}${k('home', `${icon('home')}<span>Home</span>`, 'Home', ' w')}</div>
-      ${extras ? `<div class="rc-row">${extras}</div>` : ''}
-    </div>`;
-}
-const REMOTE_CSS = `
-.rmt{display:flex;flex-direction:column;align-items:center;gap:18px;padding:6px 0 10px}
-.rc-pad{display:grid;grid-template-columns:repeat(3,76px);grid-template-rows:repeat(3,76px);gap:8px;padding:12px;border-radius:50%;background:var(--track)}
-.rc-k{display:grid;place-items:center;padding:0;line-height:1;border-radius:50%;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);touch-action:manipulation}
-.rc-k:active{background:rgba(var(--glow),.25)}
-.rc-k svg.i{width:26px;height:26px}
-.rc-k.u{grid-area:1/2}.rc-k.l{grid-area:2/1}.rc-k.ok{grid-area:2/2;background:var(--accent);color:var(--accent-ink);border-color:transparent}.rc-k.r{grid-area:2/3}.rc-k.d{grid-area:3/2}
-.rc-k.ok b{font-size:18px;font-weight:700}
-.rc-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
-.rc-k.w{border-radius:99px;display:flex;gap:8px;padding:0 22px;height:52px;font-size:15px;font-weight:600}
-.rc-k.w svg.i{width:20px;height:20px}
-.rc-b{display:flex;align-items:center;gap:4px;height:52px;min-width:64px;justify-content:center;padding:0 16px;border-radius:99px;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);font-size:18px}
-.rc-b svg.i{width:20px;height:20px}
-.rc-b:active{background:rgba(var(--glow),.25)}
-.pg[data-layout=mini] .rc-pad{grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px)}
-`;
-function playersByRoom(m, p, list) {
-const order = shownRooms(p, m).flatMap(([, , rs]) => rs), at = r => { const i = order.indexOf(r); return i < 0 ? order.length : i; };
-const by = new Map();
-for (const e of list) { const r = m.rooms[e.room] ? e.room : ''; if (!by.has(r)) by.set(r, []); by.get(r).push(e); }
-const out = [...by].map(([r, es]) => [r || 'none', r ? m.rooms[r].name : 'No room', es]);
-out.sort((a, b) => (a[0] === 'none') - (b[0] === 'none') || at(a[0]) - at(b[0]) || a[1].localeCompare(b[1]));
-return out.length === 1 && out[0][0] === 'none' ? null : out;
-}
-function mediaBlocks({layout}) {
-const ids = ['card.player', 'card.players'];
-return {items: {'card.player': {name: 'Large player', icon: 'music', weight: 1.35}, 'card.players': {name: 'Speakers & TVs', icon: 'speaker'}},
-std: isStacked(layout?.name) ? [ids] : padColumns(ids.map(id => [id]), layout?.name === 'wide' ? 3 : 2)};
-}
-function renderMedia(ctx) {
-const {m, p, selPlayer, hassUrl} = ctx;
-const list = playerOrder(m, p);
-if (!list.length) return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1></div><div class="empty">${m.players.length ? `No speakers or TVs are on for this display, or their rooms are off. ${settingsLink('media', 'Media')}` : 'No speakers or TVs found in Home Assistant.'}</div></div>`;
-const sel = pickPlayer(m, selPlayer, p.room, p);
-const offline = m.offlinePlayers.filter(id => playerOn(p, m, m.entities[id]) && !list.includes(m.entities[id])).length;
-const playing = list.filter(e => e.state === 'playing').length, on = list.filter(e => e.available && !isOff(e)).length;
-const player = `<section class="card bigplayer" data-key="bp-${esc(sel.id)}">${bigPlayer(sel, ctx)}</section>`;
-const row = e => { const b = itemBits(ctx, 'players', e.id, {grip: true}); return `<div role="button" tabindex="0" class="player ${e.id === sel.id ? 'picked' : ''}${b.cls}" ${b.on ? '' : `data-act="sel-player" data-id="${esc(e.id)}"`} ${b.attrs} data-key="pl-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
-        ${isOff(e) || !e.available ? `<div class="art off">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>` : artOf(e, hassUrl)}
-        <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([groups ? '' : m.rooms[e.room]?.name, ...(!e.available ? ["Isn\u2019t responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' \u00b7 '))}</span></div>
-        ${b.on ? b.grip : e.available && !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true, m}) : ''}</div>`; };
-const moving = itemBits(ctx, 'players', list[0].id).on, groups = !moving && p.mediaByRoom ? playersByRoom(m, p, list) : null;
-const players = `<section class="card scroll" data-key="players"><div class="card-h"><h3>Speakers &amp; TVs</h3></div><div class="players${groups ? ' by-room' : ''}" ${sectionAttr('players')}>
-      ${groups ? groups.map(([id, name, es]) => `<div class="sect-t pl-room" data-key="plr-${esc(id)}">${esc(name)}</div>${es.map(row).join('')}`).join('') : list.map(row).join('')}
-    </div></section>`;
-return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing \u00b7 ${on} on \u00b7 ${list.length} speakers &amp; TVs${offline ? ` \u00b7 ${offline} offline` : ''}</span>${mediaOffCalls(list, p.allOffSkip).count ? `<span class="end"><button class="chip" data-act="media-off">${icon('power')}All media off</button></span>` : ''}</div>
-  ${pageGrid(ctx, 'media', mediaBlocks(ctx), 'media', ids => ids.map(id => (id === 'card.player' ? player : players)).join('')) || `<div class="media">${player}${players}</div>`}</div>`;
-}
 // \u2500\u2500 src/ui/styles.js
 const EXTRA_CSS = `
 .pg{background:var(--amb-base,#0b0d12)}
@@ -14342,7 +14369,7 @@ const off = lit ? `<button class="tt-pill" data-act="room-off" data-room="${esc(
 const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && !e.members && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
 const {pic, cls: picCls} = roomPhoto(ctx, rid);
 const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}<span class="tt-pt">${esc(e.name)}</span></button>`;
-return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${picCls}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}\u00b0` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', name)}
+return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${picCls}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}\u00b0` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', pic && ctx.p.photoNames === false ? '' : name)}
       <div>${t != null ? `<div class="tt-v num">${tlR(t)}\u00b0${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
       ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}"><span class="tt-pt">${esc(ctx.m.entities[x].name)}</span></button>`).join('')}</div>` : ''}</div>`};
 },
@@ -16397,7 +16424,8 @@ const DEVICE_TILE_NOTES = {auto: 'Small on phones and Mini, large on bigger scre
 smallphoto: 'Small tiles \u00b7 a device with a photo shows it round, in place of its icon \u00b7 Home\u2019s shortcuts too', photo: 'Large tiles \u00b7 a device with a photo shows it behind its tile, the rest stay large \u00b7 Home\u2019s shortcuts too'};
 function noNameCard(m, p) {
 const n = (p.roomsNoName || []).filter(id => m.rooms[id]?.picture).length;
-return setCard('', `<div class="set-row"><div><b>Names on photos</b><span>${n ? `${n} room${n === 1 ? '\u2019s name is' : 's\u2019 names are'} hidden \u00b7 hold a room to change it` : 'Every name shows \u00b7 hold a room to hide its name on its photo'}</span></div>${n ? '<button class="chip" data-act="room-names-all">Show all names</button>' : ''}</div>`, {key: 'rooms-noname'});
+return setCard('', setToggle('photoNames', p.photoNames !== false, 'Names on photos', p.photoNames !== false ? 'Each room\u2019s name over its photo, on the Rooms page and Tiles' : 'Off \u00b7 photos alone \u00b7 names stay for screen readers and while arranging'), {key: 'rooms-photonames'})
++ (p.photoNames === false ? '' : setCard('', `<div class="set-row"><div><b>Hidden names</b><span>${n ? `${n} room${n === 1 ? '\u2019s name is' : 's\u2019 names are'} hidden \u00b7 hold a room to change it` : 'Every name shows \u00b7 hold a room to hide its name on its photo'}</span></div>${n ? '<button class="chip" data-act="room-names-all">Show all names</button>' : ''}</div>`, {key: 'rooms-noname'}));
 }
 function roomsPage(ctx) {
 const {m, p} = ctx;
@@ -16968,6 +16996,10 @@ deviceType: () => ['What kind of device is it?', ''],
 deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What\u2019s the screen\u2019s resolution?', 'The screen\u2019s own resolution, not the window\u2019s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
 room: () => ['Which room is this device in?', 'Home shows this room\u2019s lights, fans and media. Choose Custom for a device that moves around or covers the whole house, then pick its devices from any room.'],
 look: () => ['How should it look?', 'More themes, such as Studio, Starship and Synthwave, are in Settings \u2192 Appearance.'],
+photos: () => ['Show room photos?', 'Each room\u2019s picture from its area in Home Assistant, on the Rooms page, the Inside reading on Home and the room\u2019s popup. Rooms without one stay plain. More options are in Settings \u2192 Rooms.'],
+tiles: s => (s.photos === 'yes' ? ['How big should device tiles be?', 'Lights, switches, fans and shades in a room. Hold one to give it a photo. More options are in Settings \u2192 Rooms \u2192 Device tiles.']
+: ['How big should device tiles be?', 'Lights, switches, fans and shades in a room. More options are in Settings \u2192 Rooms \u2192 Device tiles.']),
+photoNames: () => ['Show room names on the photos?', 'Each room tile shows its name over its photo, or the photo alone. You can hide single rooms by holding them, and change this in Settings \u2192 Rooms \u2192 Names on photos.'],
 preset: s => ['How will this display be used?', s.quick ? 'Choose a starting point. You can adjust what it suggests before anything changes.' : 'Choose a starting point. Next, you can turn pages, rooms and devices on or off.'],
 review: s => [s.quick === 'adjust' ? 'Devices on this display' : `Review ${PRESETS[s.preset].label}`, 'Tap anything to turn it on or off here. Other displays and Home Assistant permissions don\u2019t change.'],
 };
@@ -16988,6 +17020,11 @@ return `<p class="fix">${list.map(o => `<b>${esc(o.name)}</b> \u00b7 ${esc([o.wo
 const type = seen.os === s.os ? seen.deviceType : null, size = type === s.deviceType ? seen.deviceSize : null;
 if (s.step === 'os') return `<div class="dchoices">${OS_CHOICES.map(([id, ic, note]) => choice(id, s.os === id, icon(ic), OS_NAMES[id], '', note, seen.os === id ? TAG : '')).join('')}</div>`;
 if (s.step === 'deviceType') return `<div class="dchoices">${typesFor(s.os).map(id => choice(id, s.deviceType === id, icon(TYPE_ICONS[id]), TYPE_NAMES[id], '', TYPE_NOTES[s.os][id], type === id ? TAG : '')).join('')}</div>`;
+if (s.step === 'photos') return `<div class="dchoices">${choice('yes', s.photos === 'yes', icon('image'), 'Show photos', '', 'Rooms with a picture in Home Assistant show it')}${choice('no', s.photos === 'no', icon('grid'), 'No photos', '', 'Icons and colors only')}</div>`;
+if (s.step === 'tiles') return `<div class="dchoices">${s.photos === 'yes'
+? choice('small', s.tiles === 'small', icon('circle'), 'Small', '', 'Round: a device\u2019s photo in a circle in place of its icon, so more fit') + choice('large', s.tiles === 'large', icon('image'), 'Large', '', 'Photo: a device\u2019s photo behind its tile')
+: choice('small', s.tiles === 'small', icon('apps'), 'Small icons', '', 'Compact tiles, so a room\u2019s devices fit without scrolling') + choice('large', s.tiles === 'large', icon('grid'), 'Large icons', '', 'Bigger tiles, easier to tap')}</div>`;
+if (s.step === 'photoNames') return `<div class="dchoices">${choice('show', s.photoNames === 'show', icon('sofa'), 'Show names', '', 'The room\u2019s name over its photo')}${choice('hide', s.photoNames === 'hide', icon('image'), 'Photo only', '', 'The name stays for screen readers and while arranging')}</div>`;
 if (s.step === 'look') return `<div class="dchoices">${LOOKS.map(([id, ic, label, note]) => choice(id, s.look === id, icon(ic), label, '', note)).join('')}</div>`;
 if (s.step === 'deviceSize') return `<div class="dchoices sizes">${sizesFor(s.os).map(z => choice(z.id, s.deviceSize === z.id, s.os === 'computer' ? pcGlyph(z) : sizeGlyph(z), z.label, z.range, z.note, size === z.id ? TAG : '')).join('')}</div>`;
 const floors = [...m.floors.map(f => [f.name, f.rooms]), ...(m.unassignedRooms.length ? [[m.floors.some(f => f.rooms.length) ? 'Other' : 'Rooms', m.unassignedRooms]] : [])].filter(([, rs]) => rs.length);
@@ -22128,7 +22165,7 @@ if (on) { this._arrange = null; this._section = null; }
 this._toast(on ? 'Interface lock is on \u00b7 turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
 return this._save({locked: on});
 }
-if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'mediaByRoom', 'roomsGray', 'roomPopPhoto', 'roomActivity', 'airTips', 'roomCamera', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'mediaByRoom', 'roomsGray', 'photoNames', 'roomPopPhoto', 'roomActivity', 'airTips', 'roomCamera', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
 if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
 if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
 if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});
@@ -22264,7 +22301,7 @@ if (cals) { this._loadEvents(); if (this._cal.events.length) this._loadMonth(); 
 return;
 }
 if (s.start === 'sync') return this._linkTo(s.syncWith, {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, deviceName: s.deviceName?.trim() || null}, s.edit, s.leftover === 'delete' ? leftoversFor(s).map(o => o.id) : []);
-const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
+const patch = {...setupPatch(s), ...(s.edit || s.upgrade ? {} : setupPhotoPatch(s, this._profile)), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
 if (!s.edit && s.room === '' && s.spaceName != null) Object.assign(patch, spaceNamePatch(this._profile, s.spaceName));
 if (name && !patch.name && this._profile.name === 'New display') patch.name = `${name} display`;
 if (!s.edit) patch.seen = deviceMark();

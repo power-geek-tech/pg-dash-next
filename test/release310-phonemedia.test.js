@@ -35,15 +35,15 @@ test('Add a card on a phone offers a speaker or TV, and the one picked shows on 
   for (const p of [picked(), picked({room: 'den'})]) {
     assert.equal(hasCard(ctx(p), 'media'), true);
     const html = renderPhoneHome(ctx(p));
-    assert.match(html, /class="card a-media[^"]*" data-key="media"[\s\S]*Speakers &amp; TVs[\s\S]*np-media_player\.den_radio/);
+    assert.match(html, /class="card a-media[^"]*" data-key="media"[\s\S]*Speakers &amp; TVs[\s\S]*pl-media_player\.den_radio/);
     assert.match(html, /data-id="media_player\.den_radio"/, 'its controls');
-    assert.doesNotMatch(html, /np-media_player\.den_tv/, 'only the one chosen');
+    assert.doesNotMatch(html, /pl-media_player\.den_tv/, 'only the one chosen');
   }
 });
 
 test('it stays after a refresh: the choice is in the saved profile', () => {
   const saved = JSON.parse(JSON.stringify(prof(picked())));
-  assert.match(renderPhoneHome(ctx(normalizeProfile(saved))), /a-media[\s\S]*np-media_player\.den_radio/);
+  assert.match(renderPhoneHome(ctx(normalizeProfile(saved))), /a-media[\s\S]*pl-media_player\.den_radio/);
 });
 
 test('it sits below the room card, also in a phone layout saved before 3.1.0', () => {
@@ -55,7 +55,7 @@ test('it sits below the room card, also in a phone layout saved before 3.1.0', (
 test('a phone’s Custom Home room keeps the players in its card, as before', () => {
   const p = picked({room: null, spaces: [{id: 's1', name: 'Bedside', items: ['light.den_lamp']}]});
   assert.equal(hasCard(ctx(p), 'media'), false);
-  assert.match(renderPhoneHome(ctx(p)), /data-key="room"[\s\S]*np-media_player\.den_radio/);
+  assert.match(renderPhoneHome(ctx(p)), /data-key="room"[\s\S]*pl-media_player\.den_radio/);
 });
 
 test('hidden, the card goes; its menu doesn’t promise the room card on a phone', () => {

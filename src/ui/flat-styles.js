@@ -71,7 +71,7 @@ ${F} :is(*,*::before,*::after){backdrop-filter:none;-webkit-backdrop-filter:none
 ${F}[data-motion] .scrim{background:var(--scrim)}
 ${F}[data-theme] #sheet-root .sheet{background:var(--glass);border-color:var(--stroke-hi);box-shadow:0 40px 100px -30px rgba(0,0,0,.7)}
 ${F}[data-theme=light] #sheet-root .sheet{box-shadow:0 40px 100px -30px rgba(0,0,0,.25)}
-${F} .toast{background:var(--glass-solid);border-color:var(--stroke-hi)}
+${F} .toast{background:var(--glass-solid);border-color:var(--stroke-hi);color:var(--ink)}${F} .toast button{background:var(--track);color:var(--ink)}   /* the theme's own ink: on a light Flat (and every theme on it) the toast is light too, and white text vanished (3.7.5) */
 ${F}:not([data-bar]) .logo{background:var(--glass);border-color:var(--stroke)}
 ${F}[data-bar] .rail{background:var(--glass-solid);border-color:var(--stroke-hi)}
 ${F} .navbtn .dot{box-shadow:0 0 0 2px var(--amb-base)}

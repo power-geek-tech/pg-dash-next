@@ -42,6 +42,10 @@ const QUESTIONS = {
   deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What’s the screen’s resolution?', 'The screen’s own resolution, not the window’s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
   room: () => ['Which room is this device in?', 'Home shows this room’s lights, fans and media. Choose Custom for a device that moves around or covers the whole house, then pick its devices from any room.'],
   look: () => ['How should it look?', 'More themes, such as Studio, Starship and Synthwave, are in Settings → Appearance.'],
+  photos: () => ['Show room photos?', 'Each room’s picture from its area in Home Assistant, on the Rooms page, the Inside reading on Home and the room’s popup. Rooms without one stay plain. More options are in Settings → Rooms.'],
+  tiles: s => (s.photos === 'yes' ? ['How big should device tiles be?', 'Lights, switches, fans and shades in a room. Hold one to give it a photo. More options are in Settings → Rooms → Device tiles.']
+    : ['How big should device tiles be?', 'Lights, switches, fans and shades in a room. More options are in Settings → Rooms → Device tiles.']),
+  photoNames: () => ['Show room names on the photos?', 'Each room tile shows its name over its photo, or the photo alone. You can hide single rooms by holding them, and change this in Settings → Rooms → Names on photos.'],
   preset: s => ['How will this display be used?', s.quick ? 'Choose a starting point. You can adjust what it suggests before anything changes.' : 'Choose a starting point. Next, you can turn pages, rooms and devices on or off.'],
   review: s => [s.quick === 'adjust' ? 'Devices on this display' : `Review ${PRESETS[s.preset].label}`, 'Tap anything to turn it on or off here. Other displays and Home Assistant permissions don’t change.'],
 };
@@ -65,6 +69,11 @@ function body(s, m, seen, p) {
   const type = seen.os === s.os ? seen.deviceType : null, size = type === s.deviceType ? seen.deviceSize : null;
   if (s.step === 'os') return `<div class="dchoices">${OS_CHOICES.map(([id, ic, note]) => choice(id, s.os === id, icon(ic), OS_NAMES[id], '', note, seen.os === id ? TAG : '')).join('')}</div>`;
   if (s.step === 'deviceType') return `<div class="dchoices">${typesFor(s.os).map(id => choice(id, s.deviceType === id, icon(TYPE_ICONS[id]), TYPE_NAMES[id], '', TYPE_NOTES[s.os][id], type === id ? TAG : '')).join('')}</div>`;
+  if (s.step === 'photos') return `<div class="dchoices">${choice('yes', s.photos === 'yes', icon('image'), 'Show photos', '', 'Rooms with a picture in Home Assistant show it')}${choice('no', s.photos === 'no', icon('grid'), 'No photos', '', 'Icons and colors only')}</div>`;
+  if (s.step === 'tiles') return `<div class="dchoices">${s.photos === 'yes'
+    ? choice('small', s.tiles === 'small', icon('circle'), 'Small', '', 'Round: a device’s photo in a circle in place of its icon, so more fit') + choice('large', s.tiles === 'large', icon('image'), 'Large', '', 'Photo: a device’s photo behind its tile')
+    : choice('small', s.tiles === 'small', icon('apps'), 'Small icons', '', 'Compact tiles, so a room’s devices fit without scrolling') + choice('large', s.tiles === 'large', icon('grid'), 'Large icons', '', 'Bigger tiles, easier to tap')}</div>`;
+  if (s.step === 'photoNames') return `<div class="dchoices">${choice('show', s.photoNames === 'show', icon('sofa'), 'Show names', '', 'The room’s name over its photo')}${choice('hide', s.photoNames === 'hide', icon('image'), 'Photo only', '', 'The name stays for screen readers and while arranging')}</div>`;
   if (s.step === 'look') return `<div class="dchoices">${LOOKS.map(([id, ic, label, note]) => choice(id, s.look === id, icon(ic), label, '', note)).join('')}</div>`;
   if (s.step === 'deviceSize') return `<div class="dchoices sizes">${sizesFor(s.os).map(z => choice(z.id, s.deviceSize === z.id, s.os === 'computer' ? pcGlyph(z) : sizeGlyph(z), z.label, z.range, z.note, size === z.id ? TAG : '')).join('')}</div>`;
   const floors = [...m.floors.map(f => [f.name, f.rooms]), ...(m.unassignedRooms.length ? [[m.floors.some(f => f.rooms.length) ? 'Other' : 'Rooms', m.unassignedRooms]] : [])].filter(([, rs]) => rs.length);

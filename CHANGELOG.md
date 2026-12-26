@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.7.5 (2026-12-26)
+
+- **Room photos and tile size in setup:** a new display's setup now asks, after how it should look, whether to show room photos (each room's picture from its area in Home Assistant), how big device tiles should be, and with photos, whether the photos show the room's name. With photos, **Small** sets device tiles to Round and **Large** to Photo; without, small or large icons. Choosing photos turns on the linked room photos (the Rooms page, the Inside reading on Home and the room's popup). Each question says where to change it later in **Settings → Rooms**. Synced, upgraded and edited displays aren't asked.
+- **Names on photos:** **Settings → Rooms → Names on photos** shows every photo tile with or without its name, on the Rooms page and Tiles. A name that's hidden stays for screen readers and comes back while arranging. Hiding a single room's name from its hold menu still works.
+- **A phone's Speakers & TVs:** each speaker or TV on a phone's Home is now a compact row, as on the Media page: its artwork, name and what's on, play/pause, and its volume whenever it's on. A tap opens its player; a hold opens its menu, with **Change media player**, play/pause, Browse, power, rename, move and remove. The card folds up as before. Tablets keep the larger player.
+- **A phone's chosen speakers show:** a phone that had chosen speakers or TVs for Home while its Speakers & TVs card was hidden (as phones set up before 2.42.0 start out) showed none of them, and choosing again changed nothing as they were already ticked. Such a phone now shows the card, once.
+- **Toasts are readable in light mode:** on Flat in light mode, and every theme built on it (Christmas, Winter, Spring, Summer, Fall, Halloween and Beach), a toast's text and its Undo button were white on a white pill. They now use the theme's own text color. Checked in all 18 themes, dark and light, on wide and phone screens.
+- **The heat and cool icon on a photo:** the dark circle behind it now hugs the icon, a few pixels larger.
+- **The demo has photos:** the Living Room, Kitchen, Primary Bedroom and Office have pictures, and so do a few lights, the ceiling fans, the shades and the coffee maker, shown without changing any setting (`photos=0` turns them off).
+
 ## 3.7.4 (2026-12-26)
 
 - **More than six shortcuts on a phone:** a phone's **Shortcuts** card now shows them six at a time, in pages you swipe left and right like a phone's home screen. Dots under them show how many pages there are and which one is in view; tap a dot to go to its page. The page in view stays put when the screen updates or you come back to Home. Arranging shortcuts still shows them all in one grid, so they can be dragged between pages. Tablets, and phones with six or fewer, are unchanged.

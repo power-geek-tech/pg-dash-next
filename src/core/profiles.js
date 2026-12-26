@@ -48,6 +48,18 @@ function withNewCards(hidden, v) {
   // Today's chores and the to-do list (3.2.0, homeV 2) start hidden on every display, new or not, until added from Add a card.
   return {...hidden, 'home-cards': [...new Set([...cards, ...(v >= 1 ? [] : ['card.media', 'card.camera', 'card.sports']), 'card.chores', 'card.todo'])]};
 }
+/**
+ * A phone that chose speakers or TVs for Home while its Speakers & TVs card was hidden (as phones set up before 2.42.0 start out)
+ * showed none of them: on a phone that card is the only place they appear. Once (homeV 3, 3.7.5), such a phone shows the card.
+ */
+function withPhoneMedia(hidden, p, deviceType) {
+  const cards = hidden['home-cards'] || [];
+  if (p.homeV >= 3 || !(deviceType === 'phone' || p.layout === 'phone') || !cards.includes('card.media')) return hidden;
+  if (!Object.values(p.roomPlayers || {}).some(ids => Array.isArray(ids) && ids.length)) return hidden;
+  const left = cards.filter(id => id !== 'card.media'), out = {...hidden};
+  if (left.length) out['home-cards'] = left; else delete out['home-cards'];
+  return out;
+}
 function withoutOldCards({'home-cards': cards = [], ...rest}) {
   const left = cards.filter(id => id !== 'card.house');
   return left.length ? {...rest, 'home-cards': left} : rest;
@@ -89,7 +101,7 @@ export const PRESETS = {
 
 export function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-    hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+    hideSidebar: false, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -141,6 +153,15 @@ function unknownFields(p, d) {
  * Classic's Inside reading) are one choice. Turning it on also turns on the room's photo in its popup and photos on device tiles and
  * shortcuts (Round, unless Photo is chosen); turning it off sets Rooms back to Large and Home back to Plain, and leaves the rest.
  */
+/**
+ * Setup's photo questions (3.7.5) for a new display: photos on turns on the linked room photos (photoLinkPatch) with device tiles
+ * Round (small) or Photo (large), and whether photos show room names; no photos sets device tiles Small or Large. Unanswered: nothing.
+ */
+export function setupPhotoPatch(s, p) {
+  if (s.photos === 'yes') return {...photoLinkPatch(p, true), deviceTiles: s.tiles === 'large' ? 'photo' : 'smallphoto', photoNames: s.photoNames !== 'hide'};
+  if (s.photos === 'no') return {deviceTiles: s.tiles === 'large' ? 'large' : 'small'};
+  return {};
+}
 export function photoLinkPatch(p, on) {
   const t = cleanTiles(p?.tiles);
   if (!on) return {roomTiles: p?.roomTiles === 'photos' ? 'large' : p?.roomTiles || 'large', tiles: {...t, roomPhoto: 'plain'}};
@@ -186,7 +207,7 @@ function normalizeProfileFields(p, id = p?.id) {
       Array.isArray(p.services) && !(p.navV >= 6) && p.services.includes('climate') ? ['weather'] : [])
       .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
     navV: 6,
-    homeV: 2,
+    homeV: 3,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
     allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover|media_player|switch)\.[\w]+$/.test(s)))],
     allOffKeep: [...new Set((list(p.allOffKeep) || []).filter(s => /^(fan|switch)\.[\w]+$/.test(s)))],   // 3.7.1: appliances put back in All off   // held out of every All off (3.0.0); players out of All Media Off (3.1.0)
@@ -210,7 +231,7 @@ function normalizeProfileFields(p, id = p?.id) {
     aliases: Object.fromEntries(Object.entries(p.aliases && typeof p.aliases === 'object' ? p.aliases : {})
       .filter(([k, v]) => ITEM_ID.test(k) && typeof v === 'string' && v.trim()).slice(0, 300).map(([k, v]) => [k, v.trim().slice(0, 60)])),
     // What this display hides and how it orders each section (see arrange.js).
-    hidden: withNewCards(withoutOldCards(cleanSections(p.hidden)), p.homeV),
+    hidden: withPhoneMedia(withNewCards(withoutOldCards(cleanSections(p.hidden)), p.homeV), p, cleanDevice(p).deviceType),
     order: cleanSections(p.order),
     // Whose next alarm Home shows: a sensor, null (automatic) or 'off' (Home shows no alarm row).
     // Home's Energy card (2.38.0, src/core/energy.js): 'auto' (the Energy dashboard's power sensors), a power sensor, or null (no card).
@@ -353,6 +374,7 @@ function normalizeProfileFields(p, id = p?.id) {
     // Rooms page tiles: large (as before 2.14.1), short (about half as tall), or photos (rooms with a Home Assistant photo stay large and show it).
     roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
     roomsGray: p.roomsGray === true,   // GitHub #26
+    photoNames: p.photoNames !== false,   // 3.7.5: room names on photo tiles, on this display (each room can still hide its own)
     // Room photo in the popup: on by default since 3.7.1, and turned on once for displays saved before (no roomsV); after that, their choice stands.
     roomPopPhoto: p.roomsV >= 1 ? p.roomPopPhoto === true : true,
     roomActivity: p.roomActivity !== false,   // item 122: on unless turned off

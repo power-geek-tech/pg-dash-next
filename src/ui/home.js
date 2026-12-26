@@ -22,6 +22,7 @@ import {MAX_HOME_PLAYERS} from '../core/profiles.js';
 import {shownGames, gameStatus} from '../core/sports.js';
 import {wrestlingMark} from '../core/wrestling.js';
 import {playerRow, addPlayerButton, homeMediaHeading} from './player.js';
+import {playerListRow} from './media.js';
 import {skyScene, skyNight} from './wxsky.js';
 import {homeSpace, roomOf, spaceKey, isSpaceId} from '../core/spaces.js';
 import {energyParts, energyNow, powerText, sparkPath, ENERGY_HOURS} from '../core/energy.js';
@@ -775,7 +776,11 @@ export function roomSection(ctx) {
 function homeMedia(ctx, heading = true) {
   const {m} = ctx, {ids} = homePlayers(ctx), sec = 'home-media', arranging = ctx.arrange === sec;
   const multi = ids.length > 1;
+  // A phone (3.7.5): each one as a compact row, as on the Media page: its artwork, name and what's on, play/pause and its volume.
+  // A tap opens its player; a hold opens its menu, with Change media player. Wider screens keep the larger player.
+  const phone = ctx.layout?.name === 'phone';
   const rows = ids.map(id => {
+    if (phone) return playerListRow(m.entities[id], ctx, {sec, act: 'player-open', vol: 'on'});
     const b = itemBits(ctx, sec, id);
     return playerRow(m.entities[id], ctx, {hold: b.attrs, cls: b.cls, badge: b.badge, multi, roomId: ctx.p.room});
   }).join('');

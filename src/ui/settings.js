@@ -636,7 +636,8 @@ const DEVICE_TILE_NOTES = {auto: 'Small on phones and Mini, large on bigger scre
 /** Photo tiles shown without their name (3.7.0): set per room from its hold menu, all undone here. Only rooms that still have a photo count. */
 function noNameCard(m, p) {
   const n = (p.roomsNoName || []).filter(id => m.rooms[id]?.picture).length;
-  return setCard('', `<div class="set-row"><div><b>Names on photos</b><span>${n ? `${n} room${n === 1 ? '’s name is' : 's’ names are'} hidden · hold a room to change it` : 'Every name shows · hold a room to hide its name on its photo'}</span></div>${n ? '<button class="chip" data-act="room-names-all">Show all names</button>' : ''}</div>`, {key: 'rooms-noname'});
+  return setCard('', setToggle('photoNames', p.photoNames !== false, 'Names on photos', p.photoNames !== false ? 'Each room’s name over its photo, on the Rooms page and Tiles' : 'Off · photos alone · names stay for screen readers and while arranging'), {key: 'rooms-photonames'})
+    + (p.photoNames === false ? '' : setCard('', `<div class="set-row"><div><b>Hidden names</b><span>${n ? `${n} room${n === 1 ? '’s name is' : 's’ names are'} hidden · hold a room to change it` : 'Every name shows · hold a room to hide its name on its photo'}</span></div>${n ? '<button class="chip" data-act="room-names-all">Show all names</button>' : ''}</div>`, {key: 'rooms-noname'}));
 }
 function roomsPage(ctx) {
   const {m, p} = ctx;
