@@ -104,7 +104,9 @@ Home is the page a display opens on. It's built around **this display's room**, 
 - **Slide** across it to dim.
 - **Press and hold** a color bulb, then **Color & effects**, for its colors, whites, effects and saved presets.
 - **Room activity** *(3.7.0)*: the clock button in a room's popup shows what happened there today, yesterday or this week, and who did it when Home Assistant knows.
-- **A room's camera** *(3.7.0)*: in a room with a camera, the camera button opens its live view; closing it goes back to the room.
+- **A room's camera** *(3.7.0)*: in a room with a camera, the camera button opens its live view; closing it goes back to the room. With several *(3.7.1)*, it shows each one's snapshot: tap one for its live view, or hold it for its menu.
+- **All off in a room** *(3.7.1)*: turns off its lights, fans and switches. A refrigerator, freezer, ice maker or other kitchen appliance is left on; hold it and choose **Include in All off** to change that. Hold anything else and choose **Exclude from All off** to keep it on.
+- **A device's photo** *(3.7.1)*: an administrator can hold a light, fan, shade, switch or shortcut and choose **Add a photo**. It shows on every display that has photos turned on.
 - **Make it yours** *(3.7.0, Settings → Rooms)*: **Device tiles** (Large, Small, Round or Photo; Round, a photo in a circle, by default since 3.7.1), **Room photo in the popup**, and **Airing tips**, a quiet *Stuffy*, *Warm* or *Humid* when opening a window would help.
 
 > **Why is a light in the wrong room, or missing?** PG Dash uses the room Home Assistant gives the device (or the entity). If it's wrong there, it's wrong here. Fix it for every display by giving it the right area in Home Assistant, or for one display with **press and hold → Move to another room**. Still can't find it? [Find a Device](#when-somethings-missing) tells you why.
@@ -162,6 +164,8 @@ Every speaker and TV, with artwork, progress, volume and a media browser, groupe
 **All media off**, at the top of the page while something's on, turns off every speaker and TV the page lists. One that can't be turned off is stopped or paused instead. To keep one on, such as a TV that doubles as a picture frame, press and hold it and choose **Exclude from All media off**.
 
 **Announcements** *(with HA-nnounce)* plays your voice or a typed message on the speakers you tick. Save speakers you use often as a group. After 15 minutes without a tap the ticks clear, so the next person starts fresh; press and hold a group and turn on **Default group** to have that display tick it again instead *(3.3.0; Settings → Announcements → Start fresh, or Never)*.
+
+**Devices or Rooms** *(3.7.1)*: at the top of the speakers, *Rooms* shows a tile for each room with speakers, with its photo when Settings → Rooms → Room tiles is *Photos*. Tap a room to tick all its speakers.
 
 > **Why does my speaker only show once?** A single speaker often reaches Home Assistant several times: through Cast, AirPlay, Music Assistant, Sonos and more. PG Dash recognizes copies of the same hardware and shows it once. If a duplicate still slips through, press and hold it and choose **Hide**.
 

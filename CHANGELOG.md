@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.7.1 (not released yet)
+## 3.7.1 (2026-12-26)
 
 - **A device's photo from a room:** holding a light, fan or shade in a room's popup opens its panel, which had no way to add a photo. Its buttons now have **Add a photo** for administrators, and once it has one, **Change photo**, **Show on every display** and **Remove photo**, the same as the hold menu. The photo shows wherever that device's tile does, with **Settings → Rooms → Device tiles → Round** (the default) or **Photo**.
 - **The room's photo in its popup is on by default:** **Settings → Rooms → Room photo in the popup** is now on for new displays, and turned on once for displays set up before. Rooms without a picture look as before, and you can turn it off.

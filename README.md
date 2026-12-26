@@ -94,6 +94,14 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.7.1
+
+- 🔌 **A room's All off takes its switches**, and leaves the fridge, freezer, ice maker and other kitchen appliances on. Hold any device for *Exclude from All off* or *Include in All off*.
+- 📷 **A room's cameras as pictures**: with several, pick one from its snapshot, and hold it for its menu.
+- 📢 **Announcements by room**: *Devices* or *Rooms* at the top of the speakers; Rooms shows room tiles, with photos if you use them.
+- 🖼️ **Photos everywhere**: a device's photo from its panel in a room, photos on Classic Home's Inside reading and on any shortcut, shown on every display. Round device tiles and the room photo in the popup are now on by default.
+- 🧹 **Tidier lists**: no entity IDs on a room's sensors, a light's room beside its name in the shortcut picker, and no stray line in *New event*.
+
 ## What's new in 3.7.0
 
 - 🖼️ **Room pictures on Tiles** ([#40](https://github.com/power-geek-tech/pg-dash-next/issues/40)) and in the room popup: the picture from the room's area settings in Home Assistant, as a setting.
