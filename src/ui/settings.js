@@ -613,7 +613,7 @@ const secureRow = p => { const on = p.allSecure === 'row';
 function classicPhotoCard(p) {
   const on = cleanTiles(p.tiles).roomPhoto === 'photo';
   const seg = `<div class="seg">${[['plain', 'Plain'], ['photo', 'Photo']].map(([v, n]) => `<button data-act="tiles-set" data-k="roomPhoto" data-v="${v}" aria-pressed="${(on ? 'photo' : 'plain') === v}">${n}</button>`).join('')}</div>`;
-  return setCard('', `<div class="set-row"><div><b>Room photos</b><span>${on ? 'Photo: the Inside reading shows its room’s picture from Home Assistant’s area settings · rooms without one stay plain' : 'Plain · or the Inside reading with its room’s picture from Home Assistant'} · shortcuts show their photos with Settings → Rooms → Device tiles → Round or Photo</span></div>${seg}</div>`
+  return setCard('', `<div class="set-row"><div><b>Room photos</b><span>${on ? 'Photo: the Inside reading shows its room’s picture from Home Assistant’s area settings · rooms without one stay plain · linked with Settings → Rooms → Photos' : 'Plain · or the Inside reading with its room’s picture from Home Assistant · linked with Settings → Rooms → Photos'} · shortcuts show their photos with Settings → Rooms → Device tiles → Round or Photo</span></div>${seg}</div>`
     + (on ? `<div class="set-row inline sub-row"><div><b>Gray when the lights are off</b><span>${p.roomsGray ? 'The picture is in gray while all the room’s lights are off · on the Rooms page too' : 'Off · the picture in color · on the Rooms page too'}</span></div><button class="set-switch" data-act="set" data-k="roomsGray" data-v="${!p.roomsGray}" role="switch" aria-checked="${p.roomsGray}" aria-label="Gray when the lights are off"><span class="switch ${p.roomsGray ? 'on' : ''}"><i></i></span></button></div>` : ''), {key: 'home-photos'});
 }
 
@@ -629,7 +629,7 @@ function homePage(ctx) {
 }
 
 const ROOM_TILE_NOTES = {large: 'Every room gets a large square tile', short: 'Shorter tiles, so more rooms fit on screen',
-  photos: 'Rooms with a photo in Home Assistant’s area settings show it · the rest get short tiles'};
+  photos: 'Rooms with a photo in Home Assistant’s area settings show it · the rest get short tiles · Home’s room photos, the popup’s photo and device photos come on with it'};
 // Device tiles (3.7.0, item 111): lights, switches, fans and shades in a room's panel, Home's room card and Custom Home rooms.
 const DEVICE_TILE_NOTES = {auto: 'Small on phones and Mini, large on bigger screens', large: 'Large tiles, as before', small: 'Short tiles, so a room’s devices fit without scrolling',
   smallphoto: 'Small tiles · a device with a photo shows it round, in place of its icon · Home’s shortcuts too', photo: 'Large tiles · a device with a photo shows it behind its tile, the rest stay large · Home’s shortcuts too'};

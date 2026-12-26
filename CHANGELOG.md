@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.7.2 (not released yet)
+
+- **Room photos are one choice:** **Settings → Rooms → Room tiles → Photos** and **Settings → Home Page → Room photos** are now linked: turning on either turns on both, along with the room's photo in its popup and photos on device tiles and shortcuts (Round, unless Photo is chosen). Turning either off sets Rooms back to Large and Home back to Plain, and leaves the rest. A display with either one on gets the whole set once.
+- **A phone's room popup keeps its name:** with the room's photo at the top, the room icon is gone (on every screen; it had come back on phones and squeezed the name). On a phone the name is never cut off: the readings sit on a line under it, and a long name wraps. **Room activity** is now a clock button at the top, as on a tablet, in place of the button at the end.
+- **Announcements:** the Devices / Rooms bar is only as wide as its two buttons.
+
 ## 3.7.1 (2026-12-26)
 
 - **A device's photo from a room:** holding a light, fan or shade in a room's popup opens its panel, which had no way to add a photo. Its buttons now have **Add a photo** for administrators, and once it has one, **Change photo**, **Show on every display** and **Remove photo**, the same as the hold menu. The photo shows wherever that device's tile does, with **Settings → Rooms → Device tiles → Round** (the default) or **Photo**.

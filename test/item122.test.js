@@ -117,9 +117,9 @@ test('changes from before the span only set where it starts, and are never rows'
   assert.deepEqual(activityEvents(items, {res, start: 0, end: 2 * H}), []);
 });
 
-test('on a phone the button is at the end of the panel, so the room’s name keeps its room', async () => {
+test('3.7.1: on a phone too, Room activity is a clock button in the heading, with no words', async () => {
   const c = await ctx(); c.layout = {name: 'phone', width: 390, height: 844};
   const html = roomSheet(c, 'living_room');
-  assert.doesNotMatch(head(html), /room-activity/);
-  assert.match(html.slice(html.indexOf('<div class="room-panel"')), /rs-act-row" data-act="room-activity"[^>]*>.*Room activity/);
+  assert.match(head(html), /<button class="iconbtn rs-act" data-act="room-activity"[^>]*aria-label="Room activity"[^>]*><svg/);
+  assert.doesNotMatch(html, /rs-act-row/);
 });

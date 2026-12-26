@@ -59,7 +59,7 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .cam .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.18)}.cam .nofeed svg.i{width:44px;height:44px}
 /* A room's cameras (item 124, 3.7.1): snapshot tiles to pick from, still pictures (no slow zoom) */
 /* Announcements' Devices / Rooms (3.7.1): room tiles as on the Rooms page, ticked as a whole */
-.ann-view{margin:4px 0 12px}
+.seg.ann-view{display:flex;width:-moz-fit-content;width:fit-content;max-width:100%;margin:4px 0 12px}   /* just around its two buttons */
 .ann-rooms{margin-top:2px}.ann-rc .row{justify-content:space-between}.ann-rc .ann-box{position:relative;z-index:2}
 .ann-rc.sel{outline:2px solid var(--accent);outline-offset:-2px}.ann-rc[disabled]{opacity:.5}
 .room-cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px}
@@ -1275,10 +1275,16 @@ button.wday:active{background:var(--track)}
 .spin{width:24px;height:24px;border-radius:50%;border:3px solid var(--track);border-top-color:var(--accent);animation:spin 1s linear infinite}
 .pg[data-layout=phone] .sheet-h>.rs-read{flex:none}
 .pg[data-layout=phone] .sheet-h .rs-t{font-size:20px}
-/* A phone's room panel header keeps the name and readings on one line: no room icon, All off as an icon button. */
-.pg[data-layout=phone] .room-sheet .sheet-h{flex-wrap:nowrap}
+/* A phone's room panel header (3.7.1): the name and its buttons on top, never cut off (a long name wraps), the readings on a line of
+   their own under it; no room icon, All off as an icon button. */
+.pg[data-layout=phone] .room-sheet .sheet-h{flex-wrap:wrap;row-gap:6px}
 .pg[data-layout=phone] .room-sheet .sheet-h>.iconbtn:first-child{display:none}
-.pg[data-layout=phone] .room-sheet .rs-title h2,.pg[data-layout=phone] .room-sheet .rs-title span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg[data-layout=phone] .room-sheet .rs-title{flex:1 1 0;min-width:0}
+.pg[data-layout=phone] .room-sheet .rs-title h2{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+.pg[data-layout=phone] .room-sheet .rs-title span{display:block;white-space:normal}
+.pg[data-layout=phone] .room-sheet .sheet-h>.end{order:1;margin-left:0}
+.pg[data-layout=phone] .room-sheet .sheet-h>.rs-read{order:2;flex:1 0 100%;margin-left:0;flex-direction:row;align-items:baseline;justify-content:flex-start;gap:12px;text-align:left}
+.pg[data-layout=phone] .room-sheet .sheet-h>.rs-read button{text-align:left;min-width:0}
 .pg[data-layout=phone] .room-sheet .rs-off{width:44px;height:44px;padding:0;justify-content:center;border-radius:22px}
 .pg[data-layout=phone] .room-sheet .rs-off .lbl{display:none}
 .pg[data-layout=phone] .hstats{grid-template-columns:repeat(2,minmax(0,1fr))}

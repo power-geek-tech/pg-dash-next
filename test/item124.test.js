@@ -50,10 +50,11 @@ test('124: the heading’s camera button, only in rooms with a camera, and not w
   assert.doesNotMatch(roomSheet(c, 'backyard'), /camera-stream|<img class="feed"/, 'nothing streams in the room popup');
 });
 
-test('124: on a phone, a chip at the end of the panel beside Room activity', async () => {
+test('124: on a phone, a chip at the end of the panel (Room activity is in the heading since 3.7.1)', async () => {
   const c = await ctx({}, 'phone'), h = roomSheet(c, 'front_yard');
   assert.doesNotMatch(head(h), /rs-cam/);
-  assert.match(h, /<div class="rs-group rs-end-row" data-key="rs-activity"><button class="chip ghost rs-act-row"[^>]*>.*Room activity<\/button><button class="chip ghost rs-cam-row" data-act="room-cam" data-room="front_yard">.*2 cameras<\/button><\/div>/);
+  assert.match(h, /<div class="rs-group rs-end-row" data-key="rs-activity"><button class="chip ghost rs-cam-row" data-act="room-cam" data-room="front_yard">.*2 cameras<\/button><\/div>/, '3.7.1: Room activity moved to the heading');
+  assert.match(head(h), /rs-act" data-act="room-activity"/);
   const only = roomSheet(await ctx({roomActivity: false}, 'phone'), 'backyard');
   assert.match(only, /rs-end-row" data-key="rs-activity"><button class="chip ghost rs-cam-row"[^>]*>.*Camera<\/button>/);
   assert.doesNotMatch(roomSheet(await ctx({roomActivity: false}, 'phone'), 'kitchen'), /rs-end-row/);

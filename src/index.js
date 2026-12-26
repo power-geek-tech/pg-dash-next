@@ -9,7 +9,7 @@ import {micState, muteMicCalls} from './core/voice.js';
 import {motionState} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
 import {tilePhotoOf, withTilePhoto, TILE_PHOTO_MAX, deviceTileSize} from './core/tilephotos.js';
-import {PAGES, createProfileStore, CLIMATE_SC_MAX, CAM_SC_MAX, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, namedPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
+import {PAGES, photoLinkPatch, roomPhotosOn, createProfileStore, CLIMATE_SC_MAX, CAM_SC_MAX, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, namedPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, helperChange, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, mediaOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
@@ -4453,7 +4453,9 @@ class PgDash extends HTMLElement {
         requestAnimationFrame(() => { this._tileScreen(screen, false); const t = [...this.shadowRoot.querySelectorAll('.tt[data-key]')].find(x => x.dataset.key === `tt-${s.card}`); t?.classList.add('born'); });
         return;
       }
-      case 'tiles-set': { const k = el.dataset.k, t = cleanTiles(this._profile.tiles), v = el.dataset.v; return this._save({tiles: {...t, [k]: ['urgent', 'finished', 'clockSec'].includes(k) ? v === 'true' : v}}); }
+      case 'tiles-set': { const k = el.dataset.k, t = cleanTiles(this._profile.tiles), v = el.dataset.v;
+        if (k === 'roomPhoto') return this._save(photoLinkPatch(this._profile, v === 'photo'));   // 3.7.1: linked with Rooms' Photos
+        return this._save({tiles: {...t, [k]: ['urgent', 'finished', 'clockSec'].includes(k) ? v === 'true' : v}}); }
       case 'tiles-start': { const ctx = this._ctx(), now = tilesNow(ctx), was = now.screens, next = startScreens(ctx, el.dataset.v, now.cls, now.grid);
         this._toast(el.dataset.v === 'one' ? 'Started from one screen' : 'Started from three screens', 'check', () => this._save(tilesPatch(this._profile, now.cls, was)));
         this._tilePage = 0; const patch = tilesPatch(this._profile, now.cls, next); return this._save({tiles: {...patch.tiles, start: el.dataset.v}}); }
@@ -4752,6 +4754,11 @@ class PgDash extends HTMLElement {
       case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
       case 'set':
         if (el.dataset.k === 'animations') return this._save({animations: el.dataset.v === 'true'});
+        if (el.dataset.k === 'roomTiles') {   // 3.7.1: Photos is linked with Home's Room photos (and turns on the other photos)
+          const v = ['large', 'short', 'photos'].includes(el.dataset.v) ? el.dataset.v : 'large';
+          if (v === 'photos') return this._save(photoLinkPatch(this._profile, true));
+          if (roomPhotosOn(this._profile)) return this._save({...photoLinkPatch(this._profile, false), roomTiles: v});
+        }
         if (el.dataset.k === 'timeZone') { await this._save({timeZone: el.dataset.v}); this._followZone(); return this._loadEvents(); }   // days now start at another midnight (3.5.0)
         if (el.dataset.k === 'hideSidebar') { const on = el.dataset.v === 'true'; await this._save({hideSidebar: on}); this._sidebarAsked = null; return this._sidebarSync(!on); }
         if (el.dataset.k === 'statusOpen' && el.dataset.v === 'false') { const c = this._ctx(); this._attn ||= createAttention(); seenAll(this._attn, c.issues, +c.now); }

@@ -348,19 +348,19 @@ export function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false
   // Room activity (item 122): a clock button, for real rooms, while the display hasn't turned it off. Nothing loads until it's tapped.
   // On a phone the heading has no room for it (the room's name would be cut), so it's a button at the end of the panel there.
   const hasAct = ctx.p.roomActivity !== false && !R.space, phone = ctx.layout?.name === 'phone';
-  const actBtn = hasAct && !phone ? `<button class="iconbtn rs-act" data-act="room-activity" data-room="${esc(roomId)}" aria-label="Room activity" title="Room activity">${icon('clock')}</button>` : '';
+  // Room activity is a clock button in the heading on every layout (3.7.1: phones too, in place of a chip at the end).
+  const actBtn = hasAct ? `<button class="iconbtn rs-act" data-act="room-activity" data-room="${esc(roomId)}" aria-label="Room activity" title="Room activity">${icon('clock')}</button>` : '';
   // A room's camera (item 124): its cameras as Security shows them (not hidden, online), while the display hasn't turned it off.
   // In the heading beside Room activity; on a phone, beside it at the end of the panel. Nothing streams until one is opened.
   const cams = ctx.p.roomCamera !== false && !R.space ? roomCams(ctx, R) : [];
   const camLabel = cams.length === 1 ? `Camera: ${itemName(m, cams[0])}` : `Cameras (${cams.length})`;
   const camBtn = cams.length && !phone ? `<button class="iconbtn rs-cam" data-act="room-cam" data-room="${esc(roomId)}" aria-label="${esc(camLabel)}" title="${esc(camLabel)}">${icon('camera')}</button>` : '';
   const camChip = cams.length && phone ? `<button class="chip ghost rs-cam-row" data-act="room-cam" data-room="${esc(roomId)}">${icon('camera')}${cams.length === 1 ? 'Camera' : `${cams.length} cameras`}</button>` : '';
-  const actChip = hasAct && phone ? `<button class="chip ghost rs-act-row" data-act="room-activity" data-room="${esc(roomId)}">${icon('clock')}Room activity</button>` : '';
-  const actRow = actChip || camChip ? `<div class="rs-group rs-end-row" data-key="rs-activity">${actChip}${camChip}</div>` : '';
+  const actRow = camChip ? `<div class="rs-group rs-end-row" data-key="rs-activity">${camChip}</div>` : '';
   // Airing tips (item 123): one quiet line under the status, only when the display turned them on and there's something to say.
   const tip = ctx.p.airTips ? airTip(m, R, ctx.units?.temp) : null;
   const tipLine = tip ? `<span class="rs-tip" data-tip="${tip.kind}">${icon(tip.icon)}${esc(tip.text)}</span>` : '';
-  return `<div class="sheet-h${pic ? ' rs-ph' : ''}">${pic}<span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span><div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span>${tipLine}</div>${reads}<span class="end" style="display:flex;gap:8px">${camBtn}${actBtn}${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
+  return `<div class="sheet-h${pic ? ' rs-ph' : ''}">${pic}${pic ? '' : `<span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span>`}<div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span>${tipLine}</div>${reads}<span class="end" style="display:flex;gap:8px">${camBtn}${actBtn}${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
     <div class="room-panel" data-tiles="${short ? 'short' : 'large'}">
       ${lights.length ? group('Lights', real.length ? `${lightsOn} of ${real.length} on` : '', lights) : ''}
       ${fans.length ? group('Fans', fansOn ? `${fansOn} on` : 'Off', fans) : ''}

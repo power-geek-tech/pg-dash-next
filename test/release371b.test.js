@@ -60,3 +60,32 @@ test('Announcements’ Rooms view: a tile per room at the Rooms page’s size, p
   assert.equal(P({annView: 'rooms'}).annView, 'rooms');
   assert.equal(P({annView: 'x'}).annView, 'devices');
 });
+
+import {photoLinkPatch, roomPhotosOn} from '../src/core/profiles.js';
+import {cleanTiles} from '../src/core/tileset.js';
+
+test('room photos are one choice: Rooms’ Photos and Home’s Room photos move together, and turn on the other photos', () => {
+  const on = {...P({deviceTiles: 'large', roomPopPhoto: false, roomsV: 1}), ...photoLinkPatch(P({deviceTiles: 'large'}), true)};
+  assert.equal(on.roomTiles, 'photos');
+  assert.equal(cleanTiles(on.tiles).roomPhoto, 'photo');
+  assert.equal(on.roomPopPhoto, true);
+  assert.equal(on.deviceTiles, 'smallphoto', 'device tiles and shortcuts get photos (Round)');
+  assert.equal(photoLinkPatch(P({deviceTiles: 'photo'}), true).deviceTiles, 'photo', 'Photo, already chosen, stays');
+  const off = photoLinkPatch(on, false);
+  assert.equal(off.roomTiles, 'large');
+  assert.equal(off.tiles.roomPhoto, 'plain');
+  assert.ok(!('deviceTiles' in off) && !('roomPopPhoto' in off), 'turning it off leaves the rest');
+});
+
+test('a display saved before the link with either photo choice on gets the whole set once; after that its choices stand', () => {
+  const old = normalizeProfile({id: 'a', roomsV: 1, roomTiles: 'photos', roomPopPhoto: false, deviceTiles: 'small'});
+  assert.ok(roomPhotosOn(old));
+  assert.equal(cleanTiles(old.tiles).roomPhoto, 'photo');
+  assert.equal(old.roomPopPhoto, true);
+  assert.equal(old.deviceTiles, 'smallphoto');
+  const fromHome = normalizeProfile({id: 'b', roomsV: 1, tiles: {roomPhoto: 'photo'}});
+  assert.equal(fromHome.roomTiles, 'photos', 'Home’s photo choice turns on Rooms’ too');
+  const later = normalizeProfile({...old, roomPopPhoto: false});
+  assert.equal(later.roomPopPhoto, false, 'once linked, a later choice stands');
+  assert.equal(normalizeProfile({id: 'c', roomsV: 1, roomTiles: 'large'}).roomTiles, 'large', 'photos off: nothing changes');
+});

@@ -1,9 +1,9 @@
-// PG Dash (Next) v3.7.1 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v3.7.2 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // "PG Dash" and "Power Geek Technologies" are names of Power Geek Technologies. Copies must keep this notice and the license; forks must use a different name.
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '3.7.1';
+const PG_DASH_VERSION = '3.7.2';
 // \u2500\u2500 src/core/names.js
 const SEPARATORS = /\s+(?:Dimmer|Switch|Relay|Plug)\s+(?=\S)/i;
 function stripArea(label, areaName) {
@@ -4154,7 +4154,7 @@ guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
 return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', findSeen: null, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
@@ -4182,7 +4182,17 @@ const RETIRED = ['pin', 'homePlayers', 'zoom'];
 function unknownFields(p, d) {
 return Object.fromEntries(Object.entries(p).filter(([k, v]) => !Object.hasOwn(d, k) && !RETIRED.includes(k) && k !== '__proto__' && v !== undefined && JSON.stringify(v).length < 20000).slice(0, 60));
 }
+function photoLinkPatch(p, on) {
+const t = cleanTiles(p?.tiles);
+if (!on) return {roomTiles: p?.roomTiles === 'photos' ? 'large' : p?.roomTiles || 'large', tiles: {...t, roomPhoto: 'plain'}};
+return {roomTiles: 'photos', tiles: {...t, roomPhoto: 'photo'}, roomPopPhoto: true, deviceTiles: ['smallphoto', 'photo'].includes(p?.deviceTiles) ? p.deviceTiles : 'smallphoto'};
+}
+const roomPhotosOn = p => p?.roomTiles === 'photos' || cleanTiles(p?.tiles).roomPhoto === 'photo';
 function normalizeProfile(p, id = p?.id) {
+const out = normalizeProfileFields(p, id);
+return p && typeof p === 'object' && !(p.photoLinkV >= 1) && roomPhotosOn(out) ? {...out, ...photoLinkPatch(out, true)} : out;
+}
+function normalizeProfileFields(p, id = p?.id) {
 const d = defaultProfile(String(id || 'display'));
 if (!p || typeof p !== 'object') return d;
 const str = (v, fb) => (typeof v === 'string' ? v.slice(0, 120) : fb);
@@ -4321,6 +4331,7 @@ annView: p.annView === 'rooms' ? 'rooms' : 'devices',
 findSeen: Number.isFinite(+p.findSeen) && +p.findSeen > 0 ? +p.findSeen : null,
 deviceTiles: (v => (p.roomsV >= 1 || v === 'photo' ? v : 'smallphoto'))(cleanDeviceTiles(p.deviceTiles, p.roomTiles)),
 roomsV: 1,
+photoLinkV: 1,
 tilePhotos: cleanTilePhotos(p.tilePhotos),
 roomsNoName: [...new Set((list(p.roomsNoName) || []).filter(s => typeof s === 'string' && s))].slice(0, 300),
 homeStyle: p.homeStyle === 'tiles' ? 'tiles' : 'classic',
@@ -10064,16 +10075,15 @@ const tv = `${Math.round(R.temperature)}\u00b0`, hv = `${Math.round(R.humidity)}
 const reads = R.temperature != null || R.humidity != null ? `<div class="rs-read">${R.temperature != null ? rd('temperature', tv, tv, 'rs-t num') : ''}${R.humidity != null ? rd('humidity', hv, `${hv} humidity`, 'rs-h') : ''}</div>` : '';
 const pic = ctx.p.roomPopPhoto ? roomPicLayer(ctx, R) : '';
 const hasAct = ctx.p.roomActivity !== false && !R.space, phone = ctx.layout?.name === 'phone';
-const actBtn = hasAct && !phone ? `<button class="iconbtn rs-act" data-act="room-activity" data-room="${esc(roomId)}" aria-label="Room activity" title="Room activity">${icon('clock')}</button>` : '';
+const actBtn = hasAct ? `<button class="iconbtn rs-act" data-act="room-activity" data-room="${esc(roomId)}" aria-label="Room activity" title="Room activity">${icon('clock')}</button>` : '';
 const cams = ctx.p.roomCamera !== false && !R.space ? roomCams(ctx, R) : [];
 const camLabel = cams.length === 1 ? `Camera: ${itemName(m, cams[0])}` : `Cameras (${cams.length})`;
 const camBtn = cams.length && !phone ? `<button class="iconbtn rs-cam" data-act="room-cam" data-room="${esc(roomId)}" aria-label="${esc(camLabel)}" title="${esc(camLabel)}">${icon('camera')}</button>` : '';
 const camChip = cams.length && phone ? `<button class="chip ghost rs-cam-row" data-act="room-cam" data-room="${esc(roomId)}">${icon('camera')}${cams.length === 1 ? 'Camera' : `${cams.length} cameras`}</button>` : '';
-const actChip = hasAct && phone ? `<button class="chip ghost rs-act-row" data-act="room-activity" data-room="${esc(roomId)}">${icon('clock')}Room activity</button>` : '';
-const actRow = actChip || camChip ? `<div class="rs-group rs-end-row" data-key="rs-activity">${actChip}${camChip}</div>` : '';
+const actRow = camChip ? `<div class="rs-group rs-end-row" data-key="rs-activity">${camChip}</div>` : '';
 const tip = ctx.p.airTips ? airTip(m, R, ctx.units?.temp) : null;
 const tipLine = tip ? `<span class="rs-tip" data-tip="${tip.kind}">${icon(tip.icon)}${esc(tip.text)}</span>` : '';
-return `<div class="sheet-h${pic ? ' rs-ph' : ''}">${pic}<span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span><div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span>${tipLine}</div>${reads}<span class="end" style="display:flex;gap:8px">${camBtn}${actBtn}${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
+return `<div class="sheet-h${pic ? ' rs-ph' : ''}">${pic}${pic ? '' : `<span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span>`}<div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span>${tipLine}</div>${reads}<span class="end" style="display:flex;gap:8px">${camBtn}${actBtn}${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
     <div class="room-panel" data-tiles="${short ? 'short' : 'large'}">
       ${lights.length ? group('Lights', real.length ? `${lightsOn} of ${real.length} on` : '', lights) : ''}
       ${fans.length ? group('Fans', fansOn ? `${fansOn} on` : 'Off', fans) : ''}
@@ -12363,7 +12373,7 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .cam .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.18)}.cam .nofeed svg.i{width:44px;height:44px}
 /* A room's cameras (item 124, 3.7.1): snapshot tiles to pick from, still pictures (no slow zoom) */
 /* Announcements' Devices / Rooms (3.7.1): room tiles as on the Rooms page, ticked as a whole */
-.ann-view{margin:4px 0 12px}
+.seg.ann-view{display:flex;width:-moz-fit-content;width:fit-content;max-width:100%;margin:4px 0 12px}   /* just around its two buttons */
 .ann-rooms{margin-top:2px}.ann-rc .row{justify-content:space-between}.ann-rc .ann-box{position:relative;z-index:2}
 .ann-rc.sel{outline:2px solid var(--accent);outline-offset:-2px}.ann-rc[disabled]{opacity:.5}
 .room-cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px}
@@ -13579,10 +13589,16 @@ button.wday:active{background:var(--track)}
 .spin{width:24px;height:24px;border-radius:50%;border:3px solid var(--track);border-top-color:var(--accent);animation:spin 1s linear infinite}
 .pg[data-layout=phone] .sheet-h>.rs-read{flex:none}
 .pg[data-layout=phone] .sheet-h .rs-t{font-size:20px}
-/* A phone's room panel header keeps the name and readings on one line: no room icon, All off as an icon button. */
-.pg[data-layout=phone] .room-sheet .sheet-h{flex-wrap:nowrap}
+/* A phone's room panel header (3.7.1): the name and its buttons on top, never cut off (a long name wraps), the readings on a line of
+   their own under it; no room icon, All off as an icon button. */
+.pg[data-layout=phone] .room-sheet .sheet-h{flex-wrap:wrap;row-gap:6px}
 .pg[data-layout=phone] .room-sheet .sheet-h>.iconbtn:first-child{display:none}
-.pg[data-layout=phone] .room-sheet .rs-title h2,.pg[data-layout=phone] .room-sheet .rs-title span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg[data-layout=phone] .room-sheet .rs-title{flex:1 1 0;min-width:0}
+.pg[data-layout=phone] .room-sheet .rs-title h2{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+.pg[data-layout=phone] .room-sheet .rs-title span{display:block;white-space:normal}
+.pg[data-layout=phone] .room-sheet .sheet-h>.end{order:1;margin-left:0}
+.pg[data-layout=phone] .room-sheet .sheet-h>.rs-read{order:2;flex:1 0 100%;margin-left:0;flex-direction:row;align-items:baseline;justify-content:flex-start;gap:12px;text-align:left}
+.pg[data-layout=phone] .room-sheet .sheet-h>.rs-read button{text-align:left;min-width:0}
 .pg[data-layout=phone] .room-sheet .rs-off{width:44px;height:44px;padding:0;justify-content:center;border-radius:22px}
 .pg[data-layout=phone] .room-sheet .rs-off .lbl{display:none}
 .pg[data-layout=phone] .hstats{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -16339,7 +16355,7 @@ return `<div class="set-row inline"><div><b>Detailed secure status</b><span>${on
 function classicPhotoCard(p) {
 const on = cleanTiles(p.tiles).roomPhoto === 'photo';
 const seg = `<div class="seg">${[['plain', 'Plain'], ['photo', 'Photo']].map(([v, n]) => `<button data-act="tiles-set" data-k="roomPhoto" data-v="${v}" aria-pressed="${(on ? 'photo' : 'plain') === v}">${n}</button>`).join('')}</div>`;
-return setCard('', `<div class="set-row"><div><b>Room photos</b><span>${on ? 'Photo: the Inside reading shows its room\u2019s picture from Home Assistant\u2019s area settings \u00b7 rooms without one stay plain' : 'Plain \u00b7 or the Inside reading with its room\u2019s picture from Home Assistant'} \u00b7 shortcuts show their photos with Settings \u2192 Rooms \u2192 Device tiles \u2192 Round or Photo</span></div>${seg}</div>`
+return setCard('', `<div class="set-row"><div><b>Room photos</b><span>${on ? 'Photo: the Inside reading shows its room\u2019s picture from Home Assistant\u2019s area settings \u00b7 rooms without one stay plain \u00b7 linked with Settings \u2192 Rooms \u2192 Photos' : 'Plain \u00b7 or the Inside reading with its room\u2019s picture from Home Assistant \u00b7 linked with Settings \u2192 Rooms \u2192 Photos'} \u00b7 shortcuts show their photos with Settings \u2192 Rooms \u2192 Device tiles \u2192 Round or Photo</span></div>${seg}</div>`
 + (on ? `<div class="set-row inline sub-row"><div><b>Gray when the lights are off</b><span>${p.roomsGray ? 'The picture is in gray while all the room\u2019s lights are off \u00b7 on the Rooms page too' : 'Off \u00b7 the picture in color \u00b7 on the Rooms page too'}</span></div><button class="set-switch" data-act="set" data-k="roomsGray" data-v="${!p.roomsGray}" role="switch" aria-checked="${p.roomsGray}" aria-label="Gray when the lights are off"><span class="switch ${p.roomsGray ? 'on' : ''}"><i></i></span></button></div>` : ''), {key: 'home-photos'});
 }
 function homePage(ctx) {
@@ -16353,7 +16369,7 @@ return setCard('', tilesSettings(ctx), {key: 'home-style'})
 + hiddenCard(p, [`room:${homeRoomId(ctx) || p.room}`, `scenes:${p.room}`]);
 }
 const ROOM_TILE_NOTES = {large: 'Every room gets a large square tile', short: 'Shorter tiles, so more rooms fit on screen',
-photos: 'Rooms with a photo in Home Assistant\u2019s area settings show it \u00b7 the rest get short tiles'};
+photos: 'Rooms with a photo in Home Assistant\u2019s area settings show it \u00b7 the rest get short tiles \u00b7 Home\u2019s room photos, the popup\u2019s photo and device photos come on with it'};
 const DEVICE_TILE_NOTES = {auto: 'Small on phones and Mini, large on bigger screens', large: 'Large tiles, as before', small: 'Short tiles, so a room\u2019s devices fit without scrolling',
 smallphoto: 'Small tiles \u00b7 a device with a photo shows it round, in place of its icon \u00b7 Home\u2019s shortcuts too', photo: 'Large tiles \u00b7 a device with a photo shows it behind its tile, the rest stay large \u00b7 Home\u2019s shortcuts too'};
 function noNameCard(m, p) {
@@ -21749,7 +21765,9 @@ await this._save({tiles: {...patch.tiles, seen}});
 requestAnimationFrame(() => { this._tileScreen(screen, false); const t = [...this.shadowRoot.querySelectorAll('.tt[data-key]')].find(x => x.dataset.key === `tt-${s.card}`); t?.classList.add('born'); });
 return;
 }
-case 'tiles-set': { const k = el.dataset.k, t = cleanTiles(this._profile.tiles), v = el.dataset.v; return this._save({tiles: {...t, [k]: ['urgent', 'finished', 'clockSec'].includes(k) ? v === 'true' : v}}); }
+case 'tiles-set': { const k = el.dataset.k, t = cleanTiles(this._profile.tiles), v = el.dataset.v;
+if (k === 'roomPhoto') return this._save(photoLinkPatch(this._profile, v === 'photo'));
+return this._save({tiles: {...t, [k]: ['urgent', 'finished', 'clockSec'].includes(k) ? v === 'true' : v}}); }
 case 'tiles-start': { const ctx = this._ctx(), now = tilesNow(ctx), was = now.screens, next = startScreens(ctx, el.dataset.v, now.cls, now.grid);
 this._toast(el.dataset.v === 'one' ? 'Started from one screen' : 'Started from three screens', 'check', () => this._save(tilesPatch(this._profile, now.cls, was)));
 this._tilePage = 0; const patch = tilesPatch(this._profile, now.cls, next); return this._save({tiles: {...patch.tiles, start: el.dataset.v}}); }
@@ -22039,6 +22057,11 @@ case 'sched-defaults': return this._save({themeSchedule: {...normalizeSchedule(t
 case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
 case 'set':
 if (el.dataset.k === 'animations') return this._save({animations: el.dataset.v === 'true'});
+if (el.dataset.k === 'roomTiles') {
+const v = ['large', 'short', 'photos'].includes(el.dataset.v) ? el.dataset.v : 'large';
+if (v === 'photos') return this._save(photoLinkPatch(this._profile, true));
+if (roomPhotosOn(this._profile)) return this._save({...photoLinkPatch(this._profile, false), roomTiles: v});
+}
 if (el.dataset.k === 'timeZone') { await this._save({timeZone: el.dataset.v}); this._followZone(); return this._loadEvents(); }
 if (el.dataset.k === 'hideSidebar') { const on = el.dataset.v === 'true'; await this._save({hideSidebar: on}); this._sidebarAsked = null; return this._sidebarSync(!on); }
 if (el.dataset.k === 'statusOpen' && el.dataset.v === 'false') { const c = this._ctx(); this._attn ||= createAttention(); seenAll(this._attn, c.issues, +c.now); }
