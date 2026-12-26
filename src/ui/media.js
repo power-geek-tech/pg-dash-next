@@ -39,6 +39,13 @@ function artOf(e, hassUrl, cls = 'art') {
   return `<div class="${cls} ph">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`;
 }
 
+/** The playing track's artwork, full screen (item 118, from solacedesigns/pg-dash-next). */
+export function artworkSheet(e, {hassUrl}) {
+  return `<button class="iconbtn art-x" data-act="close-sheet" aria-label="Close">${icon('x')}</button>
+    <img class="art-big" src="${esc(hassUrl(e.picture))}" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}">
+    ${e.title ? `<div class="art-cap"><b>${esc(e.title)}</b>${e.artist ? `<span>${esc(e.artist)}</span>` : ''}</div>` : ''}`;
+}
+
 /** Shuffle or Repeat: lit while it's on, with what it's set to written underneath. */
 const modeButton = (act, e, on, ic, label) => `<button class="mode ${on ? 'on' : ''}" data-act="media-${act}" data-id="${esc(e.id)}" data-key="md-${act}" aria-pressed="${on}" aria-label="${label}"><span class="iconbtn">${icon(ic)}</span><small>${label}</small></button>`;
 /** The player's input, app or sound mode, as a chip that opens the list. */
@@ -60,9 +67,10 @@ function bigPlayer(e, {hassUrl, now, m, p}) {
   const pos = prog != null ? prog * e.duration : null;
   const ctl = e.ctl, can = bit => !!(ctl.play.features & bit), active = ['playing', 'paused', 'buffering'].includes(e.state);
   return `${e.picture ? `<div class="bg" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : ''}${head}
-    <div class="bp-top">${artOf(e, hassUrl)}
-      <div class="meta"><div class="eyebrow" style="color:var(--accent)">${e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On'}</div>
+    <div class="bp-top">${e.picture ? `<button class="art art-open" style="background-image:url('${esc(hassUrl(e.picture))}')" data-act="artwork-open" data-id="${esc(e.id)}" aria-label="Show the artwork full screen"></button>` : artOf(e, hassUrl)}
+      <div class="meta"><div class="eyebrow" style="color:var(--accent)">${esc([e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On', e.station].filter(Boolean).join(' · '))}</div>
         <h2>${esc(e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing'))}</h2><div class="artist">${esc(e.title ? e.artist || '' : '')}</div>
+        ${e.title && e.release ? `<div class="bp-rel">${esc([e.release.album, e.release.label, e.release.year].filter(Boolean).join(' · '))}</div>` : ''}
         <div class="groups">${e.remote ? `<button class="chip ghost" data-act="remote-open" data-id="${esc(e.id)}">${icon('remote')}Remote</button>` : ''}${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div></div></div>
     ${prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : '<div class="scrub-gap"></div>'}
     <div class="transport">

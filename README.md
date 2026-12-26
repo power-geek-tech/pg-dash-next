@@ -242,6 +242,12 @@ More is planned for **January 2027**, including shared family lists and a redesi
 
 Bug reports and ideas are welcome in [Issues](https://github.com/power-geek-tech/pg-dash-next/issues). Please include a screenshot of **Settings → About**: it shows the version, the device you selected, and the detected screen and browser. Developer notes are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
+## Thanks
+
+Some features started in other people's forks of PG Dash. Thank you:
+
+- [solacedesigns/pg-dash-next](https://github.com/solacedesigns/pg-dash-next): a radio station's song and artist, the artwork full screen, and album, label and year on the Media page (3.7.0).
+
 ## License
 
 [MIT](LICENSE) © 2026 Power Geek Technologies

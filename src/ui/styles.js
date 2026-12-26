@@ -39,6 +39,16 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .media .art.ph{display:grid;place-items:center;color:var(--ink3)}.media .art.ph svg.i{width:40%;height:40%}
 .bigplayer .bg{background-size:cover;background-position:center}
 .bigplayer .art:not(.ph){background:var(--track) center/contain no-repeat}
+.bigplayer .art-open{border:0;padding:0;cursor:zoom-in;font:inherit}
+.bigplayer .bp-rel{margin-top:6px;color:var(--ink2);font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sheet-root .sheet.s-artwork{width:min(720px,calc(100% - 40px));height:min(800px,calc(100% - 40px));max-height:none;display:flex;flex-direction:column;align-items:center;gap:14px;padding:18px}
+.s-artwork .art-big{display:block;flex:1 1 0;min-height:0;width:100%;object-fit:contain;border-radius:18px}
+.s-artwork .art-cap{text-align:center;min-width:0;max-width:100%}
+.s-artwork .art-cap b{display:block;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s-artwork .art-cap span{color:var(--ink2);font-size:14px}
+.s-artwork .art-x{position:absolute;top:10px;right:10px;z-index:1}
+.pg[data-layout=phone] #sheet-root .sheet.s-artwork{height:auto;padding-top:56px}
+.pg[data-layout=phone] .s-artwork .art-big{flex:none;height:auto;max-height:calc(100vh - 200px);aspect-ratio:1}
 .bp-empty{flex:1;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;color:var(--ink2);font-size:16px;font-weight:550}
 .bp-empty>svg.i{width:48px;height:48px;color:var(--ink3)}
 .scrub-gap{margin-top:auto}

@@ -58,7 +58,7 @@ import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, 
 import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
 import {renderClimate, dial, dialFrame, dialValue, climatePicker, thermostatCard} from './ui/climate.js';
-import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet, remoteSheet} from './ui/media.js';
+import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet, remoteSheet, artworkSheet} from './ui/media.js';
 import {renderSecurity, liveCameraCard, protectSheet} from './ui/security.js';
 import {protectPlan, protectChosen, cleanProtect, isSecureNow, sentText, PROTECT_ARM} from './core/protect.js';
 import {renderCalendar, calDaySheet, calEventSheet, calEditSheet, keyDay} from './ui/calendar.js';
@@ -2285,6 +2285,11 @@ class PgDash extends HTMLElement {
       if (e?.kind !== 'media') { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
       html = playerSheet(e, ctx);
     }
+    else if (s.type === 'artwork') {
+      const e = ctx.m.entities[s.id];
+      if (!e?.picture) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // the track changed to one without a picture
+      html = artworkSheet(e, ctx);
+    }
     else if (s.type === 'remote') {
       const e = ctx.m.entities[s.id];
       if (!e?.remote) { this._sheet = s.back || null; return this._renderSheet(ctx); }
@@ -4048,6 +4053,7 @@ class PgDash extends HTMLElement {
         return this._optimistic(id, {ctl: {...e.ctl, [k]: {...c, now: el.dataset.v}}});
       }
       // The remote (GitHub #10): its popup from the player, and each key, sent to the TV's or box's own remote
+      case 'artwork-open': if (e?.picture) { this._keepPlayer(); this._sheet = {type: 'artwork', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
       case 'remote-open': if (e?.remote) { this._keepPlayer(); this._sheet = {type: 'remote', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
       case 'rc-key': { const c = e?.remote && remoteCall(e.remote, el.dataset.k); if (c) { this._haptic(); this._call([c]); } return; }
       case 'vol-step': if (e) { this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;

@@ -14,11 +14,13 @@ const ART = {
   night: cover('#1b2a5a', '#4a6fb5', '<circle cx="90" cy="90" r="34" fill="#e9eefb"/><g fill="#fff" opacity=".8"><circle cx="200" cy="60" r="2"/><circle cx="240" cy="120" r="1.6"/><circle cx="160" cy="140" r="1.4"/><circle cx="260" cy="40" r="1.8"/></g><path d="M0 230 L60 170 L110 215 L170 150 L240 220 L300 180 V300 H0Z" fill="#0f1733"/>'),
   show: cover('#17434c', '#0c2229', '<path d="M0 226L70 150 120 196 190 112 300 220V300H0Z" fill="#3fe0b0" opacity=".28"/><circle cx="150" cy="140" r="78" fill="none" stroke="#3fe0b0" stroke-width="11"/><path d="M130 106L186 140 130 174Z" fill="#3fe0b0"/>'),
 };
-const track = (title, artist, art, length) => ({title, artist, art: ART[art], length});
+const track = (title, artist, art, length, release) => ({title, artist, art: ART[art], length, ...release});
+// Album, label and year, as Music Assistant sends them (item 118): made up.
+const TIDE = {album: 'Low Tide Hours', label: 'Seawall Records', year: 2019};
 // What each speaker and TV plays, in order: made-up titles and artists. Next and Previous step through these.
 export const QUEUES = {
   show: [track('The Long Weekend', 'Season 2 · Episode 4', 'show', 2640), track('The Long Weekend', 'Season 2 · Episode 5', 'show', 2580), track('The Long Weekend', 'Season 2 · Episode 6', 'show', 2710)],
-  morning: [track('Sunday Morning Light', 'Marlow & the Tidepools', 'sunday', 214), track('Harbor Lights', 'Marlow & the Tidepools', 'harbor', 187), track('Paper Lanterns', 'June Okafor-Bell', 'paper', 241)],
+  morning: [track('Sunday Morning Light', 'Marlow & the Tidepools', 'sunday', 214, TIDE), track('Harbor Lights', 'Marlow & the Tidepools', 'harbor', 187, TIDE), track('Paper Lanterns', 'June Okafor-Bell', 'paper', 241)],
   jazz: [track('Corner Table', 'The Ellery Vance Four', 'jazz', 326), track('Slow Elevator', 'The Ellery Vance Four', 'jazz', 284)],
   kids: [track('Kite Song', 'The Mitten Parade', 'kites', 142), track('Seven Silly Socks', 'The Mitten Parade', 'kites', 128)],
   sleep: [track('Rain on the Roof', 'Sleep Sounds', 'night', 3600), track('Night Train', 'Sleep Sounds', 'night', 3600)],
@@ -192,7 +194,7 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   // Speakers and TVs
   const MP = 1 | 2 | 4 | 8 | 16 | 32 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 16384 | 32768 | 131072 | 262144, GROUP = 524288;
   const playing = (queue, position, volume) => { const q = QUEUES[queue][0];
-    return {media_title: q.title, media_artist: q.artist, entity_picture: q.art, media_duration: q.length, media_position: position, media_position_updated_at: iso(0), volume_level: volume, is_volume_muted: false}; };
+    return {media_title: q.title, media_artist: q.artist, media_album_name: q.album || null, media_record_label: q.label || null, media_release_year: q.year || null, entity_picture: q.art, media_duration: q.length, media_position: position, media_position_updated_at: iso(0), volume_level: volume, is_volume_muted: false}; };
   devices.push({id: 'dev_lr_tv', name: 'Living Room TV', area_id: 'living_room', manufacturer: 'Apple', model: 'Apple TV 4K'});   // with its remote (3.1.0, GitHub #10)
   add('media_player.living_room_tv', 'playing', {friendly_name: 'Living Room TV', device_class: 'tv', supported_features: MP, app_name: 'Streaming', source: 'Streaming', source_list: ['Streaming', 'Game console', 'Live TV'], shuffle: false, repeat: 'off', ...playing('show', 1210, 0.32)}, {area: 'living_room', device: 'dev_lr_tv', platform: 'apple_tv'});
   add('remote.living_room_tv', 'on', {friendly_name: 'Living Room TV', supported_features: 4}, {area: 'living_room', device: 'dev_lr_tv', platform: 'apple_tv'});

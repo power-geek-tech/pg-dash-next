@@ -1202,6 +1202,23 @@ const SHORTCUT_DOMAINS = {script: 'Scripts', scene: 'Scenes', input_boolean: 'To
 const MEDIA_ACTIVE = new Set(['playing', 'paused']);
 const MEDIA_PRIORITY = ['sonos', 'apple_tv', 'braviatv', 'samsungtv', 'webostv', 'roku', 'denonavr', 'yamaha_musiccast', 'heos', 'bluesound',
 'androidtv_remote', 'androidtv', 'plex', 'jellyfin', 'kodi', 'spotify', '*', 'music_assistant', 'mass', 'dlna_dmr', 'cast', 'androidtv_ha_bridge'];
+function radioTrack(a) {
+const title = typeof a.media_title === 'string' ? a.media_title.trim() : '';
+const station = typeof a.media_artist === 'string' ? a.media_artist.trim() : '';
+const radio = /^(radio|channel)$/i.test(a.media_content_type || '') || /^(?:[^:]+:\/\/radio\/|radio:)/i.test(a.media_content_id || '');
+if (!radio || !title || title.toLowerCase() === station.toLowerCase()) return {};
+const spaced = [...title.matchAll(/\s+[-\u2013\u2014]\s+/g)].at(-1);
+if (!spaced) return {};
+const song = title.slice(0, spaced.index).trim(), artist = title.slice(spaced.index + spaced[0].length).trim();
+return song && artist ? {title: song, artist, station: station || null} : {};
+}
+function mediaRelease(a) {
+const text = v => (typeof v === 'string' ? v.trim() : '');
+const label = text(a.media_record_label || a.media_label);
+const year = String(a.media_release_year || a.media_album_year || a.media_release_date || '').match(/^([12]\d{3})(?:-|$)/)?.[1] || '';
+const r = {album: text(a.media_album_name), label: label.toLowerCase() === '[no label]' ? '' : label, year};
+return r.album || r.label || r.year ? r : null;
+}
 function hvacActivity(mode, a = {}) {
 if (UNAVAILABLE.has(mode) || mode === 'off') return null;
 const act = a.hvac_action;
@@ -1358,7 +1375,7 @@ cameras.push(item);
 } else if (domain === 'media_player') {
 mediaAll.push({id, name: fullName, room: base.room, platform: base.platform, available: base.available, state: s.state, hidden: unlisted});
 if (unlisted && !added.has(id)) continue;
-item = {...base, kind: 'media', title: a.media_title || null, artist: a.media_artist || appName(a.app_name),
+item = {...base, kind: 'media', title: a.media_title || null, artist: a.media_artist || appName(a.app_name), station: null, release: mediaRelease(a), ...radioTrack(a),
 picture: a.entity_picture || null, position: num(a.media_position), duration: num(a.media_duration),
 positionAt: Date.parse(a.media_position_updated_at || '') || null, source: null,
 volume: num(a.volume_level), muted: !!a.is_volume_muted, features: a.supported_features || 0, app: appName(a.app_name),
@@ -11951,6 +11968,11 @@ function artOf(e, hassUrl, cls = 'art') {
 if (e.picture) return `<div class="${cls}" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>`;
 return `<div class="${cls} ph">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`;
 }
+function artworkSheet(e, {hassUrl}) {
+return `<button class="iconbtn art-x" data-act="close-sheet" aria-label="Close">${icon('x')}</button>
+    <img class="art-big" src="${esc(hassUrl(e.picture))}" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}">
+    ${e.title ? `<div class="art-cap"><b>${esc(e.title)}</b>${e.artist ? `<span>${esc(e.artist)}</span>` : ''}</div>` : ''}`;
+}
 const modeButton = (act, e, on, ic, label) => `<button class="mode ${on ? 'on' : ''}" data-act="media-${act}" data-id="${esc(e.id)}" data-key="md-${act}" aria-pressed="${on}" aria-label="${label}"><span class="iconbtn">${icon(ic)}</span><small>${label}</small></button>`;
 const pickChip = (e, kind) => (e.ctl[kind] ? `<button class="chip ghost" data-act="media-pick-open" data-id="${esc(e.id)}" data-k="${kind}">${icon(kind === 'sound' ? 'speaker' : 'input')}<span class="pc">${esc(e.ctl[kind].now || (kind === 'sound' ? 'Sound mode' : 'Source'))}</span></button>` : '');
 const groupChip = (m, p, e) => (e.group.length || groupable(m, e, playerOrder(m, p)).length ? `<button class="chip ghost ${e.group.length ? 'lit' : ''}" data-act="group-open" data-id="${esc(e.id)}">${icon('group')}${e.group.length ? `${e.group.length} together` : 'Group'}</button>` : '');
@@ -11965,9 +11987,10 @@ const prog = mediaProgress(e, now);
 const pos = prog != null ? prog * e.duration : null;
 const ctl = e.ctl, can = bit => !!(ctl.play.features & bit), active = ['playing', 'paused', 'buffering'].includes(e.state);
 return `${e.picture ? `<div class="bg" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : ''}${head}
-    <div class="bp-top">${artOf(e, hassUrl)}
-      <div class="meta"><div class="eyebrow" style="color:var(--accent)">${e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On'}</div>
+    <div class="bp-top">${e.picture ? `<button class="art art-open" style="background-image:url('${esc(hassUrl(e.picture))}')" data-act="artwork-open" data-id="${esc(e.id)}" aria-label="Show the artwork full screen"></button>` : artOf(e, hassUrl)}
+      <div class="meta"><div class="eyebrow" style="color:var(--accent)">${esc([e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On', e.station].filter(Boolean).join(' \u00b7 '))}</div>
         <h2>${esc(e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing'))}</h2><div class="artist">${esc(e.title ? e.artist || '' : '')}</div>
+        ${e.title && e.release ? `<div class="bp-rel">${esc([e.release.album, e.release.label, e.release.year].filter(Boolean).join(' \u00b7 '))}</div>` : ''}
         <div class="groups">${e.remote ? `<button class="chip ghost" data-act="remote-open" data-id="${esc(e.id)}">${icon('remote')}Remote</button>` : ''}${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div></div></div>
     ${prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : '<div class="scrub-gap"></div>'}
     <div class="transport">
@@ -12062,6 +12085,16 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .media .art.ph{display:grid;place-items:center;color:var(--ink3)}.media .art.ph svg.i{width:40%;height:40%}
 .bigplayer .bg{background-size:cover;background-position:center}
 .bigplayer .art:not(.ph){background:var(--track) center/contain no-repeat}
+.bigplayer .art-open{border:0;padding:0;cursor:zoom-in;font:inherit}
+.bigplayer .bp-rel{margin-top:6px;color:var(--ink2);font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sheet-root .sheet.s-artwork{width:min(720px,calc(100% - 40px));height:min(800px,calc(100% - 40px));max-height:none;display:flex;flex-direction:column;align-items:center;gap:14px;padding:18px}
+.s-artwork .art-big{display:block;flex:1 1 0;min-height:0;width:100%;object-fit:contain;border-radius:18px}
+.s-artwork .art-cap{text-align:center;min-width:0;max-width:100%}
+.s-artwork .art-cap b{display:block;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s-artwork .art-cap span{color:var(--ink2);font-size:14px}
+.s-artwork .art-x{position:absolute;top:10px;right:10px;z-index:1}
+.pg[data-layout=phone] #sheet-root .sheet.s-artwork{height:auto;padding-top:56px}
+.pg[data-layout=phone] .s-artwork .art-big{flex:none;height:auto;max-height:calc(100vh - 200px);aspect-ratio:1}
 .bp-empty{flex:1;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;color:var(--ink2);font-size:16px;font-weight:550}
 .bp-empty>svg.i{width:48px;height:48px;color:var(--ink3)}
 .scrub-gap{margin-top:auto}
@@ -19281,6 +19314,11 @@ const e = ctx.m.entities[s.id];
 if (e?.kind !== 'media') { this._sheet = s.back || null; return this._renderSheet(ctx); }
 html = playerSheet(e, ctx);
 }
+else if (s.type === 'artwork') {
+const e = ctx.m.entities[s.id];
+if (!e?.picture) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+html = artworkSheet(e, ctx);
+}
 else if (s.type === 'remote') {
 const e = ctx.m.entities[s.id];
 if (!e?.remote) { this._sheet = s.back || null; return this._renderSheet(ctx); }
@@ -20860,6 +20898,7 @@ if (!c) return this._render();
 this._haptic(); this._call(mediaPickCalls(e, k, el.dataset.v));
 return this._optimistic(id, {ctl: {...e.ctl, [k]: {...c, now: el.dataset.v}}});
 }
+case 'artwork-open': if (e?.picture) { this._keepPlayer(); this._sheet = {type: 'artwork', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
 case 'remote-open': if (e?.remote) { this._keepPlayer(); this._sheet = {type: 'remote', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
 case 'rc-key': { const c = e?.remote && remoteCall(e.remote, el.dataset.k); if (c) { this._haptic(); this._call([c]); } return; }
 case 'vol-step': if (e) { this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;

@@ -33,6 +33,28 @@ const MEDIA_PRIORITY = ['sonos', 'apple_tv', 'braviatv', 'samsungtv', 'webostv',
  * Uses hvac_action; without it, an equipment-running attribute that names the stage (ecobee's equipment_running,
  * e.g. "heatPump,fan" or "compCool1").
  */
+// Item 118, from solacedesigns/pg-dash-next: a radio station often sends one title, "Song - Artist", with the station as the artist.
+// Split it so the song and artist read as they do for any other track, and keep the station's name beside it.
+export function radioTrack(a) {
+  const title = typeof a.media_title === 'string' ? a.media_title.trim() : '';
+  const station = typeof a.media_artist === 'string' ? a.media_artist.trim() : '';
+  const radio = /^(radio|channel)$/i.test(a.media_content_type || '') || /^(?:[^:]+:\/\/radio\/|radio:)/i.test(a.media_content_id || '');
+  if (!radio || !title || title.toLowerCase() === station.toLowerCase()) return {};
+  const spaced = [...title.matchAll(/\s+[-–—]\s+/g)].at(-1);
+  if (!spaced) return {};
+  const song = title.slice(0, spaced.index).trim(), artist = title.slice(spaced.index + spaced[0].length).trim();
+  return song && artist ? {title: song, artist, station: station || null} : {};
+}
+
+/** Album, label and year from the player's own attributes (Music Assistant adds label and year); nothing is looked up elsewhere. */
+export function mediaRelease(a) {
+  const text = v => (typeof v === 'string' ? v.trim() : '');
+  const label = text(a.media_record_label || a.media_label);
+  const year = String(a.media_release_year || a.media_album_year || a.media_release_date || '').match(/^([12]\d{3})(?:-|$)/)?.[1] || '';
+  const r = {album: text(a.media_album_name), label: label.toLowerCase() === '[no label]' ? '' : label, year};
+  return r.album || r.label || r.year ? r : null;
+}
+
 export function hvacActivity(mode, a = {}) {
   if (UNAVAILABLE.has(mode) || mode === 'off') return null;
   const act = a.hvac_action;
@@ -255,7 +277,7 @@ export function buildModel(ha, opts = {}) {
     } else if (domain === 'media_player') {
       mediaAll.push({id, name: fullName, room: base.room, platform: base.platform, available: base.available, state: s.state, hidden: unlisted});   // all of them, for Settings → Media
       if (unlisted && !added.has(id)) continue;
-      item = {...base, kind: 'media', title: a.media_title || null, artist: a.media_artist || appName(a.app_name),
+      item = {...base, kind: 'media', title: a.media_title || null, artist: a.media_artist || appName(a.app_name), station: null, release: mediaRelease(a), ...radioTrack(a),
         picture: a.entity_picture || null, position: num(a.media_position), duration: num(a.media_duration),
         positionAt: Date.parse(a.media_position_updated_at || '') || null, source: null,
         volume: num(a.volume_level), muted: !!a.is_volume_muted, features: a.supported_features || 0, app: appName(a.app_name),

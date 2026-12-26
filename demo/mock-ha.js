@@ -115,7 +115,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   function play(id, name = queue.get(id)?.name || 'morning', at = 0) {
     const list = QUEUES[name], i = (at + list.length) % list.length, t = list[i];
     queue.set(id, {name, at: i});
-    set(id, 'playing', {media_title: t.title, media_artist: t.artist, entity_picture: t.art, media_duration: t.length, media_position: 0, media_position_updated_at: new Date(clock()).toISOString(),
+    set(id, 'playing', {media_title: t.title, media_artist: t.artist, media_album_name: t.album || null, media_record_label: t.label || null, media_release_year: t.year || null, entity_picture: t.art, media_duration: t.length, media_position: 0, media_position_updated_at: new Date(clock()).toISOString(),
       volume_level: get(id).attributes.volume_level ?? 0.25, is_volume_muted: get(id).attributes.is_volume_muted ?? false});
   }
   const hold = (id, state) => set(id, state, {media_position: position(id), media_position_updated_at: new Date(clock()).toISOString()});
