@@ -367,15 +367,15 @@ import {cleanDeviceTiles, deviceTileSize} from '../src/core/tilephotos.js';
 import {roomTiles, deviceTiles} from '../src/ui/home.js';
 import {roomSheet} from '../src/ui/sheets.js';
 
-test('device tiles: Small by default since 3.7.1, and once for displays saved before on Auto or Large; Round and Photo stay', () => {
-  assert.equal(normalizeProfile({id: 'a'}).deviceTiles, 'small');
-  for (const v of ['auto', 'large', 'small']) assert.equal(normalizeProfile({id: 'a', deviceTiles: v}).deviceTiles, 'small', v);
-  for (const v of ['smallphoto', 'photo']) assert.equal(normalizeProfile({id: 'a', deviceTiles: v}).deviceTiles, v, v);
+test('device tiles: Round by default since 3.7.1, and once for displays saved before, unless on Photo', () => {
+  assert.equal(normalizeProfile({id: 'a'}).deviceTiles, 'smallphoto');
+  for (const v of ['auto', 'large', 'small', 'smallphoto']) assert.equal(normalizeProfile({id: 'a', deviceTiles: v}).deviceTiles, 'smallphoto', v);
+  assert.equal(normalizeProfile({id: 'a', deviceTiles: 'photo'}).deviceTiles, 'photo');
   assert.equal(normalizeProfile({id: 'a', deviceTiles: 'large', roomsV: 1}).deviceTiles, 'large', 'chosen since: stays');
   assert.equal(normalizeProfile({id: 'a', deviceTiles: 'auto', roomsV: 1}).deviceTiles, 'auto');
   assert.equal(normalizeProfile({id: 'a', roomsV: 1}).deviceTiles, 'large', 'from before 3.7.0: as cleanDeviceTiles reads it');
   assert.equal(normalizeProfile({id: 'a', deviceTiles: 'giant', roomsV: 1}).deviceTiles, 'large');
-  assert.equal(normalizeProfile({...defaultProfile('a')}).deviceTiles, 'small');
+  assert.equal(normalizeProfile({...defaultProfile('a')}).deviceTiles, 'smallphoto');
   assert.equal(cleanDeviceTiles(undefined, 'short'), 'small');
   for (const [l, z] of [['phone', 'small'], ['mini', 'small'], ['wide', 'large'], ['compact', 'large'], [undefined, 'large']]) assert.equal(deviceTileSize({deviceTiles: 'auto'}, l), z, String(l));
   assert.equal(deviceTileSize({deviceTiles: 'photo'}, 'phone'), 'photo', 'a choice wins over the screen');

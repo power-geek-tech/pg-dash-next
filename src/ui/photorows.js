@@ -13,7 +13,7 @@ export function photoRows(ctx, id) {
   const ph = tilePhotoOf(ctx.p.tilePhotos, ctx.tilePhotos, id), st = ic => `<span class="st" style="background:var(--track)">${icon(ic)}</span>`;
   if (!ctx.admin) return ph ? `<div class="gn" aria-disabled="true">${st('camera')}Photo<span>${ph.every ? 'Set for every display by an administrator' : 'On this display · only an administrator can change it'}</span></div>`
     : `<div class="gn" aria-disabled="true">${st('camera')}Photo<span>Only an administrator can add photos</span></div>`;
-  return `<label class="gn"><input type="file" accept="image/*" data-tile-photo="${esc(id)}" hidden>${st('upload')}${ph ? 'Change photo' : 'Add a photo'}<span>${ph ? (ph.every ? 'On every display' : 'On this display') : 'On this tile · on this display'}</span></label>
+  return `<label class="gn"><input type="file" accept="image/*" data-tile-photo="${esc(id)}" hidden>${st('upload')}${ph ? 'Change photo' : 'Add a photo'}<span>${ph ? (ph.every ? 'On every display' : 'On this display') : 'Shown on every display'}</span></label>
     ${ph ? `${menuSwitch('tile-photo-every', 'tablet', 'Show on every display', ph.every ? 'Every display shows this photo' : 'Only this display, and displays synced with it', ph.every, `data-id="${esc(id)}"`)}
     <button class="gn" data-act="tile-photo-off" data-id="${esc(id)}">${st('trash')}Remove photo<span>${ph.every ? 'From every display' : 'From this display'}</span></button>` : ''}`;
 }

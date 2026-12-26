@@ -244,6 +244,22 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .sc{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px;min-height:84px;padding:11px 12px;line-height:1.2;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);font-size:14px;font-weight:600;text-align:left;transition:transform .35s var(--spring),background .3s,color .3s;position:relative;overflow:hidden}
 .sc .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--track);flex:none;transition:background .3s,color .3s}
 .sc .ic svg.i{width:19px;height:19px}
+/* 3.7.1: a shortcut's photo on Classic Home, as Device tiles show them: round in place of the icon, or behind the button */
+.pg .sc.sc-r .ic{position:relative;overflow:hidden;border-radius:50%!important}   /* round in every theme */
+.sc .scph-r,.sc>.scph{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;background:#2a2d33}
+.sc .scph-r img,.sc>.scph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.sc.sc-r.on .ic{box-shadow:0 0 0 2px rgb(var(--glow))}
+.sc.sc-pic{isolation:isolate;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.sc.sc-pic>.scph{z-index:-1}
+.sc.sc-pic>.scph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.72))}
+.sc.sc-pic .ic{background:rgba(0,0,0,.35);color:#fff}
+.sc.sc-pic.on{border-color:rgba(var(--glow),.8)}
+/* 3.7.1: Classic Home's Inside tile with its room's picture (Settings → Home Page → Room photos) */
+.gt.gt-pic{position:relative;isolation:isolate;overflow:hidden;color:#fff;--ink:#fff;--ink2:rgba(255,255,255,.86);text-shadow:0 1px 5px rgba(0,0,0,.6);background:#2a2d33}
+.gt.gt-pic>.tt-rph{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none;display:block}
+.gt.gt-pic>.tt-rph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.gt.gt-pic>.tt-rph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.5),rgba(0,0,0,.2) 45%,rgba(0,0,0,.72))}
+.gt.gt-gray>.tt-rph img{filter:grayscale(1) brightness(.8)}
 .sc.on{background:rgba(var(--glow),.22);border-color:rgba(var(--glow),.45)}
 .sc.on .ic{background:var(--accent);color:var(--accent-ink)}
 .sc.run::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(var(--glow),.35),transparent);animation:sweep 1s var(--ease)}

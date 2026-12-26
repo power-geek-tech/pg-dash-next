@@ -264,7 +264,8 @@ export function menuSheet(ctx, s) {
   const own = itemActions(ctx, id, sec, s.tile || null).filter(a => !p.locked || !isLockedAct(a[0]));
   const details = e && !own.some(a => a[0] === 'more') ? row('more', 'settings', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'More settings', 'Home Assistant', `data-id="${esc(id)}"`) : '';
   // A light's, switch's, fan's or shade's photo (item 111), the same rows as Tile Home's; not on a washer's power switch, whose tile is the cycle.
-  const pics = !isArea && !sensor && ['light', 'fan', 'switch', 'cover'].includes(e?.kind) && !e.laundry ? photoRows(ctx, id) : '';
+  // 3.7.1: scenes, scripts, automations and buttons too, wherever they're held (Classic Home's shortcuts).
+  const pics = !isArea && !sensor && e && !e.laundry ? photoRows(ctx, id) : '';
   // Interface lock: what the thing can do, and nothing that changes the dashboard.
   if (p.locked) return `${head}<div class="actions-list">${own.map(a => row(...a)).join('')}${details}</div><p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
   return `${head}<div class="actions-list">

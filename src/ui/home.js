@@ -32,6 +32,8 @@ import {haCardsHome} from './hacards.js';
 import {homeHaCards} from '../core/hacards.js';
 import {alarmsComing} from '../core/alarms.js';
 import {tilePhotoSrc, deviceTileSize} from '../core/tilephotos.js';
+import {cleanTiles} from '../core/tileset.js';
+import {roomPicLayer} from './roompic.js';
 import {zDayKey, zHour} from '../core/zone.js';
 
 const WX = {
@@ -259,6 +261,14 @@ export const thermostatName = c => c.name.replace(/\s*thermostat$/i, '') || c.na
  * Outside and inside as two matching tiles: what it is and its icon, the temperature, then two lines. Outside opens the forecast and
  * inside opens Climate; holding either chooses where it gets its reading.
  */
+/** The Inside tile's room picture (3.7.1), as Tiles' reading tiles show it: in gray while the room's lights are all off, with Gray when off. */
+export function insidePic(ctx, rid) {
+  const R = rid ? roomOf(ctx, rid) : null, layer = R ? roomPicLayer(ctx, R) : '';
+  if (!layer) return null;
+  const ls = roomDeviceIds(ctx, rid).map(x => ctx.m.entities[x]).filter(e => e?.kind === 'light');
+  return {layer, cls: ` gt-pic${ctx.p.roomsGray && ls.length && !ls.some(e => e.on && !e.members) ? ' gt-gray' : ''}`};
+}
+
 export function weatherTiles(ctx) {
   const {weather, m, p, arrange} = ctx, w = weather?.entity, c = shownClimate(insideFor(m, p));
   const tile = (cls, act, id, label, {name, ic, value, lines, sky = ''}) => `<button class="gt ${cls}" data-act="${act}" data-id="${esc(id)}"${arrange ? '' : ` data-hold="tile.${cls}"`} data-key="gt-${cls}" aria-label="${esc(label)}">
@@ -267,15 +277,17 @@ export function weatherTiles(ctx) {
     lines: [esc(weatherLabel(w.state)), weather.hi != null ? `H ${r0(weather.hi)}° · L ${r0(weather.lo)}°` : ''],
     sky: skyScene(w.state, skyNight(ctx.states, ctx.now))}) : '';
   let inside = '';
+  // 3.7.1: with Settings → Home Page → Room photos on Photo (the same setting as Tiles'), the Inside reading shows its room's picture.
+  const pic = c && cleanTiles(p.tiles).roomPhoto === 'photo' ? insidePic(ctx, c.room) : null;
   if (c && c.kind === 'temperature') {
     const room = c.left && !Object.values(p.roomSensors || {}).includes(c.id) ? null : m.rooms[c.room];
-    inside = tile('in', 'open-climate', c.id, `${room?.name || c.name}: ${r0(c.value)}°`, {name: 'Inside', ic: icon('thermo'), value: r0(c.value),
-      lines: [esc(room?.name || c.name), !c.available ? 'Offline' : room?.humidity != null ? `${r0(room.humidity)}% humidity` : esc(c.name)]});
+    inside = tile(`in${pic ? pic.cls : ''}`, 'open-climate', c.id, `${room?.name || c.name}: ${r0(c.value)}°`, {name: 'Inside', ic: icon('thermo'), value: r0(c.value),
+      lines: [esc(room?.name || c.name), !c.available ? 'Offline' : room?.humidity != null ? `${r0(room.humidity)}% humidity` : esc(c.name)], sky: pic?.layer || ''});
   } else if (c) {
     const tint = c.activity === 'heat' ? 'var(--heat)' : c.activity === 'cool' ? 'var(--cool)' : c.mode === 'heat' ? 'color-mix(in srgb,var(--heat) 60%,var(--ink2))' : c.mode === 'cool' ? 'color-mix(in srgb,var(--cool) 60%,var(--ink2))' : 'var(--ink2)';
     const doing = c.activity === 'heat' ? ' · heating' : c.activity === 'cool' ? ' · cooling' : '';
-    inside = tile('in', 'open-climate', c.id, `${c.name}: ${r0(c.current)}°, ${setpointText(c)}${doing}`, {name: 'Inside', ic: `<span style="color:${tint}">${modeIcon(c)}</span>`, value: r0(c.current),
-      lines: [esc(setpointText(c)), `${esc(thermostatName(c))}<span class="gdo">${doing}</span>`]});
+    inside = tile(`in${pic ? pic.cls : ''}`, 'open-climate', c.id, `${c.name}: ${r0(c.current)}°, ${setpointText(c)}${doing}`, {name: 'Inside', ic: `<span style="color:${tint}">${modeIcon(c)}</span>`, value: r0(c.current),
+      lines: [esc(setpointText(c)), `${esc(thermostatName(c))}<span class="gdo">${doing}</span>`], sky: pic?.layer || ''});
   }
   return out || inside ? `<div class="gtiles">${out}${inside}</div>` : '';
 }
@@ -324,7 +336,19 @@ export function shortcutButton(item, ctx) {
   // Arranging: drag anywhere to move; the red badge removes it from this display's shortcuts.
   if (b.on) return `<div class="sc${b.cls}" ${b.attrs} data-key="sc-${esc(e.id)}-mv">${b.badge}<span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></div>`;
   if (!e.available) return `<button class="sc unavail" ${b.attrs} data-key="sc-${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}<small>Offline</small></span></button>`;
-  return `<button class="sc ${e.on ? (e.kind === 'light' ? 'on lit' : 'on') : ''}" data-act="run" ${b.attrs} data-id="${esc(e.id)}" data-key="sc-${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span>${esc(e.name)}</span></button>`;
+  // 3.7.1: its photo, as Device tiles show them on this display: round in place of the icon (Round), or behind the button (Photo).
+  const pic = shortcutPic(ctx, e.id);
+  return `<button class="sc ${e.on ? (e.kind === 'light' ? 'on lit' : 'on') : ''}${pic.cls}" data-act="run" ${b.attrs} data-id="${esc(e.id)}" data-key="sc-${esc(e.id)}">${pic.bg}<span class="ic">${pic.ic || entityIcon(e)}</span><span>${esc(e.name)}</span></button>`;
+}
+
+/** A Classic Home shortcut's photo (3.7.1): {cls, bg, ic}, all empty without one or with Device tiles that show none. */
+export function shortcutPic(ctx, id) {
+  const size = deviceTileSize(ctx.p, ctx.layout?.name), none = {cls: '', bg: '', ic: ''};
+  if (size !== 'smallphoto' && size !== 'photo') return none;
+  const src = tilePhotoSrc(ctx.p.tilePhotos, ctx.tilePhotos, id, ctx.hassUrl || (u => u));
+  if (!src || globalThis.pgDashBadPics?.has(src)) return none;
+  const img = `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="(window.pgDashBadPics=window.pgDashBadPics||new Set).add(this.getAttribute('src'));var t=this.closest('.sc');if(t)t.classList.remove('sc-pic','sc-r');this.parentNode.remove()">`;
+  return size === 'smallphoto' ? {cls: ' sc-r', bg: '', ic: `<i class="scph-r" aria-hidden="true">${img}</i>`} : {cls: ' sc-pic', bg: `<i class="scph" aria-hidden="true">${img}</i>`, ic: ''};
 }
 
 /** A light's effect, preset or color as a shortcut (lightfx.js): a tap applies it to that light; lit while it's the one running. */

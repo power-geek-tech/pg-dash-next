@@ -784,7 +784,8 @@ class PgDash extends HTMLElement {
       const r = await this._hass.fetchWithAuth('/api/image/upload', {method: 'POST', body});
       if (!r.ok) throw new Error(String(r.status));
       const {id: img} = await r.json(), url = `/api/image/serve/${img}/512x512`;
-      const every = tilePhotoOf(this._profile.tilePhotos, this._store.household().tilePhotos, id)?.every;
+      // 3.7.1: a photo belongs to the entity, so a new one is for every display; one already kept to this display stays there.
+      const had = tilePhotoOf(this._profile.tilePhotos, this._store.household().tilePhotos, id), every = had ? had.every : true;
       const next = withTilePhoto(every ? this._store.household().tilePhotos : this._profile.tilePhotos, id, url);
       if (!next) return this._toast(`Up to ${TILE_PHOTO_MAX} photos · remove one first`, 'alert');
       if (every) { await this._store.setTilePhotos(next); this._refresh(); } else await this._save({tilePhotos: next});

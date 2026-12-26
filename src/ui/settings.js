@@ -3,6 +3,7 @@
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
 import {CAP_ALERTS_URL} from '../core/wxalerts.js';
 import {tilesSettings} from './tiles.js';
+import {cleanTiles, tilesOn} from '../core/tileset.js';
 import {annSettings, annCanWord} from './announce.js';
 import {familySettings} from './family.js';
 import {familyListIds, choresListId} from '../core/family.js';
@@ -605,9 +606,21 @@ function sportsSettings(ctx) {
 const secureRow = p => { const on = p.allSecure === 'row';
   return `<div class="set-row inline"><div><b>Detailed secure status</b><span>${on ? 'When nothing needs attention, Around the house gives All secure a row of its own that says what was checked, such as Doors locked · garage closed' : 'Off · when nothing needs attention, a small All secure chip sits beside Around the house’s title, so the lights and what’s playing move up'}</span></div>
           <button class="set-switch" data-act="set" data-k="allSecure" data-v="${on ? 'chip' : 'row'}" role="switch" aria-checked="${on}" aria-label="Detailed secure status"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`; };
+/**
+ * Classic Home's Room photos (3.7.1): the same setting as Tiles' (`tiles.roomPhoto`), so a display switching styles keeps it. Photo: the
+ * Inside reading shows its room's picture. Shortcuts' photos follow Settings → Rooms → Device tiles, as the room's own tiles do.
+ */
+function classicPhotoCard(p) {
+  const on = cleanTiles(p.tiles).roomPhoto === 'photo';
+  const seg = `<div class="seg">${[['plain', 'Plain'], ['photo', 'Photo']].map(([v, n]) => `<button data-act="tiles-set" data-k="roomPhoto" data-v="${v}" aria-pressed="${(on ? 'photo' : 'plain') === v}">${n}</button>`).join('')}</div>`;
+  return setCard('', `<div class="set-row"><div><b>Room photos</b><span>${on ? 'Photo: the Inside reading shows its room’s picture from Home Assistant’s area settings · rooms without one stay plain' : 'Plain · or the Inside reading with its room’s picture from Home Assistant'} · shortcuts show their photos with Settings → Rooms → Device tiles → Round or Photo</span></div>${seg}</div>`
+    + (on ? `<div class="set-row inline sub-row"><div><b>Gray when the lights are off</b><span>${p.roomsGray ? 'The picture is in gray while all the room’s lights are off · on the Rooms page too' : 'Off · the picture in color · on the Rooms page too'}</span></div><button class="set-switch" data-act="set" data-k="roomsGray" data-v="${!p.roomsGray}" role="switch" aria-checked="${p.roomsGray}" aria-label="Gray when the lights are off"><span class="switch ${p.roomsGray ? 'on' : ''}"><i></i></span></button></div>` : ''), {key: 'home-photos'});
+}
+
 function homePage(ctx) {
   const {m, p, layout} = ctx, sec = hasService(p, 'security');
   return setCard('', tilesSettings(ctx), {key: 'home-style'})
+    + (tilesOn(p, layout) ? '' : classicPhotoCard(p))
     + setCard('', pageLayoutRow(ctx, 'home', `Fixed in the ${LAYOUT_NAMES[layout.name]} layout · larger screens can rearrange it`))
     + homeCardsCard(ctx)
     + setCard('Around the house', `${setToggle('statusCard', p.statusCard, 'Show Around the house', statusNote(p, layout))}${p.statusCard && sec ? secureRow(p) : ''}${p.statusCard && sec && homeKind(layout.name) ? setToggle('statusAuto', p.statusAuto, 'Open it for something new', p.statusAuto ? 'A collapsed card opens when anything new needs attention, then collapses again once it’s dealt with' : 'Off · a collapsed card only updates its number') : ''}`, {key: 'status-set'})
@@ -619,7 +632,7 @@ const ROOM_TILE_NOTES = {large: 'Every room gets a large square tile', short: 'S
   photos: 'Rooms with a photo in Home Assistant’s area settings show it · the rest get short tiles'};
 // Device tiles (3.7.0, item 111): lights, switches, fans and shades in a room's panel, Home's room card and Custom Home rooms.
 const DEVICE_TILE_NOTES = {auto: 'Small on phones and Mini, large on bigger screens', large: 'Large tiles, as before', small: 'Short tiles, so a room’s devices fit without scrolling',
-  smallphoto: 'Small tiles · a device with a photo shows it round, in place of its icon', photo: 'Large tiles · a device with a photo shows it behind its tile, the rest stay large'};
+  smallphoto: 'Small tiles · a device with a photo shows it round, in place of its icon · Home’s shortcuts too', photo: 'Large tiles · a device with a photo shows it behind its tile, the rest stay large · Home’s shortcuts too'};
 /** Photo tiles shown without their name (3.7.0): set per room from its hold menu, all undone here. Only rooms that still have a photo count. */
 function noNameCard(m, p) {
   const n = (p.roomsNoName || []).filter(id => m.rooms[id]?.picture).length;

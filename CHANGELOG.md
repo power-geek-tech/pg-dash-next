@@ -2,9 +2,11 @@
 
 ## 3.7.1 (not released yet)
 
-- **A device's photo from a room:** holding a light, fan or shade in a room's popup opens its panel, which had no way to add a photo. Its buttons now have **Add a photo** for administrators, and once it has one, **Change photo**, **Show on every display** and **Remove photo**, the same as the hold menu. In rooms the photo shows with **Settings → Rooms → Device tiles → Round** or **Photo**, and the message after adding one says so.
+- **A device's photo from a room:** holding a light, fan or shade in a room's popup opens its panel, which had no way to add a photo. Its buttons now have **Add a photo** for administrators, and once it has one, **Change photo**, **Show on every display** and **Remove photo**, the same as the hold menu. The photo shows wherever that device's tile does, with **Settings → Rooms → Device tiles → Round** (the default) or **Photo**.
 - **The room's photo in its popup is on by default:** **Settings → Rooms → Room photo in the popup** is now on for new displays, and turned on once for displays set up before. Rooms without a picture look as before, and you can turn it off.
-- **Small device tiles by default:** **Settings → Rooms → Device tiles** now starts on **Small**, so a room's devices fit without scrolling. Displays that were on Auto or Large move to Small once; Round and Photo, chosen for photos, stay. You can change it back.
+- **Round device tiles by default:** **Settings → Rooms → Device tiles** now starts on **Round**: small tiles, so a room's devices fit without scrolling, with a device's photo in a circle in place of its icon. Displays move to Round once, unless they were on Photo. You can change it back.
+- **Photos on Classic Home:** with **Settings → Home Page → Room photos** on **Photo** (the same setting as on Tiles, and Plain by default), the **Inside** reading shows the picture of its sensor's or thermostat's room, in gray while the room's lights are off with *Gray when the lights are off*. The shortcuts show their photos as Device tiles do: round in place of the icon with **Round**, or behind the button with **Photo**.
+- **A photo for any shortcut, on every display:** scenes, scripts, automations and buttons get **Add a photo** in their hold menu too, so a shortcut on Classic Home can have one, as on Tiles. A photo belongs to the entity: a new one shows on every display (each shows it as its own Device tiles setting says). **Show on every display** can still keep one to the display it was added on.
 
 ## 3.7.0 (2026-12-26)
 

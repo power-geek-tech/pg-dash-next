@@ -20,6 +20,6 @@ export function roomPicLayer(ctx, R) {
   const url = R && !R.space ? roomPicUrl(R.picture) : null, src = url && (ctx.hassUrl ? ctx.hassUrl(url) : url);
   // A picture that failed once isn't asked for again on every redraw (until the page reloads; a new picture has a new address).
   if (!src || globalThis.pgDashBadPics?.has(src)) return '';
-  return `<i class="tt-rph" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="(window.pgDashBadPics=window.pgDashBadPics||new Set).add(this.getAttribute('src'));var t=this.closest('.tt');if(t)t.classList.remove('tt-pic','tt-shot');var h=this.closest('.rs-ph');if(h)h.classList.remove('rs-ph');this.parentNode.remove()"></i>`;
+  return `<i class="tt-rph" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="(window.pgDashBadPics=window.pgDashBadPics||new Set).add(this.getAttribute('src'));var t=this.closest('.tt');if(t)t.classList.remove('tt-pic','tt-shot');var h=this.closest('.rs-ph');if(h)h.classList.remove('rs-ph');var g=this.closest('.gt,.sc');if(g)g.classList.remove('gt-pic','gt-gray','sc-pic','sc-r');this.parentNode.remove()"></i>`;
 }
 

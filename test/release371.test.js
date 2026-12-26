@@ -8,17 +8,17 @@ import {lightSheet, fanSheet, coverSheet} from '../src/ui/sheets.js';
 const PIC = '/api/image/serve/abc123/512x512';
 const ctx = (extra = {}, admin = true, house = {}) => ({p: normalizeProfile({...defaultProfile('d'), ...extra}), tilePhotos: house, admin});
 
-test('3.7.1: new displays: the room photo on and Small tiles', () => {
+test('3.7.1: new displays: the room photo on and Round tiles', () => {
   const d = normalizeProfile(defaultProfile('d'));
   assert.equal(d.roomPopPhoto, true);
-  assert.equal(d.deviceTiles, 'small');
+  assert.equal(d.deviceTiles, 'smallphoto');
   assert.equal(d.roomsV, 1);
 });
 
 test('3.7.1: a display saved by 3.7.0 moves once, and its later choices stand', () => {
   const old = normalizeProfile({id: 'a', roomPopPhoto: false, deviceTiles: 'auto'});
   assert.equal(old.roomPopPhoto, true);
-  assert.equal(old.deviceTiles, 'small');
+  assert.equal(old.deviceTiles, 'smallphoto');
   const again = normalizeProfile({...old, roomPopPhoto: false, deviceTiles: 'large'});
   assert.equal(again.roomPopPhoto, false);
   assert.equal(again.deviceTiles, 'large');
@@ -44,4 +44,49 @@ test('3.7.1: the light, fan and shade panels carry the chips', () => {
   assert.match(fanSheet(m.entities['fan.den'], m, 'room:den', {pics}), /<i class="pics"><\/i><\/div>/);
   assert.match(coverSheet(m.entities['cover.den'], m, 'room:den', {pics}), /<i class="pics"><\/i><\/div>/);
   assert.doesNotMatch(coverSheet({...m.entities['cover.den'], access: true}, m, 'room:den', {pics}), /pics/, 'not a garage door');
+});
+
+// Round by default, Classic Home's Inside room photo, shortcut photos, and photo rows for scenes and scripts.
+import {demoHouse} from '../demo/house.js';
+import {mockHomeAssistant} from '../demo/mock-ha.js';
+import {buildModel} from '../src/core/model.js';
+import {loadRegistries} from '../src/core/hass.js';
+import {weatherTiles, shortcutPic, insidePic} from '../src/ui/home.js';
+import {menuSheet} from '../src/ui/sheets.js';
+
+const T0 = new Date(2026, 11, 21, 18, 0), ROOM_PIC = '/api/image/serve/room1/original';
+async function home(extra = {}, admin = true) {
+  const ha = mockHomeAssistant(demoHouse(T0), {clock: () => +T0, later: () => {}});
+  const reg = await loadRegistries(ha.hass.connection), m = buildModel({states: ha.hass.states, ...reg});
+  for (const R of Object.values(m.rooms)) R.picture = ROOM_PIC;
+  return {m, p: normalizeProfile({...defaultProfile('d'), ...extra}), states: ha.hass.states, now: T0, use24: false, arrange: null, events: [], issues: [], timers: [],
+    alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, layout: {name: 'wide', width: 1280, height: 800}, weather: null, kioskName: null, watchCleared: {}, admin, tilePhotos: {}};
+}
+
+test('3.7.1: Classic Home’s Inside tile shows its room’s picture with Room photos on Photo, and not on Plain', async () => {
+  const on = await home({tiles: {roomPhoto: 'photo'}});
+  assert.match(weatherTiles(on), /<button class="gt in gt-pic" [^>]*>\s*<i class="tt-rph" aria-hidden="true"><img src="\/api\/image\/serve\/room1\/512x512"/);
+  assert.doesNotMatch(weatherTiles(await home()), /gt-pic|tt-rph/, 'Plain, the default: as before');
+  const R = Object.values(on.m.rooms).find(x => x.lights?.length);
+  const gray = await home({tiles: {roomPhoto: 'photo'}, roomsGray: true});
+  for (const id of R.lights) gray.m.entities[id] = {...gray.m.entities[id], on: false};
+  assert.match(insidePic(gray, R.id).cls, /gt-gray/);
+  const noPic = await home({tiles: {roomPhoto: 'photo'}}); for (const r of Object.values(noPic.m.rooms)) r.picture = null;
+  assert.doesNotMatch(weatherTiles(noPic), /gt-pic/, 'a room without a picture stays plain');
+});
+
+test('3.7.1: a shortcut’s photo follows Device tiles: round on Round, behind on Photo, none on Small or Large', async () => {
+  const c = await home({tilePhotos: {'script.good_night': PIC}});
+  assert.equal(shortcutPic(c, 'script.good_night').cls, ' sc-r');
+  assert.match(shortcutPic(c, 'script.good_night').ic, /<i class="scph-r" aria-hidden="true"><img src="\/api\/image\/serve\/abc123\/512x512"/);
+  const ph = await home({tilePhotos: {'script.good_night': PIC}, deviceTiles: 'photo', roomsV: 1});
+  assert.equal(shortcutPic(ph, 'script.good_night').cls, ' sc-pic');
+  for (const v of ['small', 'large']) assert.equal(shortcutPic(await home({tilePhotos: {'script.good_night': PIC}, deviceTiles: v, roomsV: 1}), 'script.good_night').cls, '', v);
+  assert.equal(shortcutPic(c, 'script.movie_time').cls, '', 'no photo: its icon');
+});
+
+test('3.7.1: holding a scene or script offers a photo to admins', async () => {
+  const c = await home(), id = Object.keys(c.m.entities).find(x => x.startsWith('script.'));
+  assert.match(menuSheet(c, {type: 'menu', id, section: 'shortcuts'}), /data-tile-photo="script\.[^"]+"/);
+  assert.match(menuSheet(c, {type: 'menu', id, section: 'shortcuts'}), /Shown on every display/, 'a new photo is for every display');
 });
