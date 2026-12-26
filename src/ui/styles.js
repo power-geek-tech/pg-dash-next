@@ -215,6 +215,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .rc .rc-line i{font-style:normal}
 .rc .rc-open{font-weight:650;white-space:nowrap}.rc .rc-open svg.i{width:1.15em;height:1.15em;vertical-align:-.2em;margin-right:3px}
 .rc .rc-open.bad{color:var(--bad)}.rc .rc-open.warn{color:var(--warn)}
+.rc .rc-open.tip{font-weight:600;color:var(--ink2);white-space:normal}
+.rs-title .rs-tip{display:block;margin-top:2px;font-size:13px;color:var(--ink2)}.rs-tip svg.i{width:1.1em;height:1.1em;vertical-align:-.2em;margin-right:4px}
 /* Appearance → Accent-colored light sliders: lights fill in the accent; the bulb's color stays on its icon and color button */
 .pg[data-sliders=accent] .lt{--tglow:var(--glow)!important}
 .pg[data-sliders=accent] .tile.lt.on .ic{color:rgb(var(--bulb))}

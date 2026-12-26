@@ -20,6 +20,7 @@ import {CAM_SC_MAX} from '../core/profiles.js';
 import {deviceTileSize} from '../core/tilephotos.js';
 import {photoRows} from './photorows.js';
 import {roomPicLayer} from './roompic.js';
+import {airTip} from '../core/airing.js';
 
 export const closeX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const WHITES = [2200, 2700, 3500, 4500, 6000];
@@ -346,7 +347,10 @@ export function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false
   const hasAct = ctx.p.roomActivity !== false && !R.space, phone = ctx.layout?.name === 'phone';
   const actBtn = hasAct && !phone ? `<button class="iconbtn rs-act" data-act="room-activity" data-room="${esc(roomId)}" aria-label="Room activity" title="Room activity">${icon('clock')}</button>` : '';
   const actRow = hasAct && phone ? `<div class="rs-group" data-key="rs-activity"><button class="chip ghost rs-act-row" data-act="room-activity" data-room="${esc(roomId)}">${icon('clock')}Room activity</button></div>` : '';
-  return `<div class="sheet-h${pic ? ' rs-ph' : ''}">${pic}<span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span><div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span></div>${reads}<span class="end" style="display:flex;gap:8px">${actBtn}${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
+  // Airing tips (item 123): one quiet line under the status, only when the display turned them on and there's something to say.
+  const tip = ctx.p.airTips ? airTip(m, R, ctx.units?.temp) : null;
+  const tipLine = tip ? `<span class="rs-tip" data-tip="${tip.kind}">${icon(tip.icon)}${esc(tip.text)}</span>` : '';
+  return `<div class="sheet-h${pic ? ' rs-ph' : ''}">${pic}<span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span><div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span>${tipLine}</div>${reads}<span class="end" style="display:flex;gap:8px">${actBtn}${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
     <div class="room-panel" data-tiles="${short ? 'short' : 'large'}">
       ${lights.length ? group('Lights', real.length ? `${lightsOn} of ${real.length} on` : '', lights) : ''}
       ${fans.length ? group('Fans', fansOn ? `${fansOn} on` : 'Off', fans) : ''}

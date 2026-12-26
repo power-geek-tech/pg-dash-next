@@ -295,6 +295,7 @@ export function buildModel(ha, opts = {}) {
     } else if (domain === 'weather') {
       // Thermostats often expose a weather entity too; prefer real forecast providers (they support forecasts).
       weather.push({id, name: a.friendly_name || id, state: s.state, temperature: convertTemp(num(a.temperature), tempUnit(a.temperature_unit) || units.ha, units.chosen), unit: a.temperature_unit || '°',
+        humidity: num(a.humidity),   // item 123's airing tips
         forecast: !!(a.supported_features & 3), hourly: !!(a.supported_features & 2), room: roomId, device: reg.device_id || null});
       continue;
     } else if (domain === 'binary_sensor' && HOUSE_CONTACTS.has(a.device_class)) {

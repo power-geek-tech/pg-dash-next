@@ -8,6 +8,7 @@ import {roomDeviceIds} from './home.js';
 import {isHidden} from '../core/arrange.js';
 import {padColumns, isStacked} from '../core/pagelayout.js';
 import {pageGrid} from './pagegrid.js';
+import {airTip} from '../core/airing.js';
 
 const ROOM_ICONS = [
   [/bed|nursery|guest/i, 'bed'], [/bath|powder|wc|shower/i, 'bath'], [/kitchen|pantry|dining/i, 'utensils'],
@@ -32,7 +33,8 @@ export function roomCounts(ctx, R) {
     fansOn: shown.filter(e => e.kind === 'fan' && e.on).length, switchesOn: switches.filter(e => e.on).length,
     things: lights.length + shown.filter(e => e.kind === 'fan').length + switches.length,
     doorsOpen: doors.length, doorOut: doors.some(e => e.where === 'outside'), windowsOpen: opened.filter(e => e.where === 'window').length, garageOpen: garages.length,
-    playing: roomPlayersOn(ctx.p, m, R.id).some(e => e.state === 'playing')};
+    playing: roomPlayersOn(ctx.p, m, R.id).some(e => e.state === 'playing'),
+    tip: ctx.p.airTips ? airTip(m, R, ctx.units?.temp) : null};   // item 123
 }
 
 const several = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -46,15 +48,17 @@ export function roomLine(c) {
     c.doorsOpen ? [c.doorOut ? 'bad' : 'warn', 'dooropen', c.doorsOpen === 1 ? 'Door open' : `${c.doorsOpen} doors open`] : null,
     c.windowsOpen ? ['bad', 'window', c.windowsOpen === 1 ? 'Window open' : `${c.windowsOpen} windows open`] : null,
     c.garageOpen ? ['bad', 'garage', c.garageOpen === 1 ? 'Garage open' : `${c.garageOpen} garage doors open`] : null,
-  ].filter(Boolean);
+  ].filter(Boolean).map(([tone, ic, text]) => ({tone, ic, text}));
+  // An airing tip (item 123) comes right after what's open, and stays when the line is cut short.
+  const first = [...open, ...(c.tip ? [{tone: 'tip', ic: c.tip.icon, text: c.tip.short}] : [])];
   const lights = c.on ? `${several(c.on, 'light')} on` : '';
   const rest = [c.fansOn ? `${several(c.fansOn, 'fan')} on` : '', c.switchesOn ? `${several(c.switchesOn, 'switch', 'switches')} on` : '', c.playing ? 'Playing' : '', c.offline ? `${c.offline} offline` : ''].filter(Boolean);
-  let parts = [...open.map(([tone, ic, text]) => ({tone, ic, text})), ...[lights, ...rest].filter(Boolean).map(text => ({text}))];
+  let parts = [...first, ...[lights, ...rest].filter(Boolean).map(text => ({text}))];
   if (parts.length > 3) {
-    const keep = [...open.map(([tone, ic, text]) => ({tone, ic, text})), ...(lights ? [{text: lights}] : [])].slice(0, 2);
+    const keep = [...first, ...(lights ? [{text: lights}] : [])].slice(0, 2);
     parts = [...keep, {text: `+${parts.length - keep.length} more`}];
   }
-  if (!parts.length && c.things) parts = [{text: 'All off'}];
+  if (!parts.some(x => x.tone !== 'tip') && c.things) parts = [...parts, {text: 'All off'}];
   return parts;
 }
 

@@ -205,4 +205,6 @@ export const PHONE_CSS = `
 .pg[data-layout=phone] .sp-teams{grid-template-columns:minmax(0,1fr)}
 .pg[data-layout=phone] .sp-badge{width:56px;height:56px}
 .pg[data-layout=phone] .sp-big{font-size:34px}
+/* airing tips (item 123): the room popup's tip wraps instead of being cut */
+.pg[data-layout=phone] .room-sheet .rs-title span.rs-tip{white-space:normal;overflow:visible}
 `;

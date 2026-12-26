@@ -634,6 +634,7 @@ function roomsPage(ctx) {
     + setCard('', `<div class="set-row"><div><b>Device tiles</b><span>${DEVICE_TILE_NOTES[p.deviceTiles] || DEVICE_TILE_NOTES.large} · hold a light, switch, fan or shade to give it a photo</span></div>${seg('deviceTiles', p.deviceTiles, [['auto', 'Auto'], ['large', 'Large'], ['small', 'Small'], ['smallphoto', 'Round'], ['photo', 'Photo']])}</div>`, {key: 'device-tiles'})
     + setCard('', setToggle('roomPopPhoto', p.roomPopPhoto, 'Room photo in the popup', p.roomPopPhoto ? 'A room’s picture from Home Assistant behind its popup’s heading · rooms without one look as before' : 'Off · the room popup’s heading has its icon only'), {key: 'room-pop-photo'})
     + setCard('', setToggle('roomActivity', p.roomActivity, 'Room activity', p.roomActivity ? 'A clock button in each room’s popup shows what happened there today, yesterday and this week' : 'Off · no activity button in the room popup'), {key: 'room-activity'})
+    + setCard('', setToggle('airTips', p.airTips, 'Airing tips', p.airTips ? 'A short line in a room’s popup and on its card when it’s stuffy (CO₂), humid or warm and opening a window would help · rules of thumb' : 'Off · rooms show their readings only'), {key: 'air-tips'})
     + roomChoice(ctx)
     + lightMonCard(ctx)
     + hiddenCard(p, ['rooms']);
