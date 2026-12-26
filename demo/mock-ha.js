@@ -14,7 +14,7 @@ function usedWeek(hours, from, to) {
 }
 // Made-up history for locks, garage doors, and doors and windows: closed or locked most of the time, opened for a few minutes
 // every few hours, the same on every load. Smoke, CO and leak sensors stay clear. Ends in the state they're in now.
-const AT_REST = {lock: ['locked', 'unlocked'], cover: ['closed', 'open'], binary_sensor: ['off', 'on']};
+const AT_REST = {lock: ['locked', 'unlocked'], cover: ['closed', 'open'], binary_sensor: ['off', 'on'], light: ['off', 'on'], fan: ['off', 'on'], switch: ['off', 'on'], media_player: ['off', 'playing']};
 function openedWeek(id, s, from, to) {
   const [rest, act] = AT_REST[id.split('.')[0]], quiet = /smoke|leak|moisture|_co$|carbon|gas/.test(`${id} ${s?.attributes?.device_class || ''}`);
   let seed = [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -25,6 +25,26 @@ function openedWeek(id, s, from, to) {
     out.push({s: act, lu: t / 1000, ...by}, {s: rest, lu: (t + len) / 1000});
   }
   if (s && out[out.length - 1].s !== s.state) out.push({s: s.state, lu: nowAt / 1000});
+  return out;
+}
+// A thermostat's made-up week (item 122): idle most of the time, heating for 15 to 45 minutes every few hours, with a few
+// short cycles the room activity leaves out. Asked with attributes, each row carries `hvac_action`.
+// Motion in bursts (item 122): two to five detections a minute or two apart, every hour or few, so the activity bunches them.
+function motionWeek(id, from, to) {
+  let seed = [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 5);
+  const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32, out = [{s: 'off', lu: from / 1000}];
+  for (let t = from + rnd() * 2 * 36e5; t < to - 10 * 60e3; t += (1 + rnd() * 3) * 36e5) {
+    for (let i = 0, n = 2 + Math.floor(rnd() * 4), at = t; i < n; i++, at += (1 + rnd() * 2) * 60e3) out.push({s: 'on', lu: at / 1000}, {s: 'off', lu: (at + 30e3) / 1000});
+  }
+  return out;
+}
+function heatWeek(id, s, from, to) {
+  let seed = [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 11);
+  const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32, mode = s?.state || 'heat', out = [{s: mode, a: {hvac_action: 'idle'}, lu: from / 1000}];
+  for (let t = from + rnd() * 3 * 36e5; t < to - 60 * 60e3; t += (2 + rnd() * 4) * 36e5) {
+    const len = (rnd() < 0.3 ? 4 : 15 + rnd() * 30) * 60e3;
+    out.push({s: mode, a: {hvac_action: 'heating'}, lu: t / 1000}, {s: mode, a: {hvac_action: 'idle'}, lu: (t + len) / 1000});
+  }
   return out;
 }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -280,6 +300,8 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       const s = get(id);
       if (id.startsWith('person.')) { out[id] = trips(id, s, from, to); continue; }   // Who came and went (3.2.0): a made-up day
       if (USED_AT[id]) { out[id] = usedWeek(USED_AT[id], from, to); continue; }
+      if (id.startsWith('climate.')) { out[id] = heatWeek(id, s, from, to); continue; }
+      if (s?.attributes?.device_class === 'motion') { out[id] = motionWeek(id, from, to); continue; }
       if (AT_REST[id.split('.')[0]] && isNaN(Number(s?.state))) { out[id] = openedWeek(id, s, from, to); continue; }
       const v = Number(s?.state), power = s?.attributes.device_class === 'power', size = s?.attributes.device_class === 'humidity' ? 4 : power ? Math.abs(v) * 0.45 : 2;
       const wave = t => Math.sin((t / 864e5) * 2 * Math.PI) + 0.35 * Math.sin((t / 864e5) * 10 * Math.PI + id.length);
@@ -351,7 +373,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     // The Energy dashboard's settings: the grid's and the solar panels' power sensors (in two of the shapes Home Assistant has used).
     'energy/get_prefs': () => ({energy_sources: [{type: 'grid', flow_from: [{stat_energy_from: 'sensor.grid_energy'}], power: [{stat_rate: 'sensor.house_grid_power'}]}, {type: 'solar', stat_energy_from: 'sensor.solar_energy', stat_rate: 'sensor.solar_power'}], device_consumption: []}),
     // Who made each change to a lock or garage door: a person for most, the evening lock-up automation for some locks. A door sensor's logbook names no one.
-    'logbook/get_events': ({entity_ids: list, start_time, end_time}) => list.filter(id => /^(lock|cover)\./.test(id)).flatMap(id => (history({entity_ids: [id], start_time, end_time})[id] || []).slice(1).map((r, i) => ({
+    'logbook/get_events': ({entity_ids: list, start_time, end_time}) => list.filter(id => /^(lock|cover|light|fan|switch)\./.test(id)).flatMap(id => (history({entity_ids: [id], start_time, end_time})[id] || []).slice(1).map((r, i) => ({
       when: r.lu, state: r.s, entity_id: id, ...(id.startsWith('lock.') && r.s === 'locked' && i % 3 === 1 ? {context_name: 'Evening lock-up', context_domain: 'automation'} : i % 2 ? {} : {context_user_id: i % 4 ? 'user_alex' : 'user_sam'})}))),
     // Moving a device or an entity to another area (Find a Device and the press-and-hold menu, for admins).
     'config/device_registry/update': ({device_id, area_id}) => {

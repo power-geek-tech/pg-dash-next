@@ -1281,12 +1281,12 @@ for (const a of ha.areas || []) rooms[a.area_id] = {
 id: a.area_id, name: a.name, floor: a.floor_id || null, icon: a.icon || null,
 picture: typeof a.picture === 'string' && a.picture ? a.picture : null,
 names: [...new Set([a.name, idToName(a.area_id), ...(a.aliases || [])])],
-lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {}, air: [],
+lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], motion: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {}, air: [],
 };
 const entities = {}, shortcuts = [], deviceButtons = [], media = [], groups = [], mediaAll = [];
 const people = [], weather = [], calendars = [], readings = {}, sensors = {};
 const climates = [], cameras = [], openings = [], safety = [], alarmPanels = [], todos = [];
-const fans = [], presetSelects = [], switches = [], contacts = [], extra = {};
+const fans = [], presetSelects = [], switches = [], contacts = [], extra = {}, motion = {};
 const kiosks = kioskDevices(ha.states || {}, registry), mains = mainDevices(ha.states || {}, registry);
 for (const [id, s] of Object.entries(ha.states || {})) {
 const reg = registry.get(id) || {};
@@ -1305,6 +1305,7 @@ const stateless = domain === 'scene' || domain === 'button' || domain === 'input
 const fullName = aliases[id] || displayName({friendly: a.friendly_name || id, entityName: reg.has_entity_name ? (reg.name || '') : ''});
 const base = {id, domain, name, fullName, room: room ? roomId : null, state: s.state, available: stateless ? s.state !== 'unavailable' : !UNAVAILABLE.has(s.state),
 platform: reg.platform || null, device: reg.device_id || null};
+if (domain === 'binary_sensor' && room && !unlisted && MOTION_CLASSES.has(a.device_class)) { room.motion.push(id); motion[id] = {id, name, room: roomId}; }
 const air = domain === 'sensor' && AIR_CLASSES.has(a.device_class) && !unlisted && !cars.has(reg.device_id);
 if ((byHand || air) && room && ['sensor', 'binary_sensor', 'number', 'input_number'].includes(domain)) {
 extra[id] = {...base, kind: 'reading', deviceClass: a.device_class || null, ...readingText(s, units), icon: a.icon || null};
@@ -1495,6 +1496,7 @@ fxItem: fxResolver(entities, aliases),
 rooms, entities, players, offlinePlayers: offline, mediaAll: mediaAll.sort((a, b) => a.name.localeCompare(b.name)),
 sensors,
 readings: extra,
+motion,
 shades: Object.values(entities).filter(e => e.kind === 'cover' && !e.access).length,
 cars: carList(ha, cars, {exclude, names: aliases, photos: opts.carPhotos}),
 vehicles,
@@ -1560,6 +1562,7 @@ if (id.startsWith('light.')) return SCREEN_LIGHT.test(id);
 const r = registry.get(id);
 return id.startsWith('switch.') && SCREEN_SWITCH.test(id) && (KIOSK_PLATFORMS.has(r?.platform) || kioskDevices(states, registry).has(r?.device_id));
 }
+const MOTION_CLASSES = new Set(['motion', 'occupancy', 'presence']);
 const ON_OFF_WORDS = {motion: ['Motion', 'No motion'], occupancy: ['Occupied', 'Empty'], presence: ['Present', 'Away'], moving: ['Moving', 'Still'], vibration: ['Vibration', 'Still'], sound: ['Sound', 'Quiet'],
 door: ['Open', 'Closed'], window: ['Open', 'Closed'], garage_door: ['Open', 'Closed'], opening: ['Open', 'Closed'], lock: ['Unlocked', 'Locked'], moisture: ['Wet', 'Dry'], smoke: ['Smoke', 'Clear'], gas: ['Gas', 'Clear'], carbon_monoxide: ['CO found', 'Clear'],
 battery: ['Low', 'Normal'], battery_charging: ['Charging', 'Not charging'], connectivity: ['Connected', 'Disconnected'], plug: ['Plugged in', 'Unplugged'], power: ['Power', 'No power'], running: ['Running', 'Not running'], problem: ['Problem', 'OK'],
@@ -4142,7 +4145,7 @@ guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
 return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'auto', roomsGray: false, roomPopPhoto: false, findSeen: null, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'auto', roomsGray: false, roomPopPhoto: false, roomActivity: true, findSeen: null, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
@@ -4301,6 +4304,7 @@ flatPhoto: isUploadedPhoto(p.flatPhoto) ? p.flatPhoto : null,
 roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
 roomsGray: p.roomsGray === true,
 roomPopPhoto: p.roomPopPhoto === true,
+roomActivity: p.roomActivity !== false,
 findSeen: Number.isFinite(+p.findSeen) && +p.findSeen > 0 ? +p.findSeen : null,
 deviceTiles: cleanDeviceTiles(p.deviceTiles, p.roomTiles),
 tilePhotos: cleanTilePhotos(p.tilePhotos),
@@ -9968,7 +9972,10 @@ const rd = (kind, v, text, cls) => `<button class="${cls}" data-act="sensor-hist
 const tv = `${Math.round(R.temperature)}\u00b0`, hv = `${Math.round(R.humidity)}%`;
 const reads = R.temperature != null || R.humidity != null ? `<div class="rs-read">${R.temperature != null ? rd('temperature', tv, tv, 'rs-t num') : ''}${R.humidity != null ? rd('humidity', hv, `${hv} humidity`, 'rs-h') : ''}</div>` : '';
 const pic = ctx.p.roomPopPhoto ? roomPicLayer(ctx, R) : '';
-return `<div class="sheet-h${pic ? ' rs-ph' : ''}">${pic}<span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span><div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span></div>${reads}<span class="end" style="display:flex;gap:8px">${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
+const hasAct = ctx.p.roomActivity !== false && !R.space, phone = ctx.layout?.name === 'phone';
+const actBtn = hasAct && !phone ? `<button class="iconbtn rs-act" data-act="room-activity" data-room="${esc(roomId)}" aria-label="Room activity" title="Room activity">${icon('clock')}</button>` : '';
+const actRow = hasAct && phone ? `<div class="rs-group" data-key="rs-activity"><button class="chip ghost rs-act-row" data-act="room-activity" data-room="${esc(roomId)}">${icon('clock')}Room activity</button></div>` : '';
+return `<div class="sheet-h${pic ? ' rs-ph' : ''}">${pic}<span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span><div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span></div>${reads}<span class="end" style="display:flex;gap:8px">${actBtn}${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
     <div class="room-panel" data-tiles="${short ? 'short' : 'large'}">
       ${lights.length ? group('Lights', real.length ? `${lightsOn} of ${real.length} on` : '', lights) : ''}
       ${fans.length ? group('Fans', fansOn ? `${fansOn} on` : 'Off', fans) : ''}
@@ -9982,6 +9989,7 @@ return `<div class="sheet-h${pic ? ' rs-ph' : ''}">${pic}<span class="iconbtn" s
       ${scenes ? `<div class="rs-group" data-key="rs-scenes"><div class="sect-t">Scenes</div>${scenes}</div>` : ''}
       ${players.length ? `<div class="rs-group rs-media" data-key="rs-media"><div class="sect-t">Media</div>${few.map(e => playerRow(e, ctx, {hold: `data-hold="${esc(e.id)}" data-sec="players"`, multi: short || players.length > 1})).join('')}
         ${players.length > ROOM_PLAYERS + 1 ? `<button class="chip ghost more-off" data-act="room-players" aria-expanded="${showPlayers}">${icon(showPlayers ? 'minus' : 'plus')}${showPlayers ? 'Show fewer' : `Show ${players.length - few.length} more`}</button>` : ''}</div>` : ''}
+      ${actRow}
     </div>`;
 }
 function confirmSheet({title, detail, ok, ic = 'alert'}) {
@@ -12904,6 +12912,15 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .sheet-h.rs-ph .rs-title>span,.sheet-h.rs-ph .rs-h{color:rgba(255,255,255,.86)}
 .sheet-h.rs-ph :is(.iconbtn,.chip){background:rgba(18,20,24,.55)!important;color:#fff!important;border-color:transparent!important;box-shadow:none;text-shadow:none}
 .pg #sheet-root .sheet-h.rs-ph{margin-bottom:22px}
+/* Room activity (item 122): rows under a heading per day */
+.ra-body{display:flex;flex-direction:column;gap:6px;max-height:min(56vh,460px);overflow-y:auto;overscroll-behavior:contain}
+.ra-day{margin:8px 0 2px}.ra-day:first-child{margin-top:0}
+.ra-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ra-row{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:10px;padding:9px 12px;border-radius:14px;background:var(--tile)}
+.ra-ic{display:flex;color:var(--ink2)}.ra-ic svg{width:18px;height:18px}
+.ra-t{font-size:13px;color:var(--ink2);white-space:nowrap}
+.ra-w{font-size:14px;min-width:0;overflow-wrap:anywhere}.ra-w b{font-weight:650}.ra-w>span{color:var(--ink2)}
+.s-room-activity .more-off{margin-top:10px}
 .tile .ic{flex:none}
 /* Home's room card holds every device: compact tiles past six, and the tile area scrolls when they don't fit */
 .roomcard{min-height:0}
@@ -16203,6 +16220,7 @@ return pageCard(ctx, 'rooms')
 + (p.roomTiles === 'photos' ? noNameCard(m, p) : '')
 + setCard('', `<div class="set-row"><div><b>Device tiles</b><span>${DEVICE_TILE_NOTES[p.deviceTiles] || DEVICE_TILE_NOTES.large} \u00b7 hold a light, switch, fan or shade to give it a photo</span></div>${seg('deviceTiles', p.deviceTiles, [['auto', 'Auto'], ['large', 'Large'], ['small', 'Small'], ['smallphoto', 'Round'], ['photo', 'Photo']])}</div>`, {key: 'device-tiles'})
 + setCard('', setToggle('roomPopPhoto', p.roomPopPhoto, 'Room photo in the popup', p.roomPopPhoto ? 'A room\u2019s picture from Home Assistant behind its popup\u2019s heading \u00b7 rooms without one look as before' : 'Off \u00b7 the room popup\u2019s heading has its icon only'), {key: 'room-pop-photo'})
++ setCard('', setToggle('roomActivity', p.roomActivity, 'Room activity', p.roomActivity ? 'A clock button in each room\u2019s popup shows what happened there today, yesterday and this week' : 'Off \u00b7 no activity button in the room popup'), {key: 'room-activity'})
 + roomChoice(ctx)
 + lightMonCard(ctx)
 + hiddenCard(p, ['rooms']);
@@ -16520,7 +16538,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
 name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, askFirst: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, lightsIgnored: aList, secureIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
 aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, mediaByRoom: aFlag, roomsGray: aFlag, roomPopPhoto: aFlag, roomsNoName: aList, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, upNextDate: aText, camCols: aText, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
+protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, mediaByRoom: aFlag, roomsGray: aFlag, roomPopPhoto: aFlag, roomActivity: aFlag, roomsNoName: aList, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, upNextDate: aText, camCols: aText, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
 unitTemp: aText, timeFormat: aText, timeZone: aText, unitMeasure: aText, tempStep: aText,
 announceMode: aText, announceVoice: orNull(isObj), announceClear: aNumber, announceDefault: orNull(aText),
 skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, choresList: orNull(aText), familyWho: aText, sounds: aFlag, roomTiles: aText, deviceTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, haPages: Array.isArray, haCards: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
@@ -17611,6 +17629,168 @@ return e.state === 'closed' ? btn('ask-garage-open', 'garage', 'Open', false) : 
 }
 return '';
 }
+// \u2500\u2500 src/core/roomactivity.js
+const ACTIVITY_SPANS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['7d', '7 days']];
+const ACTIVITY_PAGE = 40;
+const MOTION_BUNCH = 5 * 6e4;
+const HEAT_MIN = 10 * 6e4;
+const TEMP_STEP = 1;
+const HUMIDITY_STEP = 5;
+function activitySpan(span, now = Date.now()) {
+const today = +zStartOfDay(new Date(now));
+if (span === 'yesterday') return {start: +zStartOfDay(new Date(today - 12 * 36e5)), end: today};
+if (span === '7d') { let d = today; for (let i = 0; i < 6; i++) d = +zStartOfDay(new Date(d - 12 * 36e5)); return {start: d, end: now}; }
+return {start: today, end: now};
+}
+const RA_KIND_OF = {light: 'light', fan: 'fan', switch: 'switch', cover: 'cover', lock: 'lock', opening: 'opening', media: 'media', climate: 'climate'};
+function activityItems(m, roomId, shown = [], players = [], units = {}) {
+const R = m.rooms?.[roomId];
+if (!R) return [];
+const out = [], seen = new Set();
+const add = (id, kind, extra = {}) => { if (!id || seen.has(id)) return; seen.add(id); out.push({id, kind, ...extra}); };
+const ent = id => m.entities?.[id];
+for (const id of [...shown, ...players, ...(R.locks || []), ...(R.climate || [])]) {
+const e = ent(id), kind = e && RA_KIND_OF[e.kind];
+if (kind) add(id, kind, {name: e.name, access: !!e.access});
+}
+for (const e of Object.values(m.entities || {})) if (e.kind === 'opening' && e.room === roomId) add(e.id, 'opening', {name: e.name});
+for (const id of R.motion || []) add(id, 'motion', {name: m.motion?.[id]?.name || id});
+for (const kind of ['temperature', 'humidity']) for (const id of R.sources?.[kind] || []) {
+const x = m.sensors?.[id];
+if (x) add(id, kind, {name: x.name, from: x.from || null, to: units.temp || x.from || null});
+}
+return out;
+}
+function activityMessages(items, start, end) {
+const iso = t => new Date(t).toISOString();
+const plain = items.filter(x => x.kind !== 'climate').map(x => x.id), clim = items.filter(x => x.kind === 'climate').map(x => x.id);
+const logged = items.filter(x => x.kind !== 'temperature' && x.kind !== 'humidity').map(x => x.id);
+const hist = (ids, attrs) => ({type: 'history/history_during_period', entity_ids: ids, start_time: iso(start), end_time: iso(end), minimal_response: !attrs, no_attributes: !attrs, significant_changes_only: false});
+return {
+history: plain.length ? hist(plain, false) : null,
+climate: clim.length ? hist(clim, true) : null,
+logbook: logged.length ? {type: 'logbook/get_events', entity_ids: logged, start_time: iso(start), end_time: iso(end)} : null,
+};
+}
+const RA_GONE = new Set(['unavailable', 'unknown', '']);
+const RA_MOVING = new Set(['opening', 'closing', 'locking', 'unlocking']);
+function raChangeWord(kind, s, prev) {
+if (s === 'unavailable') return 'Offline';
+if (RA_GONE.has(s) || RA_MOVING.has(s)) return '';
+if (kind === 'light' || kind === 'fan' || kind === 'switch') return s === 'on' ? 'Turned on' : s === 'off' ? 'Turned off' : '';
+if (kind === 'cover') return s === 'open' ? 'Opened' : s === 'closed' ? 'Closed' : '';
+if (kind === 'lock') return stateWord('lock', s);
+if (kind === 'opening') return s === 'on' ? 'Opened' : 'Closed';
+if (kind === 'media') {
+if (s === 'playing') return prev === 'paused' ? '' : 'Started playing';
+if (s === 'off' || s === 'standby') return 'Turned off';
+return prev === 'off' || prev === 'standby' || prev === 'unavailable' ? 'Turned on' : '';
+}
+return '';
+}
+const RA_MODE_WORDS = {off: 'Turned off', heat: 'Set to Heat', cool: 'Set to Cool', heat_cool: 'Set to Heat & Cool', auto: 'Set to Auto', dry: 'Set to Dry', fan_only: 'Set to Fan only'};
+function raClimateRows(res, id, start) {
+const rows = res?.[id];
+if (!Array.isArray(rows)) return [];
+let act = null;
+return rows.map(r => ({t: Math.max(start, (r.lu ?? r.lc ?? 0) * 1000), s: String(r.s ?? r.state ?? ''), a: r.a || r.attributes || null}))
+.sort((a, b) => a.t - b.t)
+.map(r => { if (r.a && 'hvac_action' in r.a) act = r.a.hvac_action || null; return {t: r.t, s: r.s, act}; });
+}
+const raNum = s => { const v = parseFloat(s); return Number.isFinite(v) && String(s).trim() !== '' ? v : null; };
+function activityEvents(items, {res = null, clim = null, log = null, people = {}, start = 0, end = Date.now()} = {}) {
+const out = [], events = Array.isArray(log) ? log : [];
+for (const it of items) {
+const base = {id: it.id, kind: it.kind, name: it.name};
+if (it.kind === 'motion') {
+const ons = parseStateRows(res, it.id, start).filter(r => r.s === 'on' && r.t > start).map(r => r.t);
+let group = null;
+for (const t of ons) {
+if (group && t - group.until <= MOTION_BUNCH) { group.until = t; group.n++; continue; }
+group = {...base, t, until: t, n: 1, by: ''}; out.push(group);
+}
+continue;
+}
+if (it.kind === 'temperature' || it.kind === 'humidity') {
+const temp = it.kind === 'temperature', step = temp ? TEMP_STEP : HUMIDITY_STEP;
+const pts = (Array.isArray(res?.[it.id]) ? res[it.id] : []).map(r => ({t: Math.max(start, (r.lu ?? r.lc ?? 0) * 1000), v: raNum(r.s ?? r.state)}))
+.filter(p => p.v != null).sort((a, b) => a.t - b.t).map(p => ({t: p.t, v: temp && it.from && it.to ? convertTemp(p.v, it.from, it.to) : p.v}));
+const before = pts.filter(p => p.t <= start), after = pts.filter(p => p.t > start);
+let last = (before[before.length - 1] || pts[0])?.v ?? null;
+for (const p of before.length ? after : after.slice(1)) {
+if (Math.abs(p.v - last) < step) continue;
+const up = p.v > last, v = Math.round(p.v);
+out.push({...base, t: p.t, by: '', word: temp ? `${up ? 'Warmed' : 'Cooled'} to ${v}\u00b0` : `${up ? 'Rose' : 'Fell'} to ${v}%`});
+last = p.v;
+}
+continue;
+}
+if (it.kind === 'climate') {
+const rows = raClimateRows(clim, it.id, start), logs = events.filter(x => x.entity_id === it.id);
+let prevMode = rows[0]?.s ?? null, run = null;
+const close = t => { if (run && t - run.t >= HEAT_MIN) out.push({...base, t: run.t, by: '', word: `${run.act === 'cooling' ? 'Cooling' : 'Heating'} \u00b7 ${lasted(t - run.t)}${t >= end ? ' so far' : ''}`}); run = null; };
+for (const [i, r] of rows.entries()) {
+if (i > 0 && r.s !== prevMode && r.t > start && !RA_GONE.has(r.s) && RA_MODE_WORDS[r.s]) {
+const who = whoDid([{t: r.t, s: r.s, by: ''}], logs, people)[0].by;
+out.push({...base, t: r.t, by: who, word: RA_MODE_WORDS[r.s]});
+}
+if (!RA_GONE.has(r.s)) prevMode = r.s;
+const busy = r.act === 'heating' || r.act === 'cooling' ? r.act : null;
+if (run && busy !== run.act) close(r.t);
+if (busy && !run) run = {t: r.t, act: busy};
+}
+close(end);
+continue;
+}
+const rows = whoDid(parseStateRows(res, it.id, start), events.filter(x => x.entity_id === it.id), people);
+let prev = rows[0]?.s ?? null, lastWord = '';
+for (const r of rows) {
+if (r.t <= start) { lastWord = raChangeWord(it.kind, r.s, prev); prev = r.s; continue; }
+const word = raChangeWord(it.kind, r.s, prev);
+if (!RA_GONE.has(r.s) || r.s === 'unavailable') prev = r.s;
+if (!word || word === lastWord) continue;
+lastWord = word;
+out.push({...base, t: r.t, by: r.by || '', word});
+}
+}
+for (const x of out) if (x.kind === 'motion') { x.word = x.n > 1 ? `Detected ${x.n} times` : 'Detected'; if (x.n === 1) delete x.until; delete x.n; }
+return out.sort((a, b) => b.t - a.t);
+}
+// \u2500\u2500 src/ui/roomactivity.js
+const RA_ICONS = {light: 'bulb', fan: 'fan', switch: 'plug', cover: 'shade', lock: 'lock', opening: 'door', media: 'speaker', climate: 'thermo', motion: 'people', temperature: 'thermo', humidity: 'droplet'};
+const RA_EMPTY = {today: 'Nothing happened in this room today', yesterday: 'Nothing happened in this room yesterday', '7d': 'Nothing happened in this room in the last 7 days'};
+function raDayTitle(t, now) {
+const today = +zStartOfDay(new Date(now)), d = new Date(t);
+if (zDayKey(d) === zDayKey(new Date(now))) return 'Today';
+if (zDayKey(d) === zDayKey(new Date(today - 12 * 36e5))) return 'Yesterday';
+return usDate(d, {weekday: 'long', month: 'short', day: 'numeric'});
+}
+function roomActivitySheet(ctx, s, data) {
+const {m, now, use24} = ctx, R = m.rooms[s.room];
+if (!R) return '';
+const head = `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('clock')}</span>
+    <div><h2>${esc(R.name)}</h2><span>Room activity</span></div><span class="end">${closeX}</span></div>`;
+const span = s.span || 'today';
+const spans = `<div class="seg hist-range" role="group" aria-label="Time span">${ACTIVITY_SPANS.map(([id, label]) => `<button data-act="ra-span" data-v="${id}" aria-pressed="${id === span}">${label}</button>`).join('')}</div>`;
+let body;
+if (!data || data.status === 'loading') body = '<div class="hist-msg"><span class="spin"></span>Loading activity\u2026</div>';
+else if (data.status === 'error') body = '<div class="hist-msg"><b>Activity isn\u2019t available</b><span>Home Assistant didn\u2019t return this room\u2019s history. The recorder may be off or busy.</span><button class="btn" data-act="ra-retry">Try again</button></div>';
+else if (!data.rows.length) body = `<div class="hist-msg"><b>${esc(RA_EMPTY[span] || RA_EMPTY.today)}</b><span>Nothing in ${esc(R.name)} turned on, opened, moved or changed in this time.</span></div>`;
+else {
+const limit = ACTIVITY_PAGE * (1 + (s.more || 0)), rows = data.rows.slice(0, limit);
+let day = '', html = '';
+for (const r of rows) {
+const key = zDayKey(new Date(r.t));
+if (key !== day) { html += `${day ? '</ul>' : ''}<div class="sect-t ra-day">${esc(raDayTitle(r.t, now))}</div><ul class="ra-list">`; day = key; }
+const when = r.until ? `${timeText(new Date(r.t), use24)}\u2013${timeText(new Date(r.until), use24)}` : timeText(new Date(r.t), use24);
+html += `<li class="ra-row"><span class="ra-ic">${icon(RA_ICONS[r.kind] || 'info')}</span><span class="ra-t num">${esc(when)}</span><span class="ra-w"><b>${esc(r.name)}</b> <span>${esc([r.word, r.by ? `by ${r.by}` : ''].filter(Boolean).join(' \u00b7 '))}</span></span></li>`;
+}
+html += '</ul>';
+const left = data.rows.length - rows.length;
+body = `<div class="ra-body">${html}</div>${left > 0 ? `<button class="chip ghost more-off" data-act="ra-more">${icon('plus')}Show more (${left})</button>` : ''}`;
+}
+return `${head}<div class="hist-bar">${spans}</div><div class="hist-body">${body}</div>`;
+}
 // \u2500\u2500 src/ui/synthwave-scene.js
 const HORIZON = 0.6, SQUARE_MS = 2080, FRAME_MS = 40, NEAR = 3;
 const STARS = [[.06, .3], [.12, .12], [.22, .22], [.31, .07], [.38, .27], [.47, .13], [.58, .2], [.67, .33], [.74, .08], [.83, .26], [.9, .14], [.96, .35]];
@@ -18684,6 +18864,28 @@ this._hist.set(key, entry);
 if (this._hist.size > 12) this._hist.delete(this._hist.keys().next().value);
 if (this._sheet?.type === 'state-history') this._render();
 }
+_activityKey(s) { return `ra|${s.room}|${s.span || 'today'}`; }
+async _loadRoomActivity(force = false) {
+const s = this._sheet;
+if (s?.type !== 'room-activity' || !s.room) return;
+const key = this._activityKey(s), have = this._hist.get(key), now = Date.now();
+if (!force && have && (have.status === 'loading' || now - have.at < 60e3)) return;
+const m = this._model, {start, end} = activitySpan(s.span, now), ctx = {m, p: this._profile};
+const items = activityItems(m, s.room, roomDeviceIds(ctx, s.room, true), roomPlayersOn(this._profile, m, s.room).map(e => e.id), {temp: this._units().temp});
+const msgs = activityMessages(items, start, end), ask = msg => (msg ? this._hass.connection.sendMessagePromise(msg) : Promise.resolve(null));
+this._hist.set(key, {status: 'loading', at: now});
+let entry;
+try {
+const [res, clim, log] = await Promise.all([ask(msgs.history), ask(msgs.climate), ask(msgs.logbook).catch(() => null)]);
+const people = Object.fromEntries(Object.entries(this._hass.states).filter(([id, x]) => id.startsWith('person.') && x?.attributes?.user_id).map(([id, x]) => [x.attributes.user_id, x.attributes.friendly_name || id]));
+entry = {status: 'ok', at: Date.now(), rows: activityEvents(items, {res, clim, log, people, start, end})};
+} catch (err) {
+entry = {status: 'error', at: Date.now()};
+}
+this._hist.set(key, entry);
+if (this._hist.size > 12) this._hist.delete(this._hist.keys().next().value);
+if (this._sheet?.type === 'room-activity') this._render();
+}
 async _loadCarHistory(force = false) {
 const s = this._sheet;
 if (s?.type !== 'car-hist' || !s.id) return;
@@ -19505,6 +19707,10 @@ else if (s.type === 'cal-day') html = calDaySheet(ctx, s);
 else if (s.type === 'cal-edit') html = calEditSheet(ctx, s);
 else if (s.type === 'cal-event') {
 html = calEventSheet(ctx, s);
+if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+}
+else if (s.type === 'room-activity') {
+html = roomActivitySheet(ctx, s, this._hist.get(this._activityKey(s)));
 if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
 }
 else if (s.type === 'state-history') {
@@ -21196,6 +21402,10 @@ return this._render();
 }
 case 'state-history': if (!stateKind(e)) return; this._sheet = {type: 'state-history', id, range: '24h', back: null}; this._loadStateHistory(); return this._render();
 case 'sh-range': if (this._sheet?.type === 'state-history') { this._sheet = {...this._sheet, range: el.dataset.v}; this._loadStateHistory(); } return this._render();
+case 'room-activity': { const back = this._sheet?.type === 'room' ? this._sheet : null; this._sheet = {type: 'room-activity', room: el.dataset.room, span: 'today', more: 0, back}; this._loadRoomActivity(); return this._render(); }
+case 'ra-span': if (this._sheet?.type === 'room-activity') { this._sheet = {...this._sheet, span: el.dataset.v, more: 0}; this._loadRoomActivity(); } return this._render();
+case 'ra-more': if (this._sheet?.type === 'room-activity') this._sheet = {...this._sheet, more: (this._sheet.more || 0) + 1}; return this._render();
+case 'ra-retry': if (this._sheet?.type === 'room-activity') this._loadRoomActivity(true); return this._render();
 case 'sh-retry': if (this._sheet?.type === 'state-history') this._loadStateHistory(true); return this._render();
 case 'hist-sensor': if (this._sheet?.type === 'history') { this._sheet = {...this._sheet, id}; this._loadHistory(); } return this._render();
 case 'hist-range': if (this._sheet?.type === 'history') { this._sheet = {...this._sheet, range: el.dataset.v}; this._loadHistory(); } return this._render();
@@ -21665,7 +21875,7 @@ if (on) { this._arrange = null; this._section = null; }
 this._toast(on ? 'Interface lock is on \u00b7 turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
 return this._save({locked: on});
 }
-if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'mediaByRoom', 'roomsGray', 'roomPopPhoto', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'mediaByRoom', 'roomsGray', 'roomPopPhoto', 'roomActivity', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
 if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
 if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
 if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});

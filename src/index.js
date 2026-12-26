@@ -70,7 +70,7 @@ import {coinSound} from './ui/sound.js';
 import {TODO_NOTE, TODO_DUE_TIME, CHORES_AUTO_ID, ACTOR_MS, actorNow, cleanChore, cleanChores, choresAutomation, choresFrom, familyAddCalls, familyTickCalls, familyCommentCalls, familyRemoveCalls, coinSide} from './core/family.js';
 import {renderVehicles, carDetailsSheet, carMenuSheet, carRowMenuSheet, carPartMenuSheet, carMapSheet, carClimateSheet, carTiresSheet, carHistorySheet, carStartSheet, CAR_SAFETY} from './ui/vehicles.js';
 import {renderCovers, shadeRooms} from './ui/covers.js';
-import {homePlayers, homePlayersPatch, addPlayer} from './core/players.js';
+import {homePlayers, homePlayersPatch, addPlayer, roomPlayersOn} from './core/players.js';
 import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet, cameraPickSheet, homeCamSheet} from './ui/playerlist.js';
 import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSheet, BROWSE_LIMIT} from './ui/player.js';
 import {browserInfo} from './core/browser.js';
@@ -109,6 +109,8 @@ import {defaultSensor, roomSensors, hiddenRoomSensors, historyMessage, parseHist
 import {historySheet, readoutText} from './ui/history.js';
 import {stateKind, stateHistoryMessage, logbookMessage, parseStateRows, whoDid} from './core/statehistory.js';
 import {stateHistorySheet} from './ui/statehistory.js';
+import {activitySpan, activityItems, activityMessages, activityEvents} from './core/roomactivity.js';
+import {roomActivitySheet} from './ui/roomactivity.js';
 import {timerList, helperCalls, helperStart, leftText, timerTarget} from './core/timers.js';
 import {timerSheet, stopwatchSheet} from './ui/timers.js';
 import {cleanStopwatch, swToggle, swLap, swReset, swText, SW_KEY} from './core/stopwatch.js';
@@ -1333,6 +1335,36 @@ class PgDash extends HTMLElement {
     if (this._sheet?.type === 'state-history') this._render();
   }
 
+  /** The cache key of a room's activity for one span. */
+  _activityKey(s) { return `ra|${s.room}|${s.span || 'today'}`; }
+
+  /**
+   * Loads the room activity popup (item 122): the states of what the room's popup shows (plus its locks, doors, windows,
+   * thermostats, motion sensors and readings) for the span, the thermostats' heating, and the logbook for who did what.
+   * Only when it's opened; kept for a minute. Without the logbook it still shows, without names.
+   */
+  async _loadRoomActivity(force = false) {
+    const s = this._sheet;
+    if (s?.type !== 'room-activity' || !s.room) return;
+    const key = this._activityKey(s), have = this._hist.get(key), now = Date.now();
+    if (!force && have && (have.status === 'loading' || now - have.at < 60e3)) return;
+    const m = this._model, {start, end} = activitySpan(s.span, now), ctx = {m, p: this._profile};
+    const items = activityItems(m, s.room, roomDeviceIds(ctx, s.room, true), roomPlayersOn(this._profile, m, s.room).map(e => e.id), {temp: this._units().temp});
+    const msgs = activityMessages(items, start, end), ask = msg => (msg ? this._hass.connection.sendMessagePromise(msg) : Promise.resolve(null));
+    this._hist.set(key, {status: 'loading', at: now});
+    let entry;
+    try {
+      const [res, clim, log] = await Promise.all([ask(msgs.history), ask(msgs.climate), ask(msgs.logbook).catch(() => null)]);
+      const people = Object.fromEntries(Object.entries(this._hass.states).filter(([id, x]) => id.startsWith('person.') && x?.attributes?.user_id).map(([id, x]) => [x.attributes.user_id, x.attributes.friendly_name || id]));
+      entry = {status: 'ok', at: Date.now(), rows: activityEvents(items, {res, clim, log, people, start, end})};
+    } catch (err) {
+      entry = {status: 'error', at: Date.now()};
+    }
+    this._hist.set(key, entry);
+    if (this._hist.size > 12) this._hist.delete(this._hist.keys().next().value);
+    if (this._sheet?.type === 'room-activity') this._render();
+  }
+
   /**
    * Loads a car reading's history for its popup: a number as points for the graph, anything else as its changes. Kept for a minute,
    * like a room sensor's.
@@ -2331,6 +2363,10 @@ class PgDash extends HTMLElement {
     else if (s.type === 'cal-event') {
       html = calEventSheet(ctx, s);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone after a refresh
+    }
+    else if (s.type === 'room-activity') {
+      html = roomActivitySheet(ctx, s, this._hist.get(this._activityKey(s)));
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // the room is gone
     }
     else if (s.type === 'state-history') {
       html = stateHistorySheet(ctx, s, this._hist.get(`st|${s.id}|${s.range}`));
@@ -4214,6 +4250,10 @@ class PgDash extends HTMLElement {
       // A Security row, tapped anywhere but its buttons: that device's history. Never locks, unlocks, opens or closes anything.
       case 'state-history': if (!stateKind(e)) return; this._sheet = {type: 'state-history', id, range: '24h', back: null}; this._loadStateHistory(); return this._render();
       case 'sh-range': if (this._sheet?.type === 'state-history') { this._sheet = {...this._sheet, range: el.dataset.v}; this._loadStateHistory(); } return this._render();
+      case 'room-activity': { const back = this._sheet?.type === 'room' ? this._sheet : null; this._sheet = {type: 'room-activity', room: el.dataset.room, span: 'today', more: 0, back}; this._loadRoomActivity(); return this._render(); }
+      case 'ra-span': if (this._sheet?.type === 'room-activity') { this._sheet = {...this._sheet, span: el.dataset.v, more: 0}; this._loadRoomActivity(); } return this._render();
+      case 'ra-more': if (this._sheet?.type === 'room-activity') this._sheet = {...this._sheet, more: (this._sheet.more || 0) + 1}; return this._render();
+      case 'ra-retry': if (this._sheet?.type === 'room-activity') this._loadRoomActivity(true); return this._render();
       case 'sh-retry': if (this._sheet?.type === 'state-history') this._loadStateHistory(true); return this._render();
       case 'hist-sensor': if (this._sheet?.type === 'history') { this._sheet = {...this._sheet, id}; this._loadHistory(); } return this._render();
       case 'hist-range': if (this._sheet?.type === 'history') { this._sheet = {...this._sheet, range: el.dataset.v}; this._loadHistory(); } return this._render();
@@ -4694,7 +4734,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on · turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'mediaByRoom', 'roomsGray', 'roomPopPhoto', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'mediaByRoom', 'roomsGray', 'roomPopPhoto', 'roomActivity', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
         if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});   // the Energy card switch: 'auto', or off   // the Alarm clock switch: 'off', or back to Automatic

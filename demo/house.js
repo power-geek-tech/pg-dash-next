@@ -226,6 +226,7 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   for (let i = 3; i < Math.min(cams, 16); i++) add(`camera.extra_${i - 2}`, 'idle', {friendly_name: SPOTS[i - 3], entity_picture: [CAM.porch, CAM.driveway, CAM.backyard][i % 3]}, {area: i % 2 ? 'backyard' : 'front_yard'});
   add('binary_sensor.hallway_smoke', 'off', {friendly_name: 'Upstairs Hallway Smoke', device_class: 'smoke'}, {area: 'primary_bedroom'});
   add('binary_sensor.kitchen_leak', 'off', {friendly_name: 'Kitchen Sink Leak', device_class: 'moisture'}, {area: 'kitchen'});
+  add('binary_sensor.living_room_motion', 'off', {friendly_name: 'Living Room Motion', device_class: 'motion'}, {area: 'living_room'});   // room activity (item 122)
   add('binary_sensor.living_room_co', 'off', {friendly_name: 'Living Room CO', device_class: 'carbon_monoxide'}, {area: 'living_room'});
 
   // People and their phones (the photo rings: green home, blue away)

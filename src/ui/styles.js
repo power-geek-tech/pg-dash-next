@@ -738,6 +738,15 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .sheet-h.rs-ph .rs-title>span,.sheet-h.rs-ph .rs-h{color:rgba(255,255,255,.86)}
 .sheet-h.rs-ph :is(.iconbtn,.chip){background:rgba(18,20,24,.55)!important;color:#fff!important;border-color:transparent!important;box-shadow:none;text-shadow:none}
 .pg #sheet-root .sheet-h.rs-ph{margin-bottom:22px}
+/* Room activity (item 122): rows under a heading per day */
+.ra-body{display:flex;flex-direction:column;gap:6px;max-height:min(56vh,460px);overflow-y:auto;overscroll-behavior:contain}
+.ra-day{margin:8px 0 2px}.ra-day:first-child{margin-top:0}
+.ra-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ra-row{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:10px;padding:9px 12px;border-radius:14px;background:var(--tile)}
+.ra-ic{display:flex;color:var(--ink2)}.ra-ic svg{width:18px;height:18px}
+.ra-t{font-size:13px;color:var(--ink2);white-space:nowrap}
+.ra-w{font-size:14px;min-width:0;overflow-wrap:anywhere}.ra-w b{font-weight:650}.ra-w>span{color:var(--ink2)}
+.s-room-activity .more-off{margin-top:10px}
 .tile .ic{flex:none}
 /* Home's room card holds every device: compact tiles past six, and the tile area scrolls when they don't fit */
 .roomcard{min-height:0}

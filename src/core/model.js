@@ -168,13 +168,13 @@ export function buildModel(ha, opts = {}) {
     picture: typeof a.picture === 'string' && a.picture ? a.picture : null,
     // Renamed areas keep their original id ("office" → "Library"); entity names often still use it.
     names: [...new Set([a.name, idToName(a.area_id), ...(a.aliases || [])])],
-    lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {}, air: [],
+    lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], motion: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {}, air: [],
   };
 
   const entities = {}, shortcuts = [], deviceButtons = [], media = [], groups = [], mediaAll = [];
   const people = [], weather = [], calendars = [], readings = {}, sensors = {};
   const climates = [], cameras = [], openings = [], safety = [], alarmPanels = [], todos = [];
-  const fans = [], presetSelects = [], switches = [], contacts = [], extra = {};
+  const fans = [], presetSelects = [], switches = [], contacts = [], extra = {}, motion = {};
   const kiosks = kioskDevices(ha.states || {}, registry), mains = mainDevices(ha.states || {}, registry);
 
   for (const [id, s] of Object.entries(ha.states || {})) {
@@ -198,6 +198,8 @@ export function buildModel(ha, opts = {}) {
     const base = {id, domain, name, fullName, room: room ? roomId : null, state: s.state, available: stateless ? s.state !== 'unavailable' : !UNAVAILABLE.has(s.state),
       platform: reg.platform || null, device: reg.device_id || null};
 
+    // Motion and occupancy sensors, for a room's activity (item 122): kept aside by room, nothing else changes for them.
+    if (domain === 'binary_sensor' && room && !unlisted && MOTION_CLASSES.has(a.device_class)) { room.motion.push(id); motion[id] = {id, name, room: roomId}; }
     // A sensor (or, since 3.6.0, a number) added by hand is a line in its room's panel, as well as anything else it counts for. So is a room's own air-quality sensor (3.1.2).
     const air = domain === 'sensor' && AIR_CLASSES.has(a.device_class) && !unlisted && !cars.has(reg.device_id);
     if ((byHand || air) && room && ['sensor', 'binary_sensor', 'number', 'input_number'].includes(domain)) {
@@ -413,6 +415,7 @@ export function buildModel(ha, opts = {}) {
     rooms, entities, players, offlinePlayers: offline, mediaAll: mediaAll.sort((a, b) => a.name.localeCompare(b.name)),
     sensors,    // temperature and humidity sensors by id; `left` says why one isn't in its room's reading
     readings: extra,   // sensors added to a room by hand, by id
+    motion,   // motion and occupancy sensors by id, with their room (item 122)
     shades: Object.values(entities).filter(e => e.kind === 'cover' && !e.access).length,   // the shades page is in the navigation only while there are some
     cars: carList(ha, cars, {exclude, names: aliases, photos: opts.carPhotos}),   // the Vehicles page: each car and what it reports (cars.js)
     vehicles,   // what belongs to a car and is left out of the house's lists, by id
@@ -499,6 +502,7 @@ export function isOwnScreen(id, states, registry) {
   return id.startsWith('switch.') && SCREEN_SWITCH.test(id) && (KIOSK_PLATFORMS.has(r?.platform) || kioskDevices(states, registry).has(r?.device_id));
 }
 
+const MOTION_CLASSES = new Set(['motion', 'occupancy', 'presence']);
 const ON_OFF_WORDS = {motion: ['Motion', 'No motion'], occupancy: ['Occupied', 'Empty'], presence: ['Present', 'Away'], moving: ['Moving', 'Still'], vibration: ['Vibration', 'Still'], sound: ['Sound', 'Quiet'],
   door: ['Open', 'Closed'], window: ['Open', 'Closed'], garage_door: ['Open', 'Closed'], opening: ['Open', 'Closed'], lock: ['Unlocked', 'Locked'], moisture: ['Wet', 'Dry'], smoke: ['Smoke', 'Clear'], gas: ['Gas', 'Clear'], carbon_monoxide: ['CO found', 'Clear'],
   battery: ['Low', 'Normal'], battery_charging: ['Charging', 'Not charging'], connectivity: ['Connected', 'Disconnected'], plug: ['Plugged in', 'Unplugged'], power: ['Power', 'No power'], running: ['Running', 'Not running'], problem: ['Problem', 'OK'],
