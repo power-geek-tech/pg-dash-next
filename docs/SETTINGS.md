@@ -62,6 +62,14 @@ It runs once before the dashboard opens. **Skip tutorial**, below each step's bu
 
 Before you type, it lists what's **Frequently Used** in your home and isn't on this display: whatever was used at least 3 times in the past 7 days, by anyone, a remote or an automation. Things used on the most days come first. It doesn't suggest what you hid on this display, kinds PG Dash can't show, a wall display's own switches and buttons, or scripts, scenes and buttons used more than 20 times a day, which are nearly always automations at work. The counts come from Home Assistant's history; without it, or when nothing missing is used that often, the list shows the controls that aren't on this display instead.
 
+**Filters** sit under the search, in one row that scrolls sideways:
+
+- **On only:** lights, switches and fans that are on, open shades and doors, players that are on or playing, unlocked locks, and thermostats that aren't off.
+- **New devices:** devices Home Assistant added since you last tapped **Mark all as seen** on this display, or in the past 30 days if you never have. Home Assistant dates devices only (from 2024 on), so helpers and other entities without a device don't show here.
+- **A kind**, such as Lights, Switches, Locks or Sensors: only kinds your home has and PG Dash can show (search for the rest). Pick more than one to see them together.
+
+With nothing typed, a filter lists everything that matches, including what's already on this display. With a search, it narrows the results. It works with Browse and **Select several** too. Filters reset when you leave Settings; only *Mark all as seen* is saved, on this display only.
+
 Each result says where it is, or why it isn't shown: hidden, its page or room off, no room, hidden in Home Assistant, part of a car, left out because of its name or reading, offline, on the card's `exclude` list, or a kind PG Dash has no controls for. From there you can:
 
 - **Add it to a room.** Lights, fans, switches and covers get a tile, scenes a button, and any sensor a line in the room's panel. Devices added to the Home room show on Home too.

@@ -1791,7 +1791,7 @@ ask('energy/get_prefs'),
 return {
 energy: energyRates(energy),
 areas: areas || [], floors: floors || [], labels: (labels || []).map(l => ({id: l.label_id, name: l.name || ''})),
-devices: (devices || []).map(d => ({id: d.id, name: d.name_by_user || d.name, rawName: d.name || null, area_id: d.area_id, manufacturer: d.manufacturer || null, model: d.model || null, entry_type: d.entry_type || null})),
+devices: (devices || []).map(d => ({id: d.id, name: d.name_by_user || d.name, rawName: d.name || null, area_id: d.area_id, manufacturer: d.manufacturer || null, model: d.model || null, entry_type: d.entry_type || null, created_at: +d.created_at || 0})),
 entities: fromDisplayRegistry(display),
 };
 }
@@ -4142,7 +4142,7 @@ guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
 return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'auto', roomsGray: false, roomPopPhoto: false, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'auto', roomsGray: false, roomPopPhoto: false, findSeen: null, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
@@ -4301,6 +4301,7 @@ flatPhoto: isUploadedPhoto(p.flatPhoto) ? p.flatPhoto : null,
 roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
 roomsGray: p.roomsGray === true,
 roomPopPhoto: p.roomPopPhoto === true,
+findSeen: Number.isFinite(+p.findSeen) && +p.findSeen > 0 ? +p.findSeen : null,
 deviceTiles: cleanDeviceTiles(p.deviceTiles, p.roomTiles),
 tilePhotos: cleanTilePhotos(p.tilePhotos),
 roomsNoName: [...new Set((list(p.roomsNoName) || []).filter(s => typeof s === 'string' && s))].slice(0, 300),
@@ -9488,7 +9489,7 @@ return `<button class="rc ${c.on ? 'lit' : c.total ? 'unlit' : ''}${tile === 'la
     ${named ? `<b>${esc(R.name)}</b>` : ''}${line ? `<small class="rc-line">${line}</small>` : ''}</button>`;
 }
 // \u2500\u2500 src/core/lock.js
-const LOCKED_ACTS = new Set(['tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-move', 'cpage-new', 'cpage-edit', 'cpage-icon', 'cpage-save', 'cpage-delete', 'saver-video-clear', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['find-seen', 'tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-move', 'cpage-new', 'cpage-edit', 'cpage-icon', 'cpage-save', 'cpage-delete', 'saver-video-clear', 'hacard-edit', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
 'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'room-name', 'room-names-all', 'rr-show', 'ask-first', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
 'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
 'find-open', 'find-select', 'find-pick', 'find-sel-clear', 'place-open-many', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
@@ -9587,15 +9588,52 @@ return on(`${R.name}${short ? ' and Home\u2019s shortcuts' : ''}`);
 return short ? on('Shortcut on Home') : add('Not on this display', 'You can make it a shortcut on Home.', 'shortcut');
 }
 const tidyWords = t => String(t).toLowerCase().replace(/[_.]/g, ' ');
-function findDevices(ctx, query, {limit = 60} = {}) {
-const {m, states, registry, devices} = ctx, words = tidyWords(query || '').split(/\s+/).filter(Boolean);
+const FIND_NEW_DAYS = 30;
+const ON_WORDS = {cover: ['open', 'opening', 'closing'], valve: ['open', 'opening', 'closing'], media_player: ['on', 'playing', 'buffering'], lock: ['unlocked', 'unlocking', 'open', 'opening'], vacuum: ['cleaning', 'returning'], lawn_mower: ['mowing', 'returning']};
+const ON_PLAIN = new Set(['light', 'switch', 'fan', 'input_boolean', 'humidifier', 'siren', 'binary_sensor']);
+function isOnNow(id, s) {
+const d = id.split('.')[0], st = s?.state;
+if (!st || st === 'unavailable' || st === 'unknown') return false;
+if (ON_PLAIN.has(d)) return st === 'on';
+if (d === 'climate' || d === 'water_heater') return st !== 'off';
+return !!ON_WORDS[d]?.includes(st);
+}
+const newSince = (p, now = Date.now()) => p?.findSeen || Math.floor(now / 1000) - FIND_NEW_DAYS * 86400;
+const filterOn = f => !!(f && (f.kinds?.length || f.on || f.fresh));
+function findFilter(ctx, f) {
+if (!filterOn(f)) return null;
+const since = newSince(ctx.p, ctx.now), devs = f.fresh ? new Map((ctx.devices || []).map(d => [d.id, d])) : null, kinds = f.kinds?.length ? new Set(f.kinds) : null;
+return id => (!kinds || kinds.has(kindName(id.split('.')[0]))) && (!f.on || isOnNow(id, ctx.states[id]))
+&& (!f.fresh || (devs.get(ctx.registry.get(id)?.device_id)?.created_at || 0) > since);
+}
+function findKinds(ctx) {
+const n = new Map();
+for (const id of Object.keys(ctx.states)) {
+const reg = ctx.registry.get(id) || {}, d = id.split('.')[0];
+if (reg.entity_category || reg.hidden || !SUPPORTED.has(d)) continue;
+const k = kindName(d);
+if (!n.has(k)) n.set(k, {name: k, n: 0, rank: KIND_INFO[d]?.[1] ?? 8});
+n.get(k).n++;
+}
+return [...n.values()].sort((a, b) => a.rank - b.rank || b.n - a.n).map(({name, n}) => ({name, n}));
+}
+function newDeviceCount(ctx) {
+const since = newSince(ctx.p, ctx.now), fresh = new Set((ctx.devices || []).filter(d => (d.created_at || 0) > since).map(d => d.id)), seen = new Set();
+if (!fresh.size) return 0;
+for (const id of Object.keys(ctx.states)) { const d = ctx.registry.get(id)?.device_id; if (d && fresh.has(d)) seen.add(d); }
+return seen.size;
+}
+function findDevices(ctx, query, {limit = 60, f = null} = {}) {
+const {m, states, registry, devices} = ctx, words = tidyWords(query || '').split(/\s+/).filter(Boolean), pass = findFilter(ctx, f);
 const byId = new Map((devices || []).map(d => [d.id, d])), groups = new Map();
 for (const [id, s] of Object.entries(states)) {
 const reg = registry.get(id) || {}, dev = byId.get(reg.device_id), domain = id.split('.')[0], name = String(s.attributes?.friendly_name || id);
 const area = (ctx.areas || []).find(a => a.area_id === (reg.area_id || dev?.area_id))?.name || '', alias = ctx.p.aliases?.[id] || '';
 const own = tidyWords(`${name} ${alias} ${id} ${kindName(domain)} ${s.attributes?.device_class || ''}`), around = tidyWords(`${dev?.name || ''} ${dev?.manufacturer || ''} ${dev?.model || ''} ${area}`);
 const minor = !!(reg.entity_category || reg.hidden);
+if (pass && !pass(id)) continue;
 if (words.length) { if (!words.every(w => own.includes(w) || around.includes(w))) continue; }
+else if (pass) { if (minor) continue; }
 else if (minor || m.vehicles?.[id] || !['light', 'switch', 'fan', 'cover', 'lock', 'climate'].includes(domain) || !['add', 'off'].includes(whereIs(ctx, id).state)) continue;
 const key = dev ? dev.id : id;
 if (!groups.has(key)) groups.set(key, {key, name: dev?.name || alias || name, room: area, items: []});
@@ -9611,11 +9649,12 @@ let rows = 0, total = 0;
 for (const g of list) { total += g.items.length; if (rows < limit) { out.push({...g, items: g.items.slice(0, limit - rows)}); rows += Math.min(g.items.length, limit - rows); } }
 return {groups: out, rows, total};
 }
-function browseGroups(ctx, by = 'room', {minor = false} = {}) {
-const {states, registry, devices} = ctx, byId = new Map((devices || []).map(d => [d.id, d])), areas = new Map((ctx.areas || []).map(a => [a.area_id, a.name]));
+function browseGroups(ctx, by = 'room', {minor = false, f = null} = {}) {
+const {states, registry, devices} = ctx, pass = findFilter(ctx, f), byId = new Map((devices || []).map(d => [d.id, d])), areas = new Map((ctx.areas || []).map(a => [a.area_id, a.name]));
 const groups = new Map();
 let skipped = 0;
 for (const id of Object.keys(states)) {
+if (pass && !pass(id)) continue;
 const reg = registry.get(id) || {};
 if (!minor && (reg.entity_category || reg.hidden)) { skipped++; continue; }
 const domain = id.split('.')[0];
@@ -12721,6 +12760,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .find-list .pick .st{background:none;color:var(--ink3)}.find-list .find-on .st{color:var(--good)}.find-list .find-add .st{color:var(--accent)}
 .find-why{margin-top:0}.find-often{margin:2px 0 4px}
 .find-by{margin:0 0 10px}.find-by>[data-v=""]{flex:0 0 44px}.find-bh{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:40px;padding:0}.find-bh .n{margin-left:auto}.find-bh svg{width:16px;height:16px;flex:none}.find-minor{margin-top:14px}
+.find-filters{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;margin:0 0 10px;padding-bottom:2px}.find-filters::-webkit-scrollbar{display:none}.find-filters>.chip{flex:none;white-space:nowrap}.find-filters .chip[aria-pressed=true]{background:rgba(var(--glow),.2);border-color:rgba(var(--glow),.6);color:var(--accent)}.find-filters .n{margin-left:6px;opacity:.7;font-variant-numeric:tabular-nums}.find-fsep{flex:none;width:1px;align-self:stretch;margin:6px 2px;background:var(--track)}.find-newnote{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}.find-newnote small{color:var(--ink3);flex:1 1 220px}
 .find-seltools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}.find-seltools small{color:var(--ink3);flex:1 1 220px}.find-seltools .primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.find-list .find-pick .st{border:1.5px solid var(--ink3);border-radius:6px;width:22px;height:22px}.find-list .find-pick.sel .st{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.find-cant{opacity:.5}.find-list .find-cant .st{visibility:hidden}
 .find-selbar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border-radius:14px;background:var(--glass-solid);border:1px solid var(--stroke-hi)}.find-selbar>span{flex:1;font-weight:600}.find-selbar .btn svg{width:18px;height:18px;margin-right:6px;vertical-align:-3px}
 .page-row.two .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:6px}.page-row.two .t>*{padding:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -15558,9 +15598,17 @@ return `<section class="card" data-key="find-card"><p class="set-note">Search fo
       <label class="search find-box">${icon('search')}<input data-find-search type="search" placeholder="Device, room or entity ID" aria-label="Find a device" autocomplete="off" value="${esc(ctx.findQ || '')}"></label>
       <div class="find-list" data-find-list>${findList(ctx, ctx.findQ)}</div></section>`;
 }
+const PLURAL = {Switch: 'Switches', 'Speaker or TV': 'Speakers & TVs', Person: 'People', 'Date or time': 'Dates & times', Weather: 'Weather', Text: 'Text'};
+const kindsWord = k => PLURAL[k] || (k.endsWith('s') ? k : `${k}s`);
+function findFilters(ctx) {
+const f = ctx.findF || {}, kinds = findKinds(ctx.find), fresh = newDeviceCount(ctx.find), on = new Set(f.kinds || []);
+const chip = (act, v, label, pressed, n = null) => `<button class="chip" data-act="${act}"${v ? ` data-v="${esc(v)}"` : ''} aria-pressed="${pressed}">${esc(label)}${n != null ? `<span class="n">${n}</span>` : ''}</button>`;
+return `<div class="find-filters" role="group" aria-label="Filter" data-key="find-filters">${chip('find-on', '', 'On only', !!f.on)}${chip('find-new', '', 'New devices', !!f.fresh, fresh)}<span class="find-fsep" aria-hidden="true"></span>${kinds.map(k => chip('find-kind', k.name, kindsWord(k.name), on.has(k.name), k.n)).join('')}${filterOn(f) ? `<button class="chip" data-act="find-fclear">${icon('x')}Clear</button>` : ''}</div>
+    ${f.fresh ? `<div class="find-newnote"><small>Devices Home Assistant added ${ctx.p.findSeen ? 'since you last marked them seen on this display' : 'in the past 30 days'}. Helpers and other entities without a device aren\u2019t dated, so they don\u2019t show here.</small>${fresh ? '<button class="chip" data-act="find-seen">' + icon('check') + 'Mark all as seen</button>' : ''}</div>` : ''}`;
+}
 const BROWSE_PAGE = 80;
 function browseList(ctx, b, row) {
-const {groups, skipped} = browseGroups(ctx.find, b.by, {minor: b.minor});
+const {groups, skipped} = browseGroups(ctx.find, b.by, {minor: b.minor, f: ctx.findF});
 const seg = `<div class="seg find-by" role="group" aria-label="Browse">${[['room', 'By room'], ['kind', 'By kind']].map(([k, n]) => `<button data-act="find-browse" data-v="${k}" aria-pressed="${b.by === k}">${n}</button>`).join('')}<button data-act="find-browse" data-v="" aria-label="Stop browsing">${icon('x')}</button></div>`;
 const group = g => {
 const open = b.open === g.key, n = open ? (b.more || BROWSE_PAGE) : 0;
@@ -15574,15 +15622,16 @@ return `${seg}${groups.map(group).join('')}
 function findList(ctx, query) {
 const q = (query || '').trim(), usage = ctx.usage, sel = ctx.findSel;
 const row = i => { const w = whereIs(ctx.find, i.id); if (sel) return pickedRow(ctx, i, w, sel); return `<button class="pick find-${w.state}${i.uses ? ' say' : ''}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} \u00b7 ${esc(w.text)}${i.uses ? ` \u00b7 used ${i.uses} times in ${USAGE_DAYS} days` : ''}</small></span>${rowId(i.id, ctx.p.showIds)}<span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
-const tools = selectTools(sel);
+const f = filterOn(ctx.findF) ? ctx.findF : null, tools = `${selectTools(sel)}${findFilters(ctx)}`;
 if (!q && ctx.findBrowse?.by) return `${tools}${browseList(ctx, ctx.findBrowse, row)}${selectBar(sel)}`;
 const browse = q ? '' : '<div class="seg find-by" role="group" aria-label="Browse everything"><button data-act="find-browse" data-v="room">Browse by room</button><button data-act="find-browse" data-v="kind">Browse by kind</button></div>';
-if (!q && usage?.status === 'loading') return '<div class="empty" role="status">Checking what\u2019s used most in your home\u2026</div>';
-const often = !q && usage?.status === 'ok' ? frequentDevices(ctx.find, usage.uses) : [];
-const {groups, rows, total} = often.length ? {groups: often, rows: 0, total: 0} : findDevices(ctx.find, q);
+if (!q && !f && usage?.status === 'loading') return `${tools}<div class="empty" role="status">Checking what\u2019s used most in your home\u2026</div>`;
+const often = !q && !f && usage?.status === 'ok' ? frequentDevices(ctx.find, usage.uses) : [];
+const {groups, rows, total} = often.length ? {groups: often, rows: 0, total: 0} : findDevices(ctx.find, q, {f});
+if (!groups.length && f) return `${tools}${browse}<div class="empty">${f.fresh && !f.on && !f.kinds?.length && !q ? 'Nothing new since you last looked.' : `Nothing${q ? ` matching \u201c${esc(q)}\u201d` : ''} with these filters.`}</div>${selectBar(sel)}`;
 if (!groups.length) return `${tools}${browse}<div class="empty">${q ? `Nothing in Home Assistant matches \u201c${esc(q)}\u201d. If the device is new, check that it\u2019s set up in Home Assistant first.` : 'Every light, fan, switch, shade, lock and thermostat is on this display. Search to see where something is.'}</div>`;
-return `${tools}${browse}${q ? '' : often.length ? '<div class="sect-t">Frequently Used</div><p class="set-note find-often">Used often in your home, by anyone, a remote or an automation, and not on this display.</p>' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
-    ${total > rows ? `<p class="set-note">${total - rows} more. Type a little more of the name to narrow it down.</p>` : ''}${selectBar(sel)}`;
+return `${tools}${browse}${q ? '' : f ? `<div class="sect-t">${rows < total ? `${rows} of ${total}` : total} found</div>` : often.length ? '<div class="sect-t">Frequently Used</div><p class="set-note find-often">Used often in your home, by anyone, a remote or an automation, and not on this display.</p>' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
+    ${total > rows ? `<p class="set-note">${total - rows} more. ${f && !q ? 'Search, or pick another filter, to narrow it down.' : 'Type a little more of the name to narrow it down.'}</p>` : ''}${selectBar(sel)}`;
 }
 const canPickMany = (find, id) => PLACEABLE.has(id.split('.')[0]) && whereIs(find, id).state !== 'no';
 function selectTools(sel) {
@@ -18058,7 +18107,7 @@ if (this._view === 'home') this._render();
 }
 _finder() {
 if (this._regMap?.of !== this._registries) this._regMap = {of: this._registries, map: new Map((this._registries.entities || []).map(e => [e.entity_id, e]))};
-return {m: this._model, p: this._profile, states: this._hass.states, registry: this._regMap.map, devices: this._registries.devices || [], areas: this._registries.areas || [], exclude: this._config.exclude || []};
+return {m: this._model, p: this._profile, states: this._hass.states, registry: this._regMap.map, devices: this._registries.devices || [], areas: this._registries.areas || [], exclude: this._config.exclude || [], now: Date.now()};
 }
 async _loadUsage() {
 const had = this._usage, now = Date.now();
@@ -18845,7 +18894,7 @@ const viewEl = this.shadowRoot.getElementById('view');
 const same = view === this._view && !this._sheet;
 this._scrolls ||= {};
 this._scrolls[this._view] = this._view === 'settings' ? 0 : viewEl.scrollTop;
-this._findQ = ''; this._findBrowse = null; this._findSel = null; this._setQ = '';
+this._findQ = ''; this._findBrowse = null; this._findSel = null; this._findF = null; this._setQ = '';
 this._view = view; this._section = null; this._arrange = null; this._html = null; this._sheet = null;
 if (view === 'calendar') this._loadMonth();
 if (view === 'announce' && this._ann.info) this._ann = {...this._ann, stale: true, result: null, mode: null};
@@ -19033,7 +19082,7 @@ m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.u
 timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
 services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
 tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {}, tilePhotos: this._store.household().tilePhotos || {},
-selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, findSel: this._findSel, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findF: this._findF, findBrowse: this._findBrowse, findSel: this._findSel, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
 weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
 issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
 mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -20436,6 +20485,15 @@ const list = this.shadowRoot.querySelector('[data-find-list]');
 if (list) list.innerHTML = findList(this._ctx(), this._findQ); else this._render();
 return;
 }
+case 'find-kind': case 'find-on': case 'find-new': case 'find-fclear': {
+const f = this._findF || {kinds: []}, v = el.dataset.v;
+const next = a === 'find-fclear' ? null : a === 'find-kind' ? {...f, kinds: f.kinds.includes(v) ? f.kinds.filter(x => x !== v) : [...f.kinds, v]} : a === 'find-on' ? {...f, on: !f.on} : {...f, fresh: !f.fresh};
+this._findF = next && (next.kinds.length || next.on || next.fresh) ? next : null;
+const list = this.shadowRoot.querySelector('[data-find-list]');
+if (list) list.innerHTML = findList(this._ctx(), this._findQ); else this._render();
+return;
+}
+case 'find-seen': await this._save({findSeen: Math.floor(Date.now() / 1000)}); return this._render();
 case 'place-open-many': if (this._findSel?.length) this._sheet = {type: 'room-pick', ids: [...this._findSel]}; return this._render();
 case 'place-open': this._sheet = {type: 'room-pick', id, back: this._sheet}; return this._render();
 case 'place': {

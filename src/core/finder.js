@@ -117,20 +117,74 @@ export function whereIs(ctx, id) {
 
 const tidyWords = t => String(t).toLowerCase().replace(/[_.]/g, ' ');
 
+/** How far back New devices looks on a display that has never marked them seen (item 121). */
+export const FIND_NEW_DAYS = 30;
+const ON_WORDS = {cover: ['open', 'opening', 'closing'], valve: ['open', 'opening', 'closing'], media_player: ['on', 'playing', 'buffering'], lock: ['unlocked', 'unlocking', 'open', 'opening'], vacuum: ['cleaning', 'returning'], lawn_mower: ['mowing', 'returning']};
+const ON_PLAIN = new Set(['light', 'switch', 'fan', 'input_boolean', 'humidifier', 'siren', 'binary_sensor']);
+/** On only: on, open, playing, unlocked, running, or a thermostat or water heater that isn't off. */
+export function isOnNow(id, s) {
+  const d = id.split('.')[0], st = s?.state;
+  if (!st || st === 'unavailable' || st === 'unknown') return false;
+  if (ON_PLAIN.has(d)) return st === 'on';
+  if (d === 'climate' || d === 'water_heater') return st !== 'off';
+  return !!ON_WORDS[d]?.includes(st);
+}
+/** Since when (seconds) a device counts as new on this display: when it was last marked seen, or FIND_NEW_DAYS ago. */
+export const newSince = (p, now = Date.now()) => p?.findSeen || Math.floor(now / 1000) - FIND_NEW_DAYS * 86400;
+/** Whether a filter is on: {kinds: [kind names], on, fresh}. */
+export const filterOn = f => !!(f && (f.kinds?.length || f.on || f.fresh));
+
+/**
+ * The test each entity passes for Find a Device's filters (item 121). Kinds go by kindName, so Sensor covers both kinds of sensor.
+ * New is known only for devices: Home Assistant dates each device it adds (devices from before 2024 have 0), not entities without one.
+ */
+export function findFilter(ctx, f) {
+  if (!filterOn(f)) return null;
+  const since = newSince(ctx.p, ctx.now), devs = f.fresh ? new Map((ctx.devices || []).map(d => [d.id, d])) : null, kinds = f.kinds?.length ? new Set(f.kinds) : null;
+  return id => (!kinds || kinds.has(kindName(id.split('.')[0]))) && (!f.on || isOnNow(id, ctx.states[id]))
+    && (!f.fresh || (devs.get(ctx.registry.get(id)?.device_id)?.created_at || 0) > since);
+}
+
+/**
+ * The kinds this house has, for the filter chips: [{name, n}], controls first. Only kinds PG Dash shows (the rest are still found by
+ * searching), so the row stays short; settings and diagnostic entities aren't counted.
+ */
+export function findKinds(ctx) {
+  const n = new Map();
+  for (const id of Object.keys(ctx.states)) {
+    const reg = ctx.registry.get(id) || {}, d = id.split('.')[0];
+    if (reg.entity_category || reg.hidden || !SUPPORTED.has(d)) continue;
+    const k = kindName(d);
+    if (!n.has(k)) n.set(k, {name: k, n: 0, rank: KIND_INFO[d]?.[1] ?? 8});
+    n.get(k).n++;
+  }
+  return [...n.values()].sort((a, b) => a.rank - b.rank || b.n - a.n).map(({name, n}) => ({name, n}));
+}
+
+/** How many devices with something in Home Assistant now were added since this display last looked. */
+export function newDeviceCount(ctx) {
+  const since = newSince(ctx.p, ctx.now), fresh = new Set((ctx.devices || []).filter(d => (d.created_at || 0) > since).map(d => d.id)), seen = new Set();
+  if (!fresh.size) return 0;
+  for (const id of Object.keys(ctx.states)) { const d = ctx.registry.get(id)?.device_id; if (d && fresh.has(d)) seen.add(d); }
+  return seen.size;
+}
+
 /**
  * Devices matching a search, each with its entities: [{key, name, room, items: [{id, name, domain, kind, minor}]}]. A match on the device's own
  * name (or its room, maker or model) brings all of its entities, controls first; otherwise only the entities that match.
  * With no query, the controls this display could show and doesn't, so what's missing is there without typing.
  */
-export function findDevices(ctx, query, {limit = 60} = {}) {
-  const {m, states, registry, devices} = ctx, words = tidyWords(query || '').split(/\s+/).filter(Boolean);
+export function findDevices(ctx, query, {limit = 60, f = null} = {}) {
+  const {m, states, registry, devices} = ctx, words = tidyWords(query || '').split(/\s+/).filter(Boolean), pass = findFilter(ctx, f);
   const byId = new Map((devices || []).map(d => [d.id, d])), groups = new Map();
   for (const [id, s] of Object.entries(states)) {
     const reg = registry.get(id) || {}, dev = byId.get(reg.device_id), domain = id.split('.')[0], name = String(s.attributes?.friendly_name || id);
     const area = (ctx.areas || []).find(a => a.area_id === (reg.area_id || dev?.area_id))?.name || '', alias = ctx.p.aliases?.[id] || '';
     const own = tidyWords(`${name} ${alias} ${id} ${kindName(domain)} ${s.attributes?.device_class || ''}`), around = tidyWords(`${dev?.name || ''} ${dev?.manufacturer || ''} ${dev?.model || ''} ${area}`);
     const minor = !!(reg.entity_category || reg.hidden);
+    if (pass && !pass(id)) continue;
     if (words.length) { if (!words.every(w => own.includes(w) || around.includes(w))) continue; }
+    else if (pass) { if (minor) continue; }   // filtered with nothing typed: everything that matches, on this display or not
     else if (minor || m.vehicles?.[id] || !['light', 'switch', 'fan', 'cover', 'lock', 'climate'].includes(domain) || !['add', 'off'].includes(whereIs(ctx, id).state)) continue;
     const key = dev ? dev.id : id;
     if (!groups.has(key)) groups.set(key, {key, name: dev?.name || alias || name, room: area, items: []});
@@ -153,11 +207,12 @@ export function findDevices(ctx, query, {limit = 60} = {}) {
  * thing first within a group. Settings and diagnostic entities (entity_category or hidden) are left out unless `minor`;
  * `skipped` counts them. Only ids, so a home with thousands of entities stays quick; rows are drawn only for an opened group.
  */
-export function browseGroups(ctx, by = 'room', {minor = false} = {}) {
-  const {states, registry, devices} = ctx, byId = new Map((devices || []).map(d => [d.id, d])), areas = new Map((ctx.areas || []).map(a => [a.area_id, a.name]));
+export function browseGroups(ctx, by = 'room', {minor = false, f = null} = {}) {
+  const {states, registry, devices} = ctx, pass = findFilter(ctx, f), byId = new Map((devices || []).map(d => [d.id, d])), areas = new Map((ctx.areas || []).map(a => [a.area_id, a.name]));
   const groups = new Map();
   let skipped = 0;
   for (const id of Object.keys(states)) {
+    if (pass && !pass(id)) continue;
     const reg = registry.get(id) || {};
     if (!minor && (reg.entity_category || reg.hidden)) { skipped++; continue; }
     const domain = id.split('.')[0];

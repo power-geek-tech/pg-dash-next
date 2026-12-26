@@ -107,11 +107,11 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
 
   // Switches and shades; Patio Heater has no room yet, for Settings → Find a Device
   // A smart plug: the switch takes its room from the plug, which also reports its power (a diagnostic entity, so not shown).
-  devices.push({id: 'dev_coffee_plug', name: 'Coffee Maker Plug', area_id: 'kitchen', manufacturer: 'Demo', model: 'Smart Plug'});
+  devices.push({id: 'dev_coffee_plug', name: 'Coffee Maker Plug', area_id: 'kitchen', manufacturer: 'Demo', model: 'Smart Plug', created_at: t / 1000 - 2 * 86400});
   add('switch.coffee_maker', 'on', {friendly_name: 'Coffee Maker', device_class: 'outlet'}, {device: 'dev_coffee_plug'});
   // An LG ThinQ-style washer and dryer in the Garage (3.0.0, GitHub issue 13): a Power switch that reads Off, a Current
   // status and a Remaining time. The washer is rinsing with 38 minutes left; the dryer finished 52 minutes ago.
-  devices.push({id: 'dev_washer', name: 'Washer', area_id: 'garage', manufacturer: 'LG', model: 'WM4000HWA'});
+  devices.push({id: 'dev_washer', name: 'Washer', area_id: 'garage', manufacturer: 'LG', model: 'WM4000HWA', created_at: t / 1000 - 9 * 86400});
   add('switch.washer_power', 'off', {friendly_name: 'Washer Power'}, {device: 'dev_washer', platform: 'lg_thinq'});
   add('sensor.washer_current_status', 'rinsing', {friendly_name: 'Washer Current status', device_class: 'enum'}, {device: 'dev_washer', platform: 'lg_thinq', changed: -6e5});
   add('sensor.washer_remaining_time', '38', {friendly_name: 'Washer Remaining time', device_class: 'duration', unit_of_measurement: 'min'}, {device: 'dev_washer', platform: 'lg_thinq'});
