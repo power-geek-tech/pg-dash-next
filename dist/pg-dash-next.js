@@ -243,15 +243,21 @@ return [call('light', 'turn_on', {entity_id: e.id, hs_color: [h, s]})];
 function effectCalls(e, effect) { return [call('light', 'turn_on', {entity_id: e.id, effect})]; }
 function presetCalls(selectId, option) { return [call('select', 'select_option', {entity_id: selectId, option})]; }
 function fanStep(e) { return e.on && e.speeds && e.percentage != null ? Math.max(1, Math.round(e.percentage * e.speeds / 100)) : (e.on ? 1 : 0); }
+const KEEP_ON_APPLIANCE = /\b(refrigerat\w*|fridges?|freezers?|ice ?box(es)?|ice ?machines?|ice ?makers?|(cubed|crushed) ice|ice making|kegerators?|wine (cooler|fridge)s?|beverage (cooler|center|fridge)s?|dish ?washers?|ovens?|stoves?|cooktops?|range(?! ?hood)|microwaves?|sous ?vide|slow cookers?|crock ?pots?|instant ?pots?|water heaters?)\b/i;
+const isAppliance = e => !!e && (e.kind === 'switch' || e.kind === 'fan') && KEEP_ON_APPLIANCE.test(`${String(e.id || '').replace(/[._]/g, ' ')} ${e.name || ''} ${e.fullName || ''}`);
+const isHeldOut = (p, e) => !!e && ((p?.allOffSkip || []).includes(e.id) || (isAppliance(e) && !(p?.allOffKeep || []).includes(e.id)));
+function heldOutIds(p, model) {
+return [...new Set([...(p?.allOffSkip || []), ...Object.values(model?.entities || {}).filter(e => isAppliance(e) && !(p?.allOffKeep || []).includes(e.id)).map(e => e.id)])];
+}
 function allOffSkipSet(model, skip = []) {
 const out = new Set(skip || []);
 for (const id of skip || []) for (const mem of model.entities[id]?.members || []) out.add(mem);
 return out;
 }
-function roomOffCalls(model, roomId, only = null, room = model.rooms[roomId], skip = []) {
+function roomOffCalls(model, roomId, only = null, room = model.rooms[roomId], skip = [], {switches = false} = {}) {
 if (!room) return {calls: [], undo: [], count: 0, kept: 0};
 const held = allOffSkipSet(model, skip);
-const shown = [...room.lights, ...room.fans].filter(id => !only || only.includes(id));
+const shown = [...room.lights, ...room.fans, ...(switches ? room.switches || [] : []).filter(id => !model.entities[id]?.laundry)].filter(id => !only || only.includes(id));
 const shownSet = new Set(shown);
 const on = shown.map(id => model.entities[id]).filter(e => e?.available && e.on);
 const kept = on.filter(e => held.has(e.id)).length;
@@ -272,6 +278,8 @@ const calls = [];
 if (lights.length) calls.push(call('light', 'turn_off', {entity_id: lights}));
 if (fans.length) calls.push(call('fan', 'turn_off', {entity_id: fans.map(e => e.id)}));
 undo.push(...fans.map(e => fanSpeedCalls(e, fanStep(e))[0]));
+const sw = ids.filter(e => e.kind === 'switch').map(e => e.id);
+if (sw.length) { calls.push(call('switch', 'turn_off', {entity_id: sw})); undo.push(call('switch', 'turn_on', {entity_id: sw})); }
 return {calls, undo, count: ids.length, kept};
 }
 function mediaOffCalls(players, skip = []) {
@@ -4145,8 +4153,8 @@ kid:     {label: 'Kids\u2019 Room', services: ['climate', 'weather', 'media', 'c
 guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
-return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, findSeen: null, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
+hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', findSeen: null, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
@@ -4198,7 +4206,8 @@ Array.isArray(p.services) && !(p.navV >= 6) && p.services.includes('climate') ? 
 navV: 6,
 homeV: 2,
 shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
-allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover|media_player)\.[\w]+$/.test(s)))],
+allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover|media_player|switch)\.[\w]+$/.test(s)))],
+allOffKeep: [...new Set((list(p.allOffKeep) || []).filter(s => /^(fan|switch)\.[\w]+$/.test(s)))],
 lightsIgnored: [...new Set((list(p.lightsIgnored) || []).filter(s => /^light\.[\w]+$/.test(s)))],
 secureIgnored: [...new Set((list(p.secureIgnored) || []).filter(s => /^(lock|cover)\.[\w]+$/.test(s)))],
 askFirst: [...new Set((list(p.askFirst) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)))].slice(0, 200),
@@ -4308,6 +4317,7 @@ roomPopPhoto: p.roomsV >= 1 ? p.roomPopPhoto === true : true,
 roomActivity: p.roomActivity !== false,
 airTips: p.airTips === true,
 roomCamera: p.roomCamera !== false,
+annView: p.annView === 'rooms' ? 'rooms' : 'devices',
 findSeen: Number.isFinite(+p.findSeen) && +p.findSeen > 0 ? +p.findSeen : null,
 deviceTiles: (v => (p.roomsV >= 1 || v === 'photo' ? v : 'smallphoto'))(cleanDeviceTiles(p.deviceTiles, p.roomTiles)),
 roomsV: 1,
@@ -5214,6 +5224,7 @@ input[type=range]{accent-color:var(--accent);width:220px}
 .pick .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--track);flex:none}
 .pick b{display:block;font-size:14px;font-weight:600}
 .pick small{display:block;font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.pick b>small.pk-room{display:inline!important;margin-left:7px;font-weight:500;max-width:none;vertical-align:baseline}   /* 3.7.1: a light's room after its name */
 .pick .st{margin-left:auto;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--stroke-hi);flex:none}
 .pick .st svg.i{width:15px;height:15px;stroke-width:2.6}
 .pick.sel{border-color:rgba(var(--glow),.5);background:rgba(var(--glow),.1)}
@@ -10011,12 +10022,12 @@ const out = (p.allOffSkip || []).includes(e.id);
 return row('alloff-toggle', out ? 'power' : 'hand', out ? 'Include in All media off' : 'Exclude from All media off',
 out ? 'Now left on when All media off is tapped' : 'All media off will leave this one on', `data-id="${esc(e.id)}"`);
 }
-if (!e?.id || !(e.kind === 'light' || e.kind === 'fan' || (e.kind === 'cover' && !e.access))) return '';
-const out = (p.allOffSkip || []).includes(e.id), shade = e.kind === 'cover';
+if (!e?.id || !(e.kind === 'light' || e.kind === 'fan' || (e.kind === 'switch' && !e.laundry) || (e.kind === 'cover' && !e.access))) return '';
+const out = isHeldOut(p, e), shade = e.kind === 'cover';
 const label = shade ? (out ? 'Include in Open all and Close all' : 'Exclude from Open all and Close all') : out ? 'Include in All off' : 'Exclude from All off';
 const sub = shade
 ? (out ? 'Now left where it is when every shade in its room opens or closes' : 'Opening or closing every shade in its room will leave this one where it is')
-: out ? `Now stays on when All off is tapped` : `All off buttons will turn off everything else and leave this ${e.kind === 'fan' ? 'fan' : 'light'} on`;
+: out ? (isAppliance(e) && !(p.allOffSkip || []).includes(e.id) ? 'An appliance: left on by All off unless you include it' : 'Now stays on when All off is tapped') : `All off buttons will turn off everything else and leave this ${e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'switch' : 'light'} on`;
 return row('alloff-toggle', out ? 'power' : 'hand', label, sub, `data-id="${esc(e.id)}"`);
 }
 const ROOM_PLAYERS = 3;
@@ -10034,7 +10045,7 @@ const real = lights.map(id => m.entities[id]).filter(e => !e.members);
 const lightsOn = real.filter(e => e.on).length, fansOn = fans.filter(id => m.entities[id].on).length;
 const players = R.space ? [] : roomPlayersOn(ctx.p, m, roomId), few = players.length > ROOM_PLAYERS + 1 && !showPlayers ? players.slice(0, ROOM_PLAYERS) : players;
 const scenes = arranged(ctx.p, `scenes:${roomId}`, (R.scenes || []).filter(id => m.entities[id])).length || ctx.arrange === `scenes:${roomId}` ? sceneChips(ctx, roomId) : '';
-const anyOn = lightsOn + fansOn > 0;
+const anyOn = lightsOn + fansOn > 0 || switches.some(id => m.entities[id].on && !m.entities[id].laundry && !isHeldOut(ctx.p, m.entities[id]));
 const cols = n => (n > 2 ? 3 : 2);
 const tsize = deviceTileSize(ctx.p, ctx.layout?.name), short = tsize === 'small' || tsize === 'smallphoto', dts = short ? ' dt-s' : '';
 const arranging = ctx.arrange === sec;
@@ -10072,7 +10083,7 @@ return `<div class="sheet-h${pic ? ' rs-ph' : ''}">${pic}<span class="iconbtn" s
       ${locks.length ? group('Locks', (n => (n ? `${n} unlocked` : 'Locked'))(locks.filter(id => m.entities[id].locked !== true).length), locks) : ''}
       ${doors.length ? group('Doors & windows', (n => (n ? `${n} open` : 'Closed'))(doors.filter(id => m.entities[id].open || !m.entities[id].available).length), doors) : ''}
       ${nothing}
-      ${lines.length ? `<div class="rs-group" data-key="rs-lines"><div class="sect-t">Sensors</div><div class="rs-lines" ${sectionAttr(sec)}>${lines.map(id => { const x = m.readings[id], b = itemBits(ctx, sec, id); return `<button class="page-row${x.lit ? ' lit' : ''}${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(id)}"`} ${b.attrs} data-key="rl-${esc(id)}${b.on ? '-mv' : ''}">${b.badge}<span class="ic">${entityIcon(x)}</span><b>${esc(x.name)}</b><small class="num">${esc(x.text)}</small>${rowId(id, ctx.p.showIds)}</button>`; }).join('')}</div></div>` : ''}
+      ${lines.length ? `<div class="rs-group" data-key="rs-lines"><div class="sect-t">Sensors</div><div class="rs-lines" ${sectionAttr(sec)}>${lines.map(id => { const x = m.readings[id], b = itemBits(ctx, sec, id); return `<button class="page-row${x.lit ? ' lit' : ''}${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(id)}"`} ${b.attrs} data-key="rl-${esc(id)}${b.on ? '-mv' : ''}">${b.badge}<span class="ic">${entityIcon(x)}</span><b>${esc(x.name)}</b><small class="num">${esc(x.text)}</small></button>`; }).join('')}</div></div>` : ''}
       ${scenes ? `<div class="rs-group" data-key="rs-scenes"><div class="sect-t">Scenes</div>${scenes}</div>` : ''}
       ${players.length ? `<div class="rs-group rs-media" data-key="rs-media"><div class="sect-t">Media</div>${few.map(e => playerRow(e, ctx, {hold: `data-hold="${esc(e.id)}" data-sec="players"`, multi: short || players.length > 1})).join('')}
         ${players.length > ROOM_PLAYERS + 1 ? `<button class="chip ghost more-off" data-act="room-players" aria-expanded="${showPlayers}">${icon(showPlayers ? 'minus' : 'plus')}${showPlayers ? 'Show fewer' : `Show ${players.length - few.length} more`}</button>` : ''}</div>` : ''}
@@ -10107,7 +10118,8 @@ const items = pickerItems(m, query ? null : group, query, source);
 if (!items.length) return `<div class="empty">${query ? 'Nothing matches.' : 'Nothing here.'}</div>`;
 return items.map(e => {
 const on = chosen.includes(e.id);
-return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span style="min-width:0"><b>${esc(e.name)}</b><small>${esc(e.kind === 'light' ? (m.rooms[e.room]?.name || 'Light') : query ? `${e.group} \u00b7 ${e.id}` : e.id)}</small></span>${e.kind === 'light' && !query ? rowId(e.id, ids) : ''}<span class="st">${on ? icon('check') : ''}</span></button>`;
+const room = e.kind === 'light' && !query ? m.rooms[e.room]?.name || '' : '';
+return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span style="min-width:0"><b>${esc(e.name)}${room ? `<small class="pk-room">${esc(room)}</small>` : ''}</b>${room && !ids ? '' : `<small>${esc(query ? `${e.group} \u00b7 ${e.id}` : e.id)}</small>`}</span><span class="st">${on ? icon('check') : ''}</span></button>`;
 }).join('');
 }
 const CLIMATE_PICKS = ['Lights', 'Fans', 'Switches', 'Shades'];
@@ -10152,10 +10164,16 @@ function roomCams({m, p}, R) {
 return arranged(p, 'cameras', R?.cameras || []).filter(id => m.entities[id]?.kind === 'camera' && m.entities[id].available);
 }
 function roomCamsSheet(ctx, roomId) {
-const {m} = ctx, R = m.rooms[roomId], ids = R ? roomCams(ctx, R) : [];
+const {m, hassUrl = u => u, camTick = 0} = ctx, R = m.rooms[roomId], ids = R ? roomCams(ctx, R) : [];
 if (!ids.length) return '';
-return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('camera')}</span><div><h2>Cameras</h2><span>${esc(R.name)}</span></div><span class="end">${closeX}</span></div>
-    <div class="players-pick">${ids.map(id => `<button class="pick" data-act="room-cam-pick" data-id="${esc(id)}" data-key="rc-cam-${esc(id)}"><span class="ic">${icon('camera')}</span><span class="t"><b>${esc(itemName(m, id))}</b><small>Live view</small></span>${rowId(id, ctx.p.showIds)}<span class="st">${icon('chev')}</span></button>`).join('')}</div>`;
+const tile = id => {
+const e = m.entities[id], b = itemBits(ctx, 'cameras', id), src = e.picture ? `${hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${camTick}` : '';
+return `<button class="cam" data-act="room-cam-pick" data-id="${esc(id)}" ${b.attrs} data-key="rc-cam-${esc(id)}" aria-label="${esc(itemName(m, id))}: live view">
+      <span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
+      <span class="lbl">${esc(itemName(m, id))}</span></button>`;
+};
+return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('camera')}</span><div><h2>Cameras</h2><span>${esc(R.name)} \u00b7 tap one for live video</span></div><span class="end">${closeX}</span></div>
+    <div class="room-cams">${ids.map(tile).join('')}</div>`;
 }
 function cameraSheet(ctx, id, st, moving = null) {
 const {m, p} = ctx, e = m.entities[id];
@@ -11285,6 +11303,21 @@ return `<div class="ann-pto">${strip}
     <div class="ann-prow${names.length ? ' sel' : ''}"><button class="ann-pmain" data-act="ann-pick" aria-haspopup="dialog" aria-label="${esc(`Speakers: ${names.length ? names.join(', ') : 'none chosen'}`)}">${icon('speaker')}<b>${esc(summary)}</b><small class="num">${t.ids.length}/${total}</small>${icon('down')}</button>${t.ids.length ? `<button class="ann-pclear" data-act="ann-clear" aria-label="Clear the speakers">${icon('x')}</button>` : ''}</div>
     ${sv.row}${note}</div>`;
 }
+const annViewSeg = (p, act = 'ann-view') => `<div class="seg ann-view" role="tablist">${[['devices', 'Devices'], ['rooms', 'Rooms']].map(([v, t]) => `<button data-act="${act}" data-v="${v}" role="tab" aria-pressed="${(p.annView || 'devices') === v}">${t}</button>`).join('')}</div>`;
+function annRoomTiles(ctx, speakers, on, act = 'ann-room') {
+const {m, p, hassUrl = u => u} = ctx, avail = new Set(speakers.filter(s => s.available).map(s => s.id));
+const tiles = speakerAreas(speakers).map(ar => {
+const real = ar.id && m?.rooms?.[ar.id], R = real || {id: ar.id, name: ar.name}, can = ar.ids.filter(id => avail.has(id));
+const all = can.length > 0 && can.every(id => on.has(id)), some = !all && can.some(id => on.has(id)), n = ar.ids.length;
+const tile = real ? roomTile(p, R) : p.roomTiles === 'large' ? 'large' : 'short';
+const bg = tile === 'photo' ? `<span class="rc-ph" style="background-image:url('${esc(hassUrl(R.picture))}')"></span>` : '';
+const say = `${some ? `${can.filter(id => on.has(id)).length} of ${n}` : n} speaker${n === 1 ? '' : 's'}`;
+return `<button class="rc ann-rc${all ? ' lit sel' : ''}${tile === 'large' ? '' : ` ${tile}`}" data-act="${act}" data-v="${esc(ar.id)}" role="checkbox" aria-checked="${all ? 'true' : some ? 'mixed' : 'false'}" ${can.length ? '' : 'disabled'} data-key="ann-rc-${esc(ar.id || 'none')}">
+      ${bg}<span class="row">${tile === 'photo' ? '<span></span>' : `<span class="ric">${icon(roomIcon(R.name))}</span>`}<span class="ann-box">${all ? icon('check') : some ? icon('minus') : ''}</span></span>
+      <b>${esc(R.name)}</b><small class="rc-line">${esc(can.length ? say : 'Not answering')}</small></button>`;
+}).join('');
+return tiles ? `<div class="rooms ann-rooms" data-tiles="${esc(p.roomTiles || 'large')}"${p.roomsGray ? ' data-gray' : ''}>${tiles}</div>` : '';
+}
 function annToCard(ctx, choice, sets, t, info) {
 const a = ctx.ann || {}, on = new Set(t.ids);
 const avail = new Set(info.speakers.filter(s => s.available).map(s => s.id));
@@ -11298,7 +11331,7 @@ const sv = annSaveBits(a, t);
 const note = t.missing ? `<p class="hint">${t.missing === 1 ? 'One speaker is' : `${t.missing} speakers are`} no longer offered by HA-nnounce, so ${t.missing === 1 ? 'it\u2019s' : 'they\u2019re'} skipped.</p>` : '';
 const saveBtn = sv.btn, nameRow = sv.row;
 return `<section class="card ann-to" data-key="ann-to"><div class="card-h"><h3>To</h3><span class="sub">${t.ids.length ? `${t.ids.length} chosen` : 'Tap the speakers to send to'}</span><span class="end ann-hbtns">${saveBtn}${t.ids.length ? `<button class="chip" data-act="ann-clear">${icon('x')}Clear all</button>` : ''}</span></div>
-    ${nameRow}${groups}<div class="ann-list">${rows || '<div class="empty">HA-nnounce offers no speakers. Choose which ones it may use in its options in Home Assistant.</div>'}</div>${note}</section>`;
+    ${nameRow}${groups}${info.speakers.length ? annViewSeg(ctx.p) : ''}${ctx.p.annView === 'rooms' && info.speakers.length ? annRoomTiles(ctx, info.speakers, on) : `<div class="ann-list">${rows || '<div class="empty">HA-nnounce offers no speakers. Choose which ones it may use in its options in Home Assistant.</div>'}</div>`}${note}</section>`;
 }
 function annTalkCard(ctx, a, info, t, top = '') {
 const can = ctx.annCan, voice = can === 'voice' && (a.mode || ctx.p.announceMode) === 'voice';
@@ -11382,7 +11415,8 @@ if (!info) return '';
 const chosen = new Set(s.ids || []), q = (s.q || '').trim().toLowerCase(), moving = ctx.arrange?.startsWith('ann:');
 return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('speaker')}</span><div><h2>${s.edit || s.create ? 'Speaker group' : 'Choose speakers'}</h2><span><b>${chosen.size}</b> chosen</span></div><span class="end">${closeX}</span></div>
     ${moving ? `<p class="hint ann-moving">${icon('grip')} Drag a speaker by its handle to move it within its room.</p>` : `<label class="search">${icon('search')}<input data-ann-search type="search" placeholder="Search speakers" value="${esc(s.q || '')}"></label>`}
-    <div class="ann-list" data-ann-list>${annPickList(info.speakers, chosen, q, ctx)}</div>
+    ${moving || !info.speakers.length ? '' : annViewSeg(ctx.p)}
+    ${!moving && ctx.p.annView === 'rooms' && !q ? annRoomTiles(ctx, info.speakers, chosen, 'ann-tick-room') : `<div class="ann-list" data-ann-list>${annPickList(info.speakers, chosen, q, ctx)}</div>`}
     ${moving ? '<div class="rename ann-save"><button class="btn primary" data-act="arrange-done" style="flex:1;justify-content:center">Done</button></div>' : `<div class="rename ann-save">${s.forAlarm ? '<span class="hint" style="flex:1">The alarm is read out on these, with HA-nnounce\u2019s chime.</span>' : `<input class="field" data-ann-setname value="${esc(s.name || '')}" maxlength="40" placeholder="${s.edit || s.create ? 'Name: Upstairs' : 'Save as a group (optional): Upstairs'}" autocomplete="off">`}
       ${s.edit ? `<button class="btn" data-act="ann-set-del" data-id="${esc(s.edit)}">${icon('trash')}Delete</button>` : ''}
       <button class="btn primary" data-act="ann-pick-done" ${chosen.size ? '' : 'disabled'}>${s.edit || s.create ? 'Save group' : s.forAlarm ? 'Done' : 'Use these'}</button></div>`}
@@ -12132,7 +12166,7 @@ const one = cals.length === 1 ? cals[0] : null;
 return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('calendar')}</span><div><h2>${s.key ? 'Edit event' : 'New event'}</h2><span>${esc(one ? one.name : 'On a Home Assistant calendar')}</span></div><span class="end">${calClose}</span></div>
     <div class="sect-t">Name</div>${inp('title', 'text', ' maxlength="255" autocomplete="off" placeholder="What\u2019s happening"')}
     ${calPick}
-    <div class="set-row inline"><div><b>All day</b></div><button class="set-switch" data-act="cal-edit-set" data-k="allDay" data-v="${!d.allDay}" role="switch" aria-checked="${!!d.allDay}" aria-label="All day"><span class="switch ${d.allDay ? 'on' : ''}"><i></i></span></button></div>
+    <div class="set-row inline ce-allday"><div><b>All day</b></div><button class="set-switch" data-act="cal-edit-set" data-k="allDay" data-v="${!d.allDay}" role="switch" aria-checked="${!!d.allDay}" aria-label="All day"><span class="switch ${d.allDay ? 'on' : ''}"><i></i></span></button></div>
     ${when}
     <div class="sect-t">Where</div>${inp('where', 'text', ' maxlength="255" autocomplete="off" placeholder="Optional"')}
     <div class="sect-t">Notes</div><textarea class="field ce-notes" data-ce="notes" rows="3" maxlength="2000" placeholder="Optional" aria-label="Notes">${esc(d.notes || '')}</textarea>
@@ -12327,6 +12361,14 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .player.picked{border-color:rgba(var(--glow),.55);background:rgba(var(--glow),.12)}
 .month button.picked:not(.today){background:var(--tile);color:var(--ink);box-shadow:inset 0 0 0 1px var(--stroke-hi)}
 .cam .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.18)}.cam .nofeed svg.i{width:44px;height:44px}
+/* A room's cameras (item 124, 3.7.1): snapshot tiles to pick from, still pictures (no slow zoom) */
+/* Announcements' Devices / Rooms (3.7.1): room tiles as on the Rooms page, ticked as a whole */
+.ann-view{margin:4px 0 12px}
+.ann-rooms{margin-top:2px}.ann-rc .row{justify-content:space-between}.ann-rc .ann-box{position:relative;z-index:2}
+.ann-rc.sel{outline:2px solid var(--accent);outline-offset:-2px}.ann-rc[disabled]{opacity:.5}
+.room-cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px}
+.room-cams .cam{min-height:0!important;aspect-ratio:16/9;width:100%;height:auto!important;grid-column:auto!important;grid-row:auto!important;padding:0;color:inherit;font:inherit}
+.room-cams .cam img.feed{width:100%;height:100%;object-fit:cover;animation:none}
 .tlist .card-h{min-height:34px}
 /* tabs on small screens */
 .climate>*,.media>*,.security>*,.cal>*,.tasks>*{min-width:0}
@@ -12850,6 +12892,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .set-col .card>.set-row:last-child{padding-bottom:0}
 .set-col .card-h+.set-row{padding-top:2px}
 .set-row.inline{flex-wrap:nowrap}.set-row.inline>div:first-child{min-width:0}
+.set-row.ce-allday{border-top:0}   /* 3.7.1: no line under the calendar choices in New event */
 .sched-rule{margin:4px 0 10px;padding:2px 0 10px 14px;border-left:2px solid var(--stroke)}.sched-rule.on{border-left-color:var(--accent)}   /* Theme schedule: one rule; today's has the accent */
 .sched-tools{display:flex;gap:6px;flex:none}.sched-tools .chip{width:40px;padding:0;justify-content:center}.sched-tools .chip:disabled{opacity:.35}
 .sched-tools.txt{flex-wrap:wrap;justify-content:flex-end}.sched-tools.txt .chip{width:auto;padding:0 14px;white-space:nowrap}
@@ -16643,9 +16686,9 @@ const aList = v => Array.isArray(v) && v.every(aText), orNull = f => v => v === 
 const aNames = v => isObj(v) && Object.values(v).every(aText);
 const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
-name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, askFirst: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, lightsIgnored: aList, secureIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
+name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, askFirst: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, allOffKeep: aList, lightsIgnored: aList, secureIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
 aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, mediaByRoom: aFlag, roomsGray: aFlag, roomPopPhoto: aFlag, roomActivity: aFlag, airTips: aFlag, roomCamera: aFlag, roomsNoName: aList, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, upNextDate: aText, camCols: aText, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
+protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, mediaByRoom: aFlag, roomsGray: aFlag, roomPopPhoto: aFlag, roomActivity: aFlag, airTips: aFlag, roomCamera: aFlag, annView: aText, roomsNoName: aList, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, upNextDate: aText, camCols: aText, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
 unitTemp: aText, timeFormat: aText, timeZone: aText, unitMeasure: aText, tempStep: aText,
 announceMode: aText, announceVoice: orNull(isObj), announceClear: aNumber, announceDefault: orNull(aText),
 skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, choresList: orNull(aText), familyWho: aText, sounds: aFlag, roomTiles: aText, deviceTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, haPages: Array.isArray, haCards: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
@@ -16700,6 +16743,7 @@ if (s.roomsNoName) s.roomsNoName = s.roomsNoName.filter(area);
 if (s.shortcuts) s.shortcuts = keep(s.shortcuts, []);
 if (s.climateShortcuts) s.climateShortcuts = keep(s.climateShortcuts, []);
 if (s.allOffSkip) s.allOffSkip = s.allOffSkip.filter(there);
+if (s.allOffKeep) s.allOffKeep = s.allOffKeep.filter(there);
 if (s.lightsIgnored) s.lightsIgnored = s.lightsIgnored.filter(there);
 if (s.secureIgnored) s.secureIgnored = s.secureIgnored.filter(there);
 if (s.askFirst) s.askFirst = s.askFirst.filter(there);
@@ -19144,7 +19188,7 @@ if (section === 'teams') { this._sheet = {type: 'team-menu', id, back: this._she
 if (section === 'cars') { const dev = id.slice(4); this._sheet = {type: 'car-menu', id: dev, haName: (this._registries.devices || []).find(d => d.id === dev)?.name || ''}; return this._render(); }
 const e = this._model.entities[id];
 if (e?.kind === 'cover' && e.available && section?.startsWith('room:')) { this._sheet = {type: 'cover', id, section, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render(); }
-const back = this._sheet && ['room', 'history', 'camera', 'light'].includes(this._sheet.type) ? this._sheet : null;
+const back = this._sheet && ['room', 'history', 'camera', 'light', 'room-cams'].includes(this._sheet.type) ? this._sheet : null;
 const panel = e && e.available && section && section.startsWith('room:') && (e.kind === 'light' || e.kind === 'fan');
 this._sheet = panel
 ? {type: e.kind, id, section, back}
@@ -19655,11 +19699,11 @@ if (!e) { this._sheet = null; return this._renderSheet(ctx); }
 const inShortcuts = ctx.p.shortcuts.includes(s.id);
 const locked = ctx.p.locked, ids = ctx.p.showIds;
 const pics = e.laundry ? '' : photoChips(ctx, s.id);
-html = s.type === 'fan' ? fanSheet(e, ctx.m, s.section, {inShortcuts, locked, ids, skip: ctx.p.allOffSkip || [], pics}) : lightSheet(e, ctx.m, s.section, {tab: s.tab, inShortcuts, locked, ids, pics, skip: ctx.p.allOffSkip || []});
+html = s.type === 'fan' ? fanSheet(e, ctx.m, s.section, {inShortcuts, locked, ids, skip: heldOutIds(ctx.p, ctx.m), pics}) : lightSheet(e, ctx.m, s.section, {tab: s.tab, inShortcuts, locked, ids, pics, skip: heldOutIds(ctx.p, ctx.m)});
 } else if (s.type === 'cover') {
 const e = ctx.m.entities[s.id];
 if (e?.kind !== 'cover') { this._sheet = s.back || null; return this._renderSheet(ctx); }
-html = coverSheet(e, ctx.m, s.section, {locked: ctx.p.locked, ids: ctx.p.showIds, skip: ctx.p.allOffSkip || [], pics: photoChips(ctx, s.id)});
+html = coverSheet(e, ctx.m, s.section, {locked: ctx.p.locked, ids: ctx.p.showIds, skip: heldOutIds(ctx.p, ctx.m), pics: photoChips(ctx, s.id)});
 } else if (s.type === 'found' || s.type === 'room-pick' || s.type === 'room-sensor' || s.type === 'contact') {
 html = s.type === 'found' ? foundSheet(ctx, s.id) : s.type === 'room-pick' ? pickRoomSheet({...ctx, admin: !!this._hass.user?.is_admin, move: s.ask ? this._moveInfo(s.id) : null}, s) : s.type === 'room-sensor' ? roomSensorSheet(ctx, s) : contactSheet(ctx, s.id);
 if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
@@ -20890,7 +20934,7 @@ this._call([{domain: 'light', service: 'turn_off', data: {entity_id: e.id}}]);
 return this._optimistic(id, {on: false});
 }
 case 'lon-all-off': {
-const skip = new Set(this._profile.allOffSkip || []), lit = lightsOn(m, this._profile), ids = lit.filter(x => !skip.has(x.id)).map(x => x.id), kept = lit.length - ids.length;
+const skip = new Set(heldOutIds(this._profile, m)), lit = lightsOn(m, this._profile), ids = lit.filter(x => !skip.has(x.id)).map(x => x.id), kept = lit.length - ids.length;
 this._haptic();
 if (!ids.length) return this._toast(kept ? `Nothing turned off \u00b7 ${kept} left on, not in All off` : 'Every light is already off', 'power');
 this._call([{domain: 'light', service: 'turn_off', data: {entity_id: ids}}]);
@@ -20907,13 +20951,14 @@ return this._toast(out ? `${nm} counts again in Around the house` : `${nm} isn\u
 }
 case 'lon-add': this._sheet = {type: 'picker', target: 'lightmon', group: 'Lights', q: ''}; return this._render();
 case 'alloff-toggle': {
-const list = (this._profile.allOffSkip || []).filter(x => m.entities[x]), out = list.includes(id), before = this._profile.allOffSkip;
-const nm = itemName(m, id), shade = e?.kind === 'cover', media = id.startsWith('media_player.');
-this._save({allOffSkip: out ? list.filter(x => x !== id) : [...list, id]});
+const P = this._profile, list = (P.allOffSkip || []).filter(x => m.entities[x]), keep = (P.allOffKeep || []).filter(x => m.entities[x]), out = isHeldOut(P, e || {id});
+const before = {allOffSkip: P.allOffSkip, allOffKeep: P.allOffKeep}, nm = itemName(m, id), shade = e?.kind === 'cover', media = id.startsWith('media_player.');
+this._save(out ? {allOffSkip: list.filter(x => x !== id), allOffKeep: isAppliance(e) ? [...new Set([...keep, id])] : keep}
+: {allOffSkip: isAppliance(e) ? list : [...list, id], allOffKeep: keep.filter(x => x !== id)});
 this._haptic();
 return this._toast(out ? `${nm} is back in ${shade ? 'Open all and Close all' : media ? 'All media off' : 'All off'}`
 : shade ? `${nm} stays where it is when every shade in its room opens or closes` : media ? `${nm} stays on when All media off is tapped` : `${nm} stays on when All off, All lights off or the screen saver\u2019s Lights off is tapped`,
-out ? 'power' : 'hand', () => this._save({allOffSkip: before}));
+out ? 'power' : 'hand', () => this._save(before));
 }
 case 'media-off': {
 const r = mediaOffCalls(playerOrder(m, this._profile), this._profile.allOffSkip);
@@ -20925,7 +20970,7 @@ return this._toast(`Turned off ${r.count} speaker${r.count === 1 ? '' : 's'} & T
 }
 case 'laundry-open': return this._moreInfo(id);
 case 'house-off': {
-const rooms = shownRooms(this._profile, m).flatMap(([, , rs]) => rs), skip = this._profile.allOffSkip, all = rooms.map(r => roomOffCalls(m, r, roomDeviceIds({m, p: this._profile}, r), m.rooms[r], skip));
+const rooms = shownRooms(this._profile, m).flatMap(([, , rs]) => rs), skip = heldOutIds(this._profile, m), all = rooms.map(r => roomOffCalls(m, r, roomDeviceIds({m, p: this._profile}, r), m.rooms[r], skip));
 const kept = all.reduce((n, r) => n + r.kept, 0);
 const ids = all.flatMap(r => r.calls).filter(c => c.domain === 'light').flatMap(c => [].concat(c.data.entity_id));
 if (!ids.length) return kept ? this._toast(`Nothing turned off \u00b7 ${kept} left on, not in All off`, 'power') : undefined;
@@ -21285,6 +21330,12 @@ this._toast(`${name} saved for every display`, 'check');
 return this._render();
 }
 case 'ann-pick': case 'ann-set-edit': return this._annPickOpen(el.dataset.act === 'ann-set-edit', el.dataset.id || null);
+case 'ann-view': return this._save({annView: el.dataset.v === 'rooms' ? 'rooms' : 'devices'});
+case 'ann-tick-room': {
+const s = this._sheet, room = (this._annInfo()?.speakers || []).filter(x => (x.areaId || '') === el.dataset.v && x.available).map(x => x.id);
+const all = room.length && room.every(x => s.ids.includes(x)), ids = all ? s.ids.filter(x => !room.includes(x)) : [...s.ids, ...room.filter(x => !s.ids.includes(x))];
+this._sheet = {...s, ids, error: null}; return this._render();
+}
 case 'ann-tick': { const s = this._sheet, ids = s.ids.includes(id) ? s.ids.filter(x => x !== id) : [...s.ids, id]; this._sheet = {...s, ids, error: null}; return this._render(); }
 case 'ann-pick-done': return this._annPickDone();
 case 'ann-set-del': return this._annSetDelete(el.dataset.id);
@@ -21498,8 +21549,8 @@ for (const x of es) this._optimistic(x.id, {state: open ? 'opening' : 'closing'}
 return this._haptic();
 }
 case 'room-off': {
-const room = el.dataset.room || this._profile.room, shown = roomDeviceIds({m, p: this._profile}, room), R = roomOf({m, p: this._profile}, room);
-const r = roomOffCalls(m, room, shown, R, this._profile.allOffSkip);
+const room = el.dataset.room || this._profile.room, shown = roomDeviceIds({m, p: this._profile}, room, true), R = roomOf({m, p: this._profile}, room);
+const r = roomOffCalls(m, room, shown, R, heldOutIds(this._profile, m), {switches: true});
 if (!r.count) return r.kept ? this._toast(`Nothing turned off \u00b7 ${r.kept} left on, not in All off`, 'power') : undefined;
 this._call(r.calls);
 for (const id2 of r.calls.flatMap(c => [].concat(c.data.entity_id))) if (m.entities[id2]?.on) this._optimistic(id2, {on: false});
@@ -22030,7 +22081,7 @@ case 'timer-min': if (this._sheet?.type === 'timer') this._sheet = {...this._she
 case 'timer-start': return this._startTimer(+el.dataset.v);
 case 'timer-ctl': return this._timerCtl(id, el.dataset.src, el.dataset.v);
 case 'clock-lights-off': {
-const room = this._profile.room, r = roomOffCalls(m, room, m.rooms[room]?.lights || [], m.rooms[room], this._profile.allOffSkip);
+const room = this._profile.room, r = roomOffCalls(m, room, m.rooms[room]?.lights || [], m.rooms[room], heldOutIds(this._profile, m));
 this._haptic();
 if (!r.count) return this._toast(r.kept ? `Nothing turned off \u00b7 ${r.kept} left on, not in All off` : 'The lights are already off', 'power');
 this._call(r.calls);

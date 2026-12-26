@@ -546,6 +546,7 @@ input[type=range]{accent-color:var(--accent);width:220px}
 .pick .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--track);flex:none}
 .pick b{display:block;font-size:14px;font-weight:600}
 .pick small{display:block;font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.pick b>small.pk-room{display:inline!important;margin-left:7px;font-weight:500;max-width:none;vertical-align:baseline}   /* 3.7.1: a light's room after its name */
 .pick .st{margin-left:auto;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--stroke-hi);flex:none}
 .pick .st svg.i{width:15px;height:15px;stroke-width:2.6}
 .pick.sel{border-color:rgba(var(--glow),.5);background:rgba(var(--glow),.1)}

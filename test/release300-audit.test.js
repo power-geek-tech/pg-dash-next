@@ -132,8 +132,8 @@ test('Don’t include in All off: the hold menu and the light panel, and the sav
   assert.match(lightSheet(m.entities[id], m, 'room:living_room', {skip: [id]}), /Include in All off/);
   assert.doesNotMatch(lightSheet(m.entities[id], m, 'room:living_room', {skip: [id], locked: true}), /All off/, 'not with Interface lock on');
   const sw = Object.values(m.entities).find(e => e.kind === 'switch');
-  assert.doesNotMatch(menuSheet(ctx(), {id: sw.id, section: null, haName: 'x'}), /alloff-toggle/, 'no All off touches a switch, so no row');
-  assert.deepEqual(normalizeProfile({id: 'x', allOffSkip: [id, id, 'switch.kettle', 'nonsense', 'cover.den']}).allOffSkip, [id, 'cover.den']);
+  assert.match(menuSheet(ctx(), {id: sw.id, section: null, haName: 'x'}), /alloff-toggle/, '3.7.1: a room’s All off turns switches off, so they have the row');
+  assert.deepEqual(normalizeProfile({id: 'x', allOffSkip: [id, id, 'switch.kettle', 'nonsense', 'cover.den']}).allOffSkip, [id, 'switch.kettle', 'cover.den'], '3.7.1: switches too');
 });
 
 test('5. a car’s Updated time: its own report, else its readings, never a button press', () => {

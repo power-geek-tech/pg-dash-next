@@ -109,6 +109,9 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   // A smart plug: the switch takes its room from the plug, which also reports its power (a diagnostic entity, so not shown).
   devices.push({id: 'dev_coffee_plug', name: 'Coffee Maker Plug', area_id: 'kitchen', manufacturer: 'Demo', model: 'Smart Plug', created_at: t / 1000 - 2 * 86400});
   add('switch.coffee_maker', 'on', {friendly_name: 'Coffee Maker', device_class: 'outlet'}, {device: 'dev_coffee_plug'});
+  // 3.7.1: a fridge's ice maker, which All off leaves alone unless it's put back (the appliance rule in core/actions.js)
+  devices.push({id: 'dev_fridge', name: 'Refrigerator', area_id: 'kitchen', manufacturer: 'Demo', model: 'Fridge', created_at: t / 1000 - 9 * 86400});
+  add('switch.refrigerator_ice_maker', 'on', {friendly_name: 'Refrigerator Ice Maker'}, {device: 'dev_fridge'});
   // An LG ThinQ-style washer and dryer in the Garage (3.0.0, GitHub issue 13): a Power switch that reads Off, a Current
   // status and a Remaining time. The washer is rinsing with 38 minutes left; the dryer finished 52 minutes ago.
   devices.push({id: 'dev_washer', name: 'Washer', area_id: 'garage', manufacturer: 'LG', model: 'WM4000HWA', created_at: t / 1000 - 9 * 86400});

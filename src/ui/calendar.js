@@ -230,7 +230,7 @@ export function calEditSheet(ctx, s) {
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('calendar')}</span><div><h2>${s.key ? 'Edit event' : 'New event'}</h2><span>${esc(one ? one.name : 'On a Home Assistant calendar')}</span></div><span class="end">${calClose}</span></div>
     <div class="sect-t">Name</div>${inp('title', 'text', ' maxlength="255" autocomplete="off" placeholder="What’s happening"')}
     ${calPick}
-    <div class="set-row inline"><div><b>All day</b></div><button class="set-switch" data-act="cal-edit-set" data-k="allDay" data-v="${!d.allDay}" role="switch" aria-checked="${!!d.allDay}" aria-label="All day"><span class="switch ${d.allDay ? 'on' : ''}"><i></i></span></button></div>
+    <div class="set-row inline ce-allday"><div><b>All day</b></div><button class="set-switch" data-act="cal-edit-set" data-k="allDay" data-v="${!d.allDay}" role="switch" aria-checked="${!!d.allDay}" aria-label="All day"><span class="switch ${d.allDay ? 'on' : ''}"><i></i></span></button></div>
     ${when}
     <div class="sect-t">Where</div>${inp('where', 'text', ' maxlength="255" autocomplete="off" placeholder="Optional"')}
     <div class="sect-t">Notes</div><textarea class="field ce-notes" data-ce="notes" rows="3" maxlength="2000" placeholder="Optional" aria-label="Notes">${esc(d.notes || '')}</textarea>

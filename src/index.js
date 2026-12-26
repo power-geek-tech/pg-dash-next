@@ -13,7 +13,7 @@ import {PAGES, createProfileStore, CLIMATE_SC_MAX, CAM_SC_MAX, cachedProfile, st
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, helperChange, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, mediaOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
-  browseSources, shuffleCalls, repeatCalls, nextRepeat, seekCalls, stopCalls, mediaPickCalls, pauseAllCalls, volumeControl, volumePlayer} from './core/actions.js';
+  browseSources, shuffleCalls, repeatCalls, nextRepeat, seekCalls, stopCalls, mediaPickCalls, pauseAllCalls, volumeControl, volumePlayer, isHeldOut, isAppliance, heldOutIds} from './core/actions.js';
 import {phaseOf, isEvening, eventTimes} from './core/time.js';
 import {CSS} from './ui/styles.js';
 import {icon} from './ui/icons.js';
@@ -1545,7 +1545,7 @@ class PgDash extends HTMLElement {
     if (section === 'cars') { const dev = id.slice(4); this._sheet = {type: 'car-menu', id: dev, haName: (this._registries.devices || []).find(d => d.id === dev)?.name || ''}; return this._render(); }   // a car's card on Vehicles
     const e = this._model.entities[id];
     if (e?.kind === 'cover' && e.available && section?.startsWith('room:')) { this._sheet = {type: 'cover', id, section, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render(); }
-    const back = this._sheet && ['room', 'history', 'camera', 'light'].includes(this._sheet.type) ? this._sheet : null;   // a light's panel: its swatches, presets and effects hold (lightfx.js)   // held inside a room or history panel: return there
+    const back = this._sheet && ['room', 'history', 'camera', 'light', 'room-cams'].includes(this._sheet.type) ? this._sheet : null;   // a light's panel: its swatches, presets and effects hold (lightfx.js)   // held inside a room or history panel: return there
     const panel = e && e.available && section && section.startsWith('room:') && (e.kind === 'light' || e.kind === 'fan');
     this._sheet = panel
       ? {type: e.kind, id, section, back}
@@ -2205,11 +2205,11 @@ class PgDash extends HTMLElement {
       const inShortcuts = ctx.p.shortcuts.includes(s.id);
       const locked = ctx.p.locked, ids = ctx.p.showIds;
       const pics = e.laundry ? '' : photoChips(ctx, s.id);   // 3.7.1: a device's photo from its panel too
-      html = s.type === 'fan' ? fanSheet(e, ctx.m, s.section, {inShortcuts, locked, ids, skip: ctx.p.allOffSkip || [], pics}) : lightSheet(e, ctx.m, s.section, {tab: s.tab, inShortcuts, locked, ids, pics, skip: ctx.p.allOffSkip || []});
+      html = s.type === 'fan' ? fanSheet(e, ctx.m, s.section, {inShortcuts, locked, ids, skip: heldOutIds(ctx.p, ctx.m), pics}) : lightSheet(e, ctx.m, s.section, {tab: s.tab, inShortcuts, locked, ids, pics, skip: heldOutIds(ctx.p, ctx.m)});
     } else if (s.type === 'cover') {
       const e = ctx.m.entities[s.id];
       if (e?.kind !== 'cover') { this._sheet = s.back || null; return this._renderSheet(ctx); }
-      html = coverSheet(e, ctx.m, s.section, {locked: ctx.p.locked, ids: ctx.p.showIds, skip: ctx.p.allOffSkip || [], pics: photoChips(ctx, s.id)});
+      html = coverSheet(e, ctx.m, s.section, {locked: ctx.p.locked, ids: ctx.p.showIds, skip: heldOutIds(ctx.p, ctx.m), pics: photoChips(ctx, s.id)});
     } else if (s.type === 'found' || s.type === 'room-pick' || s.type === 'room-sensor' || s.type === 'contact') {
       html = s.type === 'found' ? foundSheet(ctx, s.id) : s.type === 'room-pick' ? pickRoomSheet({...ctx, admin: !!this._hass.user?.is_admin, move: s.ask ? this._moveInfo(s.id) : null}, s) : s.type === 'room-sensor' ? roomSensorSheet(ctx, s) : contactSheet(ctx, s.id);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
@@ -3613,7 +3613,7 @@ class PgDash extends HTMLElement {
         return this._optimistic(id, {on: false});
       }
       case 'lon-all-off': {   // All lights off at the top of the Lights on popup (3.1.0): what it counts, less those held out of All off
-        const skip = new Set(this._profile.allOffSkip || []), lit = lightsOn(m, this._profile), ids = lit.filter(x => !skip.has(x.id)).map(x => x.id), kept = lit.length - ids.length;
+        const skip = new Set(heldOutIds(this._profile, m)), lit = lightsOn(m, this._profile), ids = lit.filter(x => !skip.has(x.id)).map(x => x.id), kept = lit.length - ids.length;
         this._haptic();
         if (!ids.length) return this._toast(kept ? `Nothing turned off · ${kept} left on, not in All off` : 'Every light is already off', 'power');
         this._call([{domain: 'light', service: 'turn_off', data: {entity_id: ids}}]);
@@ -3630,13 +3630,15 @@ class PgDash extends HTMLElement {
       }
       case 'lon-add': this._sheet = {type: 'picker', target: 'lightmon', group: 'Lights', q: ''}; return this._render();
       case 'alloff-toggle': {
-        const list = (this._profile.allOffSkip || []).filter(x => m.entities[x]), out = list.includes(id), before = this._profile.allOffSkip;
-        const nm = itemName(m, id), shade = e?.kind === 'cover', media = id.startsWith('media_player.');
-        this._save({allOffSkip: out ? list.filter(x => x !== id) : [...list, id]});
+        // 3.7.1: an appliance is held out until put back (allOffKeep); anything else until excluded by hand (allOffSkip).
+        const P = this._profile, list = (P.allOffSkip || []).filter(x => m.entities[x]), keep = (P.allOffKeep || []).filter(x => m.entities[x]), out = isHeldOut(P, e || {id});
+        const before = {allOffSkip: P.allOffSkip, allOffKeep: P.allOffKeep}, nm = itemName(m, id), shade = e?.kind === 'cover', media = id.startsWith('media_player.');
+        this._save(out ? {allOffSkip: list.filter(x => x !== id), allOffKeep: isAppliance(e) ? [...new Set([...keep, id])] : keep}
+          : {allOffSkip: isAppliance(e) ? list : [...list, id], allOffKeep: keep.filter(x => x !== id)});
         this._haptic();
         return this._toast(out ? `${nm} is back in ${shade ? 'Open all and Close all' : media ? 'All media off' : 'All off'}`
           : shade ? `${nm} stays where it is when every shade in its room opens or closes` : media ? `${nm} stays on when All media off is tapped` : `${nm} stays on when All off, All lights off or the screen saver’s Lights off is tapped`,
-          out ? 'power' : 'hand', () => this._save({allOffSkip: before}));
+          out ? 'power' : 'hand', () => this._save(before));
       }
       case 'media-off': {   // All media off (3.1.0): the players this display's Media page lists, except those held out
         const r = mediaOffCalls(playerOrder(m, this._profile), this._profile.allOffSkip);
@@ -3648,7 +3650,7 @@ class PgDash extends HTMLElement {
       }
       case 'laundry-open': return this._moreInfo(id);   // a washer or dryer's row on Home: its status in Home Assistant
       case 'house-off': {
-        const rooms = shownRooms(this._profile, m).flatMap(([, , rs]) => rs), skip = this._profile.allOffSkip, all = rooms.map(r => roomOffCalls(m, r, roomDeviceIds({m, p: this._profile}, r), m.rooms[r], skip));
+        const rooms = shownRooms(this._profile, m).flatMap(([, , rs]) => rs), skip = heldOutIds(this._profile, m), all = rooms.map(r => roomOffCalls(m, r, roomDeviceIds({m, p: this._profile}, r), m.rooms[r], skip));
         const kept = all.reduce((n, r) => n + r.kept, 0);
         const ids = all.flatMap(r => r.calls).filter(c => c.domain === 'light').flatMap(c => [].concat(c.data.entity_id));
         if (!ids.length) return kept ? this._toast(`Nothing turned off · ${kept} left on, not in All off`, 'power') : undefined;
@@ -4018,6 +4020,12 @@ class PgDash extends HTMLElement {
         return this._render();
       }
       case 'ann-pick': case 'ann-set-edit': return this._annPickOpen(el.dataset.act === 'ann-set-edit', el.dataset.id || null);
+      case 'ann-view': return this._save({annView: el.dataset.v === 'rooms' ? 'rooms' : 'devices'});   // 3.7.1: Devices or Rooms
+      case 'ann-tick-room': {   // Choose speakers' Rooms view: a room's speakers that answer, ticked or unticked together
+        const s = this._sheet, room = (this._annInfo()?.speakers || []).filter(x => (x.areaId || '') === el.dataset.v && x.available).map(x => x.id);
+        const all = room.length && room.every(x => s.ids.includes(x)), ids = all ? s.ids.filter(x => !room.includes(x)) : [...s.ids, ...room.filter(x => !s.ids.includes(x))];
+        this._sheet = {...s, ids, error: null}; return this._render();
+      }
       case 'ann-tick': { const s = this._sheet, ids = s.ids.includes(id) ? s.ids.filter(x => x !== id) : [...s.ids, id]; this._sheet = {...s, ids, error: null}; return this._render(); }
       case 'ann-pick-done': return this._annPickDone();
       case 'ann-set-del': return this._annSetDelete(el.dataset.id);
@@ -4240,8 +4248,8 @@ class PgDash extends HTMLElement {
         return this._haptic();
       }
       case 'room-off': {
-        const room = el.dataset.room || this._profile.room, shown = roomDeviceIds({m, p: this._profile}, room), R = roomOf({m, p: this._profile}, room);
-        const r = roomOffCalls(m, room, shown, R, this._profile.allOffSkip);
+        const room = el.dataset.room || this._profile.room, shown = roomDeviceIds({m, p: this._profile}, room, true), R = roomOf({m, p: this._profile}, room);
+        const r = roomOffCalls(m, room, shown, R, heldOutIds(this._profile, m), {switches: true});   // 3.7.1: and its switches, appliances left out
         if (!r.count) return r.kept ? this._toast(`Nothing turned off · ${r.kept} left on, not in All off`, 'power') : undefined;
         this._call(r.calls);
         for (const id2 of r.calls.flatMap(c => [].concat(c.data.entity_id))) if (m.entities[id2]?.on) this._optimistic(id2, {on: false});
@@ -4788,7 +4796,7 @@ class PgDash extends HTMLElement {
       case 'timer-start': return this._startTimer(+el.dataset.v);
       case 'timer-ctl': return this._timerCtl(id, el.dataset.src, el.dataset.v);
       case 'clock-lights-off': {
-        const room = this._profile.room, r = roomOffCalls(m, room, m.rooms[room]?.lights || [], m.rooms[room], this._profile.allOffSkip);
+        const room = this._profile.room, r = roomOffCalls(m, room, m.rooms[room]?.lights || [], m.rooms[room], heldOutIds(this._profile, m));
         this._haptic();
         if (!r.count) return this._toast(r.kept ? `Nothing turned off · ${r.kept} left on, not in All off` : 'The lights are already off', 'power');
         this._call(r.calls);

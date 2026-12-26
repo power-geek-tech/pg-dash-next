@@ -5,6 +5,7 @@ import {icon} from './icons.js';
 import {esc, menuIdLine, menuSwitch} from './html.js';
 import {closeX} from './sheets.js';
 import {itemBits, sectionAttr} from './arrange.js';
+import {roomTile, roomIcon} from './rooms.js';
 import {arranged} from '../core/arrange.js';
 import {ANN_HACS, ANN_REPO, ANN_TEXT_MAX, MIC_WHY, choiceTargets, annQuietLine, annSection, speakerAreas, speakerLabel, cleanVoice, voiceSpot, voiceWord, ANN_CLEAR_CHOICES, annClearLabel} from '../core/announce.js';
 
@@ -60,6 +61,29 @@ function annToCompact(ctx, choice, sets, t, info) {
     ${sv.row}${note}</div>`;
 }
 
+/** Devices or Rooms (3.7.1): how the speakers are offered, kept per display (profile `annView`). */
+const annViewSeg = (p, act = 'ann-view') => `<div class="seg ann-view" role="tablist">${[['devices', 'Devices'], ['rooms', 'Rooms']].map(([v, t]) => `<button data-act="${act}" data-v="${v}" role="tab" aria-pressed="${(p.annView || 'devices') === v}">${t}</button>`).join('')}</div>`;
+
+/**
+ * The Rooms view (3.7.1): a tile for each room with speakers, at the Rooms page's tile size (Settings → Rooms → Room tiles) and with
+ * its photo when that's Photos; a tap ticks every speaker in it that answers, or unticks them once all are. `act`: ann-room on the
+ * page, ann-tick-room in Choose speakers. Speakers with no area share a plain tile.
+ */
+export function annRoomTiles(ctx, speakers, on, act = 'ann-room') {
+  const {m, p, hassUrl = u => u} = ctx, avail = new Set(speakers.filter(s => s.available).map(s => s.id));
+  const tiles = speakerAreas(speakers).map(ar => {
+    const real = ar.id && m?.rooms?.[ar.id], R = real || {id: ar.id, name: ar.name}, can = ar.ids.filter(id => avail.has(id));
+    const all = can.length > 0 && can.every(id => on.has(id)), some = !all && can.some(id => on.has(id)), n = ar.ids.length;
+    const tile = real ? roomTile(p, R) : p.roomTiles === 'large' ? 'large' : 'short';
+    const bg = tile === 'photo' ? `<span class="rc-ph" style="background-image:url('${esc(hassUrl(R.picture))}')"></span>` : '';
+    const say = `${some ? `${can.filter(id => on.has(id)).length} of ${n}` : n} speaker${n === 1 ? '' : 's'}`;
+    return `<button class="rc ann-rc${all ? ' lit sel' : ''}${tile === 'large' ? '' : ` ${tile}`}" data-act="${act}" data-v="${esc(ar.id)}" role="checkbox" aria-checked="${all ? 'true' : some ? 'mixed' : 'false'}" ${can.length ? '' : 'disabled'} data-key="ann-rc-${esc(ar.id || 'none')}">
+      ${bg}<span class="row">${tile === 'photo' ? '<span></span>' : `<span class="ric">${icon(roomIcon(R.name))}</span>`}<span class="ann-box">${all ? icon('check') : some ? icon('minus') : ''}</span></span>
+      <b>${esc(R.name)}</b><small class="rc-line">${esc(can.length ? say : 'Not answering')}</small></button>`;
+  }).join('');
+  return tiles ? `<div class="rooms ann-rooms" data-tiles="${esc(p.roomTiles || 'large')}"${p.roomsGray ? ' data-gray' : ''}>${tiles}</div>` : '';
+}
+
 /**
  * Who hears it: every speaker HA-nnounce offers, under its room, each one ticked on its own (a room is only a heading: tapping it
  * never picks the whole room). Saved groups sit on top and tick their speakers; Save group names the ones ticked now; Clear all.
@@ -81,7 +105,7 @@ function annToCard(ctx, choice, sets, t, info) {
   // Save group sits beside Clear all in the heading; naming the group opens right under it (3.0.0).
   const saveBtn = sv.btn, nameRow = sv.row;
   return `<section class="card ann-to" data-key="ann-to"><div class="card-h"><h3>To</h3><span class="sub">${t.ids.length ? `${t.ids.length} chosen` : 'Tap the speakers to send to'}</span><span class="end ann-hbtns">${saveBtn}${t.ids.length ? `<button class="chip" data-act="ann-clear">${icon('x')}Clear all</button>` : ''}</span></div>
-    ${nameRow}${groups}<div class="ann-list">${rows || '<div class="empty">HA-nnounce offers no speakers. Choose which ones it may use in its options in Home Assistant.</div>'}</div>${note}</section>`;
+    ${nameRow}${groups}${info.speakers.length ? annViewSeg(ctx.p) : ''}${ctx.p.annView === 'rooms' && info.speakers.length ? annRoomTiles(ctx, info.speakers, on) : `<div class="ann-list">${rows || '<div class="empty">HA-nnounce offers no speakers. Choose which ones it may use in its options in Home Assistant.</div>'}</div>`}${note}</section>`;
 }
 
 /** The talk button or the text box, the message's options and what happened. */
@@ -178,7 +202,8 @@ export function annPickSheet(ctx, s) {
   const chosen = new Set(s.ids || []), q = (s.q || '').trim().toLowerCase(), moving = ctx.arrange?.startsWith('ann:');
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('speaker')}</span><div><h2>${s.edit || s.create ? 'Speaker group' : 'Choose speakers'}</h2><span><b>${chosen.size}</b> chosen</span></div><span class="end">${closeX}</span></div>
     ${moving ? `<p class="hint ann-moving">${icon('grip')} Drag a speaker by its handle to move it within its room.</p>` : `<label class="search">${icon('search')}<input data-ann-search type="search" placeholder="Search speakers" value="${esc(s.q || '')}"></label>`}
-    <div class="ann-list" data-ann-list>${annPickList(info.speakers, chosen, q, ctx)}</div>
+    ${moving || !info.speakers.length ? '' : annViewSeg(ctx.p)}
+    ${!moving && ctx.p.annView === 'rooms' && !q ? annRoomTiles(ctx, info.speakers, chosen, 'ann-tick-room') : `<div class="ann-list" data-ann-list>${annPickList(info.speakers, chosen, q, ctx)}</div>`}
     ${moving ? '<div class="rename ann-save"><button class="btn primary" data-act="arrange-done" style="flex:1;justify-content:center">Done</button></div>' : `<div class="rename ann-save">${s.forAlarm ? '<span class="hint" style="flex:1">The alarm is read out on these, with HA-nnounce’s chime.</span>' : `<input class="field" data-ann-setname value="${esc(s.name || '')}" maxlength="40" placeholder="${s.edit || s.create ? 'Name: Upstairs' : 'Save as a group (optional): Upstairs'}" autocomplete="off">`}
       ${s.edit ? `<button class="btn" data-act="ann-set-del" data-id="${esc(s.edit)}">${icon('trash')}Delete</button>` : ''}
       <button class="btn primary" data-act="ann-pick-done" ${chosen.size ? '' : 'disabled'}>${s.edit || s.create ? 'Save group' : s.forAlarm ? 'Done' : 'Use these'}</button></div>`}

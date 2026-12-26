@@ -73,6 +73,20 @@ export function presetCalls(selectId, option) { return [call('select', 'select_o
 export function fanStep(e) { return e.on && e.speeds && e.percentage != null ? Math.max(1, Math.round(e.percentage * e.speeds / 100)) : (e.on ? 1 : 0); }
 
 /**
+ * Appliances left out of every All off by default (3.7.1): a refrigerator or freezer, its ice maker, and kitchen appliances that
+ * shouldn't go off with the lights. Only switches and fans (a light named for the range hood still turns off). A display can put
+ * one back with *Include in All off* (profile `allOffKeep`).
+ */
+export const KEEP_ON_APPLIANCE = /\b(refrigerat\w*|fridges?|freezers?|ice ?box(es)?|ice ?machines?|ice ?makers?|(cubed|crushed) ice|ice making|kegerators?|wine (cooler|fridge)s?|beverage (cooler|center|fridge)s?|dish ?washers?|ovens?|stoves?|cooktops?|range(?! ?hood)|microwaves?|sous ?vide|slow cookers?|crock ?pots?|instant ?pots?|water heaters?)\b/i;
+export const isAppliance = e => !!e && (e.kind === 'switch' || e.kind === 'fan') && KEEP_ON_APPLIANCE.test(`${String(e.id || '').replace(/[._]/g, ' ')} ${e.name || ''} ${e.fullName || ''}`);
+/** Is this one left alone by All off on this display: excluded by hand, or an appliance not put back. */
+export const isHeldOut = (p, e) => !!e && ((p?.allOffSkip || []).includes(e.id) || (isAppliance(e) && !(p?.allOffKeep || []).includes(e.id)));
+/** Every id All off leaves alone on this display, for allOffSkipSet() and the panels. */
+export function heldOutIds(p, model) {
+  return [...new Set([...(p?.allOffSkip || []), ...Object.values(model?.entities || {}).filter(e => isAppliance(e) && !(p?.allOffKeep || []).includes(e.id)).map(e => e.id)])];
+}
+
+/**
  * What every All off button leaves alone: the ids held out with the hold menu's *Exclude from All off* (profile
  * `allOffSkip`), plus the members of a held-out light group, since switching them off would switch the group off too.
  */
@@ -83,18 +97,19 @@ export function allOffSkipSet(model, skip = []) {
 }
 
 /**
- * "All off" for a room: every light and fan that is on, except those held out of All off (`skip`).
+ * "All off" for a room: every light, fan and switch that is on (switches since 3.7.1; not a washer's or dryer's), except those held
+ * out of All off (`skip`: heldOutIds(), so appliances too). Switches only with `switches` (a room's All off, not All lights off).
  * A light group is left to its members when any of them is shown in the room (so nothing is switched twice); with none
  * shown (members in another room, hidden here, or not in Home Assistant's areas at all) the group itself is switched off,
  * since it's the only control the room shows. A group with a held-out member switches off its other members instead.
  * Returns the calls, an undo snapshot, how many were switched (`count`) and how many on were held out (`kept`).
  */
 /** `room`: a Custom Home room (spaceRoom()) isn't in model.rooms, so it's passed in. */
-export function roomOffCalls(model, roomId, only = null, room = model.rooms[roomId], skip = []) {
+export function roomOffCalls(model, roomId, only = null, room = model.rooms[roomId], skip = [], {switches = false} = {}) {
   if (!room) return {calls: [], undo: [], count: 0, kept: 0};
   const held = allOffSkipSet(model, skip);
   // `only`: the ids this display shows for the room (hidden devices are left alone).
-  const shown = [...room.lights, ...room.fans].filter(id => !only || only.includes(id));
+  const shown = [...room.lights, ...room.fans, ...(switches ? room.switches || [] : []).filter(id => !model.entities[id]?.laundry)].filter(id => !only || only.includes(id));
   const shownSet = new Set(shown);
   const on = shown.map(id => model.entities[id]).filter(e => e?.available && e.on);
   const kept = on.filter(e => held.has(e.id)).length;
@@ -115,6 +130,8 @@ export function roomOffCalls(model, roomId, only = null, room = model.rooms[room
   if (lights.length) calls.push(call('light', 'turn_off', {entity_id: lights}));
   if (fans.length) calls.push(call('fan', 'turn_off', {entity_id: fans.map(e => e.id)}));
   undo.push(...fans.map(e => fanSpeedCalls(e, fanStep(e))[0]));
+  const sw = ids.filter(e => e.kind === 'switch').map(e => e.id);   // the model's switches are all switch.*
+  if (sw.length) { calls.push(call('switch', 'turn_off', {entity_id: sw})); undo.push(call('switch', 'turn_on', {entity_id: sw})); }
   return {calls, undo, count: ids.length, kept};
 }
 

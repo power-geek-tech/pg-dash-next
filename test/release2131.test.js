@@ -59,7 +59,6 @@ test('device lists show each row’s ID, and none with the setting off', () => {
     ['volume from', q => volumeFromSheet(m, player, q.showIds)],
     ['group', q => groupSheet(m, player, media.slice(1), q.showIds)],
     ['players', q => playerPickerSheet(ctx(q), {mode: 'add'})],
-    ['shortcut lights', q => pickerList(m, [], 'Lights', '', q.showIds)],
     ['source', q => sourceSheet(ctx(q), 'in')],
   ];
   for (const [name, f] of cases) {
@@ -68,7 +67,11 @@ test('device lists show each row’s ID, and none with the setting off', () => {
     assert.ok(on.every(id => /^[a-z_]+\.[a-z0-9_]+$/.test(id)), `${name}: real entity IDs only (${on.join(', ')})`);
     assert.equal(rows(f(off)).length, 0, `${name} without IDs when off`);
   }
-  assert.ok(rows(pickerSheet(m, [], 'Lights', '', null, true)).length, 'the picker passes it on');
+  // 3.7.1: the shortcut picker's lights: the room after the name on one line, the ID on the second as for switches; none with the setting off.
+  const light = E.find(e => e.kind === 'light' && m.rooms[e.room]), lit = q => pickerList(m, [], 'Lights', '', q);
+  assert.match(lit(true), new RegExp(`<b>${light.name}<small class="pk-room">${m.rooms[light.room].name}</small></b><small>${light.id.replace('.', '\\.')}</small>`));
+  assert.doesNotMatch(lit(true), /row-id/);
+  assert.doesNotMatch(lit(false), new RegExp(`<small>${light.id.replace('.', '\\.')}</small>`));
 });
 
 test('the shortcut picker keeps the ID it already showed for non-lights, without a second one', () => {
@@ -91,12 +94,12 @@ test('Find a Device shows each result’s ID', () => {
   assert.equal(rows(findList(ctx(off), 'light')).length, 0);
 });
 
-test('the room panel’s sensor rows carry their IDs', () => {
+test('3.7.1: the room panel’s sensor rows don’t show their IDs (their hold menu does)', () => {
   const id = Object.keys(house.states).find(x => x.startsWith('sensor.')), room = Object.keys(m.rooms)[0];
   const mm = buildModel(house, {placed: {[id]: room}});
   assert.ok(mm.rooms[room].readings.includes(id), 'a sensor added by hand is a line in its room');
   const html = q => roomSheet({m: mm, p: {...q, placed: {[id]: room}}, layout: {name: 'wide'}}, room);
-  assert.ok(rows(html(p)).includes(id));
+  assert.equal(rows(html(p)).length, 0);
   assert.equal(rows(html(off)).length, 0);
 });
 

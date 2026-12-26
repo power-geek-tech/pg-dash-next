@@ -57,6 +57,14 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .player.picked{border-color:rgba(var(--glow),.55);background:rgba(var(--glow),.12)}
 .month button.picked:not(.today){background:var(--tile);color:var(--ink);box-shadow:inset 0 0 0 1px var(--stroke-hi)}
 .cam .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.18)}.cam .nofeed svg.i{width:44px;height:44px}
+/* A room's cameras (item 124, 3.7.1): snapshot tiles to pick from, still pictures (no slow zoom) */
+/* Announcements' Devices / Rooms (3.7.1): room tiles as on the Rooms page, ticked as a whole */
+.ann-view{margin:4px 0 12px}
+.ann-rooms{margin-top:2px}.ann-rc .row{justify-content:space-between}.ann-rc .ann-box{position:relative;z-index:2}
+.ann-rc.sel{outline:2px solid var(--accent);outline-offset:-2px}.ann-rc[disabled]{opacity:.5}
+.room-cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px}
+.room-cams .cam{min-height:0!important;aspect-ratio:16/9;width:100%;height:auto!important;grid-column:auto!important;grid-row:auto!important;padding:0;color:inherit;font:inherit}
+.room-cams .cam img.feed{width:100%;height:100%;object-fit:cover;animation:none}
 .tlist .card-h{min-height:34px}
 /* tabs on small screens */
 .climate>*,.media>*,.security>*,.cal>*,.tasks>*{min-width:0}
@@ -580,6 +588,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .set-col .card>.set-row:last-child{padding-bottom:0}
 .set-col .card-h+.set-row{padding-top:2px}
 .set-row.inline{flex-wrap:nowrap}.set-row.inline>div:first-child{min-width:0}
+.set-row.ce-allday{border-top:0}   /* 3.7.1: no line under the calendar choices in New event */
 .sched-rule{margin:4px 0 10px;padding:2px 0 10px 14px;border-left:2px solid var(--stroke)}.sched-rule.on{border-left-color:var(--accent)}   /* Theme schedule: one rule; today's has the accent */
 .sched-tools{display:flex;gap:6px;flex:none}.sched-tools .chip{width:40px;padding:0;justify-content:center}.sched-tools .chip:disabled{opacity:.35}
 .sched-tools.txt{flex-wrap:wrap;justify-content:flex-end}.sched-tools.txt .chip{width:auto;padding:0 14px;white-space:nowrap}

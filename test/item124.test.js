@@ -59,10 +59,13 @@ test('124: on a phone, a chip at the end of the panel beside Room activity', asy
   assert.doesNotMatch(roomSheet(await ctx({roomActivity: false}, 'phone'), 'kitchen'), /rs-end-row/);
 });
 
-test('124: several cameras: a list by name, no pictures, each opening its live view', async () => {
+test('124 (3.7.1): several cameras: their snapshots with names, a hold menu each, nothing streaming', async () => {
   const c = await ctx(), h = roomCamsSheet(c, 'front_yard');
-  assert.match(h, /<h2>Cameras<\/h2><span>Front Yard<\/span>/);
+  assert.match(h, /<h2>Cameras<\/h2><span>Front Yard · tap one for live video<\/span>/);
   assert.deepEqual([...h.matchAll(/data-act="room-cam-pick" data-id="([^"]+)"/g)].map(x => x[1]), ['camera.driveway', 'camera.front_porch']);
-  assert.doesNotMatch(h, /<img|camera-stream/);
+  assert.match(h, /data-hold="camera\.driveway" data-sec="cameras"/, 'Security’s camera menu on a hold');
+  assert.match(h, /<img class="feed" src="[^"]+"/, 'a snapshot');
+  assert.match(h, /<span class="lbl">Driveway<\/span>/);
+  assert.doesNotMatch(h, /camera-stream|row-id/, 'no live video, no entity ID');
   assert.equal(roomCamsSheet(c, 'kitchen'), '');
 });

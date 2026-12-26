@@ -49,7 +49,7 @@ test('a player’s hold menu: Exclude from All media off, then Include in All me
   assert.match(menu(), /data-act="alloff-toggle" data-id="media_player\.den_frame"|Exclude from All media off/);
   assert.match(menu(), /Exclude from All media off/);
   assert.match(menu({allOffSkip: [id]}), /Include in All media off/);
-  assert.deepEqual(prof({allOffSkip: [id, 'light.den_lamp', 'switch.x', 'nope']}).allOffSkip, [id, 'light.den_lamp']);
+  assert.deepEqual(prof({allOffSkip: [id, 'light.den_lamp', 'switch.x', 'nope']}).allOffSkip, [id, 'light.den_lamp', 'switch.x'], '3.7.1: switches can be held out too');
 });
 
 test('lights, fans and shades say Exclude from All off', () => {
