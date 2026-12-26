@@ -18117,6 +18117,10 @@ t = setTimeout(() => done(0), 8000);
 v.src = url;
 });
 }
+function screenOrient() {
+const t = screen.orientation?.type;
+return t ? t.split('-')[0] : screen.width > screen.height ? 'landscape' : 'portrait';
+}
 class PgDash extends HTMLElement {
 static version = PG_DASH_VERSION;
 constructor() {
@@ -18208,6 +18212,9 @@ document.addEventListener('visibilitychange', this._onVisible);
 this._onLeave = () => { this._dropTouch(); this._flushSetpoints(); this._light.leave(); this._holdNative(false); };
 addEventListener('pagehide', this._onLeave);
 window.visualViewport?.addEventListener('resize', this._onResize);
+this._onTurn = () => { this._turnedAt = Date.now(); this._layout(); clearTimeout(this._turnT); clearTimeout(this._turnT2); this._turnT = setTimeout(this._onResize, 150); this._turnT2 = setTimeout(this._onResize, 600); };
+screen.orientation?.addEventListener?.('change', this._onTurn);
+addEventListener('orientationchange', this._onTurn);
 this._onPop = ev => { this._dropTouch(); this._onPopState(ev); };
 addEventListener('popstate', this._onPop);
 this._onBlur = () => this._dropTouch();
@@ -18234,6 +18241,9 @@ removeEventListener('pagehide', this._onLeave);
 this._endClock();
 this._holdNative(false);
 window.visualViewport?.removeEventListener('resize', this._onResize);
+screen.orientation?.removeEventListener?.('change', this._onTurn);
+removeEventListener('orientationchange', this._onTurn);
+clearTimeout(this._turnT); clearTimeout(this._turnT2);
 removeEventListener('popstate', this._onPop);
 removeEventListener('blur', this._onBlur);
 this._have = undefined;
@@ -19954,10 +19964,13 @@ const scr = this._screen();
 let L = this._resolve(scr);
 const shorter = scr.height < (this._layoutH || 0), sameW = Math.abs(scr.width - (this._layoutW || 0)) < 2;
 const touch = this._layoutInfo?.name === 'phone' || this._hw?.os !== 'computer';
-const kb = !!this._layoutInfo && shorter && (this._typing() || (touch && sameW && scr.height < this._layoutH * 0.85));
+const orient = screenOrient();
+if (this._orient && orient !== this._orient) this._turnedAt = Date.now();
+const turned = Date.now() - (this._turnedAt || 0) < 1500;
+const kb = !!this._layoutInfo && !turned && shorter && (this._typing() || (touch && sameW && scr.height < this._layoutH * 0.85));
 if (kb) L = this._layoutInfo;
 else if (this._layoutInfo && L.name !== this._layoutInfo.name && this._typing()) L = {...L, name: this._layoutInfo.name, tiny: this._layoutInfo.tiny};
-if (!kb) { this._layoutH = scr.height; this._layoutW = scr.width; this._layoutWide = L.width > L.height; }
+if (!kb) { this._layoutH = scr.height; this._layoutW = scr.width; this._layoutWide = L.width > L.height; this._orient = orient; }
 pg.toggleAttribute('data-edge-top', scr.top < 1);
 pg.style.setProperty('--pg-h', `${Math.round(kb ? this._layoutH : scr.height)}px`);
 pg.style.setProperty('--z', L.zoom);

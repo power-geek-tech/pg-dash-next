@@ -208,6 +208,13 @@ function videoSeconds(file) {
   });
 }
 
+
+/** Which way the screen itself is turned (3.7.2): the device's orientation, which a keyboard never changes; else the screen's shape. */
+function screenOrient() {
+  const t = screen.orientation?.type;
+  return t ? t.split('-')[0] : screen.width > screen.height ? 'landscape' : 'portrait';
+}
+
 class PgDash extends HTMLElement {
   static version = PG_DASH_VERSION;
 
@@ -310,6 +317,10 @@ class PgDash extends HTMLElement {
     addEventListener('pagehide', this._onLeave);
     // Phones: the on-screen keyboard and the browser's toolbars change the visible height without always resizing the window.
     window.visualViewport?.addEventListener('resize', this._onResize);
+    // Turning a phone (3.7.2): some report the new size in steps or late, so measure again once it settles.
+    this._onTurn = () => { this._turnedAt = Date.now(); this._layout(); clearTimeout(this._turnT); clearTimeout(this._turnT2); this._turnT = setTimeout(this._onResize, 150); this._turnT2 = setTimeout(this._onResize, 600); };
+    screen.orientation?.addEventListener?.('change', this._onTurn);
+    addEventListener('orientationchange', this._onTurn);
     this._onPop = ev => { this._dropTouch(); this._onPopState(ev); };
     addEventListener('popstate', this._onPop);
     // Android's system gestures (the home pill, a back swipe) start as a touch on the page and often end without a pointercancel:
@@ -339,6 +350,9 @@ class PgDash extends HTMLElement {
     this._endClock();
     this._holdNative(false);
     window.visualViewport?.removeEventListener('resize', this._onResize);
+    screen.orientation?.removeEventListener?.('change', this._onTurn);
+    removeEventListener('orientationchange', this._onTurn);
+    clearTimeout(this._turnT); clearTimeout(this._turnT2);
     removeEventListener('popstate', this._onPop);
     removeEventListener('blur', this._onBlur);
     this._have = undefined;   // entries left behind are adopted (and taken away) when the card connects again
@@ -2468,10 +2482,16 @@ class PgDash extends HTMLElement {
     const shorter = scr.height < (this._layoutH || 0), sameW = Math.abs(scr.width - (this._layoutW || 0)) < 2;
     // A tablet's too (GitHub #34): a keyboard over half a landscape tablet made it too short for Tiles, and Settings redrew without the box being typed in.
     const touch = this._layoutInfo?.name === 'phone' || this._hw?.os !== 'computer';
-    const kb = !!this._layoutInfo && shorter && (this._typing() || (touch && sameW && scr.height < this._layoutH * 0.85));
+    // 3.7.2: a keyboard never turns the screen itself. A phone that reports a turn in two steps (the width, then the height) looked like
+    // a keyboard on the second, and kept its portrait height: cut off at the bottom, with a part that wouldn't scroll.
+    // A turn counts for a moment after the orientation changes, while the window catches up in steps.
+    const orient = screenOrient();
+    if (this._orient && orient !== this._orient) this._turnedAt = Date.now();
+    const turned = Date.now() - (this._turnedAt || 0) < 1500;
+    const kb = !!this._layoutInfo && !turned && shorter && (this._typing() || (touch && sameW && scr.height < this._layoutH * 0.85));
     if (kb) L = this._layoutInfo;   // the keyboard changes nothing: same layout, same size, so nothing redraws under the finger
     else if (this._layoutInfo && L.name !== this._layoutInfo.name && this._typing()) L = {...L, name: this._layoutInfo.name, tiny: this._layoutInfo.tiny};
-    if (!kb) { this._layoutH = scr.height; this._layoutW = scr.width; this._layoutWide = L.width > L.height; }
+    if (!kb) { this._layoutH = scr.height; this._layoutW = scr.width; this._layoutWide = L.width > L.height; this._orient = orient; }
     pg.toggleAttribute('data-edge-top', scr.top < 1);   // no Home Assistant header above: keep clear of the status bar and notch
     pg.style.setProperty('--pg-h', `${Math.round(kb ? this._layoutH : scr.height)}px`);
     pg.style.setProperty('--z', L.zoom);
