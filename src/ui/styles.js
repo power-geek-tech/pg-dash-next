@@ -723,6 +723,19 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .room-panel .rscenes{margin-top:0;padding-top:0}
 .room-panel .np{margin-top:0}
 .room-panel .more-off{margin-top:10px;height:40px}
+/* Room photo in the popup (item 120): the room's picture behind the heading only, out to the popup's edges (the sheet clips it, so no
+   sideways scrolling), under a fixed scrim; drawn once, no blend or filter. Its text and buttons go white on dark glass in every theme. */
+#sheet-root .sheet.s-room{overflow-x:hidden}
+#sheet-root .s-room::before{z-index:3}
+.sheet-h.rs-ph{position:relative;--ink:#fff;--ink2:rgba(255,255,255,.86);--ink3:rgba(255,255,255,.7);color:#fff;text-shadow:0 1px 5px rgba(0,0,0,.6)}
+.sheet-h.rs-ph>.tt-rph{position:absolute;left:-60px;right:-60px;top:-60px;bottom:-10px;z-index:0;pointer-events:none;display:block;overflow:hidden;background:#2a2d33}
+.sheet-h.rs-ph>.tt-rph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.sheet-h.rs-ph>.tt-rph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.5),rgba(0,0,0,.62))}
+.sheet-h.rs-ph>:not(.tt-rph){position:relative;z-index:1}
+.sheet-h.rs-ph h2,.sheet-h.rs-ph span,.sheet-h.rs-ph .rs-read button{color:#fff}
+.sheet-h.rs-ph .rs-title>span,.sheet-h.rs-ph .rs-h{color:rgba(255,255,255,.86)}
+.sheet-h.rs-ph :is(.iconbtn,.chip){background:rgba(18,20,24,.55)!important;color:#fff!important;border-color:transparent!important;box-shadow:none;text-shadow:none}
+.pg #sheet-root .sheet-h.rs-ph{margin-bottom:22px}
 .tile .ic{flex:none}
 /* Home's room card holds every device: compact tiles past six, and the tile area scrolls when they don't fit */
 .roomcard{min-height:0}

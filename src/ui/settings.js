@@ -632,6 +632,7 @@ function roomsPage(ctx) {
     + (p.roomTiles === 'photos' ? setCard('', setToggle('roomsGray', p.roomsGray, 'Gray when the lights are off', p.roomsGray ? 'A room’s photo is in gray while all its lights are off, in color once one is on' : 'Off · every photo in color'), {key: 'rooms-gray'}) : '')
     + (p.roomTiles === 'photos' ? noNameCard(m, p) : '')
     + setCard('', `<div class="set-row"><div><b>Device tiles</b><span>${DEVICE_TILE_NOTES[p.deviceTiles] || DEVICE_TILE_NOTES.large} · hold a light, switch, fan or shade to give it a photo</span></div>${seg('deviceTiles', p.deviceTiles, [['auto', 'Auto'], ['large', 'Large'], ['small', 'Small'], ['smallphoto', 'Round'], ['photo', 'Photo']])}</div>`, {key: 'device-tiles'})
+    + setCard('', setToggle('roomPopPhoto', p.roomPopPhoto, 'Room photo in the popup', p.roomPopPhoto ? 'A room’s picture from Home Assistant behind its popup’s heading · rooms without one look as before' : 'Off · the room popup’s heading has its icon only'), {key: 'room-pop-photo'})
     + roomChoice(ctx)
     + lightMonCard(ctx)
     + hiddenCard(p, ['rooms']);

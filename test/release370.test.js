@@ -9,7 +9,8 @@ import {loadRegistries} from '../src/core/hass.js';
 import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {sportIcon} from '../src/core/sports.js';
 import {ICON_PATHS} from '../src/ui/icons.js';
-import {tileHtml, TILE_VIEWS, roomPicUrl, tilesSettings} from '../src/ui/tiles.js';
+import {tileHtml, TILE_VIEWS, tilesSettings} from '../src/ui/tiles.js';
+import {roomPicUrl} from '../src/ui/roompic.js';
 import {cleanTiles} from '../src/core/tileset.js';
 
 const T0 = new Date(2026, 11, 21, 18, 0);

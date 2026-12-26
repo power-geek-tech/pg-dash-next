@@ -24,6 +24,7 @@ import {haTileView, haMenuRows} from './hacards.js';
 import {roomOf} from '../core/spaces.js';
 import {tilePhotoOf} from '../core/tilephotos.js';
 import {photoRows} from './photorows.js';
+import {roomPicLayer} from './roompic.js';
 import {daylight} from '../core/daylight.js';
 import {CARD_REG, cardOf, cardSizes, cardExists, addChoices, withHaNew, startScreens, isSingle, HELPER_WORDS} from '../core/cardreg.js';
 import {tilesOn, tileLayout, screensFor, cleanTiles, TILE_SIZE_NAMES} from '../core/tileset.js';
@@ -69,27 +70,6 @@ export function tilesNow(ctx) {
 function roomGlow(ctx, ids) {
   const lit = ids.map(id => ctx.m.entities[id]).filter(e => e?.kind === 'light' && e.on && !e.members).slice(0, 4), spots = ['86% 20%', '96% 70%', '62% 98%', '55% 8%'];
   return lit.length ? tlBg(ctx, 'tt-glow', `background:${lit.map((e, i) => `radial-gradient(circle at ${spots[i]},rgba(${glowOf(e)},.34),transparent 46%)`).join(',')}`) : '';
-}
-
-/**
- * A room's picture from its area settings, at a tile's size (GitHub #40, 3.7.0). Home Assistant's own pictures are asked for at
- * 512 × 512 (it keeps them a month, no sign-in); an outside link is used as it is. Anything else, none.
- */
-export function roomPicUrl(pic) {
-  if (typeof pic !== 'string' || !pic) return null;
-  if (/^\/api\/image\/serve\/[\w-]+\//.test(pic)) return pic.replace(/\/original$/, '/512x512');
-  return /^https?:\/\//i.test(pic) ? pic : null;
-}
-
-/**
- * The picture behind a room tile with Room tiles: Photo: drawn once, a fixed dark scrim over it for the text (no blend or filter, for
- * weak tablets; gray is the Rooms page's still grayscale). One that doesn't load removes itself and the tile is plain again.
- */
-export function roomPicLayer(ctx, R) {
-  const url = R && !R.space ? roomPicUrl(R.picture) : null, src = url && (ctx.hassUrl ? ctx.hassUrl(url) : url);
-  // A picture that failed once isn't asked for again on every redraw (until the page reloads; a new picture has a new address).
-  if (!src || globalThis.pgDashBadPics?.has(src)) return '';
-  return `<i class="tt-rph" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="(window.pgDashBadPics=window.pgDashBadPics||new Set).add(this.getAttribute('src'));var t=this.closest('.tt');if(t)t.classList.remove('tt-pic','tt-shot');this.parentNode.remove()"></i>`;
 }
 
 /**
