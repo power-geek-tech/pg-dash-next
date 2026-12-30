@@ -57,6 +57,16 @@ export function amSlider(id, label, pct, text, {tone = 'var(--glow)', step = 5, 
 }
 
 /** A row of choices (a fan's modes, a shade's Open · Stop · Close): each button acts and the menu stays open. */
+/**
+ * A slider in real units (4.1.0): a light's white temperature in kelvin, a thermostat's setpoint in degrees. `unit` is kelvin or temp;
+ * `w` is which setpoint (target, low or high). The card turns the position into a value between `min` and `max` in steps of `step`.
+ */
+export function amUnitSlider(id, label, {unit, value, min, max, step, text, w = '', tone = 'var(--glow)'}) {
+  const v = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0;
+  return `<div class="gn am-ctl am-range" data-vs="${esc(id)}" data-unit="${unit}" data-min="${min}" data-max="${max}" data-step="${step}"${w ? ` data-w="${w}"` : ''} role="slider" tabindex="0" aria-label="${esc(label)}" aria-valuemin="${min}" aria-valuemax="${max}" aria-valuenow="${value}" aria-valuetext="${esc(text)}" style="--v:${v.toFixed(4)};--tglow:${tone}">
+    <div class="am-ch"><span>${esc(label)}</span><b class="val num">${esc(text)}</b></div><div class="am-track"><i></i></div></div>`;
+}
+
 export function amSeg(label, buttons) {
   if (!buttons.length) return '';
   return `<div class="gn am-ctl"><div class="am-ch"><span>${esc(label)}</span></div><div class="seg am-seg">${buttons.map(([act, attrs, text, on, off]) => `<button type="button" data-act="${act}" ${attrs} data-stay aria-pressed="${!!on}"${off ? ' disabled' : ''}>${esc(text)}</button>`).join('')}</div></div>`;
@@ -97,3 +107,34 @@ export const DRILL_ACTS = new Set(['rename', 'team-rename', 'ann-rename', 'car-r
 export function amChevrons(html) {
   return html.replace(/(<button class="gn"[^>]*data-act="([\w-]+)"[^>]*>)([\s\S]*?)<\/button>/g, (all, open, act, inner) => (DRILL_ACTS.has(act) && !inner.includes('am-chev') ? `${open}${inner}<span class="am-chev">${icon('chev')}</span></button>` : all));
 }
+
+/**
+ * 4.1.0: an older, specialized menu (a Home card, the PG button, a team, a car …) in the approved shape: its rows sorted into Controls,
+ * Organization and More by what they do, each row's description under its label (a short one as its value), a chevron on rows that
+ * open a page, and the Action Menu's foot. A list that holds anything but rows is left as it was; nothing is dropped or reordered
+ * within a group.
+ */
+const AM_ORG = /^(home-arrange|hide-item|unhide-item|move|rename|[\w-]+-rename|icon-open|place-open|card-fold|fold|arrange|page-move|tile-[\w-]+)$/;
+const AM_MORE = /^(set-open|more|find-id|ha-open|open-ha|related)$/;
+export function amLegacy(html, right = '') {
+  if (html.includes('am-grp')) return amChevrons(html) + (html.includes('am-foot') ? '' : amFoot(right));
+  html = html.replace(/<div class="actions-list([^"]*)">((?:\s*<button class="gn[^"]*"[^>]*>[\s\S]*?<\/button>)+)\s*<\/div>/g, (all, cls, body) => {
+    const rows = body.match(/<button class="gn[^"]*"[^>]*>[\s\S]*?<\/button>/g) || [];
+    const groups = {Controls: [], Organization: [], More: []};
+    for (const r of rows) {
+      const act = (r.match(/data-act="([\w-]+)"/) || [])[1] || '';
+      groups[AM_ORG.test(act) ? 'Organization' : AM_MORE.test(act) ? 'More' : 'Controls'].push(amTidyRow(r));
+    }
+    return Object.entries(groups).filter(([, g]) => g.length).map(([t, g]) => `<div class="am-sec"><div class="sect-t am-gt">${t}</div><div class="actions-list am-grp${cls}">${g.join('')}</div></div>`).join('');
+  });
+  return amChevrons(html) + amFoot(right);
+}
+/** `<span class="st">…</span>Label<span>Description</span>` → label with its description under it, or a short one as its value. */
+function amTidyRow(r) {
+  if (/gsw|am-l|gsw-t/.test(r)) return r;
+  const m = r.match(/^(<button[^>]*>)(<span class="st"[^>]*>[\s\S]*?<\/span>)([^<]+)(?:<span>([^<]*)<\/span>)?<\/button>$/);
+  if (!m) return r;
+  const [, open, st, label, desc = ''] = m, d = desc.trim();
+  return `${open}${st}<span class="am-l">${label.trim()}${d && d.length > 18 ? `<small>${d}</small>` : ''}</span>${d && d.length <= 18 ? `<span class="am-v">${d}</span>` : ''}</button>`;
+}
+

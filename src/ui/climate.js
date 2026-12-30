@@ -5,10 +5,10 @@ import {canReachRoom} from '../core/profiles.js';
 import {itemBits, sectionAttr, settingsLink} from './arrange.js';
 import {dealBlocks, padColumns} from '../core/pagelayout.js';
 import {pageGrid} from './pagegrid.js';
-import {shownClimate, tempMarks} from '../core/units.js';
+import {shownClimate, tempMarks, convertTemp} from '../core/units.js';
 import {CLIMATE_SC_MAX} from '../core/profiles.js';
 import {esc, entityIcon} from './html.js';
-import {amSeg} from './actionmenu.js';
+import {amSeg, amUnitSlider} from './actionmenu.js';
 import {AIR_SHORT} from '../core/model.js';
 
 const MODE_INFO = {heat_cool: ['Auto', 'sparkle'], auto: ['Auto', 'sparkle'], heat: ['Heat', 'flame'], cool: ['Cool', 'snow'],
@@ -79,22 +79,30 @@ export function dial(e, frame = null) {
  * of a dial being dragged), open (Phone and Mini: the modes and fan row are showing)}.
  */
 /**
- * 4.1.0: a thermostat's controls in its Action Menu, compact: each setpoint with − and +, then its modes and fan modes. The same
- * actions as the card, so a setpoint waits and sends as there. Nothing while it's unavailable.
+ * 4.1.0: a thermostat's controls in its Action Menu, as approved: its setpoint as a slider (Heat to and Cool to when it keeps a range),
+ * its HVAC modes, then Fan & presets as a page of its own when it has either. A setpoint waits and sends as the card's − and + do.
+ * Nothing while it's unavailable.
  */
 export function amClimate(own) {
   const e = shownClimate(own);
-  if (!e.available) return '';
-  const idA = `data-id="${esc(e.id)}"`;
-  const sp = (which, label) => `<div class="gn am-ctl am-stepper"><div class="am-ch"><span>${label}</span></div><div class="am-step">
-    <button type="button" class="iconbtn sm" data-act="bump" data-stay ${idA} data-w="${which}" data-d="-1" aria-label="Lower ${label.toLowerCase()}" data-tip="Lower">${icon('minus')}</button>
-    <b class="num" aria-live="polite">${tnum(e[which])}°</b>
-    <button type="button" class="iconbtn sm" data-act="bump" data-stay ${idA} data-w="${which}" data-d="1" aria-label="Raise ${label.toLowerCase()}" data-tip="Raise">${icon('plus')}</button></div></div>`;
-  const pts = isRange(e) ? sp('low', 'Heat to') + sp('high', 'Cool to') : e.mode === 'heat' ? sp('target', 'Heat to') : e.mode === 'cool' ? sp('target', 'Cool to') : '';
+  if (!own.available) return '';
+  const unit = own.show || own.unit || '';
+  const text = v => { const t = own.show && own.show !== own.unit ? convertTemp(v, own.unit, own.show) : v; return `${Number.isInteger(t) ? t : Math.round(t * 10) / 10}°${unit}`; };
+  const sl = (w, label, tone) => (own[w] == null ? '' : amUnitSlider(own.id, label, {unit: 'temp', w, value: own[w], min: own.min, max: own.max, step: own.step || 1, text: text(own[w]), tone}));
+  const pts = isRange(e) ? sl('low', 'Heat to', '255,140,90') + sl('high', 'Cool to', '110,170,255') : e.mode === 'heat' ? sl('target', 'Set temperature', '255,140,90') : e.mode === 'cool' ? sl('target', 'Set temperature', '110,170,255') : sl('target', 'Set temperature', '110,170,255');
   const modes = e.modes.filter(md => MODE_INFO[md]);
-  return pts
-    + (modes.length > 1 ? amSeg('Mode', modes.map(md => ['hvac', `${idA} data-v="${md}"`, MODE_INFO[md][0], e.mode === md])) : '')
-    + (e.fanModes.length > 1 && e.fanModes.length <= 5 ? amSeg('Fan', e.fanModes.map(f => ['fanmode', `${idA} data-v="${esc(f)}"`, f.charAt(0).toUpperCase() + f.slice(1), e.fanMode === f])) : '');
+  return pts + (modes.length > 1 ? amSeg('HVAC mode', modes.map(md => ['hvac', `data-id="${esc(e.id)}" data-v="${md}"`, MODE_INFO[md][0], e.mode === md])) : '');
+}
+
+/** Whether a thermostat has a Fan & presets page, and what it shows on its row. */
+export const amClimateFanValue = e => (e.fanModes.length > 1 || e.presetModes?.length ? amCap(e.preset && e.preset !== 'none' ? e.preset : e.fanMode || '') || ' ' : '');
+const amCap = s => String(s || '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+
+/** The Fan & presets page: its fan modes and its preset modes, each a row of choices. */
+export function amClimateFan(own) {
+  const idA = `data-id="${esc(own.id)}"`;
+  return (own.fanModes.length > 1 ? amSeg('Fan', own.fanModes.map(f => ['fanmode', `${idA} data-v="${esc(f)}"`, amCap(f), own.fanMode === f])) : '')
+    + (own.presetModes?.length ? amSeg('Preset', own.presetModes.map(x => ['climpreset', `${idA} data-v="${esc(x)}"`, amCap(x), own.preset === x])) : '');
 }
 
 export function thermostatCard(own, b, alias, ui = {}) {

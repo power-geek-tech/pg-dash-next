@@ -253,6 +253,7 @@ export function buildModel(ha, opts = {}) {
       item = {...base, kind: 'climate', mode: s.state, action: a.hvac_action || null, current: num(a.current_temperature),
         target: num(a.temperature), low: num(a.target_temp_low), high: num(a.target_temp_high), modes: a.hvac_modes || [],
         fanMode: a.fan_mode || null, fanModes: a.fan_modes || [], preset: a.preset_mode || null,
+        presetModes: Array.isArray(a.preset_modes) ? a.preset_modes.filter(x => typeof x === 'string' && x) : [],   // 4.1.0: the Action Menu's Fan & presets
         // Every temperature here is in Home Assistant's unit (`unit`), as it expects them back. `show` is the unit this display shows.
         unit: units.ha || 'F', show: units.temp || units.ha || 'F', pick: units.step || null,
         step: num(a.target_temp_step) || (units.ha === 'C' ? 0.5 : 1), min: num(a.min_temp) ?? (units.ha === 'C' ? 7 : 45), max: num(a.max_temp) ?? (units.ha === 'C' ? 35 : 95),

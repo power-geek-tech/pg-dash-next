@@ -10,7 +10,7 @@ import {motionState} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
 import {tilePhotoOf, withTilePhoto, TILE_PHOTO_MAX, deviceTileSize} from './core/tilephotos.js';
 import {PAGES, photoLinkPatch, newDisplayPatch, roomPhotosOn, createProfileStore, CLIMATE_SC_MAX, CAM_SC_MAX, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, namedPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
-import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, helperChange, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, mediaOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
+import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, helperChange, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, mediaOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, setpointGap, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
   browseSources, shuffleCalls, repeatCalls, nextRepeat, seekCalls, stopCalls, mediaPickCalls, pauseAllCalls, volumeControl, volumePlayer, isHeldOut, isAppliance, heldOutIds} from './core/actions.js';
@@ -31,9 +31,10 @@ import {RR, roomReadings, rrSection} from './core/roomclimate.js';
 import {HOME_CARD_INFO} from './ui/cards.js';
 import {watchingNow, watchClearPatch} from './core/watching.js';
 import {tileFits, suggestSwap, placeTiles, dropTile, tileDims} from './core/tiles.js';
-import {amChevrons} from './ui/actionmenu.js';
+import {amLegacy} from './ui/actionmenu.js';
+import {SYNC_PROPS, syncPatch, syncUndo} from './core/propsync.js';
 import {favApply, favUndo, favFullText, favEligible, FAV_MAX} from './core/favorites.js';
-import {bellButtonsPart, airvacSheet, iconSheet, PG_LEAD, sheetFloatX, lightSheet, lightPaneTab, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet, cameraSheet, ptzAddSheet, camScIds, roomCams, roomCamsSheet} from './ui/sheets.js';
+import {bellButtonsPart, airvacSheet, iconSheet, favScopeSheet, PG_LEAD, sheetFloatX, lightSheet, lightPaneTab, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet, cameraSheet, ptzAddSheet, camScIds, roomCams, roomCamsSheet} from './ui/sheets.js';
 import {humidifierCalls, vacuumCalls} from './core/airvac.js';
 import {ptzPresetCalls, ptzPatrolCalls, ptzTrackCalls, presetProblem} from './core/ptz.js';
 import {camStatus, probeStream} from './core/camstatus.js';
@@ -139,7 +140,8 @@ const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came fr
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'icons', 'placed', 'roomSensors', 'contactKinds', 'laundryPicks', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
 const HOLD_MS = 480;
 // 4.1.0: the press-and-hold menus that take the Action Menu's look (their own rows stay as they are; the generic one is built for it).
-const AM_SHEETS = new Set(['item', 'team-menu', 'car-menu', 'car-row', 'car-part', 'ann-grp', 'ann-spk', 'hacard-menu', 'homecard', 'issue', 'lon-menu', 'son-menu', 'pg-menu', 'page', 'source', 'player-info', 'tile-card', 'find-id', 'addbox']);
+const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor'};
+const AM_SHEETS = new Set(['item', 'fav-scope', 'team-menu', 'car-menu', 'car-row', 'car-part', 'ann-grp', 'ann-spk', 'hacard-menu', 'homecard', 'issue', 'lon-menu', 'son-menu', 'pg-menu', 'page', 'source', 'player-info', 'tile-card', 'find-id', 'addbox']);
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
 const PROTECT_CHECK_MS = 45000;      // Protect This House looks again this long after sending, and names what isn't secure yet
@@ -1501,11 +1503,72 @@ class PgDash extends HTMLElement {
     if (id.startsWith('area.')) return (this._registries.areas || []).some(a => a.area_id === id.slice(5));
     return (this._registries.entities || []).some(e => e.entity_id === id);
   }
-  async _haRename({id, name}) {
+  /** The Home Assistant device an entity belongs to, for Rename's Also rename its device (4.1.0): {id, name}, or null. */
+  _haDeviceOf(id) {
+    if (!id || id.startsWith('area.') || !this._haRenamable(id)) return null;
+    const did = (this._registries.entities || []).find(e => e.entity_id === id)?.device_id, d = did && (this._registries.devices || []).find(x => x.id === did);
+    return d ? {id: d.id, name: d.name || ''} : null;
+  }
+
+  /**
+   * 4.1.0: an administrator's icon in Home Assistant itself (Change icon → Home Assistant & every display): an mdi: icon, or null to
+   * put back the integration's own. The displays' own icons would hide it, so this login's displays drop theirs for it. Undo puts back
+   * the Home Assistant icon it had.
+   */
+  async _haIcon(id, v) {
+    const was = (this._hass.entities?.[id]?.icon) ?? null;
+    try { await this._hass.connection.sendMessagePromise({type: 'config/entity_registry/update', entity_id: id, icon: v || null}); }
+    catch (err) { noteError('icon', err); return this._toast('Home Assistant didn’t take the icon', 'alert'); }
+    const r = await this._store.patchAll(p => (p.icons?.[id] != null ? {icons: Object.fromEntries(Object.entries(p.icons).filter(([k]) => k !== id))} : null));
+    if (r.changed) { this._profile = this._store.current(); this._refresh(); }
+    const undo = () => this._hass.connection.sendMessagePromise({type: 'config/entity_registry/update', entity_id: id, icon: was}).catch(err => { noteError('icon', err); this._toast('Home Assistant didn’t take the icon back', 'alert'); });
+    this._toast(`${v ? 'New icon' : 'Usual icon'} in Home Assistant${r.changed && !r.synced ? ' · the displays’ own icons are cleared here, the rest when Home Assistant is reachable' : ''}`, 'check', undo, 6000);
+  }
+
+  /**
+   * 4.1.0: Every display: one setting of one item (its favorite, name, icon, room in PG Dash, Ask before, All Off, Home monitor), copied
+   * from this display onto every display of this login and nothing else. Says how many changed, already matched, or were full (for a
+   * favorite); Undo puts back each display's own value where nobody has changed it since.
+   */
+  async _propAll(prop, id, given) {
+    if (!this._hass.user?.is_admin || this._profile.locked) return this._toast('Only an administrator can change every display', 'lock');
+    const P = SYNC_PROPS[prop], e = this._model.entities[id] || null;
+    if (!P) return;
+    const value = given !== undefined ? given : P.get(this._profile, id, e), tally = {changed: 0, same: 0, full: 0}, before = {};
+    const r = await this._store.patchAll(syncPatch(prop, id, value, e, tally, before));
+    this._profile = this._store.current(); this._refresh();
+    const label = prop === 'fav' ? (value ? 'Favorite added' : 'Favorite removed') : SYNC_LABEL[prop] || 'Setting', undo = tally.changed ? () => this._store.patchAll(syncUndo(prop, id, value, e, before)).then(() => { this._profile = this._store.current(); this._refresh(); }) : null;
+    const bits = [tally.changed ? `${label}${prop === 'fav' ? ' on' : ' copied to'} ${tally.changed} display${tally.changed === 1 ? '' : 's'}` : `Every display already matches`, tally.changed && tally.same > (given === undefined ? 1 : 0) ? `${tally.same - (given === undefined ? 1 : 0)} already matched` : '', tally.full ? `${tally.full} full (24 favorites)` : '', tally.changed && !r.synced ? 'sync pending' : ''];
+    this._toast(bits.filter(Boolean).join(' · '), tally.full ? 'alert' : 'check', undo, 6000);
+  }
+
+  /** 4.1.0: the same icon on every display of this login (or none, for Default), nothing else on them. Undo puts back each one's own. */
+  async _iconAll(id, v) {
+    const before = {};
+    const r = await this._store.patchAll(p => {
+      const was = p.icons?.[id] ?? null;
+      if ((was || '') === (v || '')) return null;
+      before[p.id] = was;
+      const icons = {...(p.icons || {})};
+      if (v) icons[id] = v; else delete icons[id];
+      return {icons};
+    });
+    this._profile = this._store.current(); this._refresh();
+    const undo = () => this._store.patchAll(p => (p.id in before && (p.icons?.[id] ?? null) === (v || null) ? {icons: (({[id]: _x, ...rest}) => (before[p.id] ? {...rest, [id]: before[p.id]} : rest))(p.icons || {})} : null)).then(() => { this._profile = this._store.current(); this._refresh(); });
+    this._toast(`Icon on ${r.changed} display${r.changed === 1 ? '' : 's'}${r.skipped ? ` · ${r.skipped} already had it` : ''}${r.changed && !r.synced ? ' · sync pending' : ''}`, 'check', r.changed ? undo : null, 6000);
+  }
+
+  async _haRename({id, name, device = null}) {
     const area = id.startsWith('area.');
     try {
       await this._hass.connection.sendMessagePromise(area ? {type: 'config/area_registry/update', area_id: id.slice(5), name} : {type: 'config/entity_registry/update', entity_id: id, name});
     } catch (err) { noteError('rename', err); return this._toast('Home Assistant didn’t take the new name', 'alert'); }
+    // 4.1.0: its device too, when asked. The entity's new name is already in; if the device's isn't, say so rather than claim both.
+    if (device) {
+      try { await this._hass.connection.sendMessagePromise({type: 'config/device_registry/update', device_id: device, name_by_user: name}); }
+      catch (err) { noteError('rename', err); this._toast(`Renamed in Home Assistant · “${name}” · its device kept its old name (Home Assistant refused it)`, 'alert', null, 7000); }
+      this._reloadRegistries();
+    }
     // The displays' own names would hide the new one: this login's displays drop theirs for it (4.1.0: every one of them, not only this one).
     const r = await this._store.patchAll(p => (p.aliases?.[id] != null ? {aliases: Object.fromEntries(Object.entries(p.aliases).filter(([k]) => k !== id))} : null));
     if (r.changed) { this._profile = this._store.current(); this._refresh(); }
@@ -2427,6 +2490,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'picker' && s.target === 'lightmon') html = pickerSheet(ctx.m, ctx.p.lightsIgnored, s.group, s.q, lightMonPicker(ctx.p), ctx.p.showIds);
     else if (s.type === 'picker' && s.target === 'pgbutton') { const pk = pgPicker(ctx, this._tabs()); html = pickerSheet(ctx.m, pk.chosen, s.group, s.q, pk, ctx.p.showIds); }
     else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p), ctx.p.showIds) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q, null, ctx.p.showIds);
+    else if (s.type === 'fav-scope') html = favScopeSheet(ctx);   // 4.1.0
     else if (s.type === 'icon-pick') html = iconSheet(ctx, s, typeof customElements !== 'undefined' && !!customElements.get('ha-icon'));   // item 147
     else if (s.type === 'airvac') html = airvacSheet(ctx, s.id);   // a humidifier or vacuum (item 164)
     else if (s.type === 'homecard') html = homeCardSheet(ctx, s.id);
@@ -2443,7 +2507,7 @@ class PgDash extends HTMLElement {
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }
     }
     else if (s.type === 'addbox') html = addBoxSheet();
-    else if (s.type === 'source') html = sourceSheet(ctx, s.which, {page: !!s.page});
+    else if (s.type === 'source') html = sourceSheet(ctx, s.which, {page: !!s.page, sub: s.sub || null});
     else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
     else if (s.type === 'pg-menu') html = pgMenuSheet(ctx, this._tabs());
     else if (s.type === 'lights-on') html = lightsOnSheet(ctx, s);
@@ -2543,10 +2607,12 @@ class PgDash extends HTMLElement {
       if (shown.length && !shown.some(x => x.id === s.id)) { this._sheet = {...s, id: shown[0].id}; this._loadHistory(); return this._renderSheet(ctx); }
       html = historySheet(ctx, s, this._hist.get(`${s.id}|${s.range}`));
     }
-    if (s.tile && !s.sub && !s.renaming) html = withTileGroup(html, tileGroup(ctx, s.tile));   // a tile's menu: its own rows, then This tile (3.0)
+    // A tile's menu: its own rows, then This tile (3.0). 4.1.0: in the Action Menu, This tile is a row under Organization with a page of its own.
+    if (s.tile && s.type === 'item') { if (s.sub === 'tile') html = html.replace('<!--am-tile-group-->', tileGroup(ctx, s.tile).replace(/^<div class="actions-list tt-menu"><button[^>]*data-act="state-history"[^]*?<\/button><\/div>/, '').replace('<div class="sect-t tt-grp">This tile</div>', '')); }   // its History is with the menu's controls
+    else if (s.tile && !s.sub && !s.renaming) html = withTileGroup(html, tileGroup(ctx, s.tile));
     // 4.1.0: every press-and-hold menu is an Action Menu: the same compact sheet, and a chevron on the older menus' rows that open a page.
     const am = AM_SHEETS.has(s.type) || /class="sheet-h am-head/.test(html);
-    if (am && !/class="sheet-h am-head/.test(html)) html = amChevrons(html);
+    if (am && !/class="sheet-h am-head/.test(html)) html = amLegacy(html, ctx.p?.locked ? 'Interface locked' : ctx.admin ? 'Administrator' : 'This display');   // the older menus, grouped as approved
     const fresh = !root.querySelector('.sheet');
     if (fresh) root.innerHTML = '<div class="scrim" data-act="close-sheet"></div><div class="sheet" role="dialog"></div>';
     const sheet = root.querySelector('.sheet');
@@ -2554,7 +2620,7 @@ class PgDash extends HTMLElement {
     const ownBack = /data-act="bback"/.test(html);   // the media browser's own Back, a folder up, comes first
     const hasBack = !!s.back || (s.type === 'item' && !!(s.sub || s.renaming));   // an Action Menu's own page (Rename, Move…) goes back to the menu
     if (hasBack && !ownBack) {
-      const bk = `<button class="iconbtn sheet-back" data-act="sheet-back" aria-label="Back" data-tip="Back">${icon('back')}</button>`;
+      const bk = `<button class="iconbtn sheet-back" data-act="sheet-back" aria-label="Back" data-tip="Back">${icon('arrowl')}</button>`;
       html = /<div class="sheet-h( am-head[^"]*)?">/.test(html) ? html.replace(/<div class="sheet-h( am-head[^"]*)?">/, (x, more) => `<div class="sheet-h${more || ''} has-back">${bk}`) : `<div class="sheet-h has-back sheet-h-bare">${bk}</div>${html}`;
     }
     html = (hasBack || ownBack ? sheetFloatX.replace('<div class="sheet-fx">', `<div class="sheet-fx has-back"><button class="iconbtn" data-act="${ownBack ? 'bback' : 'sheet-back'}" aria-label="Back" tabindex="-1">${icon('back')}</button>`) : sheetFloatX) + html;   // GitHub #41
@@ -2918,11 +2984,32 @@ class PgDash extends HTMLElement {
     const hl = root.querySelector('[data-am-hue]'), sl = root.querySelector('[data-am-sat]');
     if (hl) hl.textContent = `${h}°`;
     if (sl) sl.textContent = `${s}%`;
+    root.querySelector('[data-am-preview]')?.style.setProperty('--c', `hsl(${h},100%,${100 - s / 2}%)`);
     if (!bars) return;
     for (const c of root.querySelectorAll('[data-cpick]')) { c.style.setProperty('--h', h); c.style.setProperty('--v', (c.dataset.cpick === 'hue' ? h / 360 : s / 100).toFixed(3)); }
   }
 
   /** 4.1.0: an Action Menu slider or color bar stepped from the keyboard (arrows, Page Up and Down, Home and End), one command each. */
+  /** A unit slider's value, snapped to its step and kept inside its range. */
+  _amSnap(g, raw) {
+    const v = Math.round((raw - g.min) / g.ustep) * g.ustep + g.min;
+    return Math.round(Math.min(g.max, Math.max(g.min, v)) * 1000) / 1000;
+  }
+  _amUnitText(e, unit, val) {
+    if (unit === 'kelvin') return `${Math.round(val)} K`;
+    const shown = e?.show && e.show !== e.unit ? convertTemp(val, e.unit, e.show) : val;
+    return `${Number.isInteger(shown) ? shown : Math.round(shown * 10) / 10}°${e?.show || e?.unit || ''}`;
+  }
+  /** Sends a unit slider's value: a light's white through Kelvin (and its Ask first); a setpoint as the card's − and + do, kept apart from the other. */
+  _amUnitSet(e, unit, w, val) {
+    if (!e) return;
+    if (unit === 'kelvin') return this._act({dataset: {act: 'kelvin', id: e.id, k: String(Math.round(val))}});
+    const gap = setpointGap(e);
+    const v = w === 'low' && e.high != null ? Math.min(val, e.high - gap) : w === 'high' && e.low != null ? Math.max(val, e.low + gap) : val;
+    this._setpointLater(e.id, {[w || 'target']: v});
+    this._render();
+  }
+
   _amKey(ev) {
     const el = ev.target, k = ev.key, up = /^(ArrowUp|ArrowRight|PageUp)$/.test(k), dn = /^(ArrowDown|ArrowLeft|PageDown)$/.test(k);
     if (!up && !dn && k !== 'Home' && k !== 'End') return false;
@@ -2936,6 +3023,12 @@ class PgDash extends HTMLElement {
     }
     const e = this._model.entities[el.dataset.vs];
     if (!e) return true;
+    if (el.dataset.unit) {   // kelvin or degrees: a step each press, ten with Page Up and Down
+      const g = {min: +el.dataset.min, max: +el.dataset.max, ustep: +el.dataset.step || 1}, now = +el.getAttribute('aria-valuenow');
+      const val = k === 'Home' ? g.min : k === 'End' ? g.max : this._amSnap(g, now + (up ? 1 : -1) * g.ustep * (/Page/.test(k) ? 10 : 1));
+      this._amUnitSet(e, el.dataset.unit, el.dataset.w || null, val);
+      return true;
+    }
     const step = +el.dataset.step || 5, now = +el.getAttribute('aria-valuenow') || 0;
     const pct = k === 'Home' ? 0 : k === 'End' ? 100 : Math.max(0, Math.min(100, now + (up ? step : -step) * (/Page/.test(k) ? 2 : 1)));
     if (e.kind === 'fan') { const st = pct ? Math.max(1, Math.ceil(pct / 100 * e.speeds)) : 0; this._act({dataset: {act: 'fan-speed', id: e.id, v: String(st)}}); }
@@ -4109,7 +4202,8 @@ class PgDash extends HTMLElement {
         const s = this._sheet;
         this._sheet = s?.back || null;   // asked from a camera's shortcut: back to its live view
         if (s?.eid && this._sheet?.id === s.eid) this._sheet.asked = true;   // 176: its popup is free now, until it closes
-        if (s?.haRename) { this._sheet = s.back?.back || null; this._haRename(s.haRename); return this._render(); }   // 203
+        if (s?.haRename) { this._sheet = s.back?.back || null; this._haRename(s.haRename); return this._render(); }
+        if (s?.haIcon) { this._sheet = s.back?.back || null; this._haIcon(s.haIcon.id, s.haIcon.v); return this._render(); }   // 4.1.0   // 203
         if (s?.calls) this._runSensitive(s);
         if (s?.patch) this._optimistic(s.eid, s.patch);
         return this._render();
@@ -4197,6 +4291,7 @@ class PgDash extends HTMLElement {
       case 'climate-more': return this._save({climateOpen: !this._profile.climateOpen});
       case 'sec-fold': { const k = el.dataset.v, f = this._profile.secFold || []; this._haptic(); return this._save({secFold: f.includes(k) ? f.filter(x => x !== k) : [...f, k]}); }
       case 'hvac': this._call(hvacModeCalls(e, el.dataset.v)); return this._optimistic(id, {mode: el.dataset.v});
+      case 'climpreset': if (e?.kind === 'climate') { this._call([{domain: 'climate', service: 'set_preset_mode', data: {entity_id: e.id, preset_mode: el.dataset.v}}]); return this._optimistic(id, {preset: el.dataset.v}); } return;   // 4.1.0: Fan & presets
       case 'fanmode': this._call(fanModeCalls(e, el.dataset.v)); return this._optimistic(id, {fanMode: el.dataset.v});
       case 'sel-player': this._selPlayer = id; return this._render();
       case 'mpower': this._keepPlayer(); this._call(powerCalls(e, el.dataset.v === 'on')); return this._optimistic(id, {state: el.dataset.v === 'on' ? 'on' : 'off'});
@@ -4409,9 +4504,9 @@ class PgDash extends HTMLElement {
         // 194: the X at the top and a tap outside close every popup; a Cancel or Done inside one still goes back a step.
         this._sheet = el?.matches?.('.scrim') || el?.closest?.('.sheet-h, .sheet-fx') ? null : this._sheet?.back || null; return this._render();
       case 'sheet-back':
-        if (this._sheet?.type === 'item' && (this._sheet.sub || this._sheet.renaming)) { this._sheet = {...this._sheet, sub: null, renaming: false, seen: null}; return this._render(); }   // an Action Menu's own page: back to the menu
+        if ((this._sheet?.type === 'item' || this._sheet?.type === 'source') && (this._sheet.sub || this._sheet.renaming)) { this._sheet = {...this._sheet, sub: null, renaming: false, seen: null}; return this._render(); }   // an Action Menu's own page: back to the menu
         if (this._sheet?.bell) this._bellRelease(); this._sheet = this._sheet?.back || null; return this._render();   // 194: one step back
-      case 'am-sub': if (this._sheet?.type === 'item') { this._sheet = {...this._sheet, sub: el.dataset.v, seen: el.dataset.v === 'camfav' ? camScIds(this._ctx(), id || this._sheet.id) : null}; this._render(); } return;   // 4.1.0: Appearance, Move, Hide, Camera favorites
+      case 'am-sub': if (this._sheet?.type === 'item' || this._sheet?.type === 'source') { this._sheet = {...this._sheet, sub: el.dataset.v, seen: el.dataset.v === 'camfav' ? camScIds(this._ctx(), id || this._sheet.id) : null}; this._render(); } return;   // 4.1.0: Appearance, Move, Hide, Camera favorites
       case 'bell-on': return this._save({doorbell: cleanDoorbell({...this._profile.doorbell, on: !this._profile.doorbell?.on})});   // 178: Settings → Security → Doorbell
       case 'bell-buttons': this._sheet = {type: 'picker', target: 'bell', group: 'Lights', q: ''}; return this._render();   // 179
       case 'bell-secs': return this._save({doorbell: cleanDoorbell({...this._profile.doorbell, secs: +el.dataset.v})});
@@ -4606,7 +4701,7 @@ class PgDash extends HTMLElement {
         if (this._camWatch) { clearInterval(this._camWatch.timer); this._camWatch = null; }
         return this._render();
       }
-      case 'icon-open': if (!e) return; this._sheet = {type: 'icon-pick', id, back: this._sheet}; return this._render();   // item 147: from the item's hold menu, back to it
+      case 'icon-open': if (!e) return; this._sheet = {type: 'icon-pick', id, back: this._sheet, haRenamable: this._haRenamable(id)}; return this._render();   // item 147: from the item's hold menu, back to it
       case 'icon-set': {   // a line icon, Home Assistant's (mdi:) as typed, or '' for the default; this display only
         if (!e) return;
         let v = el.dataset.v || '';
@@ -4615,6 +4710,14 @@ class PgDash extends HTMLElement {
           if (v && !v.startsWith('mdi:')) v = `mdi:${v}`;
           if (v && !/^mdi:[a-z0-9-]{1,60}$/.test(v)) return this._toast('That isn’t an icon name: try one like mdi:lamp', 'alert', null, 4000);
         }
+        // 4.1.0: where it goes, as Change icon's Apply change to says
+        const scope = this._hass.user?.is_admin && !this._profile.locked ? this.shadowRoot.querySelector('input[name=am-scope]:checked')?.value || 'local' : 'local';
+        if (scope === 'ha') {
+          if (v && !v.startsWith('mdi:')) return this._toast('Home Assistant takes its own icons only: type one like mdi:lamp, or choose Default', 'alert', null, 5000);
+          this._sheet = {type: 'confirm', ic: 'pencil', title: 'Change the icon in Home Assistant?', detail: `${e.name} gets ${v ? v : 'its usual icon'} for everyone: every display, and Home Assistant itself. Its ID stays ${id}.`, ok: 'Change icon', haIcon: {id, v}, back: this._sheet};
+          return this._render();
+        }
+        if (scope === 'all') { this._sheet = this._sheet?.back || null; return this._iconAll(id, v); }
         const {[id]: _old, ...icons} = this._profile.icons || {};
         if (v) icons[id] = v;
         this._sheet = this._sheet?.back || null;
@@ -4782,7 +4885,7 @@ class PgDash extends HTMLElement {
         return this._render();
       }
       // The Home weather row's outside half: the expanded forecast. A person's photo: their panel and map.
-      case 'weather': this._sheet = {type: 'weather', id}; return this._render();
+      case 'weather': this._sheet = {type: 'weather', id, back: this._sheet?.type === 'source' ? this._sheet : null}; return this._render();   // 4.1.0: from Outside's Action Menu, Back returns to it
       case 'person': this._sheet = {type: 'person', id}; return this._render();
       case 'ring-find-open': this._sheet = {type: 'ring-find'}; return this._render();
       case 'msg-to': { const to = this._msg?.to || []; this._msg = {...this._msg, to: to.includes(id) ? to.filter(x => x !== id) : [...to, id]}; return this._render(); }
@@ -4960,12 +5063,14 @@ class PgDash extends HTMLElement {
         const list = this._profile.shortcuts;
         return this._save({shortcuts: list.includes(id) ? list.filter(x => x !== id) : [...list, id]});
       }
-      case 'rename': this._sheet = {type: 'item', id, section: this._sheet?.section || null, back: this._sheet?.back || null, tile: this._sheet?.tile, haName: this._haName(id), renaming: true, haRenamable: this._haRenamable(id)}; return this._render();
+      case 'rename': this._sheet = {type: 'item', id, section: this._sheet?.section || null, back: this._sheet?.back || null, tile: this._sheet?.tile, haName: this._haName(id), renaming: true, haRenamable: this._haRenamable(id), haDevice: this._haDeviceOf(id)}; return this._render();
       case 'ha-rename': {   // 203: an administrator writes the typed name into Home Assistant, after asking
         const name = this.shadowRoot.querySelector('[data-alias-input]')?.value.trim().slice(0, 100), was = this._haName(id);
         if (!name || !this._haRenamable(id)) return;
-        if (name === was) return this._toast('That’s already its name in Home Assistant', 'check');
-        this._sheet = {type: 'confirm', ic: 'pencil', title: `Rename in Home Assistant?`, detail: `“${was}” becomes “${name}” for everyone: every display, and Home Assistant itself. Automations keep working; its ID stays ${id}.`, ok: 'Rename', haRename: {id, name}, back: this._sheet};
+        const devId = this.shadowRoot.querySelector('[data-am-device]:checked')?.value || null, dev = devId && this._haDeviceOf(id)?.id === devId ? this._haDeviceOf(id) : null;
+        if (name === was && !dev) return this._toast('That’s already its name in Home Assistant', 'check');
+        this._sheet = {type: 'confirm', ic: 'pencil', title: `Rename in Home Assistant?`, detail: `“${was}” becomes “${name}” for everyone: every display, and Home Assistant itself. Automations keep working; its ID stays ${id}.`, ok: 'Rename', haRename: {id, name, device: dev ? dev.id : null}, back: this._sheet};
+        if (dev) this._sheet.detail += ` Its device “${dev.name}” takes the name too; the device’s ID stays the same.`;
         return this._render();
       }
       case 'alias-save': {   // 4.1.0: Rename's Apply change to: this display, every display of this login, or Home Assistant itself
@@ -4975,6 +5080,14 @@ class PgDash extends HTMLElement {
         return this._setAlias(id, this.shadowRoot.querySelector('[data-alias-input]')?.value.trim());
       }
       case 'hide-all': return this._hideAll(el.dataset.sec, id);
+      case 'fav-scope': if (!this._hass.user?.is_admin || this._profile.locked) return; this._sheet = {type: 'fav-scope', back: this._sheet}; return this._render();
+      case 'fav-scope-item': {   // a favorite's Every display page, back to the list
+        const tid = el.dataset.id, ent = this._model.entities[tid];
+        if (!ent) return;
+        this._sheet = {type: 'item', id: tid, section: 'shortcuts', haName: this._haName(tid), sub: 'sync', back: this._sheet};
+        return this._render();
+      }
+      case 'prop-all': return this._propAll(el.dataset.prop, el.dataset.fid || id, el.dataset.on != null ? el.dataset.on === '1' : undefined);   // 4.1.0: Every display
       case 'alias-reset': return this._setAlias(id, '');
       case 'move': {
         const sec = el.dataset.sec;
@@ -6017,7 +6130,8 @@ class PgDash extends HTMLElement {
       vs.setPointerCapture(ev.pointerId);
       this._drag = true;
       const horiz = vs.classList.contains('am-range');
-      this._g = {vs, horiz, id: vs.dataset.vs, e: this._model.entities[vs.dataset.vs], rect: (horiz ? vs.querySelector('.am-track') : vs).getBoundingClientRect()};
+      this._g = {vs, horiz, id: vs.dataset.vs, e: this._model.entities[vs.dataset.vs], rect: (horiz ? vs.querySelector('.am-track') : vs).getBoundingClientRect(),
+        unit: vs.dataset.unit || null, min: +vs.dataset.min, max: +vs.dataset.max, ustep: +vs.dataset.step || 1, w: vs.dataset.w || null};
       return this._move(ev);
     }
     // The color wheel (4.1.0): around for hue, out from the middle for saturation; the color is sent once the finger lifts.
@@ -6158,6 +6272,14 @@ class PgDash extends HTMLElement {
       g.moved = true;
       return this._amColor(g.hue, g.sat);
     }
+    if (g.vs && g.unit) {   // 4.1.0: a slider in kelvin or degrees: the value snaps to its steps as it moves, and is sent once it's let go
+      const v = clamp01((ev.clientX - g.rect.left) / g.rect.width), val = this._amSnap(g, g.min + v * (g.max - g.min));
+      g.vs.style.setProperty('--v', (val - g.min) / ((g.max - g.min) || 1));
+      g.vs.setAttribute('aria-valuenow', val);
+      g.vs.querySelector('.val').textContent = this._amUnitText(g.e, g.unit, val);
+      g.val = val;
+      return;
+    }
     if (g.vs) {
       const v = g.horiz ? clamp01((ev.clientX - g.rect.left) / g.rect.width) : clamp01(1 - (ev.clientY - g.rect.top) / g.rect.height), pct = Math.round(v * 100);
       g.vs.style.setProperty('--v', v);
@@ -6277,6 +6399,11 @@ class PgDash extends HTMLElement {
       }
       // Turning the volume while muted unmutes too, as on the device itself.
       if (e && g.val != null) { this._call([...volumeCalls(e, g.val), ...(e.muted ? muteCalls(e, false) : [])]); this._optimistic(e.id, {volume: Math.round(g.val * 100) / 100, muted: false}); }
+      return this._haptic();
+    }
+    if (g.vs && g.unit) {
+      this._drag = false;
+      if (g.val != null) this._amUnitSet(this._model.entities[g.id], g.unit, g.w, g.val);
       return this._haptic();
     }
     if (g.vs) {

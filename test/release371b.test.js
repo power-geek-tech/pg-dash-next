@@ -37,7 +37,7 @@ test('a room’s All off: lights, fans and switches, but not appliances, laundry
 test('Exclude / Include from All off in any room device’s hold menu; an appliance starts excluded', () => {
   const ctx = p => ({m: model, p, layout: {name: 'wide'}, admin: true});
   const ice = 'switch.fridge_ice_maker', coffee = 'switch.coffee_maker';
-  assert.match(menuSheet(ctx(P()), {id: ice, section: null, haName: 'x'}), /data-act="alloff-toggle"[^>]*aria-checked="false"[^>]*>[\s\S]*?Include in All off/);   // 4.1.0: a switch, off
+  assert.match(menuSheet(ctx(P()), {id: ice, section: null, haName: 'x'}), /data-act="alloff-toggle"[^>]*aria-checked="false"[^>]*>[\s\S]*?Include in All Off/);   // 4.1.0: a switch, off
   assert.match(menuSheet(ctx(P()), {id: ice, section: null, haName: 'x'}), /An appliance: left on by All off/);
   assert.match(menuSheet(ctx(P()), {id: coffee, section: null, haName: 'x'}), /data-act="alloff-toggle"[^>]*aria-checked="true"/);
   assert.doesNotMatch(menuSheet(ctx(P()), {id: 'switch.washer_power', section: null, haName: 'x'}), /alloff-toggle/, 'not a washer');

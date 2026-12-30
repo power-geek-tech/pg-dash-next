@@ -90,3 +90,11 @@ test('3.7.1: holding a scene or script offers a photo to admins', async () => {
   assert.match(menuAll(c, {type: 'menu', id, section: 'shortcuts'}), /data-tile-photo="script\.[^"]+"/);
   assert.match(menuAll(c, {type: 'menu', id, section: 'shortcuts'}), /Shown on every display/, 'a new photo is for every display');
 });
+
+test('4.1.0: a light’s photo chips moved from its panel to its Action Menu’s Appearance page, for administrators', async () => {
+  const c = await home();
+  const light = Object.values(c.m.entities).find(e => e.kind === 'light' && e.room && !e.members);
+  const page = menuSheet(c, {type: 'item', id: light.id, section: `room:${light.room}`, haName: light.name, sub: 'appearance'});
+  assert.match(page, new RegExp(`data-tile-photo="${light.id.replace('.', '\\.')}"`), 'Add a photo is on Appearance');
+  assert.doesNotMatch(menuSheet({...c, admin: false}, {type: 'item', id: light.id, section: `room:${light.room}`, haName: light.name, sub: 'appearance'}), /data-tile-photo/, 'not for everyone');
+});

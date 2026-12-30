@@ -125,7 +125,7 @@ test('Don’t include in All off: held-out lights, fans and a group’s held-out
 test('Don’t include in All off: the hold menu and the light panel, and the saved setting', () => {
   const ha = house(), m = buildModel(ha, {now: +AT}), id = 'light.living_room_floor_lamp';
   const ctx = p => ({...ctxOf(ha, m, p)});
-  const included = html => html.match(/data-act="alloff-toggle"[^>]*role="switch" aria-checked="(true|false)"[\s\S]*?Include in All off/)?.[1];   // 4.1.0: one switch under Behavior
+  const included = html => html.match(/data-act="alloff-toggle"[^>]*role="switch" aria-checked="(true|false)"[\s\S]*?Include in All Off/)?.[1];   // 4.1.0: one switch under Behavior
   assert.equal(included(menuSheet(ctx(), {id, section: 'room:living_room', haName: 'x'})), 'true');
   assert.equal(included(menuSheet(ctx({allOffSkip: [id]}), {id, section: 'room:living_room', haName: 'x'})), 'false');
   assert.doesNotMatch(menuSheet(ctx({allOffSkip: [id]}), {id, section: 'room:living_room', haName: 'x'}), /Exclude from/);

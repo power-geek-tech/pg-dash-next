@@ -103,8 +103,8 @@ const photos = q.get('photos') !== '0';   // photos=0: the demo house without it
 document.body.classList.toggle('bare', q.get('bar') === '0');
 
 // This display's settings live in this browser. They last while the tab stays on the same address, so Refresh Dashboard keeps them.
-const options = [...q.keys()].some(k => ['setup', 'photos', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space', 'csc', 'energy', 'update', 'cams', 'nav', 'dock', 'sched', 'snow', 'wrshows', 'tclock', 'saver', 'hacard', 'calx', 'tz', 'sun', 'rphoto', 'dtiles', 'dphoto', 'popph', 'air', 'ricons', 'kid'].includes(k));
-const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'photos', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space', 'csc', 'energy', 'nav', 'dock', 'sched', 'bday', 'snow', 'ckphoto', 'homecam', 'wrshows', 'tclock', 'tcsec', 'saver', 'svtone', 'svface', 'svdial', 'svsec', 'svpos', 'hacard', 'calx', 'tz', 'dtiles', 'dphoto', 'popph', 'air', 'ricons', 'kid'].map(k => q.get(k) || '').join()}` : 'new';
+const options = [...q.keys()].some(k => ['setup', 'displays', 'photos', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space', 'csc', 'energy', 'update', 'cams', 'nav', 'dock', 'sched', 'snow', 'wrshows', 'tclock', 'saver', 'hacard', 'calx', 'tz', 'sun', 'rphoto', 'dtiles', 'dphoto', 'popph', 'air', 'ricons', 'kid'].includes(k));
+const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'displays', 'photos', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space', 'csc', 'energy', 'nav', 'dock', 'sched', 'bday', 'snow', 'ckphoto', 'homecam', 'wrshows', 'tclock', 'tcsec', 'saver', 'svtone', 'svface', 'svdial', 'svsec', 'svpos', 'hacard', 'calx', 'tz', 'dtiles', 'dphoto', 'popph', 'air', 'ricons', 'kid'].map(k => q.get(k) || '').join()}` : 'new';
 if (sessionStorage.getItem(MARK) !== mark) {
   for (const k of Object.keys(localStorage)) if (k.startsWith('pg-dash:')) localStorage.removeItem(k);
   // The finished display: what setup and Settings would have saved on this device.
@@ -148,6 +148,13 @@ if (sessionStorage.getItem(MARK) !== mark) {
       homeV: 1, hidden: q.get('homecam') === '1' ? {} : {'home-cards': ['card.camera']},
       ptzPresets: {'camera.backyard': ['Patio', 'Back gate', 'Shed']},   // the backyard camera's positions, as saved in UniFi Protect
       navV: 2, updatedAt: Date.now()}}));
+  }
+  // displays=2 or 3 (4.1.0): more made-up displays on the same login, so the Action Menu's Every display page and its scopes can be tried.
+  const more = Math.min(2, Math.max(0, (+q.get('displays') || 1) - 1));
+  if (options && more) {
+    const all = JSON.parse(localStorage.getItem('pg-dash:displays')), base = all.demo;
+    for (const [id, name] of [['demo-kitchen', 'Kitchen tablet'], ['demo-hall', 'Hall panel']].slice(0, more)) all[id] = {...base, id, name, aliases: {}, icons: {}, askFirst: [], shortcuts: (base.shortcuts || []).slice(0, 3), updatedAt: Date.now()};
+    localStorage.setItem('pg-dash:displays', JSON.stringify(all));
   }
   // Two made-up speaker groups for the Announcements page and tile (household, so first-run setup has them too); announce=0 hides the page.
   // Device photos (3.7.5), unless photos=0: a few lights, fans, shades and a switch, as if an administrator added them for every display.

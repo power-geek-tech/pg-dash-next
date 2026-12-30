@@ -55,6 +55,6 @@ test('a player’s hold menu: Exclude from All media off, then Include in All me
 
 test('lights, fans and shades have Include in All off, on (4.1.0: a switch)', () => {
   const id = 'light.den_lamp';
-  assert.match(menuSheet(ctx(), {id, section: 'room:den', haName: 'x'}), /data-act="alloff-toggle"[^>]*aria-checked="true"[\s\S]*?Include in All off/);
+  assert.match(menuSheet(ctx(), {id, section: 'room:den', haName: 'x'}), /data-act="alloff-toggle"[^>]*aria-checked="true"[\s\S]*?Include in All Off/);
   assert.doesNotMatch(menuSheet(ctx(), {id, section: 'room:den', haName: 'x'}), /Don’t include/);
 });

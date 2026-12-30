@@ -9,7 +9,9 @@ const BIG = '.pg:not([data-layout=phone],[data-layout=mini],[data-layout=compact
 export const ACTION_MENU_CSS = `
 ${AM}{--am-gold:#fbc56b;--am-on:#23856d;--am-off:rgba(255,255,255,.22);--am-surface:var(--tile,rgba(255,255,255,.05));--am-line:var(--stroke-hi,rgba(255,255,255,.1));
   width:min(410px,calc(100% - 32px));padding:0 16px 14px;border-radius:20px;font-size:14px;line-height:1.4}
-${LIGHT}{--am-gold:#9a6204;--am-off:rgba(0,0,0,.2);--am-surface:#fff;--am-line:rgba(29,38,48,.09);background:#eef1f5}
+${LIGHT}{--am-gold:#9a6204;--am-off:rgba(0,0,0,.2);--am-surface:#fff;--am-line:#dce2e9;background:#e7eaef}
+/* the approved dark panel and groups (the Starship and Synthwave themes keep their own) */
+.pg:not([data-theme=light],[data-skin=starship],[data-skin=synthwave]) #sheet-root .sheet.am-sheet.am-sheet.am-sheet{--am-surface:#20242a;--am-line:#2b3139;background:#171a1f;border-color:#343b44}
 ${BIG}{width:min(450px,calc(100% - 48px));font-size:15px}
 .pg[data-layout=phone] #sheet-root .sheet.am-sheet.am-sheet.am-sheet{width:100%;border-radius:18px 18px 0 0}
 
@@ -60,11 +62,15 @@ ${AM} .am-l{min-width:0;flex:1;overflow-wrap:anywhere}
 ${AM} .am-l small,${AM} .gsw-t small{display:block;margin-top:2px;font-size:11.5px;font-weight:400;line-height:1.35;color:var(--ink2)}
 ${AM} .gsw-t{min-width:0;flex:1}
 ${AM} .gsw-t b{font-weight:400}
+${AM} .actions-list .gn>.am-v{font-size:12px;font-weight:400}
+/* a row with no chevron ends in its label or its value: the older trailing-description rules mustn't restyle either */
+${AM} .actions-list .gn>span.am-l:last-child{margin-left:0;font-size:inherit;color:var(--ink)}
+${AM} .actions-list .gn>span.am-v:last-child{font-size:12px;color:var(--ink2)}
 ${AM} .am-v{margin-left:auto;max-width:45%;text-align:right;font-size:12px;color:var(--ink2);overflow-wrap:anywhere}
-${AM} .am-chev{display:inline-flex;flex:none;margin-left:auto;color:var(--ink3)}
+${AM} .am-chev{display:inline-flex;flex:none;margin-left:auto;color:var(--ink2)}
 ${AM} .am-v+.am-chev,${AM} .am-l+.am-chev{margin-left:4px}
 ${AM} .am-l+.am-chev{margin-left:auto}
-${AM} .am-chev svg.i{width:15px;height:15px}
+${AM} .am-chev svg.i{width:17px;height:17px}
 ${AM} .gn.danger{color:var(--bad)}
 ${AM} .gn.danger .st{color:var(--bad)}
 ${AM} .gn:disabled{opacity:.45}
@@ -88,15 +94,17 @@ ${AM} .am-ch{display:flex;align-items:center;justify-content:space-between;gap:1
 ${AM} .am-ch b{font-weight:600;font-variant-numeric:tabular-nums}
 ${AM} .am-range{cursor:pointer;touch-action:none;outline:0}
 ${AM} .am-track{position:relative;height:26px;margin-top:4px}
-${AM} .am-track::before{content:"";position:absolute;left:0;right:0;top:10px;height:6px;border-radius:4px;background:var(--track)}
-${AM} .am-track i{position:absolute;left:0;top:10px;height:6px;width:calc(var(--v) * 100%);border-radius:4px;background:rgb(var(--tglow))}
-${AM} .am-track::after{content:"";position:absolute;top:4px;left:calc(var(--v) * 100% - 9px);width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+${AM} .am-track::before{content:"";position:absolute;left:0;right:0;top:11px;height:4px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent)}
+${AM} .am-track i{position:absolute;left:0;top:11px;height:4px;width:calc(var(--v) * 100%);border-radius:3px;background:rgb(var(--tglow))}
+${AM} .am-track::after{content:"";position:absolute;top:6px;left:calc(var(--v) * 100% - 7px);width:14px;height:14px;border-radius:50%;background:rgb(var(--tglow));box-shadow:0 0 0 2px var(--am-surface)}
 ${AM} .am-seg{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0 0;padding:0;border:0;background:none}
-${AM} .am-seg button{flex:1 1 0;min-width:max-content;min-height:34px;margin:0;padding:5px 9px;display:flex;align-items:center;justify-content:center;text-align:center;border:0;border-radius:8px;background:var(--track);color:var(--ink);font:inherit;font-size:12.5px}
-${AM} .am-seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink,#fff)}
+${AM} .am-seg button{flex:1 1 0;min-width:max-content;height:34px;min-height:34px;margin:0;padding:0 9px;display:flex;align-items:center;justify-content:center;text-align:center;border:0;border-radius:7px;background:color-mix(in srgb,var(--ink) 9%,var(--am-surface));color:var(--ink);font:inherit;font-size:12.5px;box-shadow:none}
+${AM} .am-seg button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 52%,var(--am-surface));color:var(--ink)}
 ${AM} .am-seg button:disabled{opacity:.4}
-${AM} .gn.am-ctl .cpick{height:18px;border-radius:9px;margin:8px 0 3px}
-${AM} .gn.am-ctl .cpick i{width:22px;height:22px;margin:-11px 0 0 -11px;border-width:2px}
+/* Hue and Saturation, as approved: plain rails like Brightness (the finger still gets the full height) */
+${AM} .gn.am-ctl .cpick{height:26px;margin:4px 0 0;border-radius:0;box-shadow:none;background:linear-gradient(90deg,var(--accent) 0 calc(18px + var(--v) * (100% - 36px)),color-mix(in srgb,var(--ink) 10%,transparent) 0) center/100% 4px no-repeat}
+${AM} .gn.am-ctl .cpick i{width:14px;height:14px;margin:-7px 0 0 -7px;border:0;background:var(--accent)!important;box-shadow:0 0 0 2px var(--am-surface)}
+${AM} .am-preview{height:8px;margin:14px 0 4px;border-radius:4px;background:var(--c)}
 
 /* a list row with its own star: the name applies it, the star only keeps it */
 ${AM} .am-fx{display:flex;align-items:stretch;min-height:44px}
@@ -120,6 +128,8 @@ ${AM} .am-swatch[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(-
 ${AM} .am-swslot .am-star{width:36px;height:32px;border-radius:8px}
 ${AM} .am-swslot .am-star svg.i{width:15px;height:15px}
 ${AM} .am-whites{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+${AM} .am-range .am-whites{gap:7px;margin-top:6px}
+${AM} .am-range .am-whites button{width:24px;height:24px}
 ${AM} .am-whites button{width:30px;height:30px;padding:0;border-radius:50%;border:2px solid transparent;background:var(--c);cursor:pointer}
 ${AM} .am-whites button[aria-pressed=true]{border-color:var(--ink)}
 ${AM} .am-levels{display:flex;gap:5px;margin-top:9px}
@@ -138,10 +148,18 @@ ${AM} .am-scope label:has(input:checked){outline:1px solid var(--accent)}
 ${AM} .am-scope input{margin:3px 0;accent-color:var(--accent)}
 ${AM} .am-scope b{display:block;font-weight:600}
 ${AM} .am-scope small{display:block;margin-top:2px;font-size:11.5px;color:var(--ink2)}
-${AM} .am-field{display:grid;gap:6px;margin:2px 0 12px}
-${AM} .am-field .field{height:44px;font-size:15px;border-radius:10px}
+${AM} .am-check{display:flex;align-items:flex-start;gap:10px;margin-top:8px;padding:12px;border-radius:10px;background:var(--am-surface);cursor:pointer}
+${AM} .am-check input{margin:3px 0;accent-color:var(--accent)}
+${AM} .am-check b{display:block;font-weight:600}
+${AM} .am-check small{display:block;margin-top:2px;font-size:11.5px;color:var(--ink2)}
+/* Also rename its device only matters with Home Assistant chosen */
+${AM} .am-scope:not(:has(input[value=ha]:checked))~.am-check[data-am-dev]{display:none}
+${AM} .am-field{display:grid;gap:7px;margin:2px 0 12px}
+${AM} .am-flabel{font-size:14px;color:var(--ink)}
+${AM} .am-field .field{height:42px;padding:0 12px;font-size:14.5px;font-weight:400;border-radius:9px;background:var(--am-surface);border:1px solid var(--am-line)}
 ${AM} .am-bar{display:flex;gap:8px;margin-top:14px}
-${AM} .am-bar .btn{flex:1;height:44px;border-radius:10px;font-size:14px}
+${AM} .am-bar .btn{flex:1;justify-content:center;text-align:center;height:42px;border-radius:9px;font-size:14px;font-weight:600;background:var(--am-surface);color:var(--ink);border:0}
+${AM} .am-bar .btn.primary{background:var(--accent);color:var(--accent-ink,#fff)}
 ${AM} .am-foot{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-top:14px;font-size:10.5px;color:var(--ink2);overflow-wrap:anywhere}
 ${AM} .am-foot b{font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
 ${AM} .am-foot .menu-id{margin:0;padding:0;font-size:10.5px;text-align:right}

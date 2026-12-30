@@ -69,7 +69,7 @@ test('Organization’s pages hold what they did before; Back returns to the menu
   const all = menuAll(ctx(), {type: 'item', id: L.id, section: `room:${L.room}`, haName: L.name});
   for (const act of ['icon-open', 'place-open', 'move', 'hide-item']) assert.match(all, new RegExp(`data-act="${act}"`), act);
   assert.match(menu(ctx(), {sub: 'hide'}), /am-subhead/);
-  assert.match(src, /case 'sheet-back':\s*if \(this\._sheet\?\.type === 'item' && \(this\._sheet\.sub \|\| this\._sheet\.renaming\)\)/);
+  assert.match(src, /case 'sheet-back':\s*if \(\(this\._sheet\?\.type === 'item' \|\| this\._sheet\?\.type === 'source'\) && \(this\._sheet\.sub \|\| this\._sheet\.renaming\)\)/);
 });
 
 test('Interface lock: no star, no Organization or Behavior, only what the thing does and More', () => {
@@ -139,12 +139,21 @@ test('Presets & effects: one row each, the name applies and the star only stars;
   assert.doesNotMatch(lightSheet(lamp, lc({locked: true}), {tab: 'effects'}), /data-act="fav"/, 'no star while locked');
 });
 
-test('a thermostat’s menu: setpoints with − and +, its modes', () => {
+test('a thermostat’s menu: its setpoint as a slider in degrees, its modes, Fan & presets, history and settings', () => {
   const t = Object.values(m.entities).find(e => e.kind === 'climate' && e.available !== false);
   const html = menuSheet(ctx(), {type: 'item', id: t.id, section: 'thermostats', haName: t.name});
-  assert.match(html, /data-act="bump"[^>]*data-d="-1"/);
-  assert.match(html, /data-act="bump"[^>]*data-d="1"/);
+  assert.match(html, new RegExp(`class="gn am-ctl am-range" data-vs="${t.id.replace('.', '\\.')}" data-unit="temp" data-min="${t.min}" data-max="${t.max}" data-step="${t.step}"[^>]*role="slider"`));
+  assert.match(html, /aria-label="(Set temperature|Heat to|Cool to)"/);
   assert.match(html, /data-act="hvac"/);
+  assert.match(html, /Climate &amp; Weather settings|Climate & Weather settings/);
+  if (t.fanModes.length > 1 || t.presetModes.length) {
+    assert.match(html, /data-act="am-sub" data-v="climfan"/);
+    const fan = menuSheet(ctx(), {type: 'item', id: t.id, section: 'thermostats', haName: t.name, sub: 'climfan'});
+    assert.match(fan, t.fanModes.length > 1 ? /data-act="fanmode"/ : /data-act="climpreset"/);
+  }
+  const src = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+  assert.match(src, /_amUnitSet\(e, unit, w, val\) \{[\s\S]*?this\._setpointLater\(e\.id, \{\[w \|\| 'target'\]: v\}\)/, 'a setpoint waits and sends like − and +');
+  assert.match(src, /if \(unit === 'kelvin'\) return this\._act\(\{dataset: \{act: 'kelvin'/, 'white goes through Kelvin and its Ask first');
 });
 
 test('every display of the login: patchAll changes only what it’s asked, on each display, and says when Home Assistant missed it', async () => {

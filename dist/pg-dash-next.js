@@ -1480,6 +1480,7 @@ fans.push(item);
 item = {...base, kind: 'climate', mode: s.state, action: a.hvac_action || null, current: num(a.current_temperature),
 target: num(a.temperature), low: num(a.target_temp_low), high: num(a.target_temp_high), modes: a.hvac_modes || [],
 fanMode: a.fan_mode || null, fanModes: a.fan_modes || [], preset: a.preset_mode || null,
+presetModes: Array.isArray(a.preset_modes) ? a.preset_modes.filter(x => typeof x === 'string' && x) : [],
 unit: units.ha || 'F', show: units.temp || units.ha || 'F', pick: units.step || null,
 step: num(a.target_temp_step) || (units.ha === 'C' ? 0.5 : 1), min: num(a.min_temp) ?? (units.ha === 'C' ? 7 : 45), max: num(a.max_temp) ?? (units.ha === 'C' ? 35 : 95),
 humidity: num(a.current_humidity), activity: hvacActivity(s.state, a)};
@@ -6540,7 +6541,13 @@ vacuum:'<circle cx="12" cy="12" r="8.5"/><path d="M7.5 9.2h9"/><circle cx="12" c
 droplet:'<path d="M12 3s6 6.3 6 11a6 6 0 0 1-12 0c0-4.7 6-11 6-11Z"/>',
 alert:'<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4M12 17.2v.1"/>',
 check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+arrowl:'<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
+palette:'<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.8-1.7H16a5 5 0 0 0 5-5c0-4.4-4-8.2-9-8.2Z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
+move:'<path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
+shapes:'<path d="M8.5 10 12 4l3.5 6Z" stroke-linejoin="round"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><circle cx="17.5" cy="17" r="3.5"/>',
+history:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/><path d="M3.5 3.5v5h5M12 7.5V12l3 2"/>',
 star:'<path d="M12 3.6l2.55 5.17 5.7.83-4.13 4.02.98 5.68L12 16.62 6.9 19.3l.98-5.68L3.75 9.6l5.7-.83z" stroke-linejoin="round"/>',
+staroff:'<path d="M12 3.6l2.55 5.17 5.7.83-4.13 4.02.98 5.68L12 16.62 6.9 19.3l.98-5.68L3.75 9.6l5.7-.83z" stroke-linejoin="round"/><path d="M3 3l18 18"/>',
 sparkle:'<path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7Z"/>',
 mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
 micoff:'<path d="M15 9.3V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.6 2.5"/><path d="M18.5 11a6.5 6.5 0 0 1-1.1 3.6M5.5 11a6.5 6.5 0 0 0 10.2 5.4M12 17.5V21"/><path d="m3 3 18 18"/>',
@@ -8612,6 +8619,80 @@ return `${head}<div class="sw-big num" data-key="sw-big"${w.run ? ` data-sw-big=
     ${laps.length ? `<div class="sw-laps">${laps.map(l => `<div class="sw-lap${l.split === best ? ' best' : l.split === worst ? ' worst' : ''}"><span>Lap ${l.n}</span><b class="num">${swText(l.split, true)}</b><small class="num">${swText(l.total, true)}</small></div>`).join('')}</div>` : ''}
     <p class="hint">${icon('info')} The stopwatch is this display\u2019s own; it keeps going through a reload.</p>`;
 }
+// \u2500\u2500 src/ui/actionmenu.js
+const favTip = on => (on ? 'Remove from Favorites' : 'Add to Favorites');
+function favStar(id, on, name, {scope = 'home', cls = '', busy = false} = {}) {
+return `<button type="button" class="am-star${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="fav" data-stay data-id="${esc(id)}" data-scope="${esc(scope)}" data-on="${on ? 1 : 0}" aria-pressed="${!!on}" aria-label="${esc(`${on ? 'Remove' : 'Add'} ${name} ${on ? 'from' : 'to'} Favorites`)}" data-tip="${favTip(on)}"${busy ? ' aria-busy="true"' : ''}>${icon('star')}</button>`;
+}
+const amClose = `<button class="iconbtn am-x" data-act="close-sheet" aria-label="Close" data-tip="Close">${icon('x')}</button>`;
+function amHead({ic, iconStyle = '', title, sub = '', star = ''}) {
+return `<div class="sheet-h am-head"><span class="iconbtn am-hero"${iconStyle ? ` style="${iconStyle}"` : ''}>${ic}</span><div class="am-id"><h2>${esc(title)}</h2>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="end">${star}${amClose}</span></div>`;
+}
+function amSubHead(title, sub = '') {
+return `<div class="sheet-h am-head am-subhead"><div class="am-id"><h2>${esc(title)}</h2>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="end">${amClose}</span></div>`;
+}
+function amGroup(title, rows, cls = '') {
+return rows && rows.trim() ? `<div class="am-sec${cls ? ` ${cls}` : ''}">${title ? `<div class="sect-t am-gt">${esc(title)}</div>` : ''}<div class="actions-list am-grp">${rows}</div></div>` : '';
+}
+function amRow(act, ic, label, {sub = '', value = '', chev = false, stay = false, attrs = '', danger = false} = {}) {
+return `<button class="gn${danger ? ' danger' : ''}" data-act="${act}" ${attrs}${stay ? ' data-stay' : ''}><span class="st">${icon(ic)}</span><span class="am-l">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${value ? `<span class="am-v">${esc(value)}</span>` : ''}${chev ? `<span class="am-chev">${icon('chev')}</span>` : ''}</button>`;
+}
+function amSwitch(act, ic, label, on, {sub = '', attrs = '', disabled = false} = {}) {
+return `<button class="gn gsw" data-act="${act}" ${attrs} role="switch" aria-checked="${!!on}" data-stay${disabled ? ' disabled' : ''}><span class="st">${icon(ic)}</span><span class="gsw-t"><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
+}
+function amSlider(id, label, pct, text, {tone = 'var(--glow)', step = 5, cls = ''} = {}) {
+const v = Math.max(0, Math.min(100, Math.round(pct)));
+return `<div class="gn am-ctl am-range${cls ? ` ${cls}` : ''}" data-vs="${esc(id)}" data-step="${step}" role="slider" tabindex="0" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${v}" aria-valuetext="${esc(text)}" style="--v:${v / 100};--tglow:${tone}"><div class="am-ch"><span>${esc(label)}</span><b class="val num">${esc(text)}</b></div><div class="am-track"><i></i></div></div>`;
+}
+function amUnitSlider(id, label, {unit, value, min, max, step, text, w = '', tone = 'var(--glow)'}) {
+const v = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0;
+return `<div class="gn am-ctl am-range" data-vs="${esc(id)}" data-unit="${unit}" data-min="${min}" data-max="${max}" data-step="${step}"${w ? ` data-w="${w}"` : ''} role="slider" tabindex="0" aria-label="${esc(label)}" aria-valuemin="${min}" aria-valuemax="${max}" aria-valuenow="${value}" aria-valuetext="${esc(text)}" style="--v:${v.toFixed(4)};--tglow:${tone}">
+    <div class="am-ch"><span>${esc(label)}</span><b class="val num">${esc(text)}</b></div><div class="am-track"><i></i></div></div>`;
+}
+function amSeg(label, buttons) {
+if (!buttons.length) return '';
+return `<div class="gn am-ctl"><div class="am-ch"><span>${esc(label)}</span></div><div class="seg am-seg">${buttons.map(([act, attrs, text, on, off]) => `<button type="button" data-act="${act}" ${attrs} data-stay aria-pressed="${!!on}"${off ? ' disabled' : ''}>${esc(text)}</button>`).join('')}</div></div>`;
+}
+function amFxRow({act, attrs = '', ic, name, sub = '', active = false, star = '', hold = '', stay = true}) {
+return `<div class="am-fx"><button type="button" class="am-fxapply${active ? ' on' : ''}" data-act="${act}" ${attrs}${stay ? ' data-stay' : ''}${hold ? ` data-hold="${esc(hold)}"` : ''} aria-pressed="${!!active}"><span class="st">${icon(ic)}</span><span class="am-l">${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${active ? '<span class="am-act">Active</span>' : ''}</button>${star}</div>`;
+}
+const amNote = text => `<p class="hint am-note">${text}</p>`;
+function amFoot(right = '') {
+return `<div class="am-foot"><b>Action Menu</b>${right}</div>`;
+}
+function amWheel(id, h, s) {
+const a = h * Math.PI / 180, r = Math.max(0, Math.min(100, s)) / 2;
+return `<div class="am-wheel" data-wheel="${esc(id)}" data-h="${h}" data-s="${s}" role="img" aria-label="Color wheel: hue ${h}\u00b0, saturation ${s}%"><i class="am-mark" style="left:${(50 + Math.cos(a) * r).toFixed(2)}%;top:${(50 + Math.sin(a) * r).toFixed(2)}%;background:hsl(${h},100%,${100 - s / 2}%)"></i></div>`;
+}
+const DRILL_ACTS = new Set(['rename', 'team-rename', 'ann-rename', 'car-row-rename', 'icon-open', 'place-open', 'set-open', 'color', 'light-sheet', 'fan-sheet',
+'contact-open', 'volume-from-open', 'browse', 'cam-open', 'cam-change', 'home-cam-open', 'home-change', 'tile-change', 'add-sc', 'show-hidden', 'open-room',
+'state-history', 'sensor-history', 'team-open', 'reading-rooms', 'hacard-copy-dash', 'hacard-copy-pick', 'hacard-edit', 'more', 'am-sub', 'player-open',
+'car-menu', 'car-card', 'tile-pic', 'tile-pic-focus', 'lesson-pick', 'ignored-open', 'ha-page', 'home-room-open', 'space-add', 'players-open', 'cam-sc-add', 'ptz-add']);
+function amChevrons(html) {
+return html.replace(/(<button class="gn"[^>]*data-act="([\w-]+)"[^>]*>)([\s\S]*?)<\/button>/g, (all, open, act, inner) => (DRILL_ACTS.has(act) && !inner.includes('am-chev') ? `${open}${inner}<span class="am-chev">${icon('chev')}</span></button>` : all));
+}
+const AM_ORG = /^(home-arrange|hide-item|unhide-item|move|rename|[\w-]+-rename|icon-open|place-open|card-fold|fold|arrange|page-move|tile-[\w-]+)$/;
+const AM_MORE = /^(set-open|more|find-id|ha-open|open-ha|related)$/;
+function amLegacy(html, right = '') {
+if (html.includes('am-grp')) return amChevrons(html) + (html.includes('am-foot') ? '' : amFoot(right));
+html = html.replace(/<div class="actions-list([^"]*)">((?:\s*<button class="gn[^"]*"[^>]*>[\s\S]*?<\/button>)+)\s*<\/div>/g, (all, cls, body) => {
+const rows = body.match(/<button class="gn[^"]*"[^>]*>[\s\S]*?<\/button>/g) || [];
+const groups = {Controls: [], Organization: [], More: []};
+for (const r of rows) {
+const act = (r.match(/data-act="([\w-]+)"/) || [])[1] || '';
+groups[AM_ORG.test(act) ? 'Organization' : AM_MORE.test(act) ? 'More' : 'Controls'].push(amTidyRow(r));
+}
+return Object.entries(groups).filter(([, g]) => g.length).map(([t, g]) => `<div class="am-sec"><div class="sect-t am-gt">${t}</div><div class="actions-list am-grp${cls}">${g.join('')}</div></div>`).join('');
+});
+return amChevrons(html) + amFoot(right);
+}
+function amTidyRow(r) {
+if (/gsw|am-l|gsw-t/.test(r)) return r;
+const m = r.match(/^(<button[^>]*>)(<span class="st"[^>]*>[\s\S]*?<\/span>)([^<]+)(?:<span>([^<]*)<\/span>)?<\/button>$/);
+if (!m) return r;
+const [, open, st, label, desc = ''] = m, d = desc.trim();
+return `${open}${st}<span class="am-l">${label.trim()}${d && d.length > 18 ? `<small>${d}</small>` : ''}</span>${d && d.length <= 18 ? `<span class="am-v">${d}</span>` : ''}</button>`;
+}
 // \u2500\u2500 src/core/players.js
 const hiddenPlayers = p => (p.hidden || {}).players || [];
 const homeKey = p => p.room || '';
@@ -9792,14 +9873,29 @@ function glanceCard(ctx, alarm = '') {
 const tiles = weatherTiles(ctx);
 return tiles || alarm ? `<section class="card a-glance" data-key="glance"${cardHold(ctx, 'glance')}>${tiles}${alarm}</section>` : '';
 }
-function sourceSheet(ctx, which, {page = false} = {}) {
+function sourceSheet(ctx, which, {page = false, sub = null} = {}) {
 const {m, p} = ctx, out = which === 'out', fixed = page || !homeKind(ctx.layout?.name), chosen = out ? p.weather : p.inside;
-const row = (v, ic, name, sub, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="source" data-k="${out ? 'weather' : 'inside'}" data-v="${esc(v)}" data-key="src-${esc(v)}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span style="min-width:0"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${rowId(v.includes('.') ? v : '', p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
 const {auto, groups} = sourceChoices(ctx, which), known = groups.some(g => g.items.some(x => x.id === chosen));
-const act = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
-return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(out ? 'cloudsun' : 'thermo')}</span><div><h2>${out ? 'Outside' : 'Inside'}</h2><span>${out ? 'The weather service this display uses' : 'The thermostat or sensor this display shows'}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${fixed ? '' : `<div class="actions-list src-acts">${act('data-act="home-arrange"', 'grip', 'Move', 'On Home')}${act(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.glance"`, 'eyeoff', 'Hide', 'Show it again in Settings \u2192 Home Page')}</div>`}
-    <div class="src-list">${row('', 'sparkle', 'Automatic', auto, !known)}${groups.map(g => `${groups.length > 1 ? `<div class="sect-t">${g.title}</div>` : ''}${g.items.map(x => row(x.id, x.ic, x.name, x.sub, x.id === chosen)).join('')}`).join('')}</div>`;
+const title = out ? 'Outside' : 'Inside';
+if (sub === 'pick') {
+const row = (v, ic, name, sub2, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="source" data-k="${out ? 'weather' : 'inside'}" data-v="${esc(v)}" data-key="src-${esc(v)}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span style="min-width:0"><b>${esc(name)}</b><small>${esc(sub2)}</small></span>${rowId(v.includes('.') ? v : '', p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
+return `${amSubHead(out ? 'Weather source' : 'Inside source', title)}
+    <div class="src-list">${row('', 'sparkle', 'Automatic', auto, !known)}${groups.map(g => `${groups.length > 1 ? `<div class="sect-t">${g.title}</div>` : ''}${g.items.map(x => row(x.id, x.ic, x.name, x.sub, x.id === chosen)).join('')}`).join('')}</div>${amFoot('')}`;
+}
+const w = out ? ctx.weather?.entity : null, c = out ? null : shownClimate(insideFor(m, p));
+const pick = known ? groups.flatMap(g => g.items).find(x => x.id === chosen) : null;
+const id = out ? w?.id : c?.id;
+const line = out ? (w ? `Weather \u00b7 ${r0(w.temperature)}\u00b0 \u00b7 ${weatherLabel(w.state)}` : 'Weather')
+: c ? [m.rooms[c.room]?.name || c.name, `${r0(c.kind === 'temperature' ? c.value : c.current)}\u00b0`].filter(Boolean).join(' \u00b7 ') : 'Inside';
+const idA = id ? `data-id="${esc(id)}"` : '';
+const controls = amRow('am-sub', out ? 'cloudsun' : 'thermo', out ? 'Weather source' : 'Inside source', {chev: true, stay: true, value: pick?.name || 'Automatic', attrs: 'data-v="pick"'})
++ (out && w ? amRow('weather', 'calendar', 'Forecast', {chev: true, stay: true, attrs: idA}) : '')
++ (!out && c ? amRow('open-climate', 'thermo', 'Open Climate', {chev: true, attrs: idA}) : '');
+const options = amRow('set-open', 'settings', 'Climate & Weather settings', {chev: true, attrs: 'data-v="climate"'});
+const org = fixed ? '' : amRow('home-arrange', 'move', 'Move', {value: 'On Home'}) + amRow('hide-item', 'eyeoff', 'Hide', {sub: 'Show it again in Settings \u2192 Home Page', attrs: `data-sec="${HOME_CARDS}" data-id="card.glance"`});
+const more = id ? amRow('more', 'home', 'Home Assistant details', {chev: true, attrs: idA}) : '';
+return `${amHead({ic: icon(out ? 'cloudsun' : 'thermo'), iconStyle: 'background:rgba(var(--glow),.16);color:var(--accent)', title, sub: line})}
+    ${amGroup('Controls', controls)}${amGroup('Device options', options)}${amGroup('Organization', org)}${amGroup('More', more)}${amFoot(id && p.showIds ? menuIdLine(id) : '')}`;
 }
 function sourceChoices({m, p}, which) {
 if (which === 'out') {
@@ -10099,6 +10195,7 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
     <div class="actions-list">
       ${id === 'sc' ? row('data-act="add-sc"', 'plus', n ? 'Add more favorites' : 'Add favorites', 'Scripts, scenes, lights & more') : ''}
       ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Move favorites', 'In the card \u00b7 or remove them') : ''}
+      ${id === 'sc' && ctx.admin && !p.locked && (ctx.displayCount || 0) > 1 ? row('data-act="fav-scope"', 'star', 'Favorites on every display', 'Choose one favorite to add to or remove from them') : ''}
       ${space ? row('data-act="space-add"', 'plus', 'Add devices', 'Lights, locks, doors & more, from any room') : ''}
       ${space ? row('data-act="space-rename"', 'pencil', p.spaces?.[0]?.name.trim() ? 'Rename' : 'Name this card', esc(p.spaces?.[0]?.name.trim() || 'What should this be called?')) : ''}
       ${id === 'media' ? (ctx.layout?.name === 'phone' && homePlayers(ctx).ids.length < MAX_HOME_PLAYERS ? row('data-act="home-add"', 'plus', 'Add a Media Player', 'Show another on this display\u2019s Home') : row('data-act="home-add"', 'plus', 'Choose Media Players', 'Which ones this display\u2019s Home shows')) : ''}
@@ -10588,53 +10685,6 @@ const name = ev && (people[ev.context_user_id] || ev.context_name || ev.context_
 return name ? {...r, by: name} : r;
 });
 }
-// \u2500\u2500 src/ui/actionmenu.js
-const favTip = on => (on ? 'Remove from Favorites' : 'Add to Favorites');
-function favStar(id, on, name, {scope = 'home', cls = '', busy = false} = {}) {
-return `<button type="button" class="am-star${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="fav" data-stay data-id="${esc(id)}" data-scope="${esc(scope)}" data-on="${on ? 1 : 0}" aria-pressed="${!!on}" aria-label="${esc(`${on ? 'Remove' : 'Add'} ${name} ${on ? 'from' : 'to'} Favorites`)}" data-tip="${favTip(on)}"${busy ? ' aria-busy="true"' : ''}>${icon('star')}</button>`;
-}
-const amClose = `<button class="iconbtn am-x" data-act="close-sheet" aria-label="Close" data-tip="Close">${icon('x')}</button>`;
-function amHead({ic, iconStyle = '', title, sub = '', star = ''}) {
-return `<div class="sheet-h am-head"><span class="iconbtn am-hero"${iconStyle ? ` style="${iconStyle}"` : ''}>${ic}</span><div class="am-id"><h2>${esc(title)}</h2>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="end">${star}${amClose}</span></div>`;
-}
-function amSubHead(title, sub = '') {
-return `<div class="sheet-h am-head am-subhead"><div class="am-id"><h2>${esc(title)}</h2>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="end">${amClose}</span></div>`;
-}
-function amGroup(title, rows, cls = '') {
-return rows && rows.trim() ? `<div class="am-sec${cls ? ` ${cls}` : ''}">${title ? `<div class="sect-t am-gt">${esc(title)}</div>` : ''}<div class="actions-list am-grp">${rows}</div></div>` : '';
-}
-function amRow(act, ic, label, {sub = '', value = '', chev = false, stay = false, attrs = '', danger = false} = {}) {
-return `<button class="gn${danger ? ' danger' : ''}" data-act="${act}" ${attrs}${stay ? ' data-stay' : ''}><span class="st">${icon(ic)}</span><span class="am-l">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${value ? `<span class="am-v">${esc(value)}</span>` : ''}${chev ? `<span class="am-chev">${icon('chev')}</span>` : ''}</button>`;
-}
-function amSwitch(act, ic, label, on, {sub = '', attrs = '', disabled = false} = {}) {
-return `<button class="gn gsw" data-act="${act}" ${attrs} role="switch" aria-checked="${!!on}" data-stay${disabled ? ' disabled' : ''}><span class="st">${icon(ic)}</span><span class="gsw-t"><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
-}
-function amSlider(id, label, pct, text, {tone = 'var(--glow)', step = 5, cls = ''} = {}) {
-const v = Math.max(0, Math.min(100, Math.round(pct)));
-return `<div class="gn am-ctl am-range${cls ? ` ${cls}` : ''}" data-vs="${esc(id)}" data-step="${step}" role="slider" tabindex="0" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${v}" aria-valuetext="${esc(text)}" style="--v:${v / 100};--tglow:${tone}"><div class="am-ch"><span>${esc(label)}</span><b class="val num">${esc(text)}</b></div><div class="am-track"><i></i></div></div>`;
-}
-function amSeg(label, buttons) {
-if (!buttons.length) return '';
-return `<div class="gn am-ctl"><div class="am-ch"><span>${esc(label)}</span></div><div class="seg am-seg">${buttons.map(([act, attrs, text, on, off]) => `<button type="button" data-act="${act}" ${attrs} data-stay aria-pressed="${!!on}"${off ? ' disabled' : ''}>${esc(text)}</button>`).join('')}</div></div>`;
-}
-function amFxRow({act, attrs = '', ic, name, sub = '', active = false, star = '', hold = '', stay = true}) {
-return `<div class="am-fx"><button type="button" class="am-fxapply${active ? ' on' : ''}" data-act="${act}" ${attrs}${stay ? ' data-stay' : ''}${hold ? ` data-hold="${esc(hold)}"` : ''} aria-pressed="${!!active}"><span class="st">${icon(ic)}</span><span class="am-l">${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${active ? '<span class="am-act">Active</span>' : ''}</button>${star}</div>`;
-}
-const amNote = text => `<p class="hint am-note">${text}</p>`;
-function amFoot(right = '') {
-return `<div class="am-foot"><b>Action Menu</b>${right}</div>`;
-}
-function amWheel(id, h, s) {
-const a = h * Math.PI / 180, r = Math.max(0, Math.min(100, s)) / 2;
-return `<div class="am-wheel" data-wheel="${esc(id)}" data-h="${h}" data-s="${s}" role="img" aria-label="Color wheel: hue ${h}\u00b0, saturation ${s}%"><i class="am-mark" style="left:${(50 + Math.cos(a) * r).toFixed(2)}%;top:${(50 + Math.sin(a) * r).toFixed(2)}%;background:hsl(${h},100%,${100 - s / 2}%)"></i></div>`;
-}
-const DRILL_ACTS = new Set(['rename', 'team-rename', 'ann-rename', 'car-row-rename', 'icon-open', 'place-open', 'set-open', 'color', 'light-sheet', 'fan-sheet',
-'contact-open', 'volume-from-open', 'browse', 'cam-open', 'cam-change', 'home-cam-open', 'home-change', 'tile-change', 'add-sc', 'show-hidden', 'open-room',
-'state-history', 'sensor-history', 'team-open', 'reading-rooms', 'hacard-copy-dash', 'hacard-copy-pick', 'hacard-edit', 'more', 'am-sub', 'player-open',
-'car-menu', 'car-card', 'tile-pic', 'tile-pic-focus', 'lesson-pick', 'ignored-open', 'ha-page', 'home-room-open', 'space-add', 'players-open', 'cam-sc-add', 'ptz-add']);
-function amChevrons(html) {
-return html.replace(/(<button class="gn"[^>]*data-act="([\w-]+)"[^>]*>)([\s\S]*?)<\/button>/g, (all, open, act, inner) => (DRILL_ACTS.has(act) && !inner.includes('am-chev') ? `${open}${inner}<span class="am-chev">${icon('chev')}</span></button>` : all));
-}
 // \u2500\u2500 src/ui/climate.js
 const MODE_INFO = {heat_cool: ['Auto', 'sparkle'], auto: ['Auto', 'sparkle'], heat: ['Heat', 'flame'], cool: ['Cool', 'snow'],
 off: ['Off', 'power'], fan_only: ['Fan', 'fan'], dry: ['Dry', 'droplet']};
@@ -10688,17 +10738,20 @@ return `<div class="dial"><svg viewBox="0 0 300 300"><defs><linearGradient id="$
 }
 function amClimate(own) {
 const e = shownClimate(own);
-if (!e.available) return '';
-const idA = `data-id="${esc(e.id)}"`;
-const sp = (which, label) => `<div class="gn am-ctl am-stepper"><div class="am-ch"><span>${label}</span></div><div class="am-step">
-    <button type="button" class="iconbtn sm" data-act="bump" data-stay ${idA} data-w="${which}" data-d="-1" aria-label="Lower ${label.toLowerCase()}" data-tip="Lower">${icon('minus')}</button>
-    <b class="num" aria-live="polite">${tnum(e[which])}\u00b0</b>
-    <button type="button" class="iconbtn sm" data-act="bump" data-stay ${idA} data-w="${which}" data-d="1" aria-label="Raise ${label.toLowerCase()}" data-tip="Raise">${icon('plus')}</button></div></div>`;
-const pts = isRange(e) ? sp('low', 'Heat to') + sp('high', 'Cool to') : e.mode === 'heat' ? sp('target', 'Heat to') : e.mode === 'cool' ? sp('target', 'Cool to') : '';
+if (!own.available) return '';
+const unit = own.show || own.unit || '';
+const text = v => { const t = own.show && own.show !== own.unit ? convertTemp(v, own.unit, own.show) : v; return `${Number.isInteger(t) ? t : Math.round(t * 10) / 10}\u00b0${unit}`; };
+const sl = (w, label, tone) => (own[w] == null ? '' : amUnitSlider(own.id, label, {unit: 'temp', w, value: own[w], min: own.min, max: own.max, step: own.step || 1, text: text(own[w]), tone}));
+const pts = isRange(e) ? sl('low', 'Heat to', '255,140,90') + sl('high', 'Cool to', '110,170,255') : e.mode === 'heat' ? sl('target', 'Set temperature', '255,140,90') : e.mode === 'cool' ? sl('target', 'Set temperature', '110,170,255') : sl('target', 'Set temperature', '110,170,255');
 const modes = e.modes.filter(md => MODE_INFO[md]);
-return pts
-+ (modes.length > 1 ? amSeg('Mode', modes.map(md => ['hvac', `${idA} data-v="${md}"`, MODE_INFO[md][0], e.mode === md])) : '')
-+ (e.fanModes.length > 1 && e.fanModes.length <= 5 ? amSeg('Fan', e.fanModes.map(f => ['fanmode', `${idA} data-v="${esc(f)}"`, f.charAt(0).toUpperCase() + f.slice(1), e.fanMode === f])) : '');
+return pts + (modes.length > 1 ? amSeg('HVAC mode', modes.map(md => ['hvac', `data-id="${esc(e.id)}" data-v="${md}"`, MODE_INFO[md][0], e.mode === md])) : '');
+}
+const amClimateFanValue = e => (e.fanModes.length > 1 || e.presetModes?.length ? amCap(e.preset && e.preset !== 'none' ? e.preset : e.fanMode || '') || ' ' : '');
+const amCap = s => String(s || '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+function amClimateFan(own) {
+const idA = `data-id="${esc(own.id)}"`;
+return (own.fanModes.length > 1 ? amSeg('Fan', own.fanModes.map(f => ['fanmode', `${idA} data-v="${esc(f)}"`, amCap(f), own.fanMode === f])) : '')
++ (own.presetModes?.length ? amSeg('Preset', own.presetModes.map(x => ['climpreset', `${idA} data-v="${esc(x)}"`, amCap(x), own.preset === x])) : '');
 }
 function thermostatCard(own, b, alias, ui = {}) {
 const e = shownClimate(own);
@@ -10844,11 +10897,12 @@ const level = (e.dimmable ? amSlider(e.id, 'Brightness', pct, pct ? `${pct}%` : 
 const whites = e.kelvinRange ? (() => {
 const [lo, hi] = e.kelvinRange, ks = [...new Set([lo, ...WHITES.filter(k => k > lo + 150 && k < hi - 150), hi].map(k => Math.round(k)))];
 const white = !HUE_MODE_RE.test(e.colorMode || '') && e.kelvin;
-return `<div class="gn am-ctl"><div class="am-ch"><span>White temperature</span><b class="num">${white && e.on ? `${Math.round(e.kelvin / 100) * 100} K` : `${lo}\u2013${hi} K`}</b></div><div class="am-whites">${ks.map(k => `<button type="button" style="--c:rgb(${glowOf({kelvin: k})})" data-act="kelvin" data-stay data-id="${id}" data-k="${k}" aria-pressed="${white && e.on && Math.abs(e.kelvin - k) < 300 ? 'true' : 'false'}" aria-label="${k} K" data-tip="${k} K"></button>`).join('')}</div></div>`;
+const now = Math.round(Math.min(hi, Math.max(lo, white && e.on ? e.kelvin : (lo + hi) / 2)) / 50) * 50;
+return `${amUnitSlider(e.id, 'White temperature', {unit: 'kelvin', value: now, min: lo, max: hi, step: 50, text: white && e.on ? `${now} K` : `${lo}\u2013${hi} K`, tone: glowOf({kelvin: now})}).replace('</div></div>', '</div>')}<div class="am-whites">${ks.map(k => `<button type="button" style="--c:rgb(${glowOf({kelvin: k})})" data-act="kelvin" data-stay data-id="${id}" data-k="${k}" aria-pressed="${white && e.on && Math.abs(e.kelvin - k) < 300 ? 'true' : 'false'}" aria-label="${k} K" data-tip="${k} K"></button>`).join('')}</div></div>`;
 })() : '';
 const quick = e.dimmable ? `<div class="gn am-ctl"><div class="am-ch"><span>Quick levels</span></div><div class="am-levels">${[10, 25, 50, 75, 100].map(v => `<button type="button" data-act="level" data-stay data-id="${id}" data-v="${v}" aria-pressed="${e.on && pct === v}">${v}%</button>`).join('')}</div></div>` : '';
 const fxRow = tabs.includes('effects') ? amRow('ltab', 'sparkles', 'Presets & effects', {chev: true, stay: true, value: e.on && !plainEffect(e.effect) ? e.effect : e.on && e.presetSelect?.current || '', attrs: 'data-v="effects"'}) : '';
-return `${amSubHead(e.hue ? 'Color & effects' : tabs.includes('white') ? 'White temperature' : 'Presets & effects', name)}${color}${amGroup('Light level', level)}${amGroup(e.hue ? 'More color controls' : '', whites + quick + fxRow)}
+return `${amSubHead(e.hue ? 'Color & effects' : tabs.includes('white') ? 'White temperature' : 'Presets & effects', name)}${color}${amGroup('Light level', level)}${e.hue ? `<div class="am-preview" data-am-preview style="--c:hsl(${h},100%,${100 - sat / 2}%)" aria-hidden="true"></div>` : ''}${amGroup(e.hue ? 'More color controls' : '', whites + quick + fxRow)}
     ${!e.available ? amNote('The light is offline: colors can still be kept on Favorites.') : ''}${lightFoot(e, p)}`;
 }
 function fanSheet(e, m, section, {inShortcuts = null, locked = false, ids = false, skip = null, pics = '', asks = null} = {}) {
@@ -10985,11 +11039,20 @@ return out;
 const DEVICE_OPTS = new Set(['volume-from-open', 'contact-open', 'home-player-toggle', 'home-cam-toggle', 'cam-primary', 'cam-change', 'tile-change', 'home-change', 'home-cam-open', 'room-name', 'room-gray', 'cam-favs']);
 const AM_DROP = new Set(['shortcut-toggle', 'light-sheet', 'fan-sheet', 'toggle']);
 const AM_STAY = new Set(['media', 'cam-live', 'home-player-toggle', 'home-cam-toggle', 'room-name', 'room-gray', 'ask-first', 'alloff-toggle']);
+const AM_HISTORY = {lock: 'Lock history', garage: 'Door history', opening: 'Door history', safety: 'Alarm history'};
+const AM_HVAC = {heat_cool: 'Auto', auto: 'Auto', heat: 'Heat', cool: 'Cool', off: 'Off', dry: 'Dry', fan_only: 'Fan'};
+function nearSwatch(e) {
+if (!e?.on || !HUE_MODE_RE.test(e.colorMode || '')) return null;
+const [h, s] = currentHs(e), d = ([, sh, ss]) => Math.min(Math.abs(sh - h), 360 - Math.abs(sh - h)) / 180 + Math.abs(ss - s) / 100;
+const best = SWATCHES.reduce((a, b) => (d(b) < d(a) ? b : a));
+return d(best) < 0.3 ? best : null;
+}
 function amState(e) {
 if (!e || e.available === false) return e ? 'Offline' : '';
 if (e.kind === 'light') return e.on ? [e.dimmable ? `${e.brightness || 100}%` : 'On', !plainEffect(e.effect) ? e.effect : ''].filter(Boolean).join(' \u00b7 ').replace(/^(\d)/, 'On \u00b7 $1') : 'Off';
 if (e.kind === 'fan') return fanStatus(e);
 if (e.kind === 'cover') return coverStatus(e);
+if (e.kind === 'climate') { const c = e.show && e.show !== e.unit ? null : e.current; return [c != null ? `${Math.round(c)}\u00b0${e.unit || ''}` : '', AM_HVAC[e.mode] || ''].filter(Boolean).join(' \u00b7 '); }
 if (e.kind === 'lock') return e.jammed ? 'Jammed' : e.locked == null ? '' : e.locked ? 'Locked' : 'Unlocked';
 if (e.kind === 'switch' || e.kind === 'automation' || e.domain === 'input_boolean') return e.on ? (e.kind === 'automation' ? 'Enabled' : 'On') : (e.kind === 'automation' ? 'Disabled' : 'Off');
 if (e.kind === 'media') return e.state === 'playing' ? 'Playing' : e.state === 'paused' ? 'Paused' : e.state === 'off' || e.state === 'standby' ? 'Off' : e.state === 'idle' ? 'Idle' : '';
@@ -11000,10 +11063,10 @@ const idA = `data-id="${esc(e.id)}"`;
 if (e.kind === 'light') {
 const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0, tabs = lightTabs(e);
 const what = e.hue ? 'Color & effects' : tabs.includes('white') ? (tabs.includes('effects') ? 'White & effects' : 'White temperature') : 'Presets & effects';
-const value = e.on && !plainEffect(e.effect) ? e.effect : e.on && e.presetSelect?.current ? e.presetSelect.current : e.on && e.kelvin && !HUE_MODE_RE.test(e.colorMode || '') ? `${Math.round(e.kelvin / 100) * 100} K` : '';
+const value = e.on && !plainEffect(e.effect) ? e.effect : e.on && e.presetSelect?.current ? e.presetSelect.current : e.on && e.kelvin && !HUE_MODE_RE.test(e.colorMode || '') ? `${Math.round(e.kelvin / 100) * 100} K` : nearSwatch(e)?.[0] || '';
 return amSwitch('toggle', 'power', 'Power', e.on, {attrs: idA})
 + (e.dimmable ? amSlider(e.id, 'Brightness', pct, pct ? `${pct}%` : 'Off', {tone: glowOf(e)}) : '')
-+ (tabs.length ? amRow('color', e.hue ? 'brush' : tabs.includes('white') ? 'sun' : 'sparkles', what, {chev: true, stay: true, value, attrs: `${idA} data-v="${e.hue ? 'color' : tabs[0]}"`}) : '');
++ (tabs.length ? amRow('color', e.hue ? 'palette' : tabs.includes('white') ? 'sun' : 'sparkles', what, {chev: true, stay: true, value, attrs: `${idA} data-v="${e.hue ? 'color' : tabs[0]}"`}) : '');
 }
 if (e.kind === 'fan') {
 const n = e.speeds, step = fanStep(e), frac = e.on ? (n ? step / n : 1) : 0;
@@ -11013,7 +11076,10 @@ return amSwitch('toggle', 'power', 'Power', e.on, {attrs: idA})
 + (e.oscillating != null ? amSwitch('fan-osc', 'swing', 'Oscillation', e.oscillating, {attrs: idA}) : '')
 + (e.direction ? amSeg('Direction', [['fan-dir', `${idA} data-v="forward"`, 'Forward', e.direction !== 'reverse'], ['fan-dir', `${idA} data-v="reverse"`, 'Reverse', e.direction === 'reverse']]) : '');
 }
-if (e.kind === 'climate') return amClimate(e) || null;
+if (e.kind === 'climate') {
+const fan = amClimateFanValue(e);
+return (amClimate(e) + (fan ? amRow('am-sub', 'fan', 'Fan & presets', {chev: true, stay: true, value: fan.trim(), attrs: 'data-v="climfan"'}) : '')) || null;
+}
 if (e.kind === 'cover' && !e.access) {
 const f = e.features || 0, at = e.state === 'closed' ? 0 : e.position ?? (e.state === 'open' ? 100 : 0);
 const b = (bit, act, v, text, off) => (f & bit ? [[act, `${idA} data-v="${v}"`, text, false, off]] : []);
@@ -11046,10 +11112,13 @@ if (s.renaming) {
 const scopes = [['local', 'This display', 'Only this display uses this name.']];
 if (ctx.admin) scopes.push(['all', `Every display signed in as ${user}`, 'The same name on each of them. Nothing else on them changes.']);
 if (s.haRenamable) scopes.push(['ha', 'Home Assistant & every display', 'Its name in Home Assistant itself, for everyone. Automations keep working and its ID stays the same.']);
-return `${amSubHead('Rename', title)}<label class="am-field"><span class="sect-t am-gt">Name</span><input class="field" data-alias-input value="${esc(title)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off"></label>
+const dev = s.haRenamable && s.haDevice ? `<label class="am-check" data-am-dev><input type="checkbox" data-am-device value="${esc(s.haDevice.id)}"><span><b>Also rename its device</b><small>${esc(`\u201c${s.haDevice.name}\u201d in Home Assistant\u2019s device list`)}</small></span></label>` : '';
+return `${amSubHead('Rename', title)}<label class="am-field"><span class="am-flabel">Name</span><input class="field" data-alias-input value="${esc(title)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off"></label>
       ${scopes.length > 1 ? `<div class="sect-t am-gt">Apply change to</div><div class="am-scope" role="radiogroup" aria-label="Apply change to">${scopes.map(([v, a, b], i) => `<label><input type="radio" name="am-scope" value="${v}"${i ? '' : ' checked'}><span><b>${esc(a)}</b><small>${esc(b)}</small></span></label>`).join('')}</div>` : amNote('Only this display uses this name. Home Assistant isn\u2019t changed.')}
+      ${dev}
       ${alias ? amNote(`<button class="linkbtn" data-act="alias-reset" ${idA}>Use \u201c${esc(s.haName)}\u201d again</button>`) : ''}
-      <div class="am-bar"><button class="btn" data-act="sheet-back">Cancel</button><button class="btn primary" data-act="alias-save" ${idA}>Save</button></div>`;
+      ${s.haRenamable ? amNote('Home Assistant entity IDs stay unchanged. Registry changes are administrator-only.') : ''}
+      <div class="am-bar"><button class="btn" data-act="sheet-back">Cancel</button><button class="btn primary" data-act="alias-save" ${idA}>Save changes</button></div>`;
 }
 const sec = s.section, shortcut = sec === 'shortcuts', homeMedia = sec === 'home-media', climateSc = sec === 'climate-sc', homeCam = sec === 'home-camera', camSc = !!sec?.startsWith('camsc:');
 const own = itemActions(ctx, id, sec, s.tile || null).filter(a => !p.locked || !isLockedAct(a[0]));
@@ -11061,12 +11130,13 @@ return amRow(act, i, label, {value: DRILL_ACTS.has(act) ? '' : sub2, sub: DRILL_
 };
 const ownRows = own.filter(a => (!AM_DROP.has(a[0]) || (a[0] === 'toggle' && !live)) && !(live && a[0] === 'color'));
 const power = !live && e && own.find(a => a[0] === 'toggle') ? amSwitch('toggle', 'power', e.kind === 'automation' ? 'Enabled' : 'Power', !!e.on, {attrs: idA}) : '';
-const controls = (live || '') + power + ownRows.filter(a => !DEVICE_OPTS.has(a[0]) && a[0] !== 'ask-first' && a[0] !== 'space-toggle' && a[0] !== 'toggle').map(tupleRow).join('');
+const hk = e && !sensor && stateKind(e);
+const history = hk ? amRow('state-history', 'history', AM_HISTORY[hk] || 'History', {chev: true, stay: true, attrs: idA}) : '';
+const controls = (live || '') + power + ownRows.filter(a => !DEVICE_OPTS.has(a[0]) && a[0] !== 'ask-first' && a[0] !== 'space-toggle' && a[0] !== 'toggle').map(tupleRow).join('') + history;
 const camFavs = e?.kind === 'camera' && !p.locked && (camScIds(ctx, id).length || ctx.admin) ? amRow('am-sub', 'star', 'Camera favorites', {chev: true, stay: true, value: `${camScIds(ctx, id).length}`, attrs: 'data-v="camfav"'}) : '';
 const options = ownRows.filter(a => DEVICE_OPTS.has(a[0])).map(tupleRow).join('') + camFavs + (shortcut && !p.locked ? amRow('add-sc', 'plus', 'Add more favorites', {sub: 'Scripts, scenes, lights & more', chev: true, stay: true}) : '');
-const details = e && !own.some(a => a[0] === 'more') ? amRow('more', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'clock' : 'hass', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'Home Assistant details', {chev: true, attrs: idA}) : '';
-const history = e && !s.tile && !sensor && stateKind(e) ? amRow('state-history', 'clock', 'History', {sub: 'What it did, and when', chev: true, stay: true, attrs: idA}) : '';
-const more = history + details;
+const details = e && !own.some(a => a[0] === 'more') ? amRow('more', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'clock' : 'home', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'Home Assistant details', {chev: true, attrs: idA}) : '';
+const more = details;
 if (p.locked) return `${head}${amGroup('Controls', controls)}${amGroup('More', more)}${amNote(`${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.`)}${foot}`;
 const pics = !isArea && !sensor && e && !e.laundry && !tileOnlyPhoto(id) ? photoRows(ctx, id) : '';
 const iconRow = e && !isArea && !sensor && !e.laundry ? amRow('icon-open', ICON_CHOICES.includes(e.pgIcon) ? e.pgIcon : 'brush', 'Change icon', {value: e.pgIcon ? 'Chosen here' : 'Default', chev: true, stay: true, attrs: idA}) : '';
@@ -11088,14 +11158,21 @@ if (s.sub === 'appearance') return `${amSubHead('Appearance', title)}${amGroup('
 if (s.sub === 'move') return `${amSubHead('Move', title)}${amGroup('', moveRows)}${foot}`;
 if (s.sub === 'hide') return `${amSubHead('Hide', title)}${amGroup('', hideRows)}${amNote('Hiding only takes it off this part of PG Dash. It stays in Home Assistant, and Favorites, All off and the rest are unchanged.')}${foot}`;
 if (s.sub === 'camfav' && e?.kind === 'camera') return camFavPage(ctx, s, e, title) + foot;
+if (s.sub === 'climfan' && e?.kind === 'climate') return `${amSubHead('Fan & presets', title)}${amGroup('', amClimateFan(e))}${foot}`;
+if (s.sub === 'tile' && s.tile) return `${amSubHead('This tile', title)}<!--am-tile-group-->${foot}`;
+const syncRows = ctx.admin && !p.locked && e && !isArea && (ctx.displayCount || 0) > 1 ? amSyncRows(ctx, e, {own, favs, fx: !!fx, movable: !!moveRows, roomName}) : '';
+if (s.sub === 'sync' && syncRows) return `${amSubHead('Every display', title)}${amNote(`Choose one setting to copy from this display to every display signed in as ${esc(user)}. Everything else on them stays as it is.`)}${amGroup('', syncRows)}${hideAll ? amGroup('', hideAll) : ''}${amNote('Reordering stays each display\u2019s own.')}${foot}`;
 const sub1 = (v, ic2, label, value = '') => amRow('am-sub', ic2, label, {chev: true, stay: true, value, attrs: `data-v="${v}"`});
 const rm = own.find(a => a[0] === 'space-toggle');
 const org = amRow('rename', 'pencil', 'Rename', {value: alias ? 'Renamed here' : '', chev: true, stay: true, attrs: idA})
-+ (iconRow || pics ? sub1('appearance', 'brush', 'Appearance', e?.pgIcon ? 'Custom icon' : '') : '')
-+ (moveRows ? sub1('move', 'grip', 'Move', roomName) : '')
++ (iconRow || pics ? sub1('appearance', 'shapes', 'Appearance', e?.pgIcon ? 'Custom icon' : '') : '')
++ (moveRows ? sub1('move', 'move', 'Move', roomName) : '')
 + (hideRows ? sub1('hide', 'eyeoff', 'Hide') : '')
++ (s.tile && !p.locked ? sub1('tile', 'grid', 'This tile') : '')
++ (syncRows ? sub1('sync', 'monitor', 'Every display', `${ctx.displayCount}`) : '')
 + (rm ? tupleRow(rm) : '');
-const behavior = own.filter(a => a[0] === 'ask-first').map(a => amSwitch(a[0], a[1], a[2], a[5], {attrs: a[4]})).join('') + amAllOff(e, p) + amMonitor(e, p);
+const behavior = own.filter(a => a[0] === 'ask-first').map(a => amSwitch(a[0], a[1], a[2], a[5], {attrs: a[4]})).join('') + amAllOff(e, p) + amMonitor(e, p)
++ (e?.kind === 'climate' ? amRow('set-open', 'settings', 'Climate & Weather settings', {chev: true, attrs: 'data-v="climate"'}) : '');
 return `${head}${amGroup('Controls', controls)}${amGroup('Device options', options)}${amGroup('Organization', org)}${amGroup('Behavior', behavior)}${amGroup('More', more)}${foot}`;
 }
 function camFavPage(ctx, s, cam, title) {
@@ -11106,18 +11183,36 @@ return amFxRow({act: 'cam-sc-run', attrs: `data-id="${esc(id)}"`, ic: x.kind ===
 star: admin ? favStar(id, ids.includes(id), nm, {scope: `cam:${cam.id}`, busy: !!ctx.favBusy?.has(`cam:${cam.id}|${id}`)}) : ''});
 }).join('');
 return `${amSubHead('Camera favorites', title)}${amGroup('Shared camera favorites', rows || '')}${!rows ? amNote('No favorites on this camera yet.') : ''}
-    ${admin ? `${amNote('Stars change this camera\u2019s favorites on every display.')}${amGroup('', ids.length < CAM_SC_MAX ? amRow('cam-sc-add', 'plus', 'Add camera favorite', {chev: true, stay: true, attrs: `data-id="${esc(cam.id)}"`}) : '')}` : ''}`;
+    ${admin ? `${amNote('Stars update shared camera favorites on managed displays.')}${amGroup('', ids.length < CAM_SC_MAX ? amRow('cam-sc-add', 'plus', 'Add camera favorite', {chev: true, stay: true, attrs: `data-id="${esc(cam.id)}"`}) : '')}` : ''}`;
 }
 function amAllOff(e, p) {
 if (e?.id?.startsWith('media_player.')) return amSwitch('alloff-toggle', 'power', 'Include in All media off', !(p.allOffSkip || []).includes(e.id), {attrs: `data-id="${esc(e.id)}"`});
 if (!e?.id || !(e.kind === 'light' || e.kind === 'fan' || (e.kind === 'switch' && !e.laundry) || (e.kind === 'cover' && !e.access))) return '';
 const out = isHeldOut(p, e), shade = e.kind === 'cover';
-return amSwitch('alloff-toggle', 'power', shade ? 'Include in Open all and Close all' : 'Include in All off', !out,
+return amSwitch('alloff-toggle', 'power', shade ? 'Include in Open all and Close all' : 'Include in All Off', !out,
 {sub: out && isAppliance(e) && !(p.allOffSkip || []).includes(e.id) ? 'An appliance: left on by All off unless you include it' : '', attrs: `data-id="${esc(e.id)}"`});
 }
+function amSyncRows(ctx, e, {own, favs, fx, movable, roomName}) {
+const {m, p} = ctx, id = e.id, idA = `data-id="${esc(id)}"`;
+const row = (prop, ic, label, value, extra = '') => amRow('prop-all', ic, label, {value, sub: 'Copy to every display', attrs: `${idA} data-prop="${prop}"${extra}`});
+const favPair = (fid, name) => amRow('prop-all', 'star', `Favorite on every display${name ? `: ${name}` : ''}`, {sub: 'Added at the end where there\u2019s room', attrs: `${idA} data-prop="fav" data-on="1"${fid ? ` data-fid="${esc(fid)}"` : ''}`})
++ amRow('prop-all', 'staroff', `Remove from every display${name ? `: ${name}` : ''}`, {sub: 'Every other favorite stays', attrs: `${idA} data-prop="fav" data-on="0"${fid ? ` data-fid="${esc(fid)}"` : ''}`});
+const lightFavs = e.kind === 'light' ? (favs || []).filter(x => isFxId(x) && shortcutItem(m, x)?.light === id) : [];
+return [
+favEligible(m, id, favs) ? favPair('', '') : '',
+...lightFavs.map(x => favPair(x, shortcutItem(m, x)?.name || x)),
+fx ? '' : row('name', 'pencil', 'Name', p.aliases?.[id] ? `\u201c${p.aliases[id]}\u201d` : 'Home Assistant\u2019s'),
+fx || e.laundry ? '' : row('icon', 'shapes', 'Icon', p.icons?.[id] ? 'Chosen here' : 'Default'),
+movable && PLACEABLE.has(id.split('.')[0]) ? row('place', 'move', 'Room in PG Dash', p.placed?.[id] != null ? roomName || 'Chosen here' : 'From Home Assistant') : '',
+own.some(a => a[0] === 'ask-first') ? row('ask', 'shield', 'Ask before', (p.askFirst || []).includes(id) ? 'On' : 'Off') : '',
+amAllOff(e, p) ? row('alloff', 'power', id.startsWith('media_player.') ? 'Include in All media off' : e.kind === 'cover' ? 'Include in Open all and Close all' : 'Include in All Off', isHeldOut(p, e) ? 'Off' : 'On') : '',
+e.kind === 'light' && !e.members && e.room ? row('monitor', 'eye', 'Include in Home monitor', (p.lightsIgnored || []).includes(id) ? 'Off' : 'On') : '',
+e.kind === 'lock' || (e.kind === 'cover' && e.access) ? row('watch', 'eye', 'Include in Home monitor', (p.secureIgnored || []).includes(id) ? 'Off' : 'On') : '',
+].join('');
+}
 function amMonitor(e, p) {
-if (e?.kind === 'light' && !e.members && e.room) { const out = (p.lightsIgnored || []).includes(e.id); return amSwitch(out ? 'lon-include' : 'lon-exclude', 'eye', 'Count in Around the house', !out, {attrs: `data-id="${esc(e.id)}"`}); }
-if (e?.kind === 'lock' || (e?.kind === 'cover' && e.access)) { const out = (p.secureIgnored || []).includes(e.id); return amSwitch('son-exclude', 'eye', 'Count in Around the house', !out, {attrs: `data-id="${esc(e.id)}"`}); }
+if (e?.kind === 'light' && !e.members && e.room) { const out = (p.lightsIgnored || []).includes(e.id); return amSwitch(out ? 'lon-include' : 'lon-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
+if (e?.kind === 'lock' || (e?.kind === 'cover' && e.access)) { const out = (p.secureIgnored || []).includes(e.id); return amSwitch('son-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
 return '';
 }
 const ROOM_PLAYERS = 3;
@@ -11214,7 +11309,12 @@ const e = ctx.m.entities[s.id];
 if (!e) return '';
 const now = e.pgIcon || '', mdi = now.startsWith('mdi:') ? now : '';
 const cell = (v, inner, label) => `<button class="ic-pick${now === v ? ' on' : ''}" data-act="icon-set" data-id="${esc(e.id)}" data-v="${esc(v)}" aria-label="${esc(label)}" aria-pressed="${now === v}" title="${esc(label)}">${inner}</button>`;
-return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${entityIcon(e)}</span><div><h2>Change icon</h2><span>${esc(e.name)} \u00b7 on this display only</span></div><span class="end">${closeX}</span></div>
+const user = ctx.userName || 'this user', scopes = [['local', 'This display', 'Only this display shows this icon.']];
+if (ctx.admin && !ctx.p.locked) scopes.push(['all', `Every display signed in as ${user}`, 'The same icon on each of them. Nothing else on them changes.']);
+if (ctx.admin && !ctx.p.locked && s.haRenamable) scopes.push(['ha', 'Home Assistant & every display', 'Its icon in Home Assistant itself, for everyone (a Home Assistant icon, or Default). Its ID stays the same.']);
+const scopeBox = scopes.length > 1 ? `<div class="sect-t am-gt">Apply change to</div><div class="am-scope" role="radiogroup" aria-label="Apply change to">${scopes.map(([v, a, b], i) => `<label><input type="radio" name="am-scope" value="${v}"${(s.scope || 'local') === v || (!i && !scopes.some(x => x[0] === s.scope)) ? ' checked' : ''}><span><b>${esc(a)}</b><small>${esc(b)}</small></span></label>`).join('')}</div>` : '';
+return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${entityIcon(e)}</span><div><h2>Change icon</h2><span>${esc(e.name)}${scopes.length > 1 ? '' : ' \u00b7 on this display only'}</span></div><span class="end">${closeX}</span></div>
+    ${scopeBox}
     <div class="ic-grid" role="group" aria-label="Icons">${cell('', icon(guessIcon({...e, pgIcon: null})), 'Default')}${ICON_CHOICES.map(n => cell(n, icon(n), n)).join('')}</div>
     ${haIcons ? `<div class="sect-t">Home Assistant icon</div><div class="ic-mdi"><label class="search">${mdi ? `<ha-icon icon="${esc(mdi)}"></ha-icon>` : icon('search')}<input data-icon-mdi type="text" placeholder="mdi:lamp" aria-label="Home Assistant icon name" autocomplete="off" spellcheck="false" value="${esc(mdi)}"></label><button class="btn" data-act="icon-set" data-id="${esc(e.id)}" data-v="mdi">Use</button></div>` : ''}`;
 }
@@ -11373,6 +11473,11 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
       <button class="btn primary" data-act="ptz-add-save" data-id="${esc(e.id)}">Add</button></div>
     ${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : ''}
     <p class="hint">Save the position in the UniFi Protect app first, then type its name exactly as it\u2019s spelled there: Home Assistant can move the camera to it but can\u2019t list them. The button is added on this display only. Tap it to check it works.</p>`;
+}
+function favScopeSheet(ctx) {
+const {m, p} = ctx, ids = (p.shortcuts || []).filter(x => shortcutItem(m, x));
+const rows = ids.map(x => { const it = shortcutItem(m, x), e = m.entities[it.light || x] || null; return amRow('fav-scope-item', it.light ? 'sparkles' : e ? (ICON_CHOICES.includes(e.pgIcon) ? e.pgIcon : 'star') : 'star', p.aliases?.[x] || it.name || x, {chev: true, stay: true, attrs: `data-id="${esc(it.light || x)}" data-fid="${esc(x)}"`}); }).join('');
+return `${amSubHead('Favorites on every display', 'Favorites')}${amNote(`Choose one favorite to add to or remove from every display signed in as ${esc(ctx.userName || 'this user')}. Other settings stay as they are.`)}${amGroup('', rows)}${!rows ? amNote('No favorites on this display yet.') : ''}${amFoot('Administrator')}`;
 }
 // \u2500\u2500 src/ui/history.js
 const sensorIcon = kind => (kind === 'humidity' ? 'droplet' : kind?.startsWith('u:') ? 'gauge' : 'thermo');
@@ -13781,7 +13886,9 @@ const BIG = '.pg:not([data-layout=phone],[data-layout=mini],[data-layout=compact
 const ACTION_MENU_CSS = `
 ${AM}{--am-gold:#fbc56b;--am-on:#23856d;--am-off:rgba(255,255,255,.22);--am-surface:var(--tile,rgba(255,255,255,.05));--am-line:var(--stroke-hi,rgba(255,255,255,.1));
   width:min(410px,calc(100% - 32px));padding:0 16px 14px;border-radius:20px;font-size:14px;line-height:1.4}
-${LIGHT}{--am-gold:#9a6204;--am-off:rgba(0,0,0,.2);--am-surface:#fff;--am-line:rgba(29,38,48,.09);background:#eef1f5}
+${LIGHT}{--am-gold:#9a6204;--am-off:rgba(0,0,0,.2);--am-surface:#fff;--am-line:#dce2e9;background:#e7eaef}
+/* the approved dark panel and groups (the Starship and Synthwave themes keep their own) */
+.pg:not([data-theme=light],[data-skin=starship],[data-skin=synthwave]) #sheet-root .sheet.am-sheet.am-sheet.am-sheet{--am-surface:#20242a;--am-line:#2b3139;background:#171a1f;border-color:#343b44}
 ${BIG}{width:min(450px,calc(100% - 48px));font-size:15px}
 .pg[data-layout=phone] #sheet-root .sheet.am-sheet.am-sheet.am-sheet{width:100%;border-radius:18px 18px 0 0}
 
@@ -13832,11 +13939,15 @@ ${AM} .am-l{min-width:0;flex:1;overflow-wrap:anywhere}
 ${AM} .am-l small,${AM} .gsw-t small{display:block;margin-top:2px;font-size:11.5px;font-weight:400;line-height:1.35;color:var(--ink2)}
 ${AM} .gsw-t{min-width:0;flex:1}
 ${AM} .gsw-t b{font-weight:400}
+${AM} .actions-list .gn>.am-v{font-size:12px;font-weight:400}
+/* a row with no chevron ends in its label or its value: the older trailing-description rules mustn't restyle either */
+${AM} .actions-list .gn>span.am-l:last-child{margin-left:0;font-size:inherit;color:var(--ink)}
+${AM} .actions-list .gn>span.am-v:last-child{font-size:12px;color:var(--ink2)}
 ${AM} .am-v{margin-left:auto;max-width:45%;text-align:right;font-size:12px;color:var(--ink2);overflow-wrap:anywhere}
-${AM} .am-chev{display:inline-flex;flex:none;margin-left:auto;color:var(--ink3)}
+${AM} .am-chev{display:inline-flex;flex:none;margin-left:auto;color:var(--ink2)}
 ${AM} .am-v+.am-chev,${AM} .am-l+.am-chev{margin-left:4px}
 ${AM} .am-l+.am-chev{margin-left:auto}
-${AM} .am-chev svg.i{width:15px;height:15px}
+${AM} .am-chev svg.i{width:17px;height:17px}
 ${AM} .gn.danger{color:var(--bad)}
 ${AM} .gn.danger .st{color:var(--bad)}
 ${AM} .gn:disabled{opacity:.45}
@@ -13860,15 +13971,17 @@ ${AM} .am-ch{display:flex;align-items:center;justify-content:space-between;gap:1
 ${AM} .am-ch b{font-weight:600;font-variant-numeric:tabular-nums}
 ${AM} .am-range{cursor:pointer;touch-action:none;outline:0}
 ${AM} .am-track{position:relative;height:26px;margin-top:4px}
-${AM} .am-track::before{content:"";position:absolute;left:0;right:0;top:10px;height:6px;border-radius:4px;background:var(--track)}
-${AM} .am-track i{position:absolute;left:0;top:10px;height:6px;width:calc(var(--v) * 100%);border-radius:4px;background:rgb(var(--tglow))}
-${AM} .am-track::after{content:"";position:absolute;top:4px;left:calc(var(--v) * 100% - 9px);width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+${AM} .am-track::before{content:"";position:absolute;left:0;right:0;top:11px;height:4px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent)}
+${AM} .am-track i{position:absolute;left:0;top:11px;height:4px;width:calc(var(--v) * 100%);border-radius:3px;background:rgb(var(--tglow))}
+${AM} .am-track::after{content:"";position:absolute;top:6px;left:calc(var(--v) * 100% - 7px);width:14px;height:14px;border-radius:50%;background:rgb(var(--tglow));box-shadow:0 0 0 2px var(--am-surface)}
 ${AM} .am-seg{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0 0;padding:0;border:0;background:none}
-${AM} .am-seg button{flex:1 1 0;min-width:max-content;min-height:34px;margin:0;padding:5px 9px;display:flex;align-items:center;justify-content:center;text-align:center;border:0;border-radius:8px;background:var(--track);color:var(--ink);font:inherit;font-size:12.5px}
-${AM} .am-seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink,#fff)}
+${AM} .am-seg button{flex:1 1 0;min-width:max-content;height:34px;min-height:34px;margin:0;padding:0 9px;display:flex;align-items:center;justify-content:center;text-align:center;border:0;border-radius:7px;background:color-mix(in srgb,var(--ink) 9%,var(--am-surface));color:var(--ink);font:inherit;font-size:12.5px;box-shadow:none}
+${AM} .am-seg button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 52%,var(--am-surface));color:var(--ink)}
 ${AM} .am-seg button:disabled{opacity:.4}
-${AM} .gn.am-ctl .cpick{height:18px;border-radius:9px;margin:8px 0 3px}
-${AM} .gn.am-ctl .cpick i{width:22px;height:22px;margin:-11px 0 0 -11px;border-width:2px}
+/* Hue and Saturation, as approved: plain rails like Brightness (the finger still gets the full height) */
+${AM} .gn.am-ctl .cpick{height:26px;margin:4px 0 0;border-radius:0;box-shadow:none;background:linear-gradient(90deg,var(--accent) 0 calc(18px + var(--v) * (100% - 36px)),color-mix(in srgb,var(--ink) 10%,transparent) 0) center/100% 4px no-repeat}
+${AM} .gn.am-ctl .cpick i{width:14px;height:14px;margin:-7px 0 0 -7px;border:0;background:var(--accent)!important;box-shadow:0 0 0 2px var(--am-surface)}
+${AM} .am-preview{height:8px;margin:14px 0 4px;border-radius:4px;background:var(--c)}
 
 /* a list row with its own star: the name applies it, the star only keeps it */
 ${AM} .am-fx{display:flex;align-items:stretch;min-height:44px}
@@ -13892,6 +14005,8 @@ ${AM} .am-swatch[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(-
 ${AM} .am-swslot .am-star{width:36px;height:32px;border-radius:8px}
 ${AM} .am-swslot .am-star svg.i{width:15px;height:15px}
 ${AM} .am-whites{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+${AM} .am-range .am-whites{gap:7px;margin-top:6px}
+${AM} .am-range .am-whites button{width:24px;height:24px}
 ${AM} .am-whites button{width:30px;height:30px;padding:0;border-radius:50%;border:2px solid transparent;background:var(--c);cursor:pointer}
 ${AM} .am-whites button[aria-pressed=true]{border-color:var(--ink)}
 ${AM} .am-levels{display:flex;gap:5px;margin-top:9px}
@@ -13910,10 +14025,18 @@ ${AM} .am-scope label:has(input:checked){outline:1px solid var(--accent)}
 ${AM} .am-scope input{margin:3px 0;accent-color:var(--accent)}
 ${AM} .am-scope b{display:block;font-weight:600}
 ${AM} .am-scope small{display:block;margin-top:2px;font-size:11.5px;color:var(--ink2)}
-${AM} .am-field{display:grid;gap:6px;margin:2px 0 12px}
-${AM} .am-field .field{height:44px;font-size:15px;border-radius:10px}
+${AM} .am-check{display:flex;align-items:flex-start;gap:10px;margin-top:8px;padding:12px;border-radius:10px;background:var(--am-surface);cursor:pointer}
+${AM} .am-check input{margin:3px 0;accent-color:var(--accent)}
+${AM} .am-check b{display:block;font-weight:600}
+${AM} .am-check small{display:block;margin-top:2px;font-size:11.5px;color:var(--ink2)}
+/* Also rename its device only matters with Home Assistant chosen */
+${AM} .am-scope:not(:has(input[value=ha]:checked))~.am-check[data-am-dev]{display:none}
+${AM} .am-field{display:grid;gap:7px;margin:2px 0 12px}
+${AM} .am-flabel{font-size:14px;color:var(--ink)}
+${AM} .am-field .field{height:42px;padding:0 12px;font-size:14.5px;font-weight:400;border-radius:9px;background:var(--am-surface);border:1px solid var(--am-line)}
 ${AM} .am-bar{display:flex;gap:8px;margin-top:14px}
-${AM} .am-bar .btn{flex:1;height:44px;border-radius:10px;font-size:14px}
+${AM} .am-bar .btn{flex:1;justify-content:center;text-align:center;height:42px;border-radius:9px;font-size:14px;font-weight:600;background:var(--am-surface);color:var(--ink);border:0}
+${AM} .am-bar .btn.primary{background:var(--accent);color:var(--accent-ink,#fff)}
 ${AM} .am-foot{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-top:14px;font-size:10.5px;color:var(--ink2);overflow-wrap:anywhere}
 ${AM} .am-foot b{font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
 ${AM} .am-foot .menu-id{margin:0;padding:0;font-size:10.5px;text-align:right}
@@ -16504,6 +16627,63 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:var(--accen
       ${!m.rooms[p.room] ? row('data-act="space-add"', 'plus', 'A device to the Custom Home room', 'Lights, locks, doors & more') : row('data-act="set-open" data-v="find"', 'search', 'A device to the room card', 'Find a Device, then Move to another room')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;
+}
+// \u2500\u2500 src/core/propsync.js
+const has = (list, id) => (list || []).includes(id);
+const setIn = (list, id, on) => (on ? [...new Set([...(list || []), id])] : (list || []).filter(x => x !== id));
+const member = field => ({
+get: (p, id) => has(p[field], id),
+patch: (p, id, on) => (has(p[field], id) === on ? null : {[field]: setIn(p[field], id, on)}),
+});
+const keyed = field => ({
+get: (p, id) => p[field]?.[id] ?? null,
+patch: (p, id, v) => {
+if ((p[field]?.[id] ?? null) === (v ?? null)) return null;
+const next = {...(p[field] || {})};
+if (v == null) delete next[id]; else next[id] = v;
+return {[field]: next};
+},
+});
+const SYNC_PROPS = {
+ask: member('askFirst'),
+monitor: member('lightsIgnored'),
+watch: member('secureIgnored'),
+icon: keyed('icons'),
+name: keyed('aliases'),
+place: keyed('placed'),
+alloff: {
+get: (p, id, e) => isHeldOut(p, e || {id}),
+patch: (p, id, out, e) => {
+if (isHeldOut(p, e || {id}) === out) return null;
+const app = isAppliance(e);
+return out ? {allOffSkip: app ? (p.allOffSkip || []) : setIn(p.allOffSkip, id, true), allOffKeep: setIn(p.allOffKeep, id, false)}
+: {allOffSkip: setIn(p.allOffSkip, id, false), allOffKeep: app ? setIn(p.allOffKeep, id, true) : (p.allOffKeep || [])};
+},
+},
+fav: {
+get: (p, id) => has(p.shortcuts, id),
+patch: (p, id, on) => {
+if (has(p.shortcuts, id) === on) return null;
+const r = favApply(p.shortcuts || [], id, on, {max: FAV_MAX});
+return r.full ? {full: true} : {shortcuts: r.list};
+},
+},
+};
+function syncPatch(prop, id, value, e, tally = {changed: 0, same: 0, full: 0}, before = {}) {
+const P = SYNC_PROPS[prop];
+if (!P) throw new Error(`No such property: ${prop}`);
+return p => {
+const patch = P.patch(p, id, value, e);
+if (!patch) { tally.same++; return null; }
+if (patch.full) { tally.full++; return null; }
+before[p.id] = P.get(p, id, e);
+tally.changed++;
+return patch;
+};
+}
+function syncUndo(prop, id, value, e, before) {
+const P = SYNC_PROPS[prop];
+return p => (p.id in before && P.get(p, id, e) === value ? P.patch(p, id, before[p.id], e) : null);
 }
 // \u2500\u2500 src/core/camstatus.js
 const CAM_STALL_MS = 4000, CAM_START_MS = 20000;
@@ -20062,7 +20242,8 @@ return dockBottom != null && y > dockBottom;
 const SCRIPT_URL = scriptUrlOf(new Error().stack);
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'icons', 'placed', 'roomSensors', 'contactKinds', 'laundryPicks', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
 const HOLD_MS = 480;
-const AM_SHEETS = new Set(['item', 'team-menu', 'car-menu', 'car-row', 'car-part', 'ann-grp', 'ann-spk', 'hacard-menu', 'homecard', 'issue', 'lon-menu', 'son-menu', 'pg-menu', 'page', 'source', 'player-info', 'tile-card', 'find-id', 'addbox']);
+const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor'};
+const AM_SHEETS = new Set(['item', 'fav-scope', 'team-menu', 'car-menu', 'car-row', 'car-part', 'ann-grp', 'ann-spk', 'hacard-menu', 'homecard', 'issue', 'lon-menu', 'son-menu', 'pg-menu', 'page', 'source', 'player-info', 'tile-card', 'find-id', 'addbox']);
 const PRESS_MS = 180;
 const IDLE_CHECK_MS = 5000;
 const PROTECT_CHECK_MS = 45000;
@@ -21165,11 +21346,55 @@ if (!this._hass?.user?.is_admin || this._profile.locked || this._model?.ptzItems
 if (id.startsWith('area.')) return (this._registries.areas || []).some(a => a.area_id === id.slice(5));
 return (this._registries.entities || []).some(e => e.entity_id === id);
 }
-async _haRename({id, name}) {
+_haDeviceOf(id) {
+if (!id || id.startsWith('area.') || !this._haRenamable(id)) return null;
+const did = (this._registries.entities || []).find(e => e.entity_id === id)?.device_id, d = did && (this._registries.devices || []).find(x => x.id === did);
+return d ? {id: d.id, name: d.name || ''} : null;
+}
+async _haIcon(id, v) {
+const was = (this._hass.entities?.[id]?.icon) ?? null;
+try { await this._hass.connection.sendMessagePromise({type: 'config/entity_registry/update', entity_id: id, icon: v || null}); }
+catch (err) { noteError('icon', err); return this._toast('Home Assistant didn\u2019t take the icon', 'alert'); }
+const r = await this._store.patchAll(p => (p.icons?.[id] != null ? {icons: Object.fromEntries(Object.entries(p.icons).filter(([k]) => k !== id))} : null));
+if (r.changed) { this._profile = this._store.current(); this._refresh(); }
+const undo = () => this._hass.connection.sendMessagePromise({type: 'config/entity_registry/update', entity_id: id, icon: was}).catch(err => { noteError('icon', err); this._toast('Home Assistant didn\u2019t take the icon back', 'alert'); });
+this._toast(`${v ? 'New icon' : 'Usual icon'} in Home Assistant${r.changed && !r.synced ? ' \u00b7 the displays\u2019 own icons are cleared here, the rest when Home Assistant is reachable' : ''}`, 'check', undo, 6000);
+}
+async _propAll(prop, id, given) {
+if (!this._hass.user?.is_admin || this._profile.locked) return this._toast('Only an administrator can change every display', 'lock');
+const P = SYNC_PROPS[prop], e = this._model.entities[id] || null;
+if (!P) return;
+const value = given !== undefined ? given : P.get(this._profile, id, e), tally = {changed: 0, same: 0, full: 0}, before = {};
+const r = await this._store.patchAll(syncPatch(prop, id, value, e, tally, before));
+this._profile = this._store.current(); this._refresh();
+const label = prop === 'fav' ? (value ? 'Favorite added' : 'Favorite removed') : SYNC_LABEL[prop] || 'Setting', undo = tally.changed ? () => this._store.patchAll(syncUndo(prop, id, value, e, before)).then(() => { this._profile = this._store.current(); this._refresh(); }) : null;
+const bits = [tally.changed ? `${label}${prop === 'fav' ? ' on' : ' copied to'} ${tally.changed} display${tally.changed === 1 ? '' : 's'}` : `Every display already matches`, tally.changed && tally.same > (given === undefined ? 1 : 0) ? `${tally.same - (given === undefined ? 1 : 0)} already matched` : '', tally.full ? `${tally.full} full (24 favorites)` : '', tally.changed && !r.synced ? 'sync pending' : ''];
+this._toast(bits.filter(Boolean).join(' \u00b7 '), tally.full ? 'alert' : 'check', undo, 6000);
+}
+async _iconAll(id, v) {
+const before = {};
+const r = await this._store.patchAll(p => {
+const was = p.icons?.[id] ?? null;
+if ((was || '') === (v || '')) return null;
+before[p.id] = was;
+const icons = {...(p.icons || {})};
+if (v) icons[id] = v; else delete icons[id];
+return {icons};
+});
+this._profile = this._store.current(); this._refresh();
+const undo = () => this._store.patchAll(p => (p.id in before && (p.icons?.[id] ?? null) === (v || null) ? {icons: (({[id]: _x, ...rest}) => (before[p.id] ? {...rest, [id]: before[p.id]} : rest))(p.icons || {})} : null)).then(() => { this._profile = this._store.current(); this._refresh(); });
+this._toast(`Icon on ${r.changed} display${r.changed === 1 ? '' : 's'}${r.skipped ? ` \u00b7 ${r.skipped} already had it` : ''}${r.changed && !r.synced ? ' \u00b7 sync pending' : ''}`, 'check', r.changed ? undo : null, 6000);
+}
+async _haRename({id, name, device = null}) {
 const area = id.startsWith('area.');
 try {
 await this._hass.connection.sendMessagePromise(area ? {type: 'config/area_registry/update', area_id: id.slice(5), name} : {type: 'config/entity_registry/update', entity_id: id, name});
 } catch (err) { noteError('rename', err); return this._toast('Home Assistant didn\u2019t take the new name', 'alert'); }
+if (device) {
+try { await this._hass.connection.sendMessagePromise({type: 'config/device_registry/update', device_id: device, name_by_user: name}); }
+catch (err) { noteError('rename', err); this._toast(`Renamed in Home Assistant \u00b7 \u201c${name}\u201d \u00b7 its device kept its old name (Home Assistant refused it)`, 'alert', null, 7000); }
+this._reloadRegistries();
+}
 const r = await this._store.patchAll(p => (p.aliases?.[id] != null ? {aliases: Object.fromEntries(Object.entries(p.aliases).filter(([k]) => k !== id))} : null));
 if (r.changed) { this._profile = this._store.current(); this._refresh(); }
 this._toast(`Renamed in Home Assistant \u00b7 \u201c${name}\u201d${r.changed && !r.synced ? ' \u00b7 the displays\u2019 own names are cleared here, the rest when Home Assistant is reachable' : ''}`, 'check', null, r.changed && !r.synced ? 6000 : 0);
@@ -21909,6 +22134,7 @@ else if (s.type === 'picker' && s.target === 'camera') html = pickerSheet(ctx.m,
 else if (s.type === 'picker' && s.target === 'lightmon') html = pickerSheet(ctx.m, ctx.p.lightsIgnored, s.group, s.q, lightMonPicker(ctx.p), ctx.p.showIds);
 else if (s.type === 'picker' && s.target === 'pgbutton') { const pk = pgPicker(ctx, this._tabs()); html = pickerSheet(ctx.m, pk.chosen, s.group, s.q, pk, ctx.p.showIds); }
 else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p), ctx.p.showIds) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q, null, ctx.p.showIds);
+else if (s.type === 'fav-scope') html = favScopeSheet(ctx);
 else if (s.type === 'icon-pick') html = iconSheet(ctx, s, typeof customElements !== 'undefined' && !!customElements.get('ha-icon'));
 else if (s.type === 'airvac') html = airvacSheet(ctx, s.id);
 else if (s.type === 'homecard') html = homeCardSheet(ctx, s.id);
@@ -21925,7 +22151,7 @@ html = tilePopSheet(ctx, s, e?.kind === 'climate' ? {thermostat: thermostatCard(
 if (!html) { this._sheet = null; return this._renderSheet(ctx); }
 }
 else if (s.type === 'addbox') html = addBoxSheet();
-else if (s.type === 'source') html = sourceSheet(ctx, s.which, {page: !!s.page});
+else if (s.type === 'source') html = sourceSheet(ctx, s.which, {page: !!s.page, sub: s.sub || null});
 else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
 else if (s.type === 'pg-menu') html = pgMenuSheet(ctx, this._tabs());
 else if (s.type === 'lights-on') html = lightsOnSheet(ctx, s);
@@ -22024,16 +22250,17 @@ const shown = roomSensors(ctx.m, s.room, ctx.p);
 if (shown.length && !shown.some(x => x.id === s.id)) { this._sheet = {...s, id: shown[0].id}; this._loadHistory(); return this._renderSheet(ctx); }
 html = historySheet(ctx, s, this._hist.get(`${s.id}|${s.range}`));
 }
-if (s.tile && !s.sub && !s.renaming) html = withTileGroup(html, tileGroup(ctx, s.tile));
+if (s.tile && s.type === 'item') { if (s.sub === 'tile') html = html.replace('<!--am-tile-group-->', tileGroup(ctx, s.tile).replace(/^<div class="actions-list tt-menu"><button[^>]*data-act="state-history"[^]*?<\/button><\/div>/, '').replace('<div class="sect-t tt-grp">This tile</div>', '')); }
+else if (s.tile && !s.sub && !s.renaming) html = withTileGroup(html, tileGroup(ctx, s.tile));
 const am = AM_SHEETS.has(s.type) || /class="sheet-h am-head/.test(html);
-if (am && !/class="sheet-h am-head/.test(html)) html = amChevrons(html);
+if (am && !/class="sheet-h am-head/.test(html)) html = amLegacy(html, ctx.p?.locked ? 'Interface locked' : ctx.admin ? 'Administrator' : 'This display');
 const fresh = !root.querySelector('.sheet');
 if (fresh) root.innerHTML = '<div class="scrim" data-act="close-sheet"></div><div class="sheet" role="dialog"></div>';
 const sheet = root.querySelector('.sheet');
 const ownBack = /data-act="bback"/.test(html);
 const hasBack = !!s.back || (s.type === 'item' && !!(s.sub || s.renaming));
 if (hasBack && !ownBack) {
-const bk = `<button class="iconbtn sheet-back" data-act="sheet-back" aria-label="Back" data-tip="Back">${icon('back')}</button>`;
+const bk = `<button class="iconbtn sheet-back" data-act="sheet-back" aria-label="Back" data-tip="Back">${icon('arrowl')}</button>`;
 html = /<div class="sheet-h( am-head[^"]*)?">/.test(html) ? html.replace(/<div class="sheet-h( am-head[^"]*)?">/, (x, more) => `<div class="sheet-h${more || ''} has-back">${bk}`) : `<div class="sheet-h has-back sheet-h-bare">${bk}</div>${html}`;
 }
 html = (hasBack || ownBack ? sheetFloatX.replace('<div class="sheet-fx">', `<div class="sheet-fx has-back"><button class="iconbtn" data-act="${ownBack ? 'bback' : 'sheet-back'}" aria-label="Back" tabindex="-1">${icon('back')}</button>`) : sheetFloatX) + html;
@@ -22322,8 +22549,26 @@ if (mk) { mk.style.left = `${50 + Math.cos(a) * s / 2}%`; mk.style.top = `${50 +
 const hl = root.querySelector('[data-am-hue]'), sl = root.querySelector('[data-am-sat]');
 if (hl) hl.textContent = `${h}\u00b0`;
 if (sl) sl.textContent = `${s}%`;
+root.querySelector('[data-am-preview]')?.style.setProperty('--c', `hsl(${h},100%,${100 - s / 2}%)`);
 if (!bars) return;
 for (const c of root.querySelectorAll('[data-cpick]')) { c.style.setProperty('--h', h); c.style.setProperty('--v', (c.dataset.cpick === 'hue' ? h / 360 : s / 100).toFixed(3)); }
+}
+_amSnap(g, raw) {
+const v = Math.round((raw - g.min) / g.ustep) * g.ustep + g.min;
+return Math.round(Math.min(g.max, Math.max(g.min, v)) * 1000) / 1000;
+}
+_amUnitText(e, unit, val) {
+if (unit === 'kelvin') return `${Math.round(val)} K`;
+const shown = e?.show && e.show !== e.unit ? convertTemp(val, e.unit, e.show) : val;
+return `${Number.isInteger(shown) ? shown : Math.round(shown * 10) / 10}\u00b0${e?.show || e?.unit || ''}`;
+}
+_amUnitSet(e, unit, w, val) {
+if (!e) return;
+if (unit === 'kelvin') return this._act({dataset: {act: 'kelvin', id: e.id, k: String(Math.round(val))}});
+const gap = setpointGap(e);
+const v = w === 'low' && e.high != null ? Math.min(val, e.high - gap) : w === 'high' && e.low != null ? Math.max(val, e.low + gap) : val;
+this._setpointLater(e.id, {[w || 'target']: v});
+this._render();
 }
 _amKey(ev) {
 const el = ev.target, k = ev.key, up = /^(ArrowUp|ArrowRight|PageUp)$/.test(k), dn = /^(ArrowDown|ArrowLeft|PageDown)$/.test(k);
@@ -22338,6 +22583,12 @@ return true;
 }
 const e = this._model.entities[el.dataset.vs];
 if (!e) return true;
+if (el.dataset.unit) {
+const g = {min: +el.dataset.min, max: +el.dataset.max, ustep: +el.dataset.step || 1}, now = +el.getAttribute('aria-valuenow');
+const val = k === 'Home' ? g.min : k === 'End' ? g.max : this._amSnap(g, now + (up ? 1 : -1) * g.ustep * (/Page/.test(k) ? 10 : 1));
+this._amUnitSet(e, el.dataset.unit, el.dataset.w || null, val);
+return true;
+}
 const step = +el.dataset.step || 5, now = +el.getAttribute('aria-valuenow') || 0;
 const pct = k === 'Home' ? 0 : k === 'End' ? 100 : Math.max(0, Math.min(100, now + (up ? step : -step) * (/Page/.test(k) ? 2 : 1)));
 if (e.kind === 'fan') { const st = pct ? Math.max(1, Math.ceil(pct / 100 * e.speeds)) : 0; this._act({dataset: {act: 'fan-speed', id: e.id, v: String(st)}}); }
@@ -23358,6 +23609,7 @@ const s = this._sheet;
 this._sheet = s?.back || null;
 if (s?.eid && this._sheet?.id === s.eid) this._sheet.asked = true;
 if (s?.haRename) { this._sheet = s.back?.back || null; this._haRename(s.haRename); return this._render(); }
+if (s?.haIcon) { this._sheet = s.back?.back || null; this._haIcon(s.haIcon.id, s.haIcon.v); return this._render(); }
 if (s?.calls) this._runSensitive(s);
 if (s?.patch) this._optimistic(s.eid, s.patch);
 return this._render();
@@ -23441,6 +23693,7 @@ return this._render();
 case 'climate-more': return this._save({climateOpen: !this._profile.climateOpen});
 case 'sec-fold': { const k = el.dataset.v, f = this._profile.secFold || []; this._haptic(); return this._save({secFold: f.includes(k) ? f.filter(x => x !== k) : [...f, k]}); }
 case 'hvac': this._call(hvacModeCalls(e, el.dataset.v)); return this._optimistic(id, {mode: el.dataset.v});
+case 'climpreset': if (e?.kind === 'climate') { this._call([{domain: 'climate', service: 'set_preset_mode', data: {entity_id: e.id, preset_mode: el.dataset.v}}]); return this._optimistic(id, {preset: el.dataset.v}); } return;
 case 'fanmode': this._call(fanModeCalls(e, el.dataset.v)); return this._optimistic(id, {fanMode: el.dataset.v});
 case 'sel-player': this._selPlayer = id; return this._render();
 case 'mpower': this._keepPlayer(); this._call(powerCalls(e, el.dataset.v === 'on')); return this._optimistic(id, {state: el.dataset.v === 'on' ? 'on' : 'off'});
@@ -23646,9 +23899,9 @@ if (this._sheet?.type === 'ann-pick' && this._arrange?.startsWith('ann:')) { thi
 if (this._sheet?.bell) this._bellRelease();
 this._sheet = el?.matches?.('.scrim') || el?.closest?.('.sheet-h, .sheet-fx') ? null : this._sheet?.back || null; return this._render();
 case 'sheet-back':
-if (this._sheet?.type === 'item' && (this._sheet.sub || this._sheet.renaming)) { this._sheet = {...this._sheet, sub: null, renaming: false, seen: null}; return this._render(); }
+if ((this._sheet?.type === 'item' || this._sheet?.type === 'source') && (this._sheet.sub || this._sheet.renaming)) { this._sheet = {...this._sheet, sub: null, renaming: false, seen: null}; return this._render(); }
 if (this._sheet?.bell) this._bellRelease(); this._sheet = this._sheet?.back || null; return this._render();
-case 'am-sub': if (this._sheet?.type === 'item') { this._sheet = {...this._sheet, sub: el.dataset.v, seen: el.dataset.v === 'camfav' ? camScIds(this._ctx(), id || this._sheet.id) : null}; this._render(); } return;
+case 'am-sub': if (this._sheet?.type === 'item' || this._sheet?.type === 'source') { this._sheet = {...this._sheet, sub: el.dataset.v, seen: el.dataset.v === 'camfav' ? camScIds(this._ctx(), id || this._sheet.id) : null}; this._render(); } return;
 case 'bell-on': return this._save({doorbell: cleanDoorbell({...this._profile.doorbell, on: !this._profile.doorbell?.on})});
 case 'bell-buttons': this._sheet = {type: 'picker', target: 'bell', group: 'Lights', q: ''}; return this._render();
 case 'bell-secs': return this._save({doorbell: cleanDoorbell({...this._profile.doorbell, secs: +el.dataset.v})});
@@ -23839,7 +24092,7 @@ if (host) { host.replaceChildren(); host._failed = false; host._loading = false;
 if (this._camWatch) { clearInterval(this._camWatch.timer); this._camWatch = null; }
 return this._render();
 }
-case 'icon-open': if (!e) return; this._sheet = {type: 'icon-pick', id, back: this._sheet}; return this._render();
+case 'icon-open': if (!e) return; this._sheet = {type: 'icon-pick', id, back: this._sheet, haRenamable: this._haRenamable(id)}; return this._render();
 case 'icon-set': {
 if (!e) return;
 let v = el.dataset.v || '';
@@ -23848,6 +24101,13 @@ v = (this.shadowRoot.querySelector('[data-icon-mdi]')?.value || '').trim().toLow
 if (v && !v.startsWith('mdi:')) v = `mdi:${v}`;
 if (v && !/^mdi:[a-z0-9-]{1,60}$/.test(v)) return this._toast('That isn\u2019t an icon name: try one like mdi:lamp', 'alert', null, 4000);
 }
+const scope = this._hass.user?.is_admin && !this._profile.locked ? this.shadowRoot.querySelector('input[name=am-scope]:checked')?.value || 'local' : 'local';
+if (scope === 'ha') {
+if (v && !v.startsWith('mdi:')) return this._toast('Home Assistant takes its own icons only: type one like mdi:lamp, or choose Default', 'alert', null, 5000);
+this._sheet = {type: 'confirm', ic: 'pencil', title: 'Change the icon in Home Assistant?', detail: `${e.name} gets ${v ? v : 'its usual icon'} for everyone: every display, and Home Assistant itself. Its ID stays ${id}.`, ok: 'Change icon', haIcon: {id, v}, back: this._sheet};
+return this._render();
+}
+if (scope === 'all') { this._sheet = this._sheet?.back || null; return this._iconAll(id, v); }
 const {[id]: _old, ...icons} = this._profile.icons || {};
 if (v) icons[id] = v;
 this._sheet = this._sheet?.back || null;
@@ -24007,7 +24267,7 @@ this._toast(`Playing \u201c${c.title || 'media'}\u201d on ${player?.name || 'the
 this._sheet = s.back || null;
 return this._render();
 }
-case 'weather': this._sheet = {type: 'weather', id}; return this._render();
+case 'weather': this._sheet = {type: 'weather', id, back: this._sheet?.type === 'source' ? this._sheet : null}; return this._render();
 case 'person': this._sheet = {type: 'person', id}; return this._render();
 case 'ring-find-open': this._sheet = {type: 'ring-find'}; return this._render();
 case 'msg-to': { const to = this._msg?.to || []; this._msg = {...this._msg, to: to.includes(id) ? to.filter(x => x !== id) : [...to, id]}; return this._render(); }
@@ -24181,12 +24441,14 @@ return this._save({climateShortcuts: had ? list.filter(x => x !== id) : [...list
 const list = this._profile.shortcuts;
 return this._save({shortcuts: list.includes(id) ? list.filter(x => x !== id) : [...list, id]});
 }
-case 'rename': this._sheet = {type: 'item', id, section: this._sheet?.section || null, back: this._sheet?.back || null, tile: this._sheet?.tile, haName: this._haName(id), renaming: true, haRenamable: this._haRenamable(id)}; return this._render();
+case 'rename': this._sheet = {type: 'item', id, section: this._sheet?.section || null, back: this._sheet?.back || null, tile: this._sheet?.tile, haName: this._haName(id), renaming: true, haRenamable: this._haRenamable(id), haDevice: this._haDeviceOf(id)}; return this._render();
 case 'ha-rename': {
 const name = this.shadowRoot.querySelector('[data-alias-input]')?.value.trim().slice(0, 100), was = this._haName(id);
 if (!name || !this._haRenamable(id)) return;
-if (name === was) return this._toast('That\u2019s already its name in Home Assistant', 'check');
-this._sheet = {type: 'confirm', ic: 'pencil', title: `Rename in Home Assistant?`, detail: `\u201c${was}\u201d becomes \u201c${name}\u201d for everyone: every display, and Home Assistant itself. Automations keep working; its ID stays ${id}.`, ok: 'Rename', haRename: {id, name}, back: this._sheet};
+const devId = this.shadowRoot.querySelector('[data-am-device]:checked')?.value || null, dev = devId && this._haDeviceOf(id)?.id === devId ? this._haDeviceOf(id) : null;
+if (name === was && !dev) return this._toast('That\u2019s already its name in Home Assistant', 'check');
+this._sheet = {type: 'confirm', ic: 'pencil', title: `Rename in Home Assistant?`, detail: `\u201c${was}\u201d becomes \u201c${name}\u201d for everyone: every display, and Home Assistant itself. Automations keep working; its ID stays ${id}.`, ok: 'Rename', haRename: {id, name, device: dev ? dev.id : null}, back: this._sheet};
+if (dev) this._sheet.detail += ` Its device \u201c${dev.name}\u201d takes the name too; the device\u2019s ID stays the same.`;
 return this._render();
 }
 case 'alias-save': {
@@ -24196,6 +24458,14 @@ if (scope === 'all') return this._aliasAll(id, this.shadowRoot.querySelector('[d
 return this._setAlias(id, this.shadowRoot.querySelector('[data-alias-input]')?.value.trim());
 }
 case 'hide-all': return this._hideAll(el.dataset.sec, id);
+case 'fav-scope': if (!this._hass.user?.is_admin || this._profile.locked) return; this._sheet = {type: 'fav-scope', back: this._sheet}; return this._render();
+case 'fav-scope-item': {
+const tid = el.dataset.id, ent = this._model.entities[tid];
+if (!ent) return;
+this._sheet = {type: 'item', id: tid, section: 'shortcuts', haName: this._haName(tid), sub: 'sync', back: this._sheet};
+return this._render();
+}
+case 'prop-all': return this._propAll(el.dataset.prop, el.dataset.fid || id, el.dataset.on != null ? el.dataset.on === '1' : undefined);
 case 'alias-reset': return this._setAlias(id, '');
 case 'move': {
 const sec = el.dataset.sec;
@@ -25173,7 +25443,8 @@ if (vs) {
 vs.setPointerCapture(ev.pointerId);
 this._drag = true;
 const horiz = vs.classList.contains('am-range');
-this._g = {vs, horiz, id: vs.dataset.vs, e: this._model.entities[vs.dataset.vs], rect: (horiz ? vs.querySelector('.am-track') : vs).getBoundingClientRect()};
+this._g = {vs, horiz, id: vs.dataset.vs, e: this._model.entities[vs.dataset.vs], rect: (horiz ? vs.querySelector('.am-track') : vs).getBoundingClientRect(),
+unit: vs.dataset.unit || null, min: +vs.dataset.min, max: +vs.dataset.max, ustep: +vs.dataset.step || 1, w: vs.dataset.w || null};
 return this._move(ev);
 }
 const wh = ev.target.closest('[data-wheel]');
@@ -25301,6 +25572,14 @@ g.sat = Math.min(100, Math.round(Math.hypot(x, y) / (r.width / 2) * 100));
 g.moved = true;
 return this._amColor(g.hue, g.sat);
 }
+if (g.vs && g.unit) {
+const v = clamp01((ev.clientX - g.rect.left) / g.rect.width), val = this._amSnap(g, g.min + v * (g.max - g.min));
+g.vs.style.setProperty('--v', (val - g.min) / ((g.max - g.min) || 1));
+g.vs.setAttribute('aria-valuenow', val);
+g.vs.querySelector('.val').textContent = this._amUnitText(g.e, g.unit, val);
+g.val = val;
+return;
+}
 if (g.vs) {
 const v = g.horiz ? clamp01((ev.clientX - g.rect.left) / g.rect.width) : clamp01(1 - (ev.clientY - g.rect.top) / g.rect.height), pct = Math.round(v * 100);
 g.vs.style.setProperty('--v', v);
@@ -25411,6 +25690,11 @@ if (e && g.val != null) { const at = g.val * g.dur; this._keepPlayer(); this._ca
 return this._haptic();
 }
 if (e && g.val != null) { this._call([...volumeCalls(e, g.val), ...(e.muted ? muteCalls(e, false) : [])]); this._optimistic(e.id, {volume: Math.round(g.val * 100) / 100, muted: false}); }
+return this._haptic();
+}
+if (g.vs && g.unit) {
+this._drag = false;
+if (g.val != null) this._amUnitSet(this._model.entities[g.id], g.unit, g.w, g.val);
 return this._haptic();
 }
 if (g.vs) {

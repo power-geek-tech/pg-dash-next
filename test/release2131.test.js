@@ -64,7 +64,7 @@ test('device lists show each row’s ID, and none with the setting off', () => {
     ['volume from', q => volumeFromSheet(m, player, q.showIds)],
     ['group', q => groupSheet(m, player, media.slice(1), q.showIds)],
     ['players', q => playerPickerSheet(ctx(q), {mode: 'add'})],
-    ['source', q => sourceSheet(ctx(q), 'in')],
+    ['source', q => sourceSheet(ctx(q), 'in', {sub: 'pick'})],
   ];
   for (const [name, f] of cases) {
     const on = rows(f(p));

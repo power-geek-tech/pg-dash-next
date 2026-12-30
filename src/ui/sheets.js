@@ -16,7 +16,7 @@ import {CONTACT_WORDS, CONTACT_SECTIONS, PLACEABLE} from '../core/finder.js';
 import {roomSensors} from '../core/history.js';
 import {roomOf} from '../core/spaces.js';
 import {ptzSection, patrolSection} from '../core/ptz.js';
-import {SWATCHES, fxId, plainEffect} from '../core/lightfx.js';
+import {SWATCHES, fxId, plainEffect, isFxId, shortcutItem} from '../core/lightfx.js';
 import {CAM_SC_MAX} from '../core/profiles.js';
 import {deviceTileSize, tileOnlyPhoto} from '../core/tilephotos.js';
 import {photoRows} from './photorows.js';
@@ -24,8 +24,8 @@ import {roomPicLayer} from './roompic.js';
 import {airTip} from '../core/airing.js';
 import {favEligible} from '../core/favorites.js';
 import {stateKind} from '../core/statehistory.js';
-import {amClimate} from './climate.js';
-import {favStar, amHead, amSubHead, amGroup, amRow, amSwitch, amSlider, amSeg, amFxRow, amNote, amFoot, amWheel, DRILL_ACTS} from './actionmenu.js';
+import {amClimate, amClimateFan, amClimateFanValue} from './climate.js';
+import {favStar, amHead, amSubHead, amGroup, amRow, amSwitch, amSlider, amUnitSlider, amSeg, amFxRow, amNote, amFoot, amWheel, DRILL_ACTS} from './actionmenu.js';
 
 export const closeX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 /**
@@ -100,11 +100,13 @@ export function lightSheet(e, ctx, s = {}) {
   const whites = e.kelvinRange ? (() => {
     const [lo, hi] = e.kelvinRange, ks = [...new Set([lo, ...WHITES.filter(k => k > lo + 150 && k < hi - 150), hi].map(k => Math.round(k)))];
     const white = !HUE_MODE_RE.test(e.colorMode || '') && e.kelvin;
-    return `<div class="gn am-ctl"><div class="am-ch"><span>White temperature</span><b class="num">${white && e.on ? `${Math.round(e.kelvin / 100) * 100} K` : `${lo}–${hi} K`}</b></div><div class="am-whites">${ks.map(k => `<button type="button" style="--c:rgb(${glowOf({kelvin: k})})" data-act="kelvin" data-stay data-id="${id}" data-k="${k}" aria-pressed="${white && e.on && Math.abs(e.kelvin - k) < 300 ? 'true' : 'false'}" aria-label="${k} K" data-tip="${k} K"></button>`).join('')}</div></div>`;
+    // As approved: a slider across the light's own range; its usual whites stay as quick picks under it.
+    const now = Math.round(Math.min(hi, Math.max(lo, white && e.on ? e.kelvin : (lo + hi) / 2)) / 50) * 50;
+    return `${amUnitSlider(e.id, 'White temperature', {unit: 'kelvin', value: now, min: lo, max: hi, step: 50, text: white && e.on ? `${now} K` : `${lo}–${hi} K`, tone: glowOf({kelvin: now})}).replace('</div></div>', '</div>')}<div class="am-whites">${ks.map(k => `<button type="button" style="--c:rgb(${glowOf({kelvin: k})})" data-act="kelvin" data-stay data-id="${id}" data-k="${k}" aria-pressed="${white && e.on && Math.abs(e.kelvin - k) < 300 ? 'true' : 'false'}" aria-label="${k} K" data-tip="${k} K"></button>`).join('')}</div></div>`;
   })() : '';
   const quick = e.dimmable ? `<div class="gn am-ctl"><div class="am-ch"><span>Quick levels</span></div><div class="am-levels">${[10, 25, 50, 75, 100].map(v => `<button type="button" data-act="level" data-stay data-id="${id}" data-v="${v}" aria-pressed="${e.on && pct === v}">${v}%</button>`).join('')}</div></div>` : '';
   const fxRow = tabs.includes('effects') ? amRow('ltab', 'sparkles', 'Presets & effects', {chev: true, stay: true, value: e.on && !plainEffect(e.effect) ? e.effect : e.on && e.presetSelect?.current || '', attrs: 'data-v="effects"'}) : '';
-  return `${amSubHead(e.hue ? 'Color & effects' : tabs.includes('white') ? 'White temperature' : 'Presets & effects', name)}${color}${amGroup('Light level', level)}${amGroup(e.hue ? 'More color controls' : '', whites + quick + fxRow)}
+  return `${amSubHead(e.hue ? 'Color & effects' : tabs.includes('white') ? 'White temperature' : 'Presets & effects', name)}${color}${amGroup('Light level', level)}${e.hue ? `<div class="am-preview" data-am-preview style="--c:hsl(${h},100%,${100 - sat / 2}%)" aria-hidden="true"></div>` : ''}${amGroup(e.hue ? 'More color controls' : '', whites + quick + fxRow)}
     ${!e.available ? amNote('The light is offline: colors can still be kept on Favorites.') : ''}${lightFoot(e, p)}`;
 }
 
@@ -266,11 +268,22 @@ const AM_DROP = new Set(['shortcut-toggle', 'light-sheet', 'fan-sheet', 'toggle'
 const AM_STAY = new Set(['media', 'cam-live', 'home-player-toggle', 'home-cam-toggle', 'room-name', 'room-gray', 'ask-first', 'alloff-toggle']);
 
 /** What a device is doing, for the header: "On · 70%", "Locked", "Playing". Empty when there's nothing useful to say. */
+const AM_HISTORY = {lock: 'Lock history', garage: 'Door history', opening: 'Door history', safety: 'Alarm history'};
+const AM_HVAC = {heat_cool: 'Auto', auto: 'Auto', heat: 'Heat', cool: 'Cool', off: 'Off', dry: 'Dry', fan_only: 'Fan'};
+/** The swatch nearest a color light's hue and saturation, when it's showing a color: its name for the menu's Color & effects row. */
+export function nearSwatch(e) {
+  if (!e?.on || !HUE_MODE_RE.test(e.colorMode || '')) return null;
+  const [h, s] = currentHs(e), d = ([, sh, ss]) => Math.min(Math.abs(sh - h), 360 - Math.abs(sh - h)) / 180 + Math.abs(ss - s) / 100;
+  const best = SWATCHES.reduce((a, b) => (d(b) < d(a) ? b : a));
+  return d(best) < 0.3 ? best : null;
+}
+
 export function amState(e) {
   if (!e || e.available === false) return e ? 'Offline' : '';
   if (e.kind === 'light') return e.on ? [e.dimmable ? `${e.brightness || 100}%` : 'On', !plainEffect(e.effect) ? e.effect : ''].filter(Boolean).join(' · ').replace(/^(\d)/, 'On · $1') : 'Off';
   if (e.kind === 'fan') return fanStatus(e);
   if (e.kind === 'cover') return coverStatus(e);
+  if (e.kind === 'climate') { const c = e.show && e.show !== e.unit ? null : e.current; return [c != null ? `${Math.round(c)}°${e.unit || ''}` : '', AM_HVAC[e.mode] || ''].filter(Boolean).join(' · '); }
   if (e.kind === 'lock') return e.jammed ? 'Jammed' : e.locked == null ? '' : e.locked ? 'Locked' : 'Unlocked';
   if (e.kind === 'switch' || e.kind === 'automation' || e.domain === 'input_boolean') return e.on ? (e.kind === 'automation' ? 'Enabled' : 'On') : (e.kind === 'automation' ? 'Disabled' : 'Off');
   if (e.kind === 'media') return e.state === 'playing' ? 'Playing' : e.state === 'paused' ? 'Paused' : e.state === 'off' || e.state === 'standby' ? 'Off' : e.state === 'idle' ? 'Idle' : '';
@@ -283,10 +296,10 @@ function amControls(e) {
   if (e.kind === 'light') {
     const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0, tabs = lightTabs(e);
     const what = e.hue ? 'Color & effects' : tabs.includes('white') ? (tabs.includes('effects') ? 'White & effects' : 'White temperature') : 'Presets & effects';
-    const value = e.on && !plainEffect(e.effect) ? e.effect : e.on && e.presetSelect?.current ? e.presetSelect.current : e.on && e.kelvin && !HUE_MODE_RE.test(e.colorMode || '') ? `${Math.round(e.kelvin / 100) * 100} K` : '';
+    const value = e.on && !plainEffect(e.effect) ? e.effect : e.on && e.presetSelect?.current ? e.presetSelect.current : e.on && e.kelvin && !HUE_MODE_RE.test(e.colorMode || '') ? `${Math.round(e.kelvin / 100) * 100} K` : nearSwatch(e)?.[0] || '';
     return amSwitch('toggle', 'power', 'Power', e.on, {attrs: idA})
       + (e.dimmable ? amSlider(e.id, 'Brightness', pct, pct ? `${pct}%` : 'Off', {tone: glowOf(e)}) : '')
-      + (tabs.length ? amRow('color', e.hue ? 'brush' : tabs.includes('white') ? 'sun' : 'sparkles', what, {chev: true, stay: true, value, attrs: `${idA} data-v="${e.hue ? 'color' : tabs[0]}"`}) : '');
+      + (tabs.length ? amRow('color', e.hue ? 'palette' : tabs.includes('white') ? 'sun' : 'sparkles', what, {chev: true, stay: true, value, attrs: `${idA} data-v="${e.hue ? 'color' : tabs[0]}"`}) : '');
   }
   if (e.kind === 'fan') {
     const n = e.speeds, step = fanStep(e), frac = e.on ? (n ? step / n : 1) : 0;
@@ -296,7 +309,10 @@ function amControls(e) {
       + (e.oscillating != null ? amSwitch('fan-osc', 'swing', 'Oscillation', e.oscillating, {attrs: idA}) : '')
       + (e.direction ? amSeg('Direction', [['fan-dir', `${idA} data-v="forward"`, 'Forward', e.direction !== 'reverse'], ['fan-dir', `${idA} data-v="reverse"`, 'Reverse', e.direction === 'reverse']]) : '');
   }
-  if (e.kind === 'climate') return amClimate(e) || null;
+  if (e.kind === 'climate') {
+    const fan = amClimateFanValue(e);
+    return (amClimate(e) + (fan ? amRow('am-sub', 'fan', 'Fan & presets', {chev: true, stay: true, value: fan.trim(), attrs: 'data-v="climfan"'}) : '')) || null;
+  }
   if (e.kind === 'cover' && !e.access) {
     const f = e.features || 0, at = e.state === 'closed' ? 0 : e.position ?? (e.state === 'open' ? 100 : 0);
     const b = (bit, act, v, text, off) => (f & bit ? [[act, `${idA} data-v="${v}"`, text, false, off]] : []);
@@ -338,10 +354,14 @@ export function menuSheet(ctx, s) {
     const scopes = [['local', 'This display', 'Only this display uses this name.']];
     if (ctx.admin) scopes.push(['all', `Every display signed in as ${user}`, 'The same name on each of them. Nothing else on them changes.']);
     if (s.haRenamable) scopes.push(['ha', 'Home Assistant & every display', 'Its name in Home Assistant itself, for everyone. Automations keep working and its ID stays the same.']);
-    return `${amSubHead('Rename', title)}<label class="am-field"><span class="sect-t am-gt">Name</span><input class="field" data-alias-input value="${esc(title)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off"></label>
+    // 4.1.0: with Home Assistant chosen, its device can take the name too (the device's own name in Home Assistant; its ID stays too)
+    const dev = s.haRenamable && s.haDevice ? `<label class="am-check" data-am-dev><input type="checkbox" data-am-device value="${esc(s.haDevice.id)}"><span><b>Also rename its device</b><small>${esc(`“${s.haDevice.name}” in Home Assistant’s device list`)}</small></span></label>` : '';
+    return `${amSubHead('Rename', title)}<label class="am-field"><span class="am-flabel">Name</span><input class="field" data-alias-input value="${esc(title)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off"></label>
       ${scopes.length > 1 ? `<div class="sect-t am-gt">Apply change to</div><div class="am-scope" role="radiogroup" aria-label="Apply change to">${scopes.map(([v, a, b], i) => `<label><input type="radio" name="am-scope" value="${v}"${i ? '' : ' checked'}><span><b>${esc(a)}</b><small>${esc(b)}</small></span></label>`).join('')}</div>` : amNote('Only this display uses this name. Home Assistant isn’t changed.')}
+      ${dev}
       ${alias ? amNote(`<button class="linkbtn" data-act="alias-reset" ${idA}>Use “${esc(s.haName)}” again</button>`) : ''}
-      <div class="am-bar"><button class="btn" data-act="sheet-back">Cancel</button><button class="btn primary" data-act="alias-save" ${idA}>Save</button></div>`;
+      ${s.haRenamable ? amNote('Home Assistant entity IDs stay unchanged. Registry changes are administrator-only.') : ''}
+      <div class="am-bar"><button class="btn" data-act="sheet-back">Cancel</button><button class="btn primary" data-act="alias-save" ${idA}>Save changes</button></div>`;
   }
 
   const sec = s.section, shortcut = sec === 'shortcuts', homeMedia = sec === 'home-media', climateSc = sec === 'climate-sc', homeCam = sec === 'home-camera', camSc = !!sec?.startsWith('camsc:');
@@ -355,13 +375,15 @@ export function menuSheet(ctx, s) {
   const ownRows = own.filter(a => (!AM_DROP.has(a[0]) || (a[0] === 'toggle' && !live)) && !(live && a[0] === 'color'));   // the live controls have their own Color & effects row
   // A switch, an automation or a toggle helper: its Turn on and Turn off as one switch, which stays to show the change.
   const power = !live && e && own.find(a => a[0] === 'toggle') ? amSwitch('toggle', 'power', e.kind === 'automation' ? 'Enabled' : 'Power', !!e.on, {attrs: idA}) : '';
-  const controls = (live || '') + power + ownRows.filter(a => !DEVICE_OPTS.has(a[0]) && a[0] !== 'ask-first' && a[0] !== 'space-toggle' && a[0] !== 'toggle').map(tupleRow).join('');
+  // What it did, and when: with its controls, named for what it is (as approved: Lock history, Garage history …).
+  const hk = e && !sensor && stateKind(e);
+  const history = hk ? amRow('state-history', 'history', AM_HISTORY[hk] || 'History', {chev: true, stay: true, attrs: idA}) : '';
+  const controls = (live || '') + power + ownRows.filter(a => !DEVICE_OPTS.has(a[0]) && a[0] !== 'ask-first' && a[0] !== 'space-toggle' && a[0] !== 'toggle').map(tupleRow).join('') + history;
   // A camera's favorites (179): everyone sees them, an administrator can change them.
   const camFavs = e?.kind === 'camera' && !p.locked && (camScIds(ctx, id).length || ctx.admin) ? amRow('am-sub', 'star', 'Camera favorites', {chev: true, stay: true, value: `${camScIds(ctx, id).length}`, attrs: 'data-v="camfav"'}) : '';
   const options = ownRows.filter(a => DEVICE_OPTS.has(a[0])).map(tupleRow).join('') + camFavs + (shortcut && !p.locked ? amRow('add-sc', 'plus', 'Add more favorites', {sub: 'Scripts, scenes, lights & more', chev: true, stay: true}) : '');
-  const details = e && !own.some(a => a[0] === 'more') ? amRow('more', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'clock' : 'hass', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'Home Assistant details', {chev: true, attrs: idA}) : '';
-  const history = e && !s.tile && !sensor && stateKind(e) ? amRow('state-history', 'clock', 'History', {sub: 'What it did, and when', chev: true, stay: true, attrs: idA}) : '';
-  const more = history + details;
+  const details = e && !own.some(a => a[0] === 'more') ? amRow('more', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'clock' : 'home', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'Home Assistant details', {chev: true, attrs: idA}) : '';
+  const more = details;
   if (p.locked) return `${head}${amGroup('Controls', controls)}${amGroup('More', more)}${amNote(`${icon('lock')} Interface lock is on, so this can’t be renamed, moved or hidden. Turn it off in Settings.`)}${foot}`;
 
   // Organization's pages: what Appearance, Move and Hide hold for this item. A page with nothing on it isn't offered.
@@ -387,15 +409,24 @@ export function menuSheet(ctx, s) {
   if (s.sub === 'move') return `${amSubHead('Move', title)}${amGroup('', moveRows)}${foot}`;
   if (s.sub === 'hide') return `${amSubHead('Hide', title)}${amGroup('', hideRows)}${amNote('Hiding only takes it off this part of PG Dash. It stays in Home Assistant, and Favorites, All off and the rest are unchanged.')}${foot}`;
   if (s.sub === 'camfav' && e?.kind === 'camera') return camFavPage(ctx, s, e, title) + foot;
+  if (s.sub === 'climfan' && e?.kind === 'climate') return `${amSubHead('Fan & presets', title)}${amGroup('', amClimateFan(e))}${foot}`;
+  if (s.sub === 'tile' && s.tile) return `${amSubHead('This tile', title)}<!--am-tile-group-->${foot}`;
+  // 4.1.0: Every display (administrators, with more than one display on this login): one setting of this item at a time, copied from
+  // this display onto each of them. Reordering stays each display's own; hiding is on Hide.
+  const syncRows = ctx.admin && !p.locked && e && !isArea && (ctx.displayCount || 0) > 1 ? amSyncRows(ctx, e, {own, favs, fx: !!fx, movable: !!moveRows, roomName}) : '';
+  if (s.sub === 'sync' && syncRows) return `${amSubHead('Every display', title)}${amNote(`Choose one setting to copy from this display to every display signed in as ${esc(user)}. Everything else on them stays as it is.`)}${amGroup('', syncRows)}${hideAll ? amGroup('', hideAll) : ''}${amNote('Reordering stays each display’s own.')}${foot}`;   // the card fills in the tile's own rows (tiles.js)
 
   const sub1 = (v, ic2, label, value = '') => amRow('am-sub', ic2, label, {chev: true, stay: true, value, attrs: `data-v="${v}"`});
   const rm = own.find(a => a[0] === 'space-toggle');
   const org = amRow('rename', 'pencil', 'Rename', {value: alias ? 'Renamed here' : '', chev: true, stay: true, attrs: idA})
-    + (iconRow || pics ? sub1('appearance', 'brush', 'Appearance', e?.pgIcon ? 'Custom icon' : '') : '')
-    + (moveRows ? sub1('move', 'grip', 'Move', roomName) : '')
+    + (iconRow || pics ? sub1('appearance', 'shapes', 'Appearance', e?.pgIcon ? 'Custom icon' : '') : '')
+    + (moveRows ? sub1('move', 'move', 'Move', roomName) : '')
     + (hideRows ? sub1('hide', 'eyeoff', 'Hide') : '')
+    + (s.tile && !p.locked ? sub1('tile', 'grid', 'This tile') : '')
+    + (syncRows ? sub1('sync', 'monitor', 'Every display', `${ctx.displayCount}`) : '')
     + (rm ? tupleRow(rm) : '');
-  const behavior = own.filter(a => a[0] === 'ask-first').map(a => amSwitch(a[0], a[1], a[2], a[5], {attrs: a[4]})).join('') + amAllOff(e, p) + amMonitor(e, p);
+  const behavior = own.filter(a => a[0] === 'ask-first').map(a => amSwitch(a[0], a[1], a[2], a[5], {attrs: a[4]})).join('') + amAllOff(e, p) + amMonitor(e, p)
+    + (e?.kind === 'climate' ? amRow('set-open', 'settings', 'Climate & Weather settings', {chev: true, attrs: 'data-v="climate"'}) : '');
   return `${head}${amGroup('Controls', controls)}${amGroup('Device options', options)}${amGroup('Organization', org)}${amGroup('Behavior', behavior)}${amGroup('More', more)}${foot}`;
 }
 
@@ -408,7 +439,7 @@ function camFavPage(ctx, s, cam, title) {
       star: admin ? favStar(id, ids.includes(id), nm, {scope: `cam:${cam.id}`, busy: !!ctx.favBusy?.has(`cam:${cam.id}|${id}`)}) : ''});
   }).join('');
   return `${amSubHead('Camera favorites', title)}${amGroup('Shared camera favorites', rows || '')}${!rows ? amNote('No favorites on this camera yet.') : ''}
-    ${admin ? `${amNote('Stars change this camera’s favorites on every display.')}${amGroup('', ids.length < CAM_SC_MAX ? amRow('cam-sc-add', 'plus', 'Add camera favorite', {chev: true, stay: true, attrs: `data-id="${esc(cam.id)}"`}) : '')}` : ''}`;
+    ${admin ? `${amNote('Stars update shared camera favorites on managed displays.')}${amGroup('', ids.length < CAM_SC_MAX ? amRow('cam-sc-add', 'plus', 'Add camera favorite', {chev: true, stay: true, attrs: `data-id="${esc(cam.id)}"`}) : '')}` : ''}`;
 }
 
 /** Behavior: whether All off (All media off for a speaker or TV, Open all and Close all for a shade) includes it, as a switch. */
@@ -416,14 +447,35 @@ function amAllOff(e, p) {
   if (e?.id?.startsWith('media_player.')) return amSwitch('alloff-toggle', 'power', 'Include in All media off', !(p.allOffSkip || []).includes(e.id), {attrs: `data-id="${esc(e.id)}"`});
   if (!e?.id || !(e.kind === 'light' || e.kind === 'fan' || (e.kind === 'switch' && !e.laundry) || (e.kind === 'cover' && !e.access))) return '';
   const out = isHeldOut(p, e), shade = e.kind === 'cover';
-  return amSwitch('alloff-toggle', 'power', shade ? 'Include in Open all and Close all' : 'Include in All off', !out,
+  return amSwitch('alloff-toggle', 'power', shade ? 'Include in Open all and Close all' : 'Include in All Off', !out,
     {sub: out && isAppliance(e) && !(p.allOffSkip || []).includes(e.id) ? 'An appliance: left on by All off unless you include it' : '', attrs: `data-id="${esc(e.id)}"`});
 }
 
 /** Behavior: whether Around the house counts it (Lights on, and Locks & garage), on this display. Not All off, not Protect. */
+/** The Every display page's rows: each setting this item has, with this display's value; a tap copies it to the others. */
+function amSyncRows(ctx, e, {own, favs, fx, movable, roomName}) {
+  const {m, p} = ctx, id = e.id, idA = `data-id="${esc(id)}"`;
+  const row = (prop, ic, label, value, extra = '') => amRow('prop-all', ic, label, {value, sub: 'Copy to every display', attrs: `${idA} data-prop="${prop}"${extra}`});
+  // Favorites, as approved: put it on every display, or take it off every display (each display's own order is kept)
+  const favPair = (fid, name) => amRow('prop-all', 'star', `Favorite on every display${name ? `: ${name}` : ''}`, {sub: 'Added at the end where there’s room', attrs: `${idA} data-prop="fav" data-on="1"${fid ? ` data-fid="${esc(fid)}"` : ''}`})
+    + amRow('prop-all', 'staroff', `Remove from every display${name ? `: ${name}` : ''}`, {sub: 'Every other favorite stays', attrs: `${idA} data-prop="fav" data-on="0"${fid ? ` data-fid="${esc(fid)}"` : ''}`});
+  const lightFavs = e.kind === 'light' ? (favs || []).filter(x => isFxId(x) && shortcutItem(m, x)?.light === id) : [];
+  return [
+    favEligible(m, id, favs) ? favPair('', '') : '',
+    ...lightFavs.map(x => favPair(x, shortcutItem(m, x)?.name || x)),
+    fx ? '' : row('name', 'pencil', 'Name', p.aliases?.[id] ? `“${p.aliases[id]}”` : 'Home Assistant’s'),
+    fx || e.laundry ? '' : row('icon', 'shapes', 'Icon', p.icons?.[id] ? 'Chosen here' : 'Default'),
+    movable && PLACEABLE.has(id.split('.')[0]) ? row('place', 'move', 'Room in PG Dash', p.placed?.[id] != null ? roomName || 'Chosen here' : 'From Home Assistant') : '',
+    own.some(a => a[0] === 'ask-first') ? row('ask', 'shield', 'Ask before', (p.askFirst || []).includes(id) ? 'On' : 'Off') : '',
+    amAllOff(e, p) ? row('alloff', 'power', id.startsWith('media_player.') ? 'Include in All media off' : e.kind === 'cover' ? 'Include in Open all and Close all' : 'Include in All Off', isHeldOut(p, e) ? 'Off' : 'On') : '',
+    e.kind === 'light' && !e.members && e.room ? row('monitor', 'eye', 'Include in Home monitor', (p.lightsIgnored || []).includes(id) ? 'Off' : 'On') : '',
+    e.kind === 'lock' || (e.kind === 'cover' && e.access) ? row('watch', 'eye', 'Include in Home monitor', (p.secureIgnored || []).includes(id) ? 'Off' : 'On') : '',
+  ].join('');
+}
+
 function amMonitor(e, p) {
-  if (e?.kind === 'light' && !e.members && e.room) { const out = (p.lightsIgnored || []).includes(e.id); return amSwitch(out ? 'lon-include' : 'lon-exclude', 'eye', 'Count in Around the house', !out, {attrs: `data-id="${esc(e.id)}"`}); }
-  if (e?.kind === 'lock' || (e?.kind === 'cover' && e.access)) { const out = (p.secureIgnored || []).includes(e.id); return amSwitch('son-exclude', 'eye', 'Count in Around the house', !out, {attrs: `data-id="${esc(e.id)}"`}); }
+  if (e?.kind === 'light' && !e.members && e.room) { const out = (p.lightsIgnored || []).includes(e.id); return amSwitch(out ? 'lon-include' : 'lon-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
+  if (e?.kind === 'lock' || (e?.kind === 'cover' && e.access)) { const out = (p.secureIgnored || []).includes(e.id); return amSwitch('son-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
   return '';
 }
 
@@ -554,7 +606,14 @@ export function iconSheet(ctx, s, haIcons = false) {
   if (!e) return '';
   const now = e.pgIcon || '', mdi = now.startsWith('mdi:') ? now : '';
   const cell = (v, inner, label) => `<button class="ic-pick${now === v ? ' on' : ''}" data-act="icon-set" data-id="${esc(e.id)}" data-v="${esc(v)}" aria-label="${esc(label)}" aria-pressed="${now === v}" title="${esc(label)}">${inner}</button>`;
-  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${entityIcon(e)}</span><div><h2>Change icon</h2><span>${esc(e.name)} · on this display only</span></div><span class="end">${closeX}</span></div>
+  // 4.1.0: an administrator picks where an icon goes first: this display, every display of the login, or Home Assistant (its mdi: icons
+  // only: the line icons are PG Dash's own). Tapping an icon then applies it there.
+  const user = ctx.userName || 'this user', scopes = [['local', 'This display', 'Only this display shows this icon.']];
+  if (ctx.admin && !ctx.p.locked) scopes.push(['all', `Every display signed in as ${user}`, 'The same icon on each of them. Nothing else on them changes.']);
+  if (ctx.admin && !ctx.p.locked && s.haRenamable) scopes.push(['ha', 'Home Assistant & every display', 'Its icon in Home Assistant itself, for everyone (a Home Assistant icon, or Default). Its ID stays the same.']);
+  const scopeBox = scopes.length > 1 ? `<div class="sect-t am-gt">Apply change to</div><div class="am-scope" role="radiogroup" aria-label="Apply change to">${scopes.map(([v, a, b], i) => `<label><input type="radio" name="am-scope" value="${v}"${(s.scope || 'local') === v || (!i && !scopes.some(x => x[0] === s.scope)) ? ' checked' : ''}><span><b>${esc(a)}</b><small>${esc(b)}</small></span></label>`).join('')}</div>` : '';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${entityIcon(e)}</span><div><h2>Change icon</h2><span>${esc(e.name)}${scopes.length > 1 ? '' : ' · on this display only'}</span></div><span class="end">${closeX}</span></div>
+    ${scopeBox}
     <div class="ic-grid" role="group" aria-label="Icons">${cell('', icon(guessIcon({...e, pgIcon: null})), 'Default')}${ICON_CHOICES.map(n => cell(n, icon(n), n)).join('')}</div>
     ${haIcons ? `<div class="sect-t">Home Assistant icon</div><div class="ic-mdi"><label class="search">${mdi ? `<ha-icon icon="${esc(mdi)}"></ha-icon>` : icon('search')}<input data-icon-mdi type="text" placeholder="mdi:lamp" aria-label="Home Assistant icon name" autocomplete="off" spellcheck="false" value="${esc(mdi)}"></label><button class="btn" data-act="icon-set" data-id="${esc(e.id)}" data-v="mdi">Use</button></div>` : ''}`;
 }
@@ -771,3 +830,14 @@ export function ptzAddSheet(ctx, s) {
     ${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : ''}
     <p class="hint">Save the position in the UniFi Protect app first, then type its name exactly as it’s spelled there: Home Assistant can move the camera to it but can’t list them. The button is added on this display only. Tap it to check it works.</p>`;
 }
+
+/**
+ * 4.1.0: Favorites on every display (administrators): this display's favorites, one row each; choosing one opens its Every display
+ * page, where it's added to or removed from every display of this login. Nothing else on them changes.
+ */
+export function favScopeSheet(ctx) {
+  const {m, p} = ctx, ids = (p.shortcuts || []).filter(x => shortcutItem(m, x));
+  const rows = ids.map(x => { const it = shortcutItem(m, x), e = m.entities[it.light || x] || null; return amRow('fav-scope-item', it.light ? 'sparkles' : e ? (ICON_CHOICES.includes(e.pgIcon) ? e.pgIcon : 'star') : 'star', p.aliases?.[x] || it.name || x, {chev: true, stay: true, attrs: `data-id="${esc(it.light || x)}" data-fid="${esc(x)}"`}); }).join('');
+  return `${amSubHead('Favorites on every display', 'Favorites')}${amNote(`Choose one favorite to add to or remove from every display signed in as ${esc(ctx.userName || 'this user')}. Other settings stay as they are.`)}${amGroup('', rows)}${!rows ? amNote('No favorites on this display yet.') : ''}${amFoot('Administrator')}`;
+}
+

@@ -3,7 +3,8 @@
 import {homeTimers} from './timers.js';
 import {icon} from './icons.js';
 import {airvacBusy, airvacStatus} from '../core/airvac.js';
-import {esc, entityIcon, glowOf, rowId, menuSwitch, choresMineSwitch} from './html.js';
+import {esc, entityIcon, glowOf, rowId, menuSwitch, choresMineSwitch, menuIdLine} from './html.js';
+import {amHead, amSubHead, amGroup, amRow, amFoot} from './actionmenu.js';
 import {bdPhotos, bdGreeting, bdWhen} from './birthday.js';
 import {greetingFor, clockParts, whenText, timeText, alarmWhen, untilText, usDate} from '../core/time.js';
 import {fanStep} from '../core/actions.js';
@@ -324,15 +325,34 @@ export function glanceCard(ctx, alarm = '') {
 }
 
 /** What a held tile opens: where it gets its reading (Automatic, or one of Home Assistant's). Moving and hiding the card come first, above a list that can be long. */
-export function sourceSheet(ctx, which, {page = false} = {}) {
-  // 4.1.0: from the Weather page's own hero (`page`), which is always there: no Move or Hide, only the source.
+/**
+ * Outside's or Inside's Action Menu (4.1.0, as approved): its source (Automatic or a chosen one) as a page of its own, its forecast or
+ * Climate page, Climate & Weather settings, Move and Hide where Home can move it (never for the Weather page's own hero, `page`), and
+ * Home Assistant's details for what it shows. `sub === 'pick'`: the list of sources, as before.
+ */
+export function sourceSheet(ctx, which, {page = false, sub = null} = {}) {
   const {m, p} = ctx, out = which === 'out', fixed = page || !homeKind(ctx.layout?.name), chosen = out ? p.weather : p.inside;
-  const row = (v, ic, name, sub, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="source" data-k="${out ? 'weather' : 'inside'}" data-v="${esc(v)}" data-key="src-${esc(v)}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span style="min-width:0"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${rowId(v.includes('.') ? v : '', p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
   const {auto, groups} = sourceChoices(ctx, which), known = groups.some(g => g.items.some(x => x.id === chosen));
-  const act = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(out ? 'cloudsun' : 'thermo')}</span><div><h2>${out ? 'Outside' : 'Inside'}</h2><span>${out ? 'The weather service this display uses' : 'The thermostat or sensor this display shows'}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${fixed ? '' : `<div class="actions-list src-acts">${act('data-act="home-arrange"', 'grip', 'Move', 'On Home')}${act(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.glance"`, 'eyeoff', 'Hide', 'Show it again in Settings → Home Page')}</div>`}
-    <div class="src-list">${row('', 'sparkle', 'Automatic', auto, !known)}${groups.map(g => `${groups.length > 1 ? `<div class="sect-t">${g.title}</div>` : ''}${g.items.map(x => row(x.id, x.ic, x.name, x.sub, x.id === chosen)).join('')}`).join('')}</div>`;
+  const title = out ? 'Outside' : 'Inside';
+  if (sub === 'pick') {
+    const row = (v, ic, name, sub2, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="source" data-k="${out ? 'weather' : 'inside'}" data-v="${esc(v)}" data-key="src-${esc(v)}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span style="min-width:0"><b>${esc(name)}</b><small>${esc(sub2)}</small></span>${rowId(v.includes('.') ? v : '', p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
+    return `${amSubHead(out ? 'Weather source' : 'Inside source', title)}
+    <div class="src-list">${row('', 'sparkle', 'Automatic', auto, !known)}${groups.map(g => `${groups.length > 1 ? `<div class="sect-t">${g.title}</div>` : ''}${g.items.map(x => row(x.id, x.ic, x.name, x.sub, x.id === chosen)).join('')}`).join('')}</div>${amFoot('')}`;
+  }
+  const w = out ? ctx.weather?.entity : null, c = out ? null : shownClimate(insideFor(m, p));
+  const pick = known ? groups.flatMap(g => g.items).find(x => x.id === chosen) : null;
+  const id = out ? w?.id : c?.id;
+  const line = out ? (w ? `Weather · ${r0(w.temperature)}° · ${weatherLabel(w.state)}` : 'Weather')
+    : c ? [m.rooms[c.room]?.name || c.name, `${r0(c.kind === 'temperature' ? c.value : c.current)}°`].filter(Boolean).join(' · ') : 'Inside';
+  const idA = id ? `data-id="${esc(id)}"` : '';
+  const controls = amRow('am-sub', out ? 'cloudsun' : 'thermo', out ? 'Weather source' : 'Inside source', {chev: true, stay: true, value: pick?.name || 'Automatic', attrs: 'data-v="pick"'})
+    + (out && w ? amRow('weather', 'calendar', 'Forecast', {chev: true, stay: true, attrs: idA}) : '')
+    + (!out && c ? amRow('open-climate', 'thermo', 'Open Climate', {chev: true, attrs: idA}) : '');
+  const options = amRow('set-open', 'settings', 'Climate & Weather settings', {chev: true, attrs: 'data-v="climate"'});
+  const org = fixed ? '' : amRow('home-arrange', 'move', 'Move', {value: 'On Home'}) + amRow('hide-item', 'eyeoff', 'Hide', {sub: 'Show it again in Settings → Home Page', attrs: `data-sec="${HOME_CARDS}" data-id="card.glance"`});
+  const more = id ? amRow('more', 'home', 'Home Assistant details', {chev: true, attrs: idA}) : '';
+  return `${amHead({ic: icon(out ? 'cloudsun' : 'thermo'), iconStyle: 'background:rgba(var(--glow),.16);color:var(--accent)', title, sub: line})}
+    ${amGroup('Controls', controls)}${amGroup('Device options', options)}${amGroup('Organization', org)}${amGroup('More', more)}${amFoot(id && p.showIds ? menuIdLine(id) : '')}`;
 }
 
 /** The choices for a tile, for its menu and for Settings. → {auto: what Automatic uses now, groups: [{title, items: [{id, name, sub, ic}]}]} */
@@ -762,6 +782,7 @@ export function homeCardSheet(ctx, id) {
     <div class="actions-list">
       ${id === 'sc' ? row('data-act="add-sc"', 'plus', n ? 'Add more favorites' : 'Add favorites', 'Scripts, scenes, lights & more') : ''}
       ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Move favorites', 'In the card · or remove them') : ''}
+      ${id === 'sc' && ctx.admin && !p.locked && (ctx.displayCount || 0) > 1 ? row('data-act="fav-scope"', 'star', 'Favorites on every display', 'Choose one favorite to add to or remove from them') : ''}
       ${space ? row('data-act="space-add"', 'plus', 'Add devices', 'Lights, locks, doors & more, from any room') : ''}
       ${space ? row('data-act="space-rename"', 'pencil', p.spaces?.[0]?.name.trim() ? 'Rename' : 'Name this card', esc(p.spaces?.[0]?.name.trim() || 'What should this be called?')) : ''}
       ${id === 'media' ? (ctx.layout?.name === 'phone' && homePlayers(ctx).ids.length < MAX_HOME_PLAYERS ? row('data-act="home-add"', 'plus', 'Add a Media Player', 'Show another on this display’s Home') : row('data-act="home-add"', 'plus', 'Choose Media Players', 'Which ones this display’s Home shows')) : ''}
