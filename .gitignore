@@ -7,8 +7,8 @@ tmp/
 # Internal working notes, never published
 PUNCH-LIST.md
 
-# Personal downloads and images kept in the folder, never published
-downlaods/
-downloads/
-/*.webp
-/*.png
+# Personal files kept in the project folder, never published. Named exactly and anchored to the top folder, so no theme, docs or
+# demo asset can ever match.
+/downlaods/
+/downloads/
+/home-light.webp
