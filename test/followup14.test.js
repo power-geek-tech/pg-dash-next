@@ -7,14 +7,14 @@ import {buildModel} from '../src/core/model.js';
 import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {resolveLayout} from '../src/core/layout.js';
 import {backDepth, backStep} from '../src/core/phone.js';
-import {renderSettings, settingsSplit, SETTINGS_PAGES} from '../src/ui/settings.js';
+import {renderSettings, settingsSplit, settingsRoom, SETTINGS_PAGES} from '../src/ui/settings.js';
 
 const states = {...house.states, 'sensor.meter_power': {state: '900', attributes: {friendly_name: 'Meter', device_class: 'power', unit_of_measurement: 'W'}}, 'calendar.family': {state: 'off', attributes: {friendly_name: 'Family'}}, 'todo.chores': {state: '1', attributes: {friendly_name: 'Chores'}}, 'todo.groceries': {state: '2', attributes: {friendly_name: 'Groceries'}},
   'person.sam': {state: 'home', attributes: {friendly_name: 'Sam'}}, 'sensor.den_next_alarm': {state: 'unavailable', attributes: {device_class: 'timestamp'}}, 'timer.egg': {state: 'idle', attributes: {friendly_name: 'Egg'}}, 'input_text.tablet_page': {state: '', attributes: {friendly_name: 'Tablet page'}},
   'binary_sensor.kitchen_back_door': {state: 'off', attributes: {friendly_name: 'Back Door', device_class: 'door'}},
   'alarm_control_panel.home': {state: 'disarmed', attributes: {friendly_name: 'Alarm', supported_features: 3}}};
 const m = buildModel({...house, states});
-const phone = {width: 412, height: 915}, tablet = {width: 1280, height: 800}, portrait = {width: 640, height: 1024}, echo = {width: 788, height: 394};
+const phone = {width: 412, height: 915}, tablet = {width: 1280, height: 800}, portrait = {width: 600, height: 1024}, echo = {width: 788, height: 394};
 const page = (section, size = phone, patch = {}, ctx = {}) => renderDeep({m, p: normalizeProfile({...defaultProfile('d', 'kitchen'), os: 'android', deviceType: 'tablet', deviceSize: 'medium', ...patch}), section,
   layout: resolveLayout(size), household: {hidden: []}, states, synced: true, version: '9.9.9', browser: null, kiosk: true, find: {m, p: normalizeProfile({...defaultProfile('d', 'kitchen'), ...patch}), states, registry: new Map(house.entities.map(e => [e.entity_id, e])), devices: house.devices, areas: house.areas}, ...ctx});
 
@@ -29,6 +29,13 @@ test('the overview opens every section; on a wide screen the list stays beside t
   }
   const wide = page(null, tablet);
   assert.equal(settingsSplit(resolveLayout(tablet)), true);
+  // 4.1.0, as the approved settings shell: portrait displays 611 px and wider keep the list beside the open section too
+  for (const size of [{width: 640, height: 1024}, {width: 768, height: 1024}, {width: 800, height: 1280}]) assert.equal(settingsSplit(resolveLayout(size)), true);
+  // the width Settings has, not the screen's: a column of navigation beside it takes its share (a bar at the top or bottom takes none)
+  for (const dock of ['bottom', 'top']) assert.equal(settingsSplit({...resolveLayout({width: 640, height: 1024}), dock}), true);
+  for (const dock of ['left', 'right']) assert.equal(settingsSplit({...resolveLayout({width: 640, height: 1024}), dock}), false);
+  assert.equal(settingsSplit({...resolveLayout({width: 768, height: 1024}), dock: 'left'}), true);
+  assert.equal(settingsRoom({...resolveLayout({width: 1024, height: 768}), dock: 'left'}), 1024 - 76 - 14);
   assert.match(wide, /data-v="device" data-key="sl-device" aria-current="page"/);
   assert.match(wide, /data-key="sp-device"/);
   assert.match(page('media', tablet), /data-key="sp-media"/);

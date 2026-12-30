@@ -13197,162 +13197,233 @@ const CAL_EXTRA_STYLES = `
 .ce-notes{resize:vertical;min-height:70px;font:inherit}
 `;
 // \u2500\u2500 src/ui/settings-styles.js
-const SS = '.settings-v';
+const SS = '.pg .settings-v';
+const SH = '.pg .settings-v.pgs-shell';
+const FLAT = '.pg[data-skin=flat]:not([data-season])';
+const PS = '.pg #sheet-root#sheet-root .sheet.pgs-sheet';
 const SETTINGS_CSS = `
-${SS} .pgs-col{gap:0}
-${SS} .pgs-grp{margin:0 0 20px;min-width:0}
-${SS} .pgs-grp:last-child{margin-bottom:6px}
-${SS} .pgs-gh{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0 14px 7px;min-height:22px}
-${SS} .pgs-gh h3{margin:0;font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2);white-space:normal}
-${SS} .pgs-gsub{font-size:12.5px;color:var(--ink3)}
+/* the palette: bg (the window), side (the sidebar), surface (a group, the chosen row), text, muted, line, on (a switch that's on) */
+.pg :is(.settings-v,#sheet-root .sheet.pgs-sheet){--pgs-bg:var(--glass);--pgs-surface:var(--glass-solid,var(--glass));--pgs-side:var(--tile);--pgs-text:var(--ink);--pgs-muted:var(--ink2);--pgs-line:var(--stroke-hi);--pgs-on:var(--accent)}
+${FLAT} :is(.settings-v,#sheet-root .sheet.pgs-sheet){--pgs-bg:#16191e;--pgs-surface:#20242b;--pgs-side:#111418;--pgs-text:#e9edf2;--pgs-muted:#9aa6b3;--pgs-line:#2c323b;--pgs-on:#23856d}
+${FLAT}[data-theme=light] :is(.settings-v,#sheet-root .sheet.pgs-sheet){--pgs-bg:#f1f3f6;--pgs-surface:#fff;--pgs-side:#e7eaef;--pgs-text:#1d2630;--pgs-muted:#556373;--pgs-line:#dce2e9;--pgs-on:#23856d}
+
+/* the window: a 1px frame, 14px corners, the header, then the sidebar and the section (or, narrow, one of them) */
+${SH}{border:1px solid var(--pgs-line);border-radius:14px;background:var(--pgs-bg);color:var(--pgs-text);font:14px/1.4 system-ui,-apple-system,sans-serif;font-feature-settings:normal;padding:0}
+${SH}.split{overflow:hidden}
+${SH}:not(.split){height:auto;min-height:calc(100% - 24px);overflow:visible;margin-bottom:24px}
+/* a wide layout's page doesn't scroll, so a window without the sidebar (Interface lock's) scrolls inside its frame, as the section does */
+.pg[data-layout=wide] #view>.settings-v.pgs-shell:not(.split){display:flex;flex-direction:column;height:calc(100% - 24px);min-height:0;overflow:hidden}
+.pg[data-layout=wide] #view>.settings-v.pgs-shell:not(.split)>.pgs-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin}
+/* the window keeps clear of a portrait display's or a phone's floating bar (bottom, or top): the space the pages leave for it */
+.pg #view>.settings-v.pgs-shell{padding:0}
+.pg:is([data-layout=portrait],[data-layout=phone]) #view>.settings-v.pgs-shell{min-height:calc(100% - 110px);margin:0 0 110px}
+.pg:is([data-layout=portrait],[data-layout=phone]) #view>.settings-v.pgs-shell.split{height:calc(100% - 110px);min-height:0}
+.pg[data-dock=top]:is([data-layout=portrait],[data-layout=phone]) #view>.settings-v.pgs-shell{margin:86px 0 24px}
+.pg:not([data-bar]):is([data-layout=portrait],[data-layout=phone]) #view>.settings-v.pgs-shell{min-height:calc(100% - 16px);margin:0 0 16px}
+.pg:not([data-bar]):is([data-layout=portrait],[data-layout=phone]) #view>.settings-v.pgs-shell.split{height:calc(100% - 16px)}
+${SH} *{box-sizing:border-box}
+${SH} .set-list>*,${SH} .set-list .set-group>*{flex:none}
+${SH} .set-list .set-group{flex:none;align-self:stretch;width:100%}
+${SH} :is(button,input,select){font-family:inherit}
+${SH}>.page-h.pgs-top{flex:none;display:flex;flex-wrap:nowrap;align-items:center;gap:11px;margin:0;padding:15px 20px;border-bottom:1px solid var(--pgs-line)}
+${SH} .pgs-brand{flex:none;padding:8px;border-radius:8px;background:#246bca;color:#fff;font-size:19px;font-weight:800;letter-spacing:-1px;line-height:1.4}
+${SH} .pgs-tt{min-width:0}
+${SH} .pgs-tt h1{margin:0;font-size:14px;font-weight:700;letter-spacing:0;line-height:1.4;color:var(--pgs-text)}
+${SH} .pgs-tt .sub{display:block;padding:0;font-size:smaller;font-weight:400;line-height:1.4;color:var(--pgs-muted)}
+${SH} .pgs-top .syncnote{margin-left:auto;font-size:12px;color:var(--pgs-muted);text-align:right}
+.pg[data-layout=phone] .settings-v.pgs-shell .pgs-top .syncnote{flex-basis:auto;max-width:40%}
+${SH} .set-split{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr);gap:0;align-items:stretch}
+
+/* the sidebar: one tinted column, headings between the groups, plain rows; each side scrolls on its own, with a thin scrollbar */
+${SH} .set-list,${SH}.split .set-list{display:flex;flex-direction:column;gap:4px;min-width:0;padding:13px 12px 12px;background:var(--pgs-side);grid-template-columns:none}
+${SH}.split .set-list{border-right:1px solid var(--pgs-line)}
+${SH}.split .set-list,${SH}.split .set-pane{min-height:0;max-height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;align-self:stretch}
+${SH} .set-list [data-set-groups]:not([hidden]){display:contents}
+${SH} .set-list .set-group,${SH}.split .set-list .set-group{display:flex;flex-direction:column;gap:0;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;animation:none}
+${SH} .set-list .set-group>.sect-t,${SH}.split .set-list .set-group>.sect-t{margin:0;padding:12px 8px 4px;font-size:11px;font-weight:600;letter-spacing:.08em;line-height:1.4;text-transform:uppercase;color:var(--pgs-muted)}
+${SH} .set-list .set-link,${SH}.split .set-list .set-link{display:flex;flex:none;align-items:center;gap:8px;width:100%;min-width:0;min-height:40px;padding:9px 8px;border-radius:7px;background:none;box-shadow:none;color:var(--pgs-text);line-height:1.25;text-align:left;white-space:normal;overflow-wrap:anywhere}
+${SH}:not(.split) .set-list .set-link{min-height:44px}
+${SH} .set-list .set-link .ic,${SH}.split .set-list .set-link .ic{width:17px;height:17px;border-radius:0;background:none;color:inherit;display:grid;place-items:center}
+${SH} .set-list .set-link .ic svg.i{width:17px;height:17px}
+${SH} .set-list .set-link b{font-size:14px;font-weight:400;line-height:1.25}
+${SH} .set-list .set-link .t{flex:1;min-width:0}
+${SH} .set-list .set-link :is(small,.go){display:none}
+${SH} .set-list .set-link[aria-current=page],${SH}.split .set-list .set-link[aria-current=page]{background:var(--pgs-surface);color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
+${SH} .set-list .set-link[aria-current=page] .ic{background:none;color:var(--accent)}
+${SH} .set-list .set-link:active{background:var(--pgs-surface)}
+/* the search: a plain field; its results a list of names, each with where it is under it */
+${SH} .set-list .set-search{flex:none;display:block;min-width:0;height:auto;margin:0 0 6px;padding:0;border:0;border-radius:0;background:none}
+${SH} .set-list .set-search svg.i{display:none}
+${SH} .set-list .set-search input{display:block;width:100%;min-width:0;padding:10px;border:1px solid var(--pgs-line);border-radius:8px;background:var(--pgs-surface);color:var(--pgs-text);font-size:14px;line-height:1.4;outline:0}
+${SH} .set-list .set-search input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+${SH} .set-list [data-set-results]:not([hidden]){display:block}
+${SH} .set-list [data-set-results] .set-group{gap:0}
+${SH} .set-list [data-set-results] .set-group>.sect-t{padding:4px 7px}
+${SH} .set-list [data-set-results] .set-link{display:block;min-height:44px;padding:8px 7px;border-radius:0;border-bottom:1px solid var(--pgs-line)}
+${SH} .set-list [data-set-results] .set-link :is(.ic,.go){display:none}
+${SH} .set-list [data-set-results] .set-link small{display:block;margin:0;font-size:11px;color:var(--pgs-muted);white-space:normal}
+${SH} .set-list .empty{padding:8px 7px;font-size:13px;color:var(--pgs-muted)}
+
+/* the open section: its padding, title and the way back up */
+${SH}.split .set-pane{padding:22px clamp(13px,3vw,28px) 28px}
+${SH} .pgs-body{padding:22px clamp(13px,3vw,28px) 28px}
+${SH} .set-title{margin:0 0 18px;font-size:27px;font-weight:700;letter-spacing:-.7px;line-height:1.25;color:var(--pgs-text)}
+${SH} .set-pane .set-col.pgs-col,${SH} .pgs-body .set-col.pgs-col{display:block;columns:auto;max-width:none;gap:0}
+${SH} .set-pane .set-col.pgs-col>*{margin:0}
+${SS} .pgs-back{display:inline-flex;align-items:center;gap:2px;min-height:0;margin:0 0 12px;padding:5px 0;border:0;background:none;color:var(--accent);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+${SS} .pgs-back svg.i{width:15px;height:15px;margin-left:-3px;stroke-width:2.4}
+
+/* a group: its name above, small and spaced, then the rows on one surface */
+${SS} .pgs-grp{margin:0;min-width:0}
+${SS} .pgs-gh{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:19px 0 7px;min-height:0}
+${SS} .pgs-col>.pgs-grp:first-child>.pgs-gh{margin-top:1px}
+${SS} .pgs-gh h3{margin:0;font-size:11px;font-weight:600;letter-spacing:.06em;line-height:1.4;text-transform:uppercase;color:var(--pgs-muted);white-space:normal}
+${SS} .pgs-gsub{font-size:12px;color:var(--pgs-muted)}
 ${SS} .pgs-gend{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
-${SS} .pgs-grp>.pgs-help{display:block;margin:0 14px 9px}
-${SS} .card.pgs-card{padding:2px 16px;border-radius:16px;min-width:0}
+${SS} .pgs-grp>.pgs-help{display:block;margin:0 0 9px}
+${SS} .card.pgs-card{padding:0 14px;border:0;border-radius:10px;background:var(--pgs-surface);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;min-width:0;overflow:hidden;color:var(--pgs-text)}
+${SS} .pgs-grp+.set-sect,${SS} .set-col>.set-sect{margin:19px 0 -12px}
 
-/* rows: the name on the left, its control on the right, thin lines between them inside the card's padding */
-${SS} .pgs-card .set-row{min-height:50px;padding:9px 0;gap:6px 12px;border-top:1px solid var(--stroke);flex-wrap:wrap}
-${SS} .pgs-card>.set-row:first-child,${SS} .pgs-card>:first-child .set-row:first-child{border-top:0}
-${SS} .pgs-card .set-row>div:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:2px 0;min-width:min(180px,100%);flex:1 1 180px}
-${SS} .pgs-card .set-row>div:first-child>b{font-size:15px;font-weight:500;color:var(--ink);overflow-wrap:anywhere;display:inline-flex;align-items:center}
-${SS} .pgs-card .set-row>div:first-child>span:not(.pgs-help){flex-basis:100%;font-size:12.5px;color:var(--ink2)}
-${SS} .pgs-card .set-row.sub-row,${SS} .pgs-card .hc-opts{margin-left:0;padding-left:14px;border-left:2px solid var(--stroke)}
+/* rows: the name on the left, its value or control on the right, a line between them inside the group's 14px edges */
+${SS} .pgs-card .set-row{min-height:49px;padding:10px 0;gap:0 10px;border-top:1px solid var(--pgs-line);flex-wrap:wrap;align-items:center}
+${SS} .pgs-card>.set-row:first-child,${SS} .pgs-card>:first-child .set-row:first-child,${SS} .pgs-card>.pgs-help+.set-row{border-top:0}
+${SS} .pgs-card .set-row>div:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:2px 0;min-width:0;flex:1 1 120px}
+${SS} .pgs-card .set-row>div:first-child>b{font-size:14px;font-weight:400;line-height:1.4;color:var(--pgs-text);overflow-wrap:anywhere;display:inline-flex;align-items:center}
+${SS} .pgs-card .set-row>div:first-child>span:not(.pgs-help){flex-basis:100%;font-size:12px;line-height:1.45;color:var(--pgs-muted)}
+${SS} .pgs-card .set-row.sub-row,${SS} .pgs-card .hc-opts{margin-left:0;padding-left:12px;border-left:2px solid var(--pgs-line)}
 ${SS} .pgs-card .set-row.pgs-read>div:first-child{flex:1 1 auto}
-${SS} .pgs-val{margin-left:auto;max-width:58%;text-align:right;font-size:14px;color:var(--ink2);overflow-wrap:anywhere}
-${SS} .pgs-val b{color:var(--ink2);font-weight:500}
+${SS} .pgs-val{margin-left:auto;max-width:53%;text-align:right;font-size:13px;color:var(--pgs-muted);overflow-wrap:anywhere}
+${SS} .pgs-val b{color:var(--pgs-muted);font-weight:400}
+${SS} .pgs-card .set-row .set-val{font-size:13px;font-weight:400;color:var(--pgs-muted)}
 
-/* \u24d8: right after a name, a 44px target around a small circle; its note opens under the row */
-${SS} .pgs-i{position:relative;flex:none;display:inline-grid;place-items:center;width:18px;height:18px;margin:0 2px 0 7px;padding:0;border-radius:50%;border:1.5px solid currentColor;background:none;color:var(--accent);font:700 11px/1 ui-serif,Georgia,serif;font-style:italic;cursor:pointer}
+/* \u24d8: a 17px circle right after a name, a larger target around it; its note opens under the whole row */
+${SS} .pgs-i{position:relative;flex:none;display:inline-grid;place-items:center;width:17px;height:17px;margin:0 6px 0 5px;padding:0;border-radius:50%;border:1.5px solid currentColor;background:none;color:var(--accent);font:400 11px/14px system-ui,-apple-system,sans-serif;font-style:normal;cursor:pointer;vertical-align:middle}
 ${SS} .pgs-i::after{content:"";position:absolute;inset:-13px}
-${SS} .pgs-i[aria-expanded=true]{background:var(--accent);color:var(--card-bg,#fff);border-color:var(--accent)}
-${SS} .pgs-i[aria-expanded=true] span{color:var(--panel,#0b0d12)}
-${SS} .pgs-help{display:block;flex-basis:100%;margin-top:6px;font-size:13px;line-height:1.45;color:var(--ink2);max-width:62ch}
+${SS} .pgs-help{display:block;flex-basis:100%;margin-top:6px;font-size:12px;line-height:1.5;color:var(--pgs-muted)}
 ${SS} .pgs-help[hidden]{display:none}
-${SS} .pgs-i:focus-visible,${SS} .pgs-sel:focus-visible,${SS} .pgs-card .field:focus-visible,${SS} .pgs-nav:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+${SS} .pgs-card .set-row>div:first-child:has(>.pgs-help:not([hidden])){display:contents}
+${SS} .pgs-card .set-row>div:first-child:has(>.pgs-help:not([hidden]))>b{flex:0 1 auto;min-width:0}
+${SS} .pgs-card .set-row>div:first-child:has(>.pgs-help:not([hidden]))>.pgs-i{margin-right:auto}
+${SS} .pgs-card .set-row>div:first-child>.pgs-help:not([hidden]){order:9;margin:6px 0 3px}
+${SS} .pgs-i:focus-visible,${SS} .pgs-sel:focus-visible,${SS} .pgs-card .field:focus-visible,${SS} .pgs-nav:focus-visible,${SS} .pgs-back:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
-/* choices: the value on the right in the accent, with a small chevron; switches a little smaller */
-${SS} .pgs-card select.field,${SS} .pgs-card .pgs-sel{appearance:none;-webkit-appearance:none;min-width:0;width:auto;max-width:min(58%,340px);height:40px;margin-left:auto;padding:0 24px 0 8px;border:0;border-radius:10px;background-color:transparent;
-  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 12px) 52%,calc(100% - 7px) 52%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;
-  color:var(--accent);font-size:14.5px;font-weight:550;text-align:right;text-align-last:right;text-overflow:ellipsis;cursor:pointer}
+/* choices: the value on the right in the accent, with a chevron */
+${SS} .pgs-card select.field,${SS} .pgs-card .pgs-sel{appearance:none;-webkit-appearance:none;min-width:0;width:auto;max-width:52%;height:auto;min-height:30px;margin-left:auto;padding:6px 24px 6px 6px;border:0;border-radius:6px;background-color:transparent;
+  background-image:linear-gradient(45deg,transparent 38%,currentColor 38% 62%,transparent 62%),linear-gradient(135deg,transparent 38%,currentColor 38% 62%,transparent 62%);background-position:calc(100% - 13px) 54%,calc(100% - 7px) 54%;background-size:6px 6px,6px 6px;background-repeat:no-repeat;
+  color:var(--accent);font-size:14px;font-weight:400;line-height:normal;text-align:right;text-align-last:right;text-overflow:ellipsis;cursor:pointer}
+.pg[data-layout=phone] .settings-v .pgs-card :is(select.field,.pgs-sel){width:auto;max-width:47%;height:auto}
 ${SS} .pgs-card select.field option,${SS} .pgs-card .pgs-sel option{color:initial;background:initial}
 ${SS} .pgs-card select.field:active,${SS} .pgs-card .pgs-sel:active{background-color:var(--tile-press,rgba(127,127,127,.12))}
 /* The open list (Chrome and WebView 135+, customizable select): a rounded panel in the theme's colors, its choices centered, that
    grows out of the tap. Older browsers keep their own list. Movement is opacity and transform only, and none unless motion is on. */
 @supports (appearance:base-select){
 ${SS} .pgs-card :is(select.field,.pgs-sel),${SS} .pgs-card :is(select.field,.pgs-sel)::picker(select){appearance:base-select}
-${SS} .pgs-card :is(select.field,.pgs-sel){display:inline-flex;align-items:center;justify-content:flex-end;height:40px}
+${SS} .pgs-card :is(select.field,.pgs-sel){display:inline-flex;align-items:center;justify-content:flex-end}
 ${SS} .pgs-card :is(select.field,.pgs-sel)::picker-icon{display:none}
 ${SS} .pgs-card :is(select.field,.pgs-sel)::picker(select){box-sizing:border-box;min-width:max(anchor-size(width),190px);max-width:min(340px,calc(100vw - 24px));max-height:min(60vh,440px);overflow:auto;margin:6px 0;padding:6px;
-  text-align:center;text-align-last:center;border:1px solid var(--stroke-hi,var(--stroke));border-radius:18px;background:#fff;--pk:#151821;color:var(--pk);box-shadow:0 14px 36px rgba(0,0,0,.28),0 2px 8px rgba(0,0,0,.14);
+  text-align:center;text-align-last:center;border:1px solid var(--pgs-line,var(--stroke));border-radius:10px;background:var(--pgs-surface);--pk:var(--pgs-text);color:var(--pk);box-shadow:0 14px 36px rgba(0,0,0,.22),0 2px 8px rgba(0,0,0,.12);
   opacity:0;transform:translateY(-6px) scale(.96);transform-origin:top center;transition:opacity .16s ease-out,transform .22s cubic-bezier(.2,.9,.25,1.1),overlay .22s allow-discrete,display .22s allow-discrete}
-.pg:not([data-theme=light]) ${SS} .pgs-card :is(select.field,.pgs-sel)::picker(select){background:#1c1f28;--pk:#f2f3f7}
 ${SS} .pgs-card :is(select.field,.pgs-sel):open::picker(select){opacity:1;transform:none}
 @starting-style{${SS} .pgs-card :is(select.field,.pgs-sel):open::picker(select){opacity:0;transform:translateY(-6px) scale(.96)}}
-.pg:not([data-motion=on]) ${SS} .pgs-card :is(select.field,.pgs-sel)::picker(select){transition:none;transform:none}
-${SS} .pgs-card :is(select.field,.pgs-sel) option{display:flex;justify-content:center;align-items:center;min-height:44px;padding:9px 16px;border-radius:12px;color:inherit;background:none;font-size:15px;font-weight:500;text-align:center;cursor:pointer}
+.pg:not([data-motion=on]) .settings-v .pgs-card :is(select.field,.pgs-sel)::picker(select){transition:none;transform:none}
+${SS} .pgs-card :is(select.field,.pgs-sel) option{display:flex;justify-content:center;align-items:center;min-height:44px;padding:9px 16px;border-radius:7px;color:inherit;background:none;font-size:14px;font-weight:400;text-align:center;cursor:pointer}
 ${SS} .pgs-card :is(select.field,.pgs-sel) option::checkmark{display:none}
-${SS} .pgs-card :is(select.field,.pgs-sel) option:checked{color:var(--accent);font-weight:650;background:color-mix(in srgb,var(--accent) 14%,transparent)}
-${SS} .pgs-card :is(select.field,.pgs-sel) option:is(:hover,:focus-visible):not(:disabled){background:color-mix(in srgb,currentColor 9%,transparent);outline:none}
-${SS} .pgs-card :is(select.field,.pgs-sel) option:checked:is(:hover,:focus-visible){background:color-mix(in srgb,var(--accent) 20%,transparent)}
+${SS} .pgs-card :is(select.field,.pgs-sel) option:checked{color:var(--accent);font-weight:600;background:color-mix(in srgb,var(--accent) 12%,transparent)}
+${SS} .pgs-card :is(select.field,.pgs-sel) option:is(:hover,:focus-visible):not(:disabled){background:color-mix(in srgb,currentColor 8%,transparent);outline:none}
+${SS} .pgs-card :is(select.field,.pgs-sel) option:checked:is(:hover,:focus-visible){background:color-mix(in srgb,var(--accent) 18%,transparent)}
 ${SS} .pgs-card :is(select.field,.pgs-sel) option:disabled{opacity:.42;cursor:default}
 ${SS} .pgs-card :is(select.field,.pgs-sel) option+option{margin-top:2px}
-${SS} .pgs-card :is(select.field,.pgs-sel) optgroup{display:block;margin-top:6px;padding-top:6px;border-top:1px solid color-mix(in srgb,currentColor 12%,transparent);font-size:11.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;text-align:center;color:color-mix(in srgb,var(--pk) 52%,transparent)}
+${SS} .pgs-card :is(select.field,.pgs-sel) optgroup{display:block;background:none;margin-top:6px;padding-top:6px;border-top:1px solid color-mix(in srgb,currentColor 12%,transparent);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;text-align:center;color:color-mix(in srgb,var(--pk) 52%,transparent)}
 ${SS} .pgs-card :is(select.field,.pgs-sel) optgroup:first-child{margin-top:0;padding-top:0;border-top:0}
 ${SS} .pgs-card :is(select.field,.pgs-sel) optgroup option{text-transform:none;letter-spacing:0;color:var(--pk)}
 }
-${SS} .pgs-card input.field:not([type=range]):not([type=file]){min-width:0;width:min(58%,320px);margin-left:auto;height:40px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--accent);text-align:right;font-size:14.5px}
-${SS} .pgs-card input.field:not([type=range]):focus{border-color:var(--stroke-hi);background:var(--tile);color:var(--ink);text-align:left}
-${SS} .pgs-card .switch{width:46px;height:28px;border-radius:14px}
-${SS} .pgs-card .switch i{top:2px;left:2px;width:22px;height:22px}
-${SS} .pgs-card .switch.on i{transform:translateX(18px)}
-${SS} .pgs-card .set-switch{margin-left:auto}
+/* a text field: the value on the right in the accent, a plain field while it's being typed in */
+${SS} .pgs-card input.field:not([type=range]):not([type=file]),.pg[data-layout=phone] .settings-v .pgs-card .set-row input.field:not([type=range]):not([type=file]){min-width:0;width:45%;max-width:none;height:auto;margin-left:auto;padding:7px 0;border:0;border-radius:6px;background:transparent;color:var(--accent);text-align:right;font-size:14px;font-weight:400;line-height:1.4}
+${SS} .pgs-card input.field:not([type=range]):focus{padding:7px 8px;box-shadow:inset 0 0 0 1px var(--pgs-line);background:var(--pgs-bg);color:var(--pgs-text);text-align:left}
+/* switches: 40 \u00d7 23, a 17px knob; green when on (in Flat), the theme's own color elsewhere */
+${SS} .pgs-card .switch{width:40px;height:23px;border-radius:20px;border:1px solid var(--pgs-line);flex:none;margin:0}
+:where(.pg .settings-v) .pgs-card .switch{background:var(--pgs-side)}
+:where(.pg .settings-v) .pgs-card .switch.on{background:var(--pgs-on);border-color:var(--pgs-on)}
+${SS} .pgs-card .switch i{top:2px;left:2px;width:17px;height:17px;box-shadow:none}
+${SS} .pgs-card .switch.on i{transform:translateX(17px)}
+${SS} .pgs-card .set-switch{margin-left:auto;padding:0;margin-top:0;margin-bottom:0}
 
-/* buttons in a row: quiet outlines in the accent; the main action of a row keeps its fill */
-${SS} .pgs-card .chip,${SS} .pgs-gend .chip{height:38px;padding:0 12px;border-radius:10px;background:transparent;border-color:var(--stroke-hi,var(--stroke));color:var(--accent);font-weight:550}
-${SS} .pgs-card .chip svg.i,${SS} .pgs-gend .chip svg.i{width:16px;height:16px}
-${SS} .pgs-card .chip.lit{background:rgba(var(--glow),.14);border-color:rgba(var(--glow),.5)}
+/* buttons in a row: quiet outlines in the accent */
+${SS} .pgs-card .chip,${SS} .pgs-gend .chip,${SS} .pgs-card .btn:not(.primary){height:auto;min-height:38px;padding:8px 12px;gap:5px;border:1px solid var(--pgs-line);border-radius:8px;background:transparent;color:var(--accent);font-size:13px;font-weight:400;line-height:1.4;box-shadow:none;text-transform:none;letter-spacing:0}
+${SS} .pgs-card .chip svg.i,${SS} .pgs-gend .chip svg.i{width:15px;height:15px}
+${SS} .pgs-card .chip.lit{background:rgba(var(--glow),.12);border-color:rgba(var(--glow),.45)}
 ${SS} .pgs-card .chip:disabled{opacity:.45}
+${SS} .pgs-card .btn.primary{min-height:38px;border-radius:8px;font-size:13px}
 ${SS} .pgs-card .row-chips,${SS} .pgs-card .row-end,${SS} .pgs-card .sched-tools,${SS} .pgs-card .upd-btns,${SS} .pgs-card .set-links{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto;justify-content:flex-end}
 
 /* lists of switches (pages, rooms, thermostats, cameras\u2026): one row each, like every other row */
 ${SS} .pgs-card .page-list{display:flex;flex-direction:column;gap:0}
-${SS} .pgs-card .page-list.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));column-gap:24px}
-${SS} .pgs-card .page-row{min-height:50px;padding:6px 0;border-radius:0;background:transparent;border-top:1px solid var(--stroke);gap:10px}
+${SS} .pgs-card .page-list.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));column-gap:28px}
+${SS} .pgs-card .page-row{min-height:49px;padding:10px 0;border-radius:0;background:transparent;border-top:1px solid var(--pgs-line);gap:10px;color:var(--pgs-text)}
 ${SS} .pgs-card .page-list>.page-row:first-child,${SS} .pgs-card .page-list>:first-child>.page-row,${SS} .pgs-card>.page-list:first-child>.pg-row:first-child .page-row{border-top:0}
-${SS} .pgs-card .page-list.cols>.page-row:nth-child(-n+2){border-top-color:var(--stroke)}
-${SS} .pgs-card .page-row .ic{width:28px;height:28px;border-radius:8px;background:transparent}
-${SS} .pgs-card .page-row>b{font-size:15px;font-weight:550;padding-left:0}
+${SS} .pgs-card .page-list.cols>.page-row:nth-child(-n+2){border-top-color:var(--pgs-line)}
+${SS} .pgs-card .page-row .ic{width:17px;height:17px;border-radius:0;background:transparent;color:var(--pgs-muted)}
+${SS} .pgs-card .page-row .ic svg.i{width:17px;height:17px}
+${SS} .pgs-card .page-row>b{font-size:14px;font-weight:400;padding-left:0}
 ${SS} .pgs-card .page-row[aria-checked=true] .ic{background:transparent}
-${SS} .pgs-card .pg-row{border-top:1px solid var(--stroke)}
+${SS} .pgs-card .pg-row{border-top:1px solid var(--pgs-line);margin:0}
 ${SS} .pgs-card .pg-row .page-row{border-top:0}
-${SS} .pgs-card .sect-t{margin:16px 0 4px;font-size:11.5px;color:var(--ink3)}
+${SS} .pgs-card .sect-t{margin:14px 0 4px;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--pgs-muted)}
 ${SS} .pgs-card>.sect-t:first-child{margin-top:12px}
-${SS} .pgs-card .set-note,${SS} .pgs-card .hint{margin:8px 0 12px;font-size:12.5px;line-height:1.45;color:var(--ink2)}
-${SS} .pgs-card .empty{padding:14px 0;font-size:14px}
+${SS} .pgs-card .set-note,${SS} .pgs-card .hint{margin:0;padding:6px 0 13px;font-size:12px;line-height:1.5;color:var(--pgs-muted)}
+${SS} .pgs-card .empty{padding:14px 0;font-size:13px;color:var(--pgs-muted)}
 ${SS} .pgs-card .kv{padding:12px 0;gap:9px 16px;font-size:14px}
-${SS} .pgs-card .kv b{text-align:right;font-weight:550}
-${SS} .pgs-card .hidden-list .gn{border-radius:0;background:transparent;border-top:1px solid var(--stroke);padding:8px 0}
+${SS} .pgs-card .kv b{text-align:right;font-weight:400;color:var(--pgs-muted)}
+${SS} .pgs-card .hidden-list .gn{border-radius:0;background:transparent;border-top:1px solid var(--pgs-line);padding:8px 0}
 ${SS} .pgs-card .hidden-list .gn:first-child{border-top:0}
 
-/* a row that opens a page of its own (pgs-nav), and the way back from it */
-${SS} .pgs-nav{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:9px 0;border:0;border-top:1px solid var(--stroke);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+/* a row that opens a page of its own (pgs-nav): its value, small and muted, and a chevron */
+${SS} .pgs-nav{display:flex;align-items:center;gap:10px;width:100%;min-height:49px;padding:10px 0;border:0;border-top:1px solid var(--pgs-line);background:none;color:var(--pgs-text);font:inherit;font-size:14px;line-height:1.4;text-align:left;cursor:pointer}
 ${SS} .pgs-card>.pgs-nav:first-child{border-top:0}
-${SS} .pgs-nav>b{flex:1 1 auto;min-width:0;font-size:15px;font-weight:500;overflow-wrap:anywhere}
+${SS} .pgs-nav>b{flex:1 1 auto;min-width:0;font-size:14px;font-weight:400;overflow-wrap:anywhere}
 ${SS} .pgs-nav>.pgs-val{flex:0 1 auto}
-${SS} .pgs-nav>.go{flex:none;display:grid;color:var(--ink3)}${SS} .pgs-nav>.go svg.i{width:17px;height:17px}
+${SS} .pgs-nav>.go{flex:none;display:grid;color:var(--pgs-text)}${SS} .pgs-nav>.go svg.i{width:14px;height:14px;stroke-width:2.2}
 ${SS} .pgs-nav:active{background:var(--tile-press,rgba(127,127,127,.1))}
 /* a row that opens a page and has an \u24d8 (subRow's info): one button fills the row, the \u24d8 and its note sit above it */
 ${SS} .pgs-nav.has-i{position:relative;flex-wrap:wrap;cursor:pointer}
 ${SS} .pgs-nav.has-i>b{flex:0 1 auto}
-${SS} .pgs-nav.has-i>.pgs-i{z-index:1;margin-left:-3px;margin-right:auto}
-${SS} .pgs-nav.has-i>.pgs-help{position:relative;z-index:1;order:9;flex-basis:100%;cursor:default}
+${SS} .pgs-nav.has-i>.pgs-i{z-index:1;margin-left:5px;margin-right:auto}
+${SS} .pgs-nav.has-i>.pgs-help{position:relative;z-index:1;order:9;flex-basis:100%;margin:6px 0 3px;cursor:default}
 ${SS} .pgs-hit{position:absolute;inset:0;width:100%;margin:0;padding:0;border:0;background:none;cursor:pointer}
 ${SS} .pgs-hit:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-${SS} .pgs-back{display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:-6px 0 4px -4px;padding:0 8px 0 2px;border:0;background:none;color:var(--accent);font:inherit;font-size:15px;font-weight:550;cursor:pointer}
-${SS} .pgs-back svg.i{width:18px;height:18px}
-
-/* the split view: a sidebar of sections and the open one, each scrolling on its own under the header */
-${SS}.split .set-list{gap:0;padding:2px 2px 20px}
-${SS}.split .set-group{padding:6px;border-radius:16px;margin-bottom:12px}
-${SS}.split .set-group>.sect-t{margin:8px 10px 6px;font-size:11.5px;letter-spacing:.07em}
-${SS}.split .set-link{min-height:44px;padding:6px 10px;border-radius:10px;gap:10px;box-shadow:none}
-${SS}.split .set-link .ic{width:28px;height:28px;border-radius:8px;background:transparent}
-${SS}.split .set-link b{font-size:14.5px;font-weight:500}
-${SS}.split .set-link small,${SS}.split .set-link .go{display:none}
-${SS}.split .set-link[aria-current=page]{background:var(--tile);color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
-${SS}.split .set-link[aria-current=page] .ic{background:transparent;color:var(--accent)}
-${SS} .set-title{font-size:27px;font-weight:700;letter-spacing:-.02em;margin:4px 6px 16px}
-${SS} .set-pane .set-col.pgs-col{max-width:860px}
-@container (min-width:1200px){${SS} .set-pane .set-col.pgs-col{columns:auto;display:flex;max-width:900px}}
 
 /* Dock position: a small outline of the display held upright or sideways, beside the name */
-${SS} .pgs-orient{display:inline-block;flex:none;position:relative;width:10px;height:15px;margin:0 8px 0 1px;border:1.5px solid var(--ink2);border-radius:2.5px;vertical-align:-2px}
-${SS} .pgs-orient.wide{width:16px;height:11px;vertical-align:0}
-${SS} .pgs-orient::after{content:"";position:absolute;left:35%;right:35%;bottom:1.5px;height:1.5px;border-radius:1px;background:var(--ink2)}
-${SS} .pgs-orient.wide::after{left:auto;right:1.5px;top:35%;bottom:35%;width:1.5px;height:auto}
+${SS} .pgs-orient{display:inline-block;flex:none;position:relative;width:10px;height:14px;margin:0 6px 0 0;border:1.5px solid var(--pgs-muted);border-radius:2px;vertical-align:-2px}
+${SS} .pgs-orient.wide{width:15px;height:10px;vertical-align:0}
+${SS} .pgs-orient::after{content:"";position:absolute;left:35%;right:35%;bottom:1px;height:1px;background:var(--pgs-muted)}
+${SS} .pgs-orient.wide::after{left:35%;right:35%;top:auto;bottom:1px;width:auto;height:1px}
 
 /* a list to choose one from (themes, screen savers, sizes, accents): a picture or a dot, the name and a line on it, and a check */
-${SS} .pgs-pick{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 0;border:0;border-top:1px solid var(--stroke);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+${SS} .pgs-pick{display:flex;align-items:center;gap:12px;width:100%;min-height:49px;padding:12px 0;border:0;border-top:1px solid var(--pgs-line);background:none;color:var(--pgs-text);font:inherit;font-size:14px;line-height:1.4;text-align:left;cursor:pointer}
 ${SS} .pgs-card>.pgs-pick:first-child,${SS} .pgs-card>.set-note+.pgs-pick{border-top:0}
-${SS} .pgs-pt{flex:1;min-width:0}${SS} .pgs-pt b{display:block;font-size:15px;font-weight:550}${SS} .pgs-pt small{display:block;margin-top:3px;font-size:12.5px;line-height:1.4;color:var(--ink2)}
-${SS} .pgs-check{flex:none;width:22px;display:grid;place-items:center;color:var(--accent)}${SS} .pgs-check svg.i{width:20px;height:20px}
-${SS} .pgs-pick[aria-pressed=true] .pgs-pt b{color:var(--accent)}
-${SS} .pgs-thumb{flex:none;width:112px;height:59px;border-radius:8px;overflow:hidden;background:#101318;display:grid;place-items:center}
+${SS} .pgs-pt{flex:1;min-width:0}${SS} .pgs-pt b{display:block;font-size:14px;font-weight:600}${SS} .pgs-pt small{display:block;margin-top:3px;font-size:12px;line-height:1.45;color:var(--pgs-muted)}
+${SS} .pgs-check{flex:none;width:18px;display:grid;place-items:center;color:var(--accent)}${SS} .pgs-check svg.i{width:16px;height:16px;stroke-width:2.6}
+${SS} .pgs-pick[aria-pressed=true] .pgs-pt b{color:inherit}
+${SS} .pgs-thumb{flex:none;width:112px;height:59px;border-radius:6px;overflow:hidden;background:#101318;display:grid;place-items:center}
 ${SS} .pgs-thumb svg{display:block;width:100%;height:100%}
-${SS} .pgs-dot{display:inline-block;flex:none;width:16px;height:16px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(127,127,127,.4);vertical-align:-3px;margin-right:8px}
-.pg[data-layout=phone] ${SS} .pgs-thumb{width:86px;height:46px}
+${SS} .pgs-dot{display:inline-block;flex:none;width:15px;height:15px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(136,136,136,.33);vertical-align:-3px;margin-right:7px}
+.pg[data-layout=phone] .settings-v .pgs-pick{gap:9px}
+.pg[data-layout=phone] .settings-v .pgs-thumb{width:86px;height:46px}
 
 /* Appearance \u2192 Theme: the real drawings of every theme, in their three groups, as a list to pick from */
 ${SS} .pgs-card .th-groups{gap:0;padding:0}
-${SS} .pgs-card .th-group{border-top:1px solid var(--stroke)}${SS} .pgs-card .th-group:first-child{border-top:0}
-${SS} .pgs-card .th-fold{min-height:48px;padding:6px 0;color:var(--ink2)}
+${SS} .pgs-card .th-group{border-top:1px solid var(--pgs-line)}${SS} .pgs-card .th-group:first-child{border-top:0}
+${SS} .pgs-card .th-fold{min-height:49px;padding:10px 0;color:var(--pgs-muted);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
 ${SS} .pgs-card .th-list{gap:0}
-${SS} .pgs-card .th-item,${SS} .pgs-card .th-item.on{border:0;border-radius:0;background:transparent;border-top:1px solid var(--stroke)}
+${SS} .pgs-card .th-item,${SS} .pgs-card .th-item.on{border:0;border-radius:0;background:transparent;border-top:1px solid var(--pgs-line)}
 ${SS} .pgs-card .th-head{padding-right:0}
-${SS} .pgs-card .th-row{min-height:76px;padding:9px 0;border-radius:0}
-${SS} .pgs-card .th-row .pv{width:112px;height:59px}
-${SS} .pgs-card .th-item.on .th-txt b{color:var(--accent)}
-${SS} .pgs-card .th-try{height:34px;border-radius:9px}
-.pg[data-layout=phone] ${SS} .pgs-card .th-row .pv{width:86px;height:46px}
+${SS} .pgs-card .th-row{min-height:83px;padding:12px 0;gap:12px;border-radius:0}
+${SS} .pgs-card .th-row .pv{width:112px;height:59px;border-radius:6px}
+${SS} .pgs-card .th-txt b{font-size:14px;font-weight:600}${SS} .pgs-card .th-txt small{font-size:12px;color:var(--pgs-muted)}
+${SS} .pgs-card .th-item.on .th-txt b{color:inherit}
+${SS} .pgs-card .th-try{min-height:34px;height:auto;border-radius:8px;font-size:13px}
+.pg[data-layout=phone] .settings-v .pgs-card .th-row{gap:9px}
+.pg[data-layout=phone] .settings-v .pgs-card .th-row .pv{width:86px;height:46px}
 ${SS} .pgs-thumb.sm{width:56px;height:30px;border-radius:5px;margin-right:4px}
 ${SS} .pgs-nav>.pgs-thumb.sm+b{flex:1}
 ${SS} .pgs-val .pgs-dot{margin-right:6px}
@@ -13361,9 +13432,9 @@ ${SS} .pgs-val .pgs-dot{margin-right:6px}
 ${SS} .pgs-thumb .sv-thumb{width:100%;height:100%;border-radius:0;font-size:19px}
 ${SS} .pgs-thumb .sv-thumb.broker{font-size:15px;gap:6px}${SS} .pgs-thumb .sv-thumb.broker em{width:20px;height:20px}
 ${SS} .pgs-thumb .sv-thumb.pixel b{font-size:13px}${SS} .pgs-thumb .sv-thumb.custom b{font-size:15px}
-${SS} .sv-rule2{border-top:1px solid var(--stroke);padding-bottom:4px}
+${SS} .sv-rule2{border-top:1px solid var(--pgs-line);padding-bottom:4px}
 ${SS} .sv-rule2 .set-row{border-top:0;min-height:44px;padding-left:12px}
-${SS} .sv-rule2 .sv-rh{padding-left:0;min-height:52px}
+${SS} .sv-rule2 .sv-rh{padding-left:0;min-height:49px}
 ${SS} .sv-rule2.off>.set-row:not(.sv-rh){opacity:.55}
 ${SS} .sv-dates,${SS} .sv-rule2 .sv-rule{display:flex;flex-wrap:wrap;gap:10px}
 ${SS} .sv-racts{justify-content:space-between}
@@ -13371,6 +13442,74 @@ ${SS} .sv-bad{display:flex;align-items:center;gap:6px;color:var(--warn);padding-
 ${SS} input[type=date].field{text-align:left;color-scheme:light dark;min-width:150px;width:auto;flex:none}
 ${SS} .sv-dates .ck-when{flex:0 1 auto;min-width:0}
 
+/* the reference's choice lists run their lines edge to edge; lists of switches stay one column, as its lists do */
+${SS} .pgs-card>.pgs-pick,${SS} .pgs-card .th-item{width:calc(100% + 28px);margin:0 -14px;padding-left:14px;padding-right:14px}
+${SS} .pgs-card .th-group{margin:0 -14px;padding:0 14px}
+${SS} .pgs-card .th-group .th-item{width:calc(100% + 28px)}
+${SS} .pgs-card .page-list.cols{grid-template-columns:minmax(0,1fr)}
+${SS} .pgs-card .page-list.cols>.page-row:nth-child(2){border-top-color:var(--pgs-line)}
+${SS} .pgs-card .page-list.cols>.page-row:first-child,${SS} .pgs-card .sect-t+.page-row,${SS} .pgs-card .sect-t+.page-list>.page-row:first-child{border-top:0}
+/* a section's own action beside its title (Screen Saver's Preview): a quiet outline, as the row buttons are */
+${SH} .set-title .chip{height:auto;min-height:38px;padding:8px 12px;gap:5px;border:1px solid var(--pgs-line);border-radius:8px;background:transparent;color:var(--accent);font-size:13px;font-weight:400;letter-spacing:0;box-shadow:none}
+${SH} .set-title .chip svg.i{width:15px;height:15px}
+
+/* Backup & Reset's rows (one button each): plain rows, the name and its line under it, the reset in the reference's red */
+${SS} .pgs-card .actions-list{display:flex;flex-direction:column;gap:0}
+${SS} .pgs-card .actions-list .gn{display:flex;align-items:center;gap:10px;width:100%;min-height:49px;margin:0;padding:10px 0;border:0;border-top:1px solid var(--pgs-line);border-radius:0;background:none;box-shadow:none;color:var(--pgs-text);text-align:left}
+${SS} .pgs-card .actions-list .gn:first-child{border-top:0}
+${SS} .pgs-card .actions-list .gn>.st{display:none}
+${SS} .pgs-card .actions-list .gn .bk{flex:1;min-width:0;color:inherit}
+${SS} .pgs-card .actions-list .gn b{display:block;font-size:14px;font-weight:400;color:inherit}
+${SS} .pgs-card .actions-list .gn small{display:block;margin-top:2px;font-size:12px;line-height:1.45;color:var(--pgs-muted)}
+${SS} .pgs-card .actions-list .gn::after{content:"\u203a";margin-left:auto;font-size:16px;line-height:1;color:var(--pgs-text)}
+${SS} .pgs-card .actions-list .gn.danger,${SS} .pgs-card .actions-list .gn.danger b{color:#b9283b}
+.pg:not([data-theme=light]) .settings-v .pgs-card .actions-list .gn.danger,.pg:not([data-theme=light]) .settings-v .pgs-card .actions-list .gn.danger b{color:#f0707f}
+${SS} .pgs-card .actions-list .gn:active{background:var(--tile-press,rgba(127,127,127,.1))}
+
+/* Delete a display: the approved shell's callout (surface, 3px accent bar, muted 13px words) with its two outline buttons */
+${SS} .pgs-card .dsp-ask{padding:12px 14px;border-radius:6px;border-left:3px solid var(--accent);background:var(--pgs-surface);color:var(--pgs-muted);font-size:13px;line-height:1.4}
+${SS} .pgs-card .dsp-ask b{display:inline;font-size:inherit;font-weight:inherit;color:inherit}
+${SS} .pgs-card .dsp-ask .row-chips{margin:8px 0 0;justify-content:flex-start}
+${SS} .pgs-card .dsp-ask .chip.danger{color:var(--accent)}
+/* Touch: each control answers a tap over at least 44\u00d744 px where there's room, and nothing drawn changes: padding taken back by
+   negative margins, or a transparent extension past the edges into the space around it. */
+${SS} .pgs-i::after{inset:-14px}
+/* the sidebar's rows touch, so on a touch screen they're 44px tall, as the approved shell has them on a narrow screen; a mouse keeps 40 */
+@media (pointer:coarse){${SH} .set-list .set-link,${SH}.split .set-list .set-link{min-height:44px}${SH} .set-list .set-search input{padding-top:11px;padding-bottom:11px}}
+${SS} .pgs-card .set-switch{padding:10.5px 2px;margin:-10.5px -2px -10.5px auto}
+${SS} .pgs-back{padding:12px 0;margin:-7px 0 5px}
+${SS} .pgs-card select.field,${SS} .pgs-card .pgs-sel{min-height:44px;margin-top:-7px;margin-bottom:-7px}
+${SS} .pgs-card input.field:not([type=range]):not([type=file]),.pg[data-layout=phone] .settings-v .pgs-card .set-row input.field:not([type=range]):not([type=file]){padding-top:12px;padding-bottom:12px;margin-top:-5px;margin-bottom:-5px}
+${SS} :is(.pgs-card,.pgs-gh,.set-title,.set-list) :is(.chip,.btn){--accent:inherit}   /* the accent of the page they're on: Starship's filled buttons set a black one of their own */
+${SS} :is(.chip,[data-act=find-browse]){position:relative}
+${SS} :is(.chip,[data-act=find-browse])::after{content:"";position:absolute;inset:-4px -1px}
+${SS} .find-filters{padding-top:4px;padding-bottom:4px;margin-top:-4px;margin-bottom:8px}   /* room inside its scrolling row for the chips' reach */
+${SS} .pgs-card .cal-sw{position:relative}
+${SS} .pgs-card .cal-sw::after{content:"";position:absolute;inset:-7px;border-radius:50%}
+/* The popups Settings opens (its questions, prompts and lists to choose from): the window's colors, type, 14px corners and plain
+   outline buttons (at least 44px tall to tap), so they don't look like the dashboard's popups. What they do is unchanged. */
+${PS}{background:var(--pgs-bg);border:1px solid var(--pgs-line);border-radius:14px;color:var(--pgs-text);font:14px/1.4 system-ui,-apple-system,sans-serif;font-feature-settings:normal}
+${PS} :is(button,input,select,textarea){font-family:inherit}
+.pg[data-layout=phone] #sheet-root#sheet-root .sheet.pgs-sheet{border-bottom:0;border-radius:14px 14px 0 0}   /* a phone's popup rises from the bottom edge */
+${PS} .sheet-h>span.iconbtn{width:auto;min-width:0;height:auto;padding:0 2px;background:none!important;border:0;box-shadow:none}
+${PS} .sheet-h>span.iconbtn svg.i{width:20px;height:20px}
+${PS} .sheet-h h2{font-size:20px;font-weight:700;letter-spacing:-.4px;line-height:1.25;color:var(--pgs-text)}
+${PS} .sheet-h h2~span:not(.end),${PS} .sheet-h>div>span:not(.end){font-size:13px;font-weight:400;color:var(--pgs-muted)}
+${PS} :is(.fix,.set-note,.hint){font-size:13px;line-height:1.5;color:var(--pgs-muted)}
+${PS} :is(.btn,.chip){--accent:inherit}   /* Starship gives its filled buttons a black accent of their own */
+${PS} .btn{height:auto;min-height:44px;padding:10px 16px;border:1px solid var(--pgs-line);border-radius:8px;background:var(--pgs-surface);color:var(--pgs-text);font-size:14px;font-weight:500;box-shadow:none}
+${PS} .btn.primary{color:var(--accent);font-weight:600}
+${PS} .btn.danger{color:#b9283b}
+.pg:not([data-theme=light]) #sheet-root#sheet-root .sheet.pgs-sheet .btn.danger{color:#f0707f}
+${PS} .btn:disabled{opacity:.45}
+${PS} .chip{border:1px solid var(--pgs-line);border-radius:8px;background:var(--pgs-surface);color:var(--accent);font-size:13px;font-weight:500;box-shadow:none}
+${PS} .search{border:1px solid var(--pgs-line);border-radius:8px;background:var(--pgs-surface);box-shadow:none}
+${PS} :is(.pick:not(.sel),.chk-row){border-color:transparent;background:var(--pgs-surface);box-shadow:none}
+${PS} :is(.pick,.chk-row){border-radius:10px}
+${PS} .pick b{font-weight:400}
+${PS} .seg{border-radius:8px;background:var(--pgs-side)}
+${PS} .seg button{border-radius:7px;font-size:13px}
+${PS} .sect-t{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--pgs-muted)}
 @media (prefers-reduced-motion:reduce){${SS} .pgs-card .switch i{transition:none}}
 `;
 // \u2500\u2500 src/ui/styles.js
@@ -18145,7 +18284,13 @@ const subRow = (id, name, value = '', {key = '', info = ''} = {}) => (info
 ? `<div class="pgs-nav has-i" data-key="${key || `sub-${esc(id)}`}"><button class="pgs-hit" data-act="set-sub" data-v="${esc(id)}" aria-label="${esc(name)}${value ? `, ${esc(value)}` : ''}"></button><b>${esc(name)}</b><span class="pgs-navnote">${info}</span>${value ? `<span class="pgs-val">${esc(value)}</span>` : ''}<span class="go">${icon('chev')}</span></div>`
 : `<button class="pgs-nav" data-act="set-sub" data-v="${esc(id)}" data-key="${key || `sub-${esc(id)}`}"><b>${esc(name)}</b>${value ? `<span class="pgs-val">${esc(value)}</span>` : ''}<span class="go">${icon('chev')}</span></button>`);
 const openRow = (sec, name, value = '') => `<button class="pgs-nav" data-act="set-open" data-v="${esc(sec)}" data-key="open-${esc(sec)}"><b>${esc(name)}</b>${value ? `<span class="pgs-val">${esc(value)}</span>` : ''}<span class="go">${icon('chev')}</span></button>`;
-const settingsSplit = layout => (layout.name === 'wide' || layout.name === 'compact') && layout.width >= 960;
+const SETTINGS_SHEETS = new Set(['reset', 'import', 'export', 'check', 'confirm', 'picker', 'add-players', 'laundry-add', 'space-add', 'ann-grp', 'ann-spk', 'bug-report', 'hidden', 'ignored', 'displays', 'timer']);
+const DOCK_COL = {wide: 92, compact: 76, mini: 64, portrait: 84, phone: 66}, PAD_SIDE = {wide: 24, compact: 14, mini: 10, portrait: 18, phone: 16}, PAD_BAR = {wide: 40, compact: 28, mini: 20, portrait: 32, phone: 32};
+const settingsRoom = layout => {
+const side = layout.dock === 'left' || layout.dock === 'right';
+return layout.width - (side ? (DOCK_COL[layout.name] || 0) + (PAD_SIDE[layout.name] || 0) : PAD_BAR[layout.name] || 0);
+};
+const settingsSplit = layout => layout.name !== 'phone' && layout.name !== 'mini' && settingsRoom(layout) >= 595;
 const plain = h => String(h).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 const ROW_RE = /<div class="set-row[^"]*"[^>]*>\s*<div>\s*<b(?: [^>]*)?>([\s\S]*?)<\/b>(?:\s*<span>([\s\S]*?)<\/span>)?/g, HEAD_RE = /<h3>([\s\S]*?)<\/h3>/g, SUB_RE = /<button class="pgs-nav"[^>]*><b>([\s\S]*?)<\/b>/g;
 const sectionName = (id, p) => (id === 'covers' ? pageName('covers', p) : SETTINGS_PAGES[id][0]);
@@ -18202,32 +18347,35 @@ const [name, ic, , words] = id === 'covers' ? pageEntry('covers', ctx.p).slice(1
 return `<button class="set-link" data-act="set-open" data-v="${id}" data-key="sl-${id}" ${open === id ? 'aria-current="page"' : ''}><span class="ic">${icon(shown)}</span><span class="t"><b>${name}</b><small>${esc(words(ctx))}</small></span><span class="go">${icon('chev')}</span></button>`;
 }).join('')}</section>`).join('');
 }
+const shellTop = ({p, synced}) => `<div class="page-h pgs-top"><span class="pgs-brand" aria-hidden="true">PG</span><div class="pgs-tt"><h1>Settings</h1><span class="sub">${esc(p.name)}</span></div><span class="syncnote">${synced ? 'Saved to Home Assistant' : 'Saved on this display \u00b7 will sync when Home Assistant is reachable'}</span></div>`;
 function lockedSettings(ctx) {
-return `<div class="settings-v view" data-key="settings-locked"><div class="page-h"><h1>Settings</h1><span class="sub">${esc(ctx.p.name)}</span></div>
-    <div class="set-col">${setCard('', `<div class="lock-on"><span class="ic">${icon('lock')}</span><div><b>Interface lock is on</b><span>${LOCK_NOTE}</span></div></div>
-        <button class="btn primary" data-act="set" data-k="locked" data-v="false">${icon('unlock')}Turn off Interface lock</button>`, {key: 'locked-card'})}
-      ${setCard('', `<div class="set-row inline"><div><b>Dashboard Tutorial</b></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>
+const html = `${setCard('Interface lock', setToggle('locked', true, 'Interface lock', LOCK_NOTE), {key: 'locked-card'})}
+      ${setCard('Help', `<div class="set-row inline"><div><b>Dashboard Tutorial</b></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>
         <div class="set-row inline"><div><b>Refresh the dashboard</b><span>Loads the page again</span></div><button class="chip" data-act="refresh-page">${icon('refresh')}Refresh</button></div>`, {key: 'locked-more'})}
-      ${aboutCard(ctx, true)}</div></div>`;
+      ${aboutCard(ctx, true).replace(tutorialCard(), '')}`;
+return `<div class="settings-v pgs-shell view" data-key="settings-locked">${shellTop(ctx)}
+    <div class="pgs-body"><h2 class="set-title" tabindex="-1">Interface lock is on</h2><div class="set-col pgs-col">${ctx.plain ? html : shellPage(html, 'locked', ctx.setInfo)}</div></div>
+  </div>`;
 }
 function renderSettings(ctx) {
 if (ctx.p.locked) return lockedSettings(ctx);
 const {p, layout, synced} = ctx, split = settingsSplit(layout), open = SETTINGS_PAGES[ctx.section] ? ctx.section : split ? 'device' : null;
-const note = synced ? 'Saved to Home Assistant' : 'Saved on this display \u00b7 will sync when Home Assistant is reachable';
 const sub = open && SETTINGS_SUBS[open]?.[ctx.setSub] ? ctx.setSub : null, secTitle = open && sectionName(open, p);
 const page = open && `<div class="set-col pgs-col${open === 'find' ? ' set-wide' : ''}">${(html => (ctx.plain ? html : shellPage(html, sub ? `${open}/${sub}` : open, ctx.setInfo)))(SETTINGS_PAGES[open][2]({...ctx, sub}))}</div>`;
 const title = sub ? SETTINGS_SUBS[open][sub][0] : secTitle, up = sub ? subParent(open, sub) : null, upTitle = up ? SETTINGS_SUBS[open][up][0] : secTitle;
 const head = sub ? '' : open === 'clock' ? clockHeadAction(ctx) : '';
-if (open && !split) return `<div class="settings-v view" data-key="settings-${open}${sub ? `-${sub}` : ''}">
-    <div class="page-h set-h"><button class="iconbtn" ${sub ? `data-act="set-sub" data-v="${up}" aria-label="Back to ${esc(upTitle)}"` : 'data-act="set-open" data-v="" aria-label="Back to Settings"'}>${icon('back')}</button><h1 tabindex="-1">${esc(title)}</h1>${head}${synced ? '' : `<span class="syncnote">${note}</span>`}</div>
-    ${page}
+const top = shellTop(ctx);
+const back = sub ? `<button class="pgs-back" data-act="set-sub" data-v="${up}" aria-label="Back to ${esc(upTitle)}">${icon('back')}${esc(upTitle)}</button>`
+: split ? '' : `<button class="pgs-back" data-act="set-open" data-v="" aria-label="Back to Settings">${icon('back')}Settings</button>`;
+const pane = `${back}<h2 class="set-title" tabindex="-1">${esc(title)}${head}</h2>${page}`;
+if (open && !split) return `<div class="settings-v pgs-shell view" data-key="settings-${open}${sub ? `-${sub}` : ''}">${top}
+    <div class="pgs-body">${pane}</div>
   </div>`;
-const top = `<div class="page-h"><h1>Settings</h1><span class="sub">${esc(p.name)}</span><span class="syncnote">${note}</span></div>`;
-return split ? `<div class="settings-v split view" data-key="settings">${top}
+return split ? `<div class="settings-v pgs-shell split view" data-key="settings">${top}
     <div class="set-split"><nav class="set-list" aria-label="Settings sections">${settingsList(ctx, open)}</nav>
-      <div class="set-pane" data-key="sp-${open}">${sub ? `<button class="pgs-back" data-act="set-sub" data-v="${up}">${icon('back')}${esc(upTitle)}</button>` : ''}<h2 class="set-title" tabindex="-1">${esc(title)}${head}</h2>${page}</div></div>
-  </div>` : `<div class="settings-v view" data-key="settings">${top}
-    <div class="set-list">${settingsList(ctx, null)}</div>
+      <div class="set-pane" data-key="sp-${open}">${pane}</div></div>
+  </div>` : `<div class="settings-v pgs-shell view" data-key="settings">${top}
+    <nav class="set-list" aria-label="Settings sections">${settingsList(ctx, null)}</nav>
   </div>`;
 }
 // \u2500\u2500 src/core/checkup.js
@@ -21021,7 +21169,7 @@ this._sheet = null;
 this._render();
 if (split) return;
 tops().forEach((x, i) => { x.scrollTop = this._section ? 0 : this._setTops?.[i] || 0; });
-view.querySelector(this._section ? '.set-h h1' : `[data-act=set-open][data-v="${was}"]`)?.focus({preventScroll: true});
+view.querySelector(this._section ? '.set-title' : `[data-act=set-open][data-v="${was}"]`)?.focus({preventScroll: true});
 }
 _openSub(id) {
 const pane = () => this.shadowRoot.querySelector(settingsSplit(this._layoutInfo) ? '.set-pane' : '#view');
@@ -21033,7 +21181,7 @@ this._render();
 const now = pane();
 const back = (this._setSub || null) === (subParent(this._section, was) || null) && !!was;
 if (now) now.scrollTop = back ? this._subTops?.[this._setSub || ''] || 0 : 0;
-this.shadowRoot.querySelector('.set-title, .set-h h1')?.focus?.({preventScroll: true});
+this.shadowRoot.querySelector('.set-title')?.focus?.({preventScroll: true});
 }
 _syncBack() {
 if (this._unguarding || this._stepping || this._keepGuard) return;
@@ -21668,7 +21816,7 @@ html = html.includes('<div class="sheet-h">') ? html.replace('<div class="sheet-
 }
 html = (s.back || ownBack ? sheetFloatX.replace('<div class="sheet-fx">', `<div class="sheet-fx has-back"><button class="iconbtn" data-act="${ownBack ? 'bback' : 'sheet-back'}" aria-label="Back" tabindex="-1">${icon('back')}</button>`) : sheetFloatX) + html;
 if (fresh) sheet.addEventListener('scroll', () => sheetScrolled(sheet), {passive: true});
-sheet.className = `sheet s-${s.type} ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? `wx-sheet${hasService(this._profile, 'weather') ? ' wx-lite' : ''}` : s.type === 'person' || s.type === 'car-map' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' || s.type === 'car-hist' ? 'hist-sheet' : ''}`;
+sheet.className = `sheet s-${s.type} ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? `wx-sheet${hasService(this._profile, 'weather') ? ' wx-lite' : ''}` : s.type === 'person' || s.type === 'car-map' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' || s.type === 'car-hist' ? 'hist-sheet' : ''}${this._view === 'settings' && SETTINGS_SHEETS.has(s.type) ? ' pgs-sheet' : ''}`;
 if (s.type === 'player' && sheet.style.getPropertyValue('--sp-art')) sheet.classList.add('sp-fit');
 const keep = `${ctx.layout?.name}|${ctx.arrange || ''}|${keepKey(s)}`;
 if (fresh || keep !== this._keepKey) { this._keepKey = keep; this._keepH = 0; sheet.style.minHeight = ''; }
@@ -21785,10 +21933,11 @@ pg.style.setProperty('--z', L.zoom);
 setData(pg, 'layout', L.name);
 const dock = dockOf(this._profile, L.name, kb ? this._layoutWide : L.width > L.height);
 setData(pg, 'dock', dock);
+L.dock = dock;
 pg.toggleAttribute('data-bar', dock === 'top' || dock === 'bottom');
 pg.toggleAttribute('data-tiny', L.tiny);
 setData(pg, 'density', densityFor(this._profile, L));
-const changed = !this._layoutInfo || ['name', 'width', 'height', 'zoom'].some(k => this._layoutInfo[k] !== L[k]);
+const changed = !this._layoutInfo || ['name', 'width', 'height', 'zoom', 'dock'].some(k => this._layoutInfo[k] !== L[k]);
 this._layoutInfo = L;
 if (changed) { this._scene?.sync(); for (const s of this._skies || []) s.sync(); }
 if (changed && this._view === 'settings' && this._model && !this._inLayout) { this._inLayout = true; this._render(); this._inLayout = false; }

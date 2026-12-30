@@ -1196,8 +1196,20 @@ export const subRow = (id, name, value = '', {key = '', info = ''} = {}) => (inf
 /** A row that opens another section of Settings, such as Home Page's Room appearance opening Rooms. */
 export const openRow = (sec, name, value = '') => `<button class="pgs-nav" data-act="set-open" data-v="${esc(sec)}" data-key="open-${esc(sec)}"><b>${esc(name)}</b>${value ? `<span class="pgs-val">${esc(value)}</span>` : ''}<span class="go">${icon('chev')}</span></button>`;
 
+/** 4.1.0: the popups Settings opens (its questions, prompts and lists to choose from), drawn in the approved shell's look while Settings is open. */
+export const SETTINGS_SHEETS = new Set(['reset', 'import', 'export', 'check', 'confirm', 'picker', 'add-players', 'laundry-add', 'space-add', 'ann-grp', 'ann-spk', 'bug-report', 'hidden', 'ignored', 'displays', 'timer']);
+
 /** Is there room for the list and the open section side by side? Otherwise each is a screen of its own. */
-export const settingsSplit = layout => (layout.name === 'wide' || layout.name === 'compact') && layout.width >= 960;
+// The width the Settings window really has: the screen, less the navigation when it stands at one side as a column (a bar at the top or
+// bottom takes none of the width) and the page's own padding beside it (nav-styles.js, demo-styles.js `main`).
+const DOCK_COL = {wide: 92, compact: 76, mini: 64, portrait: 84, phone: 66}, PAD_SIDE = {wide: 24, compact: 14, mini: 10, portrait: 18, phone: 16}, PAD_BAR = {wide: 40, compact: 28, mini: 20, portrait: 32, phone: 32};
+export const settingsRoom = layout => {
+  const side = layout.dock === 'left' || layout.dock === 'right';
+  return layout.width - (side ? (DOCK_COL[layout.name] || 0) + (PAD_SIDE[layout.name] || 0) : PAD_BAR[layout.name] || 0);
+};
+// As the approved shell: the list beside the open section from a 611 px screen, where its window (8 px page margin each side) is 595 px
+// wide. Here it's the window that counts, so a column of navigation beside it takes its share. Phones and Mini show one at a time.
+export const settingsSplit = layout => layout.name !== 'phone' && layout.name !== 'mini' && settingsRoom(layout) >= 595;
 
 // ── Search (GitHub #14, 3.0): every setting's name and note, read from the sections' own markup, so nothing is listed twice ──
 
@@ -1269,35 +1281,45 @@ function settingsGroups(ctx, open) {
   }).join('')}</section>`).join('');
 }
 
-/** Settings under Interface lock: the switch that turns it off comes first, and everything that would change the dashboard waits behind it. */
+/** The approved shell's header: the PG mark, Settings and the display's name, and where the settings are saved. */
+const shellTop = ({p, synced}) => `<div class="page-h pgs-top"><span class="pgs-brand" aria-hidden="true">PG</span><div class="pgs-tt"><h1>Settings</h1><span class="sub">${esc(p.name)}</span></div><span class="syncnote">${synced ? 'Saved to Home Assistant' : 'Saved on this display · will sync when Home Assistant is reachable'}</span></div>`;
+
+/**
+ * Settings under Interface lock: the switch that turns it off comes first, and everything that would change the dashboard waits behind it.
+ * 4.1.0: drawn in the approved shell (its window, header, title and groups), one column, as a section is on a narrow screen.
+ */
 function lockedSettings(ctx) {
-  return `<div class="settings-v view" data-key="settings-locked"><div class="page-h"><h1>Settings</h1><span class="sub">${esc(ctx.p.name)}</span></div>
-    <div class="set-col">${setCard('', `<div class="lock-on"><span class="ic">${icon('lock')}</span><div><b>Interface lock is on</b><span>${LOCK_NOTE}</span></div></div>
-        <button class="btn primary" data-act="set" data-k="locked" data-v="false">${icon('unlock')}Turn off Interface lock</button>`, {key: 'locked-card'})}
-      ${setCard('', `<div class="set-row inline"><div><b>Dashboard Tutorial</b></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>
+  const html = `${setCard('Interface lock', setToggle('locked', true, 'Interface lock', LOCK_NOTE), {key: 'locked-card'})}
+      ${setCard('Help', `<div class="set-row inline"><div><b>Dashboard Tutorial</b></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>
         <div class="set-row inline"><div><b>Refresh the dashboard</b><span>Loads the page again</span></div><button class="chip" data-act="refresh-page">${icon('refresh')}Refresh</button></div>`, {key: 'locked-more'})}
-      ${aboutCard(ctx, true)}</div></div>`;
+      ${aboutCard(ctx, true).replace(tutorialCard(), '')}`;
+  return `<div class="settings-v pgs-shell view" data-key="settings-locked">${shellTop(ctx)}
+    <div class="pgs-body"><h2 class="set-title" tabindex="-1">Interface lock is on</h2><div class="set-col pgs-col">${ctx.plain ? html : shellPage(html, 'locked', ctx.setInfo)}</div></div>
+  </div>`;
 }
 
 /** `ctx.section`: the open section, or null for the overview (beside it, on a wide screen, the first section). */
 export function renderSettings(ctx) {
   if (ctx.p.locked) return lockedSettings(ctx);
   const {p, layout, synced} = ctx, split = settingsSplit(layout), open = SETTINGS_PAGES[ctx.section] ? ctx.section : split ? 'device' : null;
-  const note = synced ? 'Saved to Home Assistant' : 'Saved on this display · will sync when Home Assistant is reachable';
   // `plain` (tests only): the sections' own markup, without the 4.1.0 presentation (setshell.js), which has tests of its own.
   const sub = open && SETTINGS_SUBS[open]?.[ctx.setSub] ? ctx.setSub : null, secTitle = open && sectionName(open, p);
   const page = open && `<div class="set-col pgs-col${open === 'find' ? ' set-wide' : ''}">${(html => (ctx.plain ? html : shellPage(html, sub ? `${open}/${sub}` : open, ctx.setInfo)))(SETTINGS_PAGES[open][2]({...ctx, sub}))}</div>`;
   const title = sub ? SETTINGS_SUBS[open][sub][0] : secTitle, up = sub ? subParent(open, sub) : null, upTitle = up ? SETTINGS_SUBS[open][up][0] : secTitle;
   const head = sub ? '' : open === 'clock' ? clockHeadAction(ctx) : '';
-  if (open && !split) return `<div class="settings-v view" data-key="settings-${open}${sub ? `-${sub}` : ''}">
-    <div class="page-h set-h"><button class="iconbtn" ${sub ? `data-act="set-sub" data-v="${up}" aria-label="Back to ${esc(upTitle)}"` : 'data-act="set-open" data-v="" aria-label="Back to Settings"'}>${icon('back')}</button><h1 tabindex="-1">${esc(title)}</h1>${head}${synced ? '' : `<span class="syncnote">${note}</span>`}</div>
-    ${page}
+  // The approved shell (reference/approved-settings-demo.html): one framed window, its header (the PG mark, Settings and the display's
+  // name), then the sections' list beside the open one, or on a narrow screen the list or the open section alone, with a way back.
+  const top = shellTop(ctx);
+  const back = sub ? `<button class="pgs-back" data-act="set-sub" data-v="${up}" aria-label="Back to ${esc(upTitle)}">${icon('back')}${esc(upTitle)}</button>`
+    : split ? '' : `<button class="pgs-back" data-act="set-open" data-v="" aria-label="Back to Settings">${icon('back')}Settings</button>`;
+  const pane = `${back}<h2 class="set-title" tabindex="-1">${esc(title)}${head}</h2>${page}`;
+  if (open && !split) return `<div class="settings-v pgs-shell view" data-key="settings-${open}${sub ? `-${sub}` : ''}">${top}
+    <div class="pgs-body">${pane}</div>
   </div>`;
-  const top = `<div class="page-h"><h1>Settings</h1><span class="sub">${esc(p.name)}</span><span class="syncnote">${note}</span></div>`;
-  return split ? `<div class="settings-v split view" data-key="settings">${top}
+  return split ? `<div class="settings-v pgs-shell split view" data-key="settings">${top}
     <div class="set-split"><nav class="set-list" aria-label="Settings sections">${settingsList(ctx, open)}</nav>
-      <div class="set-pane" data-key="sp-${open}">${sub ? `<button class="pgs-back" data-act="set-sub" data-v="${up}">${icon('back')}${esc(upTitle)}</button>` : ''}<h2 class="set-title" tabindex="-1">${esc(title)}${head}</h2>${page}</div></div>
-  </div>` : `<div class="settings-v view" data-key="settings">${top}
-    <div class="set-list">${settingsList(ctx, null)}</div>
+      <div class="set-pane" data-key="sp-${open}">${pane}</div></div>
+  </div>` : `<div class="settings-v pgs-shell view" data-key="settings">${top}
+    <nav class="set-list" aria-label="Settings sections">${settingsList(ctx, null)}</nav>
   </div>`;
 }

@@ -37,7 +37,7 @@ import {ptzPresetCalls, ptzPatrolCalls, ptzTrackCalls, presetProblem} from './co
 import {camStatus, probeStream} from './core/camstatus.js';
 import {arrangeBar, hiddenSheet, itemName, sectionLabel} from './ui/arrange.js';
 import {arranged, hidePatch, isHidden, orderPatch, cameraSwapPatch, tapEndsArrange, HOME_CARDS} from './core/arrange.js';
-import {renderSettings, settingsSplit, settingsIndex, settingsResults, SETTINGS_PAGES, SETTINGS_SUBS, subParent, SKIN_INFO, LAYOUT_NAMES, protectStatusOptions} from './ui/settings.js';
+import {renderSettings, settingsSplit, SETTINGS_SHEETS, settingsIndex, settingsResults, SETTINGS_PAGES, SETTINGS_SUBS, subParent, SKIN_INFO, LAYOUT_NAMES, protectStatusOptions} from './ui/settings.js';
 import {resetSheet, exportSheet, importSheet, checkSheet} from './ui/backup.js';
 import {checkDisplay, missingPatch} from './core/checkup.js';
 import {displayRows, displaysSheet, setupLink, canDelete} from './ui/displays.js';
@@ -1747,7 +1747,7 @@ class PgDash extends HTMLElement {
     this._render();
     if (split) return;
     tops().forEach((x, i) => { x.scrollTop = this._section ? 0 : this._setTops?.[i] || 0; });
-    view.querySelector(this._section ? '.set-h h1' : `[data-act=set-open][data-v="${was}"]`)?.focus({preventScroll: true});
+    view.querySelector(this._section ? '.set-title' : `[data-act=set-open][data-v="${was}"]`)?.focus({preventScroll: true});
   }
 
   /** 4.1.0: a page inside the open Settings section (SETTINGS_SUBS), or back to the section with null. Each level keeps its scroll. */
@@ -1761,7 +1761,7 @@ class PgDash extends HTMLElement {
     const now = pane();
     const back = (this._setSub || null) === (subParent(this._section, was) || null) && !!was;   // up a level: where it was; down: the top
     if (now) now.scrollTop = back ? this._subTops?.[this._setSub || ''] || 0 : 0;
-    this.shadowRoot.querySelector('.set-title, .set-h h1')?.focus?.({preventScroll: true});
+    this.shadowRoot.querySelector('.set-title')?.focus?.({preventScroll: true});
   }
 
   /**
@@ -2514,7 +2514,7 @@ class PgDash extends HTMLElement {
     }
     html = (s.back || ownBack ? sheetFloatX.replace('<div class="sheet-fx">', `<div class="sheet-fx has-back"><button class="iconbtn" data-act="${ownBack ? 'bback' : 'sheet-back'}" aria-label="Back" tabindex="-1">${icon('back')}</button>`) : sheetFloatX) + html;   // GitHub #41
     if (fresh) sheet.addEventListener('scroll', () => sheetScrolled(sheet), {passive: true});
-    sheet.className = `sheet s-${s.type} ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? `wx-sheet${hasService(this._profile, 'weather') ? ' wx-lite' : ''}` : s.type === 'person' || s.type === 'car-map' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' || s.type === 'car-hist' ? 'hist-sheet' : ''}`;
+    sheet.className = `sheet s-${s.type} ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? `wx-sheet${hasService(this._profile, 'weather') ? ' wx-lite' : ''}` : s.type === 'person' || s.type === 'car-map' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' || s.type === 'car-hist' ? 'hist-sheet' : ''}${this._view === 'settings' && SETTINGS_SHEETS.has(s.type) ? ' pgs-sheet' : ''}`;
     if (s.type === 'player' && sheet.style.getPropertyValue('--sp-art')) sheet.classList.add('sp-fit');   // 3.10.1: keep the fitted artwork between redraws
     // Item 140: an open popup doesn't get shorter when Home Assistant changes (a light going off, a TV turning off, a list
     // emptying): it keeps the tallest height it has had for this same popup. Anything that changes the popup itself (a tab, Show
@@ -2665,10 +2665,11 @@ class PgDash extends HTMLElement {
     setData(pg, 'layout', L.name);
     const dock = dockOf(this._profile, L.name, kb ? this._layoutWide : L.width > L.height);
     setData(pg, 'dock', dock);
+    L.dock = dock;   // 4.1.0: Settings asks how much width the navigation leaves it (settingsRoom)
     pg.toggleAttribute('data-bar', dock === 'top' || dock === 'bottom');   // the navigation lies flat; otherwise it's a column at one side
     pg.toggleAttribute('data-tiny', L.tiny);
     setData(pg, 'density', densityFor(this._profile, L));
-    const changed = !this._layoutInfo || ['name', 'width', 'height', 'zoom'].some(k => this._layoutInfo[k] !== L[k]);
+    const changed = !this._layoutInfo || ['name', 'width', 'height', 'zoom', 'dock'].some(k => this._layoutInfo[k] !== L[k]);
     this._layoutInfo = L;
     if (changed) { this._scene?.sync(); for (const s of this._skies || []) s.sync(); }
     if (changed && this._view === 'settings' && this._model && !this._inLayout) { this._inLayout = true; this._render(); this._inLayout = false; }
