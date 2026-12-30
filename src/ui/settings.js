@@ -1293,7 +1293,7 @@ function lockedSettings(ctx) {
       ${setCard('Help', `<div class="set-row inline"><div><b>Dashboard Tutorial</b></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>
         <div class="set-row inline"><div><b>Refresh the dashboard</b><span>Loads the page again</span></div><button class="chip" data-act="refresh-page">${icon('refresh')}Refresh</button></div>`, {key: 'locked-more'})}
       ${aboutCard(ctx, true).replace(tutorialCard(), '')}`;
-  return `<div class="settings-v pgs-shell view" data-key="settings-locked">${shellTop(ctx)}
+  return `<div class="settings-v pgs-shell${ctx.layout && settingsSplit(ctx.layout) ? '' : ' pgs-compact'} view" data-key="settings-locked">${shellTop(ctx)}
     <div class="pgs-body"><h2 class="set-title" tabindex="-1">Interface lock is on</h2><div class="set-col pgs-col">${ctx.plain ? html : shellPage(html, 'locked', ctx.setInfo)}</div></div>
   </div>`;
 }
@@ -1313,13 +1313,14 @@ export function renderSettings(ctx) {
   const back = sub ? `<button class="pgs-back" data-act="set-sub" data-v="${up}" aria-label="Back to ${esc(upTitle)}">${icon('back')}${esc(upTitle)}</button>`
     : split ? '' : `<button class="pgs-back" data-act="set-open" data-v="" aria-label="Back to Settings">${icon('back')}Settings</button>`;
   const pane = `${back}<h2 class="set-title" tabindex="-1">${esc(title)}${head}</h2>${page}`;
-  if (open && !split) return `<div class="settings-v pgs-shell view" data-key="settings-${open}${sub ? `-${sub}` : ''}">${top}
+  // pgs-compact: the window is too narrow to split (the approved demo's 610px and under), so rows and previews take its compact sizes
+  if (open && !split) return `<div class="settings-v pgs-shell pgs-compact view" data-key="settings-${open}${sub ? `-${sub}` : ''}">${top}
     <div class="pgs-body">${pane}</div>
   </div>`;
   return split ? `<div class="settings-v pgs-shell split view" data-key="settings">${top}
     <div class="set-split"><nav class="set-list" aria-label="Settings sections">${settingsList(ctx, open)}</nav>
       <div class="set-pane" data-key="sp-${open}">${pane}</div></div>
-  </div>` : `<div class="settings-v pgs-shell view" data-key="settings">${top}
+  </div>` : `<div class="settings-v pgs-shell pgs-compact view" data-key="settings">${top}
     <nav class="set-list" aria-label="Settings sections">${settingsList(ctx, null)}</nav>
   </div>`;
 }

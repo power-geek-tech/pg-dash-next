@@ -1,0 +1,874 @@
+{
+  "about": "The representative Settings screens kept as the visual baseline (baseline/<name>-<size>-<theme>.png), drawn by scripts/settings-visual.mjs from the demo's made-up house at a fixed moment. `ref` opens the same place in the approved demo, for side-by-side pictures (--reference). Add a screen here when Settings gains a page or a state; the full list of pages comes from SETTINGS_PAGES and SETTINGS_SUBS (--all draws every one).",
+  "status": "candidate",
+  "statusNote": "Candidate until the owner approves production screenshots (standard section 8). Then set status to \"approved\" with approvedBy and approvedOn. Never write over an approved baseline to make a failing check pass.",
+  "approvedBy": null,
+  "approvedOn": null,
+  "fixture": {
+    "at": "2026-05-12T09:41:00",
+    "timezoneId": "America/New_York",
+    "locale": "en-US",
+    "deviceScaleFactor": 1,
+    "reducedMotion": "reduce",
+    "query": "setup=0&bar=0&view=settings&photos=0"
+  },
+  "sizes": {
+    "desktop": {
+      "viewport": [
+        1280,
+        800
+      ],
+      "touch": false
+    },
+    "portrait": {
+      "viewport": [
+        768,
+        1024
+      ],
+      "touch": true
+    },
+    "narrow": {
+      "viewport": [
+        600,
+        1024
+      ],
+      "touch": true
+    },
+    "phone": {
+      "viewport": [
+        390,
+        844
+      ],
+      "touch": true,
+      "mobile": true
+    }
+  },
+  "screens": [
+    {
+      "name": "device",
+      "section": "device",
+      "ref": [
+        [
+          "page",
+          "This Device"
+        ]
+      ],
+      "shots": {
+        "desktop": [
+          "light",
+          "dark"
+        ],
+        "portrait": [
+          "light"
+        ],
+        "phone": [
+          "light",
+          "dark"
+        ]
+      }
+    },
+    {
+      "name": "device-info",
+      "section": "device",
+      "state": "info",
+      "ref": [
+        [
+          "page",
+          "This Device"
+        ],
+        [
+          "click",
+          ".pgr-main .pgr-info"
+        ]
+      ],
+      "shots": {
+        "desktop": [
+          "light"
+        ],
+        "phone": [
+          "dark"
+        ]
+      }
+    },
+    {
+      "name": "device-hardware",
+      "section": "device",
+      "sub": "hardware",
+      "ref": [
+        [
+          "page",
+          "This Device"
+        ],
+        [
+          "sub",
+          "Device hardware"
+        ]
+      ],
+      "shots": {
+        "desktop": [
+          "light"
+        ]
+      }
+    },
+    {
+      "name": "look",
+      "section": "look",
+      "ref": [
+        [
+          "page",
+          "Appearance"
+        ]
+      ],
+      "shots": {
+        "desktop": [
+          "light",
+          "dark"
+        ],
+        "narrow": [
+          "light"
+        ],
+        "phone": [
+          "light"
+        ]
+      }
+    },
+    {
+      "name": "look-theme",
+      "section": "look",
+      "sub": "theme",
+      "ref": [
+        [
+          "page",
+          "Appearance"
+        ],
+        [
+          "sub",
+          "Theme"
+        ]
+      ],
+      "shots": {
+        "desktop": [
+          "light",
+          "dark"
+        ],
+        "phone": [
+          "dark"
+        ]
+      }
+    },
+    {
+      "name": "look-accent",
+      "section": "look",
+      "sub": "accent",
+      "ref": [
+        [
+          "page",
+          "Appearance"
+        ],
+        [
+          "sub",
+          "Accent color"
+        ]
+      ],
+      "shots": {
+        "desktop": [
+          "light"
+        ]
+      }
+    },
+    {
+      "name": "saver-options",
+      "section": "clock",
+      "sub": "look",
+      "ref": [
+        [
+          "page",
+          "Screen Saver"
+        ],
+        [
+          "sub",
+          "Screen saver options"
+        ]
+      ],
+      "shots": {
+        "desktop": [
+          "light",
+          "dark"
+        ],
+        "phone": [
+          "light"
+        ]
+      }
+    },
+    {
+      "name": "home",
+      "section": "home",
+      "ref": [
+        [
+          "page",
+          "Home Page"
+        ]
+      ],
+      "shots": {
+        "desktop": [
+          "light"
+        ],
+        "phone": [
+          "light"
+        ]
+      }
+    },
+    {
+      "name": "security",
+      "section": "security",
+      "ref": [
+        [
+          "page",
+          "Security"
+        ]
+      ],
+      "shots": {
+        "desktop": [
+          "dark"
+        ]
+      }
+    },
+    {
+      "name": "calendar-colors",
+      "section": "calendar",
+      "sub": "colors",
+      "ref": [
+        [
+          "page",
+          "Calendar"
+        ],
+        [
+          "sub",
+          "Calendar colors"
+        ]
+      ],
+      "shots": {
+        "desktop": [
+          "light"
+        ],
+        "phone": [
+          "light"
+        ]
+      }
+    },
+    {
+      "name": "announce",
+      "section": "announce",
+      "ref": [
+        [
+          "page",
+          "Announcements"
+        ]
+      ],
+      "shots": {
+        "desktop": [
+          "light"
+        ]
+      }
+    },
+    {
+      "name": "backup",
+      "section": "backup",
+      "ref": [
+        [
+          "page",
+          "Backup & Reset"
+        ]
+      ],
+      "shots": {
+        "desktop": [
+          "light"
+        ]
+      }
+    },
+    {
+      "name": "search",
+      "section": "device",
+      "state": "search:theme",
+      "shots": {
+        "desktop": [
+          "light"
+        ]
+      }
+    },
+    {
+      "name": "search-list",
+      "section": null,
+      "state": "search:theme",
+      "shots": {
+        "phone": [
+          "light"
+        ]
+      }
+    },
+    {
+      "name": "list",
+      "section": null,
+      "shots": {
+        "narrow": [
+          "light"
+        ],
+        "phone": [
+          "light",
+          "dark"
+        ]
+      }
+    },
+    {
+      "name": "lock",
+      "section": "device",
+      "state": "lock",
+      "shots": {
+        "desktop": [
+          "light"
+        ],
+        "phone": [
+          "dark"
+        ]
+      }
+    },
+    {
+      "name": "look-starship",
+      "section": "look",
+      "skin": "starship",
+      "shots": {
+        "desktop": [
+          "dark"
+        ]
+      }
+    },
+    {
+      "name": "look-studio",
+      "section": "clock",
+      "skin": "studio",
+      "shots": {
+        "desktop": [
+          "dark"
+        ]
+      }
+    },
+    {
+      "name": "look-coral",
+      "section": "device",
+      "accent": "coral",
+      "shots": {
+        "desktop": [
+          "light"
+        ]
+      }
+    }
+  ],
+  "engine": "Chromium 153.0.8010.12",
+  "written": "2026-12-30",
+  "shots": [
+    {
+      "name": "device-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "device-desktop-dark",
+      "size": "desktop",
+      "theme": "dark",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "device-portrait-light",
+      "size": "portrait",
+      "theme": "light",
+      "viewport": [
+        768,
+        1024
+      ],
+      "frame": [
+        736,
+        898
+      ],
+      "touch": true
+    },
+    {
+      "name": "device-phone-light",
+      "size": "phone",
+      "theme": "light",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        1216
+      ],
+      "touch": true
+    },
+    {
+      "name": "device-phone-dark",
+      "size": "phone",
+      "theme": "dark",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        1216
+      ],
+      "touch": true
+    },
+    {
+      "name": "device-info-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "device-info-phone-dark",
+      "size": "phone",
+      "theme": "dark",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        1243
+      ],
+      "touch": true
+    },
+    {
+      "name": "device-hardware-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "look-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "look-desktop-dark",
+      "size": "desktop",
+      "theme": "dark",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "look-narrow-light",
+      "size": "narrow",
+      "theme": "light",
+      "viewport": [
+        600,
+        1024
+      ],
+      "frame": [
+        568,
+        898
+      ],
+      "touch": true
+    },
+    {
+      "name": "look-phone-light",
+      "size": "phone",
+      "theme": "light",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        832
+      ],
+      "touch": true
+    },
+    {
+      "name": "look-theme-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "look-theme-desktop-dark",
+      "size": "desktop",
+      "theme": "dark",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "look-theme-phone-dark",
+      "size": "phone",
+      "theme": "dark",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        801
+      ],
+      "touch": true
+    },
+    {
+      "name": "look-accent-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "saver-options-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "saver-options-desktop-dark",
+      "size": "desktop",
+      "theme": "dark",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "saver-options-phone-light",
+      "size": "phone",
+      "theme": "light",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        722
+      ],
+      "touch": true
+    },
+    {
+      "name": "home-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "home-phone-light",
+      "size": "phone",
+      "theme": "light",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        722
+      ],
+      "touch": true
+    },
+    {
+      "name": "security-desktop-dark",
+      "size": "desktop",
+      "theme": "dark",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "calendar-colors-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "calendar-colors-phone-light",
+      "size": "phone",
+      "theme": "light",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        722
+      ],
+      "touch": true
+    },
+    {
+      "name": "announce-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "backup-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "search-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "search-list-phone-light",
+      "size": "phone",
+      "theme": "light",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        722
+      ],
+      "touch": true
+    },
+    {
+      "name": "list-narrow-light",
+      "size": "narrow",
+      "theme": "light",
+      "viewport": [
+        600,
+        1024
+      ],
+      "frame": [
+        568,
+        1136
+      ],
+      "touch": true
+    },
+    {
+      "name": "list-phone-light",
+      "size": "phone",
+      "theme": "light",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        1136
+      ],
+      "touch": true
+    },
+    {
+      "name": "list-phone-dark",
+      "size": "phone",
+      "theme": "dark",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        1136
+      ],
+      "touch": true
+    },
+    {
+      "name": "lock-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        740
+      ],
+      "touch": false
+    },
+    {
+      "name": "lock-phone-dark",
+      "size": "phone",
+      "theme": "dark",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        1989
+      ],
+      "touch": true
+    },
+    {
+      "name": "look-starship-desktop-dark",
+      "size": "desktop",
+      "theme": "dark",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "look-studio-desktop-dark",
+      "size": "desktop",
+      "theme": "dark",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "look-coral-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    }
+  ]
+}

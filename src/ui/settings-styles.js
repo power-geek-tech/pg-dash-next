@@ -13,7 +13,7 @@ const PS = '.pg #sheet-root#sheet-root .sheet.pgs-sheet';   // the id twice: abo
 export const SETTINGS_CSS = `
 /* the palette: bg (the window), side (the sidebar), surface (a group, the chosen row), text, muted, line, on (a switch that's on) */
 .pg :is(.settings-v,#sheet-root .sheet.pgs-sheet){--pgs-bg:var(--glass);--pgs-surface:var(--glass-solid,var(--glass));--pgs-side:var(--tile);--pgs-text:var(--ink);--pgs-muted:var(--ink2);--pgs-line:var(--stroke-hi);--pgs-on:var(--accent)}
-${FLAT} :is(.settings-v,#sheet-root .sheet.pgs-sheet){--pgs-bg:#16191e;--pgs-surface:#20242b;--pgs-side:#111418;--pgs-text:#e9edf2;--pgs-muted:#9aa6b3;--pgs-line:#2c323b;--pgs-on:#23856d}
+${FLAT} :is(.settings-v,#sheet-root .sheet.pgs-sheet){--pgs-bg:#101216;--pgs-surface:#20242a;--pgs-side:#171a1f;--pgs-text:#edf2f8;--pgs-muted:#a6afbc;--pgs-line:#343b44;--pgs-on:#23856d}
 ${FLAT}[data-theme=light] :is(.settings-v,#sheet-root .sheet.pgs-sheet){--pgs-bg:#f1f3f6;--pgs-surface:#fff;--pgs-side:#e7eaef;--pgs-text:#1d2630;--pgs-muted:#556373;--pgs-line:#dce2e9;--pgs-on:#23856d}
 
 /* the window: a 1px frame, 14px corners, the header, then the sidebar and the section (or, narrow, one of them) */
@@ -120,8 +120,12 @@ ${SS} .pgs-i:focus-visible,${SS} .pgs-sel:focus-visible,${SS} .pgs-card .field:f
 ${SS} .pgs-card select.field,${SS} .pgs-card .pgs-sel{appearance:none;-webkit-appearance:none;min-width:0;width:auto;max-width:52%;height:auto;min-height:30px;margin-left:auto;padding:6px 24px 6px 6px;border:0;border-radius:6px;background-color:transparent;
   background-image:linear-gradient(45deg,transparent 38%,currentColor 38% 62%,transparent 62%),linear-gradient(135deg,transparent 38%,currentColor 38% 62%,transparent 62%);background-position:calc(100% - 13px) 54%,calc(100% - 7px) 54%;background-size:6px 6px,6px 6px;background-repeat:no-repeat;
   color:var(--accent);font-size:14px;font-weight:400;line-height:normal;text-align:right;text-align-last:right;text-overflow:ellipsis;cursor:pointer}
-.pg[data-layout=phone] .settings-v .pgs-card :is(select.field,.pgs-sel){width:auto;max-width:47%;height:auto}
+.pg .settings-v.pgs-compact .pgs-card :is(select.field,.pgs-sel){width:auto;max-width:47%;height:auto}
 ${SS} .pgs-card select.field option,${SS} .pgs-card .pgs-sel option{color:initial;background:initial}
+/* The browser's own list (older browsers, before the customizable select): its system colors follow the theme's mode, so a dark
+   theme gets a dark list with light text rather than a bright white one. Every theme without a light mode is data-theme=dark. */
+.pg[data-theme=dark] :is(.settings-v .pgs-card,#sheet-root .sheet.pgs-sheet) select{color-scheme:dark}
+.pg[data-theme=light] :is(.settings-v .pgs-card,#sheet-root .sheet.pgs-sheet) select{color-scheme:light}
 ${SS} .pgs-card select.field:active,${SS} .pgs-card .pgs-sel:active{background-color:var(--tile-press,rgba(127,127,127,.12))}
 /* The open list (Chrome and WebView 135+, customizable select): a rounded panel in the theme's colors, its choices centered, that
    grows out of the tap. Older browsers keep their own list. Movement is opacity and transform only, and none unless motion is on. */
@@ -216,8 +220,8 @@ ${SS} .pgs-pick[aria-pressed=true] .pgs-pt b{color:inherit}
 ${SS} .pgs-thumb{flex:none;width:112px;height:59px;border-radius:6px;overflow:hidden;background:#101318;display:grid;place-items:center}
 ${SS} .pgs-thumb svg{display:block;width:100%;height:100%}
 ${SS} .pgs-dot{display:inline-block;flex:none;width:15px;height:15px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(136,136,136,.33);vertical-align:-3px;margin-right:7px}
-.pg[data-layout=phone] .settings-v .pgs-pick{gap:9px}
-.pg[data-layout=phone] .settings-v .pgs-thumb{width:86px;height:46px}
+.pg .settings-v.pgs-compact .pgs-pick{gap:9px;padding-top:10px;padding-bottom:10px}
+.pg .settings-v.pgs-compact .pgs-thumb{width:86px;height:46px}
 
 /* Appearance → Theme: the real drawings of every theme, in their three groups, as a list to pick from */
 ${SS} .pgs-card .th-groups{gap:0;padding:0}
@@ -231,8 +235,8 @@ ${SS} .pgs-card .th-row .pv{width:112px;height:59px;border-radius:6px}
 ${SS} .pgs-card .th-txt b{font-size:14px;font-weight:600}${SS} .pgs-card .th-txt small{font-size:12px;color:var(--pgs-muted)}
 ${SS} .pgs-card .th-item.on .th-txt b{color:inherit}
 ${SS} .pgs-card .th-try{min-height:34px;height:auto;border-radius:8px;font-size:13px}
-.pg[data-layout=phone] .settings-v .pgs-card .th-row{gap:9px}
-.pg[data-layout=phone] .settings-v .pgs-card .th-row .pv{width:86px;height:46px}
+.pg .settings-v.pgs-compact .pgs-card .th-row{gap:9px;padding-top:10px;padding-bottom:10px}
+.pg .settings-v.pgs-compact .pgs-card .th-row .pv{width:86px;height:46px}
 ${SS} .pgs-thumb.sm{width:56px;height:30px;border-radius:5px;margin-right:4px}
 ${SS} .pgs-nav>.pgs-thumb.sm+b{flex:1}
 ${SS} .pgs-val .pgs-dot{margin-right:6px}
@@ -280,6 +284,11 @@ ${SS} .pgs-card .dsp-ask{padding:12px 14px;border-radius:6px;border-left:3px sol
 ${SS} .pgs-card .dsp-ask b{display:inline;font-size:inherit;font-weight:inherit;color:inherit}
 ${SS} .pgs-card .dsp-ask .row-chips{margin:8px 0 0;justify-content:flex-start}
 ${SS} .pgs-card .dsp-ask .chip.danger{color:var(--accent)}
+/* Compact (the window too narrow to split: the approved demo's 610px and under): a row's content 10px in from the group's edge, 12px
+   above and below it, 7px between its parts; its separator stays 14px in, as the demo draws it (a border image, so nothing else moves). */
+.pg .settings-v.pgs-compact .pgs-card{padding:0 10px}
+.pg .settings-v.pgs-compact .pgs-card :is(.set-row,.page-row,.pgs-nav,.actions-list .gn,.ann-links){padding-top:12px;padding-bottom:12px;column-gap:7px}
+.pg .settings-v.pgs-compact .pgs-card :is(.set-row:not(.sub-row),.page-row,.pg-row,.hidden-list .gn,.pgs-nav,.pgs-pick,.th-group,.th-item.on,.sv-rule2,.actions-list .gn,.ann-links){border-image:linear-gradient(90deg,transparent 4px,var(--pgs-line) 4px,var(--pgs-line) calc(100% - 4px),transparent calc(100% - 4px)) 1 0 0 0}
 /* Touch: each control answers a tap over at least 44×44 px where there's room, and nothing drawn changes: padding taken back by
    negative margins, or a transparent extension past the edges into the space around it. */
 ${SS} .pgs-i::after{inset:-14px}
@@ -295,6 +304,15 @@ ${SS} :is(.chip,[data-act=find-browse])::after{content:"";position:absolute;inse
 ${SS} .find-filters{padding-top:4px;padding-bottom:4px;margin-top:-4px;margin-bottom:8px}   /* room inside its scrolling row for the chips' reach */
 ${SS} .pgs-card .cal-sw{position:relative}
 ${SS} .pgs-card .cal-sw::after{content:"";position:absolute;inset:-7px;border-radius:50%}
+${SS} .pgs-card .cal-sws{gap:14px}   /* 30px swatches 44px apart, so each one's reach meets the next's and never covers it */
+/* HA-nnounce's options button was the group's last line with no room under it, so its reach was cut off: it's a row now */
+${SS} .pgs-card .ann-links{display:flex;align-items:center;min-height:49px;margin:0;padding:10px 0;border-top:1px solid var(--pgs-line)}
+/* The screen saver's Position grid on a touch screen: each spot a 44×44 tap (cells 38×36, 6px and 8px apart, the reach filling the
+   gaps). A mouse keeps the 36×28 cells. */
+/* A row that wraps on a touch screen (its buttons under its name, as on a phone): 16px between the lines, so the ⓘ's reach and the
+   buttons' never meet. Only wrapped rows have a second line, so nothing else moves; an open note keeps its 6px. */
+@media (pointer:coarse){${SS} .pgs-card .set-row{row-gap:16px}${SS} .pgs-card .set-row:has(>div:first-child>.pgs-help:not([hidden])){row-gap:0}}
+@media (pointer:coarse){${SS} .ck-pos{grid-template-columns:repeat(3,38px);gap:8px 6px}${SS} .ck-pos button{position:relative;height:36px}${SS} .ck-pos button::after{content:"";position:absolute;inset:-4px -3px}}
 /* The popups Settings opens (its questions, prompts and lists to choose from): the window's colors, type, 14px corners and plain
    outline buttons (at least 44px tall to tap), so they don't look like the dashboard's popups. What they do is unchanged. */
 ${PS}{background:var(--pgs-bg);border:1px solid var(--pgs-line);border-radius:14px;color:var(--pgs-text);font:14px/1.4 system-ui,-apple-system,sans-serif;font-feature-settings:normal}

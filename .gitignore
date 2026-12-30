@@ -12,3 +12,7 @@ PUNCH-LIST.md
 /downlaods/
 /downloads/
 /home-light.webp
+
+# The approved Settings demo (docs/design/settings/) names real people in its sample data: kept out of the public repository until
+# the owner decides. test/settings-design.test.js checks its hash wherever it is present.
+/docs/design/settings/approved-settings-demo.html

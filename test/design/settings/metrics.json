@@ -1,0 +1,60 @@
+{
+  "about": "The measured values of PG Dash Settings (docs/SETTINGS-DESIGN-STANDARD.md, sections 3 to 5), checked on the real Settings in a browser by scripts/settings-visual.mjs. Each value was read from the approved demo (docs/design/settings/approved-settings-demo.html) and matches it unless `note` says otherwise. Changing one is a change to the approved design: it needs the owner's approval first.",
+  "tolerancePx": 1,
+  "contexts": {
+    "split": {"viewport": [1280, 800], "touch": false, "theme": "light", "section": "look"},
+    "touch": {"viewport": [1280, 800], "touch": true, "theme": "light", "section": "look"},
+    "compact": {"viewport": [600, 1024], "touch": true, "theme": "light", "section": "look"},
+    "phone": {"viewport": [390, 844], "touch": true, "mobile": true, "theme": "light", "section": "look"},
+    "phone-list": {"viewport": [390, 844], "touch": true, "mobile": true, "theme": "light", "section": null},
+    "theme": {"viewport": [1280, 800], "touch": false, "theme": "light", "section": "look", "sub": "theme"},
+    "theme-phone": {"viewport": [390, 844], "touch": true, "mobile": true, "theme": "light", "section": "look", "sub": "theme"}
+  },
+  "metrics": [
+    {"name": "window frame", "in": ["split", "phone"], "sel": ".settings-v.pgs-shell", "css": {"borderTopWidth": "1px", "borderTopLeftRadius": "14px", "fontFamily": "system-ui, -apple-system, sans-serif"}},
+    {"name": "header", "in": ["split", "phone"], "sel": ".pgs-top", "css": {"paddingTop": "15px", "paddingLeft": "20px", "columnGap": "11px"}},
+    {"name": "PG mark", "in": ["split", "phone"], "sel": ".pgs-brand", "css": {"fontSize": "19px", "fontWeight": "800", "letterSpacing": "-1px", "paddingTop": "8px", "borderTopLeftRadius": "8px"}},
+    {"name": "sidebar", "in": ["split", "touch"], "sel": ".set-list", "css": {"width": "210px", "paddingTop": "13px", "paddingLeft": "12px", "borderRightWidth": "1px", "overflowY": "auto"}},
+    {"name": "sidebar group (never a box)", "in": ["split", "touch", "phone-list"], "sel": ".set-list .set-group", "all": true, "css": {"backgroundColor": "rgba(0, 0, 0, 0)", "borderTopWidth": "0px", "borderLeftWidth": "0px", "borderTopLeftRadius": "0px", "boxShadow": "none"}},
+    {"name": "sidebar heading", "in": ["split", "phone-list"], "sel": ".set-group .sect-t", "css": {"fontSize": "11px", "fontWeight": "600", "textTransform": "uppercase", "letterSpacing": "0.88px", "paddingTop": "12px", "paddingLeft": "8px", "paddingBottom": "4px"}},
+    {"name": "sidebar row (mouse)", "in": ["split"], "sel": ".set-list .set-link", "css": {"minHeight": "40px", "paddingTop": "9px", "paddingLeft": "8px", "fontSize": "14px", "lineHeight": "17.5px", "columnGap": "8px"}, "box": {"height": 40}},
+    {"name": "sidebar row (touch)", "in": ["touch", "phone-list"], "sel": ".set-list .set-link", "box": {"minHeight": 44}},
+    {"name": "sidebar icon", "in": ["split"], "sel": ".set-link .ic svg", "box": {"width": 17, "height": 17}},
+    {"name": "sidebar selected row", "in": ["split"], "sel": ".set-link[aria-current]", "css": {"borderTopLeftRadius": "7px", "boxShadow": "{accent} 3px 0px 0px 0px inset", "color": "{accent}", "backgroundColor": "{--pgs-surface}"}},
+    {"name": "search field", "in": ["split"], "sel": ".set-search input", "css": {"borderTopLeftRadius": "8px", "paddingTop": "10px", "paddingLeft": "10px", "borderTopWidth": "1px"}},
+    {"name": "search field spacing", "in": ["split"], "sel": ".set-search", "css": {"marginBottom": "6px"}},
+    {"name": "section pane", "in": ["split"], "sel": ".set-pane", "css": {"paddingTop": "22px", "paddingLeft": "28px", "paddingBottom": "28px", "overflowY": "auto"}},
+    {"name": "section title", "in": ["split", "compact", "phone"], "sel": ".set-title", "css": {"fontSize": "27px", "fontWeight": "700", "lineHeight": "33.75px", "letterSpacing": "-0.7px", "marginBottom": "18px"}},
+    {"name": "group heading", "in": ["split", "phone"], "sel": ".pgs-gh h3", "css": {"fontSize": "11px", "fontWeight": "600", "textTransform": "uppercase", "letterSpacing": "0.66px", "color": "{--pgs-muted}"}},
+    {"name": "group heading spacing", "in": ["split"], "sel": ".pgs-gh", "nth": 1, "css": {"marginTop": "19px", "marginBottom": "7px"}},
+    {"name": "group", "in": ["split"], "sel": ".pgs-card", "all": true, "css": {"borderTopLeftRadius": "10px", "borderTopWidth": "0px", "paddingLeft": "14px", "paddingRight": "14px", "boxShadow": "none", "backgroundColor": "{--pgs-surface}"}},
+    {"name": "row", "in": ["split"], "sel": ".pgs-card .set-row:not(:first-child)", "css": {"minHeight": "49px", "paddingTop": "10px", "columnGap": "10px", "borderTopWidth": "1px", "borderTopColor": "{--pgs-line}"}},
+    {"name": "row (compact)", "in": ["compact", "phone"], "sel": ".pgs-card .set-row:not(:first-child)", "css": {"minHeight": "49px", "paddingTop": "12px", "columnGap": "7px"}},
+    {"name": "group (compact)", "in": ["compact", "phone"], "sel": ".pgs-card", "css": {"paddingLeft": "10px"}, "note": "The demo's compact rows are 10px from the group's edge; their separators stay 14px in (a border image)."},
+    {"name": "setting label", "in": ["split", "phone"], "sel": ".pgs-card .set-row>div:first-child>b", "css": {"fontSize": "14px", "fontWeight": "400", "lineHeight": "19.6px", "color": "{--pgs-text}"}},
+    {"name": "switch", "in": ["split"], "sel": ".pgs-card .switch", "css": {"borderTopLeftRadius": "20px", "borderTopWidth": "1px"}, "box": {"width": 40, "height": 23}},
+    {"name": "switch knob", "in": ["split"], "sel": ".pgs-card .switch i", "css": {"top": "2px", "left": "2px"}, "box": {"width": 17, "height": 17}},
+    {"name": "switch on", "in": ["split"], "sel": ".pgs-card .switch.on", "css": {"backgroundColor": "{--pgs-on}"}},
+    {"name": "switch on, knob", "in": ["split"], "sel": ".pgs-card .switch.on i", "css": {"transform": "matrix(1, 0, 0, 1, 17, 0)"}},
+    {"name": "info button", "in": ["split", "phone"], "sel": ".pgs-card .pgs-i", "css": {"fontSize": "11px", "marginLeft": "5px", "marginRight": "6px", "borderTopColor": "{accent}"}, "box": {"width": 17, "height": 17}, "note": "17px, as the demo draws it (1.5px ring). The standard's text says 18px; the demo, which outranks it, is 17px."},
+    {"name": "dropdown", "in": ["split"], "sel": ".pgs-card .pgs-sel", "css": {"fontSize": "14px", "color": "{accent}", "maxWidth": "52%"}},
+    {"name": "dropdown (compact)", "in": ["compact", "phone"], "sel": ".pgs-card .pgs-sel", "css": {"maxWidth": "47%"}},
+    {"name": "row button", "in": ["split"], "sel": ".pgs-card .chip", "css": {"fontSize": "13px", "borderTopLeftRadius": "8px", "paddingTop": "8px", "paddingLeft": "12px", "borderTopWidth": "1px", "columnGap": "5px"}},
+    {"name": "page row", "in": ["split"], "sel": ".pgs-nav", "css": {"minHeight": "49px", "paddingTop": "10px"}},
+    {"name": "theme preview row", "in": ["theme"], "sel": ".pgs-card .th-row", "css": {"minHeight": "83px", "paddingTop": "12px", "columnGap": "12px"}},
+    {"name": "theme thumbnail", "in": ["theme"], "sel": ".pgs-card .th-row .pv", "box": {"width": 112, "height": 59}},
+    {"name": "theme preview row (compact)", "in": ["theme-phone"], "sel": ".pgs-card .th-row", "css": {"paddingTop": "10px", "columnGap": "9px"}},
+    {"name": "theme thumbnail (compact)", "in": ["theme-phone"], "sel": ".pgs-card .th-row .pv", "box": {"width": 86, "height": 46}}
+  ],
+  "palette": {
+    "about": "Flat's Settings colors are the demo's own (standard section 4); every other theme fills the same roles from its own colors, and the accent is the display's.",
+    "flat-light": {"--pgs-bg": "#f1f3f6", "--pgs-surface": "#fff", "--pgs-side": "#e7eaef", "--pgs-text": "#1d2630", "--pgs-muted": "#556373", "--pgs-line": "#dce2e9", "--pgs-on": "#23856d"},
+    "flat-dark": {"--pgs-bg": "#101216", "--pgs-surface": "#20242a", "--pgs-side": "#171a1f", "--pgs-text": "#edf2f8", "--pgs-muted": "#a6afbc", "--pgs-line": "#343b44", "--pgs-on": "#23856d"}
+  },
+  "touchTargets": {
+    "about": "On a touch screen each of these answers a tap over at least 44 x 44 px (measured by probing outward from its center each way; 43 allows for a box on a half pixel). `except` lists what is knowingly smaller, with the reason.",
+    "min": 43,
+    "controls": [".pgs-i", ".set-switch", ".pgs-sel", ".pgs-back", ".pgs-card .chip", ".pgs-nav", ".set-list .set-link", ".ck-pos button", ".cal-sw"],
+    "except": {"links inside notes": "Inline links in a note's text (a.set-note a) are text-sized; the note's own row is the larger target."}
+  }
+}
