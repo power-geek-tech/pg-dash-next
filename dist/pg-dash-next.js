@@ -283,12 +283,41 @@ function helperChange(e, how, v) {
 const none = {calls: [], patch: null};
 if (!e?.available || e.kind !== 'helper') return none;
 if (how === 'pick') return e.domain === 'input_select' && e.options.includes(v) && v !== e.value ? {calls: [call('input_select', 'select_option', {entity_id: e.id, option: v})], patch: {value: v}} : none;
+if (how === 'text') return textChange(e, v);
+if (how === 'date') return dateChange(e, v);
 if (e.domain === 'counter' && how === 'reset') return {calls: [call('counter', 'reset', {entity_id: e.id})], patch: e.initial != null ? {num: e.initial, value: String(e.initial)} : null};
 if (how !== 'step' || e.num == null || !(e.domain === 'input_number' || e.domain === 'counter')) return none;
 const dp = (String(e.step).split('.')[1] || '').length, to = +(e.num + Math.sign(v) * e.step).toFixed(dp);
 if ((e.min != null && to < e.min) || (e.max != null && to > e.max)) return none;
 const calls = e.domain === 'counter' ? [call('counter', v > 0 ? 'increment' : 'decrement', {entity_id: e.id})] : [call('input_number', 'set_value', {entity_id: e.id, value: to})];
 return {calls, patch: {num: to, value: String(to)}};
+}
+function textRule(e, v) {
+const t = typeof v === 'string' ? v : '', lo = e.lenMin ?? 0, hi = e.lenMax ?? 100;
+if (t.length < lo) return lo === 1 ? 'It can\u2019t be empty' : `At least ${lo} characters`;
+if (t.length > hi) return `At most ${hi} characters`;
+if (e.pattern) { let re = null; try { re = new RegExp(`^(?:${e.pattern})`); } catch { } if (re && !re.test(t)) return 'That doesn\u2019t match the format Home Assistant expects'; }
+return '';
+}
+function textChange(e, v) {
+if (e.domain !== 'input_text' || typeof v !== 'string') return {calls: [], patch: null};
+const error = textRule(e, v);
+if (error) return {calls: [], patch: null, error};
+if (v === e.value) return {calls: [], patch: null};
+return {calls: [call('input_text', 'set_value', {entity_id: e.id, value: v})], patch: {value: v}};
+}
+function dateChange(e, v) {
+const none = {calls: [], patch: null};
+if (e.domain !== 'input_datetime' || typeof v !== 'string') return none;
+const m = /^(?:(\d{4}-\d{2}-\d{2}))?[T ]?(?:(\d{2}:\d{2})(:\d{2})?)?$/.exec(v.trim());
+if (!m) return {...none, error: 'That isn\u2019t a date or time'};
+const d = m[1], t = m[2] ? `${m[2]}${m[3] || ':00'}` : '';
+const both = e.hasDate && e.hasTime, onlyTime = e.hasTime && !e.hasDate;
+if ((e.hasDate && !d) || (e.hasTime && !t) || (!e.hasDate && d) || (!e.hasTime && t)) return {...none, error: 'That isn\u2019t a date or time'};
+const value = both ? `${d} ${t}` : onlyTime ? t : d;
+if (value === e.value) return none;
+const data = both ? {datetime: value} : onlyTime ? {time: t} : {date: d};
+return {calls: [call('input_datetime', 'set_datetime', {entity_id: e.id, ...data})], patch: {value}};
 }
 function brightnessCalls(e, pct) {
 const v = Math.round(Math.min(100, Math.max(0, pct)));
@@ -1581,7 +1610,8 @@ continue;
 const n = num(s.state), counter = domain === 'counter';
 item = {...base, kind: 'helper', value: s.state, num: domain === 'input_number' || counter ? n : null, unit: a.unit_of_measurement || '', icon: a.icon || null,
 min: num(counter ? a.minimum : a.min), max: num(counter ? a.maximum : a.max), step: num(a.step) || 1, initial: num(a.initial),
-options: domain === 'input_select' && Array.isArray(a.options) ? a.options.map(String).slice(0, 100) : [], hasDate: !!a.has_date, hasTime: !!a.has_time};
+options: domain === 'input_select' && Array.isArray(a.options) ? a.options.map(String).slice(0, 100) : [], hasDate: !!a.has_date, hasTime: !!a.has_time,
+...(domain === 'input_text' ? {lenMin: num(a.min) ?? 0, lenMax: num(a.max) ?? 100, pattern: typeof a.pattern === 'string' && a.pattern ? a.pattern.slice(0, 255) : '', secret: a.mode === 'password'} : {})};
 } else if (domain === 'automation') {
 item = {...base, kind: 'automation', on: s.state === 'on', icon: a.icon || null};
 } else if (SHORTCUT_DOMAINS[domain]) {
@@ -6830,7 +6860,7 @@ const an = [...a.childNodes], bn = [...b.childNodes];
 for (let i = 0; i < bn.length; i++) {
 const x = an[i], y = bn[i];
 if (!x) a.appendChild(y);
-else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && x.dataset.key !== y.dataset.key)) a.replaceChild(y, x);
+else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && (x.dataset.key !== y.dataset.key || (x.tagName === 'INPUT' && x.type !== y.type)))) a.replaceChild(y, x);
 else if (x.nodeType === 3 || x.nodeType === 8) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; }
 else patchElement(x, y);
 }
@@ -8519,10 +8549,13 @@ const many = Array.isArray(section), sections = many ? section : section ? [sect
 const groups = sections.map(s => [s, hiddenIn(ctx.p, s)]).filter(([, ids]) => ids.length);
 return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section && !many ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
       <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section || many, ctx.p.showIds, ctx.states)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
+    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section || many, ctx.p.showIds, ctx.states, showAllOk(ctx))).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
 }
-function hiddenGroup(m, s, ids, title = true, showIds = false, states) {
-return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(s === 'ann' ? states?.[id]?.attributes?.friendly_name || itemName(m, id, states) : itemName(m, id, states))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
+const showAllOk = ctx => !!(ctx.admin && !ctx.p?.locked && ((ctx.displayCount || 0) > 1 || ctx.sharedOk));
+const NO_SHOW_ALL = /^(shortcuts$|home-media$|climate-sc$|home-camera$|camsc:|ptzp?:)/;
+function hiddenGroup(m, s, ids, title = true, showIds = false, states, all = false) {
+const every = all && !NO_SHOW_ALL.test(s);
+return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(s === 'ann' ? states?.[id]?.attributes?.friendly_name || itemName(m, id, states) : itemName(m, id, states))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button>${every ? `<button class="chip" data-act="unhide-all" data-sec="${esc(s)}" data-id="${esc(id)}" data-tip="Show it again on every display">Show everywhere</button>` : ''}</div>`).join('')}</div>`;
 }
 const settingsLink = (section, label) => `<button class="chip" data-act="set-open" data-v="${section}">${icon('settings')}${label}</button>`;
 // \u2500\u2500 src/core/stopwatch.js
@@ -10381,7 +10414,7 @@ return `<button class="rc ${c.on ? 'lit' : c.total && !c.color ? 'unlit' : ''}${
 }
 // \u2500\u2500 src/core/lock.js
 const LOCKED_ACTS = new Set(['icon-open', 'icon-set', 'room-gray', 'find-seen', 'tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-move', 'cpage-new', 'cpage-edit', 'cpage-icon', 'cpage-save', 'cpage-delete', 'saver-video-clear', 'hacard-edit', 'hacard-fill', 'hacard-scale', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-noread', 'bell-on', 'bell-secs', 'bell-buttons', 'check-fix', 'disp-del', 'tile-wx', 'room-tsize', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-layouts', 'tile-pic', 'tile-pic-focus', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
-'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'fav', 'hide-all', 'alloff-toggle', 'lon-exclude', 'lon-include', 'son-exclude', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'room-name', 'room-names-all', 'rr-show', 'ask-first', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
+'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'fav', 'hide-all', 'alloff-toggle', 'lon-exclude', 'lon-include', 'son-exclude', 'unhide-item', 'unhide-all', 'show-hidden', 'unhide', 'shortcut-toggle', 'room-name', 'room-names-all', 'rr-show', 'ask-first', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
 'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
 'find-open', 'find-select', 'find-pick', 'find-sel-clear', 'place-open-many', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
 const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'cameraOpen', 'sportsOpen']);
@@ -11057,6 +11090,7 @@ if (e.kind === 'cover') return coverStatus(e);
 if (e.kind === 'climate') { const c = e.show && e.show !== e.unit ? null : e.current; return [c != null ? `${Math.round(c)}\u00b0${e.unit || ''}` : '', AM_HVAC[e.mode] || ''].filter(Boolean).join(' \u00b7 '); }
 if (e.kind === 'lock') return e.jammed ? 'Jammed' : e.locked == null ? '' : e.locked ? 'Locked' : 'Unlocked';
 if (e.kind === 'switch' || e.kind === 'automation' || e.domain === 'input_boolean') return e.on ? (e.kind === 'automation' ? 'Enabled' : 'On') : (e.kind === 'automation' ? 'Disabled' : 'Off');
+if (e.kind === 'helper' && e.secret) return e.value ? 'Hidden' : '';
 if (e.kind === 'helper') return e.value && e.value !== 'unknown' ? `${e.value}${e.unit ? ` ${e.unit}` : ''}` : '';
 if (e.kind === 'media') {
 const st = e.state === 'playing' ? 'Playing' : e.state === 'paused' ? 'Paused' : e.state === 'off' || e.state === 'standby' ? 'Off' : e.state === 'idle' ? 'Idle' : '';
@@ -11111,8 +11145,16 @@ if (e.domain === 'input_select' && e.options.length) {
 return e.options.length <= HELPER_SEG_MAX ? amSeg('Choice', e.options.map(o => ['helper-pick', `${idA} data-v="${esc(o)}"`, o, o === e.value]))
 : amRow('am-sub', 'apps', 'Choice', {value: e.value || '', chev: true, stay: true, attrs: 'data-v="hpick"'});
 }
-if (e.domain === 'input_text' || e.domain === 'input_datetime') {
-return `<div class="gn am-ctl"><div class="am-ch"><span>${e.domain === 'input_text' ? 'Text' : e.hasDate && !e.hasTime ? 'Date' : e.hasTime && !e.hasDate ? 'Time' : 'Date and time'}</span><b>${esc(e.value || '\u2014')}</b></div></div>`;
+if (e.domain === 'input_text') {
+const lim = `${e.lenMin ? `${e.lenMin}\u2013` : 'Up to '}${e.lenMax ?? 100} characters`;
+const field = e.available ? `<input class="field" data-helper-input data-key="hin-${esc(e.id)}" type="${e.secret ? 'password' : 'text'}" value="${e.secret ? '' : esc(e.value === 'unknown' ? '' : e.value || '')}" maxlength="${e.lenMax ?? 100}"${e.lenMin ? ` minlength="${e.lenMin}"` : ''} placeholder="${e.secret ? 'New value' : 'Empty'}" autocomplete="off" spellcheck="false" aria-label="Text">` : '';
+return `<div class="gn am-ctl am-hedit"><div class="am-ch"><span>Text<small>${esc(lim)}</small></span>${field ? '' : `<b>${esc(e.secret ? 'Hidden' : e.value || '\u2014')}</b>`}</div>${field ? `<div class="am-hrow">${field}<button type="button" class="btn" data-act="helper-text" data-id="${esc(e.id)}" data-stay>Save</button></div>` : ''}</div>`;
+}
+if (e.domain === 'input_datetime') {
+const kind = e.hasDate && e.hasTime ? 'datetime-local' : e.hasTime ? 'time' : 'date', label = e.hasDate && !e.hasTime ? 'Date' : e.hasTime && !e.hasDate ? 'Time' : 'Date and time';
+const v = /^\d|^$/.test(e.value || '') ? (e.value || '').replace(' ', 'T') : '';
+const field = e.available ? `<input class="field" data-helper-input data-key="hin-${esc(e.id)}" type="${kind}" value="${esc(v)}"${e.hasTime ? ' step="1"' : ''} aria-label="${label}">` : '';
+return `<div class="gn am-ctl am-hedit"><div class="am-ch"><span>${label}</span>${field ? '' : `<b>${esc(e.value || '\u2014')}</b>`}</div>${field ? `<div class="am-hrow">${field}<button type="button" class="btn" data-act="helper-date" data-id="${esc(e.id)}" data-stay>Save</button></div>` : ''}</div>`;
 }
 return null;
 }
@@ -11204,8 +11246,8 @@ const hideRow = camSc ? (ctx.admin ? amRow('hide-item', 'eyeoff', 'Remove from t
 : homeCam ? amRow('hide-item', 'eyeoff', 'Hide from Home Screen', {sub: 'It stays on Security \u00b7 show it again in Settings \u2192 Home Page', attrs: `data-sec="${HOME_CARDS}" data-id="card.camera"`})
 : pz && pz.kind === 'preset' && !pz.home ? amRow('hide-item', 'trash', 'Remove position', {sub: 'Only from this display \u00b7 add it again any time', attrs: `${idA} data-sec="${esc(sec)}"`})
 : sec && !shortcut ? amRow('hide-item', 'eyeoff', climateSc ? 'Remove from Climate' : homeMedia ? 'Remove from Home' : `Hide from ${sectionLabel(m, sec)}`, {sub: climateSc ? 'You can add it again' : homeMedia ? 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room\u2019s reading' : 'On this display \u00b7 bring it back from Hidden items', attrs: `data-sec="${esc(sec)}" ${idA}`}) : '';
-const hideAll = ctx.admin && sec && !shortcut && !homeMedia && !climateSc && !homeCam && !camSc && !pz && (ctx.displayCount || 0) > 1
-? amRow('hide-all', 'monitor', `Hide on every display signed in as ${user}`, {sub: `From ${sectionLabel(m, sec)}, on ${ctx.displayCount} displays`, attrs: `data-sec="${esc(sec)}" ${idA}`}) : '';
+const hideAll = ctx.admin && sec && !shortcut && !homeMedia && !climateSc && !homeCam && !camSc && !pz && ((ctx.displayCount || 0) > 1 || ctx.sharedOk)
+? amRow('hide-all', 'monitor', ctx.sharedOk ? 'Hide on every display, on every account' : `Hide on every display signed in as ${user}`, {sub: ctx.sharedOk ? `From ${sectionLabel(m, sec)} \u00b7 each display as it comes online` : `From ${sectionLabel(m, sec)}, on ${ctx.displayCount} displays`, attrs: `data-sec="${esc(sec)}" ${idA}`}) : '';
 const hideRows = hideRow + hideAll;
 if (s.sub === 'appearance') return `${amSubHead('Appearance', title)}${amGroup('', iconRow + pics)}${foot}`;
 if (s.sub === 'move') return `${amSubHead('Move', title)}${amGroup('', moveRows)}${foot}`;
@@ -14024,6 +14066,9 @@ ${AM} .gn .switch::before,${AM} .gn .switch::after{display:none}
 
 /* a control: its name and value over a slider or a row of choices */
 ${AM} .gn.am-ctl{display:block;padding:11px 12px}
+${AM} .am-hedit .am-hrow{display:flex;gap:8px;margin-top:8px}
+${AM} .am-hedit .am-hrow .field{flex:1;min-width:0;min-height:40px}
+${AM} .am-hedit .am-hrow .btn{flex:none;min-height:40px}
 ${AM} .gn.am-ctl.am-stepper{display:flex;align-items:center;gap:10px}
 ${AM} .am-stepper .am-ch{flex:1;margin:0}
 ${AM} .am-step{display:flex;align-items:center;gap:10px}
@@ -16576,6 +16621,7 @@ return addChoices(ctx).flatMap(g => g.cards).find(x => x.id === id)?.name || ctx
 }
 function helperText(ctx, e) {
 if (!e.available) return 'Offline';
+if (e.secret) return e.value ? 'Hidden' : 'Empty';
 if (e.num != null) return String(e.num);
 if (e.domain === 'input_datetime' && e.value) {
 const [d, t] = e.hasDate ? e.value.split(' ') : [null, e.value], [y, mo, da] = (d || '').split('-').map(Number), [h, mi] = (t || '').split(':').map(Number);
@@ -16623,7 +16669,7 @@ return `${head('bolt', 'Energy', now.use == null ? 'Not reporting' : `${powerTex
 if (cardOf(id, m)?.id === 'helper') {
 const e = m.entities[id], word = HELPER_WORDS[e.domain], name = tlName(ctx, id, e.fullName || e.name), v = helperText(ctx, e);
 const step = (by, ic, l) => `<button class="iconbtn big" data-act="helper-step" data-id="${esc(id)}" data-by="${by}" aria-label="${l}"${helperChange(e, 'step', by).calls.length ? '' : ' disabled'}>${icon(ic)}</button>`;
-const hist = `<button class="btn" data-act="state-history" data-id="${esc(id)}">History</button>`;
+const hist = e.secret ? '' : `<button class="btn" data-act="state-history" data-id="${esc(id)}">History</button>`;
 if (e.domain === 'input_select') return `${head('apps', name, `${word} \u00b7 ${v}`)}<div class="tt-list">${e.options.map(o => `<button class="tt-li2${o === e.value ? ' on' : ''}" data-act="helper-pick" data-id="${esc(id)}" data-v="${esc(o)}"${e.available ? '' : ' disabled'} aria-pressed="${o === e.value}"><span class="st">${icon(o === e.value ? 'check' : 'apps')}</span><div><b>${esc(o)}</b></div></button>`).join('')}</div>`;
 if (e.num != null) return `${head(e.domain === 'counter' ? 'plus' : 'gauge', name, `${word}${e.min != null && e.max != null ? ` \u00b7 ${e.min} to ${e.max}${e.unit ? ` ${e.unit}` : ''}` : ''}`)}
       <div class="tt-hstep">${step(-1, 'minus', 'Less')}<div class="tt-v num">${esc(v)}${e.unit ? `<small>${esc(e.unit)}</small>` : ''}</div>${step(1, 'plus', 'More')}</div>
@@ -16724,6 +16770,11 @@ const scalar = field => ({
 get: p => p[field] || null,
 patch: (p, id, v) => ((p[field] || null) === (v || null) ? null : {[field]: v || null}),
 });
+const hideItem = (sec, id) => `${sec}|${id}`;
+function splitHide(item) {
+const i = typeof item === 'string' ? item.lastIndexOf('|') : -1, sec = i > 0 ? item.slice(0, i) : '', id = i > 0 ? item.slice(i + 1) : '';
+return sec && id && SECTION_ID.test(sec) ? [sec, id] : [];
+}
 const SYNC_PROPS = {
 ask: member('askFirst'),
 monitor: member('lightsIgnored'),
@@ -16752,6 +16803,14 @@ if (isHeldOut(p, e || {id}) === out) return null;
 const app = isAppliance(e);
 return out ? {allOffSkip: app ? (p.allOffSkip || []) : setIn(p.allOffSkip, id, true), allOffKeep: setIn(p.allOffKeep, id, false)}
 : {allOffSkip: setIn(p.allOffSkip, id, false), allOffKeep: app ? setIn(p.allOffKeep, id, true) : (p.allOffKeep || [])};
+},
+},
+hide: {
+get: (p, item) => { const [sec, id] = splitHide(item); return !!sec && hiddenIn(p, sec).includes(id); },
+patch: (p, item, on) => {
+const [sec, id] = splitHide(item);
+if (!sec || hiddenIn(p, sec).includes(id) === !!on) return null;
+return hidePatch(p, sec, id, !!on);
 },
 },
 fav: {
@@ -16783,37 +16842,92 @@ return p => (p.id in before && P.get(p, id, e) === value ? P.patch(p, id, before
 const SHARED_KEY = 'pg_dash_shared';
 const SHARED_MAX = 100;
 const SHARED_DAYS = 60;
+const SHARED_KEYS = 2000;
+const CONFLICT_MS = 10 * 60e3;
+const OP_ID = /^s-[a-z0-9]+-[a-z0-9]{1,8}$/;
+const sh_ITEM_RE = /^[\w.:|@~-]{1,300}$/;
+const sh_BAD_ITEM = /(^|[.|:])(__proto__|prototype|constructor)($|[.|:])/;
+const sh_str = (max, re) => v => v === null || (typeof v === 'string' && v.length <= max && (!re || v === '' || re.test(v)));
+const sh_bool = v => typeof v === 'boolean';
+const sh_VALUE_OK = {
+ask: sh_bool, monitor: sh_bool, watch: sh_bool, alloff: sh_bool, fav: sh_bool, hide: sh_bool,
+icon: sh_str(80, /^[\w:-]+$/), name: sh_str(60), place: sh_str(100, /^[\w-]+$/), contact: sh_str(30, /^[\w-]+$/),
+volume: sh_str(255, /^[a-z_]+\.[\w-]+$/), weather: sh_str(255, /^[a-z_]+\.[\w-]+$/), inside: sh_str(255, /^[a-z_]+\.[\w-]+$/),
+};
+const keyOf = o => `${o.prop}\u001f${o.item}`;
+const sh_itemOk = item => typeof item === 'string' && sh_ITEM_RE.test(item) && !sh_BAD_ITEM.test(item);
+const sh_setOk = o => o && SYNC_PROPS[o.prop] && sh_VALUE_OK[o.prop] && sh_itemOk(o.item);
+const sh_opOk = o => o && typeof o.id === 'string' && OP_ID.test(o.id) && Number.isFinite(o.at) && sh_setOk(o)
+&& (typeof o.undo === 'string' ? OP_ID.test(o.undo) && sh_VALUE_OK[o.prop](o.was ?? null) : sh_VALUE_OK[o.prop](o.value ?? null));
+const sh_pick = o => (typeof o.undo === 'string' ? {id: o.id, at: o.at, prop: o.prop, item: o.item, undo: o.undo, was: o.was ?? null} : {id: o.id, at: o.at, prop: o.prop, item: o.item, value: o.value ?? null});
+const sh_newer = (a, b) => !b || a.at > b.at || (a.at === b.at && a.id > b.id);
 function cleanShared(value) {
-const ops = Array.isArray(value?.ops) ? value.ops : [];
-return {v: 1, ops: ops.filter(o => o && typeof o.id === 'string' && Number.isFinite(o.at) && (typeof o.undo === 'string' || (SYNC_PROPS[o.prop] && typeof o.item === 'string')))};
+const raw = Array.isArray(value?.ops) ? value.ops : [], byId = new Map(raw.filter(o => o && typeof o.id === 'string').map(o => [o.id, o]));
+const ops = raw.map(o => (o && typeof o.undo === 'string' && !o.prop && byId.get(o.undo) ? {...o, prop: byId.get(o.undo).prop, item: byId.get(o.undo).item, was: byId.get(o.undo).value} : o))
+.filter(sh_opOk).map(sh_pick).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+const last = Object.create(null);
+const src = value?.last && typeof value.last === 'object' && !Array.isArray(value.last) ? value.last : {};
+for (const o of Object.values(src)) if (sh_opOk(o)) { const k = keyOf(o); if (sh_newer(o, last[k])) last[k] = sh_pick(o); }
+for (const o of ops) { const k = keyOf(o); if (sh_newer(o, last[k])) last[k] = o; }
+return {v: 2, ops, last: sh_capLast(last)};
 }
-function appendShared(value, op, now = Date.now(), rand = Math.random) {
-const id = `s-${now.toString(36)}-${rand().toString(36).slice(2, 8)}`;
-const ops = cleanShared(value).ops.filter(o => now - o.at < SHARED_DAYS * 864e5);
-return {value: {v: 1, ops: [...ops, {...op, id, at: now}].slice(-SHARED_MAX)}, id};
+function sh_capLast(last) {
+const all = Object.entries(last);
+if (all.length <= SHARED_KEYS) return Object.fromEntries(all);
+return Object.fromEntries(all.sort(([, a], [, b]) => b.at - a.at).slice(0, SHARED_KEYS));
+}
+const sh_trim = (ops, now) => ops.filter(o => now - o.at < SHARED_DAYS * 864e5).slice(-SHARED_MAX);
+function appendShared(value, op, now = Date.now(), rand = Math.random, seen = null) {
+const cur = cleanShared(value), id = `s-${now.toString(36)}-${rand().toString(36).slice(2, 8) || '0'}`;
+let entry;
+if (typeof op.undo === 'string') {
+const was = cur.ops.find(o => o.id === op.undo) || Object.values(cur.last).find(o => o.id === op.undo);
+if (!was || was.undo) return null;
+entry = {id, at: now, prop: was.prop, item: was.item, undo: was.id, was: was.value};
+} else entry = {id, at: now, prop: op.prop, item: op.item, value: op.value ?? null};
+if (!sh_opOk(entry)) return null;
+const k = keyOf(entry), had = cur.last[k], saw = seen ? cleanShared(seen).last[k] : null;
+const conflict = had && !had.undo && had.id !== saw?.id && now - had.at < CONFLICT_MS && !(typeof op.undo === 'string' && had.id === op.undo) ? {at: had.at} : null;
+return {value: {v: 2, ops: sh_trim([...cur.ops, entry], now), last: sh_capLast({...cur.last, [k]: entry})}, id, op: entry, conflict};
+}
+function mergeShared(value, mine, now = Date.now()) {
+const cur = cleanShared(value), ids = new Set([...cur.ops.map(o => o.id), ...Object.values(cur.last).map(o => o.id)]);
+const lost = (mine || []).filter(o => sh_opOk(o) && !ids.has(o.id)).map(sh_pick);
+if (!lost.length) return {value: cur, changed: false};
+const last = {...cur.last};
+for (const o of lost) { const k = keyOf(o); if (sh_newer(o, last[k])) last[k] = o; }
+const ops = sh_trim([...cur.ops, ...lost].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)), now);
+return {value: {v: 2, ops, last: sh_capLast(last)}, changed: true};
+}
+function sharedMissing(value, mine) {
+const cur = cleanShared(value), ids = new Set(cur.ops.map(o => o.id));
+return (mine || []).filter(o => !ids.has(o.id) && !(cur.last[keyOf(o)] && !sh_newer(o, cur.last[keyOf(o)])));
 }
 function applyShared(p, value, applied = {}, entityOf = () => null) {
-const ops = cleanShared(value).ops, done = {...applied}, fields = {};
+const {ops, last} = cleanShared(value), done = {...applied}, fields = {};
 let cur = p, changed = false;
-const byId = new Map(ops.map(o => [o.id, o]));
-for (const o of ops) {
-if (done[o.id]) continue;
+const run = o => {
+if (done[o.id]) return;
+const P = SYNC_PROPS[o.prop], e = entityOf(o.item);
 if (o.undo) {
-const was = byId.get(o.undo), rec = done[o.undo];
+const rec = done[o.undo];
 done[o.id] = {same: 1};
-if (!was || !rec || !('b' in rec)) continue;
-const P = SYNC_PROPS[was.prop], e = entityOf(was.item);
-if (P.get(cur, was.item, e) !== was.value) continue;
-const back = P.patch(cur, was.item, rec.b, e);
+if (!rec || !('b' in rec)) return;
+if (P.get(cur, o.item, e) !== o.was) return;
+const back = P.patch(cur, o.item, rec.b, e);
 if (back && !back.full) { cur = {...cur, ...back}; Object.assign(fields, back); changed = true; }
-continue;
+return;
 }
-const P = SYNC_PROPS[o.prop], e = entityOf(o.item), before = P.get(cur, o.item, e), patch = P.patch(cur, o.item, o.value, e);
-if (!patch || patch.full) { done[o.id] = {same: 1}; continue; }
+const before = P.get(cur, o.item, e), patch = P.patch(cur, o.item, o.value, e);
+if (!patch || patch.full) { done[o.id] = {same: 1}; return; }
 done[o.id] = {b: before};
 cur = {...cur, ...patch}; Object.assign(fields, patch); changed = true;
-}
-for (const k of Object.keys(done)) if (!byId.has(k)) delete done[k];
+};
+ops.forEach(run);
+const inLog = new Set(ops.map(o => o.id));
+Object.values(last).filter(o => !inLog.has(o.id)).sort((a, b) => a.at - b.at).forEach(run);
+const keep = new Set([...inLog, ...Object.values(last).flatMap(o => (o.undo ? [o.id, o.undo] : [o.id]))]);
+for (const k of Object.keys(done)) if (!keep.has(k)) delete done[k];
 return {patch: changed ? fields : null, applied: done};
 }
 // \u2500\u2500 src/core/camstatus.js
@@ -18303,13 +18417,14 @@ if (!MODE_SKINS.includes(p.skin) || INSPIRED_SKINS.includes(p.skin)) return setC
 const set = ACCENTS[p.skin];
 return setCard('', Object.entries(set).map(([a, c]) => `<button class="pgs-pick pgs-accent" data-act="set" data-k="accent" data-v="${a}" aria-pressed="${p.accent === a}" data-key="acc-${a}"><span class="pgs-pt"><b><i class="pgs-dot" style="--c:${c}"></i>${ACCENT_LABELS[a]}</b></span><span class="pgs-check" aria-hidden="true">${p.accent === a ? icon('check') : ''}</span></button>`).join(''), {key: 'accent-pick'});
 }
-function hiddenPage({m, p, household, states, sub}) {
+function hiddenPage(ctx) {
+const {m, p, household, states, sub} = ctx, all = showAllOk(ctx);
 const lists = hiddenLists(p), pages = [...PAGES.map(([k]) => k), 'other'].map(k => [k, lists.filter(([sec]) => hiddenPageOf(sec) === k)]).filter(([, l]) => l.length);
 const every = household.hidden.length ? `<div class="hidden-list">${household.hidden.map(id => `<div class="gn"><span>${esc(states[id]?.attributes?.friendly_name || id)}</span><button class="chip" data-act="unhide" data-id="${esc(id)}">Show</button></div>`).join('')}</div>` : '';
 if (sub === 'every') return setCard('', every || '<div class="empty">Nothing is hidden on every display.</div>', {key: 'hid-every'});
 if (sub) {
 const l = pages.find(([k]) => k === sub)?.[1] || [];
-return setCard('', l.length ? l.map(([sec, ids]) => hiddenGroup(m, sec, ids, sectionLabel(m, sec) !== (sub === 'other' ? '' : pageName(sub, p)), p.showIds, states)).join('') : '<div class="empty">Nothing hidden here.</div>', {key: `hid-page-${sub}`});
+return setCard('', l.length ? l.map(([sec, ids]) => hiddenGroup(m, sec, ids, sectionLabel(m, sec) !== (sub === 'other' ? '' : pageName(sub, p)), p.showIds, states, all)).join('') : '<div class="empty">Nothing hidden here.</div>', {key: `hid-page-${sub}`});
 }
 return setCard('Hidden on this display', pages.length ? pages.map(([k, l]) => subRow(k, k === 'other' ? 'Other' : pageName(k, p), itemCount(hiddenTotal(l)))).join('')
 : '<div class="empty">Nothing. Press and hold anything on the dashboard and choose Hide to tidy a section. It only hides it there, on this display.</div>', {key: 'hid-pages'})
@@ -21169,16 +21284,45 @@ const entityOf = id => { const e = m.entities[id]; return e && e.kind === 'media
 const r = applyShared(this._profile, value, applied, entityOf);
 try { localStorage.setItem(key, JSON.stringify(r.applied)); } catch { }
 if (r.patch) this._save(r.patch);
+this._sharedRepair(value);
 }
 async _sharedOut(op) {
 const conn = this._hass?.connection;
 if (!this._sharedOk || !this._hass.user?.is_admin || !conn) return null;
 try {
 const now = await conn.sendMessagePromise({type: 'frontend/get_system_data', key: SHARED_KEY});
-const {value, id} = appendShared(cleanShared(now?.value), op);
-await conn.sendMessagePromise({type: 'frontend/set_system_data', key: SHARED_KEY, value});
-return id;
+const r = appendShared(now?.value, op, Date.now(), Math.random, this._sharedVal);
+if (!r) return null;
+await conn.sendMessagePromise({type: 'frontend/set_system_data', key: SHARED_KEY, value: r.value});
+const t = Date.now();
+this._sharedMine = [...(this._sharedMine || []).filter(o => t - o.at < 5 * 60e3), r.op];
+if (r.conflict) (this._sharedClash ||= {})[r.id] = r.conflict;
+return r.id;
 } catch (err) { noteError('shared', err); return false; }
+}
+_sharedWord(op) {
+if (op === false) return ' \u00b7 other accounts\u2019 displays not reached (Home Assistant refused)';
+if (!op) return '';
+const c = this._sharedClash?.[op];
+if (c) { delete this._sharedClash[op]; const min = Math.max(1, Math.round((Date.now() - c.at) / 60e3)); return ` \u00b7 this replaces another administrator\u2019s change from ${min} min ago \u00b7 other accounts\u2019 displays as they come online`; }
+return ' \u00b7 other accounts\u2019 displays as they come online';
+}
+_sharedRepair(value) {
+const mine = (this._sharedMine || []).filter(o => Date.now() - o.at < 5 * 60e3 && (o.tries || 0) < 5);
+if (!mine.length || this._repairT || !this._hass?.user?.is_admin || !sharedMissing(value, mine).length) return;
+this._repairT = setTimeout(async () => {
+this._repairT = null;
+const conn = this._hass?.connection;
+if (!conn) return;
+try {
+const now = await conn.sendMessagePromise({type: 'frontend/get_system_data', key: SHARED_KEY});
+const lost = sharedMissing(now?.value, mine);
+if (!lost.length) return;
+lost.forEach(o => { o.tries = (o.tries || 0) + 1; });
+const m = mergeShared(now?.value, lost);
+if (m.changed) await conn.sendMessagePromise({type: 'frontend/set_system_data', key: SHARED_KEY, value: m.value});
+} catch (err) { noteError('shared', err); }
+}, 400 + Math.random() * 1200);
 }
 _followProfile() {
 if (!this._store || this._unsubProfile) return;
@@ -21534,7 +21678,7 @@ const op = await this._sharedOut({prop, item: id, value});
 this._profile = this._store.current(); this._refresh();
 const label = prop === 'fav' ? (value ? 'Favorite added' : 'Favorite removed') : SYNC_LABEL[prop] || 'Setting', undo = tally.changed || op ? () => { if (op) this._sharedOut({undo: op}); return this._store.patchAll(syncUndo(prop, id, value, e, before)).then(() => { this._profile = this._store.current(); this._refresh(); }); } : null;
 const bits = [tally.changed ? `${label}${prop === 'fav' ? ' on' : ' copied to'} ${tally.changed} display${tally.changed === 1 ? '' : 's'}` : op ? 'Every display on this login already matches' : `Every display already matches`, tally.changed && tally.same > (given === undefined ? 1 : 0) ? `${tally.same - (given === undefined ? 1 : 0)} already matched` : '', tally.full ? `${tally.full} full (24 favorites)` : '', tally.changed && !r.synced ? 'sync pending' : ''];
-bits.push(op ? 'other accounts\u2019 displays as they come online' : op === false ? 'other accounts\u2019 displays not reached (Home Assistant refused)' : '');
+bits.push(this._sharedWord(op).replace(/^ \u00b7 /, ''));
 this._toast(bits.filter(Boolean).join(' \u00b7 '), tally.full ? 'alert' : 'check', undo, 6000);
 }
 async _iconAll(id, v) {
@@ -21550,7 +21694,7 @@ return {icons};
 const op = await this._sharedOut({prop: 'icon', item: id, value: v || null});
 this._profile = this._store.current(); this._refresh();
 const undo = () => { if (op) this._sharedOut({undo: op}); return this._store.patchAll(p => (p.id in before && (p.icons?.[id] ?? null) === (v || null) ? {icons: (({[id]: _x, ...rest}) => (before[p.id] ? {...rest, [id]: before[p.id]} : rest))(p.icons || {})} : null)).then(() => { this._profile = this._store.current(); this._refresh(); }); };
-this._toast(`Icon on ${r.changed} display${r.changed === 1 ? '' : 's'}${r.skipped ? ` \u00b7 ${r.skipped} already had it` : ''}${r.changed && !r.synced ? ' \u00b7 sync pending' : ''}${op ? ' \u00b7 other accounts\u2019 displays as they come online' : ''}`, 'check', r.changed || op ? undo : null, 6000);
+this._toast(`Icon on ${r.changed} display${r.changed === 1 ? '' : 's'}${r.skipped ? ` \u00b7 ${r.skipped} already had it` : ''}${r.changed && !r.synced ? ' \u00b7 sync pending' : ''}${this._sharedWord(op)}`, 'check', r.changed || op ? undo : null, 6000);
 }
 async _haRename({id, name, device = null}) {
 const area = id.startsWith('area.');
@@ -21586,17 +21730,28 @@ if (op) this._sharedOut({undo: op});
 await this._store.patchAll(p => (p.id in before && (p.aliases?.[id] ?? '') === (name || '') ? {aliases: Object.fromEntries(Object.entries({...p.aliases, [id]: before[p.id]}).filter(([, v]) => v != null))} : null));
 this._profile = this._store.current(); this._refresh();
 };
-this._toast(`${name ? `Renamed to \u201c${name}\u201d` : 'Using the Home Assistant name'} on ${r.changed} display${r.changed === 1 ? '' : 's'} signed in as ${user}${r.synced ? '' : ' \u00b7 saved here, the rest when Home Assistant is reachable'}${op ? ' \u00b7 other accounts\u2019 displays as they come online' : ''}`, 'check', undo, 6000);
+this._toast(`${name ? `Renamed to \u201c${name}\u201d` : 'Using the Home Assistant name'} on ${r.changed} display${r.changed === 1 ? '' : 's'} signed in as ${user}${r.synced ? '' : ' \u00b7 saved here, the rest when Home Assistant is reachable'}${this._sharedWord(op)}`, 'check', undo, 6000);
 }
 async _hideAll(sec, id) {
 if (!sec || !id) return;
 if (!this._hass.user?.is_admin || this._profile.locked) return this._toast('Only an administrator can change every display', 'lock');
 const name = itemName(this._model, id, this._hass.states), user = this._hass.user?.name || 'this user', hid = [];
 const r = await this._store.patchAll(p => { if ((p.hidden?.[sec] || []).includes(id)) return null; hid.push(p.id); return hidePatch(p, sec, id, true); });
+const op = await this._sharedOut({prop: 'hide', item: hideItem(sec, id), value: true});
 this._sheet = this._sheet?.back || null;
 this._profile = this._store.current(); this._refresh();
-const undo = async () => { await this._store.patchAll(p => (hid.includes(p.id) && (p.hidden?.[sec] || []).includes(id) ? hidePatch(p, sec, id, false) : null)); this._profile = this._store.current(); this._refresh(); };
-this._toast(`${name} hidden from ${sectionLabel(this._model, sec)} on ${r.changed} display${r.changed === 1 ? '' : 's'} signed in as ${user}${r.synced ? '' : ' \u00b7 saved here, the rest when Home Assistant is reachable'}`, 'eyeoff', r.changed ? undo : null, 6000);
+const undo = async () => { if (op) this._sharedOut({undo: op}); await this._store.patchAll(p => (hid.includes(p.id) && (p.hidden?.[sec] || []).includes(id) ? hidePatch(p, sec, id, false) : null)); this._profile = this._store.current(); this._refresh(); };
+this._toast(`${name} hidden from ${sectionLabel(this._model, sec)} on ${r.changed} display${r.changed === 1 ? '' : 's'} signed in as ${user}${r.synced ? '' : ' \u00b7 saved here, the rest when Home Assistant is reachable'}${this._sharedWord(op)}`, 'eyeoff', r.changed || op ? undo : null, 6000);
+}
+async _showAll(sec, id) {
+if (!sec || !id) return;
+if (!this._hass.user?.is_admin || this._profile.locked) return this._toast('Only an administrator can change every display', 'lock');
+const name = itemName(this._model, id, this._hass.states), was = [];
+const r = await this._store.patchAll(p => (SYNC_PROPS.hide.get(p, hideItem(sec, id)) ? (was.push(p.id), hidePatch(p, sec, id, false)) : null));
+const op = await this._sharedOut({prop: 'hide', item: hideItem(sec, id), value: false});
+this._profile = this._store.current(); this._refresh();
+const undo = async () => { if (op) this._sharedOut({undo: op}); await this._store.patchAll(p => (was.includes(p.id) && !SYNC_PROPS.hide.get(p, hideItem(sec, id)) ? hidePatch(p, sec, id, true) : null)); this._profile = this._store.current(); this._refresh(); };
+this._toast(`${name} shown in ${sectionLabel(this._model, sec)} on ${r.changed} display${r.changed === 1 ? '' : 's'}${r.changed && !r.synced ? ' \u00b7 sync pending' : ''}${this._sharedWord(op)}`, 'eye', r.changed || op ? undo : null, 6000);
 }
 _haName(id) {
 if (this._model?.ptzItems?.[id]) return this._model.ptzItems[id].value;
@@ -24294,6 +24449,16 @@ const patch = e.kind === 'vacuum' ? (what === 'fan' ? {fanSpeed: v} : {start: {a
 return patch ? this._optimistic(id, patch) : this._render();
 }
 case 'toggle': return e && this._toggle(e);
+case 'helper-text': case 'helper-date': {
+const box = el.closest('.am-hedit'), input = box?.querySelector('[data-helper-input]');
+if (!e || !input) return;
+const r = helperChange(e, a.slice(7), input.value);
+if (r.error) return this._toast(r.error, 'alert');
+if (!r.calls.length) return this._toast(e.secret ? 'Type a new value first' : 'No change', 'check');
+this._call(r.calls); this._haptic(); input.blur();
+this._toast(`${e.fullName || e.name} saved`, 'check');
+return r.patch ? this._optimistic(id, r.patch) : this._render();
+}
 case 'helper-step': case 'helper-pick': case 'helper-reset': {
 const {calls, patch} = helperChange(e, a.slice(7), a === 'helper-pick' ? el.dataset.v : +el.dataset.by);
 if (!calls.length) return;
@@ -24927,6 +25092,7 @@ this._toast(sec === 'players' ? `${name} is off on this display` : `${name} hidd
 return this._save(hidePatch(this._profile, sec, id, true));
 }
 case 'unhide-item': return this._save(hidePatch(this._profile, el.dataset.sec, id, false));
+case 'unhide-all': return this._showAll(el.dataset.sec, id);
 case 'show-hidden': this._sheet = {type: 'hidden', ...(el.dataset.sec.includes(',') ? {sections: el.dataset.sec.split(',')} : {section: el.dataset.sec}), back: ['history', 'camera'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
 case 'light-sheet': this._sheet = {type: 'light', id, section: null, back: this._sheet?.back || null}; return this._render();
 case 'color': {
@@ -25297,6 +25463,7 @@ return;
 }
 if (ev.key === 'Enter' && ev.target.matches('[data-ann-groupname]')) this.shadowRoot.querySelector('[data-act=ann-group-save]')?.click();
 if (ev.key === 'Enter' && ev.target.matches('[data-ptz-input]')) this.shadowRoot.querySelector('[data-act=ptz-add-save]')?.click();
+if (ev.key === 'Enter' && ev.target.matches('[data-helper-input]')) ev.target.closest('.am-hedit')?.querySelector('[data-act^=helper-]')?.click();
 if (ev.key === 'Enter' && ev.target.matches('[data-alias-input]')) this.shadowRoot.querySelector('[data-act=alias-save]')?.click();
 if (ev.key === 'Enter' && ev.target.matches('[data-space-name]')) this.shadowRoot.querySelector('[data-act=space-name-save]')?.click();
 });

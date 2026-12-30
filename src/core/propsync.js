@@ -4,6 +4,7 @@
 // changes, and a display that already matches is left alone (counted as skipped, not rewritten).
 import {isHeldOut, isAppliance} from './actions.js';
 import {favApply, FAV_MAX} from './favorites.js';
+import {hidePatch, hiddenIn, SECTION_ID} from './arrange.js';
 
 const has = (list, id) => (list || []).includes(id);
 const setIn = (list, id, on) => (on ? [...new Set([...(list || []), id])] : (list || []).filter(x => x !== id));
@@ -25,6 +26,13 @@ const scalar = field => ({
   get: p => p[field] || null,
   patch: (p, id, v) => ((p[field] || null) === (v || null) ? null : {[field]: v || null}),
 });
+
+/** A Hide item's section and id, or [] when it isn't one ("<section>|<id>", the section as arrange.js names them). */
+export const hideItem = (sec, id) => `${sec}|${id}`;
+export function splitHide(item) {
+  const i = typeof item === 'string' ? item.lastIndexOf('|') : -1, sec = i > 0 ? item.slice(0, i) : '', id = i > 0 ? item.slice(i + 1) : '';
+  return sec && id && SECTION_ID.test(sec) ? [sec, id] : [];
+}
 
 /**
  * The properties, by key. `get(p, id, e)` reads this display's value; `patch(p, id, value, e)` is the patch that gives display `p`
@@ -63,6 +71,16 @@ export const SYNC_PROPS = {
       const app = isAppliance(e);
       return out ? {allOffSkip: app ? (p.allOffSkip || []) : setIn(p.allOffSkip, id, true), allOffKeep: setIn(p.allOffKeep, id, false)}
         : {allOffSkip: setIn(p.allOffSkip, id, false), allOffKeep: app ? setIn(p.allOffKeep, id, true) : (p.allOffKeep || [])};
+    },
+  },
+  // 4.1.0: Hide, in one section only (the item is "<section>|<id>"): true hides it there, false shows it there again. Every other
+  // section, the display's order and its other hidden items stay as they are.
+  hide: {
+    get: (p, item) => { const [sec, id] = splitHide(item); return !!sec && hiddenIn(p, sec).includes(id); },
+    patch: (p, item, on) => {
+      const [sec, id] = splitHide(item);
+      if (!sec || hiddenIn(p, sec).includes(id) === !!on) return null;
+      return hidePatch(p, sec, id, !!on);
     },
   },
   // Favorites: membership only, at the end of each display's list, never past its room (FAV_MAX). A full display is skipped and counted.

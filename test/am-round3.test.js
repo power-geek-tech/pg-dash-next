@@ -59,7 +59,7 @@ test('PG Android TV Ultimate’s remote: its own key names, and its name', () =>
   assert.equal(REMOTE_NAMES.pg_android_tv_ultimate, 'PG Android TV Ultimate');
 });
 
-test('helpers: a number steps inside its range, a counter resets, a short list is choices, a long one a page, text only reads', () => {
+test('helpers: a number steps inside its range, a counter resets, a short list is choices, a long one a page, text is a field (round 4)', () => {
   const base = {id: 'input_number.x', kind: 'helper', available: true, unit: '%', step: 5};
   const n = amHelper({...base, domain: 'input_number', num: 50, value: '50', min: 0, max: 100});
   assert.match(n, /data-act="helper-step"[^>]*data-by="-1"[^>]*data-stay/);
@@ -71,8 +71,8 @@ test('helpers: a number steps inside its range, a counter resets, a short list i
   const many = amHelper({...base, id: 'input_select.s', domain: 'input_select', options: 'abcdefghij'.split(''), value: 'c'});
   assert.match(many, /data-act="am-sub"[^>]*data-v="hpick"/);
   const txt = amHelper({...base, id: 'input_text.t', domain: 'input_text', value: 'Hello'});
-  assert.match(txt, /Hello/);
-  assert.doesNotMatch(txt, /data-act=/, 'PG Dash doesn’t write text or dates');
+  assert.match(txt, /value="Hello"/);
+  assert.match(txt, /data-act="helper-text"/, 'round 4: a text helper is edited in place (am-round4.test.js)');
 });
 
 test('a thermostat’s Temperature history: its room’s graph when the room has a sensor, else Home Assistant’s own history', () => {

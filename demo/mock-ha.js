@@ -231,6 +231,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     select: {select_option: (id, d) => set(id, String(d.option))},   // a PTZ camera's patrol
     input_text: {set_value: (id, d) => set(id, String(d.value ?? ''))},
     input_number: {set_value: (id, d) => set(id, String(d.value))},
+    input_datetime: {set_datetime: (id, d) => set(id, String(d.datetime ?? d.time ?? d.date ?? ''))},
     input_button: {press: id => set(id, new Date(clock()).toISOString())},
     automation: {...onOff, trigger: id => runChores(get(id)?.attributes?.demo_config)},
     counter: {increment: id => set(id, String(+get(id).state + 1)), decrement: id => set(id, String(+get(id).state - 1)), reset: id => set(id, String(get(id).attributes.initial ?? 0))},

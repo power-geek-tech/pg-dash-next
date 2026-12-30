@@ -32,8 +32,8 @@ import {HOME_CARD_INFO} from './ui/cards.js';
 import {watchingNow, watchClearPatch} from './core/watching.js';
 import {tileFits, suggestSwap, placeTiles, dropTile, tileDims} from './core/tiles.js';
 import {amLegacy} from './ui/actionmenu.js';
-import {SYNC_PROPS, syncPatch, syncUndo} from './core/propsync.js';
-import {SHARED_KEY, cleanShared, appendShared, applyShared} from './core/shared.js';
+import {SYNC_PROPS, syncPatch, syncUndo, hideItem} from './core/propsync.js';
+import {SHARED_KEY, appendShared, applyShared, mergeShared, sharedMissing} from './core/shared.js';
 import {favApply, favUndo, favFullText, favEligible, FAV_MAX} from './core/favorites.js';
 import {bellButtonsPart, airvacSheet, iconSheet, favScopeSheet, PG_LEAD, sheetFloatX, lightSheet, lightPaneTab, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet, cameraSheet, ptzAddSheet, camScIds, roomCams, roomCamsSheet} from './ui/sheets.js';
 import {humidifierCalls, vacuumCalls} from './core/airvac.js';
@@ -1121,17 +1121,56 @@ class PgDash extends HTMLElement {
     const r = applyShared(this._profile, value, applied, entityOf);
     try { localStorage.setItem(key, JSON.stringify(r.applied)); } catch { /* storage full or blocked */ }
     if (r.patch) this._save(r.patch);
+    this._sharedRepair(value);
   }
-  /** An administrator's change, for every display on every account. Read fresh, added to, written back. False when it couldn't be. */
+  /**
+   * An administrator's change, for every display on every account. Read fresh, added to, written back: the entry's id, false when
+   * Home Assistant refused it, null when there's nothing to share. Another administrator's recent change to the same setting, unseen
+   * here, is kept for the toast (`_sharedWord`). The entry is remembered for a few minutes, so a write that drops it is mended.
+   */
   async _sharedOut(op) {
     const conn = this._hass?.connection;
     if (!this._sharedOk || !this._hass.user?.is_admin || !conn) return null;
     try {
       const now = await conn.sendMessagePromise({type: 'frontend/get_system_data', key: SHARED_KEY});
-      const {value, id} = appendShared(cleanShared(now?.value), op);
-      await conn.sendMessagePromise({type: 'frontend/set_system_data', key: SHARED_KEY, value});
-      return id;
+      const r = appendShared(now?.value, op, Date.now(), Math.random, this._sharedVal);
+      if (!r) return null;
+      await conn.sendMessagePromise({type: 'frontend/set_system_data', key: SHARED_KEY, value: r.value});
+      const t = Date.now();
+      this._sharedMine = [...(this._sharedMine || []).filter(o => t - o.at < 5 * 60e3), r.op];
+      if (r.conflict) (this._sharedClash ||= {})[r.id] = r.conflict;
+      return r.id;
     } catch (err) { noteError('shared', err); return false; }
+  }
+  /** The toast's words for a shared entry: reached later, refused, or replacing another administrator's change just made. */
+  _sharedWord(op) {
+    if (op === false) return ' · other accounts’ displays not reached (Home Assistant refused)';
+    if (!op) return '';
+    const c = this._sharedClash?.[op];
+    if (c) { delete this._sharedClash[op]; const min = Math.max(1, Math.round((Date.now() - c.at) / 60e3)); return ` · this replaces another administrator’s change from ${min} min ago · other accounts’ displays as they come online`; }
+    return ' · other accounts’ displays as they come online';
+  }
+  /**
+   * Two administrators writing at once: Home Assistant keeps the last write, which may lack the other's entry. An administrator's
+   * display that sees a value without one of its own recent entries puts it back (after a short random wait, so two don't collide
+   * again), at most a few times. Both entries then survive, and each display applies both in time order.
+   */
+  _sharedRepair(value) {
+    const mine = (this._sharedMine || []).filter(o => Date.now() - o.at < 5 * 60e3 && (o.tries || 0) < 5);
+    if (!mine.length || this._repairT || !this._hass?.user?.is_admin || !sharedMissing(value, mine).length) return;
+    this._repairT = setTimeout(async () => {
+      this._repairT = null;
+      const conn = this._hass?.connection;
+      if (!conn) return;
+      try {
+        const now = await conn.sendMessagePromise({type: 'frontend/get_system_data', key: SHARED_KEY});
+        const lost = sharedMissing(now?.value, mine);
+        if (!lost.length) return;
+        lost.forEach(o => { o.tries = (o.tries || 0) + 1; });
+        const m = mergeShared(now?.value, lost);
+        if (m.changed) await conn.sendMessagePromise({type: 'frontend/set_system_data', key: SHARED_KEY, value: m.value});
+      } catch (err) { noteError('shared', err); }
+    }, 400 + Math.random() * 1200);
   }
 
   _followProfile() {
@@ -1581,7 +1620,7 @@ class PgDash extends HTMLElement {
     this._profile = this._store.current(); this._refresh();
     const label = prop === 'fav' ? (value ? 'Favorite added' : 'Favorite removed') : SYNC_LABEL[prop] || 'Setting', undo = tally.changed || op ? () => { if (op) this._sharedOut({undo: op}); return this._store.patchAll(syncUndo(prop, id, value, e, before)).then(() => { this._profile = this._store.current(); this._refresh(); }); } : null;
     const bits = [tally.changed ? `${label}${prop === 'fav' ? ' on' : ' copied to'} ${tally.changed} display${tally.changed === 1 ? '' : 's'}` : op ? 'Every display on this login already matches' : `Every display already matches`, tally.changed && tally.same > (given === undefined ? 1 : 0) ? `${tally.same - (given === undefined ? 1 : 0)} already matched` : '', tally.full ? `${tally.full} full (24 favorites)` : '', tally.changed && !r.synced ? 'sync pending' : ''];
-    bits.push(op ? 'other accounts’ displays as they come online' : op === false ? 'other accounts’ displays not reached (Home Assistant refused)' : '');
+    bits.push(this._sharedWord(op).replace(/^ · /, ''));
     this._toast(bits.filter(Boolean).join(' · '), tally.full ? 'alert' : 'check', undo, 6000);
   }
 
@@ -1599,7 +1638,7 @@ class PgDash extends HTMLElement {
     const op = await this._sharedOut({prop: 'icon', item: id, value: v || null});   // other accounts' displays too
     this._profile = this._store.current(); this._refresh();
     const undo = () => { if (op) this._sharedOut({undo: op}); return this._store.patchAll(p => (p.id in before && (p.icons?.[id] ?? null) === (v || null) ? {icons: (({[id]: _x, ...rest}) => (before[p.id] ? {...rest, [id]: before[p.id]} : rest))(p.icons || {})} : null)).then(() => { this._profile = this._store.current(); this._refresh(); }); };
-    this._toast(`Icon on ${r.changed} display${r.changed === 1 ? '' : 's'}${r.skipped ? ` · ${r.skipped} already had it` : ''}${r.changed && !r.synced ? ' · sync pending' : ''}${op ? ' · other accounts’ displays as they come online' : ''}`, 'check', r.changed || op ? undo : null, 6000);
+    this._toast(`Icon on ${r.changed} display${r.changed === 1 ? '' : 's'}${r.skipped ? ` · ${r.skipped} already had it` : ''}${r.changed && !r.synced ? ' · sync pending' : ''}${this._sharedWord(op)}`, 'check', r.changed || op ? undo : null, 6000);
   }
 
   async _haRename({id, name, device = null}) {
@@ -1643,7 +1682,7 @@ class PgDash extends HTMLElement {
       await this._store.patchAll(p => (p.id in before && (p.aliases?.[id] ?? '') === (name || '') ? {aliases: Object.fromEntries(Object.entries({...p.aliases, [id]: before[p.id]}).filter(([, v]) => v != null))} : null));
       this._profile = this._store.current(); this._refresh();
     };
-    this._toast(`${name ? `Renamed to “${name}”` : 'Using the Home Assistant name'} on ${r.changed} display${r.changed === 1 ? '' : 's'} signed in as ${user}${r.synced ? '' : ' · saved here, the rest when Home Assistant is reachable'}${op ? ' · other accounts’ displays as they come online' : ''}`, 'check', undo, 6000);
+    this._toast(`${name ? `Renamed to “${name}”` : 'Using the Home Assistant name'} on ${r.changed} display${r.changed === 1 ? '' : 's'} signed in as ${user}${r.synced ? '' : ' · saved here, the rest when Home Assistant is reachable'}${this._sharedWord(op)}`, 'check', undo, 6000);
   }
 
   /** 4.1.0: an administrator's Hide on every display of this login, from the same section on each. Undo shows it again where it's still hidden. */
@@ -1652,10 +1691,22 @@ class PgDash extends HTMLElement {
     if (!this._hass.user?.is_admin || this._profile.locked) return this._toast('Only an administrator can change every display', 'lock');
     const name = itemName(this._model, id, this._hass.states), user = this._hass.user?.name || 'this user', hid = [];
     const r = await this._store.patchAll(p => { if ((p.hidden?.[sec] || []).includes(id)) return null; hid.push(p.id); return hidePatch(p, sec, id, true); });
+    const op = await this._sharedOut({prop: 'hide', item: hideItem(sec, id), value: true});   // 4.1.0: other accounts' displays too, that section only
     this._sheet = this._sheet?.back || null;
     this._profile = this._store.current(); this._refresh();
-    const undo = async () => { await this._store.patchAll(p => (hid.includes(p.id) && (p.hidden?.[sec] || []).includes(id) ? hidePatch(p, sec, id, false) : null)); this._profile = this._store.current(); this._refresh(); };
-    this._toast(`${name} hidden from ${sectionLabel(this._model, sec)} on ${r.changed} display${r.changed === 1 ? '' : 's'} signed in as ${user}${r.synced ? '' : ' · saved here, the rest when Home Assistant is reachable'}`, 'eyeoff', r.changed ? undo : null, 6000);
+    const undo = async () => { if (op) this._sharedOut({undo: op}); await this._store.patchAll(p => (hid.includes(p.id) && (p.hidden?.[sec] || []).includes(id) ? hidePatch(p, sec, id, false) : null)); this._profile = this._store.current(); this._refresh(); };
+    this._toast(`${name} hidden from ${sectionLabel(this._model, sec)} on ${r.changed} display${r.changed === 1 ? '' : 's'} signed in as ${user}${r.synced ? '' : ' · saved here, the rest when Home Assistant is reachable'}${this._sharedWord(op)}`, 'eyeoff', r.changed || op ? undo : null, 6000);
+  }
+  /** 4.1.0: Hidden items' *Show everywhere*: shown again in that section on every display (every account's too). Undo hides it again where it was. */
+  async _showAll(sec, id) {
+    if (!sec || !id) return;
+    if (!this._hass.user?.is_admin || this._profile.locked) return this._toast('Only an administrator can change every display', 'lock');
+    const name = itemName(this._model, id, this._hass.states), was = [];
+    const r = await this._store.patchAll(p => (SYNC_PROPS.hide.get(p, hideItem(sec, id)) ? (was.push(p.id), hidePatch(p, sec, id, false)) : null));
+    const op = await this._sharedOut({prop: 'hide', item: hideItem(sec, id), value: false});
+    this._profile = this._store.current(); this._refresh();
+    const undo = async () => { if (op) this._sharedOut({undo: op}); await this._store.patchAll(p => (was.includes(p.id) && !SYNC_PROPS.hide.get(p, hideItem(sec, id)) ? hidePatch(p, sec, id, true) : null)); this._profile = this._store.current(); this._refresh(); };
+    this._toast(`${name} shown in ${sectionLabel(this._model, sec)} on ${r.changed} display${r.changed === 1 ? '' : 's'}${r.changed && !r.synced ? ' · sync pending' : ''}${this._sharedWord(op)}`, 'eye', r.changed || op ? undo : null, 6000);
   }
 
   _haName(id) {
@@ -4781,6 +4832,16 @@ class PgDash extends HTMLElement {
         return patch ? this._optimistic(id, patch) : this._render();
       }
       case 'toggle': return e && this._toggle(e);
+      case 'helper-text': case 'helper-date': {   // 4.1.0: a text or date helper's field in its Action Menu, saved with Save or Enter
+        const box = el.closest('.am-hedit'), input = box?.querySelector('[data-helper-input]');
+        if (!e || !input) return;
+        const r = helperChange(e, a.slice(7), input.value);
+        if (r.error) return this._toast(r.error, 'alert');
+        if (!r.calls.length) return this._toast(e.secret ? 'Type a new value first' : 'No change', 'check');
+        this._call(r.calls); this._haptic(); input.blur();
+        this._toast(`${e.fullName || e.name} saved`, 'check');
+        return r.patch ? this._optimistic(id, r.patch) : this._render();
+      }
       case 'helper-step': case 'helper-pick': case 'helper-reset': {   // a number, choice list or counter from its Tiles card or popup
         const {calls, patch} = helperChange(e, a.slice(7), a === 'helper-pick' ? el.dataset.v : +el.dataset.by);
         if (!calls.length) return;
@@ -5432,6 +5493,7 @@ class PgDash extends HTMLElement {
         return this._save(hidePatch(this._profile, sec, id, true));
       }
       case 'unhide-item': return this._save(hidePatch(this._profile, el.dataset.sec, id, false));
+      case 'unhide-all': return this._showAll(el.dataset.sec, id);
       case 'show-hidden': this._sheet = {type: 'hidden', ...(el.dataset.sec.includes(',') ? {sections: el.dataset.sec.split(',')} : {section: el.dataset.sec}), back: ['history', 'camera'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
       case 'light-sheet': this._sheet = {type: 'light', id, section: null, back: this._sheet?.back || null}; return this._render();
       case 'color': {
@@ -5825,6 +5887,7 @@ class PgDash extends HTMLElement {
       }
       if (ev.key === 'Enter' && ev.target.matches('[data-ann-groupname]')) this.shadowRoot.querySelector('[data-act=ann-group-save]')?.click();
       if (ev.key === 'Enter' && ev.target.matches('[data-ptz-input]')) this.shadowRoot.querySelector('[data-act=ptz-add-save]')?.click();
+      if (ev.key === 'Enter' && ev.target.matches('[data-helper-input]')) ev.target.closest('.am-hedit')?.querySelector('[data-act^=helper-]')?.click();
       if (ev.key === 'Enter' && ev.target.matches('[data-alias-input]')) this.shadowRoot.querySelector('[data-act=alias-save]')?.click();
       if (ev.key === 'Enter' && ev.target.matches('[data-space-name]')) this.shadowRoot.querySelector('[data-act=space-name-save]')?.click();
     });

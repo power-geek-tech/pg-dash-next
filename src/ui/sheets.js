@@ -289,6 +289,7 @@ export function amState(e) {
   if (e.kind === 'climate') { const c = e.show && e.show !== e.unit ? null : e.current; return [c != null ? `${Math.round(c)}°${e.unit || ''}` : '', AM_HVAC[e.mode] || ''].filter(Boolean).join(' · '); }
   if (e.kind === 'lock') return e.jammed ? 'Jammed' : e.locked == null ? '' : e.locked ? 'Locked' : 'Unlocked';
   if (e.kind === 'switch' || e.kind === 'automation' || e.domain === 'input_boolean') return e.on ? (e.kind === 'automation' ? 'Enabled' : 'On') : (e.kind === 'automation' ? 'Disabled' : 'Off');
+  if (e.kind === 'helper' && e.secret) return e.value ? 'Hidden' : '';
   if (e.kind === 'helper') return e.value && e.value !== 'unknown' ? `${e.value}${e.unit ? ` ${e.unit}` : ''}` : '';
   if (e.kind === 'media') {
     const st = e.state === 'playing' ? 'Playing' : e.state === 'paused' ? 'Paused' : e.state === 'off' || e.state === 'standby' ? 'Off' : e.state === 'idle' ? 'Idle' : '';
@@ -335,7 +336,7 @@ function amControls(e, ctx = null) {
 /**
  * 4.1.0: a helper's own control, compact, in its Action Menu: a number or a counter steps by its own step inside its own range (a
  * counter can also go back to where it started), a choice list picks one (more than eight open a list of their own), and a text or a
- * date only reads: PG Dash doesn't write those.
+ * date is edited in a field of its own.
  */
 const HELPER_SEG_MAX = 8;
 export function amHelper(e) {
@@ -351,8 +352,19 @@ export function amHelper(e) {
     return e.options.length <= HELPER_SEG_MAX ? amSeg('Choice', e.options.map(o => ['helper-pick', `${idA} data-v="${esc(o)}"`, o, o === e.value]))
       : amRow('am-sub', 'apps', 'Choice', {value: e.value || '', chev: true, stay: true, attrs: 'data-v="hpick"'});
   }
-  if (e.domain === 'input_text' || e.domain === 'input_datetime') {
-    return `<div class="gn am-ctl"><div class="am-ch"><span>${e.domain === 'input_text' ? 'Text' : e.hasDate && !e.hasTime ? 'Date' : e.hasTime && !e.hasDate ? 'Time' : 'Date and time'}</span><b>${esc(e.value || '—')}</b></div></div>`;
+  // 4.1.0: a text or a date is edited in place, with the browser's own field, and saved with Save (or Enter). The field keeps the
+  // helper's own limits: a text's length (and its pattern, checked on Save), a date's date and/or time. A password helper's field
+  // starts empty and never shows what it holds. Offline: read only.
+  if (e.domain === 'input_text') {
+    const lim = `${e.lenMin ? `${e.lenMin}–` : 'Up to '}${e.lenMax ?? 100} characters`;
+    const field = e.available ? `<input class="field" data-helper-input data-key="hin-${esc(e.id)}" type="${e.secret ? 'password' : 'text'}" value="${e.secret ? '' : esc(e.value === 'unknown' ? '' : e.value || '')}" maxlength="${e.lenMax ?? 100}"${e.lenMin ? ` minlength="${e.lenMin}"` : ''} placeholder="${e.secret ? 'New value' : 'Empty'}" autocomplete="off" spellcheck="false" aria-label="Text">` : '';
+    return `<div class="gn am-ctl am-hedit"><div class="am-ch"><span>Text<small>${esc(lim)}</small></span>${field ? '' : `<b>${esc(e.secret ? 'Hidden' : e.value || '—')}</b>`}</div>${field ? `<div class="am-hrow">${field}<button type="button" class="btn" data-act="helper-text" data-id="${esc(e.id)}" data-stay>Save</button></div>` : ''}</div>`;
+  }
+  if (e.domain === 'input_datetime') {
+    const kind = e.hasDate && e.hasTime ? 'datetime-local' : e.hasTime ? 'time' : 'date', label = e.hasDate && !e.hasTime ? 'Date' : e.hasTime && !e.hasDate ? 'Time' : 'Date and time';
+    const v = /^\d|^$/.test(e.value || '') ? (e.value || '').replace(' ', 'T') : '';
+    const field = e.available ? `<input class="field" data-helper-input data-key="hin-${esc(e.id)}" type="${kind}" value="${esc(v)}"${e.hasTime ? ' step="1"' : ''} aria-label="${label}">` : '';
+    return `<div class="gn am-ctl am-hedit"><div class="am-ch"><span>${label}</span>${field ? '' : `<b>${esc(e.value || '—')}</b>`}</div>${field ? `<div class="am-hrow">${field}<button type="button" class="btn" data-act="helper-date" data-id="${esc(e.id)}" data-stay>Save</button></div>` : ''}</div>`;
   }
   return null;
 }
@@ -472,8 +484,9 @@ export function menuSheet(ctx, s) {
     : sec && !shortcut ? amRow('hide-item', 'eyeoff', climateSc ? 'Remove from Climate' : homeMedia ? 'Remove from Home' : `Hide from ${sectionLabel(m, sec)}`, {sub: climateSc ? 'You can add it again' : homeMedia ? 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room’s reading' : 'On this display · bring it back from Hidden items', attrs: `data-sec="${esc(sec)}" ${idA}`}) : '';
   // Hide on every display of this login (admins): the same section, on each of them. Sections that are a display's own list (its
   // favorites, Home's players, a camera's favorites, PTZ positions) aren't offered.
-  const hideAll = ctx.admin && sec && !shortcut && !homeMedia && !climateSc && !homeCam && !camSc && !pz && (ctx.displayCount || 0) > 1
-    ? amRow('hide-all', 'monitor', `Hide on every display signed in as ${user}`, {sub: `From ${sectionLabel(m, sec)}, on ${ctx.displayCount} displays`, attrs: `data-sec="${esc(sec)}" ${idA}`}) : '';
+  // 4.1.0: with Home Assistant's system data, on every account's displays too (each as it comes online).
+  const hideAll = ctx.admin && sec && !shortcut && !homeMedia && !climateSc && !homeCam && !camSc && !pz && ((ctx.displayCount || 0) > 1 || ctx.sharedOk)
+    ? amRow('hide-all', 'monitor', ctx.sharedOk ? 'Hide on every display, on every account' : `Hide on every display signed in as ${user}`, {sub: ctx.sharedOk ? `From ${sectionLabel(m, sec)} · each display as it comes online` : `From ${sectionLabel(m, sec)}, on ${ctx.displayCount} displays`, attrs: `data-sec="${esc(sec)}" ${idA}`}) : '';
   const hideRows = hideRow + hideAll;
   if (s.sub === 'appearance') return `${amSubHead('Appearance', title)}${amGroup('', iconRow + pics)}${foot}`;
   if (s.sub === 'move') return `${amSubHead('Move', title)}${amGroup('', moveRows)}${foot}`;

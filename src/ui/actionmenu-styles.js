@@ -85,6 +85,9 @@ ${AM} .gn .switch::before,${AM} .gn .switch::after{display:none}
 
 /* a control: its name and value over a slider or a row of choices */
 ${AM} .gn.am-ctl{display:block;padding:11px 12px}
+${AM} .am-hedit .am-hrow{display:flex;gap:8px;margin-top:8px}
+${AM} .am-hedit .am-hrow .field{flex:1;min-width:0;min-height:40px}
+${AM} .am-hedit .am-hrow .btn{flex:none;min-height:40px}
 ${AM} .gn.am-ctl.am-stepper{display:flex;align-items:center;gap:10px}
 ${AM} .am-stepper .am-ch{flex:1;margin:0}
 ${AM} .am-step{display:flex;align-items:center;gap:10px}

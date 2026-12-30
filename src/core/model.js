@@ -364,7 +364,9 @@ export function buildModel(ha, opts = {}) {
       const n = num(s.state), counter = domain === 'counter';
       item = {...base, kind: 'helper', value: s.state, num: domain === 'input_number' || counter ? n : null, unit: a.unit_of_measurement || '', icon: a.icon || null,
         min: num(counter ? a.minimum : a.min), max: num(counter ? a.maximum : a.max), step: num(a.step) || 1, initial: num(a.initial),
-        options: domain === 'input_select' && Array.isArray(a.options) ? a.options.map(String).slice(0, 100) : [], hasDate: !!a.has_date, hasTime: !!a.has_time};
+        options: domain === 'input_select' && Array.isArray(a.options) ? a.options.map(String).slice(0, 100) : [], hasDate: !!a.has_date, hasTime: !!a.has_time,
+        // 4.1.0: a text helper's own rules, so its Action Menu can edit it (a password one never shows what it holds)
+        ...(domain === 'input_text' ? {lenMin: num(a.min) ?? 0, lenMax: num(a.max) ?? 100, pattern: typeof a.pattern === 'string' && a.pattern ? a.pattern.slice(0, 255) : '', secret: a.mode === 'password'} : {})};
     } else if (domain === 'automation') {
       // Only for a Tiles Home card that switches it on or off (3.0). No room, no shortcut, no page: nothing else lists automations.
       item = {...base, kind: 'automation', on: s.state === 'on', icon: a.icon || null};

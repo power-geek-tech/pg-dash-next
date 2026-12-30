@@ -923,6 +923,7 @@ export function cardName(ctx, id) {
 /** What a helper says now, as words: a number as Home Assistant has it, a date and time in this display's clock. */
 export function helperText(ctx, e) {
   if (!e.available) return 'Offline';
+  if (e.secret) return e.value ? 'Hidden' : 'Empty';   // 4.1.0: a password text helper never shows what it holds
   if (e.num != null) return String(e.num);
   if (e.domain === 'input_datetime' && e.value) {
     const [d, t] = e.hasDate ? e.value.split(' ') : [null, e.value], [y, mo, da] = (d || '').split('-').map(Number), [h, mi] = (t || '').split(':').map(Number);
@@ -971,7 +972,7 @@ export function tilePopSheet(ctx, s, extra = {}) {
   if (cardOf(id, m)?.id === 'helper') {
     const e = m.entities[id], word = HELPER_WORDS[e.domain], name = tlName(ctx, id, e.fullName || e.name), v = helperText(ctx, e);
     const step = (by, ic, l) => `<button class="iconbtn big" data-act="helper-step" data-id="${esc(id)}" data-by="${by}" aria-label="${l}"${helperChange(e, 'step', by).calls.length ? '' : ' disabled'}>${icon(ic)}</button>`;
-    const hist = `<button class="btn" data-act="state-history" data-id="${esc(id)}">History</button>`;
+    const hist = e.secret ? '' : `<button class="btn" data-act="state-history" data-id="${esc(id)}">History</button>`;
     if (e.domain === 'input_select') return `${head('apps', name, `${word} · ${v}`)}<div class="tt-list">${e.options.map(o => `<button class="tt-li2${o === e.value ? ' on' : ''}" data-act="helper-pick" data-id="${esc(id)}" data-v="${esc(o)}"${e.available ? '' : ' disabled'} aria-pressed="${o === e.value}"><span class="st">${icon(o === e.value ? 'check' : 'apps')}</span><div><b>${esc(o)}</b></div></button>`).join('')}</div>`;
     if (e.num != null) return `${head(e.domain === 'counter' ? 'plus' : 'gauge', name, `${word}${e.min != null && e.max != null ? ` · ${e.min} to ${e.max}${e.unit ? ` ${e.unit}` : ''}` : ''}`)}
       <div class="tt-hstep">${step(-1, 'minus', 'Less')}<div class="tt-v num">${esc(v)}${e.unit ? `<small>${esc(e.unit)}</small>` : ''}</div>${step(1, 'plus', 'More')}</div>
