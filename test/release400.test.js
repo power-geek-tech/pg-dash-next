@@ -89,6 +89,20 @@ test('180: its lines: fixes, then notes; nothing when all is well; never offline
   assert.equal(lines[0].title, '1 item Home Assistant no longer has');
 });
 
+test('180: the display in use is never an old display nobody uses (GitHub #78); a real leftover still is', async () => {
+  const stubs = {HTMLElement: class {}, customElements: {define: (name, c) => { stubs.card ??= c; }, get: () => undefined, whenDefined: () => new Promise(() => {})},
+    window: globalThis, __pgDashBoardOffer: true, navigator: {userAgent: 'Phone/1'}, screen: {width: 400, height: 800}, devicePixelRatio: 2, PG_DASH_VERSION: 'test'};
+  for (const [k, v] of Object.entries(stubs)) Object.defineProperty(globalThis, k, {value: v, configurable: true, writable: true});
+  await import('../src/index.js');
+  const {deviceMark} = await import('../src/core/device.js');
+  const phone = {os: 'android', deviceType: 'phone', deviceSize: 'medium', seen: deviceMark()};
+  const own = normalizeProfile({id: 'own', name: 'Family', ...phone, theme: 'dark', devices: {b1: {seen: deviceMark()}}});
+  const old = normalizeProfile({id: 'old', name: 'Old phone', ...phone});
+  const card = Object.assign(Object.create(stubs.card.prototype), {_profile: own, _store: {all: () => ({own, old})}, _model: {entities: {}},
+    _synced: true, _skinNow: () => ({skin: 'flat'}), _checkPlan: () => ({gone: []})});
+  assert.deepEqual(card._checkLines().find(l => l.id === 'leftovers')?.items, ['Old phone']);
+});
+
 import {displayRows, canDelete, setupLink} from '../src/ui/displays.js';
 import {linkedSetup} from '../src/core/device.js';
 

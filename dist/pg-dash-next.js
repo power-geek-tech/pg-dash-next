@@ -22066,7 +22066,7 @@ const cards = (p.haCards || []).map(c => { const cfg = haConfig(c.yaml).config, 
 .filter(c => c.tag && !customElements.get(c.tag));
 const unasked = p.confirmSecurity ? [] : Object.values(m.entities).filter(e => e.kind === 'lock' || (e.kind === 'cover' && e.access)).map(e => ({name: e.fullName || e.name}));
 return checkDisplay({gone: this._checkPlan().gone, cards, theme: this._themeFiles?.state(skin) === 'failed' ? SKIN_INFO[skin]?.[0] || skin : null,
-synced: !!this._synced, leftovers: this._leftovers(), unasked});
+synced: !!this._synced, leftovers: this._leftovers(true), unasked});
 }
 _importPlan(s) {
 const p = this._profile, m = this._model, {areas, devices, entities} = this._registries;

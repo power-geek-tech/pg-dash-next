@@ -3691,7 +3691,7 @@ class PgDash extends HTMLElement {
       .filter(c => c.tag && !customElements.get(c.tag));
     const unasked = p.confirmSecurity ? [] : Object.values(m.entities).filter(e => e.kind === 'lock' || (e.kind === 'cover' && e.access)).map(e => ({name: e.fullName || e.name}));
     return checkDisplay({gone: this._checkPlan().gone, cards, theme: this._themeFiles?.state(skin) === 'failed' ? SKIN_INFO[skin]?.[0] || skin : null,
-      synced: !!this._synced, leftovers: this._leftovers(), unasked});
+      synced: !!this._synced, leftovers: this._leftovers(true), unasked});
   }
 
   /** What the chosen file would make of this display. Its name comes along unless this display was given one of its own. */
