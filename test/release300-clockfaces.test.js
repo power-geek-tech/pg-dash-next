@@ -17,6 +17,9 @@ const ON = {mode: 'on'}, STILL = {mode: 'still'}, OFF = {mode: 'off'};
 const ctx = (clock = {}, over = {}) => ({m: model(), p: normalizeProfile({id: 'd', navV: 2, room: 'den', clock}), now: at(10, 42), use24: false, states: {}, kiosk: false, motion: ON,
   layout: resolveLayout({width: 1280, height: 800}), weather: {entity: {id: 'weather.x', state: 'sunny', temperature: 48}}, events: [{key: 'e1', title: 'Dentist', start: at(11), end: at(12)}], ...over});
 
+/** 4.1.0: Screen Saver's page and its three pages inside (the saver, its options, the Schedule), as one. */
+const clockDeep = c => ['', 'saver', 'look', 'schedule'].map(sub => clockCard({...c, sub: sub || undefined})).join('\n');
+
 test('every display keeps the digital face, with no seconds hand, until it chooses another', () => {
   assert.equal(defaultClock().face, 'digital');
   assert.equal(defaultClock().seconds, false);
@@ -88,13 +91,13 @@ test('the dial is drawn in lines of the clock\'s color, and Bolt is original (no
 });
 
 test('Settings: the Clock face choice, and the Seconds hand only for the dials', () => {
-  const card = c => clockCard({...ctx(c), m: model()});
+  const card = c => clockDeep({...ctx(c), m: model()});
   assert.match(card({}), /data-k="face" data-v="digital" aria-pressed="true"/);
   for (const v of ['big', 'analog', 'character']) assert.match(card({}), new RegExp(`data-k="face" data-v="${v}"`));
   assert.doesNotMatch(card({}), /data-k="seconds"/);
   assert.match(card({face: 'analog'}), /data-k="seconds"/);
   assert.match(card({face: 'character', seconds: true}, ), /Sweeps round the dial/);
-  assert.match(clockCard({...ctx({face: 'analog', seconds: true}), motion: STILL}), /Hidden while animations are off/);
+  assert.match(clockDeep({...ctx({face: 'analog', seconds: true}), motion: STILL}), /Hidden while animations are off/);
   assert.doesNotMatch(card({time: false}), /data-k="face"/);
 });
 

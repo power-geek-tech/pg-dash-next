@@ -11,18 +11,22 @@ import {defaultProfile, normalizeProfile, DEVICE_TYPES} from './profiles.js';
 export const OS_NAMES = {ios: 'iOS / iPadOS', android: 'Android', computer: 'Computer'};
 export const TYPE_NAMES = {phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop or laptop'};
 
-/** Tablet sizes: `inches` is the representative diagonal and `ratio` the screen's shape (both only draw the icon). */
+/**
+ * Tablet sizes: `inches` is the representative diagonal and `ratio` the screen's shape (both only draw the icon). `note` names examples of
+ * each class, from the makers' own specifications (docs/DEVICE-SIZES.md); setup and Settings → This Device → Model or size both show them.
+ * They're examples of diagonal sizes, not a list of what's supported.
+ */
 const APPLE_SIZES = [
-  {id: 'ipad-mini', label: 'iPad mini', range: 'About 8″', note: 'Every iPad mini', inches: 8.3, ratio: 1.5},
-  {id: 'ipad', label: 'iPad', range: 'About 10–11″', note: 'iPad, 11″ iPad Air', inches: 10.9, ratio: 1.44},
-  {id: 'ipad-pro-11', label: 'iPad Pro 11″', range: 'About 11″', note: 'Also the 10.5″ iPad Pro', inches: 11, ratio: 1.45},
+  {id: 'ipad-mini', label: 'iPad mini', range: 'About 8″', note: 'iPad mini (8.3″) and older iPad mini models', inches: 8.3, ratio: 1.5},
+  {id: 'ipad', label: 'iPad', range: 'About 10–11″', note: 'iPad (A16), 11″ iPad Air, older standard iPads', inches: 10.9, ratio: 1.44},
+  {id: 'ipad-pro-11', label: 'iPad Pro 11″', range: 'About 11″', note: '11″ iPad Pro, older 10.5″ iPad Pro', inches: 11, ratio: 1.45},
   {id: 'ipad-pro-13', label: 'iPad Pro 13″', range: 'About 13″', note: '12.9″ and 13″ iPad Pro, 13″ iPad Air', inches: 13, ratio: 1.33},
 ];
 const CLASS_SIZES = [
-  {id: 'mini', label: 'Mini', range: 'Under 7″', note: 'Echo Show 5', inches: 5.5, ratio: 2},
-  {id: 'small', label: 'Small', range: '7–9″', note: 'Fire 7, Fire HD 8, Galaxy Tab A9, Echo Show 8', inches: 8, ratio: 1.6},
-  {id: 'medium', label: 'Medium', range: '10–11″', note: 'Fire HD 10, Fire Max 11, Galaxy Tab A9+, Pixel Tablet', inches: 10.1, ratio: 1.6},
-  {id: 'large', label: 'Large', range: '12″ and up', note: 'Galaxy Tab S10+ and Ultra, Echo Show 15', inches: 13.5, ratio: 1.6},
+  {id: 'mini', label: 'Mini', range: 'Under 7″', note: 'Echo Show 5 (5.5″)', inches: 5.5, ratio: 2},
+  {id: 'small', label: 'Small', range: '7–9″', note: 'Fire 7, Fire HD 8, Echo Show 8, Lenovo Tab M8, Lenovo Smart Display 8, Galaxy Tab A9 (8.7″)', inches: 8, ratio: 1.6},
+  {id: 'medium', label: 'Medium', range: '10–11″', note: 'Fire HD 10, Fire Max 11, Galaxy Tab A9+ (11″), Pixel Tablet (11″), Lenovo Tab M11, Lenovo Smart Display 10, Echo Show 10', inches: 10.1, ratio: 1.6},
+  {id: 'large', label: 'Large', range: '12″ and up', note: 'Galaxy Tab S10+ (12.4″), Galaxy Tab S10 FE+ (13.1″), Galaxy Tab S11 Ultra (14.6″), Echo Show 15', inches: 13.5, ratio: 1.6},
 ];
 /** The computer size class of a screen's own resolution [long, short] (item 199). */
 export const pcSizeOf = ([a, b] = []) => (a * b ? PC_SIZES.filter(z => a * b >= z.px).pop().id : null);
@@ -37,6 +41,8 @@ const PC_SIZES = [
 
 export const typesFor = os => DEVICE_TYPES[os] || [];
 export const sizesFor = os => ({ios: APPLE_SIZES, android: CLASS_SIZES, computer: PC_SIZES}[os] || []);
+/** What Model or size says about the examples, in setup and Settings alike. */
+export const SIZE_HELP = 'Choose the screen size closest to your display to help PG Dash select the appropriate layout. These are examples of diagonal screen sizes, not guarantees of support.';
 export const sizeInfo = (os, id) => sizesFor(os).find(s => s.id === id) || null;
 
 /** Is the size asked for this type? Phones don't need one. */

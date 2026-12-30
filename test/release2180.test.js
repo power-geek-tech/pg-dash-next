@@ -1,5 +1,6 @@
 // 2.18.0: themes in their own file (item 7C), and the first one, Christmas (item 8b). A seasonal theme is Flat underneath; its
 // styles and pictures load from dist/pg-dash-theme-<id>.json, beside the main file or from jsDelivr, and Flat shows until they do.
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -110,9 +111,9 @@ test('7C: the core stops a theme’s motion by its rules', () => {
 
 test('8b: Settings → Appearance shows Christmas’s own settings, and Retry when its file couldn’t load', () => {
   const m = buildModel({areas: [], entities: [], states: {}});
-  const look = (p, themeFile) => renderSettings({m, p: normalizeProfile({...defaultProfile('d'), ...p}), now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday: [], themeFile});
+  const look = (p, themeFile) => renderDeep({m, p: normalizeProfile({...defaultProfile('d'), ...p}), now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday: [], themeFile});
   const html = look({skin: 'christmas', themeOpts: {christmas: {snow: 'on'}}}, () => 'ready');
-  assert.match(html, /data-v="christmas" aria-pressed="true"[^]*class="th-more"/);
+  assert.match(html, /data-key="look-theme"[^]*data-v="christmas" aria-pressed="true"/);
   assert.doesNotMatch(html, /data-act="topt"/, 'since 2.25.0 its lights and snow all run, by Animation');
   assert.match(html, /data-k="theme"/, 'Mode, as on Flat');
   assert.match(html, /data-k="flatColor"/, 'and Flat’s Color');

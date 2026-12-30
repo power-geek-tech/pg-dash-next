@@ -204,21 +204,30 @@ function choreForm(ctx, s, fam) {
  * Settings → Family (was Tasks): the page, which lists (Tasks' switches, section todos), the chores list and chores, who's acting, sounds.
  * `listRows` draws the list switches with Settings' own rows.
  */
-export function familySettings(ctx, {setCard, pageCard, listRows}) {
+export function familySettings(ctx, {setCard, pageCard, listRows, subRow}) {
   const {m, p} = ctx, fam = famInfo(ctx), admin = !!ctx.user?.is_admin;
   const choice = `<select class="field" data-set="choresList" aria-label="Chores list"><option value="" ${!p.choresList ? 'selected' : ''}>Automatic: the list called Chores</option>${m.todos.map(id => `<option value="${esc(id)}" ${p.choresList === id ? 'selected' : ''}>${esc(m.entities[id].fullName)}</option>`).join('')}<option value="off" ${p.choresList === 'off' ? 'selected' : ''}>None on this display</option></select>`;
   const seg = (k, cur, choices) => `<div class="seg">${choices.map(([v, n]) => `<button data-act="set" data-k="${k}" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${n}</button>`).join('')}</div>`;
   const rows = listRows(m.todos.filter(id => id !== fam.chores));
   // 197: four cards in reading order: the page; lists and chores together; this display (names, sounds); Ring device.
   const sub = t => `<div class="fam-sub">${t}</div>`;
-  const lists = rows.html ? `<div class="page-list cols">${rows.html}</div><p class="set-note">On every display · chores are below</p>` : '<div class="empty">No to-do lists in Home Assistant yet. Add one with the Local To-do integration.</div>';
+  const lists = rows.html ? `<div class="page-list cols">${rows.html}</div><p class="set-note">On every display · the chores list is under Chores</p>` : '<div class="empty">No to-do lists in Home Assistant yet. Add one with the Local To-do integration.</div>';
+  // 4.1.0 (the approved redesign): the page here; the lists, chores, people and sounds on pages of their own.
+  const chores = `<div class="set-row"><div><b>Chores list</b><span>${fam.chores ? esc(m.entities[fam.chores]?.fullName || fam.chores) : 'None yet'}</span></div>${choice}</div>
+        <div class="set-row inline"><div><b>Who does what</b><span>${admin ? 'On which days · every display' : 'Only an administrator can change them'}</span></div>${admin ? `<button class="chip" data-act="chores-open">${icon('pencil')}Change</button>` : ''}</div>${choresMineRow(ctx)}`;
+  const who = `<div class="set-row"><div><b>Who’s using it</b><span>${p.familyWho === 'login' ? 'Always this login' : p.familyWho === 'ask' ? 'Asks each time' : 'Phones use their login, others ask'}${fam.login ? esc(` · this login is ${fam.login.name}`) : ' · this login isn’t a person, so it asks'}</span></div>${seg('familyWho', p.familyWho, [['auto', 'Automatic'], ['login', 'This login'], ['ask', 'Always ask']])}</div>`;
+  const sounds = `<div class="set-row inline"><div><b>Coin flip sounds</b><span>The flip and the landing</span></div><button class="set-switch" data-act="set" data-k="sounds" data-v="${!p.sounds}" role="switch" aria-checked="${p.sounds}" aria-label="Coin flip sounds"><span class="switch ${p.sounds ? 'on' : ''}"><i></i></span></button></div>`;
+  if (!subRow) return pageCard(ctx, 'tasks') + setCard('Lists & chores', `${sub(`To-do lists${rows.sub ? ` · ${rows.sub}` : ''}`)}${lists}${sub('Chores')}${chores}`, {key: 'fam-lists'}) + setCard('On this display', who + sounds, {key: 'fam-who'}) + ringCard(ctx, setCard);
+  if (ctx.sub === 'lists') return setCard('', lists, {key: 'fam-lists'});
+  if (ctx.sub === 'chores') return setCard('', chores, {key: 'fam-chores'});
+  if (ctx.sub === 'people') return setCard('On this display', who, {key: 'fam-who'}) + ringCard(ctx, setCard);
+  if (ctx.sub === 'activity') return setCard('', sounds, {key: 'fam-sounds'});
+  const nLists = m.todos.filter(id => id !== fam.chores).length;
   return pageCard(ctx, 'tasks')
-    + setCard('Lists & chores', `${sub(`To-do lists${rows.sub ? ` · ${rows.sub}` : ''}`)}${lists}
-        ${sub('Chores')}<div class="set-row"><div><b>Chores list</b><span>${fam.chores ? esc(m.entities[fam.chores]?.fullName || fam.chores) : 'None yet'}</span></div>${choice}</div>
-        <div class="set-row inline"><div><b>Who does what</b><span>${admin ? 'On which days · every display' : 'Only an administrator can change them'}</span></div>${admin ? `<button class="chip" data-act="chores-open">${icon('pencil')}Change</button>` : ''}</div>${choresMineRow(ctx)}`, {key: 'fam-lists'})
-    + setCard('On this display', `<div class="set-row"><div><b>Who’s using it</b><span>${p.familyWho === 'login' ? 'Always this login' : p.familyWho === 'ask' ? 'Asks each time' : 'Phones use their login, others ask'}${fam.login ? esc(` · this login is ${fam.login.name}`) : ' · this login isn’t a person, so it asks'}</span></div>${seg('familyWho', p.familyWho, [['auto', 'Automatic'], ['login', 'This login'], ['ask', 'Always ask']])}</div>
-        <div class="set-row inline"><div><b>Coin flip sounds</b><span>The flip and the landing</span></div><button class="set-switch" data-act="set" data-k="sounds" data-v="${!p.sounds}" role="switch" aria-checked="${p.sounds}" aria-label="Coin flip sounds"><span class="switch ${p.sounds ? 'on' : ''}"><i></i></span></button></div>`, {key: 'fam-who'})
-    + ringCard(ctx, setCard);
+    + setCard('Lists & chores', `${subRow('lists', 'To-do lists', rows.sub.replace(' on this display', '') || (nLists ? `${nLists}` : 'None'))}
+        ${subRow('chores', 'Chores', fam.chores ? m.entities[fam.chores]?.name || 'Chores' : 'None')}`, {key: 'fam-root-lists'})
+    + setCard('Family & activity', `${subRow('people', 'People', m.people.length ? `${m.people.length} ${m.people.length === 1 ? 'person' : 'people'}` : 'None')}
+        ${subRow('activity', 'Activity & sounds', p.sounds ? 'Sounds on' : 'Sounds off')}`, {key: 'fam-root-people'});
 }
 
 /** Settings → Family → Chores (item 146): on a display set to a person, whether Home shows everyone's chores. */

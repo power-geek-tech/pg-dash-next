@@ -103,8 +103,8 @@ test('142: a phone\'s Speakers & TVs has no + in its title; holding it offers Ad
   const card = src.match(/export function mediaCard[\s\S]*?\n\}/)[0];
   assert.match(card, /es\.length < MAX_HOME_PLAYERS && ctx\.layout\?\.name !== 'phone' \? `<button class="iconbtn sm" data-act="home-add"/, 'the + is left out on a phone only');
   const menu = src.match(/export function homeCardSheet[\s\S]*?\n\}/)[0];
-  assert.match(menu, /ctx\.layout\?\.name === 'phone' && homePlayers\(ctx\)\.ids\.length < MAX_HOME_PLAYERS \? row\('data-act="home-add"', 'plus', 'Add a media player'/);
-  assert.match(menu, /'Choose media players'/, 'other layouts, and a full phone, keep Choose media players');
+  assert.match(menu, /ctx\.layout\?\.name === 'phone' && homePlayers\(ctx\)\.ids\.length < MAX_HOME_PLAYERS \? row\('data-act="home-add"', 'plus', 'Add a Media Player'/);
+  assert.match(menu, /'Choose Media Players'/, 'other layouts, and a full phone, keep Choose Media Players');
   assert.equal(typeof mediaCard, 'function'); assert.equal(typeof homeCardSheet, 'function');
 });
 
@@ -116,12 +116,12 @@ test('143: Home calls its speakers and TVs Media, on every layout; the Media pag
   const home = readFileSync(new URL('../src/ui/home.js', import.meta.url), 'utf8');
   assert.match(home, /foldHead\(p, 'mediaOpen', 'Media'/, 'the card’s title');
   assert.match(home, /<h2>Media<\/h2>/, 'a phone’s room card holding the players');
-  assert.match(home, /'Move media players'/);
+  assert.match(home, /'Move Media Players'/);
   assert.doesNotMatch(home.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, ''), /Speakers (&amp;|&) TVs|speakers & TVs/, 'no old name left in Home’s text');
   const player = readFileSync(new URL('../src/ui/player.js', import.meta.url), 'utf8');
   assert.match(player, /'Media on Home'/);
   const media = readFileSync(new URL('../src/ui/media.js', import.meta.url), 'utf8');
-  assert.match(media, /<h3>Speakers &amp; TVs<\/h3>/, 'the Media page’s list keeps its name');
+  assert.match(media, /<h3>Media Players<\/h3>/, 'the Media page’s list (4.1.0: Media Players, was Speakers & TVs)');
 });
 
 test('144: Home’s Up next is called Calendar: the card, its tile and popup, the card picker and Settings', async () => {

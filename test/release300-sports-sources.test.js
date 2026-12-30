@@ -54,7 +54,8 @@ test('Settings → Sports: Install the integration while Wrestling Tracker is mi
   const {SETTINGS_PAGES} = await import('../src/ui/settings.js');
   const page = st => SETTINGS_PAGES.sports[2]({p: normalizeProfile({}), layout: {name: 'wide', width: 1280, height: 800}, states: st, m: {rooms: {}, entities: {}}});
   const teamsOnly = page({'sensor.team_bills': states['sensor.team_bills']});
-  assert.match(teamsOnly, /hacs_repository\/\?owner=power-geek-tech&repository=ha-wrestling-tracker&category=integration[^>]*>[\s\S]*?Install the integration/);
-  assert.match(page({}), /Install the integration/);
-  assert.ok(!page(states).includes('Install the integration'));
+  // 4.1.0: the Integrations group says it isn't installed, beside its GitHub page and Marketplace entry
+  assert.match(teamsOnly, /<b>Wrestling Tracker<\/b><span>Not installed[\s\S]*?hacs_repository\/\?owner=power-geek-tech&amp;repository=ha-wrestling-tracker&amp;category=integration[^>]*>[\s\S]*?Open in Marketplace/);
+  assert.match(page({}), /<b>Wrestling Tracker<\/b><span>Not installed/);
+  assert.ok(!page(states).includes('<b>Wrestling Tracker</b><span>Not installed'));
 });

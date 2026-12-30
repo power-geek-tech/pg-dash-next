@@ -1,4 +1,5 @@
 // 2.24.1: a theme picked while the theme schedule shows another one shows at once, until the schedule's own choice changes.
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {shownSkin, holdFor} from '../src/core/schedule.js';
@@ -41,7 +42,7 @@ test('picking: a hold only when the schedule is choosing another theme', () => {
 test('Settings says the pick is showing, with Back to the schedule (locked like the other schedule buttons)', () => {
   const m = buildModel({areas: [], entities: [], states: {}});
   const p = prof({skin: 'kaiju', themeHold: {over: 'christmas'}});
-  const html = renderSettings({m, p, skinNow: shownSkin(p, DEC), now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday: [], themeFile: () => 'ready'});
+  const html = renderDeep({m, p, skinNow: shownSkin(p, DEC), now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday: [], themeFile: () => 'ready'});
   assert.match(html, /Showing your pick, Kaiju Alert/);
   assert.match(html, /Christmas comes back when the schedule changes/);
   assert.match(html, /data-act="sched-resume"/);

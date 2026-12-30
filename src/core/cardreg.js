@@ -12,7 +12,7 @@ import {haKey, haConfig, haCardName, haCardOf, homeHaCards} from './hacards.js';
 import {RR, roomReadings} from './roomclimate.js';
 
 /** The groups of the Add panel, in its order. */
-export const CARD_KINDS = ['House', 'Weather & climate', 'Sensors', 'Lights, fans, shades', 'Scenes', 'Scripts', 'Automations', 'Helpers', 'Speakers & TVs', 'Cameras', 'Doors & security', 'Vehicles', 'Appliances & plugs', 'Rooms', 'People', 'Calendar & to-dos', 'Sports', 'Other'];
+export const CARD_KINDS = ['House', 'Weather & climate', 'Sensors', 'Lights, fans, shades', 'Scenes', 'Scripts', 'Automations', 'Helpers', 'Media Players', 'Cameras', 'Doors & security', 'Vehicles', 'Appliances & plugs', 'Rooms', 'People', 'Calendar & to-dos', 'Sports', 'Other'];
 
 const ents = (m, f) => Object.values(m.entities).filter(f).sort((a, b) => a.name.localeCompare(b.name));
 const one = (id, name, sub = '') => [{id, name, sub}];
@@ -64,7 +64,7 @@ export const CARD_REG = [
   {id: 'helper-button', name: 'Button', icon: 'power', sizes: 's', kind: 'Helpers', open: 'run', menu: 'item', match: id => id.startsWith('input_button.'), items: ({m}) => ents(m, e => e.domain === 'input_button').map(runItem(m, 'Button helper'))},
   {id: 'helper', name: 'Number, list, counter, text or date', icon: 'gauge', sizes: 'sw', kind: 'Helpers', open: 'tiles-open', menu: 'item', match: (id, m) => m?.entities[id]?.kind === 'helper',
     items: ({m}) => ents(m, ofKind('helper')).map(e => runItem(m, `${HELPER_WORDS[e.domain]} helper`)(e))},
-  {id: 'player', name: 'Speaker or TV', icon: 'speaker', sizes: 'swl', kind: 'Speakers & TVs', open: 'player-open', menu: 'item', match: id => id.startsWith('media_player.'), items: ({m}) => m.players.map(id => m.entities[id]).filter(Boolean).map(thing(m))},
+  {id: 'player', name: 'Media Player', icon: 'speaker', sizes: 'swl', kind: 'Media Players', open: 'player-open', menu: 'item', match: id => id.startsWith('media_player.'), items: ({m}) => m.players.map(id => m.entities[id]).filter(Boolean).map(thing(m))},
   {id: 'camera', name: 'Camera', icon: 'camera', sizes: 'swl', kind: 'Cameras', open: 'cam-open', menu: 'item', match: id => id.startsWith('camera.'), available: ({p}) => hasService(p, 'security'), items: ({m}) => m.cameras.map(id => m.entities[id]).filter(Boolean).map(thing(m))},
   {id: 'locks', name: 'Locks', icon: 'lock', sizes: 'sw', kind: 'Doors & security', open: 'tiles-open', menu: 'tile-card', match: id => id === 'locks', available: ({m}) => ents(m, ofKind('lock')).length > 0, items: () => one('locks', 'Locks', 'Every lock, worst first')},
   {id: 'lock', name: 'Lock', icon: 'lock', sizes: 's', kind: 'Doors & security', open: 'lock', menu: 'item', match: id => id.startsWith('lock.'), items: ({m}) => ents(m, ofKind('lock')).map(thing(m))},

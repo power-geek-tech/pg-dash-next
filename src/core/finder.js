@@ -7,7 +7,7 @@ import {playerOn} from './players.js';
 import {securityLists} from './quick.js';
 
 /** What each kind of entity is called, and how soon it's listed within its device (controls first). */
-const KIND_INFO = {light: ['Light', 0], switch: ['Switch', 1], fan: ['Fan', 1], cover: ['Cover', 1], lock: ['Lock', 1], climate: ['Thermostat', 1], media_player: ['Speaker or TV', 1], camera: ['Camera', 2], alarm_control_panel: ['Alarm panel', 2],
+const KIND_INFO = {light: ['Light', 0], switch: ['Switch', 1], fan: ['Fan', 1], cover: ['Cover', 1], lock: ['Lock', 1], climate: ['Thermostat', 1], media_player: ['Media Player', 1], camera: ['Camera', 2], alarm_control_panel: ['Alarm panel', 2],
   scene: ['Scene', 3], script: ['Script', 3], input_boolean: ['Toggle', 3], button: ['Button', 4], input_button: ['Button', 4], sensor: ['Sensor', 5], binary_sensor: ['Sensor', 5], weather: ['Weather', 5], person: ['Person', 5], calendar: ['Calendar', 5], todo: ['To-do list', 5],
   vacuum: ['Vacuum', 2], lawn_mower: ['Lawn mower', 2], humidifier: ['Humidifier', 2], water_heater: ['Water heater', 2], valve: ['Valve', 2], siren: ['Siren', 2], remote: ['Remote', 4], select: ['Choice list', 6], input_select: ['Choice list', 6], number: ['Number', 6], input_number: ['Number', 6],
   text: ['Text', 6], input_text: ['Text', 6], input_datetime: ['Date or time', 6], automation: ['Automation', 6], update: ['Update', 7], device_tracker: ['Tracker', 7], event: ['Event', 7], timer: ['Timer', 6], counter: ['Counter', 6]};
@@ -58,7 +58,7 @@ export function whereIs(ctx, id) {
   if (domain === 'media_player') {
     const shown = m.playerOf[id] || id, e = m.entities[shown];
     if (shown !== id && e) return add(`Part of ${e.name}`, 'Home Assistant has this speaker or TV more than once, so PG Dash shows it as one.', 'media');
-    return e && playerOn(p, m, e) ? on(e.room ? `Media and ${roomName(e.room)}` : 'Media') : add('Not on this display', 'Speakers and TVs are chosen in Settings → Media.', 'media');
+    return e && playerOn(p, m, e) ? on(e.room ? `Media and ${roomName(e.room)}` : 'Media') : add('Not on this display', 'Media Players are chosen in Settings → Media.', 'media');
   }
   if (m.vehicles?.[id]) return add('Part of a car', 'PG Dash leaves a car’s controls and doors out of the house’s pages and alerts. If this isn’t a car, say so below.', 'house');
   const hiddenHa = reg.hidden ? 'It’s hidden in Home Assistant.' : reg.entity_category ? 'Home Assistant lists it as one of the device’s settings or diagnostics.' : '';

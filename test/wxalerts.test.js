@@ -82,7 +82,12 @@ test('Settings → Climate & Weather says how to get warnings only when no alert
   const {buildModel} = await import('../src/core/model.js');
   const {defaultProfile, normalizeProfile} = await import('../src/core/profiles.js');
   const p = normalizeProfile(defaultProfile('t', 'den')), m = buildModel(ha);
-  const html = src => section({m, p, alertSource: () => src}, 'climate');
-  assert.match(html(false), /install <a href="https:\/\/github\.com\/seevee\/cap_alerts"[^>]*>CAP Alerts<\/a> from the Marketplace/);
-  assert.doesNotMatch(html(true), /CAP Alerts/);
+  const html = src => section({m, p, alertSource: () => src, setSub: 'alerts'}, 'climate');   // 4.1.0: Weather warnings → CAP Alerts
+  // 4.1.0: CAP Alerts' GitHub and Marketplace links are there either way; without it, how to set it up too
+  for (const src of [false, true]) {
+    assert.match(html(src), /<b>CAP Alerts<\/b>[\s\S]*href="https:\/\/github\.com\/seevee\/cap_alerts"[^>]*>[\s\S]*?GitHub<\/a>/);
+    assert.match(html(src), /href="https:\/\/my\.home-assistant\.io\/redirect\/hacs_repository\/\?owner=seevee&amp;repository=cap_alerts&amp;category=integration"[^>]*>[\s\S]*?Open in Marketplace<\/a>/);
+  }
+  assert.match(html(false), /Not installed · add it in Devices/);
+  assert.doesNotMatch(html(true), /Not installed/);
 });

@@ -25,7 +25,7 @@ export function houseRows(ctx) {
     const playing = playersOn(p, m).map(id => m.entities[id]).filter(e => e.available && e.state === 'playing');
     const first = playing[0], room = first && m.rooms[first.room]?.name;
     rows.push(houseRow('media', 'music', first ? (first.title || first.app || 'Playing') : 'Nothing playing',
-      first ? [room ? `${room} · ${first.name}` : first.name, playing.length > 1 ? `+${playing.length - 1} more` : ''].filter(Boolean).join(' · ') : 'Speakers and TVs', first ? 'lit' : ''));
+      first ? [room ? `${room} · ${first.name}` : first.name, playing.length > 1 ? `+${playing.length - 1} more` : ''].filter(Boolean).join(' · ') : 'Media Players', first ? 'lit' : ''));
   }
   // A washer or dryer that's running, paused, finished (until it's emptied or switched off) or showing an error (3.0.0).
   for (const a of (m.laundry || []).filter(x => laundryBusy(x) && (!x.room || canReachRoom(p, x.room)))) {

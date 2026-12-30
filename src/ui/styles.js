@@ -25,6 +25,7 @@ import {FAMILY_CSS} from './family.js';
 import {HA_STYLES} from './hacards.js';
 import {CAL_EXTRA_STYLES} from './calendar.js';
 import {REMOTE_CSS} from './media.js';
+import {SETTINGS_CSS} from './settings-styles.js';
 
 const EXTRA_CSS = `
 .pg{background:var(--amb-base,#0b0d12)}
@@ -542,7 +543,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg[data-layout=wide] .pgrid .tstat:not(:only-child) .dial .big{font-size:42px}
 .sec-hero:not(:first-child){margin-top:20px}
 .sec-hfold{margin-left:auto;flex:none;align-self:center;width:36px;height:36px;margin-right:-10px;background:none!important;border:0!important;box-shadow:none!important;color:var(--ink3)}.sec-hfold svg.i{width:16px;height:16px}   /* the lists' own chevron (.sec-fold) */
-.sec-protect{width:100%;justify-content:center;margin:0 0 14px}.sec-protect svg.i{width:18px;height:18px}   /* Protect This House (3.1.0) */
+.sec-protect{width:100%;justify-content:center;margin:0 0 14px}
+.sec-pnote{display:flex;align-items:center;gap:6px;margin:-6px 0 12px;font-size:13px;color:var(--ink2)}.sec-pnote svg.i{width:15px;height:15px;flex:none;color:var(--warn)}.sec-pset{margin:-4px 0 14px}.sec-protect[disabled]{opacity:.6}.sec-protect svg.i{width:18px;height:18px}   /* Protect This House (3.1.0) */
 .sec-hero:last-child{margin-bottom:0}   /* collapsed: only the shield line */
 .alerts-v .pgrid{flex:1;min-height:0}
 .hs-top{flex:none;margin-bottom:var(--gap)}
@@ -1396,4 +1398,4 @@ button.wday:active{background:var(--track)}
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + BELL_CSS + CHECK_CSS + DISPLAYS_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
+export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + BELL_CSS + CHECK_CSS + DISPLAYS_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + SETTINGS_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them

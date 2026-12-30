@@ -1,4 +1,5 @@
 // Follow-up 14: Settings is an overview with a page per section. Every setting still has a home, and Back goes section → overview → Default Page.
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ha as house} from './fixture.js';
@@ -14,7 +15,7 @@ const states = {...house.states, 'sensor.meter_power': {state: '900', attributes
   'alarm_control_panel.home': {state: 'disarmed', attributes: {friendly_name: 'Alarm', supported_features: 3}}};
 const m = buildModel({...house, states});
 const phone = {width: 412, height: 915}, tablet = {width: 1280, height: 800}, portrait = {width: 640, height: 1024}, echo = {width: 788, height: 394};
-const page = (section, size = phone, patch = {}, ctx = {}) => renderSettings({m, p: normalizeProfile({...defaultProfile('d', 'kitchen'), os: 'android', deviceType: 'tablet', deviceSize: 'medium', ...patch}), section,
+const page = (section, size = phone, patch = {}, ctx = {}) => renderDeep({m, p: normalizeProfile({...defaultProfile('d', 'kitchen'), os: 'android', deviceType: 'tablet', deviceSize: 'medium', ...patch}), section,
   layout: resolveLayout(size), household: {hidden: []}, states, synced: true, version: '9.9.9', browser: null, kiosk: true, find: {m, p: normalizeProfile({...defaultProfile('d', 'kitchen'), ...patch}), states, registry: new Map(house.entities.map(e => [e.entity_id, e])), devices: house.devices, areas: house.areas}, ...ctx});
 
 test('the overview opens every section; on a wide screen the list stays beside the open one', () => {
@@ -37,7 +38,7 @@ test('the overview opens every section; on a wide screen the list stays beside t
 
 test('every setting has its place', () => {
   const HOMES = {
-    device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-set="deviceSize"', 'data-act="device-edit"', 'data-k="unitTemp"', 'data-k="timeFormat"', 'data-k="timeZone"', 'data-k="unitMeasure"', 'data-k="locked"', 'data-k="showIds"'],
+    device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-k="deviceSize"', 'data-act="device-edit"', 'data-k="unitTemp"', 'data-k="timeFormat"', 'data-k="timeZone"', 'data-k="unitMeasure"', 'data-k="locked"', 'data-k="showIds"'],
     navigation: ['data-k="hideSidebar"', 'data-k="layout"', 'data-k="navScroll"', 'data-act="toggle-page" data-v="rooms"', 'data-act="toggle-page" data-v="alerts"', 'data-k="dock"', 'data-k="dockWide"', 'data-set="defaultPage"', 'data-k="idleHome"', 'data-set="pageHelper"', 'data-act="pg-change"'],
     look: ['data-k="skin"', 'data-k="animations"', 'data-k="theme"', 'data-k="accent"', 'data-k="tint"', 'data-k="accentSliders"', 'data-act="th-preview"', 'data-act="th-group"', 'data-act="sched-on"', 'data-act="sched-add"', 'data-act="bday-add"', 'data-act="bday-preview"', 'data-act="bday-set"'],
     clock: ['data-act="saver" data-op="kind"', ...['idle', 'date', 'weather', 'events', 'tapClose', 'dim', 'shift', 'face'].map(k => `data-act="clock-set" data-k="${k}"`), 'clock-actions', 'data-saver-rule="0:from"', 'data-saver-rule="0:to"', 'data-saver-rule="0:kind"', 'data-op="add"'],

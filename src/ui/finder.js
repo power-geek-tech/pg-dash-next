@@ -21,7 +21,7 @@ export function findPage(ctx) {
       <div class="find-list" data-find-list>${findList(ctx, ctx.findQ)}</div></section>`;
 }
 
-const PLURAL = {Switch: 'Switches', 'Speaker or TV': 'Speakers & TVs', Person: 'People', 'Date or time': 'Dates & times', Weather: 'Weather', Text: 'Text'};
+const PLURAL = {Switch: 'Switches', 'Media Player': 'Media Players', Person: 'People', 'Date or time': 'Dates & times', Weather: 'Weather', Text: 'Text'};
 const kindsWord = k => PLURAL[k] || (k.endsWith('s') ? k : `${k}s`);
 
 /** Filters (item 121): On only, New devices, then a chip per kind the house has, in one row that scrolls sideways. */
@@ -117,7 +117,7 @@ export function foundSheet(ctx, id) {
     w.fix === 'room' ? row('data-act="set-open" data-v="rooms"', 'grid', 'Turn it on in Settings → Rooms', 'On this display') : '',
     w.fix === 'page' ? row('data-act="set-open" data-v="navigation"', 'grid', 'Turn it on in Layout & Pages', 'On this display') : '',
     w.fix === 'security' || w.fix === 'calendar' ? row(`data-act="set-open" data-v="${w.fix}"`, 'settings', 'Open its settings', '') : '',
-    domain === 'media_player' ? row('data-act="player-add-open"', 'plus', 'Choose speakers & TVs', 'The full list') : '',
+    domain === 'media_player' ? row('data-act="player-add-open"', 'plus', 'Choose Media Players', 'The full list') : '',
     temp ? row(`data-act="reading-rooms" ${idA} data-k="${cls}"`, cls === 'humidity' ? 'droplet' : 'thermo', `Use it for a room’s ${cls}`, 'Choose the room') : '',
     temp && cls === 'temperature' && p.inside !== id ? row(`data-act="source" data-k="inside" data-v="${esc(id)}"`, 'home', 'Use it for the Inside tile', 'On Home') : '',
     m.contacts?.some(c => c.id === id) ? row(`data-act="contact-open" ${idA}`, 'door', 'Change type', 'Outside door, window, inside door, or left out') : '',

@@ -4,6 +4,7 @@
 import {airvacBusy, airvacStatus} from '../core/airvac.js';
 import {devIcon} from './player.js';
 import {icon, guessIcon} from './icons.js';
+import {shownTileFx} from '../core/motion.js';
 import {esc, entityIcon, glowOf, menuSwitch, rowId, choresMineSwitch} from './html.js';
 import {RR, RR_TEMP, RR_HUM, roomReadings, rrSection} from '../core/roomclimate.js';
 import {swActive, swElapsed, swText} from '../core/stopwatch.js';
@@ -658,7 +659,7 @@ export function fitRoomChips(root) {
 export function renderTiles(ctx) {
   const {p} = ctx, now = tilesNow(ctx), {grid, screens, t} = now;
   const al = tileAlerts(ctx, t), alertIds = al.map(a => a.card), smaller = (id, z) => (z === 's' ? null : (s => (s.includes(z === 'l' ? 'w' : 's') ? (z === 'l' ? 'w' : 's') : s.includes('s') ? 's' : null))(cardSizes(cardOf(id, ctx.m) || {sizes: 's'}, id, ctx)));
-  const fxCtx = {...ctx, tileFx: t.fx};
+  const fx = shownTileFx(t.fx, p.effects !== false), fxCtx = {...ctx, tileFx: fx};   // 4.1.0: Calm at most while Enhanced display effects is off
   const waitingAll = [];
   const pages = screens.map((s, si) => {
     const live = s.items.filter(x => cardExists(x.card, ctx) || ctx.arrange === 'tiles');
@@ -681,7 +682,7 @@ export function renderTiles(ctx) {
   const tab = (s, i) => `<button role="tab" data-act="tiles-screen" data-v="${i}" ${i === page ? 'aria-current="true" aria-selected="true"' : 'aria-selected="false"'} data-key="tt-tab-${esc(s.id)}"${ind === 'dots' ? ` aria-label="${esc(s.name)}"` : ''}>${ind === 'dots' ? '<i></i>' : esc(s.name)}</button>`;
   const tabs = names || waits.length ? `<div class="tt-tabs${ind === 'dots' ? ` dots${waits.length ? ' tall' : ''}` : ''}" role="tablist">${waits.map(pill).join('')}${names ? screens.map(tab).join('') : ''}${arr && screens.length < TILE_SCREENS_MAX ? `<button class="tt-tab-new" data-act="tiles-screen-add" data-v="new" aria-label="A new screen" data-key="tt-tab-new">${icon('plus')}</button>` : ''}</div>` : '';
   const dim = dimAxis(t.dim, screens.length);
-  return `<div class="view tiles-home" data-key="tiles" data-dim="${dim}" data-tfx="${t.fx}" data-space="${t.space}" style="--cols:${grid.cols}"><div class="tt-pages" data-tt-pages data-page="${page}">${pages}</div>${tabs}</div>`;
+  return `<div class="view tiles-home" data-key="tiles" data-dim="${dim}" data-tfx="${fx}" data-space="${t.space}" style="--cols:${grid.cols}"><div class="tt-pages" data-tt-pages data-page="${page}">${pages}</div>${tabs}</div>`;
 }
 
 /** The tiles that can show a picture (GitHub #50): a room's, a reading's, a thermostat's, a device's or a shortcut's. */
@@ -1022,10 +1023,10 @@ function layoutsRow(now) {
 }
 
 /** Home style, and (on Tiles) everything about its screens. Settings → Home Page, and the same panel from a tile's menu. */
-export function tilesSettings(ctx) {
+export function tilesSettings(ctx, part = '') {
   const {p, layout} = ctx, fits = tilesFit(layout), on = p.homeStyle === 'tiles';
   const style = `<div class="set-row"><div><b>Home style</b><span>${fits ? (on ? 'Tiles: cards in three sizes on one to five screens' : 'Classic: PG Dash’s own Home') : 'Tiles needs a larger screen'}</span></div>${fits || on ? `<div class="seg"><button data-act="set" data-k="homeStyle" data-v="classic" aria-pressed="${!on}">Classic</button><button data-act="set" data-k="homeStyle" data-v="tiles" aria-pressed="${on}">Tiles</button></div>` : ''}</div>`;
-  if (!on || !fits) return style;
+  if (!on || !fits) return !part || part === 'style' ? style : '';
   const now = tilesNow(ctx), t = now.t;
   const screens = now.screens.map((s, i) => `<div class="tt-scr" data-key="tts-${esc(s.id)}"><div class="tt-scr-h"><input class="field" data-tile-name="${i}" value="${esc(s.name)}" maxlength="30" aria-label="Name of screen ${i + 1}">
       <button class="iconbtn sm" data-act="tiles-screen-move" data-v="${i}" data-by="-1" ${i ? '' : 'disabled'} aria-label="Earlier">${icon('up')}</button><button class="iconbtn sm" data-act="tiles-screen-move" data-v="${i}" data-by="1" ${i < now.screens.length - 1 ? '' : 'disabled'} aria-label="Later">${icon('down')}</button>
@@ -1035,21 +1036,21 @@ export function tilesSettings(ctx) {
         return `<div class="tt-scr-li"><b>${esc(c ? cardName(ctx, x.card) : x.card)}${cardExists(x.card, ctx) ? '' : ' <small>Not available</small>'}</b>${sz.length > 1 ? `<div class="seg">${sz.map(z => `<button data-act="tile-size" data-v="${i}:${k}" data-z="${z}" aria-pressed="${z === x.size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div>` : ''}
           <button class="iconbtn sm" data-act="tile-move" data-v="${i}:${k}" data-by="-1" ${k ? '' : 'disabled'} aria-label="Earlier">${icon('up')}</button><button class="iconbtn sm" data-act="tile-remove" data-v="${i}:${k}" aria-label="Remove">${icon('minus')}</button></div>`; }).join('')}</div>
       <button class="chip" data-act="tile-add" data-v="${i}">${icon('plus')}Add a card</button></div>`).join('');
-  return `${style}
-    <div class="set-row"><div><b>Tile size</b><span>${({large: 'Large · the fewest, biggest tiles, readable from across the room', standard: 'Standard', compact: 'Compact · the most tiles, for a screen you stand close to'})[t.space]} · ${now.grid.cols} × ${now.grid.rows} here</span></div>${tlSeg('space', t.space, [['large', 'Large'], ['standard', 'Standard'], ['compact', 'Compact']])}</div>
-    <div class="set-row"><div><b>Add a card</b><span>Or press and hold any empty space on Home</span></div><button class="chip" data-act="tile-add" data-v="0">${icon('plus')}Add a card</button></div>
-    ${layoutsRow(now)}
-    <div class="set-row"><div><b>Start from</b><span>Replaces ${t.layouts === 'one' ? 'the' : 'this size’s'} screens with a starting point built from the house</span></div><div class="seg"><button data-act="tiles-start" data-v="one">One screen</button><button data-act="tiles-start" data-v="three">Three screens</button></div></div>
-    <div class="set-row"><div><b>Room photos</b><span>${t.roomPhoto === 'photo' ? 'Photo: rooms, thermostats and room readings show their room’s picture from Home Assistant’s area settings · rooms without one stay plain' : 'Plain · or rooms, thermostats and room readings with their room’s picture from Home Assistant'}</span></div>${tlSeg('roomPhoto', t.roomPhoto, [['plain', 'Plain'], ['photo', 'Photo']])}</div>
-    ${t.roomPhoto === 'photo' ? `<div class="set-row inline sub-row"><div><b>Gray when the lights are off</b><span>${p.roomsGray ? 'A room’s picture is in gray while all its lights are off · on the Rooms page too' : 'Off · every picture in color · on the Rooms page too'}</span></div><button class="set-switch" data-act="set" data-k="roomsGray" data-v="${!p.roomsGray}" role="switch" aria-checked="${p.roomsGray}" aria-label="Gray when the lights are off"><span class="switch ${p.roomsGray ? 'on' : ''}"><i></i></span></button></div>` : ''}
-    <div class="set-row"><div><b>Tile effects</b><span>${t.fx === 'full' ? 'Color, and movement where something is happening' : t.fx === 'calm' ? 'Color only' : 'Plain tiles'}</span></div>${tlSeg('fx', t.fx, [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']])}</div>
-    <div class="set-row"><div><b>Slide to dim</b><span>${t.dim === 'auto' ? 'Up and down once there’s more than one screen' : t.dim === 'up' ? 'Up and down; sideways changes screens' : 'Sideways, as everywhere in PG Dash'}</span></div>${tlSeg('dim', t.dim, [['side', 'Sideways'], ['up', 'Up and down'], ['auto', 'Automatic']])}</div>
-    ${clockTileRows(ctx)}
-    ${tlToggle('urgent', t.urgent, 'Bring urgent things forward', 'An open door or window comes forward on the first screen, in amber')}
-    ${tlToggle('finished', t.finished, 'Bring finished things forward', 'A finished washer, dryer or timer comes forward in green until Got it')}
-    <div class="set-row"><div><b>Screens</b><span>${now.screens.length} of 5${now.own ? '' : ' · a starting point until you change it'}</span></div>${now.screens.length < 5 ? `<button class="chip" data-act="tiles-screen-add">${icon('plus')}Add a screen</button>` : ''}</div>
-    ${now.screens.length > 1 ? `<div class="set-row"><div><b>Screen indicator</b><span>${({labels: 'The screens’ names under the tiles', dots: 'Small dots: tap one, or swipe · the tiles get the room', none: 'Nothing: swipe between screens · the tiles get the room'})[t.indicator]}</span></div>${tlSeg('indicator', t.indicator, [['labels', 'Labels'], ['dots', 'Dots'], ['none', 'None']])}</div>` : ''}
-    <div class="tt-scrs">${screens}</div>`;
+  // 4.1.0 (the approved redesign): Settings → Home Page shows the style and Tile effects, with Layouts & screens and Clock tile on pages of their own.
+  const fx = `<div class="set-row"><div><b>Tile effects</b><span>Full: color and movement. Calm: color without movement. Off: plain tiles.${p.effects === false && t.fx === 'full' ? ' Enhanced display effects is off on this display (This Device), so Full shows as Calm here.' : ''}</span></div>${p.effects === false && t.fx === 'full' ? '<span class="pgs-val">Calm (effects off)</span>' : ''}${tlSeg('fx', t.fx, [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']])}</div>`;
+  const look = `<div class="set-row"><div><b>Tile size</b><span>${({large: 'Large · the fewest, biggest tiles, readable from across the room', standard: 'Standard', compact: 'Compact · the most tiles, for a screen you stand close to'})[t.space]} · ${now.grid.cols} × ${now.grid.rows} here</span></div>${tlSeg('space', t.space, [['large', 'Large'], ['standard', 'Standard'], ['compact', 'Compact']])}</div>
+<div class="set-row"><div><b>Room photos</b><span>${t.roomPhoto === 'photo' ? 'Photo: rooms, thermostats and room readings show their room’s picture from Home Assistant’s area settings · rooms without one stay plain' : 'Plain · or rooms, thermostats and room readings with their room’s picture from Home Assistant'}</span></div>${tlSeg('roomPhoto', t.roomPhoto, [['plain', 'Plain'], ['photo', 'Photo']])}</div>
+${t.roomPhoto === 'photo' ? `<div class="set-row inline sub-row"><div><b>Gray when the lights are off</b><span>${p.roomsGray ? 'A room’s picture is in gray while all its lights are off · on the Rooms page too' : 'Off · every picture in color · on the Rooms page too'}</span></div><button class="set-switch" data-act="set" data-k="roomsGray" data-v="${!p.roomsGray}" role="switch" aria-checked="${p.roomsGray}" aria-label="Gray when the lights are off"><span class="switch ${p.roomsGray ? 'on' : ''}"><i></i></span></button></div>` : ''}
+<div class="set-row"><div><b>Slide to dim</b><span>${t.dim === 'auto' ? 'Up and down once there’s more than one screen' : t.dim === 'up' ? 'Up and down; sideways changes screens' : 'Sideways, as everywhere in PG Dash'}</span></div>${tlSeg('dim', t.dim, [['side', 'Sideways'], ['up', 'Up and down'], ['auto', 'Automatic']])}</div>
+${tlToggle('urgent', t.urgent, 'Bring urgent things forward', 'An open door or window comes forward on the first screen, in amber')}
+${tlToggle('finished', t.finished, 'Bring finished things forward', 'A finished washer, dryer or timer comes forward in green until Got it')}
+${now.screens.length > 1 ? `<div class="set-row"><div><b>Screen indicator</b><span>${({labels: 'The screens’ names under the tiles', dots: 'Small dots: tap one, or swipe · the tiles get the room', none: 'Nothing: swipe between screens · the tiles get the room'})[t.indicator]}</span></div>${tlSeg('indicator', t.indicator, [['labels', 'Labels'], ['dots', 'Dots'], ['none', 'None']])}</div>` : ''}`;
+  const scr = `<div class="set-row"><div><b>Add a card</b><span>Or press and hold any empty space on Home</span></div><button class="chip" data-act="tile-add" data-v="0">${icon('plus')}Add a card</button></div>
+${layoutsRow(now)}
+<div class="set-row"><div><b>Start from</b><span>Replaces ${t.layouts === 'one' ? 'the' : 'this size’s'} screens with a starting point built from the house</span></div><div class="seg"><button data-act="tiles-start" data-v="one">One screen</button><button data-act="tiles-start" data-v="three">Three screens</button></div></div>
+<div class="set-row"><div><b>Screens</b><span>${now.screens.length} of 5${now.own ? '' : ' · a starting point until you change it'}</span></div>${now.screens.length < 5 ? `<button class="chip" data-act="tiles-screen-add">${icon('plus')}Add a screen</button>` : ''}</div>
+<div class="tt-scrs">${screens}</div>`;
+  return part === 'style' ? style : part === 'fx' ? fx : part === 'clock' ? clockTileRows(ctx) : part === 'look' ? look : part === 'screens' ? scr : `${style}${fx}${look}${clockTileRows(ctx)}${scr}`;
 }
 
 

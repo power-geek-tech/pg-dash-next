@@ -1,4 +1,5 @@
 // 2.42.0: three new Home cards: Speakers & TVs on its own, a camera, and Sports scores from TeamTracker.
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildModel} from '../src/core/model.js';
@@ -60,7 +61,7 @@ test('Speakers & TVs: the room’s players on a card of their own, below the roo
   const shut = mediaCard(ctx({mediaOpen: false}));
   assert.match(shut, /a-media folded[\s\S]*2 playing/);
   assert.doesNotMatch(shut, /np-add|class="np /);
-  assert.match(homeCardSheet(ctx(), 'media'), /home-add[\s\S]*Move media players[\s\S]*home-arrange[\s\S]*mediaOpen[\s\S]*They go back in the room card/);
+  assert.match(homeCardSheet(ctx(), 'media'), /home-add[\s\S]*Move Media Players[\s\S]*home-arrange[\s\S]*mediaOpen[\s\S]*They go back in the room card/);
   assert.deepEqual(pauseAllCalls([m.entities['media_player.den_tv'], m.entities['media_player.den_radio'], null]).map(c => c.service), ['media_pause', 'media_pause']);
 });
 
@@ -79,7 +80,7 @@ test('Camera: off until chosen; then the main view on Security or the one picked
   const menu = c => menuSheet(c, {id: 'camera.yard', section: 'cameras', haName: 'Yard'});
   assert.match(menu(ctx()), /data-act="home-cam-toggle"[^>]*aria-checked="false"/);
   assert.match(menu(ctx({...on, homeCamera: 'camera.yard'})), /data-act="home-cam-toggle"[^>]*aria-checked="true"/);
-  assert.match(renderSettings({...ctx(), section: 'home', version: '9.9.9'}), /Camera on Home[\s\S]*data-set="homeCamera"[\s\S]*<option value="off" selected>/);
+  assert.match(renderDeep({...ctx(), section: 'home', version: '9.9.9'}), /Camera on Home[\s\S]*data-set="homeCamera"[\s\S]*<option value="off" selected>/);
 });
 
 test('Sports: TeamTracker’s sensors only; on now first, then the next game, then results; teams can be switched off', () => {
@@ -107,14 +108,14 @@ test('Sports: TeamTracker’s sensors only; on now first, then the next game, th
 });
 
 test('Sports settings say PG Dash only reads TeamTracker, with or without it', () => {
-  const page = renderSettings({...ctx(), section: 'sports', version: '9.9.9'});
-  // 3.0.0: the Sports scores card is only its switches; where the scores come from is said once, at the bottom.
-  assert.match(page, /Sports scores[\s\S]*sportsLogos[\s\S]*data-act="sports-team" data-v="sensor.herons"[\s\S]*sportsWhen[\s\S]*data-key="sports-about"[\s\S]*Good to know[\s\S]*PG Dash only reads them[\s\S]*ha-teamtracker[\s\S]*ha-wrestling-tracker/);
+  const page = renderDeep({...ctx(), section: 'sports', version: '9.9.9'});
+  // 4.1.0: Sports cards, then Integrations, with the teams and Good to know on pages of their own; where the scores come from is said once, there.
+  assert.match(page, /Sports cards[\s\S]*sportsLogos[\s\S]*ha-teamtracker[\s\S]*ha-wrestling-tracker[\s\S]*data-act="sports-team" data-v="sensor.herons"[\s\S]*sportsWhen[\s\S]*data-key="sports-about"[\s\S]*PG Dash only reads them/);
   assert.doesNotMatch(page.slice(0, page.indexOf('sports-about')), /only reads/);
   // Home's card is switched in Home Page (punch list 60); Sports links there.
   assert.match(page, /Sports card on Home[\s\S]*data-act="set-open" data-v="home"/);
   assert.doesNotMatch(page, /data-id="card.sports"/);
-  assert.match(renderSettings({...ctx(), states: {}, section: 'sports', version: '9.9.9'}), /No TeamTracker or Wrestling Tracker sensors yet[\s\S]*PG Dash only reads them/);
+  assert.match(renderDeep({...ctx(), states: {}, section: 'sports', version: '9.9.9'}), /No TeamTracker or Wrestling Tracker sensors yet[\s\S]*PG Dash only reads them/);
 });
 
 test('the new settings travel in an export', () => {

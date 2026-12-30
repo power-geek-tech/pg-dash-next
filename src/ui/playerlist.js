@@ -21,7 +21,7 @@ const nameIn = (m, e) => { const r = m.rooms[e.room]?.name; return r && !e.name.
 /** Every media player in Home Assistant, by room, the Home room first. A tap adds or removes one; the search matches names, entity IDs, rooms and integrations. */
 export function addPlayersSheet(ctx, s) {
   const {m, p} = ctx, on = playersOn(p, m).length;
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('plus')}</span><div><h2>Add speakers &amp; TVs</h2><span><b>${on}</b> of ${m.mediaAll.length} in Home Assistant are on this display</span></div><span class="end"><button class="btn primary" data-act="close-sheet" style="height:44px">Done</button></span></div>
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('plus')}</span><div><h2>Add Media Players</h2><span><b>${on}</b> of ${m.mediaAll.length} in Home Assistant are on this display</span></div><span class="end"><button class="btn primary" data-act="close-sheet" style="height:44px">Done</button></span></div>
     <div class="picker-top"><label class="search">${icon('search')}<input data-player-search type="search" placeholder="Name, room or entity ID" aria-label="Search" value="${esc(s.q || '')}"></label></div>
     <div class="players-pick all" data-player-list>${addPlayersList(ctx, s.q)}</div>`;
 }
@@ -29,7 +29,7 @@ export function addPlayersSheet(ctx, s) {
 export function addPlayersList({m, p}, query) {
   const words = (query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
   const all = m.mediaAll.filter(x => { const t = `${x.name} ${x.id} ${m.rooms[x.room]?.name || ''} ${integrationName(x.platform)}`.toLowerCase(); return words.every(w => t.includes(w)); });
-  if (!all.length) return `<div class="empty">${m.mediaAll.length ? 'Nothing matches.' : 'Home Assistant has no media players yet.'}</div>`;
+  if (!all.length) return `<div class="empty">${m.mediaAll.length ? 'Nothing matches.' : 'Home Assistant has no Media Players yet.'}</div>`;
   const used = new Set(playersOn(p, m));   // one that's offline and wasn't added by hand isn't: adding it keeps it listed
   const row = x => {
     const on = used.has(x.id), into = foldedInto(m, x.id);
@@ -53,7 +53,7 @@ export function playerInfoSheet({m, p}, id) {
     ${main ? `<p class="set-note">Added by hand. Without that, it’s part of ${esc(nameIn(m, main))}.</p>` : ''}</div>
     <div class="actions-list">
       ${!p.locked && e?.kind === 'media' && volumeChoices(m, e).length ? `<button class="gn" data-act="volume-from-open" data-id="${esc(id)}"><span class="st" style="background:var(--track)">${icon('vol')}</span>Volume from<span>${esc(e.volumeFrom ? m.entities[e.volumeFrom].name : 'Its own')}</span></button>` : ''}
-      ${copies.length ? `<button class="gn" data-act="player-add-open"><span class="st" style="background:var(--track)">${icon('plus')}</span>Open the full list<span>Every media player</span></button>` : ''}
+      ${copies.length ? `<button class="gn" data-act="player-add-open"><span class="st" style="background:var(--track)">${icon('plus')}</span>Open the full list<span>Every Media Player</span></button>` : ''}
       ${added ? `<button class="gn" data-act="player-add" data-id="${esc(id)}" data-v="false"><span class="st" style="background:var(--track)">${icon('minus')}</span>Remove from this list<span>Add it again any time</span></button>` : ''}
       <button class="gn" data-act="more" data-id="${esc(id)}"><span class="st" style="background:var(--track)">${icon('settings')}</span>More settings<span>Home Assistant</span></button>
     </div>`;
@@ -62,7 +62,7 @@ export function playerInfoSheet({m, p}, id) {
 /** Held on Home's room card: which room this display's Home is for. */
 export function homeRoomSheet({m, p}) {
   const row = (id, name, sub) => `<button class="pick ${id === (p.room || '') ? 'sel' : ''}" data-act="home-room" data-v="${esc(id)}" data-key="hr-${esc(id)}" aria-pressed="${id === (p.room || '')}"><span class="ic">${icon(id ? roomIcon(name) : 'grid')}</span><span class="t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="st">${id === (p.room || '') ? icon('check') : ''}</span></button>`;
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('home')}</span><div><h2>Home room</h2><span>Lights, fans, scenes, speakers and TVs follow it</span></div><span class="end">${closeIt}</span></div>
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('home')}</span><div><h2>Home room</h2><span>Lights, fans, scenes, Media Players follow it</span></div><span class="end">${closeIt}</span></div>
     <div class="players-pick">${floorRooms(m).map(([, name, rs]) => `<div class="sect-t">${esc(name)}</div>${rs.map(r => row(r, m.rooms[r].name)).join('')}`).join('')}<div class="sect-t">No single room</div>${row('', 'Custom (no single room)', 'Pick devices from any room')}</div>`;
 }
 

@@ -39,7 +39,7 @@ export function sectionLabel(m, section) {
   if (kind === 'ptz' || kind === 'ptzp') return `${m.entities[`camera.${arg}`]?.name || 'Camera'} ${kind === 'ptz' ? 'positions' : 'patrols'}`;
   if (kind === 'camsc') return `${m.entities[`camera.${arg}`]?.name || 'Camera'} favorites`;
   if (kind === 'climate') return `Climate · ${m.floors.find(f => f.id === arg)?.name || 'Other rooms'}`;
-  return {players: 'Speakers & TVs', locks: 'Locks & garage', 'doors-out': 'Outside doors & windows', 'doors-in': 'Inside doors',
+  return {players: 'Media Players', locks: 'Locks & garage', 'doors-out': 'Outside doors & windows', 'doors-in': 'Inside doors',
     cameras: 'Cameras', cars: 'Vehicles', teams: 'Sports', ann: 'Announcements', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Favorites', 'climate-sc': 'Climate favorites', 'home-cards': 'Home', security: 'Security', 'home-media': 'Home media', 'home-ha': 'Home Assistant cards'}[kind] || section;
 }
 

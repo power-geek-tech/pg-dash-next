@@ -1,4 +1,5 @@
 // Follow-up 14: Settings is an overview with a page per section. Every setting still has a home, and Back goes section → overview → Default Page.
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ha as house} from './fixture.js';
@@ -13,7 +14,7 @@ const states = {...house.states, 'sensor.meter_power': {state: '900', attributes
   'alarm_control_panel.home': {state: 'disarmed', attributes: {friendly_name: 'Alarm', supported_features: 3}}};
 const m = buildModel({...house, states});
 const phone = {width: 412, height: 915}, tablet = {width: 1280, height: 800}, portrait = {width: 640, height: 1024}, echo = {width: 788, height: 394};
-const page = (section, size = phone, patch = {}, ctx = {}) => renderSettings({m, p: normalizeProfile({...defaultProfile('d', 'kitchen'), os: 'android', deviceType: 'tablet', deviceSize: 'medium', ...patch}), section,
+const page = (section, size = phone, patch = {}, ctx = {}) => renderDeep({m, p: normalizeProfile({...defaultProfile('d', 'kitchen'), os: 'android', deviceType: 'tablet', deviceSize: 'medium', ...patch}), section,
   layout: resolveLayout(size), household: {hidden: []}, states, synced: true, version: '9.9.9', browser: null, kiosk: true, find: {m, p: normalizeProfile({...defaultProfile('d', 'kitchen'), ...patch}), states, registry: new Map(house.entities.map(e => [e.entity_id, e])), devices: house.devices, areas: house.areas}, ...ctx});
 const ctxOf = (patch = {}) => { const p = normalizeProfile({...defaultProfile('d', 'kitchen'), os: 'android', deviceType: 'tablet', deviceSize: 'medium', ...patch});
   return {m, p, layout: resolveLayout(phone), household: {hidden: []}, states, synced: true, version: '9.9.9', browser: null, kiosk: true, find: {m, p, states, registry: new Map(house.entities.map(e => [e.entity_id, e])), devices: house.devices, areas: house.areas}}; };
@@ -31,7 +32,7 @@ test('Settings search finds settings by name and note, and sections by name (Git
 
 test('the overview has the search box; a query swaps the groups for results', () => {
   assert.match(page(null), /data-set-search/);
-  const html = renderSettings({...ctxOf(), section: null, setQ: 'time size'});
+  const html = renderDeep({...ctxOf(), section: null, setQ: 'time size'});
   assert.match(html, /data-set-groups hidden/);
-  assert.match(html, /data-act="set-find" data-v="clock" data-label="Time size"/);
+  assert.match(html, /data-act="set-find" data-v="clock" data-sub="look" data-label="Time size"/);
 });

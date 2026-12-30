@@ -53,6 +53,6 @@ export function pgPicker({m, p}, tabs) {
 /** Settings → Layout & Pages: the rail's button, or on a phone the one in Home's header (3.0.6). */
 export function pgSettingsRow({m, p}, tabs) {
   const away = pgAway(m, p, tabs);
-  return `<div class="set-row inline" data-key="pg-button"><div><b>PG button</b><span>A tap: ${esc(pgLabel(m, p, tabs))}${away ? ` · ${esc(away)}` : ''} · or hold the button</span></div><button class="chip" data-act="pg-change">Change</button></div>`;
+  return `<div class="set-row inline" data-key="pg-button"><div><b>PG button</b><span>What a tap on the PG logo does${away ? ` · ${esc(away)}` : ''} · or hold the button to change it</span></div><span class="pgs-val">${esc(pgLabel(m, p, tabs))}</span><button class="chip" data-act="pg-change">Change</button></div>`;
 }
 

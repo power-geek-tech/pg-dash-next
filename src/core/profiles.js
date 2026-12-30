@@ -102,7 +102,7 @@ export const PRESETS = {
 
 export function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, laundryPicks: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', doorbell: {...BELL_DEFAULT}, roomTileSize: {}, ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-    hideSidebar: false, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+    hideSidebar: false, effects: true, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -383,6 +383,10 @@ function normalizeProfileFields(p, id = p?.id) {
     // the nearest to holding still; Background motion and the theme effects' own settings are kept but nothing reads them.
     animations: p.animations !== false && (p.motionV >= 1 || p.motion !== 'off'),
     motionV: 1,
+    // Enhanced display effects (4.1.0): off is the lightweight mode for an older or slower display. It holds everything still, as Animation off
+    // does, and keeps Tile effects to Calm, without changing either saved choice, so turning it back on brings them back. Each synced
+    // device keeps its own (OWN_FIELDS), so one slow panel doesn't slow the others; an export carries it with the device's layout and motion.
+    effects: p.effects !== false,
     // Light sliders and tiles fill in the accent color; the bulb's own color stays on its icon and color button.
     accentSliders: p.accentSliders === true,
     // Enhanced animations: an animated sky behind Home's Outside tile and the forecast (src/ui/wxsky.js). Off by default (2.14.4).
@@ -460,7 +464,7 @@ function normalizeProfileFields(p, id = p?.id) {
 /** A device of another kind (system, type or size) keeps these of its own; one of the same kind shares them with the display. */
 export const KIND_FIELDS = ['os', 'deviceType', 'deviceSize', 'layout', 'dock', 'dockWide', 'dockPhone', 'dockPhoneWide'];
 /** Always each device's own: where it was last opened (deviceMark), when (usedAt), whether it has had the Dashboard Tutorial, and its name (so each one is told apart). */
-export const OWN_FIELDS = ['seen', 'usedAt', 'learned', 'deviceName', 'name'];
+export const OWN_FIELDS = ['seen', 'usedAt', 'learned', 'deviceName', 'name', 'effects'];
 const kindOf = p => `${p?.os}|${p?.deviceType}|${p?.deviceSize}`;
 const pick = (p, keys) => Object.fromEntries(keys.filter(k => p && Object.hasOwn(p, k)).map(k => [k, p[k]]));
 const BROWSER_ID = /^[\w-]{4,40}$/;
@@ -858,11 +862,18 @@ export function createProfileStore({connection, local = globalThis.localStorage,
      * Deletes another display (Setup's list of displays to sync with). It stays behind as a blank profile dated now, with its
      * devices gone, so a copy kept on some other device can't bring it back; a device still on it starts setup again.
      */
-    async forget(id) {
+    /**
+     * Delete display `id` (a tombstone, so a stale copy can't bring it back). Manage displays (4.1.0) asks with `admin` and `unused`:
+     * only an administrator, and only while no device is on it after the newest copy from Home Assistant is merged in, since another
+     * device may have synced with it since the list was drawn. Setup's own clean-up passes neither.
+     */
+    async forget(id, {admin = null, unused = false} = {}) {
+      if (admin === false) return false;
       const remote = await readRemote();
       if (remote) displays = mergeProfiles(displays, remote.displays);
       const p = displays[id];
       if (!p || id === ownId()) return false;
+      if (unused && Object.values(p.devices || {}).some(e => e && !e.gone)) return false;
       const at = Math.max(now(), +p.updatedAt + 1), devices = Object.fromEntries(Object.keys(p.devices || {}).map(k => [k, {at, gone: true}]));
       displays = {...displays, [id]: normalizeProfile({...defaultProfile(id), name: 'Deleted display', devices, updatedAt: at}, id)};
       writeLocal();

@@ -7,12 +7,12 @@ import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {startQuick} from '../src/core/device.js';
 import {withDraft, quickGroups} from '../src/core/quick.js';
 import {renderSetup} from '../src/ui/setup.js';
-import {allSettings} from './settings-pages.js';
+import {allSettings, deep} from './settings-pages.js';
 
 const m = buildModel(ha);
 const p = normalizeProfile({...defaultProfile('d', 'kitchen'), os: 'android', deviceType: 'tablet', deviceSize: 'medium', preset: 'home'});
 const settings = () => allSettings({m, p, layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null});
-const showPane = () => settings().match(/data-key="sp-rooms"[\s\S]*?(?=data-key="sp-)/)[0];
+const showPane = () => deep({m, p, layout: {name: 'wide', width: 1280, height: 800, zoom: 1}}, 'rooms');   // 4.1.0: Rooms and its pages
 
 test('Quick Setup comes after the Rooms cards', () => {
   const pane = showPane();

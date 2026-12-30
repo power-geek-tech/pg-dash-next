@@ -7,7 +7,7 @@ import {normalizeProfile} from '../src/core/profiles.js';
 import {shownGames, scheduleItems} from '../src/core/sports.js';
 import {wrestlingTeams, wrestlingMark, readShow} from '../src/core/wrestling.js';
 import {renderSports, sportsGames, teamSheet, teamMenuSheet} from '../src/ui/sports.js';
-import {renderSettings} from '../src/ui/settings.js';
+import {renderDeep as renderSettings} from './settings-pages.js';   // 4.1.0: a section and its pages
 import {hiddenSheet} from '../src/ui/arrange.js';
 import {isLockedAct} from '../src/core/lock.js';
 

@@ -2,7 +2,7 @@
 
 [← PG Dash home](../README.md) · [All guides](../README.md#guides)
 
-Move, rename and hide things, and choose what Home shows. Jump to: [Favorites](#favorites) · [Layouts](#layouts) · [Home](#arranging-home) · [Other pages](#adjusting-any-pages-layout) · [Speakers and TVs](#speakers-and-tvs) · [Home Assistant cards](#home-assistant-cards) · [Around the house](#around-the-house)
+Move, rename and hide things, and choose what Home shows. Jump to: [Favorites](#favorites) · [Layouts](#layouts) · [Home](#arranging-home) · [Other pages](#adjusting-any-pages-layout) · [Media Players](#media-players) · [Home Assistant cards](#home-assistant-cards) · [Around the house](#around-the-house)
 
 ## Arrange it your way
 
@@ -145,7 +145,7 @@ For an integration PG Dash doesn't show on its own, put any Lovelace card on Hom
 - **Some cards look different here:** ones styled with card-mod, ones that need a Sections dashboard's grid around them, and ones that hard-code their own colors. A card's *more info* opens Home Assistant's own dialog, and a *navigate* action leaves PG Dash for that page.
 - **Heavy cards slow weak tablets.** Big graphs and many cards on one screen cost more than PG Dash's own tiles.
 
-## Speakers and TVs
+## Media Players
 
 **Settings → Media** has the one list of speakers and TVs this display uses. The Media page, Home and the room panels show only those that are on.
 

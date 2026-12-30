@@ -10,12 +10,65 @@ export const PROTECT_ARM = ['armed_away', 'armed_home', 'armed_night', 'armed_va
 export const PROTECT_MAX = 48;
 const PROTECT_ID = /^(lock|cover|alarm_control_panel)\.[\w]+$/;
 
+/**
+ * Custom mode (4.1.0): Protect This House runs one Home Assistant script or scene instead of the built-in list, and a status entity
+ * of the user's own says whether the house is protected. `mode` 'custom' only switches which one a press uses: the built-in list
+ * (ids, arm) is kept as it was, and so are the custom choices while Built-in is on, so switching back and forth loses nothing.
+ */
+export const PROTECT_MODES = ['builtin', 'custom'];
+export const PROTECT_RUN = /^(script|scene)\.\w+$/;
+/** Entities whose state can say "protected": a template or helper, a select of states, a group, or an alarm panel. */
+export const PROTECT_STATUS = /^(binary_sensor|input_boolean|input_select|select|sensor|switch|group|alarm_control_panel)\.\w+$/;
+/** How long a press waits for the status to say protected before it calls it unconfirmed (a garage door can take most of a minute). */
+export const PROTECT_WAIT_MS = 120000;
+
 /** The saved choice, cleaned: ids null means "the house locks, garage doors and gates" (the default). */
 export function cleanProtect(v) {
   const o = v && typeof v === 'object' ? v : {};
   const ids = Array.isArray(o.ids) ? [...new Set(o.ids.filter(id => typeof id === 'string' && PROTECT_ID.test(id)))].slice(0, PROTECT_MAX) : null;
-  return {ids, arm: PROTECT_ARM.includes(o.arm) ? o.arm : 'armed_away'};
+  const out = {ids, arm: PROTECT_ARM.includes(o.arm) ? o.arm : 'armed_away'};
+  // Only what was set is written, so a display that never chose custom keeps exactly the 3.1.0 shape.
+  if (o.mode === 'custom') out.mode = 'custom';
+  if (typeof o.run === 'string' && PROTECT_RUN.test(o.run)) out.run = o.run;
+  if (typeof o.status === 'string' && PROTECT_STATUS.test(o.status)) out.status = o.status;
+  if (typeof o.when === 'string' && o.when.trim() && o.when.length <= 255) out.when = o.when.trim();
+  return out;
 }
+
+/** Is a status entity on/off shaped, so "on" is protected unless the user says otherwise? */
+const onOff = id => /^(binary_sensor|input_boolean|switch|group)\./.test(id || '');
+/** The state that means protected: the user's, else "on" for an on/off entity, else none (it has to be chosen). */
+export const protectedValue = c => c.when || (onOff(c.status) ? 'on' : null);
+const NOT_KNOWN = new Set(['unavailable', 'unknown', '', 'none']);
+
+/**
+ * Custom mode's state, from Home Assistant's states now: 'protected' (the status is known and is exactly the protected value),
+ * 'unprotected' (known, and isn't), 'unknown' (the entity is missing, unavailable or unknown, or Home Assistant isn't connected),
+ * or 'setup' (no status entity, or no protected value for one that needs it). Only 'protected' ever counts as protected.
+ */
+export function protectStatus(p, states, connected = true) {
+  const c = cleanProtect(p?.protect), want = protectedValue(c);
+  if (!c.status || !want) return 'setup';
+  const s = states?.[c.status];
+  if (!connected || !s || NOT_KNOWN.has(String(s.state ?? '').toLowerCase())) return 'unknown';
+  return String(s.state) === want ? 'protected' : 'unprotected';
+}
+
+/**
+ * Custom mode's action, or why it can't run: {call} for script.turn_on or scene.turn_on on the chosen entity, or {why} when the
+ * script or scene isn't chosen or isn't in Home Assistant, or the status isn't set up (it never runs without a way to check it).
+ */
+export function customPlan(p, states) {
+  const c = cleanProtect(p?.protect);
+  if (!c.run) return {why: 'Choose the script or scene to run'};
+  if (!states?.[c.run] || states[c.run].state === 'unavailable') return {why: 'The chosen script or scene isn’t in Home Assistant'};
+  if (protectStatus(p, states) === 'setup') return {why: 'Choose the status that says the house is protected'};
+  const domain = c.run.split('.')[0];
+  return {call: {domain, service: 'turn_on', data: {entity_id: c.run}}, name: states[c.run].attributes?.friendly_name || c.run};
+}
+
+/** Is custom mode on for this display? */
+export const customMode = p => cleanProtect(p?.protect).mode === 'custom';
 
 const ALARM_BIT = Object.fromEntries(ALARM_MODES.map(([st, , bit]) => [st, bit]));
 /** The arm modes this panel offers, in PROTECT_ARM's order. */

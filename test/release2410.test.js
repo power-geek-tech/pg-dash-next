@@ -10,8 +10,11 @@ import {isLockedAct} from '../src/core/lock.js';
 import {buildModel} from '../src/core/model.js';
 
 const m = buildModel({areas: [], entities: [], states: {}});
-const card = clock => clockCard({m, p: {...defaultProfile('d1'), saver: {kind: 'clock'}, clock: normalizeClock(clock)}, use24: false, layout: {name: 'wide'}});
+const card = clock => clockDeep({m, p: {...defaultProfile('d1'), saver: {kind: 'clock'}, clock: normalizeClock(clock)}, use24: false, layout: {name: 'wide'}});
 const PH = '/api/image/serve/abc123/original';
+
+/** 4.1.0: Screen Saver's page and its three pages inside (the saver, its options, the Schedule), as one. */
+const clockDeep = c => ['', 'saver', 'look', 'schedule'].map(sub => clockCard({...c, sub: sub || undefined})).join('\n');
 
 test('no photo until one is uploaded, and only an uploaded image’s address is kept', () => {
   assert.equal(defaultClock().photo, null);

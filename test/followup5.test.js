@@ -120,7 +120,7 @@ test('the profile sets spacing, and the real screen still decides', () => {
 });
 
 test('About separates selected from detected and follows the profile', () => {
-  const about = (p, detected) => { const h = allSettings({m, p, layout: resolveLayout({width: 1280, height: 744}), household: {hidden: []}, states: {}, synced: true, version: '9.9.9', browser: {name: 'Android WebView', version: 155}, detected}); return h.slice(h.lastIndexOf('>About<')); };
+  const about = (p, detected) => { const h = allSettings({m, p, layout: resolveLayout({width: 1280, height: 744}), household: {hidden: []}, states: {}, synced: true, version: '9.9.9', browser: {name: 'Android WebView', version: 155}, detected}); return h.slice(h.indexOf('data-key="about"')); };
   const p = {...defaultProfile('d', 'den'), os: 'android', deviceType: 'tablet', deviceSize: 'medium'}, det = {os: 'android', width: 1280, height: 800, ratio: 1.5};
   const html = about(p, det), [sel, found] = html.split('Detected on this device');
   assert.match(sel, /9\.9\.9[\s\S]*Wide · chosen automatically[\s\S]*Selected in setup[\s\S]*Android[\s\S]*Tablet[\s\S]*Medium/);
@@ -199,7 +199,8 @@ test('computer sizes set spacing, and Settings can change the size directly', ()
   const html = allSettings({m, p, layout: resolveLayout({width: 1920, height: 950}), household: {hidden: []}, states: {}, synced: true, version: 't', browser: null,
     detected: {os: 'computer', deviceType: 'desktop', deviceSize: 'pc-large', screen: [2560, 1440], width: 1920, height: 950, ratio: 1}});
   assert.match(html, /Computer · Medium \(about 1080p\)/);
-  assert.match(html, /data-set="deviceSize">[\s\S]*value="pc-medium" selected>Medium \(about 1080p\)<[\s\S]*Large \(about 1440p \(2K\)\) · Detected</);
+  // 4.1.0: Model or size opens the list of sizes; the one chosen is ticked
+  assert.match(html, /data-k="deviceSize" data-v="pc-medium" aria-pressed="true"[\s\S]*Medium · About 1080p<[\s\S]*Large · About 1440p \(2K\) · Detected</);
   assert.match(html, /Resolution[\s\S]*Screen<\/span><b>2560 × 1440/);
   assert.doesNotMatch(allSettings({m, p: {...p, os: 'android', deviceType: 'phone', deviceSize: null}, layout: resolveLayout({width: 412, height: 900}), household: {hidden: []}, states: {}, synced: true, version: 't', browser: null}), /data-set="deviceSize"/);
 });

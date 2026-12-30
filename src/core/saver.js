@@ -3,7 +3,7 @@
 // own schedule did), and each saver's look. Night Clock's look stays in `profile.clock`, with Start by itself and the general choices.
 // None leaves the screen to the kiosk app's own screensaver. No DOM here.
 import {isUploadedPhoto} from './clock.js';
-import {zHour, zMinute} from './zone.js';
+import {zHour, zMinute, zYear, zMonth, zDay} from './zone.js';
 
 /** The screen savers: None, Night Clock (Clock Mode until 3.0) and PG Dash's own, then Custom (your photo and colors). */
 export const SAVERS = ['none', 'clock', 'fruit', 'broker', 'pixel', 'custom'];
@@ -66,11 +66,64 @@ function cleanLook(kind, l, old) {
 export function cleanSaver(v, clock) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return fromClock(clock);
   const rules = (Array.isArray(v.rules) ? v.rules : []).filter(r => r && SAVERS.includes(r.kind) && svTime(r.from) && svTime(r.to) && r.from !== r.to)
-    .slice(0, SAVER_RULES_MAX).map(r => ({from: r.from, to: r.to, kind: r.kind}));
+    .slice(0, SAVER_RULES_MAX).map(cleanRule);
   const looks = {};
   for (const k of Object.keys(SAVER_FACES)) looks[k] = cleanLook(k, v.looks?.[k], v[k]);
   return {v: 2, kind: svPick(SAVERS, v.kind, 'clock'), rules, looks};
 }
+
+/**
+ * Dated times (4.1.0): a time can hold every day (as before, and every time saved before 4.1.0), on one date, or over a range of dates,
+ * either in one year or every year (Repeat yearly, for holidays, birthdays and seasons). Dates are 'YYYY-MM-DD', as a date field gives
+ * them; with Repeat yearly the year is kept but not read. A switched-off time (`on: false`) stays in the list and never holds.
+ * An every-day time is stored exactly as before, {from, to, kind}, so nothing changes for one.
+ */
+export const SAVER_WHEN = ['daily', 'date', 'range'];
+const DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const leapYear = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+/** A real calendar date: 2027-02-29 isn't one. */
+export const svDate = v => {
+  const x = typeof v === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!x) return false;
+  const [y, m, d] = [+x[1], +x[2], +x[3]];
+  return y >= 1970 && y <= 9999 && m >= 1 && m <= 12 && d >= 1 && d <= (m === 2 ? (leapYear(y) ? 29 : 28) : DAYS_IN[m - 1]);
+};
+function cleanRule(r) {
+  const out = {from: r.from, to: r.to, kind: r.kind}, when = SAVER_WHEN.includes(r.when) ? r.when : 'daily';
+  if (when !== 'daily') {
+    out.when = when;
+    out.start = svDate(r.start) ? r.start : null;
+    if (when === 'range') out.end = svDate(r.end) ? r.end : null;
+    if (r.yearly === true) out.yearly = true;
+  }
+  if (r.on === false) out.on = false;
+  return out;
+}
+/** What's wrong with a dated time, in words, or '' when nothing is: a missing date, or a range that ends before it starts. */
+export function ruleProblem(r) {
+  if (!r?.when || r.when === 'daily') return '';
+  if (!r.start) return 'Choose a date';
+  if (r.when !== 'range') return '';
+  if (!r.end) return 'Choose the last date';
+  return !r.yearly && r.end < r.start ? 'The last date is before the first' : '';
+}
+const ymd = s => s.split('-').map(Number);
+/** Does a time's date part hold on the calendar day [y, m, d]? Ranges count both their dates; a yearly range can run past New Year. */
+export function dateHolds(r, [y, m, d]) {
+  if (!r.when || r.when === 'daily') return true;
+  if (ruleProblem(r)) return false;
+  const [sy, sm, sd] = ymd(r.start);
+  if (r.when === 'date') return r.yearly ? m === sm && d === sd : y === sy && m === sm && d === sd;
+  const [ey, em, ed] = ymd(r.end);
+  if (r.yearly) { const k = m * 100 + d, a = sm * 100 + sd, b = em * 100 + ed; return a <= b ? k >= a && k <= b : k >= a || k <= b; }
+  const k = y * 1e4 + m * 100 + d;
+  return k >= sy * 1e4 + sm * 100 + sd && k <= ey * 1e4 + em * 100 + ed;
+}
+/** The calendar day of `now` in the dashboard's time zone, and the day before it (calendar arithmetic, so a DST change can't skip one). */
+const svToday = now => [zYear(now), zMonth(now) + 1, zDay(now)];
+const svDayBefore = ([y, m, d]) => { const t = new Date(Date.UTC(y, m - 1, d - 1)); return [t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()]; };
+/** Today, as a date field writes it. */
+export const svTodayText = (now = new Date()) => svToday(now).map((n, i) => String(n).padStart(i ? 2 : 4, '0')).join('-');
 
 const svMinutes = t => +t.slice(0, 2) * 60 + +t.slice(3);
 /** Is `now` inside from–to? A window that ends earlier than it starts runs past midnight. */
@@ -79,8 +132,20 @@ export const inWindow = (from, to, now) => {
   return a < b ? m >= a && m < b : m >= a || m < b;
 };
 
-/** The Schedule window holding this minute, if any: the first one listed wins. */
-export const activeRule = (saver, now = new Date()) => cleanSaver(saver).rules.find(r => inWindow(r.from, r.to, now)) || null;
+/**
+ * Does time `r` hold at `now`? Its window, on a day its dates allow. A window past midnight belongs to the day it starts: Dec 24,
+ * 9 PM to 7 AM still holds at 3 AM on Dec 25, and not at 3 AM on Dec 24.
+ */
+export function ruleHolds(r, now = new Date()) {
+  if (!r || r.on === false) return false;
+  const a = svMinutes(r.from), b = svMinutes(r.to), mins = zHour(now) * 60 + zMinute(now), today = svToday(now);
+  if (a < b) return mins >= a && mins < b && dateHolds(r, today);
+  if (mins >= a) return dateHolds(r, today);
+  return mins < b && dateHolds(r, svDayBefore(today));
+}
+
+/** The Schedule window holding this minute, if any: the first one listed that holds wins. */
+export const activeRule = (saver, now = new Date()) => cleanSaver(saver).rules.find(r => ruleHolds(r, now)) || null;
 
 /** The saver due now: the window's, else the usual one. 'none' means PG Dash shows none. */
 export const saverDue = (saver, now = new Date()) => activeRule(saver, now)?.kind || cleanSaver(saver).kind;
@@ -110,10 +175,20 @@ export function saverPatch(saver, op, a = {}) {
   if (op === 'kind') return cleanSaver({...s, kind: a.kind});
   if (op === 'add') return rules.length >= SAVER_RULES_MAX ? s : cleanSaver({...s, rules: [...rules, nextRule(s)]});
   if (op === 'remove') return cleanSaver({...s, rules: rules.filter((_, i) => i !== a.i)});
-  if (op === 'rule' && rules[a.i] && ['from', 'to', 'kind'].includes(a.k)) {
-    const r = {...rules[a.i], [a.k]: a.v};
+  if (op === 'rule' && rules[a.i] && ['from', 'to', 'kind', 'when', 'start', 'end', 'yearly', 'on'].includes(a.k)) {
+    const flag = a.k === 'yearly' || a.k === 'on', v = flag ? a.v === true || a.v === 'true' : a.v;
+    const r = {...rules[a.i], [a.k]: v};
     if (r.from === r.to) return s;   // an empty window: keep what was there
+    if (a.k === 'when' && v !== 'daily') {   // 4.1.0: a new dated time starts on today, a range on today alone, until changed
+      if (!svDate(r.start)) r.start = a.today || null;
+      if (v === 'range' && !svDate(r.end)) r.end = r.start;
+    }
+    if (a.k === 'start' && r.when === 'range' && svDate(v) && (!svDate(r.end) || (!r.yearly && r.end < v))) r.end = v;   // the range follows a later start
     rules[a.i] = r; return cleanSaver({...s, rules});
+  }
+  if (op === 'move' && rules[a.i] && rules[a.i + a.by]) {   // 4.1.0: the order is the priority, so it can be changed, one step at a time
+    [rules[a.i], rules[a.i + a.by]] = [rules[a.i + a.by], rules[a.i]];
+    return cleanSaver({...s, rules});
   }
   if (op === 'look' && s.looks[a.saver]) {
     const v = a.k === 'textOpacity' ? +a.v : a.k === 'time' || a.k === 'seconds' || a.k === 'videoSound' ? a.v === true || a.v === 'true' : a.v;

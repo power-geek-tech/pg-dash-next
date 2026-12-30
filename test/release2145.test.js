@@ -118,5 +118,5 @@ test('Settings → Climate & Weather: Temperature steps, naming a thermostat tha
   assert.match(html, /Temperature steps/);
   assert.match(html, /data-k="tempStep" data-v="half" aria-pressed="true">Half degrees \(67\.5°\)/);
   assert.match(html, /only takes whole degrees, so it stays at 1°/);
-  assert.match(allSettings({m: model(prof({})), p: prof({})}, 'climate'), /Display and step size/);
+  assert.match(allSettings({m: model(prof({})), p: prof({})}, 'climate'), /how far one tap moves it/);
 });

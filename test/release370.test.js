@@ -117,7 +117,7 @@ test('106: the hold menu has the switch only on the Rooms page, with Photos, for
 });
 
 test('106: Settings → Rooms counts hidden names and can show them all; the list is kept, cleaned and exported', async () => {
-  const page = c => SETTINGS_PAGES.rooms[2](c);
+  const page = c => SETTINGS_PAGES.rooms[2]({...c, sub: 'photos'});   // 4.1.0: Rooms → Photo exceptions
   assert.match(page(await ctx({roomTiles: 'photos', roomsNoName: ['garage', 'nowhere']})), /1 room’s name is hidden[\s\S]*data-act="room-names-all"/);
   assert.doesNotMatch(page(await ctx({roomTiles: 'photos'})), /room-names-all/);
   assert.doesNotMatch(page(await ctx({roomTiles: 'large', roomsNoName: ['garage']})), /rooms-noname/);

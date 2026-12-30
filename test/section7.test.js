@@ -160,7 +160,7 @@ test('calendars switch off per display and survive a reload', () => {
   assert.deepEqual(normalizeProfile({id: 'd2'}).calendarsOff, []);
   const m = buildModel({states: {'calendar.school': {state: 'off', attributes: {friendly_name: 'School'}}, 'calendar.family': {state: 'off', attributes: {friendly_name: 'Family'}}}});
   const html = allSettings({m, p, layout: {name: 'wide', width: 1280, height: 800}, household: {hidden: []}, states: {}, synced: true, version: 't', browser: null});
-  assert.match(html, /1 of 2 on this display/);
+  assert.match(html, /<b>Calendars<\/b><span class="pgs-val">1 of 2</);
   assert.match(html, /data-act="toggle-cal" data-v="calendar.school" role="switch" aria-checked="false"/);
   assert.match(html, /data-act="toggle-cal" data-v="calendar.family" role="switch" aria-checked="true"/);
 });

@@ -1,5 +1,6 @@
 // 2.19.0: the Winter theme (item 8b), the second seasonal theme in a file of its own: Flat underneath, a snowy night (or a pale
 // winter morning in light mode) with peaks, hills and pines along the bottom and snow falling behind the cards.
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -43,8 +44,8 @@ test('The example schedule: Christmas in December, then Winter until a chosen da
 
 test('Settings → Appearance shows Winter’s Snowfall while it’s chosen', () => {
   const m = buildModel({areas: [], entities: [], states: {}});
-  const html = renderSettings({m, p: normalizeProfile({...defaultProfile('d'), skin: 'winter'}), now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday: [], themeFile: () => 'ready'});
-  assert.match(html, /data-v="winter" aria-pressed="true"[^]*class="th-more"/);
+  const html = renderDeep({m, p: normalizeProfile({...defaultProfile('d'), skin: 'winter'}), now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday: [], themeFile: () => 'ready'});
+  assert.match(html, /data-key="look-theme"[^]*data-v="winter" aria-pressed="true"/);
   assert.doesNotMatch(html, /Snowfall/, 'since 2.25.0 the snow falls by Animation alone');
   assert.match(html, /data-k="theme"/, 'Mode, as on Flat');
 });

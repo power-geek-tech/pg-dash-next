@@ -22,21 +22,42 @@ export function setupLink(loc, id) {
   return `${loc.origin}${loc.pathname}?display=${encodeURIComponent(id)}`;
 }
 
-export function displaysSheet(rows, {ask = null, loc} = {}) {
+export function displaysSheet(rows, {ask = null, loc, admin = false} = {}) {
   const when = t => (t ? `used ${usDate(new Date(t), {month: 'short', day: 'numeric', year: 'numeric'})}` : 'never used');
   const row = r => `<div class="dsp-row${r.own ? ' own' : ''}" data-key="dsp-${esc(r.id)}">
       <div class="dsp-t"><input class="field dsp-name" data-disp-name="${esc(r.id)}" value="${esc(r.name)}" maxlength="40" aria-label="Name of ${esc(r.name)}">
         <small>${r.own ? '<b>This display</b> · ' : ''}${esc([r.words, r.live ? `${r.live} ${r.live === 1 ? 'device' : 'devices'}` : 'no device', when(r.used)].filter(Boolean).join(' · '))}</small></div>
       <div class="dsp-acts"><button class="chip" data-act="copy-id" data-v="${esc(setupLink(loc, r.id))}" title="A new browser that opens it is offered this display">${icon('copy')}Setup link</button>
-        ${canDelete(r) ? `<button class="chip${ask === r.id ? ' danger' : ''}" data-act="disp-del" data-v="${esc(r.id)}">${ask === r.id ? 'Tap again to delete' : 'Delete'}</button>` : ''}</div></div>`;
+        ${admin && canDelete(r) ? `<button class="chip${ask === r.id ? ' danger' : ''}" data-act="disp-del" data-v="${esc(r.id)}">${ask === r.id ? 'Tap again to delete' : 'Delete'}</button>` : ''}</div></div>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('tablet')}</span><div><h2>Manage displays</h2><span>Made with this Home Assistant login · each keeps its own pages, rooms and look</span></div>
       <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="dsp-list">${rows.map(row).join('')}</div>
-    <p class="note"><span>Want several devices to look the same? Give one display a name, such as <b>Family</b>. Then on each device, choose <b>Sync with another</b> or open that display’s setup link. A display still in use on a device can’t be deleted.</span></p>
+    <p class="note"><span>Want several devices to look the same? Give one display a name, such as <b>Family</b>. Then on each device, choose <b>Sync with another</b> or open that display’s setup link. A display still in use on a device can’t be deleted${admin ? '' : ', and only an administrator can delete one'}.</span></p>
     <div class="sheet-actions"><button class="btn primary" data-act="close-sheet">Done</button></div>`;
 }
 
+/**
+ * Settings → This Device → Manage displays (4.1.0): the same displays as the popup above, as rows of the settings page. Each can be
+ * renamed and has its setup link; an administrator can delete one no device uses, asked first with its name, and cancel.
+ */
+export function displaysPane(rows, {ask = null, loc, admin = false} = {}) {
+  const when = t => (t ? `used ${usDate(new Date(t), {month: 'short', day: 'numeric', year: 'numeric'})}` : 'never used');
+  const row = r => `<div class="set-row dsp-prow${r.own ? ' own' : ''}" data-key="dspp-${esc(r.id)}"><div><b>${esc(r.name)}</b><span>${r.own ? 'This display · ' : ''}${esc([r.words, r.live ? `${r.live} ${r.live === 1 ? 'device' : 'devices'}` : 'no device', when(r.used)].filter(Boolean).join(' · '))}</span></div>
+      <input class="field dsp-name" data-disp-name="${esc(r.id)}" value="${esc(r.name)}" maxlength="40" aria-label="Name of ${esc(r.name)}">
+      <div class="row-chips"><button class="chip" data-act="copy-id" data-v="${esc(setupLink(loc, r.id))}" aria-label="Copy the setup link for ${esc(r.name)}">${icon('copy')}Setup link</button>
+        ${admin && canDelete(r) && ask !== r.id ? `<button class="chip danger" data-act="disp-del" data-v="${esc(r.id)}">Delete</button>` : ''}</div>
+      ${admin && ask === r.id ? `<div class="dsp-ask" role="alert"><b>Delete ${esc(r.name)}?</b> Only this unused display’s settings go. Home Assistant, its devices and every other display stay as they are.
+        <div class="row-chips"><button class="chip" data-act="disp-cancel">Cancel</button><button class="chip danger" data-act="disp-del" data-v="${esc(r.id)}">Delete display</button></div></div>` : ''}</div>`;
+  return `<section class="card" data-key="dsp-pane"><div class="card-h"><h3>Displays</h3><span class="sub">This Home Assistant login</span></div>
+      <p class="set-note">Each display keeps its own pages, rooms and look. To make devices match, use Sync with another, or open a display’s setup link on the device. A display in use can’t be deleted${admin ? '' : ', and only an administrator can delete one'}.</p>
+      ${rows.map(row).join('')}</section>`;
+}
+
 export const DISPLAYS_CSS = `
+.settings-v .dsp-prow .dsp-name{width:min(52%,260px)}
+.settings-v .dsp-ask{flex-basis:100%;padding:10px 12px;border-radius:10px;border-left:3px solid var(--bad,#e5484d);background:color-mix(in srgb,var(--bad,#e5484d) 10%,transparent);font-size:13.5px;color:var(--ink)}
+.settings-v .dsp-ask .row-chips{margin-top:8px;justify-content:flex-start}
+.settings-v .chip.danger{color:var(--bad,#e5484d)}
 #sheet-root .dsp-list{display:flex;flex-direction:column;gap:8px}
 .setup-link{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 16%,var(--track));margin:0 0 12px}.setup-link svg.i{width:20px;height:20px;color:var(--accent);flex:none}
 #sheet-root .dsp-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--track);flex-wrap:wrap}

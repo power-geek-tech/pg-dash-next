@@ -1,5 +1,6 @@
 // 2.17.0: the birthday overlay (item 8c). Pennants, balloons, streamers and confetti over any theme while someone's birthday is on,
 // with their photo and name on Home and a line in Clock Mode. Recipients are per display: a Home Assistant person or a typed name.
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildModel} from '../src/core/model.js';
@@ -141,7 +142,7 @@ test('8c: Home’s greeting, date line and photos; the phone’s strip; Settings
   const phone = renderPhoneHome(ctx('phone', bday));
   assert.match(phone, /bd-strip[^]*ph-head[^]*Happy Birthday, Mia![^]*bd-photos[^]*Turns 8 today<\/b> · Tue, May 12/);
   const p = normalizeProfile({...defaultProfile('d'), birthdays: {list: [mia, {id: 'b2', name: 'Biscuit', m: 1, d: 1}]}});
-  const html = renderSettings({m, p, now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {'calendar.birthdays': {state: 'off', attributes: {friendly_name: 'Birthdays'}}}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday});
+  const html = renderDeep({m, p, now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {'calendar.birthdays': {state: 'off', attributes: {friendly_name: 'Birthdays'}}}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday});
   assert.match(html, /Birthdays[^]*Mia now/);
   assert.match(html, /Mia · celebrating now[^]*May 12, 2018 · The day/);
   assert.match(html, /data-bd="b2" data-f="name" value="Biscuit"/);

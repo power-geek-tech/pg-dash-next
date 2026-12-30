@@ -1,6 +1,7 @@
 // The Announcements page (3.0): speakers on top, a big talk button or a text box, HA-nnounce's options for this message, and Play again.
 // Its popups: Choose speakers (and Save as a set). Settings → Announcements is annSettings(). Logic in src/core/announce.js; the calls
 // to HA-nnounce in src/index.js. `ctx.ann` is the page's state: {status, info, error, rec, busy, result, text, volume, chime}.
+import {integrationRow} from './integ.js';
 import {icon} from './icons.js';
 import {esc, menuIdLine, menuSwitch} from './html.js';
 import {closeX} from './sheets.js';
@@ -268,12 +269,13 @@ export function annVoiceSheet(ctx, s) {
 }
 
 /** Settings → Announcements: always there. Without HA-nnounce it says what's needed; with it, this display's choices and HA-nnounce's own. */
-export function annSettings(ctx, {setCard, pageCard, setRow}) {
+export function annSettings(ctx, {setCard, pageCard, setRow, subRow, pageRows}) {
   const {p} = ctx, a = ctx.ann || {}, info = a.info;
-  const about = `<p class="set-note">Announcements play your voice or a typed message on your speakers, through the <b>HA-nnounce</b> integration. PG Dash installs nothing and keeps no recordings: HA-nnounce cleans up the sound, adds its chime, sets each speaker’s volume and puts it back, and follows its quiet hours.</p>`;
-  const links = `<div class="ann-links"><a class="chip" href="${ANN_REPO}" target="_blank" rel="noopener">${icon('info')}About HA-nnounce</a><a class="chip" href="${ANN_HACS}" target="_blank" rel="noopener">${icon('download')}Open in the Marketplace</a></div>`;
-  if (!ctx.annInstalled) return setCard('Announcements', `${about}<div class="empty">HA-nnounce isn’t installed in Home Assistant. Install it from the Marketplace, set it up in Settings → Devices &amp; services, choose the speakers it may use, then come back: the Announcements page shows up here.</div>
-    <div class="ann-links"><a class="btn primary" href="${ANN_HACS}" target="_blank" rel="noopener">${icon('download')}Install the integration</a><a class="chip" href="${ANN_REPO}" target="_blank" rel="noopener">${icon('info')}About HA-nnounce</a></div>`, {key: 'ann-set'});
+  const about = `<p class="set-note">Plays your voice or a typed message on your speakers through the <b>HA-nnounce</b> integration. PG Dash installs nothing and keeps no recordings; HA-nnounce handles the chime, volume and quiet hours.</p>`;
+  // 4.1.0: HA-nnounce's GitHub and Marketplace links, at the bottom whether it's installed or not.
+  const integ = setCard('Integration', integrationRow('HA-nnounce', ANN_REPO, ANN_HACS, ctx.annInstalled ? 'Plays announcements on your speakers' : 'Not installed · install it, set it up in Devices &amp; services, then choose its speakers'), {key: 'ann-integ'});
+  if (!ctx.annInstalled && subRow && ctx.sub) return setCard('', '<div class="empty">HA-nnounce isn’t installed in Home Assistant yet.</div>', {key: 'ann-set'}) + integ;
+  if (!ctx.annInstalled) return setCard('Announcements', `${about}<div class="empty">HA-nnounce isn’t installed in Home Assistant. Install it from the Marketplace, set it up in Settings → Devices &amp; services, choose the speakers it may use, then come back: the Announcements page shows up here.</div>`, {key: 'ann-set'}) + integ;   // 4.1.0: Open in Marketplace, in Integration below, installs it
   const can = ctx.annCan;
   const why = can === 'voice' ? 'This browser can record' : MIC_WHY[can] || MIC_WHY.nomic;
   const mode = `<div class="set-row"><div><b>Start with</b><span>${can === 'voice' ? 'Which one the page opens in' : 'Voice comes back where the microphone works'}</span></div>
@@ -303,8 +305,14 @@ export function annSettings(ctx, {setCard, pageCard, setRow}) {
   // The bottom card, a "Good to know" list as Sports and Vehicles end (3.0.0; the same markup as settings.js's infoList).
   const good = `<ul class="set-info"><li><b>Through HA-nnounce.</b> Announcements play your voice or a typed message on your speakers through the free HA-nnounce integration.</li>
     <li><b>PG Dash installs nothing and keeps no recordings.</b> HA-nnounce cleans up the sound, adds its chime, sets each speaker’s volume and puts it back, and follows its quiet hours.</li>
-    <li><b>Any media player can be picked.</b> “Every speaker” sends only to the ones HA-nnounce chooses by itself; TVs and other players are sent to only when you pick them.${links}</li></ul>`;
-  return pageCard(ctx, 'announce') + here + setList + ha + setCard('Good to know', good, {key: 'ann-about'});
+    <li><b>Any media player can be picked.</b> “Every speaker” sends only to the ones HA-nnounce chooses by itself; TVs and other players are sent to only when you pick them.</li></ul>`;
+  if (!subRow) return pageCard(ctx, 'announce') + here + setList + ha + setCard('Good to know', good, {key: 'ann-about'}) + integ;
+  if (ctx.sub === 'groups') return setList;
+  if (ctx.sub === 'hannounce') return ha + setCard('Good to know', good, {key: 'ann-about'}) + integ;
+  // 4.1.0 (the approved redesign): the page and this display's choices here; speaker groups and HA-nnounce's own settings a page further in.
+  return setCard('Page', `${pageRows(ctx, 'announce')}${setRow('Can send', `${annCanWord(can)} · ${why}`)}${mode}${vrow}`, {key: 'ann-here'})
+    + setCard('Speakers', `${subRow('groups', 'Speaker groups', sets.length ? `${sets.length} ${sets.length === 1 ? 'group' : 'groups'}` : 'None')}${fresh}`, {key: 'ann-speakers'})
+    + setCard('Integration', subRow('hannounce', 'HA-nnounce settings', 'House-wide'), {key: 'ann-integ-link'});
 }
 
 export const ANNOUNCE_CSS = `

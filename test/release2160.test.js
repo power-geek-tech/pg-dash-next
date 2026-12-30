@@ -1,4 +1,5 @@
 // 2.16.0: theme scheduling (item 8a). Rules of a recurring date range and a theme, top wins; an input_select can name the theme.
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildModel} from '../src/core/model.js';
@@ -98,7 +99,7 @@ test('8a: the schedule is exported and comes back', () => {
 test('8a: Settings → Appearance has the Theme schedule card, with today\'s rule and the helper', () => {
   const p = prof([xmas, thanks], 'input_select.theme');
   const states = {'input_select.theme': {state: 'Automatic', attributes: {friendly_name: 'House theme'}}};
-  const html = renderSettings({m: buildModel({areas: [], entities: [], states: {}}), p, now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [],
+  const html = renderDeep({m: buildModel({areas: [], entities: [], states: {}}), p, now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [],
     skinNow: {skin: 'synthwave', by: 'rule', rule: 0}});
   assert.match(html, /Theme schedule/);
   assert.match(html, /Now Synthwave, from rule 1/);

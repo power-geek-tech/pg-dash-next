@@ -83,7 +83,7 @@ export function quickGroups(p, m) {
   if (m.rooms[p.room] && (wall || hasService(p, 'rooms'))) rooms.unshift(p.room);
   for (const id of rooms) add(`room:${id}`, m.rooms[id].name, [[`room:${id}`, [...m.rooms[id].lights, ...m.rooms[id].fans, ...(m.rooms[id].switches || []), ...(m.rooms[id].covers || []).filter(x => !E(x).access || Object.hasOwn(p.placed || {}, x))]], [`scenes:${id}`, m.rooms[id].scenes]]);
   if (hasService(p, 'climate')) add('thermostats', 'Thermostats', [['thermostats', m.climates]]);
-  if (hasService(p, 'media')) add('players', 'Speakers & TVs', [['players', listedPlayers(p, m)]]);
+  if (hasService(p, 'media')) add('players', 'Media Players', [['players', listedPlayers(p, m)]]);
   if (hasService(p, 'security')) {
     const s = securityLists(m);
     add('cameras', 'Cameras', [['cameras', m.cameras]]);

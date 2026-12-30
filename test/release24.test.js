@@ -47,7 +47,7 @@ test('the menus add more; on a fixed layout the card can’t move, hide or colla
   assert.doesNotMatch(homeCardSheet(ctx(p, 'mini'), 'sc'), /home-arrange|Collapse|hide-item/);
   assert.doesNotMatch(homeCardSheet(ctx(), 'sc'), /Collapse|data-sec="shortcuts"/);
   assert.match(menuSheet(ctx(p), {id: ids[0], section: 'shortcuts', haName: 'Lights Out'}), /Add more favorites/);
-  const page = x => SETTINGS_PAGES.home[2](ctx(x));
+  const page = x => SETTINGS_PAGES.home[2]({...ctx(x), sub: 'favorites'});   // 4.1.0: Home Page → Favorites
   assert.match(page(p), /sc-arrange/);
   assert.doesNotMatch(page({}), /sc-arrange/);
 });

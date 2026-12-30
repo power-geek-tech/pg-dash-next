@@ -37,7 +37,7 @@ import {ptzPresetCalls, ptzPatrolCalls, ptzTrackCalls, presetProblem} from './co
 import {camStatus, probeStream} from './core/camstatus.js';
 import {arrangeBar, hiddenSheet, itemName, sectionLabel} from './ui/arrange.js';
 import {arranged, hidePatch, isHidden, orderPatch, cameraSwapPatch, tapEndsArrange, HOME_CARDS} from './core/arrange.js';
-import {renderSettings, settingsSplit, settingsIndex, settingsResults, SETTINGS_PAGES, SKIN_INFO, LAYOUT_NAMES} from './ui/settings.js';
+import {renderSettings, settingsSplit, settingsIndex, settingsResults, SETTINGS_PAGES, SETTINGS_SUBS, subParent, SKIN_INFO, LAYOUT_NAMES} from './ui/settings.js';
 import {resetSheet, exportSheet, importSheet, checkSheet} from './ui/backup.js';
 import {checkDisplay, missingPatch} from './core/checkup.js';
 import {displayRows, displaysSheet, setupLink, canDelete} from './ui/displays.js';
@@ -64,7 +64,7 @@ import {renderRooms} from './ui/rooms.js';
 import {renderClimate, dial, dialFrame, dialValue, climatePicker, thermostatCard} from './ui/climate.js';
 import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet, remoteSheet, artworkSheet, fitPlayerSheet} from './ui/media.js';
 import {renderSecurity, liveCameraCard, protectSheet} from './ui/security.js';
-import {protectPlan, protectChosen, cleanProtect, isSecureNow, sentText, PROTECT_ARM} from './core/protect.js';
+import {protectPlan, protectChosen, cleanProtect, isSecureNow, sentText, PROTECT_ARM, customMode, customPlan, protectStatus, PROTECT_WAIT_MS} from './core/protect.js';
 import {renderCalendar, calDaySheet, calEventSheet, calEditSheet, calPickSheet, keyDay} from './ui/calendar.js';
 import {remoteCall} from './core/remote.js';
 import {calWritable, calCan, calDraft, draftOf, draftProblem, calCreateMsg, calUpdateMsg, calDeleteMsg, calError, CAL_CACHE_KEY, calCacheRead, calCacheText, calCacheKey, todoEvents, calPageShown} from './core/calextras.js';
@@ -97,7 +97,7 @@ import {createBacklight} from './core/backlight.js';
 import {clockFace, clockControls, clockPicker, clockActionItems, clockLook} from './ui/clock.js';
 import {secondsDelay} from './ui/analog.js';
 import {saverBg, saverFace, saverLook, lookOf} from './ui/savers.js';
-import {SHOWN_SAVERS, saverDue, saverPatch, saverClock, SAVER_VIDEO_MAX, SAVER_VIDEO_SECONDS, saverVideoName} from './core/saver.js';
+import {SHOWN_SAVERS, saverDue, saverPatch, saverClock, SAVER_VIDEO_MAX, SAVER_VIDEO_SECONDS, saverVideoName, svTodayText} from './core/saver.js';
 import {pgMenuSheet, pgPicker, pgLabel, pgButton} from './ui/pgbutton.js';
 import {lightsOn, lightsOnSheet, lightsOnMenu, lightMonPicker, secureOn, secureOnSheet, secureOnMenu} from './ui/house.js';
 import {pgFromPick} from './core/pgbutton.js';
@@ -353,13 +353,13 @@ class PgDash extends HTMLElement {
     // a hold still running would open a menu behind them, or on the next page. Leaving the app ends the touch.
     this._onBlur = () => this._dropTouch();
     addEventListener('blur', this._onBlur);
-    if (this._model) { this._startTimers(); this._watch(); this._carRun(); this._render(); }
+    if (this._model) { this._startTimers(); this._watch(); this._carRun(); this._protectWatch(); this._render(); }
   }
 
   disconnectedCallback() {
     this._flushSetpoints();
     clearInterval(this._tkTimer); this._tkTimer = null; clearTimeout(this._shapeT);
-    clearInterval(this._carTimer); this._carTimer = null;
+    clearInterval(this._carTimer); this._carTimer = null; clearInterval(this._protectWait); this._protectWait = null;
     this._ro?.disconnect();
     this._scene?.remove(); this._scene = null;
     for (const s of this._skies || []) s.remove();
@@ -1740,6 +1740,7 @@ class PgDash extends HTMLElement {
     if (id && !was) this._setTops = tops().map(x => x.scrollTop);
     if (id === 'show') id = 'rooms';   // Pages & Rooms was split between Layout & Pages and Rooms (punch list 60)
     this._section = SETTINGS_PAGES[id] ? id : null;
+    this._setSub = null; this._setInfo = null; this._subTops = {};
     if (this._section === 'about' || this._profile.locked) this._loadHaInfo();
     this._thOpen = null;   // the theme list's groups fold as they first did
     this._sheet = null;
@@ -1747,6 +1748,20 @@ class PgDash extends HTMLElement {
     if (split) return;
     tops().forEach((x, i) => { x.scrollTop = this._section ? 0 : this._setTops?.[i] || 0; });
     view.querySelector(this._section ? '.set-h h1' : `[data-act=set-open][data-v="${was}"]`)?.focus({preventScroll: true});
+  }
+
+  /** 4.1.0: a page inside the open Settings section (SETTINGS_SUBS), or back to the section with null. Each level keeps its scroll. */
+  _openSub(id) {
+    const pane = () => this.shadowRoot.querySelector(settingsSplit(this._layoutInfo) ? '.set-pane' : '#view');
+    const was = this._setSub || '', el = pane();
+    if (el) (this._subTops ||= {})[was] = el.scrollTop;
+    this._setSub = id && SETTINGS_SUBS[this._section]?.[id] ? id : null;
+    this._setInfo = null;
+    this._render();
+    const now = pane();
+    const back = (this._setSub || null) === (subParent(this._section, was) || null) && !!was;   // up a level: where it was; down: the top
+    if (now) now.scrollTop = back ? this._subTops?.[this._setSub || ''] || 0 : 0;
+    this.shadowRoot.querySelector('.set-title, .set-h h1')?.focus?.({preventScroll: true});
   }
 
   /**
@@ -1766,7 +1781,7 @@ class PgDash extends HTMLElement {
       const lv = backLevel(history.state);
       this._have = lv || 0;
     }
-    const want = this._layoutInfo?.name === 'phone' ? backDepth({view: this._view, sheet: this._sheet, arrange: this._arrange, base: startPage(this._profile), clock: !!this._clock?.tapped, section: this._section}) + (this._setup?.edit ? (this._setup.quick ? setupSteps(this._setup).indexOf(this._setup.step) : 0) + 1 : this._lesson?.again ? 1 : 0) : 0;
+    const want = this._layoutInfo?.name === 'phone' ? backDepth({view: this._view, sheet: this._sheet, arrange: this._arrange, base: startPage(this._profile), clock: !!this._clock?.tapped, section: this._section, sub: this._setSub}) + (this._setup?.edit ? (this._setup.quick ? setupSteps(this._setup).indexOf(this._setup.step) : 0) + 1 : this._lesson?.again ? 1 : 0) : 0;
     if (want > this._have) {
       // Drop Home Assistant's dialog bookkeeping from the copy: the new entry mustn't look like one of its dialogs, nor
       // like the entry under one (opensDialog, which makes Home Assistant close its top dialog on arrival).
@@ -1811,13 +1826,14 @@ class PgDash extends HTMLElement {
     if (this._setup?.quick && setupMove(this._setup, -1).step !== this._setup.step) return this._setSetup(setupMove(this._setup, -1));   // the review: back to the presets
     if (this._setup?.edit) { this._setup = null; return this._render(); }   // changing the device from Settings: leave without saving
     if (this._lesson?.again) return this._setLesson(null);
-    const step = backStep({view: this._view, sheet: this._sheet, arrange: this._arrange, base: startPage(this._profile), clock: !!this._clock, section: this._section});
+    const step = backStep({view: this._view, sheet: this._sheet, arrange: this._arrange, base: startPage(this._profile), clock: !!this._clock, section: this._section, sub: this._setSub});
     if (step === 'close-clock') return this._closeClock();
     if (step === 'browse-up') return this._act({dataset: {act: 'bback'}});
     if (step === 'close-sheet') {
       if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }
       this._sheet = this._sheet.back || null;
     } else if (step === 'end-arrange') { this._arrange = null; this._html = null; }
+    else if (step === 'settings-sub') return this._openSub(subParent(this._section, this._setSub));
     else if (step === 'settings') return this._openSection(null);
     else if (step === 'base') return this._go(startPage(this._profile));
     this._render();
@@ -1869,7 +1885,7 @@ class PgDash extends HTMLElement {
   /** This display's motion: its setting, the device's reduced-motion preference and the frame check's verdict. */
   _motion() {
     this._rmq ||= window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    return motionState({animations: this._profile.animations, reduced: !!this._rmq?.matches});
+    return motionState({animations: this._profile.animations, reduced: !!this._rmq?.matches, effects: this._profile.effects !== false});
   }
 
   /** The Synthwave theme's drawn background: there only while that theme is on, and moving only while it can be seen. */
@@ -1972,7 +1988,7 @@ class PgDash extends HTMLElement {
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annQuiet: (this._registries?.entities || []).find(r => r.platform === 'hannounce' && r.entity_id.startsWith('switch.'))?.entity_id || null, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, scPage: this._scPage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {}, tilePhotos: this._store.household().tilePhotos || {},
-      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findF: this._findF, findBrowse: this._findBrowse, findSel: this._findSel, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findF: this._findF, findBrowse: this._findBrowse, findSel: this._findSel, displays: this._view === 'settings' ? displayRows(this._store.all(), this._profile.id) : [], dispAsk: this._dispAsk || null, protectPending: this._protectPending || null, protectNote: this._protectNote || null, connected: this._hass.connected !== false, setQ: this._setQ, setSub: this._setSub || null, setInfo: this._setInfo || null, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -2316,7 +2332,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'update-notes') html = updateNotesSheet(ctx, s);
     else if (s.type === 'reset') html = resetSheet(s);
     else if (s.type === 'check') html = checkSheet(this._checkLines());   // 180
-    else if (s.type === 'displays') html = displaysSheet(displayRows(this._store.all(), this._profile.id), {ask: s.ask, loc: window.location});   // 182
+    else if (s.type === 'displays') html = displaysSheet(displayRows(this._store.all(), this._profile.id), {ask: this._dispAsk, loc: window.location, admin: !!this._hass.user?.is_admin});   // 182
     else if (s.type === 'export') html = exportSheet(s, {displays: this._store.all(), own: ctx.p.id, can: this._fileSupport()});
     else if (s.type === 'import') html = importSheet(s, {m: ctx.m, p: ctx.p, plan: s.file && this._importPlan(s), skins: SKIN_INFO, layouts: LAYOUT_NAMES});
     else if (s.type === 'camera') {
@@ -3732,6 +3748,7 @@ class PgDash extends HTMLElement {
    * after 45 seconds and names anything that still isn't locked, closed or armed.
    */
   _protect() {
+    if (customMode(this._profile)) return this._protectCustom();
     const {go, skip} = protectPlan(this._model, this._profile, this._hass.states);
     if (!go.length) { this._render(); return this._toast('Everything chosen is already secure', 'shield'); }
     this._call(go.map(x => x.call));
@@ -3744,6 +3761,41 @@ class PgDash extends HTMLElement {
       const missed = go.filter(x => !isSecureNow(x, this._hass?.states?.[x.id]));
       this._toast(missed.length ? `Not secure yet: ${missed.map(x => x.name).join(', ')}` : 'The house is protected', missed.length ? 'alert' : 'shield', null, missed.length ? 8000 : undefined);
     }, PROTECT_CHECK_MS);
+  }
+
+  /**
+   * Custom mode (4.1.0): runs only the chosen script or scene (script.turn_on or scene.turn_on, as the signed-in user), then waits
+   * for the chosen status to say protected. The call going through isn't proof: only the status is. A second press can't start
+   * while one waits; after PROTECT_WAIT_MS with no protected status it says Not confirmed. Nothing here sets the status itself.
+   */
+  _protectCustom() {
+    if (this._protectPending) return;
+    const plan = customPlan(this._profile, this._hass.states);
+    if (!plan.call) { this._render(); return this._toast(plan.why, 'alert'); }
+    this._protectNote = null;
+    this._protectPending = {at: Date.now()};
+    this._render();
+    this._hass.callService(plan.call.domain, plan.call.service, plan.call.data).then(() => this._protectWatch(), err => {
+      this._protectPending = null; this._protectNote = 'failed';
+      this._toast(`Home Assistant said no: ${err?.message || err}`, 'alert', null, 6000);
+      this._render();
+    });
+  }
+  /** Every 2 seconds while a custom press waits: protected ends it; the wait running out says Not confirmed. */
+  _protectWatch() {
+    if (!this._protectPending || this._protectWait) return;
+    const tick = () => {
+      const w = this._protectPending;
+      if (!w) { clearInterval(this._protectWait); this._protectWait = null; return; }
+      const st = protectStatus(this._profile, this._hass?.states, this._hass?.connected !== false);
+      if (st !== 'protected' && Date.now() - w.at < PROTECT_WAIT_MS) return;
+      clearInterval(this._protectWait); this._protectWait = null; this._protectPending = null;
+      this._protectNote = st === 'protected' ? null : 'unverified';
+      this._toast(st === 'protected' ? 'The house is protected' : 'Not confirmed: the status doesn’t say protected yet', st === 'protected' ? 'shield' : 'alert', null, st === 'protected' ? undefined : 8000);
+      if (this._drag) this._dirty = true; else this._render();
+    };
+    this._protectWait = setInterval(tick, 2000);
+    tick();
   }
 
   _runSensitive(s) {
@@ -3964,7 +4016,7 @@ class PgDash extends HTMLElement {
       case 'media-off': {   // All media off (3.1.0): the players this display's Media page lists, except those held out
         const r = mediaOffCalls(playerOrder(m, this._profile), this._profile.allOffSkip);
         this._haptic();
-        if (!r.count) return this._toast(r.kept ? `Nothing turned off · ${r.kept} left on, not in All media off` : 'Every speaker and TV is already off', 'power');
+        if (!r.count) return this._toast(r.kept ? `Nothing turned off · ${r.kept} left on, not in All media off` : 'Every Media Player is already off', 'power');
         this._call(r.calls);
         for (const id2 of r.off) this._optimistic(id2, {state: 'off'});
         return this._toast(`Turned off ${r.count} speaker${r.count === 1 ? '' : 's'} & TV${r.count === 1 ? '' : 's'}${r.kept ? ` · ${r.kept} left on` : ''}`, 'power');
@@ -4496,7 +4548,7 @@ class PgDash extends HTMLElement {
       case 'media-add-hide': this._sheet = null; this._toast('Hidden · show it again in Settings → Home Page', 'eyeoff', () => this._save({mediaAdd: true})); return this._save({mediaAdd: false});
       case 'home-change': this._sheet = {type: 'players', mode: 'change', replace: id}; return this._render();
       case 'pick-player': return this._pickPlayer(id);
-      case 'home-auto': this._haptic(); this._toast('Home’s speakers and TVs are automatic again', 'check', this._homePlayersUndo()); return this._save(homePlayersPatch(this._profile, null));
+      case 'home-auto': this._haptic(); this._toast('Home’s Media Players are automatic again', 'check', this._homePlayersUndo()); return this._save(homePlayersPatch(this._profile, null));
       // The update notice (admins only): Update now asks once, What's new loads Home Assistant's notes, Later hides this version here.
       case 'update-ask': this._sheet = {type: 'update-ask'}; return this._render();
       case 'update-install': return this._installUpdate();
@@ -5178,6 +5230,7 @@ class PgDash extends HTMLElement {
       case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
       case 'set':
         if (el.dataset.k === 'animations') return this._save({animations: el.dataset.v === 'true'});
+        if (el.dataset.k === 'effects') return this._save({effects: el.dataset.v === 'true'});   // 4.1.0: this device's own (OWN_FIELDS)
         if (el.dataset.k === 'roomTiles') {   // 3.7.1: Photos is linked with Home's Room photos (and turns on the other photos)
           const v = ['large', 'short', 'photos'].includes(el.dataset.v) ? el.dataset.v : 'large';
           if (v === 'photos') return this._save(photoLinkPatch(this._profile, true));
@@ -5198,7 +5251,7 @@ class PgDash extends HTMLElement {
         if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});   // the Energy card switch: 'auto', or off   // the Alarm clock switch: 'off', or back to Automatic
         return this._save({[el.dataset.k]: ['idleHome', 'carLow', 'announceClear'].includes(el.dataset.k) ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true, kind: el.dataset.v || null});   // data-v: a Preview of that saver
-      case 'saver': { const [op, i] = (el.dataset.op || '').split(':'); return this._save({saver: saverPatch(this._profile.saver, op, {kind: el.dataset.v, i: +i, saver: el.dataset.s, k: el.dataset.k, v: el.dataset.v})}); }
+      case 'saver': { const [op, i] = (el.dataset.op || '').split(':'); return this._save({saver: saverPatch(this._profile.saver, op, {kind: el.dataset.v, i: +i, saver: el.dataset.s, k: el.dataset.k, v: el.dataset.v, by: +el.dataset.by || 0, today: svTodayText()})}); }
       case 'saver-video-clear': { const was = lookOf({p: this._profile}, 'custom').video;
         await this._save({saver: saverPatch(this._profile.saver, 'look', {saver: 'custom', k: 'video', v: null})});
         if (was) this._hass.connection.sendMessagePromise({type: 'media_source/local_source/remove', media_content_id: was}).catch(() => {});   // the file goes too
@@ -5246,17 +5299,21 @@ class PgDash extends HTMLElement {
         return this._syncNative();
       }
       case 'set-open': if (this._sheet?.type === 'check') this._sheet = null; return this._openSection(el.dataset.v || null);
-      case 'disp-open': await this._store.load(); this._sheet = {type: 'displays'}; return this._render();   // 182
+      case 'set-sub': return this._openSub(el.dataset.v || null);
+      case 'set-info': this._setInfo = this._setInfo === el.dataset.v ? null : el.dataset.v; return this._render();   // 4.1.0: a row's ⓘ (src/ui/setshell.js)
+      case 'disp-open': await this._store.load(); this._dispAsk = null; if (this._view === 'settings' && this._section === 'device') return this._openSub('displays'); this._sheet = {type: 'displays'}; return this._render();   // 182; 4.1.0: a page in This Device
       case 'disp-link': { const ok = await copyText(setupLink(window.location, this._profile.id)); return this._toast(ok ? 'Setup link copied · open it on the new device, signed in as you' : 'Couldn’t copy the link', ok ? 'check' : 'alert'); }
-      case 'disp-del': {
-        const id = el.dataset.v, row = displayRows(this._store.all(), this._profile.id).find(r => r.id === id);
+      case 'disp-del': {   // 4.1.0: administrators only, asked first, and checked again against Home Assistant's newest copy
+        const admin = !!this._hass.user?.is_admin, id = el.dataset.v, row = displayRows(this._store.all(), this._profile.id).find(r => r.id === id);
+        if (!admin) return this._toast('Only an administrator can delete a display', 'lock');
         if (!row || !canDelete(row)) return this._toast('Only a display no device uses can be deleted', 'alert');
-        if (this._sheet?.ask !== id) { this._sheet = {...this._sheet, ask: id}; return this._render(); }
-        const ok = await this._store.forget(id);
-        this._sheet = {...this._sheet, ask: null};
-        this._toast(ok ? `${row.name} deleted` : 'That display couldn’t be deleted', ok ? 'check' : 'alert');
+        if (this._dispAsk !== id) { this._dispAsk = id; return this._render(); }
+        const ok = await this._store.forget(id, {admin, unused: true});
+        this._dispAsk = null;
+        this._toast(ok ? `${row.name} deleted` : 'That display couldn’t be deleted · a device may be using it now', ok ? 'check' : 'alert');
         return this._render();
       }
+      case 'disp-cancel': this._dispAsk = null; return this._render();
       case 'check-open': this._sheet = {type: 'check'}; return this._render();   // 180: run only when asked
       case 'check-fix': {
         const plan = this._checkPlan(), patch = missingPatch(this._profile, plan.profile, PORTABLE_KEYS.filter(k => k !== 'name'));
@@ -5268,10 +5325,11 @@ class PgDash extends HTMLElement {
         // A search result: open its section, then bring the setting into view and mark it for a moment.
         const label = el.dataset.label;
         this._openSection(el.dataset.v);
+        if (el.dataset.sub) this._openSub(el.dataset.sub);   // 4.1.0: a setting on a page inside the section
         if (!label) return;
         const view = this.shadowRoot.getElementById('view');
-        const hit = [...view.querySelectorAll('.set-row > div > b, .card-h h3')].find(b => b.textContent.replace(/\s+/g, ' ').trim() === label);
-        const row = hit?.closest('.set-row, .card-h');
+        const hit = [...view.querySelectorAll('.set-row > div > b, .pgs-gh h3, .card-h h3, .pgs-nav > b')].find(b => b.textContent.replace(/\s+/g, ' ').trim() === label);
+        const row = hit?.closest('.set-row, .pgs-gh, .card-h, .pgs-nav');
         if (!row) return;
         row.scrollIntoView({block: 'center'});
         row.classList.add('set-hit');
@@ -5396,6 +5454,7 @@ class PgDash extends HTMLElement {
       }
       if (this._arrange === 'dock') { if (!ev.target.closest('.rail') || ev.target.closest('.dock-done')) { this._arrange = null; this._html = null; this._render(); } return; }   // moving the dock's icons: a tap anywhere else ends it
       if (tapEndsArrange({arrange: this._arrange, sheet: this._sheet, inView: !!ev.target.closest('#view'), onSomething: !!ev.target.closest('[data-move],[data-act],button,input,select,textarea,a,label,[role=button]')})) { this._arrange = null; this._html = null; this._haptic(); return this._render(); }   // empty space ends move mode
+      if (this._setInfo && !ev.target.closest('.pgs-i,.pgs-help')) { this._setInfo = null; this._render(); }   // a tap anywhere else closes an open ⓘ
       const practice = ev.target.closest('[data-lesson]');
       if (practice) return this._setLesson(lessonTap(this._lesson, practice.dataset.lesson));   // a tap on the tutorial's lamp or fan, or Enter
       const el = ev.target.closest('[data-act]');
@@ -5409,6 +5468,7 @@ class PgDash extends HTMLElement {
       this._act(el);
     });
     root.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape' && this._setInfo) { const id = this._setInfo; this._setInfo = null; this._render(); this.shadowRoot.querySelector(`.pgs-i[data-v="${id.replace(/"/g, "")}"]`)?.focus(); return; }
       if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches(':is(div,span)[role=button][data-act]')) { ev.preventDefault(); this._act(ev.target); return; }
       if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('.tt[data-tile]')) { ev.preventDefault(); const e = this._model.entities[ev.target.dataset.tile]; if (e) this._toggle(e); return; }
       if (ev.key === 'ContextMenu' && ev.target.matches('.tt[data-tile],.tt[data-hold]')) { ev.preventDefault(); this._openMenu(ev.target.dataset.tile || ev.target.dataset.hold, ev.target.dataset.sec); return; }
@@ -5565,6 +5625,7 @@ class PgDash extends HTMLElement {
     });
     root.addEventListener('change', ev => {
       const t = ev.target;
+      if (t.matches('select[data-seg]')) { const o = t.selectedOptions[0]; if (o) this._act(o); return; }   // 4.1.0: a choice row drawn as a select runs its button's action
       if (t.matches('[data-export-id]')) { this._sheet = {...this._sheet, id: t.value}; this._render(); }
       if (t.matches('[data-ann-vol]')) { this._ann = {...this._ann, volume: +t.value}; this._render(); }   // the volume bar let go: the quick buttons follow
       else if (t.matches('[data-tile-name]')) this._act({dataset: {act: 'tiles-screen-name', v: t.dataset.tileName, name: t.value}});
@@ -5580,8 +5641,14 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=deviceSize]')) this._save({deviceSize: t.value});
       else if (t.matches('[data-set=defaultPage]')) this._save({defaultPage: t.value});
       else if (t.matches('[data-set=pageHelper]')) this._save({pageHelper: t.value || null});
-      else if (t.matches('[data-saver-rule]')) { const [i, k] = t.dataset.saverRule.split(':'); this._save({saver: saverPatch(this._profile.saver, 'rule', {i: +i, k, v: t.value})}); }
+      else if (t.matches('[data-saver-rule]')) { const [i, k] = t.dataset.saverRule.split(':'); this._save({saver: saverPatch(this._profile.saver, 'rule', {i: +i, k, v: t.type === 'checkbox' ? t.checked : t.value, today: svTodayText()})}); }
       else if (t.matches('[data-disp-name]')) { const id = t.dataset.dispName, name = t.value.trim().slice(0, 40); if (!name) return this._render(); if (id === this._profile.id) this._save({name}); else this._store.rename(id, name).then(() => this._render()); }   // 182
+      else if (t.matches('[data-protect]')) {   // 4.1.0: Protect This House's mode, script or scene, status and protected value
+        const k = t.dataset.protect, cur = cleanProtect(this._profile.protect), v = t.value.trim();
+        const next = {...cur, [k]: k === 'mode' ? (v === 'custom' ? 'custom' : undefined) : v || undefined};
+        if (k === 'status' && v !== cur.status) delete next.when;   // another entity's states differ
+        this._save({protect: cleanProtect(next)});
+      }
       else if (t.matches('[data-bell]')) this._save({doorbell: cleanDoorbell({...this._profile.doorbell, [t.dataset.bell]: t.value || null})});   // 178
       else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
       else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
@@ -6079,7 +6146,7 @@ class PgDash extends HTMLElement {
       for (const o of others) {
         const a = before.get(o), b = o.getBoundingClientRect();
         if (a.left === b.left && a.top === b.top) continue;
-        if (this._profile.animations) o.animate([{translate: `${(a.left - b.left) / z}px ${(a.top - b.top) / z}px`}, {translate: '0 0'}], {duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)'});
+        if (this._profile.animations && this._profile.effects !== false) o.animate([{translate: `${(a.left - b.left) / z}px ${(a.top - b.top) / z}px`}, {translate: '0 0'}], {duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)'});
         g.settling.set(o, now + 230);
       }
       // A finger resting over an item that was sliding gets its swap once things settle.
@@ -6139,7 +6206,7 @@ class PgDash extends HTMLElement {
       for (const [o, , k] of moved) o.style.gridArea = tileSpot(next[k], t.tiles[k][1]);
       for (const [o, a] of moved) {
         const b = o.getBoundingClientRect();
-        if (this._profile.animations) o.animate([{translate: `${(a.left - b.left) / z}px ${(a.top - b.top) / z}px`}, {translate: '0 0'}], {duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)'});
+        if (this._profile.animations && this._profile.effects !== false) o.animate([{translate: `${(a.left - b.left) / z}px ${(a.top - b.top) / z}px`}, {translate: '0 0'}], {duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)'});
       }
       if (moved.length) this._haptic();
       t.now = next;

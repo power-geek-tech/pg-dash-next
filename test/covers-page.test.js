@@ -1,4 +1,5 @@
 // 2.27: the shades page (named by each display), the swipe direction, shades on Home by themselves, and hiding Home's Add a speaker or TV box.
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildModel} from '../src/core/model.js';
@@ -49,7 +50,7 @@ test('shades come onto Home by themselves, and Find a Device says where they are
 });
 
 test('Settings: the page’s name and the swipe direction', () => {
-  const html = renderSettings({...ctxOf({coversName: 'drapes'}), section: 'covers', version: '9.9.9'});
+  const html = renderDeep({...ctxOf({coversName: 'drapes'}), section: 'covers', version: '9.9.9'});
   for (const k of ['shades', 'blinds', 'covers', 'drapes']) assert.match(html, new RegExp(`data-k="coversName" data-v="${k}"`));
   assert.match(html, /data-k="coversName" data-v="drapes" aria-pressed="true"/);
   assert.match(html, /data-k="coverSwipe" data-v="updown"/);
@@ -65,5 +66,5 @@ test('Home’s Add a speaker or TV box can be held and hidden', () => {
   const gone = roomSection(ctxOf({room, mediaAdd: false}));
   assert.doesNotMatch(gone, /np-add/);
   assert.match(gone, /roomcard a-room no-media/);
-  assert.match(renderSettings({...ctxOf({room, mediaAdd: false}), section: 'home', version: '9.9.9'}), /data-k="mediaAdd" data-v="true"/);
+  assert.match(renderDeep({...ctxOf({room, mediaAdd: false}), section: 'home', version: '9.9.9'}), /data-k="mediaAdd" data-v="true"/);
 });

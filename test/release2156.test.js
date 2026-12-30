@@ -1,4 +1,5 @@
 // 2.15.6: a phone's page buttons slide when they don't all fit, with a thin indicator instead of More (item 46).
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildModel} from '../src/core/model.js';
@@ -8,7 +9,7 @@ import {navIndicator, phoneNav} from '../src/core/phone.js';
 import {renderSettings} from '../src/ui/settings.js';
 import {PHONE_CSS} from '../src/ui/phone-styles.js';
 
-const settings = (p, section) => renderSettings({m: buildModel({areas: [], entities: [], states: {}}), p, now: new Date(), use24: false, section, layout: {name: 'phone', width: 390, height: 844, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: []});
+const settings = (p, section) => renderDeep({m: buildModel({areas: [], entities: [], states: {}}), p, now: new Date(), use24: false, section, layout: {name: 'phone', width: 390, height: 844, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: []});
 
 test('item 46: scrolling navigation is on for new displays and for every display that updates', () => {
   assert.equal(defaultProfile('d').navScroll, true);

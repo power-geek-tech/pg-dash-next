@@ -1,5 +1,6 @@
 // 2.15.5: Security's doors move between sections from a clearer menu row, and Home Assistant labels can set it for every display
 // (item 45); a phone's navigation can sit in a different place when it's turned sideways (item 6).
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildModel, labelKind} from '../src/core/model.js';
@@ -76,9 +77,9 @@ test('item 6: Settings shows both navigation positions this display uses', () =>
   assert.deepEqual(dockPair({layout: 'auto'}, 'wide'), ['dock', 'dockWide']);
   const m = buildModel(house());
   const p = normalizeProfile({...defaultProfile('d'), layout: 'phone'});
-  const html = renderSettings({m, p, now: new Date(), use24: false, section: 'navigation', layout: {name: 'phone', width: 844, height: 390, zoom: 1}, household: {}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: []});
-  assert.match(html, /Dock position, upright/);
-  assert.match(html, /Dock position, landscape/);
+  const html = renderDeep({m, p, now: new Date(), use24: false, section: 'navigation', layout: {name: 'phone', width: 844, height: 390, zoom: 1}, household: {}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: []});
+  assert.match(html, /Dock position – Portrait/);
+  assert.match(html, /Dock position – Landscape/);
   assert.match(html, /data-k="dockPhoneWide"/);
   assert.match(html, /as upright until you pick one/);
 });

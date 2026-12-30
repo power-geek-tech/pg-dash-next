@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {buildModel} from '../src/core/model.js';
 import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {exportSettings, readSettings, planImport} from '../src/core/transfer.js';
-import {renderSettings} from '../src/ui/settings.js';
+import {renderDeep as renderSettings} from './settings-pages.js';   // 4.1.0: a section and its pages
 import {homeTimers, canStartTimer} from '../src/ui/timers.js';
 import {clockActionItems} from '../src/ui/clock.js';
 import {TIMER_ACTION} from '../src/core/clock.js';

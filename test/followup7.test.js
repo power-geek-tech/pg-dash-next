@@ -18,6 +18,9 @@ const model = () => buildModel({areas: [{area_id: 'den', name: 'Den'}], entities
 const ctx = (clock = {}, over = {}) => ({m: model(), p: normalizeProfile({id: 'd', navV: 2, room: 'den', clock}), now: at(9, 5), use24: false, states: {}, kiosk: false, layout: resolveLayout({width: 1280, height: 800}),
   weather: {entity: {id: 'weather.x', state: 'sunny', temperature: 48.6}}, events: [1, 2, 3, 4].map(i => ({key: `e${i}`, title: `Event ${i}`, start: at(9 + i), end: at(10 + i)})), ...over});
 
+/** 4.1.0: Screen Saver's page and its three pages inside (the saver, its options, the Schedule), as one. */
+const clockDeep = c => ['', 'saver', 'look', 'schedule'].map(sub => clockCard({...c, sub: sub || undefined})).join('\n');
+
 test('existing displays get Clock Mode with the screensaver and schedule off, and bad values fall back', () => {
   const {clock: _, ...old} = defaultProfile('d');
   assert.deepEqual(normalizeProfile(old).clock, defaultClock());
@@ -100,11 +103,11 @@ test('quick actions: Lights off by default, then the chosen ones; then the way o
 });
 
 test('Settings explains the kiosk app’s own screensaver (without naming it, since 3.0) and shows times only with the schedule on', () => {
-  assert.match(clockCard(ctx({}, {kiosk: true})), /kiosk app shows its own screensaver/);
-  assert.match(clockCard(ctx({idle: 120}, {kiosk: true})), /After 2 min without a tap · this display’s kiosk app keeps its own screensaver away/);
-  assert.doesNotMatch(clockCard(ctx({}, {kiosk: true})), /Kiosk Satellite/);
-  assert.doesNotMatch(clockCard(ctx()), /data-clock=/);
-  const s = clockCard(ctx({schedule: true, from: '22:10'}));   // since 3.0 an old schedule is the Schedule's first window, for Night Clock
+  assert.match(clockDeep(ctx({}, {kiosk: true})), /kiosk app shows its own screensaver/);
+  assert.match(clockDeep(ctx({idle: 120}, {kiosk: true})), /After 2 min without a tap · this display’s kiosk app keeps its own screensaver away/);
+  assert.doesNotMatch(clockDeep(ctx({}, {kiosk: true})), /Kiosk Satellite/);
+  assert.doesNotMatch(clockDeep(ctx()), /data-clock=/);
+  const s = clockDeep(ctx({schedule: true, from: '22:10'}));   // since 3.0 an old schedule is the Schedule's first window, for Night Clock
   assert.match(s, /data-saver-rule="0:from"[^>]*>[\s\S]*?value="22:10" selected/);
   assert.match(s, /data-saver-rule="0:kind"[^>]*>[\s\S]*?value="clock" selected/);
 });
@@ -166,8 +169,8 @@ test('closing at once, or no way to remember the level, changes nothing; a brows
   await b.make({local: {getItem: () => null, setItem() { throw new Error('full'); }, removeItem() {}}}).set('low');
   assert.deepEqual(b.k.log, []);
   await createBacklight({kiosk: () => undefined, local: null}).set('low');
-  assert.doesNotMatch(clockCard(ctx()), /Dim the screen/);
-  assert.match(clockCard(ctx({}, {kiosk: true})), /Dim the screen/);
+  assert.doesNotMatch(clockDeep(ctx()), /Dim the screen/);
+  assert.match(clockDeep(ctx({}, {kiosk: true})), /Dim the screen/);
 });
 
 test('Exit hands the light back even though its tap first asks for the level already showing', async () => {

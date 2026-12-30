@@ -17,8 +17,8 @@ export function phoneNav(items, slots = PHONE_BAR_SLOTS) {
  * How many presses of back it takes to reach the display's default page (`base`, normally Home) with nothing open: any other page, arranging, each panel
  * (a panel opened from another counts once more), each folder opened in Browse media, an open Settings section, and Clock Mode over all of them.
  */
-export function backDepth({view = 'home', sheet = null, arrange = null, base = 'home', clock = false, section = null} = {}) {
-  let n = (view !== base ? 1 : 0) + (clock ? 1 : 0) + (view === 'settings' && section ? 1 : 0);
+export function backDepth({view = 'home', sheet = null, arrange = null, base = 'home', clock = false, section = null, sub = null} = {}) {
+  let n = (view !== base ? 1 : 0) + (clock ? 1 : 0) + (view === 'settings' && section ? 1 + (sub ? 1 : 0) : 0);   // 4.1.0: a page inside a section counts once more
   if (arrange) n++;
   for (let s = sheet; s; s = s.back) n += 1 + (s.type === 'browse' ? s.stack?.length || 0 : 0);
   return n;
@@ -42,10 +42,11 @@ export function backLevel(state) {
  * close Clock Mode → up a folder in Browse media → close the open panel (returning to the one it came from) → stop arranging → from a Settings section to the overview → back to the default page (`base`).
  * null there with nothing open: the press belongs to the app (Home Assistant or the browser).
  */
-export function backStep({view = 'home', sheet = null, arrange = null, base = 'home', clock = false, section = null} = {}) {
+export function backStep({view = 'home', sheet = null, arrange = null, base = 'home', clock = false, section = null, sub = null} = {}) {
   if (clock) return 'close-clock';
   if (sheet) return sheet.type === 'browse' && sheet.stack?.length ? 'browse-up' : 'close-sheet';
   if (arrange) return 'end-arrange';
+  if (view === 'settings' && section && sub) return 'settings-sub';   // 4.1.0: from a page inside a section back to the section
   if (view === 'settings' && section) return 'settings';
   if (view !== base) return 'base';
   return null;

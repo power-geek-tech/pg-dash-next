@@ -50,10 +50,10 @@ export function pageMenuSheet(ctx, page) {
 }
 
 /** Settings: this page's layout, with Adjust and Reset. `why` says why it can't be adjusted here. */
-export function pageLayoutRow(ctx, page, why = 'One card · nothing to move') {
+export function pageLayoutRow(ctx, page, why = 'One card · nothing to move', help = '') {
   const can = canAdjust(ctx, page), moved = can && isAdjusted(ctx, page);
   // GitHub #27: Security's parts hidden with Adjust layout come back from here, where someone looking for them is.
   const gone = page === 'security' ? ((ctx.p.hidden || {})[SEC_CARDS] || []).length : 0;
   const show = gone ? `<button class="chip" data-act="show-hidden" data-sec="${SEC_CARDS}">${icon('eyeoff')}Show hidden (${gone})</button>` : '';
-  return `<div class="set-row inline" data-key="layout-${page}"><div><b>Page layout</b><span>${can ? `${moved ? 'Your own arrangement' : 'Standard'} · or hold an open part of the page` : gone ? `${gone === 1 ? 'A part' : `${gone} parts`} of the page hidden here` : why}</span></div>${can || gone ? `<span class="row-end">${show}${moved ? `<button class="chip ghost" ${resetAct(page)}>Reset</button>` : ''}${can ? `<button class="chip" ${adjustAct(page)}>${icon('grip')}Adjust</button>` : ''}</span>` : ''}</div>`;
+  return `<div class="set-row inline" data-key="layout-${page}"><div><b>Page layout</b><span>${help && can ? help : can ? `${moved ? 'Your own arrangement' : 'Standard'} · or hold an open part of the page` : gone ? `${gone === 1 ? 'A part' : `${gone} parts`} of the page hidden here` : why}</span></div>${help && can ? `<span class="pgs-val">${moved ? 'Your own' : 'Standard'}</span>` : ''}${can || gone ? `<span class="row-end">${show}${moved ? `<button class="chip ghost" ${resetAct(page)}>Reset</button>` : ''}${can ? `<button class="chip" ${adjustAct(page)}>${icon('grip')}Adjust</button>` : ''}</span>` : ''}</div>`;
 }

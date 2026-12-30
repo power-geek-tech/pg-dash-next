@@ -1,4 +1,5 @@
 // 3.11.0: Settings → About tidy-ups (items 148 to 154), the Dock's name (was "navigation"), and the Dock's swipe (item 155).
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -11,7 +12,7 @@ import {CSS} from '../src/ui/styles.js';
 
 const ent = (latest = 'v2.45.0') => ({'update.pg_dash_next': {state: latest === 'v2.44.0' ? 'off' : 'on', attributes: {friendly_name: 'PG Dash (Next)', installed_version: 'v2.44.0', latest_version: latest, supported_features: 23}}});
 const card = states => updateCard({p: {updateNotice: true}, version: '2.44.0', updStatus: updateStatus(states), updCheck: null, admin: true});
-const settings = (p, section) => renderSettings({m: buildModel({areas: [], entities: [], states: {}}), p, now: new Date(), use24: false, section, layout: {name: 'phone', width: 390, height: 844, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: []});
+const settings = (p, section) => renderDeep({m: buildModel({areas: [], entities: [], states: {}}), p, now: new Date(), use24: false, section, layout: {name: 'phone', width: 390, height: 844, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: []});
 
 test('148 to 150: Review Changes, Update notice on Home Page, and no Look again', () => {
   for (const html of [card(ent()), card(ent('v2.44.0'))]) {
@@ -19,7 +20,7 @@ test('148 to 150: Review Changes, Update notice on Home Page, and no Look again'
     assert.doesNotMatch(html, /Open in Home Assistant|Look again/);
     assert.match(html, /Update notice on Home Page/);
   }
-  assert.match(card(ent('v2.44.0')), /Check now/, 'Check now stays while there’s nothing newer');
+  assert.match(card(ent('v2.44.0')), /Check for updates/, 'Check for updates (4.1.0: Check now) stays while there’s nothing newer');
 });
 
 test('151: Help is just Dashboard Tutorial with Start', () => {
@@ -48,7 +49,7 @@ test('154: Ko-fi and Patreon buttons in their own look, drawn inline, centered',
 
 test('the Dock: its settings call it the Dock', () => {
   const html = settings(normalizeProfile(defaultProfile('d')), 'navigation');
-  assert.match(html, /Dock position, upright/); assert.match(html, /Dock position, landscape/); assert.match(html, /Scrolling dock/);
+  assert.match(html, /Dock position – Portrait/); assert.match(html, /Dock position – Landscape/); assert.match(html, /Scrolling dock/);
   assert.doesNotMatch(html, /Navigation position|Scrolling navigation/);
   for (const f of ['SETTINGS.md', 'PHONES.md']) assert.doesNotMatch(readFileSync(new URL(`../docs/${f}`, import.meta.url), 'utf8'), /Navigation position|Scrolling navigation/, f);
 });

@@ -10,7 +10,7 @@ import {hasService} from '../core/profiles.js';
 import {itemName} from './arrange.js';
 import {calendarMark, severalCalendars} from './calmark.js';
 import {weatherIcon, weatherLabel, alarmFor} from './home.js';
-import {SAVERS, SAVER_NAMES, SAVER_NOTES, SAVER_RULES_MAX, SAVER_FACES, FRUIT_TONES, BROKER_TONES, CUSTOM_ACCENTS, cleanSaver, SAVER_VIDEO_SECONDS} from '../core/saver.js';
+import {SAVERS, SAVER_NAMES, SAVER_NOTES, SAVER_RULES_MAX, SAVER_FACES, FRUIT_TONES, BROKER_TONES, CUSTOM_ACCENTS, cleanSaver, SAVER_VIDEO_SECONDS, ruleProblem} from '../core/saver.js';
 import {zDate} from '../core/zone.js';
 
 const MAX_EVENTS = 3;
@@ -108,31 +108,40 @@ export function clockHeadAction(ctx) {
   return k ? `<button class="chip sv-prev" data-act="clock" data-v="${k}">${icon('clockmode')}Preview</button>` : '';
 }
 
-/** Settings → Screen Saver (3.0, item 71; Clock Mode until then): the savers, the chosen one's Options, the Schedule, then General Settings. */
+/** A sub-page row (Settings' subRow, kept here so the bundle has no cycle): a name, its value, and a chevron. */
+const svNav = (id, name, value) => `<button class="pgs-nav" data-act="set-sub" data-v="${id}" data-key="sub-${id}"><b>${name}</b><span class="pgs-val">${esc(value)}</span><span class="go">${icon('chev')}</span></button>`;
+const svDateText = v => { if (!v) return ''; const [y, m, d] = v.split('-').map(Number); return usDate(zDate(y, m - 1, d)); };
+/** A time's dates in words: Every day, Dec 24, Dec 24 every year, Dec 20 – Jan 5 every year. */
+export function ruleDates(r) {
+  if (!r.when || r.when === 'daily') return 'Every day';
+  if (ruleProblem(r)) return ruleProblem(r);
+  const strip = v => (r.yearly ? svDateText(v).replace(/,? \d{4}$/, '') : svDateText(v));
+  return `${r.when === 'range' ? `${strip(r.start)} – ${strip(r.end)}` : strip(r.start)}${r.yearly ? ' every year' : ''}`;
+}
+
+/**
+ * Settings → Screen Saver (3.0, item 71; Clock Mode until then; laid out as lists in 4.1.0): the saver, its options and Preview, the
+ * Schedule, then the general settings. Choosing the saver, its options and the Schedule are pages of their own (ctx.sub).
+ */
 export function clockCard(ctx) {
-  const {m, p, kiosk, use24, motion} = ctx, c = p.clock, acts = clockActionItems(ctx), tc = tapCloses(c), sv = cleanSaver(p.saver), edit = optionsSaver(ctx);
+  const {m, p, kiosk, use24, motion, sub} = ctx, c = p.clock, acts = clockActionItems(ctx), tc = tapCloses(c), sv = cleanSaver(p.saver), edit = optionsSaver(ctx);
+  if (sub === 'saver') return saverPicks(sv);
+  if (sub === 'look') return edit ? `<section class="card" data-key="saver-opts"><div class="card-h"><h3>${esc(SAVER_NAMES[edit])}</h3></div>${edit === 'clock' ? nightClockRows(ctx) : saverRows(ctx, edit, sv.looks[edit])}</section>` : saverPicks(sv);
+  if (sub === 'schedule') return scheduleRows(sv, use24);
   const idle = c.idle ? `After ${idleWords(c.idle)} without a tap${kiosk ? ' · this display’s kiosk app keeps its own screensaver away while PG Dash is open' : ''}`
     : kiosk ? 'Off · this display’s kiosk app shows its own screensaver, as set there' : 'Off · for displays without their own';
-  const calOff = !hasService(p, 'calendar') || !m.calendars.length;
-  const picks = `<div class="sv-picks" role="group" aria-label="Screen saver">${SAVERS.map(k => `<button class="sv-pick" data-act="saver" data-op="kind" data-v="${k}" aria-pressed="${sv.kind === k}">${SV_THUMB[k]}<b>${SAVER_NAMES[k]}</b><small>${SAVER_NOTES[k]}</small></button>`).join('')}</div>`;
-  const rules = sv.rules.map((r, i) => `<div class="set-row sv-rule">${timeSelect(`${i}:from`, r.from, 'Start', use24, 'data-saver-rule')}${timeSelect(`${i}:to`, r.to, 'End', use24, 'data-saver-rule')}
-      ${svSelect(`data-saver-rule="${i}:kind"`, r.kind, `Screen saver from ${clockTimeText(r.from, use24)}`)}<button class="iconbtn sm" data-act="saver" data-op="remove:${i}" aria-label="Remove this time">${icon('trash')}</button></div>`).join('');
-  const rest = sv.kind === 'none' ? 'No screen saver' : SAVER_NAMES[sv.kind];
+  const calOff = !hasService(p, 'calendar') || !m.calendars.length, n = sv.rules.length;
   return `<section class="card" data-key="clock-card">
-        <div class="set-row inline"><div><b>Screen saver</b><span>${sv.kind === 'none' ? 'None · PG Dash leaves the screen to your kiosk browser’s own screensaver, except where the Schedule says otherwise' : `${esc(SAVER_NAMES[sv.kind])}${sv.rules.length ? ', except at the times in the Schedule' : ', all day'}`}</span></div></div>
-        ${picks}
+        <div class="card-h"><h3>Screen saver</h3></div>
+        <p class="set-note">${sv.kind === 'none' ? 'None · PG Dash leaves the screen to your kiosk browser’s own screensaver, except where the Schedule says otherwise.' : `${esc(SAVER_NAMES[sv.kind])}${n ? ', except at the times in the Schedule.' : ', all day.'}`}</p>
+        ${svNav('saver', 'Screen saver', SAVER_NAMES[sv.kind])}
+        ${edit ? svNav('look', 'Screen saver options', SAVER_NAMES[edit]) : ''}
       </section>
-      ${edit ? `<section class="card" data-key="saver-opts">
-        <div class="card-h"><h3>${esc(SAVER_NAMES[edit])} options</h3></div>
-        ${edit === 'clock' ? nightClockRows(ctx) : saverRows(ctx, edit, sv.looks[edit])}
-      </section>` : ''}
       <section class="card" data-key="saver-rules">
         <div class="card-h"><h3>Schedule</h3></div>
-        <div class="set-row inline"><div><b>Times</b><span>${sv.rules.length ? `Each starts its screen saver by itself, and closes it at its end · ${esc(rest)} the rest of the time` : `${esc(rest)} all day · add times, e.g. Night Clock from 9 PM`}</span></div>${sv.rules.length < SAVER_RULES_MAX ? `<button class="chip" data-act="saver" data-op="add">${icon('plus')}Add a time</button>` : ''}</div>
-        ${rules}
-        ${sv.rules.length ? '<p class="set-note">If you close it early, it comes back after 5 minutes without a tap.</p>' : ''}
+        ${svNav('schedule', 'Scheduled times', n ? `${n} time${n === 1 ? '' : 's'}` : 'None')}
       </section>
-      <section class="card">
+      <section class="card" data-key="saver-general">
         <div class="card-h"><h3>General settings</h3></div>
         <p class="set-note">For every screen saver.</p>
         <div class="set-row"><div><b>Start by itself</b><span>${idle}</span></div>
@@ -140,10 +149,47 @@ export function clockCard(ctx) {
         ${clockSwitch('date', c.date, 'Date', 'With the time')}
         ${clockSwitch('weather', c.weather, 'Weather', 'The temperature and conditions outside')}
         ${clockSwitch('events', c.events, 'Upcoming events', calOff ? 'None to show · the Calendar page is off, or there are no calendars' : 'From the calendars on for this display')}
-        <div class="set-row inline"><div><b>Quick actions</b><span>${acts.length ? esc(acts.map(a => a.name).join(' · ')) : 'None'} · tap the screen saver to show them</span></div><button class="chip" data-act="clock-actions">${icon('plus')}Choose</button></div>
+        <div class="set-row inline"><div><b>Quick actions</b><span>Tap the screen saver to show them</span></div><span class="pgs-val">${acts.length ? esc(acts.map(a => a.name).join(' · ')) : 'None'}</span><button class="chip" data-act="clock-actions">${icon('plus')}Choose</button></div>
         ${clockSwitch('tapClose', tc, 'Tap anywhere to close', !tc ? 'Off · close it with Close, under the buttons' : acts.length ? 'First tap shows buttons · next tap outside closes' : 'One tap closes it · there are no quick actions to show')}
         ${clockSwitch('shift', c.shift, 'Reduce burn-in', burnInWords(c, motion))}
         ${kiosk ? clockSwitch('dim', c.dim, 'Dim the screen', c.dim ? 'Night Clock lowers it to its lowest level · a tap brightens it for a moment' : 'Off · the screen keeps its brightness') : ''}
+      </section>`;
+}
+
+/** Screen Saver → Screen saver: None first, then each saver with its picture, as a list to pick from (Preview is the page's, at the top). */
+function saverPicks(sv) {
+  return `<section class="card" data-key="sv-picks">${SAVERS.map(k => `<button class="pgs-pick sv-row" data-act="saver" data-op="kind" data-v="${k}" aria-pressed="${sv.kind === k}" data-key="svp-${k}"><span class="pgs-thumb">${SV_THUMB[k]}</span><span class="pgs-pt"><b>${SAVER_NAMES[k]}</b><small>${SAVER_NOTES[k]}</small></span><span class="pgs-check" aria-hidden="true">${sv.kind === k ? icon('check') : ''}</span></button>`).join('')}</section>
+`;
+}
+
+/**
+ * Screen Saver → Schedule (4.1.0 dates): up to four times, each with When (every day, one date, or a range of dates, with Repeat
+ * yearly), its start and end, and its screen saver. The first one that holds wins, so the order can be changed.
+ */
+function scheduleRows(sv, use24) {
+  const rest = sv.kind === 'none' ? 'no screen saver' : SAVER_NAMES[sv.kind], n = sv.rules.length;
+  const rule = (r, i) => {
+    const when = r.when || 'daily', bad = ruleProblem(r), sel = (k, v, opts, label) => `<select class="field" data-saver-rule="${i}:${k}" aria-label="${label}">${opts.map(([o, t]) => `<option value="${o}" ${o === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    const date = (k, v, label) => `<label class="ck-when"><span>${label}</span><input class="field" type="date" data-saver-rule="${i}:${k}" value="${esc(v || '')}" aria-label="${label}, time ${i + 1}"></label>`;
+    return `<div class="sv-rule2${r.on === false ? ' off' : ''}" data-key="svr-${i}">
+          <div class="set-row inline sv-rh"><div><b>Time ${i + 1}</b><span>${esc(ruleDates(r))} · ${clockTimeText(r.from, use24)} – ${clockTimeText(r.to, use24)} · ${esc(SAVER_NAMES[r.kind])}${r.on === false ? ' · off' : ''}</span></div>
+            <button class="set-switch" data-act="saver" data-op="rule:${i}" data-k="on" data-v="${r.on === false}" role="switch" aria-checked="${r.on !== false}" aria-label="Time ${i + 1}"><span class="switch ${r.on === false ? '' : 'on'}"><i></i></span></button></div>
+          <div class="set-row"><div><b>When</b></div>${sel('when', when, [['daily', 'Every day'], ['date', 'Specific date'], ['range', 'Date range']], `When, time ${i + 1}`)}</div>
+          ${when === 'daily' ? '' : `<div class="set-row sv-dates">${date('start', r.start, when === 'range' ? 'From' : 'Date')}${when === 'range' ? date('end', r.end, 'To') : ''}</div>
+          <div class="set-row inline"><div><b>Repeat yearly</b><span>${r.yearly ? 'Every year on these dates, for holidays and birthdays' : 'Only in the year shown'}${r.start?.endsWith('-02-29') && r.yearly ? ' · February 29 holds only in leap years' : ''}</span></div>
+            <button class="set-switch" data-act="saver" data-op="rule:${i}" data-k="yearly" data-v="${!r.yearly}" role="switch" aria-checked="${!!r.yearly}" aria-label="Repeat yearly, time ${i + 1}"><span class="switch ${r.yearly ? 'on' : ''}"><i></i></span></button></div>`}
+          ${bad ? `<p class="set-note sv-bad" role="alert">${icon('alert')}${esc(bad)} · this time doesn’t start until it’s fixed</p>` : ''}
+          <div class="set-row sv-rule">${timeSelect(`${i}:from`, r.from, 'Start', use24, 'data-saver-rule')}${timeSelect(`${i}:to`, r.to, 'End', use24, 'data-saver-rule')}
+            ${svSelect(`data-saver-rule="${i}:kind"`, r.kind, `Screen saver, time ${i + 1}`)}</div>
+          <div class="set-row sv-racts"><span class="row-chips">${i ? `<button class="chip" data-act="saver" data-op="move:${i}" data-by="-1">${icon('up')}Earlier</button>` : ''}${i < n - 1 ? `<button class="chip" data-act="saver" data-op="move:${i}" data-by="1">${icon('down')}Later</button>` : ''}</span><button class="chip danger" data-act="saver" data-op="remove:${i}">${icon('trash')}Remove</button></div>
+        </div>`;
+  };
+  return `<section class="card" data-key="saver-rules">
+        <div class="card-h"><h3>Scheduled times</h3></div>
+        <p class="set-note">${n ? `Each starts its screen saver by itself and closes it at its end. If two hold at once, the first one listed wins. A time past midnight belongs to the day it starts. The rest of the time: ${esc(rest)}.` : `${esc(rest[0].toUpperCase() + rest.slice(1))} all day · add a time, for example Night Clock from 9 PM, or a holiday saver on its dates.`}</p>
+        ${sv.rules.map(rule).join('')}
+        <div class="set-row inline"><div><b>${n} of ${SAVER_RULES_MAX} times</b></div>${n < SAVER_RULES_MAX ? `<button class="chip" data-act="saver" data-op="add">${icon('plus')}Add a time</button>` : ''}</div>
+        ${n ? '<p class="set-note">If you close it early, it comes back after 5 minutes without a tap.</p>' : ''}
       </section>`;
 }
 
@@ -157,7 +203,7 @@ function timeRows(l, faces, set, motion) {
   return `${sw('time', t, 'Show the time', t ? 'The large time, with what goes with it' : 'Off · only what goes with it shows')}
         ${t ? seg('face', l.face || 'digital', 'Clock face', FACE_WORDS[l.face] || FACE_WORDS.digital, faces.map(f => [f, FACE_NAMES[f]])) : ''}
         ${t && l.face === 'analog' ? seg('dial', l.dial || 'plain', 'Dial', DIAL_WORDS[l.dial] || DIAL_WORDS.plain, [['plain', 'Plain'], ['numerals', 'Numbers'], ['minimal', 'Minimal']]) : ''}
-        ${t && dial ? sw('seconds', l.seconds === true, 'Seconds hand', !l.seconds ? 'Off · the hands move once a minute' : motion?.mode === 'on' ? 'Sweeps round the dial' : 'Hidden while animations are off or reduced on this display') : ''}
+        ${t && dial ? sw('seconds', l.seconds === true, 'Show seconds hand', !l.seconds ? 'Off · the hands move once a minute' : motion?.mode === 'on' ? 'Sweeps round the dial' : 'Hidden while animations are off or reduced on this display') : ''}
         ${t ? seg('timeSize', l.timeSize, 'Time size', 'How large the time is', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Largest']]) : ''}
         ${seg('textOpacity', l.textOpacity, 'Text strength', l.textOpacity === 100 ? 'Full · the time and everything with it' : 'Fainter, so more of the background shows through', TEXT_OPACITY.map(v => [v, `${v}%`]))}
         <div class="set-row"><div><b>Position</b><span>${POS_WORDS[l.pos] || 'The middle'} · Reduce burn-in still nudges it</span></div>

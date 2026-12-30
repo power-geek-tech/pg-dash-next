@@ -2,8 +2,8 @@
 // Device holds what applies to the whole display; Pages & features has one section for each part of the dashboard with settings
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
 import {doorbells, BELL_SECS, BELL_MAX} from '../core/doorbell.js';
-import {CAP_ALERTS_URL} from '../core/wxalerts.js';
-import {tilesSettings} from './tiles.js';
+import {CAP_ALERTS_URL, CAP_ALERTS_HACS} from '../core/wxalerts.js';
+import {tilesSettings, tilesNow} from './tiles.js';
 import {cleanTiles, tilesOn} from '../core/tileset.js';
 import {annSettings, annCanWord} from './announce.js';
 import {familySettings} from './family.js';
@@ -30,7 +30,7 @@ import {pageLayoutRow} from './pages.js';
 import {FILE_SKINS, SEASON_SKINS, INSPIRED_SKINS} from '../core/themefile.js';
 import {pageHaCards, haPageKey, MAX_HA_PAGES} from '../core/hacards.js';
 import {HA_PAGE_NOTES, haPageAsk, ISSUES_URL} from './hacards.js';
-import {PAGES, pageEntry, COVER_NAMES, SERVICES, SKINS, MODE_SKINS, IDLE_CHOICES, hasService, enabledPages, orderedPages, startPage, DOCKS, dockOf, dockPair, CLIMATE_SC_MAX} from '../core/profiles.js';
+import {PAGES, PRESETS, pageEntry, COVER_NAMES, SERVICES, SKINS, MODE_SKINS, IDLE_CHOICES, hasService, enabledPages, orderedPages, startPage, DOCKS, dockOf, dockPair, CLIMATE_SC_MAX} from '../core/profiles.js';
 import {floorRooms, roomOn, quickGroups} from '../core/quick.js';
 import {homePlayers} from '../core/players.js';
 import {colorFor} from './home.js';
@@ -38,13 +38,16 @@ import {clockCard, clockSwitch, clockHeadAction} from './clock.js';
 import {quickCard, pageName} from './quick.js';
 import {pgSettingsRow} from './pgbutton.js';
 import {alarmModes, ALARM_MODES} from '../core/actions.js';
-import {protectTargets, protectChosen, cleanProtect, armModes, armMode} from '../core/protect.js';
+import {protectTargets, protectChosen, cleanProtect, armModes, armMode, PROTECT_RUN, PROTECT_STATUS, protectedValue, protectStatus} from '../core/protect.js';
 import {reading} from './history.js';
 import {findPage} from './finder.js';
 import {contactList, CONTACT_WORDS} from '../core/finder.js';
 import {MONTH_NAMES, WEEKDAY_NAMES, NTH_NAMES, MAX_THEME_RULES, rangeText} from '../core/schedule.js';
-import {OS_NAMES, TYPE_NAMES, sizeInfo, sizesFor, hasDevice} from '../core/device.js';
+import {OS_NAMES, TYPE_NAMES, sizeInfo, sizesFor, hasDevice, SIZE_HELP} from '../core/device.js';
+import {displaysPane} from './displays.js';
+import {integrationRow} from './integ.js';
 import {zYear} from '../core/zone.js';
+import {shellPage} from './setshell.js';
 
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
@@ -60,6 +63,9 @@ const ACCENTS = {
 };
 // Background tints for the flat theme. Auto follows the time of day (night, dawn, day, dusk), as before.
 const TINT_SWATCHES = {auto: 'conic-gradient(#3b3f8f,#b0603a,#2f7a8a,#7a3d8f,#3b3f8f)', red: '#d9505e', green: '#3fae72', blue: '#4a86e0', purple: '#9a63d8', neutral: '#8a8f99'};
+const ACCENT_LABELS = {blue: 'Blue', sky: 'Sky', mint: 'Mint', iris: 'Iris', coral: 'Coral', amber: 'Amber'};
+// 4.1.0: Flat's Color, in everyday words (flat-styles.js: Neutral keeps one accent; By kind gives each page and kind of device its own hue).
+const COLOR_HELP = 'Choose one accent color for the whole dashboard (Neutral), or let device types use their own colors (By kind), such as amber for lights, teal for fans and violet for media. Your background stays neutral.';
 const TINT_NAMES = {auto: 'Time of day', red: 'Red', green: 'Green', blue: 'Blue', purple: 'Purple', neutral: 'Neutral'};
 // The themes, each with a small drawing of its Home page.
 export const SKIN_INFO = {
@@ -86,12 +92,12 @@ export const SKIN_INFO = {
 // chosen (ctx.thOpen: the groups opened or closed by a tap, for this visit). The chosen theme opens in place with its own settings.
 const EVERYDAY_SKINS = ['flat', 'studio', 'beach', 'lodge', 'chalet'];   // Starship and Synthwave are listed with the inspired themes; Beach House, Mountain Lodge and Ski Chalet here since 2.25.8
 const SKIN_GROUPS = [['everyday', 'Everyday', EVERYDAY_SKINS], ['seasonal', 'Seasonal', SEASON_SKINS], ['inspired', 'Inspired', SKINS.filter(k => !EVERYDAY_SKINS.includes(k) && !SEASON_SKINS.includes(k))]];
-function skinPicker(ctx) {
+function skinPicker(ctx, {opts = true} = {}) {
   const cur = ctx.p.skin, previewing = ctx.skinNow?.by === 'preview' ? ctx.skinNow.skin : null;
   const item = k => {
     const [name, note, art] = SKIN_INFO[k], on = cur === k, cut = note.lastIndexOf(' · ');
     const about = cut < 0 ? note : note.slice(0, cut);   // the light-or-dark tag after the name was removed in 2.25.11
-    const more = on ? skinOptions(ctx) : '';
+    const more = on && opts ? skinOptions(ctx) : '';
     return `<div class="th-item${on ? ' on' : ''}"><div class="th-head"><button class="th-row" data-act="set" data-k="skin" data-v="${k}" aria-pressed="${on}"><svg class="pv" viewBox="0 0 160 84" aria-hidden="true">${art}</svg>
         <span class="th-txt"><b>${name}</b><small>${about}</small></span>${on ? icon('check') : ''}</button>
         ${on ? '' : `<button class="chip th-try" data-act="th-preview" data-v="${k}" aria-label="Preview ${name} for 10 seconds"${previewing === k ? ' aria-pressed="true"' : ''}>${previewing === k ? 'Showing' : 'Preview'}</button>`}</div>${more ? `<div class="th-more">${more}</div>` : ''}</div>`;
@@ -167,13 +173,6 @@ function deviceWords(p) {
  * This device: what was chosen in setup. Change opens the same questions, without the Home room. The size of a tablet, or the
  * resolution of a computer's screen, can also be changed right here.
  */
-function deviceRow(p, d) {
-  const done = hasDevice(p), pc = p.os === 'computer', words = deviceWords(p).filter((w, i) => w && !(pc && i === 1));
-  const sizes = done && p.deviceSize ? `<div class="set-row"><div><b>${pc ? 'Screen resolution' : p.os === 'ios' ? 'iPad model' : 'Tablet size'}</b><span>${pc ? 'Only used where the browser can’t tell · text size follows the real screen' : 'Default spacing · layout follows the real screen'}</span></div>
-          <select class="field" data-set="deviceSize">${sizesFor(p.os).map(z => `<option value="${z.id}" ${z.id === p.deviceSize ? 'selected' : ''}>${esc(sizeWords(z))}${d?.os === p.os && d.deviceSize === z.id ? ' · Detected' : ''}</option>`).join('')}</select></div>` : '';
-  return `<div class="set-row inline"><div><b>System and type</b><span>${done ? esc(words.join(' · ')) : 'Not set up yet'}</span></div>
-          <button class="chip" data-act="device-edit">${done ? 'Change' : 'Set up'}</button></div>${sizes}`;
-}
 
 export const LAYOUT_NAMES = Object.fromEntries(LAYOUT_CHOICES);
 
@@ -193,30 +192,31 @@ export function updateCard({p, version, updStatus: u, updCheck: c, admin}) {
   const ago = c?.at ? Math.floor((Date.now() - c.at) / 60000) : null, checked = ago == null ? '' : ` · checked ${ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : ago < 1440 ? `${Math.floor(ago / 60)} h ago` : 'over a day ago'}`;
   const ha = u ? `<button class="chip" data-act="more" data-id="${esc(u.id)}">${icon('info')}Review Changes</button>` : '';
   let row;
-  if (!u) row = `<div class="set-row inline"><div><b>PG Dash (Next) ${esc(version)}</b><span>Not installed from the Marketplace · install it there for updates</span></div></div>`;
+  if (!u) row = `<div class="set-row inline"><div><b>Updates</b><span>Not installed from the Marketplace · install it there for updates</span></div></div>`;   // 4.1.0: the version has its own row above
   else if (!admin) row = `<div class="set-row inline"><div><b>${u.ready ? `PG Dash ${esc(u.version)} is ready` : `PG Dash (Next) ${esc(u.installed || version)}`}</b><span>An administrator checks for and installs updates</span></div></div>`;
   else {
     const [b, note] = u.installing ? [`Installing PG Dash ${esc(u.version)}…${u.percent != null ? ` ${u.percent}%` : ''}`, 'Every display reloads onto it at a quiet moment']
       : u.ready ? [`PG Dash ${esc(u.version)} is ready`, `You have ${esc(u.installed)}${checked}`]
         : u.unknown ? ['Home Assistant can’t tell right now', `You have ${esc(version)}${checked}`]
           : ['PG Dash is up to date', `You have ${esc(u.installed || version)}${checked}`];
-    const check = `<button class="chip" data-act="update-check"${c?.busy ? ' disabled aria-busy="true"' : ''}>${icon('refresh')}${c?.busy ? 'Checking…' : 'Check now'}</button>`;
+    const check = `<button class="chip" data-act="update-check"${c?.busy ? ' disabled aria-busy="true"' : ''}>${icon('refresh')}${c?.busy ? 'Checking…' : 'Check for updates'}</button>`;
     const go = u.ready ? '<button class="chip lit" data-act="update-notes">' + icon('download') + 'Update now</button>' : '';
     row = `<div class="set-row inline upd-row"><div><b role="status">${b}</b><span>${note}</span></div><div class="upd-btns">${u.installing ? '' : go || check}${ha}</div></div>`;
   }
   return `<section class="card" data-key="update-card">
-        <div class="card-h"><h3>Software update</h3></div>
+        <div class="card-h"><h3>PG Dash software update</h3></div>
+        <div class="set-row"><div><b>PG Dash version</b><span>${esc(version)}</span></div></div>
         ${fresh}${stale && !u.ready ? '' : row}
         ${setToggle('updateNotice', p.updateNotice, 'Update notice on Home Page', 'Admins: “PG Dash is ready” on Home · Later hides it until the next')}
       </section>`;
 }
 
-function aboutCard(ctx) {
+function aboutCard(ctx, full = false) {
   const {m, p, layout, version, browser, detected: d} = ctx;
   const [os, type, size] = deviceWords(p), kv = rows => `<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join('')}</div>`;
-  return `${updateCard(ctx)}<section class="card about" data-key="about">
-        <div class="card-h"><h3>Support information</h3><span class="sub">Screenshot this card when asking for help</span></div>
-        ${kv([['Version', `PG Dash (Next) ${version}`], ['Active layout', `${LAYOUT_NAMES[layout.name]}${layout.tiny ? ' (short screen)' : ''} · ${p.layout === 'auto' ? 'chosen automatically' : 'set in Layout & Pages'}`]])}
+  const support = `<section class="card about" data-key="about">
+        ${full ? '<div class="card-h"><h3>Support information</h3><span class="sub">Screenshot this card when asking for help</span></div>' : '<p class="set-note">Screenshot this page when asking for help. It names no rooms, people or addresses.</p>'}
+        ${kv([['PG Dash version', `PG Dash (Next) ${version}`], ['Active layout', `${LAYOUT_NAMES[layout.name]}${layout.tiny ? ' (short screen)' : ''} · ${p.layout === 'auto' ? 'chosen automatically' : 'set in Layout & Pages'}`]])}
         <div class="sect-t">Selected in setup</div>
         ${kv([['System', os || 'Not answered'], ['Device type', type || 'Not answered'], [p.os === 'computer' ? 'Resolution' : 'Model or size', size || (p.deviceType === 'phone' ? 'Not asked for phones' : 'Not answered')]])}
         <div class="sect-t">Detected on this device</div>
@@ -224,7 +224,12 @@ function aboutCard(ctx) {
           ...(d ? [['Orientation', d.width > d.height ? 'Landscape' : 'Portrait']] : []), ['Browser', browser ? `${browser.name}${browser.version ? ` ${browser.version}` : ''}` : 'Unknown']])}
         <div class="sect-t">This dashboard</div>
         ${kv([['Display ID', p.id], ['Found', `${Object.keys(m.rooms).length} rooms · ${Object.values(m.entities).filter(e => e.kind === 'light').length} lights · ${m.players.length} players · ${m.shortcuts.length} favorites`], ['Made by', '© 2026 Power Geek Technologies · MIT license']])}
-      </section>${haCard(ctx)}${githubCard()}${tutorialCard()}${supportCard()}`;   // Software update first; Help right above Support (2026-12-28)
+      </section>`;
+  if (full) return `${updateCard(ctx)}${support}${haCard(ctx)}${githubCard()}${tutorialCard()}${supportCard()}`;
+  if (ctx.sub === 'support') return support;
+  if (ctx.sub === 'ha') return haCard(ctx, true);
+  // 4.1.0 (the approved redesign): Support information and Home Assistant on pages of their own; Help right above Support (2026-12-28).
+  return `${updateCard(ctx)}${setCard('Support information', subRow('support', 'Support information', 'Device & dashboard'), {key: 'about-support'})}${setCard('Home Assistant', subRow('ha', 'Home Assistant', 'System information'), {key: 'about-ha'})}${githubCard()}${tutorialCard()}${supportCard()}`;   // Software update first; Help right above Support (2026-12-28)
 }
 
 /**
@@ -232,24 +237,26 @@ function aboutCard(ctx) {
  * Settings for displays in kiosk mode, where HA's sidebar is hidden. Settings opens in a pop-up, like Repairs, so closing
  * it comes back here. Only administrators can open HA's Settings or read the Supervisor, so others see Core only.
  */
-export function haCard({haInfo, admin}) {
+export function haCard({haInfo, admin}, bare = false) {
   const rows = haInfo?.length ? haInfo : [['Core', 'Unknown']], kv = `<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join('')}</div>`;
   const open = admin ? `<div class="set-row inline"><div><b>Home Assistant Settings</b><span>HA’s Settings here, for kiosk displays</span></div><button class="chip" data-act="ha-page" data-path="/config">${icon('settings')}Open</button></div>`
     : '<p class="set-note">An administrator sees the Supervisor, operating system and address here, and can open Home Assistant’s Settings.</p>';
   return `<section class="card about" data-key="ha-card">
-        <div class="card-h"><h3>Home Assistant</h3></div>
+        ${bare ? '' : '<div class="card-h"><h3>Home Assistant</h3></div>'}
         ${kv}${open}
       </section>`;
 }
 
+/** 4.1.0: what Copy diagnostic details' ⓘ says. It's what bugReport() gathers (src/core/bugreport.js): nothing is ever sent by itself. */
+const DIAG_HELP = 'Prepares troubleshooting details: PG Dash and Home Assistant versions, layout, browser and screen, what’s switched on, device counts and recent errors. Names, entity IDs and addresses are removed as far as PG Dash can. Review it first, then paste it into a GitHub issue if you choose; nothing is sent automatically.';
 /** Last in About (item 141): PG Dash's repository, and a way to report a bug as a new GitHub issue. */
 export const REPO_URL = ISSUES_URL.replace(/\/issues$/, '');
 export const ORG_URL = REPO_URL.replace(/\/[^/]+$/, '');
 export const githubCard = () => `<section class="card" data-key="github-card">
         <div class="card-h"><h3>Power Geek Tech on GitHub</h3></div>
         <div class="set-row gh-row"><div><b>PG Dash on GitHub</b><span>The code, the changelog and the guides</span></div>
-          <div class="set-links gh-links"><a class="chip" href="${REPO_URL}" target="_blank" rel="noopener">${icon('info')}<span><span class="gh-long">Open on </span>GitHub</span></a><a class="chip" href="${ISSUES_URL}/new" target="_blank" rel="noopener">${icon('alert')}<span>Report<span class="gh-long"> a</span> bug</span></a><a class="chip" href="${ORG_URL}" target="_blank" rel="noopener">${icon('apps')}<span>Other Apps</span></a></div></div>
-        <div class="set-row gh-row bug-row"><div><b>Details for a bug report</b><span>Versions, this browser and screen, and errors, with names, IDs and addresses taken out. You see it first; nothing is sent</span></div>
+          <div class="set-links gh-links"><a class="chip" href="${REPO_URL}" target="_blank" rel="noopener">${icon('github')}<span><span class="gh-long">Open on </span>GitHub</span></a><a class="chip" href="${ISSUES_URL}/new" target="_blank" rel="noopener">${icon('alert')}<span>Report<span class="gh-long"> a</span> bug</span></a><a class="chip" href="${ORG_URL}" target="_blank" rel="noopener">${icon('github')}<span>Other Apps</span></a></div></div>
+        <div class="set-row gh-row bug-row"><div><b>Copy diagnostic details</b><span>${DIAG_HELP}</span></div>
           <div class="set-links"><button class="chip bug-chip" data-act="bug-report">${icon('copy')}<span>Copy details</span></button></div></div>
       </section>`;
 
@@ -268,7 +275,7 @@ export const supportCard = () => `<section class="card" data-key="support-card">
 // ── building blocks ──
 
 const setCard = (title, body, {sub = '', key = '', end = ''} = {}) => `<section class="card"${key ? ` data-key="${key}"` : ''}>
-        ${title ? `<div class="card-h"><h3>${title}</h3>${sub ? `<span class="sub">${sub}</span>` : ''}${end ? `<span class="end">${end}</span>` : ''}</div>` : ''}
+        ${title || end ? `<div class="card-h"><h3>${title}</h3>${sub ? `<span class="sub">${sub}</span>` : ''}${end ? `<span class="end">${end}</span>` : ''}</div>` : ''}
         ${body}
       </section>`;
 /** An on/off setting saved under its own name in the profile. */
@@ -283,8 +290,10 @@ const itemRow = (i, name, attrs = '') => showRow(`${attrs} data-act="show-tap" d
 const onOf = items => `${items.filter(i => i.on).length} of ${items.length}`;
 
 /** The first card of a feature with a page of its own: whether this display shows that page, and its layout. */
-const pageCard = (ctx, k) => { const {p} = ctx; return setCard('', `<div class="page-list">${pageRow(p, k, `Show ${pageName(k, p)} page`)}</div>
-        ${hasService(p, k) ? pageLayoutRow(ctx, k) : `<p class="set-note">Off on this display. Its settings are kept for when it’s back on.</p>`}`, {key: `page-${k}`}); };
+const pageRows = (ctx, k) => `<div class="page-list">${pageRow(ctx.p, k, `Show ${pageName(k, ctx.p)} page`)}</div>
+        ${hasService(ctx.p, k) ? pageLayoutRow(ctx, k, undefined, k === 'media' ? MEDIA_LAYOUT_HELP : '') : `<p class="set-note">Off on this display. Its settings are kept for when it’s back on.</p>`}`;
+const pageCard = (ctx, k) => setCard('', pageRows(ctx, k), {key: `page-${k}`});
+const MEDIA_LAYOUT_HELP = 'Rearrange the large player and Media Players sections on this page. Reset restores the standard arrangement.';
 
 /** The devices of one kind with their switches, as Quick Setup lists them, whether or not their page is on now. */
 const featureItems = (m, p, key) => quickGroups({...p, services: [...SERVICES]}, m).find(g => g.key === key)?.items || [];
@@ -340,16 +349,46 @@ function spaceRows(p) {
 
 function devicePage(ctx) {
   const {m, p, layout, detected} = ctx;
+  if (ctx.sub === 'hardware') return hardwarePage(ctx);
+  if (ctx.sub === 'size') return sizePage(p, detected);
+  if (ctx.sub === 'displays') return displaysPane(ctx.displays || [], {ask: ctx.dispAsk, loc: ctx.loc || (typeof location === 'undefined' ? {origin: '', pathname: '/'} : location), admin: !!ctx.admin});
   const floors = [...m.floors.map(f => [f.name, f.rooms]), ...(m.unassignedRooms.length ? [['Other', m.unassignedRooms]] : [])].filter(([, rs]) => rs.length);
-  return setCard('', `<div class="set-row"><div><b>Name</b><span>${ctx.sync?.others?.length ? 'This device’s own name, so your synced devices can be told apart' : 'Tells displays apart · e.g. in exports'}</span></div><input class="field" data-set="name" aria-label="Name" value="${esc(p.name)}" maxlength="60"></div>
+  const done = hasDevice(p), words = deviceWords(p).filter((w, i) => w && !(p.os === 'computer' && i === 1)).slice(0, 2).join(' · ');
+  const n = (ctx.displays || []).length;
+  return setCard('Display identity', `<div class="set-row"><div><b>Name</b><span>${ctx.sync?.others?.length ? 'This device’s own name, so your synced devices can be told apart' : 'Tells displays apart · e.g. in exports'}</span></div><input class="field" data-set="name" aria-label="Name" value="${esc(p.name)}" maxlength="60"></div>
         <div class="set-row"><div><b>Home room</b><span>${layout.name === 'phone' || p.layout === 'phone' ? (m.rooms[p.room] ? 'Optional on a phone · Home shows no room’s devices; it picks the alarm clock and inside temperature' : 'Optional on a phone · Custom shows a card on Home with devices from any room, once it has a name or a device') : m.rooms[p.room] ? 'Its devices are on Home' : 'Custom · pick devices from any room'}</span></div>
-          <select class="field" data-set="room" aria-label="Home room"><option value="" ${m.rooms[p.room] ? '' : 'selected'}>Custom (no single room)</option>${floors.map(([n, rs]) => `<optgroup label="${esc(n)}">${rs.map(id => `<option value="${esc(id)}" ${id === p.room ? 'selected' : ''}>${esc(m.rooms[id].name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+          <select class="field" data-set="room" aria-label="Home room"><option value="" ${m.rooms[p.room] ? '' : 'selected'}>Custom (no single room)</option>${floors.map(([fl, rs]) => `<optgroup label="${esc(fl)}">${rs.map(id => `<option value="${esc(id)}" ${id === p.room ? 'selected' : ''}>${esc(m.rooms[id].name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
         ${m.rooms[p.room] ? '' : spaceRows(p)}
-        ${personRow(m, p)}`)
-    + formatsCard(ctx)
+        ${personRow(m, p)}
+        ${subRow('hardware', 'System and type', done ? words : 'Not set up yet')}
+        ${subRow('displays', 'Displays', n ? `${n} display${n === 1 ? '' : 's'}` : '')}`, {key: 'dev-identity'})
+    + setCard('Performance', setToggle('effects', p.effects !== false, 'Enhanced display effects', EFFECTS_NOTE), {key: 'dev-effects'})
     + lockCard(p)
-    + setCard('Device profile', deviceRow(p, detected) + syncRow(ctx.sync)
-      + `<div class="set-row inline dsp-row"><div><b>Displays</b><span>Rename them, tidy up old ones, or copy a link that sets up a new browser with one</span></div><div class="row-chips"><button class="chip" data-act="disp-open">${icon('tablet')}Manage displays</button><button class="chip" data-act="disp-link">${icon('copy')}Copy setup link</button></div></div>`);
+    + formatsCard(ctx)
+    + setCard('Sync', `${syncRow(ctx.sync)}
+        <div class="set-row inline dsp-row"><div><b>Setup link</b><span>A link that sets up a new browser with this display</span></div><div class="row-chips"><button class="chip" data-act="disp-open">${icon('tablet')}Manage displays</button><button class="chip" data-act="disp-link">${icon('copy')}Copy setup link</button></div></div>`, {key: 'dev-sync'});
+}
+
+/** Approved wording (4.1.0) for the ⓘ of Enhanced display effects. */
+export const EFFECTS_NOTE = 'Turn off to reduce animation and demanding visual effects on older or slower displays. Your dashboard controls still work, and your saved appearance choices are kept.';
+
+/**
+ * This Device → System and type: what setup asked (Change goes through those questions again), and Model or size, which opens the
+ * list of sizes with their examples (4.1.0: the one way to change it, as in the approved design; it saves `deviceSize` as before).
+ */
+function hardwarePage({p, detected: d}) {
+  const done = hasDevice(p), pc = p.os === 'computer', words = deviceWords(p).filter((w, i) => w && !(pc && i === 1));
+  const sizes = done && p.deviceType !== 'phone' ? sizesFor(p.os) : [], z = sizes.find(x => x.id === p.deviceSize);
+  return setCard('Device', `<div class="set-row inline"><div><b>System and type</b><span>${done ? esc(words.join(' · ')) : 'Not set up yet'}</span></div>
+          <button class="chip" data-act="device-edit">${done ? 'Change' : 'Set up'}</button></div>
+        ${sizes.length ? subRow('size', 'Model or size', z ? `${z.label} · ${z.range}` : 'Not set', {info: pc ? 'Only used where the browser can’t tell. Text size follows the real screen.' : SIZE_HELP}) : ''}`, {key: 'hw-card'})
+    + (d ? setCard('Detected on this device', `<div class="set-row"><div><b>System</b><span>${esc(OS_NAMES[d.os] || 'Unknown')}</span></div></div>${d.screen ? `<div class="set-row"><div><b>Screen</b><span>${esc(d.screen.join(' × '))}</span></div></div>` : ''}`, {key: 'hw-detected'}) : '');
+}
+/** Model or size: every size class for this system, with examples under each (one catalog with setup's, src/core/device.js). */
+function sizePage(p, d) {
+  const row = z => { const on = z.id === p.deviceSize, tag = d?.os === p.os && d.deviceSize === z.id ? ' · Detected' : '';
+    return `<button class="pgs-pick pgs-size" data-act="set" data-k="deviceSize" data-v="${esc(z.id)}" aria-pressed="${on}" data-key="size-${esc(z.id)}"><span class="pgs-pt"><b>${esc(z.label)} · ${esc(z.range)}${tag}</b><small>${esc(z.note)}</small></span><span class="pgs-check" aria-hidden="true">${on ? icon('check') : ''}</span></button>`; };
+  return setCard('', sizesFor(p.os).map(row).join(''), {key: 'size-card'});
 }
 
 /** Setup's Sync with another (punch list 50): the other devices this display is on, and on a synced one, Stop syncing. */
@@ -394,30 +433,32 @@ function roomChoice({m, p}) {
     : showRow(`data-act="show-tap" data-k="room" data-id="${esc(id)}" data-key="show-room-${esc(id)}"`, roomOn(p, m, id), m.rooms[id].name));
   return (rooms.length ? setCard('Rooms on this display', `<p class="set-note">Shown on Rooms, Climate and Media · ${p.rooms === 'all' ? 'new rooms appear by themselves' : 'new rooms stay off'}</p>
         ${floorRooms(m).map(([fid, name, rs]) => `<div data-key="sf-${esc(fid)}"><div class="sect-t">${esc(name)}</div><div class="page-list cols">${rs.map(roomRow).join('')}</div></div>`).join('')}`,
-      {sub: `${on} of ${rooms.length} on this display`, key: 'rooms-card', end: `<button class="chip" data-act="show-tap" data-k="rooms">${on === rooms.length ? 'Hide all' : 'Show all'}</button>`}) : '')
-    + quickCard(m, p);
+      {sub: `${on} of ${rooms.length} on this display`, key: 'rooms-card', end: `<button class="chip" data-act="show-tap" data-k="rooms">${on === rooms.length ? 'Hide all' : 'Show all'}</button>`}) : '');
 }
 
-function navigationPage({m, p, layout, states = {}, tabs = enabledPages(p)}) {
+function navigationPage({m, p, layout, states = {}, tabs = enabledPages(p), sub}) {
+  if (sub === 'pages') return pagesCard(p, layout);
+  if (sub === 'hapages') return haPagesCard(p) + haPagesAbout();
   const [up, side] = dockPair(p, layout.name), start = startPage(p), now = layout.width > layout.height ? side : up;
   const sides = DOCKS.map(d => [d, d[0].toUpperCase() + d.slice(1)]);
-  const dockRow = (k, title, when) => `<div class="set-row"><div><b>${title}</b><span>While ${when}${k === now ? ' · now' : ''}${k === 'dockPhoneWide' && !p.dockPhoneWide ? ' · as upright until you pick one' : ''}</span></div>
+  // 4.1.0: Dock position – Portrait and – Landscape, each with a small outline of the display held that way (decorative).
+  const dockRow = (k, title, shape, when) => `<div class="set-row"><div><b><span class="pgs-orient ${shape}" aria-hidden="true"></span>${title}</b><span>While ${when}${k === now ? ' · now' : ''}${k === 'dockPhoneWide' && !p.dockPhoneWide ? ' · as upright until you pick one' : ''}</span></div>
           ${seg(k, k === 'dockPhoneWide' ? dockOf(p, 'phone', true) : p[k], sides)}</div>`;
+  const pagesOn = enabledPages(p).length, all = orderedPages(p).length, hp = (p.haPages || []).length;
   return setCard('Layout', `<div class="set-row layout-row"><div><b>Layout</b><span>${p.layout === 'phone' ? 'Phone · one column, five page buttons and back-button support · on this device only' : 'Auto fits size and rotation · Phone for the HA app'}</span></div>${seg('layout', p.layout, LAYOUT_CHOICES)}</div>
-        ${dockRow(up, 'Dock position, upright', 'upright')}
-        ${dockRow(side, 'Dock position, landscape', 'sideways')}
+        ${dockRow(up, 'Dock position – Portrait', 'up', 'upright')}
+        ${dockRow(side, 'Dock position – Landscape', 'wide', 'sideways')}
         ${pgSettingsRow({m, p}, tabs)}
         ${layout.name === 'phone' ? '' : setToggle('hideSidebar', p.hideSidebar, 'Hide Home Assistant’s sidebar', p.hideSidebar ? 'PG Dash takes the full width · Home Assistant’s ☰ button at the top still opens the sidebar' : 'Off · on, PG Dash takes the full width')}
         ${setToggle('navScroll', p.navScroll, 'Scrolling dock', p.navScroll ? 'Phones: slide the dock when it doesn’t all fit' : 'On a phone, the first four page buttons stay put and the rest are under More')}`,
-  {sub: `now ${layout.width}×${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` · enlarged to ${Math.round(layout.zoom * 100)}%`}`})
-    + pagesCard(p, layout)
-    + haPagesCard(p)
+  {sub: `now ${layout.width}×${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` · enlarged to ${Math.round(layout.zoom * 100)}%`}`, key: 'nav-layout'})
+    + setCard('Pages', `${subRow('pages', 'Visible pages', `${pagesOn} of ${all}`)}
+        ${subRow('hapages', 'Pages of Home Assistant cards', hp ? `${hp} of ${MAX_HA_PAGES}` : 'None yet')}`, {key: 'nav-pages'})
     + setCard('Default page', `<div class="set-row"><div><b>Opens on</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage, p)} is off on this display, so ${pageName(start, p)} opens until it’s back on`}</span></div>
           <select class="field" data-set="defaultPage" aria-label="Default page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="set-row"><div><b>Return to the default page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start, p)}` : 'Stays on the last page'} · screen saver is separate</span></div>
           ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>
-        ${pageHelperRow(p, states)}`)
-    + haPagesAbout();
+        ${pageHelperRow(p, states)}`, {key: 'nav-start'});
 }
 
 /** Follow a helper, for Default Page (punch list 54): an input_select or input_text an automation sets to a page's name. */
@@ -507,29 +548,47 @@ function skinOptions({p, states, themeFile}) {
     state === 'failed' ? `<div class="set-row"><div><b>Couldn’t load the theme</b><span>Showing Flat until it does · it comes from beside PG Dash, or from jsDelivr</span></div><button class="chip" data-act="theme-retry" data-v="${k}">Retry</button></div>`
       : state === 'loading' ? row('Loading the theme…', '', 'Showing Flat meanwhile') : '',
     MODE_SKINS.includes(k) ? row('Mode', seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']]), p.theme === 'auto' ? (states?.['sun.sun'] ? 'Auto is light from sunrise and dark from sunset' : 'Auto follows Home Assistant’s dark mode until it has sun.sun') : '') : '',
-    k === 'flat' || SEASON_SKINS.includes(k) ? row('Color', seg('flatColor', p.flatColor, [['neutral', 'Neutral'], ['kind', 'By kind']]), p.flatColor === 'kind' ? 'A color for each page and kind of device' : 'Neutral surfaces with one accent') : '',
+    k === 'flat' || SEASON_SKINS.includes(k) ? row('Color', seg('flatColor', p.flatColor, [['neutral', 'Neutral'], ['kind', 'By kind']]), COLOR_HELP) : '',
+    MODE_SKINS.includes(k) && !INSPIRED_SKINS.includes(k) ? subRow('accent', 'Accent color', '', {key: 'sub-accent'}).replace('<span class="go">', `<span class="pgs-val"><i class="pgs-dot" style="--c:${ACCENTS[k][p.accent] || ACCENTS[k].blue}"></i>${esc(ACCENT_LABELS[p.accent] || 'Blue')}</span><span class="go">`) : '',
     k === 'flat' ? row('Background photo', p.flatPhoto ? '<button class="chip" data-act="flat-photo-clear">Clear background</button>' : `<label class="chip">${icon('upload')}Upload a background photo<input type="file" accept="image/*" data-flat-photo hidden></label>`, p.flatPhoto ? 'Your own photo, behind the cards · the theme’s colors stay the same' : 'From this device, behind the cards · theme colors stay') : '',
-    MODE_SKINS.includes(k) && !INSPIRED_SKINS.includes(k) ? row('Accent', `<div class="swatches">${Object.entries(ACCENTS[k]).map(([a, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${a}" aria-pressed="${p.accent === a}" aria-label="${a}"></button>`).join('')}</div>`) : '',
     k === 'studio' ? row('Background', `<div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([t, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${t}" aria-pressed="${p.tint === t}" aria-label="Background: ${TINT_NAMES[t]}"></button>`).join('')}</div>`, TINT_NAMES[p.tint] + (p.tint === 'auto' ? ' · night, dawn, day and dusk' : '')) : '',
   ].join('');
 }
 
 function lookPage(ctx) {
-  const {p, states} = ctx, skinNow = ctx.skinNow?.by === 'preview' ? ctx.skinNow.under : ctx.skinNow;
-  return setCard('Theme', `<div class="th-groups">${skinPicker(ctx)}</div>`, {sub: SKIN_INFO[p.skin][0]})
-    + '<div class="sect-t set-sect">General</div>'
-    + setCard('', setToggle('animations', p.animations, 'Animation', esc(ctx.motion?.why || (p.animations ? 'On' : 'Off'))), {key: 'motion-set'})
-    + scheduleCard({p, states, skinNow})
-    + birthdayCard(ctx)
-    + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color · a color bulb’s own color stays on its icon' : 'Off · each slider in its bulb’s color'));
+  const {p, states, sub} = ctx, skinNow = ctx.skinNow?.by === 'preview' ? ctx.skinNow.under : ctx.skinNow;
+  if (sub === 'theme') return setCard('', `<div class="th-groups">${skinPicker(ctx, {opts: false})}</div>`, {key: 'th-pick'});
+  if (sub === 'accent') return accentPage(p);
+  if (sub === 'schedule') return scheduleCard({p, states, skinNow});
+  if (sub === 'birthdays') return birthdayCard(ctx);
+  const {on = false, rules = []} = p.themeSchedule || {}, b = p.birthdays || {on: true, list: []};
+  const lite = p.effects === false, held = lite ? `<span class="pgs-val">Held still by Enhanced display effects</span>` : '';
+  return setCard('Theme', `${subRow('theme', 'Theme', SKIN_INFO[p.skin][0], {key: 'sub-theme'}).replace('<b>Theme</b>', `<span class="pgs-thumb sm" aria-hidden="true"><svg viewBox="0 0 160 84">${SKIN_INFO[p.skin][2]}</svg></span><b>Theme</b>`)}${skinOptions(ctx)}`, {key: 'look-theme'})
+    + setCard('General', `${setToggle('animations', p.animations, 'Animation', esc(ctx.motion?.why || (p.animations ? 'On' : 'Off'))).replace('<button class="set-switch"', `${held}<button class="set-switch"`)}
+        ${setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color · a color bulb’s own color stays on its icon' : 'Off · each slider in its bulb’s color')}`, {key: 'motion-set'})
+    + setCard('Scheduling', `${subRow('schedule', 'Theme schedule', on ? `On · ${rules.length} rule${rules.length === 1 ? '' : 's'}` : 'Off')}
+        ${subRow('birthdays', 'Birthdays', b.on ? `On${b.list?.length ? ` · ${b.list.length} ${b.list.length === 1 ? 'person' : 'people'}` : ''}` : 'Off')}`, {key: 'look-sched'});
 }
 
-function hiddenPage({m, p, household, states}) {
+/** Appearance → Accent color: the theme's six accents, each as its swatch beside its name. */
+function accentPage(p) {
+  if (!MODE_SKINS.includes(p.skin) || INSPIRED_SKINS.includes(p.skin)) return setCard('', `<div class="empty">${esc(SKIN_INFO[p.skin][0])} has its own colors, so there’s no accent to choose.</div>`, {key: 'accent-pick'});
+  const set = ACCENTS[p.skin];
+  return setCard('', Object.entries(set).map(([a, c]) => `<button class="pgs-pick pgs-accent" data-act="set" data-k="accent" data-v="${a}" aria-pressed="${p.accent === a}" data-key="acc-${a}"><span class="pgs-pt"><b><i class="pgs-dot" style="--c:${c}"></i>${ACCENT_LABELS[a]}</b></span><span class="pgs-check" aria-hidden="true">${p.accent === a ? icon('check') : ''}</span></button>`).join(''), {key: 'accent-pick'});
+}
+
+function hiddenPage({m, p, household, states, sub}) {
   const lists = hiddenLists(p), pages = [...PAGES.map(([k]) => k), 'other'].map(k => [k, lists.filter(([sec]) => hiddenPageOf(sec) === k)]).filter(([, l]) => l.length);
-  // One card per page (punch list 60), in the dashboard's page order, so everything hidden is in one place.
-  return (pages.length ? pages.map(([k, l]) => setCard(k === 'other' ? 'Other' : pageName(k, p), l.map(([sec, ids]) => hiddenGroup(m, sec, ids, sectionLabel(m, sec) !== pageName(k, p), p.showIds, states)).join(''), {sub: itemCount(hiddenTotal(l)), key: `hid-page-${k}`})).join('')
-    : setCard('Hidden on this display', '<div class="empty">Nothing. Press and hold anything on the dashboard and choose Hide to tidy a section. It only hides it there, on this display.</div>'))
-    + (household.hidden.length ? setCard('Hidden on every display', `<div class="hidden-list">${household.hidden.map(id => `<div class="gn"><span>${esc(states[id]?.attributes?.friendly_name || id)}</span><button class="chip" data-act="unhide" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`, {sub: 'An older setting'}) : '');
+  const every = household.hidden.length ? `<div class="hidden-list">${household.hidden.map(id => `<div class="gn"><span>${esc(states[id]?.attributes?.friendly_name || id)}</span><button class="chip" data-act="unhide" data-id="${esc(id)}">Show</button></div>`).join('')}</div>` : '';
+  // 4.1.0 (the approved redesign): one row per page with something hidden, each opening that page's list (punch list 60's cards).
+  if (sub === 'every') return setCard('', every || '<div class="empty">Nothing is hidden on every display.</div>', {key: 'hid-every'});
+  if (sub) {
+    const l = pages.find(([k]) => k === sub)?.[1] || [];
+    return setCard('', l.length ? l.map(([sec, ids]) => hiddenGroup(m, sec, ids, sectionLabel(m, sec) !== (sub === 'other' ? '' : pageName(sub, p)), p.showIds, states)).join('') : '<div class="empty">Nothing hidden here.</div>', {key: `hid-page-${sub}`});
+  }
+  return setCard('Hidden on this display', pages.length ? pages.map(([k, l]) => subRow(k, k === 'other' ? 'Other' : pageName(k, p), itemCount(hiddenTotal(l)))).join('')
+      : '<div class="empty">Nothing. Press and hold anything on the dashboard and choose Hide to tidy a section. It only hides it there, on this display.</div>', {key: 'hid-pages'})
+    + (every ? setCard('Hidden on every display', subRow('every', 'Every display', itemCount(household.hidden.length)), {key: 'hid-every-row'}) : '');
 }
 const itemCount = n => `${n} item${n === 1 ? '' : 's'}`;
 
@@ -541,7 +600,7 @@ const itemCount = n => `${n} item${n === 1 ? '' : 's'}`;
 function homeCardsCard(ctx) {
   const {m, p, layout} = ctx, kind = homeKind(layout.name), {ids: players, auto} = homePlayers(ctx), names = players.map(id => m.entities[id].name).join(', ');
   const sw = id => { const on = showsCard(p, id); return showRow(`data-act="${on ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${id}" data-key="hcs-${id}"`, on, homeCardName(ctx, id), {ic: HOME_CARD_INFO[id][1]}); };
-  const speakers = layout.name === 'phone' || !m.mediaAll.length ? '' : `<div class="set-row inline"><div><b>Speakers and TVs${m.rooms[p.room] ? ` in ${esc(m.rooms[p.room].name)}` : ''}</b><span>${auto ? (m.rooms[p.room] ? 'Automatic · what’s on in the room' : 'None') : esc(names) || 'None'}${m.rooms[p.room] ? layout.name === 'mini' ? ' · the Mini layout has no room for them on Home; other layouts show them' : ' · per Home room' : ''}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`
+  const speakers = layout.name === 'phone' || !m.mediaAll.length ? '' : `<div class="set-row inline"><div><b>Media Players${m.rooms[p.room] ? ` in ${esc(m.rooms[p.room].name)}` : ''}</b><span>${auto ? (m.rooms[p.room] ? 'Automatic · what’s on in the room' : 'None') : esc(names) || 'None'}${m.rooms[p.room] ? layout.name === 'mini' ? ' · the Mini layout has no room for them on Home; other layouts show them' : ' · per Home room' : ''}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`
     + (layout.name === 'phone' || layout.name === 'mini' ? '' : setToggle('mediaAdd', p.mediaAdd !== false, 'Add a speaker or TV box', p.mediaAdd !== false ? 'While the room has none · hold to hide' : 'Hidden · the room’s lights and shades get its space'));
   const opts = {clock: () => alarmRow(m, p, ctx.states) + timerSourceRow(ctx), media: () => speakers,
     sports: () => (showsCard(p, 'sports') ? `<div class="set-row inline"><div><b>Teams and shows</b><span>Which ones, and when the card shows</span></div><button class="chip" data-act="set-open" data-v="sports">${icon('settings')}Sports settings</button></div>` : '')};
@@ -585,23 +644,28 @@ const WR_REPO = 'https://github.com/power-geek-tech/ha-wrestling-tracker';
 const extLink = (href, ic, label) => `<a class="chip" href="${href}" target="_blank" rel="noopener">${icon(ic)}${label}</a>`;
 /** A "Good to know" card's list (3.0.0): each point a bold lead-in and its words, shared by Sports, Vehicles and Announcements. */
 export const infoList = items => `<ul class="set-info">${items.filter(Boolean).map(([lead, text, extra = '']) => `<li><b>${lead}</b> ${text}${extra}</li>`).join('')}</ul>`;
-/** The bottom of Settings → Sports (3.0.0), as Announcements ends: where the scores and shows come from, with each integration's page and its Marketplace entry. */
-const sportsAbout = () => setCard('Good to know', infoList([
+/** Settings → Sports → Good to know (3.0.0): where the scores and shows come from. */
+const sportsAbout = () => setCard('', infoList([
   ['Two free integrations.', 'The Sports page and Home’s Sports card are built from TeamTracker and Wrestling Tracker in Home Assistant. Every team and promotion you follow in them shows up by itself.'],
   ['PG Dash only reads them.', 'It installs nothing, gets no scores or shows of its own and sends nothing anywhere. Without either, PG Dash works the same, with no Sports page or card.'],
-  ['TeamTracker:', 'live scores, schedules and results from ESPN, one sensor per team.', `<div class="set-links">${extLink(TT_REPO, 'info', 'TeamTracker on GitHub')}${extLink(TT_INSTALL, 'download', 'Open in the Marketplace')}</div>`],
-  ['Wrestling Tracker:', 'upcoming shows, match cards and results for the wrestling promotions you follow.', `<div class="set-links">${extLink(WR_REPO, 'info', 'Wrestling Tracker on GitHub')}${extLink(WR_INSTALL, 'download', 'Open in the Marketplace')}</div>`],
 ]), {key: 'sports-about'});
-const wrInstallRow = `<div class="set-row inline"><div><b>Wrestling Tracker</b><span>Not installed · shows from WWE, AEW and more, on the Sports page and Home</span></div><a class="btn primary set-install" href="${WR_INSTALL}" target="_blank" rel="noopener">${icon('download')}Install the integration</a></div>`;
+/** Each integration's GitHub page and its Marketplace entry, wherever Sports names them. */
+const integrations = (src = {}) => integrationRow('TeamTracker', TT_REPO, TT_INSTALL, `${src.teams ? '' : 'Not installed · '}Live scores, schedules and results from ESPN, one sensor per team`)
+  + integrationRow('Wrestling Tracker', WR_REPO, WR_INSTALL, `${src.wrestling ? '' : 'Not installed · '}Upcoming shows, match cards and results from WWE, AEW and more`);
+const sportsEnd = src => `${setCard('Integrations', integrations(src), {key: 'sports-integ'})}${setCard('', subRow('about', 'Good to know'), {key: 'sports-more'})}`;
+/** 4.1.0: the one explanation Sports keeps in sight (approved wording). */
+const SPORTS_CALLOUT = '<p class="pgs-callout" data-key="sports-callout">Configure your teams and wrestling promotions in the Home Assistant integration. Once configured, they automatically appear in PG Dash.</p>';
 
 function sportsSettings(ctx) {
+  if (ctx.sub === 'about') return sportsAbout();
   const {p, layout, states} = ctx, teams = allTeams(states, p), page = pageCard(ctx, 'sports');
   // Each integration can be switched off on this display (3.0.0), for someone who doesn't follow wrestling or the teams.
   const src = sportsSources(states), srcRows = (src.teams ? setToggle('sportsTeamTracker', p.sportsTeamTracker !== false, 'Show TeamTracker', p.sportsTeamTracker !== false ? 'Your teams’ games, on the Sports page and Home' : 'Off · no teams on this display') : '')
     + (src.wrestling ? setToggle('sportsWrestling', p.sportsWrestling !== false, 'Show Wrestling Tracker', p.sportsWrestling !== false ? 'Your promotions’ shows, on the Sports page and Home' : 'Off · no wrestling on this display') : '')
-    + (src.wrestling ? '' : src.teams ? wrInstallRow : '');
-  if (!teams.length && srcRows) return page + setCard('Sports scores', `${srcRows}<div class="empty">Both are off on this display, so there’s no Sports page or card. Switch one on to bring them back.</div>`, {key: 'sports-set'}) + sportsAbout();
-  if (!teams.length) return page + setCard('Sports scores', `${src.wrestling ? '' : wrInstallRow}<div class="empty">No TeamTracker or Wrestling Tracker sensors yet. Add TeamTracker (one sensor per team) or Wrestling Tracker (your wrestling promotions) in Home Assistant, from the Home Assistant Marketplace, and the Sports page and Home’s Sports card appear.</div>`, {key: 'sports-set'}) + sportsAbout();
+
+  if (!teams.length && (ctx.sub === 'teams' || ctx.sub === 'shows')) return setCard('', `${SPORTS_CALLOUT}<div class="empty">No teams or shows yet.</div>`, {key: 'sports-teams'}) + setCard('Integrations', integrations(src), {key: 'sports-integ'});
+  if (!teams.length && srcRows) return page + setCard('Sports scores', `${SPORTS_CALLOUT}${srcRows}<div class="empty">Both are off on this display, so there’s no Sports page or card. Switch one on to bring them back.</div>`, {key: 'sports-set'}) + sportsEnd(src);
+  if (!teams.length) return page + setCard('Sports scores', `${SPORTS_CALLOUT}<div class="empty">No TeamTracker or Wrestling Tracker sensors yet. Add TeamTracker (one sensor per team) or Wrestling Tracker (your wrestling promotions) in Home Assistant, from the Home Assistant Marketplace, and the Sports page and Home’s Sports card appear.</div>`, {key: 'sports-set'}) + sportsEnd(src);
   // The Sports page (2.48.0) hides teams in its own section, by holding a card; Home's card has the switches below.
   const hid = (p.hidden?.teams || []).filter(id => teams.some(g => g.id === id)).length;
   const pageRow = hasService(p, 'sports') ? `<div class="set-row"><div><b>On the Sports page</b><span>${hid ? `${teams.length - hid} of ${teams.length} teams` : 'Every team'} · hold to rename, move or hide</span></div></div>` : '';
@@ -615,15 +679,21 @@ function sportsSettings(ctx) {
   const credit = teams.find(g => g.kind === 'show' && g.attribution)?.attribution, creditNote = credit ? `<p class="hint">Wrestling: ${esc(credit)}</p>` : '';
   // Cards for single shows (3.0.0): each show a followed promotion has, with a switch that adds a card with only that show.
   const mine = new Set(p.wrShows || []), shows = teams.filter(g => g.kind === 'show' && !g.showKey).flatMap(g => g.catalog.map(c => ({...c, promo: g.team.name})));
-  const showRows = shows.length ? `<div class="sect-t">Wrestling show cards</div><p class="hint">Add a card for one show, such as Raw only. The promotion’s own card stays until you hide it.</p>
+  const showRows = shows.length ? `<p class="set-note">Add a card for one show, such as Raw only. The promotion’s own card stays until you hide it.</p>
     <div class="page-list cols">${shows.map(c => showRow(`data-act="wr-show-card" data-v="${esc(c.key)}" data-key="wrs-set-${esc(c.key)}"`, mine.has(c.key), `${c.promo} ${c.label}`, {ic: 'trophy'})).join('')}</div>` : '';
-  // Three cards (punch list 60): where the scores come from, the Sports page, and Home's card.
-  const logos = setToggle('sportsLogos', p.sportsLogos !== false, 'Team logos', p.sportsLogos !== false ? 'Team logos and show artwork' : 'Off · each team’s short name on its own color');
-  const sources = setCard('Sports scores', `${srcRows}${wrNote}${logos}${creditNote}`, {key: 'sports-set'});
-  const pageSet = pageRow || showRows ? setCard('Sports page', `${pageRow}${showRows}`, {key: 'sports-page-set'}) : '';
-  const homeSet = homeKind(layout.name) ? setCard('Home’s Sports card', `${cardRow}<div class="page-list cols">${teams.map(row).join('')}</div>
-    <div class="set-row"><div><b>Show games</b><span>${p.sportsWhen === 'gameday' ? 'Only on game days · the card shows while a game is on today or just ended, and is gone the rest of the week' : 'Always · next, live or latest'}</span></div>${seg('sportsWhen', p.sportsWhen, [['always', 'Always'], ['gameday', 'Game days']])}</div>`, {sub: `${n} of ${teams.length}`, key: 'sports-home-set'}) : '';
-  return page + sources + pageSet + homeSet + hiddenCard(p, ['teams']) + sportsAbout();
+  // 4.1.0 (the approved redesign): Sports cards and Integrations here; the teams, the show cards and Good to know on pages of their own.
+  const logos = setToggle('sportsLogos', p.sportsLogos !== false, 'Team logos', 'Team logos and show artwork. Off: each team’s short name on its own color.');
+  const integ = setCard('Integrations', `${srcRows}${wrNote}${integrations(src)}`, {key: 'sports-integ'});
+  if (ctx.sub === 'teams') return setCard('', `${SPORTS_CALLOUT}${pageRow}`, {key: 'sports-teams'})
+    + (homeKind(layout.name) ? setCard('On Home’s Sports card', `${cardRow}<div class="page-list cols">${teams.map(row).join('')}</div>
+    <div class="set-row"><div><b>Show games</b><span>${p.sportsWhen === 'gameday' ? 'Only on game days: while a game is on today or just ended' : 'Always: the next, live or latest game'}</span></div>${seg('sportsWhen', p.sportsWhen, [['always', 'Always'], ['gameday', 'Game days']])}</div>`, {key: 'sports-home-set'}) : '')
+    + setCard('Integrations', integrations(src), {key: 'sports-integ'});
+  if (ctx.sub === 'shows') return showRows ? setCard('', showRows, {key: 'sports-page-set'}) : setCard('', '<div class="empty">No wrestling shows yet.</div>', {key: 'sports-page-set'});
+  return page + setCard('Sports cards', `${subRow('teams', 'Teams', some(teams.filter(g => g.kind !== 'show').length, 'team'))}
+        ${shows.length ? subRow('shows', 'Wrestling show cards', mine.size ? some(mine.size, 'show') : 'None') : ''}
+        ${logos}${creditNote}
+        ${homeKind(layout.name) ? openRow('home', 'Sports card on Home', onHome ? 'On' : 'Off') : ''}`, {key: 'sports-set'})
+    + integ + hiddenCard(p, ['teams']) + setCard('', subRow('about', 'Good to know'), {key: 'sports-more'});
 }
 
 /** All secure in Around the house: a row naming what was checked ('row'), or a chip beside the title ('chip', the default since 2.15.8). */
@@ -641,14 +711,29 @@ function classicPhotoRows(p) {
     + (on ? `<div class="set-row inline sub-row"><div><b>Gray when the lights are off</b><span>${p.roomsGray ? 'The picture is in gray while all the room’s lights are off · on the Rooms page too' : 'Off · in color · Rooms page too'}</span></div><button class="set-switch" data-act="set" data-k="roomsGray" data-v="${!p.roomsGray}" role="switch" aria-checked="${p.roomsGray}" aria-label="Gray when the lights are off"><span class="switch ${p.roomsGray ? 'on' : ''}"><i></i></span></button></div>` : '');
 }
 
+/** Home → Layouts & screens' value: how many screens Tiles has now. */
+const screensWord = ctx => some(tilesNow(ctx).screens.length, 'screen');
+
 function homePage(ctx) {
-  const {m, p, layout} = ctx, sec = hasService(p, 'security');
-  // 3.11.0 (item 156): Home style, Room photos and Page layout share one card, so each one-row card's padding isn't repeated.
-  return setCard('', tilesSettings(ctx) + (tilesOn(p, layout) ? '' : classicPhotoRows(p))
+  const {m, p, layout, sub} = ctx, sec = hasService(p, 'security'), tiles = tilesOn(p, layout);
+  if (sub === 'layout') return setCard('Appearance', tilesSettings(ctx, 'look'), {key: 'home-look'}) + setCard('Screens', tilesSettings(ctx, 'screens'), {key: 'home-screens'});
+  if (sub === 'clock') return setCard('', tilesSettings(ctx, 'clock'), {key: 'home-clock'});
+  if (sub === 'cards') return homeCardsCard(ctx) || setCard('', '<div class="empty">This layout has no cards to choose.</div>', {key: 'home-cards-set'});
+  if (sub === 'favorites') return setCard('', `<div class="set-row inline"><div><b>Favorites</b><span>Lights, scenes, scripts and more, one tap away on Home</span></div><span class="row-end">${p.shortcuts.length > 1 ? `<button class="chip" data-act="sc-arrange">${icon('grip')}Arrange</button>` : ''}<button class="chip" data-act="add-sc">${icon('plus')}Choose</button></span></div>
+      ${p.shortcuts.length ? `<div class="page-list">${p.shortcuts.filter(id => m.entities[id]).map(id => `<div class="page-row" data-key="fav-${esc(id)}"><b>${esc(itemName(m, id))}</b></div>`).join('')}</div>` : '<div class="empty">No favorites yet.</div>'}`, {key: 'sc-set'});
+  if (sub === 'around') return setCard('', `${setToggle('statusCard', p.statusCard, 'Show Around the house', statusNote(p, layout))}${p.statusCard && sec ? secureRow(p) : ''}${p.statusCard && sec && homeKind(layout.name) ? setToggle('statusAuto', p.statusAuto, 'Open it for something new', p.statusAuto ? 'Opens when something new needs attention, and closes once it’s dealt with' : 'Off · the closed card just updates its count') : ''}
+      ${p.statusCard ? subRow('lights', 'Excluded lights', (n => (n ? `${n}` : 'None'))((p.lightsIgnored || []).filter(id => m.entities[id]).length)) : ''}`, {key: 'status-card'});
+  if (sub === 'lights') return lightMonCard(ctx);
+  // 4.1.0 (the approved redesign): the settings used most stay here; screens, the clock tile, cards, favorites and Around the house have pages of their own.
+  const kind = homeKind(layout.name), cards = kind ? homeCards(kind).filter(id => id !== 'status' && id !== 'sc' && hasCard(ctx, id) && showsCard(p, id)).length : 0;
+  const t = cleanTiles(p.tiles);
+  const clockName = ['digital', 'stacked'].includes(t.clock) ? 'Digital' : ['plain', 'numerals', 'minimal'].includes(t.clock) ? 'Analog' : 'Bolt';
+  return setCard('Layout', tilesSettings(ctx, 'style') + (tiles ? tilesSettings(ctx, 'fx') + subRow('layout', 'Layouts & screens', screensWord(ctx)) + subRow('clock', 'Clock tile', clockName) : classicPhotoRows(p))
       + pageLayoutRow(ctx, 'home', `Fixed in the ${LAYOUT_NAMES[layout.name]} layout · larger screens can rearrange it`), {key: 'home-style'})
-    + homeCardsCard(ctx)
-    + setCard('Around the house', `${setToggle('statusCard', p.statusCard, 'Show Around the house', statusNote(p, layout))}${p.statusCard && sec ? secureRow(p) : ''}${p.statusCard && sec && homeKind(layout.name) ? setToggle('statusAuto', p.statusAuto, 'Open it for something new', p.statusAuto ? 'Opens for anything new · collapses once dealt with' : 'Off · a collapsed card only updates its number') : ''}`, {key: 'status-set'})
-    + setCard('', `<div class="set-row inline"><div><b>Favorites</b><span>${p.shortcuts.length} · lights, scenes, scripts and more</span></div><span class="row-end">${p.shortcuts.length > 1 ? `<button class="chip" data-act="sc-arrange">${icon('grip')}Arrange</button>` : ''}<button class="chip" data-act="add-sc">${icon('plus')}Choose</button></span></div>`, {key: 'sc-set'})
+    + setCard('On Home', `${homeCardsCard(ctx) ? subRow('cards', tiles ? 'Classic’s cards' : 'Cards on Home', kind ? `${cards} on` : '') : ''}
+        ${subRow('favorites', 'Favorites', p.shortcuts.length ? some(p.shortcuts.length, 'favorite') : 'None')}
+        ${subRow('around', 'Around the house', p.statusCard ? 'On' : 'Off')}`, {key: 'home-on'})
+    + setCard('Rooms', openRow('rooms', 'Room appearance', 'Rooms'), {key: 'home-rooms'})
     + hiddenCard(p, [`room:${homeRoomId(ctx) || p.room}`, `scenes:${p.room}`]);
 }
 
@@ -657,31 +742,43 @@ const ROOM_TILE_NOTES = {large: 'Every room gets a large square tile', short: 'S
 // Device tiles (3.7.0, item 111): lights, switches, fans and shades in a room's panel, Home's room card and Custom Home rooms.
 const DEVICE_TILE_NOTES = {auto: 'Small on phones and Mini, large on bigger screens', large: 'Large tiles, as before', small: 'Short tiles, so a room’s devices fit without scrolling',
   smallphoto: 'Small · photos show round, Home’s favorites too', photo: 'Large tiles · a device with a photo shows it behind its tile, the rest stay large · Home’s favorites too'};
-/** Photo tiles shown without their name (3.7.0): set per room from its hold menu, all undone here. Only rooms that still have a photo count. */
-function noNameCard(m, p) {
-  const n = (p.roomsNoName || []).filter(id => m.rooms[id]?.picture).length;
-  return setCard('', setToggle('photoNames', p.photoNames !== false, 'Names on photos', p.photoNames !== false ? 'Room names over photos · Rooms and Tiles' : 'Off · photos alone · names stay for screen readers and while arranging'), {key: 'rooms-photonames'})
-    + (p.photoNames === false ? '' : setCard('', `<div class="set-row"><div><b>Hidden names</b><span>${n ? `${n} room${n === 1 ? '’s name is' : 's’ names are'} hidden · hold a room to change it` : 'All shown · hold a room to hide one'}</span></div>${n ? '<button class="chip" data-act="room-names-all">Show all names</button>' : ''}</div>`, {key: 'rooms-noname'}));
-}
+/** 4.1.0: what Device tiles' ⓘ says, every choice at once (approved: Round is the photo in the icon's place; Photo fills the tile). */
+const DEVICE_TILES_HELP = 'Auto: small tiles on compact screens, large tiles on larger screens. Large: spacious full-size tiles. Small: shorter tiles to fit more devices. Round: small tiles with the device’s photo in a circle where the icon normally appears; devices without photos keep their icon. Photo: large tiles use the device’s photo as a background. Hold a light, switch, fan or shade to give it a photo. Also affects Home favorites.';
 /** How many rooms with a photo this display keeps in color under Gray when off (GitHub #42). */
 const keptColor = (p, m) => (p.roomsColor || []).filter(id => m.rooms[id]?.picture).length;
 
 function roomsPage(ctx) {
-  const {m, p} = ctx;
+  const {m, p, sub} = ctx, photos = p.roomTiles === 'photos';
+  if (sub === 'photos') return photoExceptions(m, p);
+  if (sub === 'list') return roomChoice(ctx) || setCard('', '<div class="empty">Home Assistant has no areas yet.</div>', {key: 'rooms-card'});
+  if (sub === 'laundry') return laundryCard(ctx);
+  if (sub === 'quick') return quickCard(m, p);
+  // 4.1.0 (the approved redesign): appearance and the room popup here; which rooms, washers and dryers and Quick Setup on pages of their own.
+  const rooms = Object.keys(m.rooms), on = rooms.filter(id => roomOn(p, m, id)).length, ex = keptColor(p, m) + noNames(m, p);
   return pageCard(ctx, 'rooms')
-    + setCard('', `<div class="set-row"><div><b>Room tiles</b><span>${ROOM_TILE_NOTES[p.roomTiles]}</span></div>${seg('roomTiles', p.roomTiles, [['large', 'Large'], ['short', 'Short'], ['photos', 'Photos']])}</div>`)
-    + setCard('', `<div class="set-row"><div><b>Room line</b><span>${p.roomIcons === 'icons' ? 'Icons with a count · a bulb for lights on, a plug for switches, a door for a door open, a speaker while playing · on every room tile' : 'Words · Door open, 3 lights on, Playing…'}</span></div>${seg('roomIcons', p.roomIcons, [['text', 'Text'], ['icons', 'Icons']])}</div>`, {key: 'room-line'})
-    + (p.roomTiles === 'photos' ? setCard('', setToggle('roomsGray', p.roomsGray, 'Gray when the lights are off', p.roomsGray ? `A room’s photo is in gray while all its lights are off, in color once one is on · ${keptColor(p, m) ? `${keptColor(p, m)} kept in color` : 'rooms with no lights stay in color'} · hold a room to change it` : 'Off · every photo in color'), {key: 'rooms-gray'}) : '')
-    + (p.roomTiles === 'photos' ? noNameCard(m, p) : '')
-    + setCard('', `<div class="set-row"><div><b>Device tiles</b><span>${DEVICE_TILE_NOTES[p.deviceTiles] || DEVICE_TILE_NOTES.large} · hold a light, switch, fan or shade to give it a photo</span></div>${seg('deviceTiles', p.deviceTiles, [['auto', 'Auto'], ['large', 'Large'], ['small', 'Small'], ['smallphoto', 'Round'], ['photo', 'Photo']])}</div>`, {key: 'device-tiles'})
-    + setCard('', setToggle('roomPopPhoto', p.roomPopPhoto, 'Room photo in the popup', p.roomPopPhoto ? 'The area photo behind the popup’s heading' : 'Off · the room popup’s heading has its icon only'), {key: 'room-pop-photo'})
-    + setCard('', setToggle('roomActivity', p.roomActivity, 'Room activity', p.roomActivity ? 'A clock button in each popup · today, yesterday, this week' : 'Off · no activity button in the room popup'), {key: 'room-activity'})
-    + setCard('', setToggle('airTips', p.airTips, 'Airing tips', p.airTips ? 'A short line in a room’s popup and on its card when it’s stuffy (CO₂), humid or warm and opening a window would help · rules of thumb' : 'Off · rooms show their readings only'), {key: 'air-tips'})
-    + setCard('', setToggle('roomCamera', p.roomCamera, 'Room camera', p.roomCamera ? 'A camera button opens its live view · not for cameras hidden on Security' : 'Off · cameras only on Security'), {key: 'room-camera'})
-    + roomChoice(ctx)
-    + lightMonCard(ctx)
-    + laundryCard(ctx)
+    + setCard('Room appearance', `<div class="set-row"><div><b>Room tiles</b><span>${ROOM_TILE_NOTES[p.roomTiles]}</span></div>${seg('roomTiles', p.roomTiles, [['large', 'Large'], ['short', 'Short'], ['photos', 'Photos']])}</div>
+        <div class="set-row" data-key="room-line"><div><b>Room line</b><span>${p.roomIcons === 'icons' ? 'Icons with a count for lights on, open doors and what’s playing' : 'Words, such as Door open or 3 lights on'}</span></div>${seg('roomIcons', p.roomIcons, [['text', 'Text'], ['icons', 'Icons']])}</div>
+        <div class="set-row" data-key="device-tiles"><div><b>Device tiles</b><span>${DEVICE_TILES_HELP}</span></div>${seg('deviceTiles', p.deviceTiles, [['auto', 'Auto'], ['large', 'Large'], ['small', 'Small'], ['smallphoto', 'Round'], ['photo', 'Photo']])}</div>
+        ${photos ? setToggle('roomsGray', p.roomsGray, 'Gray when the lights are off', 'A room’s photo turns gray while all its lights are off. Rooms with no lights stay in color.') : ''}
+        ${photos ? setToggle('photoNames', p.photoNames !== false, 'Names on photos', 'The room’s name over its photo. Screen readers always hear it.') : ''}
+        ${photos ? subRow('photos', 'Photo exceptions', ex ? `${ex}` : 'None', {info: 'Rooms kept in color, or shown without their name. Hold a room to change it.'}) : ''}`, {key: 'rooms-look'})
+    + setCard('Room popup', `${setToggle('roomPopPhoto', p.roomPopPhoto, 'Room photo in the popup', 'The area’s photo behind the popup’s heading.')}
+        ${setToggle('roomActivity', p.roomActivity, 'Room activity', 'What happened in the room today, yesterday and this week.')}
+        ${setToggle('airTips', p.airTips, 'Airing tips', 'A short tip when a room is stuffy (CO₂), humid or warm and opening a window would help.')}
+        ${setToggle('roomCamera', p.roomCamera, 'Room camera', 'A camera button for the room’s live view. Cameras hidden on Security are left out.')}`, {key: 'rooms-popup'})
+    + setCard('Rooms & devices', `${subRow('list', 'Rooms on this display', rooms.length ? `${on} of ${rooms.length}` : 'None')}
+        ${subRow('laundry', 'Washers & dryers', (n => (n ? some(n, 'appliance') : 'None'))((m.laundry || []).length))}
+        ${subRow('quick', 'Quick Setup', p.preset ? PRESETS[p.preset]?.label || '' : '')}`, {key: 'rooms-devices'})
     + hiddenCard(p, ['rooms']);
+}
+
+/** Rooms → Photo exceptions (4.1.0): rooms kept in color under Gray when off (GitHub #42), and photos shown without their name (3.7.0). */
+const noNames = (m, p) => (p.photoNames === false ? 0 : (p.roomsNoName || []).filter(id => m.rooms[id]?.picture).length);
+function photoExceptions(m, p) {
+  if (p.roomTiles !== 'photos') return setCard('', '<div class="empty">These apply when Room tiles is set to Photos.</div>', {key: 'rooms-exceptions'});
+  const kept = keptColor(p, m), n = noNames(m, p);
+  return setCard('', `${p.roomsGray ? `<div class="set-row"><div><b>Kept in color</b><span>${kept ? `${kept} room${kept === 1 ? '' : 's'} · hold a room to change it` : 'None · hold a room to keep it in color'}</span></div></div>` : ''}
+      <div class="set-row" data-key="rooms-noname"><div><b>Hidden names</b><span>${n ? `${n} room${n === 1 ? '’s name is' : 's’ names are'} hidden · hold a room to change it` : 'All shown · hold a room to hide one'}</span></div>${n ? '<button class="chip" data-act="room-names-all">Show all names</button>' : ''}</div>`, {key: 'rooms-exceptions'});
 }
 
 // Washers and dryers (item 166): the ones found, and the sensors each uses; a tap changes them, Add one PG Dash missed.
@@ -719,17 +816,24 @@ function readingsCard({m, p}) {
 }
 
 function climatePage(ctx) {
-  const {m, p, weather} = ctx, items = featureItems(m, p, 'thermostats');
-  return pageCard(ctx, 'climate')
-    + (items.length ? setCard('Thermostats', `<div class="page-list cols">${items.map(i => itemRow(i, itemName(m, i.id))).join('')}</div>`, {sub: `${onOf(items)} on this display`}) : '')
-    + climateScSetting(m, p)
-    + stepsCard(m, p)
-    + readingsCard(ctx)
-    + hiddenCard(p, ['climate', 'sensors', 'climate-sc'])
-    + (sourceChoices(ctx, 'in').groups.length ? setCard('Inside temperature', sourceRow(ctx, 'in', 'inside', 'Thermostat or sensor', 'For the Inside tile on Home'), {key: 'inside-card'}) : '')
-    + setCard('Weather', `${weather ? `<div class="page-list">${pageRow(p, 'weather', 'Show Weather page')}</div>` : ''}${weather ? sourceRow(ctx, 'out', 'weather', 'Source', 'For Home, the forecast and the screen saver') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
+  const {m, p, weather, sub} = ctx, items = featureItems(m, p, 'thermostats');
+  const capNote = ctx.alertSource && !ctx.alertSource() ? 'Not installed · add it in Devices &amp; services after installing, and pick your country’s service · your location fills in' : 'Official weather warnings, shown in Alerts and on the Weather page';
+  if (sub === 'thermostats') return items.length ? setCard('', `<div class="page-list cols">${items.map(i => itemRow(i, itemName(m, i.id))).join('')}</div>`, {key: 'thermostats-card'}) : setCard('', '<div class="empty">No thermostats in Home Assistant.</div>', {key: 'thermostats-card'});
+  if (sub === 'readings') return readingsCard(ctx) || setCard('', '<div class="empty">No temperature sensors found.</div>', {key: 'readings-card'});
+  if (sub === 'favorites') return climateScSetting(m, p);
+  if (sub === 'alerts') return setCard('', integrationRow('CAP Alerts', CAP_ALERTS_URL, CAP_ALERTS_HACS, capNote), {key: 'wx-alerts-how'});
+  // 4.1.0 (the approved redesign): one Climate group and one Weather group; lists of thermostats, rooms and favorites on pages of their own.
+  const favs = p.climateShortcuts.filter(id => m.entities[id]).length, rooms = floorRooms(m).flatMap(([, , rs]) => rs), picked = rooms.filter(id => m.rooms[id].picked?.temperature).length;
+  return setCard('Climate', `${pageRows(ctx, 'climate')}
+        ${items.length ? subRow('thermostats', 'Thermostats', onOf(items)) : ''}
+        ${stepsRow(m, p)}
+        ${Object.values(m.sensors || {}).some(s => !s.air) ? subRow('readings', 'Room readings', picked ? `${picked} chosen here` : 'Automatic') : ''}
+        ${sourceChoices(ctx, 'in').groups.length ? sourceRow(ctx, 'in', 'inside', 'Inside temperature', 'The Inside tile on Home') : ''}
+        ${subRow('favorites', 'Favorites', favs ? some(favs, 'favorite') : 'None')}`, {key: 'climate-set'})
+    + setCard('Weather', `${weather ? `<div class="page-list">${pageRow(p, 'weather', 'Show Weather page')}</div>` : ''}${weather ? sourceRow(ctx, 'out', 'weather', 'Weather source', 'Used for Home, the forecast and the screen saver') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
         ${clockSwitch('weather', p.clock.weather, 'Weather on the screen saver', 'The temperature and conditions outside')}
-        ${ctx.alertSource && !ctx.alertSource() ? `<p class="set-note" data-key="wx-alerts-how"><b>Weather warnings:</b> install <a href="${CAP_ALERTS_URL}" target="_blank" rel="noopener">CAP Alerts</a> from the Marketplace, add it in Devices &amp; services, pick your country’s service · your location fills in</p>` : ''}`, {key: 'weather-card'});
+        ${subRow('alerts', 'Weather warnings', ctx.alertSource && !ctx.alertSource() ? 'Not installed' : 'CAP Alerts')}`, {key: 'weather-card'})
+    + hiddenCard(p, ['climate', 'sensors', 'climate-sc']);
 }
 
 // Shortcuts on the Climate page (2.37.0): a light, switch, fan or shade, for a fan by the thermostat or the shades on a sunny window.
@@ -740,23 +844,25 @@ function climateScSetting(m, p) {
 
 // Temperature steps: how thermostats show their temperature and setting, and how far a tap or drag moves it. Half degrees can't go
 // finer than a thermostat accepts, so one that only takes whole degrees is named.
-function stepsCard(m, p) {
+function stepsRow(m, p) {
   if (!m.climates.length) return '';
   const whole = p.tempStep === 'half' ? m.climates.map(id => m.entities[id]).filter(halfFallsBack).map(e => itemName(m, e.id)) : [];
   const sub = whole.length ? `${whole.join(', ')} ${whole.length === 1 ? 'only takes' : 'only take'} whole degrees, so ${whole.length === 1 ? 'it stays' : 'they stay'} at 1°`
-    : 'Display and step size';
-  return setCard('Temperature steps', `<div class="set-row"><div><b>Thermostats</b><span>${esc(sub)}</span></div>${seg('tempStep', p.tempStep, [['auto', 'Automatic'], ['whole', 'Whole degrees (68°)'], ['half', 'Half degrees (67.5°)']])}</div>`, {key: 'steps-card'});
+    : 'How thermostats show their temperature, and how far one tap moves it. A thermostat that can’t take half degrees keeps its own step.';
+  return `<div class="set-row" data-key="steps-card"><div><b>Temperature steps</b><span>${esc(sub)}</span></div>${seg('tempStep', p.tempStep, [['auto', 'Automatic'], ['whole', 'Whole degrees (68°)'], ['half', 'Half degrees (67.5°)']])}</div>`;
 }
 
 // The one list of speakers and TVs: what's on here is what the Media page, Home and the rooms can show.
 function mediaPage(ctx) {
-  const {m, p} = ctx, items = featureItems(m, p, 'players');
+  const {m, p, sub} = ctx, items = featureItems(m, p, 'players');
   const label = i => { const name = itemName(m, i.id), room = m.rooms[m.entities[i.id]?.room]?.name; return room && !name.toLowerCase().includes(room.toLowerCase()) ? `${room} · ${name}` : name; };
-  return pageCard(ctx, 'media')
-    + (m.mediaAll.length ? setCard('', setToggle('mediaByRoom', p.mediaByRoom, 'Group by room', p.mediaByRoom ? 'By room · no room last' : 'Off · one list of every speaker and TV'), {key: 'media-byroom'}) : '')
-    + (m.mediaAll.length ? setCard('Speakers & TVs', `<p class="set-note">Only the ones on show, everywhere · hold a name for its ID</p>
+  if (sub === 'players') return setCard('', `<p class="set-note">Only the ones switched on show anywhere on this display · hold a name for its ID</p>
         ${items.length ? `<div class="page-list cols">${items.map(i => [i, label(i)]).sort((a, b) => a[1].localeCompare(b[1])).map(([i, name]) => itemRow(i, name, `data-hold="player.${esc(i.id)}"`)).join('')}</div>` : '<div class="empty">None yet. Add one from the full list.</div>'}`,
-      {sub: `${onOf(items)} on this display`, key: 'players-card', end: `<button class="chip" data-act="player-add-open">${icon('plus')}Add</button>`}) : '');
+      {key: 'players-card', end: `<button class="chip" data-act="player-add-open">${icon('plus')}Add</button>`, sub: `${onOf(items)} on`});
+  // 4.1.0 (the approved redesign): the page and its layout here, the list of Media Players on a page of its own.
+  return setCard('Page', `${pageRows(ctx, 'media')}${m.mediaAll.length ? setToggle('mediaByRoom', p.mediaByRoom, 'Group by room', 'Media Players under their rooms, with any without a room last.') : ''}`, {key: 'page-media'})
+    + (m.mediaAll.length ? setCard('Media Players', subRow('players', 'Media Players', onOf(items)), {key: 'media-players'}) : '')
+    + hiddenCard(p, ['players']);
 }
 
 // What each door and window sensor counts as. PG Dash goes by the name; a tap corrects it on this display.
@@ -785,20 +891,66 @@ function doorbellCard(ctx) {
 }
 
 function securityPage(ctx) {
-  const {m, p} = ctx;
+  const {m, p, sub} = ctx;
+  if (sub === 'protect') return protectPage(ctx);
+  if (sub === 'bell') return doorbellCard(ctx);
+  if (sub === 'cameras') return camerasCard(ctx) || setCard('', '<div class="empty">No cameras on the Security page.</div>', {key: 'cameras-none'});
+  if (sub === 'contacts') return contactsCard(ctx) || setCard('', '<div class="empty">No door or window sensors found.</div>', {key: 'contacts-none'});
+  if (sub === 'unwatched') return secureMonCard(ctx) || setCard('', '<div class="empty">None · hold a lock or garage door in Around the house’s Locks &amp; garage popup to leave it out.</div>', {key: 'secure-mon'});
   const panels = m.alarmPanels.map(id => m.entities[id]).filter(e => e && alarmModes(e).length > 1);
-  const cur = panels.find(e => e.id === p.alarmPanel);
+  const cur = panels.find(e => e.id === p.alarmPanel), pr = cleanProtect(p.protect), bell = p.doorbell?.on;
+  const cams = m.cameras.filter(id => m.entities[id]), live = cams.filter(id => (p.liveCameras || []).includes(id)).length, unw = (p.secureIgnored || []).filter(id => m.entities[id]).length;
+  const t = protectTargets(m, p), targets = t.locks.length + t.garages.length + t.shutters.length + t.alarm.length + t.cars.length;
+  // 4.1.0: Around the house on Home is set in Home Page only; the shortcut to it that was here is gone.
   return pageCard(ctx, 'security')
-    + setCard('', `${setToggle('confirmSecurity', p.confirmSecurity, 'Confirm sensitive security actions', p.confirmSecurity ? 'Asks first: unlock, open the garage, arm, disarm' : 'Off · one tap unlocks, opens, arms or disarms. Home Assistant permissions and alarm PINs still apply')}
+    + setCard('Protection', `${setToggle('confirmSecurity', p.confirmSecurity, 'Confirm sensitive security actions', p.confirmSecurity ? 'Asks first: unlock, open the garage, arm, disarm' : 'Off · one tap unlocks, opens, arms or disarms. Home Assistant permissions and alarm PINs still apply')}
         ${panels.length ? `<div class="set-row"><div><b>Alarm panel</b><span>${cur ? 'Arm and disarm from the Security page' : 'Hidden · doors, locks and cameras show either way'}</span></div>
-          <select class="field" data-set="alarmPanel" aria-label="Alarm panel"><option value="">Off</option>${panels.map(e => `<option value="${esc(e.id)}" ${e === cur ? 'selected' : ''}>${esc(e.fullName)}${e.available ? '' : ' (offline)'}</option>`).join('')}</select></div>` : ''}`)
-    + protectCard(ctx)
-    + secureMonCard(ctx)
-    + doorbellCard(ctx)
-    + camerasCard(ctx)
-    + contactsCard(ctx)
-    + setCard('', `<div class="set-row inline"><div><b>Around the house on Home</b><span>Set in Home Page</span></div><button class="chip" data-act="set-open" data-v="home">${icon('home')}Home Page</button></div>`, {key: 'sec-status-link'})
+          <select class="field" data-set="alarmPanel" aria-label="Alarm panel"><option value="">Off</option>${panels.map(e => `<option value="${esc(e.id)}" ${e === cur ? 'selected' : ''}>${esc(e.fullName)}${e.available ? '' : ' (offline)'}</option>`).join('')}</select></div>` : ''}
+        ${targets || pr.mode === 'custom' || ctx.states && Object.keys(ctx.states).some(id => PROTECT_RUN.test(id)) ? subRow('protect', 'Protect This House', pr.mode === 'custom' ? 'Script or scene' : `Built-in · ${protectChosen(m, p).length} included`) : ''}`, {key: 'sec-protection'})
+    + setCard('Devices', `${subRow('bell', 'Doorbell', bell ? 'On' : 'Off')}
+        ${subRow('cameras', 'Cameras', cams.length ? `${live} of ${cams.length} live` : 'None')}
+        ${subRow('contacts', 'Doors & windows', `${contactList(m).length}`)}
+        ${subRow('unwatched', 'Not watched on Home', unw ? `${unw}` : 'None')}`, {key: 'sec-devices'})
     + hiddenCard(p, ['cameras', 'locks', 'doors-out', 'doors-in', 'safety', 'security', 'ptz', 'ptzp']);
+}
+
+/**
+ * Security → Protect This House (4.1.0): Built-in protection (the 3.1.0 list) or a Home Assistant script or scene, with the status
+ * entity that says when the house is protected. Each mode's choices stay saved while the other is on.
+ */
+function protectPage(ctx) {
+  const {p, states = {}} = ctx, c = cleanProtect(p.protect), custom = c.mode === 'custom';
+  const mode = `<div class="set-row"><div><b>Mode</b><span>${custom ? 'Runs one Home Assistant script or scene of yours' : 'Locks, closes and arms what’s ticked below'}</span></div>
+      <select class="field" data-protect="mode" aria-label="Protect This House mode"><option value="builtin" ${custom ? '' : 'selected'}>Built-in protection</option><option value="custom" ${custom ? 'selected' : ''}>Home Assistant script or scene</option></select></div>`;
+  return setCard('', mode, {key: 'protect-mode'}) + (custom ? protectCustomCards(states, c, ctx) : protectCard(ctx) || setCard('', '<div class="empty">No locks, garage doors, gates or shutters found.</div>', {key: 'protect-card'}));
+}
+
+/** Protected status's list, by kind: the likeliest first (a template binary sensor is what Settings recommends). */
+const STATUS_KINDS = [['binary_sensor', 'Binary sensors'], ['input_boolean', 'Toggle helpers'], ['alarm_control_panel', 'Alarm panels'], ['input_select', 'Dropdown helpers'], ['group', 'Groups'], ['select', 'Selects'], ['sensor', 'Sensors'], ['switch', 'Switches']];
+const sName = (states, id) => states[id]?.attributes?.friendly_name || id;
+function protectCustomCards(states, c, ctx) {
+  const ids = Object.keys(states), byName = (a, b) => sName(states, a).localeCompare(sName(states, b));
+  // A house can have thousands of sensors and switches (a real one: 2,300 candidates), too many for one list on an older tablet. So the
+  // list leaves out readings that are numbers, and Home Assistant's own settings and diagnostics or hidden entities; the one chosen
+  // always stays. Grouped by kind, the likeliest first.
+  const reg = ctx.registry || new Map(), num = id => /^sensor\./.test(id) && states[id].state !== '' && Number.isFinite(Number(states[id].state));
+  const usable = id => id === c.status || (!reg.get(id)?.entity_category && !reg.get(id)?.hidden && !reg.get(id)?.hidden_by && !num(id));
+  const runs = ids.filter(id => PROTECT_RUN.test(id)).sort(byName), stats = ids.filter(id => PROTECT_STATUS.test(id) && usable(id)).sort(byName);
+  const opt = (id, cur) => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(sName(states, id))} · ${esc(id)}</option>`;
+  const missing = (id, list) => (id && !list.includes(id) ? `<option value="${esc(id)}" selected>${esc(id)} (not in Home Assistant)</option>` : '');
+  const s = c.status && states[c.status], want = protectedValue(c), st = protectStatus({protect: c}, states, ctx.connected !== false);
+  const vals = !c.status ? [] : /^(input_select|select)\./.test(c.status) ? s?.attributes?.options || [] : /^(binary_sensor|input_boolean|switch|group)\./.test(c.status) ? ['on', 'off'] : /^alarm_control_panel\./.test(c.status) ? ['armed_away', 'armed_home', 'armed_night', 'armed_vacation', 'armed_custom_bypass'] : null;
+  const whenCtl = !c.status ? '' : vals ? `<select class="field" data-protect="when" aria-label="Protected when"><option value="" ${c.when ? '' : 'selected'} ${vals.includes('on') ? '' : 'disabled'}>${vals.includes('on') ? 'On (default)' : 'Choose…'}</option>${vals.map(v => `<option value="${esc(v)}" ${v === c.when ? 'selected' : ''}>${esc(v)}</option>`).join('')}${c.when && !vals.includes(c.when) ? `<option value="${esc(c.when)}" selected>${esc(c.when)}</option>` : ''}</select>`
+    : `<input class="field" data-protect="when" aria-label="Protected when" value="${esc(c.when || '')}" placeholder="State that means protected" maxlength="255">`;
+  const ST = {protected: 'Protected', unprotected: 'Not protected', unknown: 'Unknown · counts as not protected', setup: 'Not set up'};
+  return setCard('Action', `<div class="set-row"><div><b>Script or scene</b><span>Only this runs · never the built-in list too · it always asks first, and you’re responsible for what it does</span></div>
+        <select class="field" data-protect="run" aria-label="Script or scene"><option value="" ${c.run ? '' : 'selected'}>Choose…</option>${missing(c.run, runs)}${runs.map(id => opt(id, c.run)).join('')}</select></div>`, {key: 'protect-run'})
+    + setCard('Status', `<p class="set-note">PG Dash watches this all the time, so if someone opens a door afterwards, the button comes back. Best is a template binary sensor in Home Assistant that’s on only while every lock you count is locked, each door and gate is closed and the alarm is armed. A helper works if an automation keeps it up to date from those devices, not only when the script runs. Unknown or unavailable never counts as protected.</p>
+        <div class="set-row"><div><b>Protected status</b><span>${c.status ? esc(c.status) : 'An entity whose state says whether the house is protected'}</span></div>
+          <select class="field" data-protect="status" aria-label="Protected status"><option value="" ${c.status ? '' : 'selected'}>Choose…</option>${missing(c.status, stats)}${STATUS_KINDS.map(([d, n]) => (l => (l.length ? `<optgroup label="${n}">${l.map(id => opt(id, c.status)).join('')}</optgroup>` : ''))(stats.filter(id => id.startsWith(`${d}.`)))).join('')}</select></div>
+        ${c.status ? `<div class="set-row"><div><b>Protected when</b><span>${want ? `The state is exactly “${esc(want)}”` : 'Choose the state that means protected'}</span></div>${whenCtl}</div>
+        <div class="set-row"><div><b>Now</b></div><span class="pgs-val">${esc(s ? `${ST[st]} · ${s.state}` : ST[st])}</span></div>` : ''}
+        <div class="set-row inline"><div><b>Helpers and templates</b><span>Made in Home Assistant · PG Dash never creates or changes them</span></div><a class="chip" href="/config/helpers" target="_top">${icon('settings')}Open Helpers</a></div>`, {key: 'protect-status'});
 }
 
 // Locks & garage (3.1.0): the locks and garage doors Around the house's line leaves out. Hold one in its popup to add it here.
@@ -818,7 +970,7 @@ function protectCard({m, p}) {
   const panel = t.alarm[0] && m.entities[t.alarm[0].id], arm = cleanProtect(p.protect).arm, modes = panel ? armModes(panel) : [], cur = panel ? armMode(panel, arm) : null;
   const armRow = panel && chosen.has(panel.id) && modes.length > 1 ? `<div class="set-row"><div><b>Arm as</b><span>How Protect This House arms ${esc(panel.fullName)}</span></div>
       <div class="seg">${modes.map(st => `<button data-act="protect-arm" data-v="${st}" aria-pressed="${st === cur}">${esc(ALARM_MODES.find(x => x[0] === st)[1])}</button>`).join('')}</div></div>` : '';
-  return setCard('Protect This House', `<p class="set-note">One button locks, closes and arms what’s ticked · only ever those, always asks first · skips offline, jammed or PIN items and says so${t.alarm.length ? '' : ' · alarm: pick a panel above'}</p>
+  return setCard('Protect This House', `<p class="set-note">One button locks, closes and arms only what’s ticked, and always asks first. Offline, jammed or PIN-protected items are skipped, and it says so.${t.alarm.length ? '' : ' To include the alarm, choose an alarm panel in Security.'}</p>
       ${group('Locks', t.locks, 'lock')}${group('Garage doors &amp; gates', t.garages, 'garage')}${group('Shutters · only ever closed', t.shutters, 'blinds')}${group('Alarm', t.alarm, 'shield')}${armRow}${group('Vehicles', t.cars, 'car')}`,
   {sub: `${chosen.size} of ${all.length} included`, key: 'protect-card'});
 }
@@ -842,33 +994,34 @@ function calColorRow(c, chosen) {
 
 // Which calendars this display shows, each with a switch. Off: gone from the Calendar page and Home's Up next.
 function calendarPage(ctx) {
-  const {m, p, household} = ctx;
+  const {m, p, household, sub} = ctx, has = m.calendars.length;
   const off = p.calendarsOff || [], shown = m.calendars.filter(c => !off.includes(c.id)).length;
-  return pageCard(ctx, 'calendar')
-    + setCard('Calendars', m.calendars.length ? `<div class="page-list cols">${m.calendars.map(c => {
+  if (sub === 'calendars') return setCard('', has ? `<div class="page-list cols">${m.calendars.map(c => {
           const on = !off.includes(c.id);
           return `<button class="page-row cal-row" data-act="toggle-cal" data-v="${esc(c.id)}" role="switch" aria-checked="${on}" aria-label="${esc(c.name)} calendar" style="--c:${c.color || colorFor(c.id)}"><span class="ic"><i></i></span><b>${esc(c.name)}</b><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
         }).join('')}</div>
-        ${hasService(p, 'calendar') ? '' : '<p class="set-note">The Calendar page is off on this display, so Home shows no events either. These choices apply when it’s back on.</p>'}`
-      : '<div class="empty">Home Assistant has no calendars yet.</div>', {sub: m.calendars.length ? `${shown} of ${m.calendars.length} on this display` : ''})
-    + (m.calendars.length ? setCard('Colors', `<p class="set-note">Every display · Automatic: different colors by name</p>
-        ${m.calendars.map(c => calColorRow(c, household?.calColors?.[c.id])).join('')}`, {key: 'cal-colors'}) : '')
-    + (m.calendars.length ? calPageCard(p) + calPeopleCard(ctx) : '')
-    + (m.calendars.length ? setCard('', `<div class="set-row"><div><b>Date on Home</b><span>${p.upNextDate === 'off' ? 'The weekday alone within the week, as Sun · All day' : `After the weekday, as Sun ${p.upNextDate === 'md' ? '12/27' : '27/12'} · All day`} · Home and its tile</span></div>
-        ${seg('upNextDate', p.upNextDate, [['off', 'Off'], ['md', '12/27'], ['dm', '27/12']])}</div>`, {key: 'cal-upnext'}) : '')
-    + setCard('', clockSwitch('events', p.clock.events, 'Upcoming events on the screen saver', 'From the calendars on for this display'))
-    + (m.calendars.length ? tickerCard(m, p) : '');
+        <p class="set-note">${hasService(p, 'calendar') ? 'The chips on the Calendar page hide a calendar there only; Home keeps it.' : 'The Calendar page is off on this display, so Home shows no events either. These choices apply when it’s back on.'}</p>`
+      : '<div class="empty">Home Assistant has no calendars yet.</div>', {key: 'cal-list'});
+  if (sub === 'colors') return setCard('', `<p class="set-note">For every display · Automatic gives each calendar its own color</p>
+        ${m.calendars.map(c => calColorRow(c, household?.calColors?.[c.id])).join('')}`, {key: 'cal-colors'});
+  if (sub === 'photos') return calPeopleCard(ctx) || setCard('', '<div class="empty">No people in Home Assistant yet.</div>', {key: 'cal-people'});
+  if (sub === 'ticker') return tickerCard(m, p);
+  // 4.1.0 (the approved redesign): the page's own choices, then the calendars, then what shows elsewhere on the dashboard.
+  const x = p.calExtras || {}, colors = Object.keys(household?.calColors || {}).filter(id => m.calendars.some(c => c.id === id)).length;
+  const photos = Object.keys(household?.calPeople || {}).filter(id => household.calPeople[id] && m.calendars.some(c => c.id === id)).length;
+  return setCard('Page', `${pageRows(ctx, 'calendar')}${has ? calExtraRow('todos', 'To-dos with a due date', x.todos, 'Unfinished to-dos on their due day. Tap one to mark it done.') + calExtraRow('wx', 'Forecast beside each day', x.wx, 'The forecast’s icon and high, as far ahead as it goes.') : ''}`, {key: 'page-calendar'})
+    + setCard('Calendars', `${subRow('calendars', 'Calendars', has ? `${shown} of ${m.calendars.length}` : 'None')}
+        ${has ? subRow('colors', 'Calendar colors', colors ? `${colors} chosen` : 'Automatic') : ''}
+        ${has && m.people?.length ? subRow('photos', 'Calendar photos', photos ? `${photos} assigned` : 'None') : ''}`, {key: 'cal-cals'})
+    + setCard('On the dashboard', `${has ? `<div class="set-row" data-key="cal-upnext"><div><b>Date on Home</b><span>${p.upNextDate === 'off' ? 'Just the weekday for this week’s events, as Sun · All day' : `The date after the weekday, as Sun ${p.upNextDate === 'md' ? '12/27' : '27/12'}`}</span></div>
+        ${seg('upNextDate', p.upNextDate, [['off', 'Off'], ['md', '12/27'], ['dm', '27/12']])}</div>` : ''}
+        ${clockSwitch('events', p.clock.events, 'Upcoming events on the screen saver', 'From the calendars on for this display')}
+        ${has ? subRow('ticker', 'Calendar ticker', p.ticker?.on ? 'On' : 'Off') : ''}`, {key: 'cal-dash'});
 }
 
 // The Calendar page's extras (3.1.0, item 85): to-dos on their due days and the forecast beside each day, on this display.
-function calPageCard(p) {
-  const x = p.calExtras || {};
-  const row = (k, name, on, sub) => `<div class="set-row inline"><div><b>${name}</b><span>${sub}</span></div>
+const calExtraRow = (k, name, on, sub) => `<div class="set-row inline"><div><b>${name}</b><span>${sub}</span></div>
     <button class="set-switch" data-act="cal-extra" data-k="${k}" role="switch" aria-checked="${!!on}" aria-label="${name}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
-  return setCard('On the Calendar page', row('todos', 'To-dos with a due date', x.todos, 'On their days · tap to mark done')
-    + row('wx', 'Forecast beside each day', x.wx, 'Icon and high, as far as the forecast goes')
-    + '<p class="set-note">Chips hide a calendar here only · Home keeps it</p>', {key: 'cal-page'});
-}
 
 // A person's photo for a calendar (item 85), on every display, in place of its color dot.
 function calPeopleCard(ctx) {
@@ -901,7 +1054,7 @@ function tickerCard(m, p) {
 function tasksPage(ctx) {
   const {m, p} = ctx;
   const listRows = ids => { const items = featureItems(m, p, 'todos').filter(i => ids.includes(i.id)); return {html: items.map(i => itemRow(i, itemName(m, i.id))).join(''), sub: items.length ? `${onOf(items)} on this display` : ''}; };
-  return familySettings(ctx, {setCard, pageCard, listRows});
+  return familySettings(ctx, {setCard, pageCard, listRows, subRow});
 }
 
 // The shades page: what it's called (the navigation's name and icon follow), and which way a shade's tile is dragged.
@@ -911,28 +1064,34 @@ function coversPage(ctx) {
   return pageCard(ctx, 'covers')
     + setCard('', `<div class="set-row"><div><b>Page name</b><span>What you call them · the dock follows</span></div><div class="seg names">${names}</div></div>
       <div class="set-row"><div><b>Swipe direction</b><span>${p.coverSwipe === 'updown' ? 'Up opens, down closes' : 'Right opens, left closes'} · here and on Home · a tap still works</span></div>${seg('coverSwipe', p.coverSwipe, [['across', `${icon('swap')}Left and right`], ['updown', `${icon('updown')}Up and down`]])}</div>`)
-    + setCard(name, shades.length ? `<div class="set-row inline"><div><b>${shades.length} found</b><span>On Home in their rooms · hold to hide or rename · missing? <b>Find a Device</b></span></div></div>`
+    + setCard(name, shades.length ? `<div class="set-row inline"><div><b>${shades.length} found</b><span>On Home in their rooms · hold to hide or rename</span></div></div>`
       : '<div class="empty">Home Assistant has no shades, blinds or curtains yet. The page shows up in the dock once it has some.</div>');
 }
 
 function vehiclesPage(ctx) {
-  const {p} = ctx, cars = ctx.m.cars || [], hidden = new Set((p.hidden?.cars || []).map(x => x.slice(4))), shown = cars.filter(c => !hidden.has(c.id)).length;
+  const {p, sub} = ctx, cars = ctx.m.cars || [], hidden = new Set((p.hidden?.cars || []).map(x => x.slice(4))), shown = cars.filter(c => !hidden.has(c.id)).length;
   const reads = c => [c.fuel && 'Fuel', c.battery && 'Battery', c.range && 'Range', c.odometer && 'Odometer', c.lock && 'Lock', c.start && 'Remote start', c.climate && 'Climate', c.tires.length && 'Tires', c.where && 'Location'].filter(Boolean).join(' · ') || 'Nothing the page can show yet';
   const carRow = c => { const on = !hidden.has(c.id); return `<div class="set-row inline" data-key="car-${esc(c.id)}"><div><b>${esc(c.name)}</b><span>${esc(reads(c))}</span></div>
     <button class="set-switch" data-act="car-show" data-v="${esc(c.id)}" role="switch" aria-checked="${on}" aria-label="Show ${esc(c.name)}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`; };
   const statRow = ([k, name]) => { const on = !p.carHide.includes(k); return showRow(`data-act="car-stat" data-v="${k}"`, on, name); };
+  if (sub === 'cars') return setCard('', cars.length ? cars.map(carRow).join('')
+      + (shown > 1 ? `<div class="set-row inline"><div><b>Order</b><span>Drag to reorder, or hold a car</span></div><button class="chip" data-act="car-arrange">${icon('grip')}Arrange</button></div>` : '')
+      + '<p class="set-note">Hold a car to rename it or change its photo. Wrong or missing? Fix it in Find a Device.</p>'
+      : '<div class="empty">No cars found in Home Assistant. A car shows up once its integration is set up, or when you mark a device as part of a car in Find a Device.</div>', {key: 'cars-card'});
+  if (sub === 'card') return setCard('', `<div class="page-list">${CAR_STATS.map(statRow).join('')}</div>`, {key: 'car-stats'});
+  if (sub === 'about') return vehiclesAbout(p);
+  // 4.1.0 (the approved redesign): the cars and what each card shows on pages of their own; the low level and asking first here.
+  const reading = CAR_STATS.filter(([k]) => !p.carHide.includes(k)).length;
   return pageCard(ctx, 'vehicles')
-    + setCard('Cars', cars.length ? cars.map(carRow).join('')
-      + (shown > 1 ? `<div class="set-row inline"><div><b>Order</b><span>Drag to reorder · or hold a car</span></div><button class="chip" data-act="car-arrange">${icon('grip')}Arrange</button></div>` : '')
-      + '<p class="set-note">Hold a car to rename or change its photo · wrong or missing? <b>Find a Device</b></p>'
-      : '<div class="empty">No cars found in Home Assistant. A car shows up once its integration is set up, or when you mark a device as part of a car in Find a Device.</div>', {sub: cars.length ? `${shown} of ${cars.length} on this display` : ''})
-    + (cars.length ? setCard('On each card', `<div class="page-list">${CAR_STATS.map(statRow).join('')}</div>
-      <div class="set-row"><div><b>Low fuel or battery</b><span>Below ${p.carLow}% the level turns red</span></div>${seg('carLow', p.carLow, [10, 15, 20, 25].map(v => [v, `${v}%`]))}</div>`) : '')
-    + vehiclesAbout(p);
+    + setCard('Vehicles', `${subRow('cars', 'Cars', cars.length ? `${shown} of ${cars.length}` : 'None found')}
+        ${cars.length ? subRow('card', 'On each card', some(reading, 'reading')) : ''}
+        ${cars.length ? `<div class="set-row"><div><b>Low fuel or battery</b><span>Levels below this turn red</span></div>${seg('carLow', p.carLow, [10, 15, 20, 25].map(v => [v, `${v}%`]))}</div>` : ''}`, {key: 'vehicles-set'})
+    + setCard('Security', `${openRow('security', 'Sensitive action confirmations', p.confirmSecurity ? 'On' : 'Off')}`, {key: 'vehicles-sec'})
+    + setCard('', subRow('about', 'Good to know'), {key: 'vehicles-more'});
 }
 
 /** The bottom of Settings → Vehicles (3.0.0): where a car's card comes from, and what's worth knowing about it, with whether unlocking asks first. */
-const vehiclesAbout = p => setCard('Good to know', infoList([
+const vehiclesAbout = p => setCard('', infoList([
   ['Built from your car’s integration.', 'Such as FordPass, Kia Connect, Hyundai Bluelink, Toyota, BMW or Volvo. PG Dash installs nothing and never talks to your car or its maker: it reads the sensors, locks, switches and buttons the integration gives, so a card shows only what yours reports, and two cars of the same make can show different things.'],
   ['How up to date it is.', 'Only as new as the integration’s last report. Many check in every so often or after a drive, so a reading can be hours old. The card says “Updated” when the car says when it last reported, and “Last change” when it doesn’t, which is only when a reading last moved.'],
   ['PG Dash doesn’t wake the car.', 'Asking a parked car for fresh data can run down its 12-volt battery, so PG Dash never does. Use the integration’s own refresh in Home Assistant if it has one.'],
@@ -944,10 +1103,11 @@ const vehiclesAbout = p => setCard('Good to know', infoList([
 ]), {key: 'vehicles-about'});
 
 function alertsPage(ctx) {
-  const {p} = ctx;
-  const n = p.ignored.length;
-  return pageCard(ctx, 'alerts')
-    + setCard('', `<div class="set-row inline"><div><b>Ignored issues</b><span>${n ? `${itemCount(n)} on this display` : 'None · hold an issue to ignore it'}</span></div>${n ? '<button class="chip" data-act="show-ignored">Review</button>' : ''}</div>`);
+  const {p} = ctx, n = p.ignored.length;
+  const row = `<div class="set-row inline"><div><b>Ignored issues</b><span>${n ? `${itemCount(n)} on this display` : 'None · hold an issue to ignore it'}</span></div>${n ? '<button class="chip" data-act="show-ignored">Review</button>' : ''}</div>`;
+  if (ctx.sub === 'ignored') return setCard('', row, {key: 'alerts-ignored'});
+  // 4.1.0 (the approved redesign): the page here, the ignored issues a page further in.
+  return pageCard(ctx, 'alerts') + setCard('Issues', subRow('ignored', 'Ignored issues', n ? itemCount(n) : 'None'), {key: 'alerts-issues'});
 }
 
 // What the Around the house switch does here, including the two cases where it's on and Home still doesn't show the card.
@@ -975,13 +1135,13 @@ export const SETTINGS_PAGES = {
   rooms: ['Rooms', 'grid', roomsPage, ({m, p}) => `${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}${hasService(p, 'rooms') ? '' : ' · page off'}`],
   climate: ['Climate & Weather', 'thermo', climatePage, ifOn('climate', ({m, p}) => { const n = featureItems(m, p, 'thermostats').filter(i => i.on).length; return n ? some(n, 'thermostat') : 'Room temperatures'; })],
   covers: ['Shades', 'shade', coversPage, ifOn('covers', ({p}) => (p.coverSwipe === 'updown' ? 'Up and down' : 'Left and right'))],
-  media: ['Media', 'music', mediaPage, ifOn('media', ({m, p}) => `${featureItems(m, p, 'players').filter(i => i.on).length} speakers & TVs`)],
+  media: ['Media', 'music', mediaPage, ifOn('media', ({m, p}) => `${featureItems(m, p, 'players').filter(i => i.on).length} Media Players`)],
   security: ['Security', 'shield', securityPage, ifOn('security', ({p}) => (p.confirmSecurity ? 'Asks before unlocking' : 'Doesn’t ask before unlocking'))],
   calendar: ['Calendar', 'calendar', calendarPage, ifOn('calendar', ({m, p}) => some(m.calendars.filter(c => !(p.calendarsOff || []).includes(c.id)).length, 'calendar'))],
   tasks: ['Family', 'people', tasksPage, ifOn('tasks', ({m, p}) => [some(familyListIds(m, p).length, 'list'), choresListId(m, p) ? 'chores' : ''].filter(Boolean).join(' · '))],
   vehicles: ['Vehicles', 'car', vehiclesPage, ifOn('vehicles', ({m}) => (m.cars?.length ? some(m.cars.length, 'car') : 'No cars found'))],
   sports: ['Sports', 'trophy', sportsSettings, ({p, states}) => { const t = allTeams(states, p), s = sportsSources(states); return !t.length ? (s.teams || s.wrestling ? 'Off on this display' : 'Needs TeamTracker or Wrestling Tracker') : `${some(t.filter(g => !(p.sportsOff || []).includes(g.id)).length, 'team')}${showsCard(p, 'sports') ? '' : ' · off on Home'}`; }],
-  announce: ['Announcements', 'megaphone', ctx => annSettings(ctx, {setCard, pageCard, setRow: infoRow}), ({p, annInstalled, annCan}) => (!annInstalled ? 'Needs HA-nnounce' : hasService(p, 'announce') ? annCanWord(annCan) : 'Page off')],
+  announce: ['Announcements', 'megaphone', ctx => annSettings(ctx, {setCard, pageCard, setRow: infoRow, subRow, pageRows}), ({p, annInstalled, annCan}) => (!annInstalled ? 'Needs HA-nnounce' : hasService(p, 'announce') ? annCanWord(annCan) : 'Page off')],
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
   find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
   backup: ['Backup & Reset', 'refresh', backupCard, () => 'Refresh · Export · Import'],
@@ -990,17 +1150,51 @@ export const SETTINGS_PAGES = {
 };
 const SETTINGS_GROUPS = [['This display', ['device', 'navigation', 'look', 'clock', 'hidden']], ['Pages & features', ['home', 'rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'announce', 'alerts']], ['Tools & support', ['find', 'backup', 'about']]];
 
+/**
+ * Pages inside a section (4.1.0, the approved redesign): [title, parent page or ''] by section and id. A section's own function draws
+ * the page for `ctx.sub`, and a row that opens one is subRow(). Search reads these pages too, so a setting inside one is found.
+ */
+export const SETTINGS_SUBS = {
+  device: {hardware: ['System and type', ''], size: ['Model or size', 'hardware'], displays: ['Displays', '']},
+  navigation: {pages: ['Visible pages', ''], hapages: ['Pages of Home Assistant cards', '']},
+  look: {theme: ['Theme', ''], accent: ['Accent color', ''], schedule: ['Theme schedule', ''], birthdays: ['Birthdays', '']},
+  clock: {saver: ['Screen saver', ''], look: ['Screen saver options', ''], schedule: ['Schedule', '']},
+  security: {protect: ['Protect This House', ''], bell: ['Doorbell', ''], cameras: ['Cameras', ''], contacts: ['Doors & windows', ''], unwatched: ['Not watched on Home', '']},
+  home: {layout: ['Layouts & screens', ''], clock: ['Clock tile', ''], cards: ['Cards on Home', ''], favorites: ['Favorites', ''], around: ['Around the house', ''], lights: ['Excluded lights', 'around']},
+  rooms: {photos: ['Photo exceptions', ''], list: ['Rooms on this display', ''], laundry: ['Washers & dryers', ''], quick: ['Quick Setup', '']},
+  climate: {thermostats: ['Thermostats', ''], readings: ['Room readings', ''], favorites: ['Climate favorites', ''], alerts: ['CAP Alerts', '']},
+  media: {players: ['Media Players', '']},
+  calendar: {calendars: ['Calendars', ''], colors: ['Calendar colors', ''], photos: ['Calendar photos', ''], ticker: ['Calendar ticker', '']},
+  vehicles: {cars: ['Cars', ''], card: ['Vehicle card', ''], about: ['Good to know', '']},
+  sports: {teams: ['Teams', ''], shows: ['Wrestling show cards', ''], about: ['Good to know', '']},
+  about: {support: ['Support information', ''], ha: ['Home Assistant', '']},
+  tasks: {lists: ['To-do lists', ''], chores: ['Chores', ''], people: ['People', ''], activity: ['Activity & sounds', '']},
+  announce: {groups: ['Speaker groups', ''], hannounce: ['HA-nnounce settings', '']},
+  alerts: {ignored: ['Ignored issues', '']},
+  hidden: Object.fromEntries([...PAGES.map(([k, n]) => [k, [`Hidden in ${n === 'Home' ? 'Home Page' : n}`, '']]), ['other', ['Hidden elsewhere', '']], ['every', ['Hidden on every display', '']]]),
+};
+/** The page a page inside a section goes back to: another one, or '' for the section itself. */
+export const subParent = (sec, id) => SETTINGS_SUBS[sec]?.[id]?.[1] ?? '';
+/** A row that opens a page inside the section: its name, a few words on what's set, and a chevron. */
+export const subRow = (id, name, value = '', {key = '', info = ''} = {}) => (info
+  ? `<div class="pgs-nav has-i" data-key="${key || `sub-${esc(id)}`}"><button class="pgs-hit" data-act="set-sub" data-v="${esc(id)}" aria-label="${esc(name)}${value ? `, ${esc(value)}` : ''}"></button><b>${esc(name)}</b><span class="pgs-navnote">${info}</span>${value ? `<span class="pgs-val">${esc(value)}</span>` : ''}<span class="go">${icon('chev')}</span></div>`
+  : `<button class="pgs-nav" data-act="set-sub" data-v="${esc(id)}" data-key="${key || `sub-${esc(id)}`}"><b>${esc(name)}</b>${value ? `<span class="pgs-val">${esc(value)}</span>` : ''}<span class="go">${icon('chev')}</span></button>`);
+/** A row that opens another section of Settings, such as Home Page's Room appearance opening Rooms. */
+export const openRow = (sec, name, value = '') => `<button class="pgs-nav" data-act="set-open" data-v="${esc(sec)}" data-key="open-${esc(sec)}"><b>${esc(name)}</b>${value ? `<span class="pgs-val">${esc(value)}</span>` : ''}<span class="go">${icon('chev')}</span></button>`;
+
 /** Is there room for the list and the open section side by side? Otherwise each is a screen of its own. */
 export const settingsSplit = layout => (layout.name === 'wide' || layout.name === 'compact') && layout.width >= 960;
 
 // ── Search (GitHub #14, 3.0): every setting's name and note, read from the sections' own markup, so nothing is listed twice ──
 
 const plain = h => String(h).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
-const ROW_RE = /<div class="set-row[^"]*">\s*<div>\s*<b>([\s\S]*?)<\/b>(?:\s*<span>([\s\S]*?)<\/span>)?/g, HEAD_RE = /<h3>([\s\S]*?)<\/h3>/g;
+const ROW_RE = /<div class="set-row[^"]*"[^>]*>\s*<div>\s*<b(?: [^>]*)?>([\s\S]*?)<\/b>(?:\s*<span>([\s\S]*?)<\/span>)?/g, HEAD_RE = /<h3>([\s\S]*?)<\/h3>/g, SUB_RE = /<button class="pgs-nav"[^>]*><b>([\s\S]*?)<\/b>/g;
 const sectionName = (id, p) => (id === 'covers' ? pageName('covers', p) : SETTINGS_PAGES[id][0]);
 
 /** Older names a section is still found by: Screen Saver was Clock Mode until 3.0. */
-const SECTION_ALSO = {clock: 'Clock Mode, screensaver, Night Clock'};
+const SECTION_ALSO = {clock: 'Clock Mode, screensaver, Night Clock', media: 'Speakers and TVs, speakers, TVs', look: 'Theme, colors, accent'};
+/** Older words a page inside a section is found by (4.1.0). */
+const SUB_ALSO = {'media/players': 'Speakers & TVs, speakers, TVs', 'device/size': 'Tablet size, iPad model, screen resolution', 'security/protect': 'Lock all, secure the house, script, scene', 'device/displays': 'Delete a display, rename a display, setup link'};
 
 /** Every setting on this display: [{sec, label, note, head}], `head` for a card's title. Built from what each section draws now. */
 export function settingsIndex(ctx) {
@@ -1009,8 +1203,18 @@ export function settingsIndex(ctx) {
     let html = '';
     try { html = SETTINGS_PAGES[sec][2](ctx); } catch { /* a section that can't draw yet still has its name */ }
     out.push({sec, label: sectionName(sec, ctx.p), note: SECTION_ALSO[sec] || '', head: false, top: true});
-    for (const [, b, n] of html.matchAll(ROW_RE)) out.push({sec, label: plain(b), note: plain(n || ''), head: false});
-    for (const [, h] of html.matchAll(HEAD_RE)) out.push({sec, label: plain(h), note: '', head: true});
+    const read = (h, sub) => {
+      for (const [, b, n] of h.matchAll(ROW_RE)) out.push({sec, sub, label: plain(b), note: plain(n || ''), head: false});
+      for (const [, b] of h.matchAll(SUB_RE)) out.push({sec, sub, label: plain(b), note: '', head: false});
+      for (const [, hd] of h.matchAll(HEAD_RE)) out.push({sec, sub, label: plain(hd), note: '', head: true});
+    };
+    read(html, '');
+    for (const [sub, [title]] of Object.entries(SETTINGS_SUBS[sec] || {})) {   // 4.1.0: the pages inside it, each found by its own name too
+      let h = '';
+      try { h = SETTINGS_PAGES[sec][2]({...ctx, sub}); } catch { /* not drawable yet */ }
+      out.push({sec, sub, label: title, note: SUB_ALSO[`${sec}/${sub}`] || '', head: true, page: true});
+      read(h, sub);
+    }
   }
   return out.filter(x => x.label);
 }
@@ -1021,7 +1225,7 @@ export function searchSettings(index, query, p, max = 40) {
   if (!words.length) return [];
   const seen = new Set(), hits = [];
   for (const x of index) {
-    const name = x.label.toLowerCase(), all = `${name} ${x.note.toLowerCase()} ${sectionName(x.sec, p).toLowerCase()}`, k = `${x.sec}|${name}`;
+    const name = x.label.toLowerCase(), all = `${name} ${x.note.toLowerCase()} ${sectionName(x.sec, p).toLowerCase()} ${x.sub ? SETTINGS_SUBS[x.sec][x.sub][0].toLowerCase() : ''}`, k = `${x.sec}|${x.sub || ''}|${name}`;
     if (seen.has(k) || !words.every(w => all.includes(w))) continue;
     seen.add(k);
     hits.push({...x, score: (words.every(w => name.includes(w)) ? 0 : 2) + (name.startsWith(words[0]) ? 0 : 1) - (x.top ? 1 : 0)});
@@ -1033,7 +1237,8 @@ export function searchSettings(index, query, p, max = 40) {
 export function settingsResults(ctx, index, query) {
   const hits = searchSettings(index, query, ctx.p);
   if (!hits.length) return `<div class="empty">No setting matches “${esc(query.trim())}”.</div>`;
-  return `<section class="card set-group"><h2 class="sect-t">${hits.length} setting${hits.length === 1 ? '' : 's'}</h2>${hits.map(x => `<button class="set-link" data-act="set-find" data-v="${x.sec}" data-label="${esc(x.top ? '' : x.label)}"><span class="ic">${icon(SETTINGS_PAGES[x.sec][1])}</span><span class="t"><b>${esc(x.label)}</b><small>${esc(x.top ? 'Section' : `${sectionName(x.sec, ctx.p)}${x.note ? ` · ${x.note}` : ''}`)}</small></span><span class="go">${icon('chev')}</span></button>`).join('')}</section>`;
+  return `<section class="card set-group"><h2 class="sect-t">${hits.length} setting${hits.length === 1 ? '' : 's'}</h2>${hits.map(x => { const where = [sectionName(x.sec, ctx.p), x.sub && !x.page ? SETTINGS_SUBS[x.sec][x.sub][0] : ''].filter(Boolean).join(' › ');
+    return `<button class="set-link" data-act="set-find" data-v="${x.sec}" data-sub="${esc(x.sub || '')}" data-label="${esc(x.top || x.page ? '' : x.label)}"><span class="ic">${icon(SETTINGS_PAGES[x.sec][1])}</span><span class="t"><b>${esc(x.label)}</b><small>${esc(x.top ? 'Section' : `${where}${x.note ? ` · ${x.note}` : ''}`)}</small></span><span class="go">${icon('chev')}</span></button>`; }).join('')}</section>`;
 }
 
 function settingsList(ctx, open) {
@@ -1057,7 +1262,7 @@ function lockedSettings(ctx) {
         <button class="btn primary" data-act="set" data-k="locked" data-v="false">${icon('unlock')}Turn off Interface lock</button>`, {key: 'locked-card'})}
       ${setCard('', `<div class="set-row inline"><div><b>Dashboard Tutorial</b></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>
         <div class="set-row inline"><div><b>Refresh the dashboard</b><span>Loads the page again</span></div><button class="chip" data-act="refresh-page">${icon('refresh')}Refresh</button></div>`, {key: 'locked-more'})}
-      ${aboutCard(ctx)}</div></div>`;
+      ${aboutCard(ctx, true)}</div></div>`;
 }
 
 /** `ctx.section`: the open section, or null for the overview (beside it, on a wide screen, the first section). */
@@ -1065,16 +1270,20 @@ export function renderSettings(ctx) {
   if (ctx.p.locked) return lockedSettings(ctx);
   const {p, layout, synced} = ctx, split = settingsSplit(layout), open = SETTINGS_PAGES[ctx.section] ? ctx.section : split ? 'device' : null;
   const note = synced ? 'Saved to Home Assistant' : 'Saved on this display · will sync when Home Assistant is reachable';
-  const page = open && `<div class="set-col${open === 'find' ? ' set-wide' : ''}">${SETTINGS_PAGES[open][2](ctx)}</div>`, title = open && (open === 'covers' ? pageName('covers', p) : SETTINGS_PAGES[open][0]);
-  if (open && !split) return `<div class="settings-v view" data-key="settings-${open}">
-    <div class="page-h set-h"><button class="iconbtn" data-act="set-open" data-v="" aria-label="Back to Settings">${icon('back')}</button><h1 tabindex="-1">${title}</h1>${open === 'clock' ? clockHeadAction(ctx) : ''}${synced ? '' : `<span class="syncnote">${note}</span>`}</div>
+  // `plain` (tests only): the sections' own markup, without the 4.1.0 presentation (setshell.js), which has tests of its own.
+  const sub = open && SETTINGS_SUBS[open]?.[ctx.setSub] ? ctx.setSub : null, secTitle = open && sectionName(open, p);
+  const page = open && `<div class="set-col pgs-col${open === 'find' ? ' set-wide' : ''}">${(html => (ctx.plain ? html : shellPage(html, sub ? `${open}/${sub}` : open, ctx.setInfo)))(SETTINGS_PAGES[open][2]({...ctx, sub}))}</div>`;
+  const title = sub ? SETTINGS_SUBS[open][sub][0] : secTitle, up = sub ? subParent(open, sub) : null, upTitle = up ? SETTINGS_SUBS[open][up][0] : secTitle;
+  const head = sub ? '' : open === 'clock' ? clockHeadAction(ctx) : '';
+  if (open && !split) return `<div class="settings-v view" data-key="settings-${open}${sub ? `-${sub}` : ''}">
+    <div class="page-h set-h"><button class="iconbtn" ${sub ? `data-act="set-sub" data-v="${up}" aria-label="Back to ${esc(upTitle)}"` : 'data-act="set-open" data-v="" aria-label="Back to Settings"'}>${icon('back')}</button><h1 tabindex="-1">${esc(title)}</h1>${head}${synced ? '' : `<span class="syncnote">${note}</span>`}</div>
     ${page}
   </div>`;
-  const head = `<div class="page-h"><h1>Settings</h1><span class="sub">${esc(p.name)}</span><span class="syncnote">${note}</span></div>`;
-  return split ? `<div class="settings-v split view" data-key="settings">${head}
+  const top = `<div class="page-h"><h1>Settings</h1><span class="sub">${esc(p.name)}</span><span class="syncnote">${note}</span></div>`;
+  return split ? `<div class="settings-v split view" data-key="settings">${top}
     <div class="set-split"><nav class="set-list" aria-label="Settings sections">${settingsList(ctx, open)}</nav>
-      <div class="set-pane" data-key="sp-${open}"><h2 class="set-title">${title}${open === 'clock' ? clockHeadAction(ctx) : ''}</h2>${page}</div></div>
-  </div>` : `<div class="settings-v view" data-key="settings">${head}
+      <div class="set-pane" data-key="sp-${open}">${sub ? `<button class="pgs-back" data-act="set-sub" data-v="${up}">${icon('back')}${esc(upTitle)}</button>` : ''}<h2 class="set-title" tabindex="-1">${esc(title)}${head}</h2>${page}</div></div>
+  </div>` : `<div class="settings-v view" data-key="settings">${top}
     <div class="set-list">${settingsList(ctx, null)}</div>
   </div>`;
 }

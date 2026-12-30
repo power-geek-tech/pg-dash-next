@@ -146,27 +146,35 @@ test('the screen saver opens the saver due now, a Preview stays on its own, and 
   assert.match(clockControls(ctx()), /close the screen saver/);
 });
 
-test('Settings → Screen Saver: the savers, then (Name) Options, the Schedule and General Settings; one Preview; found as Clock Mode too', () => {
+test('Settings → Screen Saver: the saver, its options and the Schedule as pages of their own, then General settings; one Preview; found as Clock Mode too', () => {
   assert.equal(SETTINGS_PAGES.clock[0], 'Screen Saver');
-  const card = clockCard(ctx({kind: 'fruit', rules: [{from: '21:00', to: '07:00', kind: 'clock'}]}));
-  for (const k of SAVERS) assert.match(card, new RegExp(`data-op="kind" data-v="${k}"`));
-  assert.match(card, /data-v="fruit" aria-pressed="true"/);
-  const order = ['Bitten Fruit options', '<h3>Schedule</h3>', '<h3>General settings</h3>'].map(t => card.indexOf(t));
+  const c = ctx({kind: 'fruit', rules: [{from: '21:00', to: '07:00', kind: 'clock'}]}), at = sub => clockCard({...c, sub});
+  const root = at(), picks = at('saver'), opts = at('look'), sched = at('schedule');
+  // 4.1.0: the page lists them, each a row that opens its own page
+  const order = ['data-v="saver"', 'data-v="look"', 'data-v="schedule"', '<h3>General settings</h3>'].map(t => root.indexOf(t));
   assert.ok(order.every((x, i) => x > 0 && (!i || x > order[i - 1])), String(order));
-  assert.doesNotMatch(card, /Night Clock options|saver-edit/);   // only the chosen saver's Options, though the Schedule uses Night Clock too
-  assert.match(clockCard(ctx({kind: 'clock'})), /Night Clock options[\s\S]*data-k="face"/);
-  assert.doesNotMatch(clockCard(ctx({kind: 'clock'})), /Upload|data-clock-photo/);   // only Custom takes a photo
-  assert.match(card, /data-v="character"[^>]*>Bolt</);
-  assert.match(card, /data-saver-rule="0:from"/);
-  assert.doesNotMatch(card, /data-k="schedule"|Start at set times/);   // the Schedule replaces it
-  assert.doesNotMatch(card, /data-act="clock"/);   // the one Preview is the page's
+  assert.match(root, /Screen saver<\/b><span class="pgs-val">Bitten Fruit/);
+  // None first, then every saver, the chosen one ticked
+  assert.deepEqual([...picks.matchAll(/data-op="kind" data-v="(\w+)"/g)].map(x => x[1]), SAVERS);
+  assert.equal(SAVERS[0], 'none');
+  assert.match(picks, /data-v="fruit" aria-pressed="true"/);
+  assert.match(opts, /<h3>Bitten Fruit<\/h3>[\s\S]*data-k="face"/);
+  assert.doesNotMatch(opts, /Night Clock/);   // only the chosen saver's options, though the Schedule uses Night Clock too
+  assert.match(clockCard({...ctx({kind: 'clock'}), sub: 'look'}), /<h3>Night Clock<\/h3>[\s\S]*data-k="face"/);
+  assert.doesNotMatch(clockCard({...ctx({kind: 'clock'}), sub: 'look'}), /Upload|data-clock-photo/);   // only Custom takes a photo
+  assert.match(opts, /data-v="character"[^>]*>Bolt</);
+  assert.match(sched, /data-saver-rule="0:from"/);
+  for (const html of [root, picks, opts, sched]) {
+    assert.doesNotMatch(html, /data-k="schedule"|Start at set times/);   // the Schedule replaces it
+    assert.doesNotMatch(html, /data-act="clock"/);   // the one Preview is the page's
+  }
   assert.match(clockHeadAction(ctx({kind: 'fruit'})), /data-act="clock" data-v="fruit"[^>]*>[\s\S]*Preview/);
   assert.equal(clockHeadAction(ctx({kind: 'none'})), '');
-  assert.match(clockCard(ctx({kind: 'custom'})), /Custom options[\s\S]*data-clock-photo="custom"[\s\S]*data-k="accent"/);
-  assert.doesNotMatch(clockCard(ctx({kind: 'none'})), /options<\/h3>/);
-  const c = ctx(), idx = settingsIndex(c);
-  assert.equal(searchSettings(idx, 'clock mode', c.p)[0].sec, 'clock');
-  assert.equal(pgLabel(c.m, c.p, ['home']), 'Screen saver');
+  assert.match(clockCard({...ctx({kind: 'custom'}), sub: 'look'}), /<h3>Custom<\/h3>[\s\S]*data-clock-photo="custom"[\s\S]*data-k="accent"/);
+  assert.doesNotMatch(clockCard(ctx({kind: 'none'})), /data-v="look"/, 'None has no options');
+  const c2 = ctx(), idx = settingsIndex(c2);
+  assert.equal(searchSettings(idx, 'clock mode', c2.p)[0].sec, 'clock');
+  assert.equal(pgLabel(c2.m, c2.p, ['home']), 'Screen saver');
 });
 
 test('Settings no longer names Kiosk Satellite: it says this display’s kiosk app', () => {

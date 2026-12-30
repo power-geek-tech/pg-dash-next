@@ -6,6 +6,7 @@ import {zDayKey, zHour} from './zone.js';
 
 export const ALERT_PLATFORMS = ['cap_alerts', 'nws_alerts', 'meteoalarm'];
 export const CAP_ALERTS_URL = 'https://github.com/seevee/cap_alerts';
+export const CAP_ALERTS_HACS = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=seevee&repository=cap_alerts&category=integration';
 const WXA_SEV = ['extreme', 'severe', 'moderate', 'minor', 'unknown'];
 const wxaSev = v => { const s = String(v || '').trim().toLowerCase(); return WXA_SEV.includes(s) ? s : 'unknown'; };
 const wxaMs = v => { const t = v ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : null; };

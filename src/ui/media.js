@@ -84,7 +84,7 @@ function bigPlayer(e, {hassUrl, now, m, p}) {
 
 /** The full player for one speaker or TV, as a popup: opened from its card on Home or in a room. The same controls as Media's large player. */
 export function playerSheet(e, ctx) {
-  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</span><div><h2>${esc(e.name)}</h2><span>${esc(ctx.m.rooms[e.room]?.name || 'Speakers & TVs')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</span><div><h2>${esc(e.name)}</h2><span>${esc(ctx.m.rooms[e.room]?.name || 'Media Players')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="bigplayer sheet-player" data-key="sp-${esc(e.id)}">${bigPlayer(e, ctx)}</div>`;
 }
 
@@ -160,7 +160,7 @@ export function playersByRoom(m, p, list) {
 
 export function mediaBlocks({layout}) {
   const ids = ['card.player', 'card.players'];
-  return {items: {'card.player': {name: 'Large player', icon: 'music', weight: 1.35}, 'card.players': {name: 'Speakers & TVs', icon: 'speaker'}},
+  return {items: {'card.player': {name: 'Large player', icon: 'music', weight: 1.35}, 'card.players': {name: 'Media Players', icon: 'speaker'}},
     std: isStacked(layout?.name) ? [ids] : padColumns(ids.map(id => [id]), layout?.name === 'wide' ? 3 : 2)};
 }
 
@@ -190,9 +190,9 @@ export function renderMedia(ctx) {
   const player = `<section class="card bigplayer" data-key="bp-${esc(sel.id)}">${bigPlayer(sel, ctx)}</section>`;
   const row = e => playerListRow(e, ctx, {picked: e.id === sel.id, room: !groups});
   const moving = itemBits(ctx, 'players', list[0].id).on, groups = !moving && p.mediaByRoom ? playersByRoom(m, p, list) : null;
-  const players = `<section class="card scroll" data-key="players"><div class="card-h"><h3>Speakers &amp; TVs</h3></div><div class="players${groups ? ' by-room' : ''}" ${sectionAttr('players')}>
+  const players = `<section class="card scroll" data-key="players"><div class="card-h"><h3>Media Players</h3></div><div class="players${groups ? ' by-room' : ''}" ${sectionAttr('players')}>
       ${groups ? groups.map(([id, name, es]) => `<div class="sect-t pl-room" data-key="plr-${esc(id)}">${esc(name)}</div>${es.map(row).join('')}`).join('') : list.map(row).join('')}
     </div></section>`;
-  return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing · ${on} on · ${list.length} speakers &amp; TVs${offline ? ` · ${offline} offline` : ''}</span>${mediaOffCalls(list, p.allOffSkip).count ? `<span class="end"><button class="chip" data-act="media-off">${icon('power')}All media off</button></span>` : ''}</div>
+  return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing · ${on} on · ${list.length} Media Players${offline ? ` · ${offline} offline` : ''}</span>${mediaOffCalls(list, p.allOffSkip).count ? `<span class="end"><button class="chip" data-act="media-off">${icon('power')}All media off</button></span>` : ''}</div>
   ${pageGrid(ctx, 'media', mediaBlocks(ctx), 'media', ids => ids.map(id => (id === 'card.player' ? player : players)).join('')) || `<div class="media">${player}${players}</div>`}</div>`;
 }

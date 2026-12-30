@@ -1,4 +1,5 @@
 // 2.21.0: the theme schedule has an on/off switch and comes with the seasonal rules: Winter, Spring, Summer, Halloween, Fall, Christmas.
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {defaultProfile, normalizeProfile, SKINS} from '../src/core/profiles.js';
@@ -56,7 +57,7 @@ test('off means nothing applies, the helper included; rules can still be changed
 
 test('Settings: the switch, then the rules only while it’s on', () => {
   const m = buildModel({areas: [], entities: [], states: {}});
-  const look = sched => renderSettings({m, p: normalizeProfile({...defaultProfile('d'), themeSchedule: sched}), now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday: [], themeFile: () => 'ready'});
+  const look = sched => renderDeep({m, p: normalizeProfile({...defaultProfile('d'), themeSchedule: sched}), now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday: [], themeFile: () => 'ready'});
   const off = look(undefined);
   assert.match(off, /data-act="sched-on" data-v="true" role="switch" aria-checked="false"/);
   assert.doesNotMatch(off, /data-act="sched-add"|data-sched="0"/);

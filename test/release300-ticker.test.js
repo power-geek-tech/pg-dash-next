@@ -1,4 +1,5 @@
 // 3.0.0, item 70: the calendar ticker, a strip along the bottom with what's coming up. Off by default, never in Clock Mode.
+import {renderDeep} from './settings-pages.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -93,7 +94,7 @@ test('tapping an event opens its details from the ticker’s own events', () => 
 });
 
 test('Settings → Calendar: the switch, then Same as Up next or Choose, then each calendar', () => {
-  const set = p => renderSettings({m, p, section: 'calendar', layout: resolveLayout({width: 1280, height: 800}), household: {hidden: []}, states: ha.states, synced: true, version: '9.9.9'});
+  const set = p => renderDeep({m, p, section: 'calendar', layout: resolveLayout({width: 1280, height: 800}), household: {hidden: []}, states: ha.states, synced: true, version: '9.9.9'});
   const off = set(prof());
   assert.match(off, /data-act="ticker-on" data-v="true"/);
   assert.doesNotMatch(off, /ticker-cals/);

@@ -1,6 +1,7 @@
 // 3.5.0 (GitHub #38): a display can follow Home Assistant's time zone instead of the device's. The device here is in New York and
 // Home Assistant in Chicago, an hour behind; both changes of clocks are covered.
 process.env.TZ = 'America/New_York';
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -81,7 +82,7 @@ test('the setting is saved, checked, exported and shown in Settings', () => {
   assert.equal(normalizeProfile({...defaultProfile('d', 'kitchen'), timeZone: 'ha'}).timeZone, 'ha');
   assert.equal(JSON.parse(exportSettings({...defaultProfile('d', 'kitchen'), timeZone: 'device'})).settings?.timeZone ?? JSON.parse(exportSettings({...defaultProfile('d', 'kitchen'), timeZone: 'device'})).timeZone, 'device');
   const m = buildModel(house);
-  const page = (patch, zones) => renderSettings({m, p: normalizeProfile({...defaultProfile('d', 'kitchen'), ...patch}), section: 'device', layout: resolveLayout({width: 1280, height: 800}), household: {hidden: []},
+  const page = (patch, zones) => renderDeep({m, p: normalizeProfile({...defaultProfile('d', 'kitchen'), ...patch}), section: 'device', layout: resolveLayout({width: 1280, height: 800}), household: {hidden: []},
     states: house.states, synced: true, version: '9.9.9', browser: null, kiosk: true, zones,
     find: {m, p: normalizeProfile(defaultProfile('d', 'kitchen')), states: house.states, registry: new Map(house.entities.map(e => [e.entity_id, e])), devices: house.devices, areas: house.areas}});
   const away = zoneNames(hassIn(CHI, 'server'));

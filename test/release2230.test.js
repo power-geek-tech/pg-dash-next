@@ -1,5 +1,6 @@
 // 2.23.0: the inspired themes (item 8e): Data Rain, Sakura City, Beach House, Mountain Lodge, Ski Chalet, Hyperspace, Command Center
 // and Kaiju Alert. Each is Flat underneath, in a file of its own, with colors of its own.
+import {renderDeep} from './settings-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,7 +18,7 @@ const NEW = {datarain: {rain: 'gentle'}, sakura: {rain: 'on'}, beach: {waves: 'o
   hyperspace: {stars: 'cruise'}, command: {lights: 'blink'}, kaiju: {alert: 'flicker', ash: 'on'}};
 const NAMES = {datarain: 'Data Rain', sakura: 'Dead End ’77', beach: 'Beach House', lodge: 'Mountain Lodge', chalet: 'Ski Chalet', hyperspace: 'Hyperspace', command: 'Command Center', kaiju: 'Kaiju Alert'};
 const m = buildModel({areas: [], entities: [], states: {}});
-const look = p => renderSettings({m, p, now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday: [], themeFile: () => 'ready'});
+const look = p => renderDeep({m, p, now: new Date(), use24: false, section: 'look', layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: {}, issues: [], alerts: {count: 0}, mic: {status: 'none'}, hassUrl: u => u, events: [], bday: [], themeFile: () => 'ready'});
 
 test('all eight are themes in their own files, drawn over Flat, and they move; only Beach House follows the Mode', () => {
   assert.deepEqual(INSPIRED_SKINS, Object.keys(NEW));

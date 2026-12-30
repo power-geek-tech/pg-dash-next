@@ -194,13 +194,14 @@ test('196: Announcements settings: quiet hours is HA-nnounce’s own switch, the
   assert.match(idx, /new Audio\(this\._hass\.hassUrl \? this\._hass\.hassUrl\(r\.path\) : r\.path\)/);
 });
 
-test('197: Settings → Family is four cards: the page, Lists & chores, On this display (who and sounds), Ring device', async () => {
+test('197 (4.1.0): Settings → Family: the page, Lists & chores and Family & activity, each list or choice a page further in', async () => {
   const fs = await import('node:fs');
   const f = fs.readFileSync(new URL('../src/ui/family.js', import.meta.url), 'utf8');
   const body = f.slice(f.indexOf('export function familySettings'), f.indexOf('/** Settings → Family → Chores (item 146)'));
-  assert.deepEqual([...body.matchAll(/setCard\('([^']+)'/g)].map(x => x[1]), ['Lists & chores', 'On this display']);
-  assert.match(body, /Coin flip sounds/); assert.ok(!/fam-sounds|'To-do lists'|'Who’s acting'/.test(body), 'the old cards are gone');
-  assert.match(body, /\+ ringCard\(ctx, setCard\);/);
+  assert.match(body, /setCard\('Lists & chores', `\$\{subRow\('lists', 'To-do lists'[\s\S]*subRow\('chores', 'Chores'[\s\S]*setCard\('Family & activity', `\$\{subRow\('people', 'People'[\s\S]*subRow\('activity', 'Activity & sounds'/);
+  assert.match(body, /ctx\.sub === 'people'\) return setCard\('On this display', who[^;]*\+ ringCard\(ctx, setCard\);/);
+  assert.match(body, /ctx\.sub === 'activity'\) return setCard\('', sounds/);
+  assert.match(body, /Coin flip sounds/);
   assert.match(f, /Which phone rings · this login/);
 });
 

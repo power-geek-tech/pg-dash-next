@@ -7,7 +7,7 @@ import {allTeams, shownGames, scheduleGroups, gameStatus, sportsSummary} from '.
 import {isWrestling, readShow, wrestlingTeams, wrestlingStatus, bellText} from '../src/core/wrestling.js';
 import {renderSports, teamSheet, teamMenuSheet} from '../src/ui/sports.js';
 import {sportsCard} from '../src/ui/home.js';
-import {renderSettings} from '../src/ui/settings.js';
+import {renderDeep as renderSettings} from './settings-pages.js';   // 4.1.0: a section and its pages
 
 const now = new Date(2026, 11, 21, 15, 0);
 const day = d => { const x = new Date(2026, 11, 21 + d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };

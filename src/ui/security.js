@@ -10,7 +10,7 @@ import {stateKind} from '../core/statehistory.js';
 import {itemBits, sectionAttr} from './arrange.js';
 import {padColumns, isStacked} from '../core/pagelayout.js';
 import {pageGrid, cardRuns} from './pagegrid.js';
-import {protectPlan, planLine, SKIP_TEXT} from '../core/protect.js';
+import {protectPlan, planLine, SKIP_TEXT, customMode, customPlan, protectStatus} from '../core/protect.js';
 
 const ALARM_TEXT = {disarmed: 'Disarmed', armed_home: 'Armed home', armed_away: 'Armed away', armed_night: 'Armed night', armed_vacation: 'Armed vacation',
   arming: 'Arming…', pending: 'Entry delay', triggered: 'Triggered!', disarming: 'Disarming…'};
@@ -143,8 +143,8 @@ export function renderSecurity(ctx) {
   const panelCtl = panel && panel.available && modes.length > 1
     ? `<div class="seg alarmseg">${modes.map(([st, label]) => `<button data-act="ask-alarm" data-id="${esc(panel.id)}" data-v="${st}" aria-pressed="${panel.state === st}">${esc(label)}</button>`).join('')}</div>` : '';
   // Protect This House (3.1.0): only while something this display chose would lock, close or arm. Always asks first.
-  const todo = ctx.states ? protectPlan(m, ctx.p, ctx.states).go.length : 0;
-  const protect = todo ? `<button class="btn primary sec-protect" data-act="protect-ask" data-key="sec-protect">${icon('shield')}Protect This House</button>` : '';
+  const protect = customMode(ctx.p) ? customProtectButton(ctx) : (ctx.states ? protectPlan(m, ctx.p, ctx.states).go.length : 0)
+    ? `<button class="btn primary sec-protect" data-act="protect-ask" data-key="sec-protect">${icon('shield')}Protect This House</button>` : '';
   const parts = {
     [SUMMARY]: !summaryShown(ctx.p) ? '' : !sumOpen ? hero : `${hero}${protect}${panelCtl}
     ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" ${attnAct(i, m)} data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
@@ -169,10 +169,34 @@ export function renderSecurity(ctx) {
 }
 
 /**
+ * Protect This House in custom mode (4.1.0): hidden only while the chosen status is known and says protected. While a press waits
+ * for it the button says Securing… and can't be pressed again; after a wait with no protected status it says so. When the status
+ * isn't known, or the setup isn't finished, the button stays, and says why (it never runs without a way to check).
+ */
+export function customProtectButton(ctx) {
+  const st = protectStatus(ctx.p, ctx.states, ctx.connected !== false), pend = ctx.protectPending, plan = customPlan(ctx.p, ctx.states);
+  if (st === 'protected' && !pend) return '';
+  const note = t => `<p class="sec-pnote" role="status">${icon('alert')}${esc(t)}</p>`;
+  if (pend) return `<button class="btn primary sec-protect" disabled aria-busy="true" data-key="sec-protect">${icon('shield')}Securing…</button>${note('Request sent · waiting for Home Assistant to say the house is protected')}`;
+  const why = plan.why || (st === 'unknown' ? 'The protection status isn’t available right now, so PG Dash can’t tell whether the house is protected' : ctx.protectNote === 'unverified' ? 'Not confirmed: the request was sent, but the status still doesn’t say protected' : ctx.protectNote === 'failed' ? 'Home Assistant didn’t run it · try again' : '');
+  return `<button class="btn primary sec-protect" ${plan.call ? 'data-act="protect-ask"' : 'disabled'} data-key="sec-protect">${icon('shield')}Protect This House</button>${why ? note(why) : ''}${plan.call ? '' : `<button class="chip sec-pset" data-act="set-open" data-v="security">${icon('settings')}Set up in Settings</button>`}`;
+}
+
+/** The question for custom mode: which script or scene runs. Always asked, whatever Confirm sensitive actions says. */
+function customProtectSheet(ctx) {
+  const plan = customPlan(ctx.p, ctx.states);
+  return `<div class="sheet-h"><span class="iconbtn" style="background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)">${icon('shield')}</span><div><h2>Protect This House?</h2>
+      <span>${plan.call ? `Runs ${esc(plan.name)} in Home Assistant. It does what that ${plan.call.domain} does, so make sure nothing is in the way of a closing door.` : esc(plan.why)}</span></div>
+      <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button>${plan.call ? `<button class="btn primary" data-act="protect-go">${icon('shield')}Protect</button>` : ''}</div>`;
+}
+
+/**
  * Protect This House's question (3.1.0): what it will lock, close and arm, and what it leaves alone and why. It always asks,
  * since it moves garage doors and can arm the alarm; drawn from the states now, so a door closed meanwhile drops off the list.
  */
 export function protectSheet(ctx) {
+  if (customMode(ctx.p)) return customProtectSheet(ctx);
   const {go, skip} = protectPlan(ctx.m, ctx.p, ctx.states);
   const row = (ic, cls, text, sub = '') => `<div class="lockrow ${cls}"><span class="ic">${icon(ic)}</span><div><b>${esc(text)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div></div>`;
   const ic = x => (x.kind === 'cover' ? 'garage' : x.kind === 'alarm' ? 'shield' : x.kind === 'carlock' ? 'car' : 'lock');

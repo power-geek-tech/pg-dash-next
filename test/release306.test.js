@@ -49,9 +49,9 @@ test('lightsIgnored: lights only, kept on update, exported, and listed in Settin
   assert.deepEqual(prof({lightsIgnored: ['light.a', 'light.a', 'switch.b', 7]}).lightsIgnored, ['light.a']);
   const id = on[0].id, file = exportSettings(prof({lightsIgnored: [id]}));
   assert.deepEqual(readSettings(typeof file === 'string' ? file : JSON.stringify(file)).file.settings.lightsIgnored, [id]);
-  const {renderSettings} = await import('../src/ui/settings.js');
+  const {renderDeep: renderSettings} = await import('./settings-pages.js');   // 4.1.0: a section and its pages
   const {resolveLayout} = await import('../src/core/layout.js');
-  const s = renderSettings({m, p: prof({lightsIgnored: [id]}), section: 'rooms', layout: resolveLayout({width: 412, height: 915}), household: {hidden: []}, states: house.states, synced: true, version: '9.9.9'});
+  const s = renderSettings({m, p: prof({lightsIgnored: [id]}), section: 'home', layout: resolveLayout({width: 412, height: 915}), household: {hidden: []}, states: house.states, synced: true, version: '9.9.9'});
   assert.match(s, /<h3>Lights<\/h3>[^]*Not counted on Home[^]*data-act="lon-add"[^]*data-act="lon-include" data-id="/);
   assert.match(pickerSheet(m, [id], 'Lights', '', {title: 'Not counted on Home', note: '', source: 'lightmon'}), /data-act="pick" data-id="light\./);
 });
