@@ -92,6 +92,20 @@ ${AM} .am-step b{min-width:3.2em;text-align:center;font-size:17px;font-weight:65
 ${AM} .am-step .iconbtn{width:36px;height:36px;border-radius:10px}
 ${AM} .am-ch{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:inherit}
 ${AM} .am-ch b{font-weight:600;font-variant-numeric:tabular-nums}
+${AM} .am-ch span small{display:block;font-size:12px;color:var(--ink2);font-weight:400}
+/* a speaker's or TV's transport and volume (4.1.0): the same row shape, the player's own volume row inside */
+${AM} .am-tp .am-ch span,${AM} .am-tp .am-ch b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+${AM} .am-tp .am-ch b{color:var(--ink2);font-weight:500}
+${AM} .am-tpb{display:flex;justify-content:center;gap:14px;margin-top:8px}
+${AM} .am-tpb .iconbtn{width:40px;height:40px;border-radius:12px}
+${AM} .am-tpb .iconbtn.am-play{width:48px;height:48px;border-radius:50%}
+${AM} .am-tpb .iconbtn:disabled{opacity:.35}
+${AM} .am-vol .vrow{margin-top:6px;display:flex;align-items:center;gap:10px}
+${AM} .am-vol .hslider{flex:1;height:32px;background:none;border-radius:0;overflow:visible}
+${AM} .am-vol .hslider::before{content:"";position:absolute;left:0;right:0;top:14px;height:4px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent)}
+${AM} .am-vol .hslider i{inset:auto;left:0;top:14px;height:4px;width:calc(var(--v) * 100%);border-radius:3px;opacity:1;background:var(--accent);transform:none}
+${AM} .am-vol .hslider::after{content:"";position:absolute;top:9px;left:calc(var(--v) * 100% - 7px);width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--am-surface)}
+${AM} .am-vol .hslider.muted::after,${AM} .am-vol .hslider.muted i{opacity:.4}
 ${AM} .am-range{cursor:pointer;touch-action:none;outline:0}
 ${AM} .am-track{position:relative;height:26px;margin-top:4px}
 ${AM} .am-track::before{content:"";position:absolute;left:0;right:0;top:11px;height:4px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent)}

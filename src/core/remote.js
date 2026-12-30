@@ -9,6 +9,7 @@ const REMOTE_KEYS = {
   apple_tv: ['up', 'down', 'left', 'right', 'select', 'menu', 'home'],
   roku: ['up', 'down', 'left', 'right', 'select', 'back', 'home'],
   androidtv_remote: ['DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'DPAD_CENTER', 'BACK', 'HOME'],
+  pg_android_tv_ultimate: ['DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'DPAD_CENTER', 'BACK', 'HOME'],   // 4.1.0: PG Android TV Ultimate's remote entity
   samsungtv: ['KEY_UP', 'KEY_DOWN', 'KEY_LEFT', 'KEY_RIGHT', 'KEY_ENTER', 'KEY_RETURN', 'KEY_HOME'],
   braviatv: ['Up', 'Down', 'Left', 'Right', 'Confirm', 'Return', 'Home'],
   androidtv: ['UP', 'DOWN', 'LEFT', 'RIGHT', 'CENTER', 'BACK', 'HOME'],   // ADB: androidtv.adb_command
@@ -42,4 +43,4 @@ export function remoteCall(r, key) {
 }
 
 /** What a remote is called in the popup's line: "Apple TV remote". */
-export const REMOTE_NAMES = {apple_tv: 'Apple TV', roku: 'Roku', androidtv_remote: 'Android TV Remote', samsungtv: 'Samsung', braviatv: 'Sony Bravia', androidtv: 'Android TV (ADB)', webostv: 'LG webOS'};
+export const REMOTE_NAMES = {apple_tv: 'Apple TV', roku: 'Roku', androidtv_remote: 'Android TV Remote', pg_android_tv_ultimate: 'PG Android TV Ultimate', samsungtv: 'Samsung', braviatv: 'Sony Bravia', androidtv: 'Android TV (ADB)', webostv: 'LG webOS'};

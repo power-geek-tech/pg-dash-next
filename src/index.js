@@ -33,6 +33,7 @@ import {watchingNow, watchClearPatch} from './core/watching.js';
 import {tileFits, suggestSwap, placeTiles, dropTile, tileDims} from './core/tiles.js';
 import {amLegacy} from './ui/actionmenu.js';
 import {SYNC_PROPS, syncPatch, syncUndo} from './core/propsync.js';
+import {SHARED_KEY, cleanShared, appendShared, applyShared} from './core/shared.js';
 import {favApply, favUndo, favFullText, favEligible, FAV_MAX} from './core/favorites.js';
 import {bellButtonsPart, airvacSheet, iconSheet, favScopeSheet, PG_LEAD, sheetFloatX, lightSheet, lightPaneTab, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet, cameraSheet, ptzAddSheet, camScIds, roomCams, roomCamsSheet} from './ui/sheets.js';
 import {humidifierCalls, vacuumCalls} from './core/airvac.js';
@@ -140,7 +141,7 @@ const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came fr
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'icons', 'placed', 'roomSensors', 'contactKinds', 'laundryPicks', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
 const HOLD_MS = 480;
 // 4.1.0: the press-and-hold menus that take the Action Menu's look (their own rows stay as they are; the generic one is built for it).
-const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor'};
+const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor', contact: 'Door type', volume: 'Volume from', weather: 'Weather source', inside: 'Inside source'};
 const AM_SHEETS = new Set(['item', 'fav-scope', 'team-menu', 'car-menu', 'car-row', 'car-part', 'ann-grp', 'ann-spk', 'hacard-menu', 'homecard', 'issue', 'lon-menu', 'son-menu', 'pg-menu', 'page', 'source', 'player-info', 'tile-card', 'find-id', 'addbox']);
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
@@ -404,6 +405,7 @@ class PgDash extends HTMLElement {
     this._syncTodoSubs();
     this._watchRegistries();
     this._followProfile();
+    this._followShared();
   }
   /** Stops everything that would keep a removed card working (and kept in memory): a removed card draws nothing. */
   _unwatch() {
@@ -417,6 +419,7 @@ class PgDash extends HTMLElement {
     this._regSubs = null;
     this._unsubProfile?.then(u => u?.());
     this._unsubProfile = null;
+    this._unsubShared?.then(u => u?.(), () => {}); this._unsubShared = null;
     this._annSub?.then(u => u?.()); this._annSub = null;
     if (this._ann?.rec) this._annStop(false);
     this._hass?.connection?.removeEventListener?.('ready', this._onReady);
@@ -443,6 +446,7 @@ class PgDash extends HTMLElement {
       this._profile = this._store.current();
       this._markSeen();
       this._followProfile();   // changes saved on other devices synced with this display
+      this._followShared();   // 4.1.0: what an administrator applied to every display, on every account
       // Under Kiosk Satellite, learn this tablet's name so the Home page can find its own alarm sensor.
       // Its name also finds this display's voice mute switch (the Home microphone button).
       const info = window.kioskSatellite?.getDeviceInfo?.();
@@ -1096,6 +1100,40 @@ class PgDash extends HTMLElement {
     this._healthCache = null;
     if (MODEL_SETTINGS.some(k => JSON.stringify(p[k]) !== JSON.stringify(was[k]))) this._refresh(); else this._render();
   }
+  /**
+   * 4.1.0: follows PG Dash's key in Home Assistant's system data (2025.12+, src/core/shared.js). Older Home Assistant answers
+   * unknown_command: `_sharedOk` stays false and Every display stays this login's. Each value is applied to this display's own settings.
+   */
+  _followShared() {
+    const conn = this._hass?.connection;
+    if (!conn?.subscribeMessage || !this._store || this._unsubShared) return;
+    this._unsubShared = conn.subscribeMessage(ev => { this._sharedOk = true; this._sharedIn(ev?.value); }, {type: 'frontend/subscribe_system_data', key: SHARED_KEY});
+    this._unsubShared.then(() => { this._sharedOk = true; }, () => { this._sharedOk = false; this._unsubShared = null; });
+  }
+  /** Applies what this display hasn't yet. Which entries it has applied (and its earlier values, for Undo) stay in this browser. */
+  _sharedIn(value) {
+    this._sharedVal = value;
+    if (!this._profile?.id || !this._model) return;
+    const key = `pg-dash:shared:${this._profile.id}`, m = this._model;
+    let applied = {};
+    try { applied = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch { /* blocked */ }
+    const entityOf = id => { const e = m.entities[id]; return e && e.kind === 'media' ? {...e, copies: Object.keys(m.playerOf || {}).filter(k => k !== id && m.playerOf[k] === id)} : e || null; };
+    const r = applyShared(this._profile, value, applied, entityOf);
+    try { localStorage.setItem(key, JSON.stringify(r.applied)); } catch { /* storage full or blocked */ }
+    if (r.patch) this._save(r.patch);
+  }
+  /** An administrator's change, for every display on every account. Read fresh, added to, written back. False when it couldn't be. */
+  async _sharedOut(op) {
+    const conn = this._hass?.connection;
+    if (!this._sharedOk || !this._hass.user?.is_admin || !conn) return null;
+    try {
+      const now = await conn.sendMessagePromise({type: 'frontend/get_system_data', key: SHARED_KEY});
+      const {value, id} = appendShared(cleanShared(now?.value), op);
+      await conn.sendMessagePromise({type: 'frontend/set_system_data', key: SHARED_KEY, value});
+      return id;
+    } catch (err) { noteError('shared', err); return false; }
+  }
+
   _followProfile() {
     if (!this._store || this._unsubProfile) return;
     this._unsubProfile = this._store.subscribe(p => this._fromElsewhere(p)) || null;
@@ -1532,13 +1570,18 @@ class PgDash extends HTMLElement {
    */
   async _propAll(prop, id, given) {
     if (!this._hass.user?.is_admin || this._profile.locked) return this._toast('Only an administrator can change every display', 'lock');
-    const P = SYNC_PROPS[prop], e = this._model.entities[id] || null;
+    const P = SYNC_PROPS[prop], m = this._model;
+    let e = m.entities[id] || null;
     if (!P) return;
+    if (prop === 'volume' && e) e = {...e, copies: Object.keys(m.playerOf || {}).filter(k => k !== id && m.playerOf[k] === id)};   // its other copies' saved choices go too
+    if (prop === 'weather' || prop === 'inside') id = '';   // a display-wide choice
     const value = given !== undefined ? given : P.get(this._profile, id, e), tally = {changed: 0, same: 0, full: 0}, before = {};
     const r = await this._store.patchAll(syncPatch(prop, id, value, e, tally, before));
+    const op = await this._sharedOut({prop, item: id, value});   // other accounts' displays: as they come online
     this._profile = this._store.current(); this._refresh();
-    const label = prop === 'fav' ? (value ? 'Favorite added' : 'Favorite removed') : SYNC_LABEL[prop] || 'Setting', undo = tally.changed ? () => this._store.patchAll(syncUndo(prop, id, value, e, before)).then(() => { this._profile = this._store.current(); this._refresh(); }) : null;
-    const bits = [tally.changed ? `${label}${prop === 'fav' ? ' on' : ' copied to'} ${tally.changed} display${tally.changed === 1 ? '' : 's'}` : `Every display already matches`, tally.changed && tally.same > (given === undefined ? 1 : 0) ? `${tally.same - (given === undefined ? 1 : 0)} already matched` : '', tally.full ? `${tally.full} full (24 favorites)` : '', tally.changed && !r.synced ? 'sync pending' : ''];
+    const label = prop === 'fav' ? (value ? 'Favorite added' : 'Favorite removed') : SYNC_LABEL[prop] || 'Setting', undo = tally.changed || op ? () => { if (op) this._sharedOut({undo: op}); return this._store.patchAll(syncUndo(prop, id, value, e, before)).then(() => { this._profile = this._store.current(); this._refresh(); }); } : null;
+    const bits = [tally.changed ? `${label}${prop === 'fav' ? ' on' : ' copied to'} ${tally.changed} display${tally.changed === 1 ? '' : 's'}` : op ? 'Every display on this login already matches' : `Every display already matches`, tally.changed && tally.same > (given === undefined ? 1 : 0) ? `${tally.same - (given === undefined ? 1 : 0)} already matched` : '', tally.full ? `${tally.full} full (24 favorites)` : '', tally.changed && !r.synced ? 'sync pending' : ''];
+    bits.push(op ? 'other accounts’ displays as they come online' : op === false ? 'other accounts’ displays not reached (Home Assistant refused)' : '');
     this._toast(bits.filter(Boolean).join(' · '), tally.full ? 'alert' : 'check', undo, 6000);
   }
 
@@ -1553,9 +1596,10 @@ class PgDash extends HTMLElement {
       if (v) icons[id] = v; else delete icons[id];
       return {icons};
     });
+    const op = await this._sharedOut({prop: 'icon', item: id, value: v || null});   // other accounts' displays too
     this._profile = this._store.current(); this._refresh();
-    const undo = () => this._store.patchAll(p => (p.id in before && (p.icons?.[id] ?? null) === (v || null) ? {icons: (({[id]: _x, ...rest}) => (before[p.id] ? {...rest, [id]: before[p.id]} : rest))(p.icons || {})} : null)).then(() => { this._profile = this._store.current(); this._refresh(); });
-    this._toast(`Icon on ${r.changed} display${r.changed === 1 ? '' : 's'}${r.skipped ? ` · ${r.skipped} already had it` : ''}${r.changed && !r.synced ? ' · sync pending' : ''}`, 'check', r.changed ? undo : null, 6000);
+    const undo = () => { if (op) this._sharedOut({undo: op}); return this._store.patchAll(p => (p.id in before && (p.icons?.[id] ?? null) === (v || null) ? {icons: (({[id]: _x, ...rest}) => (before[p.id] ? {...rest, [id]: before[p.id]} : rest))(p.icons || {})} : null)).then(() => { this._profile = this._store.current(); this._refresh(); }); };
+    this._toast(`Icon on ${r.changed} display${r.changed === 1 ? '' : 's'}${r.skipped ? ` · ${r.skipped} already had it` : ''}${r.changed && !r.synced ? ' · sync pending' : ''}${op ? ' · other accounts’ displays as they come online' : ''}`, 'check', r.changed || op ? undo : null, 6000);
   }
 
   async _haRename({id, name, device = null}) {
@@ -1590,14 +1634,16 @@ class PgDash extends HTMLElement {
       if (name) aliases[id] = name; else delete aliases[id];
       return {aliases};
     });
+    const op = await this._sharedOut({prop: 'name', item: id, value: name || null});   // other accounts' displays too
     this._sheet = this._sheet?.back || null;
     this._profile = this._store.current(); this._refresh();
-    if (!r.changed) return this._toast(`Already “${name || this._haName(id)}” on every display signed in as ${user}`, 'check');
+    if (!r.changed && !op) return this._toast(`Already “${name || this._haName(id)}” on every display signed in as ${user}`, 'check');
     const undo = async () => {
+      if (op) this._sharedOut({undo: op});
       await this._store.patchAll(p => (p.id in before && (p.aliases?.[id] ?? '') === (name || '') ? {aliases: Object.fromEntries(Object.entries({...p.aliases, [id]: before[p.id]}).filter(([, v]) => v != null))} : null));
       this._profile = this._store.current(); this._refresh();
     };
-    this._toast(`${name ? `Renamed to “${name}”` : 'Using the Home Assistant name'} on ${r.changed} display${r.changed === 1 ? '' : 's'} signed in as ${user}${r.synced ? '' : ' · saved here, the rest when Home Assistant is reachable'}`, 'check', undo, 6000);
+    this._toast(`${name ? `Renamed to “${name}”` : 'Using the Home Assistant name'} on ${r.changed} display${r.changed === 1 ? '' : 's'} signed in as ${user}${r.synced ? '' : ' · saved here, the rest when Home Assistant is reachable'}${op ? ' · other accounts’ displays as they come online' : ''}`, 'check', undo, 6000);
   }
 
   /** 4.1.0: an administrator's Hide on every display of this login, from the same section on each. Undo shows it again where it's still hidden. */
@@ -2090,7 +2136,7 @@ class PgDash extends HTMLElement {
       m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, ksAlarms: this._ksAlarmsCtx(), events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annQuiet: (this._registries?.entities || []).find(r => r.platform === 'hannounce' && r.entity_id.startsWith('switch.'))?.entity_id || null, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
-      favBusy: this._favBusy || null, userName: this._hass.user?.name || '', displayCount: this._sameUserDisplays().length,   // 4.1.0: the Action Menu's stars and scopes
+      favBusy: this._favBusy || null, userName: this._hass.user?.name || '', displayCount: this._sameUserDisplays().length, sharedOk: !!this._sharedOk,   // 4.1.0: the Action Menu's stars and scopes
       tilePage: this._tilePage || 0, scPage: this._scPage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {}, tilePhotos: this._store.household().tilePhotos || {},
       protectQ: this._protectQ || '', protectAll: !!this._protectAll, selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findF: this._findF, findBrowse: this._findBrowse, findSel: this._findSel, displays: this._view === 'settings' ? displayRows(this._store.all(), this._profile.id) : [], dispAsk: this._dispAsk || null, protectPending: this._protectPending || null, protectNote: this._protectNote || null, connected: this._hass.connected !== false, setQ: this._setQ, setSub: this._setSub || null, setInfo: this._setInfo || null, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
@@ -4186,9 +4232,9 @@ class PgDash extends HTMLElement {
         const {[dev]: _was, ...rest} = this._profile.vehicleKinds, auto = vehicleDevices(this._hass.states, this._registries.entities, rest).has(dev) ? 'car' : 'house';
         return this._setChoice('vehicleKinds', dev, v === auto ? null : v, v === 'car' ? `${this._haName(id)} is part of a car: left out of the house` : `${this._haName(id)} is part of the house`);
       }
-      case 'volume-from-open': this._sheet = {type: 'volume-from', id, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
+      case 'volume-from-open': this._sheet = {type: 'volume-from', id, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
       // A player's card on Home or in a room: its full controls. From a room's panel, closing it goes back to the room.
-      case 'player-open': this._sheet = {type: 'player', id, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render();
+      case 'player-open': this._sheet = {type: 'player', id, back: ['room', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
       case 'volume-from': {
         const v = el.dataset.v, before = this._profile.volumeFrom, same = k => k === id || m.playerOf[k] === id;
         this._sheet = this._sheet?.back || null;
@@ -4776,7 +4822,7 @@ class PgDash extends HTMLElement {
         return this._optimistic(id, {ctl: {...e.ctl, repeat: {...c, mode}}});
       }
       case 'media-stop': this._keepPlayer(); this._haptic(); return this._call(stopCalls(e));
-      case 'group-open': this._keepPlayer(); this._sheet = {type: 'group', id, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
+      case 'group-open': this._keepPlayer(); this._sheet = {type: 'group', id, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
       case 'group-toggle': {
         const x = m.entities[el.dataset.v];
         if (!e || !x) return;
@@ -4793,7 +4839,7 @@ class PgDash extends HTMLElement {
         this._haptic(); this._call(who.flatMap(x => unjoinCalls(m.entities[x])));
         return this._showGroup(e.group.filter(x => !who.includes(x)), who);
       }
-      case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
+      case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
       case 'media-pick': {
         const k = el.dataset.k, c = e?.ctl?.[k];
         this._sheet = this._sheet?.back || null;
@@ -4803,7 +4849,7 @@ class PgDash extends HTMLElement {
       }
       // The remote (GitHub #10): its popup from the player, and each key, sent to the TV's or box's own remote
       case 'artwork-open': if (e?.picture) { this._keepPlayer(); this._sheet = {type: 'artwork', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
-      case 'remote-open': if (e?.remote) { this._keepPlayer(); this._sheet = {type: 'remote', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
+      case 'remote-open': if (e?.remote) { this._keepPlayer(); this._sheet = {type: 'remote', id, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; } return this._render();
       case 'rc-key': { const c = e?.remote && remoteCall(e.remote, el.dataset.k); if (c) { this._haptic(); this._call([c]); } return; }
       case 'vol-step': if (e) { this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;
       case 'mute': if (e) { this._call(muteCalls(e, !e.muted)); this._haptic(); this._optimistic(id, {muted: !e.muted}); } return;
@@ -4946,7 +4992,7 @@ class PgDash extends HTMLElement {
       // A room's sensor history: from a Climate row (tap or hold menu) or a room panel's temperature or humidity.
       case 'sensor-history': {
         const room = el.dataset.room, cur = this._sheet;
-        const back = cur?.type === 'room' ? cur : cur?.type === 'item' ? cur.back : null;
+        const back = cur?.type === 'room' || cur?.type === 'item' ? cur : null;   // 4.1.0: Back returns to the Action Menu it was opened from
         this._sheet = {type: 'history', room, id: defaultSensor(m, room, el.dataset.kind || 'temperature', this._profile), range: '24h', back};
         this._loadHistory();
         return this._render();

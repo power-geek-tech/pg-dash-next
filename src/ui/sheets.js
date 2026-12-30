@@ -4,12 +4,15 @@ import {icon, guessIcon} from './icons.js';
 import {esc, entityIcon, glowOf, rgbToHs, menuIdLine, rowId, menuSwitch} from './html.js';
 import {roomTiles, roomDeviceIds, roomLaundry, laundryRoomTile, alertRow, sceneChips, fanStatus, coverStatus, speedLabel, presetLabel, micClass, showsCard, homeCamId} from './home.js';
 import {homeKind} from '../core/homelayout.js';
-import {playerRow, volumeChoices} from './player.js';
+import {playerRow, volumeChoices, volumeRow, groupNote} from './player.js';
+import {groupable} from '../core/groups.js';
+import {REMOTE_NAMES} from '../core/remote.js';
+import {playerOrder} from './media.js';
 import {homePlayers, roomPlayersOn} from '../core/players.js';
 import {itemBits, sectionAttr, sectionLabel, itemName} from './arrange.js';
 import {roomIcon, washingText} from './rooms.js';
 import {arranged, HOME_CARDS} from '../core/arrange.js';
-import {MP, fanStep, browseSources, isHeldOut, isAppliance} from '../core/actions.js';
+import {MP, fanStep, browseSources, isHeldOut, isAppliance, helperChange} from '../core/actions.js';
 import {COVER} from '../core/model.js';
 import {isLockedAct} from '../core/lock.js';
 import {CONTACT_WORDS, CONTACT_SECTIONS, PLACEABLE} from '../core/finder.js';
@@ -286,12 +289,16 @@ export function amState(e) {
   if (e.kind === 'climate') { const c = e.show && e.show !== e.unit ? null : e.current; return [c != null ? `${Math.round(c)}°${e.unit || ''}` : '', AM_HVAC[e.mode] || ''].filter(Boolean).join(' · '); }
   if (e.kind === 'lock') return e.jammed ? 'Jammed' : e.locked == null ? '' : e.locked ? 'Locked' : 'Unlocked';
   if (e.kind === 'switch' || e.kind === 'automation' || e.domain === 'input_boolean') return e.on ? (e.kind === 'automation' ? 'Enabled' : 'On') : (e.kind === 'automation' ? 'Disabled' : 'Off');
-  if (e.kind === 'media') return e.state === 'playing' ? 'Playing' : e.state === 'paused' ? 'Paused' : e.state === 'off' || e.state === 'standby' ? 'Off' : e.state === 'idle' ? 'Idle' : '';
+  if (e.kind === 'helper') return e.value && e.value !== 'unknown' ? `${e.value}${e.unit ? ` ${e.unit}` : ''}` : '';
+  if (e.kind === 'media') {
+    const st = e.state === 'playing' ? 'Playing' : e.state === 'paused' ? 'Paused' : e.state === 'off' || e.state === 'standby' ? 'Off' : e.state === 'idle' ? 'Idle' : '';
+    return st && st !== 'Off' && e.volume != null ? `${st} · ${e.muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}` : st;
+  }
   return '';
 }
 
 /** A light's, fan's or shade's controls, in the menu itself: power, then its level, then what else it supports. Null for anything else. */
-function amControls(e) {
+function amControls(e, ctx = null) {
   const idA = `data-id="${esc(e.id)}"`;
   if (e.kind === 'light') {
     const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0, tabs = lightTabs(e);
@@ -313,6 +320,8 @@ function amControls(e) {
     const fan = amClimateFanValue(e);
     return (amClimate(e) + (fan ? amRow('am-sub', 'fan', 'Fan & presets', {chev: true, stay: true, value: fan.trim(), attrs: 'data-v="climfan"'}) : '')) || null;
   }
+  if (e.kind === 'media' && ctx) return amMedia(e, ctx);
+  if (e.kind === 'helper') return amHelper(e);
   if (e.kind === 'cover' && !e.access) {
     const f = e.features || 0, at = e.state === 'closed' ? 0 : e.position ?? (e.state === 'open' ? 100 : 0);
     const b = (bit, act, v, text, off) => (f & bit ? [[act, `${idA} data-v="${v}"`, text, false, off]] : []);
@@ -321,6 +330,62 @@ function amControls(e) {
     return (f & COVER.position ? amSlider(e.id, 'Position', at, at ? `${Math.round(at)}%` : 'Closed', {tone: '150,190,235'}) : '') + amSeg('Control', main) + amSeg('Slats', tilt);
   }
   return null;
+}
+
+/**
+ * 4.1.0: a helper's own control, compact, in its Action Menu: a number or a counter steps by its own step inside its own range (a
+ * counter can also go back to where it started), a choice list picks one (more than eight open a list of their own), and a text or a
+ * date only reads: PG Dash doesn't write those.
+ */
+const HELPER_SEG_MAX = 8;
+export function amHelper(e) {
+  const idA = `data-id="${esc(e.id)}"`;
+  if (e.domain === 'input_number' || e.domain === 'counter') {
+    if (e.num == null) return null;
+    const btn = (by, ic, label) => `<button type="button" class="iconbtn" data-act="helper-step" ${idA} data-by="${by}" data-stay aria-label="${label}" data-tip="${label}"${helperChange(e, 'step', by).calls.length ? '' : ' disabled'}>${icon(ic)}</button>`;
+    const range = e.min != null && e.max != null ? `${e.min}–${e.max}${e.unit ? ` ${e.unit}` : ''}` : '';
+    return `<div class="gn am-ctl am-stepper"><div class="am-ch"><span>${e.domain === 'counter' ? 'Count' : 'Value'}${range ? `<small>${esc(range)}</small>` : ''}</span></div><div class="am-step">${btn(-1, 'minus', 'Lower')}<b class="num" aria-live="polite">${esc(String(e.num))}${e.unit ? ` ${esc(e.unit)}` : ''}</b>${btn(1, 'plus', 'Raise')}</div></div>`
+      + (e.domain === 'counter' ? amRow('helper-reset', 'rotate', 'Reset', {value: e.initial != null ? `To ${e.initial}` : '', stay: true, attrs: idA}) : '');
+  }
+  if (e.domain === 'input_select' && e.options.length) {
+    return e.options.length <= HELPER_SEG_MAX ? amSeg('Choice', e.options.map(o => ['helper-pick', `${idA} data-v="${esc(o)}"`, o, o === e.value]))
+      : amRow('am-sub', 'apps', 'Choice', {value: e.value || '', chev: true, stay: true, attrs: 'data-v="hpick"'});
+  }
+  if (e.domain === 'input_text' || e.domain === 'input_datetime') {
+    return `<div class="gn am-ctl"><div class="am-ch"><span>${e.domain === 'input_text' ? 'Text' : e.hasDate && !e.hasTime ? 'Date' : e.hasTime && !e.hasDate ? 'Time' : 'Date and time'}</span><b>${esc(e.value || '—')}</b></div></div>`;
+  }
+  return null;
+}
+/** A long choice list's own page: every option, the current one marked; a tap picks it and the page stays. */
+function amHelperPick(e) {
+  return e.options.map(o => amFxRow({act: 'helper-pick', attrs: `data-id="${esc(e.id)}" data-v="${esc(o)}"`, ic: o === e.value ? 'check' : 'circle', name: o, active: o === e.value})).join('');
+}
+
+/**
+ * 4.1.0: a speaker's or TV's own controls in its Action Menu, from what Home Assistant says it supports (nothing is offered that it
+ * can't do): power, Previous · Play/Pause · Next, its volume (a slider, or − and + for one that can only step, with mute; a TV set to
+ * a sound bar's volume shows and changes that one, as its card does), then Source, Sound mode, Play together and Remote, each opening
+ * the page the full player uses, with Back to here. The full player is a row away.
+ */
+function amMedia(e, ctx) {
+  const {m, p} = ctx, idA = `data-id="${esc(e.id)}"`, P = m.entities[m.playerOf?.[e.id]] || e, f = e.features || 0;
+  const off = e.state === 'off' || e.state === 'standby';
+  const power = f & (MP.on | MP.off) ? amSwitch('mpower', 'power', 'Power', !off, {attrs: `${idA} data-v="${off ? 'on' : 'off'}"`, disabled: off ? !(f & MP.on) : !(f & MP.off)}) : '';
+  if (off) return power || null;
+  const playing = e.state === 'playing', can = bit => !!(f & bit);
+  const tb = (cmd, ic, label, ok) => `<button type="button" class="iconbtn${cmd === 'toggle' ? ' playbtn am-play' : ''}" data-act="media" data-cmd="${cmd}" ${idA} data-stay aria-label="${label}" data-tip="${label}"${ok ? '' : ' disabled'}>${icon(ic)}</button>`;
+  const transport = can(MP.play) || can(MP.pause) || can(MP.next) || can(MP.prev)
+    ? `<div class="gn am-ctl am-tp"><div class="am-ch"><span>${esc(e.title || e.app || (playing ? 'Playing' : e.state === 'paused' ? 'Paused' : 'Nothing playing'))}</span>${e.title && e.artist ? `<b class="val">${esc(e.artist)}</b>` : ''}</div>
+      <div class="am-tpb">${tb('prev', 'prev', 'Previous', can(MP.prev))}${tb('toggle', playing ? 'pause' : 'play', playing ? 'Pause' : 'Play', can(playing ? MP.pause : MP.play))}${tb('next', 'next', 'Next', can(MP.next))}</div></div>` : '';
+  const vol = volumeRow(e, {m, labels: true});
+  const volume = vol ? `<div class="gn am-ctl am-vol"><div class="am-ch"><span>${e.volumeFrom && m.entities[e.volumeFrom] ? `Volume · ${esc(m.entities[e.volumeFrom].name)}` : 'Volume'}</span></div>${vol.replace(/<button /g, '<button data-stay ')}</div>` : '';
+  const c = P.ctl || {}, k = P.id === e.id ? idA : `data-id="${esc(P.id)}"`;
+  const pick = (kind, ic, label) => (c[kind] ? amRow('media-pick-open', ic, label, {value: c[kind].now || 'Choose', chev: true, stay: true, attrs: `${k} data-k="${kind}"`}) : '');
+  const others = groupable(m, P, playerOrder(m, p));
+  const group = P.group?.length || others.length ? amRow('group-open', 'group', 'Play together', {value: P.group?.length ? groupNote(m, P) : `${others.length} can join`, chev: true, stay: true, attrs: k}) : '';
+  const remote = P.remote ? amRow('remote-open', 'remote', 'Virtual remote', {value: REMOTE_NAMES[P.remote.platform] || '', chev: true, stay: true, attrs: k}) : '';
+  return power + transport + volume + pick('source', 'input', 'Source') + pick('sound', 'speaker', 'Sound mode') + group + remote
+    + amRow('player-open', 'music', 'Open player', {sub: 'Art, progress and every control', chev: true, stay: true, attrs: k}) || null;
 }
 
 /**
@@ -352,7 +417,7 @@ export function menuSheet(ctx, s) {
 
   if (s.renaming) {
     const scopes = [['local', 'This display', 'Only this display uses this name.']];
-    if (ctx.admin) scopes.push(['all', `Every display signed in as ${user}`, 'The same name on each of them. Nothing else on them changes.']);
+    if (ctx.admin) scopes.push(['all', ctx.sharedOk ? 'Every display, on every account' : `Every display signed in as ${user}`, `The same name on each of them${ctx.sharedOk ? ', as each comes online' : ''}. Nothing else on them changes.`]);
     if (s.haRenamable) scopes.push(['ha', 'Home Assistant & every display', 'Its name in Home Assistant itself, for everyone. Automations keep working and its ID stays the same.']);
     // 4.1.0: with Home Assistant chosen, its device can take the name too (the device's own name in Home Assistant; its ID stays too)
     const dev = s.haRenamable && s.haDevice ? `<label class="am-check" data-am-dev><input type="checkbox" data-am-device value="${esc(s.haDevice.id)}"><span><b>Also rename its device</b><small>${esc(`“${s.haDevice.name}” in Home Assistant’s device list`)}</small></span></label>` : '';
@@ -366,19 +431,24 @@ export function menuSheet(ctx, s) {
 
   const sec = s.section, shortcut = sec === 'shortcuts', homeMedia = sec === 'home-media', climateSc = sec === 'climate-sc', homeCam = sec === 'home-camera', camSc = !!sec?.startsWith('camsc:');
   const own = itemActions(ctx, id, sec, s.tile || null).filter(a => !p.locked || !isLockedAct(a[0]));
-  const live = e && !isArea && !sensor && e.available !== false && amControls(e);
+  const live = e && !isArea && !sensor && e.available !== false && amControls(e, ctx);
   const tupleRow = a => {
     const [act, i, label, sub2, attrs = '', on] = a;
     if (on != null) return amSwitch(act, i, label, on, {sub: sub2, attrs});
     return amRow(act, i, label, {value: DRILL_ACTS.has(act) ? '' : sub2, sub: DRILL_ACTS.has(act) ? sub2 : '', chev: DRILL_ACTS.has(act), stay: AM_STAY.has(act) || DRILL_ACTS.has(act), attrs});
   };
-  const ownRows = own.filter(a => (!AM_DROP.has(a[0]) || (a[0] === 'toggle' && !live)) && !(live && a[0] === 'color'));   // the live controls have their own Color & effects row
+  const ownRows = own.filter(a => (!AM_DROP.has(a[0]) || (a[0] === 'toggle' && !live)) && !(live && a[0] === 'color') && !(live && e.kind === 'media' && (a[0] === 'media' || a[0] === 'mpower')));   // the live controls have their own Color & effects row
   // A switch, an automation or a toggle helper: its Turn on and Turn off as one switch, which stays to show the change.
   const power = !live && e && own.find(a => a[0] === 'toggle') ? amSwitch('toggle', 'power', e.kind === 'automation' ? 'Enabled' : 'Power', !!e.on, {attrs: idA}) : '';
   // What it did, and when: with its controls, named for what it is (as approved: Lock history, Garage history …).
   const hk = e && !sensor && stateKind(e);
   const history = hk ? amRow('state-history', 'history', AM_HISTORY[hk] || 'History', {chev: true, stay: true, attrs: idA}) : '';
-  const controls = (live || '') + power + ownRows.filter(a => !DEVICE_OPTS.has(a[0]) && a[0] !== 'ask-first' && a[0] !== 'space-toggle' && a[0] !== 'toggle').map(tupleRow).join('') + history;
+  // A thermostat's Temperature history (4.1.0): its room's temperature graph when the room has a sensor PG Dash reads, else Home
+  // Assistant's own history of the thermostat (its details dialog), never a page with nothing on it.
+  const temps = e?.kind === 'climate' && e.room && roomSensors(m, e.room, p).some(x => x.kind === 'temperature');
+  const tempHistory = e?.kind === 'climate' ? (temps ? amRow('sensor-history', 'history', 'Temperature history', {value: m.rooms[e.room]?.name || '', chev: true, stay: true, attrs: `data-room="${esc(e.room)}" data-kind="temperature"`})
+    : amRow('more', 'history', 'Temperature history', {sub: 'In Home Assistant’s details', chev: true, attrs: idA})) : '';
+  const controls = (live || '') + power + ownRows.filter(a => !DEVICE_OPTS.has(a[0]) && a[0] !== 'ask-first' && a[0] !== 'space-toggle' && a[0] !== 'toggle').map(tupleRow).join('') + history + tempHistory;
   // A camera's favorites (179): everyone sees them, an administrator can change them.
   const camFavs = e?.kind === 'camera' && !p.locked && (camScIds(ctx, id).length || ctx.admin) ? amRow('am-sub', 'star', 'Camera favorites', {chev: true, stay: true, value: `${camScIds(ctx, id).length}`, attrs: 'data-v="camfav"'}) : '';
   const options = ownRows.filter(a => DEVICE_OPTS.has(a[0])).map(tupleRow).join('') + camFavs + (shortcut && !p.locked ? amRow('add-sc', 'plus', 'Add more favorites', {sub: 'Scripts, scenes, lights & more', chev: true, stay: true}) : '');
@@ -409,12 +479,13 @@ export function menuSheet(ctx, s) {
   if (s.sub === 'move') return `${amSubHead('Move', title)}${amGroup('', moveRows)}${foot}`;
   if (s.sub === 'hide') return `${amSubHead('Hide', title)}${amGroup('', hideRows)}${amNote('Hiding only takes it off this part of PG Dash. It stays in Home Assistant, and Favorites, All off and the rest are unchanged.')}${foot}`;
   if (s.sub === 'camfav' && e?.kind === 'camera') return camFavPage(ctx, s, e, title) + foot;
+  if (s.sub === 'hpick' && e?.kind === 'helper') return `${amSubHead('Choice', title)}${amGroup('', amHelperPick(e))}${foot}`;
   if (s.sub === 'climfan' && e?.kind === 'climate') return `${amSubHead('Fan & presets', title)}${amGroup('', amClimateFan(e))}${foot}`;
   if (s.sub === 'tile' && s.tile) return `${amSubHead('This tile', title)}<!--am-tile-group-->${foot}`;
   // 4.1.0: Every display (administrators, with more than one display on this login): one setting of this item at a time, copied from
   // this display onto each of them. Reordering stays each display's own; hiding is on Hide.
-  const syncRows = ctx.admin && !p.locked && e && !isArea && (ctx.displayCount || 0) > 1 ? amSyncRows(ctx, e, {own, favs, fx: !!fx, movable: !!moveRows, roomName}) : '';
-  if (s.sub === 'sync' && syncRows) return `${amSubHead('Every display', title)}${amNote(`Choose one setting to copy from this display to every display signed in as ${esc(user)}. Everything else on them stays as it is.`)}${amGroup('', syncRows)}${hideAll ? amGroup('', hideAll) : ''}${amNote('Reordering stays each display’s own.')}${foot}`;   // the card fills in the tile's own rows (tiles.js)
+  const syncRows = ctx.admin && !p.locked && e && !isArea && ((ctx.displayCount || 0) > 1 || ctx.sharedOk) ? amSyncRows(ctx, e, {own, favs, fx: !!fx, movable: !!moveRows, roomName}) : '';
+  if (s.sub === 'sync' && syncRows) return `${amSubHead('Every display', title)}${amNote(`Choose one setting to copy from this display to ${ctx.sharedOk ? 'every display, on every account (each as it comes online)' : `every display signed in as ${esc(user)}`}. Everything else on them stays as it is.`)}${amGroup('', syncRows)}${hideAll ? amGroup('', hideAll) : ''}${amNote('Reordering stays each display’s own.')}${foot}`;   // the card fills in the tile's own rows (tiles.js)
 
   const sub1 = (v, ic2, label, value = '') => amRow('am-sub', ic2, label, {chev: true, stay: true, value, attrs: `data-v="${v}"`});
   const rm = own.find(a => a[0] === 'space-toggle');
@@ -423,7 +494,7 @@ export function menuSheet(ctx, s) {
     + (moveRows ? sub1('move', 'move', 'Move', roomName) : '')
     + (hideRows ? sub1('hide', 'eyeoff', 'Hide') : '')
     + (s.tile && !p.locked ? sub1('tile', 'grid', 'This tile') : '')
-    + (syncRows ? sub1('sync', 'monitor', 'Every display', `${ctx.displayCount}`) : '')
+    + (syncRows ? sub1('sync', 'monitor', 'Every display', ctx.sharedOk ? 'All accounts' : `${ctx.displayCount}`) : '')
     + (rm ? tupleRow(rm) : '');
   const behavior = own.filter(a => a[0] === 'ask-first').map(a => amSwitch(a[0], a[1], a[2], a[5], {attrs: a[4]})).join('') + amAllOff(e, p) + amMonitor(e, p)
     + (e?.kind === 'climate' ? amRow('set-open', 'settings', 'Climate & Weather settings', {chev: true, attrs: 'data-v="climate"'}) : '');
@@ -470,6 +541,9 @@ function amSyncRows(ctx, e, {own, favs, fx, movable, roomName}) {
     amAllOff(e, p) ? row('alloff', 'power', id.startsWith('media_player.') ? 'Include in All media off' : e.kind === 'cover' ? 'Include in Open all and Close all' : 'Include in All Off', isHeldOut(p, e) ? 'Off' : 'On') : '',
     e.kind === 'light' && !e.members && e.room ? row('monitor', 'eye', 'Include in Home monitor', (p.lightsIgnored || []).includes(id) ? 'Off' : 'On') : '',
     e.kind === 'lock' || (e.kind === 'cover' && e.access) ? row('watch', 'eye', 'Include in Home monitor', (p.secureIgnored || []).includes(id) ? 'Off' : 'On') : '',
+    // 4.1.0: a door or window's type, and a TV's volume from a sound bar, as this display has them
+    e.kind === 'opening' ? row('contact', 'door', 'Door or window type', p.contactKinds?.[id] ? CONTACT_WORDS[p.contactKinds[id]]?.[0] || 'Chosen here' : 'Automatic') : '',
+    e.kind === 'media' && volumeChoices(m, e).length ? row('volume', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom]?.name || 'Chosen here' : 'Its own') : '',
   ].join('');
 }
 
@@ -609,7 +683,7 @@ export function iconSheet(ctx, s, haIcons = false) {
   // 4.1.0: an administrator picks where an icon goes first: this display, every display of the login, or Home Assistant (its mdi: icons
   // only: the line icons are PG Dash's own). Tapping an icon then applies it there.
   const user = ctx.userName || 'this user', scopes = [['local', 'This display', 'Only this display shows this icon.']];
-  if (ctx.admin && !ctx.p.locked) scopes.push(['all', `Every display signed in as ${user}`, 'The same icon on each of them. Nothing else on them changes.']);
+  if (ctx.admin && !ctx.p.locked) scopes.push(['all', ctx.sharedOk ? 'Every display, on every account' : `Every display signed in as ${user}`, `The same icon on each of them${ctx.sharedOk ? ', as each comes online' : ''}. Nothing else on them changes.`]);
   if (ctx.admin && !ctx.p.locked && s.haRenamable) scopes.push(['ha', 'Home Assistant & every display', 'Its icon in Home Assistant itself, for everyone (a Home Assistant icon, or Default). Its ID stays the same.']);
   const scopeBox = scopes.length > 1 ? `<div class="sect-t am-gt">Apply change to</div><div class="am-scope" role="radiogroup" aria-label="Apply change to">${scopes.map(([v, a, b], i) => `<label><input type="radio" name="am-scope" value="${v}"${(s.scope || 'local') === v || (!i && !scopes.some(x => x[0] === s.scope)) ? ' checked' : ''}><span><b>${esc(a)}</b><small>${esc(b)}</small></span></label>`).join('')}</div>` : '';
   return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${entityIcon(e)}</span><div><h2>Change icon</h2><span>${esc(e.name)}${scopes.length > 1 ? '' : ' · on this display only'}</span></div><span class="end">${closeX}</span></div>
@@ -838,6 +912,6 @@ export function ptzAddSheet(ctx, s) {
 export function favScopeSheet(ctx) {
   const {m, p} = ctx, ids = (p.shortcuts || []).filter(x => shortcutItem(m, x));
   const rows = ids.map(x => { const it = shortcutItem(m, x), e = m.entities[it.light || x] || null; return amRow('fav-scope-item', it.light ? 'sparkles' : e ? (ICON_CHOICES.includes(e.pgIcon) ? e.pgIcon : 'star') : 'star', p.aliases?.[x] || it.name || x, {chev: true, stay: true, attrs: `data-id="${esc(it.light || x)}" data-fid="${esc(x)}"`}); }).join('');
-  return `${amSubHead('Favorites on every display', 'Favorites')}${amNote(`Choose one favorite to add to or remove from every display signed in as ${esc(ctx.userName || 'this user')}. Other settings stay as they are.`)}${amGroup('', rows)}${!rows ? amNote('No favorites on this display yet.') : ''}${amFoot('Administrator')}`;
+  return `${amSubHead('Favorites on every display', 'Favorites')}${amNote(`Choose one favorite to add to or remove from ${ctx.sharedOk ? 'every display, on every account' : `every display signed in as ${esc(ctx.userName || 'this user')}`}. Other settings stay as they are.`)}${amGroup('', rows)}${!rows ? amNote('No favorites on this display yet.') : ''}${amFoot('Administrator')}`;
 }
 

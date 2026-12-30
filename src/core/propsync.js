@@ -21,6 +21,11 @@ const keyed = field => ({
   },
 });
 
+const scalar = field => ({
+  get: p => p[field] || null,
+  patch: (p, id, v) => ((p[field] || null) === (v || null) ? null : {[field]: v || null}),
+});
+
 /**
  * The properties, by key. `get(p, id, e)` reads this display's value; `patch(p, id, value, e)` is the patch that gives display `p`
  * that value, or null when it already has it.
@@ -32,6 +37,24 @@ export const SYNC_PROPS = {
   icon: keyed('icons'),
   name: keyed('aliases'),
   place: keyed('placed'),
+  // 4.1.0: a door or window's type (contactKinds; none is Automatic).
+  contact: keyed('contactKinds'),
+  // A TV's volume from a sound bar (volumeFrom). Another display may have saved it under one of the player's other copies (`e.copies`):
+  // those keys go, so the player ends with exactly this one choice.
+  volume: {
+    get: (p, id) => p.volumeFrom?.[id] ?? null,
+    patch: (p, id, v, e) => {
+      const keys = new Set([id, ...(e?.copies || [])]), now = p.volumeFrom || {};
+      const stale = Object.keys(now).filter(k => keys.has(k) && k !== id);
+      if ((now[id] ?? null) === (v ?? null) && !stale.length) return null;
+      const next = Object.fromEntries(Object.entries(now).filter(([k]) => !keys.has(k)));
+      if (v != null) next[id] = v;
+      return {volumeFrom: next};
+    },
+  },
+  // Outside's and Inside's source (a display-wide choice, not an item's): '' or none is Automatic.
+  weather: scalar('weather'),
+  inside: scalar('inside'),
   // All Off: an appliance is out until put back (allOffKeep), anything else until held out (allOffSkip), as alloff-toggle keeps them.
   alloff: {
     get: (p, id, e) => isHeldOut(p, e || {id}),

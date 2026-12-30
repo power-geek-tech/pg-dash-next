@@ -57,7 +57,7 @@ test('the hold menu, and the Interface lock', () => {
   const p = prof({pgButton: {kind: 'device', target: 'scene.movie'}}), html = pgMenuSheet({m, p}, enabledPages(p));
   assert.match(html, /data-act="pg-change"/);
   assert.match(html, /data-act="clock"/, 'Open Clock Mode while the tap does something else');
-  assert.doesNotMatch(pgMenuSheet({m, p: prof()}, enabledPages(prof())), /data-act="clock"/);
+  assert.match(pgMenuSheet({m, p: prof()}, enabledPages(prof())), /data-act="clock"[^>]*>[\s\S]*?Start screensaver/, '4.1.0: Start screensaver is always there, as approved');
   assert.ok(isLockedHold('pg.button'), 'locked: holding it does nothing');
   assert.ok(isLocked('pg-change'));
   assert.ok(!isLocked('pg-run') && !isLocked('clock'), 'the tap still works while locked');

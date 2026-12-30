@@ -348,7 +348,9 @@ export function sourceSheet(ctx, which, {page = false, sub = null} = {}) {
   const controls = amRow('am-sub', out ? 'cloudsun' : 'thermo', out ? 'Weather source' : 'Inside source', {chev: true, stay: true, value: pick?.name || 'Automatic', attrs: 'data-v="pick"'})
     + (out && w ? amRow('weather', 'calendar', 'Forecast', {chev: true, stay: true, attrs: idA}) : '')
     + (!out && c ? amRow('open-climate', 'thermo', 'Open Climate', {chev: true, attrs: idA}) : '');
-  const options = amRow('set-open', 'settings', 'Climate & Weather settings', {chev: true, attrs: 'data-v="climate"'});
+  // 4.1.0: an administrator gives every display of this login this display's source (Automatic too), nothing else on them.
+  const every = ctx.admin && !p.locked && ((ctx.displayCount || 0) > 1 || ctx.sharedOk) ? amRow('prop-all', 'monitor', 'Source on every display', {value: pick?.name || 'Automatic', sub: ctx.sharedOk ? 'Copy to every display, on every account' : `Copy to every display signed in as ${ctx.userName || 'this user'}`, attrs: `data-prop="${out ? 'weather' : 'inside'}" data-id=""`}) : '';
+  const options = amRow('set-open', 'settings', 'Climate & Weather settings', {chev: true, attrs: 'data-v="climate"'}) + every;
   const org = fixed ? '' : amRow('home-arrange', 'move', 'Move', {value: 'On Home'}) + amRow('hide-item', 'eyeoff', 'Hide', {sub: 'Show it again in Settings → Home Page', attrs: `data-sec="${HOME_CARDS}" data-id="card.glance"`});
   const more = id ? amRow('more', 'home', 'Home Assistant details', {chev: true, attrs: idA}) : '';
   return `${amHead({ic: icon(out ? 'cloudsun' : 'thermo'), iconStyle: 'background:rgba(var(--glow),.16);color:var(--accent)', title, sub: line})}

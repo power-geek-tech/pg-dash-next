@@ -353,7 +353,9 @@ export function carMenuSheet(ctx, s) {
     ...(c => (!c ? [] : c.running && c.stop ? [row('car-stop', 'power', 'Stop the engine', '', v)] : [row('car-start', 'power', 'Remote start', asks, v), ...(c.running === null && c.stop ? [row('car-stop', 'power', 'Stop the engine', '', v)] : [])]))(carControls(car, st, ctx.services)),
     car.climate && row('car-climate-open', 'thermo', 'Climate', 'Temperature, defrost and seats', v),
     car.where && row('car-map', 'pin', 'Show on the map', where || 'Where it is', v),
+    car.tires.length > 0 && row('car-tires', 'tire', 'Tire pressure', car.tireWarn && ctx.states?.[car.tireWarn]?.state === 'on' ? 'Check the tires' : 'Each tire, from above', v),   // 4.1.0
     row('car-details', 'info', 'Details', 'Readings, history and controls', v),
+    (car.lock || car.entities[0]) && row('car-info', 'home', 'Home Assistant details', 'Its own panel', `data-id="${esc(car.lock || car.entities[0])}"`),   // 4.1.0
   ].filter(Boolean);
   if (p.locked) return `${head}<div class="actions-list">${own.join('')}</div><p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or hidden. Turn it off in Settings.</p>`;
   const many = shownCars(ctx.m, p).length > 1;
@@ -381,7 +383,8 @@ export function carPartMenuSheet(ctx, s) {
     : first ? row('car-hist', 'clock', 'Show history', 'What it reported over time', `data-id="${esc(first)}"`) : '';
   const head = carHead(car, name, car.name, part ? {energy: 'fuel', odometer: 'gauge', lock: 'lock', climate: 'thermo', tires: 'tire'}[s.id] : readingIcon(s.id, st));
   const rest = p.locked ? '' : `<div class="menu-gap"></div>${row('car-card', 'info', 'Move to Details', 'Off the card', `data-id="${esc(s.id)}" ${v} data-show="0"`)}`;
-  return `${head}<div class="actions-list">${open}${rest}${row('car-menu', 'car', 'The car’s menu', '', v)}</div>${p.locked ? `<p class="hint">${icon('lock')} Interface lock is on, so the card can’t be changed. Turn it off in Settings.</p>` : ''}${p.showIds && !part ? menuIdLine(s.id) : ''}`;
+  const ha = first && !s.id.startsWith('device_tracker.') ? row('car-info', 'home', 'Home Assistant details', 'Its own panel', `data-id="${esc(first)}"`) : '';   // 4.1.0
+  return `${head}<div class="actions-list">${open}${ha}${rest}${row('car-menu', 'car', 'The car’s menu', '', v)}</div>${p.locked ? `<p class="hint">${icon('lock')} Interface lock is on, so the card can’t be changed. Turn it off in Settings.</p>` : ''}${p.showIds && !part ? menuIdLine(s.id) : ''}`;
 }
 
 /** Where the car is: Home Assistant's own map card, as a person's panel has. */

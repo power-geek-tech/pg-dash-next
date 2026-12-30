@@ -354,6 +354,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     }
     return {context: {}, response: {...a}};
   };
+  const sysData = new Map(), sysSubs = new Map();   // 4.1.0: system data
   const ANSWERS = {
     call_service: msg => { if (msg.domain === 'esphome') return ksCall(msg); throw {code: 'not_supported', message: 'The demo answers only esphome actions here'}; },
     'calendar/event/create': ({entity_id, event}) => { calCheck(entity_id); calOf(entity_id).push(calEv(event, `demo-new-${Date.now()}`)); sent.push({calendar: 'create', entity_id, event}); return null; },
@@ -383,6 +384,9 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     'config/area_registry/list': () => house.areas, 'config/floor_registry/list': () => house.floors, 'config/device_registry/list': () => house.devices,
     'config/entity_registry/list_for_display': () => house.display, 'config/label_registry/list': () => house.labels || [],
     'frontend/get_user_data': () => ({value: null}), 'frontend/set_user_data': () => null,
+    // 4.1.0: Home Assistant's system data (2025.12+): anyone reads it, only an administrator writes it. In memory, for this page only.
+    'frontend/get_system_data': msg => ({value: sysData.get(msg.key) ?? null}),
+    'frontend/set_system_data': msg => { sysData.set(msg.key, msg.value); for (const cb of sysSubs.get(msg.key) || []) later(() => cb({value: msg.value}), 10); return null; },
     'supervisor/api': msg => ({'/info': {supervisor: '2026.12.4', homeassistant: '2026.12.3', operating_system: 'Home Assistant OS 18.4', hostname: 'homeassistant', channel: 'stable'},
       '/network/info': {interfaces: [{interface: 'eth0', enabled: true, connected: true, primary: true, ipv4: {address: ['192.168.1.20/24']}}]}})[msg.endpoint] ?? null,
     'network/url': () => ({internal: 'http://192.168.1.20:8123', external: null, cloud: null}),
@@ -514,6 +518,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       subscribeMessage: async (cb, msg) => {
         if (msg.type === 'weather/subscribe_forecast') { later(() => cb({forecast: msg.forecast_type === 'daily' ? daily : hourly}), 20); return track(() => {}); }
         if (msg.type === 'hannounce/subscribe') { annSubs.add(cb); return track(() => annSubs.delete(cb)); }
+        if (msg.type === 'frontend/subscribe_system_data') { const set = sysSubs.get(msg.key) || sysSubs.set(msg.key, new Set()).get(msg.key); set.add(cb); later(() => cb({value: sysData.get(msg.key) ?? null}), 20); return track(() => set.delete(cb)); }
         if (msg.type !== 'todo/item/subscribe') return track(() => {});
         const subs = todoSubs.get(msg.entity_id) || todoSubs.set(msg.entity_id, new Set()).get(msg.entity_id);
         subs.add(cb);

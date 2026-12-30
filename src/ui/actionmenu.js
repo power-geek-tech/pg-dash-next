@@ -117,7 +117,7 @@ export function amChevrons(html) {
 const AM_ORG = /^(home-arrange|hide-item|unhide-item|move|rename|[\w-]+-rename|icon-open|place-open|card-fold|fold|arrange|page-move|tile-[\w-]+)$/;
 const AM_MORE = /^(set-open|more|find-id|ha-open|open-ha|related)$/;
 export function amLegacy(html, right = '') {
-  if (html.includes('am-grp')) return amChevrons(html) + (html.includes('am-foot') ? '' : amFoot(right));
+  if (html.includes('am-head')) return amChevrons(html) + (html.includes('am-foot') ? '' : amFoot(right));
   html = html.replace(/<div class="actions-list([^"]*)">((?:\s*<button class="gn[^"]*"[^>]*>[\s\S]*?<\/button>)+)\s*<\/div>/g, (all, cls, body) => {
     const rows = body.match(/<button class="gn[^"]*"[^>]*>[\s\S]*?<\/button>/g) || [];
     const groups = {Controls: [], Organization: [], More: []};

@@ -1172,6 +1172,7 @@ const REMOTE_KEYS = {
 apple_tv: ['up', 'down', 'left', 'right', 'select', 'menu', 'home'],
 roku: ['up', 'down', 'left', 'right', 'select', 'back', 'home'],
 androidtv_remote: ['DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'DPAD_CENTER', 'BACK', 'HOME'],
+pg_android_tv_ultimate: ['DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'DPAD_CENTER', 'BACK', 'HOME'],
 samsungtv: ['KEY_UP', 'KEY_DOWN', 'KEY_LEFT', 'KEY_RIGHT', 'KEY_ENTER', 'KEY_RETURN', 'KEY_HOME'],
 braviatv: ['Up', 'Down', 'Left', 'Right', 'Confirm', 'Return', 'Home'],
 androidtv: ['UP', 'DOWN', 'LEFT', 'RIGHT', 'CENTER', 'BACK', 'HOME'],
@@ -1197,7 +1198,7 @@ if (r.via === 'adb') return {domain: 'androidtv', service: 'adb_command', data: 
 if (r.via === 'webos') return {domain: 'webostv', service: 'button', data: {entity_id: r.id, button: name}};
 return {domain: 'remote', service: 'send_command', data: {entity_id: r.id, command: name}};
 }
-const REMOTE_NAMES = {apple_tv: 'Apple TV', roku: 'Roku', androidtv_remote: 'Android TV Remote', samsungtv: 'Samsung', braviatv: 'Sony Bravia', androidtv: 'Android TV (ADB)', webostv: 'LG webOS'};
+const REMOTE_NAMES = {apple_tv: 'Apple TV', roku: 'Roku', androidtv_remote: 'Android TV Remote', pg_android_tv_ultimate: 'PG Android TV Ultimate', samsungtv: 'Samsung', braviatv: 'Sony Bravia', androidtv: 'Android TV (ADB)', webostv: 'LG webOS'};
 // \u2500\u2500 src/core/zone.js
 const TIME_ZONES = ['auto', 'device', 'ha'];
 let ZONE = '';
@@ -8674,7 +8675,7 @@ return html.replace(/(<button class="gn"[^>]*data-act="([\w-]+)"[^>]*>)([\s\S]*?
 const AM_ORG = /^(home-arrange|hide-item|unhide-item|move|rename|[\w-]+-rename|icon-open|place-open|card-fold|fold|arrange|page-move|tile-[\w-]+)$/;
 const AM_MORE = /^(set-open|more|find-id|ha-open|open-ha|related)$/;
 function amLegacy(html, right = '') {
-if (html.includes('am-grp')) return amChevrons(html) + (html.includes('am-foot') ? '' : amFoot(right));
+if (html.includes('am-head')) return amChevrons(html) + (html.includes('am-foot') ? '' : amFoot(right));
 html = html.replace(/<div class="actions-list([^"]*)">((?:\s*<button class="gn[^"]*"[^>]*>[\s\S]*?<\/button>)+)\s*<\/div>/g, (all, cls, body) => {
 const rows = body.match(/<button class="gn[^"]*"[^>]*>[\s\S]*?<\/button>/g) || [];
 const groups = {Controls: [], Organization: [], More: []};
@@ -9891,7 +9892,8 @@ const idA = id ? `data-id="${esc(id)}"` : '';
 const controls = amRow('am-sub', out ? 'cloudsun' : 'thermo', out ? 'Weather source' : 'Inside source', {chev: true, stay: true, value: pick?.name || 'Automatic', attrs: 'data-v="pick"'})
 + (out && w ? amRow('weather', 'calendar', 'Forecast', {chev: true, stay: true, attrs: idA}) : '')
 + (!out && c ? amRow('open-climate', 'thermo', 'Open Climate', {chev: true, attrs: idA}) : '');
-const options = amRow('set-open', 'settings', 'Climate & Weather settings', {chev: true, attrs: 'data-v="climate"'});
+const every = ctx.admin && !p.locked && ((ctx.displayCount || 0) > 1 || ctx.sharedOk) ? amRow('prop-all', 'monitor', 'Source on every display', {value: pick?.name || 'Automatic', sub: ctx.sharedOk ? 'Copy to every display, on every account' : `Copy to every display signed in as ${ctx.userName || 'this user'}`, attrs: `data-prop="${out ? 'weather' : 'inside'}" data-id=""`}) : '';
+const options = amRow('set-open', 'settings', 'Climate & Weather settings', {chev: true, attrs: 'data-v="climate"'}) + every;
 const org = fixed ? '' : amRow('home-arrange', 'move', 'Move', {value: 'On Home'}) + amRow('hide-item', 'eyeoff', 'Hide', {sub: 'Show it again in Settings \u2192 Home Page', attrs: `data-sec="${HOME_CARDS}" data-id="card.glance"`});
 const more = id ? amRow('more', 'home', 'Home Assistant details', {chev: true, attrs: idA}) : '';
 return `${amHead({ic: icon(out ? 'cloudsun' : 'thermo'), iconStyle: 'background:rgba(var(--glow),.16);color:var(--accent)', title, sub: line})}
@@ -11055,10 +11057,14 @@ if (e.kind === 'cover') return coverStatus(e);
 if (e.kind === 'climate') { const c = e.show && e.show !== e.unit ? null : e.current; return [c != null ? `${Math.round(c)}\u00b0${e.unit || ''}` : '', AM_HVAC[e.mode] || ''].filter(Boolean).join(' \u00b7 '); }
 if (e.kind === 'lock') return e.jammed ? 'Jammed' : e.locked == null ? '' : e.locked ? 'Locked' : 'Unlocked';
 if (e.kind === 'switch' || e.kind === 'automation' || e.domain === 'input_boolean') return e.on ? (e.kind === 'automation' ? 'Enabled' : 'On') : (e.kind === 'automation' ? 'Disabled' : 'Off');
-if (e.kind === 'media') return e.state === 'playing' ? 'Playing' : e.state === 'paused' ? 'Paused' : e.state === 'off' || e.state === 'standby' ? 'Off' : e.state === 'idle' ? 'Idle' : '';
+if (e.kind === 'helper') return e.value && e.value !== 'unknown' ? `${e.value}${e.unit ? ` ${e.unit}` : ''}` : '';
+if (e.kind === 'media') {
+const st = e.state === 'playing' ? 'Playing' : e.state === 'paused' ? 'Paused' : e.state === 'off' || e.state === 'standby' ? 'Off' : e.state === 'idle' ? 'Idle' : '';
+return st && st !== 'Off' && e.volume != null ? `${st} \u00b7 ${e.muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}` : st;
+}
 return '';
 }
-function amControls(e) {
+function amControls(e, ctx = null) {
 const idA = `data-id="${esc(e.id)}"`;
 if (e.kind === 'light') {
 const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0, tabs = lightTabs(e);
@@ -11080,6 +11086,8 @@ if (e.kind === 'climate') {
 const fan = amClimateFanValue(e);
 return (amClimate(e) + (fan ? amRow('am-sub', 'fan', 'Fan & presets', {chev: true, stay: true, value: fan.trim(), attrs: 'data-v="climfan"'}) : '')) || null;
 }
+if (e.kind === 'media' && ctx) return amMedia(e, ctx);
+if (e.kind === 'helper') return amHelper(e);
 if (e.kind === 'cover' && !e.access) {
 const f = e.features || 0, at = e.state === 'closed' ? 0 : e.position ?? (e.state === 'open' ? 100 : 0);
 const b = (bit, act, v, text, off) => (f & bit ? [[act, `${idA} data-v="${v}"`, text, false, off]] : []);
@@ -11088,6 +11096,48 @@ const tilt = [...b(COVER.tiltOpen, 'cover-tilt', 'open', 'Open'), ...b(COVER.til
 return (f & COVER.position ? amSlider(e.id, 'Position', at, at ? `${Math.round(at)}%` : 'Closed', {tone: '150,190,235'}) : '') + amSeg('Control', main) + amSeg('Slats', tilt);
 }
 return null;
+}
+const HELPER_SEG_MAX = 8;
+function amHelper(e) {
+const idA = `data-id="${esc(e.id)}"`;
+if (e.domain === 'input_number' || e.domain === 'counter') {
+if (e.num == null) return null;
+const btn = (by, ic, label) => `<button type="button" class="iconbtn" data-act="helper-step" ${idA} data-by="${by}" data-stay aria-label="${label}" data-tip="${label}"${helperChange(e, 'step', by).calls.length ? '' : ' disabled'}>${icon(ic)}</button>`;
+const range = e.min != null && e.max != null ? `${e.min}\u2013${e.max}${e.unit ? ` ${e.unit}` : ''}` : '';
+return `<div class="gn am-ctl am-stepper"><div class="am-ch"><span>${e.domain === 'counter' ? 'Count' : 'Value'}${range ? `<small>${esc(range)}</small>` : ''}</span></div><div class="am-step">${btn(-1, 'minus', 'Lower')}<b class="num" aria-live="polite">${esc(String(e.num))}${e.unit ? ` ${esc(e.unit)}` : ''}</b>${btn(1, 'plus', 'Raise')}</div></div>`
++ (e.domain === 'counter' ? amRow('helper-reset', 'rotate', 'Reset', {value: e.initial != null ? `To ${e.initial}` : '', stay: true, attrs: idA}) : '');
+}
+if (e.domain === 'input_select' && e.options.length) {
+return e.options.length <= HELPER_SEG_MAX ? amSeg('Choice', e.options.map(o => ['helper-pick', `${idA} data-v="${esc(o)}"`, o, o === e.value]))
+: amRow('am-sub', 'apps', 'Choice', {value: e.value || '', chev: true, stay: true, attrs: 'data-v="hpick"'});
+}
+if (e.domain === 'input_text' || e.domain === 'input_datetime') {
+return `<div class="gn am-ctl"><div class="am-ch"><span>${e.domain === 'input_text' ? 'Text' : e.hasDate && !e.hasTime ? 'Date' : e.hasTime && !e.hasDate ? 'Time' : 'Date and time'}</span><b>${esc(e.value || '\u2014')}</b></div></div>`;
+}
+return null;
+}
+function amHelperPick(e) {
+return e.options.map(o => amFxRow({act: 'helper-pick', attrs: `data-id="${esc(e.id)}" data-v="${esc(o)}"`, ic: o === e.value ? 'check' : 'circle', name: o, active: o === e.value})).join('');
+}
+function amMedia(e, ctx) {
+const {m, p} = ctx, idA = `data-id="${esc(e.id)}"`, P = m.entities[m.playerOf?.[e.id]] || e, f = e.features || 0;
+const off = e.state === 'off' || e.state === 'standby';
+const power = f & (MP.on | MP.off) ? amSwitch('mpower', 'power', 'Power', !off, {attrs: `${idA} data-v="${off ? 'on' : 'off'}"`, disabled: off ? !(f & MP.on) : !(f & MP.off)}) : '';
+if (off) return power || null;
+const playing = e.state === 'playing', can = bit => !!(f & bit);
+const tb = (cmd, ic, label, ok) => `<button type="button" class="iconbtn${cmd === 'toggle' ? ' playbtn am-play' : ''}" data-act="media" data-cmd="${cmd}" ${idA} data-stay aria-label="${label}" data-tip="${label}"${ok ? '' : ' disabled'}>${icon(ic)}</button>`;
+const transport = can(MP.play) || can(MP.pause) || can(MP.next) || can(MP.prev)
+? `<div class="gn am-ctl am-tp"><div class="am-ch"><span>${esc(e.title || e.app || (playing ? 'Playing' : e.state === 'paused' ? 'Paused' : 'Nothing playing'))}</span>${e.title && e.artist ? `<b class="val">${esc(e.artist)}</b>` : ''}</div>
+      <div class="am-tpb">${tb('prev', 'prev', 'Previous', can(MP.prev))}${tb('toggle', playing ? 'pause' : 'play', playing ? 'Pause' : 'Play', can(playing ? MP.pause : MP.play))}${tb('next', 'next', 'Next', can(MP.next))}</div></div>` : '';
+const vol = volumeRow(e, {m, labels: true});
+const volume = vol ? `<div class="gn am-ctl am-vol"><div class="am-ch"><span>${e.volumeFrom && m.entities[e.volumeFrom] ? `Volume \u00b7 ${esc(m.entities[e.volumeFrom].name)}` : 'Volume'}</span></div>${vol.replace(/<button /g, '<button data-stay ')}</div>` : '';
+const c = P.ctl || {}, k = P.id === e.id ? idA : `data-id="${esc(P.id)}"`;
+const pick = (kind, ic, label) => (c[kind] ? amRow('media-pick-open', ic, label, {value: c[kind].now || 'Choose', chev: true, stay: true, attrs: `${k} data-k="${kind}"`}) : '');
+const others = groupable(m, P, playerOrder(m, p));
+const group = P.group?.length || others.length ? amRow('group-open', 'group', 'Play together', {value: P.group?.length ? groupNote(m, P) : `${others.length} can join`, chev: true, stay: true, attrs: k}) : '';
+const remote = P.remote ? amRow('remote-open', 'remote', 'Virtual remote', {value: REMOTE_NAMES[P.remote.platform] || '', chev: true, stay: true, attrs: k}) : '';
+return power + transport + volume + pick('source', 'input', 'Source') + pick('sound', 'speaker', 'Sound mode') + group + remote
++ amRow('player-open', 'music', 'Open player', {sub: 'Art, progress and every control', chev: true, stay: true, attrs: k}) || null;
 }
 function menuSheet(ctx, s) {
 const {m, p} = ctx, id = s.id, isArea = id.startsWith('area.');
@@ -11110,7 +11160,7 @@ const foot = amFoot(idLine || (p.locked ? '<span>Interface locked</span>' : ''))
 const idA = `data-id="${esc(id)}"`, user = ctx.userName || 'this user';
 if (s.renaming) {
 const scopes = [['local', 'This display', 'Only this display uses this name.']];
-if (ctx.admin) scopes.push(['all', `Every display signed in as ${user}`, 'The same name on each of them. Nothing else on them changes.']);
+if (ctx.admin) scopes.push(['all', ctx.sharedOk ? 'Every display, on every account' : `Every display signed in as ${user}`, `The same name on each of them${ctx.sharedOk ? ', as each comes online' : ''}. Nothing else on them changes.`]);
 if (s.haRenamable) scopes.push(['ha', 'Home Assistant & every display', 'Its name in Home Assistant itself, for everyone. Automations keep working and its ID stays the same.']);
 const dev = s.haRenamable && s.haDevice ? `<label class="am-check" data-am-dev><input type="checkbox" data-am-device value="${esc(s.haDevice.id)}"><span><b>Also rename its device</b><small>${esc(`\u201c${s.haDevice.name}\u201d in Home Assistant\u2019s device list`)}</small></span></label>` : '';
 return `${amSubHead('Rename', title)}<label class="am-field"><span class="am-flabel">Name</span><input class="field" data-alias-input value="${esc(title)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off"></label>
@@ -11122,17 +11172,20 @@ return `${amSubHead('Rename', title)}<label class="am-field"><span class="am-fla
 }
 const sec = s.section, shortcut = sec === 'shortcuts', homeMedia = sec === 'home-media', climateSc = sec === 'climate-sc', homeCam = sec === 'home-camera', camSc = !!sec?.startsWith('camsc:');
 const own = itemActions(ctx, id, sec, s.tile || null).filter(a => !p.locked || !isLockedAct(a[0]));
-const live = e && !isArea && !sensor && e.available !== false && amControls(e);
+const live = e && !isArea && !sensor && e.available !== false && amControls(e, ctx);
 const tupleRow = a => {
 const [act, i, label, sub2, attrs = '', on] = a;
 if (on != null) return amSwitch(act, i, label, on, {sub: sub2, attrs});
 return amRow(act, i, label, {value: DRILL_ACTS.has(act) ? '' : sub2, sub: DRILL_ACTS.has(act) ? sub2 : '', chev: DRILL_ACTS.has(act), stay: AM_STAY.has(act) || DRILL_ACTS.has(act), attrs});
 };
-const ownRows = own.filter(a => (!AM_DROP.has(a[0]) || (a[0] === 'toggle' && !live)) && !(live && a[0] === 'color'));
+const ownRows = own.filter(a => (!AM_DROP.has(a[0]) || (a[0] === 'toggle' && !live)) && !(live && a[0] === 'color') && !(live && e.kind === 'media' && (a[0] === 'media' || a[0] === 'mpower')));
 const power = !live && e && own.find(a => a[0] === 'toggle') ? amSwitch('toggle', 'power', e.kind === 'automation' ? 'Enabled' : 'Power', !!e.on, {attrs: idA}) : '';
 const hk = e && !sensor && stateKind(e);
 const history = hk ? amRow('state-history', 'history', AM_HISTORY[hk] || 'History', {chev: true, stay: true, attrs: idA}) : '';
-const controls = (live || '') + power + ownRows.filter(a => !DEVICE_OPTS.has(a[0]) && a[0] !== 'ask-first' && a[0] !== 'space-toggle' && a[0] !== 'toggle').map(tupleRow).join('') + history;
+const temps = e?.kind === 'climate' && e.room && roomSensors(m, e.room, p).some(x => x.kind === 'temperature');
+const tempHistory = e?.kind === 'climate' ? (temps ? amRow('sensor-history', 'history', 'Temperature history', {value: m.rooms[e.room]?.name || '', chev: true, stay: true, attrs: `data-room="${esc(e.room)}" data-kind="temperature"`})
+: amRow('more', 'history', 'Temperature history', {sub: 'In Home Assistant\u2019s details', chev: true, attrs: idA})) : '';
+const controls = (live || '') + power + ownRows.filter(a => !DEVICE_OPTS.has(a[0]) && a[0] !== 'ask-first' && a[0] !== 'space-toggle' && a[0] !== 'toggle').map(tupleRow).join('') + history + tempHistory;
 const camFavs = e?.kind === 'camera' && !p.locked && (camScIds(ctx, id).length || ctx.admin) ? amRow('am-sub', 'star', 'Camera favorites', {chev: true, stay: true, value: `${camScIds(ctx, id).length}`, attrs: 'data-v="camfav"'}) : '';
 const options = ownRows.filter(a => DEVICE_OPTS.has(a[0])).map(tupleRow).join('') + camFavs + (shortcut && !p.locked ? amRow('add-sc', 'plus', 'Add more favorites', {sub: 'Scripts, scenes, lights & more', chev: true, stay: true}) : '');
 const details = e && !own.some(a => a[0] === 'more') ? amRow('more', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'clock' : 'home', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'Home Assistant details', {chev: true, attrs: idA}) : '';
@@ -11158,10 +11211,11 @@ if (s.sub === 'appearance') return `${amSubHead('Appearance', title)}${amGroup('
 if (s.sub === 'move') return `${amSubHead('Move', title)}${amGroup('', moveRows)}${foot}`;
 if (s.sub === 'hide') return `${amSubHead('Hide', title)}${amGroup('', hideRows)}${amNote('Hiding only takes it off this part of PG Dash. It stays in Home Assistant, and Favorites, All off and the rest are unchanged.')}${foot}`;
 if (s.sub === 'camfav' && e?.kind === 'camera') return camFavPage(ctx, s, e, title) + foot;
+if (s.sub === 'hpick' && e?.kind === 'helper') return `${amSubHead('Choice', title)}${amGroup('', amHelperPick(e))}${foot}`;
 if (s.sub === 'climfan' && e?.kind === 'climate') return `${amSubHead('Fan & presets', title)}${amGroup('', amClimateFan(e))}${foot}`;
 if (s.sub === 'tile' && s.tile) return `${amSubHead('This tile', title)}<!--am-tile-group-->${foot}`;
-const syncRows = ctx.admin && !p.locked && e && !isArea && (ctx.displayCount || 0) > 1 ? amSyncRows(ctx, e, {own, favs, fx: !!fx, movable: !!moveRows, roomName}) : '';
-if (s.sub === 'sync' && syncRows) return `${amSubHead('Every display', title)}${amNote(`Choose one setting to copy from this display to every display signed in as ${esc(user)}. Everything else on them stays as it is.`)}${amGroup('', syncRows)}${hideAll ? amGroup('', hideAll) : ''}${amNote('Reordering stays each display\u2019s own.')}${foot}`;
+const syncRows = ctx.admin && !p.locked && e && !isArea && ((ctx.displayCount || 0) > 1 || ctx.sharedOk) ? amSyncRows(ctx, e, {own, favs, fx: !!fx, movable: !!moveRows, roomName}) : '';
+if (s.sub === 'sync' && syncRows) return `${amSubHead('Every display', title)}${amNote(`Choose one setting to copy from this display to ${ctx.sharedOk ? 'every display, on every account (each as it comes online)' : `every display signed in as ${esc(user)}`}. Everything else on them stays as it is.`)}${amGroup('', syncRows)}${hideAll ? amGroup('', hideAll) : ''}${amNote('Reordering stays each display\u2019s own.')}${foot}`;
 const sub1 = (v, ic2, label, value = '') => amRow('am-sub', ic2, label, {chev: true, stay: true, value, attrs: `data-v="${v}"`});
 const rm = own.find(a => a[0] === 'space-toggle');
 const org = amRow('rename', 'pencil', 'Rename', {value: alias ? 'Renamed here' : '', chev: true, stay: true, attrs: idA})
@@ -11169,7 +11223,7 @@ const org = amRow('rename', 'pencil', 'Rename', {value: alias ? 'Renamed here' :
 + (moveRows ? sub1('move', 'move', 'Move', roomName) : '')
 + (hideRows ? sub1('hide', 'eyeoff', 'Hide') : '')
 + (s.tile && !p.locked ? sub1('tile', 'grid', 'This tile') : '')
-+ (syncRows ? sub1('sync', 'monitor', 'Every display', `${ctx.displayCount}`) : '')
++ (syncRows ? sub1('sync', 'monitor', 'Every display', ctx.sharedOk ? 'All accounts' : `${ctx.displayCount}`) : '')
 + (rm ? tupleRow(rm) : '');
 const behavior = own.filter(a => a[0] === 'ask-first').map(a => amSwitch(a[0], a[1], a[2], a[5], {attrs: a[4]})).join('') + amAllOff(e, p) + amMonitor(e, p)
 + (e?.kind === 'climate' ? amRow('set-open', 'settings', 'Climate & Weather settings', {chev: true, attrs: 'data-v="climate"'}) : '');
@@ -11208,6 +11262,8 @@ own.some(a => a[0] === 'ask-first') ? row('ask', 'shield', 'Ask before', (p.askF
 amAllOff(e, p) ? row('alloff', 'power', id.startsWith('media_player.') ? 'Include in All media off' : e.kind === 'cover' ? 'Include in Open all and Close all' : 'Include in All Off', isHeldOut(p, e) ? 'Off' : 'On') : '',
 e.kind === 'light' && !e.members && e.room ? row('monitor', 'eye', 'Include in Home monitor', (p.lightsIgnored || []).includes(id) ? 'Off' : 'On') : '',
 e.kind === 'lock' || (e.kind === 'cover' && e.access) ? row('watch', 'eye', 'Include in Home monitor', (p.secureIgnored || []).includes(id) ? 'Off' : 'On') : '',
+e.kind === 'opening' ? row('contact', 'door', 'Door or window type', p.contactKinds?.[id] ? CONTACT_WORDS[p.contactKinds[id]]?.[0] || 'Chosen here' : 'Automatic') : '',
+e.kind === 'media' && volumeChoices(m, e).length ? row('volume', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom]?.name || 'Chosen here' : 'Its own') : '',
 ].join('');
 }
 function amMonitor(e, p) {
@@ -11310,7 +11366,7 @@ if (!e) return '';
 const now = e.pgIcon || '', mdi = now.startsWith('mdi:') ? now : '';
 const cell = (v, inner, label) => `<button class="ic-pick${now === v ? ' on' : ''}" data-act="icon-set" data-id="${esc(e.id)}" data-v="${esc(v)}" aria-label="${esc(label)}" aria-pressed="${now === v}" title="${esc(label)}">${inner}</button>`;
 const user = ctx.userName || 'this user', scopes = [['local', 'This display', 'Only this display shows this icon.']];
-if (ctx.admin && !ctx.p.locked) scopes.push(['all', `Every display signed in as ${user}`, 'The same icon on each of them. Nothing else on them changes.']);
+if (ctx.admin && !ctx.p.locked) scopes.push(['all', ctx.sharedOk ? 'Every display, on every account' : `Every display signed in as ${user}`, `The same icon on each of them${ctx.sharedOk ? ', as each comes online' : ''}. Nothing else on them changes.`]);
 if (ctx.admin && !ctx.p.locked && s.haRenamable) scopes.push(['ha', 'Home Assistant & every display', 'Its icon in Home Assistant itself, for everyone (a Home Assistant icon, or Default). Its ID stays the same.']);
 const scopeBox = scopes.length > 1 ? `<div class="sect-t am-gt">Apply change to</div><div class="am-scope" role="radiogroup" aria-label="Apply change to">${scopes.map(([v, a, b], i) => `<label><input type="radio" name="am-scope" value="${v}"${(s.scope || 'local') === v || (!i && !scopes.some(x => x[0] === s.scope)) ? ' checked' : ''}><span><b>${esc(a)}</b><small>${esc(b)}</small></span></label>`).join('')}</div>` : '';
 return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${entityIcon(e)}</span><div><h2>Change icon</h2><span>${esc(e.name)}${scopes.length > 1 ? '' : ' \u00b7 on this display only'}</span></div><span class="end">${closeX}</span></div>
@@ -11477,7 +11533,7 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
 function favScopeSheet(ctx) {
 const {m, p} = ctx, ids = (p.shortcuts || []).filter(x => shortcutItem(m, x));
 const rows = ids.map(x => { const it = shortcutItem(m, x), e = m.entities[it.light || x] || null; return amRow('fav-scope-item', it.light ? 'sparkles' : e ? (ICON_CHOICES.includes(e.pgIcon) ? e.pgIcon : 'star') : 'star', p.aliases?.[x] || it.name || x, {chev: true, stay: true, attrs: `data-id="${esc(it.light || x)}" data-fid="${esc(x)}"`}); }).join('');
-return `${amSubHead('Favorites on every display', 'Favorites')}${amNote(`Choose one favorite to add to or remove from every display signed in as ${esc(ctx.userName || 'this user')}. Other settings stay as they are.`)}${amGroup('', rows)}${!rows ? amNote('No favorites on this display yet.') : ''}${amFoot('Administrator')}`;
+return `${amSubHead('Favorites on every display', 'Favorites')}${amNote(`Choose one favorite to add to or remove from ${ctx.sharedOk ? 'every display, on every account' : `every display signed in as ${esc(ctx.userName || 'this user')}`}. Other settings stay as they are.`)}${amGroup('', rows)}${!rows ? amNote('No favorites on this display yet.') : ''}${amFoot('Administrator')}`;
 }
 // \u2500\u2500 src/ui/history.js
 const sensorIcon = kind => (kind === 'humidity' ? 'droplet' : kind?.startsWith('u:') ? 'gauge' : 'thermo');
@@ -11858,7 +11914,9 @@ car.lock && (lock === 'locked' || lock === 'moving' ? row('car-unlock', 'unlock'
 ...(c => (!c ? [] : c.running && c.stop ? [row('car-stop', 'power', 'Stop the engine', '', v)] : [row('car-start', 'power', 'Remote start', asks, v), ...(c.running === null && c.stop ? [row('car-stop', 'power', 'Stop the engine', '', v)] : [])]))(carControls(car, st, ctx.services)),
 car.climate && row('car-climate-open', 'thermo', 'Climate', 'Temperature, defrost and seats', v),
 car.where && row('car-map', 'pin', 'Show on the map', where || 'Where it is', v),
+car.tires.length > 0 && row('car-tires', 'tire', 'Tire pressure', car.tireWarn && ctx.states?.[car.tireWarn]?.state === 'on' ? 'Check the tires' : 'Each tire, from above', v),
 row('car-details', 'info', 'Details', 'Readings, history and controls', v),
+(car.lock || car.entities[0]) && row('car-info', 'home', 'Home Assistant details', 'Its own panel', `data-id="${esc(car.lock || car.entities[0])}"`),
 ].filter(Boolean);
 if (p.locked) return `${head}<div class="actions-list">${own.join('')}</div><p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>`;
 const many = shownCars(ctx.m, p).length > 1;
@@ -11883,7 +11941,8 @@ const open = s.id === 'climate' ? row('car-climate-open', 'thermo', 'Climate', '
 : first ? row('car-hist', 'clock', 'Show history', 'What it reported over time', `data-id="${esc(first)}"`) : '';
 const head = carHead(car, name, car.name, part ? {energy: 'fuel', odometer: 'gauge', lock: 'lock', climate: 'thermo', tires: 'tire'}[s.id] : readingIcon(s.id, st));
 const rest = p.locked ? '' : `<div class="menu-gap"></div>${row('car-card', 'info', 'Move to Details', 'Off the card', `data-id="${esc(s.id)}" ${v} data-show="0"`)}`;
-return `${head}<div class="actions-list">${open}${rest}${row('car-menu', 'car', 'The car\u2019s menu', '', v)}</div>${p.locked ? `<p class="hint">${icon('lock')} Interface lock is on, so the card can\u2019t be changed. Turn it off in Settings.</p>` : ''}${p.showIds && !part ? menuIdLine(s.id) : ''}`;
+const ha = first && !s.id.startsWith('device_tracker.') ? row('car-info', 'home', 'Home Assistant details', 'Its own panel', `data-id="${esc(first)}"`) : '';
+return `${head}<div class="actions-list">${open}${ha}${rest}${row('car-menu', 'car', 'The car\u2019s menu', '', v)}</div>${p.locked ? `<p class="hint">${icon('lock')} Interface lock is on, so the card can\u2019t be changed. Turn it off in Settings.</p>` : ''}${p.showIds && !part ? menuIdLine(s.id) : ''}`;
 }
 function carMapSheet(ctx, s) {
 const car = carById(ctx, s.id), st = ctx.states || {};
@@ -12650,10 +12709,13 @@ if (s.renaming) return `${head}<div class="sect-t">Name on this display</div>
 const row = (act, i, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
 if (ctx.p.locked) return `${head}<p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>${idLine}`;
 const many = (ctx.ann.info.speakers.filter(x => (x.areaId || '') === (sp.areaId || '')).length > 1);
-return `${head}<div class="actions-list">
+const pl = ctx.m?.entities?.[s.id], vol = pl?.kind === 'media' ? volumeRow(pl, {m: ctx.m, labels: true}) : '';
+const ctl = vol ? `<div class="am-sec"><div class="sect-t am-gt">Controls</div><div class="actions-list am-grp"><div class="gn am-ctl am-vol"><div class="am-ch"><span>Volume</span></div>${vol.replace(/<button /g, '<button data-stay ')}</div></div></div>` : '';
+return `${head}${ctl}<div class="actions-list">
     ${row('ann-rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', `data-id="${esc(s.id)}" data-sec="${esc(s.section)}"`)}
     ${many ? row('move', 'grip', 'Reorder', `In ${sp.area || 'No area'}`, `data-sec="${esc(s.section)}"`) : ''}
     ${row('hide-item', 'eyeoff', 'Hide', 'From Announcements on this display \u00b7 it gets no announcements from here', `data-sec="ann" data-id="${esc(s.id)}"`)}
+    ${pl ? row('more', 'home', 'Home Assistant details', 'Its own panel', `data-id="${esc(s.id)}"`) : ''}
   </div>${idLine}`;
 }
 function annPickSheet(ctx, s) {
@@ -13969,6 +14031,20 @@ ${AM} .am-step b{min-width:3.2em;text-align:center;font-size:17px;font-weight:65
 ${AM} .am-step .iconbtn{width:36px;height:36px;border-radius:10px}
 ${AM} .am-ch{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:inherit}
 ${AM} .am-ch b{font-weight:600;font-variant-numeric:tabular-nums}
+${AM} .am-ch span small{display:block;font-size:12px;color:var(--ink2);font-weight:400}
+/* a speaker's or TV's transport and volume (4.1.0): the same row shape, the player's own volume row inside */
+${AM} .am-tp .am-ch span,${AM} .am-tp .am-ch b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+${AM} .am-tp .am-ch b{color:var(--ink2);font-weight:500}
+${AM} .am-tpb{display:flex;justify-content:center;gap:14px;margin-top:8px}
+${AM} .am-tpb .iconbtn{width:40px;height:40px;border-radius:12px}
+${AM} .am-tpb .iconbtn.am-play{width:48px;height:48px;border-radius:50%}
+${AM} .am-tpb .iconbtn:disabled{opacity:.35}
+${AM} .am-vol .vrow{margin-top:6px;display:flex;align-items:center;gap:10px}
+${AM} .am-vol .hslider{flex:1;height:32px;background:none;border-radius:0;overflow:visible}
+${AM} .am-vol .hslider::before{content:"";position:absolute;left:0;right:0;top:14px;height:4px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent)}
+${AM} .am-vol .hslider i{inset:auto;left:0;top:14px;height:4px;width:calc(var(--v) * 100%);border-radius:3px;opacity:1;background:var(--accent);transform:none}
+${AM} .am-vol .hslider::after{content:"";position:absolute;top:9px;left:calc(var(--v) * 100% - 7px);width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--am-surface)}
+${AM} .am-vol .hslider.muted::after,${AM} .am-vol .hslider.muted i{opacity:.4}
 ${AM} .am-range{cursor:pointer;touch-action:none;outline:0}
 ${AM} .am-track{position:relative;height:26px;margin-top:4px}
 ${AM} .am-track::before{content:"";position:absolute;left:0;right:0;top:11px;height:4px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent)}
@@ -16644,6 +16720,10 @@ if (v == null) delete next[id]; else next[id] = v;
 return {[field]: next};
 },
 });
+const scalar = field => ({
+get: p => p[field] || null,
+patch: (p, id, v) => ((p[field] || null) === (v || null) ? null : {[field]: v || null}),
+});
 const SYNC_PROPS = {
 ask: member('askFirst'),
 monitor: member('lightsIgnored'),
@@ -16651,6 +16731,20 @@ watch: member('secureIgnored'),
 icon: keyed('icons'),
 name: keyed('aliases'),
 place: keyed('placed'),
+contact: keyed('contactKinds'),
+volume: {
+get: (p, id) => p.volumeFrom?.[id] ?? null,
+patch: (p, id, v, e) => {
+const keys = new Set([id, ...(e?.copies || [])]), now = p.volumeFrom || {};
+const stale = Object.keys(now).filter(k => keys.has(k) && k !== id);
+if ((now[id] ?? null) === (v ?? null) && !stale.length) return null;
+const next = Object.fromEntries(Object.entries(now).filter(([k]) => !keys.has(k)));
+if (v != null) next[id] = v;
+return {volumeFrom: next};
+},
+},
+weather: scalar('weather'),
+inside: scalar('inside'),
 alloff: {
 get: (p, id, e) => isHeldOut(p, e || {id}),
 patch: (p, id, out, e) => {
@@ -16684,6 +16778,43 @@ return patch;
 function syncUndo(prop, id, value, e, before) {
 const P = SYNC_PROPS[prop];
 return p => (p.id in before && P.get(p, id, e) === value ? P.patch(p, id, before[p.id], e) : null);
+}
+// \u2500\u2500 src/core/shared.js
+const SHARED_KEY = 'pg_dash_shared';
+const SHARED_MAX = 100;
+const SHARED_DAYS = 60;
+function cleanShared(value) {
+const ops = Array.isArray(value?.ops) ? value.ops : [];
+return {v: 1, ops: ops.filter(o => o && typeof o.id === 'string' && Number.isFinite(o.at) && (typeof o.undo === 'string' || (SYNC_PROPS[o.prop] && typeof o.item === 'string')))};
+}
+function appendShared(value, op, now = Date.now(), rand = Math.random) {
+const id = `s-${now.toString(36)}-${rand().toString(36).slice(2, 8)}`;
+const ops = cleanShared(value).ops.filter(o => now - o.at < SHARED_DAYS * 864e5);
+return {value: {v: 1, ops: [...ops, {...op, id, at: now}].slice(-SHARED_MAX)}, id};
+}
+function applyShared(p, value, applied = {}, entityOf = () => null) {
+const ops = cleanShared(value).ops, done = {...applied}, fields = {};
+let cur = p, changed = false;
+const byId = new Map(ops.map(o => [o.id, o]));
+for (const o of ops) {
+if (done[o.id]) continue;
+if (o.undo) {
+const was = byId.get(o.undo), rec = done[o.undo];
+done[o.id] = {same: 1};
+if (!was || !rec || !('b' in rec)) continue;
+const P = SYNC_PROPS[was.prop], e = entityOf(was.item);
+if (P.get(cur, was.item, e) !== was.value) continue;
+const back = P.patch(cur, was.item, rec.b, e);
+if (back && !back.full) { cur = {...cur, ...back}; Object.assign(fields, back); changed = true; }
+continue;
+}
+const P = SYNC_PROPS[o.prop], e = entityOf(o.item), before = P.get(cur, o.item, e), patch = P.patch(cur, o.item, o.value, e);
+if (!patch || patch.full) { done[o.id] = {same: 1}; continue; }
+done[o.id] = {b: before};
+cur = {...cur, ...patch}; Object.assign(fields, patch); changed = true;
+}
+for (const k of Object.keys(done)) if (!byId.has(k)) delete done[k];
+return {patch: changed ? fields : null, applied: done};
 }
 // \u2500\u2500 src/core/camstatus.js
 const CAM_STALL_MS = 4000, CAM_START_MS = 20000;
@@ -17416,7 +17547,7 @@ const now = pgLabel(m, p, tabs), away = pgAway(m, p, tabs);
 return `<div class="sheet-h"><span class="iconbtn pg-mark" style="background:rgba(var(--glow),.2);color:var(--accent)"><b>PG</b></span><div><h2>PG button</h2><span>A tap: <b>${esc(now)}</b>${away ? ` \u00b7 ${esc(away)}` : ''}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">
       ${row('data-act="pg-change"', 'pencil', 'Change shortcut', 'The screen saver, a page, or a device')}
-      ${pgAction(p.pgButton, m, tabs).act === 'clock' ? '' : row('data-act="clock"', 'clock', 'Start the screen saver', 'Night Clock or another')}
+      ${row('data-act="clock"', 'clock', 'Start screensaver', 'Night Clock or another, now')}
       ${row('data-act="set-open" data-v="navigation"', 'settings', 'Layout & Pages settings', '')}
     </div>`;
 }
@@ -20242,7 +20373,7 @@ return dockBottom != null && y > dockBottom;
 const SCRIPT_URL = scriptUrlOf(new Error().stack);
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'icons', 'placed', 'roomSensors', 'contactKinds', 'laundryPicks', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
 const HOLD_MS = 480;
-const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor'};
+const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor', contact: 'Door type', volume: 'Volume from', weather: 'Weather source', inside: 'Inside source'};
 const AM_SHEETS = new Set(['item', 'fav-scope', 'team-menu', 'car-menu', 'car-row', 'car-part', 'ann-grp', 'ann-spk', 'hacard-menu', 'homecard', 'issue', 'lon-menu', 'son-menu', 'pg-menu', 'page', 'source', 'player-info', 'tile-card', 'find-id', 'addbox']);
 const PRESS_MS = 180;
 const IDLE_CHECK_MS = 5000;
@@ -20467,6 +20598,7 @@ this._subscribeWeather();
 this._syncTodoSubs();
 this._watchRegistries();
 this._followProfile();
+this._followShared();
 }
 _unwatch() {
 clearTimeout(this._pending); this._pending = null; this._pendingLevel = null;
@@ -20479,6 +20611,7 @@ for (const p of this._regSubs || []) p.then(u => u?.());
 this._regSubs = null;
 this._unsubProfile?.then(u => u?.());
 this._unsubProfile = null;
+this._unsubShared?.then(u => u?.(), () => {}); this._unsubShared = null;
 this._annSub?.then(u => u?.()); this._annSub = null;
 if (this._ann?.rec) this._annStop(false);
 this._hass?.connection?.removeEventListener?.('ready', this._onReady);
@@ -20501,6 +20634,7 @@ this._unlisted = unlistedIds(registries.entities);
 this._profile = this._store.current();
 this._markSeen();
 this._followProfile();
+this._followShared();
 const info = window.kioskSatellite?.getDeviceInfo?.();
 if (info) info.then(d => { this._kioskName = d?.name || null; this._detectHw([d?.model, d?.device].filter(Boolean).join(' ')); this._kioskChecked = true; this._render(); }, () => { this._kioskChecked = true; this._render(); });
 else this._kioskChecked = true;
@@ -21019,6 +21153,33 @@ if (p.unitTemp !== was.unitTemp) this._hist.clear();
 this._healthCache = null;
 if (MODEL_SETTINGS.some(k => JSON.stringify(p[k]) !== JSON.stringify(was[k]))) this._refresh(); else this._render();
 }
+_followShared() {
+const conn = this._hass?.connection;
+if (!conn?.subscribeMessage || !this._store || this._unsubShared) return;
+this._unsubShared = conn.subscribeMessage(ev => { this._sharedOk = true; this._sharedIn(ev?.value); }, {type: 'frontend/subscribe_system_data', key: SHARED_KEY});
+this._unsubShared.then(() => { this._sharedOk = true; }, () => { this._sharedOk = false; this._unsubShared = null; });
+}
+_sharedIn(value) {
+this._sharedVal = value;
+if (!this._profile?.id || !this._model) return;
+const key = `pg-dash:shared:${this._profile.id}`, m = this._model;
+let applied = {};
+try { applied = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch { }
+const entityOf = id => { const e = m.entities[id]; return e && e.kind === 'media' ? {...e, copies: Object.keys(m.playerOf || {}).filter(k => k !== id && m.playerOf[k] === id)} : e || null; };
+const r = applyShared(this._profile, value, applied, entityOf);
+try { localStorage.setItem(key, JSON.stringify(r.applied)); } catch { }
+if (r.patch) this._save(r.patch);
+}
+async _sharedOut(op) {
+const conn = this._hass?.connection;
+if (!this._sharedOk || !this._hass.user?.is_admin || !conn) return null;
+try {
+const now = await conn.sendMessagePromise({type: 'frontend/get_system_data', key: SHARED_KEY});
+const {value, id} = appendShared(cleanShared(now?.value), op);
+await conn.sendMessagePromise({type: 'frontend/set_system_data', key: SHARED_KEY, value});
+return id;
+} catch (err) { noteError('shared', err); return false; }
+}
 _followProfile() {
 if (!this._store || this._unsubProfile) return;
 this._unsubProfile = this._store.subscribe(p => this._fromElsewhere(p)) || null;
@@ -21362,13 +21523,18 @@ this._toast(`${v ? 'New icon' : 'Usual icon'} in Home Assistant${r.changed && !r
 }
 async _propAll(prop, id, given) {
 if (!this._hass.user?.is_admin || this._profile.locked) return this._toast('Only an administrator can change every display', 'lock');
-const P = SYNC_PROPS[prop], e = this._model.entities[id] || null;
+const P = SYNC_PROPS[prop], m = this._model;
+let e = m.entities[id] || null;
 if (!P) return;
+if (prop === 'volume' && e) e = {...e, copies: Object.keys(m.playerOf || {}).filter(k => k !== id && m.playerOf[k] === id)};
+if (prop === 'weather' || prop === 'inside') id = '';
 const value = given !== undefined ? given : P.get(this._profile, id, e), tally = {changed: 0, same: 0, full: 0}, before = {};
 const r = await this._store.patchAll(syncPatch(prop, id, value, e, tally, before));
+const op = await this._sharedOut({prop, item: id, value});
 this._profile = this._store.current(); this._refresh();
-const label = prop === 'fav' ? (value ? 'Favorite added' : 'Favorite removed') : SYNC_LABEL[prop] || 'Setting', undo = tally.changed ? () => this._store.patchAll(syncUndo(prop, id, value, e, before)).then(() => { this._profile = this._store.current(); this._refresh(); }) : null;
-const bits = [tally.changed ? `${label}${prop === 'fav' ? ' on' : ' copied to'} ${tally.changed} display${tally.changed === 1 ? '' : 's'}` : `Every display already matches`, tally.changed && tally.same > (given === undefined ? 1 : 0) ? `${tally.same - (given === undefined ? 1 : 0)} already matched` : '', tally.full ? `${tally.full} full (24 favorites)` : '', tally.changed && !r.synced ? 'sync pending' : ''];
+const label = prop === 'fav' ? (value ? 'Favorite added' : 'Favorite removed') : SYNC_LABEL[prop] || 'Setting', undo = tally.changed || op ? () => { if (op) this._sharedOut({undo: op}); return this._store.patchAll(syncUndo(prop, id, value, e, before)).then(() => { this._profile = this._store.current(); this._refresh(); }); } : null;
+const bits = [tally.changed ? `${label}${prop === 'fav' ? ' on' : ' copied to'} ${tally.changed} display${tally.changed === 1 ? '' : 's'}` : op ? 'Every display on this login already matches' : `Every display already matches`, tally.changed && tally.same > (given === undefined ? 1 : 0) ? `${tally.same - (given === undefined ? 1 : 0)} already matched` : '', tally.full ? `${tally.full} full (24 favorites)` : '', tally.changed && !r.synced ? 'sync pending' : ''];
+bits.push(op ? 'other accounts\u2019 displays as they come online' : op === false ? 'other accounts\u2019 displays not reached (Home Assistant refused)' : '');
 this._toast(bits.filter(Boolean).join(' \u00b7 '), tally.full ? 'alert' : 'check', undo, 6000);
 }
 async _iconAll(id, v) {
@@ -21381,9 +21547,10 @@ const icons = {...(p.icons || {})};
 if (v) icons[id] = v; else delete icons[id];
 return {icons};
 });
+const op = await this._sharedOut({prop: 'icon', item: id, value: v || null});
 this._profile = this._store.current(); this._refresh();
-const undo = () => this._store.patchAll(p => (p.id in before && (p.icons?.[id] ?? null) === (v || null) ? {icons: (({[id]: _x, ...rest}) => (before[p.id] ? {...rest, [id]: before[p.id]} : rest))(p.icons || {})} : null)).then(() => { this._profile = this._store.current(); this._refresh(); });
-this._toast(`Icon on ${r.changed} display${r.changed === 1 ? '' : 's'}${r.skipped ? ` \u00b7 ${r.skipped} already had it` : ''}${r.changed && !r.synced ? ' \u00b7 sync pending' : ''}`, 'check', r.changed ? undo : null, 6000);
+const undo = () => { if (op) this._sharedOut({undo: op}); return this._store.patchAll(p => (p.id in before && (p.icons?.[id] ?? null) === (v || null) ? {icons: (({[id]: _x, ...rest}) => (before[p.id] ? {...rest, [id]: before[p.id]} : rest))(p.icons || {})} : null)).then(() => { this._profile = this._store.current(); this._refresh(); }); };
+this._toast(`Icon on ${r.changed} display${r.changed === 1 ? '' : 's'}${r.skipped ? ` \u00b7 ${r.skipped} already had it` : ''}${r.changed && !r.synced ? ' \u00b7 sync pending' : ''}${op ? ' \u00b7 other accounts\u2019 displays as they come online' : ''}`, 'check', r.changed || op ? undo : null, 6000);
 }
 async _haRename({id, name, device = null}) {
 const area = id.startsWith('area.');
@@ -21410,14 +21577,16 @@ const aliases = {...(p.aliases || {})};
 if (name) aliases[id] = name; else delete aliases[id];
 return {aliases};
 });
+const op = await this._sharedOut({prop: 'name', item: id, value: name || null});
 this._sheet = this._sheet?.back || null;
 this._profile = this._store.current(); this._refresh();
-if (!r.changed) return this._toast(`Already \u201c${name || this._haName(id)}\u201d on every display signed in as ${user}`, 'check');
+if (!r.changed && !op) return this._toast(`Already \u201c${name || this._haName(id)}\u201d on every display signed in as ${user}`, 'check');
 const undo = async () => {
+if (op) this._sharedOut({undo: op});
 await this._store.patchAll(p => (p.id in before && (p.aliases?.[id] ?? '') === (name || '') ? {aliases: Object.fromEntries(Object.entries({...p.aliases, [id]: before[p.id]}).filter(([, v]) => v != null))} : null));
 this._profile = this._store.current(); this._refresh();
 };
-this._toast(`${name ? `Renamed to \u201c${name}\u201d` : 'Using the Home Assistant name'} on ${r.changed} display${r.changed === 1 ? '' : 's'} signed in as ${user}${r.synced ? '' : ' \u00b7 saved here, the rest when Home Assistant is reachable'}`, 'check', undo, 6000);
+this._toast(`${name ? `Renamed to \u201c${name}\u201d` : 'Using the Home Assistant name'} on ${r.changed} display${r.changed === 1 ? '' : 's'} signed in as ${user}${r.synced ? '' : ' \u00b7 saved here, the rest when Home Assistant is reachable'}${op ? ' \u00b7 other accounts\u2019 displays as they come online' : ''}`, 'check', undo, 6000);
 }
 async _hideAll(sec, id) {
 if (!sec || !id) return;
@@ -21786,7 +21955,7 @@ return {
 m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, ksAlarms: this._ksAlarmsCtx(), events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
 timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
 services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annQuiet: (this._registries?.entities || []).find(r => r.platform === 'hannounce' && r.entity_id.startsWith('switch.'))?.entity_id || null, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
-favBusy: this._favBusy || null, userName: this._hass.user?.name || '', displayCount: this._sameUserDisplays().length,
+favBusy: this._favBusy || null, userName: this._hass.user?.name || '', displayCount: this._sameUserDisplays().length, sharedOk: !!this._sharedOk,
 tilePage: this._tilePage || 0, scPage: this._scPage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {}, tilePhotos: this._store.household().tilePhotos || {},
 protectQ: this._protectQ || '', protectAll: !!this._protectAll, selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findF: this._findF, findBrowse: this._findBrowse, findSel: this._findSel, displays: this._view === 'settings' ? displayRows(this._store.all(), this._profile.id) : [], dispAsk: this._dispAsk || null, protectPending: this._protectPending || null, protectNote: this._protectNote || null, connected: this._hass.connected !== false, setQ: this._setQ, setSub: this._setSub || null, setInfo: this._setInfo || null, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
 weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
@@ -23593,8 +23762,8 @@ if (!dev) return;
 const {[dev]: _was, ...rest} = this._profile.vehicleKinds, auto = vehicleDevices(this._hass.states, this._registries.entities, rest).has(dev) ? 'car' : 'house';
 return this._setChoice('vehicleKinds', dev, v === auto ? null : v, v === 'car' ? `${this._haName(id)} is part of a car: left out of the house` : `${this._haName(id)} is part of the house`);
 }
-case 'volume-from-open': this._sheet = {type: 'volume-from', id, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
-case 'player-open': this._sheet = {type: 'player', id, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render();
+case 'volume-from-open': this._sheet = {type: 'volume-from', id, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
+case 'player-open': this._sheet = {type: 'player', id, back: ['room', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
 case 'volume-from': {
 const v = el.dataset.v, before = this._profile.volumeFrom, same = k => k === id || m.playerOf[k] === id;
 this._sheet = this._sheet?.back || null;
@@ -24166,7 +24335,7 @@ this._keepPlayer(); this._haptic(); this._call(repeatCalls(e, mode));
 return this._optimistic(id, {ctl: {...e.ctl, repeat: {...c, mode}}});
 }
 case 'media-stop': this._keepPlayer(); this._haptic(); return this._call(stopCalls(e));
-case 'group-open': this._keepPlayer(); this._sheet = {type: 'group', id, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
+case 'group-open': this._keepPlayer(); this._sheet = {type: 'group', id, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
 case 'group-toggle': {
 const x = m.entities[el.dataset.v];
 if (!e || !x) return;
@@ -24182,7 +24351,7 @@ const reach = playerOrder(m, this._profile).map(x => x.id), out = e.group.slice(
 this._haptic(); this._call(who.flatMap(x => unjoinCalls(m.entities[x])));
 return this._showGroup(e.group.filter(x => !who.includes(x)), who);
 }
-case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
+case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
 case 'media-pick': {
 const k = el.dataset.k, c = e?.ctl?.[k];
 this._sheet = this._sheet?.back || null;
@@ -24191,7 +24360,7 @@ this._haptic(); this._call(mediaPickCalls(e, k, el.dataset.v));
 return this._optimistic(id, {ctl: {...e.ctl, [k]: {...c, now: el.dataset.v}}});
 }
 case 'artwork-open': if (e?.picture) { this._keepPlayer(); this._sheet = {type: 'artwork', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
-case 'remote-open': if (e?.remote) { this._keepPlayer(); this._sheet = {type: 'remote', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
+case 'remote-open': if (e?.remote) { this._keepPlayer(); this._sheet = {type: 'remote', id, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; } return this._render();
 case 'rc-key': { const c = e?.remote && remoteCall(e.remote, el.dataset.k); if (c) { this._haptic(); this._call([c]); } return; }
 case 'vol-step': if (e) { this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;
 case 'mute': if (e) { this._call(muteCalls(e, !e.muted)); this._haptic(); this._optimistic(id, {muted: !e.muted}); } return;
@@ -24326,7 +24495,7 @@ return this._toast(`Turned off ${r.count} in ${R.name}${r.kept ? ` \u00b7 ${r.ke
 case 'room-sheet': this._sheet = {type: 'room', room: el.dataset.room || null}; return this._render();
 case 'sensor-history': {
 const room = el.dataset.room, cur = this._sheet;
-const back = cur?.type === 'room' ? cur : cur?.type === 'item' ? cur.back : null;
+const back = cur?.type === 'room' || cur?.type === 'item' ? cur : null;
 this._sheet = {type: 'history', room, id: defaultSensor(m, room, el.dataset.kind || 'temperature', this._profile), range: '24h', back};
 this._loadHistory();
 return this._render();
